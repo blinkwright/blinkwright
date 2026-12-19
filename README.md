@@ -9,11 +9,11 @@ A fast, native, open-source IDE for microcontroller firmware, built around the d
 ## Progress
 
 <!-- progress: written by `cargo xtask features` -->
-**21 of 100 functions are done** and 30 can be tried as a preview.
+**21 of 113 functions are done** and 30 can be tried as a preview.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/progress-dark.svg">
-  <img src="docs/images/progress-light.svg" alt="Functions done in each step: Editor 18 of 29, Run control 3 of 17, Live inspection 0 of 27, Build and projects 0 of 11, Automation 0 of 4, Trace and timing 0 of 6, More hardware 0 of 6">
+  <img src="docs/images/progress-light.svg" alt="Functions done in each step: Editor 18 of 29, Run control 3 of 17, Live inspection 0 of 27, Build and projects 0 of 11, Automation 0 of 4, Nordic, ESP32 and Zephyr 0 of 13, Trace and timing 0 of 6, More hardware 0 of 6">
 </picture>
 <!-- /progress -->
 

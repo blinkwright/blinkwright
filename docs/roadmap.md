@@ -170,7 +170,35 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [ ] Show which client halted or changed something
 - [ ] Automated tests on real boards, with exit codes
 
-## 6. Trace and timing
+## 6. Nordic, ESP32 and Zephyr
+
+**Goal:** Program and debug an nRF5x or an ESP32 board as easily as an STM32, with or without Zephyr.
+
+0 of 13 functions done, 0 in preview.
+
+### Work to do
+
+1. nRF5x first: its Arm cores use the drivers that exist already.
+2. Open, build and debug Zephyr projects through Zephyr's own tool `west`.
+3. Program ESP32 chips through Espressif's own tools, then debug them.
+
+### Functions
+
+- [ ] Nordic nRF51, nRF52, nRF53, nRF54: identify and program
+- [ ] Nordic nRF5x: full debugging
+- [ ] Nordic nRF5x: unlock a protected chip
+- [ ] Nordic nRF5x: program a SoftDevice or a bootloader together with the program
+- [ ] Nordic nRF5x: keep the radio alive at a breakpoint
+- [ ] Zephyr: open, build and program projects
+- [ ] Zephyr: choose the board, edit Kconfig and devicetree
+- [ ] Zephyr: threads with their stacks and state
+- [ ] ESP32: program through USB or a serial port
+- [ ] ESP32: open, build and configure ESP-IDF projects
+- [ ] ESP32: serial monitor that explains a crash with source lines
+- [ ] ESP32-C, H and P: debugging
+- [ ] ESP32, S2 and S3: debugging
+
+## 7. Trace and timing
 
 **Goal:** See what the firmware did over time, not only where it is now.
 
@@ -191,7 +219,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [ ] Where the time goes, by function
 - [ ] RTOS tasks, stacks and objects
 
-## 7. More hardware
+## 8. More hardware
 
 **Goal:** More chips, probes and existing projects.
 

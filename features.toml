@@ -64,6 +64,16 @@ work = [
 ]
 
 [[step]]
+id = "wireless"
+name = "Nordic, ESP32 and Zephyr"
+goal = "Program and debug an nRF5x or an ESP32 board as easily as an STM32, with or without Zephyr."
+work = [
+  "nRF5x first: its Arm cores use the drivers that exist already.",
+  "Open, build and debug Zephyr projects through Zephyr's own tool `west`.",
+  "Program ESP32 chips through Espressif's own tools, then debug them.",
+]
+
+[[step]]
 id = "trace"
 name = "Trace and timing"
 goal = "See what the firmware did over time, not only where it is now."
@@ -138,6 +148,24 @@ features = [
   { id = "stlink-sharing", step = "reach", name = "Share an ST-LINK with other ST programs", note = "ST-LINK server protocol" },
   { id = "multicore", step = "reach", name = "Several cores in one session" },
   { id = "riscv", step = "reach", name = "RISC-V" },
+]
+
+[[area]]
+name = "Nordic, ESP32 and Zephyr"
+features = [
+  { id = "nrf-flash", step = "wireless", name = "Nordic nRF51, nRF52, nRF53, nRF54: identify and program", note = "J-Link, as on Nordic's own boards" },
+  { id = "nrf-debug", step = "wireless", name = "Nordic nRF5x: full debugging", note = "Both cores of the nRF5340 need several cores in one session" },
+  { id = "nrf-protection", step = "wireless", name = "Nordic nRF5x: unlock a protected chip", note = "Erases the whole chip. Always ask first" },
+  { id = "nrf-softdevice", step = "wireless", name = "Nordic nRF5x: program a SoftDevice or a bootloader together with the program" },
+  { id = "nrf-radio", step = "wireless", name = "Nordic nRF5x: keep the radio alive at a breakpoint", note = "J-Link monitor mode" },
+  { id = "zephyr-build", step = "wireless", name = "Zephyr: open, build and program projects", note = "Through `west`, also with the nRF Connect SDK" },
+  { id = "zephyr-config", step = "wireless", name = "Zephyr: choose the board, edit Kconfig and devicetree" },
+  { id = "zephyr-threads", step = "wireless", name = "Zephyr: threads with their stacks and state" },
+  { id = "esp-flash", step = "wireless", name = "ESP32: program through USB or a serial port", note = "Espressif's esptool. All families, from ESP32 to C, H, P and S" },
+  { id = "esp-idf", step = "wireless", name = "ESP32: open, build and configure ESP-IDF projects" },
+  { id = "esp-monitor", step = "wireless", name = "ESP32: serial monitor that explains a crash with source lines" },
+  { id = "esp-debug-riscv", step = "wireless", name = "ESP32-C, H and P: debugging", note = "RISC-V, through the USB port of the chip" },
+  { id = "esp-debug-xtensa", step = "wireless", name = "ESP32, S2 and S3: debugging", note = "Xtensa, through JTAG or the USB port of the S3" },
 ]
 
 [[area]]
@@ -217,7 +245,7 @@ features = [
   { id = "data-log", step = "trace", name = "Record each access to a variable", note = "Commonly up to four" },
   { id = "timeline", step = "trace", name = "One timeline for interrupts, tasks, variables and messages" },
   { id = "profiler", step = "trace", name = "Where the time goes, by function" },
-  { id = "rtos", step = "trace", name = "RTOS tasks, stacks and objects", note = "FreeRTOS, then Zephyr and ThreadX" },
+  { id = "rtos", step = "trace", name = "RTOS tasks, stacks and objects", note = "FreeRTOS and ThreadX. Zephyr has its own entry" },
   { id = "power", step = "reach", name = "Power measurement", note = "STLINK-V3PWR first" },
   { id = "etm", step = "reach", name = "Instruction trace and code coverage", note = "Needs a trace probe such as J-Trace" },
 ]

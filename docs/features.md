@@ -2,7 +2,7 @@
 
 # Features
 
-**21 of 100 done**, 30 in preview. The order of work is in the [roadmap](roadmap.md).
+**21 of 113 done**, 30 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -73,6 +73,26 @@
 | Share an ST-LINK with other ST programs<br><sub>ST-LINK server protocol</sub> | ○ Planned | More hardware |
 | Several cores in one session | ○ Planned | More hardware |
 | RISC-V | ○ Planned | More hardware |
+
+## Nordic, ESP32 and Zephyr
+
+0 of 13 done
+
+| Function | Status | Step |
+| --- | --- | --- |
+| Nordic nRF51, nRF52, nRF53, nRF54: identify and program<br><sub>J-Link, as on Nordic's own boards</sub> | ○ Planned | Nordic, ESP32 and Zephyr |
+| Nordic nRF5x: full debugging<br><sub>Both cores of the nRF5340 need several cores in one session</sub> | ○ Planned | Nordic, ESP32 and Zephyr |
+| Nordic nRF5x: unlock a protected chip<br><sub>Erases the whole chip. Always ask first</sub> | ○ Planned | Nordic, ESP32 and Zephyr |
+| Nordic nRF5x: program a SoftDevice or a bootloader together with the program | ○ Planned | Nordic, ESP32 and Zephyr |
+| Nordic nRF5x: keep the radio alive at a breakpoint<br><sub>J-Link monitor mode</sub> | ○ Planned | Nordic, ESP32 and Zephyr |
+| Zephyr: open, build and program projects<br><sub>Through `west`, also with the nRF Connect SDK</sub> | ○ Planned | Nordic, ESP32 and Zephyr |
+| Zephyr: choose the board, edit Kconfig and devicetree | ○ Planned | Nordic, ESP32 and Zephyr |
+| Zephyr: threads with their stacks and state | ○ Planned | Nordic, ESP32 and Zephyr |
+| ESP32: program through USB or a serial port<br><sub>Espressif's esptool. All families, from ESP32 to C, H, P and S</sub> | ○ Planned | Nordic, ESP32 and Zephyr |
+| ESP32: open, build and configure ESP-IDF projects | ○ Planned | Nordic, ESP32 and Zephyr |
+| ESP32: serial monitor that explains a crash with source lines | ○ Planned | Nordic, ESP32 and Zephyr |
+| ESP32-C, H and P: debugging<br><sub>RISC-V, through the USB port of the chip</sub> | ○ Planned | Nordic, ESP32 and Zephyr |
+| ESP32, S2 and S3: debugging<br><sub>Xtensa, through JTAG or the USB port of the S3</sub> | ○ Planned | Nordic, ESP32 and Zephyr |
 
 ## Run control
 
@@ -162,6 +182,6 @@
 | Record each access to a variable<br><sub>Commonly up to four</sub> | ○ Planned | Trace and timing |
 | One timeline for interrupts, tasks, variables and messages | ○ Planned | Trace and timing |
 | Where the time goes, by function | ○ Planned | Trace and timing |
-| RTOS tasks, stacks and objects<br><sub>FreeRTOS, then Zephyr and ThreadX</sub> | ○ Planned | Trace and timing |
+| RTOS tasks, stacks and objects<br><sub>FreeRTOS and ThreadX. Zephyr has its own entry</sub> | ○ Planned | Trace and timing |
 | Power measurement<br><sub>STLINK-V3PWR first</sub> | ○ Planned | More hardware |
 | Instruction trace and code coverage<br><sub>Needs a trace probe such as J-Trace</sub> | ○ Planned | More hardware |
