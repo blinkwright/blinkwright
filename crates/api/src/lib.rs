@@ -13,7 +13,7 @@ pub use requests::*;
 pub use symbols::{Child, Format, Location, Static, Value as Variable};
 
 /// Both sides must have the same version, because messages change.
-pub const VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "+5");
+pub const VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "+6");
 
 /// A question to the engine. Its type says what the answer looks like.
 pub trait Request: Serialize + DeserializeOwned {

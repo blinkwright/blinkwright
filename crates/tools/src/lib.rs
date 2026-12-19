@@ -1,6 +1,7 @@
 //! Finds the programs that firmware development needs, and says how to get the
 //! missing ones.
 
+mod frameworks;
 mod install;
 mod registers;
 
@@ -13,6 +14,7 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
+pub use frameworks::{Environment, EspIdf, esp_idf, framework_compilers, zephyr, zephyr_workspace};
 pub use install::{Download, download, install};
 pub use registers::download_registers;
 
@@ -208,6 +210,7 @@ pub fn compiler_folders(configured: Option<&Path>) -> Vec<PathBuf> {
         .filter_map(|f| f.canonicalize().ok())
         .collect();
     folders.extend(real);
+    folders.extend(frameworks::framework_compilers());
     let mut known = Vec::new();
     folders.retain(|folder| {
         let new = !known.contains(folder);
@@ -220,8 +223,9 @@ pub fn compiler_folders(configured: Option<&Path>) -> Vec<PathBuf> {
 /// Shows the instructions of a program. It belongs to the compiler.
 pub fn disassembler(compiler: Option<&Path>) -> Option<PathBuf> {
     let folders = compiler_folders(compiler).into_iter();
-    let programs = folders.map(|folder| program(&folder, "arm-none-eabi-objdump"));
-    programs.into_iter().find(|path| path.is_file())
+    let names = ["arm-none-eabi-objdump", "arm-zephyr-eabi-objdump"];
+    let mut programs = folders.flat_map(|folder| names.map(|name| program(&folder, name)));
+    programs.find(|path| path.is_file())
 }
 
 /// The search path for build commands, with the tools found here in it. The

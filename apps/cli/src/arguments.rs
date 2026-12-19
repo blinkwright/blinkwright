@@ -24,6 +24,9 @@ pub enum Command {
         /// For example STM32F407VG. Found in the project files otherwise
         #[arg(long)]
         chip: Option<String>,
+        /// For Zephyr, an entry of `boards`
+        #[arg(long)]
+        board: Option<String>,
         /// `auto`, `emulator`, `jlink`, `stlink` or an entry of `probes`
         #[arg(long)]
         probe: Option<String>,
@@ -38,6 +41,10 @@ pub enum Command {
     Probes,
     /// List the chips whose name contains a text
     Chips { text: Option<String> },
+    /// List the boards of Zephyr whose name contains a text
+    Boards { text: Option<String> },
+    /// List the serial ports
+    Ports,
 
     /// Download missing tools: the official packages of the compiler, CMake,
     /// Ninja and clangd, for your user only
@@ -57,6 +64,13 @@ pub enum Command {
     Build,
     /// Build, write the program to the chip and stop at `main`
     Debug {
+        /// Write the program that is there already
+        #[arg(long)]
+        no_build: bool,
+    },
+    /// Build, write the program to the chip and start it, without debugging.
+    /// The way for an ESP32, through its serial port
+    Flash {
         /// Write the program that is there already
         #[arg(long)]
         no_build: bool,
@@ -153,6 +167,22 @@ pub enum Command {
     /// Registers of peripherals, with their names
     #[command(subcommand)]
     Peripheral(PeripheralCommand),
+    /// Show the text that the program sends over a serial port, with the places
+    /// in the source for addresses in it. Lines that you type go to the program
+    Serial {
+        /// An entry of `ports`. The one of the project file without this
+        #[arg(long)]
+        port: Option<String>,
+        /// The speed. The one of the project file without this
+        #[arg(long)]
+        baud: Option<u32>,
+        /// Start an ESP32 again first, to see everything
+        #[arg(long)]
+        reset: bool,
+        /// End after this time
+        #[arg(long)]
+        seconds: Option<f64>,
+    },
     /// Show the text that the program sends over RTT, and messages of breakpoints
     Log {
         /// End after this time

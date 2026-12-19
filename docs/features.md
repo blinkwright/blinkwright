@@ -2,7 +2,7 @@
 
 # Features
 
-**22 of 114 done**, 41 in preview. The order of work is in the [roadmap](roadmap.md).
+**28 of 117 done**, 46 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -12,7 +12,7 @@
 
 ## Files and workspace
 
-6 of 13 done
+7 of 13 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -22,7 +22,7 @@
 | Search in the whole project | [● Done](../apps/gui/src/search.rs) | Editor |
 | Notice files changed by other programs | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
 | Ask before unsaved text is lost | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
-| Remember open tabs and breakpoints | ○ Planned | Editor |
+| Remember open tabs and breakpoints | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
 | Recover unsaved text after a crash | ○ Planned | Editor |
 | Replace in the whole project | ○ Planned | Editor |
 | Two files side by side | ○ Planned | Editor |
@@ -32,7 +32,7 @@
 
 ## Code editing
 
-12 of 20 done
+15 of 20 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -48,9 +48,9 @@
 | Guide for the first start: tools, chip, probe, build | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
 | Settings of the project: chip, probe, interface, speed, build | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
 | Download clangd for macOS, Windows and Linux<br><sub>Official package, checked before use</sub> | [● Done](../crates/tools/src/install.rs) | Editor |
-| Find references | ○ Planned | Editor |
-| Rename a symbol in all files | ○ Planned | Editor |
-| List the functions and types of a file | ○ Planned | Editor |
+| Find all uses of a name | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
+| Rename a symbol in all files | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
+| List the functions and types of a file | [● Done](../apps/gui/src/assistant.rs) | Editor |
 | Apply the corrections that clangd proposes | ○ Planned | Editor |
 | Comment, move and duplicate lines | ○ Planned | Editor |
 | Fold functions and blocks | ○ Planned | Editor |
@@ -76,21 +76,24 @@
 
 ## Nordic, ESP32 and Zephyr
 
-0 of 13 done
+2 of 16 done
 
 | Function | Status | Step |
 | --- | --- | --- |
 | Nordic nRF5x: identify and program<br><sub>The nRF51 works on the emulated chip. nRF51 and nRF52 through any probe, nRF53 and nRF54 through J-Link. Waits for a test with real chips</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
 | Nordic nRF5x: full debugging<br><sub>The nRF51 works on the emulated chip. Waits for a test with real chips. Both cores of the nRF5340 need several cores in one session</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
 | Nordic nRF5x: unlock a protected chip<br><sub>Erases the whole chip. Always ask first</sub> | ○ Planned | Nordic, ESP32 and Zephyr |
-| Nordic nRF5x: program a SoftDevice or a bootloader together with the program | ○ Planned | Nordic, ESP32 and Zephyr |
+| Nordic nRF5x: program a SoftDevice or a bootloader together with the program<br><sub>`extra` in the project file. Waits for a test with real chips</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
 | Nordic nRF5x: keep the radio alive at a breakpoint<br><sub>J-Link monitor mode</sub> | ○ Planned | Nordic, ESP32 and Zephyr |
-| Zephyr: open, build and program projects<br><sub>Through `west`, also with the nRF Connect SDK</sub> | ○ Planned | Nordic, ESP32 and Zephyr |
-| Zephyr: choose the board, edit Kconfig and devicetree | ○ Planned | Nordic, ESP32 and Zephyr |
+| Zephyr: open, build and program projects<br><sub>Through `west`. Builds, programs and debugs on the emulated chip. The toolchain bundle of the nRF Connect SDK is not found by itself yet. Waits for a test with real probes</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
+| Zephyr: choose the board from a list | [● Done](../crates/engine/src/build.rs) | Nordic, ESP32 and Zephyr |
+| Zephyr: edit Kconfig and devicetree | ○ Planned | Nordic, ESP32 and Zephyr |
 | Zephyr: threads with their stacks and state | ○ Planned | Nordic, ESP32 and Zephyr |
-| ESP32: program through USB or a serial port<br><sub>Espressif's esptool. All families, from ESP32 to C, H, P and S</sub> | ○ Planned | Nordic, ESP32 and Zephyr |
-| ESP32: open, build and configure ESP-IDF projects | ○ Planned | Nordic, ESP32 and Zephyr |
-| ESP32: serial monitor that explains a crash with source lines | ○ Planned | Nordic, ESP32 and Zephyr |
+| ESP32: program through USB or a serial port<br><sub>Through Espressif's own tools. Works on Espressif's emulator of the ESP32-C3. Waits for a test with a real board</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
+| ESP32: open and build ESP-IDF projects<br><sub>With the installed ESP-IDF. Built for the ESP32-C3 so far</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
+| ESP32: serial monitor that explains a crash with source lines<br><sub>Works on Espressif's emulator of the ESP32-C3. Waits for a test with a real board</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
+| ESP32: change the configuration of ESP-IDF | ○ Planned | Nordic, ESP32 and Zephyr |
+| Serial port of any board: read and write text | [● Done](../crates/engine/tests/session.rs) | Nordic, ESP32 and Zephyr |
 | ESP32-C, H and P: debugging<br><sub>RISC-V, through the USB port of the chip</sub> | ○ Planned | Nordic, ESP32 and Zephyr |
 | ESP32, S2 and S3: debugging<br><sub>Xtensa, through JTAG or the USB port of the S3</sub> | ○ Planned | Nordic, ESP32 and Zephyr |
 

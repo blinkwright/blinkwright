@@ -20,6 +20,7 @@ mod session;
 mod socket;
 mod stack;
 mod steps;
+mod terminal;
 mod watch;
 mod worker;
 

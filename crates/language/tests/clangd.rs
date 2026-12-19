@@ -160,7 +160,7 @@ fn switches_between_header_and_source() {
 fn finds_the_headers_of_the_arm_compiler() {
     let (Some(program), Some(compilers)) = (
         tools::find(tools::Tool::Clangd, None),
-        tools::compiler_folders(None).pop(),
+        tools::compiler_folders(None).into_iter().next(),
     ) else {
         eprintln!("skipped: clangd or the Arm compiler is not installed");
         return;

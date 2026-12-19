@@ -3,6 +3,7 @@
 
 mod build;
 mod chip;
+mod system;
 
 use std::{
     fs, io,
@@ -15,6 +16,7 @@ use toml_edit::{DocumentMut, Item, Table, value};
 
 pub use build::{build_command, program_file};
 pub use chip::suggest_chip;
+pub use system::{ESP_CHIPS, System, esp_target, flash_command, images, system};
 
 pub const FILE_NAME: &str = "blinkwright.toml";
 pub const SPEEDS_KHZ: [u32; 7] = [100, 480, 1000, 1800, 4000, 8000, 24000];
@@ -39,6 +41,8 @@ pub struct General {
 pub struct Target {
     /// Name of the chip, for example `STM32F407VG`.
     pub chip: String,
+    /// Zephyr's name of the board, for example `nrf52840dk/nrf52840`.
+    pub board: String,
     /// An SVD file that describes the registers, seen from the project folder.
     /// Empty: the one of the manufacturer, if it is installed.
     pub registers: String,
@@ -53,6 +57,10 @@ pub struct Debug {
     pub interface: Interface,
     pub speed_khz: u32,
     pub under_reset: bool,
+    /// Serial port of the board: `auto`, or its name, such as `COM3`.
+    pub port: String,
+    /// Speed of the text that the program sends over it.
+    pub baud: u32,
     /// Function where a new session waits. Empty: before the first instruction.
     pub stop_at: String,
     /// Expressions of the Live Watch.
@@ -66,6 +74,8 @@ impl Default for Debug {
             interface: Interface::Swd,
             speed_khz: 4000,
             under_reset: false,
+            port: "auto".into(),
+            baud: 115_200,
             stop_at: "main".into(),
             watch: Vec::new(),
         }
@@ -80,6 +90,9 @@ pub struct Build {
     pub command: String,
     /// The ELF file that the build makes, seen from the project folder.
     pub program: String,
+    /// More ELF or HEX files to write to the chip before the program, for
+    /// example a bootloader or a SoftDevice.
+    pub extra: Vec<String>,
 }
 
 impl Project {
@@ -91,6 +104,19 @@ impl Project {
 
     pub fn exists(folder: &Path) -> bool {
         folder.join(FILE_NAME).is_file()
+    }
+
+    /// The chip. A framework knows its own from the board, after a build.
+    pub fn chip(&self, folder: &Path) -> String {
+        if self.target.chip.is_empty() && system(folder) != System::Other {
+            return suggest_chip(folder).unwrap_or_default();
+        }
+        self.target.chip.clone()
+    }
+
+    /// Whether the user has said what the program runs on.
+    pub fn has_target(&self) -> bool {
+        !self.target.chip.is_empty() || !self.target.board.is_empty()
     }
 
     /// Writes only what has changed, so that comments and unknown entries stay.
@@ -138,6 +164,12 @@ impl Project {
         );
         set(
             "target",
+            "board",
+            self.target.board != old.target.board,
+            text(&self.target.board),
+        );
+        set(
+            "target",
             "registers",
             self.target.registers != old.target.registers,
             text(&self.target.registers),
@@ -165,6 +197,13 @@ impl Project {
             new.under_reset != from.under_reset,
             value(new.under_reset),
         );
+        set("debug", "port", new.port != from.port, text(&new.port));
+        set(
+            "debug",
+            "baud",
+            new.baud != from.baud,
+            value(i64::from(new.baud)),
+        );
         set(
             "debug",
             "stop_at",
@@ -186,6 +225,8 @@ impl Project {
             new.program != from.program,
             text(&new.program),
         );
+        let extra: toml_edit::Array = new.extra.iter().collect();
+        set("build", "extra", new.extra != from.extra, value(extra));
 
         let path = folder.join(FILE_NAME);
         let temporary = path.with_extension("toml.tmp");

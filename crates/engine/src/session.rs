@@ -2,7 +2,7 @@
 
 use std::{
     collections::{BTreeMap, BTreeSet},
-    path::Path,
+    path::PathBuf,
     time::{Duration, Instant},
 };
 
@@ -101,8 +101,10 @@ impl Session {
     }
 
     /// Writes the program. The core waits before its first instruction.
-    pub fn program(&mut self, elf: &Path) -> Result<()> {
-        self.core.probe.program(elf)?;
+    pub fn program(&mut self, files: &[PathBuf]) -> Result<()> {
+        for file in files {
+            self.core.probe.program(file)?;
+        }
         self.core.moved(true);
         // Some programmers clear all breakpoints.
         self.set.clear();

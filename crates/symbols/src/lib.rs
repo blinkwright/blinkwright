@@ -13,7 +13,7 @@ mod unwind;
 mod value;
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fmt,
     ops::Range,
     path::{Path, PathBuf},
@@ -87,6 +87,8 @@ pub struct Program {
     /// The section that describes how functions save registers.
     frames: Vec<u8>,
     symbols: HashMap<String, u32>,
+    /// Symbols that are only numbers, not places in the program.
+    constants: HashSet<String>,
     /// Address and length of all parts in flash, with their content.
     sections: Vec<(u32, Vec<u8>)>,
     /// Where the variables are, without places kept free for stack and heap.
@@ -206,13 +208,13 @@ impl Program {
             range.contains(&address).then_some(range)
         })?;
         let after = |start: &u32| *start > address && *start < section.end;
-        let next = self.symbols.values().copied().filter(after).min();
+        let next = self.labels().map(|(_, start)| *start).filter(after).min();
         let end = next.unwrap_or(section.end);
         if let Some(function) = self.function_at(address) {
             let start = function.range.start;
             return Some((&function.name, start..end.max(function.range.end)));
         }
-        let before = self.symbols.iter();
+        let before = self.labels();
         let before = before.filter(|(_, start)| **start <= address && **start >= section.start);
         let (name, start) =
             before.max_by_key(|(name, start)| (**start, std::cmp::Reverse(*name)))?;
@@ -257,6 +259,12 @@ impl Program {
 
     pub fn has_debug_information(&self) -> bool {
         !self.rows.is_empty()
+    }
+
+    /// The symbols that name a place.
+    fn labels(&self) -> impl Iterator<Item = (&String, &u32)> {
+        let symbols = self.symbols.iter();
+        symbols.filter(|(name, _)| !self.constants.contains(*name))
     }
 
     fn function_at(&self, address: u32) -> Option<&Function> {

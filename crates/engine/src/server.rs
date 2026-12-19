@@ -25,6 +25,10 @@ pub(crate) enum Incoming {
     /// A line that is not a valid request.
     Wrong(ClientId, u64, Failure),
     Built(ClientId, u64, api::BuildReport),
+    /// The tools of the framework have written the program, or failed.
+    Written(ClientId, u64, bool),
+    /// From the serial port with this number, or why it was lost.
+    Received(u64, std::result::Result<Vec<u8>, String>),
     Output(String),
 }
 

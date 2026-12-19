@@ -15,6 +15,7 @@ probe-jlink.workspace = true
 probe-stlink.workspace = true
 project.workspace = true
 serde_json.workspace = true
+serial.workspace = true
 settings.workspace = true
 symbols.workspace = true
 tools.workspace = true

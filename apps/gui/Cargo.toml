@@ -15,6 +15,7 @@ client.workspace = true
 futures-channel.workspace = true
 language.workspace = true
 project.workspace = true
+serde.workspace = true
 settings.workspace = true
 tools.workspace = true
 trash.workspace = true
@@ -25,6 +26,7 @@ gpui = { version = "=0.3.0", default-features = false, features = ["profiler"], 
 
 [dev-dependencies]
 engine.workspace = true
+serde_json.workspace = true
 gpui-kit = { version = "=1.0.0", features = ["test-support"] }
 
 [features]

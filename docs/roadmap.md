@@ -8,7 +8,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** Write and navigate firmware without needing another editor.
 
-18 of 29 functions done, 0 in preview.
+22 of 29 functions done, 0 in preview.
 
 ### Work to do
 
@@ -25,7 +25,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [x] Search in the whole project
 - [x] Notice files changed by other programs
 - [x] Ask before unsaved text is lost
-- [ ] Remember open tabs and breakpoints
+- [x] Remember open tabs and breakpoints
 - [ ] Recover unsaved text after a crash
 - [ ] Replace in the whole project
 - [ ] Two files side by side
@@ -42,9 +42,9 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [x] Guide for the first start: tools, chip, probe, build
 - [x] Settings of the project: chip, probe, interface, speed, build
 - [x] Download clangd for macOS, Windows and Linux
-- [ ] Find references
-- [ ] Rename a symbol in all files
-- [ ] List the functions and types of a file
+- [x] Find all uses of a name
+- [x] Rename a symbol in all files
+- [x] List the functions and types of a file
 - [ ] Apply the corrections that clangd proposes
 - [ ] Comment, move and duplicate lines
 - [ ] Fold functions and blocks
@@ -172,7 +172,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** Program and debug an nRF5x or an ESP32 board as easily as an STM32, with or without Zephyr.
 
-0 of 13 functions done, 2 in preview.
+2 of 16 functions done, 7 in preview.
 
 ### Work to do
 
@@ -185,14 +185,17 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [ ] Nordic nRF5x: identify and program *(preview)*
 - [ ] Nordic nRF5x: full debugging *(preview)*
 - [ ] Nordic nRF5x: unlock a protected chip
-- [ ] Nordic nRF5x: program a SoftDevice or a bootloader together with the program
+- [ ] Nordic nRF5x: program a SoftDevice or a bootloader together with the program *(preview)*
 - [ ] Nordic nRF5x: keep the radio alive at a breakpoint
-- [ ] Zephyr: open, build and program projects
-- [ ] Zephyr: choose the board, edit Kconfig and devicetree
+- [ ] Zephyr: open, build and program projects *(preview)*
+- [x] Zephyr: choose the board from a list
+- [ ] Zephyr: edit Kconfig and devicetree
 - [ ] Zephyr: threads with their stacks and state
-- [ ] ESP32: program through USB or a serial port
-- [ ] ESP32: open, build and configure ESP-IDF projects
-- [ ] ESP32: serial monitor that explains a crash with source lines
+- [ ] ESP32: program through USB or a serial port *(preview)*
+- [ ] ESP32: open and build ESP-IDF projects *(preview)*
+- [ ] ESP32: serial monitor that explains a crash with source lines *(preview)*
+- [ ] ESP32: change the configuration of ESP-IDF
+- [x] Serial port of any board: read and write text
 - [ ] ESP32-C, H and P: debugging
 - [ ] ESP32, S2 and S3: debugging
 

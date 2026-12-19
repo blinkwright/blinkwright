@@ -8,6 +8,7 @@ mod memory_tools;
 mod peripherals;
 mod plot;
 pub mod rules;
+mod serial;
 mod session;
 mod text;
 mod traces;
@@ -15,6 +16,7 @@ mod tree;
 
 pub use bottom::{BottomPanel, Tab, output_view};
 pub use inspector::{Inspector, ShowLine};
+pub use serial::SerialView;
 pub use session::{Session, SessionEvent};
 
 use gpui_kit::{component::ActiveTheme as _, *};

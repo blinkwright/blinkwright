@@ -7,11 +7,11 @@ use std::{
 };
 
 use api::{
-    Assign, BuildReport, Connect, Connection, Disconnect, Evaluate, Event, Failure, Format, Frame,
-    GetLocals, GetRegisters, GetStack, GetStackUse, GetStatus, ListBreakpoints, ListWatchpoints,
-    MeasureStack, Pause, Reason, RegisterValue, Request, Reset, Run, RunBuild, RunTo, Samples,
-    SendLog, SetBreakpoints, SetWatch, SetWatchpoints, StackUse, State, Step, StepKind, Stop,
-    Watched,
+    Assign, BuildReport, CloseSerial, Connect, Connection, Disconnect, Evaluate, Event, Failure,
+    Format, Frame, GetLocals, GetRegisters, GetStack, GetStackUse, GetStatus, ListBreakpoints,
+    ListWatchpoints, MeasureStack, OpenSerial, Pause, Reason, RegisterValue, Request, Reset,
+    ResetSerial, Run, RunBuild, RunTo, Samples, SendLog, SendSerial, SerialState, SetBreakpoints,
+    SetWatch, SetWatchpoints, StackUse, State, Step, StepKind, Stop, Watched, WriteProgram,
 };
 use client::Client;
 use futures_channel::{mpsc, oneshot};
@@ -33,6 +33,8 @@ pub enum SessionEvent {
     /// active function.
     Place,
     Built(BuildReport),
+    /// The program was written without debugging.
+    Written,
 }
 
 type Action = Box<dyn FnOnce(&mut Session, &Client, &mut Context<Session>)>;
@@ -56,6 +58,9 @@ pub struct Session {
     connection: Option<Connection>,
     connected_at: Option<Instant>,
     building: bool,
+    /// Writes the program without debugging.
+    writing: bool,
+    serial: SerialState,
     last_build: Option<BuildReport>,
     /// A step or a similar action is on its way, and the old values stay
     /// visible to avoid flicker.
@@ -80,6 +85,7 @@ pub struct Session {
     pub traces: Traces,
     pub log: Text,
     pub output: Text,
+    pub serial_text: Text,
     /// Breakpoints that the engine knows, as a number of their changes.
     sent_breakpoints: usize,
 }
@@ -106,6 +112,8 @@ impl Session {
             connection: None,
             connected_at: None,
             building: false,
+            writing: false,
+            serial: SerialState::default(),
             last_build: None,
             moving: false,
             changes: 0,
@@ -122,6 +130,7 @@ impl Session {
             traces: Traces::default(),
             log: Text::new(),
             output: Text::new(),
+            serial_text: Text::new(),
             sent_breakpoints: 0,
         }
     }
@@ -151,7 +160,7 @@ impl Session {
 
     /// Building or connecting, so nothing else can start.
     pub fn is_busy(&self) -> bool {
-        self.building || matches!(self.state, State::Busy { .. })
+        self.building || self.writing || matches!(self.state, State::Busy { .. })
     }
 
     pub fn is_building(&self) -> bool {
@@ -189,6 +198,9 @@ impl Session {
             self.lost();
             self.last_build = None;
             self.building = false;
+            self.writing = false;
+            self.serial = SerialState::default();
+            self.serial_text.clear();
             self.log.clear();
             self.output.clear();
         }
@@ -275,9 +287,11 @@ impl Session {
                     |this, result, cx| {
                         let found = result.unwrap_or_default();
                         this.breakpoints.update(cx, |breakpoints, cx| {
-                            if breakpoints.adopt_variables(&found) {
+                            let asked = breakpoints.is_remembered();
+                            if breakpoints.adopt_variables(&found) || asked {
                                 cx.notify();
                             }
+                            breakpoints.settle();
                         });
                     },
                     cx,
@@ -372,10 +386,19 @@ impl Session {
                 let time = self.connected_at.map(|start| start.elapsed().as_secs_f32());
                 self.log.push(&log.text, time);
             }
+            Event::Serial(state) => {
+                if !state.problem.is_empty() {
+                    cx.emit(SessionEvent::Failed(sentence(&state.problem)));
+                }
+                self.serial = state;
+            }
+            Event::Received(output) => self.serial_text.push(&output.text, None),
             Event::Output(output) => self.output.push(&output.text, None),
             Event::Closed => {
                 self.engine = Engine::Off;
                 self.building = false;
+                self.writing = false;
+                self.serial = SerialState::default();
                 self.lost();
             }
         }
@@ -633,11 +656,84 @@ impl Session {
         let builds = self.folder.as_ref().is_some_and(|folder| {
             project::build_command(folder, self.project.read(cx).get()).is_some()
         });
+        let start = |this: &mut Self, cx: &mut Context<Self>| {
+            // Nobody can debug an ESP32 here yet. Its text has to do.
+            if this.is_esp(cx) {
+                this.write_program(cx);
+            } else {
+                this.connect(true, cx);
+            }
+        };
         if builds {
-            self.build(|this, cx| this.connect(true, cx), cx);
+            self.build(start, cx);
         } else {
-            self.connect(true, cx);
+            start(self, cx);
         }
+    }
+
+    pub fn is_esp(&self, cx: &App) -> bool {
+        let folder = self.folder.as_deref();
+        let chip = folder.map(|folder| self.project.read(cx).get().chip(folder));
+        chip.is_some_and(|chip| project::esp_target(&chip).is_some())
+    }
+
+    pub fn is_writing(&self) -> bool {
+        self.writing
+    }
+
+    pub fn serial(&self) -> &SerialState {
+        &self.serial
+    }
+
+    /// Writes the program to the chip and starts it, without debugging.
+    pub fn write_program(&mut self, cx: &mut Context<Self>) {
+        if self.is_busy() {
+            return;
+        }
+        self.writing = true;
+        self.ask(
+            WriteProgram {},
+            |this, result, cx| {
+                this.writing = false;
+                match result {
+                    Ok(()) => {
+                        // A port that was open is open again already.
+                        if this.serial.port.is_none() && this.is_esp(cx) {
+                            this.serial_text.clear();
+                            this.open_serial(cx);
+                        }
+                        cx.emit(SessionEvent::Written);
+                    }
+                    Err(failure) => this.failed(failure, cx),
+                }
+                cx.notify();
+            },
+            cx,
+        );
+        cx.notify();
+    }
+
+    pub fn open_serial(&mut self, cx: &mut Context<Self>) {
+        let request = OpenSerial {
+            port: String::new(),
+            baud: None,
+            // The first lines of the program are the most interesting ones.
+            reset: self.is_esp(cx),
+        };
+        // The event tells a failure.
+        self.ask(request, |_, _, _| {}, cx);
+    }
+
+    pub fn close_serial(&mut self, cx: &mut Context<Self>) {
+        self.tell(CloseSerial {}, cx);
+    }
+
+    pub fn reset_serial(&mut self, cx: &mut Context<Self>) {
+        self.tell(ResetSerial {}, cx);
+    }
+
+    pub fn send_serial(&mut self, text: String, cx: &mut Context<Self>) {
+        self.tell(SendSerial { text }, cx);
     }
 
     /// Without `write`, the program that is already on the chip continues.
@@ -854,7 +950,7 @@ impl Session {
     /// Tells the engine about changes by the user.
     fn send_breakpoints(&mut self, cx: &mut Context<Self>) {
         let breakpoints = self.breakpoints.read(cx);
-        if breakpoints.changes() == self.sent_breakpoints {
+        if breakpoints.changes() == self.sent_breakpoints || breakpoints.is_remembered() {
             return;
         }
         if !matches!(self.engine, Engine::On(_)) {

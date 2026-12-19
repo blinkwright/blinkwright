@@ -12,6 +12,7 @@ use gpui_kit::{
     prelude::FluentBuilder as _,
     *,
 };
+use project::System;
 use settings::History;
 use tools::Tool;
 
@@ -151,8 +152,11 @@ impl Guide {
     /// The chip that the project itself names is nearly always right.
     fn accept_suggestion(&mut self, cx: &mut Context<Self>) {
         let project = self.project.read(cx);
-        let chosen = !project.get().target.chip.is_empty();
-        let chip = project.folder().and_then(project::suggest_chip);
+        let chosen = project.get().has_target();
+        // Zephyr builds for a board, which only the user knows.
+        let folder = project.folder();
+        let folder = folder.filter(|folder| project::system(folder) != System::Zephyr);
+        let chip = folder.and_then(project::suggest_chip);
         let project = self.project.clone();
         if let (false, Some(chip)) = (chosen, chip) {
             // The project file can be busy telling about its new folder.
@@ -180,7 +184,7 @@ impl Guide {
     fn can_go(&self, cx: &App) -> bool {
         match self.step() {
             Step::Folder => self.has_folder(cx),
-            Step::Chip => !self.project.read(cx).get().target.chip.is_empty(),
+            Step::Chip => self.project.read(cx).get().has_target(),
             _ => true,
         }
     }
@@ -274,7 +278,7 @@ impl Guide {
                 ),
             )
             .child(muted(
-                "Projects for CMake, Make and STM32CubeIDE work as they are. Nothing in them is \
+                "Projects for CMake, Make, STM32CubeIDE, Zephyr and ESP-IDF work as they are. Nothing in them is \
                  changed, except for one new file with your choices, blinkwright.toml.",
                 cx,
             ))

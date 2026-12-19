@@ -9,11 +9,11 @@ A fast, native, open-source IDE for microcontroller firmware, built around the d
 ## Progress
 
 <!-- progress: written by `cargo xtask features` -->
-**22 of 114 functions are done** and 41 can be tried as a preview.
+**28 of 117 functions are done** and 46 can be tried as a preview.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/progress-dark.svg">
-  <img src="docs/images/progress-light.svg" alt="Functions done in each step: Editor 18 of 29, Run control 3 of 17, Live inspection 0 of 27, Build and projects 1 of 12, Automation 0 of 4, Nordic, ESP32 and Zephyr 0 of 13, Trace and timing 0 of 6, More hardware 0 of 6">
+  <img src="docs/images/progress-light.svg" alt="Functions done in each step: Editor 22 of 29, Run control 3 of 17, Live inspection 0 of 27, Build and projects 1 of 12, Automation 0 of 4, Nordic, ESP32 and Zephyr 2 of 16, Trace and timing 0 of 6, More hardware 0 of 6">
 </picture>
 <!-- /progress -->
 
@@ -63,6 +63,10 @@ For a real board, choose the chip and the probe in the project settings. J-Link 
 ![Registers of a serial port with their fields, while the program is halted](docs/images/debug-peripherals.png)
 
 ![Completion of the members of a structure, with their types](docs/images/edit-suggestions.png)
+
+### Zephyr and ESP32
+
+Open the folder of a project for [Zephyr](https://docs.zephyrproject.org/latest/develop/getting_started/) or [ESP-IDF](https://docs.espressif.com/projects/esp-idf/) and choose the board or the chip. F5 does the rest, with the installed framework. A Zephyr program is debugged like any other. An ESP32 is written through its serial port and its text appears below the editor, where a crash is explained with lines of the source. [More](docs/commands.md#zephyr-and-esp32)
 
 ## Documents
 

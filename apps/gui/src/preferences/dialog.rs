@@ -71,7 +71,7 @@ impl Page {
             Self::Editing => "How the editor behaves while you write.",
             Self::Assistance => "Suggestions and errors while you write C and C++.",
             Self::Tools => "Programs that Blinkwright works with.",
-            Self::Chip => "The microcontroller that runs this program.",
+            Self::Chip => "The microcontroller or the board that runs this program.",
             Self::Probe => "What connects this computer to the chip.",
             Self::Build => "How the program is made and where it stops first.",
         }

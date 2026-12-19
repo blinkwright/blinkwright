@@ -12,9 +12,11 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 
-use api::{Call, Event, Failure, Log, Message, Named, Output, Reason, Request, State, Status};
+use api::{
+    Call, Event, Failure, Log, Message, Named, Output, Reason, Request, SerialState, State, Status,
+};
 use probe::Register;
-use project::Project;
+use project::{Project, System};
 use serde_json::Value;
 use settings::Settings;
 use symbols::{Program, Write};
@@ -22,13 +24,14 @@ use symbols::{Program, Write};
 use crate::{
     Error, Result, assembly,
     breakpoints::{Breakpoints, DataPlan, Plan},
-    build,
+    build::{self, Job},
     core::{changes, from_dwarf},
     error, memory, open, peripheral,
     peripheral::Peripherals,
     rules::Hits,
     server::{ClientId, Incoming},
     session::Session,
+    terminal::{self, Terminal},
     watch::Watch,
 };
 
@@ -45,6 +48,7 @@ const IDLE_BREAKPOINTS: Duration = Duration::from_secs(10 * 60);
 const IDLE_CONNECTED: Duration = Duration::from_secs(60 * 60);
 /// Failed requests in a row before the connection counts as lost.
 const LOST: u32 = 5;
+const WRITING: &str = "Writing the program";
 const LARGEST_READ: u32 = 1 << 20;
 
 pub(crate) struct Worker {
@@ -62,7 +66,14 @@ pub(crate) struct Worker {
     loaded: Option<(PathBuf, SystemTime)>,
     peripherals: Peripherals,
     session: Option<Session>,
+    terminal: Option<Terminal>,
+    /// Number of the last one.
+    terminals: u64,
+    /// The port to open again when the program is written.
+    reopen: Option<(String, u32)>,
     building: bool,
+    /// Other tools write the program.
+    writing: bool,
     /// Failed requests in a row.
     failures: u32,
     next_poll: Instant,
@@ -93,7 +104,11 @@ impl Worker {
             loaded: None,
             peripherals: Peripherals::default(),
             session: None,
+            terminal: None,
+            terminals: 0,
+            reopen: None,
             building: false,
+            writing: false,
             failures: 0,
             next_poll: now,
             next_log: now,
@@ -111,14 +126,18 @@ impl Worker {
                 Err(RecvTimeoutError::Disconnected) => break,
             }
             self.look_at_chip();
-            let limit = if self.session.is_some() {
+            let limit = if self.session.is_some() || self.terminal.is_some() {
                 IDLE_CONNECTED
             } else if !self.breakpoints.is_empty() {
                 IDLE_BREAKPOINTS
             } else {
                 IDLE
             };
-            if self.clients.is_empty() && !self.building && self.idle_since.elapsed() > limit {
+            if self.clients.is_empty()
+                && !self.building
+                && !self.writing
+                && self.idle_since.elapsed() > limit
+            {
                 break;
             }
         }
@@ -147,6 +166,22 @@ impl Worker {
             }
             Incoming::Left(client) => self.leave(client),
             Incoming::Output(text) => self.output(text),
+            Incoming::Received(id, data) => self.received(id, data),
+            Incoming::Written(client, id, success) => {
+                self.writing = false;
+                self.tell_state();
+                if let Some((port, baud)) = self.reopen.take()
+                    && let Err(error) = self.open_serial(port, baud, success)
+                {
+                    self.output(format!("{error}\n"));
+                }
+                let result = if success {
+                    Ok(Value::Null)
+                } else {
+                    Err(Failure::new("the program was not written"))
+                };
+                self.send(client, &Message::response(id, result));
+            }
             Incoming::Wrong(client, id, failure) => {
                 self.send(client, &Message::response(id, Err(failure)));
             }
@@ -231,6 +266,11 @@ impl Worker {
     }
 
     fn state(&self) -> State {
+        if self.writing {
+            return State::Busy {
+                action: WRITING.into(),
+            };
+        }
         let session = self.session.as_ref();
         session.map_or(State::Disconnected, |session| session.state.clone())
     }
@@ -286,7 +326,106 @@ impl Worker {
     }
 
     fn project(&self) -> Result<Project> {
-        Project::load(&self.folder).map_err(|error| Error(error.to_string()))
+        let mut project = Project::load(&self.folder).map_err(|error| Error(error.to_string()))?;
+        project.target.chip = project.chip(&self.folder);
+        Ok(project)
+    }
+
+    fn open_serial(&mut self, port: String, baud: u32, reset: bool) -> Result<SerialState> {
+        self.terminal = None;
+        self.terminals += 1;
+        let sender = self.sender.clone();
+        let opened = Terminal::open(self.terminals, port, baud, reset, sender);
+        let state = opened.as_ref().map_or_else(
+            |error| SerialState {
+                problem: error.to_string(),
+                ..SerialState::default()
+            },
+            |terminal| terminal.state.clone(),
+        );
+        self.terminal = opened.ok();
+        self.tell(&Event::Serial(state.clone()));
+        if self.terminal.is_none() {
+            return error(state.problem);
+        }
+        Ok(state)
+    }
+
+    fn close_serial(&mut self) {
+        if self.terminal.take().is_some() {
+            self.tell(&Event::Serial(SerialState::default()));
+        }
+    }
+
+    fn received(&mut self, id: u64, data: std::result::Result<Vec<u8>, String>) {
+        let Some(terminal) = self.terminal.as_mut().filter(|t| t.id == id) else {
+            return;
+        };
+        match data {
+            Ok(data) => {
+                let text = terminal.receive(&data, &self.program, &self.folder);
+                self.tell(&Event::Received(Output { text }));
+            }
+            Err(problem) => {
+                self.terminal = None;
+                self.tell(&Event::Serial(SerialState {
+                    problem: format!("The serial port is lost: {problem}"),
+                    ..SerialState::default()
+                }));
+            }
+        }
+    }
+
+    fn terminal(&mut self) -> Result<&mut Terminal> {
+        match &mut self.terminal {
+            Some(terminal) => Ok(terminal),
+            None => error("no serial port is open"),
+        }
+    }
+
+    /// Writes the program without debugging it. True if that happens in the
+    /// background.
+    fn write_program(&mut self, client: ClientId, id: u64) -> Result<bool> {
+        if self.building || self.writing {
+            return error("a build is already running");
+        }
+        self.session = None;
+        let project = self.project()?;
+        if project::esp_target(&project.target.chip).is_none() {
+            let result = self.connect(true, false).and_then(|()| {
+                let (session, program) = self.session()?;
+                session.run(program)
+            });
+            self.session = None;
+            self.tell_breakpoints();
+            self.tell_state();
+            return result.map(|()| false);
+        }
+        let open = self.terminal.as_ref().map(|t| t.state.clone());
+        let port = match open.as_ref().and_then(|state| state.port.clone()) {
+            Some(port) => port,
+            None => terminal::choose(&project)?,
+        };
+        let Some(command) = project::flash_command(&self.folder, &project, &port) else {
+            return error(format!("`{port}` is not the name of a serial port"));
+        };
+        // Only one program can use the port.
+        self.reopen = open.map(|state| (port, state.baud));
+        self.close_serial();
+        self.writing = true;
+        self.tell_state();
+        self.job(command, client, id).flash(self.sender.clone());
+        Ok(true)
+    }
+
+    fn job(&self, command: String, client: ClientId, id: u64) -> Job {
+        Job {
+            folder: self.folder.clone(),
+            command,
+            compiler: compiler(),
+            client,
+            id,
+        }
     }
 
     /// Reads the compiled program again if it has changed. Not during a
@@ -417,8 +556,42 @@ impl Worker {
                 self.build(client, id)?;
                 None
             }
+            Call::ListBoards(request) => reply(
+                &request,
+                &build::boards(&self.folder, compiler().as_deref())?,
+            ),
+            Call::WriteProgram(request) => {
+                if self.write_program(client, id)? {
+                    return Ok(None);
+                }
+                reply(&request, &())
+            }
+            Call::ListPorts(request) => reply(&request, &terminal::list()?),
+            Call::GetSerial(request) => {
+                let state = self.terminal.as_ref().map(|t| t.state.clone());
+                reply(&request, &state.unwrap_or_default())
+            }
+            Call::OpenSerial(request) => {
+                if self.writing {
+                    return error("the port is in use while the program is written");
+                }
+                let project = self.project()?;
+                let port = match request.port.as_str() {
+                    "" => terminal::choose(&project)?,
+                    port => port.to_owned(),
+                };
+                let baud = request.baud.unwrap_or(project.debug.baud);
+                self.load_program();
+                reply(&request, &self.open_serial(port, baud, request.reset)?)
+            }
+            Call::CloseSerial(request) => {
+                self.close_serial();
+                reply(&request, &())
+            }
+            Call::SendSerial(request) => reply(&request, &self.terminal()?.send(&request.text)?),
+            Call::ResetSerial(request) => reply(&request, &self.terminal()?.reset()?),
             Call::Connect(request) => {
-                let result = self.connect(request.program);
+                let result = self.connect(request.program, true);
                 if result.is_err() {
                     self.session = None;
                 }
@@ -680,20 +853,25 @@ impl Worker {
     }
 
     fn build(&mut self, client: ClientId, id: u64) -> Result<()> {
-        if self.building {
+        if self.building || self.writing {
             return error("a build is already running");
         }
         let project = self.project()?;
+        if project::system(&self.folder) == System::Zephyr
+            && project.target.board.is_empty()
+            && project.build.command.is_empty()
+            && !self.folder.join("build/CMakeCache.txt").is_file()
+        {
+            return error("Zephyr builds for a board. Choose it in the project settings");
+        }
         let Some(command) = project::build_command(&self.folder, &project) else {
             return error(
                 "it is not clear how to build this project. Set the build command in the \
                  project settings",
             );
         };
-        let compiler = compiler();
         self.building = true;
-        let sender = self.sender.clone();
-        build::start(&self.folder, command, compiler, client, id, sender);
+        self.job(command, client, id).build(self.sender.clone());
         Ok(())
     }
 
@@ -741,7 +919,10 @@ impl Worker {
         ))
     }
 
-    fn connect(&mut self, write: bool) -> Result<()> {
+    fn connect(&mut self, write: bool, stop: bool) -> Result<()> {
+        if self.writing {
+            return error("the program is being written");
+        }
         // Frees the probe and allows to load a new program.
         self.session = None;
         self.load_program();
@@ -750,6 +931,12 @@ impl Worker {
         if write && file.is_none() {
             return error("there is no compiled program yet. Build the project first");
         }
+        if project::esp_target(&project.target.chip).is_some() {
+            return error(
+                "an ESP32 cannot be debugged yet. Write the program, and read its text from \
+                 the serial port",
+            );
+        }
         self.failures = 0;
         self.busy("Connecting");
         let opened = open::open(&project)?;
@@ -757,13 +944,13 @@ impl Worker {
         let program = &self.program;
         if let (true, Some(file)) = (write, file) {
             let event = Event::State(State::Busy {
-                action: "Writing the program".into(),
+                action: WRITING.into(),
             });
             let message = Message::event(&event).to_line();
             for lines in self.clients.values() {
                 lines.try_send(message.clone()).ok();
             }
-            session.program(&file)?;
+            session.program(&project::images(&self.folder, &project, &file))?;
             session.look(program, Reason::Start)?;
         } else {
             session.look(program, Reason::Request)?;
@@ -780,6 +967,7 @@ impl Worker {
         self.apply_watchpoints()?;
         let (session, program) = self.session()?;
         if write
+            && stop
             && !project.debug.stop_at.is_empty()
             && let Some(start) = program.symbol(&project.debug.stop_at)
         {

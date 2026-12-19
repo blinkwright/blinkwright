@@ -1,5 +1,7 @@
 //! One box to go to a file or to find a command by name.
 
+use crate::assistant::Symbol;
+
 use std::{
     cell::Cell,
     path::{Path, PathBuf},
@@ -11,7 +13,7 @@ use gpui_kit::{
         ActiveTheme as _, Icon, IconName, Sizable as _, WindowExt as _,
         command::{Command, CommandItem, CommandState},
         h_flex,
-        input::Escape,
+        input::{Escape, Position},
         kbd::Kbd,
         v_flex,
     },
@@ -24,32 +26,52 @@ const MAX_RESULTS: usize = 60;
 pub enum Choice {
     File(PathBuf),
     Command(usize),
+    Symbol(usize),
+}
+
+/// What there is to choose from.
+#[derive(Default)]
+pub struct Content {
+    pub folder: PathBuf,
+    pub files: Rc<Vec<PathBuf>>,
+    pub commands: &'static [NamedAction],
+    /// The names in the active file.
+    pub symbols: Vec<Symbol>,
+}
+
+/// Where the user wants to go.
+pub enum Chosen<'a> {
+    File(&'a Path),
+    Place(Position),
 }
 
 /// A name in the list and what it does.
 pub type NamedAction = (&'static str, fn() -> Box<dyn Action>);
 
 struct Palette {
-    folder: PathBuf,
-    files: Rc<Vec<PathBuf>>,
-    commands: &'static [NamedAction],
+    content: Content,
     results: Vec<Choice>,
 }
 
 impl Palette {
     fn search(&mut self, query: &str) {
         let query = query.trim().to_lowercase();
-        let files = self.files.iter().filter_map(|path| {
-            let relative = path.strip_prefix(&self.folder).unwrap_or(path);
+        let files = self.content.files.iter().filter_map(|path| {
+            let relative = path.strip_prefix(&self.content.folder).unwrap_or(path);
             let score = rank(&relative.to_string_lossy(), &query)?;
             Some((score, Choice::File(path.clone())))
         });
+        let symbols = self.content.symbols.iter().enumerate();
+        let symbols = symbols.filter_map(|(index, symbol)| {
+            Some((rank(&symbol.name, &query)?, Choice::Symbol(index)))
+        });
         let commands = self
+            .content
             .commands
             .iter()
             .enumerate()
             .filter_map(|(index, (name, _))| Some((rank(name, &query)?, Choice::Command(index))));
-        let mut results: Vec<_> = files.chain(commands).collect();
+        let mut results: Vec<_> = files.chain(commands).chain(symbols).collect();
         // Equal results keep the order of the project.
         results.sort_by_key(|(score, _)| std::cmp::Reverse(*score));
         results.truncate(MAX_RESULTS);
@@ -94,17 +116,14 @@ fn rank(text: &str, query: &str) -> Option<i32> {
 }
 
 pub fn open(
-    folder: PathBuf,
-    files: Rc<Vec<PathBuf>>,
-    commands: &'static [NamedAction],
-    on_open: impl Fn(&Path, &mut Window, &mut App) + 'static,
+    placeholder: &'static str,
+    content: Content,
+    on_open: impl Fn(Chosen, &mut Window, &mut App) + 'static,
     window: &mut Window,
     cx: &mut App,
 ) {
     let mut palette = Palette {
-        folder,
-        files,
-        commands,
+        content,
         results: Vec::new(),
     };
     palette.search("");
@@ -144,7 +163,7 @@ pub fn open(
                             .bordered(false)
                             .rounded(cx.theme().radius_lg)
                             .max_h(px(420.))
-                            .placeholder("Go to a file or find a command")
+                            .placeholder(placeholder)
                             .filterable(false)
                             .on_query(move |text, window, cx| {
                                 query.update(cx, |palette, _| palette.search(text));
@@ -155,22 +174,23 @@ pub fn open(
                                 else {
                                     return;
                                 };
-                                let action = match &choice {
-                                    Choice::Command(index) => {
-                                        Some(confirm.read(cx).commands[*index].1())
-                                    }
-                                    Choice::File(_) => None,
-                                };
                                 window.close_dialog(cx);
-                                match (choice, action) {
-                                    (Choice::File(path), _) => on_open(&path, window, cx),
-                                    (_, Some(action)) => {
+                                let content = &confirm.read(cx).content;
+                                match choice {
+                                    Choice::File(path) => {
+                                        on_open(Chosen::File(&path), window, cx);
+                                    }
+                                    Choice::Symbol(index) => {
+                                        let start = content.symbols[index].start;
+                                        on_open(Chosen::Place(start), window, cx);
+                                    }
+                                    Choice::Command(index) => {
+                                        let action = content.commands[index].1();
                                         if let Some(focus) = &focus {
                                             focus.focus(window, cx);
                                         }
                                         window.dispatch_action(action, cx);
                                     }
-                                    _ => {}
                                 }
                             })
                             .items(items(palette.read(cx))),
@@ -186,7 +206,7 @@ fn items(palette: &Palette) -> Vec<CommandItem> {
         .iter()
         .map(|choice| match choice {
             Choice::File(path) => {
-                let relative = path.strip_prefix(&palette.folder).unwrap_or(path);
+                let relative = path.strip_prefix(&palette.content.folder).unwrap_or(path);
                 let name: SharedString = file_name(path);
                 let folder: SharedString = relative
                     .parent()
@@ -204,8 +224,24 @@ fn items(palette: &Palette) -> Vec<CommandItem> {
                     )
                 })
             }
+            Choice::Symbol(index) => {
+                let Symbol {
+                    name,
+                    detail,
+                    start,
+                } = palette.content.symbols[*index].clone();
+                let name = SharedString::from(name);
+                let place = SharedString::from(format!("{}", start.line + 1));
+                let detail = SharedString::from(detail);
+                CommandItem::new().label(name.clone()).child(move |_, cx| {
+                    let muted = || div().text_xs().text_color(cx.theme().muted_foreground);
+                    row(IconName::ChevronRight, name.clone(), cx)
+                        .child(muted().flex_1().truncate().child(detail.clone()))
+                        .child(muted().child(place.clone()))
+                })
+            }
             Choice::Command(index) => {
-                let (name, action) = palette.commands[*index];
+                let (name, action) = palette.content.commands[*index];
                 CommandItem::new().label(name).child(move |window, cx| {
                     row(IconName::ChevronRight, name.into(), cx)
                         .child(div().flex_1())

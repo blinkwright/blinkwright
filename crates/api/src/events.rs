@@ -19,8 +19,23 @@ pub enum Event {
     Log(Log),
     /// Text from the compiler and from the engine itself.
     Output(Output),
+    /// The serial port was opened, closed or lost.
+    Serial(SerialState),
+    /// Text from the serial port. Lines that begin with `---` explain
+    /// addresses in the line before.
+    Received(Output),
     /// The engine has ended or the connection is lost. Made by the client.
     Closed,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct SerialState {
+    /// The open port.
+    pub port: Option<String>,
+    pub baud: u32,
+    /// Why the port was lost.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub problem: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

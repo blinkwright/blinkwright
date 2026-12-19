@@ -3,9 +3,11 @@
 
 mod clangd;
 mod client;
+mod edits;
 
 pub use clangd::{Clangd, compile_commands};
 pub use client::{Client, Error, Event};
+pub use edits::{edits_by_file, replace};
 pub use lsp_types;
 
 use std::{path::Path, path::PathBuf, str::FromStr as _};

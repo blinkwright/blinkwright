@@ -3,7 +3,7 @@
 
 use std::{
     cell::RefCell,
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, HashMap, HashSet},
     path::{Path, PathBuf},
     rc::Rc,
 };
@@ -19,15 +19,21 @@ use language::{
     Clangd, Client, Event, SwitchSourceHeader, compile_commands,
     lsp_types::{
         CompletionContext, CompletionItem, CompletionParams, CompletionResponse, Diagnostic,
-        DidChangeTextDocumentParams, DidCloseTextDocumentParams, DidOpenTextDocumentParams,
-        DidSaveTextDocumentParams, DocumentFormattingParams, FormattingOptions,
-        GotoDefinitionParams, GotoDefinitionResponse, Hover, HoverParams, LocationLink,
-        TextDocumentContentChangeEvent, TextDocumentIdentifier, TextDocumentItem,
-        TextDocumentPositionParams, TextEdit, VersionedTextDocumentIdentifier,
+        DidChangeConfigurationParams, DidChangeTextDocumentParams, DidCloseTextDocumentParams,
+        DidOpenTextDocumentParams, DidSaveTextDocumentParams, DocumentFormattingParams,
+        DocumentSymbol, DocumentSymbolParams, DocumentSymbolResponse, FormattingOptions,
+        GotoDefinitionParams, GotoDefinitionResponse, Hover, HoverParams, LocationLink, Position,
+        Range, ReferenceContext, ReferenceParams, RenameParams, TextDocumentContentChangeEvent,
+        TextDocumentIdentifier, TextDocumentItem, TextDocumentPositionParams, TextEdit,
+        VersionedTextDocumentIdentifier, WorkspaceEdit,
         notification::{
-            DidChangeTextDocument, DidCloseTextDocument, DidOpenTextDocument, DidSaveTextDocument,
+            DidChangeConfiguration, DidChangeTextDocument, DidCloseTextDocument,
+            DidOpenTextDocument, DidSaveTextDocument,
         },
-        request::{Completion, Formatting, GotoDefinition, HoverRequest},
+        request::{
+            Completion, DocumentSymbolRequest, Formatting, GotoDefinition, HoverRequest,
+            References, Rename,
+        },
     },
     path_to_uri, uri_to_path,
 };
@@ -62,6 +68,8 @@ pub struct Assistant {
     build_information: Option<PathBuf>,
     restarts: usize,
     open: HashMap<PathBuf, OpenFile>,
+    /// Files that only the server has open, to learn about them.
+    visited: HashSet<PathBuf>,
     problems: BTreeMap<PathBuf, Vec<Diagnostic>>,
     events: Task<()>,
 }
@@ -80,6 +88,7 @@ impl Assistant {
             build_information: None,
             restarts: 0,
             open: HashMap::new(),
+            visited: HashSet::new(),
             problems: BTreeMap::new(),
             events: Task::ready(()),
         }
@@ -103,7 +112,13 @@ impl Assistant {
     /// Starts clangd for a folder, if it is not already running for it.
     pub fn start(&mut self, folder: &Path, cx: &mut Context<Self>) {
         let tools = &preferences::get(cx).tools;
-        let program = tools::find(tools::Tool::Clangd, tools.clangd.as_deref());
+        // Only Espressif's own clangd knows all ESP32 chips.
+        let esp = || match project::system(folder) {
+            project::System::EspIdf => tools::esp_idf()?.clangd(),
+            _ => None,
+        };
+        let program = tools.clangd.is_none().then(esp).flatten();
+        let program = program.or_else(|| tools::find(tools::Tool::Clangd, tools.clangd.as_deref()));
         let clangd = program.map(|program| Clangd {
             program,
             folder: folder.into(),
@@ -126,6 +141,7 @@ impl Assistant {
     fn launch(&mut self, cx: &mut Context<Self>) {
         self.client = None;
         self.open.clear();
+        self.visited.clear();
         for path in std::mem::take(&mut self.problems).into_keys() {
             cx.emit(ProblemsChanged(path));
         }
@@ -167,6 +183,9 @@ impl Assistant {
                 let Some(file) = self.open.get(&path) else {
                     return;
                 };
+                if self.visited.contains(&path) {
+                    return;
+                }
                 // A newer text is already on its way to the server.
                 if version.is_some_and(|version| version != file.version) {
                     return;
@@ -194,6 +213,7 @@ impl Assistant {
 
     /// Gives the server the current text. Does nothing if it has it already.
     pub fn sync(&mut self, path: &Path, text: &Rope) {
+        self.visited.remove(path);
         let language = files::language(path);
         let (Some(client), true) = (&self.client, matches!(language, "c" | "cpp")) else {
             return;
@@ -216,6 +236,12 @@ impl Assistant {
                 });
             }
             None => {
+                let header = self.clangd.as_ref().and_then(|c| c.explain_header(path));
+                if let Some(settings) = header {
+                    client.notify::<DidChangeConfiguration>(DidChangeConfigurationParams {
+                        settings,
+                    });
+                }
                 let version = 1;
                 client.notify::<DidOpenTextDocument>(DidOpenTextDocumentParams {
                     text_document: TextDocumentItem::new(
@@ -301,6 +327,111 @@ impl Assistant {
         Some(async move { Ok(request.await?.unwrap_or_default()) })
     }
 
+    /// Whether the server can say something about this file.
+    pub fn knows(&self, path: &Path) -> bool {
+        self.client.is_some() && self.open.contains_key(path)
+    }
+
+    /// Lets the server read files that are not open. The future ends when it
+    /// knows them.
+    pub fn visit(&mut self, files: Vec<(PathBuf, String)>) -> impl Future<Output = ()> + use<> {
+        let mut answers = Vec::new();
+        for (path, text) in files {
+            if self.open.contains_key(&path) {
+                continue;
+            }
+            // The server answers only after it has read the file.
+            answers.extend(self.symbols(&path, &Rope::from(text.as_str())));
+            self.visited.insert(path);
+        }
+        async move {
+            for answer in answers {
+                answer.await.ok();
+            }
+        }
+    }
+
+    /// Closes the files of [`Self::visit`] again.
+    pub fn leave(&mut self, cx: &mut Context<Self>) {
+        for path in std::mem::take(&mut self.visited) {
+            self.close(&path, cx);
+        }
+    }
+
+    /// All places that use the name at `offset`.
+    pub fn references(
+        &mut self,
+        path: &Path,
+        text: &Rope,
+        offset: usize,
+    ) -> Option<impl Future<Output = Result<Vec<(PathBuf, Range)>>> + use<>> {
+        let (client, position) = self.position(path, text, offset)?;
+        let request = client.request::<References>(ReferenceParams {
+            text_document_position: position,
+            work_done_progress_params: Default::default(),
+            partial_result_params: Default::default(),
+            context: ReferenceContext {
+                include_declaration: true,
+            },
+        });
+        Some(async move {
+            let places = request.await?.unwrap_or_default().into_iter();
+            let places = places.filter_map(|at| Some((uri_to_path(&at.uri)?, at.range)));
+            Ok(places.collect())
+        })
+    }
+
+    /// The edits that give the name at `offset` another one.
+    pub fn rename(
+        &mut self,
+        path: &Path,
+        text: &Rope,
+        offset: usize,
+        new_name: String,
+    ) -> Option<impl Future<Output = Result<Option<WorkspaceEdit>>> + use<>> {
+        let (client, position) = self.position(path, text, offset)?;
+        let request = client.request::<Rename>(RenameParams {
+            text_document_position: position,
+            new_name,
+            work_done_progress_params: Default::default(),
+        });
+        Some(async move { Ok(request.await?) })
+    }
+
+    /// Functions, types and variables of a file, in their order.
+    pub fn symbols(
+        &mut self,
+        path: &Path,
+        text: &Rope,
+    ) -> Option<impl Future<Output = Result<Vec<Symbol>>> + use<>> {
+        self.sync(path, text);
+        self.open.get(path)?;
+        let document = TextDocumentIdentifier::new(path_to_uri(path)?);
+        let request =
+            self.client
+                .as_ref()?
+                .request::<DocumentSymbolRequest>(DocumentSymbolParams {
+                    text_document: document,
+                    work_done_progress_params: Default::default(),
+                    partial_result_params: Default::default(),
+                });
+        Some(async move {
+            let mut symbols = Vec::new();
+            match request.await? {
+                Some(DocumentSymbolResponse::Nested(all)) => collect(all, "", &mut symbols),
+                Some(DocumentSymbolResponse::Flat(all)) => {
+                    symbols.extend(all.into_iter().map(|symbol| Symbol {
+                        name: symbol.name,
+                        detail: String::new(),
+                        start: symbol.location.range.start,
+                    }));
+                }
+                None => {}
+            }
+            Ok(symbols)
+        })
+    }
+
     /// The header of a source file, or the source file of a header.
     pub fn counterpart(
         &mut self,
@@ -314,6 +445,31 @@ impl Assistant {
             .as_ref()?
             .request::<SwitchSourceHeader>(TextDocumentIdentifier::new(path_to_uri(path)?));
         Some(async move { uri_to_path(&request.await.ok()??) })
+    }
+}
+
+/// A name in the outline of a file.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Symbol {
+    /// With the type around it, such as `motor_t.speed`.
+    pub name: String,
+    /// The type, or the parameters of a function.
+    pub detail: String,
+    pub start: Position,
+}
+
+fn collect(all: Vec<DocumentSymbol>, around: &str, symbols: &mut Vec<Symbol>) {
+    for symbol in all {
+        let name = match around {
+            "" => symbol.name,
+            around => format!("{around}.{}", symbol.name),
+        };
+        symbols.push(Symbol {
+            name: name.clone(),
+            detail: symbol.detail.unwrap_or_default(),
+            start: symbol.selection_range.start,
+        });
+        collect(symbol.children.unwrap_or_default(), &name, symbols);
     }
 }
 
@@ -531,5 +687,30 @@ mod tests {
         ] {
             assert!(!starts_suggestions(before, new), "{before}{new}");
         }
+    }
+}
+
+#[cfg(test)]
+mod symbol_tests {
+    use super::{DocumentSymbol, collect};
+
+    #[test]
+    fn names_show_where_they_belong() {
+        let symbol = |name: &str, children: serde_json::Value| {
+            let place = serde_json::json!({
+                "start": { "line": 1, "character": 0 }, "end": { "line": 1, "character": 5 },
+            });
+            serde_json::json!({
+                "name": name, "kind": 8, "range": place, "selectionRange": place,
+                "children": children,
+            })
+        };
+        let speed = symbol("speed", serde_json::json!([]));
+        let all = serde_json::json!([symbol("motor_t", serde_json::json!([speed]))]);
+        let all: Vec<DocumentSymbol> = serde_json::from_value(all).unwrap();
+        let mut symbols = Vec::new();
+        collect(all, "", &mut symbols);
+        let names: Vec<_> = symbols.iter().map(|symbol| symbol.name.as_str()).collect();
+        assert_eq!(names, ["motor_t", "motor_t.speed"]);
     }
 }

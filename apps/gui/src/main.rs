@@ -4,6 +4,7 @@ mod assets;
 mod assistant;
 mod breakpoints;
 mod debug;
+mod desk;
 mod dialogs;
 mod document;
 mod files;
@@ -42,6 +43,9 @@ actions!(
         SearchProject,
         FormatFile,
         SwitchHeader,
+        GoToSymbol,
+        FindUses,
+        RenameSymbol,
         GoBack,
         ToggleProblems,
         OpenSettings,
@@ -50,6 +54,8 @@ actions!(
         EditMode,
         DebugMode,
         Build,
+        WriteProgram,
+        ShowSerial,
         RunOrHalt,
         Attach,
         StopDebugging,
@@ -80,6 +86,9 @@ const COMMANDS: &[NamedAction] = &[
     ("Search in the project", || Box::new(SearchProject)),
     ("Show suggestions", || Box::new(input::ShowCompletions)),
     ("Go to definition", || Box::new(input::GoToDefinition)),
+    ("Go to a name in this file", || Box::new(GoToSymbol)),
+    ("Find all uses of a name", || Box::new(FindUses)),
+    ("Rename everywhere", || Box::new(RenameSymbol)),
     ("Go back", || Box::new(GoBack)),
     ("Switch between header and source", || {
         Box::new(SwitchHeader)
@@ -87,6 +96,10 @@ const COMMANDS: &[NamedAction] = &[
     ("Format file", || Box::new(FormatFile)),
     ("Show or hide problems", || Box::new(ToggleProblems)),
     ("Build", || Box::new(Build)),
+    ("Write the program without debugging", || {
+        Box::new(WriteProgram)
+    }),
+    ("Serial port", || Box::new(ShowSerial)),
     ("Debug, run or halt", || Box::new(RunOrHalt)),
     ("Attach to the running program", || Box::new(Attach)),
     ("Stop debugging", || Box::new(StopDebugging)),
@@ -218,6 +231,8 @@ fn menus() -> Vec<Menu> {
             MenuItem::action("Find", input::Search),
             MenuItem::action("Search in the Project", SearchProject),
             MenuItem::action("Format File", FormatFile),
+            item(),
+            MenuItem::action("Rename Everywhere…", RenameSymbol),
         ]),
         Menu::new("View").items([
             MenuItem::action("Edit Layout", EditMode),
@@ -230,9 +245,13 @@ fn menus() -> Vec<Menu> {
             MenuItem::action("Back", GoBack),
             MenuItem::action("Definition", input::GoToDefinition),
             MenuItem::action("Header or Source", SwitchHeader),
+            MenuItem::action("Name in This File…", GoToSymbol),
+            MenuItem::action("All Uses of a Name", FindUses),
         ]),
         Menu::new("Project").items([
             MenuItem::action("Build", Build),
+            MenuItem::action("Write the Program without Debugging", WriteProgram),
+            MenuItem::action("Serial Port", ShowSerial),
             item(),
             MenuItem::action("Chip, Probe and Build Settings…", OpenProjectSettings),
         ]),
@@ -304,6 +323,9 @@ fn bind_keys(cx: &mut App) {
         KeyBinding::new("alt-escape", input::ShowCompletions, Some("Input")),
         KeyBinding::new("f12", input::GoToDefinition, Some("Input")),
         KeyBinding::new("ctrl--", GoBack, None),
+        KeyBinding::new(main_key!("shift-o"), GoToSymbol, None),
+        KeyBinding::new("shift-f12", FindUses, None),
+        KeyBinding::new("f2", RenameSymbol, None),
         KeyBinding::new("f4", SwitchHeader, None),
         KeyBinding::new("shift-alt-f", FormatFile, None),
         KeyBinding::new(main_key!("w"), CloseTab, None),

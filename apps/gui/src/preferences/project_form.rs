@@ -1,6 +1,9 @@
 //! The settings of a project: chip, probe, and how to build and start it.
 
-use api::{Interface, ListChips, ListProbes, ProbeEntry};
+use api::{
+    BoardEntry, Failure, Interface, ListBoards, ListChips, ListPorts, ListProbes, PortEntry,
+    ProbeEntry, Request,
+};
 use gpui_kit::{
     component::{
         Disableable as _, IconName, Sizable as _,
@@ -12,7 +15,7 @@ use gpui_kit::{
     prelude::FluentBuilder as _,
     *,
 };
-use project::{Project, SPEEDS_KHZ};
+use project::{ESP_CHIPS, Project, SPEEDS_KHZ, System};
 
 use super::controls::{choice, heading, muted, option, row, switch, text_field, text_input};
 use crate::{debug::Session, project_file::ProjectFile};
@@ -28,16 +31,30 @@ enum Loading<T> {
     Failed(String),
 }
 
+impl<T> From<Result<T, Failure>> for Loading<T> {
+    fn from(result: Result<T, Failure>) -> Self {
+        match result {
+            Ok(value) => Self::Done(value),
+            Err(failure) => Self::Failed(failure.message),
+        }
+    }
+}
+
 pub struct ProjectForm {
     session: Entity<Session>,
     project: Entity<ProjectFile>,
+    system: System,
     search: Entity<InputState>,
+    /// For Zephyr, which builds for a board.
+    boards: Loading<Vec<BoardEntry>>,
+    ports: Loading<Vec<PortEntry>>,
     chips: Loading<Vec<String>>,
     /// Found in the files of the project.
     suggestion: Option<String>,
     probes: Loading<Vec<ProbeEntry>>,
     command: Entity<InputState>,
     program: Entity<InputState>,
+    extra: Entity<InputState>,
     stop_at: Entity<InputState>,
     registers: Entity<InputState>,
 }
@@ -81,18 +98,23 @@ impl ProjectForm {
     pub fn new(session: Entity<Session>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let project = session.read(cx).project().clone();
         cx.observe(&project, |_, _, cx| cx.notify()).detach();
-        let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search, like F407VG"));
+        let (folder, values) = {
+            let file = project.read(cx);
+            (file.folder().map(ToOwned::to_owned), file.get().clone())
+        };
+        let system = folder.as_deref().map_or(System::Other, project::system);
+        let example = match system {
+            System::Zephyr => "Search, like nrf52840dk",
+            System::EspIdf => "Search, like C3",
+            System::Other => "Search, like F407VG",
+        };
+        let search = cx.new(|cx| InputState::new(window, cx).placeholder(example));
         cx.subscribe(&search, |_, _, event, cx| {
             if matches!(event, InputEvent::Change) {
                 cx.notify();
             }
         })
         .detach();
-
-        let (folder, values) = {
-            let file = project.read(cx);
-            (file.folder().map(ToOwned::to_owned), file.get().clone())
-        };
         let set = |change: fn(&mut Project, String)| {
             let project = project.clone();
             move |text: String, cx: &mut App| {
@@ -127,6 +149,16 @@ impl ProjectForm {
             window,
             cx,
         );
+        let extra = text_input(
+            &values.build.extra.join(", "),
+            "None",
+            set(|project, text| {
+                let files = text.split(',').map(str::trim);
+                project.build.extra = files.filter(|f| !f.is_empty()).map(Into::into).collect();
+            }),
+            window,
+            cx,
+        );
         let stop_at = text_input(
             &values.debug.stop_at,
             "Before the first instruction",
@@ -144,58 +176,58 @@ impl ProjectForm {
         let mut this = Self {
             session,
             project,
+            system,
             search,
+            boards: Loading::Waiting,
+            ports: Loading::Waiting,
             chips: Loading::Waiting,
             suggestion: folder.as_deref().and_then(project::suggest_chip),
             probes: Loading::Waiting,
             command,
             program,
+            extra,
             stop_at,
             registers,
         };
-        this.load_chips(cx);
-        this.load_probes(cx);
+        match system {
+            System::Zephyr => this.load(ListBoards {}, |this| &mut this.boards, cx),
+            System::EspIdf => this.chips = Loading::Done(ESP_CHIPS.map(String::from).into()),
+            System::Other => this.load(ListChips {}, |this| &mut this.chips, cx),
+        }
+        this.look_again(cx);
         this
     }
 
-    fn load_chips(&mut self, cx: &mut Context<Self>) {
+    /// Asks the engine for a list.
+    fn load<R: Request + 'static>(
+        &mut self,
+        request: R,
+        list: fn(&mut Self) -> &mut Loading<R::Reply>,
+        cx: &mut Context<Self>,
+    ) where
+        R::Reply: Send + 'static,
+    {
+        *list(self) = Loading::Waiting;
         let view = cx.weak_entity();
         self.session.update(cx, |session, cx| {
             let done = move |_: &mut Session,
-                             result: Result<Vec<String>, api::Failure>,
+                             result: Result<R::Reply, Failure>,
                              cx: &mut Context<Session>| {
                 view.update(cx, |this, cx| {
-                    this.chips = match result {
-                        Ok(chips) => Loading::Done(chips),
-                        Err(failure) => Loading::Failed(failure.message),
-                    };
+                    *list(this) = result.into();
                     cx.notify();
                 })
                 .ok();
             };
-            session.ask(ListChips {}, done, cx);
-        });
-    }
-
-    fn load_probes(&mut self, cx: &mut Context<Self>) {
-        self.probes = Loading::Waiting;
-        let view = cx.weak_entity();
-        self.session.update(cx, |session, cx| {
-            let done = move |_: &mut Session,
-                             result: Result<Vec<ProbeEntry>, api::Failure>,
-                             cx: &mut Context<Session>| {
-                view.update(cx, |this, cx| {
-                    this.probes = match result {
-                        Ok(probes) => Loading::Done(probes),
-                        Err(failure) => Loading::Failed(failure.message),
-                    };
-                    cx.notify();
-                })
-                .ok();
-            };
-            session.ask(ListProbes {}, done, cx);
+            session.ask(request, done, cx);
         });
         cx.notify();
+    }
+
+    /// Which probes and ports are connected now.
+    fn look_again(&mut self, cx: &mut Context<Self>) {
+        self.load(ListProbes {}, |this| &mut this.probes, cx);
+        self.load(ListPorts {}, |this| &mut this.ports, cx);
     }
 
     /// Changes the project from a click.
@@ -237,7 +269,68 @@ impl ProjectForm {
         )
     }
 
+    /// The boards of Zephyr. They also tell the chip.
+    fn board(&self, cx: &mut Context<Self>) -> AnyElement {
+        let chosen = self.project.read(cx).get().target.board.clone();
+        let typed = self.search.read(cx).value().trim().to_lowercase();
+        let entry = |index: usize, id: &str, name: SharedString, cx: &App| {
+            let set = self.set(|project, board: String| {
+                project.target.board = board;
+                // A chip that was chosen before can be another one.
+                project.target.chip.clear();
+            });
+            let board = id.to_owned();
+            option(
+                ("board", index),
+                id.to_owned(),
+                Some(name),
+                id == chosen,
+                move |window, cx| set(board.clone(), window, cx),
+                cx,
+            )
+        };
+        let (boards, note) = match &self.boards {
+            Loading::Done(boards) => (boards.as_slice(), None),
+            Loading::Waiting => (&[][..], Some("Asking Zephyr for its boards…".to_owned())),
+            Loading::Failed(why) => (&[][..], Some(why.clone())),
+        };
+        let fits = |board: &&BoardEntry| {
+            let name = format!("{} {}", board.id, board.name).to_lowercase();
+            name.contains(&typed) && board.id != chosen
+        };
+        let found = boards.iter().filter(fits).take(MOST_CHIPS);
+        let mut list = Vec::new();
+        if !chosen.is_empty() {
+            let known = boards.iter().find(|board| board.id == chosen);
+            let name = known.map_or("Chosen".into(), |board| board.name.clone().into());
+            list.push(entry(0, &chosen, name, cx));
+        }
+        for (index, board) in found.enumerate() {
+            list.push(entry(index + 1, &board.id, board.name.clone().into(), cx));
+        }
+        if list.is_empty() && !typed.is_empty() {
+            // Projects can have boards of their own.
+            list.push(entry(0, &typed, "A board of this project".into(), cx));
+        }
+        v_flex()
+            .size_full()
+            .child(div().pb_3().child(Input::new(&self.search).cleanable(true)))
+            .children(note.map(|note| muted(note, cx).pb_2()))
+            .child(
+                v_flex()
+                    .id("boards")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .children(list),
+            )
+            .into_any_element()
+    }
+
     pub fn chip(&self, cx: &mut Context<Self>) -> AnyElement {
+        if self.system == System::Zephyr {
+            return self.board(cx);
+        }
         let chosen = self.project.read(cx).get().target.chip.clone();
         let typed = self.search.read(cx).value().trim().to_owned();
         // The chosen name is often the same with more detail.
@@ -261,8 +354,8 @@ impl ProjectForm {
             // Names that nobody knows can still be right.
             // Other manufacturers also use small letters: nRF52840_xxAA.
             let name = typed.to_uppercase();
-            let stm32 = name.starts_with("STM32");
-            found.push(if stm32 { name } else { typed.clone() });
+            let one_case = name.starts_with("STM32") || name.starts_with("ESP32");
+            found.push(if one_case { name } else { typed.clone() });
         }
         let note = match &self.chips {
             Loading::Waiting => Some("Reading the list of chips…".to_owned()),
@@ -302,7 +395,74 @@ impl ProjectForm {
             .into_any_element()
     }
 
+    /// An ESP32 gets its program through a serial port.
+    fn port(&self, cx: &mut Context<Self>) -> AnyElement {
+        let chosen = self.project.read(cx).get().debug.port.clone();
+        let mut entries = vec![(
+            "auto".to_owned(),
+            "Automatic".to_owned(),
+            Some("The port of the board that is connected".into()),
+        )];
+        let (ports, note) = match &self.ports {
+            Loading::Done(ports) => (ports.as_slice(), None),
+            Loading::Waiting => (&[][..], Some("Looking for ports…".to_owned())),
+            Loading::Failed(why) => (&[][..], Some(why.clone())),
+        };
+        let port = |port: &PortEntry| {
+            let place = Some(SharedString::from(port.id.clone()));
+            (port.id.clone(), port.name.clone(), place)
+        };
+        entries.extend(ports.iter().map(port));
+        if !chosen.is_empty() && !entries.iter().any(|(id, ..)| *id == chosen) {
+            entries.push((chosen.clone(), chosen.clone(), Some("Chosen".into())));
+        }
+        let list = entries.into_iter().enumerate();
+        let list = list.map(|(index, (id, name, about))| {
+            let set = self.set(|project, port: String| project.debug.port = port);
+            let is_chosen = chosen == id || (chosen.is_empty() && id == "auto");
+            option(
+                ("port", index),
+                name,
+                about,
+                is_chosen,
+                move |window, cx| set(id.clone(), window, cx),
+                cx,
+            )
+        });
+        let list: Vec<_> = list.collect();
+        v_flex()
+            .child(muted(
+                "The program is written through the serial port of the board. Its text appears \
+                 in the same place.",
+                cx,
+            ))
+            .child(div().h_2())
+            .children(list)
+            .child(self.again_button(note, cx))
+            .into_any_element()
+    }
+
+    fn again_button(&self, note: Option<String>, cx: &mut Context<Self>) -> Div {
+        let waits = matches!(self.probes, Loading::Waiting);
+        h_flex()
+            .pt_2()
+            .gap_3()
+            .child(
+                Button::new("again")
+                    .ghost()
+                    .small()
+                    .icon(IconName::RefreshCw)
+                    .label("Look again")
+                    .disabled(waits)
+                    .on_click(cx.listener(|this, _, _, cx| this.look_again(cx))),
+            )
+            .children(note.map(|note| muted(note, cx)))
+    }
+
     pub fn probe(&self, cx: &mut Context<Self>) -> AnyElement {
+        if self.session.read(cx).is_esp(cx) {
+            return self.port(cx);
+        }
         let debug = self.project.read(cx).get().debug.clone();
         let mut entries = vec![(
             "auto".to_owned(),
@@ -360,21 +520,7 @@ impl ProjectForm {
         let list: Vec<_> = list.collect();
         v_flex()
             .children(list)
-            .child(
-                h_flex()
-                    .pt_2()
-                    .gap_3()
-                    .child(
-                        Button::new("probes-again")
-                            .ghost()
-                            .small()
-                            .icon(IconName::RefreshCw)
-                            .label("Look again")
-                            .disabled(matches!(self.probes, Loading::Waiting))
-                            .on_click(cx.listener(|this, _, _, cx| this.load_probes(cx))),
-                    )
-                    .children(note.map(|note| muted(note, cx))),
-            )
+            .child(self.again_button(note, cx))
             .when(debug.probe != "emulator", |page| {
                 page.child(heading("Connection", cx))
                     .child(self.connection(&debug, cx))
@@ -438,6 +584,13 @@ impl ProjectForm {
                 "Program",
                 "The ELF file that the build makes. Usually found by itself.",
                 &self.program,
+                cx,
+            ))
+            .child(text_field(
+                "More files for the chip",
+                "ELF or HEX files that are written first, like a bootloader or a SoftDevice. \
+                 Separate them with commas.",
+                &self.extra,
                 cx,
             ))
             .child(text_field(

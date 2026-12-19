@@ -1,0 +1,184 @@
+//! Serial ports: which there are, and an open one. A port can also be a
+//! socket, `socket://host:port`, as emulators and other computers offer it.
+
+use std::{
+    io::{self, Read, Write},
+    net::TcpStream,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    thread,
+    time::Duration,
+};
+
+use serialport::{SerialPort, SerialPortType};
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct PortInfo {
+    /// What [`Port::open`] wants, for example `/dev/cu.usbmodem101` or `COM3`.
+    pub id: String,
+    /// What the user recognises.
+    pub name: String,
+    pub usb: bool,
+    /// Made by a company whose converters are on ESP32 boards.
+    pub esp: bool,
+}
+
+/// Espressif, Silicon Labs, WCH and FTDI.
+const ESP_MAKERS: [u16; 4] = [0x303A, 0x10C4, 0x1A86, 0x0403];
+
+/// All ports, those on USB first.
+pub fn list() -> io::Result<Vec<PortInfo>> {
+    let ports = serialport::available_ports()?;
+    let mut ports: Vec<_> = ports
+        .into_iter()
+        // macOS has each port twice. This one waits for a modem.
+        .filter(|port| !port.port_name.starts_with("/dev/tty.") || !cfg!(target_os = "macos"))
+        .map(|port| {
+            let (usb, esp, product) = match &port.port_type {
+                SerialPortType::UsbPort(usb) => (
+                    true,
+                    ESP_MAKERS.contains(&usb.vid),
+                    usb.product.clone().or_else(|| usb.manufacturer.clone()),
+                ),
+                _ => (false, false, None),
+            };
+            let short = port.port_name.rsplit('/').next();
+            let short = short.unwrap_or_default().trim_start_matches("cu.");
+            PortInfo {
+                name: match product {
+                    Some(product) => format!("{product} ({short})"),
+                    None => short.to_owned(),
+                },
+                id: port.port_name,
+                usb,
+                esp,
+            }
+        })
+        .collect();
+    ports.sort_by_key(|port| (!port.usb, port.id.clone()));
+    Ok(ports)
+}
+
+enum Line {
+    Serial(Box<dyn SerialPort>),
+    Socket(TcpStream),
+}
+
+/// How long a read waits before it looks whether the port is still wanted.
+const WAIT: Duration = Duration::from_millis(50);
+
+/// An open port. Closes when it is dropped.
+pub struct Port {
+    line: Line,
+    wanted: Arc<AtomicBool>,
+}
+
+impl Port {
+    /// Opens a port. `receive` gets everything that arrives, on a thread of
+    /// its own, and at the end the reason if the port was lost.
+    pub fn open(
+        id: &str,
+        baud: u32,
+        receive: impl FnMut(Result<&[u8], io::Error>) + Send + 'static,
+    ) -> io::Result<Self> {
+        let (line, reader): (Line, Box<dyn Read + Send>) = match id.strip_prefix("socket://") {
+            Some(address) => {
+                let stream = TcpStream::connect(address)?;
+                stream.set_read_timeout(Some(WAIT))?;
+                let reader = stream.try_clone()?;
+                (Line::Socket(stream), Box::new(reader))
+            }
+            None => {
+                let port = serialport::new(id, baud).timeout(WAIT).open()?;
+                let reader = port.try_clone()?;
+                (Line::Serial(port), Box::new(reader))
+            }
+        };
+        let wanted = Arc::new(AtomicBool::new(true));
+        let open = wanted.clone();
+        thread::spawn(move || follow(reader, &open, receive));
+        Ok(Self { line, wanted })
+    }
+
+    pub fn send(&mut self, data: &[u8]) -> io::Result<()> {
+        match &mut self.line {
+            Line::Serial(port) => port.write_all(data).and_then(|()| port.flush()),
+            Line::Socket(stream) => stream.write_all(data),
+        }
+    }
+
+    /// Resets an ESP32. Its boards connect the two control lines of the port
+    /// with the reset and the boot pin of the chip.
+    pub fn reset_esp(&mut self) -> io::Result<()> {
+        if let Line::Serial(port) = &mut self.line {
+            port.write_data_terminal_ready(false)?;
+            port.write_request_to_send(true)?;
+            thread::sleep(Duration::from_millis(100));
+            port.write_request_to_send(false)?;
+        }
+        Ok(())
+    }
+}
+
+impl Drop for Port {
+    fn drop(&mut self) {
+        self.wanted.store(false, Ordering::Relaxed);
+    }
+}
+
+fn follow(
+    mut reader: Box<dyn Read + Send>,
+    wanted: &AtomicBool,
+    mut receive: impl FnMut(Result<&[u8], io::Error>),
+) {
+    let mut buffer = [0; 4096];
+    while wanted.load(Ordering::Relaxed) {
+        let end = match reader.read(&mut buffer) {
+            Ok(0) => io::Error::other("the port has closed"),
+            Ok(count) => {
+                receive(Ok(&buffer[..count]));
+                continue;
+            }
+            Err(error) => match error.kind() {
+                io::ErrorKind::TimedOut
+                | io::ErrorKind::WouldBlock
+                | io::ErrorKind::Interrupted => continue,
+                _ => error,
+            },
+        };
+        if wanted.load(Ordering::Relaxed) {
+            receive(Err(end));
+        }
+        return;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{net::TcpListener, sync::mpsc::channel};
+
+    use super::*;
+
+    #[test]
+    fn talks_to_a_socket() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let id = format!("socket://{}", listener.local_addr().unwrap());
+        let (sender, received) = channel();
+        let mut port = Port::open(&id, 115_200, move |data| {
+            let data = data.map(<[u8]>::to_vec).map_err(|e| e.to_string());
+            sender.send(data).ok();
+        })
+        .unwrap();
+        let (mut other, _) = listener.accept().unwrap();
+        other.write_all(b"hello").unwrap();
+        assert_eq!(received.recv().unwrap().unwrap(), b"hello");
+        port.send(b"yes").unwrap();
+        let mut answer = [0; 3];
+        other.read_exact(&mut answer).unwrap();
+        assert_eq!(&answer, b"yes");
+        drop(other);
+        assert!(received.recv().unwrap().is_err());
+    }
+}

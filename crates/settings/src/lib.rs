@@ -8,7 +8,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
 pub const FONT_SIZES: std::ops::RangeInclusive<u32> = 9..=28;
 pub const TAB_WIDTHS: [u32; 3] = [2, 4, 8];
@@ -99,7 +99,7 @@ impl Settings {
     }
 
     pub fn save(&self, path: &Path) -> io::Result<()> {
-        save(path, self)
+        write(path, self)
     }
 
     /// Brings values edited by hand back into range.
@@ -128,10 +128,7 @@ impl History {
     const LENGTH: usize = 8;
 
     pub fn load(path: &Path) -> Self {
-        fs::read_to_string(path)
-            .ok()
-            .and_then(|text| toml::from_str(&text).ok())
-            .unwrap_or_default()
+        read(path).unwrap_or_default()
     }
 
     pub fn add_folder(&mut self, folder: PathBuf) {
@@ -141,11 +138,16 @@ impl History {
     }
 
     pub fn save(&self, path: &Path) -> io::Result<()> {
-        save(path, self)
+        write(path, self)
     }
 }
 
-fn save(path: &Path, value: &impl Serialize) -> io::Result<()> {
+/// Reads something that does no harm if it is lost.
+pub fn read<T: DeserializeOwned>(path: &Path) -> Option<T> {
+    toml::from_str(&fs::read_to_string(path).ok()?).ok()
+}
+
+pub fn write(path: &Path, value: &impl Serialize) -> io::Result<()> {
     let text = toml::to_string_pretty(value).map_err(io::Error::other)?;
     if let Some(folder) = path.parent() {
         fs::create_dir_all(folder)?;

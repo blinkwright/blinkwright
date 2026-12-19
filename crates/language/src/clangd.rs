@@ -70,6 +70,34 @@ impl Clangd {
         arguments
     }
 
+    /// Tells clangd that a header is C. Without a build it takes all headers for
+    /// C++, where the same names mean other things. Returns what to send with
+    /// `DidChangeConfiguration`, if this is needed.
+    pub fn explain_header(&self, path: &Path) -> Option<serde_json::Value> {
+        let is_header = path.extension()? == "h";
+        if !is_header || compile_commands(&self.folder).is_some() {
+            return None;
+        }
+        let beside = fs::read_dir(path.parent()?).ok()?.flatten();
+        let mut beside = beside.map(|entry| entry.path());
+        let is_cpp = |path: PathBuf| {
+            let end = path.extension().and_then(|end| end.to_str());
+            matches!(end, Some("cpp" | "cc" | "cxx" | "hpp" | "hh"))
+        };
+        if beside.any(is_cpp) {
+            return None;
+        }
+        let mut command = vec!["clang", "-xc-header"];
+        command.extend(FALLBACK_FLAGS);
+        let path = path.to_str()?;
+        command.push(path);
+        Some(json!({
+            "compilationDatabaseChanges": {
+                path: { "workingDirectory": self.folder, "compilationCommand": command },
+            },
+        }))
+    }
+
     fn initialize(&self) -> serde_json::Value {
         json!({
             "processId": std::process::id(),
@@ -86,6 +114,7 @@ impl Clangd {
                         },
                     },
                     "hover": {"contentFormat": ["markdown", "plaintext"]},
+                    "documentSymbol": {"hierarchicalDocumentSymbolSupport": true},
                     "publishDiagnostics": {"versionSupport": true},
                 },
             },

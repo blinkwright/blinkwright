@@ -121,8 +121,7 @@ impl Program {
 
     /// Assembly functions have only a name in the symbol table.
     fn symbol_before(&self, address: u32) -> Option<String> {
-        self.symbols
-            .iter()
+        self.labels()
             .filter(|(_, start)| address >= **start && address - **start < 0x1000)
             .max_by_key(|(_, start)| **start)
             .map(|(name, _)| name.clone())
@@ -193,6 +192,9 @@ impl Program {
                     // The first registers may be changed by any function.
                     match number {
                         0..=3 | 12 => None,
+                        // A function that calls others without saving where it
+                        // came from never returns. It is the start of a thread.
+                        register::LR if !step.exact => None,
                         _ => step.registers.get(&number).copied(),
                     }
                 }

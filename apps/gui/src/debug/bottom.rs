@@ -22,6 +22,7 @@ use super::{
     mono,
     peripherals::PeripheralsView,
     plot::{Series, limits, plot},
+    serial::SerialView,
     session::Session,
     text::{Text, text_view},
     traces::WINDOWS,
@@ -34,15 +35,17 @@ pub enum Tab {
     Memory,
     Peripherals,
     Terminal,
+    Serial,
     Output,
 }
 
-const TABS: [(Tab, &str); 6] = [
+const TABS: [(Tab, &str); 7] = [
     (Tab::Plot, "Plot"),
     (Tab::Assembly, "Assembly"),
     (Tab::Memory, "Memory"),
     (Tab::Peripherals, "Peripherals"),
     (Tab::Terminal, "Terminal"),
+    (Tab::Serial, "Serial"),
     (Tab::Output, "Output"),
 ];
 
@@ -52,6 +55,7 @@ pub struct BottomPanel {
     assembly: Entity<AssemblyView>,
     memory: Entity<MemoryView>,
     peripherals: Entity<PeripheralsView>,
+    serial: Entity<SerialView>,
     /// Text for the program.
     input: Entity<InputState>,
     /// Seconds in the plot.
@@ -61,7 +65,12 @@ pub struct BottomPanel {
 impl EventEmitter<ShowLine> for BottomPanel {}
 
 impl BottomPanel {
-    pub fn new(session: Entity<Session>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        session: Entity<Session>,
+        serial: Entity<SerialView>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         cx.observe(&session, |_, _, cx| cx.notify()).detach();
         let input =
             cx.new(|cx| InputState::new(window, cx).placeholder("Send a line to the program"));
@@ -82,6 +91,7 @@ impl BottomPanel {
             memory: cx.new(|cx| MemoryView::new(session.clone(), window, cx)),
             peripherals: cx.new(|cx| PeripheralsView::new(session.clone(), window, cx)),
             session,
+            serial,
             tab: Tab::Plot,
             input,
             seconds: WINDOWS[0],
@@ -99,6 +109,9 @@ impl BottomPanel {
         self.peripherals.update(cx, |peripherals, cx| {
             peripherals.set_visible(tab == Tab::Peripherals, cx);
         });
+        if tab == Tab::Serial {
+            self.serial.update(cx, SerialView::load_ports);
+        }
         cx.notify();
     }
 
@@ -216,6 +229,7 @@ impl BottomPanel {
     fn text_buttons(&self, cx: &mut Context<Self>) -> Option<impl IntoElement> {
         let text: fn(&mut Session) -> &mut Text = match self.tab {
             Tab::Terminal => |session| &mut session.log,
+            Tab::Serial => |session| &mut session.serial_text,
             Tab::Output => |session| &mut session.output,
             _ => return None,
         };
@@ -274,6 +288,7 @@ impl Render for BottomPanel {
             Tab::Memory => self.memory.clone().into_any_element(),
             Tab::Peripherals => self.peripherals.clone().into_any_element(),
             Tab::Terminal => self.terminal(cx),
+            Tab::Serial => self.serial.clone().into_any_element(),
             Tab::Output => output_view(self.session.read(cx), cx),
         };
         let selected = TABS.iter().position(|(tab, _)| *tab == self.tab);

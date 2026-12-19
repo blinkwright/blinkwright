@@ -1,5 +1,6 @@
 use std::{
     fs,
+    io::{Read as _, Write as _},
     path::{Path, PathBuf},
     time::{Duration, Instant},
 };
@@ -517,4 +518,170 @@ fn shows_assembly_memory_and_stack(cx: &mut TestAppContext) {
         let result = &memory.read(cx).comparison;
         result.as_ref().is_some_and(|r| r.differences.is_empty())
     });
+}
+
+/// A socket takes the place of the board.
+#[gpui_kit::test]
+fn talks_over_the_serial_port(cx: &mut TestAppContext) {
+    let project = Project::new("serial");
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let mut file = project::Project::default();
+    file.target.chip = "ESP32-C3".into();
+    file.debug.port = format!("socket://{}", listener.local_addr().unwrap());
+    file.save(&project.0.join("firmware/demo")).unwrap();
+    let (workbench, mut cx) = open(&project, cx);
+    cx.update(|_, cx| {
+        workbench.update(cx, |w, cx| {
+            w.show_serial(cx);
+            w.session.update(cx, |session, cx| session.open_serial(cx));
+        });
+    });
+    wait(&workbench, &mut cx, "the port", |w, cx| {
+        w.session.read(cx).serial().port.is_some()
+    });
+    let (mut board, _) = listener.accept().unwrap();
+    board.write_all(b"ready\n").unwrap();
+    wait(&workbench, &mut cx, "text", |w, cx| {
+        w.session.read(cx).serial_text.to_text() == "ready"
+    });
+    cx.update(|_, cx| {
+        let session = workbench.read(cx).session.clone();
+        session.update(cx, |session, cx| session.send_serial("go\n".into(), cx));
+    });
+    cx.run_until_parked();
+    let mut sent = [0; 3];
+    board.read_exact(&mut sent).unwrap();
+    assert_eq!(&sent, b"go\n");
+}
+
+/// Zephyr projects have a board in place of the chip.
+#[gpui_kit::test]
+fn a_zephyr_project_needs_a_board(cx: &mut TestAppContext) {
+    let project = Project::new("zephyr");
+    let folder = project.0.join("firmware/demo");
+    fs::write(folder.join("CMakeLists.txt"), "find_package(Zephyr)\n").unwrap();
+    let (workbench, mut cx) = open(&project, cx);
+    cx.simulate_keystrokes("f5");
+    assert!(cx.update(|window, cx| window.has_active_dialog(cx)));
+    cx.update(|window, cx| {
+        window.close_all_dialogs(cx);
+        workbench.update(cx, |w, cx| {
+            w.project.update(cx, |file, cx| {
+                file.change(|project| project.target.board = "bbc_microbit".into(), cx);
+            });
+            w.open_settings(crate::preferences::Page::Chip, window, cx);
+        });
+    });
+    cx.run_until_parked();
+    let saved = fs::read_to_string(folder.join(project::FILE_NAME)).unwrap();
+    assert!(saved.contains("board = \"bbc_microbit\""));
+}
+
+#[gpui_kit::test]
+fn a_project_opens_as_it_was_left(cx: &mut TestAppContext) {
+    let project = Project::new("desk");
+    let folder = project.0.join("firmware/demo");
+    let history = project.0.join("settings/history.toml");
+    let rule = api::Rule {
+        condition: "count > 3".into(),
+        ..Default::default()
+    };
+    let (first, mut cx) = open(&project, cx);
+    cx.update(|window, cx| {
+        first.update(cx, |w, cx| {
+            // Tests have no history of their own.
+            w.set_history(history.clone());
+            w.open_at(project.file("motor.c"), Position::new(4, 2), 0, window, cx);
+            w.open(project.file("motor.h"), window, cx);
+            w.open(project.file("motor.c"), window, cx);
+            w.toggle_breakpoint(7, cx);
+            w.breakpoints.update(cx, |breakpoints, _| {
+                breakpoints.set_rule(&project.file("main.c"), 9, rule.clone());
+                breakpoints.set_enabled(&project.file("motor.c"), 7, false);
+            });
+            assert!(w.window_may_close(window, cx));
+        });
+    });
+    fs::remove_file(project.file("motor.h")).unwrap();
+
+    let second = cx.update(|window, cx| {
+        use gpui_kit::AppContext as _;
+        cx.new(|cx| Workbench::new(Some(folder), Some(history), window, cx))
+    });
+    second.read_with(&cx, |w, cx| {
+        let files: Vec<_> = w.documents.iter().map(|d| d.path()).collect();
+        assert_eq!(files, [project.file("main.c"), project.file("motor.c")]);
+        assert_eq!(w.active, 1);
+        assert_eq!(w.cursor(cx), Some(Position::new(4, 2)));
+        let breakpoints = w.breakpoints.read(cx);
+        assert_eq!(breakpoints.rule(&project.file("main.c"), 9), Some(&rule));
+        let off: Vec<_> = breakpoints.in_file(&project.file("motor.c")).collect();
+        assert_eq!(off, [(7, false)]);
+    });
+}
+
+/// With the real clangd. Skipped on computers without it.
+#[gpui_kit::test]
+fn renames_a_name_in_all_files(cx: &mut TestAppContext) {
+    let Some(clangd) = tools::find(tools::Tool::Clangd, None) else {
+        eprintln!("skipped: clangd is not installed");
+        return;
+    };
+    let project = Project::new("rename");
+    let (workbench, mut cx) = open(&project, cx);
+    cx.update(|window, cx| {
+        crate::preferences::use_clangd(&clangd, cx);
+        workbench.update(cx, |w, cx| {
+            w.open(project.file("motor.c"), window, cx);
+            w.open(project.file("main.c"), window, cx);
+            let folder = w.folder.clone().unwrap();
+            w.assistant.update(cx, |a, cx| a.start(&folder, cx));
+            let source = w.documents[w.active].editor.read(cx).value();
+            let row = source.lines().position(|l| l.contains("motor_step(&motor"));
+            let line = source.lines().nth(row.unwrap()).unwrap();
+            let column = line.find("motor_step").unwrap() as u32 + 3;
+            let start = Position::new(row.unwrap() as u32, column);
+            w.documents[w.active].show(start, 0, window, cx);
+            w.find_uses(window, cx);
+        });
+    });
+    wait(&workbench, &mut cx, "uses", |w, cx| {
+        w.search.read(cx).hits() >= 2
+    });
+
+    cx.update(|window, cx| {
+        workbench.update(cx, |w, cx| {
+            let offset = w.documents[w.active].editor.read(cx).selected_range().start;
+            let path = project.file("main.c");
+            w.start_rename(
+                &path,
+                offset,
+                "motor_step".into(),
+                "motor_turn".into(),
+                window,
+                cx,
+            );
+        });
+    });
+    wait(&workbench, &mut cx, "the new name", |w, _| {
+        fs::read_to_string(w.documents[w.active].path())
+            .unwrap()
+            .contains("motor_turn(&motor")
+    });
+    for name in ["main.c", "motor.c", "motor.h"] {
+        let text = fs::read_to_string(project.file(name)).unwrap();
+        assert!(
+            text.contains("motor_turn") && !text.contains("motor_step"),
+            "{name}"
+        );
+    }
+    assert!(workbench.read_with(&cx, |w, _| w.documents.iter().all(|d| !d.modified)));
+
+    cx.update(|window, cx| workbench.update(cx, |w, cx| w.go_to_symbol(window, cx)));
+    let begin = Instant::now();
+    while !cx.update(|window, cx| window.has_active_dialog(cx)) {
+        assert!(begin.elapsed() < Duration::from_secs(10), "no outline");
+        std::thread::sleep(Duration::from_millis(5));
+        cx.run_until_parked();
+    }
 }

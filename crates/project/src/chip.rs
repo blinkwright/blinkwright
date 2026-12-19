@@ -1,5 +1,7 @@
 //! Guesses the chip from files that other tools leave in a project.
 
+use crate::system::{self, system};
+
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -12,6 +14,9 @@ const MOST_FILES: usize = 2000;
 /// The name of the chip that a project is made for, in the form that probes
 /// use, for example `STM32F407VG`.
 pub fn suggest_chip(folder: &Path) -> Option<String> {
+    if let Some(chip) = system::chip(folder, system(folder)) {
+        return Some(chip);
+    }
     let mut files = Vec::new();
     collect(folder, 3, &mut files);
     // The best source first. Compiler options know only the family.

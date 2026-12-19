@@ -1,0 +1,305 @@
+//! Zephyr and Espressif's ESP-IDF bring their own tools and need variables to
+//! find them. Their documents tell the user to run a script in every terminal.
+//! Here it happens by itself.
+
+use std::{
+    env,
+    ffi::OsString,
+    fs, io,
+    path::{Path, PathBuf},
+    process::{Command, Stdio},
+};
+
+use serde_json::Value;
+
+use crate::{Tool, children, find, program, search_path};
+
+/// What a command needs to find the tools of a framework.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Environment {
+    /// Come first in the search path.
+    pub folders: Vec<PathBuf>,
+    pub variables: Vec<(String, OsString)>,
+}
+
+impl Environment {
+    /// Changes a command, whose search path is `path` without this.
+    pub fn apply(&self, command: &mut Command, path: OsString) {
+        let folders = self.folders.iter().cloned();
+        let all = folders.chain(env::split_paths(&path));
+        command.env("PATH", env::join_paths(all).unwrap_or(path));
+        // Only Python programs of a terminal would understand it.
+        command.env_remove("PYTHONHOME");
+        command.envs(self.variables.iter().map(|(name, value)| (name, value)));
+    }
+}
+
+fn homes(names: &[&str]) -> Vec<PathBuf> {
+    let home = env::home_dir();
+    home.map_or_else(Vec::new, |home| {
+        names.iter().map(|name| home.join(name)).collect()
+    })
+}
+
+fn scripts(python: &Path) -> PathBuf {
+    python.join(if cfg!(windows) { "Scripts" } else { "bin" })
+}
+
+/// The workspace with Zephyr: the one around the project, or an installed one.
+pub fn zephyr_workspace(folder: &Path) -> Option<PathBuf> {
+    let is_workspace = |folder: &Path| {
+        folder.join(".west/config").is_file() && folder.join("zephyr/VERSION").is_file()
+    };
+    if let Some(found) = folder.ancestors().find(|folder| is_workspace(folder)) {
+        return Some(found.to_owned());
+    }
+    let chosen = env::var_os("ZEPHYR_BASE").map(PathBuf::from);
+    let chosen = chosen.and_then(|base| base.parent().map(Path::to_owned));
+    let mut places: Vec<_> = chosen.into_iter().collect();
+    places.extend(homes(&["zephyrproject", "opt/zephyrproject"]));
+    // Where Nordic puts its versions of Zephyr.
+    let mut nordic = homes(&["ncs"]);
+    nordic.extend(["/opt/nordic/ncs", r"C:\ncs"].map(PathBuf::from));
+    places.extend(nordic.iter().flat_map(|folder| children(folder, "v")));
+    places.into_iter().find(|folder| is_workspace(folder))
+}
+
+/// `west` and the compiler for a Zephyr project.
+pub fn zephyr(folder: &Path, compiler: Option<&Path>) -> io::Result<Environment> {
+    let missing = |what: &str| {
+        let guide = "https://docs.zephyrproject.org/latest/develop/getting_started/";
+        io::Error::other(format!("{what}. Install Zephyr first, see {guide}"))
+    };
+    let workspace = zephyr_workspace(folder).ok_or_else(|| missing("Zephyr was not found"))?;
+    let python = [workspace.join(".venv"), workspace.join("zephyr/.venv")];
+    let own = python
+        .into_iter()
+        .find(|python| program(&scripts(python), "west").is_file());
+    let mut environment = Environment::default();
+    match own {
+        Some(python) => {
+            environment.folders.push(scripts(&python));
+            environment.set("VIRTUAL_ENV", python);
+        }
+        None => {
+            let mut everywhere = search_path();
+            let there = everywhere.any(|folder| program(&folder, "west").is_file());
+            if !there {
+                return Err(missing("Zephyr's tool `west` was not found"));
+            }
+        }
+    }
+    environment.set("ZEPHYR_BASE", workspace.join("zephyr"));
+    if env::var_os("ZEPHYR_TOOLCHAIN_VARIANT").is_some() {
+        return Ok(environment);
+    }
+    if let Some(sdk) = zephyr_sdk() {
+        environment.set("ZEPHYR_SDK_INSTALL_DIR", sdk);
+    } else if let Some(root) = arm_compiler(compiler) {
+        // Builds for all Arm chips too.
+        environment.set("ZEPHYR_TOOLCHAIN_VARIANT", "gnuarmemb");
+        environment.set("GNUARMEMB_TOOLCHAIN_PATH", root);
+    } else {
+        return Err(missing("Zephyr has no compiler"));
+    }
+    Ok(environment)
+}
+
+impl Environment {
+    fn set(&mut self, name: &str, value: impl Into<OsString>) {
+        self.variables.push((name.into(), value.into()));
+    }
+}
+
+/// The compilers that Zephyr offers, in one of the places that it knows.
+fn zephyr_sdk() -> Option<PathBuf> {
+    let chosen = env::var_os("ZEPHYR_SDK_INSTALL_DIR").map(PathBuf::from);
+    let mut places = homes(&["", ".local", ".local/opt", "bin", "opt"]);
+    places.extend(["/opt", "/usr/local"].map(PathBuf::from));
+    let installed = places
+        .iter()
+        .flat_map(|place| children(place, "zephyr-sdk-"));
+    let all = chosen.into_iter().chain(installed);
+    all.into_iter()
+        .find(|folder| folder.join("sdk_version").is_file())
+}
+
+/// The folder that contains `bin/arm-none-eabi-gcc`.
+fn arm_compiler(configured: Option<&Path>) -> Option<PathBuf> {
+    let gcc = find(Tool::Compiler, configured)?;
+    // Homebrew has links to it in another folder.
+    let gcc = gcc.canonicalize().unwrap_or(gcc);
+    Some(gcc.parent()?.parent()?.to_owned())
+}
+
+/// An installation of ESP-IDF and the folder with its compilers.
+#[derive(Clone, Debug, PartialEq)]
+pub struct EspIdf {
+    pub folder: PathBuf,
+    pub tools: PathBuf,
+}
+
+pub fn esp_idf() -> Option<EspIdf> {
+    let is_idf = |folder: &PathBuf| folder.join("tools/idf.py").is_file();
+    let tools = env::var_os("IDF_TOOLS_PATH").map(PathBuf::from);
+    let usual = homes(&[".espressif"]).pop()?;
+    if let Some(folder) = env::var_os("IDF_PATH").map(PathBuf::from).filter(is_idf) {
+        let tools = tools.unwrap_or(usual);
+        return Some(EspIdf { folder, tools });
+    }
+    if let Some(installed) = from_installer(&usual).filter(|idf| is_idf(&idf.folder)) {
+        return Some(installed);
+    }
+    let mut places = homes(&["esp/esp-idf", "opt/esp-idf", "esp-idf"]);
+    let mut versions = homes(&["esp", ".espressif", ".espressif/frameworks"]);
+    versions.extend([r"C:\Espressif\frameworks", r"C:\esp"].map(PathBuf::from));
+    for folder in versions.iter().flat_map(|folder| children(folder, "")) {
+        places.push(folder.join("esp-idf"));
+        places.push(folder);
+    }
+    let windows = PathBuf::from(r"C:\Espressif");
+    let tools = tools.unwrap_or(if windows.is_dir() { windows } else { usual });
+    let folder = places.into_iter().find(is_idf)?;
+    Some(EspIdf { folder, tools })
+}
+
+/// Espressif's installation manager writes down what it has installed.
+fn from_installer(usual: &Path) -> Option<EspIdf> {
+    let places = [
+        usual.join("tools/eim_idf.json"),
+        r"C:\Espressif\tools\eim_idf.json".into(),
+    ];
+    let text = places
+        .iter()
+        .find_map(|file| fs::read_to_string(file).ok())?;
+    read_installer(&serde_json::from_str(&text).ok()?)
+}
+
+fn read_installer(list: &Value) -> Option<EspIdf> {
+    let all = list["idfInstalled"].as_array()?;
+    let chosen = all.iter().find(|idf| idf["id"] == list["idfSelectedId"]);
+    let idf = chosen.or(all.first())?;
+    Some(EspIdf {
+        folder: idf["path"].as_str()?.into(),
+        tools: idf["idfToolsPath"].as_str()?.into(),
+    })
+}
+
+impl EspIdf {
+    /// The Python with the packages that ESP-IDF needs.
+    fn python(&self) -> Option<PathBuf> {
+        let all = children(&self.tools.join("python_env"), "idf");
+        // The installation manager makes one for each version in its folder.
+        let all = all.into_iter().chain([self.tools.join("python/venv")]);
+        all.map(|python| program(&scripts(&python), "python"))
+            .find(|python| python.is_file())
+    }
+
+    /// Asks ESP-IDF itself which tools belong to it.
+    pub fn environment(&self) -> io::Result<Environment> {
+        let python = self.python().ok_or_else(|| {
+            io::Error::other(format!(
+                "ESP-IDF in {} is not installed completely; run its install script",
+                self.folder.display()
+            ))
+        })?;
+        let output = Command::new(&python)
+            .arg(self.folder.join("tools/idf_tools.py"))
+            .args(["export", "--format", "key-value"])
+            .env("IDF_PATH", &self.folder)
+            .env("IDF_TOOLS_PATH", &self.tools)
+            .env("PATH", env::join_paths(search_path()).unwrap_or_default())
+            .stdin(Stdio::null())
+            .output()?;
+        if !output.status.success() {
+            let why = String::from_utf8_lossy(&output.stderr);
+            return Err(io::Error::other(format!("ESP-IDF: {}", why.trim())));
+        }
+        let mut environment = read_exports(&String::from_utf8_lossy(&output.stdout));
+        environment.folders.push(self.folder.join("tools"));
+        let home = python.parent().and_then(Path::parent);
+        environment.set("IDF_PATH", &self.folder);
+        environment.set("IDF_TOOLS_PATH", &self.tools);
+        environment.set("IDF_PYTHON_ENV_PATH", home.unwrap_or(&self.tools));
+        Ok(environment)
+    }
+
+    /// The compilers for all ESP32 chips that are installed.
+    pub fn compilers(&self) -> Vec<PathBuf> {
+        ["xtensa-esp-elf", "riscv32-esp-elf"]
+            .iter()
+            .filter_map(|name| {
+                let newest = children(&self.tools.join("tools").join(name), "");
+                Some(newest.first()?.join(name).join("bin"))
+            })
+            .filter(|folder| folder.is_dir())
+            .collect()
+    }
+
+    /// Espressif's clangd, which also knows Xtensa chips.
+    pub fn clangd(&self) -> Option<PathBuf> {
+        let versions = children(&self.tools.join("tools/esp-clangd"), "");
+        versions
+            .iter()
+            .map(|version| program(&version.join("esp-clangd/bin"), "clangd"))
+            .find(|path| path.is_file())
+    }
+}
+
+/// Lines such as `PATH=/a:/b:$PATH`.
+fn read_exports(text: &str) -> Environment {
+    let mut environment = Environment::default();
+    for line in text.lines() {
+        let Some((name, value)) = line.trim().split_once('=') else {
+            continue;
+        };
+        if name.eq_ignore_ascii_case("PATH") {
+            let folders = env::split_paths(value);
+            let folders = folders.filter(|folder| folder.is_absolute());
+            environment.folders.extend(folders);
+        } else {
+            environment.set(name, value);
+        }
+    }
+    environment
+}
+
+/// All compilers that only these frameworks have. Their programs are named by
+/// the projects that they build.
+pub fn framework_compilers() -> Vec<PathBuf> {
+    let mut folders = esp_idf().map_or_else(Vec::new, |idf| idf.compilers());
+    if let Some(sdk) = zephyr_sdk() {
+        // Since version 1, the compilers lie one folder deeper.
+        for place in [sdk.join("gnu"), sdk] {
+            let compilers = children(&place, "").into_iter();
+            folders.extend(compilers.map(|f| f.join("bin")).filter(|f| f.is_dir()));
+        }
+    }
+    folders
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[cfg(unix)]
+    fn reads_what_the_framework_exports() {
+        let found = read_exports("PATH=/a/bin:/b/bin:$PATH\nOPENOCD_SCRIPTS=/s\nnonsense\n");
+        assert_eq!(found.folders, ["/a/bin", "/b/bin"].map(PathBuf::from));
+        assert_eq!(found.variables, [("OPENOCD_SCRIPTS".into(), "/s".into())]);
+    }
+
+    #[test]
+    fn takes_the_chosen_version() {
+        let list = serde_json::json!({
+            "idfSelectedId": "b",
+            "idfInstalled": [
+                { "id": "a", "path": "/a", "idfToolsPath": "/t" },
+                { "id": "b", "path": "/b", "idfToolsPath": "/t" },
+            ],
+        });
+        let found = read_installer(&list).unwrap();
+        assert_eq!(found.folder, Path::new("/b"));
+    }
+}

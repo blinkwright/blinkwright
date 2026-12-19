@@ -9,14 +9,17 @@ Both work today, with the emulated chip. Tests with real probes follow.
 The window and the command line share one session: halt in one, and read a variable in the other.
 
 ```text
-blinkwright init [--chip <name>] [--probe <id>] [--interface swd|jtag] [--speed <kHz>]
+blinkwright init [--chip <name> | --board <name>] [--probe <id>] [--interface swd|jtag] [--speed <kHz>]
 blinkwright doctor                          Which programs are installed
 blinkwright install [tool]...               Download the missing ones: compiler, cmake, ninja, clangd
 blinkwright probes
 blinkwright chips [text]
+blinkwright boards [text]                   Boards of Zephyr, for init --board
+blinkwright ports                           Serial ports
 
 blinkwright build
 blinkwright debug [--no-build]              Build, write to the chip, stop at main
+blinkwright flash [--no-build]              Build, write to the chip, start without debugging
 blinkwright attach                          Connect without disturbing the program
 blinkwright detach
 blinkwright status
@@ -47,6 +50,7 @@ blinkwright peripheral list
 blinkwright peripheral read <peripheral>[.<register>]
 blinkwright peripheral write <peripheral>.<register>[.<field>] <value>
 blinkwright log [--seconds <s>]             Text from the program over RTT, and from breakpoints that print
+blinkwright serial [--port <p>] [--baud <n>] [--reset] [--seconds <s>]   Text over a serial port, both ways
 blinkwright mcp [--allow observe|control|modify]
 ```
 
@@ -56,6 +60,28 @@ Example for an automated test:
 blinkwright debug && blinkwright run
 blinkwright get motor.state --json
 ```
+
+### Zephyr and ESP32
+
+Blinkwright recognises both kinds of projects and uses the tools of the installed framework. No script has to run first. `blinkwright doctor` shows which installation it found.
+
+```bash
+blinkwright init --board nrf52840dk/nrf52840     # Zephyr: the board tells the chip
+blinkwright debug
+
+blinkwright init --chip ESP32-C3                 # ESP-IDF
+blinkwright flash && blinkwright serial --reset
+```
+
+An ESP32 cannot be debugged yet. After a crash, `serial` adds the place in the source to each address:
+
+```text
+MEPC    : 0x42006bde  RA      : 0x42006c1c
+--- 0x42006bde: write_to at main/hello_world_main.c:7
+--- 0x42006c1c: app_main at main/hello_world_main.c:18
+```
+
+The port and its speed are `port` and `baud` under `[debug]` in `blinkwright.toml`. A bootloader or a SoftDevice goes into `extra = ["softdevice.hex"]` under `[build]`.
 
 ### Rules of breakpoints
 
@@ -91,11 +117,12 @@ The assistant works in the same session as the window, so you see each stop and 
 | `read_memory` | Observe | Bytes of RAM and flash |
 | `find_in_memory`, `compare_flash` | Observe | Search for bytes, and check that the chip has the compiled program |
 | `list_peripherals`, `read_peripheral` | Observe | Registers decoded into fields |
-| `read_log` | Observe | New text from the program and from breakpoints that print |
+| `read_log` | Observe | New text from the program, over RTT or the serial port, and from breakpoints that print |
 | `list_breakpoints` | Observe | With the number of hits |
 | `build_project` | Control | Runs the build command of the project, returns errors with their place |
 | `connect`, `disconnect` | Control | Without disturbing the program |
 | `control_program`, `run_to_line` | Control | Run, halt, step, reset |
+| `open_serial`, `send_serial` | Control | Serial port of the board |
 | `set_breakpoint`, `stop_at_variable`, `remove_breakpoint` | Control | With conditions, counts and messages |
 | `measure_stack` | Control | Begins to measure the highest use of the stack |
 | `program_chip` | Modify | Write the compiled program, stop at `main` |

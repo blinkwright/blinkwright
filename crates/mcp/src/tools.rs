@@ -296,7 +296,7 @@ const TOOLS: &[Tool] = &[
         name: "read_log",
         title: "Read the log",
         level: Level::Observe,
-        description: "New lines from the program (RTT) and from breakpoints that print, since the \
+        description: "New lines from the program (RTT and serial port) and from breakpoints that print, since the \
                       last call. Listening starts with the first use of any tool.",
         properties: || json!({ "seconds": seconds("Wait so long for more lines, 0 without this") }),
         required: &[],
@@ -371,6 +371,34 @@ const TOOLS: &[Tool] = &[
             let Nothing {} = read(arguments)?;
             chip.ask(Disconnect {})?;
             Ok(json!({ "connected": false }))
+        },
+    },
+    Tool {
+        name: "open_serial",
+        title: "Open the serial port",
+        level: Level::Control,
+        description: "Opens the serial port of the board. Its text arrives in read_log, with the \
+                      source lines for addresses of a crash.",
+        properties: || {
+            json!({
+                "port": text("The one of the project without this"),
+                "baud": { "type": "integer", "minimum": 1 },
+                "reset": { "type": "boolean", "description": "Start an ESP32 again first" },
+            })
+        },
+        required: &[],
+        run: |chip, arguments| to_json(&chip.ask(read::<OpenSerial>(arguments)?)?),
+    },
+    Tool {
+        name: "send_serial",
+        title: "Send to the serial port",
+        level: Level::Control,
+        description: "Sends text to the program over the open serial port. End a line with \\n.",
+        properties: || json!({ "text": text("What to send") }),
+        required: &["text"],
+        run: |chip, arguments| {
+            chip.ask(read::<SendSerial>(arguments)?)?;
+            Ok(json!({ "sent": true }))
         },
     },
     Tool {
@@ -516,12 +544,17 @@ const TOOLS: &[Tool] = &[
         title: "Write the program to the chip",
         level: Level::Modify,
         description: "Writes the compiled program to flash, starts it, and stops at `main`. Build \
-                      it first.",
+                      it first. An ESP32 runs on, because it cannot be debugged yet.",
         properties: || json!({}),
         required: &[],
         run: |chip, arguments| {
             let Nothing {} = read(arguments)?;
             chip.forget_states()?;
+            let name = chip.ask(GetStatus {})?.chip;
+            if name.to_uppercase().starts_with("ESP32") {
+                chip.ask(WriteProgram {})?;
+                return Ok(json!({ "written": true }));
+            }
             let status = chip.ask(Connect { program: true })?;
             if status.state == State::Running {
                 return stopped(chip, STEP_TIME);

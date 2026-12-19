@@ -86,11 +86,12 @@ fn run(arguments: Arguments) -> Result<bool> {
     let json = arguments.json;
     match arguments.command {
         Command::Doctor => {
-            doctor(json);
+            doctor(&folder, json);
             Ok(true)
         }
         Command::Init {
             chip,
+            board,
             probe,
             interface,
             speed,
@@ -99,7 +100,10 @@ fn run(arguments: Arguments) -> Result<bool> {
                 arguments::Interface::Swd => Interface::Swd,
                 arguments::Interface::Jtag => Interface::Jtag,
             });
-            init(&folder, chip, probe, interface, speed, json)
+            let chosen = Project::load(&folder).map_err(|error| error.to_string())?;
+            let mut project = chosen;
+            project.target.board = board.unwrap_or(project.target.board);
+            init(&folder, project, chip, probe, interface, speed, json)
         }
         Command::Install { tools } => {
             install(tools.into_iter().map(Tool::from).collect(), json)?;
@@ -180,13 +184,20 @@ fn install(mut wanted: Vec<Tool>, json: bool) -> Result<()> {
     Ok(())
 }
 
-fn doctor(json: bool) {
+fn doctor(folder: &Path, json: bool) {
     let found = find_tools();
+    let frameworks = [
+        ("Zephyr", tools::zephyr_workspace(folder)),
+        ("ESP-IDF", tools::esp_idf().map(|idf| idf.folder)),
+    ];
     if json {
-        let list = found.map(
+        let tools = found.into_iter().map(
             |(tool, path)| serde_json::json!({ "tool": tool, "name": tool.name(), "path": path }),
         );
-        return print_json(&list);
+        let frameworks = frameworks
+            .into_iter()
+            .map(|(name, path)| serde_json::json!({ "name": name, "path": path }));
+        return print_json(&tools.chain(frameworks).collect::<Vec<_>>());
     }
     for (tool, path) in found {
         match path {
@@ -204,20 +215,28 @@ fn doctor(json: bool) {
             )),
         }
     }
+    for (name, path) in frameworks {
+        match path {
+            Some(path) => print_line(&format!("{name:<20} {}", path.display())),
+            None => print_line(&format!(
+                "{name:<20} not found. Only for projects that use it"
+            )),
+        }
+    }
 }
 
 fn init(
     folder: &Path,
+    mut project: Project,
     chip: Option<String>,
     probe: Option<String>,
     interface: Option<Interface>,
     speed: Option<u32>,
     json: bool,
 ) -> Result<bool> {
-    let mut project = Project::load(folder).map_err(|error| error.to_string())?;
     if let Some(chip) = chip {
         project.target.chip = chip;
-    } else if project.target.chip.is_empty() {
+    } else if project.target.chip.is_empty() && project.target.board.is_empty() {
         project.target.chip = project::suggest_chip(folder)
             .ok_or("the files of this project do not name a chip. Choose it with --chip")?;
     }
@@ -230,7 +249,12 @@ fn init(
         print_json(&project);
     } else {
         let file = folder.join(project::FILE_NAME);
-        print_line(&format!("{}: {}", file.display(), project.target.chip));
+        print_line(&format!(
+            "{}: {}{}",
+            file.display(),
+            project.target.chip,
+            project.target.board
+        ));
     }
     Ok(true)
 }
@@ -272,7 +296,35 @@ impl Session {
                 });
             }
             Command::Chips { text } => self.chips(text.unwrap_or_default().to_uppercase())?,
+            Command::Boards { text } => {
+                let text = text.unwrap_or_default().to_lowercase();
+                let mut boards = self.call(ListBoards {})?;
+                boards.retain(|board| {
+                    let name = format!("{} {}", board.id, board.name);
+                    name.to_lowercase().contains(&text)
+                });
+                self.show(&boards, |boards| {
+                    let lines = boards.iter().map(|b| format!("{:<40} {}", b.id, b.name));
+                    lines.collect::<Vec<_>>().join("\n")
+                });
+            }
+            Command::Ports => {
+                let ports = self.call(ListPorts {})?;
+                self.show(&ports, |ports| {
+                    let lines = ports.iter().map(|p| format!("{:<40} {}", p.id, p.name));
+                    lines.collect::<Vec<_>>().join("\n")
+                });
+            }
             Command::Build => return self.build(),
+            Command::Flash { no_build } => {
+                if !no_build && !self.build()? {
+                    return Ok(false);
+                }
+                self.long_call(WriteProgram {})?;
+                self.show(&serde_json::json!({ "written": true }), |_| {
+                    "Written and started".into()
+                });
+            }
             Command::Debug { no_build } => {
                 if !no_build && !self.build()? {
                     return Ok(false);
@@ -377,6 +429,12 @@ impl Session {
             }
             Command::Memory(command) => return self.memory(command),
             Command::Peripheral(command) => self.peripheral(command)?,
+            Command::Serial {
+                port,
+                baud,
+                reset,
+                seconds,
+            } => self.serial(port, baud, reset, seconds)?,
             Command::Log { seconds } => self.log(seconds)?,
         }
         Ok(true)
@@ -403,27 +461,92 @@ impl Session {
     }
 
     fn build(&self) -> Result<bool> {
-        let (sender, receiver) = channel();
-        self.client
-            .request(&RunBuild {}, move |report| drop(sender.send(report)));
-        let report = loop {
-            let report = receiver.recv_timeout(Duration::from_millis(20));
-            while let Ok(event) = self.events.try_recv() {
-                if let Event::Output(output) = event {
-                    eprint!("{}", output.text);
-                }
-            }
-            match report {
-                Ok(report) => break report.map_err(|failure| failure.message)?,
-                Err(RecvTimeoutError::Timeout) => {}
-                Err(RecvTimeoutError::Disconnected) => return Err("the engine has ended".into()),
-            }
-        };
+        let report = self.long_call(RunBuild {})?;
         self.show(&report, |report| {
             let result = if report.success { "Built" } else { "Failed" };
             format!("{result} in {:.1} s", report.seconds)
         });
         Ok(report.success)
+    }
+
+    /// Shows the output of other tools while it waits for the reply.
+    fn long_call<R: Request>(&self, request: R) -> Result<R::Reply>
+    where
+        R::Reply: Send + 'static,
+    {
+        let (sender, receiver) = channel();
+        self.client
+            .request(&request, move |reply| drop(sender.send(reply)));
+        loop {
+            let reply = receiver.recv_timeout(Duration::from_millis(20));
+            while let Ok(event) = self.events.try_recv() {
+                if let Event::Output(output) = event {
+                    eprint!("{}", output.text);
+                }
+            }
+            match reply {
+                Ok(reply) => return reply.map_err(|failure| failure.message),
+                Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Disconnected) => return Err("the engine has ended".into()),
+            }
+        }
+    }
+
+    fn serial(
+        &self,
+        port: Option<String>,
+        baud: Option<u32>,
+        reset: bool,
+        seconds: Option<f64>,
+    ) -> Result<()> {
+        let end = seconds.map(|s| Instant::now() + Duration::from_secs_f64(s.max(0.0)));
+        let open = self.call(GetSerial {})?;
+        // The window may have it open already.
+        let join = open.port.is_some() && port.is_none() && baud.is_none();
+        if !join {
+            let port = port.unwrap_or_default();
+            self.call(OpenSerial { port, baud, reset })?;
+        } else if reset {
+            self.call(ResetSerial {})?;
+        }
+        std::thread::scope(|_| {
+            let (sender, lines) = channel();
+            std::thread::spawn(move || {
+                for line in std::io::stdin().lines().map_while(Result::ok) {
+                    if sender.send(line).is_err() {
+                        break;
+                    }
+                }
+            });
+            loop {
+                while let Ok(line) = lines.try_recv() {
+                    self.call(SendSerial { text: line + "\n" })?;
+                }
+                let soon = Instant::now() + Duration::from_millis(50);
+                match self.event(Some(end.map_or(soon, |end| end.min(soon))))? {
+                    Some(Event::Received(output)) if self.json => print_json(&output),
+                    Some(Event::Received(output)) => {
+                        let mut out = std::io::stdout();
+                        let written = out.write_all(output.text.as_bytes());
+                        if written.and_then(|()| out.flush()).is_err() {
+                            break;
+                        }
+                    }
+                    Some(Event::Serial(state)) if !state.problem.is_empty() => {
+                        return Err(state.problem);
+                    }
+                    _ => {}
+                }
+                if end.is_some_and(|end| Instant::now() >= end) {
+                    break;
+                }
+            }
+            Ok(())
+        })?;
+        if !join {
+            self.call(CloseSerial {})?;
+        }
+        Ok(())
     }
 
     /// Older events must not look like the result of the next command.

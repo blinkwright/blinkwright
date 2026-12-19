@@ -4,6 +4,8 @@
 
 use std::{
     fs,
+    io::{Read as _, Write as _},
+    net::TcpListener,
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicU32, Ordering},
@@ -910,4 +912,68 @@ fn debugs_a_nordic_chip() {
     // Writing the same program again changes nothing.
     debugger.start();
     assert_eq!(debugger.value("rounds"), "100");
+}
+
+/// A socket takes the place of the board.
+#[test]
+fn explains_addresses_in_serial_text() {
+    let Some(debugger) = Debugger::new() else {
+        return;
+    };
+    debugger.start();
+    let frame = debugger.call(GetStack {}).remove(0);
+    debugger.call(Disconnect {});
+
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let request = OpenSerial {
+        port: format!("socket://{}", listener.local_addr().unwrap()),
+        baud: None,
+        reset: false,
+    };
+    let state = debugger.call(request);
+    assert_eq!(state.baud, 115_200);
+    let (mut board, _) = listener.accept().unwrap();
+    write!(
+        board,
+        "crash at 0x{:08x} and 0xa5a5a5a5\r\n> ",
+        frame.address
+    )
+    .unwrap();
+    let mut text = String::new();
+    while !text.ends_with("> ") {
+        text += &debugger.event(|event| match event {
+            Event::Received(output) => Some(output.text),
+            _ => None,
+        });
+    }
+    let line = frame.location.unwrap().line;
+    let place = text.lines().nth(1).unwrap();
+    assert!(place.starts_with(&format!("--- 0x{:08x}: main at ", frame.address)));
+    assert!(place.ends_with(&format!("main.c:{line}")), "{place}");
+
+    debugger.call(SendSerial {
+        text: "go\n".into(),
+    });
+    let mut sent = [0; 3];
+    board.read_exact(&mut sent).unwrap();
+    assert_eq!(&sent, b"go\n");
+    drop(board);
+    debugger.event(|event| match event {
+        Event::Serial(state) if !state.problem.is_empty() => Some(()),
+        _ => None,
+    });
+    assert!(
+        debugger
+            .fails(SendSerial { text: "go".into() })
+            .contains("open")
+    );
+}
+
+#[test]
+fn writes_a_program_without_debugging() {
+    let Some(debugger) = Debugger::new() else {
+        return;
+    };
+    debugger.call(WriteProgram {});
+    assert_eq!(debugger.call(GetStatus {}).state, State::Disconnected);
 }

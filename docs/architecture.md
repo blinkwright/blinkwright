@@ -57,8 +57,9 @@ blinkwright/
     probe-jlink/       J-Link through SEGGER's official library
     probe-stlink/      ST-LINK: our own driver, plus ST's program to write flash
     probe-emulator/    Emulated chip, through QEMU
+    serial/            Serial ports, and sockets in their place
     project/           Project file `blinkwright.toml`, build command
-    tools/             Finds compilers and other programs, and downloads them
+    tools/             Finds compilers, Zephyr, ESP-IDF and other programs, and downloads them
     mcp/               Tools for AI assistants
     language/          Language server client and clangd
     settings/          User settings and recent folders
@@ -77,7 +78,7 @@ CI will enforce these rules:
 
 1. `api` contains messages and no logic.
 2. `apps/gui`, `apps/cli` and `mcp` reach hardware only through `client`.
-3. Only `probe-*` crates may use a vendor library or USB. No vendor type appears outside them.
+3. Only `probe-*` crates may use a vendor library or USB, and only `serial` may open a serial port. No vendor type appears outside them.
 4. `symbols` and `peripherals` know nothing about probes, so they can be tested from files.
 
 ## 3. Probes
@@ -185,6 +186,9 @@ Operations belong to four levels. `blinkwright mcp --allow <level>` sets the lev
 - `blinkwright.toml` describes targets, toolchain, probe and debug settings. It is small, readable and made for version control.
 - CMake with Ninja is the default build system. STM32CubeMX can generate CMake projects, so those can be opened directly.
 - A project may define its own build command. Debugging needs only an ELF file.
+- Zephyr and ESP-IDF projects are recognised by their main CMake file. They are built and, for an ESP32, written by the tools of the framework, `west` and `idf.py`. `crates/tools/src/frameworks.rs` finds the installation and gives these tools the variables that their own scripts would set.
+- Several files can belong to one program: all images of a Zephyr build with a bootloader, and the files in `extra`, such as a SoftDevice. They can be ELF or Intel HEX.
+- The engine owns the serial port, so the window, the command line and an assistant can use it together. It closes the port while a tool writes an ESP32, and opens it again.
 - Toolchains are found on the system or downloaded after the user agrees, with a pinned version and checksum.
 - `clangd` reads `compile_commands.json`, which CMake writes. Without it, completion works with general Cortex-M4 options and the problems panel says so.
 
@@ -195,7 +199,8 @@ This is a complete development environment, not a debugger with a file viewer. [
 - **Workspace:** a folder with one or more projects. Opening any folder works. A guide asks for the chip, the probe and the build, and writes them to `blinkwright.toml`.
 - **Files:** the editor owns text buffers and undo history. Unsaved changes will be kept in a recovery file, so a crash loses nothing.
 - **Changes from outside:** files changed by Git, CubeMX or an assistant are reloaded, or compared if there are unsaved edits.
-- **Code intelligence:** `clangd` in a separate process. Editing stays fast if it is slow or absent. It is started again after a crash, up to three times.
+- **What was open:** tabs, cursors and breakpoints are kept for each project beside the settings of the user, not in the project. Breakpoints that the engine already has come first.
+- **Code intelligence:** `clangd` in a separate process. Before it renames a name, it reads all files that contain the name, and nothing changes if one of them belongs to somebody else or differs from what it has read. Editing stays fast if it is slow or absent. It is started again after a crash, up to three times.
 - **Settings:** one window with two parts. *Blinkwright* is for the user and is stored in a readable TOML file. The other part belongs to the project and is stored in `blinkwright.toml`. Each setting must answer a common need. Things that should simply be right, such as line numbers, have no setting.
 
 The GUI follows these rules:

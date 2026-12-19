@@ -1,6 +1,7 @@
 //! Search in all files of the project.
 
 use std::{
+    collections::HashMap,
     fs,
     path::{Path, PathBuf},
     sync::Arc,
@@ -16,7 +17,9 @@ use gpui_kit::{
     *,
 };
 
-use crate::palette::file_name;
+use language::lsp_types::Range;
+
+use crate::{files, palette::file_name};
 
 const MAX_HITS: usize = 2000;
 /// Longer lines are machine-made and would only slow the list down.
@@ -46,6 +49,8 @@ pub struct SearchPanel {
     files: Arc<Vec<PathBuf>>,
     rows: Arc<Vec<Row>>,
     hits: usize,
+    /// The name whose uses the list shows, in place of a search.
+    uses_of: Option<SharedString>,
     search: Task<()>,
 }
 
@@ -72,6 +77,7 @@ impl SearchPanel {
             files: Arc::default(),
             rows: Arc::default(),
             hits: 0,
+            uses_of: None,
             search: Task::ready(()),
         }
     }
@@ -80,6 +86,7 @@ impl SearchPanel {
         if self.folder != folder {
             self.rows = Arc::default();
             self.hits = 0;
+            self.uses_of = None;
         }
         self.folder = folder;
         self.files = Arc::new(files);
@@ -97,7 +104,42 @@ impl SearchPanel {
         self.start(cx);
     }
 
+    /// Lists places that the assistant has found. `open` has the text of files
+    /// that can differ from the disk.
+    pub fn show_uses(
+        &mut self,
+        name: String,
+        places: Vec<(PathBuf, Range)>,
+        open: HashMap<PathBuf, String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.input
+            .update(cx, |input, cx| input.set_value("", window, cx));
+        self.uses_of = Some(name.into());
+        self.rows = Arc::default();
+        self.hits = places.len();
+        self.search = cx.spawn(async move |this, cx| {
+            let rows = cx
+                .background_executor()
+                .spawn(async move { uses(places, &open) })
+                .await;
+            this.update(cx, |this, cx| {
+                this.rows = Arc::new(rows);
+                cx.notify();
+            })
+            .ok();
+        });
+        cx.notify();
+    }
+
+    #[cfg(test)]
+    pub fn hits(&self) -> usize {
+        self.hits
+    }
+
     fn start(&mut self, cx: &mut Context<Self>) {
+        self.uses_of = None;
         let query = self.input.read(cx).value().to_string();
         let files = self.files.clone();
         if query.is_empty() {
@@ -121,6 +163,65 @@ impl SearchPanel {
             .ok();
         });
     }
+}
+
+fn uses(mut places: Vec<(PathBuf, Range)>, open: &HashMap<PathBuf, String>) -> Vec<Row> {
+    places.sort_by(|a, b| (&a.0, a.1.start).cmp(&(&b.0, b.1.start)));
+    places.dedup();
+    let mut rows = Vec::new();
+    for group in places.chunk_by(|a, b| a.0 == b.0) {
+        let path = &group[0].0;
+        let text = match open.get(path) {
+            Some(text) => text.clone(),
+            None => fs::read_to_string(path).unwrap_or_default(),
+        };
+        let lines: Vec<&str> = text.lines().collect();
+        rows.push(Row::File(path.clone(), group.len()));
+        rows.extend(group.iter().map(|(_, range)| {
+            let line = lines.get(range.start.line as usize).unwrap_or(&"");
+            let characters: Vec<char> = line.chars().take(MAX_LINE).collect();
+            let start = range.start.character;
+            let end = if range.end.line == range.start.line {
+                range.end.character.max(start)
+            } else {
+                start
+            };
+            Row::Hit(path.clone(), hit(range.start.line, &characters, start, end))
+        }));
+    }
+    rows
+}
+
+/// Columns outside the line give a hit without text.
+fn hit(row: u32, line: &[char], start: u32, end: u32) -> Hit {
+    let at = |column: u32| (column as usize).min(line.len());
+    let part = |range: &[char]| -> String { range.iter().collect() };
+    Hit {
+        row,
+        column: start,
+        length: end - start,
+        before: part(&line[..at(start)]).trim_start().to_owned().into(),
+        found: part(&line[at(start)..at(end)]).into(),
+        after: part(&line[at(end)..]).into(),
+    }
+}
+
+/// The C and C++ files that contain a name, with their text.
+pub fn files_with_name(files: &[PathBuf], name: &str) -> Vec<(PathBuf, String)> {
+    let is_letter = |c: char| c.is_alphanumeric() || c == '_';
+    let contains = |text: &str| {
+        text.match_indices(name).any(|(at, _)| {
+            !text[..at].ends_with(is_letter) && !text[at + name.len()..].starts_with(is_letter)
+        })
+    };
+    let small = |path: &&PathBuf| fs::metadata(path).is_ok_and(|m| m.len() <= MAX_FILE);
+    let code = files.iter().filter(|path| is_code(path)).filter(small);
+    let texts = code.filter_map(|path| Some((path.clone(), fs::read_to_string(path).ok()?)));
+    texts.filter(|(_, text)| contains(text)).collect()
+}
+
+fn is_code(path: &Path) -> bool {
+    matches!(files::language(path), "c" | "cpp")
 }
 
 fn search(files: &[PathBuf], query: &str) -> (Vec<Row>, usize) {
@@ -174,15 +275,7 @@ fn find(text: &str, query: &str) -> Vec<Hit> {
                 column += 1;
                 continue;
             }
-            let part = |range: &[char]| -> String { range.iter().collect() };
-            hits.push(Hit {
-                row: row as u32,
-                column: column as u32,
-                length: query.len() as u32,
-                before: part(&characters[..column]).trim_start().to_owned().into(),
-                found: part(&characters[column..end]).into(),
-                after: part(&characters[end..]).into(),
-            });
+            hits.push(hit(row as u32, &characters, column as u32, end as u32));
             column = end;
         }
     }
@@ -196,6 +289,11 @@ impl Render for SearchPanel {
         let view = cx.entity();
         let empty = self.input.read(cx).value().is_empty();
         let summary = match self.hits {
+            hits if let Some(name) = &self.uses_of => match hits {
+                0 => format!("{name} is not used anywhere."),
+                1 => format!("{name} is used once"),
+                hits => format!("{name} is used {hits} times"),
+            },
             _ if empty => "A capital letter makes the search exact.".to_owned(),
             0 => "Nothing found.".to_owned(),
             1 => "1 result".to_owned(),

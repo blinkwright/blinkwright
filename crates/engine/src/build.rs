@@ -1,7 +1,7 @@
 //! Runs the build command of a project and understands the compiler's output.
 
 use std::{
-    io::{BufRead as _, BufReader, Read},
+    io::{self, BufRead as _, BufReader, Read},
     path::{Path, PathBuf},
     process::{Command, Stdio},
     sync::mpsc::Sender,
@@ -9,37 +9,138 @@ use std::{
     time::Instant,
 };
 
-use api::{BuildReport, Problem};
+use api::{BoardEntry, BuildReport, Problem};
+use project::System;
+use tools::Environment;
 
-use crate::server::{ClientId, Incoming};
+use crate::{
+    Result, error,
+    server::{ClientId, Incoming},
+};
 
-/// Starts the build. The worker gets the output and at the end the report.
-pub(crate) fn start(
-    folder: &Path,
-    command: String,
-    compiler: Option<PathBuf>,
-    client: ClientId,
-    id: u64,
-    worker: Sender<Incoming>,
-) {
-    let folder = folder.to_owned();
-    thread::spawn(move || {
-        let begin = Instant::now();
-        worker.send(Incoming::Output(format!("$ {command}\n"))).ok();
-        let (success, problems) = run(&folder, &command, compiler.as_deref(), &worker);
-        let report = BuildReport {
-            success,
-            seconds: begin.elapsed().as_secs_f32(),
-            problems,
+/// A command of the project, which runs in the background.
+pub(crate) struct Job {
+    pub folder: PathBuf,
+    pub command: String,
+    /// The compiler from the settings.
+    pub compiler: Option<PathBuf>,
+    /// Who waits for the end.
+    pub client: ClientId,
+    pub id: u64,
+}
+
+impl Job {
+    /// Builds. The worker gets the output and at the end the report.
+    pub fn build(self, worker: Sender<Incoming>) {
+        thread::spawn(move || {
+            let begin = Instant::now();
+            let (success, problems) = self.run(&worker);
+            let report = BuildReport {
+                success,
+                seconds: begin.elapsed().as_secs_f32(),
+                problems,
+            };
+            worker
+                .send(Incoming::Built(self.client, self.id, report))
+                .ok();
+        });
+    }
+
+    /// Writes the program with the tools of the framework.
+    pub fn flash(self, worker: Sender<Incoming>) {
+        thread::spawn(move || {
+            let (success, _) = self.run(&worker);
+            worker
+                .send(Incoming::Written(self.client, self.id, success))
+                .ok();
+        });
+    }
+
+    fn run(&self, worker: &Sender<Incoming>) -> (bool, Vec<Problem>) {
+        let compiler = self.compiler.as_deref();
+        worker
+            .send(Incoming::Output(format!("$ {}\n", self.command)))
+            .ok();
+        match environment(&self.folder, compiler) {
+            Ok(environment) => run(&self.folder, &self.command, compiler, &environment, worker),
+            Err(error) => {
+                worker.send(Incoming::Output(format!("{error}\n"))).ok();
+                (false, Vec::new())
+            }
+        }
+    }
+}
+
+/// What the framework of the project needs.
+fn environment(folder: &Path, compiler: Option<&Path>) -> io::Result<Environment> {
+    match project::system(folder) {
+        System::Zephyr => tools::zephyr(folder, compiler),
+        System::EspIdf => match tools::esp_idf() {
+            Some(idf) => idf.environment(),
+            None => Err(io::Error::other(
+                "ESP-IDF was not found. Install it first, see \
+                 https://docs.espressif.com/projects/esp-idf/",
+            )),
+        },
+        System::Other => Ok(Environment::default()),
+    }
+}
+
+/// Asks Zephyr for its boards.
+pub(crate) fn boards(folder: &Path, compiler: Option<&Path>) -> Result<Vec<BoardEntry>> {
+    let environment = tools::zephyr(folder, compiler)?;
+    let mut west = Command::new(if cfg!(windows) { "west.exe" } else { "west" });
+    // Found in the search path that the next line sets.
+    if let Some(own) = environment.folders.first() {
+        west = Command::new(own.join("west"));
+    }
+    environment.apply(&mut west, tools::search_path_for_builds(compiler));
+    if let Some(workspace) = tools::zephyr_workspace(folder) {
+        west.current_dir(workspace);
+    }
+    let output = west
+        .args(["boards", "-f", "{name}|{full_name}|{qualifiers}"])
+        .stdin(Stdio::null())
+        .output()?;
+    if !output.status.success() {
+        let why = String::from_utf8_lossy(&output.stderr);
+        return error(format!("west: {}", why.trim()));
+    }
+    Ok(read_boards(&String::from_utf8_lossy(&output.stdout)))
+}
+
+/// A board with several chips or cores has several names.
+fn read_boards(text: &str) -> Vec<BoardEntry> {
+    let mut boards = Vec::new();
+    for line in text.lines() {
+        let mut parts = line.split('|');
+        let (Some(id), Some(name), Some(variants)) = (parts.next(), parts.next(), parts.next())
+        else {
+            continue;
         };
-        worker.send(Incoming::Built(client, id, report)).ok();
-    });
+        let variants: Vec<_> = variants.split(',').filter(|v| !v.is_empty()).collect();
+        let name = name.trim().to_owned();
+        if variants.len() < 2 {
+            boards.push(BoardEntry {
+                id: id.to_owned(),
+                name,
+            });
+            continue;
+        }
+        boards.extend(variants.iter().map(|variant| BoardEntry {
+            id: format!("{id}/{variant}"),
+            name: name.clone(),
+        }));
+    }
+    boards.sort_by(|a, b| a.id.cmp(&b.id));
+    boards
 }
 
 fn run(
     folder: &Path,
     command: &str,
     compiler: Option<&Path>,
+    environment: &Environment,
     worker: &Sender<Incoming>,
 ) -> (bool, Vec<Problem>) {
     let mut shell = if cfg!(windows) {
@@ -57,9 +158,9 @@ fn run(
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         shell.creation_flags(CREATE_NO_WINDOW);
     }
+    environment.apply(&mut shell, tools::search_path_for_builds(compiler));
     let child = shell
         .current_dir(folder)
-        .env("PATH", tools::search_path_for_builds(compiler))
         // Messages in English can be understood below.
         .env("LC_ALL", "C")
         .stdin(Stdio::null())
@@ -135,6 +236,17 @@ fn problem(folder: &Path, line: &str) -> Option<Problem> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lists_boards_with_their_variants() {
+        let text = "bbc_microbit|micro:bit|nrf51822\n\
+                    nrf5340dk|nRF5340 DK|nrf5340/cpuapp,nrf5340/cpunet\n";
+        let boards = read_boards(text);
+        let ids: Vec<_> = boards.iter().map(|board| board.id.as_str()).collect();
+        let dk = ["nrf5340dk/nrf5340/cpuapp", "nrf5340dk/nrf5340/cpunet"];
+        assert_eq!(ids, ["bbc_microbit", dk[0], dk[1]]);
+        assert_eq!(boards[0].name, "micro:bit");
+    }
 
     #[test]
     fn understands_the_compiler() {

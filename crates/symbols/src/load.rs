@@ -6,7 +6,9 @@ use gimli::{
     AttributeValue, DebugInfoOffset, DebuggingInformationEntry, DwAt, EndianSlice, EntriesTreeNode,
     LittleEndian, UnitOffset, UnitSectionOffset, constants as dw,
 };
-use object::{Object, ObjectSection, ObjectSymbol, SectionFlags, SymbolKind};
+use object::{
+    Architecture, Object, ObjectSection, ObjectSymbol, SectionFlags, SymbolKind, SymbolSection,
+};
 
 use crate::{
     Error, Function, Inlined, Local, Location, Program, Result, Storage, Variable,
@@ -26,9 +28,12 @@ fn dwarf_error(error: gimli::Error) -> Error {
 impl Program {
     pub(crate) fn parse(data: &[u8]) -> Result<Self> {
         let elf = object::File::parse(data).map_err(|e| Error(e.to_string()))?;
-        if elf.architecture() != object::Architecture::Arm {
-            return Err(Error("this is not a program for Arm".into()));
-        }
+        let is_arm = match elf.architecture() {
+            Architecture::Arm => true,
+            // Both kinds of ESP32.
+            Architecture::Riscv32 | Architecture::Xtensa => false,
+            _ => return Err(Error("this is not a program for a microcontroller".into())),
+        };
         let mut program = Self::default();
         for symbol in elf.symbols() {
             // Names of source files have no place in the program.
@@ -40,11 +45,14 @@ impl Program {
                 && !name.starts_with('$')
             {
                 // The lowest bit of a function only says that it is Thumb code.
-                let mask = if symbol.kind() == SymbolKind::Text {
+                let mask = if is_arm && symbol.kind() == SymbolKind::Text {
                     !1
                 } else {
                     !0
                 };
+                if symbol.section() == SymbolSection::Absolute {
+                    program.constants.insert(name.to_owned());
+                }
                 program
                     .symbols
                     .insert(name.to_owned(), symbol.address() as u32 & mask);

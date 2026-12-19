@@ -8,7 +8,7 @@ use std::{
 
 use serde_json::Value;
 
-use crate::Project;
+use crate::{Project, System, system};
 
 /// Folders that common tools build into.
 const OUTPUT_FOLDERS: &[&str] = &[
@@ -26,6 +26,10 @@ pub fn build_command(folder: &Path, project: &Project) -> Option<String> {
     if !project.build.command.is_empty() {
         return Some(project.build.command.clone());
     }
+    let system = system(folder);
+    if system != System::Other {
+        return system::build_command(folder, project, system);
+    }
     if let Some(command) = preset(folder) {
         return Some(command);
     }
@@ -39,6 +43,15 @@ pub fn build_command(folder: &Path, project: &Project) -> Option<String> {
     (has("Makefile") || has("makefile")).then(|| "make".into())
 }
 
+/// Whether a name can stand in a shell command.
+pub(crate) fn plain(name: &str) -> bool {
+    !name.is_empty()
+        && !name.starts_with('-')
+        && name
+            .chars()
+            .all(|c| c.is_alphanumeric() || "-_.".contains(c))
+}
+
 /// The first preset that can be used. Its name goes into a shell command, so
 /// only plain names count.
 fn preset(folder: &Path) -> Option<String> {
@@ -50,13 +63,6 @@ fn preset(folder: &Path) -> Option<String> {
             .iter()
             .find(|preset| preset["hidden"] != Value::Bool(true))?;
         Some(visible.clone())
-    };
-    let plain = |name: &str| {
-        !name.is_empty()
-            && !name.starts_with('-')
-            && name
-                .chars()
-                .all(|c| c.is_alphanumeric() || "-_.".contains(c))
     };
     let build = first("buildPresets");
     let configure = match &build {
@@ -77,6 +83,9 @@ fn preset(folder: &Path) -> Option<String> {
 pub fn program_file(folder: &Path, project: &Project) -> Option<PathBuf> {
     if !project.build.program.is_empty() {
         return Some(folder.join(&project.build.program));
+    }
+    if let Some(program) = system::program(folder, system(folder)) {
+        return Some(program);
     }
     let mut programs = Vec::new();
     for name in OUTPUT_FOLDERS {

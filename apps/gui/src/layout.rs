@@ -22,11 +22,12 @@ use gpui_kit::{
 use language::lsp_types::DiagnosticSeverity;
 
 use crate::{
-    Attach, Build, ClearBreakpoints, CloseTab, DebugMode, EditBreakpoint, EditMode, FormatFile,
-    GoBack, NewFile, OpenFolder, OpenGuide, OpenProjectSettings, OpenSettings, QuickOpen, Restart,
-    RunOrHalt, RunToCursor, Save, SaveAll, SearchProject, StepInto, StepOut, StepOver,
-    StopAtVariable, StopDebugging, SwitchHeader, ToggleBreakpoint, ToggleProblems, ToggleTheme,
-    WatchSelection, assets, assistant,
+    Attach, Build, ClearBreakpoints, CloseTab, DebugMode, EditBreakpoint, EditMode, FindUses,
+    FormatFile, GoBack, GoToSymbol, NewFile, OpenFolder, OpenGuide, OpenProjectSettings,
+    OpenSettings, QuickOpen, RenameSymbol, Restart, RunOrHalt, RunToCursor, Save, SaveAll,
+    SearchProject, ShowSerial, StepInto, StepOut, StepOver, StopAtVariable, StopDebugging,
+    SwitchHeader, ToggleBreakpoint, ToggleProblems, ToggleTheme, WatchSelection, WriteProgram,
+    assets, assistant,
     debug::output_view,
     files,
     led::led,
@@ -68,9 +69,13 @@ impl Workbench {
             Some(folder) => self.project.read(cx).get().display_name(folder),
             None => "Blinkwright".into(),
         };
-        let chip = match self.project.read(cx).get().target.chip.as_str() {
-            "" => SharedString::from("Choose a chip"),
-            chip => chip.to_owned().into(),
+        let target = &self.project.read(cx).get().target;
+        let chip: SharedString = if !target.chip.is_empty() {
+            target.chip.clone().into()
+        } else if !target.board.is_empty() {
+            target.board.clone().into()
+        } else {
+            "Choose a chip".into()
         };
         let theme = cx.theme();
         let muted = theme.muted_foreground;
@@ -465,6 +470,8 @@ impl Workbench {
     fn lower_panel(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let content = if self.lower == Lower::Output {
             output_view(self.session.read(cx), cx)
+        } else if self.lower == Lower::Serial {
+            self.serial.clone().into_any_element()
         } else {
             let view = cx.entity();
             problems::panel(
@@ -487,6 +494,8 @@ impl Workbench {
                 this.lower = Lower::Closed;
                 cx.notify();
             }));
+        const PANELS: [Lower; 3] = [Lower::Problems, Lower::Output, Lower::Serial];
+        let selected = PANELS.iter().position(|panel| *panel == self.lower);
         v_flex()
             .size_full()
             .bg(cx.theme().background)
@@ -495,13 +504,13 @@ impl Workbench {
                 TabBar::new("lower-tabs")
                     .underline()
                     .px_4()
-                    .selected_index(usize::from(self.lower == Lower::Output))
+                    .selected_index(selected.unwrap_or(0))
                     .on_click(cx.listener(|this, index: &usize, _, cx| {
-                        this.lower = [Lower::Problems, Lower::Output][*index];
-                        cx.notify();
+                        this.select_lower(PANELS[*index], cx);
                     }))
                     .child(Tab::new().label("Problems"))
                     .child(Tab::new().label("Build output"))
+                    .child(Tab::new().label("Serial"))
                     .suffix(div().pr_3().child(close)),
             )
             .child(div().flex_1().min_h_0().child(content))
@@ -739,6 +748,13 @@ impl Render for Workbench {
             .on_action(cx.listener(|this, _: &SwitchHeader, window, cx| {
                 this.switch_header(window, cx);
             }))
+            .on_action(cx.listener(|this, _: &GoToSymbol, window, cx| {
+                this.go_to_symbol(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &FindUses, window, cx| this.find_uses(window, cx)))
+            .on_action(cx.listener(|this, _: &RenameSymbol, window, cx| {
+                this.rename_symbol(window, cx);
+            }))
             .on_action(cx.listener(|this, _: &GoBack, window, cx| this.go_back(window, cx)))
             .on_action(cx.listener(|this, _: &ToggleProblems, _, cx| this.toggle_problems(cx)))
             .on_action(cx.listener(|this, _: &OpenSettings, window, cx| {
@@ -751,6 +767,10 @@ impl Render for Workbench {
             .on_action(cx.listener(|this, _: &EditMode, _, cx| this.set_mode(Mode::Edit, cx)))
             .on_action(cx.listener(|this, _: &DebugMode, _, cx| this.set_mode(Mode::Debug, cx)))
             .on_action(cx.listener(|this, _: &Build, window, cx| this.build(window, cx)))
+            .on_action(cx.listener(|this, _: &WriteProgram, window, cx| {
+                this.write_program(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &ShowSerial, _, cx| this.show_serial(cx)))
             .on_action(cx.listener(|this, _: &Attach, window, cx| this.attach(window, cx)))
             .on_action(cx.listener(|this, _: &RunOrHalt, window, cx| {
                 this.run_or_halt(window, cx);

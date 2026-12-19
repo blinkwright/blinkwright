@@ -7,7 +7,8 @@ use serde_json::Value;
 
 use crate::{
     Assembly, Breakpoint, Comparison, Failure, Format, Frame, LineBreakpoint, Location, Problem,
-    Request, StackUse, State, Static, Status, Variable, Watchpoint, WatchpointStatus, hex,
+    Request, SerialState, StackUse, State, Static, Status, Variable, Watchpoint, WatchpointStatus,
+    hex,
 };
 
 /// Defines the requests, and [`Call`], which is any of them.
@@ -66,6 +67,37 @@ requests! {
 
     /// Builds the project. The output arrives as events, the reply at the end.
     "build" RunBuild {} -> BuildReport;
+
+    /// The boards that Zephyr knows, for the project file.
+    "boards" ListBoards {} -> Vec<BoardEntry>;
+
+    /// Writes the program to the chip and starts it, without debugging. The
+    /// output of other tools arrives as events, the reply at the end.
+    "program" WriteProgram {} -> Done;
+
+    /// The serial ports of this computer.
+    "ports" ListPorts {} -> Vec<PortEntry>;
+
+    "serial" GetSerial {} -> SerialState;
+
+    /// Opens a serial port for all clients.
+    "serial.open" OpenSerial {
+        /// The one of the project without this.
+        #[serde(default)]
+        port: String,
+        #[serde(default)]
+        baud: Option<u32>,
+        /// Starts the program of an ESP32 again, to see its first lines.
+        #[serde(default)]
+        reset: bool,
+    } -> SerialState;
+
+    "serial.close" CloseSerial {} -> Done;
+
+    "serial.send" SendSerial { text: String, } -> Done;
+
+    /// Resets an ESP32 through its serial port.
+    "serial.reset" ResetSerial {} -> Done;
 
     /// Connects to the chip as the project file says.
     "connect" Connect {
@@ -254,6 +286,20 @@ pub enum StepKind {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ProbeEntry {
+    /// For the project file.
+    pub id: String,
+    pub name: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct BoardEntry {
+    /// For the project file.
+    pub id: String,
+    pub name: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PortEntry {
     /// For the project file.
     pub id: String,
     pub name: String,

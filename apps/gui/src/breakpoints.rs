@@ -9,6 +9,8 @@ use std::{
 use api::{BreakpointState, LineBreakpoint, Rule, Watchpoint, WatchpointStatus};
 use gpui_kit::component::input::InputEdit;
 
+use crate::desk::{Desk, SavedBreakpoint, SavedVariable};
+
 #[derive(Clone, Debug, PartialEq)]
 struct Line {
     enabled: bool,
@@ -36,6 +38,8 @@ pub struct Breakpoints {
     states: HashMap<(PathBuf, u32), (BreakpointState, u32)>,
     variable_states: Vec<WatchpointStatus>,
     changes: usize,
+    /// Only remembered from the last time. What the engine knows is newer.
+    remembered: bool,
 }
 
 impl Breakpoints {
@@ -47,6 +51,7 @@ impl Breakpoints {
 
     fn changed(&mut self) {
         self.changes += 1;
+        self.remembered = false;
         self.touched.extend(self.files.keys().cloned());
     }
 
@@ -163,9 +168,11 @@ impl Breakpoints {
     /// Takes over breakpoints that were set before this window opened. Returns
     /// whether there were any.
     pub fn adopt(&mut self, found: &[api::Breakpoint]) -> bool {
-        if self.files.values().any(|lines| !lines.is_empty()) || found.is_empty() {
+        let has_own = self.files.values().any(|lines| !lines.is_empty());
+        if (has_own && !self.remembered) || found.is_empty() {
             return false;
         }
+        self.files.clear();
         for breakpoint in found.iter().filter(|b| b.line > 0) {
             let lines = self.files.entry(breakpoint.file.clone()).or_default();
             let line = Line {
@@ -174,15 +181,18 @@ impl Breakpoints {
             };
             lines.insert(breakpoint.line as usize - 1, line);
         }
+        let remembered = self.remembered;
         self.changed();
+        self.remembered = remembered;
         true
     }
 
     /// The same for variables.
     pub fn adopt_variables(&mut self, found: &[WatchpointStatus]) -> bool {
-        if !self.variables.is_empty() || found.is_empty() {
+        if (!self.variables.is_empty() && !self.remembered) || found.is_empty() {
             return false;
         }
+        self.variables.clear();
         let found = found.iter().map(|status| Variable {
             watchpoint: status.watchpoint.clone(),
             enabled: true,
@@ -190,6 +200,59 @@ impl Breakpoints {
         self.variables.extend(found);
         self.changed();
         true
+    }
+
+    /// For the next time that this project opens.
+    pub fn remember(&self, desk: &mut Desk) {
+        let lines = self.files.iter().flat_map(|(path, lines)| {
+            let file = desk.shorten(path);
+            lines.iter().map(move |(row, line)| SavedBreakpoint {
+                file: file.clone(),
+                enabled: line.enabled,
+                at: LineBreakpoint {
+                    line: *row as u32 + 1,
+                    rule: line.rule.clone(),
+                },
+            })
+        });
+        let lines = lines.collect();
+        desk.breakpoints = lines;
+        let variables = self.variables.iter().map(|variable| SavedVariable {
+            enabled: variable.enabled,
+            watchpoint: variable.watchpoint.clone(),
+        });
+        desk.variables = variables.collect();
+    }
+
+    /// Sets what was there the last time.
+    pub fn restore(&mut self, desk: &Desk) {
+        for saved in desk.breakpoints.iter().filter(|saved| saved.at.line > 0) {
+            if let Some(path) = desk.find(&saved.file) {
+                let line = Line {
+                    enabled: saved.enabled,
+                    rule: saved.at.rule.clone(),
+                };
+                let lines = self.files.entry(path).or_default();
+                lines.insert(saved.at.line as usize - 1, line);
+            }
+        }
+        let variables = desk.variables.iter().map(|saved| Variable {
+            watchpoint: saved.watchpoint.clone(),
+            enabled: saved.enabled,
+        });
+        self.variables = variables.collect();
+        self.changed();
+        self.remembered = true;
+    }
+
+    /// Whether the engine has to be asked first.
+    pub fn is_remembered(&self) -> bool {
+        self.remembered
+    }
+
+    /// The engine has told what it knows.
+    pub fn settle(&mut self) {
+        self.remembered = false;
     }
 
     /// Returns whether something is new.

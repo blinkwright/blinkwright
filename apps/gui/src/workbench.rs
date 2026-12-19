@@ -19,26 +19,31 @@ use gpui_kit::{
     },
     *,
 };
-use language::{lsp_types::ShowDocumentParams, uri_to_path};
+use language::{
+    lsp_types::{ShowDocumentParams, WorkspaceEdit},
+    uri_to_path,
+};
 use settings::History;
 
 use crate::{
     COMMANDS, OpenFolder,
     assistant::{Assistant, ProblemsChanged},
     breakpoints::Breakpoints,
-    debug::{BottomPanel, Inspector, Session, SessionEvent, ShowLine, Tab, rules},
+    debug::{BottomPanel, Inspector, SerialView, Session, SessionEvent, ShowLine, Tab, rules},
+    desk::{Desk, OpenFile},
     dialogs,
     document::Document,
     files::{self, Entry},
-    palette::{self, file_name},
+    palette::{self, Chosen, Content, file_name},
     preferences::{self, GuideCallbacks, Page, Preferences},
     problems,
     project_file::{ProjectFile, ProjectProblem},
-    search::{OpenHit, SearchPanel},
+    search::{self, OpenHit, SearchPanel},
 };
 
 const SEND_AFTER: Duration = Duration::from_millis(150);
 const SAVE_AFTER: Duration = Duration::from_secs(1);
+const REMEMBER_AFTER: Duration = Duration::from_secs(1);
 /// Files opened with a new project, if they exist.
 const FIRST_FILES: [&str; 3] = ["src/main.c", "Core/Src/main.c", "main.c"];
 
@@ -61,12 +66,15 @@ pub enum Lower {
     Closed,
     Problems,
     Output,
+    Serial,
 }
 
 pub struct Workbench {
     pub(crate) folder: Option<PathBuf>,
     pub(crate) history: History,
     history_path: Option<PathBuf>,
+    /// Writes down what is open, a moment after the last change.
+    remembering: Task<()>,
     pub(crate) files: Entity<TreeState>,
     tree_items: Vec<TreeItem>,
     all_files: Rc<Vec<PathBuf>>,
@@ -85,6 +93,7 @@ pub struct Workbench {
     pub(crate) session: Entity<Session>,
     pub(crate) inspector: Entity<Inspector>,
     pub(crate) bottom: Entity<BottomPanel>,
+    pub(crate) serial: Entity<SerialView>,
     pub(crate) focus: FocusHandle,
     /// The user has decided about the unsaved files.
     may_close: bool,
@@ -104,6 +113,7 @@ impl Workbench {
         let session = cx.new(|cx| Session::new(project.clone(), breakpoints.clone(), cx));
         let assistant = cx.new(|_| Assistant::new());
         let search = cx.new(|cx| SearchPanel::new(window, cx));
+        let serial = cx.new(|cx| SerialView::new(session.clone(), window, cx));
         let inspector = cx.new(|cx| Inspector::new(session.clone(), window, cx));
         let mut subscriptions = vec![
             cx.observe(&session, |_, _, cx| cx.notify()),
@@ -122,6 +132,7 @@ impl Workbench {
                 for document in &this.documents {
                     document.repaint(cx);
                 }
+                this.remember_later(cx);
                 cx.notify();
             }),
             cx.observe(&assistant, |_, _, cx| cx.notify()),
@@ -149,7 +160,7 @@ impl Workbench {
                 preferences::apply_theme(window, cx);
             }),
         ];
-        let bottom = cx.new(|cx| BottomPanel::new(session.clone(), window, cx));
+        let bottom = cx.new(|cx| BottomPanel::new(session.clone(), serial.clone(), window, cx));
         subscriptions.push(cx.subscribe_in(
             &bottom,
             window,
@@ -167,6 +178,7 @@ impl Workbench {
                 .map(History::load)
                 .unwrap_or_default(),
             history_path,
+            remembering: Task::ready(()),
             files: cx.new(|cx| TreeState::new(cx)),
             tree_items: Vec::new(),
             all_files: Rc::default(),
@@ -181,6 +193,7 @@ impl Workbench {
             assistant,
             search,
             bottom,
+            serial,
             breakpoints,
             session,
             inspector,
@@ -204,6 +217,11 @@ impl Workbench {
         this
     }
 
+    #[cfg(test)]
+    pub fn set_history(&mut self, path: PathBuf) {
+        self.history_path = Some(path);
+    }
+
     fn last_folder(&self) -> Option<PathBuf> {
         self.history
             .folders
@@ -215,6 +233,7 @@ impl Workbench {
     // Project
 
     fn set_folder(&mut self, folder: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        self.remember(cx);
         let folder = folder.canonicalize().unwrap_or(folder);
         self.history.add_folder(folder.clone());
         if let Some(path) = &self.history_path {
@@ -231,16 +250,74 @@ impl Workbench {
         self.assistant
             .update(cx, |assistant, cx| assistant.start(&folder, cx));
         self.folder = Some(folder.clone());
-        for start in FIRST_FILES {
-            let path = folder.join(start);
-            if path.is_file() {
+        if !self.restore(&folder, window, cx) {
+            let mut first = FIRST_FILES.iter().map(|start| folder.join(start));
+            if let Some(path) = first.find(|path| path.is_file()) {
                 self.open(path, window, cx);
-                break;
             }
         }
         self.read_folder(HashSet::new(), true, cx);
         self.offer_guide(window, cx);
         cx.notify();
+    }
+
+    /// Writes down which files and breakpoints there are.
+    fn remember(&self, cx: &App) {
+        let (Some(history), Some(folder)) = (&self.history_path, &self.folder) else {
+            return;
+        };
+        let mut desk = Desk {
+            folder: folder.clone(),
+            ..Desk::default()
+        };
+        let active = self.documents.get(self.active);
+        desk.active = active.map(|document| desk.shorten(&document.path()));
+        let files = self.documents.iter().map(|document| {
+            let cursor = document.editor.read(cx).cursor_position();
+            OpenFile {
+                path: desk.shorten(&document.path()),
+                line: cursor.line,
+                column: cursor.character,
+            }
+        });
+        desk.files = files.collect();
+        self.breakpoints.read(cx).remember(&mut desk);
+        desk.save(history);
+    }
+
+    fn remember_later(&mut self, cx: &mut Context<Self>) {
+        if self.history_path.is_none() {
+            return;
+        }
+        self.remembering = cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(REMEMBER_AFTER).await;
+            this.update(cx, |this, cx| this.remember(cx)).ok();
+        });
+    }
+
+    /// Opens what was open the last time. False if nothing is known.
+    fn restore(&mut self, folder: &Path, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let history = self.history_path.as_deref();
+        let Some(desk) = history.and_then(|history| Desk::load(history, folder)) else {
+            return false;
+        };
+        self.breakpoints.update(cx, |breakpoints, cx| {
+            breakpoints.restore(&desk);
+            cx.notify();
+        });
+        for file in &desk.files {
+            let Some(path) = desk.find(&file.path) else {
+                continue;
+            };
+            if self.open(path, window, cx) {
+                let cursor = Position::new(file.line, file.column);
+                self.documents[self.active].show(cursor, 0, window, cx);
+            }
+        }
+        let active = desk.active.as_ref().map(|path| folder.join(path));
+        let active = active.and_then(|path| self.documents.iter().position(|d| d.is(&path)));
+        self.active = active.unwrap_or(0);
+        true
     }
 
     /// A new project needs a chip and a probe before it can be debugged.
@@ -489,6 +566,7 @@ impl Workbench {
         self.active = self.documents.len() - 1;
         self.send_all(cx);
         self.update_halted_line(cx);
+        self.remember_later(cx);
         cx.notify();
         true
     }
@@ -776,6 +854,7 @@ impl Workbench {
             .and_then(|path| self.documents.iter().position(|d| d.is(&path)))
             .unwrap_or_else(|| self.active.min(self.documents.len().saturating_sub(1)));
         self.focus.focus(window, cx);
+        self.remember_later(cx);
         cx.notify();
     }
 
@@ -783,6 +862,7 @@ impl Workbench {
     pub fn window_may_close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let modified = self.modified();
         if self.may_close || modified.is_empty() {
+            self.remember(cx);
             self.session.update(cx, |session, _| session.close());
             return true;
         }
@@ -790,6 +870,7 @@ impl Workbench {
             modified,
             |this, window, cx| {
                 this.may_close = true;
+                this.remember(cx);
                 this.session.update(cx, |session, _| session.close());
                 window.remove_window();
             },
@@ -944,10 +1025,15 @@ impl Workbench {
     pub(crate) fn open_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let view = cx.entity();
         palette::open(
-            self.folder.clone().unwrap_or_default(),
-            self.all_files.clone(),
-            COMMANDS,
-            move |path, window, cx| {
+            "Go to a file or find a command",
+            Content {
+                folder: self.folder.clone().unwrap_or_default(),
+                files: self.all_files.clone(),
+                commands: COMMANDS,
+                symbols: Vec::new(),
+            },
+            move |chosen, window, cx| {
+                let Chosen::File(path) = chosen else { return };
                 view.update(cx, |this, cx| {
                     if this.open(path.to_owned(), window, cx) {
                         let editor = this.documents[this.active].editor.clone();
@@ -958,6 +1044,231 @@ impl Workbench {
             window,
             cx,
         );
+    }
+
+    /// Offers the functions, types and variables of the active file.
+    pub(crate) fn go_to_symbol(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(document) = self.documents.get(self.active) else {
+            return;
+        };
+        let (path, text) = (document.path(), document.editor.read(cx).text().clone());
+        let assistant = self.assistant.clone();
+        let request = assistant.update(cx, |assistant, _| assistant.symbols(&path, &text));
+        let Some(request) = request else {
+            return self.needs_clangd(window, cx);
+        };
+        cx.spawn_in(window, async move |this, cx| {
+            let symbols = request.await.unwrap_or_default();
+            let view = this.clone();
+            this.update_in(cx, |_, window, cx| {
+                let go = move |chosen: Chosen, window: &mut Window, cx: &mut App| {
+                    let Chosen::Place(start) = chosen else { return };
+                    view.update(cx, |this, cx| {
+                        this.open_at(path.clone(), start, 0, window, cx);
+                    })
+                    .ok();
+                };
+                let content = Content {
+                    symbols,
+                    ..Content::default()
+                };
+                palette::open("Go to a name in this file", content, go, window, cx);
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    fn needs_clangd(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let message = "This works in C and C++ files, with clangd. See Settings, Tools.";
+        window.push_notification(Notification::info(message), cx);
+    }
+
+    /// The name at the cursor of the active file, and where it is.
+    fn name_at_cursor(&self, cx: &App) -> Option<(String, usize)> {
+        let editor = self.documents.get(self.active)?.editor.read(cx);
+        let (text, offset) = (editor.text().to_string(), editor.selected_range().start);
+        let word = word_at(&text, offset);
+        Some((text.get(word.clone())?.to_owned(), word.start)).filter(|(name, _)| !name.is_empty())
+    }
+
+    /// Lists all places that use the name at the cursor.
+    pub(crate) fn find_uses(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((name, offset)) = self.name_at_cursor(cx) else {
+            return;
+        };
+        // The server has to know all changes that are not saved.
+        self.send_all(cx);
+        let document = &self.documents[self.active];
+        let (path, text) = (document.path(), document.editor.read(cx).text().clone());
+        if !self.assistant.read(cx).knows(&path) {
+            return self.needs_clangd(window, cx);
+        }
+        cx.spawn_in(window, async move |this, cx| {
+            let places = ask_about_all_files(
+                &this,
+                &name,
+                |assistant| assistant.references(&path, &text, offset),
+                |places| places.iter().map(|(path, _)| path.clone()).collect(),
+                cx,
+            )
+            .await;
+            this.update_in(cx, |this, window, cx| match places {
+                Ok(places) => {
+                    let open = this.documents.iter();
+                    let open = open.map(|d| (d.path(), d.editor.read(cx).value().to_string()));
+                    let open = open.collect();
+                    this.search.update(cx, |search, cx| {
+                        search.show_uses(name, places, open, window, cx);
+                    });
+                    this.side = Side::Search;
+                    this.set_mode(Mode::Edit, cx);
+                }
+                Err(error) => {
+                    let message = format!("Cannot find the uses: {error}");
+                    window.push_notification(Notification::error(message), cx);
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Gives the name at the cursor another one, everywhere in the project.
+    pub(crate) fn rename_symbol(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((old, offset)) = self.name_at_cursor(cx) else {
+            return;
+        };
+        let path = self.documents[self.active].path();
+        let view = cx.entity();
+        dialogs::ask_value(
+            format!("Rename {old}"),
+            "Rename",
+            &old.clone(),
+            move |new, window, cx| {
+                let letters = |c: char| c.is_alphanumeric() || c == '_';
+                if new.is_empty() || !new.chars().all(letters) || new.starts_with(char::is_numeric)
+                {
+                    return Err("A name has only letters, numbers and _.".into());
+                }
+                if new != old {
+                    view.update(cx, |this, cx| {
+                        this.start_rename(&path, offset, old.clone(), new.into(), window, cx);
+                    });
+                }
+                Ok(())
+            },
+            window,
+            cx,
+        );
+    }
+
+    pub(crate) fn start_rename(
+        &mut self,
+        path: &Path,
+        offset: usize,
+        old: String,
+        new: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.send_all(cx);
+        let Some(document) = self.documents.iter().find(|d| d.is(path)) else {
+            return;
+        };
+        let text = document.editor.read(cx).text().clone();
+        if !self.assistant.read(cx).knows(path) {
+            return self.needs_clangd(window, cx);
+        }
+        let path = path.to_owned();
+        cx.spawn_in(window, async move |this, cx| {
+            let edit = ask_about_all_files(
+                &this,
+                &old,
+                |assistant| assistant.rename(&path, &text, offset, new.clone()),
+                |edit| {
+                    let files = language::edits_by_file(edit.clone().unwrap_or_default());
+                    files.unwrap_or_default().into_keys().collect()
+                },
+                cx,
+            )
+            .await;
+            this.update_in(cx, |this, window, cx| {
+                let result = edit
+                    .map_err(|error| error.to_string())
+                    .and_then(|edit| this.replace_everywhere(edit, &old, window, cx));
+                let message = match result {
+                    Ok(message) => Notification::success(message),
+                    Err(why) => Notification::error(format!("Nothing was renamed: {why}")),
+                };
+                window.push_notification(message, cx);
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Changes open files in their editors, and others on disk. Checks all of
+    /// them first, so that a name never changes only in some places.
+    fn replace_everywhere(
+        &mut self,
+        edit: Option<WorkspaceEdit>,
+        old: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<String, String> {
+        let files = language::edits_by_file(edit.unwrap_or_default());
+        let files = files.filter(|files| !files.is_empty());
+        let files = files.ok_or("clangd knows no place for it")?;
+        let folder = self.folder.clone().unwrap_or_default();
+        let mut places = 0;
+        let mut changes = Vec::new();
+        for (path, edits) in files {
+            let name = file_name(&path);
+            // Somebody else's code, such as the headers of the compiler.
+            if !path.starts_with(&folder) {
+                return Err(format!(
+                    "{name} uses it and does not belong to this project"
+                ));
+            }
+            let index = self.documents.iter().position(|d| d.is(&path));
+            let text = match index {
+                Some(index) => self.documents[index].editor.read(cx).value().to_string(),
+                None => files::read(&path).map_err(|error| format!("{name}: {error}"))?,
+            };
+            let new = language::replace(&text, old, &edits)
+                .ok_or_else(|| format!("{name} has changed since clangd has read it. Try again"))?;
+            places += edits.len();
+            changes.push((path, index, edits, new));
+        }
+        let count = changes.len();
+        for (path, index, mut edits, new) in changes {
+            let Some(index) = index else {
+                files::write(&path, &new)
+                    .map_err(|error| format!("{}: {error}", file_name(&path)))?;
+                continue;
+            };
+            let document = &self.documents[index];
+            let modified = document.modified;
+            edits.sort_by_key(|edit| std::cmp::Reverse(edit.range.start));
+            document.editor.update(cx, |editor, cx| {
+                editor.apply_lsp_edits(&edits, window, cx);
+            });
+            // As the files that are not open. Other changes stay unsaved.
+            if !modified {
+                self.write(index, window, cx);
+            }
+        }
+        self.send_all(cx);
+        let files = if count == 1 {
+            "in 1 file".to_owned()
+        } else {
+            format!("in {count} files")
+        };
+        Ok(match places {
+            1 => format!("Renamed at 1 place {files}"),
+            places => format!("Renamed at {places} places {files}"),
+        })
     }
 
     pub(crate) fn search_project(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -1000,7 +1311,47 @@ impl Workbench {
     pub fn start_debugging(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.is_ready(window, cx) && self.save_all(window, cx) {
             self.session.update(cx, |session, cx| session.debug(cx));
+            if self.session.read(cx).is_esp(cx) {
+                self.show_lower(Lower::Output, cx);
+            }
         }
+    }
+
+    /// Writes the program to the chip and starts it, without debugging.
+    pub fn write_program(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_ready(window, cx) && self.save_all(window, cx) {
+            self.session.update(cx, |session, cx| {
+                session.build(Session::write_program, cx);
+            });
+            self.show_lower(Lower::Output, cx);
+        }
+    }
+
+    /// Shows a panel below the text, or in the same place while debugging.
+    fn show_lower(&mut self, lower: Lower, cx: &mut Context<Self>) {
+        if self.mode == Mode::Edit {
+            self.select_lower(lower, cx);
+        } else {
+            let tab = if lower == Lower::Serial {
+                Tab::Serial
+            } else {
+                Tab::Output
+            };
+            self.bottom.update(cx, |bottom, cx| bottom.select(tab, cx));
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn select_lower(&mut self, lower: Lower, cx: &mut Context<Self>) {
+        self.lower = lower;
+        if lower == Lower::Serial {
+            self.serial.update(cx, SerialView::load_ports);
+        }
+        cx.notify();
+    }
+
+    pub fn show_serial(&mut self, cx: &mut Context<Self>) {
+        self.show_lower(Lower::Serial, cx);
     }
 
     /// Connects to the chip without changing its program.
@@ -1014,7 +1365,7 @@ impl Workbench {
     /// Whether there is a project with a chip. If not, helps to get there.
     fn is_ready(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let project = self.project.read(cx);
-        let ready = project.folder().is_some() && !project.get().target.chip.is_empty();
+        let ready = project.folder().is_some() && project.get().has_target();
         if !ready {
             self.open_guide(window, cx);
         }
@@ -1025,13 +1376,7 @@ impl Workbench {
         if self.folder.is_some() && self.save_all(window, cx) {
             self.session
                 .update(cx, |session, cx| session.build(|_, _| {}, cx));
-            if self.mode == Mode::Edit {
-                self.lower = Lower::Output;
-            } else {
-                self.bottom
-                    .update(cx, |bottom, cx| bottom.select(Tab::Output, cx));
-            }
-            cx.notify();
+            self.show_lower(Lower::Output, cx);
         }
     }
 
@@ -1087,6 +1432,14 @@ impl Workbench {
                 window.push_notification(Notification::error(why.clone()), cx);
             }
             SessionEvent::Built(report) if report.success => {}
+            SessionEvent::Written => {
+                if self.session.read(cx).is_esp(cx) {
+                    self.show_lower(Lower::Serial, cx);
+                } else {
+                    let done = "The program is on the chip and runs";
+                    window.push_notification(Notification::success(done), cx);
+                }
+            }
             SessionEvent::Built(report) => {
                 self.lower = if report.problems.is_empty() {
                     Lower::Output
@@ -1217,6 +1570,55 @@ fn expression_at(text: &str, position: usize) -> &str {
         at + text[at..].chars().next().map_or(1, char::len_utf8)
     });
     text[start..end].trim_matches(['.', '[', ']'])
+}
+
+/// Asks clangd about a name. It knows only the open files and those that a
+/// build has named, so it has to read the others that contain the name first.
+async fn ask_about_all_files<T, F: Future<Output = gpui_kit::Result<T>>>(
+    workbench: &WeakEntity<Workbench>,
+    name: &str,
+    ask: impl Fn(&mut Assistant) -> Option<F>,
+    files_of: impl Fn(&T) -> HashSet<PathBuf>,
+    cx: &mut AsyncWindowContext,
+) -> Result<T, String> {
+    /// Reading takes time, and more files mean a common name.
+    const MOST_FILES: usize = 60;
+    let gone = || "clangd has ended".to_owned();
+    let assistant = workbench.read_with(cx, |this, _| this.assistant.clone());
+    let assistant = assistant.map_err(|_| gone())?;
+    let request = assistant.update(cx, |assistant, _| ask(assistant));
+    let answer = request.ok_or_else(gone)?.await;
+    let answer = answer.map_err(|error| error.to_string())?;
+
+    let all = workbench.read_with(cx, |this, _| this.all_files.to_vec());
+    let (known, name) = (files_of(&answer), name.to_owned());
+    let unknown = cx.background_executor().spawn(async move {
+        let files = all.unwrap_or_default().into_iter();
+        let files: Vec<_> = files.filter(|path| !known.contains(path)).collect();
+        search::files_with_name(&files, &name)
+    });
+    let mut unknown = unknown.await;
+    unknown.truncate(MOST_FILES);
+    if unknown.is_empty() {
+        return Ok(answer);
+    }
+    let reads = assistant.update(cx, |assistant, _| assistant.visit(unknown));
+    reads.await;
+    let request = assistant.update(cx, |assistant, _| ask(assistant));
+    let answer = match request {
+        Some(request) => request.await.map_err(|error| error.to_string()),
+        None => Err(gone()),
+    };
+    assistant.update(cx, Assistant::leave);
+    answer
+}
+
+/// The name around a position, in bytes.
+fn word_at(text: &str, position: usize) -> std::ops::Range<usize> {
+    let word = |c: char| c.is_alphanumeric() || c == '_';
+    let end = text[position..].find(|c| !word(c));
+    let before = text[..position].trim_end_matches(word);
+    before.len()..end.map_or(text.len(), |length| position + length)
 }
 
 fn explain(name: &str, error: &std::io::Error) -> String {

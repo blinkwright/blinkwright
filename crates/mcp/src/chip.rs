@@ -35,8 +35,8 @@ impl Seen {
         match event {
             Event::State(state) => self.states.push_back(state),
             Event::Samples(samples) => self.samples.extend(samples.points),
-            Event::Log(log) => {
-                self.open.push_str(&log.text);
+            Event::Log(api::Log { text, .. }) | Event::Received(api::Output { text }) => {
+                self.open.push_str(&text);
                 while let Some(end) = self.open.find('\n') {
                     let line: String = self.open.drain(..=end).collect();
                     self.log.push_back(line.trim_end().to_owned());
@@ -46,6 +46,9 @@ impl Seen {
                 self.log.extend(messages.into_iter().map(|m| m.text));
             }
             Event::Output(output) => self.build.push_str(&output.text),
+            Event::Serial(state) => self
+                .log
+                .extend(Some(state.problem).filter(|p| !p.is_empty())),
             Event::Breakpoints(_) | Event::Watchpoints(_) => {}
             Event::Closed => self.closed = true,
         }
