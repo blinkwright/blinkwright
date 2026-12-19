@@ -10,7 +10,10 @@ use std::{
     net::{TcpListener, TcpStream},
     path::Path,
     process::ChildStderr,
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
     thread,
     time::{Duration, Instant},
 };
@@ -24,12 +27,16 @@ const ANSWER: Duration = Duration::from_secs(10);
 const END: u8 = 0x1A;
 /// So many of the last messages are kept, to explain an error.
 const MESSAGES: usize = 40;
+/// What it says when the chip was reset by something else, for RISC-V and
+/// Xtensa cores.
+const RESETS: [&str; 2] = ["unexpectedly reset", "Core was reset"];
 
 type Messages = Arc<Mutex<VecDeque<String>>>;
 
 pub struct OpenOcd {
     stream: TcpStream,
     messages: Messages,
+    was_reset: Arc<AtomicBool>,
     /// Its first line.
     pub version: String,
     process: Process,
@@ -50,9 +57,10 @@ impl OpenOcd {
         let mut process = Process::start(program, &all)
             .map_err(|error| Error::VendorLibrary(format!("cannot start OpenOCD: {error}")))?;
         let messages = Messages::default();
+        let was_reset = Arc::<AtomicBool>::default();
         if let Some(output) = process.messages() {
-            let messages = messages.clone();
-            thread::spawn(move || collect(output, &messages));
+            let (messages, was_reset) = (messages.clone(), was_reset.clone());
+            thread::spawn(move || collect(output, &messages, &was_reset));
         }
         let start = Instant::now();
         // It listens only after it has found the chip.
@@ -80,9 +88,15 @@ impl OpenOcd {
         Ok(Self {
             stream,
             messages,
+            was_reset,
             version,
             process,
         })
+    }
+
+    /// Whether the chip was reset since the last question.
+    pub fn was_reset(&self) -> bool {
+        self.was_reset.swap(false, Ordering::Relaxed)
     }
 
     pub fn run(&mut self, command: &str) -> Result<String> {
@@ -148,12 +162,15 @@ fn lock(messages: &Messages) -> std::sync::MutexGuard<'_, VecDeque<String>> {
     messages.lock().unwrap_or_else(|broken| broken.into_inner())
 }
 
-fn collect(output: ChildStderr, messages: &Messages) {
+fn collect(output: ChildStderr, messages: &Messages, was_reset: &AtomicBool) {
     for line in BufReader::new(output)
         .split(b'\n')
         .map_while(|line| line.ok())
     {
         let line = String::from_utf8_lossy(&line).trim().to_owned();
+        if RESETS.iter().any(|text| line.contains(text)) {
+            was_reset.store(true, Ordering::Relaxed);
+        }
         let mut messages = lock(messages);
         if messages.len() == MESSAGES {
             messages.pop_front();

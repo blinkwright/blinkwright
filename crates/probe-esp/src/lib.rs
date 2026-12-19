@@ -33,6 +33,8 @@ pub struct Esp {
 
 struct Breakpoint {
     address: u32,
+    /// Of the instruction, if it is known already.
+    length: u8,
     place: Place,
 }
 
@@ -77,10 +79,24 @@ impl Esp {
             watchpoints: Vec::new(),
         };
         if family.architecture == Architecture::RiscV {
+            esp.wake_up()?;
             esp.openocd.run("riscv set_maskisr steponly")?;
         }
         esp.running = esp.is_running()?;
         Ok(esp)
+    }
+
+    /// After another debugger has left the chip halted and its watchdog has
+    /// reset it, the core does not answer at first. OpenOCD then halts it and
+    /// gives up after 5 seconds, but the second time it answers.
+    fn wake_up(&mut self) -> Result<()> {
+        if self.is_running().is_err() {
+            self.openocd.run("[target current] arp_examine")?;
+            if !self.is_running()? {
+                self.openocd.run("resume")?;
+            }
+        }
+        Ok(())
     }
 
     fn is_running(&mut self) -> Result<bool> {
@@ -256,7 +272,8 @@ impl Esp {
         }
     }
 
-    fn insert(&mut self, address: u32, place: Place) -> Result<()> {
+    /// Returns the length of the instruction.
+    fn insert(&mut self, address: u32, place: Place) -> Result<u8> {
         let hardware = if place == Place::Hardware { " hw" } else { "" };
         let length = if self.family.architecture == Architecture::Xtensa {
             3
@@ -267,7 +284,7 @@ impl Esp {
         };
         self.openocd
             .run(&format!("bp {address:#x} {length}{hardware}"))?;
-        Ok(())
+        Ok(length)
     }
 
     /// Sets the breakpoints that waited, when the program is in the memory.
@@ -282,9 +299,27 @@ impl Esp {
         }
         for index in 0..self.breakpoints.len() {
             if waits(&self.breakpoints[index]) {
-                self.insert(self.breakpoints[index].address, Place::Software)?;
+                let address = self.breakpoints[index].address;
+                self.breakpoints[index].length = self.insert(address, Place::Software)?;
                 self.breakpoints[index].place = Place::Software;
             }
+        }
+        Ok(())
+    }
+
+    /// A reset clears the units of the core, but OpenOCD believes that they are
+    /// still set.
+    fn insert_again(&mut self) -> Result<()> {
+        for one in &self.breakpoints {
+            if one.place == Place::Hardware {
+                let (address, length) = (one.address, one.length);
+                self.openocd.run(&format!("rbp {address:#x}"))?;
+                self.openocd.run(&format!("bp {address:#x} {length} hw"))?;
+            }
+        }
+        for one in &self.watchpoints {
+            self.openocd.run(&format!("rwp {:#x}", one.address))?;
+            self.openocd.run(&watch_command(one))?;
         }
         Ok(())
     }
@@ -300,6 +335,24 @@ impl Esp {
             }
         }
         Ok(())
+    }
+}
+
+impl Drop for Esp {
+    /// OpenOCD would leave a halted chip halted.
+    fn drop(&mut self) {
+        if !matches!(self.is_running(), Ok(false)) {
+            return;
+        }
+        for one in &self.breakpoints {
+            if one.place != Place::Later {
+                let _ = self.openocd.run(&format!("rbp {:#x}", one.address));
+            }
+        }
+        for one in &self.watchpoints {
+            let _ = self.openocd.run(&format!("rwp {:#x}", one.address));
+        }
+        let _ = self.openocd.run("resume");
     }
 }
 
@@ -358,6 +411,16 @@ fn number(text: &str) -> Option<u32> {
     }
 }
 
+fn watch_command(watchpoint: &Watchpoint) -> String {
+    let Watchpoint { address, size, .. } = watchpoint;
+    let access = match watchpoint.access {
+        Access::Read => "r",
+        Access::Write => "w",
+        Access::Any => "a",
+    };
+    format!("wp {address:#x} {size} {access}")
+}
+
 /// OpenOCD's name for a register.
 fn name(register: Register) -> String {
     match register.name().as_str() {
@@ -407,6 +470,12 @@ impl Probe for Esp {
             self.stopped()?;
             self.insert_waiting()?;
         }
+        // The program or a button has done it.
+        let has_units = !self.watchpoints.is_empty()
+            || self.breakpoints.iter().any(|b| b.place == Place::Hardware);
+        if self.openocd.was_reset() && has_units {
+            self.paused(|esp| esp.insert_again())?;
+        }
         Ok((!self.running).then_some(self.reason))
     }
 
@@ -438,7 +507,8 @@ impl Probe for Esp {
         self.select(0)?;
         self.running = false;
         self.reason = Halt::Request;
-        Ok(())
+        self.openocd.was_reset();
+        self.insert_again()
     }
 
     fn read_register(&mut self, register: Register) -> Result<u32> {
@@ -463,10 +533,16 @@ impl Probe for Esp {
             return Ok(());
         }
         let place = self.place(address);
-        if place != Place::Later {
-            self.paused(|esp| esp.insert(address, place))?;
-        }
-        self.breakpoints.push(Breakpoint { address, place });
+        let length = if place == Place::Later {
+            0
+        } else {
+            self.paused(|esp| esp.insert(address, place))?
+        };
+        self.breakpoints.push(Breakpoint {
+            address,
+            length,
+            place,
+        });
         if place == Place::Later && !self.running {
             self.insert_waiting()?;
         }
@@ -493,13 +569,7 @@ impl Probe for Esp {
     }
 
     fn set_watchpoint(&mut self, watchpoint: &Watchpoint) -> Result<()> {
-        let Watchpoint { address, size, .. } = *watchpoint;
-        let access = match watchpoint.access {
-            Access::Read => "r",
-            Access::Write => "w",
-            Access::Any => "a",
-        };
-        self.paused(|esp| esp.openocd.run(&format!("wp {address:#x} {size} {access}")))?;
+        self.paused(|esp| esp.openocd.run(&watch_command(watchpoint)))?;
         self.watchpoints.push(*watchpoint);
         Ok(())
     }

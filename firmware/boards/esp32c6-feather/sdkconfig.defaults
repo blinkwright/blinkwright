@@ -1,0 +1,5 @@
+# The text goes through the same USB cable as the debugger.
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
+# Easier to follow with a debugger.
+CONFIG_COMPILER_OPTIMIZATION_DEBUG=y
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y

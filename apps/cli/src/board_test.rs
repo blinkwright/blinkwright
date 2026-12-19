@@ -29,7 +29,7 @@ type Check = fn(&mut Test) -> Result<Outcome, String>;
 
 /// The names are those in `hardware.toml`. The order matters: later checks use
 /// what earlier ones leave behind.
-const CHECKS: [(&str, Check); 17] = [
+const CHECKS: [(&str, Check); 18] = [
     ("program", program),
     ("verify", verify),
     ("registers", registers),
@@ -44,6 +44,7 @@ const CHECKS: [(&str, Check); 17] = [
     ("threads", threads),
     ("peripherals", peripherals),
     ("swo", swo),
+    ("restart", restart),
     ("fault", fault),
     ("reset", reset),
     ("attach", attach),
@@ -630,6 +631,42 @@ fn swo(test: &mut Test) -> Result<Outcome, String> {
     )))
 }
 
+/// A breakpoint must also work after the program has restarted the chip.
+fn restart(test: &mut Test) -> Result<Outcome, String> {
+    let core = test.connection.as_ref().map(|one| one.core.as_str());
+    let place = test.start.as_ref().and_then(|stop| stop.location.clone());
+    let (Some(Location { file, line }), Some(core)) = (place, core) else {
+        return Ok(Outcome::Skipped("the start has no line".into()));
+    };
+    if core.starts_with("Cortex") {
+        return Ok(Outcome::Skipped("only for ESP32 so far".into()));
+    }
+    test.halted()?;
+    let function = test.session.call(GetAssembly {
+        place: "esp_restart".into(),
+    })?;
+    let Some(begin) = function.instructions.first() else {
+        return Ok(Outcome::Skipped("the program has no `esp_restart`".into()));
+    };
+    test.session.call(Assign {
+        expression: "$pc".into(),
+        value: format!("{:#x}", begin.address),
+        frame: 0,
+    })?;
+    test.session.set_lines(&file, vec![line.into()])?;
+    test.session.forget_events();
+    let result = test.session.call(Run {}).and_then(|_| test.wait());
+    test.session.set_lines(&file, Vec::new())?;
+    let stop = result?;
+    if stop.reason != Reason::Breakpoint {
+        return Err(format!("got {}", describe(&State::Halted(stop))));
+    }
+    Ok(Outcome::Passed(format!(
+        "stopped in {} again",
+        self::place(&stop)
+    )))
+}
+
 /// Lets the program run where no code is. It is broken after that, until the
 /// next check resets it.
 fn fault(test: &mut Test) -> Result<Outcome, String> {
@@ -661,19 +698,27 @@ fn reset(test: &mut Test) -> Result<Outcome, String> {
     Ok(Outcome::Passed(format!("halted in {}", place(&stop))))
 }
 
-/// Leaves the running program alone, and comes back to it.
+/// Leaves the running program alone, and comes back to it. A halted program
+/// goes on when the debugger leaves.
 fn attach(test: &mut Test) -> Result<Outcome, String> {
     if is_emulated(test.connection.as_ref()) {
         return Ok(Outcome::Skipped("an emulated chip ends with it".into()));
     }
+    for (halts, what) in [(false, "a running"), (true, "a halted")] {
+        if halts {
+            test.halted()?;
+        }
+        test.session.call(Disconnect {})?;
+        let status = test.session.call(Connect { program: false })?;
+        if status.state != State::Running {
+            let state = describe(&status.state);
+            return Err(format!(
+                "after leaving {what} program, it does not run: {state}"
+            ));
+        }
+    }
     test.session.call(Disconnect {})?;
-    let status = test.session.call(Connect { program: false })?;
-    let result = match status.state {
-        State::Running => Ok(Outcome::Passed("the program was not disturbed".into())),
-        state => Err(format!("the program does not run: {}", describe(&state))),
-    };
-    test.session.call(Disconnect {})?;
-    result
+    Ok(Outcome::Passed("the program was not disturbed".into()))
 }
 
 fn check_setup(target: &Target) -> Result<(), String> {

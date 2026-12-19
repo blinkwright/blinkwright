@@ -8,6 +8,7 @@ One small program for the [tests on real boards](../../docs/hardware.md): two in
 | `f446re` | NUCLEO-F446RE |
 | `f031k6` | NUCLEO-F031K6 |
 | `nrf52dk` | Nordic nRF52-DK (nRF52832) |
+| `esp32c6-feather` | Adafruit ESP32-C6 Feather. A project of ESP-IDF of its own: a rainbow on the RGB light |
 
 ```bash
 blinkwright -C firmware/boards/f446re test-board

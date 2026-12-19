@@ -89,12 +89,12 @@
 | Zephyr: choose the board from a list | [● Done](../crates/engine/src/build.rs) | Nordic, ESP32 and Zephyr |
 | Zephyr: edit Kconfig and devicetree | ○ Planned | Nordic, ESP32 and Zephyr |
 | Zephyr: threads with their stacks and state<br><sub>Emulated Cortex-M0, M3, M4 and M33. Tested on an nRF52-DK</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
-| ESP32: program through USB or a serial port<br><sub>Through Espressif's own tools. Works on Espressif's emulator of the ESP32-C3. Waits for a test with a real board</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
-| ESP32: open and build ESP-IDF projects<br><sub>With the installed ESP-IDF. Built for the ESP32-C3 so far</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
-| ESP32: serial monitor that explains a crash with source lines<br><sub>Works on Espressif's emulator of the ESP32-C3. Waits for a test with a real board</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
+| ESP32: program through USB or a serial port<br><sub>Through Espressif's own tools. Tested on an ESP32-C6</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
+| ESP32: open and build ESP-IDF projects<br><sub>With the installed ESP-IDF. Tested on an ESP32-C6</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
+| ESP32: serial monitor that explains a crash with source lines<br><sub>Tested on an ESP32-C6</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
 | ESP32: change the configuration of ESP-IDF | ○ Planned | Nordic, ESP32 and Zephyr |
 | Serial port of any board: read and write text | [● Done](../crates/engine/tests/session.rs) | Nordic, ESP32 and Zephyr |
-| ESP32-C, H and P: debugging<br><sub>RISC-V, through the USB port of the chip. Works on the emulated ESP32-C3, and the probe with a simulated core. Waits for a test with a real board</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
+| ESP32-C, H and P: debugging<br><sub>RISC-V, through the USB port of the chip. Tested on an ESP32-C6</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
 | ESP32, S2 and S3: debugging<br><sub>Xtensa, through JTAG or the USB port of the S3. Works on the emulated ESP32 and ESP32-S3. Waits for a test with a real board</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
 
 ## Run control
@@ -186,7 +186,7 @@
 | Record each access to a variable<br><sub>Commonly up to four</sub> | ○ Planned | Trace and timing |
 | One timeline for interrupts, tasks, variables and messages | ○ Planned | Trace and timing |
 | Where the time goes, by function and interrupt<br><sub>Tested on an STM32F4 with J-Link and ST-LINK, and on an nRF52832 with J-Link</sub> | ◐ Preview | Trace and timing |
-| FreeRTOS: tasks with their stacks and state<br><sub>Emulated Cortex-M3, M4 and M33, ESP32, ESP32-C3 and S3. No real board yet</sub> | ◐ Preview | Trace and timing |
+| FreeRTOS: tasks with their stacks and state<br><sub>Emulated Cortex-M3, M4 and M33, ESP32, ESP32-C3 and S3. Tested on an ESP32-C6</sub> | ◐ Preview | Trace and timing |
 | Queues, semaphores and timers of an RTOS, and ThreadX | ○ Planned | Trace and timing |
 | Power measurement<br><sub>STLINK-V3PWR first</sub> | ○ Planned | More hardware |
 | Instruction trace and code coverage<br><sub>Needs a trace probe such as J-Trace</sub> | ○ Planned | More hardware |
