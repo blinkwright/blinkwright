@@ -152,18 +152,18 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** A script or an AI assistant works on the same session as you, within limits you set.
 
-0 of 4 functions done, 0 in preview.
+0 of 4 functions done, 2 in preview.
 
 ### Work to do
 
-1. MCP server on top of the engine, with the four permission levels.
+1. Try the MCP server with several assistants, and let the window start it.
 2. Show in the window who halted or changed something.
 3. Examples for automated tests on real hardware.
 
 ### Functions
 
-- [ ] MCP server for AI assistants
-- [ ] Permission levels: observe, control, modify, destroy
+- [ ] MCP server for AI assistants *(preview)*
+- [ ] Permission levels: observe, control, modify, destroy *(preview)*
 - [ ] Show which client halted or changed something
 - [ ] Automated tests on real boards, with exit codes
 

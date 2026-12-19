@@ -1,61 +1,18 @@
 //! Uses the real program on the emulated chip, as a script would.
 
-use std::{
-    env, fs,
-    path::{Path, PathBuf},
-    process::{Command, Output},
-};
+mod common;
 
-struct Project(PathBuf);
-
-impl Project {
-    fn run(&self, arguments: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_blinkwright"))
-            .args(arguments)
-            .current_dir(&self.0)
-            .env("BLINKWRIGHT_CONFIG", self.0.join("config"))
-            .output()
-            .unwrap()
-    }
-
-    #[track_caller]
-    fn text(&self, arguments: &[&str]) -> String {
-        let output = self.run(arguments);
-        let errors = String::from_utf8_lossy(&output.stderr);
-        assert!(output.status.success(), "{arguments:?}: {errors}");
-        String::from_utf8(output.stdout).unwrap()
-    }
-}
-
-impl Drop for Project {
-    fn drop(&mut self) {
-        self.run(&["detach"]);
-        fs::remove_dir_all(&self.0).ok();
-    }
-}
+use common::{Project, line_with};
 
 #[test]
 fn debugs_from_the_command_line() {
-    let demo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../firmware/demo");
-    let demo = demo.canonicalize().unwrap();
-    let program = demo.join("build/motor-control.elf");
-    if tools::find(tools::Tool::Emulator, None).is_none() || !program.is_file() {
-        eprintln!("skipped: QEMU or the demo program is missing");
+    let Some(project) = Project::new("cli") else {
         return;
-    }
-    let folder = env::temp_dir().join(format!("blinkwright-cli-{}", std::process::id()));
-    fs::create_dir_all(&folder).unwrap();
-    let project = Project(folder);
-    project.text(&["init", "--chip", "STM32F407VG", "--probe", "emulator"]);
-    let mut file = project::Project::load(&project.0).unwrap();
-    file.build.program = program.to_str().unwrap().into();
-    file.save(&project.0).unwrap();
+    };
 
     // Each command is a process of its own, and the engine keeps the session.
-    let source = demo.join("src/main.c");
-    let code = fs::read_to_string(&source).unwrap();
-    let line = code.lines().position(|l| l.contains("motor_step(&motor"));
-    let place = format!("{}:{}", source.display(), line.unwrap() + 1);
+    let (source, line) = line_with("motor_step(&motor");
+    let place = format!("{}:{line}", source.display());
     assert!(project.text(&["break", "add", &place]).contains("ready"));
     assert!(
         project

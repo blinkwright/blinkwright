@@ -9,7 +9,7 @@ A fast, native, open-source IDE for microcontroller firmware, built around the d
 ## Progress
 
 <!-- progress: written by `cargo xtask features` -->
-**21 of 113 functions are done** and 33 can be tried as a preview.
+**21 of 113 functions are done** and 35 can be tried as a preview.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/progress-dark.svg">
@@ -71,7 +71,7 @@ For a real board, choose the chip and the probe in the project settings. J-Link 
 | [Architecture](docs/architecture.md) | Processes, crates, extension points, safety rules |
 | [Features](docs/features.md) | Every function and its state, with proof for what is done |
 | [Roadmap](docs/roadmap.md) | Order of work |
-| [Commands](docs/commands.md) | Command line, and planned MCP tools |
+| [Commands](docs/commands.md) | Command line, and tools for AI assistants |
 | [Research](docs/research.md) | What existing tools do, what we can build on, and sources |
 | [Decisions](docs/decisions.md) | Choices made and still open |
 

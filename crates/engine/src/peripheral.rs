@@ -1,6 +1,9 @@
 //! Registers of peripherals, with the names that the manufacturer gave them.
 
-use std::path::{Path, PathBuf};
+use std::{
+    ops::Range,
+    path::{Path, PathBuf},
+};
 
 use api::{FieldChoice, PeripheralEntry, PeripheralField, PeripheralRegister, PeripheralValue};
 use peripherals::{Device, Peripheral, Register, best_file, parse_value, read_blocks};
@@ -60,6 +63,15 @@ pub(crate) fn list(device: &Device) -> Vec<PeripheralEntry> {
         address: peripheral.address,
     };
     device.peripherals.iter().map(entry).collect()
+}
+
+/// The registers that change when they are read.
+pub(crate) fn effects(device: &Device) -> Vec<Range<u32>> {
+    let registers = device.peripherals.iter().flat_map(|p| &p.registers);
+    let changing = registers.filter(|register| register.changes_when_read);
+    changing
+        .map(|register| register.address..register.address + register.size.div_ceil(8))
+        .collect()
 }
 
 pub(crate) fn describe(device: &Device, name: &str) -> Result<Vec<PeripheralRegister>> {

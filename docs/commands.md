@@ -1,6 +1,6 @@
 # Command line and MCP
 
-The command line works today. The MCP tools are planned.
+Both work today, with the emulated chip. Tests with real probes follow.
 
 ## Command line
 
@@ -25,7 +25,9 @@ blinkwright halt
 blinkwright step [over|into|out|instruction]
 blinkwright run-to <file>:<line>
 blinkwright reset [--halt]
-blinkwright break add|remove <file>:<line>... | list | clear
+blinkwright break add <file>:<line>... [--if <condition>] [--skip <n>] [--print <text>]
+blinkwright break data <expression> [--on change|write|read|any] [--if ...] [--skip ...] [--print ...]
+blinkwright break remove <file>:<line>|<variable>... | list | clear
 
 blinkwright stack
 blinkwright locals [--frame <n>] [--format hex|binary]
@@ -38,7 +40,8 @@ blinkwright memory write <address> <bytes>
 blinkwright peripheral list
 blinkwright peripheral read <peripheral>[.<register>]
 blinkwright peripheral write <peripheral>.<register>[.<field>] <value>
-blinkwright log [--seconds <s>]             Text from the program, over RTT
+blinkwright log [--seconds <s>]             Text from the program over RTT, and from breakpoints that print
+blinkwright mcp [--allow observe|control|modify]
 ```
 
 Example for an automated test:
@@ -48,25 +51,44 @@ blinkwright debug && blinkwright run
 blinkwright get motor.state --json
 ```
 
-## MCP tools
+### Rules of breakpoints
 
-The tools are fewer and broader than the CLI commands, so an assistant can choose well between them. Permission levels are defined in [architecture.md](architecture.md#7-safety-rules).
+- `--if 'motor.duty > 0.9 && state != IDLE'` stops only when an expression in C is true.
+- `--skip 100` passes 100 times first.
+- `--print 'speed {motor.speed_rpm}, flags {flags,hex}'` prints and goes on, without a change to the source.
+- `break data motor.duty` stops when the variable changes, and tells the old and the new value. The chip does this itself, with about four units.
+
+A rule halts the core for a moment each time. The program runs much slower if this happens thousands of times per second.
+
+## AI assistants
+
+`blinkwright mcp` gives an assistant tools for one project, over the [Model Context Protocol](https://modelcontextprotocol.io). The assistant starts it and talks to it over standard input and output. Versions 2026-07-28 and 2024-11-05 to 2025-11-25 of the protocol are supported. For example, in Claude Code:
+
+```bash
+claude mcp add blinkwright -- blinkwright -C /path/to/project mcp --allow control
+```
+
+The assistant works in the same session as the window, so you see each stop and can take over at any time.
+
+`--allow` sets what it may do. Without it, the assistant can only read. Each level includes the ones before, and [architecture.md](architecture.md#7-safety-rules) defines them.
 
 | Tool | Level | Purpose |
 | --- | --- | --- |
-| `session_status` | Observe | Probe, chip, core state, program loaded, capabilities |
-| `read_variables` | Observe | One or more expressions, with types |
-| `read_memory` | Observe | Bytes or typed values |
-| `read_peripheral` | Observe | Registers decoded into fields. Refuses reads with side effects |
-| `sample_variables` | Observe | Record over time, return statistics and reduced data |
-| `get_backtrace` | Observe | Frames with locals |
-| `explain_fault` | Observe | Decoded fault with evidence |
-| `read_logs` | Observe | RTT, SWO and build output |
-| `analyze_size` | Observe | Memory usage |
-| `search_symbols` | Observe | Find functions, variables and types |
-| `build_project` | Control | Build and return structured errors. Runs project build scripts |
-| `control_core` | Control | Halt, run, step, reset |
-| `set_breakpoint`, `remove_breakpoint` | Control | Code and data breakpoints |
+| `status` | Observe | Chip, probe, and where and why the program stopped. Explains a crash |
+| `read_variables` | Observe | C expressions, with types and members |
+| `list_variables` | Observe | Find global and static variables |
+| `record_variables` | Observe | Follow numbers while the program runs: statistics and some points |
+| `read_stack` | Observe | Active functions with their local variables |
+| `read_registers` | Observe | Registers of the core |
+| `read_memory` | Observe | Bytes of RAM and flash |
+| `list_peripherals`, `read_peripheral` | Observe | Registers decoded into fields |
+| `read_log` | Observe | New text from the program and from breakpoints that print |
+| `list_breakpoints` | Observe | With the number of hits |
+| `build_project` | Control | Runs the build command of the project, returns errors with their place |
+| `connect`, `disconnect` | Control | Without disturbing the program |
+| `control_program`, `run_to_line` | Control | Run, halt, step, reset |
+| `set_breakpoint`, `stop_at_variable`, `remove_breakpoint` | Control | With conditions, counts and messages |
+| `program_chip` | Modify | Write the compiled program, stop at `main` |
 | `write_variable`, `write_memory`, `write_peripheral` | Modify | |
-| `program_flash` | Modify | |
-| `erase_chip`, `write_option_bytes` | Destructive | Confirmed by the user each time |
+
+The engine refuses every read of an assistant that would change a register, such as the data register of a UART.

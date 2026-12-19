@@ -59,6 +59,7 @@ blinkwright/
     probe-emulator/    Emulated chip, through QEMU
     project/           Project file `blinkwright.toml`, build command
     tools/             Finds compilers and other programs, downloads clangd
+    mcp/               Tools for AI assistants
     language/          Language server client and clangd
     settings/          User settings and recent folders
   firmware/demo/       The program that the tests debug
@@ -67,14 +68,14 @@ blinkwright/
   xtask/               Development tasks, such as `cargo xtask features`
 ```
 
-Planned: `mcp` (tools for AI assistants), `trace` (SWO and timeline) and `rtos` (threads and kernel objects).
+Planned: `trace` (SWO and timeline) and `rtos` (threads and kernel objects).
 
 ### Dependency rules
 
 CI will enforce these rules:
 
 1. `api` contains messages and no logic.
-2. `apps/gui`, `apps/cli` and the planned `mcp` reach hardware only through `client`.
+2. `apps/gui`, `apps/cli` and `mcp` reach hardware only through `client`.
 3. Only `probe-*` crates may use a vendor library or USB. No vendor type appears outside them.
 4. `symbols` and `peripherals` know nothing about probes, so they can be tested from files.
 
@@ -166,13 +167,15 @@ Debugging can damage data or drive real hardware, so the engine enforces these r
 - **Attach is passive.** Attaching does not reset, halt or program the target unless asked.
 - **Dangerous operations are separate.** Mass erase, option bytes and readout protection have their own commands and always need confirmation.
 
-Operations belong to four levels:
+- **Assistants read carefully.** A client can ask the engine to refuse all reads that would change a register. The MCP server always does, also for expressions and raw memory. If the chip has no SVD file, it cannot read any peripheral.
+
+Operations belong to four levels. `blinkwright mcp --allow <level>` sets the level of an assistant; there are no destructive tools yet.
 
 | Level | Examples | CLI | MCP default |
 | --- | --- | --- | --- |
 | Observe | Read variables, memory, status, logs | Allowed | Allowed |
-| Control | Halt, step, reset, breakpoints, build | Allowed | User enables per session |
-| Modify | Write memory, write variables, program flash | Allowed | User enables per session |
+| Control | Halt, step, reset, breakpoints, build | Allowed | With `--allow control` |
+| Modify | Write memory, write variables, program flash | Allowed | With `--allow modify` |
 | Destructive | Mass erase, option bytes, protection | Needs `--yes` | Confirmed by the user for each call |
 
 ## 8. Build and projects

@@ -39,6 +39,14 @@ pub enum Command {
     /// List the chips whose name contains a text
     Chips { text: Option<String> },
 
+    /// Give an AI assistant tools for this project, over MCP. The assistant
+    /// starts this command itself
+    Mcp {
+        /// What the assistant may do. Each level includes the ones before
+        #[arg(long, value_name = "LEVEL", default_value = "observe")]
+        allow: Level,
+    },
+
     /// Build the project
     Build,
     /// Build, write the program to the chip and stop at `main`
@@ -231,6 +239,26 @@ pub enum PeripheralCommand {
     Read { path: String },
     /// Change a register or a field, for example `GPIOA.ODR.ODR5` to 1
     Write { path: String, value: String },
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+pub enum Level {
+    /// Read variables, memory, registers and the log
+    Observe,
+    /// Also build, halt, step, reset and set breakpoints
+    Control,
+    /// Also write variables, memory and flash
+    Modify,
+}
+
+impl From<Level> for mcp::Level {
+    fn from(level: Level) -> Self {
+        match level {
+            Level::Observe => Self::Observe,
+            Level::Control => Self::Control,
+            Level::Modify => Self::Modify,
+        }
+    }
 }
 
 #[derive(Clone, Copy, ValueEnum)]

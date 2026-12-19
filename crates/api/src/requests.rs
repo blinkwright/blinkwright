@@ -108,6 +108,11 @@ requests! {
 
     "watchpoints" ListWatchpoints {} -> Vec<WatchpointStatus>;
 
+    /// From now on, refuses to read memory for this client where reading would
+    /// change something, such as the data register of a UART. A register that
+    /// the client names in `ReadPeripheral` is still read.
+    "careful" BeCareful {} -> Done;
+
     /// The active functions, innermost first. The core must be halted.
     "stack" GetStack {} -> Vec<Frame>;
 

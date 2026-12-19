@@ -1,6 +1,6 @@
 //! The connected chip, as the rest of the engine sees it.
 
-use std::collections::HashMap;
+use std::{collections::HashMap, ops::Range, sync::Arc};
 
 use probe::{Halt, Probe, Register};
 use symbols::{Context, register};
@@ -12,7 +12,13 @@ pub(crate) struct Core {
     /// Registers read since the core halted.
     registers: HashMap<Register, u32>,
     halted: bool,
+    /// Where reading changes something, for a client that must not do that.
+    forbidden: Option<Arc<[Range<u32>]>>,
+    refused: Option<u32>,
 }
+
+/// SysTick CTRL and the debug status forget their flags when they are read.
+const CORE_EFFECTS: [Range<u32>; 2] = [0xE000_E010..0xE000_E014, 0xE000_EDF0..0xE000_EDF4];
 
 impl Core {
     pub fn new(probe: Box<dyn Probe>) -> Self {
@@ -20,7 +26,36 @@ impl Core {
             probe,
             registers: HashMap::new(),
             halted: false,
+            forbidden: None,
+            refused: None,
         }
+    }
+
+    /// Protects these places, or none, until the next call.
+    pub fn forbid(&mut self, places: Option<Arc<[Range<u32>]>>) {
+        self.forbidden = places;
+        self.refused = None;
+    }
+
+    /// The place that a read since `forbid` would have changed.
+    pub fn refused(&self) -> Option<u32> {
+        self.refused
+    }
+
+    /// Reads for a client, so it keeps away from the forbidden places.
+    pub fn read_memory(&mut self, address: u32, data: &mut [u8]) -> Result<()> {
+        if let Some(places) = &self.forbidden {
+            let end = u64::from(address) + data.len() as u64;
+            let touched = places
+                .iter()
+                .chain(&CORE_EFFECTS)
+                .find(|place| u64::from(place.start) < end && address < place.end);
+            if let Some(place) = touched {
+                self.refused = Some(place.start.max(address));
+                return error(changes(place.start.max(address)));
+            }
+        }
+        Ok(self.probe.read_memory(address, data)?)
     }
 
     /// Asks the chip whether it runs.
@@ -89,6 +124,10 @@ impl Core {
     }
 }
 
+pub(crate) fn changes(address: u32) -> String {
+    format!("reading {address:#010x} can disturb the program, so it is not read")
+}
+
 /// The register of the probe for a number that DWARF uses.
 pub(crate) fn from_dwarf(number: u16) -> Option<Register> {
     Some(match number {
@@ -102,7 +141,7 @@ pub(crate) fn from_dwarf(number: u16) -> Option<Register> {
 
 impl Context for Core {
     fn memory(&mut self, address: u32, data: &mut [u8]) -> bool {
-        self.probe.read_memory(address, data).is_ok()
+        self.read_memory(address, data).is_ok()
     }
 
     fn register(&mut self, number: u16) -> Option<u32> {

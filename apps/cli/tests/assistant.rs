@@ -1,0 +1,195 @@
+//! Talks to `blinkwright mcp` as the program of an AI assistant does.
+
+mod common;
+
+use std::{
+    io::{BufRead as _, BufReader, Lines, Write as _},
+    process::{Child, ChildStdin, ChildStdout, Stdio},
+    time::{Duration, Instant},
+};
+
+use common::{Project, line_with};
+use serde_json::{Value, json};
+
+struct Assistant {
+    process: Child,
+    input: ChildStdin,
+    output: Lines<BufReader<ChildStdout>>,
+    next: u32,
+}
+
+impl Assistant {
+    fn new(project: &Project, level: &str) -> Self {
+        let mut command = project.command();
+        command.args(["mcp", "--allow", level]);
+        let command = command.stdin(Stdio::piped()).stdout(Stdio::piped());
+        let mut process = command.spawn().unwrap();
+        let input = process.stdin.take().unwrap();
+        let output = BufReader::new(process.stdout.take().unwrap()).lines();
+        Self {
+            process,
+            input,
+            output,
+            next: 0,
+        }
+    }
+
+    fn send(&mut self, name: &str, arguments: Value) -> u32 {
+        self.next += 1;
+        let request = json!({
+            "jsonrpc": "2.0",
+            "id": self.next,
+            "method": "tools/call",
+            "params": {
+                "name": name,
+                "arguments": arguments,
+                "_meta": { "io.modelcontextprotocol/protocolVersion": "2026-07-28" },
+            },
+        });
+        writeln!(self.input, "{request}").unwrap();
+        self.next
+    }
+
+    /// The text of the result, and whether it is an error.
+    fn receive(&mut self, id: u32) -> (String, bool) {
+        let answer = self.output.next().unwrap().unwrap();
+        let answer: Value = serde_json::from_str(&answer).unwrap();
+        assert_eq!(answer["id"], id);
+        let result = &answer["result"];
+        let text = result["content"][0]["text"].as_str().unwrap();
+        (text.to_owned(), result["isError"] == true)
+    }
+
+    #[track_caller]
+    fn call(&mut self, name: &str, arguments: Value) -> Value {
+        let id = self.send(name, arguments);
+        let (text, failed) = self.receive(id);
+        assert!(!failed, "{name}: {text}");
+        serde_json::from_str(&text).unwrap()
+    }
+
+    #[track_caller]
+    fn fails(&mut self, name: &str, arguments: Value) -> String {
+        let id = self.send(name, arguments);
+        let (text, failed) = self.receive(id);
+        assert!(failed, "{name}: {text}");
+        text
+    }
+}
+
+impl Drop for Assistant {
+    fn drop(&mut self) {
+        self.process.kill().ok();
+        self.process.wait().ok();
+    }
+}
+
+#[test]
+fn an_assistant_debugs_the_program() {
+    let Some(project) = Project::new("mcp") else {
+        return;
+    };
+    let mut assistant = Assistant::new(&project, "modify");
+    let status = assistant.call("status", json!({}));
+    assert_eq!(status["state"]["state"], "disconnected", "{status}");
+    let state = assistant.call("program_chip", json!({}));
+    assert_eq!(state["function"], "main", "{state}");
+
+    // Stops by a rule, and looks around.
+    let (file, line) = line_with("motor_step(&motor");
+    let place = json!({ "file": file, "line": line, "condition": "now > 20" });
+    let set = assistant.call("set_breakpoint", place.clone());
+    assert_eq!(set["state"]["state"], "ready", "{set}");
+    let run = json!({ "action": "run", "seconds": 10 });
+    let state = assistant.call("control_program", run.clone());
+    assert_eq!(state["reason"], "breakpoint", "{state}");
+    let stack = assistant.call("read_stack", json!({}));
+    let locals = stack[0]["locals"].as_array().unwrap();
+    assert!(
+        locals.iter().any(|local| local["expression"] == "now"),
+        "{stack}"
+    );
+    let values = json!({ "expressions": ["motor", "nothing"] });
+    let values = assistant.call("read_variables", values);
+    assert!(
+        !values[0]["members"].as_array().unwrap().is_empty(),
+        "{values}"
+    );
+    assert!(
+        values[1]["error"].as_str().unwrap().contains("nothing"),
+        "{values}"
+    );
+    let registers = assistant.call("read_registers", json!({}));
+    assert!(registers["pc"].as_str().unwrap().starts_with("0x080"));
+    let state = assistant.call("control_program", json!({ "action": "step_over" }));
+    assert_eq!(state["reason"], "step", "{state}");
+    assistant.call("remove_breakpoint", json!({ "file": file, "line": line }));
+
+    // Finds who writes a variable.
+    let watch = json!({ "expression": "ticks_ms", "condition": "ticks_ms == 60" });
+    assistant.call("stop_at_variable", watch);
+    let state = assistant.call("control_program", run);
+    let why = state["explanation"][0].as_str().unwrap();
+    assert!(why.contains("from 59 to 60"), "{state}");
+    let left = assistant.call("remove_breakpoint", json!({ "expression": "ticks_ms" }));
+    assert_eq!(left, json!({ "lines": [], "variables": [] }));
+
+    // Memory and variables.
+    let write = json!({ "expression": "ticks_ms", "value": "0x1234" });
+    let written = assistant.call("write_variable", write);
+    assert_eq!(written["value"], "4660");
+    let memory = json!({ "address": "&ticks_ms", "length": 4 });
+    let memory = assistant.call("read_memory", memory);
+    assert_eq!(memory["data"].as_str().unwrap().to_lowercase(), "34120000");
+
+    // The data register of USART2 must keep what it has.
+    for (tool, arguments) in [
+        ("read_memory", json!({ "address": "0x40004400" })),
+        (
+            "read_variables",
+            json!({ "expressions": ["*(unsigned int *)0x40004404"] }),
+        ),
+    ] {
+        let error = assistant.fails(tool, arguments);
+        assert!(error.contains("can disturb the program"), "{tool}: {error}");
+    }
+
+    // The running program.
+    let log = json!({ "file": file, "line": line, "message": "now {now}", "skip": 1 });
+    assistant.call("set_breakpoint", log);
+    assistant.call("control_program", json!({ "action": "run" }));
+    let log = assistant.call("read_log", json!({ "seconds": 0.5 }));
+    let lines = log["lines"].as_array().unwrap();
+    let printed = lines.iter().any(|line| line == "now 4670");
+    assert!(printed && lines[0] == "motor control started", "{log}");
+    assistant.call("remove_breakpoint", json!({ "file": file, "line": line }));
+    let recording = json!({ "expressions": ["ticks_ms"], "seconds": 0.5 });
+    let recording = assistant.call("record_variables", recording);
+    assert!(
+        recording["variables"][0]["changes"].as_u64().unwrap() > 5,
+        "{recording}"
+    );
+    let error = assistant.fails("read_registers", json!({}));
+    assert!(error.contains("halt it"), "{error}");
+
+    // A long wait ends when the assistant does not want it any more.
+    let begin = Instant::now();
+    assistant.send("read_log", json!({ "seconds": 30 }));
+    let cancel = json!({
+        "jsonrpc": "2.0",
+        "method": "notifications/cancelled",
+        "params": { "requestId": assistant.next },
+    });
+    writeln!(assistant.input, "{cancel}").unwrap();
+    assistant.call("status", json!({}));
+    assert!(begin.elapsed() < Duration::from_secs(10));
+
+    // The command line sees the same session, and another assistant may
+    // only look.
+    let json = project.text(&["get", "ticks_ms", "--json"]);
+    assert!(json.contains("ticks_ms"), "{json}");
+    let mut reader = Assistant::new(&project, "observe");
+    reader.call("read_variables", json!({ "expressions": ["ticks_ms"] }));
+    let error = reader.fails("control_program", json!({ "action": "halt" }));
+    assert!(error.contains("--allow control"), "{error}");
+}

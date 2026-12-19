@@ -1,0 +1,1087 @@
+//! The tools, with everything that an assistant has to know about them.
+
+use std::time::Duration;
+
+use api::*;
+use serde::{Deserialize, de::DeserializeOwned};
+use serde_json::{Value, json};
+
+use crate::{
+    Level,
+    chip::{Chip, Result},
+};
+
+/// Long lists cost an assistant a lot and help it little.
+const MOST_ENTRIES: usize = 100;
+const MOST_MEMBERS: usize = 40;
+const MOST_FRAMES: usize = 20;
+const MOST_LINES: usize = 200;
+const MOST_BYTES: u32 = 4096;
+/// Points of a recording, after the statistics of all of them.
+const MOST_POINTS: usize = 40;
+const LONGEST_WAIT: f64 = 60.0;
+const STEP_TIME: Duration = Duration::from_secs(10);
+
+pub struct Tool {
+    pub name: &'static str,
+    title: &'static str,
+    pub level: Level,
+    description: &'static str,
+    properties: fn() -> Value,
+    required: &'static [&'static str],
+    pub run: fn(&mut Chip, Value) -> Result<Value>,
+}
+
+pub fn find(name: &str) -> Option<&'static Tool> {
+    TOOLS.iter().find(|tool| tool.name == name)
+}
+
+pub fn describe(level: Level) -> Vec<Value> {
+    let allowed = TOOLS.iter().filter(|tool| tool.level <= level);
+    let describe = |tool: &Tool| {
+        json!({
+            "name": tool.name,
+            "title": tool.title,
+            "description": tool.description,
+            "inputSchema": {
+                "type": "object",
+                "properties": (tool.properties)(),
+                "required": tool.required,
+                "additionalProperties": false,
+            },
+            "annotations": {
+                "readOnlyHint": tool.level == Level::Observe,
+                "destructiveHint": tool.level == Level::Modify,
+                "openWorldHint": false,
+            },
+        })
+    };
+    allowed.map(describe).collect()
+}
+
+const TOOLS: &[Tool] = &[
+    Tool {
+        name: "status",
+        title: "Status",
+        level: Level::Observe,
+        description: "Which project and chip this is, whether a probe is connected, and whether \
+                      the program runs, or where and why it stopped. A crash is explained.",
+        properties: || json!({}),
+        required: &[],
+        run: |chip, arguments| {
+            let Nothing {} = read(arguments)?;
+            to_json(&chip.ask(GetStatus {})?)
+        },
+    },
+    Tool {
+        name: "read_variables",
+        title: "Read variables",
+        level: Level::Observe,
+        description: "Values of C expressions. Members of structures come as expressions that can \
+                      be read in turn.",
+        properties: || {
+            json!({
+                "expressions": expressions(),
+                "frame": frame(),
+                "format": {
+                    "type": "string",
+                    "enum": ["automatic", "hex", "binary"],
+                },
+            })
+        },
+        required: &["expressions"],
+        run: read_variables,
+    },
+    Tool {
+        name: "list_variables",
+        title: "List variables",
+        level: Level::Observe,
+        description: "Global and static variables of the program, with type, address and size.",
+        properties: || json!({ "filter": text("A part of the name") }),
+        required: &[],
+        run: |chip, arguments| {
+            let Filter { filter } = read(arguments)?;
+            let all = chip.ask(ListStatics {})?;
+            list(all, |variable| contains(&variable.name, &filter))
+        },
+    },
+    Tool {
+        name: "record_variables",
+        title: "Record variables",
+        level: Level::Observe,
+        description: "Follows numbers while the program runs. Returns the smallest, largest, mean, \
+                      first and last value, the number of changes between samples, and some \
+                      points over time.",
+        properties: || {
+            json!({
+                "expressions": expressions(),
+                "seconds": seconds("How long, 2 without this"),
+                "rate": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Samples per second, 100 without this. The real rate can be \
+                                    lower and is returned",
+                },
+            })
+        },
+        required: &["expressions"],
+        run: record_variables,
+    },
+    Tool {
+        name: "read_stack",
+        title: "Read the stack",
+        level: Level::Observe,
+        description: "The active functions, innermost first, with their local variables. The \
+                      program must be halted.",
+        properties: || json!({}),
+        required: &[],
+        run: read_stack,
+    },
+    Tool {
+        name: "read_registers",
+        title: "Read core registers",
+        level: Level::Observe,
+        description: "Registers of the core. The program must be halted.",
+        properties: || json!({}),
+        required: &[],
+        run: |chip, arguments| {
+            let Nothing {} = read(arguments)?;
+            let registers = chip.ask(GetRegisters {})?;
+            let registers = registers.into_iter();
+            let registers = registers.map(|r| (r.name, json!(format!("{:#010x}", r.value))));
+            Ok(Value::Object(registers.collect()))
+        },
+    },
+    Tool {
+        name: "read_memory",
+        title: "Read memory",
+        level: Level::Observe,
+        description: "Bytes of RAM or flash, in hexadecimal. For peripherals use \
+                      read_peripheral, because some registers change when they are read.",
+        properties: || {
+            json!({
+                "address": text("A number or an expression, such as 0x20000000 or &motor"),
+                "length": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": MOST_BYTES,
+                    "description": "Number of bytes, 64 without this",
+                },
+            })
+        },
+        required: &["address"],
+        run: |chip, arguments| {
+            let MemoryArguments { address, length } = read(arguments)?;
+            if length > MOST_BYTES {
+                return Err(format!("at most {MOST_BYTES} bytes at once"));
+            }
+            let memory = chip.ask(ReadMemory { address, length })?;
+            Ok(json!({
+                "address": format!("{:#010x}", memory.address),
+                "data": hex::encode(&memory.data),
+            }))
+        },
+    },
+    Tool {
+        name: "list_peripherals",
+        title: "List peripherals",
+        level: Level::Observe,
+        description: "Peripherals of the chip, such as GPIOA and USART2.",
+        properties: || json!({ "filter": text("A part of the name or description") }),
+        required: &[],
+        run: |chip, arguments| {
+            let Filter { filter } = read(arguments)?;
+            let all = chip.ask(ListPeripherals {})?;
+            list(all, |entry| {
+                contains(&entry.name, &filter) || contains(&entry.description, &filter)
+            })
+        },
+    },
+    Tool {
+        name: "read_peripheral",
+        title: "Read a peripheral",
+        level: Level::Observe,
+        description: "All registers of a peripheral, or one register with its fields. Registers \
+                      that change when they are read are left out.",
+        properties: || json!({ "path": text("GPIOA for all registers, GPIOA.ODR for one") }),
+        required: &["path"],
+        run: read_peripheral,
+    },
+    Tool {
+        name: "read_log",
+        title: "Read the log",
+        level: Level::Observe,
+        description: "New lines from the program (RTT) and from breakpoints that print, since the \
+                      last call. Listening starts with the first use of any tool.",
+        properties: || json!({ "seconds": seconds("Wait so long for more lines, 0 without this") }),
+        required: &[],
+        run: |chip, arguments| {
+            let Wait { seconds } = read(arguments)?;
+            chip.collect_samples(duration(seconds.unwrap_or(0.0))?)?;
+            let (lines, skipped) = chip.take_log(MOST_LINES)?;
+            let mut result = json!({ "lines": lines });
+            if skipped > 0 {
+                result["older_lines_left_out"] = skipped.into();
+            }
+            Ok(result)
+        },
+    },
+    Tool {
+        name: "list_breakpoints",
+        title: "List breakpoints",
+        level: Level::Observe,
+        description: "All breakpoints and watched variables, whether each one is active, and how \
+                      often it was reached.",
+        properties: || json!({}),
+        required: &[],
+        run: |chip, arguments| {
+            let Nothing {} = read(arguments)?;
+            breakpoints(chip)
+        },
+    },
+    Tool {
+        name: "build_project",
+        title: "Build the project",
+        level: Level::Control,
+        description: "Runs the build command of the project. Returns errors and warnings with \
+                      their place. The chip keeps the old program.",
+        properties: || json!({}),
+        required: &[],
+        run: |chip, arguments| {
+            let Nothing {} = read(arguments)?;
+            chip.take_build_output();
+            let report = chip.ask(RunBuild {})?;
+            let output = chip.take_build_output();
+            let mut result = to_json(&report)?;
+            if !report.success && report.problems.is_empty() {
+                let lines: Vec<_> = output.lines().collect();
+                let start = lines.len().saturating_sub(MOST_LINES / 4);
+                result["output"] = lines[start..].join("\n").into();
+            }
+            Ok(result)
+        },
+    },
+    Tool {
+        name: "connect",
+        title: "Connect to the chip",
+        level: Level::Control,
+        description: "Connects to the running program without disturbing it. Use program_chip to \
+                      write the compiled program first.",
+        properties: || json!({}),
+        required: &[],
+        run: |chip, arguments| {
+            let Nothing {} = read(arguments)?;
+            to_json(&chip.ask(Connect { program: false })?)
+        },
+    },
+    Tool {
+        name: "disconnect",
+        title: "Disconnect",
+        level: Level::Control,
+        description: "Gives the chip back. Its program continues. This also ends the debugging of \
+                      the user.",
+        properties: || json!({}),
+        required: &[],
+        run: |chip, arguments| {
+            let Nothing {} = read(arguments)?;
+            chip.ask(Disconnect {})?;
+            Ok(json!({ "connected": false }))
+        },
+    },
+    Tool {
+        name: "control_program",
+        title: "Control the program",
+        level: Level::Control,
+        description: "Runs, halts, steps or resets. Returns the new state. Steps go through the \
+                      source: over called functions, into them, or out of this one.",
+        properties: || {
+            json!({
+                "action": {
+                    "type": "string",
+                    "enum": [
+                        "run", "halt", "step_over", "step_into", "step_out", "step_instruction",
+                        "reset", "reset_and_halt",
+                    ],
+                },
+                "seconds": seconds(
+                    "After `run` or `reset`: wait so long for the program to stop, 0 without this"
+                ),
+            })
+        },
+        required: &["action"],
+        run: control,
+    },
+    Tool {
+        name: "run_to_line",
+        title: "Run to a line",
+        level: Level::Control,
+        description: "Runs a halted program until it comes to a line, and returns the state.",
+        properties: || {
+            json!({
+                "file": file(),
+                "line": line(),
+                "seconds": seconds("Longest time to wait, 10 without this"),
+            })
+        },
+        required: &["file", "line"],
+        run: |chip, arguments| {
+            let Place {
+                file,
+                line,
+                seconds,
+            } = read(arguments)?;
+            let file = chip.path(&file);
+            chip.forget_states()?;
+            chip.ask(RunTo { file, line })?;
+            stopped(chip, duration(seconds.unwrap_or(10.0))?)
+        },
+    },
+    Tool {
+        name: "set_breakpoint",
+        title: "Set a breakpoint",
+        level: Level::Control,
+        description: "Stops at a line, always or by a rule. With a message it prints to the log \
+                      and goes on, which replaces adding printf to the source. Replaces an \
+                      older breakpoint at this line.",
+        properties: || with_rule(json!({ "file": file(), "line": line() })),
+        required: &["file", "line"],
+        run: |chip, arguments| {
+            let NewBreakpoint { file, line, rule } = read(arguments)?;
+            let file = chip.path(&file);
+            let mut lines = lines_of(chip, &file)?;
+            lines.retain(|known| known.line != line);
+            let rule = rule.into();
+            lines.push(LineBreakpoint { line, rule });
+            let all = chip.ask(SetBreakpoints {
+                file: file.clone(),
+                lines,
+            })?;
+            let new = all.iter().find(|b| b.file == file && b.line == line);
+            to_json(&new)
+        },
+    },
+    Tool {
+        name: "stop_at_variable",
+        title: "Stop at a variable",
+        level: Level::Control,
+        description: "Stops when the program changes, writes or reads a variable that stays at \
+                      one address. The state then tells the old and the new value. Finds who \
+                      damages a variable.",
+        properties: || {
+            with_rule(json!({
+                "expression": text("Such as motor.duty or *(uint32_t *)0x20000010"),
+                "access": {
+                    "type": "string",
+                    "enum": ["change", "write", "read", "any"],
+                    "description": "`change` without this: writing another value",
+                },
+            }))
+        },
+        required: &["expression"],
+        run: |chip, arguments| {
+            let NewWatchpoint {
+                expression,
+                access,
+                rule,
+            } = read(arguments)?;
+            let mut watchpoints = watched(chip)?;
+            watchpoints.retain(|known| known.expression != expression);
+            let new = Watchpoint {
+                expression,
+                access,
+                rule: rule.into(),
+            };
+            watchpoints.push(new.clone());
+            let all = chip.ask(SetWatchpoints { watchpoints })?;
+            to_json(&all.iter().find(|status| status.watchpoint == new))
+        },
+    },
+    Tool {
+        name: "remove_breakpoint",
+        title: "Remove a breakpoint",
+        level: Level::Control,
+        description: "Removes a breakpoint by file and line, or a watched variable by its \
+                      expression. Remove your own when you are done.",
+        properties: || {
+            json!({
+                "file": file(),
+                "line": line(),
+                "expression": text("The watched variable"),
+            })
+        },
+        required: &[],
+        run: remove_breakpoint,
+    },
+    Tool {
+        name: "program_chip",
+        title: "Write the program to the chip",
+        level: Level::Modify,
+        description: "Writes the compiled program to flash, starts it, and stops at `main`. Build \
+                      it first.",
+        properties: || json!({}),
+        required: &[],
+        run: |chip, arguments| {
+            let Nothing {} = read(arguments)?;
+            chip.forget_states()?;
+            let status = chip.ask(Connect { program: true })?;
+            if status.state == State::Running {
+                return stopped(chip, STEP_TIME);
+            }
+            to_json(&status.state)
+        },
+    },
+    Tool {
+        name: "write_variable",
+        title: "Write a variable",
+        level: Level::Modify,
+        description: "Changes a variable, or a core register such as $r0. Returns the new value.",
+        properties: || {
+            json!({
+                "expression": text("What to change"),
+                "value": text("Such as 12, 0x1F, 1.5, true or the name of an enum value"),
+                "frame": frame(),
+            })
+        },
+        required: &["expression", "value"],
+        run: |chip, arguments| {
+            let NewValue {
+                expression,
+                value,
+                frame,
+            } = read(arguments)?;
+            let value = chip.ask(Assign {
+                expression: expression.clone(),
+                value,
+                frame,
+            })?;
+            Ok(variable(&expression, value))
+        },
+    },
+    Tool {
+        name: "write_memory",
+        title: "Write memory",
+        level: Level::Modify,
+        description: "Writes bytes to RAM.",
+        properties: || {
+            json!({
+                "address": text("A number or an expression"),
+                "data": text("Hexadecimal bytes, such as 01A0"),
+            })
+        },
+        required: &["address", "data"],
+        run: |chip, arguments| {
+            let NewMemory { address, data } = read(arguments)?;
+            let data = hex::decode(data.trim_start_matches("0x"))
+                .ok_or("the data must be hexadecimal bytes, such as 01A0")?;
+            let count = data.len();
+            chip.ask(WriteMemory { address, data })?;
+            Ok(json!({ "written_bytes": count }))
+        },
+    },
+    Tool {
+        name: "write_peripheral",
+        title: "Write a peripheral register",
+        level: Level::Modify,
+        description: "Changes a register or one of its fields. This can switch real outputs.",
+        properties: || {
+            json!({
+                "path": text("GPIOA.ODR, or GPIOA.ODR.ODR5 for a field"),
+                "value": text("A number, or the name of a choice of the field"),
+            })
+        },
+        required: &["path", "value"],
+        run: |chip, arguments| {
+            let NewRegister { path, value } = read(arguments)?;
+            chip.ask(WritePeripheral {
+                path: path.clone(),
+                value,
+            })?;
+            Ok(json!({ "written": path }))
+        },
+    },
+];
+
+// Descriptions of arguments
+
+fn text(description: &str) -> Value {
+    json!({ "type": "string", "description": description })
+}
+
+fn seconds(description: &str) -> Value {
+    json!({
+        "type": "number",
+        "minimum": 0,
+        "maximum": LONGEST_WAIT,
+        "description": description,
+    })
+}
+
+fn expressions() -> Value {
+    json!({
+        "type": "array",
+        "items": { "type": "string" },
+        "minItems": 1,
+        "description": "Such as motor.pid[2].gain, ticks_ms or *(uint32_t *)0x20000000",
+    })
+}
+
+fn frame() -> Value {
+    json!({
+        "type": "integer",
+        "minimum": 0,
+        "description": "For local variables: the function, as its number in read_stack. 0 is the \
+                        innermost",
+    })
+}
+
+fn file() -> Value {
+    text("Source file, such as src/main.c")
+}
+
+fn line() -> Value {
+    json!({ "type": "integer", "minimum": 1, "description": "Counts from 1" })
+}
+
+fn with_rule(mut properties: Value) -> Value {
+    properties["condition"] =
+        text("Only when this C expression is true, such as motor.duty > 0.9 && state != IDLE");
+    properties["skip"] = json!({
+        "type": "integer",
+        "minimum": 0,
+        "description": "Pass so many times before anything happens",
+    });
+    properties["message"] = text(
+        "Print this and go on instead of stopping. Values stand in brackets: speed \
+         {motor.speed_rpm}, or {flags,hex}",
+    );
+    properties
+}
+
+// Arguments
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Nothing {}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Filter {
+    #[serde(default)]
+    filter: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Wait {
+    seconds: Option<f64>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Expressions {
+    expressions: Vec<String>,
+    #[serde(default)]
+    frame: usize,
+    #[serde(default)]
+    format: Format,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Recording {
+    expressions: Vec<String>,
+    seconds: Option<f64>,
+    rate: Option<u32>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MemoryArguments {
+    address: String,
+    #[serde(default = "usual_length")]
+    length: u32,
+}
+
+fn usual_length() -> u32 {
+    64
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Path {
+    path: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Action {
+    action: String,
+    seconds: Option<f64>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Place {
+    file: String,
+    line: u32,
+    seconds: Option<f64>,
+}
+
+/// The same as [`api::Rule`], but an error of the assistant is an error here.
+#[derive(Default)]
+struct RuleArguments(Rule);
+
+impl From<RuleArguments> for Rule {
+    fn from(arguments: RuleArguments) -> Self {
+        arguments.0
+    }
+}
+
+struct NewBreakpoint {
+    file: String,
+    line: u32,
+    rule: RuleArguments,
+}
+
+struct NewWatchpoint {
+    expression: String,
+    access: Access,
+    rule: RuleArguments,
+}
+
+/// Takes the rule out of the arguments. `flatten` would accept unknown names.
+fn split_rule(value: &mut Value) -> std::result::Result<RuleArguments, serde_json::Error> {
+    let mut rule = serde_json::Map::new();
+    if let Value::Object(fields) = value {
+        for name in ["condition", "skip", "message"] {
+            if let Some(value) = fields.remove(name) {
+                rule.insert(name.into(), value);
+            }
+        }
+    }
+    serde_json::from_value(Value::Object(rule)).map(RuleArguments)
+}
+
+impl<'de> Deserialize<'de> for NewBreakpoint {
+    fn deserialize<D: serde::Deserializer<'de>>(from: D) -> std::result::Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Plain {
+            file: String,
+            line: u32,
+        }
+        use serde::de::Error;
+        let mut value = Value::deserialize(from)?;
+        let rule = split_rule(&mut value).map_err(D::Error::custom)?;
+        let Plain { file, line } = serde_json::from_value(value).map_err(D::Error::custom)?;
+        Ok(Self { file, line, rule })
+    }
+}
+
+impl<'de> Deserialize<'de> for NewWatchpoint {
+    fn deserialize<D: serde::Deserializer<'de>>(from: D) -> std::result::Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Plain {
+            expression: String,
+            #[serde(default)]
+            access: Access,
+        }
+        use serde::de::Error;
+        let mut value = Value::deserialize(from)?;
+        let rule = split_rule(&mut value).map_err(D::Error::custom)?;
+        let Plain { expression, access } =
+            serde_json::from_value(value).map_err(D::Error::custom)?;
+        Ok(Self {
+            expression,
+            access,
+            rule,
+        })
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OldBreakpoint {
+    file: Option<String>,
+    line: Option<u32>,
+    expression: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NewValue {
+    expression: String,
+    value: String,
+    #[serde(default)]
+    frame: usize,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NewMemory {
+    address: String,
+    data: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NewRegister {
+    path: String,
+    value: String,
+}
+
+fn read<T: DeserializeOwned>(arguments: Value) -> Result<T> {
+    serde_json::from_value(arguments).map_err(|error| format!("wrong arguments: {error}"))
+}
+
+fn to_json(value: &impl serde::Serialize) -> Result<Value> {
+    serde_json::to_value(value).map_err(|error| error.to_string())
+}
+
+fn duration(seconds: f64) -> Result<Duration> {
+    if !(0.0..=LONGEST_WAIT).contains(&seconds) {
+        return Err(format!("`seconds` must be between 0 and {LONGEST_WAIT}"));
+    }
+    Ok(Duration::from_secs_f64(seconds))
+}
+
+fn contains(text: &str, part: &str) -> bool {
+    text.to_lowercase().contains(&part.to_lowercase())
+}
+
+fn list<T: serde::Serialize>(all: Vec<T>, fits: impl Fn(&T) -> bool) -> Result<Value> {
+    let found: Vec<T> = all.into_iter().filter(fits).collect();
+    let mut result = json!({ "found": to_json(&found[..found.len().min(MOST_ENTRIES)].iter().collect::<Vec<_>>())? });
+    if found.len() > MOST_ENTRIES {
+        result["left_out"] = (found.len() - MOST_ENTRIES).into();
+    }
+    Ok(result)
+}
+
+// What the larger tools do
+
+fn variable(name: &str, value: Variable) -> Value {
+    let mut result = json!({
+        "expression": name,
+        "value": value.text,
+        "type": value.type_name,
+    });
+    if let Some(address) = value.address {
+        result["address"] = format!("{address:#010x}").into();
+    }
+    if !value.children.is_empty() {
+        let members = value.children.iter().take(MOST_MEMBERS);
+        let members: Vec<_> = members.map(|child| child.expression.as_str()).collect();
+        result["members"] = json!(members);
+    }
+    result
+}
+
+fn read_variables(chip: &mut Chip, arguments: Value) -> Result<Value> {
+    let Expressions {
+        expressions,
+        frame,
+        format,
+    } = read(arguments)?;
+    let mut values = Vec::new();
+    for expression in expressions {
+        let value = chip.ask(Evaluate {
+            expression: expression.clone(),
+            frame,
+            format,
+        });
+        // One wrong name must not hide the others.
+        values.push(match value {
+            Ok(value) => variable(&expression, value),
+            Err(error) => json!({ "expression": expression, "error": error }),
+        });
+    }
+    if let [only] = values.as_slice()
+        && let Some(error) = only["error"].as_str()
+    {
+        return Err(error.into());
+    }
+    Ok(json!(values))
+}
+
+fn record_variables(chip: &mut Chip, arguments: Value) -> Result<Value> {
+    let Recording {
+        expressions,
+        seconds,
+        rate,
+    } = read(arguments)?;
+    let time = duration(seconds.unwrap_or(2.0))?;
+    if chip.ask(GetStatus {})?.state != State::Running {
+        return Err("the program does not run, so nothing changes".into());
+    }
+    for expression in &expressions {
+        chip.ask(Evaluate {
+            expression: expression.clone(),
+            frame: 0,
+            format: Format::Automatic,
+        })?;
+    }
+    let watch = |expressions: Vec<String>| SetWatch {
+        expressions,
+        rate: rate.unwrap_or(100),
+        format: Format::Automatic,
+    };
+    chip.ask(watch(expressions.clone()))?;
+    let samples = chip.collect_samples(time);
+    chip.ask(watch(Vec::new()))?;
+    let samples = samples?;
+    Ok(describe_samples(&expressions, &samples))
+}
+
+fn describe_samples(expressions: &[String], samples: &[Sample]) -> Value {
+    let (Some(first), Some(last)) = (samples.first(), samples.last()) else {
+        return json!({ "samples": 0 });
+    };
+    let span = last.time - first.time;
+    let rate = if span > 0.0 {
+        (samples.len() - 1) as f64 / span
+    } else {
+        0.0
+    };
+    let round = |value: f64| (value * 1e4).round() / 1e4;
+    let mut variables = Vec::new();
+    for (index, expression) in expressions.iter().enumerate() {
+        let values: Vec<(f64, f64)> = samples
+            .iter()
+            .filter_map(|sample| Some((sample.time, (*sample.values.get(index)?)?)))
+            .collect();
+        let numbers = || values.iter().map(|(_, value)| *value);
+        let changes = values.windows(2).filter(|pair| pair[0].1 != pair[1].1);
+        let every = values.len().div_ceil(MOST_POINTS).max(1);
+        let points: Vec<_> = values
+            .iter()
+            .step_by(every)
+            .map(|(time, value)| [round(time - first.time), *value])
+            .collect();
+        variables.push(json!({
+            "expression": expression,
+            "smallest": numbers().reduce(f64::min),
+            "largest": numbers().reduce(f64::max),
+            "mean": (!values.is_empty()).then(|| numbers().sum::<f64>() / values.len() as f64),
+            "first": numbers().next(),
+            "last": numbers().next_back(),
+            "changes": changes.count(),
+            "points_time_value": points,
+        }));
+    }
+    json!({
+        "samples": samples.len(),
+        "seconds": round(span),
+        "samples_per_second": rate.round(),
+        "variables": variables,
+    })
+}
+
+fn read_stack(chip: &mut Chip, arguments: Value) -> Result<Value> {
+    let Nothing {} = read(arguments)?;
+    let frames = chip.ask(GetStack {})?;
+    let mut result = Vec::new();
+    for (index, frame) in frames.iter().enumerate().take(MOST_FRAMES) {
+        let mut entry = to_json(frame)?;
+        entry["frame"] = index.into();
+        entry["address"] = format!("{:#010x}", frame.address).into();
+        let locals = chip.ask(GetLocals {
+            frame: index,
+            format: Format::Automatic,
+        });
+        if let Ok(locals) = locals {
+            let locals = locals.into_iter().map(|l| variable(&l.name, l.value));
+            entry["locals"] = locals.collect();
+        }
+        result.push(entry);
+    }
+    Ok(json!(result))
+}
+
+fn read_peripheral(chip: &mut Chip, arguments: Value) -> Result<Value> {
+    let Path { path } = read(arguments)?;
+    let (name, wanted) = match path.split_once('.') {
+        Some((name, register)) => (name.to_owned(), Some(register.to_owned())),
+        None => (path.clone(), None),
+    };
+    let registers = chip.ask(DescribePeripheral { name: name.clone() })?;
+    let Some(wanted) = wanted else {
+        // Those with side effects have no value here.
+        let values = chip.ask(ReadPeripheral { path: name })?;
+        let values = values.into_iter().map(|register| {
+            let value = register.value.map(|value| format!("{value:#x}"));
+            (register.name, json!(value))
+        });
+        return Ok(Value::Object(values.collect()));
+    };
+    let register = registers
+        .iter()
+        .find(|register| register.name.eq_ignore_ascii_case(&wanted))
+        .ok_or_else(|| format!("{name} has no register `{wanted}`"))?;
+    if register.changes_when_read {
+        return Err(format!(
+            "{path} changes when it is read, which would disturb the program. Ask the user to \
+             read it in Blinkwright"
+        ));
+    }
+    let values = chip.ask(ReadPeripheral { path })?;
+    let value = values.iter().find_map(|value| value.value);
+    let value = value.ok_or("this register cannot be read")?;
+    let fields = register.fields.iter().map(|field| {
+        let part = field.value(value);
+        json!({
+            "name": field.name,
+            "value": part,
+            "meaning": field.choice(part).map(|choice| &choice.name),
+            "description": field.description,
+        })
+    });
+    Ok(json!({
+        "name": register.name,
+        "description": register.description,
+        "address": format!("{:#010x}", register.address),
+        "value": format!("{value:#x}"),
+        "fields": fields.collect::<Vec<_>>(),
+    }))
+}
+
+/// Waits for the end of a movement.
+fn stopped(chip: &mut Chip, time: Duration) -> Result<Value> {
+    match chip.wait_for_stop(time)? {
+        Some(state) => to_json(&state),
+        None => Ok(json!({
+            "state": "running",
+            "note": "the program did not stop in this time and still runs",
+        })),
+    }
+}
+
+fn control(chip: &mut Chip, arguments: Value) -> Result<Value> {
+    let Action { action, seconds } = read(arguments)?;
+    let wait = duration(seconds.unwrap_or(0.0))?;
+    chip.forget_states()?;
+    let step = match action.as_str() {
+        "halt" => return to_json(&chip.ask(Pause {})?),
+        "reset_and_halt" => return to_json(&chip.ask(Reset { halt: true })?),
+        "run" | "reset" => {
+            let state = match action.as_str() {
+                "run" => chip.ask(Run {})?,
+                _ => chip.ask(Reset { halt: false })?,
+            };
+            if wait.is_zero() {
+                return to_json(&state);
+            }
+            return stopped(chip, wait);
+        }
+        "step_over" => StepKind::Over,
+        "step_into" => StepKind::Into,
+        "step_out" => StepKind::Out,
+        "step_instruction" => StepKind::Instruction,
+        other => return Err(format!("there is no action `{other}`")),
+    };
+    chip.ask(Step { kind: step })?;
+    stopped(chip, STEP_TIME)
+}
+
+fn lines_of(chip: &mut Chip, file: &std::path::Path) -> Result<Vec<LineBreakpoint>> {
+    let all = chip.ask(ListBreakpoints {})?.into_iter();
+    let here = all.filter(|breakpoint| breakpoint.file == file);
+    let lines = here.map(|Breakpoint { line, rule, .. }| LineBreakpoint { line, rule });
+    Ok(lines.collect())
+}
+
+fn watched(chip: &mut Chip) -> Result<Vec<Watchpoint>> {
+    let all = chip.ask(ListWatchpoints {})?.into_iter();
+    Ok(all.map(|status| status.watchpoint).collect())
+}
+
+fn breakpoints(chip: &mut Chip) -> Result<Value> {
+    Ok(json!({
+        "lines": to_json(&chip.ask(ListBreakpoints {})?)?,
+        "variables": to_json(&chip.ask(ListWatchpoints {})?)?,
+    }))
+}
+
+fn remove_breakpoint(chip: &mut Chip, arguments: Value) -> Result<Value> {
+    let unknown = || Err("there is no such breakpoint; see list_breakpoints".to_owned());
+    match read(arguments)? {
+        OldBreakpoint {
+            file: Some(file),
+            line: Some(line),
+            expression: None,
+        } => {
+            let file = chip.path(&file);
+            let mut lines = lines_of(chip, &file)?;
+            let count = lines.len();
+            lines.retain(|known| known.line != line);
+            if lines.len() == count {
+                return unknown();
+            }
+            chip.ask(SetBreakpoints { file, lines })?;
+        }
+        OldBreakpoint {
+            file: None,
+            line: None,
+            expression: Some(expression),
+        } => {
+            let mut watchpoints = watched(chip)?;
+            let count = watchpoints.len();
+            watchpoints.retain(|known| known.expression != expression);
+            if watchpoints.len() == count {
+                return unknown();
+            }
+            chip.ask(SetWatchpoints { watchpoints })?;
+        }
+        _ => return Err("give `file` and `line`, or `expression`".into()),
+    }
+    breakpoints(chip)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn descriptions_are_complete() {
+        for tool in describe(Level::Modify) {
+            let name = tool["name"].as_str().unwrap();
+            let properties = tool["inputSchema"]["properties"].as_object().unwrap();
+            for required in tool["inputSchema"]["required"].as_array().unwrap() {
+                assert!(
+                    properties.contains_key(required.as_str().unwrap()),
+                    "{name}"
+                );
+            }
+            assert!(tool["description"].as_str().unwrap().len() > 15, "{name}");
+        }
+    }
+
+    #[test]
+    fn reads_rules_and_rejects_unknown_names() {
+        let new: NewBreakpoint =
+            read(json!({ "file": "a.c", "line": 3, "condition": "x > 1", "skip": 2 })).unwrap();
+        let rule = Rule::from(new.rule);
+        assert_eq!((rule.condition.as_str(), rule.skip), ("x > 1", 2));
+        let wrong = read::<NewBreakpoint>(json!({ "file": "a.c", "line": 3, "if": "x" }));
+        assert!(wrong.err().unwrap().contains("`if`"));
+        assert!(read::<Nothing>(json!({ "x": 1 })).is_err());
+    }
+
+    #[test]
+    fn describes_recordings() {
+        let samples: Vec<_> = (0..101)
+            .map(|index| Sample {
+                time: 5.0 + f64::from(index) / 100.0,
+                values: vec![Some(f64::from(index / 50)), None],
+            })
+            .collect();
+        let result = describe_samples(&["a".into(), "b".into()], &samples);
+        assert_eq!(result["samples_per_second"], 100.0);
+        let a = &result["variables"][0];
+        assert_eq!((&a["smallest"], &a["largest"]), (&json!(0.0), &json!(2.0)));
+        assert_eq!(a["changes"], 2);
+        assert!(a["points_time_value"].as_array().unwrap().len() <= MOST_POINTS);
+        assert_eq!(result["variables"][1]["mean"], Value::Null);
+    }
+}

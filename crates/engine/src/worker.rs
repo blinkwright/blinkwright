@@ -3,8 +3,12 @@
 
 use std::{
     collections::HashMap,
+    ops::Range,
     path::{Path, PathBuf},
-    sync::mpsc::{Receiver, RecvTimeoutError, Sender, SyncSender, TrySendError},
+    sync::{
+        Arc,
+        mpsc::{Receiver, RecvTimeoutError, Sender, SyncSender, TrySendError},
+    },
     time::{Duration, Instant, SystemTime},
 };
 
@@ -19,7 +23,7 @@ use crate::{
     Error, Result,
     breakpoints::{Breakpoints, DataPlan, Plan},
     build,
-    core::from_dwarf,
+    core::{changes, from_dwarf},
     error, open, peripheral,
     peripheral::Peripherals,
     rules::Hits,
@@ -49,6 +53,9 @@ pub(crate) struct Worker {
     receiver: Receiver<Incoming>,
     clients: HashMap<ClientId, SyncSender<String>>,
     watches: HashMap<ClientId, Watch>,
+    /// Clients that must not disturb the program by reading, and the places
+    /// where that would happen.
+    careful: HashMap<ClientId, Arc<[Range<u32>]>>,
     breakpoints: Breakpoints,
     program: Program,
     /// The file of `program` and when it was made.
@@ -80,6 +87,7 @@ impl Worker {
             receiver,
             clients: HashMap::new(),
             watches: HashMap::new(),
+            careful: HashMap::new(),
             breakpoints: Breakpoints::default(),
             program: Program::empty(),
             loaded: None,
@@ -152,8 +160,16 @@ impl Worker {
                 self.send(client, &Message::response(id, Ok(value)));
             }
             Incoming::Call(client, id, call) => {
+                self.protect(client);
                 let result = self.answer(client, id, call);
-                let result = result.map_err(|error| Failure::new(error.to_string()));
+                let refused = self.session.as_ref().and_then(|s| s.core.refused());
+                let result = result.map_err(|error| match refused {
+                    Some(address) => Failure::new(changes(address)),
+                    None => Failure::new(error.to_string()),
+                });
+                if let Some(session) = &mut self.session {
+                    session.core.forbid(None);
+                }
                 if let Some(result) = result.transpose() {
                     self.send(client, &Message::response(id, result));
                 }
@@ -161,9 +177,33 @@ impl Worker {
         }
     }
 
+    /// Keeps the next reads of a careful client away from registers that change.
+    fn protect(&mut self, client: ClientId) {
+        let places = self.careful.contains_key(&client).then(|| self.effects());
+        if let Some(places) = &places {
+            self.careful.insert(client, places.clone());
+        }
+        if let Some(session) = &mut self.session {
+            session.core.forbid(places);
+        }
+    }
+
+    /// Where reading changes something. All peripherals, if the chip has no
+    /// description.
+    fn effects(&mut self) -> Arc<[Range<u32>]> {
+        let project = self.project();
+        let device = project.and_then(|project| self.peripherals.device(&self.folder, &project));
+        let everything = 0x4000_0000..0x6000_0000;
+        device.map_or_else(
+            |_| [everything].into(),
+            |device| peripheral::effects(device).into(),
+        )
+    }
+
     fn leave(&mut self, client: ClientId) {
         self.clients.remove(&client);
         self.watches.remove(&client);
+        self.careful.remove(&client);
         self.idle_since = Instant::now();
     }
 
@@ -213,9 +253,11 @@ impl Worker {
         let frame = session.frame(&self.program, 0).ok().flatten();
         let mut all = Vec::new();
         for (client, watch) in &mut self.watches {
+            session.core.forbid(self.careful.get(client).cloned());
             let samples = watch.halted(&self.program, &mut session.core, frame.as_ref());
             all.push((*client, Message::event(&Event::Samples(samples))));
         }
+        session.core.forbid(None);
         for (client, message) in all {
             self.send(client, &message);
         }
@@ -312,10 +354,12 @@ impl Worker {
         };
         let mut all = Vec::new();
         for (client, watch) in &mut self.watches {
+            session.core.forbid(self.careful.get(client).cloned());
             if let Some(samples) = watch.tick(&self.program, &mut session.core, session.start) {
                 all.push((*client, Message::event(&Event::Samples(samples))));
             }
         }
+        session.core.forbid(None);
         for (client, message) in all {
             self.send(client, &message);
         }
@@ -440,6 +484,11 @@ impl Worker {
                 self.load_program();
                 reply(&request, &self.plan_data().watchpoints)
             }
+            Call::BeCareful(request) => {
+                let places = self.effects();
+                self.careful.insert(client, places);
+                reply(&request, &())
+            }
             Call::GetStack(request) => {
                 let (session, program) = self.session()?;
                 reply(&request, &session.stack(program)?)
@@ -492,7 +541,7 @@ impl Worker {
                 let address = self.address(&request.address)?;
                 let mut data = vec![0; request.length as usize];
                 let (session, _) = self.session()?;
-                session.core.probe.read_memory(address, &mut data)?;
+                session.core.read_memory(address, &mut data)?;
                 reply(&request, &api::Memory { address, data })
             }
             Call::WriteMemory(request) => {

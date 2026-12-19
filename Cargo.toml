@@ -13,6 +13,7 @@ api = { path = "crates/api" }
 client = { path = "crates/client" }
 engine = { path = "crates/engine" }
 language = { path = "crates/language" }
+mcp = { path = "crates/mcp" }
 peripherals = { path = "crates/peripherals" }
 probe = { path = "crates/probe" }
 probe-emulator = { path = "crates/probe-emulator" }

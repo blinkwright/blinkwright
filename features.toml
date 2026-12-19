@@ -55,7 +55,7 @@ id = "automate"
 name = "Automation"
 goal = "A script or an AI assistant works on the same session as you, within limits you set."
 work = [
-  "MCP server on top of the engine, with the four permission levels.",
+  "Try the MCP server with several assistants, and let the window start it.",
   "Show in the window who halted or changed something.",
   "Examples for automated tests on real hardware.",
 ]
@@ -229,8 +229,8 @@ name = "Command line and assistants"
 features = [
   { id = "cli-json", step = "run", status = "done", proof = "debugs_from_the_command_line", name = "Commands with readable or JSON output" },
   { id = "cli-debug", step = "inspect", status = "preview", name = "Every debug function as a command", note = "Every debug function of the window. Waits for a test with real probes" },
-  { id = "mcp", step = "automate", name = "MCP server for AI assistants" },
-  { id = "permissions", step = "automate", name = "Permission levels: observe, control, modify, destroy" },
+  { id = "mcp", step = "automate", status = "preview", name = "MCP server for AI assistants", note = "Works on the emulated chip. Waits for a test with real probes" },
+  { id = "permissions", step = "automate", status = "preview", name = "Permission levels: observe, control, modify, destroy", note = "Nothing can erase a whole chip yet, so the last level has no tools" },
   { id = "who", step = "automate", name = "Show which client halted or changed something" },
   { id = "hardware-tests", step = "automate", name = "Automated tests on real boards, with exit codes" },
 ]

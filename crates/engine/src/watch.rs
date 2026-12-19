@@ -159,7 +159,7 @@ impl Watch {
         let mut blocks = Vec::new();
         for (address, size) in merge(wanted.collect()) {
             let mut data = vec![0; size as usize];
-            if core.probe.read_memory(address, &mut data).is_ok() {
+            if core.read_memory(address, &mut data).is_ok() {
                 blocks.push((address, data));
             }
         }

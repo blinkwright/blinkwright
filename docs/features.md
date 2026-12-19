@@ -2,7 +2,7 @@
 
 # Features
 
-**21 of 113 done**, 33 in preview. The order of work is in the [roadmap](roadmap.md).
+**21 of 113 done**, 35 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -167,8 +167,8 @@
 | --- | --- | --- |
 | Commands with readable or JSON output | [● Done](../apps/cli/tests/debugging.rs) | Run control |
 | Every debug function as a command<br><sub>Every debug function of the window. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
-| MCP server for AI assistants | ○ Planned | Automation |
-| Permission levels: observe, control, modify, destroy | ○ Planned | Automation |
+| MCP server for AI assistants<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Automation |
+| Permission levels: observe, control, modify, destroy<br><sub>Nothing can erase a whole chip yet, so the last level has no tools</sub> | ◐ Preview | Automation |
 | Show which client halted or changed something | ○ Planned | Automation |
 | Automated tests on real boards, with exit codes | ○ Planned | Automation |
 

@@ -1137,6 +1137,7 @@ dependencies = [
  "api",
  "clap",
  "client",
+ "mcp",
  "project",
  "serde",
  "serde_json",
@@ -4514,6 +4515,19 @@ checksum = "8ea1f30cedd69f0a2954655f7188c6a834246d2bcf1e315e2ac40c4b24dc9519"
 dependencies = [
  "cfg-if",
  "rayon",
+]
+
+[[package]]
+name = "mcp"
+version = "0.0.1"
+dependencies = [
+ "api",
+ "client",
+ "engine",
+ "project",
+ "serde",
+ "serde_json",
+ "tools",
 ]
 
 [[package]]

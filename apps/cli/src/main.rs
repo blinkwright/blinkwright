@@ -101,6 +101,12 @@ fn run(arguments: Arguments) -> Result<bool> {
             });
             init(&folder, chip, probe, interface, speed, json)
         }
+        Command::Mcp { allow } => {
+            let input = std::io::BufReader::new(std::io::stdin());
+            mcp::serve(&folder, allow.into(), input, &mut std::io::stdout())
+                .map_err(|error| error.to_string())?;
+            Ok(true)
+        }
         command => {
             let (sender, events) = channel();
             let on_event = move |event| drop(sender.send(event));
@@ -200,7 +206,9 @@ impl Session {
 
     fn run(&self, command: Command) -> Result<bool> {
         match command {
-            Command::Init { .. } | Command::Doctor => unreachable!("work without the engine"),
+            Command::Init { .. } | Command::Doctor | Command::Mcp { .. } => {
+                unreachable!("work without the engine")
+            }
             Command::Probes => {
                 let probes = self.call(ListProbes {})?;
                 self.show(&probes, |probes| {
