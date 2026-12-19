@@ -50,7 +50,7 @@ blinkwright/
   crates/
     api/               Requests, replies, events. No logic.
     client/            Connects to the engine, starts it if needed
-    engine/            Owns the target: session, steps, breakpoints, live values, faults, RTT
+    engine/            Owns the target: session, steps, breakpoints, live values, faults, RTT, threads, timing
     symbols/           ELF and DWARF: lines, types, unwinding, C expressions
     peripherals/       Registers of peripherals, from SVD files
     probe/             Probe trait, discovery, Cortex-M debug units
@@ -58,6 +58,7 @@ blinkwright/
     probe-stlink/      ST-LINK: our own driver, plus ST's program to write flash
     probe-esp/         ESP32 chips, through Espressif's version of OpenOCD
     probe-emulator/    Emulated chip, through QEMU
+    trace/             Decodes what a Cortex-M sends over its SWO pin
     serial/            Serial ports, and sockets in their place
     project/           Project file `blinkwright.toml`, build command
     tools/             Finds compilers, Zephyr, ESP-IDF and other programs, and downloads them
@@ -71,7 +72,7 @@ blinkwright/
   xtask/               Development tasks, such as `cargo xtask features`
 ```
 
-Planned: `trace` (SWO and timeline).
+Planned: a timeline on top of `trace`.
 
 ### Dependency rules
 

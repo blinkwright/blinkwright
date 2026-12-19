@@ -2,7 +2,7 @@
 
 # Features
 
-**28 of 118 done**, 50 in preview. The order of work is in the [roadmap](roadmap.md).
+**28 of 118 done**, 52 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -182,10 +182,10 @@
 
 | Function | Status | Step |
 | --- | --- | --- |
-| SWO: messages, interrupts, variables, program counter<br><sub>One shared, limited channel</sub> | ○ Planned | Trace and timing |
+| SWO: messages, interrupts and program counter<br><sub>J-Link and ST-LINK. Tested only against the protocol, not with a real probe</sub> | ◐ Preview | Trace and timing |
 | Record each access to a variable<br><sub>Commonly up to four</sub> | ○ Planned | Trace and timing |
 | One timeline for interrupts, tasks, variables and messages | ○ Planned | Trace and timing |
-| Where the time goes, by function | ○ Planned | Trace and timing |
+| Where the time goes, by function and interrupt<br><sub>Over SWO. No real board yet</sub> | ◐ Preview | Trace and timing |
 | FreeRTOS: tasks with their stacks and state<br><sub>Emulated Cortex-M3, M4 and M33, ESP32, ESP32-C3 and S3. No real board yet</sub> | ◐ Preview | Trace and timing |
 | Queues, semaphores and timers of an RTOS, and ThreadX | ○ Planned | Trace and timing |
 | Power measurement<br><sub>STLINK-V3PWR first</sub> | ○ Planned | More hardware |

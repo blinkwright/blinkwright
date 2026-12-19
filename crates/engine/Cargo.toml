@@ -20,6 +20,7 @@ serial.workspace = true
 settings.workspace = true
 symbols.workspace = true
 tools.workspace = true
+trace.workspace = true
 
 [dev-dependencies]
 client.workspace = true

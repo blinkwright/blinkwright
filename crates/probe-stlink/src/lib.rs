@@ -13,7 +13,7 @@ use probe::{
     Error, Halt, Interface, Options, Probe, ProbeInfo, ProbeKind, Register, Result, Watchpoint,
     WatchpointLimits,
     cortex_m::{self, Words},
-    nordic,
+    nordic, swo,
 };
 use usb::UsbTransport;
 
@@ -40,6 +40,9 @@ mod cmd {
     pub const ENTER: u8 = 0x30;
     pub const DRIVE_RESET: u8 = 0x3C;
     pub const LAST_STATUS: u8 = 0x3E;
+    pub const START_TRACE: u8 = 0x40;
+    pub const STOP_TRACE: u8 = 0x41;
+    pub const TRACE_LENGTH: u8 = 0x42;
     pub const SET_SWD_DIVIDER: u8 = 0x43;
     pub const SET_JTAG_DIVIDER: u8 = 0x44;
     pub const OPEN_ACCESS_PORT: u8 = 0x4B;
@@ -90,6 +93,12 @@ const JTAG_DIVIDERS: [(u32, u16); 7] = [
     (140, 256),
 ];
 
+/// Bytes that the probe keeps until they are read.
+const TRACE_BUFFER: u16 = 4096;
+/// ST allows 2 MHz on a V2, and more than this on a V3.
+const FASTEST_TRACE_V2: u32 = 2_000_000;
+const FASTEST_TRACE_V3: u32 = 4_000_000;
+
 /// The address counter of the access port wraps at this size.
 const BLOCK: usize = 1024;
 /// Longest transfer of single bytes that all models accept.
@@ -103,6 +112,9 @@ trait Transport: Send {
         data: &[u8],
         reply: &mut [u8],
     ) -> Result<()>;
+
+    /// Reads what the chip has sent over its SWO pin.
+    fn receive_trace(&mut self, data: &mut [u8]) -> Result<()>;
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -217,6 +229,18 @@ impl Probe for StLink {
         cortex_m::watchpoint_hit(self.driver()?)
     }
 
+    fn start_trace(&mut self, source_hz: u32) -> Result<u32> {
+        self.driver()?.start_trace(source_hz)
+    }
+
+    fn stop_trace(&mut self) -> Result<()> {
+        self.driver()?.checked(&[cmd::STOP_TRACE])
+    }
+
+    fn read_trace(&mut self) -> Result<Vec<u8>> {
+        self.driver()?.read_trace()
+    }
+
     fn program(&mut self, elf: &Path) -> Result<()> {
         // ST's programmer knows only ST's chips.
         if nordic::supports(&self.options.chip) {
@@ -307,6 +331,32 @@ impl<T: Transport> Driver<T> {
         Err(Error::Target(format!(
             "no connection (status {status:#04x}); check power and wiring"
         )))
+    }
+
+    fn start_trace(&mut self, source_hz: u32) -> Result<u32> {
+        let fastest = if self.version.hardware < 3 {
+            FASTEST_TRACE_V2
+        } else {
+            FASTEST_TRACE_V3
+        };
+        let (divider, speed) = swo::divider(source_hz, fastest, |_| true)
+            .ok_or_else(|| Error::Unsupported("the clock of the chip is too slow".into()))?;
+        // It can still be on from an earlier program.
+        self.checked(&[cmd::STOP_TRACE]).ok();
+        let [low, high] = TRACE_BUFFER.to_le_bytes();
+        let [a, b, c, d] = speed.to_le_bytes();
+        self.checked(&[cmd::START_TRACE, low, high, a, b, c, d])?;
+        Ok(divider)
+    }
+
+    fn read_trace(&mut self) -> Result<Vec<u8>> {
+        let length: [u8; 2] = self.command(&[cmd::DEBUG, cmd::TRACE_LENGTH])?;
+        let length = u16::from_le_bytes(length).min(TRACE_BUFFER);
+        let mut data = vec![0; length.into()];
+        if length > 0 {
+            self.transport.receive_trace(&mut data)?;
+        }
+        Ok(data)
     }
 
     fn read_version(&mut self) -> Result<Version> {
@@ -614,10 +664,16 @@ mod tests {
                     self.memory.extend((address..).zip(data.iter().copied()));
                     Vec::new()
                 }
+                [cmd::DEBUG, cmd::TRACE_LENGTH] => vec![3, 0],
                 _ => vec![STATUS_OK],
             };
             answer.resize(reply.len(), 0);
             reply.copy_from_slice(&answer);
+            Ok(())
+        }
+
+        fn receive_trace(&mut self, data: &mut [u8]) -> Result<()> {
+            data.fill(b'x');
             Ok(())
         }
     }
@@ -750,6 +806,17 @@ mod tests {
         assert_eq!(choose(10_000), Some(0));
         assert_eq!(choose(1000), Some(3));
         assert_eq!(choose(1), Some(798));
+    }
+
+    #[test]
+    fn receives_the_swo_pin() {
+        let (driver, log) = Fake::new().connect();
+        let mut driver = driver.unwrap();
+        assert_eq!(driver.start_trace(168_000_000), Ok(84));
+        // 4096 bytes, and 2 MHz.
+        let command = [0xF2, cmd::START_TRACE, 0, 0x10, 0x80, 0x84, 0x1E, 0];
+        assert!(sent(&log, &command));
+        assert_eq!(driver.read_trace(), Ok(b"xxx".to_vec()));
     }
 
     #[test]

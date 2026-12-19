@@ -714,6 +714,24 @@ impl Worker {
                 let (session, program) = self.session()?;
                 reply(&request, &session.stack(program)?)
             }
+            Call::StartTiming(request) => {
+                let project = self.project()?;
+                let (chip, clock) = (&project.target.chip, project.debug.core_clock_hz);
+                let (session, program) = self.session()?;
+                session.start_timing(program, chip, clock)?;
+                reply(&request, &())
+            }
+            Call::StopTiming(request) => {
+                for (channel, text) in self.session()?.0.stop_timing()? {
+                    self.tell(&Event::Log(Log { channel, text }));
+                }
+                reply(&request, &())
+            }
+            Call::GetTiming(request) => {
+                self.receive_log();
+                let (session, program) = self.session()?;
+                reply(&request, &session.timing(program))
+            }
             Call::GetThreads(request) => {
                 let (session, program) = self.session()?;
                 reply(&request, &session.threads(program)?)
@@ -985,6 +1003,15 @@ impl Worker {
         self.session = Some(session);
         self.apply_breakpoints()?;
         self.apply_watchpoints()?;
+        if project.debug.swo {
+            let chip = &project.target.chip;
+            let (session, program) = self.session()?;
+            let started = session.start_timing(program, chip, project.debug.core_clock_hz);
+            if let Err(error) = started {
+                // Everything else works without it.
+                self.output(format!("The SWO pin is not used: {error}\n"));
+            }
+        }
         let (session, program) = self.session()?;
         if write
             && stop

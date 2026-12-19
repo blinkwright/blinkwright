@@ -12,8 +12,11 @@ use probe::{
     Error, Halt, Interface, Options, Probe, ProbeInfo, ProbeKind, Register, Result, Watchpoint,
     WatchpointLimits,
     cortex_m::{self, Words},
+    swo,
 };
 
+/// More is possible with some models, but also needs better wires.
+const FASTEST_TRACE: u32 = 4_000_000;
 const INTERFACE_JTAG: i32 = 0;
 const INTERFACE_SWD: i32 = 1;
 /// Debug fault status: why the core halted.
@@ -191,6 +194,25 @@ impl Probe for JLink {
 
     fn watchpoint_hit(&mut self) -> Result<Option<u32>> {
         cortex_m::watchpoint_hit(self)
+    }
+
+    fn start_trace(&mut self, source_hz: u32) -> Result<u32> {
+        self.library.stop_swo();
+        let speeds = self.library.swo_speeds()?;
+        let fastest = speeds.fastest().min(FASTEST_TRACE);
+        let (divider, speed) = swo::divider(source_hz, fastest, |speed| speeds.can(speed))
+            .ok_or_else(|| Error::Unsupported("no speed fits the clock of the chip".into()))?;
+        self.library.start_swo(speed)?;
+        Ok(divider)
+    }
+
+    fn stop_trace(&mut self) -> Result<()> {
+        self.library.stop_swo();
+        Ok(())
+    }
+
+    fn read_trace(&mut self) -> Result<Vec<u8>> {
+        Ok(self.library.read_swo())
     }
 
     fn program(&mut self, elf: &Path) -> Result<()> {

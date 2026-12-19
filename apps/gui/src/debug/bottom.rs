@@ -26,6 +26,7 @@ use super::{
     session::Session,
     text::{Text, text_view},
     threads::ThreadsView,
+    timing::TimingView,
     traces::WINDOWS,
 };
 
@@ -36,17 +37,19 @@ pub enum Tab {
     Memory,
     Peripherals,
     Threads,
+    Timing,
     Terminal,
     Serial,
     Output,
 }
 
-const TABS: [(Tab, &str); 8] = [
+const TABS: [(Tab, &str); 9] = [
     (Tab::Plot, "Plot"),
     (Tab::Assembly, "Assembly"),
     (Tab::Memory, "Memory"),
     (Tab::Peripherals, "Peripherals"),
     (Tab::Threads, "Threads"),
+    (Tab::Timing, "Timing"),
     (Tab::Terminal, "Terminal"),
     (Tab::Serial, "Serial"),
     (Tab::Output, "Output"),
@@ -59,6 +62,7 @@ pub struct BottomPanel {
     memory: Entity<MemoryView>,
     peripherals: Entity<PeripheralsView>,
     threads: Entity<ThreadsView>,
+    timing: Entity<TimingView>,
     serial: Entity<SerialView>,
     /// Text for the program.
     input: Entity<InputState>,
@@ -90,8 +94,12 @@ impl BottomPanel {
         let assembly = cx.new(|cx| AssemblyView::new(session.clone(), window, cx));
         cx.subscribe(&assembly, |_, _, line: &ShowLine, cx| cx.emit(line.clone()))
             .detach();
+        let timing = cx.new(|cx| TimingView::new(session.clone(), cx));
+        cx.subscribe(&timing, |_, _, line: &ShowLine, cx| cx.emit(line.clone()))
+            .detach();
         Self {
             assembly,
+            timing,
             memory: cx.new(|cx| MemoryView::new(session.clone(), window, cx)),
             peripherals: cx.new(|cx| PeripheralsView::new(session.clone(), window, cx)),
             threads: cx.new(|cx| ThreadsView::new(session.clone(), cx)),
@@ -117,6 +125,9 @@ impl BottomPanel {
         self.threads.update(cx, |threads, cx| {
             threads.set_visible(tab == Tab::Threads, cx);
         });
+        self.timing.update(cx, |timing, cx| {
+            timing.set_visible(tab == Tab::Timing, cx);
+        });
         if tab == Tab::Serial {
             self.serial.update(cx, SerialView::load_ports);
         }
@@ -136,6 +147,11 @@ impl BottomPanel {
     #[cfg(any(test, feature = "measure"))]
     pub fn threads(&self) -> Entity<ThreadsView> {
         self.threads.clone()
+    }
+
+    #[cfg(feature = "measure")]
+    pub fn timing(&self) -> Entity<TimingView> {
+        self.timing.clone()
     }
 
     #[cfg(any(test, feature = "measure"))]
@@ -219,7 +235,7 @@ impl BottomPanel {
         let session = self.session.read(cx);
         let connected = session.state().is_connected();
         let text = if session.log.is_empty() {
-            let hint = "Text that the program sends over RTT appears here.";
+            let hint = "Text that the program sends over RTT or the SWO pin appears here.";
             note(hint, cx).into_any_element()
         } else {
             text_view("log", &session.log, cx).into_any_element()
@@ -301,14 +317,20 @@ impl Render for BottomPanel {
             Tab::Memory => self.memory.clone().into_any_element(),
             Tab::Peripherals => self.peripherals.clone().into_any_element(),
             Tab::Threads => self.threads.clone().into_any_element(),
+            Tab::Timing => self.timing.clone().into_any_element(),
             Tab::Terminal => self.terminal(cx),
             Tab::Serial => self.serial.clone().into_any_element(),
             Tab::Output => output_view(self.session.read(cx), cx),
         };
-        // Most programs have no threads, and the tab would only be in the way.
+        // Not every program and probe has them, and they would be in the way.
         let connection = self.session.read(cx).connection();
-        let has_threads = connection.is_some_and(|connection| connection.system.is_some());
-        let shown = |tab: Tab| tab != Tab::Threads || has_threads || self.tab == tab;
+        let has = |what: fn(&api::Connection) -> bool| connection.is_some_and(what);
+        let shown = |tab: Tab| match tab {
+            _ if tab == self.tab => true,
+            Tab::Threads => has(|connection| connection.system.is_some()),
+            Tab::Timing => has(|connection| connection.swo),
+            _ => true,
+        };
         let tabs = TABS.into_iter().filter(|(tab, _)| shown(*tab));
         let tabs: Vec<_> = tabs.collect();
         let selected = tabs.iter().position(|(tab, _)| *tab == self.tab);

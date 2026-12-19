@@ -5,7 +5,7 @@ use std::fmt::Write as _;
 use api::{
     Access, Assembly, Breakpoint, BreakpointState, Comparison, Frame, Location, Memory,
     PeripheralField, PeripheralRegister, Reason, Rule, StackUse, State, Status, Stop, ThreadState,
-    Threads, Variable, WatchpointStatus,
+    Threads, Timing, Variable, WatchpointStatus,
 };
 
 pub fn place(location: &Location) -> String {
@@ -130,6 +130,49 @@ pub fn stack(frames: &[Frame]) -> String {
         format!("{index:>2}  {}  {place}", frame.function)
     };
     let lines: Vec<_> = frames.iter().enumerate().map(line).collect();
+    lines.join("\n")
+}
+
+pub fn timing(timing: &Timing) -> String {
+    if timing.samples == 0 && timing.interrupts.is_empty() {
+        return "nothing was received. Is the SWO pin of the chip connected to the probe, and not \
+                used by the program for something else?"
+            .into();
+    }
+    let percent = |share: f32| format!("{:>5.1} %", share * 100.0);
+    let mut lines = vec![format!(
+        "{:.2} s at {} MHz, {} samples{}",
+        timing.seconds,
+        f64::from(timing.core_clock_hz) / 1e6,
+        timing.samples,
+        match timing.lost {
+            0 => String::new(),
+            lost => format!(", {lost} times something was lost"),
+        }
+    )];
+    lines.push(format!("{}  asleep", percent(timing.sleep)));
+    lines.extend(timing.functions.iter().map(|function| {
+        let place = function.location.as_ref().map(place).unwrap_or_default();
+        let line = format!("{}  {}  {place}", percent(function.share), function.name);
+        line.trim_end().to_owned()
+    }));
+    if !timing.interrupts.is_empty() {
+        lines.push(format!(
+            "\n{:<28} {:>9} {:>10} {:>11} {:>11} {:>11}",
+            "interrupt", "share", "per second", "shortest us", "average us", "longest us"
+        ));
+    }
+    lines.extend(timing.interrupts.iter().map(|interrupt| {
+        format!(
+            "{:<28} {:>9} {:>10.1} {:>11.2} {:>11.2} {:>11.2}",
+            interrupt.name,
+            percent(interrupt.share),
+            interrupt.per_second,
+            interrupt.shortest_us,
+            interrupt.average_us,
+            interrupt.longest_us
+        )
+    }));
     lines.join("\n")
 }
 

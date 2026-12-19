@@ -46,6 +46,49 @@ struct DeviceInfo {
     rest: [u64; 256],
 }
 
+type SwoControl = unsafe extern "C" fn(u32, *mut c_void) -> c_int;
+type SwoRead = unsafe extern "C" fn(*mut u8, u32, *mut u32);
+
+const SWO_START: u32 = 0;
+const SWO_STOP: u32 = 1;
+const SWO_FLUSH: u32 = 2;
+const SWO_SPEEDS: u32 = 3;
+/// The signal of a serial port, which all models understand.
+const SWO_UART: u32 = 0;
+
+#[repr(C)]
+struct SwoStart {
+    size: u32,
+    interface: u32,
+    speed: u32,
+}
+
+/// The speeds that a model can receive: a clock, and its dividers.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct SwoSpeeds {
+    size: u32,
+    interface: u32,
+    base: u32,
+    smallest_divider: u32,
+    largest_divider: u32,
+    smallest_prescaler: u32,
+    largest_prescaler: u32,
+}
+
+impl SwoSpeeds {
+    pub fn fastest(&self) -> u32 {
+        self.base / self.smallest_divider.max(1)
+    }
+
+    /// Whether a divider comes near enough to this speed.
+    pub fn can(&self, speed: u32) -> bool {
+        let range = self.smallest_divider.max(1)..=self.largest_divider.max(1);
+        let divider = (self.base + speed / 2) / speed.max(1);
+        range.contains(&divider) && (self.base / divider).abs_diff(speed) <= speed / 50
+    }
+}
+
 /// Reset type of Cortex-M cores that uses the reset line.
 const RESET_LINE: c_int = 2;
 /// Breakpoint for Thumb code, in hardware or in flash as the library decides.
@@ -78,6 +121,8 @@ pub struct Library {
     download_file: DownloadFile,
     device_info: GetDevice,
     get_hw_status: GetHwStatus,
+    swo_control: SwoControl,
+    swo_read: SwoRead,
     // Declared last: the functions above are valid only while it is loaded.
     _handle: libloading::Library,
 }
@@ -138,6 +183,8 @@ impl Library {
             download_file: symbol!("JLINK_DownloadFile"),
             device_info: symbol!("JLINKARM_DEVICE_GetInfo"),
             get_hw_status: symbol!("JLINKARM_GetHWStatus"),
+            swo_control: symbol!("JLINKARM_SWO_Control"),
+            swo_read: symbol!("JLINKARM_SWO_Read"),
             _handle: handle,
         })
     }
@@ -360,6 +407,50 @@ impl Library {
             }
         }
         names
+    }
+
+    pub fn swo_speeds(&self) -> Result<SwoSpeeds> {
+        let mut speeds = SwoSpeeds {
+            size: size_of::<SwoSpeeds>() as u32,
+            interface: SWO_UART,
+            ..SwoSpeeds::default()
+        };
+        // SAFETY: the struct has the layout that this command expects.
+        let result = unsafe { (self.swo_control)(SWO_SPEEDS, (&raw mut speeds).cast()) };
+        check(result, "this J-Link cannot receive the SWO pin")?;
+        Ok(speeds)
+    }
+
+    pub fn start_swo(&self, speed: u32) -> Result<()> {
+        let mut start = SwoStart {
+            size: size_of::<SwoStart>() as u32,
+            interface: SWO_UART,
+            speed,
+        };
+        // SAFETY: the struct has the layout that this command expects.
+        let result = unsafe { (self.swo_control)(SWO_START, (&raw mut start).cast()) };
+        check(result, "cannot receive the SWO pin")
+    }
+
+    pub fn stop_swo(&self) {
+        // SAFETY: this command takes no argument.
+        unsafe { (self.swo_control)(SWO_STOP, ptr::null_mut()) };
+    }
+
+    /// Takes everything that has arrived.
+    pub fn read_swo(&self) -> Vec<u8> {
+        let mut data = vec![0; 1 << 16];
+        let mut length = data.len() as u32;
+        // SAFETY: the buffer holds `length` bytes. The library writes the
+        // number that it has copied there.
+        unsafe { (self.swo_read)(data.as_mut_ptr(), 0, &mut length) };
+        data.truncate(length as usize);
+        if length > 0 {
+            // Reading alone leaves them in the buffer of the library.
+            // SAFETY: the argument is the number of bytes to remove.
+            unsafe { (self.swo_control)(SWO_FLUSH, (&raw mut length).cast()) };
+        }
+        data
     }
 
     pub fn hardware_status(&self) -> Result<HwStatus> {

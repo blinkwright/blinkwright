@@ -36,6 +36,8 @@ blinkwright break remove <file>:<line>|<variable>... | list | clear
 blinkwright assembly [function|address]     Instructions, mixed with the source
 blinkwright stack
 blinkwright stack --measure | --use         How full the stack is, and its highest use
+blinkwright threads [<name>|<address>|running]    Threads of FreeRTOS or Zephyr. A name looks at that one
+blinkwright timing [--seconds <s>]          Where the time goes: functions, interrupts, sleep. Over the SWO pin
 blinkwright locals [--frame <n>] [--format hex|binary]
 blinkwright get <expression>... [--format hex|binary]
 blinkwright set <expression> <value>
@@ -101,6 +103,30 @@ MEPC    : 0x42006bde  RA      : 0x42006c1c
 
 The port and its speed are `port` and `baud` under `[debug]` in `blinkwright.toml`. A bootloader or a SoftDevice goes into `extra = ["softdevice.hex"]` under `[build]`.
 
+### Threads
+
+FreeRTOS needs no preparation. A Zephyr program needs these lines in `prj.conf`:
+
+```text
+CONFIG_DEBUG_THREAD_INFO=y
+CONFIG_THREAD_STACK_INFO=y
+CONFIG_INIT_STACKS=y
+```
+
+The first one gives the list, the second one the size of each stack, and the last one its highest use.
+
+### The SWO pin
+
+With a J-Link or an ST-LINK, a Cortex-M3 or newer can send text and its timing over one pin, without stopping. Connect SWO of the chip to the probe. The boards of ST have this connection already.
+
+| Chip | Pin |
+| --- | --- |
+| STM32 | PB3 |
+| nRF52832 | P0.18 |
+| nRF52833, nRF52840 | P1.00 |
+
+`timing` uses it only while it measures. With `swo = true` under `[debug]` in `blinkwright.toml` it is on in every session, and text that the program writes with `ITM_SendChar` appears in the log. The speed of the core comes from `SystemCoreClock`. A program without this variable needs `core_clock_hz = 64000000` under `[debug]`.
+
 ### Rules of breakpoints
 
 - `--if 'motor.duty > 0.9 && state != IDLE'` stops only when an expression in C is true.
@@ -130,6 +156,7 @@ The assistant works in the same session as the window, so you see each stop and 
 | `record_variables` | Observe | Follow numbers while the program runs: statistics and some points |
 | `read_stack` | Observe | Active functions with their local variables |
 | `read_stack_use` | Observe | How full the stack is, and its highest use |
+| `read_threads` | Observe | Threads of FreeRTOS or Zephyr with their state, stack and functions |
 | `read_assembly` | Observe | Instructions of a function, mixed with the source |
 | `read_registers` | Observe | Registers of the core |
 | `read_memory` | Observe | Bytes of RAM and flash |
@@ -142,6 +169,7 @@ The assistant works in the same session as the window, so you see each stop and 
 | `control_program`, `run_to_line` | Control | Run, halt, step, reset |
 | `open_serial`, `send_serial` | Control | Serial port of the board |
 | `set_breakpoint`, `stop_at_variable`, `remove_breakpoint` | Control | With conditions, counts and messages |
+| `measure_timing` | Control | Share of the time of each function and interrupt, over the SWO pin |
 | `measure_stack` | Control | Begins to measure the highest use of the stack |
 | `program_chip` | Modify | Write the compiled program, stop at `main` |
 | `write_variable`, `write_memory`, `write_peripheral` | Modify | |

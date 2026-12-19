@@ -152,6 +152,26 @@ const TOOLS: &[Tool] = &[
         },
     },
     Tool {
+        name: "measure_timing",
+        title: "Measure the timing",
+        level: Level::Control,
+        description: "Lets the program run and tells where its time goes: the share of each \
+                      function, sleep, and how often and how long each interrupt runs. Needs a \
+                      Cortex-M3 or newer whose SWO pin is connected to the probe.",
+        properties: || {
+            json!({
+                "seconds": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": LONGEST_WAIT,
+                    "description": "How long, 2 without this",
+                },
+            })
+        },
+        required: &[],
+        run: measure_timing,
+    },
+    Tool {
         name: "read_threads",
         title: "Read the threads",
         level: Level::Observe,
@@ -1095,6 +1115,23 @@ fn describe_samples(expressions: &[String], samples: &[Sample]) -> Value {
         "samples_per_second": rate.round(),
         "variables": variables,
     })
+}
+
+fn measure_timing(chip: &mut Chip, arguments: Value) -> Result<Value> {
+    #[derive(Deserialize)]
+    struct Arguments {
+        seconds: Option<f64>,
+    }
+    let Arguments { seconds } = read(arguments)?;
+    let seconds = seconds.unwrap_or(2.0);
+    if !(0.0..=LONGEST_WAIT).contains(&seconds) {
+        return Err(format!("`seconds` must be between 0 and {LONGEST_WAIT}"));
+    }
+    chip.ask(StartTiming {})?;
+    chip.ask(Run {})?;
+    std::thread::sleep(Duration::from_secs_f64(seconds));
+    chip.ask(StopTiming {})?;
+    to_json(&chip.ask(GetTiming {})?)
 }
 
 fn read_threads(chip: &mut Chip, arguments: Value) -> Result<Value> {

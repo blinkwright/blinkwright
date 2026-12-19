@@ -23,6 +23,7 @@ mod stack;
 mod steps;
 mod terminal;
 mod threads;
+mod timing;
 mod watch;
 mod worker;
 

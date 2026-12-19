@@ -61,6 +61,10 @@ pub struct Debug {
     pub port: String,
     /// Speed of the text that the program sends over it.
     pub baud: u32,
+    /// Receive the SWO pin in every session, for text of the program.
+    pub swo: bool,
+    /// Speed of the core, if neither the chip nor the program tells it.
+    pub core_clock_hz: u32,
     /// Function where a new session waits. Empty: before the first instruction.
     pub stop_at: String,
     /// Expressions of the Live Watch.
@@ -76,6 +80,8 @@ impl Default for Debug {
             under_reset: false,
             port: "auto".into(),
             baud: 115_200,
+            swo: false,
+            core_clock_hz: 0,
             stop_at: "main".into(),
             watch: Vec::new(),
         }

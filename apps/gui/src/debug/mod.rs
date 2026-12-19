@@ -12,6 +12,7 @@ mod serial;
 mod session;
 mod text;
 mod threads;
+mod timing;
 mod traces;
 mod tree;
 

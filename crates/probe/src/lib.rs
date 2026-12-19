@@ -8,6 +8,7 @@ pub mod image;
 pub mod nordic;
 pub mod process;
 mod register;
+pub mod swo;
 pub mod target;
 
 use std::path::Path;
@@ -155,6 +156,24 @@ pub trait Probe: Send {
     /// Writes an ELF file to the chip and verifies it. The core is halted after
     /// a reset when this returns.
     fn program(&mut self, elf: &Path) -> Result<()>;
+
+    /// Receives what the chip sends over its SWO pin. The signal comes from a
+    /// clock of `source_hz`. Returns the divider that the chip must use.
+    fn start_trace(&mut self, source_hz: u32) -> Result<u32> {
+        let _ = source_hz;
+        Err(Error::Unsupported(
+            "only J-Link and ST-LINK can receive the SWO pin".into(),
+        ))
+    }
+
+    fn stop_trace(&mut self) -> Result<()> {
+        Ok(())
+    }
+
+    /// What has arrived since the last time.
+    fn read_trace(&mut self) -> Result<Vec<u8>> {
+        Ok(Vec::new())
+    }
 
     /// Reads one aligned 32-bit word.
     fn read_u32(&mut self, address: u32) -> Result<u32> {

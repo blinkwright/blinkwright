@@ -575,6 +575,18 @@ impl ProjectForm {
             ))
             .children((!is_esp).then(|| {
                 row(
+                    "Use the SWO pin",
+                    Some("Shows text that the program writes to it, in every session."),
+                    switch(
+                        "swo",
+                        debug.swo,
+                        self.set(|project, on| project.debug.swo = on),
+                    ),
+                    cx,
+                )
+            }))
+            .children((!is_esp).then(|| {
+                row(
                     "Connect under reset",
                     Some("For programs that sleep or switch the debug pins off."),
                     switch(

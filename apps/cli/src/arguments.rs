@@ -108,6 +108,12 @@ pub enum Command {
     #[command(subcommand)]
     Break(Break),
 
+    /// Let the program run and show where its time goes: functions, interrupts
+    /// and sleep. Needs the SWO pin
+    Timing {
+        #[arg(long, default_value_t = 2.0)]
+        seconds: f64,
+    },
     /// Show the threads of FreeRTOS or Zephyr with their stacks, or look at
     /// another one
     Threads {

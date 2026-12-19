@@ -97,6 +97,22 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
             })?;
             wait(cx, SETTLE).await;
             picture("threads-waiting", cx).await?;
+            let timing = |cx: &mut AsyncWindowContext, made_up: Option<api::Timing>| {
+                cx.update(|_, cx| {
+                    let panel = workbench.read(cx).bottom.clone();
+                    panel.update(cx, |panel, cx| match made_up {
+                        Some(numbers) => {
+                            panel.timing().update(cx, |view, cx| view.show(numbers, cx))
+                        }
+                        None => panel.select(Tab::Timing, cx),
+                    });
+                })
+            };
+            timing(cx, None)?;
+            wait(cx, SETTLE).await;
+            // Made-up numbers: an emulated chip has no SWO pin.
+            timing(cx, Some(example()))?;
+            picture("timing", cx).await?;
             println!("idle");
             return Ok(());
         }
@@ -319,4 +335,39 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
             }
         })
         .detach();
+}
+
+fn example() -> api::Timing {
+    let function = |name: &str, share| api::FunctionTime {
+        name: name.into(),
+        location: Some(api::Location {
+            file: "src/main.c".into(),
+            line: 12,
+        }),
+        share,
+    };
+    let interrupt = |number, name: &str, per_second: f32, average_us: f32| api::InterruptTime {
+        number,
+        name: name.into(),
+        count: per_second as u32 * 4,
+        per_second,
+        shortest_us: average_us * 0.8,
+        average_us,
+        longest_us: average_us * 2.6,
+        share: per_second * average_us / 1e6,
+    };
+    api::Timing {
+        active: false,
+        core_clock_hz: 168_000_000,
+        bits_per_second: 2_000_000,
+        seconds: 4.0,
+        samples: 40_000,
+        lost: 0,
+        sleep: 0.62,
+        functions: vec![function("scale", 0.21), function("xQueueReceive", 0.09)],
+        interrupts: vec![
+            interrupt(44, "TIM2_IRQHandler", 10_000., 4.2),
+            interrupt(15, "SysTick", 1000., 1.9),
+        ],
+    }
 }

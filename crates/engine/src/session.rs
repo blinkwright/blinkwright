@@ -6,7 +6,9 @@ use std::{
     time::{Duration, Instant},
 };
 
-use api::{Connection, Frame, Halt, Printed, Reason, StackUse, State, Stop, ThreadState, Threads};
+use api::{
+    Connection, Frame, Halt, Printed, Reason, StackUse, State, Stop, ThreadState, Threads, Timing,
+};
 use probe::{Architecture, Register, WatchpointLimits, target};
 use project::Project;
 use symbols::{Program, register};
@@ -23,6 +25,7 @@ use crate::{
     stack::{self, Painted},
     steps::Goal,
     threads::{self, List},
+    timing::{Counts, Receiver},
 };
 
 /// Time for a program that sleeps to wake up, see [`Session::leave_breakpoint`].
@@ -65,6 +68,10 @@ pub(crate) struct Session {
     /// Another thread that the user looks at.
     selected: Option<Selected>,
     rtt: Option<Rtt>,
+    /// The SWO pin, while it is used.
+    receiver: Option<Receiver>,
+    /// What was received until the pin was stopped.
+    received: Option<Counts>,
     /// Where the use of the stack is measured.
     painted: Option<Painted>,
 }
@@ -81,7 +88,11 @@ impl Session {
     pub fn new(opened: Opened, project: &Project, program: &Program) -> Result<Self> {
         let mut probe = opened.probe;
         let info = target::identify(probe.as_mut())?;
+        let has_probe = ["jlink:", "stlink:"]
+            .iter()
+            .any(|kind| opened.id.starts_with(kind));
         let connection = Connection {
+            swo: has_probe && probe::swo::supports(&project.target.chip),
             probe: opened.id,
             description: format!("{}, {}", opened.name, probe.version()),
             interface: project.debug.interface,
@@ -116,6 +127,8 @@ impl Session {
             threads: None,
             selected: None,
             rtt: Rtt::new(program),
+            receiver: None,
+            received: None,
             painted: None,
         })
     }
@@ -343,6 +356,9 @@ impl Session {
         self.hits.clear();
         self.core.probe.reset_and_halt()?;
         self.core.moved(true);
+        if let Some(receiver) = &mut self.receiver {
+            receiver.begin(&mut self.core)?;
+        }
         self.clear_temporary()?;
         self.stopped(program, Reason::Start)
     }
@@ -594,9 +610,48 @@ impl Session {
 
     /// New text from the program.
     pub fn log(&mut self) -> Result<Vec<(u32, String)>> {
-        match &self.rtt {
-            Some(rtt) => rtt.receive(&mut self.core),
-            None => Ok(Vec::new()),
+        let mut texts = match &self.rtt {
+            Some(rtt) => rtt.receive(&mut self.core)?,
+            None => Vec::new(),
+        };
+        if let Some(receiver) = &mut self.receiver {
+            texts.extend(receiver.receive(&mut self.core)?);
+        }
+        Ok(texts)
+    }
+
+    /// Receives the SWO pin, or begins to count anew.
+    pub fn start_timing(&mut self, program: &Program, chip: &str, clock: u32) -> Result<()> {
+        if !self.connection.swo {
+            return error(
+                "the SWO pin needs a J-Link or ST-LINK, and a chip whose pin is known here: \
+                 STM32F1 to F4, F7, G4, H5, L1, L4, L5, U5 and WB, nRF52832, nRF52833 and \
+                 nRF52840",
+            );
+        }
+        self.received = None;
+        self.receiver = None;
+        self.receiver = Some(Receiver::start(&mut self.core, program, chip, clock)?);
+        Ok(())
+    }
+
+    /// Returns the text that was still on the way.
+    pub fn stop_timing(&mut self) -> Result<Vec<(u32, String)>> {
+        let Some(mut receiver) = self.receiver.take() else {
+            return Ok(Vec::new());
+        };
+        let last = receiver.receive(&mut self.core);
+        let result = receiver.stop(&mut self.core);
+        self.received = Some(receiver.counts);
+        result.and(last)
+    }
+
+    pub fn timing(&mut self, program: &Program) -> Timing {
+        let active = self.receiver.is_some();
+        let receiver = self.receiver.as_ref().map(|receiver| &receiver.counts);
+        match receiver.or(self.received.as_ref()) {
+            Some(counts) => counts.report(program, &mut self.core, active),
+            None => Timing::default(),
         }
     }
 

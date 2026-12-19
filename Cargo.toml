@@ -25,6 +25,7 @@ serial = { path = "crates/serial" }
 settings = { path = "crates/settings" }
 symbols = { path = "crates/symbols" }
 tools = { path = "crates/tools" }
+trace = { path = "crates/trace" }
 
 clap = { version = "4.6", features = ["derive"] }
 futures-channel = "0.3"

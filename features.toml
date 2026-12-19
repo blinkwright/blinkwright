@@ -242,10 +242,10 @@ features = [
 [[area]]
 name = "Trace and timing"
 features = [
-  { id = "swo", step = "trace", name = "SWO: messages, interrupts, variables, program counter", note = "One shared, limited channel" },
+  { id = "swo", step = "trace", name = "SWO: messages, interrupts and program counter", status = "preview", note = "J-Link and ST-LINK. Tested only against the protocol, not with a real probe" },
   { id = "data-log", step = "trace", name = "Record each access to a variable", note = "Commonly up to four" },
   { id = "timeline", step = "trace", name = "One timeline for interrupts, tasks, variables and messages" },
-  { id = "profiler", step = "trace", name = "Where the time goes, by function" },
+  { id = "profiler", step = "trace", name = "Where the time goes, by function and interrupt", status = "preview", note = "Over SWO. No real board yet" },
   { id = "rtos", step = "trace", name = "FreeRTOS: tasks with their stacks and state", status = "preview", note = "Emulated Cortex-M3, M4 and M33, ESP32, ESP32-C3 and S3. No real board yet" },
   { id = "rtos-objects", step = "trace", name = "Queues, semaphores and timers of an RTOS, and ThreadX" },
   { id = "power", step = "reach", name = "Power measurement", note = "STLINK-V3PWR first" },

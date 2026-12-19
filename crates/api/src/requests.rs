@@ -195,6 +195,15 @@ requests! {
     /// The active functions, innermost first. The core must be halted.
     "stack" GetStack {} -> Vec<Frame>;
 
+    /// Receives the SWO pin: text of the program, and where the time goes.
+    /// Begins to count anew if it is on already.
+    "timing.start" StartTiming {} -> ();
+
+    "timing.stop" StopTiming {} -> ();
+
+    /// What was received since the start. Also possible after the end.
+    "timing" GetTiming {} -> Timing;
+
     /// The threads of FreeRTOS or Zephyr. The core must be halted.
     "threads" GetThreads {} -> Threads;
 
@@ -320,6 +329,50 @@ pub struct BuildReport {
     pub success: bool,
     pub seconds: f32,
     pub problems: Vec<Problem>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Timing {
+    /// Whether more is being received.
+    pub active: bool,
+    pub core_clock_hz: u32,
+    /// Speed of the pin.
+    pub bits_per_second: u32,
+    /// How long the core has run meanwhile.
+    pub seconds: f64,
+    /// Places in the program that were seen.
+    pub samples: u32,
+    /// How often the chip had more to send than the pin can carry.
+    pub lost: u32,
+    /// Part of the time in which the core sleeps, from 0 to 1.
+    pub sleep: f32,
+    /// Where the rest of the time goes, the largest part first.
+    pub functions: Vec<FunctionTime>,
+    pub interrupts: Vec<InterruptTime>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct FunctionTime {
+    pub name: String,
+    pub location: Option<Location>,
+    /// Part of the time, from 0 to 1.
+    pub share: f32,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct InterruptTime {
+    /// As the core counts them: the first one of the chip is 16.
+    pub number: u16,
+    /// The function that handles it, or the name of the exception.
+    pub name: String,
+    pub count: u32,
+    pub per_second: f32,
+    /// Duration in microseconds, with more important ones in between.
+    pub shortest_us: f32,
+    pub average_us: f32,
+    pub longest_us: f32,
+    /// Part of the time, from 0 to 1.
+    pub share: f32,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

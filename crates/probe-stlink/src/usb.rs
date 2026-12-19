@@ -14,6 +14,7 @@ const ENDPOINT_IN: u8 = 0x81;
 pub struct UsbTransport {
     output: Endpoint<Bulk, Out>,
     input: Endpoint<Bulk, In>,
+    trace: Endpoint<Bulk, In>,
 }
 
 impl UsbTransport {
@@ -34,7 +35,12 @@ impl UsbTransport {
             ProbeKind::StLinkV2 => 0x02,
             _ => 0x01,
         };
+        let endpoint_trace = match info.kind {
+            ProbeKind::StLinkV2 => 0x83,
+            _ => 0x82,
+        };
         Ok(Self {
+            trace: interface.endpoint(endpoint_trace).map_err(usb_error)?,
             output: interface.endpoint(endpoint_out).map_err(usb_error)?,
             input: interface.endpoint(ENDPOINT_IN).map_err(usb_error)?,
         })
@@ -59,20 +65,28 @@ impl Transport for UsbTransport {
         if reply.is_empty() {
             return Ok(());
         }
-        // USB requires a read request to be a multiple of the packet size.
-        let size = reply.len().next_multiple_of(self.input.max_packet_size());
-        let done = self.input.transfer_blocking(Buffer::new(size), TIMEOUT);
-        let received = done.into_result().map_err(usb_error)?;
-        if received.len() < reply.len() {
-            return Err(Error::Usb(format!(
-                "short reply: {} of {} bytes",
-                received.len(),
-                reply.len()
-            )));
-        }
-        reply.copy_from_slice(&received[..reply.len()]);
-        Ok(())
+        receive(&mut self.input, reply)
     }
+
+    fn receive_trace(&mut self, data: &mut [u8]) -> Result<()> {
+        receive(&mut self.trace, data)
+    }
+}
+
+fn receive(endpoint: &mut Endpoint<Bulk, In>, reply: &mut [u8]) -> Result<()> {
+    // USB requires a read request to be a multiple of the packet size.
+    let size = reply.len().next_multiple_of(endpoint.max_packet_size());
+    let done = endpoint.transfer_blocking(Buffer::new(size), TIMEOUT);
+    let received = done.into_result().map_err(usb_error)?;
+    if received.len() < reply.len() {
+        return Err(Error::Usb(format!(
+            "short reply: {} of {} bytes",
+            received.len(),
+            reply.len()
+        )));
+    }
+    reply.copy_from_slice(&received[..reply.len()]);
+    Ok(())
 }
 
 fn usb_error(error: impl std::fmt::Display) -> Error {

@@ -64,6 +64,9 @@ pub struct Connection {
     /// The operating system with threads in the program, such as `FreeRTOS`.
     #[serde(default)]
     pub system: Option<String>,
+    /// Whether the probe and the chip can use the SWO pin.
+    #[serde(default)]
+    pub swo: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
