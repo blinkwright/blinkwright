@@ -8,6 +8,7 @@ pub mod image;
 pub mod nordic;
 pub mod process;
 mod register;
+pub mod sleep;
 pub mod swo;
 pub mod target;
 

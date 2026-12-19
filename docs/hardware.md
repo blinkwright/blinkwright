@@ -29,6 +29,7 @@ Without `--record`, the exit code tells whether a check failed, for automated te
 | Name | Chips | Probe | Wiring | Newest result |
 | --- | --- | --- | --- | --- |
 | `stm32-jlink` | STM32 | J-Link | SWDIO, SWCLK, GND and VTref. SWO (PB3) for the timing | Not tested yet |
+| `stm32-jlink-onboard` | STM32 | The ST-LINK of a Nucleo or Discovery board, turned into a J-Link with SEGGER's tool | Only USB | ● all passed, 2026-12-19 |
 | `stm32-stlink-v2` | STM32 | ST-LINK/V2 | SWDIO, SWCLK, GND and VDD. SWO (PB3) for the timing | Not tested yet |
 | `stm32-stlink-onboard` | STM32 | ST-LINK/V2-1 or V3 of a Nucleo or Discovery board | Only USB | Not tested yet |
 | `nrf52-jlink` | nRF52 | J-Link, also the one of a Nordic DK | Only USB with a DK. Otherwise SWDIO, SWCLK, GND and VTref | Not tested yet |
@@ -49,6 +50,7 @@ Without `--record`, the exit code tells whether a check failed, for automated te
 | `stack` | Active functions and local variables |
 | `breakpoint` | Stop at a line |
 | `live` | Live values while the program runs |
+| `live-memory` | RAM has the right bytes while the program runs or sleeps |
 | `watchpoint` | Stop when a variable changes |
 | `halt` | Run and halt, five times |
 | `threads` | Threads of FreeRTOS or Zephyr, each with its functions |
@@ -70,4 +72,10 @@ Without `--record`, the exit code tells whether a check failed, for automated te
 
 ## Results
 
-No real board was tested yet.
+● passed, ✗ failed, – not possible with this chip, probe or program
+
+### NUCLEO-F446RE, 2026-12-19
+
+`stm32-jlink-onboard` · STM32F446RE · J-Link, SEGGER library 10.14 at 4000 kHz, 3300 mV · version 0.0.1+8 · macos aarch64
+
+● program · ● verify · ● registers · ● memory · ● step · ● stack · ● breakpoint · ● live · ● live-memory · ● watchpoint · ● halt · – threads · ● peripherals · ● swo · ● reset · ● attach

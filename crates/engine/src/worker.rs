@@ -78,6 +78,8 @@ pub(crate) struct Worker {
     next_poll: Instant,
     next_log: Instant,
     idle_since: Instant,
+    /// Whether the user knows that the bus is kept on.
+    told_bus: bool,
     ends: bool,
 }
 
@@ -112,6 +114,7 @@ impl Worker {
             next_poll: now,
             next_log: now,
             idle_since: now,
+            told_bus: false,
             ends: false,
         }
     }
@@ -479,6 +482,7 @@ impl Worker {
                 Ok(false) => self.failures = 0,
                 Err(error) => self.failed(&error),
             }
+            self.tell_bus();
         }
         if self.state() != State::Running {
             return;
@@ -511,6 +515,20 @@ impl Worker {
         self.session = None;
         self.output(format!("The connection to the chip is lost: {error}\n"));
         self.tell_state();
+    }
+
+    /// The user must know that a register is not as the program has left it.
+    fn tell_bus(&mut self) {
+        let keeps = self.session.as_ref().is_some_and(|one| one.core.keeps_bus);
+        if keeps && !self.told_bus {
+            self.output(
+                "The program sleeps, and this chip then switches its bus off. To read the right \
+                 values, the clock of DMA1 stays on while debugging. A program that uses DMA1 \
+                 must still switch it on itself.\n"
+                    .into(),
+            );
+        }
+        self.told_bus = keeps;
     }
 
     fn receive_log(&mut self) {

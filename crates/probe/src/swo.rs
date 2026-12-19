@@ -141,9 +141,10 @@ fn send(probe: &mut dyn Probe, way: Way, divider: u32, core_hz: u32) -> Result<(
     write(probe, ITM_PORTS, u32::MAX)
 }
 
-/// About 10000 samples per second, or as slow as the core can.
+/// About 5000 samples per second, or as slow as the core can. With
+/// more, a pin of 2 Mbit/s loses interrupts.
 fn samples_reload(core_hz: u32) -> u32 {
-    const WANTED: u32 = 10_000;
+    const WANTED: u32 = 5_000;
     (core_hz / 1024 / WANTED)
         .saturating_sub(1)
         .min(DWT_SAMPLE_RELOAD >> 1)
@@ -207,9 +208,9 @@ mod tests {
     }
 
     #[test]
-    fn takes_about_ten_thousand_samples() {
+    fn takes_about_five_thousand_samples() {
         assert_eq!(samples_reload(168_000_000), 15);
-        assert_eq!(samples_reload(64_000_000), 5);
+        assert_eq!(samples_reload(64_000_000), 11);
         assert_eq!(samples_reload(8_000_000), 0);
     }
 }

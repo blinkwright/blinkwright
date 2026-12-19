@@ -1,8 +1,13 @@
 //! The connected chip, as the rest of the engine sees it.
 
-use std::{collections::HashMap, ops::Range, sync::Arc};
+use std::{
+    collections::HashMap,
+    ops::Range,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
-use probe::{Architecture, Halt, Probe, Register};
+use probe::{Architecture, Halt, Probe, Register, sleep::BusClock};
 use symbols::{Context, register};
 
 use crate::{Result, error};
@@ -16,13 +21,21 @@ pub(crate) struct Core {
     /// Where reading changes something, for a client that must not do that.
     forbidden: Option<Arc<[Range<u32>]>>,
     refused: Option<u32>,
+    /// For chips whose bus sleeps with the core.
+    bus: Option<BusClock>,
+    /// The program sleeps, so the bus was switched on.
+    pub keeps_bus: bool,
+    next_look: Instant,
 }
+
+/// How often to look whether the core sleeps.
+const LOOK: Duration = Duration::from_millis(20);
 
 /// SysTick CTRL and the debug status forget their flags when they are read.
 const CORE_EFFECTS: [Range<u32>; 2] = [0xE000_E010..0xE000_E014, 0xE000_EDF0..0xE000_EDF4];
 
 impl Core {
-    pub fn new(probe: Box<dyn Probe>) -> Self {
+    pub fn new(probe: Box<dyn Probe>, bus: Option<BusClock>) -> Self {
         Self {
             architecture: probe.architecture(),
             probe,
@@ -30,6 +43,9 @@ impl Core {
             halted: false,
             forbidden: None,
             refused: None,
+            bus,
+            keeps_bus: false,
+            next_look: Instant::now(),
         }
     }
 
@@ -57,11 +73,27 @@ impl Core {
                 return error(changes(place.start.max(address)));
             }
         }
+        self.keep_bus()?;
         Ok(self.probe.read_memory(address, data)?)
+    }
+
+    /// Without this, some chips return wrong bytes while the program sleeps.
+    fn keep_bus(&mut self) -> Result<()> {
+        let Some(bus) = self.bus.filter(|_| !self.halted) else {
+            return Ok(());
+        };
+        if Instant::now() < self.next_look {
+            return Ok(());
+        }
+        self.keeps_bus |= bus.keep(self.probe.as_mut())?;
+        self.next_look = Instant::now() + LOOK;
+        Ok(())
     }
 
     /// Asks the chip whether it runs.
     pub fn poll(&mut self) -> Result<Option<Halt>> {
+        // First, because the core can come to a breakpoint meanwhile.
+        self.keep_bus()?;
         let halt = self.probe.halted()?;
         if halt.is_some() != self.halted {
             self.registers.clear();
@@ -77,6 +109,10 @@ impl Core {
     }
 
     pub fn run(&mut self) -> Result<()> {
+        if let Some(bus) = self.bus.filter(|_| self.keeps_bus) {
+            // A reset has switched it off.
+            bus.switch_on(self.probe.as_mut())?;
+        }
         self.moved(false);
         Ok(self.probe.run()?)
     }

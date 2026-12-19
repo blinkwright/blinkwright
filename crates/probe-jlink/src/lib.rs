@@ -162,7 +162,7 @@ impl Probe for JLink {
     }
 
     fn breakpoint_limit(&mut self) -> Result<usize> {
-        Ok(self.library.breakpoint_count())
+        cortex_m::breakpoint_limit(self)
     }
 
     fn set_breakpoint(&mut self, address: u32) -> Result<()> {

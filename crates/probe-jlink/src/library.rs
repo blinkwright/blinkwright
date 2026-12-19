@@ -115,7 +115,6 @@ pub struct Library {
     set_reset_type: WithInt,
     read_reg: WithIntToU32,
     write_reg: WriteReg,
-    num_breakpoints: Plain,
     set_breakpoint: SetBreakpoint,
     clear_breakpoint: WithInt,
     download_file: DownloadFile,
@@ -177,7 +176,6 @@ impl Library {
             set_reset_type: symbol!("JLINKARM_SetResetType"),
             read_reg: symbol!("JLINKARM_ReadReg"),
             write_reg: symbol!("JLINKARM_WriteReg"),
-            num_breakpoints: symbol!("JLINKARM_GetNumBPs"),
             set_breakpoint: symbol!("JLINKARM_SetBPEx"),
             clear_breakpoint: symbol!("JLINKARM_ClrBPEx"),
             download_file: symbol!("JLINK_DownloadFile"),
@@ -347,11 +345,6 @@ impl Library {
             0 => Ok(()),
             _ => Err(Error::Target("cannot write the register".into())),
         }
-    }
-
-    pub fn breakpoint_count(&self) -> usize {
-        // SAFETY: no arguments.
-        usize::try_from(unsafe { (self.num_breakpoints)() }).unwrap_or(0)
     }
 
     /// Returns a handle for [`Self::clear_breakpoint`].

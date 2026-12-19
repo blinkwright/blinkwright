@@ -129,6 +129,10 @@ With a J-Link or an ST-LINK, a Cortex-M3 or newer can send text and its timing o
 
 `timing` uses it only while it measures. With `swo = true` under `[debug]` in `blinkwright.toml` it is on in every session, and text that the program writes with `ITM_SendChar` appears in the log. The speed of the core comes from `SystemCoreClock`. A program without this variable needs `core_clock_hz = 64000000` under `[debug]`.
 
+### Programs that sleep
+
+An STM32F2 or F4 switches its bus off while the core sleeps, and a debugger then reads wrong bytes without any error. Blinkwright notices this and keeps the clock of DMA1 on while debugging, which keeps the bus on. The output says so, because a program that uses DMA1 must still switch this clock on itself.
+
 ### Rules of breakpoints
 
 - `--if 'motor.duty > 0.9 && state != IDLE'` stops only when an expression in C is true.

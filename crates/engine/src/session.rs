@@ -2,6 +2,7 @@
 
 use std::{
     collections::{BTreeMap, BTreeSet},
+    mem,
     path::PathBuf,
     time::{Duration, Instant},
 };
@@ -42,6 +43,9 @@ pub(crate) struct Session {
     pub watch_limits: WatchpointLimits,
     /// Breakpoints of the user that are set on the chip.
     set: BTreeSet<u32>,
+    /// Breakpoints that were removed since the last look at the core, which can
+    /// have halted at one just before.
+    removed: BTreeSet<u32>,
     /// Why they are there.
     pub(crate) marks: BTreeMap<u32, Vec<Mark>>,
     /// Variables that the chip observes, and what they contained.
@@ -105,13 +109,14 @@ impl Session {
         let limit = probe.breakpoint_limit()?;
         let watch_limits = probe.watchpoint_limits()?;
         Ok(Self {
-            core: Core::new(probe),
+            core: Core::new(probe, probe::sleep::bus_clock(&project.target.chip)),
             connection,
             start: Instant::now(),
             state: State::Running,
             limit,
             watch_limits,
             set: BTreeSet::new(),
+            removed: BTreeSet::new(),
             marks: BTreeMap::new(),
             watched: Vec::new(),
             contents: Vec::new(),
@@ -203,6 +208,7 @@ impl Session {
                 self.core.probe.clear_breakpoint(address)?;
             }
             self.set.remove(&address);
+            self.removed.insert(address);
         }
         let new: Vec<u32> = wanted.difference(&self.set).copied().collect();
         for address in new {
@@ -252,7 +258,7 @@ impl Session {
     }
 
     pub(crate) fn clear_temporary(&mut self) -> Result<()> {
-        for address in std::mem::take(&mut self.temporary) {
+        for address in mem::take(&mut self.temporary) {
             if !self.set.contains(&address) {
                 self.core.probe.clear_breakpoint(address)?;
             }
@@ -372,9 +378,18 @@ impl Session {
         if self.state != State::Running {
             return Ok(false);
         }
-        let Some(halt) = self.core.poll()? else {
+        let halt = self.core.poll()?;
+        let removed = mem::take(&mut self.removed);
+        let Some(halt) = halt else {
             return Ok(false);
         };
+        if halt == Halt::Breakpoint && self.goal.is_none() {
+            let pc = self.core.pc()?;
+            if removed.contains(&pc) && !self.marks.contains_key(&pc) {
+                self.resume(program)?;
+                return Ok(false);
+            }
+        }
         self.core_halted(program, halt)
     }
 

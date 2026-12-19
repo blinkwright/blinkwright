@@ -236,16 +236,16 @@ features = [
   { id = "mcp", step = "automate", status = "preview", name = "MCP server for AI assistants", note = "Works on the emulated chip. Waits for a test with real probes" },
   { id = "permissions", step = "automate", status = "preview", name = "Permission levels: observe, control, modify, destroy", note = "Nothing can erase a whole chip yet, so the last level has no tools" },
   { id = "who", step = "automate", name = "Show which client halted or changed something" },
-  { id = "hardware-tests", step = "automate", status = "preview", name = "Automated tests on real boards, with exit codes", note = "`blinkwright test-board`. Results are in hardware.toml. So far only emulated chips" },
+  { id = "hardware-tests", step = "automate", status = "preview", name = "Automated tests on real boards, with exit codes", note = "`blinkwright test-board`. Results are in docs/hardware.md" },
 ]
 
 [[area]]
 name = "Trace and timing"
 features = [
-  { id = "swo", step = "trace", name = "SWO: messages, interrupts and program counter", status = "preview", note = "J-Link and ST-LINK. Tested only against the protocol, not with a real probe" },
+  { id = "swo", step = "trace", name = "SWO: messages, interrupts and program counter", status = "preview", note = "Tested on an STM32F446 with a J-Link. ST-LINK and Nordic wait for a test" },
   { id = "data-log", step = "trace", name = "Record each access to a variable", note = "Commonly up to four" },
   { id = "timeline", step = "trace", name = "One timeline for interrupts, tasks, variables and messages" },
-  { id = "profiler", step = "trace", name = "Where the time goes, by function and interrupt", status = "preview", note = "Over SWO. No real board yet" },
+  { id = "profiler", step = "trace", name = "Where the time goes, by function and interrupt", status = "preview", note = "Tested on an STM32F446 with a J-Link" },
   { id = "rtos", step = "trace", name = "FreeRTOS: tasks with their stacks and state", status = "preview", note = "Emulated Cortex-M3, M4 and M33, ESP32, ESP32-C3 and S3. No real board yet" },
   { id = "rtos-objects", step = "trace", name = "Queues, semaphores and timers of an RTOS, and ThreadX" },
   { id = "power", step = "reach", name = "Power measurement", note = "STLINK-V3PWR first" },

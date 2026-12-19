@@ -295,12 +295,21 @@ impl From<Access> for api::Access {
     }
 }
 
+/// A number such as 256 or 0x100.
+fn length(text: &str) -> Result<u32, String> {
+    let number = match text.strip_prefix("0x") {
+        Some(digits) => u32::from_str_radix(digits, 16),
+        None => text.parse(),
+    };
+    number.map_err(|_| "this is not a number of bytes, such as 256 or 0x100".into())
+}
+
 #[derive(Subcommand)]
 pub enum MemoryCommand {
     Read {
         /// A number or an expression, for example 0x20000000 or `&motor`
         address: String,
-        #[arg(default_value_t = 64)]
+        #[arg(default_value = "64", value_parser = length)]
         length: u32,
         /// Write the bytes to a file
         #[arg(long)]
@@ -315,6 +324,7 @@ pub enum MemoryCommand {
     Find {
         address: String,
         /// Number of bytes to search in
+        #[arg(value_parser = length)]
         length: u32,
         /// Hexadecimal bytes, for example 01A0
         data: String,
@@ -323,6 +333,7 @@ pub enum MemoryCommand {
     Fill {
         address: String,
         /// Number of bytes to write
+        #[arg(value_parser = length)]
         length: u32,
         #[arg(default_value = "00")]
         data: String,

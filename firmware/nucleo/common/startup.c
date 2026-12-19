@@ -1,0 +1,46 @@
+/* Reset handler and vector table. */
+#include <stdint.h>
+
+extern uint32_t _stack_top, _data_start, _data_end, _data_load, _bss_start, _bss_end;
+extern int main(void);
+
+void Reset_Handler(void);
+void SysTick_Handler(void);
+void TIM2_IRQHandler(void);
+
+void Default_Handler(void)
+{
+    for (;;) {
+    }
+}
+
+void HardFault_Handler(void) __attribute__((weak, alias("Default_Handler")));
+
+__attribute__((section(".vectors"), used)) static const uintptr_t vectors[16 + 32] = {
+    [0] = (uintptr_t)&_stack_top,
+    [1] = (uintptr_t)Reset_Handler,
+    [2] = (uintptr_t)Default_Handler,
+    [3] = (uintptr_t)HardFault_Handler,
+    [4] = (uintptr_t)Default_Handler,
+    [5] = (uintptr_t)Default_Handler,
+    [6] = (uintptr_t)Default_Handler,
+    [11] = (uintptr_t)Default_Handler,
+    [14] = (uintptr_t)Default_Handler,
+    [15] = (uintptr_t)SysTick_Handler,
+    [16 + TIM2_IRQ] = (uintptr_t)TIM2_IRQHandler,
+};
+
+void Reset_Handler(void)
+{
+    const uint32_t *from = &_data_load;
+
+    for (uint32_t *to = &_data_start; to < &_data_end;) {
+        *to++ = *from++;
+    }
+    for (uint32_t *to = &_bss_start; to < &_bss_end;) {
+        *to++ = 0;
+    }
+
+    main();
+    Default_Handler();
+}

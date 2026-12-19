@@ -174,7 +174,7 @@
 | MCP server for AI assistants<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Automation |
 | Permission levels: observe, control, modify, destroy<br><sub>Nothing can erase a whole chip yet, so the last level has no tools</sub> | ◐ Preview | Automation |
 | Show which client halted or changed something | ○ Planned | Automation |
-| Automated tests on real boards, with exit codes<br><sub>`blinkwright test-board`. Results are in hardware.toml. So far only emulated chips</sub> | ◐ Preview | Automation |
+| Automated tests on real boards, with exit codes<br><sub>`blinkwright test-board`. Results are in docs/hardware.md</sub> | ◐ Preview | Automation |
 
 ## Trace and timing
 
@@ -182,10 +182,10 @@
 
 | Function | Status | Step |
 | --- | --- | --- |
-| SWO: messages, interrupts and program counter<br><sub>J-Link and ST-LINK. Tested only against the protocol, not with a real probe</sub> | ◐ Preview | Trace and timing |
+| SWO: messages, interrupts and program counter<br><sub>Tested on an STM32F446 with a J-Link. ST-LINK and Nordic wait for a test</sub> | ◐ Preview | Trace and timing |
 | Record each access to a variable<br><sub>Commonly up to four</sub> | ○ Planned | Trace and timing |
 | One timeline for interrupts, tasks, variables and messages | ○ Planned | Trace and timing |
-| Where the time goes, by function and interrupt<br><sub>Over SWO. No real board yet</sub> | ◐ Preview | Trace and timing |
+| Where the time goes, by function and interrupt<br><sub>Tested on an STM32F446 with a J-Link</sub> | ◐ Preview | Trace and timing |
 | FreeRTOS: tasks with their stacks and state<br><sub>Emulated Cortex-M3, M4 and M33, ESP32, ESP32-C3 and S3. No real board yet</sub> | ◐ Preview | Trace and timing |
 | Queues, semaphores and timers of an RTOS, and ThreadX | ○ Planned | Trace and timing |
 | Power measurement<br><sub>STLINK-V3PWR first</sub> | ○ Planned | More hardware |

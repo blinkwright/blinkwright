@@ -12,7 +12,7 @@ use std::{
 use api::*;
 use serde::Serialize;
 
-use crate::{STEP_TIME, Session, print_json, print_line};
+use crate::{STEP_TIME, Session, output, print_json, print_line};
 
 /// How long the program runs before something is expected of it.
 const WHILE: Duration = Duration::from_millis(500);
@@ -29,7 +29,7 @@ type Check = fn(&mut Test) -> Result<Outcome, String>;
 
 /// The names are those in `hardware.toml`. The order matters: later checks use
 /// what earlier ones leave behind.
-const CHECKS: [(&str, Check); 15] = [
+const CHECKS: [(&str, Check); 16] = [
     ("program", program),
     ("verify", verify),
     ("registers", registers),
@@ -38,6 +38,7 @@ const CHECKS: [(&str, Check); 15] = [
     ("stack", stack),
     ("breakpoint", breakpoint),
     ("live", live),
+    ("live-memory", live_memory),
     ("watchpoint", watchpoint),
     ("halt", halt),
     ("threads", threads),
@@ -153,9 +154,13 @@ impl Session {
         Ok(record.failed.is_empty())
     }
 
-    fn set_lines(&self, file: &Path, lines: Vec<LineBreakpoint>) -> Result<(), String> {
+    fn set_lines(
+        &self,
+        file: &Path,
+        lines: Vec<LineBreakpoint>,
+    ) -> Result<Vec<Breakpoint>, String> {
         let file = file.to_owned();
-        self.call(SetBreakpoints { file, lines }).map(drop)
+        self.call(SetBreakpoints { file, lines })
     }
 }
 
@@ -400,7 +405,14 @@ fn breakpoint(test: &mut Test) -> Result<Outcome, String> {
     let Some(Location { file, line }) = place else {
         return Ok(Outcome::Skipped("the start has no line".into()));
     };
-    test.session.set_lines(&file, vec![line.into()])?;
+    let set = test.session.set_lines(&file, vec![line.into()])?;
+    if !matches!(
+        set.first().map(|one| &one.state),
+        Some(BreakpointState::Ready { .. })
+    ) {
+        let states = set.iter().map(output::breakpoint);
+        return Err(states.collect::<Vec<_>>().join(", "));
+    }
     let result = test.session.call(Reset { halt: true }).and_then(|_| {
         test.session.forget_events();
         test.session.call(Run {})?;
@@ -445,6 +457,39 @@ fn live(test: &mut Test) -> Result<Outcome, String> {
         "{} {rate:.0} times per second",
         variable.name
     )))
+}
+
+/// Some chips return wrong bytes while the program sleeps, without an error.
+fn live_memory(test: &mut Test) -> Result<Outcome, String> {
+    test.halted()?;
+    let stack = test.session.call(GetStackUse { quick: true })?;
+    let Some(used) = stack.used else {
+        return Ok(Outcome::Skipped("the stack is not known".into()));
+    };
+    // Far enough below the stack that the program hardly ever gets there.
+    let (pointer, length) = (stack.top - used, 64);
+    let lowest = stack.limit.next_multiple_of(4);
+    let address = (pointer.saturating_sub(1024) & !3).max(lowest);
+    if address + 4 * length > pointer {
+        return Ok(Outcome::Skipped("the stack is nearly full".into()));
+    }
+    let before = test.read(address, length)?;
+    let pattern: Vec<u8> = (0..64).map(|n: u8| n.wrapping_mul(91) ^ 0xC3).collect();
+    test.write(address, pattern.clone())?;
+    test.run_on()?;
+    let mut wrong = 0;
+    const READS: u32 = 50;
+    for _ in 0..READS {
+        if test.read(address, length)? != pattern {
+            wrong += 1;
+        }
+    }
+    test.halted()?;
+    test.write(address, before)?;
+    if wrong > 0 {
+        return Err(format!("{wrong} of {READS} reads were wrong"));
+    }
+    Ok(Outcome::Passed(format!("{READS} reads were right")))
 }
 
 fn watchpoint(test: &mut Test) -> Result<Outcome, String> {

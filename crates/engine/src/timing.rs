@@ -129,10 +129,12 @@ pub(crate) struct Counts {
     clock: u32,
     bits: u32,
     cycles: u64,
+    /// Whether `cycles` is right for what is counted now.
+    is_exact: bool,
     /// Exceptions whose time comes with a later packet.
     waiting: Vec<(u16, Action)>,
     /// Interrupts that have begun, the innermost one last.
-    open: Vec<(u16, u64)>,
+    open: Vec<(u16, Option<u64>)>,
     interrupts: BTreeMap<u16, Interrupt>,
     places: HashMap<u32, u32>,
     samples: u32,
@@ -145,6 +147,8 @@ pub(crate) struct Counts {
 #[derive(Clone, Copy)]
 struct Interrupt {
     count: u32,
+    /// How many of them have an exact time.
+    timed: u32,
     total: u64,
     shortest: u64,
     longest: u64,
@@ -176,8 +180,9 @@ impl Counts {
                         None => self.asleep += 1,
                     }
                 }
-                Packet::Time(cycles) => {
+                Packet::Time { cycles, is_exact } => {
                     self.cycles += u64::from(cycles);
+                    self.is_exact = is_exact;
                     for (number, action) in mem::take(&mut self.waiting) {
                         self.exception(number, action);
                     }
@@ -194,21 +199,28 @@ impl Counts {
     }
 
     fn exception(&mut self, number: u16, action: Action) {
+        let now = self.is_exact.then_some(self.cycles);
         match action {
-            Action::Enter => self.open.push((number, self.cycles)),
+            Action::Enter => self.open.push((number, now)),
             Action::Leave => {
                 let Some(index) = self.open.iter().rposition(|(open, _)| *open == number) else {
                     return;
                 };
-                let time = self.cycles - self.open[index].1;
+                let begin = self.open[index].1;
                 self.open.truncate(index);
                 let interrupt = self.interrupts.entry(number).or_insert(Interrupt {
                     count: 0,
+                    timed: 0,
                     total: 0,
                     shortest: u64::MAX,
                     longest: 0,
                 });
                 interrupt.count += 1;
+                let Some((begin, now)) = begin.zip(now) else {
+                    return;
+                };
+                let time = now - begin;
+                interrupt.timed += 1;
                 interrupt.total += time;
                 interrupt.shortest = interrupt.shortest.min(time);
                 interrupt.longest = interrupt.longest.max(time);
@@ -281,15 +293,17 @@ impl Counts {
         let us = |cycles: f64| (cycles / clock * 1e6) as f32;
         let interrupts = self.interrupts.iter().map(|(number, interrupt)| {
             let count = f64::from(interrupt.count);
+            let average = interrupt.total as f64 / f64::from(interrupt.timed.max(1));
+            let shortest = interrupt.shortest.min(interrupt.longest);
             InterruptTime {
                 number: *number,
                 name: names.remove(number).unwrap_or_default(),
                 count: interrupt.count,
                 per_second: (count / seconds.max(1e-9)) as f32,
-                shortest_us: us(interrupt.shortest as f64),
-                average_us: us(interrupt.total as f64 / count),
+                shortest_us: us(shortest as f64),
+                average_us: us(average),
                 longest_us: us(interrupt.longest as f64),
-                share: (interrupt.total as f64 / self.cycles.max(1) as f64) as f32,
+                share: (average * count / self.cycles.max(1) as f64) as f32,
             }
         });
         let mut interrupts: Vec<_> = interrupts.collect();

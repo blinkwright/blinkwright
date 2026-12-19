@@ -20,7 +20,11 @@ pub enum Packet {
     /// Where the program was. `None` while the core sleeps.
     Sample(Option<u32>),
     /// Cycles since the last one of these. Belongs to the packets before it.
-    Time(u32),
+    Time {
+        cycles: u32,
+        /// Not if this or the packet before had to wait for the pin.
+        is_exact: bool,
+    },
     /// The core had more to send than the pin can carry.
     Overflow,
 }
@@ -58,7 +62,7 @@ enum State {
     Parts {
         value: u64,
         count: u8,
-        is_time: bool,
+        time: Option<bool>,
     },
 }
 
@@ -102,17 +106,16 @@ impl Decoder {
                 self.state = State::Header;
                 packet
             }
-            State::Parts {
-                value,
-                count,
-                is_time,
-            } => {
+            State::Parts { value, count, time } => {
                 *value |= u64::from(byte & !CONTINUES) << (7 * *count);
                 *count += 1;
                 if byte & CONTINUES != 0 && *count < MOST_PARTS {
                     return None;
                 }
-                let packet = is_time.then_some(Packet::Time(*value as u32));
+                let packet = time.map(|is_exact| Packet::Time {
+                    cycles: *value as u32,
+                    is_exact,
+                });
                 self.state = State::Header;
                 packet
             }
@@ -120,10 +123,10 @@ impl Decoder {
     }
 
     fn header(&mut self, byte: u8) -> Option<Packet> {
-        let parts = |is_time| State::Parts {
+        let parts = |time| State::Parts {
             value: 0,
             count: 0,
-            is_time,
+            time,
         };
         match byte {
             // Part of a synchronisation.
@@ -139,16 +142,17 @@ impl Decoder {
                 };
                 None
             }
-            _ if byte & 0x0F == 0 && byte & CONTINUES == 0 => {
-                Some(Packet::Time(u32::from(byte >> 4)))
-            }
+            _ if byte & 0x0F == 0 && byte & CONTINUES == 0 => Some(Packet::Time {
+                cycles: u32::from(byte >> 4),
+                is_exact: true,
+            }),
             _ if byte & 0xCF == 0xC0 => {
-                self.state = parts(true);
+                self.state = parts(Some(byte & 0x30 == 0));
                 None
             }
             // Global time and extensions, which nobody asks for.
             _ if byte & CONTINUES != 0 => {
-                self.state = parts(false);
+                self.state = parts(None);
                 None
             }
             _ => None,
@@ -189,6 +193,13 @@ fn source(header: u8, bytes: [u8; 4], length: u8) -> Option<Packet> {
 mod tests {
     use super::*;
 
+    fn time(cycles: u32) -> Packet {
+        Packet::Time {
+            cycles,
+            is_exact: true,
+        }
+    }
+
     fn decode(data: &[u8]) -> Vec<Packet> {
         let mut packets = Vec::new();
         Decoder::default().push(data, &mut packets);
@@ -226,9 +237,9 @@ mod tests {
             packets,
             [
                 exception(Action::Enter),
-                Packet::Time(3),
+                time(3),
                 exception(Action::Leave),
-                Packet::Time(1000),
+                time(1000),
             ]
         );
     }

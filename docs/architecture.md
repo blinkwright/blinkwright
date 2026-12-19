@@ -67,6 +67,7 @@ blinkwright/
     settings/          User settings and recent folders
   firmware/demo/       The program that the tests debug, for an STM32F4
   firmware/microbit/   The same for a Nordic nRF51
+  firmware/nucleo/     A program for the tests on real Nucleo boards
   docs/
   features.toml        Every function and its state
   hardware.toml        Tests on real boards and their results

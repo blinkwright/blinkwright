@@ -1,0 +1,8 @@
+[project]
+name = "nucleo-f446re"
+
+[target]
+chip = "STM32F446RE"
+
+[debug]
+watch = ["wave.level", "average"]

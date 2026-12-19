@@ -13,6 +13,12 @@ probe = "J-Link"
 wiring = "SWDIO, SWCLK, GND and VTref. SWO (PB3) for the timing"
 
 [[setup]]
+id = "stm32-jlink-onboard"
+chips = "STM32"
+probe = "The ST-LINK of a Nucleo or Discovery board, turned into a J-Link with SEGGER's tool"
+wiring = "Only USB"
+
+[[setup]]
 id = "stm32-stlink-v2"
 chips = "STM32"
 probe = "ST-LINK/V2"
@@ -98,6 +104,11 @@ by = "command"
 name = "Live values while the program runs"
 
 [[check]]
+id = "live-memory"
+by = "command"
+name = "RAM has the right bytes while the program runs or sleeps"
+
+[[check]]
 id = "watchpoint"
 by = "command"
 name = "Stop when a variable changes"
@@ -161,3 +172,18 @@ name = "Read and send text in the Serial panel"
 id = "window"
 by = "hand"
 name = "An hour of work in the window: edit, build, debug, live values, plot"
+
+[[result]]
+setup = "stm32-jlink-onboard"
+board = "NUCLEO-F446RE"
+date = "2026-12-19"
+version = "0.0.1+8"
+computer = "macos aarch64"
+chip = "STM32F446RE"
+probe = "J-Link, SEGGER library 10.14"
+speed_khz = 4000
+voltage_mv = 3300
+passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoint", "live", "live-memory", "watchpoint", "halt", "peripherals", "swo", "reset", "attach"]
+
+[result.skipped]
+threads = "the program has no threads"
