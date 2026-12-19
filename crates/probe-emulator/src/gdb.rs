@@ -3,14 +3,16 @@
 use std::{
     collections::HashMap,
     io::{ErrorKind, Read, Write},
-    net::TcpStream,
     thread,
     time::{Duration, Instant},
 };
 
 use probe::{Access, Error, Halt, Register, Result, Watchpoint};
 
-use crate::connection;
+use crate::{
+    address::{Address, Stream},
+    connection,
+};
 
 const TIMEOUT: Duration = Duration::from_secs(3);
 const START_TIMEOUT: Duration = Duration::from_secs(10);
@@ -18,7 +20,7 @@ const START_TIMEOUT: Duration = Duration::from_secs(10);
 const CHUNK: usize = 1024;
 
 pub struct Gdb {
-    stream: TcpStream,
+    stream: Stream,
     received: Vec<u8>,
     running: bool,
     reason: Halt,
@@ -30,12 +32,11 @@ pub struct Gdb {
 }
 
 /// Connects as soon as the emulator is ready.
-pub fn open(port: u16) -> Result<TcpStream> {
+pub fn open(address: &Address) -> Result<Stream> {
     let start = Instant::now();
     loop {
-        match TcpStream::connect(("127.0.0.1", port)) {
+        match address.connect() {
             Ok(stream) => {
-                stream.set_nodelay(true).map_err(connection)?;
                 stream.set_read_timeout(Some(TIMEOUT)).map_err(connection)?;
                 return Ok(stream);
             }
@@ -46,9 +47,9 @@ pub fn open(port: u16) -> Result<TcpStream> {
 }
 
 impl Gdb {
-    pub fn connect(port: u16) -> Result<Self> {
+    pub fn connect(address: &Address) -> Result<Self> {
         let mut gdb = Self {
-            stream: open(port)?,
+            stream: open(address)?,
             received: Vec::new(),
             running: false,
             reason: Halt::Request,
@@ -175,6 +176,12 @@ impl Gdb {
             self.stream.write_all(&[3]).map_err(connection)?;
             let stop = self.packet()?;
             self.stopped(&stop)?;
+            // When our request comes together with the access to a watched
+            // variable, QEMU reports the access later, at a wrong place. One
+            // more instruction brings it out.
+            if self.reason == Halt::Request && !self.watched.is_empty() {
+                self.step()?;
+            }
         }
         Ok(())
     }

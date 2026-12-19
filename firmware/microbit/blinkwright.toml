@@ -1,0 +1,10 @@
+[project]
+name = "running-light"
+
+[target]
+chip = "nRF51822_xxAA"
+
+[debug]
+# Change this to "auto" if you have a board.
+probe = "emulator"
+watch = ["position", "rounds"]

@@ -1,4 +1,4 @@
-//! Identifies an STM32 through any probe, using memory reads only.
+//! Identifies an STM32 or a Nordic chip through any probe, using memory reads only.
 
 use serde::Serialize;
 
@@ -39,12 +39,17 @@ fn identify_with(mut read: impl FnMut(u32) -> Result<u32>) -> Result<TargetInfo>
     });
     let device_id = idcode.map(|v| (v & 0xFFF) as u16);
 
+    let device = match device_id {
+        Some(id) => device_name(id),
+        None => nordic(core, &mut read),
+    };
+
     Ok(TargetInfo {
         cpuid,
         core,
         device_id,
         revision_id: idcode.map(|v| (v >> 16) as u16),
-        device: device_id.and_then(device_name),
+        device,
     })
 }
 
@@ -58,6 +63,37 @@ fn core_details(part: u32) -> (&'static str, &'static [u32]) {
         0xC27 => ("Cortex-M7", &[0xE004_2000, 0x5C00_1000]),
         0xD21 => ("Cortex-M33", &[0xE004_4000]),
         _ => ("unknown Arm core", &[]),
+    }
+}
+
+/// Nordic's chips keep their name in a description from the factory.
+fn nordic(core: &str, read: &mut impl FnMut(u32) -> Result<u32>) -> Option<&'static str> {
+    let mut is = |address, value| read(address).is_ok_and(|found| found == value);
+    match core {
+        // It has no name, but the size of a page and their number.
+        "Cortex-M0" => {
+            let sizes = [128, 256];
+            let known = is(0x1000_0010, 1024) && sizes.iter().any(|size| is(0x1000_0014, *size));
+            known.then_some("nRF51")
+        }
+        "Cortex-M4" => match read(0x1000_0100).ok()? {
+            0x52805 => Some("nRF52805"),
+            0x52810 => Some("nRF52810"),
+            0x52811 => Some("nRF52811"),
+            0x52820 => Some("nRF52820"),
+            0x52832 => Some("nRF52832"),
+            0x52833 => Some("nRF52833"),
+            0x52840 => Some("nRF52840"),
+            _ => None,
+        },
+        "Cortex-M33" if is(0x00FF_020C, 0x5340) || is(0x01FF_020C, 0x5340) => Some("nRF5340"),
+        "Cortex-M33" => match read(0x00FF_C31C).ok()? {
+            0x54B05 => Some("nRF54L05"),
+            0x54B10 => Some("nRF54L10"),
+            0x54B15 => Some("nRF54L15"),
+            _ => None,
+        },
+        _ => None,
     }
 }
 
@@ -107,6 +143,23 @@ mod tests {
         assert_eq!(info.device_id, Some(0x413));
         assert_eq!(info.revision_id, Some(0x1007));
         assert_eq!(info.device, Some("STM32F405/F407/F415/F417"));
+    }
+
+    #[test]
+    fn identifies_nordic_chips() {
+        let device = |target: FakeTarget| identify_with(|a| read(&target, a)).unwrap().device;
+        let nrf52 = vec![(CPUID, 0x410F_C241), (0x1000_0100, 0x52840)];
+        assert_eq!(device(nrf52), Some("nRF52840"));
+        let nrf51 = vec![
+            (CPUID, 0x410C_C200),
+            (0x1000_0010, 1024),
+            (0x1000_0014, 256),
+        ];
+        assert_eq!(device(nrf51), Some("nRF51"));
+        let nrf53 = vec![(CPUID, 0x410F_D212), (0x00FF_020C, 0x5340)];
+        assert_eq!(device(nrf53), Some("nRF5340"));
+        let nrf54 = vec![(CPUID, 0x411F_D210), (0x00FF_C31C, 0x54B15)];
+        assert_eq!(device(nrf54), Some("nRF54L15"));
     }
 
     #[test]

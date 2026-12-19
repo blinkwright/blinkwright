@@ -58,11 +58,12 @@ blinkwright/
     probe-stlink/      ST-LINK: our own driver, plus ST's program to write flash
     probe-emulator/    Emulated chip, through QEMU
     project/           Project file `blinkwright.toml`, build command
-    tools/             Finds compilers and other programs, downloads clangd
+    tools/             Finds compilers and other programs, and downloads them
     mcp/               Tools for AI assistants
     language/          Language server client and clangd
     settings/          User settings and recent folders
-  firmware/demo/       The program that the tests debug
+  firmware/demo/       The program that the tests debug, for an STM32F4
+  firmware/microbit/   The same for a Nordic nRF51
   docs/
   features.toml        Every function and its state
   xtask/               Development tasks, such as `cargo xtask features`
@@ -88,6 +89,7 @@ We use official vendor software where it offers a complete debug interface, and 
 | J-Link | SEGGER's library, loaded from the user's installation | Complete and fast: run control, flash, RTT, SWO, High-Speed Sampling |
 | ST-LINK/V2, V2-1, V3: debugging | Our own USB driver | ST's programming API has no halt, step, breakpoint, register or SWO function |
 | ST-LINK/V2, V2-1, V3: programming | STM32CubeProgrammer, from the user's installation | Covers all STM32 families, external memories, option bytes and protection |
+| nRF51, nRF52: programming through ST-LINK | A small loader of our own, in RAM | The flash controller has three registers, and Nordic's own tools need a J-Link |
 | ST-LINK/V1 | Not supported | Obsolete since 2019 |
 
 ### The probe interface
@@ -98,7 +100,7 @@ Later, each probe will state its abilities, such as SWO or High-Speed Sampling, 
 
 ### Emulated chip
 
-`probe = "emulator"` runs the program in QEMU on the computer. It behaves like a probe: same breakpoints, live values and steps. It is meant to try things out and for automated tests. Only STM32F4 is emulated, with few peripherals.
+`probe = "emulator"` runs the program in QEMU on the computer. It behaves like a probe: same breakpoints, live values and steps. It is meant to try things out and for automated tests. A few STM32 chips and the nRF51 are emulated, with few peripherals.
 
 ### J-Link helper process
 
@@ -117,7 +119,7 @@ The driver switches off automatic firmware updates, so connecting never changes 
 | To add | You write | Recompile? |
 | --- | --- | --- |
 | A chip in a supported family | A target file, or import a CMSIS-Pack | No |
-| Peripheral registers | Name an SVD file in the project. Those of STM32CubeIDE are found by themselves | No |
+| Peripheral registers | Name an SVD file in the project. Those of STM32CubeIDE are found by themselves, and those of Nordic are downloaded at the first use | No |
 | A board | A short TOML file: chip, probe, clock, SWO pin | No |
 | A probe | One crate. Memory access alone is enough to start | Yes |
 | Flash for a new STM32 family | Nothing. SEGGER's and ST's libraries include it | No |

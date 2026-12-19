@@ -44,7 +44,8 @@ pub fn suggest_chip(folder: &Path) -> Option<String> {
         .chain(scripts)
         .chain(inside(sources[2]))
         .collect();
-    let complete = all.iter().find(|name| name.len() == 11);
+    let complete = |name: &&String| name.len() == 11 || name.starts_with("nRF");
+    let complete = all.iter().find(complete);
     complete.or(all.iter().max_by_key(|n| n.len())).cloned()
 }
 
@@ -68,8 +69,15 @@ fn collect(folder: &Path, depth: u32, files: &mut Vec<PathBuf>) {
     }
 }
 
-/// All chips named in a text. `STM32F407VGTx` is the F407VG in the package T.
+/// All chips named in a text.
 fn names(text: &str) -> Vec<String> {
+    let mut names = stm32(text);
+    names.extend(nordic(text));
+    names
+}
+
+/// `STM32F407VGTx` is the F407VG in the package T.
+fn stm32(text: &str) -> Vec<String> {
     let upper = text.to_ascii_uppercase();
     let mut names = Vec::new();
     for (start, _) in upper.match_indices("STM32") {
@@ -91,6 +99,39 @@ fn names(text: &str) -> Vec<String> {
     names
 }
 
+/// `nrf52840_xxaa`, or only `nrf52840` in the name of a board or a file. The
+/// result has the form that J-Link wants.
+fn nordic(text: &str) -> Vec<String> {
+    let upper = text.to_ascii_uppercase();
+    let mut names = Vec::new();
+    for (start, _) in upper.match_indices("NRF5") {
+        let rest = &upper[start + 3..];
+        let end = rest
+            .find(|c: char| !c.is_ascii_alphanumeric())
+            .unwrap_or(rest.len());
+        let (name, rest) = rest.split_at(end);
+        let rest = rest.strip_prefix('_').unwrap_or_default();
+        let digits = name.bytes().all(|letter| letter.is_ascii_digit());
+        names.push(match name {
+            "5340" if rest.starts_with("CPUNET") || rest.starts_with("NETWORK") => {
+                "nRF5340_xxAA_NET".into()
+            }
+            "5340" => "nRF5340_xxAA_APP".into(),
+            "54L05" | "54L10" | "54L15" => format!("nRF{name}_M33"),
+            // The variants differ in the size of their memory.
+            _ if digits && name.len() == 5 => {
+                let variant = rest.get(..4).filter(|v| v.starts_with("XXA"));
+                format!(
+                    "nRF{name}_xxA{}",
+                    variant.map_or("A", |variant| &variant[3..])
+                )
+            }
+            _ => continue,
+        });
+    }
+    names
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -108,6 +149,22 @@ mod tests {
             one("stm32h743zitx_flash.ld").as_deref(),
             Some("STM32H743ZI")
         );
+        assert_eq!(one("-DNRF52840_XXAA").as_deref(), Some("nRF52840_xxAA"));
+        assert_eq!(one("nrf51822_xxac.ld").as_deref(), Some("nRF51822_xxAC"));
+        assert_eq!(
+            one("set(BOARD nrf52dk_nrf52832)").as_deref(),
+            Some("nRF52832_xxAA")
+        );
+        assert_eq!(
+            one("nrf5340dk/nrf5340/cpuapp").as_deref(),
+            Some("nRF5340_xxAA_APP")
+        );
+        assert_eq!(one("nrf54l15dk").as_deref(), None);
+        assert_eq!(
+            one("nrf54l15dk/nrf54l15/cpuapp").as_deref(),
+            Some("nRF54L15_M33")
+        );
+        assert_eq!(one("#include <nrf52.h>"), None);
         assert_eq!(one("the STM32F4 series, stm32f4xx_hal.h"), None);
     }
 

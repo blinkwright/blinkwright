@@ -3,6 +3,8 @@
 pub mod cortex_m;
 mod discovery;
 mod error;
+pub mod image;
+pub mod nordic;
 pub mod target;
 
 use std::path::Path;
@@ -24,7 +26,8 @@ pub enum Interface {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Options {
-    /// Name of the chip, for example `STM32F407VG`. Only J-Link needs it.
+    /// Name of the chip, for example `STM32F407VG`. J-Link needs it, and
+    /// ST-LINK to write the flash of other manufacturers.
     pub chip: String,
     pub interface: Interface,
     /// The probe uses the nearest speed that is not higher.

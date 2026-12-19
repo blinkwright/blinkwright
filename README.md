@@ -2,18 +2,18 @@
 
 A fast, native, open-source IDE for microcontroller firmware, built around the debugger.
 
-**Status: early development.** The editor can be used, and the debugger works on an emulated STM32F4. The drivers for J-Link and ST-LINK are written but have not been tested on real hardware yet.
+**Status: early development.** The editor can be used, and the debugger works on an emulated STM32F4 and nRF51. The drivers for J-Link and ST-LINK are written but have not been tested on real hardware yet.
 
 ![The program halted at a breakpoint, with live variables, call stack and registers, on the emulated chip.](docs/images/debug-halted.png)
 
 ## Progress
 
 <!-- progress: written by `cargo xtask features` -->
-**21 of 113 functions are done** and 35 can be tried as a preview.
+**22 of 114 functions are done** and 41 can be tried as a preview.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/progress-dark.svg">
-  <img src="docs/images/progress-light.svg" alt="Functions done in each step: Editor 18 of 29, Run control 3 of 17, Live inspection 0 of 27, Build and projects 0 of 11, Automation 0 of 4, Nordic, ESP32 and Zephyr 0 of 13, Trace and timing 0 of 6, More hardware 0 of 6">
+  <img src="docs/images/progress-light.svg" alt="Functions done in each step: Editor 18 of 29, Run control 3 of 17, Live inspection 0 of 27, Build and projects 1 of 12, Automation 0 of 4, Nordic, ESP32 and Zephyr 0 of 13, Trace and timing 0 of 6, More hardware 0 of 6">
 </picture>
 <!-- /progress -->
 
@@ -45,7 +45,7 @@ Requires [Rust](https://rustup.rs). This opens a small motor control project:
 cargo run --release -p gui -- firmware/demo
 ```
 
-Press F5 to build it and to debug it on an emulated chip, without a board. This needs the [Arm GNU Toolchain](https://developer.arm.com/downloads/-/arm-gnu-toolchain-downloads), CMake, Ninja and [QEMU](https://www.qemu.org/download/). The window *Settings, Tools* shows which of them were found, and can download [clangd](https://clangd.llvm.org/installation) for completion and errors while typing.
+Press F5 to build it and to debug it on an emulated chip, without a board. This needs the [Arm GNU Toolchain](https://developer.arm.com/downloads/-/arm-gnu-toolchain-downloads), CMake, Ninja and [QEMU](https://www.qemu.org/download/). The window *Settings, Tools* shows which of them were found, and downloads the compiler, CMake, Ninja and [clangd](https://clangd.llvm.org/installation) if they are missing. `blinkwright install` does the same without a window. QEMU must be installed by hand.
 
 The same from the command line:
 
@@ -58,7 +58,7 @@ blinkwright watch motor.speed_rpm --seconds 2
 blinkwright peripheral read TIM2
 ```
 
-For a real board, choose the chip and the probe in the project settings. J-Link needs the [J-Link Software](https://www.segger.com/downloads/jlink/), and ST-LINK needs [STM32CubeProgrammer](https://www.st.com/en/development-tools/stm32cubeprog.html) to write programs.
+For a real board, choose the chip and the probe in the project settings. J-Link needs the [J-Link Software](https://www.segger.com/downloads/jlink/), and ST-LINK needs [STM32CubeProgrammer](https://www.st.com/en/development-tools/stm32cubeprog.html) to write programs to an STM32. For an nRF51 or nRF52, it needs nothing else.
 
 ![Registers of a serial port with their fields, while the program is halted](docs/images/debug-peripherals.png)
 

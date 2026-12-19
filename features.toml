@@ -121,7 +121,7 @@ features = [
   { id = "settings", step = "editor", status = "done", proof = "settings_survive_saving", name = "Settings in one window, applied at once" },
   { id = "guide", step = "editor", status = "done", proof = "debugging_needs_a_chip", name = "Guide for the first start: tools, chip, probe, build" },
   { id = "project-settings", step = "editor", status = "done", proof = "every_settings_page_opens", name = "Settings of the project: chip, probe, interface, speed, build" },
-  { id = "clangd-download", step = "editor", status = "done", proof = "the_official_packages_contain_clangd", name = "Download clangd for macOS, Windows and Linux", note = "Official package, checked before use" },
+  { id = "clangd-download", step = "editor", status = "done", proof = "the_official_packages_contain_the_tools", name = "Download clangd for macOS, Windows and Linux", note = "Official package, checked before use" },
   { id = "references", step = "editor", name = "Find references" },
   { id = "rename", step = "editor", name = "Rename a symbol in all files" },
   { id = "outline", step = "editor", name = "List the functions and types of a file" },
@@ -150,8 +150,8 @@ features = [
 [[area]]
 name = "Nordic, ESP32 and Zephyr"
 features = [
-  { id = "nrf-flash", step = "wireless", name = "Nordic nRF51, nRF52, nRF53, nRF54: identify and program", note = "J-Link, as on Nordic's own boards" },
-  { id = "nrf-debug", step = "wireless", name = "Nordic nRF5x: full debugging", note = "Both cores of the nRF5340 need several cores in one session" },
+  { id = "nrf-flash", step = "wireless", status = "preview", name = "Nordic nRF5x: identify and program", note = "The nRF51 works on the emulated chip. nRF51 and nRF52 through any probe, nRF53 and nRF54 through J-Link. Waits for a test with real chips" },
+  { id = "nrf-debug", step = "wireless", status = "preview", name = "Nordic nRF5x: full debugging", note = "The nRF51 works on the emulated chip. Waits for a test with real chips. Both cores of the nRF5340 need several cores in one session" },
   { id = "nrf-protection", step = "wireless", name = "Nordic nRF5x: unlock a protected chip", note = "Erases the whole chip. Always ask first" },
   { id = "nrf-softdevice", step = "wireless", name = "Nordic nRF5x: program a SoftDevice or a bootloader together with the program" },
   { id = "nrf-radio", step = "wireless", name = "Nordic nRF5x: keep the radio alive at a breakpoint", note = "J-Link monitor mode" },
@@ -178,7 +178,7 @@ features = [
   { id = "conditional", step = "run", status = "preview", name = "Conditions and hit counts", note = "Works on the emulated chip. Waits for a test with real probes" },
   { id = "logpoints", step = "run", status = "preview", name = "Print a message without changing the source", note = "Works on the emulated chip. Waits for a test with real probes" },
   { id = "watchpoints", step = "inspect", status = "preview", name = "Stop when a variable changes, is read or written", note = "Works on the emulated chip. Waits for a test with real probes" },
-  { id = "disassembly", step = "inspect", name = "Disassembly mixed with source" },
+  { id = "disassembly", step = "inspect", status = "preview", name = "Disassembly mixed with source", note = "Works on the emulated chip. Waits for a test with real probes" },
 ]
 
 [[area]]
@@ -199,10 +199,10 @@ features = [
   { id = "side-effects", step = "inspect", status = "preview", name = "Warn before reading a register that changes when read", note = "Works on the emulated chip. Waits for a test with real probes" },
   { id = "memory", step = "inspect", status = "preview", name = "Memory view with changed bytes marked", note = "Works on the emulated chip. Waits for a test with real probes" },
   { id = "memory-any", step = "inspect", status = "preview", name = "Any address: RAM, flash, peripherals, external memory", note = "Works on the emulated chip. Waits for a test with real probes" },
-  { id = "memory-edit", step = "inspect", name = "Edit, fill and search memory" },
-  { id = "memory-compare", step = "inspect", name = "Save memory to a file, compare it with a file or the program" },
+  { id = "memory-edit", step = "inspect", status = "preview", name = "Edit, fill and search memory", note = "Works on the emulated chip. Waits for a test with real probes" },
+  { id = "memory-compare", step = "inspect", status = "preview", name = "Save memory to a file, compare it with a file or the program", note = "Works on the emulated chip. Waits for a test with real probes" },
   { id = "symbolic-memory", step = "inspect", name = "Memory shown as variables with names and types" },
-  { id = "stack", step = "inspect", name = "Stack content and highest use, with a limit" },
+  { id = "stack", step = "inspect", status = "preview", name = "Stack content and highest use, with a limit", note = "Works on the emulated chip. Waits for a test with real probes" },
   { id = "fault", step = "inspect", status = "preview", name = "Explain a fault in words, with the line that caused it", note = "Works on the emulated chip. Waits for a test with real probes" },
   { id = "snapshot", step = "inspect", name = "Save the state of the board and open it later without hardware" },
   { id = "rtt", step = "inspect", status = "preview", name = "RTT terminal", note = "Works on the emulated chip. Waits for a test with real probes" },
@@ -213,7 +213,8 @@ features = [
 name = "Build and flash"
 features = [
   { id = "cmake", step = "build", status = "preview", name = "Build with CMake and Ninja, errors linked to the source", note = "The wanted build command can be set in the project" },
-  { id = "toolchains", step = "build", name = "Download Arm GNU and LLVM toolchains with a fixed version" },
+  { id = "toolchains", step = "build", status = "done", proof = "the_official_packages_contain_the_tools", name = "Download the Arm GNU compiler, CMake and Ninja, with a fixed version" },
+  { id = "toolchain-llvm", step = "build", name = "Download the LLVM compiler for Arm" },
   { id = "flash", step = "build", status = "preview", name = "Program, verify and erase flash", note = "Writes and verifies ELF files. Waits for a test with real probes" },
   { id = "external-flash", step = "build", name = "External flash memories" },
   { id = "option-bytes", step = "build", name = "Option bytes and protection", note = "Always ask first" },

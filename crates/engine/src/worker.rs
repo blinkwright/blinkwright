@@ -444,10 +444,13 @@ impl Worker {
                 reply(&request, &state)
             }
             Call::Step(request) => {
+                // Refused here, a running program goes on undisturbed.
+                self.session()?.0.need_halt()?;
                 let state = self.control(|s, program| s.step(program, request.kind))?;
                 reply(&request, &state)
             }
             Call::RunTo(request) => {
+                self.session()?.0.need_halt()?;
                 let state =
                     self.control(|s, program| s.run_to_line(program, &request.file, request.line))?;
                 reply(&request, &state)

@@ -39,6 +39,12 @@ pub enum Command {
     /// List the chips whose name contains a text
     Chips { text: Option<String> },
 
+    /// Download missing tools: the official packages of the compiler, CMake,
+    /// Ninja and clangd, for your user only
+    Install {
+        /// All missing ones without this
+        tools: Vec<Download>,
+    },
     /// Give an AI assistant tools for this project, over MCP. The assistant
     /// starts this command itself
     Mcp {
@@ -277,6 +283,26 @@ pub enum PeripheralCommand {
     Read { path: String },
     /// Change a register or a field, for example `GPIOA.ODR.ODR5` to 1
     Write { path: String, value: String },
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+pub enum Download {
+    /// Arm GNU compiler
+    Compiler,
+    Cmake,
+    Ninja,
+    Clangd,
+}
+
+impl From<Download> for tools::Tool {
+    fn from(download: Download) -> Self {
+        match download {
+            Download::Compiler => Self::Compiler,
+            Download::Cmake => Self::Cmake,
+            Download::Ninja => Self::Ninja,
+            Download::Clangd => Self::Clangd,
+        }
+    }
 }
 
 #[derive(Clone, Copy, ValueEnum)]

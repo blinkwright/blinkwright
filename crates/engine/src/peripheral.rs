@@ -3,6 +3,7 @@
 use std::{
     ops::Range,
     path::{Path, PathBuf},
+    time::{Duration, Instant},
 };
 
 use api::{FieldChoice, PeripheralEntry, PeripheralField, PeripheralRegister, PeripheralValue};
@@ -24,16 +25,39 @@ pub(crate) struct Peripherals {
     loaded: Option<(PathBuf, Device)>,
     /// The chip for which `loaded` was found.
     chosen: (String, String),
+    /// Without the internet, every attempt to download takes long.
+    failed: Option<(Instant, Error)>,
 }
+
+const NEXT_ATTEMPT: Duration = Duration::from_secs(60);
 
 impl Peripherals {
     pub fn device(&mut self, folder: &Path, project: &Project) -> Result<&Device> {
         let target = &project.target;
         let chosen = (target.chip.clone(), target.registers.clone());
-        if self.loaded.is_none() || self.chosen != chosen {
-            let path = file(folder, project)?;
-            self.loaded = Some((path.clone(), Device::load(&path)?));
-            self.chosen = chosen;
+        if self.chosen != chosen {
+            *self = Self {
+                chosen,
+                ..Self::default()
+            };
+        }
+        if self.loaded.is_none() {
+            if let Some((when, error)) = &self.failed
+                && when.elapsed() < NEXT_ATTEMPT
+            {
+                return Err(error.clone());
+            }
+            let loaded = file(folder, project).and_then(|path| {
+                let device = Device::load(&path)?;
+                Ok((path, device))
+            });
+            match loaded {
+                Ok(loaded) => self.loaded = Some(loaded),
+                Err(error) => {
+                    self.failed = Some((Instant::now(), error.clone()));
+                    return Err(error);
+                }
+            }
         }
         Ok(&self.loaded.as_ref().expect("just loaded").1)
     }
@@ -47,13 +71,21 @@ fn file(folder: &Path, project: &Project) -> Result<PathBuf> {
     if target.chip.is_empty() {
         return error("choose the chip in the project settings first");
     }
-    best_file(&target.chip, &tools::register_files()).ok_or_else(|| {
-        Error(format!(
-            "there is no description of the registers of {}. It comes with STM32CubeIDE, or \
-             name an SVD file in the project settings",
+    if let Some(file) = best_file(&target.chip, &tools::register_files()) {
+        return Ok(file);
+    }
+    match tools::download_registers(&target.chip) {
+        Some(Ok(file)) => Ok(file),
+        Some(Err(failure)) => error(format!(
+            "the description of the registers of {} cannot be downloaded: {failure}",
             target.chip
-        ))
-    })
+        )),
+        None => error(format!(
+            "there is no description of the registers of {}. For an STM32, it comes with \
+             STM32CubeIDE. For others, name an SVD file in the project settings",
+            target.chip
+        )),
+    }
 }
 
 pub(crate) fn list(device: &Device) -> Vec<PeripheralEntry> {

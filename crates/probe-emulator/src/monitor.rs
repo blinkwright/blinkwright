@@ -1,23 +1,23 @@
 //! The machine protocol of QEMU: one JSON object per line.
 
-use std::{
-    io::{BufRead, BufReader, Write},
-    net::TcpStream,
-};
+use std::io::{BufRead, BufReader, Write};
 
 use probe::{Error, Result};
 use serde_json::{Value, json};
 
-use crate::{connection, gdb};
+use crate::{
+    address::{Address, Stream},
+    connection, gdb,
+};
 
 pub struct Monitor {
-    reader: BufReader<TcpStream>,
+    reader: BufReader<Stream>,
 }
 
 impl Monitor {
-    pub fn connect(port: u16) -> Result<Self> {
+    pub fn connect(address: &Address) -> Result<Self> {
         let mut monitor = Self {
-            reader: BufReader::new(gdb::open(port)?),
+            reader: BufReader::new(gdb::open(address)?),
         };
         monitor.line()?;
         monitor.execute("qmp_capabilities", json!({}))?;

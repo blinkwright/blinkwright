@@ -2,7 +2,7 @@
 
 # Features
 
-**21 of 113 done**, 35 in preview. The order of work is in the [roadmap](roadmap.md).
+**22 of 114 done**, 41 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -80,8 +80,8 @@
 
 | Function | Status | Step |
 | --- | --- | --- |
-| Nordic nRF51, nRF52, nRF53, nRF54: identify and program<br><sub>J-Link, as on Nordic's own boards</sub> | ○ Planned | Nordic, ESP32 and Zephyr |
-| Nordic nRF5x: full debugging<br><sub>Both cores of the nRF5340 need several cores in one session</sub> | ○ Planned | Nordic, ESP32 and Zephyr |
+| Nordic nRF5x: identify and program<br><sub>The nRF51 works on the emulated chip. nRF51 and nRF52 through any probe, nRF53 and nRF54 through J-Link. Waits for a test with real chips</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
+| Nordic nRF5x: full debugging<br><sub>The nRF51 works on the emulated chip. Waits for a test with real chips. Both cores of the nRF5340 need several cores in one session</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
 | Nordic nRF5x: unlock a protected chip<br><sub>Erases the whole chip. Always ask first</sub> | ○ Planned | Nordic, ESP32 and Zephyr |
 | Nordic nRF5x: program a SoftDevice or a bootloader together with the program | ○ Planned | Nordic, ESP32 and Zephyr |
 | Nordic nRF5x: keep the radio alive at a breakpoint<br><sub>J-Link monitor mode</sub> | ○ Planned | Nordic, ESP32 and Zephyr |
@@ -110,7 +110,7 @@
 | Conditions and hit counts<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Run control |
 | Print a message without changing the source<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Run control |
 | Stop when a variable changes, is read or written<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
-| Disassembly mixed with source | ○ Planned | Live inspection |
+| Disassembly mixed with source<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
 
 ## Live inspection
 
@@ -133,10 +133,10 @@
 | Warn before reading a register that changes when read<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
 | Memory view with changed bytes marked<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
 | Any address: RAM, flash, peripherals, external memory<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
-| Edit, fill and search memory | ○ Planned | Live inspection |
-| Save memory to a file, compare it with a file or the program | ○ Planned | Live inspection |
+| Edit, fill and search memory<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
+| Save memory to a file, compare it with a file or the program<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
 | Memory shown as variables with names and types | ○ Planned | Live inspection |
-| Stack content and highest use, with a limit | ○ Planned | Live inspection |
+| Stack content and highest use, with a limit<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
 | Explain a fault in words, with the line that caused it<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
 | Save the state of the board and open it later without hardware | ○ Planned | Live inspection |
 | RTT terminal<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
@@ -144,12 +144,13 @@
 
 ## Build and flash
 
-0 of 10 done
+1 of 11 done
 
 | Function | Status | Step |
 | --- | --- | --- |
 | Build with CMake and Ninja, errors linked to the source<br><sub>The wanted build command can be set in the project</sub> | ◐ Preview | Build and projects |
-| Download Arm GNU and LLVM toolchains with a fixed version | ○ Planned | Build and projects |
+| Download the Arm GNU compiler, CMake and Ninja, with a fixed version | [● Done](../crates/tools/src/install.rs) | Build and projects |
+| Download the LLVM compiler for Arm | ○ Planned | Build and projects |
 | Program, verify and erase flash<br><sub>Writes and verifies ELF files. Waits for a test with real probes</sub> | ◐ Preview | Build and projects |
 | External flash memories | ○ Planned | Build and projects |
 | Option bytes and protection<br><sub>Always ask first</sub> | ○ Planned | Build and projects |

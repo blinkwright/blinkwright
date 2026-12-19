@@ -4,31 +4,29 @@
 //! core, but any request stops a running program. The machine protocol reads
 //! memory while the program runs.
 
+mod address;
 mod gdb;
 mod monitor;
 
 use std::{
-    fs,
-    net::TcpListener,
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
 };
 
+use address::Address;
 use gdb::Gdb;
 use monitor::Monitor;
-use object::read::elf::ProgramHeader;
-use probe::{Error, Halt, Probe, Register, Result, Watchpoint, WatchpointLimits};
+use probe::{Error, Halt, Probe, Register, Result, Watchpoint, WatchpointLimits, image, nordic};
 use tools::Tool;
 
-const FOREIGN: &str = "not a program for this chip";
-
-/// Boards of QEMU with a chip from ST, by the start of the chip name.
-const MACHINES: [(&str, &str); 5] = [
+/// Boards of QEMU, by the start of the chip name.
+const MACHINES: [(&str, &str); 6] = [
     ("STM32F405", "netduinoplus2"),
     ("STM32F407", "netduinoplus2"),
     ("STM32L475", "b-l475e-iot01a"),
     ("STM32F205", "netduino2"),
     ("STM32F100", "stm32vldiscovery"),
+    ("NRF51", "microbit"),
 ];
 
 pub struct Emulator {
@@ -58,24 +56,21 @@ impl Emulator {
     pub fn open(chip: &str) -> Result<Self> {
         let machine = machine(chip).ok_or_else(|| {
             Error::Unsupported(format!(
-                "QEMU cannot emulate {chip}; it can emulate STM32F405, F407, L475, F205 and F100"
+                "QEMU cannot emulate {chip}; it can emulate STM32F405, F407, L475, F205, F100 and nRF51"
             ))
         })?;
         let program = find()?;
-        let (gdb_port, monitor_port) = (free_port()?, free_port()?);
+        let (for_gdb, for_monitor) = (Address::new()?, Address::new()?);
         let mut process = command(&program)
             .args(["-M", machine, "-S", "-display", "none"])
             .args(["-serial", "none", "-monitor", "none"])
-            .args(["-gdb", &format!("tcp:127.0.0.1:{gdb_port}")])
-            .args([
-                "-qmp",
-                &format!("tcp:127.0.0.1:{monitor_port},server=on,wait=off"),
-            ])
+            .args(["-gdb", &for_gdb.server()])
+            .args(["-qmp", &for_monitor.server()])
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .spawn()
             .map_err(|e| Error::VendorLibrary(format!("cannot start QEMU: {e}")))?;
-        let connect = || Ok((Gdb::connect(gdb_port)?, Monitor::connect(monitor_port)?));
+        let connect = || Ok((Gdb::connect(&for_gdb)?, Monitor::connect(&for_monitor)?));
         match connect() {
             Ok((gdb, monitor)) => Ok(Self {
                 process,
@@ -88,6 +83,12 @@ impl Emulator {
                 Err(error)
             }
         }
+    }
+}
+
+impl Emulator {
+    fn is_nordic(&self) -> bool {
+        self.machine == "microbit"
     }
 }
 
@@ -119,35 +120,6 @@ fn end(process: &mut Child) {
     }
     // This also closes its input.
     process.wait().ok();
-}
-
-/// The parts of the program that belong in flash, with their addresses there.
-fn load_parts<'a>(object: &object::File<'a>) -> std::result::Result<Vec<(u32, &'a [u8])>, String> {
-    let object::File::Elf32(elf) = object else {
-        return Err(FOREIGN.to_owned());
-    };
-    let mut parts = Vec::new();
-    for header in elf.elf_program_headers() {
-        let endian = elf.endian();
-        if header.p_type(endian) == object::elf::PT_LOAD {
-            let data = header
-                .data(endian, elf.data())
-                .map_err(|()| FOREIGN.to_owned())?;
-            if !data.is_empty() {
-                // Initial values of variables lie in flash until the start.
-                parts.push((header.p_paddr(endian), data));
-            }
-        }
-    }
-    Ok(parts)
-}
-
-/// QEMU cannot choose a port itself and report it.
-fn free_port() -> Result<u16> {
-    TcpListener::bind("127.0.0.1:0")
-        .and_then(|listener| listener.local_addr())
-        .map(|address| address.port())
-        .map_err(connection)
 }
 
 fn connection(error: impl std::fmt::Display) -> Error {
@@ -220,9 +192,10 @@ impl Probe for Emulator {
         self.gdb.write_register(register, value)
     }
 
-    /// QEMU has no limit. The number is the one of a real Cortex-M4.
+    /// QEMU has no limit. The numbers are the ones of real chips: the small
+    /// core of the nRF51 has fewer.
     fn breakpoint_limit(&mut self) -> Result<usize> {
-        Ok(6)
+        Ok(if self.is_nordic() { 4 } else { 6 })
     }
 
     fn set_breakpoint(&mut self, address: u32) -> Result<()> {
@@ -233,10 +206,9 @@ impl Probe for Emulator {
         self.gdb.breakpoint(false, address)
     }
 
-    /// The numbers of a real Cortex-M4, as for the breakpoints.
     fn watchpoint_limits(&mut self) -> Result<WatchpointLimits> {
         Ok(WatchpointLimits {
-            count: 4,
+            count: if self.is_nordic() { 2 } else { 4 },
             size: 1 << 15,
         })
     }
@@ -254,12 +226,14 @@ impl Probe for Emulator {
     }
 
     fn program(&mut self, elf: &Path) -> Result<()> {
-        let bad = |why: String| Error::Target(format!("{}: {why}", elf.display()));
-        let file = fs::read(elf).map_err(|e| bad(e.to_string()))?;
-        let object = object::File::parse(&*file).map_err(|e| bad(e.to_string()))?;
+        if self.is_nordic() {
+            // The same way as on a real chip, so that tests cover it.
+            return nordic::program(self, elf);
+        }
+        let parts = image::parts(elf)?;
         self.gdb.halt()?;
-        for section in load_parts(&object).map_err(bad)? {
-            self.gdb.write_memory(section.0, section.1)?;
+        for part in parts {
+            self.gdb.write_memory(part.address, &part.data)?;
         }
         self.monitor.reset()
     }

@@ -7,7 +7,7 @@ mod output;
 use std::{
     collections::BTreeMap,
     env,
-    io::Write as _,
+    io::{IsTerminal as _, Write as _},
     path::{Path, PathBuf},
     process::ExitCode,
     sync::mpsc::{Receiver, RecvTimeoutError, channel},
@@ -101,6 +101,10 @@ fn run(arguments: Arguments) -> Result<bool> {
             });
             init(&folder, chip, probe, interface, speed, json)
         }
+        Command::Install { tools } => {
+            install(tools.into_iter().map(Tool::from).collect(), json)?;
+            Ok(true)
+        }
         Command::Mcp { allow } => {
             let input = std::io::BufReader::new(std::io::stdin());
             mcp::serve(&folder, allow.into(), input, &mut std::io::stdout())
@@ -123,18 +127,61 @@ fn run(arguments: Arguments) -> Result<bool> {
     }
 }
 
-fn doctor(json: bool) {
+/// All tools, with the places of those that are there.
+fn find_tools() -> [(Tool, Option<PathBuf>); 7] {
     let settings = settings::folder().map(|folder| folder.join("settings.toml"));
     let settings = settings.and_then(|path| Settings::load(&path).ok());
     let chosen = settings.unwrap_or_default().tools;
-    let found = Tool::ALL.map(|tool| {
+    Tool::ALL.map(|tool| {
         let configured = match tool {
             Tool::Clangd => chosen.clangd.as_deref(),
             Tool::Compiler => chosen.compiler.as_deref(),
             _ => None,
         };
         (tool, tools::find(tool, configured))
-    });
+    })
+}
+
+/// Downloads these tools, or all that are missing.
+fn install(mut wanted: Vec<Tool>, json: bool) -> Result<()> {
+    if wanted.is_empty() {
+        let missing = find_tools().into_iter().filter(|(_, path)| path.is_none());
+        wanted = missing.map(|(tool, _)| tool).collect();
+        wanted.retain(|tool| tools::download(*tool).is_some());
+        if wanted.is_empty() && !json {
+            print_line("nothing to download, see `blinkwright doctor`");
+        }
+    }
+    let mut installed = Vec::new();
+    for tool in wanted {
+        let name = tool.name();
+        let size = tools::download(tool).map_or(0, |download| download.size);
+        let mut shown = None;
+        let path = tools::install(tool, |bytes| {
+            let percent = bytes * 100 / size.max(1);
+            if shown != Some(percent) && std::io::stderr().is_terminal() {
+                eprint!("\r{name}: {percent}% of {} MB", size / 1_000_000);
+                shown = Some(percent);
+            }
+            true
+        });
+        if shown.is_some() {
+            eprintln!();
+        }
+        let path = path.map_err(|error| format!("{name}: {error}"))?;
+        if !json {
+            print_line(&format!("{name:<20} {}", path.display()));
+        }
+        installed.push(serde_json::json!({ "tool": tool, "name": name, "path": path }));
+    }
+    if json {
+        print_json(&installed);
+    }
+    Ok(())
+}
+
+fn doctor(json: bool) {
+    let found = find_tools();
     if json {
         let list = found.map(
             |(tool, path)| serde_json::json!({ "tool": tool, "name": tool.name(), "path": path }),
@@ -144,6 +191,11 @@ fn doctor(json: bool) {
     for (tool, path) in found {
         match path {
             Some(path) => print_line(&format!("{:<20} {}", tool.name(), path.display())),
+            None if tools::download(tool).is_some() => print_line(&format!(
+                "{:<20} not found. {}. Get it with `blinkwright install`",
+                tool.name(),
+                tool.purpose(),
+            )),
             None => print_line(&format!(
                 "{:<20} not found. {}. {}",
                 tool.name(),
@@ -206,7 +258,10 @@ impl Session {
 
     fn run(&self, command: Command) -> Result<bool> {
         match command {
-            Command::Init { .. } | Command::Doctor | Command::Mcp { .. } => {
+            Command::Init { .. }
+            | Command::Doctor
+            | Command::Install { .. }
+            | Command::Mcp { .. } => {
                 unreachable!("work without the engine")
             }
             Command::Probes => {

@@ -2,6 +2,7 @@
 //! missing ones.
 
 mod install;
+mod registers;
 
 use std::{
     env,
@@ -12,7 +13,8 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
-pub use install::{Download, clangd_download, install_clangd};
+pub use install::{Download, download, install};
+pub use registers::download_registers;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -137,7 +139,7 @@ fn folders(tool: Tool) -> Vec<PathBuf> {
     let mut folders = Vec::new();
     match tool {
         Tool::Clangd => {
-            folders.extend(install::folder().map(|folder| folder.join("bin")));
+            folders.extend(install::folder(tool));
             folders.extend(
                 [
                     "/opt/homebrew/opt/llvm/bin",
@@ -160,11 +162,15 @@ fn folders(tool: Tool) -> Vec<PathBuf> {
         Tool::StProgrammer => folders.extend(programmers()),
         Tool::Emulator => folders.push(r"C:\Program Files\qemu".into()),
         Tool::Cmake => {
+            folders.extend(install::folder(tool));
             folders.push("/Applications/CMake.app/Contents/bin".into());
             folders.push(r"C:\Program Files\CMake\bin".into());
             folders.extend(cube_tools("cmake"));
         }
-        Tool::Ninja => folders.extend(cube_tools("ninja")),
+        Tool::Ninja => {
+            folders.extend(install::folder(tool));
+            folders.extend(cube_tools("ninja"));
+        }
         // On macOS, /usr/bin/clangd is a stub that offers to install Xcode if
         // it is absent. Use the real programs only.
         Tool::Clangd if cfg!(target_os = "macos") => {
@@ -260,7 +266,10 @@ fn compilers() -> Vec<PathBuf> {
     parents.extend(env::home_dir().map(|home| home.join("opt")));
     let installed = parents.iter().flat_map(|parent| children(parent, ""));
     let installed = installed.flat_map(|f| [f.join("bin"), f.join("arm-none-eabi/bin")]);
-    installed
+    let downloaded = install::folder(Tool::Compiler);
+    downloaded
+        .into_iter()
+        .chain(installed)
         .filter(|folder| program(folder, "arm-none-eabi-gcc").is_file())
         .chain(cube_tools("gnu-tools-for-stm32"))
         .collect()

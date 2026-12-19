@@ -13,6 +13,7 @@ use probe::{
     Error, Halt, Interface, Options, Probe, ProbeInfo, ProbeKind, Register, Result, Watchpoint,
     WatchpointLimits,
     cortex_m::{self, Words},
+    nordic,
 };
 use usb::UsbTransport;
 
@@ -217,6 +218,10 @@ impl Probe for StLink {
     }
 
     fn program(&mut self, elf: &Path) -> Result<()> {
+        // ST's programmer knows only ST's chips.
+        if nordic::supports(&self.options.chip) {
+            return nordic::program(self, elf);
+        }
         let program = programmer::find()?;
         // Only one program at a time can use the probe.
         self.driver = None;

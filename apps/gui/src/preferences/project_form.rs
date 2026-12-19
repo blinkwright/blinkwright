@@ -136,7 +136,7 @@ impl ProjectForm {
         );
         let registers = text_input(
             &values.target.registers,
-            "From STM32CubeIDE, if it is installed",
+            "Found automatically for STM32 and Nordic chips",
             set(|project, text| project.target.registers = text),
             window,
             cx,
@@ -259,7 +259,10 @@ impl ProjectForm {
         let exact = found.iter().any(|chip| chip.eq_ignore_ascii_case(&typed));
         if !typed.is_empty() && !exact {
             // Names that nobody knows can still be right.
-            found.push(typed.to_uppercase());
+            // Other manufacturers also use small letters: nRF52840_xxAA.
+            let name = typed.to_uppercase();
+            let stm32 = name.starts_with("STM32");
+            found.push(if stm32 { name } else { typed.clone() });
         }
         let note = match &self.chips {
             Loading::Waiting => Some("Reading the list of chips…".to_owned()),

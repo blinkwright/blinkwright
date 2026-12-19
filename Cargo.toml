@@ -40,7 +40,7 @@ sha2 = "0.11"
 toml = "1"
 toml_edit = { version = "0.25", features = ["serde"] }
 trash = "5"
-ureq = { version = "3", default-features = false }
+ureq = { version = "3", default-features = false, features = ["rustls", "platform-verifier"] }
 url = "2"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 

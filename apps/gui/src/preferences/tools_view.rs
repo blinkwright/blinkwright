@@ -2,6 +2,7 @@
 //! the others.
 
 use std::{
+    collections::HashMap,
     path::PathBuf,
     sync::{
         Arc,
@@ -34,7 +35,7 @@ struct Progressing {
 
 pub struct ToolsView {
     found: Vec<(Tool, Option<PathBuf>)>,
-    download: Option<Arc<Progressing>>,
+    downloads: HashMap<Tool, Arc<Progressing>>,
     problem: Option<String>,
 }
 
@@ -49,7 +50,7 @@ pub fn view(cx: &mut App) -> Entity<ToolsView> {
             cx.observe_global::<Preferences>(ToolsView::search).detach();
             ToolsView {
                 found: Vec::new(),
-                download: None,
+                downloads: HashMap::new(),
                 problem: None,
             }
         });
@@ -93,14 +94,14 @@ impl ToolsView {
         .detach();
     }
 
-    fn install_clangd(&mut self, cx: &mut Context<Self>) {
+    fn install(&mut self, tool: Tool, cx: &mut Context<Self>) {
         let progress = Arc::new(Progressing::default());
-        self.download = Some(progress.clone());
+        self.downloads.insert(tool, progress.clone());
         self.problem = None;
         let installing = cx.background_executor().spawn({
             let progress = progress.clone();
             async move {
-                tools::install_clangd(|bytes| {
+                tools::install(tool, |bytes| {
                     progress.bytes.store(bytes, Ordering::Relaxed);
                     !progress.cancelled.load(Ordering::Relaxed)
                 })
@@ -121,12 +122,14 @@ impl ToolsView {
             let result = installing.await;
             drop(watching);
             this.update(cx, |this, cx| {
-                this.download = None;
+                this.downloads.remove(&tool);
                 match result {
                     // Starts the code assistance too.
                     Ok(_) => cx.update_global::<Preferences, _>(|_, _| {}),
                     Err(_) if progress.cancelled.load(Ordering::Relaxed) => {}
-                    Err(error) => this.problem = Some(format!("The download failed: {error}")),
+                    Err(error) => {
+                        this.problem = Some(format!("{} was not installed: {error}", tool.name()))
+                    }
                 }
                 cx.notify();
             })
@@ -148,7 +151,7 @@ impl ToolsView {
             None if configured => "The chosen file does not exist".into(),
             None => "Not found".into(),
         };
-        let downloading = self.download.as_ref().filter(|_| tool == Tool::Clangd);
+        let downloading = self.downloads.get(&tool);
         let buttons = h_flex()
             .flex_none()
             .gap_1()
@@ -198,16 +201,16 @@ impl ToolsView {
                     )
                     .child(buttons),
             )
-            .children(downloading.map(|progress| progress_line(progress, cx)))
+            .children(downloading.map(|progress| progress_line(tool, progress, cx)))
     }
 
     fn get_button(&self, tool: Tool, cx: &mut Context<Self>) -> Button {
         let button = Button::new(("get", tool as usize)).small();
-        match tools::clangd_download().filter(|_| tool == Tool::Clangd) {
+        match tools::download(tool) {
             Some(download) => button
                 .primary()
-                .label(format!("Install ({} MB)", download.size / 1_000_000))
-                .on_click(cx.listener(|this, _, _, cx| this.install_clangd(cx))),
+                .label(format!("Install ({} MB)", megabytes(download.size)))
+                .on_click(cx.listener(move |this, _, _, cx| this.install(tool, cx))),
             None => button
                 .icon(IconName::ExternalLink)
                 .label("Website")
@@ -216,26 +219,29 @@ impl ToolsView {
     }
 }
 
-fn progress_line(progress: &Arc<Progressing>, cx: &App) -> impl IntoElement + use<> {
-    let size = tools::clangd_download().map_or(1, |download| download.size);
+/// Rounded up, so that no package seems to be empty.
+fn megabytes(bytes: u64) -> u64 {
+    bytes.div_ceil(1_000_000)
+}
+
+fn progress_line(tool: Tool, progress: &Arc<Progressing>, cx: &App) -> impl IntoElement + use<> {
+    let size = tools::download(tool).map_or(1, |download| download.size);
     let bytes = progress.bytes.load(Ordering::Relaxed);
     let text = if bytes >= size {
         "Unpacking…".to_owned()
     } else {
-        format!("{} of {} MB", bytes / 1_000_000, size / 1_000_000)
+        format!("{} of {} MB", megabytes(bytes), megabytes(size))
     };
     let cancel = progress.clone();
     h_flex()
         .pl(px(28.))
         .gap_3()
-        .child(
-            div()
-                .flex_1()
-                .child(Progress::new("clangd").value(bytes as f32 * 100. / size as f32)),
-        )
+        .child(div().flex_1().child(
+            Progress::new(("download", tool as usize)).value(bytes as f32 * 100. / size as f32),
+        ))
         .child(muted(text, cx))
         .child(
-            Button::new("cancel-download")
+            Button::new(("cancel-download", tool as usize))
                 .ghost()
                 .xsmall()
                 .label("Cancel")
@@ -275,6 +281,23 @@ impl Render for ToolsView {
         for (tool, path) in &found {
             rows = rows.child(self.row(*tool, path.as_ref(), cx));
         }
+        let missing: Vec<_> = found
+            .iter()
+            .filter(|(tool, path)| path.is_none() && !self.downloads.contains_key(tool))
+            .filter_map(|(tool, _)| Some((*tool, tools::download(*tool)?.size)))
+            .collect();
+        let size: u64 = missing.iter().map(|(_, size)| size).sum();
+        let install_all = (missing.len() > 1).then(|| {
+            Button::new("install-all")
+                .small()
+                .primary()
+                .label(format!("Install all ({} MB)", megabytes(size)))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    for (tool, _) in &missing {
+                        this.install(*tool, cx);
+                    }
+                }))
+        });
         let danger = cx.theme().danger;
         rows.children(
             self.problem
@@ -282,7 +305,7 @@ impl Render for ToolsView {
                 .map(|problem| div().pt_2().text_xs().text_color(danger).child(problem)),
         )
         .child(
-            h_flex().pt_3().child(
+            h_flex().pt_3().gap_2().children(install_all).child(
                 Button::new("search-tools")
                     .small()
                     .icon(IconName::RefreshCw)

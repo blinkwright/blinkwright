@@ -32,10 +32,14 @@ impl Drop for Debugger {
 
 impl Debugger {
     fn new() -> Option<Self> {
+        Self::open("demo", "motor-control.elf", "STM32F407VG")
+    }
+
+    fn open(firmware: &str, program: &str, chip: &str) -> Option<Self> {
         static NUMBER: AtomicU32 = AtomicU32::new(0);
-        let demo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../firmware/demo");
-        let demo = demo.canonicalize().unwrap();
-        let elf = demo.join("build/motor-control.elf");
+        let demo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../firmware");
+        let demo = demo.join(firmware).canonicalize().unwrap();
+        let elf = demo.join("build").join(program);
         if tools::find(tools::Tool::Emulator, None).is_none() || !elf.is_file() {
             eprintln!("skipped: QEMU or the demo program is missing");
             return None;
@@ -45,7 +49,7 @@ impl Debugger {
         let folder = std::env::temp_dir().join(name);
         fs::create_dir_all(&folder).unwrap();
         let mut project = project::Project::default();
-        project.target.chip = "STM32F407VG".into();
+        project.target.chip = chip.into();
         project.debug.probe = "emulator".into();
         project.build.program = elf.to_str().unwrap().into();
         project.save(&folder).unwrap();
@@ -667,7 +671,11 @@ fn stops_when_a_variable_changes() {
     debugger.call(Run {});
     let stop = debugger.stop();
     assert_eq!(stop.reason, Reason::Watchpoint);
-    assert_eq!(stop.function.as_deref(), Some("SysTick_Handler"));
+    assert_eq!(
+        stop.function.as_deref(),
+        Some("SysTick_Handler"),
+        "{stop:?}"
+    );
     assert_eq!(stop.explanation, ["ticks_ms changed from 0 to 1"]);
     debugger.call(Run {});
     let stop = debugger.stop();
@@ -842,4 +850,64 @@ fn measures_the_stack() {
     let highest = after.highest.unwrap();
     assert!(highest > used && highest < 1000, "{after:?}");
     assert!(debugger.fails(MeasureStack {}).contains("halt"));
+}
+
+#[test]
+fn a_refused_step_lets_the_program_run() {
+    let Some(debugger) = Debugger::new() else {
+        return;
+    };
+    debugger.start();
+    debugger.call(Run {});
+    let kind = StepKind::Over;
+    assert!(debugger.fails(Step { kind }).contains("halt"));
+    let (file, line) = (debugger.file("main.c"), 1);
+    assert!(debugger.fails(RunTo { file, line }).contains("halt"));
+    assert_eq!(debugger.call(GetStatus {}).state, State::Running);
+}
+
+/// The program goes through the flash controller of the chip, and the small
+/// core has fewer instructions and registers.
+#[test]
+fn debugs_a_nordic_chip() {
+    let open = || Debugger::open("microbit", "running-light.elf", "nRF51822_xxAA");
+    let Some(debugger) = open() else {
+        return;
+    };
+    debugger.start();
+    let connection = debugger.call(GetStatus {}).connection.unwrap();
+    assert_eq!(connection.core, "Cortex-M0");
+    assert_eq!(connection.device.as_deref(), Some("nRF51"));
+    let flash = debugger.call(CompareMemory {
+        address: String::new(),
+        file: None,
+    });
+    assert!(flash.compared > 400 && flash.differences.is_empty());
+    assert_eq!(debugger.value("rounds"), "100");
+
+    let line = debugger.line("main.c", "rounds++;");
+    debugger.set("main.c", &[line]);
+    debugger.call(Run {});
+    let stop = debugger.stop();
+    assert_eq!(stop.function.as_deref(), Some("next_light"));
+    debugger.step(StepKind::Over);
+    assert_eq!(debugger.value("rounds"), "101");
+    let stack = debugger.call(GetStack {});
+    let names: Vec<_> = stack.iter().map(|f| f.function.as_str()).collect();
+    assert_eq!(names[..2], ["next_light", "main"]);
+    assert!(
+        debugger
+            .call(GetRegisters {})
+            .iter()
+            .all(|r| r.name != "s0")
+    );
+    debugger.set("main.c", &[]);
+
+    let rule = Rule::default();
+    debugger.set_watchpoint("position", Access::Change, rule);
+    debugger.call(Run {});
+    assert_eq!(debugger.stop().reason, Reason::Watchpoint);
+    // Writing the same program again changes nothing.
+    debugger.start();
+    assert_eq!(debugger.value("rounds"), "100");
 }

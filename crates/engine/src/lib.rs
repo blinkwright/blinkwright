@@ -31,7 +31,7 @@ pub use socket::{connect as connect_socket, socket_name};
 type Result<T> = std::result::Result<T, Error>;
 
 /// Why something failed, in words for the user.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 struct Error(String);
 
 impl fmt::Display for Error {

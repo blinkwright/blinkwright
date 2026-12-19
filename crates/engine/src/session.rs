@@ -203,7 +203,7 @@ impl Session {
         Ok(())
     }
 
-    fn need_halt(&self) -> Result<()> {
+    pub fn need_halt(&self) -> Result<()> {
         match self.state {
             State::Halted(_) => Ok(()),
             _ => error("the program runs; halt it first"),

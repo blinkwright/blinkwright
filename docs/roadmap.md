@@ -83,7 +83,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** See and change every variable, register and byte of a running board.
 
-0 of 27 functions done, 17 in preview.
+0 of 27 functions done, 21 in preview.
 
 ### Work to do
 
@@ -96,7 +96,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 - [ ] Explain a peripheral register in the code, from SVD
 - [ ] Stop when a variable changes, is read or written *(preview)*
-- [ ] Disassembly mixed with source
+- [ ] Disassembly mixed with source *(preview)*
 - [ ] Live Watch: variables while the program runs *(preview)*
 - [ ] Add any C expression, change a value while running *(preview)*
 - [ ] Open structures and arrays, choose the number format *(preview)*
@@ -112,10 +112,10 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [ ] Warn before reading a register that changes when read *(preview)*
 - [ ] Memory view with changed bytes marked *(preview)*
 - [ ] Any address: RAM, flash, peripherals, external memory *(preview)*
-- [ ] Edit, fill and search memory
-- [ ] Save memory to a file, compare it with a file or the program
+- [ ] Edit, fill and search memory *(preview)*
+- [ ] Save memory to a file, compare it with a file or the program *(preview)*
 - [ ] Memory shown as variables with names and types
-- [ ] Stack content and highest use, with a limit
+- [ ] Stack content and highest use, with a limit *(preview)*
 - [ ] Explain a fault in words, with the line that caused it *(preview)*
 - [ ] Save the state of the board and open it later without hardware
 - [ ] RTT terminal *(preview)*
@@ -126,7 +126,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** From a new folder to a program running on the board, with nothing else installed by hand.
 
-0 of 11 functions done, 2 in preview.
+1 of 12 functions done, 2 in preview.
 
 ### Work to do
 
@@ -140,7 +140,8 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [ ] Git: changed lines, compare, commit
 - [ ] Colours for assembly and linker scripts
 - [ ] Build with CMake and Ninja, errors linked to the source *(preview)*
-- [ ] Download Arm GNU and LLVM toolchains with a fixed version
+- [x] Download the Arm GNU compiler, CMake and Ninja, with a fixed version
+- [ ] Download the LLVM compiler for Arm
 - [ ] Program, verify and erase flash *(preview)*
 - [ ] External flash memories
 - [ ] Option bytes and protection
@@ -171,7 +172,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** Program and debug an nRF5x or an ESP32 board as easily as an STM32, with or without Zephyr.
 
-0 of 13 functions done, 0 in preview.
+0 of 13 functions done, 2 in preview.
 
 ### Work to do
 
@@ -181,8 +182,8 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 ### Functions
 
-- [ ] Nordic nRF51, nRF52, nRF53, nRF54: identify and program
-- [ ] Nordic nRF5x: full debugging
+- [ ] Nordic nRF5x: identify and program *(preview)*
+- [ ] Nordic nRF5x: full debugging *(preview)*
 - [ ] Nordic nRF5x: unlock a protected chip
 - [ ] Nordic nRF5x: program a SoftDevice or a bootloader together with the program
 - [ ] Nordic nRF5x: keep the radio alive at a breakpoint

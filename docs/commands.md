@@ -11,6 +11,7 @@ The window and the command line share one session: halt in one, and read a varia
 ```text
 blinkwright init [--chip <name>] [--probe <id>] [--interface swd|jtag] [--speed <kHz>]
 blinkwright doctor                          Which programs are installed
+blinkwright install [tool]...               Download the missing ones: compiler, cmake, ninja, clangd
 blinkwright probes
 blinkwright chips [text]
 
@@ -29,7 +30,9 @@ blinkwright break add <file>:<line>... [--if <condition>] [--skip <n>] [--print 
 blinkwright break data <expression> [--on change|write|read|any] [--if ...] [--skip ...] [--print ...]
 blinkwright break remove <file>:<line>|<variable>... | list | clear
 
+blinkwright assembly [function|address]     Instructions, mixed with the source
 blinkwright stack
+blinkwright stack --measure | --use         How full the stack is, and its highest use
 blinkwright locals [--frame <n>] [--format hex|binary]
 blinkwright get <expression>... [--format hex|binary]
 blinkwright set <expression> <value>
@@ -37,6 +40,9 @@ blinkwright watch <expression>... [--rate <Hz>] [--seconds <s>]      CSV
 blinkwright registers
 blinkwright memory read <address> [length] [--output <file>]
 blinkwright memory write <address> <bytes>
+blinkwright memory find <address> <length> <bytes>
+blinkwright memory fill <address> <length> [byte]
+blinkwright memory compare [<address> <file>]    The compiled program without an address
 blinkwright peripheral list
 blinkwright peripheral read <peripheral>[.<register>]
 blinkwright peripheral write <peripheral>.<register>[.<field>] <value>
@@ -79,8 +85,11 @@ The assistant works in the same session as the window, so you see each stop and 
 | `list_variables` | Observe | Find global and static variables |
 | `record_variables` | Observe | Follow numbers while the program runs: statistics and some points |
 | `read_stack` | Observe | Active functions with their local variables |
+| `read_stack_use` | Observe | How full the stack is, and its highest use |
+| `read_assembly` | Observe | Instructions of a function, mixed with the source |
 | `read_registers` | Observe | Registers of the core |
 | `read_memory` | Observe | Bytes of RAM and flash |
+| `find_in_memory`, `compare_flash` | Observe | Search for bytes, and check that the chip has the compiled program |
 | `list_peripherals`, `read_peripheral` | Observe | Registers decoded into fields |
 | `read_log` | Observe | New text from the program and from breakpoints that print |
 | `list_breakpoints` | Observe | With the number of hits |
@@ -88,6 +97,7 @@ The assistant works in the same session as the window, so you see each stop and 
 | `connect`, `disconnect` | Control | Without disturbing the program |
 | `control_program`, `run_to_line` | Control | Run, halt, step, reset |
 | `set_breakpoint`, `stop_at_variable`, `remove_breakpoint` | Control | With conditions, counts and messages |
+| `measure_stack` | Control | Begins to measure the highest use of the stack |
 | `program_chip` | Modify | Write the compiled program, stop at `main` |
 | `write_variable`, `write_memory`, `write_peripheral` | Modify | |
 

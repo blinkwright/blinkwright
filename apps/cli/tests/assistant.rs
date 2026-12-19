@@ -170,7 +170,7 @@ fn an_assistant_debugs_the_program() {
     let log = json!({ "file": file, "line": line, "message": "now {now}", "skip": 1 });
     assistant.call("set_breakpoint", log);
     assistant.call("control_program", json!({ "action": "run" }));
-    let log = assistant.call("read_log", json!({ "seconds": 0.5 }));
+    let log = assistant.call("read_log", json!({ "seconds": 0.2 }));
     let lines = log["lines"].as_array().unwrap();
     let printed = lines.iter().any(|line| line == "now 4670");
     assert!(printed && lines[0] == "motor control started", "{log}");

@@ -105,9 +105,7 @@ fn call_length(instruction: u32) -> Option<u32> {
 impl Session {
     /// Starts a step. It can be complete when this returns.
     pub fn step(&mut self, program: &Program, kind: StepKind) -> Result<()> {
-        if !self.state.is_halted() {
-            return error("the program runs; halt it first");
-        }
+        self.need_halt()?;
         match kind {
             StepKind::Instruction => self.step_instruction(program),
             StepKind::Out => self.step_out(program),
@@ -172,9 +170,7 @@ impl Session {
     }
 
     pub fn run_to_line(&mut self, program: &Program, file: &Path, line: u32) -> Result<()> {
-        if !self.state.is_halted() {
-            return error("the program runs; halt it first");
-        }
+        self.need_halt()?;
         let Some(found) = program.resolve_line(file, line) else {
             return error("there is no code at this line");
         };

@@ -5,9 +5,10 @@
 const HARMLESS: [&str; 6] = ["RTC", "CRC", "GPIO", "BKP", "TAMP", "DBG"];
 
 /// Registers that deliver received data, and forget it.
-const DATA: [&str; 13] = [
+const DATA: [&str; 14] = [
     "DR", "DR8", "DR16", "RDR", "RXDR", "FIFO", "FIFOR", "RDATA", "DOUT", "DOUTR", "CDR", "RDWR",
-    "RDATAR",
+    "RDATAR", // Of Nordic's chips.
+    "RXD",
 ];
 
 pub fn changes_when_read(peripheral: &str, register: &str) -> bool {
@@ -55,6 +56,7 @@ mod tests {
             ("I2C1", "RXDR"),
             ("I2C1", "SR2"),
             ("ADC1", "DR"),
+            ("UART0", "RXD"),
             ("FDCAN1", "PSR"),
             ("OTG_FS_GLOBAL", "FS_GRXSTSP"),
         ] {
