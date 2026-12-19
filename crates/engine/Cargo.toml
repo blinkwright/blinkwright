@@ -22,6 +22,9 @@ symbols.workspace = true
 tools.workspace = true
 trace.workspace = true
 
+[target.'cfg(unix)'.dependencies]
+rustix.workspace = true
+
 [dev-dependencies]
 client.workspace = true
 

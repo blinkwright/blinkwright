@@ -72,7 +72,7 @@ pub(crate) struct Worker {
     terminals: u64,
     /// The port to open again when the program is written.
     reopen: Option<(String, u32)>,
-    building: bool,
+    building: Option<build::Running>,
     last_build_failed: bool,
     /// Other tools write the program.
     writing: bool,
@@ -111,7 +111,7 @@ impl Worker {
             terminal: None,
             terminals: 0,
             reopen: None,
-            building: false,
+            building: None,
             last_build_failed: false,
             writing: false,
             failures: 0,
@@ -150,7 +150,7 @@ impl Worker {
                 IDLE
             };
             if self.clients.is_empty()
-                && !self.building
+                && self.building.is_none()
                 && !self.writing
                 && self.idle_since.elapsed() > limit
             {
@@ -201,8 +201,14 @@ impl Worker {
             Incoming::Wrong(client, id, failure) => {
                 self.send(client, &Message::response(id, Err(failure)));
             }
-            Incoming::Built(client, id, report) => {
-                self.building = false;
+            Incoming::Built(client, id, mut report) => {
+                // A cancellation accepted before this reply must also stop the
+                // automatic flash that a successful build would trigger.
+                if self.building.take().is_some_and(|job| job.cancelled()) {
+                    report.cancelled = true;
+                    report.success = false;
+                    self.output("Build cancelled. Build again before programming.\n".into());
+                }
                 self.last_build_failed = !report.success;
                 if report.success && self.session.is_none() {
                     self.load_program();
@@ -410,7 +416,7 @@ impl Worker {
     /// Returns true if the framework writes in the background.
     fn write_program(&mut self, client: ClientId, id: u64) -> Result<bool> {
         self.ready_to_write()?;
-        if self.building || self.writing {
+        if self.building.is_some() || self.writing {
             return error("a build is already running");
         }
         self.session = None;
@@ -587,7 +593,7 @@ impl Worker {
                 self.load_program();
                 reply(&request, &self.status()?)
             }
-            Call::Shutdown(_) if self.writing || self.building => {
+            Call::Shutdown(_) if self.writing || self.building.is_some() => {
                 return error(
                     "wait for the build or flash operation to finish before closing the engine",
                 );
@@ -598,6 +604,16 @@ impl Worker {
             }
             Call::ListProbes(request) => reply(&request, &open::list()?),
             Call::ListChips(request) => reply(&request, &probe_jlink::chips()?),
+            Call::CancelBuild(request) => {
+                let Some(job) = &self.building else {
+                    return error("there is no build to cancel");
+                };
+                if request.own_only && job.owner != client {
+                    return error("another client started this build");
+                }
+                job.cancel();
+                reply(&request, &())
+            }
             Call::RunBuild(_) => {
                 self.build(client, id)?;
                 None
@@ -636,7 +652,7 @@ impl Worker {
             }
             Call::SendSerial(request) => reply(&request, &self.terminal()?.send(&request.text)?),
             Call::ResetSerial(request) => reply(&request, &self.terminal()?.reset()?),
-            Call::Connect(_) if self.building => {
+            Call::Connect(_) if self.building.is_some() => {
                 return error("wait for the build to finish before connecting");
             }
             Call::Connect(request) => {
@@ -937,7 +953,7 @@ impl Worker {
     }
 
     fn build(&mut self, client: ClientId, id: u64) -> Result<()> {
-        if self.building || self.writing {
+        if self.building.is_some() || self.writing {
             return error("a build is already running");
         }
         let project = self.project()?;
@@ -954,8 +970,7 @@ impl Worker {
                  project settings",
             );
         };
-        self.building = true;
-        self.job(command, client, id).build(self.sender.clone());
+        self.building = Some(self.job(command, client, id).build(self.sender.clone()));
         Ok(())
     }
 

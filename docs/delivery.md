@@ -4,6 +4,8 @@
 
 ## Verified increments
 
+- [x] [Cancel compiler process groups](../crates/engine/tests/session.rs) and suppress automatic programming. Exercise [the GUI action](../apps/gui/src/workbench_tests.rs) and [MCP cancellation of CLI and assistant builds](../apps/cli/tests/assistant.rs) on macOS. Test Windows tree termination on a native runner later.
+
 - [x] [Supervise native J-Link helpers](../crates/probe-jlink/src/transport.rs) with bounded frames, timeouts, process cleanup and explicit reconnect after failure. [Test the child entry point](../apps/cli/tests/jlink.rs) without USB.
 
 - [x] [Coordinate probe reservations](../crates/engine/src/open.rs) across processes using simulated IDs. Repeated the contention and abrupt-exit tests 100 times on Apple Silicon. Hardware handoff tests remain below.

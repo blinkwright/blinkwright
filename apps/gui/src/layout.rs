@@ -81,12 +81,21 @@ impl Workbench {
         let muted = theme.muted_foreground;
         let steps = connected.then(|| self.debug_buttons(cx).into_any_element());
         let build = (!connected && self.folder.is_some()).then(|| {
+            if self.session.read(cx).is_building() {
+                return Button::new("cancel-build")
+                    .small()
+                    .ghost()
+                    .icon(IconName::Square)
+                    .tooltip_with_action("Cancel build", &crate::CancelBuild, None)
+                    .on_click(|_, window, cx| {
+                        window.dispatch_action(Box::new(crate::CancelBuild), cx)
+                    });
+            }
             Button::new("build")
                 .small()
                 .ghost()
                 .icon(Icon::empty().path(assets::BUILD))
                 .tooltip_with_action("Build", &Build, None)
-                .loading(self.session.read(cx).is_building())
                 .on_click(cx.listener(|this, _, window, cx| this.build(window, cx)))
         });
 
@@ -642,7 +651,9 @@ impl Workbench {
             .text_color(theme.muted_foreground)
             .child(problems)
             .children(self.session.read(cx).last_build().map(|report| {
-                let result = if report.success {
+                let result = if report.cancelled {
+                    "Build cancelled"
+                } else if report.success {
                     "Built"
                 } else {
                     "Build failed"
@@ -768,6 +779,10 @@ impl Render for Workbench {
             .on_action(cx.listener(|this, _: &OpenGuide, window, cx| this.open_guide(window, cx)))
             .on_action(cx.listener(|this, _: &EditMode, _, cx| this.set_mode(Mode::Edit, cx)))
             .on_action(cx.listener(|this, _: &DebugMode, _, cx| this.set_mode(Mode::Debug, cx)))
+            .on_action(cx.listener(|this, _: &crate::CancelBuild, _, cx| {
+                this.session
+                    .update(cx, |session, cx| session.cancel_build(cx));
+            }))
             .on_action(cx.listener(|this, _: &Build, window, cx| this.build(window, cx)))
             .on_action(cx.listener(|this, _: &WriteProgram, window, cx| {
                 this.write_program(window, cx);

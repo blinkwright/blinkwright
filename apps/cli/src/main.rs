@@ -365,6 +365,10 @@ impl Session {
                 });
             }
             Command::Build => return self.build(),
+            Command::CancelBuild => {
+                self.call(CancelBuild { own_only: false })?;
+                self.show(&true, |_| "Build cancellation requested".into());
+            }
             Command::Flash { no_build } => {
                 if !no_build && !self.build()? {
                     return Ok(false);
@@ -540,7 +544,13 @@ impl Session {
     fn build(&self) -> Result<bool> {
         let report = self.long_call(RunBuild {})?;
         self.show(&report, |report| {
-            let result = if report.success { "Built" } else { "Failed" };
+            let result = if report.cancelled {
+                "Cancelled"
+            } else if report.success {
+                "Built"
+            } else {
+                "Failed"
+            };
             format!("{result} in {:.1} s", report.seconds)
         });
         Ok(report.success)
@@ -551,22 +561,19 @@ impl Session {
     where
         R::Reply: Send + 'static,
     {
-        let (sender, receiver) = channel();
-        self.client
-            .request(&request, move |reply| drop(sender.send(reply)));
-        loop {
-            let reply = receiver.recv_timeout(Duration::from_millis(20));
-            while let Ok(event) = self.events.try_recv() {
+        let drain = |limit| {
+            for event in self.events.try_iter().take(limit) {
                 if let Event::Output(output) = event {
                     eprint!("{}", output.text);
                 }
             }
-            match reply {
-                Ok(reply) => return reply.map_err(|failure| failure.message),
-                Err(RecvTimeoutError::Timeout) => {}
-                Err(RecvTimeoutError::Disconnected) => return Err("the engine has ended".into()),
-            }
-        }
+        };
+        let reply = self.client.call_until(&request, || {
+            drain(512);
+            false
+        });
+        drain(usize::MAX);
+        reply.map_err(|failure| failure.message)
     }
 
     fn serial(

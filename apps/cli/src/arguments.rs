@@ -71,6 +71,8 @@ pub enum Command {
 
     /// Build the project
     Build,
+    /// Cancel the current project build, leaving any flash operation alone
+    CancelBuild,
     /// Build, write the program to the chip and stop at `main`
     Debug {
         /// Write the program that is there already

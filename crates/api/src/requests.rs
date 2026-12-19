@@ -71,6 +71,13 @@ requests! {
     /// Builds the project. The output arrives as events, the reply at the end.
     "build" RunBuild {} -> BuildReport;
 
+    /// Request cancellation of compilation. Never stops a flash operation.
+    "build.cancel" CancelBuild {
+        /// Limit automatic cancellation to the client that started the job.
+        #[serde(default)]
+        own_only: bool,
+    } -> Done;
+
     /// The boards that Zephyr knows, for the project file.
     "boards" ListBoards {} -> Vec<BoardEntry>;
 
@@ -330,6 +337,8 @@ pub struct PortEntry {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct BuildReport {
     pub success: bool,
+    #[serde(default)]
+    pub cancelled: bool,
     pub seconds: f32,
     pub problems: Vec<Problem>,
 }

@@ -120,9 +120,15 @@ impl Chip {
     where
         R::Reply: Send + 'static,
     {
-        self.client()?
-            .call_until(&request, || self.cancelled.contains(&self.request))
-            .map_err(|failure| failure.message)
+        let client = self.client()?;
+        let cancelled = || self.cancelled.contains(&self.request);
+        let result = client.call_until(&request, cancelled);
+        if R::METHOD == api::RunBuild::METHOD && cancelled() && result.is_err() {
+            // The server processes one tools/call at a time. Never cancel a
+            // different client's build when this request lost the race.
+            client.request(&api::CancelBuild { own_only: true }, |_| {});
+        }
+        result.map_err(|failure| failure.message)
     }
 
     fn check_cancelled(&self) -> Result<()> {

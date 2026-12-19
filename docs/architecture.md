@@ -194,6 +194,7 @@ Operations belong to four levels. `blinkwright mcp --allow <level>` sets the lev
 - Explicit program paths win. Otherwise use the framework's application artifact or the only ELF/AXF in known generic build folders. Never guess by modification time.
 - `blinkwright.toml` describes targets, toolchain, probe and debug settings. It is small, readable and made for version control.
 - CMake with Ninja is the default build system. STM32CubeMX can generate CMake projects, so those can be opened directly.
+- Each build has an owner and cancellation flag. The worker accepts cancellation until it processes the completion message, so a late successful exit cannot trigger flashing after an accepted cancellation. Flash jobs never receive this flag. Unix builds use a dedicated process group. Windows requests tree termination with taskkill.
 - A project may define its own build command. Debugging needs only an ELF file.
 - Zephyr and ESP-IDF projects are recognised by their main CMake file. They are built by the tools of the framework, `west` and `idf.py`, which also write an ESP32 that has no debug probe. `crates/tools/src/frameworks.rs` finds the installation and gives these tools the variables that their own scripts would set.
 - Several files can belong to one program: all images of a Zephyr build with a bootloader, and the files in `extra`, such as a SoftDevice. They can be ELF or Intel HEX.

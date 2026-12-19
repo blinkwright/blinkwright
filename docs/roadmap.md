@@ -126,7 +126,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** From a new folder to a program running on the board, with nothing else installed by hand.
 
-1 of 12 functions done, 3 in preview.
+1 of 13 functions done, 4 in preview.
 
 ### Work to do
 
@@ -140,6 +140,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [ ] Git: changed lines, compare, commit
 - [ ] Colours for assembly and linker scripts
 - [ ] Build with CMake and Ninja, errors linked to the source *(preview)*
+- [ ] Cancel a build and prevent automatic programming *(preview)*
 - [x] Download the Arm GNU compiler, CMake and Ninja, with a fixed version
 - [ ] Download the LLVM compiler for Arm
 - [ ] Program, verify and erase flash *(preview)*

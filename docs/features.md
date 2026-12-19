@@ -2,7 +2,7 @@
 
 # Features
 
-**28 of 118 done**, 55 in preview. The order of work is in the [roadmap](roadmap.md).
+**28 of 119 done**, 56 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -147,11 +147,12 @@
 
 ## Build and flash
 
-1 of 11 done
+1 of 12 done
 
 | Function | Status | Step |
 | --- | --- | --- |
 | Build with CMake and Ninja, errors linked to the source<br><sub>The wanted build command can be set in the project</sub> | ◐ Preview | Build and projects |
+| Cancel a build and prevent automatic programming<br><sub>Tested on macOS with GUI, CLI and MCP clients</sub> | ◐ Preview | Build and projects |
 | Download the Arm GNU compiler, CMake and Ninja, with a fixed version | [● Done](../crates/tools/src/install.rs) | Build and projects |
 | Download the LLVM compiler for Arm | ○ Planned | Build and projects |
 | Program, verify and erase flash<br><sub>Writes and verifies ELF files. Waits for a test with real probes</sub> | ◐ Preview | Build and projects |

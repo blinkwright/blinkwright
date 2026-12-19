@@ -3,10 +3,14 @@
 use std::{
     io::{self, BufRead as _, BufReader, Read},
     path::{Path, PathBuf},
-    process::{Command, Stdio},
-    sync::mpsc::SyncSender,
+    process::{Child, Command, Stdio},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+        mpsc::SyncSender,
+    },
     thread,
-    time::Instant,
+    time::{Duration, Instant},
 };
 
 use api::{BoardEntry, BuildReport, Problem};
@@ -29,13 +33,34 @@ pub(crate) struct Job {
     pub id: u64,
 }
 
+pub(crate) struct Running {
+    pub owner: ClientId,
+    stop: Arc<AtomicBool>,
+}
+
+impl Running {
+    pub fn cancel(&self) {
+        self.stop.store(true, Ordering::Release);
+    }
+
+    pub fn cancelled(&self) -> bool {
+        self.stop.load(Ordering::Acquire)
+    }
+}
+
 impl Job {
     /// Builds. The worker gets the output and at the end the report.
-    pub fn build(self, worker: SyncSender<Incoming>) {
+    pub fn build(self, worker: SyncSender<Incoming>) -> Running {
+        let job = Running {
+            owner: self.client,
+            stop: Arc::default(),
+        };
+        let stop = job.stop.clone();
         thread::spawn(move || {
             let begin = Instant::now();
-            let (success, problems) = self.run(&worker);
+            let (success, problems) = self.run(&worker, Some(&stop));
             let report = BuildReport {
+                cancelled: false,
                 success,
                 seconds: begin.elapsed().as_secs_f32(),
                 problems,
@@ -44,25 +69,37 @@ impl Job {
                 .send(Incoming::Built(self.client, self.id, report))
                 .ok();
         });
+        job
     }
 
     /// Writes the program with the tools of the framework.
     pub fn flash(self, worker: SyncSender<Incoming>) {
         thread::spawn(move || {
-            let (success, _) = self.run(&worker);
+            let (success, _) = self.run(&worker, None);
             worker
                 .send(Incoming::Written(self.client, self.id, success))
                 .ok();
         });
     }
 
-    fn run(&self, worker: &SyncSender<Incoming>) -> (bool, Vec<Problem>) {
+    fn run(
+        &self,
+        worker: &SyncSender<Incoming>,
+        stop: Option<&AtomicBool>,
+    ) -> (bool, Vec<Problem>) {
         let compiler = self.compiler.as_deref();
         worker
             .send(Incoming::Output(format!("$ {}\n", self.command)))
             .ok();
         match environment(&self.folder, compiler) {
-            Ok(environment) => run(&self.folder, &self.command, compiler, &environment, worker),
+            Ok(environment) => run(
+                &self.folder,
+                &self.command,
+                compiler,
+                &environment,
+                worker,
+                stop,
+            ),
             Err(error) => {
                 worker.send(Incoming::Output(format!("{error}\n"))).ok();
                 (false, Vec::new())
@@ -142,7 +179,11 @@ fn run(
     compiler: Option<&Path>,
     environment: &Environment,
     worker: &SyncSender<Incoming>,
+    stop: Option<&AtomicBool>,
 ) -> (bool, Vec<Problem>) {
+    if stop.is_some_and(|s| s.load(Ordering::Acquire)) {
+        return (false, Vec::new());
+    }
     let mut shell = if cfg!(windows) {
         let mut shell = Command::new("cmd");
         shell.args(["/S", "/C", command]);
@@ -157,6 +198,11 @@ fn run(
         use std::os::windows::process::CommandExt as _;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         shell.creation_flags(CREATE_NO_WINDOW);
+    }
+    #[cfg(unix)]
+    if stop.is_some() {
+        use std::os::unix::process::CommandExt as _;
+        shell.process_group(0);
     }
     environment.apply(&mut shell, tools::search_path_for_builds(compiler));
     let child = shell
@@ -177,14 +223,61 @@ fn run(
     };
     let output = child.stdout.take().expect("piped");
     let errors = child.stderr.take().expect("piped");
-    let problems = thread::scope(|scope| {
-        let other = scope.spawn(|| follow(folder, errors, worker));
-        let mut problems = follow(folder, output, worker);
-        problems.extend(other.join().unwrap_or_default());
-        problems
-    });
-    let success = child.wait().is_ok_and(|status| status.success());
-    (success, problems)
+    thread::scope(|scope| {
+        let out = scope.spawn(|| follow(folder, output, worker));
+        let err = scope.spawn(|| follow(folder, errors, worker));
+        if let Some(stop) = stop {
+            // Keep the leader unreaped while a descendant still holds a pipe.
+            // Its process group ID cannot be reused until we finish signalling.
+            loop {
+                if stop.load(Ordering::Acquire) {
+                    if let Err(error) = stop_tree(&mut child) {
+                        worker.send(Incoming::Output(format!("Could not stop the build tree ({error}). Check for running tools.\n"))).ok();
+                    }
+                    break;
+                }
+                if out.is_finished() && err.is_finished() && !matches!(child.try_wait(), Ok(None)) {
+                    break;
+                }
+                thread::sleep(Duration::from_millis(20));
+            }
+        }
+        let success = child.wait().is_ok_and(|status| status.success());
+        let mut problems = out.join().unwrap_or_default();
+        problems.extend(err.join().unwrap_or_default());
+        (success, problems)
+    })
+}
+
+#[cfg(unix)]
+fn stop_tree(child: &mut Child) -> io::Result<()> {
+    use rustix::process::{Pid, Signal, kill_process_group};
+    match kill_process_group(Pid::from_child(child), Signal::KILL) {
+        Ok(()) | Err(rustix::io::Errno::SRCH) => Ok(()),
+        Err(error) => Err(error.into()),
+    }
+}
+
+#[cfg(windows)]
+fn stop_tree(child: &mut Child) -> io::Result<()> {
+    use std::os::windows::process::CommandExt as _;
+    if child.try_wait()?.is_some() {
+        return Ok(());
+    }
+    let root =
+        std::env::var_os("SystemRoot").ok_or_else(|| io::Error::other("missing SystemRoot"))?;
+    let status = Command::new(PathBuf::from(root).join("System32/taskkill.exe"))
+        .args(["/T", "/F", "/PID", &child.id().to_string()])
+        .creation_flags(0x0800_0000)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()?;
+    if status.success() || child.try_wait()?.is_some() {
+        Ok(())
+    } else {
+        Err(io::Error::other(format!("taskkill failed with {status}")))
+    }
 }
 
 fn follow(folder: &Path, stream: impl Read, worker: &SyncSender<Incoming>) -> Vec<Problem> {

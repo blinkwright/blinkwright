@@ -56,6 +56,7 @@ actions!(
         EditMode,
         DebugMode,
         Build,
+        CancelBuild,
         WriteProgram,
         ShowSerial,
         RunOrHalt,
@@ -100,6 +101,7 @@ const COMMANDS: &[NamedAction] = &[
     ("Format file", || Box::new(FormatFile)),
     ("Show or hide problems", || Box::new(ToggleProblems)),
     ("Build", || Box::new(Build)),
+    ("Cancel build", || Box::new(CancelBuild)),
     ("Write the program without debugging", || {
         Box::new(WriteProgram)
     }),
@@ -256,6 +258,7 @@ fn menus() -> Vec<Menu> {
         ]),
         Menu::new("Project").items([
             MenuItem::action("Build", Build),
+            MenuItem::action("Cancel Build", CancelBuild),
             MenuItem::action("Write the Program without Debugging", WriteProgram),
             MenuItem::action("Serial Port", ShowSerial),
             item(),

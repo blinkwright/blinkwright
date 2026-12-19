@@ -29,6 +29,12 @@ Use `blinkwright install` for the supported host tools. SDKs, probes and QEMU st
 
 For an ambiguous output, specify `program = "build/app.elf"` under `[build]` in `blinkwright.toml`. A framework build must supply its application metadata. A failed build blocks programming until a successful build in the current engine. A client timeout stops waiting locally. Inspect the running operation before retrying.
 
+## Cancelling a build
+
+Use **Project → Cancel Build**, the square button during a local build, or `blinkwright cancel-build` from another terminal in the project. The command acknowledges the request. Wait for the original build to finish before starting a replacement. A cancelled build returns a failure exit code and its JSON report contains `"cancelled": true`. Automatic debugging and programming stop at that point. Build successfully again before flashing.
+
+The engine can stop a compiler process group on Unix or request termination of the Windows process tree. Independently detached tools may survive. The command only targets builds. It never interrupts the IDE's flash operation. Keep flashing outside custom build commands.
+
 ## Recovery copies
 
 With history enabled, after a typing pause the editor writes plain text copies beside the local project history. **File → Show Recovery Copies** reveals the folder. After a crash, compare the copy with the source and copy back the edits you want. Older copies stay until you remove them. A normal save or explicit discard removes the current editor's copy. The last keystrokes before a crash may be missing. Treat the recovery folder as private source code.
@@ -51,6 +57,7 @@ blinkwright boards [text]                   Boards of Zephyr, for init --board
 blinkwright ports                           Serial ports
 
 blinkwright build
+blinkwright cancel-build                    Request cancellation of this project’s build
 blinkwright debug [--no-build]              Build, write to the chip, stop at main
 blinkwright flash [--no-build]              Build, write to the chip, start without debugging
 blinkwright attach                          Connect without disturbing the program
@@ -207,6 +214,7 @@ The assistant works in the same session as the window, so you see each stop and 
 | `list_breakpoints` | Observe | With the number of hits |
 | `list_starters` | Observe | Offline starter IDs, frameworks and tool requirements |
 | `create_project` | Modify | Create a new child directory using `name` and `board` without changing the active project |
+| `cancel_build` | Control | Request cancellation of the project build, even if another client started it. Cancelling an MCP request itself only targets its own build |
 | `build_project` | Control | Runs the build command of the project, returns errors with their place |
 | `connect`, `disconnect` | Control | Without disturbing the program |
 | `control_program`, `run_to_line` | Control | Run, halt, step, reset |

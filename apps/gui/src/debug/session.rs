@@ -649,6 +649,10 @@ impl Session {
 
     // What the user can do
 
+    pub fn cancel_build(&mut self, cx: &mut Context<Self>) {
+        self.tell(api::CancelBuild { own_only: false }, cx);
+    }
+
     /// Builds the project. `then` runs only after a success.
     pub fn build(
         &mut self,

@@ -783,3 +783,30 @@ fn recovers_without_replacing_the_source(cx: &mut TestAppContext) {
     cx.update(|window, cx| workbench.update(cx, |w, cx| w.save(window, cx)));
     assert!(!copy.exists());
 }
+
+#[cfg(unix)]
+#[gpui_kit::test]
+fn cancel_build_stops_debug_before_programming(cx: &mut TestAppContext) {
+    let project = Project::new("cancel-build");
+    let folder = project.0.join("firmware/demo");
+    let mut config = project::Project::default();
+    config.target.chip = "STM32F407VG".into();
+    config.debug.probe = "emulator".into();
+    config.build.command = "touch building; sleep 20".into();
+    config.save(&folder).unwrap();
+    let (workbench, mut cx) = open(&project, cx);
+    cx.update(|window, cx| workbench.update(cx, |w, cx| w.run_or_halt(window, cx)));
+    wait(&workbench, &mut cx, "running compiler", |_, _| {
+        folder.join("building").exists()
+    });
+    cx.update(|window, cx| window.dispatch_action(Box::new(crate::CancelBuild), cx));
+    wait(&workbench, &mut cx, "cancelled build", |w, cx| {
+        let session = w.session.read(cx);
+        session
+            .last_build()
+            .is_some_and(|r| r.cancelled && !r.success)
+            && !session.is_busy()
+    });
+    assert!(workbench.read_with(&cx, |w, cx| *w.session.read(cx).state()
+        == api::State::Disconnected));
+}

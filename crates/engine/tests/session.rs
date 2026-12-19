@@ -987,3 +987,47 @@ fn writes_a_program_without_debugging() {
     debugger.call(WriteProgram {});
     assert_eq!(debugger.call(GetStatus {}).state, State::Disconnected);
 }
+
+#[test]
+fn cancels_build_descendants_without_programming_an_old_image() {
+    let Some(debugger) = Debugger::new() else {
+        return;
+    };
+    assert!(
+        debugger
+            .fails(CancelBuild { own_only: false })
+            .contains("no build")
+    );
+    let mut project = project::Project::load(&debugger.folder).unwrap();
+    project.build.command = if cfg!(windows) {
+        "echo started& ping -n 31 127.0.0.1 >nul".into()
+    } else {
+        "sleep 30 & echo started; wait".into()
+    };
+    project.save(&debugger.folder).unwrap();
+    let (sender, receiver) = channel();
+    debugger
+        .client
+        .request(&RunBuild {}, move |answer| sender.send(answer).unwrap());
+    debugger.event(|event| match event {
+        Event::Output(line) if line.text.trim() == "started" => Some(()),
+        _ => None,
+    });
+    let other = Client::connect_existing(&debugger.folder, |_| {}).unwrap();
+    assert!(other.call(&CancelBuild { own_only: true }).is_err());
+    other.call(&CancelBuild { own_only: false }).unwrap();
+    let report = receiver
+        .recv_timeout(Duration::from_secs(5))
+        .unwrap()
+        .unwrap();
+    assert!(report.cancelled && !report.success);
+    assert!(
+        debugger
+            .fails(WriteProgram {})
+            .contains("last build failed")
+    );
+    project.build.command = "echo ready".into();
+    project.save(&debugger.folder).unwrap();
+    let report = debugger.call(RunBuild {});
+    assert!(report.success && !report.cancelled);
+}

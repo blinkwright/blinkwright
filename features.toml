@@ -216,6 +216,7 @@ features = [
 name = "Build and flash"
 features = [
   { id = "cmake", step = "build", status = "preview", name = "Build with CMake and Ninja, errors linked to the source", note = "The wanted build command can be set in the project" },
+  { id = "cancel-build", step = "build", status = "preview", name = "Cancel a build and prevent automatic programming", note = "Tested on macOS with GUI, CLI and MCP clients" },
   { id = "toolchains", step = "build", status = "done", proof = "the_official_packages_contain_the_tools", name = "Download the Arm GNU compiler, CMake and Ninja, with a fixed version" },
   { id = "toolchain-llvm", step = "build", name = "Download the LLVM compiler for Arm" },
   { id = "flash", step = "build", status = "preview", name = "Program, verify and erase flash", note = "Writes and verifies ELF files. Waits for a test with real probes" },

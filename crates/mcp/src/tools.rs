@@ -387,6 +387,19 @@ const TOOLS: &[Tool] = &[
         },
     },
     Tool {
+        name: "cancel_build",
+        title: "Cancel the project build",
+        level: Level::Control,
+        description: "Request cancellation of the build in this project, including one started by another client. Never cancels flashing.",
+        properties: || json!({}),
+        required: &[],
+        run: |chip, arguments| {
+            let Nothing {} = read(arguments)?;
+            chip.ask(CancelBuild { own_only: false })?;
+            Ok(json!({"requested":true}))
+        },
+    },
+    Tool {
         name: "build_project",
         title: "Build the project",
         level: Level::Control,

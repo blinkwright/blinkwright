@@ -205,3 +205,53 @@ fn an_assistant_debugs_the_program() {
     let error = reader.fails("control_program", json!({ "action": "halt" }));
     assert!(error.contains("--allow control"), "{error}");
 }
+
+#[test]
+#[cfg(unix)]
+fn explicit_and_automatic_cancellation_stop_the_right_build() {
+    let Some(project) = Project::new("cancel-assistant") else {
+        return;
+    };
+    let mut config = project::Project::load(&project.0).unwrap();
+    config.build.command = "touch building; sleep 20".into();
+    config.save(&project.0).unwrap();
+    let started = || {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let marker = project.0.join("building");
+        while !marker.is_file() {
+            assert!(Instant::now() < deadline, "no compiler started");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        std::fs::remove_file(marker).unwrap();
+    };
+    let mut assistant = Assistant::new(&project, "control");
+    let build = project
+        .command()
+        .args(["build", "--json"])
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    started();
+    let id = assistant.send("cancel_build", json!({}));
+    let (_, failed) = assistant.receive(id);
+    assert!(!failed);
+    let output = build.wait_with_output().unwrap();
+    assert!(!output.status.success());
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["cancelled"], true);
+    let id = assistant.send("build_project", json!({}));
+    started();
+    let cancel =
+        json!({"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":id}});
+    writeln!(assistant.input, "{cancel}").unwrap();
+    // The following request is handled after the cancellation on this connection.
+    let next = assistant.send("status", json!({}));
+    assert!(!assistant.receive(next).1);
+    config.build.command = "echo ready".into();
+    config.save(&project.0).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(4);
+    while !project.run(&["build"]).status.success() {
+        assert!(Instant::now() < deadline, "cancelled job still running");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
