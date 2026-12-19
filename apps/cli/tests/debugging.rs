@@ -18,6 +18,8 @@ fn tests_a_board() {
     assert!(result["failed"].is_null(), "{json}");
     // The breakpoints of the user are there again.
     assert!(project.text(&["break", "list"]).contains(&place));
+    // With breakpoints, the engine would wait longer for another command.
+    project.text(&["break", "clear"]);
 }
 
 #[test]
