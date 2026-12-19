@@ -11,7 +11,9 @@ _stack_top = ORIGIN(RAM) + LENGTH(RAM);
 SECTIONS
 {
     .vectors : { KEEP(*(.vectors)) } > FLASH
-    .text : { *(.text*) *(.rodata*) } > FLASH
+    /* Aligned at its end, because `.data` follows and a Cortex-M0 cannot copy
+     * from other addresses. */
+    .text : { *(.text*) *(.rodata*) . = ALIGN(4); } > FLASH
     .ARM.exidx : { *(.ARM.exidx*) } > FLASH
 
     .data :

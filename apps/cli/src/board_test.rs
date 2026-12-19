@@ -399,7 +399,8 @@ fn stack(test: &mut Test) -> Result<Outcome, String> {
     Ok(Outcome::Passed(names.join(" < ")))
 }
 
-/// Starts the program again, which must come by the same place.
+/// Starts the program again, which must come by the same place. A step must
+/// also leave a place with a breakpoint.
 fn breakpoint(test: &mut Test) -> Result<Outcome, String> {
     let place = test.start.as_ref().and_then(|stop| stop.location.clone());
     let Some(Location { file, line }) = place else {
@@ -416,16 +417,29 @@ fn breakpoint(test: &mut Test) -> Result<Outcome, String> {
     let result = test.session.call(Reset { halt: true }).and_then(|_| {
         test.session.forget_events();
         test.session.call(Run {})?;
-        test.wait()
+        let stop = test.wait()?;
+        test.session.forget_events();
+        test.session.call(Step {
+            kind: StepKind::Instruction,
+        })?;
+        Ok((stop, test.wait()?))
     });
     test.session.set_lines(&file, Vec::new())?;
-    let stop = result?;
+    let (stop, next) = result?;
     let found = stop.location.as_ref().map(|place| place.line);
     if stop.reason != Reason::Breakpoint || found != Some(line) {
         let state = State::Halted(stop);
         return Err(format!("wanted line {line}, got {}", describe(&state)));
     }
-    Ok(Outcome::Passed(format!("stopped at line {line}")))
+    if next.address == stop.address {
+        return Err(format!(
+            "a step does not leave the breakpoint at {:#010x}",
+            stop.address
+        ));
+    }
+    Ok(Outcome::Passed(format!(
+        "stopped at line {line}, and a step went on"
+    )))
 }
 
 fn live(test: &mut Test) -> Result<Outcome, String> {

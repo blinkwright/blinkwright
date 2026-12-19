@@ -54,6 +54,9 @@ blinkwright -C firmware/nucleo/f446re test-board   # tests a real board
 ## Learned the hard way
 
 - The emulator hides what only real chips do. An STM32F4 switches its bus off while it sleeps, and then every read returns old bytes without an error. See `crates/probe/src/sleep.rs`.
+- The STM32F0 keeps its bus on while it sleeps. Other families were not tried.
+- A Cortex-M0 cannot read words from addresses that are not aligned, and does not tell why it crashed. `crates/engine/src/fault.rs` finds the reason from the instruction.
+- A core does not step away from an address with a breakpoint. The J-Link library and QEMU take care of it, the ST-LINK does not. Step only through `Session::step_core`.
 - SEGGER's functions have nearly the same names: `JLINKARM_GetNumBPs` counts the breakpoints that are set, not the free ones.
 - An engine keeps running after its window or command ends. Stop the old one after a new build, or it still answers: `pkill -f "blinkwright engine"` and `pkill -f "blinkwright-ide engine"`.
 - `blinkwright run --wait` waits forever if the program never stops. Scripts need a time limit.

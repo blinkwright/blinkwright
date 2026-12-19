@@ -144,7 +144,7 @@ impl Session {
 
     fn single_step(&mut self) -> Result<()> {
         self.judged = None;
-        self.core.step()
+        self.step_core()
     }
 
     fn step_out(&mut self, program: &Program) -> Result<()> {

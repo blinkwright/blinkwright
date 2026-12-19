@@ -306,18 +306,36 @@ impl Session {
     /// Returns whether there was one.
     fn leave_breakpoint(&mut self) -> Result<bool> {
         let pc = self.core.pc()?;
-        if !self.set.contains(&pc) && !self.temporary.contains(&pc) && !self.traps.contains(&pc) {
+        if !self.halts_at(pc) {
             return Ok(false);
         }
-        self.core.probe.clear_breakpoint(pc)?;
-        let sleep = sleep_length(self.core.architecture, self.core.word_at(pc)?);
-        let result = if let Some(length) = sleep {
-            self.pass_sleep(pc + length)
-        } else {
-            self.core.step()
+        let Some(length) = sleep_length(self.core.architecture, self.core.word_at(pc)?) else {
+            self.step_core()?;
+            return Ok(true);
         };
+        self.core.probe.clear_breakpoint(pc)?;
+        let result = self.pass_sleep(pc + length);
         self.core.probe.set_breakpoint(pc)?;
         result.map(|()| true)
+    }
+
+    fn halts_at(&self, address: u32) -> bool {
+        self.set.contains(&address)
+            || self.temporary.contains(&address)
+            || self.traps.contains(&address)
+    }
+
+    /// Runs one instruction. With a breakpoint at it, the core would halt again
+    /// before it. Only some probes take care of that themselves.
+    pub(crate) fn step_core(&mut self) -> Result<()> {
+        let pc = self.core.pc()?;
+        if !self.halts_at(pc) {
+            return self.core.step();
+        }
+        self.core.probe.clear_breakpoint(pc)?;
+        let result = self.core.step();
+        self.core.probe.set_breakpoint(pc)?;
+        result
     }
 
     /// A single step never ends at an instruction that waits for an interrupt,

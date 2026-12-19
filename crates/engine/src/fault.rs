@@ -27,7 +27,84 @@ pub(crate) fn explain(core: &mut Core, crashed: bool) -> Result<Vec<String>> {
     let hard = core.word(HFSR)?;
     let memory = core.word(MMFAR)?;
     let bus = core.word(BFAR)?;
-    Ok(describe(status, hard, memory, bus))
+    let reasons = describe(status, hard, memory, bus);
+    if reasons.is_empty() {
+        return Ok(small_core(core)?.into_iter().collect());
+    }
+    Ok(reasons)
+}
+
+/// A Cortex-M0, M0+ or M23 has no registers that tell the reason. The
+/// instruction that failed and the registers that it has used still show it.
+fn small_core(core: &mut Core) -> Result<Option<String>> {
+    const VTOR: u32 = 0xE000_ED08;
+    let vectors = core.word(VTOR)?;
+    let handler = core.word(vectors + 3 * 4)? & !1;
+    let back = core.read(Architecture::Arm.general(14))?;
+    // Later in the handler, the stack and the registers are different.
+    if core.pc()? != handler || back >> 8 != 0x00FF_FFFF {
+        return Ok(None);
+    }
+    let frame = core.read(if back & 4 == 0 {
+        Register::MSP
+    } else {
+        Register::PSP
+    })?;
+    let mut registers = [0; 8];
+    for (number, value) in registers.iter_mut().enumerate() {
+        *value = match number {
+            0..=3 => core.word(frame + number as u32 * 4)?,
+            _ => core.read(Architecture::Arm.general(number as u16))?,
+        };
+    }
+    let place = core.word(frame + 24)?;
+    let state = core.word(frame + 28)?;
+    if state & (1 << 24) == 0 {
+        let text = "Jump to an address without Thumb bit: wrong function pointer";
+        return Ok(Some(text.into()));
+    }
+    let Ok(instruction) = core.word(place) else {
+        return Ok(Some(format!(
+            "Code runs from {place:#010x}, where nothing answers"
+        )));
+    };
+    // The processor saves 32 bytes, and 4 more to align the stack.
+    let stack = frame + 32 + (state >> 9 & 1) * 4;
+    Ok(Some(match access(instruction, registers, stack) {
+        Some((address, size)) if address % size != 0 => {
+            format!("Access to {address:#010x}, which is not aligned")
+        }
+        Some((address, _)) => {
+            format!("Access to the address {address:#010x}, where nothing answers")
+        }
+        None => "Unknown instruction: the program counter is in data".into(),
+    }))
+}
+
+/// The address and the size that a 16-bit instruction reads or writes.
+fn access(instruction: u32, registers: [u32; 8], stack: u32) -> Option<(u32, u32)> {
+    let field = |position: u32| registers[(instruction >> position & 7) as usize];
+    let offset = instruction >> 6 & 0x1F;
+    let sum = |base: u32, offset: u32| base.wrapping_add(offset);
+    Some(match instruction >> 11 & 0x1F {
+        0b01010 | 0b01011 => {
+            let size = match instruction >> 9 & 7 {
+                0 | 4 => 4,
+                1 | 5 | 7 => 2,
+                _ => 1,
+            };
+            (sum(field(3), field(6)), size)
+        }
+        0b01100 | 0b01101 => (sum(field(3), offset * 4), 4),
+        0b01110 | 0b01111 => (sum(field(3), offset), 1),
+        0b10000 | 0b10001 => (sum(field(3), offset * 2), 2),
+        0b10010 | 0b10011 => (sum(stack, (instruction & 0xFF) * 4), 4),
+        0b11000 | 0b11001 => (field(8), 4),
+        // Only PUSH and POP of this group.
+        0b10110 if instruction >> 9 & 3 == 2 => (stack.wrapping_sub(4), 4),
+        0b10111 if instruction >> 9 & 3 == 2 => (stack, 4),
+        _ => return None,
+    })
 }
 
 /// The chip as it was before the jump to the handler of a fault.
@@ -176,6 +253,22 @@ fn describe(status: u32, hard: u32, memory: u32, bus: u32) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn finds_what_an_instruction_uses() {
+        let registers = [0, 0x100, 0x0800_0586, 7, 0, 0, 0, 0];
+        let of = |instruction| access(instruction, registers, 0x2000_1000);
+        // ldmia r2!, {r1}
+        assert_eq!(of(0xCA02), Some((0x0800_0586, 4)));
+        // str r0, [r1, #8], ldrh r0, [r1, #2] and ldrb r0, [r1, r3]
+        assert_eq!(of(0x6088), Some((0x108, 4)));
+        assert_eq!(of(0x8848), Some((0x102, 2)));
+        assert_eq!(of(0x5CC8), Some((0x107, 1)));
+        // push {r4, lr}, pop {r4, pc} and udf
+        assert_eq!(of(0xB510), Some((0x2000_0FFC, 4)));
+        assert_eq!(of(0xBD10), Some((0x2000_1000, 4)));
+        assert_eq!(of(0xDE00), None);
+    }
 
     #[test]
     fn explains_common_faults() {
