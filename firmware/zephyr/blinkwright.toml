@@ -1,0 +1,6 @@
+[target]
+# An emulated board. For a real one, for example "nrf52dk/nrf52832".
+board = "mps2/an386"
+
+[debug]
+probe = "emulator"

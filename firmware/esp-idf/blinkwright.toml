@@ -1,0 +1,6 @@
+[target]
+chip = "ESP32-C3"
+
+[debug]
+# Change this to "auto" if you have a board.
+probe = "emulator"

@@ -72,6 +72,8 @@ Open the folder of a project for [Zephyr](https://docs.zephyrproject.org/latest/
 
 | Document | Content |
 | --- | --- |
+| [Guide](AGENTS.md) | Rules, commands and lessons, for people and AI assistants |
+| [Status](docs/status.md) | Where the work stands, what comes next, known problems |
 | [Architecture](docs/architecture.md) | Processes, crates, extension points, safety rules |
 | [Features](docs/features.md) | Every function and its state, with proof for what is done |
 | [Roadmap](docs/roadmap.md) | Order of work |

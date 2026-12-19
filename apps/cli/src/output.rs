@@ -147,7 +147,7 @@ pub fn timing(timing: &Timing) -> String {
         timing.samples,
         match timing.lost {
             0 => String::new(),
-            lost => format!(", {lost} times something was lost"),
+            lost => format!(", {lost} gaps, so some interrupts are missing"),
         }
     )];
     lines.push(format!("{}  asleep", percent(timing.sleep)));

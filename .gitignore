@@ -3,3 +3,6 @@
 .DS_Store
 *.log
 /firmware/**/build/
+/firmware/esp-idf/sdkconfig
+/firmware/esp-idf/sdkconfig.old
+/firmware/**/.cache/

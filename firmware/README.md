@@ -1,0 +1,12 @@
+# Programs for tests
+
+| Folder | Runs on | Shows |
+| --- | --- | --- |
+| [demo](demo) | Emulated STM32F407 | Everything without an operating system. Most tests use it |
+| [microbit](microbit) | Emulated nRF51822 | The flash controller of Nordic chips |
+| [nucleo](nucleo) | Real Nucleo boards | Interrupts, sleep, serial port, text over SWO |
+| [freertos](freertos) | Emulated STM32F407 | Threads of FreeRTOS. The first build downloads the kernel |
+| [zephyr](zephyr) | Emulated Arm board, or any board of Zephyr | Threads of Zephyr |
+| [esp-idf](esp-idf) | Emulated ESP32-C3, or any ESP32 | Threads and a crash on an ESP32. Change `chip` for another one, and delete `sdkconfig` and `build` |
+
+All of them work with `blinkwright test-board`.

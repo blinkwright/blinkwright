@@ -187,3 +187,18 @@ passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoi
 
 [result.skipped]
 threads = "the program has no threads"
+
+[[result]]
+setup = "stm32-stlink-onboard"
+board = "NUCLEO-F401RE"
+date = "2026-12-19"
+version = "0.0.1+8"
+computer = "macos aarch64"
+chip = "STM32F401RE"
+probe = "ST-LINK/V2-1, ST-LINK/V2-1, firmware J40"
+speed_khz = 4000
+voltage_mv = 3246
+passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoint", "live", "live-memory", "watchpoint", "halt", "peripherals", "swo", "reset", "attach"]
+
+[result.skipped]
+threads = "the program has no threads"

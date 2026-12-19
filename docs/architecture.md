@@ -65,13 +65,11 @@ blinkwright/
     mcp/               Tools for AI assistants
     language/          Language server client and clangd
     settings/          User settings and recent folders
-  firmware/demo/       The program that the tests debug, for an STM32F4
-  firmware/microbit/   The same for a Nordic nRF51
-  firmware/nucleo/     A program for the tests on real Nucleo boards
+  firmware/            Programs that the tests debug, emulated and on real boards
   docs/
   features.toml        Every function and its state
   hardware.toml        Tests on real boards and their results
-  xtask/               Development tasks, such as `cargo xtask features`
+  xtask/               Development tasks, such as `cargo xtask check`
 ```
 
 Planned: a timeline on top of `trace`.

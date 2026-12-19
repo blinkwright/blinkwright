@@ -1,0 +1,23 @@
+#pragma once
+#define configUSE_PREEMPTION 1
+#define configCPU_CLOCK_HZ 168000000
+#define configTICK_RATE_HZ 1000
+#define configTICK_TYPE_WIDTH_IN_BITS TICK_TYPE_WIDTH_32_BITS
+#define configMAX_PRIORITIES 8
+#define configMINIMAL_STACK_SIZE 128
+#define configTOTAL_HEAP_SIZE 30000
+#define configMAX_TASK_NAME_LEN 16
+#define configUSE_IDLE_HOOK 0
+#define configUSE_TICK_HOOK 0
+#define configUSE_MUTEXES 1
+#define configUSE_TIMERS 1
+#define configTIMER_TASK_PRIORITY 6
+#define configTIMER_QUEUE_LENGTH 4
+#define configTIMER_TASK_STACK_DEPTH 256
+#define configCHECK_FOR_STACK_OVERFLOW 0
+#define INCLUDE_uxTaskGetStackHighWaterMark 1
+#define INCLUDE_vTaskDelay 1
+#define INCLUDE_vTaskSuspend 1
+#define configPRIO_BITS 4
+#define configKERNEL_INTERRUPT_PRIORITY 0xF0
+#define configMAX_SYSCALL_INTERRUPT_PRIORITY 0x50

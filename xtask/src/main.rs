@@ -1,5 +1,6 @@
 //! Development tasks. Run them with `cargo xtask <task>`.
 
+mod check;
 mod features;
 mod hardware;
 
@@ -9,9 +10,10 @@ fn main() -> ExitCode {
     // This folder is always one level below the root of the repository.
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
     let result = match env::args().nth(1).as_deref() {
+        Some("check") => check::run(root),
         Some("features") => features::write(root),
         Some("hardware") => hardware::write(root),
-        _ => Err("usage: cargo xtask features | hardware".into()),
+        _ => Err("usage: cargo xtask check | features | hardware".into()),
     };
     match result {
         Ok(summary) => {

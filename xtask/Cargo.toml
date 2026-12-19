@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
-description = "Development tasks: cargo xtask features | hardware"
+description = "Development tasks: cargo xtask check | features | hardware"
 
 [dependencies]
 serde.workspace = true

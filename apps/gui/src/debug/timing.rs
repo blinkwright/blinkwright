@@ -112,7 +112,10 @@ impl TimingView {
             facts.push(format!("{} samples", self.timing.samples));
         }
         if self.timing.lost > 0 {
-            facts.push(format!("{} gaps", self.timing.lost));
+            facts.push(format!(
+                "{} gaps, some interrupts are missing",
+                self.timing.lost
+            ));
         }
         let button = Button::new("timing")
             .xsmall()

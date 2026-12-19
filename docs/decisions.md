@@ -45,7 +45,7 @@ egui was rejected because it has no complete code editor. Slint was rejected bec
 
 ## 5. First hardware
 
-**Decided.** STM32, with J-Link and ST-LINK/V2. The ST-LINK/V2-1 and V3 drivers exist but wait for a probe to test with. The first exact chip is still to be named.
+**Decided.** STM32, with J-Link and ST-LINK/V2. First tested on a NUCLEO-F446RE and a NUCLEO-F401RE, see [hardware](hardware.md). The V3 driver exists but waits for a probe to test with.
 
 ST-LINK/V1 is not supported. The stlink project lists it as obsolete since 2019.
 

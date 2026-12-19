@@ -182,10 +182,10 @@
 
 | Function | Status | Step |
 | --- | --- | --- |
-| SWO: messages, interrupts and program counter<br><sub>Tested on an STM32F446 with a J-Link. ST-LINK and Nordic wait for a test</sub> | ◐ Preview | Trace and timing |
+| SWO: messages, interrupts and program counter<br><sub>Tested on an STM32F4 with J-Link and ST-LINK. Nordic waits for a test</sub> | ◐ Preview | Trace and timing |
 | Record each access to a variable<br><sub>Commonly up to four</sub> | ○ Planned | Trace and timing |
 | One timeline for interrupts, tasks, variables and messages | ○ Planned | Trace and timing |
-| Where the time goes, by function and interrupt<br><sub>Tested on an STM32F446 with a J-Link</sub> | ◐ Preview | Trace and timing |
+| Where the time goes, by function and interrupt<br><sub>Tested on an STM32F4 with J-Link and ST-LINK</sub> | ◐ Preview | Trace and timing |
 | FreeRTOS: tasks with their stacks and state<br><sub>Emulated Cortex-M3, M4 and M33, ESP32, ESP32-C3 and S3. No real board yet</sub> | ◐ Preview | Trace and timing |
 | Queues, semaphores and timers of an RTOS, and ThreadX | ○ Planned | Trace and timing |
 | Power measurement<br><sub>STLINK-V3PWR first</sub> | ○ Planned | More hardware |

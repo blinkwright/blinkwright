@@ -661,6 +661,10 @@ impl Session {
         result.and(last)
     }
 
+    pub fn is_timing(&self) -> bool {
+        self.receiver.is_some()
+    }
+
     pub fn timing(&mut self, program: &Program) -> Timing {
         let active = self.receiver.is_some();
         let receiver = self.receiver.as_ref().map(|receiver| &receiver.counts);

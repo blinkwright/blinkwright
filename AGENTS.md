@@ -1,0 +1,63 @@
+# Guide for contributors and AI assistants
+
+Blinkwright IDE is an open-source IDE for microcontroller firmware, written in Rust. Read this page first, then [docs/status.md](docs/status.md), which tells where the work stands and what comes next.
+
+## Where to find what
+
+| Question | Place |
+| --- | --- |
+| What is done, what comes next, known problems | [docs/status.md](docs/status.md) |
+| How it is built, where new code belongs | [docs/architecture.md](docs/architecture.md) |
+| Why something is as it is | [docs/decisions.md](docs/decisions.md) |
+| Every function and its state | `features.toml`, shown in [docs/features.md](docs/features.md) |
+| What was tested on real boards | `hardware.toml`, shown in [docs/hardware.md](docs/hardware.md) |
+| Commands, project file, MCP tools | [docs/commands.md](docs/commands.md) |
+| What other tools do, and sources | [docs/research.md](docs/research.md) |
+| Programs to test with | [firmware](firmware/README.md) |
+
+## Goals
+
+- Fast, simple and clear. It is not a copy of VS Code, and it has full debugging like IAR, Keil and STM32CubeIDE.
+- Official software of the vendors first, and as few other projects as possible. probe-rs is not used.
+- macOS, Windows and Linux. Every function works in the window, on the command line and over MCP.
+- Everything in the repository is in English.
+
+## Commands
+
+```bash
+cargo run --release -p gui -- firmware/demo     # the window
+cargo build --release -p cli                    # target/release/blinkwright
+cargo xtask check                               # before every commit
+cargo xtask features                            # after a change of features.toml
+cargo xtask hardware                            # after a change of hardware.toml
+blinkwright -C firmware/nucleo/f446re test-board   # tests a real board
+```
+
+`cargo xtask check` runs the format, clippy, all tests, and compiles for Windows and Linux. Tests with the emulated chip are skipped without QEMU.
+
+## Rules for the code
+
+- The engine owns the chip. The window, the command line and the MCP server only send requests and follow events. Replies and events can arrive in either order.
+- A new request goes into `requests!` in `crates/api`, and is answered in `crates/engine/src/worker.rs`. Raise the number in `VERSION` of `crates/api` when the protocol changes.
+- Code for one vendor stays in its `probe-*` crate. `crates/probe` has what all share.
+- Short functions, clear names, few comments that say why. No warnings. `unsafe` only for vendor libraries, with a reason.
+- Error messages tell the user what to do next.
+- A bug gets a test that fails without the fix. If only a real chip shows it, add a check to `apps/cli/src/board_test.rs`.
+
+## Rules for the documents
+
+- A function is `done` only with a test or a picture as proof. What debugs real chips stays `preview` until it was tested on them.
+- Never write that something works on a chip or probe that was not tested.
+- Update `docs/status.md` at the end of each piece of work.
+- Do not edit `docs/features.md`, `docs/roadmap.md` and `docs/hardware.md`. They are generated.
+
+## Learned the hard way
+
+- The emulator hides what only real chips do. An STM32F4 switches its bus off while it sleeps, and then every read returns old bytes without an error. See `crates/probe/src/sleep.rs`.
+- SEGGER's functions have nearly the same names: `JLINKARM_GetNumBPs` counts the breakpoints that are set, not the free ones.
+- An engine keeps running after its window or command ends. Stop the old one after a new build, or it still answers: `pkill -f "blinkwright engine"` and `pkill -f "blinkwright-ide engine"`.
+- `blinkwright run --wait` waits forever if the program never stops. Scripts need a time limit.
+- Tests of the window need `cx.executor().allow_parking()`. Keys with `secondary-` crash, so use `main_key!`.
+- The window cannot be compiled for Windows or Linux from a Mac.
+- QEMU does not emulate the clocks of most Zephyr boards. Use `qemu_cortex_m0`, `mps2/an386` or `mps2/an521/cpu0`.
+- An emulated ESP32-S3 needs `CONFIG_ESP_CONSOLE_SECONDARY_NONE=y`. After another `chip`, delete `sdkconfig` and `build`.

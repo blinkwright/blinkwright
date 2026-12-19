@@ -38,6 +38,8 @@ use crate::{
 const POLL: Duration = Duration::from_millis(10);
 /// How often it looks for text from the program.
 const LOG: Duration = Duration::from_millis(25);
+/// The same while the SWO pin is used, because probes have little memory.
+const TRACE: Duration = Duration::from_millis(4);
 /// Time without clients before the engine ends.
 const IDLE: Duration = Duration::from_secs(10);
 /// The same with breakpoints, which would be lost.
@@ -488,7 +490,8 @@ impl Worker {
             return;
         }
         if now >= self.next_log {
-            self.next_log = now + LOG;
+            let is_timing = self.session.as_ref().is_some_and(Session::is_timing);
+            self.next_log = now + if is_timing { TRACE } else { LOG };
             self.receive_log();
         }
         let Some(session) = &mut self.session else {
