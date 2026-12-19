@@ -280,19 +280,51 @@ fn stop_tree(child: &mut Child) -> io::Result<()> {
     }
 }
 
+const LINE_BYTES: usize = 64 * 1024;
+const MAX_PROBLEMS: usize = 2048;
+const PROBLEM_BYTES: usize = 2 * 1024 * 1024;
+
 fn follow(folder: &Path, stream: impl Read, worker: &SyncSender<Incoming>) -> Vec<Problem> {
     let mut problems = Vec::new();
+    let mut budget = Some(PROBLEM_BYTES);
     let mut reader = BufReader::new(stream);
     let mut line = Vec::new();
-    while reader.read_until(b'\n', &mut line).is_ok_and(|n| n > 0) {
+    loop {
+        line.clear();
+        let size = reader
+            .by_ref()
+            .take(LINE_BYTES as u64 + 1)
+            .read_until(b'\n', &mut line);
+        if !matches!(size, Ok(1..)) {
+            break;
+        }
+        let long = line.len() > LINE_BYTES && !line.ends_with(b"\n");
+        if long {
+            line.truncate(LINE_BYTES);
+            line.extend_from_slice(b" [rest of line omitted]\n");
+        }
         let text = String::from_utf8_lossy(&line).into_owned();
-        if let Some(problem) = problem(folder, text.trim_end())
+        if let Some(remaining) = budget
+            && let Some(problem) = problem(folder, text.trim_end())
             && !problems.contains(&problem)
         {
-            problems.push(problem);
+            let bytes = problem.message.len() + problem.file.as_os_str().len();
+            if problems.len() >= MAX_PROBLEMS || bytes > remaining {
+                budget = None;
+                let warning =
+                    "Diagnostic limit reached. Check the build output for further messages.\n";
+                worker.send(Incoming::Output(warning.into())).ok();
+            } else {
+                budget = Some(remaining - bytes);
+                problems.push(problem);
+            }
         }
-        worker.send(Incoming::Output(text)).ok();
-        line.clear();
+        if worker.send(Incoming::Output(text)).is_err() {
+            break;
+        }
+        if long && reader.skip_until(b'\n').is_err() {
+            break;
+        }
     }
     problems
 }
@@ -329,6 +361,37 @@ fn problem(folder: &Path, line: &str) -> Option<Problem> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn oversized_line_cannot_hide_the_next_diagnostic() {
+        let (sender, events) = std::sync::mpsc::sync_channel(3);
+        let text = format!(
+            "{}\nsrc/main.c:7:2: error: missing\n",
+            "x".repeat(LINE_BYTES * 8)
+        );
+        let problems = follow(Path::new("."), text.as_bytes(), &sender);
+        assert_eq!(problems.len(), 1);
+        assert_eq!(problems[0].line, 7);
+        let Incoming::Output(first) = events.try_recv().unwrap() else {
+            panic!()
+        };
+        assert!(first.contains("omitted") && first.len() < LINE_BYTES + 100);
+    }
+
+    #[test]
+    fn caps_diagnostics_but_keeps_forwarding_output() {
+        let (sender, events) = std::sync::mpsc::sync_channel(MAX_PROBLEMS + 10);
+        let text: String = (1..=MAX_PROBLEMS + 3)
+            .map(|i| format!("main.c:{i}:2: error: missing\n"))
+            .collect();
+        let problems = follow(Path::new("."), text.as_bytes(), &sender);
+        assert_eq!(problems.len(), MAX_PROBLEMS);
+        let output: Vec<_> = events.try_iter().collect();
+        assert_eq!(output.len(), MAX_PROBLEMS + 4);
+        assert!(
+            matches!(output.last(), Some(Incoming::Output(text)) if text.ends_with("missing\n"))
+        );
+    }
 
     #[test]
     fn lists_boards_with_their_variants() {

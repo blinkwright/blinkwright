@@ -508,6 +508,56 @@ fn two_clients_see_the_same_session() {
     debugger.call(Pause {});
 }
 
+#[cfg(unix)]
+#[test]
+fn slow_socket_gets_a_gap_and_a_reply_after_build_output() {
+    use interprocess::local_socket::prelude::*;
+    use std::io::{BufRead as _, BufReader};
+
+    let Some(debugger) = Debugger::new() else {
+        return;
+    };
+    let mut project = project::Project::load(&debugger.folder).unwrap();
+    // A client that never reads would have exceeded the old 4096-line queue.
+    let lines = 6000;
+    fs::write(
+        debugger.folder.join("output.txt"),
+        format!("{}\n", "x".repeat(1024)).repeat(lines),
+    )
+    .unwrap();
+    project.build.command = "cat output.txt".into();
+    project.save(&debugger.folder).unwrap();
+    let mut slow = engine::connect_socket(&debugger.folder).unwrap();
+    slow.set_recv_timeout(Some(Duration::from_secs(5))).unwrap();
+    let request = |id| Message::request(id, &GetProtocol {}).to_line();
+    slow.write_all(request(1).as_bytes()).unwrap();
+    let mut reader = BufReader::new(slow);
+    let mut line = String::new();
+    reader.read_line(&mut line).unwrap();
+    assert_eq!(serde_json::from_str::<Message>(&line).unwrap().id, Some(1));
+
+    assert!(debugger.call(RunBuild {}).success);
+    assert_eq!(debugger.call(GetProtocol {}), VERSION);
+    reader.get_mut().write_all(request(2).as_bytes()).unwrap();
+    let (mut output, mut omitted) = (0, 0);
+    loop {
+        line.clear();
+        reader.read_line(&mut line).unwrap();
+        let message: Message = serde_json::from_str(&line).unwrap();
+        if message.id == Some(2) {
+            assert_eq!(message.result.unwrap(), VERSION);
+            break;
+        }
+        match message.into_event() {
+            Some(Event::Dropped(n)) => omitted += n as usize,
+            Some(Event::Output(text)) if !text.text.starts_with('$') => output += 1,
+            _ => {}
+        }
+    }
+    assert!(omitted > 0);
+    assert_eq!(output + omitted, lines);
+}
+
 #[test]
 fn builds_and_reports_errors() {
     let Some(debugger) = Debugger::new() else {
