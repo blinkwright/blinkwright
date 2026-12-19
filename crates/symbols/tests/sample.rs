@@ -406,3 +406,75 @@ fn knows_what_comes_after_a_line() {
     assert_eq!(program.inline_depth(line("sum += square;")), 0);
     assert_eq!(program.inline_depth(line("total += result;")), 1);
 }
+
+#[test]
+fn decides_conditions() {
+    let (program, mut chip, frames) = stopped();
+    let inner = Some(&frames[0]);
+    let mut decide = |text: &str| program.condition(text, inner, &mut chip);
+    for (text, expected) in [
+        ("sum == 101", true),
+        ("sum != 101 || square == 4", true),
+        ("sum - argument * 2 + 99 == 0", true),
+        ("(sum + 1) % 2 == 0 && !(i > 2)", true),
+        ("sum & 1 << 1", false),
+        ("sum&&i", true),
+        ("i >= 2u && i <= 0x2", true),
+        ("-1 < i", true),
+        ("channels[1].gain > 1.4f", true),
+        ("channels[1].gain*2 == 3.0", true),
+        ("channels[1].mode == MODE_ON", true),
+        ("channels[1].signed_bits < -1", true),
+        ("*(uint8_t *)second.name == 's'", true),
+        ("(*first.next).values[0][1] == 2", true),
+        ("1e-3 < 0.5", true),
+        // The right side would fail, but it does not matter.
+        ("second.next && second.next->next->next == 5", false),
+        ("total == 1 && 1 / total", false),
+    ] {
+        assert_eq!(decide(text), Ok(expected), "{text}");
+    }
+    let mut wrong = |text: &str| decide(text).unwrap_err().to_string();
+    assert_eq!(wrong("sum = 3"), "use `==` to compare");
+    assert_eq!(
+        wrong("sum == nothing"),
+        "there is no variable `nothing` here"
+    );
+    assert_eq!(wrong("sum == 1 &"), "a name is missing in ``");
+    assert_eq!(wrong("1 / 0"), "division by zero");
+    assert_eq!(wrong("(sum == 1"), "`)` is missing");
+    assert_eq!(wrong("channels[1].gain & 1"), "`&` needs whole numbers");
+    assert_eq!(wrong("channels[1]"), "a whole number is needed here");
+}
+
+#[test]
+fn finds_mistakes_before_the_program_runs() {
+    let (program, _, frames) = stopped();
+    let here = Some(frames[0].address);
+    let check = |text: &str| program.check_condition(text, here).is_ok();
+    assert!(check("sum > 100 && 5 / square"));
+    assert!(check("first.next->next->next == 0"));
+    // `sum` exists only in this function.
+    assert!(!check("local == 1"));
+    assert!(program.check_condition("sum == 1", None).is_err());
+    assert!(program.check_condition("total == 1", None).is_ok());
+    assert!(program.check_message("at {sum} and {i + 1}", here).is_ok());
+    assert!(program.check_message("at {sum", here).is_err());
+    assert!(program.check_message("at {some}", here).is_err());
+    assert!(program.check_message("at {sum,octal}", here).is_err());
+
+    assert!(program.fixed_place("channels[1].gain").unwrap().is_fixed());
+    assert!(program.fixed_place("*(uint32_t *)0x40020C14").is_ok());
+    assert!(program.fixed_place("first.next->name").is_err());
+}
+
+#[test]
+fn fills_messages() {
+    let (program, mut chip, frames) = stopped();
+    let inner = Some(&frames[0]);
+    let mut fill = |text: &str| program.fill(text, inner, &mut chip);
+    assert_eq!(fill("sum {sum}, {sum,hex}"), "sum 101, 0x00000065");
+    assert_eq!(fill("{i + square} of {{x}}"), "6 of {x}");
+    assert_eq!(fill("gain {channels[1].gain}"), "gain 1.5");
+    assert_eq!(fill("{other}"), "<there is no variable `other` here>");
+}

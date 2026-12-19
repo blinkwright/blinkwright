@@ -6,8 +6,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::{
-    Breakpoint, Failure, Format, Frame, Location, Problem, Request, State, Static, Status,
-    Variable, hex,
+    Breakpoint, Failure, Format, Frame, LineBreakpoint, Location, Problem, Request, State, Static,
+    Status, Variable, Watchpoint, WatchpointStatus, hex,
 };
 
 /// Defines the requests, and [`Call`], which is any of them.
@@ -96,9 +96,17 @@ requests! {
     } -> State;
 
     /// Replaces all breakpoints of a file.
-    "breakpoints.set" SetBreakpoints { file: PathBuf, lines: Vec<u32>, } -> Vec<Breakpoint>;
+    "breakpoints.set" SetBreakpoints {
+        file: PathBuf,
+        lines: Vec<LineBreakpoint>,
+    } -> Vec<Breakpoint>;
 
     "breakpoints" ListBreakpoints {} -> Vec<Breakpoint>;
+
+    /// Replaces all variables that stop the program when it uses them.
+    "watchpoints.set" SetWatchpoints { watchpoints: Vec<Watchpoint>, } -> Vec<WatchpointStatus>;
+
+    "watchpoints" ListWatchpoints {} -> Vec<WatchpointStatus>;
 
     /// The active functions, innermost first. The core must be halted.
     "stack" GetStack {} -> Vec<Frame>;

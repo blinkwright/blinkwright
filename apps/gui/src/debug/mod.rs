@@ -5,6 +5,7 @@ mod inspector;
 mod memory;
 mod peripherals;
 mod plot;
+pub mod rules;
 mod session;
 mod text;
 mod traces;

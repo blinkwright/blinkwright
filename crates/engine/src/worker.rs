@@ -17,11 +17,12 @@ use symbols::{Program, Write};
 
 use crate::{
     Error, Result,
-    breakpoints::Breakpoints,
+    breakpoints::{Breakpoints, DataPlan, Plan},
     build,
     core::from_dwarf,
     error, open, peripheral,
     peripheral::Peripherals,
+    rules::Hits,
     server::{ClientId, Incoming},
     session::Session,
     watch::Watch,
@@ -124,7 +125,7 @@ impl Worker {
         if session.state != State::Running {
             return Instant::now() + Duration::from_millis(100);
         }
-        if session.goal.as_ref().is_some_and(|goal| !goal.waits()) {
+        if session.is_passing() || session.goal.as_ref().is_some_and(|goal| !goal.waits()) {
             return Instant::now();
         }
         let watches = self.watches.values().map(Watch::next);
@@ -220,14 +221,26 @@ impl Worker {
         }
     }
 
-    fn plan(&self) -> crate::breakpoints::Plan {
+    fn plan(&self) -> Plan {
         let program = self.loaded.is_some().then_some(&self.program);
         let limit = self.session.as_ref().map(|session| session.limit);
-        self.breakpoints.plan(program, limit)
+        self.breakpoints.plan(program, limit, &self.hits())
+    }
+
+    fn plan_data(&self) -> DataPlan {
+        let limits = self.session.as_ref().map(|session| session.watch_limits);
+        self.breakpoints
+            .plan_data(&self.program, limits, &self.hits())
+    }
+
+    fn hits(&self) -> Hits {
+        let session = self.session.as_ref();
+        session.map_or_else(Hits::new, |session| session.hits.clone())
     }
 
     fn tell_breakpoints(&mut self) {
         self.tell(&Event::Breakpoints(self.plan().breakpoints));
+        self.tell(&Event::Watchpoints(self.plan_data().watchpoints));
     }
 
     fn project(&self) -> Result<Project> {
@@ -271,7 +284,7 @@ impl Worker {
             return;
         };
         let now = Instant::now();
-        let steps = session.goal.as_ref().is_some_and(|goal| !goal.waits());
+        let steps = session.is_passing() || session.goal.as_ref().is_some_and(|goal| !goal.waits());
         if now >= self.next_poll || steps {
             self.next_poll = now + POLL;
             match session.poll(&self.program) {
@@ -279,6 +292,9 @@ impl Worker {
                     self.failures = 0;
                     self.receive_log();
                     self.tell_state();
+                    if self.breakpoints.has_rules() {
+                        self.tell_breakpoints();
+                    }
                 }
                 Ok(false) => self.failures = 0,
                 Err(error) => self.failed(&error),
@@ -319,6 +335,13 @@ impl Worker {
         let texts = self.session.as_mut().and_then(|s| s.log().ok());
         for (channel, text) in texts.unwrap_or_default() {
             self.tell(&Event::Log(Log { channel, text }));
+        }
+        let messages = self
+            .session
+            .as_mut()
+            .map(|s| std::mem::take(&mut s.messages));
+        if let Some(messages) = messages.filter(|messages| !messages.is_empty()) {
+            self.tell(&Event::Messages(messages));
         }
     }
 
@@ -369,7 +392,7 @@ impl Worker {
                 reply(&request, &())
             }
             Call::Run(request) => {
-                let state = self.control(|session, _| session.run())?;
+                let state = self.control(Session::run)?;
                 reply(&request, &state)
             }
             Call::Pause(request) => {
@@ -388,20 +411,34 @@ impl Worker {
             Call::Reset(request) => {
                 let state = self.control(|session, program| {
                     session.reset(program)?;
-                    if request.halt { Ok(()) } else { session.run() }
+                    if request.halt {
+                        Ok(())
+                    } else {
+                        session.run(program)
+                    }
                 })?;
                 reply(&request, &state)
             }
             Call::SetBreakpoints(request) => {
                 self.load_program();
                 self.breakpoints
-                    .set(request.file.clone(), request.lines.clone());
+                    .set_lines(request.file.clone(), request.lines.clone());
                 let breakpoints = self.apply_breakpoints()?;
                 reply(&request, &breakpoints)
             }
             Call::ListBreakpoints(request) => {
                 self.load_program();
                 reply(&request, &self.plan().breakpoints)
+            }
+            Call::SetWatchpoints(request) => {
+                self.load_program();
+                self.breakpoints.set_data(request.watchpoints.clone());
+                let watchpoints = self.apply_watchpoints()?;
+                reply(&request, &watchpoints)
+            }
+            Call::ListWatchpoints(request) => {
+                self.load_program();
+                reply(&request, &self.plan_data().watchpoints)
             }
             Call::GetStack(request) => {
                 let (session, program) = self.session()?;
@@ -600,6 +637,7 @@ impl Worker {
         }
         self.session = Some(session);
         self.apply_breakpoints()?;
+        self.apply_watchpoints()?;
         let (session, program) = self.session()?;
         if write
             && !project.debug.stop_at.is_empty()
@@ -609,7 +647,7 @@ impl Worker {
                 Some(range) => program.after_prologue(&range),
                 None => start,
             };
-            session.run_to_address(place, 0, Reason::Start)?;
+            session.run_to_address(program, place, 0, Reason::Start)?;
         }
         Ok(())
     }
@@ -618,10 +656,19 @@ impl Worker {
     fn apply_breakpoints(&mut self) -> Result<Vec<api::Breakpoint>> {
         let plan = self.plan();
         if let Some(session) = &mut self.session {
-            session.set_breakpoints(&plan.addresses)?;
+            session.set_breakpoints(plan.addresses)?;
         }
         self.tell(&Event::Breakpoints(plan.breakpoints.clone()));
         Ok(plan.breakpoints)
+    }
+
+    fn apply_watchpoints(&mut self) -> Result<Vec<api::WatchpointStatus>> {
+        let plan = self.plan_data();
+        if let Some(session) = &mut self.session {
+            session.set_watchpoints(&self.program, plan.watched)?;
+        }
+        self.tell(&Event::Watchpoints(plan.watchpoints.clone()));
+        Ok(plan.watchpoints)
     }
 
     fn evaluate(

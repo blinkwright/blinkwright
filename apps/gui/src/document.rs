@@ -236,7 +236,17 @@ impl LineDecorationProvider for Marks {
                 Some(BreakpointState::NoCode | BreakpointState::NoSlot { .. }) => {
                     (assets::BREAKPOINT_OFF, theme.muted_foreground)
                 }
-                _ => (assets::BREAKPOINT, theme.danger),
+                Some(BreakpointState::Wrong { .. }) => {
+                    (assets::BREAKPOINT_OFF, theme.muted_foreground)
+                }
+                _ => {
+                    let icon = match breakpoints.rule(&path, row) {
+                        Some(rule) if !rule.message.is_empty() => assets::BREAKPOINT_MESSAGE,
+                        Some(rule) if !rule.is_empty() => assets::BREAKPOINT_RULE,
+                        _ => assets::BREAKPOINT,
+                    };
+                    (icon, theme.danger)
+                }
             };
             result.push(LineDecoration::new(row).with_gutter_icon(icon, color));
         }

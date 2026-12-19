@@ -12,6 +12,7 @@ mod fault;
 mod open;
 mod peripheral;
 mod rtt;
+mod rules;
 mod server;
 mod session;
 mod socket;

@@ -8,7 +8,11 @@ mod library;
 use std::{collections::HashMap, ffi::CString, path::Path};
 
 use library::{HwStatus, Library};
-use probe::{Error, Halt, Interface, Options, Probe, ProbeInfo, ProbeKind, Register, Result};
+use probe::{
+    Error, Halt, Interface, Options, Probe, ProbeInfo, ProbeKind, Register, Result, Watchpoint,
+    WatchpointLimits,
+    cortex_m::{self, Words},
+};
 
 const INTERFACE_JTAG: i32 = 0;
 const INTERFACE_SWD: i32 = 1;
@@ -77,6 +81,18 @@ impl JLink {
             jlink.library.reset()?;
         }
         Ok(jlink)
+    }
+}
+
+/// The library has no simple function for watchpoints, so the registers of the
+/// core are used directly.
+impl Words for JLink {
+    fn read_word(&mut self, address: u32) -> Result<u32> {
+        self.read_u32(address)
+    }
+
+    fn write_word(&mut self, address: u32, value: u32) -> Result<()> {
+        self.library.write_memory(address, &value.to_le_bytes())
     }
 }
 
@@ -159,6 +175,22 @@ impl Probe for JLink {
             Some(handle) => self.library.clear_breakpoint(handle),
             None => Ok(()),
         }
+    }
+
+    fn watchpoint_limits(&mut self) -> Result<WatchpointLimits> {
+        cortex_m::watchpoint_limits(self)
+    }
+
+    fn set_watchpoint(&mut self, watchpoint: &Watchpoint) -> Result<()> {
+        cortex_m::set_watchpoint(self, watchpoint)
+    }
+
+    fn clear_watchpoint(&mut self, watchpoint: &Watchpoint) -> Result<()> {
+        cortex_m::clear_watchpoint(self, watchpoint)
+    }
+
+    fn watchpoint_hit(&mut self) -> Result<Option<u32>> {
+        cortex_m::watchpoint_hit(self)
     }
 
     fn program(&mut self, elf: &Path) -> Result<()> {

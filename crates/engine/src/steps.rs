@@ -69,6 +69,17 @@ impl Goal {
             Self::Line(step) => step.waits.is_some(),
         }
     }
+
+    /// The way from the reset to `main`.
+    pub fn is_start(&self) -> bool {
+        matches!(
+            self,
+            Self::Place {
+                reason: Reason::Start,
+                ..
+            }
+        )
+    }
 }
 
 impl Core {
@@ -118,6 +129,7 @@ impl Session {
                     moved: false,
                 };
                 self.goal = Some(Goal::Line(step));
+                self.remember_contents(program);
                 self.advance(program)?;
                 Ok(())
             }
@@ -127,10 +139,22 @@ impl Session {
     fn step_instruction(&mut self, program: &Program) -> Result<()> {
         let pc = self.core.pc()?;
         if sleeps(self.core.word_at(pc)?) {
-            return self.run_to_address(pc + 2, 0, Reason::Step);
+            return self.run_to_address(program, pc + 2, 0, Reason::Step);
         }
-        self.core.step()?;
-        self.stopped(program, Reason::Step)
+        self.remember_contents(program);
+        self.single_step()?;
+        let used = self.data_was_used()? && self.stops_for_data(program)?;
+        let reason = if used {
+            Reason::Watchpoint
+        } else {
+            Reason::Step
+        };
+        self.stopped(program, reason)
+    }
+
+    fn single_step(&mut self) -> Result<()> {
+        self.judged = None;
+        self.core.step()
     }
 
     fn step_out(&mut self, program: &Program) -> Result<()> {
@@ -138,7 +162,7 @@ impl Session {
             return error("no function has called this one");
         };
         let stack = self.core.sp()?;
-        self.run_to_address(caller, stack, Reason::Step)
+        self.run_to_address(program, caller, stack, Reason::Step)
     }
 
     /// The address where the function returns to.
@@ -154,20 +178,27 @@ impl Session {
         let Some(found) = program.resolve_line(file, line) else {
             return error("there is no code at this line");
         };
-        self.run_to_address(found.addresses[0], 0, Reason::Step)
+        self.run_to_address(program, found.addresses[0], 0, Reason::Step)
     }
 
-    pub fn run_to_address(&mut self, address: u32, stack: u32, reason: Reason) -> Result<()> {
+    pub fn run_to_address(
+        &mut self,
+        program: &Program,
+        address: u32,
+        stack: u32,
+        reason: Reason,
+    ) -> Result<()> {
         self.set_temporary(address)?;
         self.goal = Some(Goal::Place { stack, reason });
-        self.resume()?;
+        self.resume(program)?;
         self.state = State::Running;
         Ok(())
     }
 
     /// The core has halted at a temporary breakpoint. Returns true if the state
-    /// for the user has changed.
-    pub(crate) fn arrived(&mut self, program: &Program, pc: u32) -> Result<bool> {
+    /// for the user has changed. `stops` tells whether the user has a breakpoint
+    /// there too.
+    pub(crate) fn arrived(&mut self, program: &Program, stops: bool) -> Result<bool> {
         let stack = self.core.sp()?;
         let (wanted, last, reason) = match &self.goal {
             Some(Goal::Place { stack, reason }) => (*stack, true, *reason),
@@ -176,8 +207,8 @@ impl Session {
             })) => (wait.stack, wait.last, Reason::Step),
             _ => (0, true, Reason::Step),
         };
-        if stack < wanted && !self.has_breakpoint(pc) {
-            self.resume()?;
+        if stack < wanted && !stops {
+            self.resume(program)?;
             return Ok(false);
         }
         self.clear_temporary()?;
@@ -212,7 +243,7 @@ impl Session {
                     }
                     step.waits = Some(wait);
                     self.goal = Some(Goal::Line(step));
-                    self.resume()?;
+                    self.resume(program)?;
                     self.state = State::Running;
                     return Ok(before != self.state);
                 }
@@ -249,7 +280,10 @@ impl Session {
                 return Ok(run_to(addresses));
             }
         }
-        self.core.step()?;
+        self.single_step()?;
+        if self.data_was_used()? && self.stops_for_data(program)? {
+            return Ok(Next::Done(Reason::Watchpoint));
+        }
         step.count += 1;
         step.moved = true;
         Ok(Next::Continue)
@@ -269,7 +303,7 @@ impl Session {
             };
         }
         let new_line = program.location(pc) != step.line;
-        if new_line && self.has_breakpoint(pc) {
+        if new_line && self.has_breakpoint(pc) && self.stops_at(program, pc) {
             return Ok(Next::Done(Reason::Breakpoint));
         }
         let deeper = !step.into && program.inline_depth(pc) > step.depth;

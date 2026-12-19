@@ -49,6 +49,15 @@ struct Step {
 impl Program {
     /// The functions that are active now, innermost first.
     pub fn unwind(&self, context: &mut dyn Context) -> Vec<Frame> {
+        self.unwind_to(LIMIT, context)
+    }
+
+    /// Only the first of them, which is faster.
+    pub fn innermost(&self, context: &mut dyn Context) -> Option<Frame> {
+        self.unwind_to(1, context).into_iter().next()
+    }
+
+    fn unwind_to(&self, limit: usize, context: &mut dyn Context) -> Vec<Frame> {
         let registers: HashMap<u16, u32> = (0..=15)
             .filter_map(|number| Some((number, context.register(number)?)))
             .collect();
@@ -58,7 +67,7 @@ impl Program {
             exact: true,
         };
         let mut frames = Vec::new();
-        while frames.len() < LIMIT {
+        while frames.len() < limit {
             let Some(&pc) = step.registers.get(&register::PC) else {
                 break;
             };

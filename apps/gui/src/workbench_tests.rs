@@ -317,6 +317,76 @@ fn debugs_the_demo(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn stops_by_rules_and_variables(cx: &mut TestAppContext) {
+    let Some((project, main)) = debug_project("rules") else {
+        return;
+    };
+    let (workbench, mut cx) = open(&project, cx);
+    let source = fs::read_to_string(&main).unwrap();
+    let row = source.lines().position(|l| l.contains("motor_step(&motor"));
+    let row = row.unwrap();
+    cx.update(|window, cx| {
+        workbench.update(cx, |w, cx| {
+            w.open(main.clone(), window, cx);
+            w.breakpoints.update(cx, |breakpoints, cx| {
+                let rule = api::Rule {
+                    message: "now {now}".into(),
+                    ..api::Rule::default()
+                };
+                breakpoints.set_rule(&main, row, rule);
+                let watchpoint = api::Watchpoint {
+                    expression: "ticks_ms".into(),
+                    access: api::Access::Change,
+                    rule: api::Rule {
+                        condition: "ticks_ms == 30".into(),
+                        ..api::Rule::default()
+                    },
+                };
+                breakpoints.set_variable(None, watchpoint);
+                cx.notify();
+            });
+            w.run_or_halt(window, cx);
+        });
+    });
+    let stopped = |reason: api::Reason| {
+        move |w: &Workbench, cx: &gpui_kit::App| {
+            let session = w.session.read(cx);
+            session.stop().is_some_and(|stop| stop.reason == reason)
+        }
+    };
+    wait(&workbench, &mut cx, "main", stopped(api::Reason::Start));
+    cx.simulate_keystrokes("f5");
+    wait(
+        &workbench,
+        &mut cx,
+        "the variable",
+        stopped(api::Reason::Watchpoint),
+    );
+    workbench.read_with(&cx, |w, cx| {
+        let session = w.session.read(cx);
+        let stop = session.stop().unwrap();
+        assert_eq!(stop.explanation, ["ticks_ms changed from 29 to 30"]);
+        let log = session.log.to_text();
+        assert!(log.lines().any(|line| line.starts_with("now ")), "{log}");
+    });
+
+    // The dialogs show what is set.
+    cx.update(|window, cx| {
+        workbench.update(cx, |w, cx| {
+            w.edit_breakpoint(row, window, cx);
+        });
+    });
+    cx.run_until_parked();
+    cx.update(|window, cx| {
+        assert!(window.has_active_dialog(cx));
+        window.close_dialog(cx);
+        workbench.update(cx, |w, cx| w.stop_at_variable(window, cx));
+    });
+    cx.run_until_parked();
+    assert!(cx.update(|window, cx| window.has_active_dialog(cx)));
+}
+
+#[gpui_kit::test]
 fn marks_lines_without_code(cx: &mut TestAppContext) {
     let Some((project, main)) = debug_project("marks") else {
         return;

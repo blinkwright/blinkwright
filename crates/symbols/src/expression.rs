@@ -53,13 +53,7 @@ impl Program {
         frame: Option<&Frame>,
         context: &mut dyn Context,
     ) -> Result<Place> {
-        let mut parser = Parser {
-            program: self,
-            frame,
-            context,
-            text: expression,
-            rest: expression.trim_start(),
-        };
+        let mut parser = Parser::new(self, frame, context, expression);
         if parser.rest.is_empty() {
             return error("type the name of a variable");
         }
@@ -274,15 +268,31 @@ pub(crate) fn register_bytes(
     Some(bytes)
 }
 
-struct Parser<'a> {
+pub(crate) struct Parser<'a> {
     program: &'a Program,
     frame: Option<&'a Frame>,
     context: &'a mut dyn Context,
     text: &'a str,
-    rest: &'a str,
+    /// What was not read yet.
+    pub(crate) rest: &'a str,
 }
 
 impl<'a> Parser<'a> {
+    pub(crate) fn new(
+        program: &'a Program,
+        frame: Option<&'a Frame>,
+        context: &'a mut dyn Context,
+        text: &'a str,
+    ) -> Self {
+        Self {
+            program,
+            frame,
+            context,
+            text,
+            rest: text.trim_start(),
+        }
+    }
+
     fn take(&mut self, token: &str) -> bool {
         match self.rest.strip_prefix(token) {
             Some(rest) => {
@@ -315,7 +325,9 @@ impl<'a> Parser<'a> {
         Some(word)
     }
 
-    fn unary(&mut self, depth: u32) -> Result<Place> {
+    /// A variable with everything that belongs to it, but without the operators
+    /// between two values.
+    pub(crate) fn unary(&mut self, depth: u32) -> Result<Place> {
         if depth > 32 {
             return error("the expression is too deep");
         }

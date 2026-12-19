@@ -60,6 +60,8 @@ actions!(
         RunToCursor,
         WatchSelection,
         ToggleBreakpoint,
+        EditBreakpoint,
+        StopAtVariable,
         ClearBreakpoints,
         ToggleTheme,
         Quit
@@ -95,6 +97,10 @@ const COMMANDS: &[NamedAction] = &[
     ("Run to the cursor", || Box::new(RunToCursor)),
     ("Watch the selected variable", || Box::new(WatchSelection)),
     ("Set or remove a breakpoint", || Box::new(ToggleBreakpoint)),
+    ("Breakpoint with a condition or a message", || {
+        Box::new(EditBreakpoint)
+    }),
+    ("Stop when a variable changes", || Box::new(StopAtVariable)),
     ("Remove all breakpoints", || Box::new(ClearBreakpoints)),
     ("Edit layout", || Box::new(EditMode)),
     ("Debug layout", || Box::new(DebugMode)),
@@ -242,6 +248,8 @@ fn menus() -> Vec<Menu> {
             MenuItem::action("Run to the Cursor", RunToCursor),
             item(),
             MenuItem::action("Set or Remove a Breakpoint", ToggleBreakpoint),
+            MenuItem::action("Breakpoint with a Condition or a Message…", EditBreakpoint),
+            MenuItem::action("Stop When a Variable Changes…", StopAtVariable),
             MenuItem::action("Remove All Breakpoints", ClearBreakpoints),
             MenuItem::action("Watch the Selected Variable", WatchSelection),
         ]),
@@ -312,6 +320,7 @@ fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl-f10", RunToCursor, None),
         KeyBinding::new("shift-f9", WatchSelection, None),
         KeyBinding::new("f9", ToggleBreakpoint, None),
+        KeyBinding::new("ctrl-f9", EditBreakpoint, None),
         KeyBinding::new(main_key!("shift-l"), ToggleTheme, None),
         KeyBinding::new(main_key!("q"), Quit, None),
     ]);

@@ -1,6 +1,6 @@
 //! The user's settings inside the running program, and the dialogs for them.
 
-mod controls;
+pub(crate) mod controls;
 mod dialog;
 mod guide;
 mod project_form;

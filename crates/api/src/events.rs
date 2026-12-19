@@ -11,6 +11,9 @@ use crate::{Halt, Interface, Location, Variable};
 pub enum Event {
     State(State),
     Breakpoints(Vec<Breakpoint>),
+    Watchpoints(Vec<WatchpointStatus>),
+    /// Texts of breakpoints that print instead of stopping.
+    Messages(Vec<Printed>),
     Samples(Samples),
     /// Text from the program.
     Log(Log),
@@ -74,7 +77,7 @@ pub struct Stop {
     pub address: u32,
     pub function: Option<String>,
     pub location: Option<Location>,
-    /// Why a fault happened, in words.
+    /// Why a fault happened, or what a watched variable did, in words.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub explanation: Vec<String>,
 }
@@ -102,12 +105,104 @@ impl From<Halt> for Reason {
     }
 }
 
+/// What happens when the program comes to a breakpoint or watchpoint. Without
+/// any content it always stops.
+///
+/// The core stands still for a moment while a rule is checked.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Rule {
+    /// Only when this is true, for example `motor.duty > 0.9`.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub condition: String,
+    /// Passes so many times before it does something.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub skip: u32,
+    /// Prints this and goes on, for example `speed {motor.speed_rpm}`.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub message: String,
+}
+
+fn is_zero(number: &u32) -> bool {
+    *number == 0
+}
+
+impl Rule {
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+/// What a user asks for at a line.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LineBreakpoint {
+    pub line: u32,
+    #[serde(flatten)]
+    pub rule: Rule,
+}
+
+impl From<u32> for LineBreakpoint {
+    fn from(line: u32) -> Self {
+        Self {
+            line,
+            rule: Rule::default(),
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Breakpoint {
     pub file: PathBuf,
     /// Where the user wants it.
     pub line: u32,
+    #[serde(flatten)]
+    pub rule: Rule,
+    /// How many times the program was here since its start, with a true
+    /// condition.
+    #[serde(default)]
+    pub hits: u32,
     pub state: BreakpointState,
+}
+
+/// Which accesses to a variable count.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Access {
+    /// Writing another value.
+    #[default]
+    Change,
+    Write,
+    Read,
+    /// Reading and writing.
+    Any,
+}
+
+/// Stops the program when it uses a variable.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct Watchpoint {
+    /// A variable or an address that stays at one place.
+    pub expression: String,
+    #[serde(default)]
+    pub access: Access,
+    #[serde(flatten)]
+    pub rule: Rule,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct WatchpointStatus {
+    #[serde(flatten)]
+    pub watchpoint: Watchpoint,
+    #[serde(default)]
+    pub hits: u32,
+    pub state: BreakpointState,
+}
+
+/// A text from a breakpoint with a message.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Printed {
+    /// Seconds since the connection.
+    pub time: f64,
+    pub text: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -116,12 +211,14 @@ pub enum BreakpointState {
     /// Nothing is known before the program is built.
     Waiting,
     /// Set, or ready to be set when a chip is connected. The line can be a
-    /// later one than the user wanted.
+    /// later one than the user wanted. It is 0 for variables.
     Ready { line: u32 },
     /// There is no code at this line.
     NoCode,
-    /// The chip has no free breakpoint for it.
+    /// The chip has no free unit for it.
     NoSlot { limit: usize },
+    /// The condition, the message or the variable has a mistake.
+    Wrong { why: String },
 }
 
 /// An active function.

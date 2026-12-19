@@ -26,7 +26,7 @@ use crate::{
     COMMANDS, OpenFolder,
     assistant::{Assistant, ProblemsChanged},
     breakpoints::Breakpoints,
-    debug::{BottomPanel, Inspector, Session, SessionEvent, ShowLine, Tab},
+    debug::{BottomPanel, Inspector, Session, SessionEvent, ShowLine, Tab, rules},
     dialogs,
     document::Document,
     files::{self, Entry},
@@ -1040,19 +1040,34 @@ impl Workbench {
     }
 
     /// Follows the selected text, or the word at the cursor.
-    pub fn watch_selection(&mut self, cx: &mut Context<Self>) {
-        let Some(document) = self.documents.get(self.active) else {
-            return;
-        };
+    /// The selected text, or the variable at the cursor.
+    fn selected_expression(&self, cx: &App) -> Option<String> {
+        let document = self.documents.get(self.active)?;
         let editor = document.editor.read(cx);
         let (text, range) = (editor.text().to_string(), editor.selected_range());
-        let expression = if range.is_empty() {
+        Some(if range.is_empty() {
             expression_at(&text, range.start).to_owned()
         } else {
             text[range].to_owned()
+        })
+    }
+
+    pub fn watch_selection(&mut self, cx: &mut Context<Self>) {
+        let Some(expression) = self.selected_expression(cx) else {
+            return;
         };
         self.session
             .update(cx, |session, cx| session.add_watch(&expression, cx));
+    }
+
+    /// Asks for the variable whose use stops the program.
+    pub fn stop_at_variable(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let expression = self.selected_expression(cx).unwrap_or_default();
+        let suggestion = api::Watchpoint {
+            expression,
+            ..Default::default()
+        };
+        rules::edit_variable(&self.breakpoints, Some(suggestion), window, cx);
     }
 
     fn session_event(&mut self, event: &SessionEvent, window: &mut Window, cx: &mut Context<Self>) {
@@ -1139,6 +1154,12 @@ impl Workbench {
             breakpoints.toggle(&path, row);
             cx.notify();
         });
+    }
+
+    pub fn edit_breakpoint(&mut self, row: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(document) = self.documents.get(self.active) {
+            rules::edit_line(&self.breakpoints, &document.path(), row, window, cx);
+        }
     }
 
     pub(crate) fn cursor(&self, cx: &App) -> Option<Position> {

@@ -8,7 +8,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use probe::{Error, Halt, Register, Result};
+use probe::{Access, Error, Halt, Register, Result, Watchpoint};
 
 use crate::connection;
 
@@ -22,6 +22,9 @@ pub struct Gdb {
     received: Vec<u8>,
     running: bool,
     reason: Halt,
+    /// The address of the watchpoint that stopped the program.
+    hit: Option<u32>,
+    watched: Vec<Watchpoint>,
     /// QEMU's numbers of the registers, by name.
     numbers: HashMap<String, u32>,
 }
@@ -49,6 +52,8 @@ impl Gdb {
             received: Vec::new(),
             running: false,
             reason: Halt::Request,
+            hit: None,
+            watched: Vec::new(),
             numbers: HashMap::new(),
         };
         // Steps must not enter interrupts, and time stands still meanwhile.
@@ -118,28 +123,58 @@ impl Gdb {
             let stop = self.receive();
             self.stream.set_nonblocking(false).map_err(connection)?;
             if let Some(stop) = stop? {
-                self.stopped(&stop);
+                self.stopped(&stop)?;
             }
         }
         Ok(self.running)
     }
 
-    fn stopped(&mut self, packet: &str) {
+    fn stopped(&mut self, packet: &str) -> Result<()> {
         self.running = false;
+        self.hit = watched_address(packet);
         // Signal 5 is a breakpoint or a step, signal 2 is our own request.
         let signal = packet.get(1..3);
-        self.reason = if signal == Some("05") {
+        self.reason = if self.hit.is_some() {
+            Halt::Watchpoint
+        } else if signal == Some("05") {
             Halt::Breakpoint
         } else {
             Halt::Request
         };
+        if self.hit.is_some() {
+            self.finish_access()?;
+        }
+        Ok(())
+    }
+
+    /// QEMU stops before the instruction that uses the variable, real chips
+    /// stop after it. Without this step it would stop there again and again.
+    fn finish_access(&mut self) -> Result<()> {
+        for watchpoint in self.watched.clone() {
+            self.point(
+                false,
+                kind_of(&watchpoint),
+                watchpoint.address,
+                watchpoint.size,
+            )?;
+        }
+        self.request("s")?;
+        for watchpoint in self.watched.clone() {
+            self.point(
+                true,
+                kind_of(&watchpoint),
+                watchpoint.address,
+                watchpoint.size,
+            )?;
+        }
+        Ok(())
     }
 
     pub fn halt(&mut self) -> Result<()> {
         if self.is_running()? {
             self.stream.write_all(&[3]).map_err(connection)?;
             let stop = self.packet()?;
-            self.stopped(&stop);
+            self.stopped(&stop)?;
         }
         Ok(())
     }
@@ -153,8 +188,11 @@ impl Gdb {
     }
 
     pub fn step(&mut self) -> Result<()> {
-        self.request("s")?;
-        self.reason = Halt::Request;
+        let stop = self.request("s")?;
+        self.stopped(&stop)?;
+        if self.hit.is_none() {
+            self.reason = Halt::Request;
+        }
         Ok(())
     }
 
@@ -219,19 +257,38 @@ impl Gdb {
         Ok(())
     }
 
+    pub fn breakpoint(&mut self, set: bool, address: u32) -> Result<()> {
+        self.point(set, '1', address, 2)
+    }
+
+    pub fn watchpoint(&mut self, set: bool, watchpoint: &Watchpoint) -> Result<()> {
+        let kind = kind_of(watchpoint);
+        self.point(set, kind, watchpoint.address, watchpoint.size)?;
+        self.watched.retain(|known| known != watchpoint);
+        if set {
+            self.watched.push(*watchpoint);
+        }
+        Ok(())
+    }
+
+    pub fn take_watchpoint_hit(&mut self) -> Option<u32> {
+        self.hit.take()
+    }
+
     /// `Z` sets and `z` clears. Both do nothing the second time.
-    pub fn breakpoint(&mut self, action: char, address: u32) -> Result<()> {
+    fn point(&mut self, set: bool, kind: char, address: u32, size: u32) -> Result<()> {
         let running = self.is_running()?;
         if running {
             self.halt()?;
         }
-        let answer = self.request(&format!("{action}1,{address:x},2"))?;
+        let action = if set { 'Z' } else { 'z' };
+        let answer = self.request(&format!("{action}{kind},{address:x},{size:x}"))?;
         if running && self.reason == Halt::Request {
             self.run()?;
         }
-        if answer != "OK" && action == 'Z' {
+        if answer != "OK" && set {
             return Err(Error::Target(format!(
-                "cannot set a breakpoint at {address:#010x}"
+                "the emulator cannot stop at {address:#010x}"
             )));
         }
         Ok(())
@@ -279,6 +336,21 @@ impl Gdb {
             }
         }
     }
+}
+
+/// The number of the protocol for each kind of access.
+fn kind_of(watchpoint: &Watchpoint) -> char {
+    match watchpoint.access {
+        Access::Write => '2',
+        Access::Read => '3',
+        Access::Any => '4',
+    }
+}
+
+/// `T05thread:01;watch:20000010;`, also `rwatch` and `awatch`.
+fn watched_address(packet: &str) -> Option<u32> {
+    let (_, rest) = packet.split_once("watch:")?;
+    u32::from_str_radix(rest.split(';').next()?, 16).ok()
 }
 
 /// Registers without a number follow the one before.
@@ -356,6 +428,13 @@ mod tests {
         assert_eq!(parse(b"+$OK#9"), None);
         assert_eq!(parse(b"$0* #7a"), Some(("0000".into(), 7)));
         assert_eq!(checksum(b"OK"), 0x9a);
+    }
+
+    #[test]
+    fn finds_the_watched_address() {
+        let address = |packet| watched_address(packet);
+        assert_eq!(address("T05thread:01;awatch:2000001c;"), Some(0x2000_001C));
+        assert_eq!(address("T05thread:01;"), None);
     }
 
     #[test]

@@ -57,6 +57,31 @@ pub enum Halt {
     Fault,
 }
 
+/// Which accesses to a variable a watchpoint sees.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Access {
+    Read,
+    Write,
+    Any,
+}
+
+/// A part of the memory that the chip itself observes. `size` is a power of
+/// two, and `address` is a multiple of it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Watchpoint {
+    pub address: u32,
+    pub size: u32,
+    pub access: Access,
+}
+
+/// What the chip can observe at the same time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WatchpointLimits {
+    pub count: usize,
+    /// Largest size of one of them.
+    pub size: u32,
+}
+
 /// An open connection to a target through a debug probe.
 ///
 /// Opening a connection must not reset or halt the target, unless
@@ -100,6 +125,17 @@ pub trait Probe: Send {
 
     /// Does nothing when there is no breakpoint at this address.
     fn clear_breakpoint(&mut self, address: u32) -> Result<()>;
+
+    fn watchpoint_limits(&mut self) -> Result<WatchpointLimits>;
+
+    fn set_watchpoint(&mut self, watchpoint: &Watchpoint) -> Result<()>;
+
+    /// Does nothing when it is not set.
+    fn clear_watchpoint(&mut self, watchpoint: &Watchpoint) -> Result<()>;
+
+    /// An address in the watchpoint that halted the core with
+    /// [`Halt::Watchpoint`]. Can be asked only once for each halt.
+    fn watchpoint_hit(&mut self) -> Result<Option<u32>>;
 
     /// Writes an ELF file to the chip and verifies it. The core is halted after
     /// a reset when this returns.

@@ -9,7 +9,7 @@ A fast, native, open-source IDE for microcontroller firmware, built around the d
 ## Progress
 
 <!-- progress: written by `cargo xtask features` -->
-**21 of 113 functions are done** and 30 can be tried as a preview.
+**21 of 113 functions are done** and 33 can be tried as a preview.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/progress-dark.svg">

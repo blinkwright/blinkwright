@@ -4,6 +4,7 @@
 //! Nothing here talks to a target. Memory and registers come in through
 //! [`Context`], so everything can be tested without hardware.
 
+mod condition;
 mod expression;
 mod lines;
 mod load;

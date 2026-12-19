@@ -8,6 +8,12 @@ pub const BREAKPOINT: &str = "blinkwright/breakpoint.svg";
 
 pub const BREAKPOINT_OFF: &str = "blinkwright/breakpoint-off.svg";
 
+/// Stops only sometimes.
+pub const BREAKPOINT_RULE: &str = "blinkwright/breakpoint-rule.svg";
+
+/// Prints a message instead of stopping.
+pub const BREAKPOINT_MESSAGE: &str = "blinkwright/breakpoint-message.svg";
+
 /// The program is halted at a breakpoint.
 pub const BREAKPOINT_HALTED: &str = "blinkwright/breakpoint-halted.svg";
 
@@ -23,6 +29,10 @@ impl AssetSource for Assets {
         match path {
             BREAKPOINT => Ok(Some(Cow::Borrowed(include_bytes!("breakpoint.svg")))),
             BREAKPOINT_OFF => Ok(Some(Cow::Borrowed(include_bytes!("breakpoint-off.svg")))),
+            BREAKPOINT_RULE => Ok(Some(Cow::Borrowed(include_bytes!("breakpoint-rule.svg")))),
+            BREAKPOINT_MESSAGE => Ok(Some(Cow::Borrowed(include_bytes!(
+                "breakpoint-message.svg"
+            )))),
             BREAKPOINT_HALTED => Ok(Some(Cow::Borrowed(include_bytes!("breakpoint-halted.svg")))),
             STEP_OVER => Ok(Some(Cow::Borrowed(include_bytes!("step-over.svg")))),
             STEP_INTO => Ok(Some(Cow::Borrowed(include_bytes!("step-into.svg")))),

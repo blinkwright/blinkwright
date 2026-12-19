@@ -8,7 +8,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use crate::{Error, Halt, Result};
+use crate::{Access, Error, Halt, Result, Watchpoint, WatchpointLimits};
 
 const DFSR: u32 = 0xE000_ED30;
 const AIRCR: u32 = 0xE000_ED0C;
@@ -18,6 +18,11 @@ const DCRDR: u32 = 0xE000_EDF8;
 const DEMCR: u32 = 0xE000_EDFC;
 const FP_CTRL: u32 = 0xE000_2000;
 const FP_COMP0: u32 = 0xE000_2008;
+
+const DWT_CTRL: u32 = 0xE000_1000;
+/// Comparator, mask and function of the first unit. The next follow after 16
+/// bytes.
+const DWT_COMP0: u32 = 0xE000_1020;
 
 const DBGKEY: u32 = 0xA05F << 16;
 const C_DEBUGEN: u32 = 1;
@@ -33,6 +38,13 @@ const VC_HARDERR: u32 = 1 << 10;
 /// Enables the watchpoint and trace units.
 const TRCENA: u32 = 1 << 24;
 const SYSRESETREQ: u32 = 0x05FA_0004;
+
+/// The unit has seen an access. Reading clears this bit.
+const DWT_MATCHED: u32 = 1 << 24;
+/// What an Armv8-M unit can do. Zero on older cores.
+const DWT_ID: u32 = 0x1F << 27;
+/// Armv7-M allows more, but no variable needs it.
+const LARGEST_WATCHPOINT: u32 = 1 << 15;
 
 const TIMEOUT: Duration = Duration::from_millis(500);
 
@@ -103,6 +115,9 @@ pub fn enable(target: &mut impl Words) -> Result<()> {
 pub fn release(target: &mut impl Words) -> Result<()> {
     for index in 0..breakpoint_limit(target)? {
         target.write_word(comparator(index), 0)?;
+    }
+    for index in 0..watchpoint_limits(target)?.count {
+        target.write_word(watch_unit(index) + 8, 0)?;
     }
     let control = target.read_word(DEMCR)?;
     target.write_word(DEMCR, control & !(VC_HARDERR | VC_CORERESET))?;
@@ -241,6 +256,96 @@ fn breakpoint_value(target: &mut impl Words, address: u32) -> Result<u32> {
     Ok(half << 30 | address & 0x1FFF_FFFC | 1)
 }
 
+fn watch_unit(index: usize) -> u32 {
+    DWT_COMP0 + 16 * index as u32
+}
+
+fn is_armv8(target: &mut impl Words) -> Result<bool> {
+    Ok(target.read_word(watch_unit(0) + 8)? & DWT_ID != 0)
+}
+
+pub fn watchpoint_limits(target: &mut impl Words) -> Result<WatchpointLimits> {
+    let count = (target.read_word(DWT_CTRL)? >> 28) as usize;
+    let size = if count > 0 && is_armv8(target)? {
+        4
+    } else {
+        LARGEST_WATCHPOINT
+    };
+    Ok(WatchpointLimits { count, size })
+}
+
+/// The values of the mask and function registers. Armv8-M has no mask.
+fn watch_values(armv8: bool, watchpoint: &Watchpoint) -> (u32, u32) {
+    let size = watchpoint.size.trailing_zeros();
+    if armv8 {
+        let matches = match watchpoint.access {
+            Access::Any => 0b0100,
+            Access::Write => 0b0101,
+            Access::Read => 0b0110,
+        };
+        // Halt the core when it happens.
+        let action = 0b01 << 4;
+        return (0, size << 10 | action | matches);
+    }
+    let function = match watchpoint.access {
+        Access::Read => 0b0101,
+        Access::Write => 0b0110,
+        Access::Any => 0b0111,
+    };
+    (size, function)
+}
+
+/// The bits of the function register that we write ourselves.
+const DWT_WRITTEN: u32 = 0xC3F;
+
+pub fn set_watchpoint(target: &mut impl Words, watchpoint: &Watchpoint) -> Result<()> {
+    let armv8 = is_armv8(target)?;
+    let (mask, function) = watch_values(armv8, watchpoint);
+    for index in 0..watchpoint_limits(target)?.count {
+        let unit = watch_unit(index);
+        if target.read_word(unit + 8)? & 0x3F != 0 {
+            continue;
+        }
+        target.write_word(unit, watchpoint.address)?;
+        if !armv8 {
+            target.write_word(unit + 4, mask)?;
+            // Some cores support only small masks.
+            if target.read_word(unit + 4)? != mask {
+                return Err(Error::Target("this variable is too large to watch".into()));
+            }
+        }
+        return target.write_word(unit + 8, function);
+    }
+    Err(Error::Target("all watchpoints are in use".into()))
+}
+
+pub fn clear_watchpoint(target: &mut impl Words, watchpoint: &Watchpoint) -> Result<()> {
+    let armv8 = is_armv8(target)?;
+    let (mask, function) = watch_values(armv8, watchpoint);
+    for index in 0..watchpoint_limits(target)?.count {
+        let unit = watch_unit(index);
+        if target.read_word(unit)? == watchpoint.address
+            && target.read_word(unit + 8)? & DWT_WRITTEN == function
+            && (armv8 || target.read_word(unit + 4)? == mask)
+        {
+            return target.write_word(unit + 8, 0);
+        }
+    }
+    Ok(())
+}
+
+pub fn watchpoint_hit(target: &mut impl Words) -> Result<Option<u32>> {
+    let mut hit = None;
+    // All of them, because reading clears the old ones.
+    for index in 0..watchpoint_limits(target)?.count {
+        let function = target.read_word(watch_unit(index) + 8)?;
+        if function & DWT_MATCHED != 0 && function & 0x3F != 0 && hit.is_none() {
+            hit = Some(target.read_word(watch_unit(index))?);
+        }
+    }
+    Ok(hit)
+}
+
 fn clear_reasons(target: &mut impl Words) -> Result<()> {
     target.write_word(DFSR, 0x1F)
 }
@@ -375,6 +480,54 @@ mod tests {
         assert!(set_breakpoint(&mut core, 0x0800_0100).is_err());
         clear_breakpoint(&mut core, 0x0800_0008).unwrap();
         set_breakpoint(&mut core, 0x0800_0100).unwrap();
+    }
+
+    #[test]
+    fn watches_memory() {
+        let variable = Watchpoint {
+            address: 0x2000_0010,
+            size: 4,
+            access: Access::Write,
+        };
+        let mut old = Core::new(0);
+        old.words.insert(DWT_CTRL, 4 << 28);
+        assert_eq!(
+            watchpoint_limits(&mut old).unwrap(),
+            WatchpointLimits {
+                count: 4,
+                size: 1 << 15
+            }
+        );
+        set_watchpoint(&mut old, &variable).unwrap();
+        let buffer = Watchpoint {
+            address: 0x2000_0100,
+            size: 64,
+            access: Access::Any,
+        };
+        set_watchpoint(&mut old, &buffer).unwrap();
+        let unit = watch_unit(1);
+        assert_eq!(old.words[&watch_unit(0)], 0x2000_0010);
+        assert_eq!(old.words[&(watch_unit(0) + 8)], 0b0110);
+        assert_eq!(old.words[&(unit + 4)], 6);
+        assert_eq!(old.words[&(unit + 8)], 0b0111);
+        assert_eq!(watchpoint_hit(&mut old), Ok(None));
+        old.words.insert(unit + 8, DWT_MATCHED | 0b0111);
+        assert_eq!(watchpoint_hit(&mut old), Ok(Some(0x2000_0100)));
+        clear_watchpoint(&mut old, &buffer).unwrap();
+        assert_eq!(old.words[&(unit + 8)], 0);
+        assert_ne!(old.words[&(watch_unit(0) + 8)], 0);
+
+        // Armv8-M
+        let mut new = Core::new(1);
+        new.words.insert(DWT_CTRL, 1 << 28);
+        new.words.insert(watch_unit(0) + 8, 0x8 << 27);
+        assert_eq!(watchpoint_limits(&mut new).unwrap().size, 4);
+        set_watchpoint(&mut new, &variable).unwrap();
+        assert_eq!(new.words[&(watch_unit(0) + 8)], 2 << 10 | 1 << 4 | 5);
+        // The chip keeps the bits that it describes itself with.
+        new.words
+            .insert(watch_unit(0) + 8, 0x8 << 27 | 2 << 10 | 1 << 4 | 5);
+        assert!(set_watchpoint(&mut new, &buffer).is_err());
     }
 
     #[test]

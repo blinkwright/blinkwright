@@ -139,8 +139,25 @@ impl Debugger {
     fn set(&self, file: &str, lines: &[u32]) -> Vec<Breakpoint> {
         self.call(SetBreakpoints {
             file: self.file(file),
-            lines: lines.into(),
+            lines: lines.iter().map(|line| (*line).into()).collect(),
         })
+    }
+
+    fn set_rule(&self, text: &str, rule: Rule) -> Breakpoint {
+        let line = self.line("main.c", text);
+        let lines = vec![LineBreakpoint { line, rule }];
+        let file = self.file("main.c");
+        self.call(SetBreakpoints { file, lines }).remove(0)
+    }
+
+    fn set_watchpoint(&self, expression: &str, access: Access, rule: Rule) -> WatchpointStatus {
+        let expression = expression.into();
+        let watchpoints = vec![Watchpoint {
+            expression,
+            access,
+            rule,
+        }];
+        self.call(SetWatchpoints { watchpoints }).remove(0)
     }
 
     fn value(&self, expression: &str) -> String {
@@ -541,4 +558,165 @@ fn reads_and_changes_peripherals() {
     };
     assert_eq!(data("USART2"), None);
     assert!(data("USART2.DR").is_some());
+}
+
+#[test]
+fn stops_only_when_a_condition_is_true() {
+    let Some(debugger) = Debugger::new() else {
+        return;
+    };
+    let when = |condition: &str, skip| Rule {
+        condition: condition.into(),
+        skip,
+        message: String::new(),
+    };
+    let wrong = debugger.set_rule("motor_step(&motor", when("nows > 3", 0));
+    assert!(matches!(wrong.state, BreakpointState::Wrong { why } if why.contains("nows")));
+
+    // `now` is a local variable.
+    let set = debugger.set_rule("motor_step(&motor", when("now % 10 == 0 && now > 20", 0));
+    assert!(matches!(set.state, BreakpointState::Ready { .. }));
+    debugger.start();
+    for _ in 0..2 {
+        debugger.call(Run {});
+        let stop = debugger.stop();
+        assert_eq!((stop.reason, line(&stop)), (Reason::Breakpoint, set.line));
+        let now: u32 = debugger.value("now").parse().unwrap();
+        assert!(now > 20 && now.is_multiple_of(10), "{now}");
+    }
+    assert_eq!(debugger.call(ListBreakpoints {})[0].hits, 2);
+
+    // Counts from the beginning, because the rule is another one.
+    debugger.set_rule("motor_step(&motor", when("", 5));
+    let before: u32 = debugger.value("now").parse().unwrap();
+    debugger.call(Run {});
+    debugger.stop();
+    let now: u32 = debugger.value("now").parse().unwrap();
+    assert!(now >= before + 6, "{before} to {now}");
+    assert_eq!(debugger.call(ListBreakpoints {})[0].hits, 6);
+
+    // Something that has no result must not stay hidden.
+    debugger.set_rule("motor_step(&motor", when("1 / (now - now) > 0", 0));
+    debugger.call(Run {});
+    assert!(debugger.stop().explanation[0].contains("division by zero"));
+}
+
+#[test]
+fn prints_messages_without_stopping() {
+    let Some(debugger) = Debugger::new() else {
+        return;
+    };
+    debugger.start();
+    debugger.set_rule(
+        "motor_step(&motor",
+        Rule {
+            message: "now {now}, speed {motor.speed_rpm}".into(),
+            ..Rule::default()
+        },
+    );
+    debugger.call(Run {});
+    let mut messages = Vec::new();
+    while messages.len() < 20 {
+        messages.extend(debugger.event(|event| match event {
+            Event::Messages(messages) => Some(messages),
+            Event::State(state) => {
+                assert_eq!(state, State::Running);
+                None
+            }
+            _ => None,
+        }));
+    }
+    assert!(messages[0].text.starts_with("now "), "{:?}", messages[0]);
+    assert!(messages.is_sorted_by(|a, b| a.time < b.time));
+    let texts: std::collections::HashSet<_> = messages.iter().map(|m| &m.text).collect();
+    assert_eq!(texts.len(), messages.len(), "each pass prints once");
+    assert_eq!(debugger.call(GetStatus {}).state, State::Running);
+
+    // A step to this line prints it once too, and stops because of the step.
+    let State::Halted(_) = debugger.call(Pause {}) else {
+        panic!("not halted");
+    };
+    let wanted = debugger.line("main.c", "motor_step(&motor");
+    let hits = debugger.call(ListBreakpoints {})[0].hits;
+    while debugger.events.try_recv().is_ok() {}
+    debugger.call(RunTo {
+        file: debugger.file("main.c"),
+        line: wanted,
+    });
+    let stop = debugger.stop();
+    assert_eq!((stop.reason, line(&stop)), (Reason::Step, wanted));
+    assert_eq!(debugger.call(ListBreakpoints {})[0].hits, hits + 1);
+}
+
+#[test]
+fn stops_when_a_variable_changes() {
+    let Some(debugger) = Debugger::new() else {
+        return;
+    };
+    let state = |expression: &str| {
+        let set = debugger.set_watchpoint(expression, Access::Change, Rule::default());
+        set.state
+    };
+    assert!(matches!(state("nothing"), BreakpointState::Wrong { .. }));
+    assert!(matches!(state("now"), BreakpointState::Wrong { .. }));
+    assert_eq!(state("ticks_ms"), BreakpointState::Ready { line: 0 });
+
+    // The start of the program clears it, which is no reason to stop.
+    let stop = debugger.start();
+    assert_eq!(stop.function.as_deref(), Some("main"));
+    debugger.call(Run {});
+    let stop = debugger.stop();
+    assert_eq!(stop.reason, Reason::Watchpoint);
+    assert_eq!(stop.function.as_deref(), Some("SysTick_Handler"));
+    assert_eq!(stop.explanation, ["ticks_ms changed from 0 to 1"]);
+    debugger.call(Run {});
+    let stop = debugger.stop();
+    assert_eq!(stop.explanation, ["ticks_ms changed from 1 to 2"]);
+
+    debugger.set_watchpoint(
+        "ticks_ms",
+        Access::Write,
+        Rule {
+            condition: "ticks_ms == 50".into(),
+            ..Rule::default()
+        },
+    );
+    debugger.call(Run {});
+    debugger.stop();
+    assert_eq!(debugger.value("ticks_ms"), "50");
+
+    // `main` reads it in a loop.
+    debugger.set_watchpoint("ticks_ms", Access::Read, Rule::default());
+    debugger.call(Run {});
+    let stop = debugger.stop();
+    assert!(stop.explanation[0].contains("was read"), "{stop:?}");
+
+    // A step over a call that changes it stops inside. The LED is a register.
+    debugger.set_watchpoint("motor", Access::Change, Rule::default());
+    debugger.set("main.c", &[debugger.line("main.c", "motor_step(&motor")]);
+    debugger.call(Run {});
+    while debugger.stop().reason != Reason::Breakpoint {
+        debugger.call(Run {});
+    }
+    let stop = debugger.step(StepKind::Over);
+    assert_eq!(stop.reason, Reason::Watchpoint);
+    assert_eq!(stop.function.as_deref(), Some("motor_step"));
+
+    let all = debugger.call(SetWatchpoints {
+        watchpoints: ["motor", "ticks_ms", "motor.duty", "*(uint32_t *)0x40020C14"]
+            .map(|expression| Watchpoint {
+                expression: expression.into(),
+                ..Watchpoint::default()
+            })
+            .into(),
+    });
+    let full = |w: &&WatchpointStatus| w.state == BreakpointState::NoSlot { limit: 4 };
+    assert!(all.iter().any(|w| full(&w)), "{all:?}");
+    debugger.call(SetWatchpoints {
+        watchpoints: Vec::new(),
+    });
+    debugger.set("main.c", &[]);
+    debugger.call(Run {});
+    thread::sleep(Duration::from_millis(100));
+    assert_eq!(debugger.call(GetStatus {}).state, State::Running);
 }

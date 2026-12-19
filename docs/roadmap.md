@@ -53,13 +53,11 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** Click beside a line in the window, and a real board stops there.
 
-3 of 17 functions done, 12 in preview.
+3 of 17 functions done, 14 in preview.
 
 ### Work to do
 
 1. Run the tests of the emulated chip on real boards with J-Link and ST-LINK/V2.
-2. Stop only when a condition is true, or after a number of hits.
-3. Print a message at a line without stopping there.
 
 ### Functions
 
@@ -77,28 +75,27 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [ ] Reset, and reset then halt *(preview)*
 - [ ] Call stack *(preview)*
 - [ ] True state of each breakpoint and free hardware slots *(preview)*
-- [ ] Conditions and hit counts
-- [ ] Print a message without stopping in the source
+- [ ] Conditions and hit counts *(preview)*
+- [ ] Print a message without changing the source *(preview)*
 - [x] Commands with readable or JSON output
 
 ## 3. Live inspection
 
 **Goal:** See and change every variable, register and byte of a running board.
 
-0 of 27 functions done, 16 in preview.
+0 of 27 functions done, 17 in preview.
 
 ### Work to do
 
 1. Search, fill, compare and save memory.
 2. Own groups of registers, and a search by register name.
-3. Stop when a variable is read or written.
-4. Disassembly, the use of the stack, and memory shown as variables.
-5. Offer each function in the command line at the same time as in the window.
+3. Disassembly, the use of the stack, and memory shown as variables.
+4. Offer each function in the command line at the same time as in the window.
 
 ### Functions
 
 - [ ] Explain a peripheral register in the code, from SVD
-- [ ] Stop when a variable is read or written
+- [ ] Stop when a variable changes, is read or written *(preview)*
 - [ ] Disassembly mixed with source
 - [ ] Live Watch: variables while the program runs *(preview)*
 - [ ] Add any C expression, change a value while running *(preview)*

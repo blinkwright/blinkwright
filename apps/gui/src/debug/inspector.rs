@@ -1,9 +1,9 @@
 //! Variables, call stack, breakpoints and registers, to the right of the
 //! editor.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
-use api::{BreakpointState, Format, Interface, Reason, State, Watched};
+use api::{Format, Interface, Reason, State, Watched, Watchpoint};
 use gpui_kit::{
     component::{
         ActiveTheme as _, Icon, IconName, Sizable as _,
@@ -20,6 +20,7 @@ use gpui_kit::{
 use super::{
     mono,
     plot::{Series, limits, plot},
+    rules::{edit_line, edit_variable, problem, summary, verb},
     session::Session,
     tree::Row,
 };
@@ -214,13 +215,24 @@ impl Inspector {
             )
     }
 
-    /// What went wrong in the program, in words.
-    fn fault(&self, cx: &App) -> Option<impl IntoElement + use<>> {
+    /// Why the program stopped, if that needs words: a fault, or a variable
+    /// that has changed.
+    fn explanation(&self, cx: &App) -> Option<impl IntoElement + use<>> {
         let stop = self.session.read(cx).stop()?;
-        if stop.reason != Reason::Fault {
+        let crashed = stop.reason == Reason::Fault;
+        if !crashed && stop.explanation.is_empty() {
             return None;
         }
-        let color = cx.theme().danger;
+        let theme = cx.theme();
+        let color = if crashed { theme.danger } else { theme.warning };
+        let title = crashed.then(|| {
+            h_flex()
+                .gap_2()
+                .text_color(color)
+                .font_weight(FontWeight::MEDIUM)
+                .child(Icon::new(IconName::TriangleAlert).xsmall())
+                .child("The program crashed")
+        });
         Some(
             v_flex()
                 .mx_4()
@@ -230,14 +242,7 @@ impl Inspector {
                 .rounded(px(6.))
                 .bg(color.opacity(0.12))
                 .text_size(px(12.5))
-                .child(
-                    h_flex()
-                        .gap_2()
-                        .text_color(color)
-                        .font_weight(FontWeight::MEDIUM)
-                        .child(Icon::new(IconName::TriangleAlert).xsmall())
-                        .child("The program crashed"),
-                )
+                .children(title)
                 .children(stop.explanation.clone()),
         )
     }
@@ -599,85 +604,51 @@ impl Inspector {
         }))
     }
 
-    fn breakpoints(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn add_variable_button(&self, cx: &App) -> impl IntoElement + use<> {
         let breakpoints = self.session.read(cx).breakpoints().clone();
-        let list: Vec<_> = breakpoints
-            .read(cx)
-            .iter()
-            .map(|(path, row, enabled)| {
-                let problem = explain(breakpoints.read(cx).state(path, row), row);
-                (path.to_owned(), row, enabled, problem)
-            })
-            .collect();
-        if list.is_empty() {
+        Button::new("add-variable")
+            .ghost()
+            .xsmall()
+            .icon(IconName::Plus)
+            .tooltip("Stop when a variable changes")
+            .on_click(move |_, window, cx| edit_variable(&breakpoints, None, window, cx))
+    }
+
+    fn breakpoints(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let entity = self.session.read(cx).breakpoints().clone();
+        let breakpoints = entity.read(cx);
+        let mut points = Vec::new();
+        for (path, row, enabled) in breakpoints.iter() {
+            let rule = breakpoints.rule(path, row);
+            let hits = breakpoints.hits(path, row);
+            points.push(Point {
+                name: format!("{}:{}", file_name(path), row + 1),
+                enabled,
+                summary: rule.and_then(|rule| summary(rule, hits)),
+                problem: problem(breakpoints.state(path, row), row + 1),
+                target: Target::Line(path.to_owned(), row),
+            });
+        }
+        for variable in breakpoints.variables() {
+            let watchpoint = &variable.watchpoint;
+            let status = breakpoints.variable_state(watchpoint);
+            let hits = status.map_or(0, |status| status.hits);
+            points.push(Point {
+                name: format!("{} {}", watchpoint.expression, verb(watchpoint.access)),
+                enabled: variable.enabled,
+                summary: summary(&watchpoint.rule, hits),
+                problem: problem(status.map(|status| &status.state), 0),
+                target: Target::Variable(watchpoint.clone()),
+            });
+        }
+        if points.is_empty() {
             return hint("Click beside a line number to stop there.", cx);
         }
         let mut rows = v_flex();
-        for (index, line) in list.into_iter().enumerate() {
-            rows = rows.child(self.breakpoint(index, line, &breakpoints, cx));
+        for (index, point) in points.into_iter().enumerate() {
+            rows = rows.child(point_row(index, point, &entity, cx));
         }
         rows
-    }
-
-    fn breakpoint(
-        &self,
-        index: usize,
-        (path, row, enabled, problem): (PathBuf, usize, bool, Option<String>),
-        breakpoints: &Entity<Breakpoints>,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement + use<> {
-        let change = |run: fn(&mut Breakpoints, &Path, usize, bool)| {
-            let (breakpoints, path) = (breakpoints.clone(), path.clone());
-            move |on: bool, cx: &mut App| {
-                breakpoints.update(cx, |breakpoints, cx| {
-                    run(breakpoints, &path, row, on);
-                    cx.notify();
-                });
-            }
-        };
-        let enable = change(Breakpoints::set_enabled);
-        let remove = change(|breakpoints, path, row, _| breakpoints.toggle(path, row));
-        let muted = cx.theme().muted_foreground;
-        let place = format!("{}:{}", file_name(&path), row + 1);
-        h_flex()
-            .h(px(28.))
-            .px_4()
-            .gap_2()
-            .child(
-                Checkbox::new(("enabled", index))
-                    .small()
-                    .checked(enabled)
-                    .on_click(move |on, _, cx| enable(*on, cx)),
-            )
-            .child(
-                h_flex()
-                    .id(("place", index))
-                    .flex_1()
-                    .gap_3()
-                    .overflow_hidden()
-                    .cursor_pointer()
-                    .font_family(mono(cx))
-                    .text_size(px(12.5))
-                    .child(div().flex_none().child(place))
-                    .children(
-                        problem
-                            .filter(|_| enabled)
-                            .map(|problem| div().text_color(muted).truncate().child(problem)),
-                    )
-                    .on_click(cx.listener(move |_, _, _, cx| {
-                        cx.emit(ShowLine {
-                            path: path.clone(),
-                            row,
-                        });
-                    })),
-            )
-            .child(
-                Button::new(("remove", index))
-                    .ghost()
-                    .xsmall()
-                    .icon(IconName::Close)
-                    .on_click(move |_, _, cx| remove(true, cx)),
-            )
     }
 
     // Registers
@@ -771,16 +742,116 @@ impl Inspector {
     }
 }
 
-/// Why a breakpoint does not stop where the user put it.
-pub fn explain(state: Option<&BreakpointState>, row: usize) -> Option<String> {
-    match state? {
-        BreakpointState::Ready { line } if *line as usize != row + 1 => {
-            Some(format!("stops at line {line}"))
+/// A breakpoint in the list.
+struct Point {
+    name: String,
+    enabled: bool,
+    /// Its rule.
+    summary: Option<String>,
+    problem: Option<String>,
+    target: Target,
+}
+
+#[derive(Clone)]
+enum Target {
+    Line(PathBuf, usize),
+    Variable(Watchpoint),
+}
+
+fn point_row(
+    index: usize,
+    point: Point,
+    breakpoints: &Entity<Breakpoints>,
+    cx: &mut Context<Inspector>,
+) -> impl IntoElement + use<> {
+    let (muted, hover) = (cx.theme().muted_foreground, cx.theme().sidebar_accent);
+    let below = point.problem.filter(|_| point.enabled).or(point.summary);
+    let group = SharedString::from(format!("point-{index}"));
+    let change = |run: fn(&mut Breakpoints, &Target, bool)| {
+        let (breakpoints, target) = (breakpoints.clone(), point.target.clone());
+        move |on: bool, cx: &mut App| {
+            breakpoints.update(cx, |breakpoints, cx| {
+                run(breakpoints, &target, on);
+                cx.notify();
+            });
         }
-        BreakpointState::Ready { .. } | BreakpointState::Waiting => None,
-        BreakpointState::NoCode => Some("no code here".into()),
-        BreakpointState::NoSlot { limit } => Some(format!("the chip allows only {limit} at once")),
-    }
+    };
+    let enable = change(|breakpoints, target, on| match target {
+        Target::Line(path, row) => breakpoints.set_enabled(path, *row, on),
+        Target::Variable(watchpoint) => breakpoints.enable_variable(&watchpoint.expression, on),
+    });
+    let remove = change(|breakpoints, target, _| match target {
+        Target::Line(path, row) => breakpoints.toggle(path, *row),
+        Target::Variable(watchpoint) => breakpoints.remove_variable(&watchpoint.expression),
+    });
+    let (edited, edit) = (breakpoints.clone(), point.target.clone());
+    let target = point.target;
+    h_flex()
+        .group(group.clone())
+        .min_h(px(28.))
+        .px_4()
+        .gap_2()
+        .child(
+            Checkbox::new(("enabled", index))
+                .small()
+                .checked(point.enabled)
+                .on_click(move |on, _, cx| enable(*on, cx)),
+        )
+        .child(
+            v_flex()
+                .id(("place", index))
+                .flex_1()
+                .overflow_hidden()
+                .px_1()
+                .rounded(px(3.))
+                .cursor_pointer()
+                .hover(|place| place.bg(hover))
+                .font_family(mono(cx))
+                .text_size(px(12.5))
+                .child(div().truncate().child(point.name))
+                .children(below.map(|text| {
+                    div()
+                        .text_size(px(11.))
+                        .text_color(muted)
+                        .truncate()
+                        .child(text)
+                }))
+                .on_click(cx.listener(move |_, _, _, cx| {
+                    if let Target::Line(path, row) = &target {
+                        cx.emit(ShowLine {
+                            path: path.clone(),
+                            row: *row,
+                        });
+                    }
+                })),
+        )
+        .child(
+            h_flex()
+                .invisible()
+                .group_hover(group, |buttons| buttons.visible())
+                .child(
+                    Button::new(("edit", index))
+                        .ghost()
+                        .xsmall()
+                        .icon(IconName::Settings2)
+                        .tooltip("Condition, count and message")
+                        .on_click(move |_, window, cx| match &edit {
+                            Target::Line(path, row) => {
+                                edit_line(&edited, path, *row, window, cx);
+                            }
+                            Target::Variable(watchpoint) => {
+                                edit_variable(&edited, Some(watchpoint.clone()), window, cx);
+                            }
+                        }),
+                )
+                .child(
+                    Button::new(("remove", index))
+                        .ghost()
+                        .xsmall()
+                        .icon(IconName::Close)
+                        .on_click(move |_, _, cx| remove(true, cx)),
+                ),
+        )
 }
 
 impl Render for Inspector {
@@ -808,7 +879,7 @@ impl Render for Inspector {
             .pb_4()
             .bg(cx.theme().sidebar)
             .child(self.target(cx))
-            .children(self.fault(cx))
+            .children(self.explanation(cx))
             .child(section("Live Watch", cx).child(format))
             .child(self.watch(cx))
             .child(self.add_line(window, cx))
@@ -821,7 +892,7 @@ impl Render for Inspector {
                         cx,
                     ))
             })
-            .child(section("Breakpoints", cx))
+            .child(section("Breakpoints", cx).child(self.add_variable_button(cx)))
             .child(self.breakpoints(cx))
             .children(registers)
     }

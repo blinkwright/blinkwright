@@ -72,6 +72,18 @@ fn debugs_from_the_command_line() {
     let json: serde_json::Value = serde_json::from_str(&json).unwrap();
     assert_eq!(json[0]["number"], 777.0);
 
+    let set = project.text(&["break", "add", &place, "--if", "now > 800", "--skip", "2"]);
+    assert!(set.contains("ready, if now > 800, passes 2 times"), "{set}");
+    project.text(&["break", "data", "ticks_ms", "--if", "ticks_ms == 790"]);
+    let stop = project.text(&["run", "--wait"]);
+    assert!(stop.contains("ticks_ms changed from 789 to 790"), "{stop}");
+    let left = project.text(&["break", "remove", "ticks_ms"]);
+    assert!(!left.contains("ticks_ms"), "{left}");
+    project.text(&["break", "add", &place, "--print", "now is {now}"]);
+    project.text(&["run"]);
+    let log = project.text(&["log", "--seconds", "0.3"]);
+    assert!(log.contains(" now is "), "{log}");
+
     project.text(&["break", "clear"]);
     project.text(&["run"]);
     let table = project.text(&["watch", "ticks_ms", "--rate", "50", "--seconds", "0.5"]);

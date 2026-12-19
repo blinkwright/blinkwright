@@ -58,6 +58,12 @@ impl Text {
         }
     }
 
+    /// Never continues the line of somebody else.
+    pub fn push_line(&mut self, text: &str, time: Option<f32>) {
+        self.open = false;
+        self.push(text, time);
+    }
+
     pub fn clear(&mut self) {
         Rc::make_mut(&mut self.lines).clear();
         self.open = false;

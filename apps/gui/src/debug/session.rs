@@ -8,9 +8,9 @@ use std::{
 
 use api::{
     Assign, BuildReport, Connect, Connection, Disconnect, Evaluate, Event, Failure, Format, Frame,
-    GetLocals, GetRegisters, GetStack, GetStatus, ListBreakpoints, Pause, RegisterValue, Request,
-    Reset, Run, RunBuild, RunTo, Samples, SendLog, SetBreakpoints, SetWatch, State, Step, StepKind,
-    Stop, Watched,
+    GetLocals, GetRegisters, GetStack, GetStatus, ListBreakpoints, ListWatchpoints, Pause,
+    RegisterValue, Request, Reset, Run, RunBuild, RunTo, Samples, SendLog, SetBreakpoints,
+    SetWatch, SetWatchpoints, State, Step, StepKind, Stop, Watched,
 };
 use client::Client;
 use futures_channel::{mpsc, oneshot};
@@ -266,6 +266,18 @@ impl Session {
                     },
                     cx,
                 );
+                self.ask(
+                    ListWatchpoints {},
+                    |this, result, cx| {
+                        let found = result.unwrap_or_default();
+                        this.breakpoints.update(cx, |breakpoints, cx| {
+                            if breakpoints.adopt_variables(&found) {
+                                cx.notify();
+                            }
+                        });
+                    },
+                    cx,
+                );
                 self.send_breakpoints(cx);
                 self.send_watch(cx);
                 for action in waiting {
@@ -344,6 +356,13 @@ impl Session {
         match event {
             Event::State(state) => self.state_changed(state, cx),
             Event::Breakpoints(breakpoints) => self.show_breakpoints(breakpoints, cx),
+            Event::Watchpoints(watchpoints) => self.show_watchpoints(watchpoints, cx),
+            Event::Messages(messages) => {
+                for message in messages {
+                    let text = format!("{}\n", message.text);
+                    self.log.push_line(&text, Some(message.time as f32));
+                }
+            }
             Event::Samples(samples) => self.sampled(samples, cx),
             Event::Log(log) => {
                 let time = self.connected_at.map(|start| start.elapsed().as_secs_f32());
@@ -784,6 +803,14 @@ impl Session {
         });
     }
 
+    fn show_watchpoints(&mut self, all: Vec<api::WatchpointStatus>, cx: &mut Context<Self>) {
+        self.breakpoints.update(cx, |breakpoints, cx| {
+            if breakpoints.set_variable_states(all) {
+                cx.notify();
+            }
+        });
+    }
+
     /// Tells the engine about changes by the user.
     fn send_breakpoints(&mut self, cx: &mut Context<Self>) {
         let breakpoints = self.breakpoints.read(cx);
@@ -794,7 +821,10 @@ impl Session {
             return;
         }
         self.sent_breakpoints = breakpoints.changes();
-        for (file, lines) in breakpoints.enabled_lines() {
+        let watchpoints = breakpoints.enabled_variables();
+        let lines = breakpoints.enabled_lines();
+        self.tell(SetWatchpoints { watchpoints }, cx);
+        for (file, lines) in lines {
             self.tell(SetBreakpoints { file, lines }, cx);
         }
     }

@@ -3,8 +3,8 @@
 use std::fmt::Write as _;
 
 use api::{
-    Breakpoint, BreakpointState, Frame, Location, Memory, PeripheralField, PeripheralRegister,
-    Reason, State, Status, Stop, Variable,
+    Access, Breakpoint, BreakpointState, Frame, Location, Memory, PeripheralField,
+    PeripheralRegister, Reason, Rule, State, Status, Stop, Variable, WatchpointStatus,
 };
 
 pub fn place(location: &Location) -> String {
@@ -68,13 +68,56 @@ pub fn variable(name: &str, value: &Variable) -> String {
 
 pub fn breakpoint(breakpoint: &Breakpoint) -> String {
     let state = match &breakpoint.state {
+        BreakpointState::Ready { line } if *line != breakpoint.line => {
+            format!("stops at line {line}")
+        }
+        other => point_state(other),
+    };
+    let place = place(&breakpoint.location());
+    format!(
+        "{place}  {state}{}",
+        rule(&breakpoint.rule, breakpoint.hits)
+    )
+}
+
+pub fn watchpoint(status: &WatchpointStatus) -> String {
+    let watchpoint = &status.watchpoint;
+    let access = match watchpoint.access {
+        Access::Change => "changes",
+        Access::Write => "is written",
+        Access::Read => "is read",
+        Access::Any => "is used",
+    };
+    let state = point_state(&status.state);
+    let rule = rule(&watchpoint.rule, status.hits);
+    format!("{} {access}  {state}{rule}", watchpoint.expression)
+}
+
+fn point_state(state: &BreakpointState) -> String {
+    match state {
         BreakpointState::Waiting => "waits for the first build".into(),
-        BreakpointState::Ready { line } if *line == breakpoint.line => "ready".into(),
-        BreakpointState::Ready { line } => format!("stops at line {line}"),
+        BreakpointState::Ready { .. } => "ready".into(),
         BreakpointState::NoCode => "no code here".into(),
         BreakpointState::NoSlot { limit } => format!("the chip allows only {limit} at once"),
-    };
-    format!("{}  {state}", place(&breakpoint.location()))
+        BreakpointState::Wrong { why } => why.clone(),
+    }
+}
+
+fn rule(rule: &Rule, hits: u32) -> String {
+    let mut text = String::new();
+    if !rule.condition.is_empty() {
+        write!(text, ", if {}", rule.condition).ok();
+    }
+    if rule.skip > 0 {
+        write!(text, ", passes {} times", rule.skip).ok();
+    }
+    if !rule.message.is_empty() {
+        write!(text, ", prints \"{}\"", rule.message).ok();
+    }
+    if hits > 0 {
+        write!(text, ", {hits} hits").ok();
+    }
+    text
 }
 
 pub fn stack(frames: &[Frame]) -> String {

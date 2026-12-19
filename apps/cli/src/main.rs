@@ -388,38 +388,62 @@ impl Session {
     }
 
     fn breakpoints(&self, command: Break) -> Result<()> {
-        let mut files: BTreeMap<PathBuf, Vec<u32>> = BTreeMap::new();
-        for breakpoint in self.call(ListBreakpoints {})? {
-            files
-                .entry(breakpoint.file)
-                .or_default()
-                .push(breakpoint.line);
+        let mut files: BTreeMap<PathBuf, Vec<LineBreakpoint>> = BTreeMap::new();
+        for Breakpoint {
+            file, line, rule, ..
+        } in self.call(ListBreakpoints {})?
+        {
+            let lines = files.entry(file).or_default();
+            lines.push(LineBreakpoint { line, rule });
         }
+        let data = self.call(ListWatchpoints {})?;
+        let mut data: Vec<_> = data.into_iter().map(|data| data.watchpoint).collect();
+        let before = data.clone();
         let mut changed = Vec::new();
         match command {
             Break::List => {}
             Break::Clear => {
                 changed.extend(files.keys().cloned());
                 files.clear();
+                data.clear();
             }
-            Break::Add { places } => {
+            Break::Add { places, rule } => {
+                let rule = Rule::from(rule);
                 for place in places {
                     let (file, line) = parse_place(&place)?;
+                    let rule = rule.clone();
                     let lines = files.entry(file.clone()).or_default();
-                    if !lines.contains(&line) {
-                        lines.push(line);
-                    }
+                    lines.retain(|known| known.line != line);
+                    lines.push(LineBreakpoint { line, rule });
                     changed.push(file);
                 }
             }
+            Break::Data {
+                expression,
+                on,
+                rule,
+            } => {
+                data.retain(|known| known.expression != expression);
+                data.push(Watchpoint {
+                    expression,
+                    access: on.into(),
+                    rule: rule.into(),
+                });
+            }
             Break::Remove { places } => {
                 for place in places {
-                    let (file, line) = parse_place(&place)?;
+                    let count = data.len();
+                    data.retain(|known| known.expression != place);
+                    if data.len() < count {
+                        continue;
+                    }
+                    let unknown = || format!("there is no breakpoint at {place}");
+                    let (file, line) = parse_place(&place).map_err(|_| unknown())?;
                     let lines = files.entry(file.clone()).or_default();
                     let count = lines.len();
-                    lines.retain(|known| *known != line);
+                    lines.retain(|known| known.line != line);
                     if lines.len() == count {
-                        return Err(format!("there is no breakpoint at {place}"));
+                        return Err(unknown());
                     }
                     changed.push(file);
                 }
@@ -429,11 +453,21 @@ impl Session {
             let lines = files.get(&file).cloned().unwrap_or_default();
             self.call(SetBreakpoints { file, lines })?;
         }
+        if data != before {
+            self.call(SetWatchpoints { watchpoints: data })?;
+        }
         let breakpoints = self.call(ListBreakpoints {})?;
-        self.show(&breakpoints, |breakpoints| {
-            let lines: Vec<_> = breakpoints.iter().map(output::breakpoint).collect();
-            lines.join("\n")
-        });
+        let watchpoints = self.call(ListWatchpoints {})?;
+        if self.json {
+            print_json(&serde_json::json!({ "lines": breakpoints, "data": watchpoints }));
+            return Ok(());
+        }
+        for breakpoint in &breakpoints {
+            print_line(&output::breakpoint(breakpoint));
+        }
+        for watchpoint in &watchpoints {
+            print_line(&output::watchpoint(watchpoint));
+        }
         Ok(())
     }
 
@@ -589,6 +623,16 @@ impl Session {
                         .is_err()
                     {
                         break;
+                    }
+                }
+                Event::Messages(messages) => {
+                    for message in messages {
+                        if self.json {
+                            let line = serde_json::to_string(&message);
+                            print_line(&line.expect("texts are valid JSON"));
+                        } else {
+                            print_line(&format!("{:.4} {}", message.time, message.text));
+                        }
                     }
                 }
                 Event::State(State::Disconnected) => break,

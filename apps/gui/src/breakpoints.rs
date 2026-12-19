@@ -6,20 +6,35 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use api::BreakpointState;
+use api::{BreakpointState, LineBreakpoint, Rule, Watchpoint, WatchpointStatus};
 use gpui_kit::component::input::InputEdit;
 
-type Lines = BTreeMap<usize, bool>;
+#[derive(Clone, Debug, PartialEq)]
+struct Line {
+    enabled: bool,
+    rule: Rule,
+}
 
-/// Rows count from 0. The value tells whether the breakpoint is enabled.
+/// Rows count from 0.
+type Lines = BTreeMap<usize, Line>;
+
+/// A variable that stops the program.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Variable {
+    pub watchpoint: Watchpoint,
+    pub enabled: bool,
+}
+
 #[derive(Default)]
 pub struct Breakpoints {
     files: BTreeMap<PathBuf, Lines>,
     /// Every file that has or had breakpoints, because the engine has to know
     /// about the last removed one too.
     touched: BTreeSet<PathBuf>,
-    /// What the engine says. Lines count from 1.
-    states: HashMap<(PathBuf, u32), BreakpointState>,
+    variables: Vec<Variable>,
+    /// What the engine says, with the number of hits. Lines count from 1.
+    states: HashMap<(PathBuf, u32), (BreakpointState, u32)>,
+    variable_states: Vec<WatchpointStatus>,
     changes: usize,
 }
 
@@ -38,21 +53,87 @@ impl Breakpoints {
     pub fn toggle(&mut self, path: &Path, row: usize) {
         let lines = self.files.entry(path.into()).or_default();
         if lines.remove(&row).is_none() {
-            lines.insert(row, true);
+            let rule = Rule::default();
+            let enabled = true;
+            lines.insert(row, Line { enabled, rule });
         }
         self.changed();
     }
 
+    pub fn rule(&self, path: &Path, row: usize) -> Option<&Rule> {
+        Some(&self.files.get(path)?.get(&row)?.rule)
+    }
+
+    pub fn set_rule(&mut self, path: &Path, row: usize, rule: Rule) {
+        let lines = self.files.entry(path.into()).or_default();
+        let enabled = true;
+        lines.insert(row, Line { enabled, rule });
+        self.changed();
+    }
+
+    pub fn variables(&self) -> &[Variable] {
+        &self.variables
+    }
+
+    /// Replaces `old`, or adds a new one. A variable is there only once.
+    pub fn set_variable(&mut self, old: Option<&Watchpoint>, new: Watchpoint) {
+        let same = |known: &Variable| {
+            Some(&known.watchpoint) == old || known.watchpoint.expression == new.expression
+        };
+        let index = self.variables.iter().position(same);
+        self.variables.retain(|known| !same(known));
+        let index = index.map_or(self.variables.len(), |i| i.min(self.variables.len()));
+        let variable = Variable {
+            watchpoint: new,
+            enabled: true,
+        };
+        self.variables.insert(index, variable);
+        self.changed();
+    }
+
+    pub fn enable_variable(&mut self, expression: &str, enabled: bool) {
+        for variable in &mut self.variables {
+            if variable.watchpoint.expression == expression {
+                variable.enabled = enabled;
+            }
+        }
+        self.changed();
+    }
+
+    pub fn remove_variable(&mut self, expression: &str) {
+        self.variables
+            .retain(|known| known.watchpoint.expression != expression);
+        self.changed();
+    }
+
+    pub fn enabled_variables(&self) -> Vec<Watchpoint> {
+        let enabled = self.variables.iter().filter(|known| known.enabled);
+        enabled.map(|known| known.watchpoint.clone()).collect()
+    }
+
+    pub fn variable_state(&self, watchpoint: &Watchpoint) -> Option<&WatchpointStatus> {
+        let mut states = self.variable_states.iter();
+        states.find(|status| status.watchpoint == *watchpoint)
+    }
+
+    /// Returns whether something is new.
+    pub fn set_variable_states(&mut self, all: Vec<WatchpointStatus>) -> bool {
+        let new = all != self.variable_states;
+        self.variable_states = all;
+        new
+    }
+
     pub fn set_enabled(&mut self, path: &Path, row: usize, enabled: bool) {
         let lines = self.files.get_mut(path);
-        if let Some(state) = lines.and_then(|lines| lines.get_mut(&row)) {
-            *state = enabled;
+        if let Some(line) = lines.and_then(|lines| lines.get_mut(&row)) {
+            line.enabled = enabled;
             self.changed();
         }
     }
 
     pub fn clear(&mut self) {
         self.files.clear();
+        self.variables.clear();
         self.changed();
     }
 
@@ -65,10 +146,15 @@ impl Breakpoints {
     }
 
     /// Lines of all files, counting from 1, for the engine.
-    pub fn enabled_lines(&self) -> Vec<(PathBuf, Vec<u32>)> {
+    pub fn enabled_lines(&self) -> Vec<(PathBuf, Vec<LineBreakpoint>)> {
         let lines = |path: &PathBuf| {
-            let rows = self.in_file(path).filter(|(_, enabled)| *enabled);
-            rows.map(|(row, _)| row as u32 + 1).collect()
+            let lines = self.files.get(path).into_iter().flatten();
+            let enabled = lines.filter(|(_, line)| line.enabled);
+            let wanted = enabled.map(|(row, line)| LineBreakpoint {
+                line: *row as u32 + 1,
+                rule: line.rule.clone(),
+            });
+            wanted.collect()
         };
         let files = self.touched.iter();
         files.map(|path| (path.clone(), lines(path))).collect()
@@ -82,15 +168,35 @@ impl Breakpoints {
         }
         for breakpoint in found.iter().filter(|b| b.line > 0) {
             let lines = self.files.entry(breakpoint.file.clone()).or_default();
-            lines.insert(breakpoint.line as usize - 1, true);
+            let line = Line {
+                enabled: true,
+                rule: breakpoint.rule.clone(),
+            };
+            lines.insert(breakpoint.line as usize - 1, line);
         }
+        self.changed();
+        true
+    }
+
+    /// The same for variables.
+    pub fn adopt_variables(&mut self, found: &[WatchpointStatus]) -> bool {
+        if !self.variables.is_empty() || found.is_empty() {
+            return false;
+        }
+        let found = found.iter().map(|status| Variable {
+            watchpoint: status.watchpoint.clone(),
+            enabled: true,
+        });
+        self.variables.extend(found);
         self.changed();
         true
     }
 
     /// Returns whether something is new.
     pub fn set_states(&mut self, all: Vec<api::Breakpoint>) -> bool {
-        let states = all.into_iter().map(|b| ((b.file, b.line), b.state));
+        let states = all
+            .into_iter()
+            .map(|b| ((b.file, b.line), (b.state, b.hits)));
         let states: HashMap<_, _> = states.collect();
         let new = states != self.states;
         self.states = states;
@@ -99,20 +205,31 @@ impl Breakpoints {
 
     /// `None` as long as the engine knows nothing about it.
     pub fn state(&self, path: &Path, row: usize) -> Option<&BreakpointState> {
+        self.known(path, row).map(|(state, _)| state)
+    }
+
+    /// How many times the program was there.
+    pub fn hits(&self, path: &Path, row: usize) -> u32 {
+        self.known(path, row).map_or(0, |(_, hits)| *hits)
+    }
+
+    fn known(&self, path: &Path, row: usize) -> Option<&(BreakpointState, u32)> {
         self.states.get(&(path.to_owned(), row as u32 + 1))
     }
 
     pub fn iter(&self) -> impl Iterator<Item = (&Path, usize, bool)> {
-        self.files
-            .iter()
-            .flat_map(|(path, lines)| lines.iter().map(|(row, on)| (path.as_path(), *row, *on)))
+        self.files.iter().flat_map(|(path, lines)| {
+            lines
+                .iter()
+                .map(|(row, line)| (path.as_path(), *row, line.enabled))
+        })
     }
 
     pub fn in_file(&self, path: &Path) -> impl Iterator<Item = (usize, bool)> {
         self.files
             .get(path)
             .into_iter()
-            .flat_map(|lines| lines.iter().map(|(row, enabled)| (*row, *enabled)))
+            .flat_map(|lines| lines.iter().map(|(row, line)| (*row, line.enabled)))
     }
 
     /// Returns whether a breakpoint moved.
@@ -124,7 +241,7 @@ impl Breakpoints {
         let (old_end, new_end) = (edit.old_end_position.row, edit.new_end_position.row);
         let moved: Lines = lines
             .iter()
-            .filter_map(|(&row, &enabled)| {
+            .filter_map(|(&row, line)| {
                 let row = if row > old_end || (row == old_end && start == (row, 0)) {
                     row - old_end + new_end
                 } else if row <= start.0 {
@@ -134,7 +251,7 @@ impl Breakpoints {
                 } else {
                     return None;
                 };
-                Some((row, enabled))
+                Some((row, line.clone()))
             })
             .collect();
         let changed = moved != *lines;
@@ -198,6 +315,38 @@ mod tests {
         assert_eq!(rows_after(((6, 0), (8, 0), (6, 0))), [5, 6]);
         // Typing inside a line moves nothing.
         assert_eq!(rows_after(((5, 2), (5, 2), (5, 3))), [5, 8]);
+    }
+
+    #[test]
+    fn a_variable_is_there_only_once() {
+        let watch = |expression: &str| Watchpoint {
+            expression: expression.into(),
+            ..Watchpoint::default()
+        };
+        let mut breakpoints = Breakpoints::default();
+        breakpoints.set_variable(None, watch("a"));
+        breakpoints.set_variable(None, watch("b"));
+        breakpoints.set_variable(Some(&watch("a")), watch("c"));
+        breakpoints.set_variable(None, watch("b"));
+        breakpoints.enable_variable("b", false);
+        assert_eq!(breakpoints.enabled_variables(), [watch("c")]);
+        breakpoints.remove_variable("c");
+        assert_eq!(breakpoints.variables().len(), 1);
+    }
+
+    #[test]
+    fn a_rule_follows_its_line() {
+        let path = Path::new("/a.c");
+        let mut breakpoints = Breakpoints::default();
+        let rule = Rule {
+            condition: "now > 3".into(),
+            ..Rule::default()
+        };
+        breakpoints.set_rule(path, 4, rule.clone());
+        breakpoints.renamed(path, Path::new("/b.c"));
+        assert_eq!(breakpoints.rule(Path::new("/b.c"), 4), Some(&rule));
+        let lines = breakpoints.enabled_lines();
+        assert_eq!(lines[1].1[0].rule, rule);
     }
 
     #[test]

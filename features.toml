@@ -27,8 +27,6 @@ name = "Run control"
 goal = "Click beside a line in the window, and a real board stops there."
 work = [
   "Run the tests of the emulated chip on real boards with J-Link and ST-LINK/V2.",
-  "Stop only when a condition is true, or after a number of hits.",
-  "Print a message at a line without stopping there.",
 ]
 
 [[step]]
@@ -38,7 +36,6 @@ goal = "See and change every variable, register and byte of a running board."
 work = [
   "Search, fill, compare and save memory.",
   "Own groups of registers, and a search by register name.",
-  "Stop when a variable is read or written.",
   "Disassembly, the use of the stack, and memory shown as variables.",
   "Offer each function in the command line at the same time as in the window.",
 ]
@@ -178,9 +175,9 @@ features = [
   { id = "reset", step = "run", status = "preview", name = "Reset, and reset then halt", note = "Works on the emulated chip. Waits for a test with real probes" },
   { id = "call-stack", step = "run", status = "preview", name = "Call stack", note = "Works on the emulated chip. Waits for a test with real probes" },
   { id = "breakpoint-state", step = "run", status = "preview", name = "True state of each breakpoint and free hardware slots", note = "Works on the emulated chip. Waits for a test with real probes" },
-  { id = "conditional", step = "run", name = "Conditions and hit counts", note = "The core stops briefly. The window says so" },
-  { id = "logpoints", step = "run", name = "Print a message without stopping in the source", note = "The core stops briefly" },
-  { id = "watchpoints", step = "inspect", name = "Stop when a variable is read or written", note = "Commonly up to four" },
+  { id = "conditional", step = "run", status = "preview", name = "Conditions and hit counts", note = "Works on the emulated chip. Waits for a test with real probes" },
+  { id = "logpoints", step = "run", status = "preview", name = "Print a message without changing the source", note = "Works on the emulated chip. Waits for a test with real probes" },
+  { id = "watchpoints", step = "inspect", status = "preview", name = "Stop when a variable changes, is read or written", note = "Works on the emulated chip. Waits for a test with real probes" },
   { id = "disassembly", step = "inspect", name = "Disassembly mixed with source" },
 ]
 

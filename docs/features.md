@@ -2,7 +2,7 @@
 
 # Features
 
-**21 of 113 done**, 30 in preview. The order of work is in the [roadmap](roadmap.md).
+**21 of 113 done**, 33 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -107,9 +107,9 @@
 | Reset, and reset then halt<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Run control |
 | Call stack<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Run control |
 | True state of each breakpoint and free hardware slots<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Run control |
-| Conditions and hit counts<br><sub>The core stops briefly. The window says so</sub> | ○ Planned | Run control |
-| Print a message without stopping in the source<br><sub>The core stops briefly</sub> | ○ Planned | Run control |
-| Stop when a variable is read or written<br><sub>Commonly up to four</sub> | ○ Planned | Live inspection |
+| Conditions and hit counts<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Run control |
+| Print a message without changing the source<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Run control |
+| Stop when a variable changes, is read or written<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
 | Disassembly mixed with source | ○ Planned | Live inspection |
 
 ## Live inspection

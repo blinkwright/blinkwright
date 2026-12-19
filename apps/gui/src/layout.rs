@@ -22,10 +22,11 @@ use gpui_kit::{
 use language::lsp_types::DiagnosticSeverity;
 
 use crate::{
-    Attach, Build, ClearBreakpoints, CloseTab, DebugMode, EditMode, FormatFile, GoBack, NewFile,
-    OpenFolder, OpenGuide, OpenProjectSettings, OpenSettings, QuickOpen, Restart, RunOrHalt,
-    RunToCursor, Save, SaveAll, SearchProject, StepInto, StepOut, StepOver, StopDebugging,
-    SwitchHeader, ToggleBreakpoint, ToggleProblems, ToggleTheme, WatchSelection, assets, assistant,
+    Attach, Build, ClearBreakpoints, CloseTab, DebugMode, EditBreakpoint, EditMode, FormatFile,
+    GoBack, NewFile, OpenFolder, OpenGuide, OpenProjectSettings, OpenSettings, QuickOpen, Restart,
+    RunOrHalt, RunToCursor, Save, SaveAll, SearchProject, StepInto, StepOut, StepOver,
+    StopAtVariable, StopDebugging, SwitchHeader, ToggleBreakpoint, ToggleProblems, ToggleTheme,
+    WatchSelection, assets, assistant,
     debug::output_view,
     files,
     led::led,
@@ -386,17 +387,22 @@ impl Workbench {
                     .flex_1()
                     .overflow_hidden()
                     // Before the editor, which would move the cursor instead.
-                    .capture_any_mouse_down(cx.listener(|this, event: &MouseDownEvent, _, cx| {
-                        let Some(document) = this.documents.get(this.active) else {
-                            return;
-                        };
-                        if event.button == MouseButton::Left
-                            && let Some(row) = document.margin_row(event.position, cx)
-                        {
-                            this.toggle_breakpoint(row, cx);
+                    .capture_any_mouse_down(cx.listener(
+                        |this, event: &MouseDownEvent, window, cx| {
+                            let Some(document) = this.documents.get(this.active) else {
+                                return;
+                            };
+                            let Some(row) = document.margin_row(event.position, cx) else {
+                                return;
+                            };
+                            match event.button {
+                                MouseButton::Left => this.toggle_breakpoint(row, cx),
+                                MouseButton::Right => this.edit_breakpoint(row, window, cx),
+                                _ => return,
+                            }
                             cx.stop_propagation();
-                        }
-                    }))
+                        },
+                    ))
                     .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, _, cx| {
                         if let Some(document) = this.documents.get(this.active) {
                             let row = document.margin_row(event.position, cx);
@@ -765,6 +771,14 @@ impl Render for Workbench {
                 if let Some(position) = this.cursor(cx) {
                     this.toggle_breakpoint(position.line as usize, cx);
                 }
+            }))
+            .on_action(cx.listener(|this, _: &EditBreakpoint, window, cx| {
+                if let Some(position) = this.cursor(cx) {
+                    this.edit_breakpoint(position.line as usize, window, cx);
+                }
+            }))
+            .on_action(cx.listener(|this, _: &StopAtVariable, window, cx| {
+                this.stop_at_variable(window, cx);
             }))
             .on_action(cx.listener(|this, _: &ClearBreakpoints, _, cx| {
                 this.breakpoints.update(cx, |breakpoints, cx| {

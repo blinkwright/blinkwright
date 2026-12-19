@@ -17,7 +17,7 @@ use std::{
 use gdb::Gdb;
 use monitor::Monitor;
 use object::read::elf::ProgramHeader;
-use probe::{Error, Halt, Probe, Register, Result};
+use probe::{Error, Halt, Probe, Register, Result, Watchpoint, WatchpointLimits};
 use tools::Tool;
 
 const FOREIGN: &str = "not a program for this chip";
@@ -226,11 +226,31 @@ impl Probe for Emulator {
     }
 
     fn set_breakpoint(&mut self, address: u32) -> Result<()> {
-        self.gdb.breakpoint('Z', address)
+        self.gdb.breakpoint(true, address)
     }
 
     fn clear_breakpoint(&mut self, address: u32) -> Result<()> {
-        self.gdb.breakpoint('z', address)
+        self.gdb.breakpoint(false, address)
+    }
+
+    /// The numbers of a real Cortex-M4, as for the breakpoints.
+    fn watchpoint_limits(&mut self) -> Result<WatchpointLimits> {
+        Ok(WatchpointLimits {
+            count: 4,
+            size: 1 << 15,
+        })
+    }
+
+    fn set_watchpoint(&mut self, watchpoint: &Watchpoint) -> Result<()> {
+        self.gdb.watchpoint(true, watchpoint)
+    }
+
+    fn clear_watchpoint(&mut self, watchpoint: &Watchpoint) -> Result<()> {
+        self.gdb.watchpoint(false, watchpoint)
+    }
+
+    fn watchpoint_hit(&mut self) -> Result<Option<u32>> {
+        Ok(self.gdb.take_watchpoint_hit())
     }
 
     fn program(&mut self, elf: &Path) -> Result<()> {

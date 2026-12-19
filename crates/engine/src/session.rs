@@ -1,17 +1,26 @@
 //! A connected chip: halting, running and reading its state.
 
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     path::Path,
     time::{Duration, Instant},
 };
 
-use api::{Connection, Frame, Halt, Reason, State, Stop};
-use probe::{Register, target};
+use api::{Connection, Frame, Halt, Printed, Reason, State, Stop};
+use probe::{Register, WatchpointLimits, target};
 use project::Project;
 use symbols::Program;
 
-use crate::{Error, Result, core::Core, error, fault, open::Opened, rtt::Rtt, steps::Goal};
+use crate::{
+    Error, Result,
+    breakpoints::Watched,
+    core::Core,
+    error, fault,
+    open::Opened,
+    rtt::Rtt,
+    rules::{Content, Hits, Mark},
+    steps::Goal,
+};
 
 /// Time for a program that sleeps to wake up, see [`Session::leave_breakpoint`].
 const WAKE_UP: Duration = Duration::from_millis(500);
@@ -24,8 +33,23 @@ pub(crate) struct Session {
     pub start: Instant,
     pub state: State,
     pub limit: usize,
+    pub watch_limits: WatchpointLimits,
     /// Breakpoints of the user that are set on the chip.
     set: BTreeSet<u32>,
+    /// Why they are there.
+    pub(crate) marks: BTreeMap<u32, Vec<Mark>>,
+    /// Variables that the chip observes, and what they contained.
+    pub(crate) watched: Vec<Watched>,
+    pub(crate) contents: Vec<Option<Content>>,
+    pub hits: Hits,
+    /// Texts of breakpoints that nobody has seen yet.
+    pub messages: Vec<Printed>,
+    /// For the next stop.
+    pub(crate) explanation: Vec<String>,
+    /// The answer of the breakpoints where the core stands.
+    pub(crate) judged: Option<(u32, bool)>,
+    /// When the program last passed a breakpoint without stopping.
+    pub(crate) passed: Option<Instant>,
     /// Breakpoints of a step, removed when the core halts.
     pub(crate) temporary: Vec<u32>,
     pub(crate) goal: Option<Goal>,
@@ -48,13 +72,23 @@ impl Session {
             device: info.device.map(str::to_owned),
         };
         let limit = probe.breakpoint_limit()?;
+        let watch_limits = probe.watchpoint_limits()?;
         Ok(Self {
             core: Core::new(probe),
             connection,
             start: Instant::now(),
             state: State::Running,
             limit,
+            watch_limits,
             set: BTreeSet::new(),
+            marks: BTreeMap::new(),
+            watched: Vec::new(),
+            contents: Vec::new(),
+            hits: Hits::new(),
+            messages: Vec::new(),
+            explanation: Vec::new(),
+            judged: None,
+            passed: None,
             temporary: Vec::new(),
             goal: None,
             frames: None,
@@ -68,6 +102,9 @@ impl Session {
         self.core.moved(true);
         // Some programmers clear all breakpoints.
         self.set.clear();
+        self.marks.clear();
+        self.watched.clear();
+        self.contents.clear();
         Ok(())
     }
 
@@ -95,8 +132,10 @@ impl Session {
         }
     }
 
-    pub fn set_breakpoints(&mut self, wanted: &BTreeSet<u32>) -> Result<()> {
-        let old: Vec<u32> = self.set.difference(wanted).copied().collect();
+    pub fn set_breakpoints(&mut self, marks: BTreeMap<u32, Vec<Mark>>) -> Result<()> {
+        let wanted: BTreeSet<u32> = marks.keys().copied().collect();
+        self.marks = marks;
+        let old: Vec<u32> = self.set.difference(&wanted).copied().collect();
         for address in old {
             if !self.temporary.contains(&address) {
                 self.core.probe.clear_breakpoint(address)?;
@@ -110,6 +149,26 @@ impl Session {
         }
         // With some probes, a running core halts for a moment for this.
         self.core.poll()?;
+        Ok(())
+    }
+
+    pub fn set_watchpoints(&mut self, program: &Program, wanted: Vec<Watched>) -> Result<()> {
+        let parts = |all: &[Watched]| -> Vec<probe::Watchpoint> {
+            all.iter().flat_map(|w| w.parts.iter().copied()).collect()
+        };
+        let (old, new) = (parts(&self.watched), parts(&wanted));
+        self.contents = vec![None; wanted.len()];
+        self.watched = wanted;
+        if old != new {
+            for part in &old {
+                self.core.probe.clear_watchpoint(part)?;
+            }
+            for part in &new {
+                self.core.probe.set_watchpoint(part)?;
+            }
+            self.core.poll()?;
+        }
+        self.remember_contents(program);
         Ok(())
     }
 
@@ -146,28 +205,40 @@ impl Session {
         }
     }
 
-    pub fn run(&mut self) -> Result<()> {
+    pub fn run(&mut self, program: &Program) -> Result<()> {
         if self.state == State::Running {
             return Ok(());
         }
         self.goal = None;
-        self.resume()?;
+        self.resume(program)?;
         self.state = State::Running;
         Ok(())
     }
 
     /// Lets the core run, also from a place with a breakpoint.
-    pub(crate) fn resume(&mut self) -> Result<()> {
+    pub(crate) fn resume(&mut self, program: &Program) -> Result<()> {
         self.frames = None;
-        self.leave_breakpoint()?;
+        self.judged = None;
+        self.remember_contents(program);
+        if self.leave_breakpoint()? && self.data_was_used()? {
+            // The instruction at the breakpoint did it. The next look at the
+            // core finds it.
+            return Ok(());
+        }
         self.core.run()
     }
 
+    /// Whether the last single instruction used a watched variable.
+    pub(crate) fn data_was_used(&mut self) -> Result<bool> {
+        Ok(!self.watched.is_empty() && self.core.poll()? == Some(Halt::Watchpoint))
+    }
+
     /// The core would stop again at once at the breakpoint where it stands.
-    fn leave_breakpoint(&mut self) -> Result<()> {
+    /// Returns whether there was one.
+    fn leave_breakpoint(&mut self) -> Result<bool> {
         let pc = self.core.pc()?;
         if !self.set.contains(&pc) && !self.temporary.contains(&pc) {
-            return Ok(());
+            return Ok(false);
         }
         self.core.probe.clear_breakpoint(pc)?;
         let result = if sleeps(self.core.word_at(pc)?) {
@@ -176,7 +247,7 @@ impl Session {
             self.core.step()
         };
         self.core.probe.set_breakpoint(pc)?;
-        result
+        result.map(|()| true)
     }
 
     /// A single step never ends at an instruction that waits for an interrupt,
@@ -219,6 +290,7 @@ impl Session {
     /// Starts the program again and waits before its first instruction.
     pub fn reset(&mut self, program: &Program) -> Result<()> {
         self.goal = None;
+        self.hits.clear();
         self.core.probe.reset_and_halt()?;
         self.core.moved(true);
         self.clear_temporary()?;
@@ -241,11 +313,25 @@ impl Session {
     }
 
     fn core_halted(&mut self, program: &Program, halt: Halt) -> Result<bool> {
+        let pc = self.core.pc()?;
+        let temporary = self.goal.is_some() && self.temporary.contains(&pc);
+        let stops = match halt {
+            // The start of the program fills all variables. That is no news.
+            Halt::Watchpoint if matches!(&self.goal, Some(goal) if goal.is_start()) => false,
+            Halt::Watchpoint => self.stops_for_data(program)?,
+            Halt::Breakpoint if self.marks.contains_key(&pc) => self.stops_at(program, pc),
+            Halt::Breakpoint => !temporary,
+            Halt::Request | Halt::Fault => true,
+        };
+        if temporary && halt == Halt::Breakpoint {
+            return self.arrived(program, stops);
+        }
+        if !stops {
+            self.passed = Some(Instant::now());
+            self.resume(program)?;
+            return Ok(false);
+        }
         if self.goal.is_some() {
-            let pc = self.core.pc()?;
-            if self.temporary.contains(&pc) {
-                return self.arrived(program, pc);
-            }
             // Something else was faster, for example a breakpoint in an
             // interrupt. The user wants to see that.
             self.goal = None;
@@ -259,14 +345,16 @@ impl Session {
     pub(crate) fn stopped(&mut self, program: &Program, reason: Reason) -> Result<()> {
         self.frames = None;
         let address = self.core.pc()?;
-        let explanation = fault::explain(&mut self.core).unwrap_or_default();
+        let mut explanation = fault::explain(&mut self.core).unwrap_or_default();
+        let faulty = !explanation.is_empty();
+        explanation.append(&mut self.explanation);
         let frame = self.frames(program)?.first();
         let (function, location) = match frame {
             Some(frame) => (Some(frame.function.clone()), frame.location.clone()),
             None => (None, None),
         };
         self.state = State::Halted(Stop {
-            reason: if explanation.is_empty() || reason != Reason::Breakpoint {
+            reason: if !faulty || reason != Reason::Breakpoint {
                 reason
             } else {
                 Reason::Fault

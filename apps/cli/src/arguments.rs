@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use clap::{Parser, Subcommand, ValueEnum};
+use clap::{Args, Parser, Subcommand, ValueEnum};
 
 #[derive(Parser)]
 #[command(name = "blinkwright", version, about = "Builds and debugs firmware")]
@@ -76,7 +76,7 @@ pub enum Command {
         halt: bool,
     },
 
-    /// Breakpoints
+    /// Stop or print at lines, and when variables change
     #[command(subcommand)]
     Break(Break),
 
@@ -124,7 +124,7 @@ pub enum Command {
     /// Registers of peripherals, with their names
     #[command(subcommand)]
     Peripheral(PeripheralCommand),
-    /// Show the text that the program sends over RTT
+    /// Show the text that the program sends over RTT, and messages of breakpoints
     Log {
         /// End after this time
         #[arg(long)]
@@ -134,11 +134,22 @@ pub enum Command {
 
 #[derive(Subcommand)]
 pub enum Break {
-    /// For example `src/main.c:42`
+    /// Stop at a line, for example `src/main.c:42`
     Add {
         #[arg(required = true)]
         places: Vec<String>,
+        #[command(flatten)]
+        rule: Rule,
     },
+    /// Stop when the program uses a variable, for example `motor.duty`
+    Data {
+        expression: String,
+        #[arg(long, default_value = "change")]
+        on: Access,
+        #[command(flatten)]
+        rule: Rule,
+    },
+    /// Remove lines or variables
     Remove {
         #[arg(required = true)]
         places: Vec<String>,
@@ -146,6 +157,52 @@ pub enum Break {
     List,
     /// Remove all
     Clear,
+}
+
+/// When a breakpoint does something, and what. The program stands still for a
+/// moment each time.
+#[derive(Args)]
+pub struct Rule {
+    /// Only when this is true, for example `motor.duty > 0.9`
+    #[arg(long = "if", value_name = "CONDITION", default_value = "")]
+    pub condition: String,
+    /// Pass so many times first
+    #[arg(long, value_name = "TIMES", default_value_t = 0)]
+    pub skip: u32,
+    /// Print a text and go on, for example "speed {motor.speed_rpm}"
+    #[arg(long = "print", value_name = "TEXT", default_value = "")]
+    pub message: String,
+}
+
+impl From<Rule> for api::Rule {
+    fn from(rule: Rule) -> Self {
+        Self {
+            condition: rule.condition,
+            skip: rule.skip,
+            message: rule.message,
+        }
+    }
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+pub enum Access {
+    /// Writing another value
+    Change,
+    Write,
+    Read,
+    /// Reading and writing
+    Any,
+}
+
+impl From<Access> for api::Access {
+    fn from(access: Access) -> Self {
+        match access {
+            Access::Change => Self::Change,
+            Access::Write => Self::Write,
+            Access::Read => Self::Read,
+            Access::Any => Self::Any,
+        }
+    }
 }
 
 #[derive(Subcommand)]

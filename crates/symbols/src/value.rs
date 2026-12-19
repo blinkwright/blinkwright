@@ -125,7 +125,7 @@ impl Program {
         })
     }
 
-    fn kind_of(&self, place: &Place) -> Kind {
+    pub(crate) fn kind_of(&self, place: &Place) -> Kind {
         if place.pointers > 0 {
             Kind::Pointer(place.ty)
         } else {

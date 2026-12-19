@@ -10,7 +10,8 @@ mod usb;
 use std::{path::Path, thread, time::Duration};
 
 use probe::{
-    Error, Halt, Interface, Options, Probe, ProbeInfo, ProbeKind, Register, Result,
+    Error, Halt, Interface, Options, Probe, ProbeInfo, ProbeKind, Register, Result, Watchpoint,
+    WatchpointLimits,
     cortex_m::{self, Words},
 };
 use usb::UsbTransport;
@@ -197,6 +198,22 @@ impl Probe for StLink {
 
     fn clear_breakpoint(&mut self, address: u32) -> Result<()> {
         cortex_m::clear_breakpoint(self.driver()?, address)
+    }
+
+    fn watchpoint_limits(&mut self) -> Result<WatchpointLimits> {
+        cortex_m::watchpoint_limits(self.driver()?)
+    }
+
+    fn set_watchpoint(&mut self, watchpoint: &Watchpoint) -> Result<()> {
+        cortex_m::set_watchpoint(self.driver()?, watchpoint)
+    }
+
+    fn clear_watchpoint(&mut self, watchpoint: &Watchpoint) -> Result<()> {
+        cortex_m::clear_watchpoint(self.driver()?, watchpoint)
+    }
+
+    fn watchpoint_hit(&mut self) -> Result<Option<u32>> {
+        cortex_m::watchpoint_hit(self.driver()?)
     }
 
     fn program(&mut self, elf: &Path) -> Result<()> {
