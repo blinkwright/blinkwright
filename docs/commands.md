@@ -204,7 +204,7 @@ The assistant works in the same session as the window, so you see each stop and 
 | `status` | Observe | Chip, probe, and where and why the program stopped. Explains a crash |
 | `read_variables` | Observe | C expressions, with types and members |
 | `list_variables` | Observe | Find global and static variables |
-| `record_variables` | Observe | Follow numbers while the program runs: statistics and some points |
+| `record_variables` | Observe | Record numeric samples while running. A stream gap or more than 32 MiB of sample data invalidates the recording. |
 | `read_stack` | Observe | Active functions with their local variables |
 | `read_stack_use` | Observe | How full the stack is, and its highest use |
 | `read_threads` | Observe | Threads of FreeRTOS or Zephyr with their state, stack and functions |
@@ -213,7 +213,7 @@ The assistant works in the same session as the window, so you see each stop and 
 | `read_memory` | Observe | Bytes of RAM and flash |
 | `find_in_memory`, `compare_flash` | Observe | Search for bytes, and check that the chip has the compiled program |
 | `list_peripherals`, `read_peripheral` | Observe | Registers decoded into fields |
-| `read_log` | Observe | New text from the program, over RTT or the serial port, and from breakpoints that print |
+| `read_log` | Observe | Return up to 200 recent RTT, serial and logpoint lines. History holds up to 5000 lines or 2 MiB. Lines over 64 KiB retain a marked tail. `older_lines_left_out` counts omitted complete lines. |
 | `list_breakpoints` | Observe | With the number of hits |
 | `check_starter` | Observe | Check tools for a board ID without creating files |
 | `list_starters` | Observe | Offline starter IDs, frameworks and tool requirements |

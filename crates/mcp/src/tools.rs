@@ -384,8 +384,8 @@ const TOOLS: &[Tool] = &[
         required: &[],
         run: |chip, arguments| {
             let Wait { seconds } = read(arguments)?;
-            chip.collect_samples(duration(seconds.unwrap_or(0.0))?)?;
-            let (lines, skipped) = chip.take_log(MOST_LINES)?;
+            chip.listen(duration(seconds.unwrap_or(0.0))?)?;
+            let (lines, skipped) = chip.take_log(MOST_LINES);
             let mut result = json!({ "lines": lines });
             if skipped > 0 {
                 result["older_lines_left_out"] = skipped.into();
@@ -1125,15 +1125,12 @@ fn record_variables(chip: &mut Chip, arguments: Value) -> Result<Value> {
             format: Format::Automatic,
         })?;
     }
-    let watch = |expressions: Vec<String>| SetWatch {
-        expressions,
+    let watch = SetWatch {
+        expressions: expressions.clone(),
         rate: rate.unwrap_or(100),
         format: Format::Automatic,
     };
-    chip.ask(watch(expressions.clone()))?;
-    let samples = chip.collect_samples(time);
-    chip.ask(watch(Vec::new()))?;
-    let samples = samples?;
+    let samples = chip.collect_samples(watch, time)?;
     Ok(describe_samples(&expressions, &samples))
 }
 

@@ -11,7 +11,10 @@ use api::{BeCareful, Event, GetStatus, Request, Sample, State};
 use client::Client;
 use serde_json::Value;
 
-use crate::Cancelled;
+use crate::{
+    Cancelled,
+    history::{History, Recording},
+};
 
 pub type Result<T> = std::result::Result<T, String>;
 
@@ -23,42 +26,37 @@ const CHECK: Duration = Duration::from_millis(20);
 struct Seen {
     closed: bool,
     states: VecDeque<State>,
-    samples: Vec<Sample>,
-    /// Finished lines from the program, and the one that still grows.
-    log: VecDeque<String>,
-    open: String,
-    build: String,
+    recording: Option<Recording>,
+    history: History,
 }
 
 impl Seen {
     fn receive(&mut self, event: Event) {
         match event {
             Event::State(state) => self.states.push_back(state),
-            Event::Samples(samples) => self.samples.extend(samples.points),
-            Event::Log(api::Log { text, .. }) | Event::Received(api::Output { text }) => {
-                self.open.push_str(&text);
-                while let Some(end) = self.open.find('\n') {
-                    let line: String = self.open.drain(..=end).collect();
-                    self.log.push_back(line.trim_end().to_owned());
+            Event::Samples(samples) => {
+                if let Some(recording) = &mut self.recording {
+                    recording.extend(samples.points);
                 }
             }
-            Event::Messages(messages) => {
-                self.log.extend(messages.into_iter().map(|m| m.text));
+            Event::Log(api::Log { text, .. }) | Event::Received(api::Output { text }) => {
+                self.history.text(&text);
             }
-            Event::Output(output) => self.build.push_str(&output.text),
-            Event::Serial(state) => self
-                .log
-                .extend(Some(state.problem).filter(|p| !p.is_empty())),
-            Event::Breakpoints(_) | Event::Watchpoints(_) => {}
+            Event::Messages(messages) => {
+                for message in messages {
+                    self.history.line(&message.text);
+                }
+            }
+            Event::Output(output) => self.history.output(&output.text),
+            Event::Serial(state) if !state.problem.is_empty() => self.history.line(&state.problem),
+            Event::Serial(_) | Event::Breakpoints(_) | Event::Watchpoints(_) => {}
             Event::Dropped(count) => {
-                let warning = format!("Engine skipped {count} events. Reduce the data rate.");
-                self.build.push_str(&format!("{warning}\n"));
-                self.log.push_back(warning);
+                self.history.gap(count);
+                if let Some(recording) = &mut self.recording {
+                    recording.incomplete = true;
+                }
             }
             Event::Closed => self.closed = true,
-        }
-        while self.log.len() > MOST_LINES {
-            self.log.pop_front();
         }
         while self.states.len() > MOST_LINES {
             self.states.pop_front();
@@ -177,28 +175,71 @@ impl Chip {
         }
     }
 
-    pub fn collect_samples(&mut self, time: Duration) -> Result<Vec<Sample>> {
-        self.seen(|seen| seen.samples.clear());
+    pub fn listen(&mut self, time: Duration) -> Result<()> {
+        self.client()?;
+        self.wait_connected(time)
+    }
+
+    fn wait_connected(&self, time: Duration) -> Result<()> {
         let end = Instant::now() + time;
         while Instant::now() < end {
             self.check_cancelled()?;
+            if self.seen(|seen| seen.closed) {
+                return Err("The engine closed. Reconnect and try again.".into());
+            }
             std::thread::sleep(CHECK.min(end.saturating_duration_since(Instant::now())));
         }
-        Ok(self.seen(|seen| std::mem::take(&mut seen.samples)))
+        Ok(())
     }
 
-    /// New lines from the program, and how many older ones are left out.
-    pub fn take_log(&mut self, most: usize) -> Result<(Vec<String>, usize)> {
-        // Listening starts with the connection.
-        self.client()?;
-        Ok(self.seen(|seen| {
-            let skipped = seen.log.len().saturating_sub(most);
-            let lines = seen.log.drain(..).skip(skipped).collect();
-            (lines, skipped)
-        }))
+    pub fn collect_samples(
+        &mut self,
+        mut watch: api::SetWatch,
+        time: Duration,
+    ) -> Result<Vec<Sample>> {
+        let client = self.client()?;
+        self.seen(|seen| seen.recording = Some(Recording::default()));
+        let result = client
+            .call_until(&watch, || self.cancelled.contains(&self.request))
+            .map_err(|failure| failure.message)
+            .and_then(|_| self.wait_connected(time));
+        // Cancellation must still remove the watch on the original connection.
+        watch.expressions.clear();
+        let stopped = if result.is_err() {
+            client.request(&watch, |_| {});
+            Ok(())
+        } else {
+            client.call(&watch).map_err(|failure| failure.message)
+        };
+        let recording = self.seen(|seen| seen.recording.take());
+        result?;
+        stopped?;
+        recording
+            .ok_or("The engine reconnected. Record again.")?
+            .finish()
+    }
+
+    pub fn take_log(&mut self, most: usize) -> (Vec<String>, usize) {
+        self.seen(|seen| seen.history.take_log(most))
     }
 
     pub fn take_build_output(&mut self) -> String {
-        self.seen(|seen| std::mem::take(&mut seen.build))
+        self.seen(|seen| seen.history.take_output())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn refuses_statistics_after_an_engine_gap() {
+        let mut seen = Seen {
+            recording: Some(Recording::default()),
+            ..Default::default()
+        };
+        seen.receive(Event::Dropped(7));
+        assert!(seen.recording.take().unwrap().finish().is_err());
+        assert!(seen.history.take_log(1).0[0].contains("7"));
     }
 }

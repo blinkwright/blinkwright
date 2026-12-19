@@ -6,6 +6,7 @@
 //! since 2026-07-28, and the older one that starts with `initialize`.
 
 mod chip;
+mod history;
 mod tools;
 
 use std::{

@@ -184,6 +184,26 @@ fn an_assistant_debugs_the_program() {
     let error = assistant.fails("read_registers", json!({}));
     assert!(error.contains("halt it"), "{error}");
 
+    // Interrupt a recording and immediately request fresh samples.
+    let begin = Instant::now();
+    let id = assistant.send(
+        "record_variables",
+        json!({"expressions":["ticks_ms"], "seconds":30}),
+    );
+    std::thread::sleep(Duration::from_millis(150));
+    let cancel = json!({
+        "jsonrpc": "2.0",
+        "method": "notifications/cancelled",
+        "params": { "requestId": id },
+    });
+    writeln!(assistant.input, "{cancel}").unwrap();
+    let fresh = assistant.call(
+        "record_variables",
+        json!({"expressions":["ticks_ms"], "seconds":0.3}),
+    );
+    assert!(fresh["samples"].as_u64().unwrap() > 0, "{fresh}");
+    assert!(begin.elapsed() < Duration::from_secs(10));
+
     // A long wait ends when the assistant does not want it any more.
     let begin = Instant::now();
     assistant.send("read_log", json!({ "seconds": 30 }));

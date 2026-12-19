@@ -18,6 +18,8 @@ The details are in [hardware.md](hardware.md).
 
 ## Current development
 
+- MCP bounds retained log text, partial lines, build output and recording payloads. A stream gap invalidates an active recording. Tests cover UTF-8 truncation and omission counts. The QEMU integration test cancels a recording and collects fresh samples on the same connection.
+
 - Protocol +11 bounds serialized queues per connection and reports lost streaming events in order. Tests exercise 100,000 skipped events, byte limits, a second reader during overload, ignored calls after eviction and a new connection to a halted QEMU session. Unix writers have a timeout. Windows named pipes still need a native solution for blocked writes.
 
 - New Project, `starters --board ID` and MCP `check_starter` check local tools for each starter before creation. Tests compare CLI and observe-only MCP reports and exercise confirmation in the GUI. Discovery follows local settings and SDK conventions. It does not execute tools, verify versions or test USB access.
@@ -36,11 +38,11 @@ Follow the [delivery checklist](delivery.md) and [feature registry](features.md)
 
 ## Verification on Apple Silicon
 
-`cargo xtask check` passed with the ESP32-C3 emulator fixture enabled. The workspace reported 244 passed and one ignored online package test. The Linux and Windows checks cover non-GUI targets only. The first concurrent probe test exposed a transient release failure. Explicit unlock on drop fixed the failure in 100 consecutive repetitions. No physical target was accessed for these tests.
+`cargo xtask check` passed with the ESP32-C3 emulator fixture enabled. The workspace reported 248 passed and one ignored online package test. The Linux and Windows checks cover non-GUI targets only. The first concurrent probe test exposed a transient release failure. Explicit unlock on drop fixed the failure in 100 consecutive repetitions. No physical target was accessed for these tests.
 
 ## Next
 
-1. Stress real sockets with sustained telemetry and bound client-side storage. Bound framework discovery and check what happens if a tool detaches from its process group. A client timeout alone does not stop a job.
+1. Stress real sockets with sustained telemetry and bound GUI and CLI storage. Bound framework discovery and check what happens if a tool detaches from its process group. A client timeout alone does not stop a job.
 2. Add guided SDK installation to the starter picker, then version pins, HAL and CubeMX import. Add independent Zephyr and ESP-IDF builds to CI and test the picker visually.
 3. Continue the [delivery checklist](delivery.md) through packaging and release. Keep native Windows/Linux and real board tests deferred until the owner schedules them.
 
