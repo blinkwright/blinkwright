@@ -36,6 +36,8 @@ const COMPARED: usize = 2048;
 
 pub(crate) struct Session {
     pub core: Core,
+    // Drop after Core closes the driver.
+    _lease: Option<crate::open::Lease>,
     pub connection: Connection,
     pub start: Instant,
     pub state: State,
@@ -109,6 +111,7 @@ impl Session {
         let limit = probe.breakpoint_limit()?;
         let watch_limits = probe.watchpoint_limits()?;
         Ok(Self {
+            _lease: opened.lease,
             core: Core::new(probe, probe::sleep::bus_clock(&project.target.chip)),
             connection,
             start: Instant::now(),

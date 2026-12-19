@@ -2,7 +2,7 @@
 
 # Features
 
-**28 of 118 done**, 53 in preview. The order of work is in the [roadmap](roadmap.md).
+**28 of 118 done**, 55 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -23,7 +23,7 @@
 | Notice files changed by other programs | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
 | Ask before unsaved text is lost | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
 | Remember open tabs and breakpoints | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
-| Recover unsaved text after a crash | ○ Planned | Editor |
+| Recover unsaved text after a crash | ◐ Preview | Editor |
 | Replace in the whole project | ○ Planned | Editor |
 | Two files side by side | ○ Planned | Editor |
 | Application menu on Windows and Linux | ○ Planned | Editor |
@@ -157,7 +157,7 @@
 | Program, verify and erase flash<br><sub>Writes and verifies ELF files. Waits for a test with real probes</sub> | ◐ Preview | Build and projects |
 | External flash memories | ○ Planned | Build and projects |
 | Option bytes and protection<br><sub>Always ask first</sub> | ○ Planned | Build and projects |
-| New project from a chip or a board | ○ Planned | Build and projects |
+| New project from a chip or a board | ◐ Preview | Build and projects |
 | Open STM32CubeMX projects that use CMake | ○ Planned | Build and projects |
 | Flash and RAM use by region, file and symbol | ○ Planned | Build and projects |
 | Stack use by call path, without running | ○ Planned | Trace and timing |

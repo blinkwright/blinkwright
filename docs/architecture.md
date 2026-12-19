@@ -64,6 +64,7 @@ blinkwright/
     tools/             Finds compilers, Zephyr, ESP-IDF and other programs, and downloads them
     mcp/               Tools for AI assistants
     language/          Language server client and clangd
+    storage/           Atomic file replacement and recovery copies
     settings/          User settings and recent folders
   firmware/            Programs that the tests debug, emulated and on real boards
   docs/
@@ -144,6 +145,10 @@ Vendor packs and SVD files are downloaded from the vendor when needed. They ente
 
 ### Several clients on one session
 
+The protocol handshake is independent of the project file. A mismatch leaves the existing engine running. Each request is limited to 4 MiB including the newline. The shared input queue holds up to 128 entries. Synchronous clients wait up to one hour for builds, ten minutes for programming and connecting, and one minute for other requests. A timeout releases the pending callback. The underlying operation can continue.
+
+A physical session holds an OS file lock under the user configuration directory, keyed by probe ID. Release follows driver destruction. This coordinates cooperating engines that share a configuration root. Other applications, independent configuration roots and serial-only flashing are outside that lock.
+
 Each session has one command queue. Commands run in order, and each resulting event goes to all clients. Planned: events say which client caused them, so the GUI can show who halted the core.
 
 ## 6. Live data
@@ -185,6 +190,8 @@ Operations belong to four levels. `blinkwright mcp --allow <level>` sets the lev
 
 ## 8. Build and projects
 
+- The GUI, CLI and MCP call the same offline starter catalog in `project::templates`. File generation needs no engine. The client must open the resulting folder before interacting with its engine.
+- Explicit program paths win. Otherwise use the framework's application artifact or the only ELF/AXF in known generic build folders. Never guess by modification time.
 - `blinkwright.toml` describes targets, toolchain, probe and debug settings. It is small, readable and made for version control.
 - CMake with Ninja is the default build system. STM32CubeMX can generate CMake projects, so those can be opened directly.
 - A project may define its own build command. Debugging needs only an ELF file.
@@ -199,7 +206,7 @@ Operations belong to four levels. `blinkwright mcp --allow <level>` sets the lev
 This is a complete development environment, not a debugger with a file viewer. [features.md](features.md) lists the functions.
 
 - **Workspace:** a folder with one or more projects. Opening any folder works. A guide asks for the chip, the probe and the build, and writes them to `blinkwright.toml`.
-- **Files:** the editor owns text buffers and undo history. Unsaved changes will be kept in a recovery file, so a crash loses nothing.
+- **Files:** the editor owns text buffers and undo history. After a pause in typing the editor keeps a separate recovery copy in local history. Review it manually after a crash.
 - **Changes from outside:** files changed by Git, CubeMX or an assistant are reloaded, or compared if there are unsaved edits.
 - **What was open:** tabs, cursors and breakpoints are kept for each project beside the settings of the user, not in the project. Breakpoints that the engine already has come first.
 - **Code intelligence:** `clangd` in a separate process. Before it renames a name, it reads all files that contain the name, and nothing changes if one of them belongs to somebody else or differs from what it has read. Editing stays fast if it is slow or absent. It is started again after a crash, up to three times.

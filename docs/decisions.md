@@ -70,3 +70,11 @@ It is the same program on all systems. If it is missing, Blinkwright downloads t
 ## 10. Feature list
 
 **Decided, 18 December 2026.** `features.toml` is the only place where functions and their state are written. The public pages are generated from it, and a test fails when they are out of date. A function counts as done only with a test or a picture that shows it.
+
+## Project creation and ST-LINK programming
+
+**Decided, 19 December 2026.** Offer standalone projects through shared templates. Keep init for existing folders. Delegate pin and clock configuration to CubeMX. Generated projects must build with their standard tools outside Blinkwright.
+
+Keep direct USB debug and ST's installed CLI for STM32 programming with verification. Hold the probe reservation while USB is released to the CLI. This also keeps external loaders and advanced device operations on a vendor path. Internal RAM loaders remain an evaluation item for specific tested devices. Do not silently switch programmers after a failure.
+
+[IAR C-SPY](https://docs.iar.com/ewarm/10.1x/en/c-spy-debugging/flash-loaders/using-flash-loaders.html) describes downloading a loader to RAM. [Keil MDK](https://www.keil.com/appnotes/files/apnt_333.pdf) configures algorithms separately from the debug driver. [ST UM2576](https://www.st.com/resource/en/user_manual/dm00613038-stm32cubeprogrammer-software-description-stmicroelectronics.pdf) documents CubeProgrammer for the ST-LINK GDB server.

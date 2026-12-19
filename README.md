@@ -2,14 +2,14 @@
 
 A fast, native, open-source IDE for microcontroller firmware, built around the debugger.
 
-**Status: early development.** The editor can be used, and the debugger works on an emulated STM32F4 and nRF51. The drivers for J-Link and ST-LINK are written but have not been tested on real hardware yet.
+**Status: early development.** The editor can be used, and the debugger works on an emulated STM32F4 and nRF51. The [hardware log](docs/hardware.md) lists the board and probe combinations checked from the command line. Native tests of the Windows and Linux GUI are pending.
 
 ![The program halted at a breakpoint, with live variables, call stack and registers, on the emulated chip.](docs/images/debug-halted.png)
 
 ## Progress
 
 <!-- progress: written by `cargo xtask features` -->
-**28 of 118 functions are done** and 53 can be tried as a preview.
+**28 of 118 functions are done** and 55 can be tried as a preview.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/progress-dark.svg">
@@ -36,6 +36,10 @@ The first supported probes are J-Link and ST-LINK. The first targets are Arm Cor
 - A general-purpose editor, or a VS Code clone with an extension marketplace.
 - A replacement for vendor pin and clock configurators such as STM32CubeMX. Blinkwright works with the projects they generate.
 - Proprietary compilers.
+
+## Start a project
+
+Choose **File → New Project** or run `blinkwright starters` to see the available boards and tools. The [quick start](docs/commands.md#creating-a-project) includes a demo for QEMU and templates for STM32, Nordic and ESP32. Project creation is offline. Install the required SDK before building.
 
 ## Try it
 
@@ -73,6 +77,7 @@ Open the folder of a project for [Zephyr](https://docs.zephyrproject.org/latest/
 | Document | Content |
 | --- | --- |
 | [Guide](AGENTS.md) | Rules, commands and lessons, for people and AI assistants |
+| [Delivery plan](docs/delivery.md) | Reliability, onboarding, verification and distribution checklist |
 | [Status](docs/status.md) | Where the work stands, what comes next, known problems |
 | [Architecture](docs/architecture.md) | Processes, crates, extension points, safety rules |
 | [Features](docs/features.md) | Every function and its state, with proof for what is done |

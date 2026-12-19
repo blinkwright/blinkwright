@@ -516,6 +516,16 @@ fn builds_and_reports_errors() {
         _ => None,
     });
     assert!(text.contains("wrong"));
+    let reason = debugger
+        .client
+        .call(&Connect { program: true })
+        .unwrap_err();
+    assert!(reason.message.contains("last build failed"));
+    assert!(debugger.client.call(&WriteProgram {}).is_err());
+    project.build.command = "echo ready".into();
+    project.save(&debugger.folder).unwrap();
+    assert!(debugger.call(RunBuild {}).success);
+    debugger.start();
 }
 
 #[test]

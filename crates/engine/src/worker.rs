@@ -7,7 +7,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         Arc,
-        mpsc::{Receiver, RecvTimeoutError, Sender, SyncSender, TrySendError},
+        mpsc::{Receiver, RecvTimeoutError, SyncSender, TrySendError},
     },
     time::{Duration, Instant, SystemTime},
 };
@@ -54,7 +54,7 @@ const LARGEST_READ: u32 = 1 << 20;
 
 pub(crate) struct Worker {
     folder: PathBuf,
-    sender: Sender<Incoming>,
+    sender: SyncSender<Incoming>,
     receiver: Receiver<Incoming>,
     clients: HashMap<ClientId, SyncSender<String>>,
     watches: HashMap<ClientId, Watch>,
@@ -73,6 +73,7 @@ pub(crate) struct Worker {
     /// The port to open again when the program is written.
     reopen: Option<(String, u32)>,
     building: bool,
+    last_build_failed: bool,
     /// Other tools write the program.
     writing: bool,
     /// Failed requests in a row.
@@ -93,7 +94,7 @@ fn reply<R: Request>(_: &R, value: &R::Reply) -> Reply {
 }
 
 impl Worker {
-    pub fn new(folder: &Path, sender: Sender<Incoming>, receiver: Receiver<Incoming>) -> Self {
+    pub fn new(folder: &Path, sender: SyncSender<Incoming>, receiver: Receiver<Incoming>) -> Self {
         let now = Instant::now();
         Self {
             folder: folder.to_owned(),
@@ -111,6 +112,7 @@ impl Worker {
             terminals: 0,
             reopen: None,
             building: false,
+            last_build_failed: false,
             writing: false,
             failures: 0,
             next_poll: now,
@@ -191,6 +193,7 @@ impl Worker {
             }
             Incoming::Built(client, id, report) => {
                 self.building = false;
+                self.last_build_failed = !report.success;
                 if report.success && self.session.is_none() {
                     self.load_program();
                     self.tell_breakpoints();
@@ -387,9 +390,16 @@ impl Worker {
         }
     }
 
-    /// Writes the program without debugging it. True if that happens in the
-    /// background.
+    fn ready_to_write(&self) -> Result<()> {
+        if self.last_build_failed {
+            return error("the last build failed. Build successfully before writing the program");
+        }
+        Ok(())
+    }
+
+    /// Returns true if the framework writes in the background.
     fn write_program(&mut self, client: ClientId, id: u64) -> Result<bool> {
+        self.ready_to_write()?;
         if self.building || self.writing {
             return error("a build is already running");
         }
@@ -562,9 +572,15 @@ impl Worker {
 
     fn answer(&mut self, client: ClientId, id: u64, call: Call) -> Result<Reply> {
         Ok(match call {
+            Call::GetProtocol(request) => reply(&request, &api::VERSION.to_owned()),
             Call::GetStatus(request) => {
                 self.load_program();
                 reply(&request, &self.status()?)
+            }
+            Call::Shutdown(_) if self.writing || self.building => {
+                return error(
+                    "wait for the build or flash operation to finish before closing the engine",
+                );
             }
             Call::Shutdown(request) => {
                 self.ends = true;
@@ -610,7 +626,13 @@ impl Worker {
             }
             Call::SendSerial(request) => reply(&request, &self.terminal()?.send(&request.text)?),
             Call::ResetSerial(request) => reply(&request, &self.terminal()?.reset()?),
+            Call::Connect(_) if self.building => {
+                return error("wait for the build to finish before connecting");
+            }
             Call::Connect(request) => {
+                if request.program {
+                    self.ready_to_write()?;
+                }
                 let result = self.connect(request.program, true);
                 if result.is_err() {
                     self.session = None;
@@ -986,6 +1008,9 @@ impl Worker {
         self.session = None;
         self.load_program();
         let project = self.project()?;
+        if self.loaded.is_none() {
+            project::resolve_program(&self.folder, &project).map_err(Error)?;
+        }
         let file = self.loaded.as_ref().map(|(path, _)| path.clone());
         if write && file.is_none() {
             return error("there is no compiled program yet. Build the project first");

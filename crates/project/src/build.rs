@@ -1,9 +1,9 @@
 //! Finds out how a project is built and where its program goes.
 
 use std::{
+    collections::BTreeSet,
     fs,
     path::{Path, PathBuf},
-    time::SystemTime,
 };
 
 use serde_json::Value;
@@ -79,28 +79,46 @@ fn preset(folder: &Path) -> Option<String> {
     Some(format!("cmake --preset {configure} && {build}"))
 }
 
-/// The program to debug: the configured one, or the newest that was built.
+/// Only offer a suggestion when the output is unambiguous.
 pub fn program_file(folder: &Path, project: &Project) -> Option<PathBuf> {
-    if !project.build.program.is_empty() {
-        return Some(folder.join(&project.build.program));
-    }
-    if let Some(program) = system::program(folder, system(folder)) {
-        return Some(program);
-    }
-    let mut programs = Vec::new();
-    for name in OUTPUT_FOLDERS {
-        collect(&folder.join(name), 4, &mut programs);
-    }
-    // Of equal files, `max_by_key` keeps the last. The first name must win,
-    // because "build" and "Build" can be the same folder.
-    let newest = programs
-        .into_iter()
-        .rev()
-        .max_by_key(|(_, changed)| *changed);
-    newest.map(|(path, _)| path)
+    resolve_program(folder, project).ok().flatten()
 }
 
-fn collect(folder: &Path, depth: u32, programs: &mut Vec<(PathBuf, SystemTime)>) {
+pub fn resolve_program(folder: &Path, project: &Project) -> Result<Option<PathBuf>, String> {
+    if !project.build.program.is_empty() {
+        return Ok(Some(folder.join(&project.build.program)));
+    }
+    let kind = system(folder);
+    if kind != System::Other {
+        // An intermediate bootloader can exist before the application does.
+        return Ok(system::program(folder, kind));
+    }
+    let mut programs = Vec::new();
+    let mut seen = BTreeSet::new();
+    for name in OUTPUT_FOLDERS {
+        let path = folder.join(name);
+        if let Ok(real) = path.canonicalize()
+            && seen.insert(real)
+        {
+            collect(&path, 4, &mut programs);
+        }
+    }
+    if programs.len() > 1 {
+        programs.sort();
+        let names = programs
+            .iter()
+            .take(5)
+            .map(|p| p.strip_prefix(folder).unwrap_or(p).display().to_string())
+            .collect::<Vec<_>>()
+            .join(", ");
+        return Err(format!(
+            "several firmware images found ({names}). Set build.program in blinkwright.toml before debugging"
+        ));
+    }
+    Ok(programs.pop())
+}
+
+fn collect(folder: &Path, depth: u32, programs: &mut Vec<PathBuf>) {
     for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
         let path = entry.path();
         // Does not follow links, which could lead back here.
@@ -111,10 +129,8 @@ fn collect(folder: &Path, depth: u32, programs: &mut Vec<(PathBuf, SystemTime)>)
             if depth > 0 && entry.file_name() != "CMakeFiles" {
                 collect(&path, depth - 1, programs);
             }
-        } else if path.extension().is_some_and(|e| e == "elf" || e == "axf")
-            && let Ok(changed) = entry.metadata().and_then(|data| data.modified())
-        {
-            programs.push((path, changed));
+        } else if path.extension().is_some_and(|e| e == "elf" || e == "axf") && kind.is_file() {
+            programs.push(path);
         }
     }
 }
@@ -161,6 +177,17 @@ mod tests {
         fs::create_dir_all(&debug).unwrap();
         fs::write(debug.join("app.elf"), "").unwrap();
         assert_eq!(program_file(&folder, &project), Some(debug.join("app.elf")));
+        fs::write(debug.join("loader.axf"), "").unwrap();
+        assert_eq!(program_file(&folder, &project), None);
+        let reason = resolve_program(&folder, &project).unwrap_err();
+        assert!(reason.contains("loader.axf") && reason.contains("build.program"));
+        fs::remove_file(debug.join("app.elf")).unwrap();
+        fs::write(
+            folder.join("CMakeLists.txt"),
+            "find_package(Zephyr REQUIRED)",
+        )
+        .unwrap();
+        assert_eq!(program_file(&folder, &project), None);
         project.build.program = "other.elf".into();
         assert_eq!(
             program_file(&folder, &project),

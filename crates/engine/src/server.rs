@@ -1,11 +1,11 @@
 //! Accepts clients and carries their messages to the worker.
 
 use std::{
-    io::{self, BufReader, Write as _},
+    io::{self, BufRead as _, BufReader, Read as _, Write as _},
     path::Path,
     sync::{
         Arc,
-        mpsc::{Receiver, Sender, SyncSender, channel, sync_channel},
+        mpsc::{Receiver, SyncSender, sync_channel},
     },
     thread,
 };
@@ -38,7 +38,7 @@ const QUEUE: usize = 4096;
 /// Runs the engine for a project until nobody needs it.
 pub fn serve(folder: &Path) -> io::Result<()> {
     let listener = socket::listen(folder)?;
-    let (sender, receiver) = channel();
+    let (sender, receiver) = sync_channel(128);
     let accept = sender.clone();
     thread::spawn(move || {
         for (id, stream) in listener.incoming().enumerate() {
@@ -52,7 +52,7 @@ pub fn serve(folder: &Path) -> io::Result<()> {
     Ok(())
 }
 
-fn welcome(id: ClientId, stream: Stream, worker: &Sender<Incoming>) {
+fn welcome(id: ClientId, stream: Stream, worker: &SyncSender<Incoming>) {
     let stream = Arc::new(stream);
     let (lines, queue) = sync_channel(QUEUE);
     if worker.send(Incoming::Joined(id, lines)).is_err() {
@@ -75,9 +75,19 @@ fn send(mut writer: &Stream, queue: &Receiver<String>) {
     }
 }
 
-fn receive(client: ClientId, reader: impl io::BufRead, worker: &Sender<Incoming>) {
-    for line in reader.lines() {
-        let Ok(line) = line else { break };
+fn receive(client: ClientId, mut reader: impl io::BufRead, worker: &SyncSender<Incoming>) {
+    loop {
+        let mut line = String::new();
+        let Ok(size) = reader
+            .by_ref()
+            .take(api::MAX_REQUEST_BYTES as u64 + 1)
+            .read_line(&mut line)
+        else {
+            break;
+        };
+        if size == 0 || size > api::MAX_REQUEST_BYTES || !line.ends_with('\n') {
+            break;
+        }
         if line.trim().is_empty() {
             continue;
         }
@@ -97,5 +107,21 @@ fn receive(client: ClientId, reader: impl io::BufRead, worker: &Sender<Incoming>
         if worker.send(incoming).is_err() {
             break;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn refuses_oversized_and_unterminated_requests() {
+        let (sender, queue) = sync_channel(2);
+        let line = Message::request(7, &api::GetStatus {}).to_line();
+        receive(1, line.trim_end().as_bytes(), &sender);
+        let huge = format!("{}{line}", " ".repeat(api::MAX_REQUEST_BYTES));
+        receive(1, huge.as_bytes(), &sender);
+        assert!(queue.try_recv().is_err());
+        receive(1, line.as_bytes(), &sender);
+        assert!(matches!(queue.try_recv(), Ok(Incoming::Call(1, 7, _))));
     }
 }

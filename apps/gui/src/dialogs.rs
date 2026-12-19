@@ -16,6 +16,57 @@ use gpui_kit::{
 
 use crate::preferences::controls::text_field;
 
+/// A starter creates files only. Opening it still goes through the unsaved edits dialog.
+pub fn new_project(
+    parent: std::path::PathBuf,
+    open: impl Fn(std::path::PathBuf, &mut Window, &mut App) + 'static,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let name = cx.new(|cx| InputState::new(window, cx).placeholder("Project name"));
+    let open = Rc::new(open);
+    let focus = Cell::new(true);
+    window.open_alert_dialog(cx, move |dialog, window, cx| {
+        if focus.replace(false) {
+            name.update(cx, |input, cx| input.focus(window, cx));
+        }
+        let mut choices = v_flex().gap_1();
+        for entry in project::STARTERS {
+            let (parent, name, open) = (parent.clone(), name.clone(), open.clone());
+            choices = choices.child(Button::new(entry.id).label(entry.label).w_full().on_click(
+                move |_, window, cx| {
+                    let name = name.read(cx).value();
+                    match project::create_project(&parent, name.trim(), entry.id) {
+                        Ok(path) => {
+                            window.close_dialog(cx);
+                            window.push_notification(
+                                Notification::info(format!("Required tools: {}", entry.tools)),
+                                cx,
+                            );
+                            open(path, window, cx);
+                        }
+                        Err(message) => window.push_notification(Notification::error(message), cx),
+                    }
+                },
+            ));
+        }
+        dialog
+            .title("New project")
+            .description(format!(
+                "Enter a name and choose a starter to create a folder in {}.",
+                parent.display()
+            ))
+            .child(v_flex().gap_3().child(Input::new(&name)).child(choices))
+            .footer(
+                DialogFooter::new().child(
+                    Button::new("cancel")
+                        .label("Cancel")
+                        .on_click(|_, window, cx| window.close_dialog(cx)),
+                ),
+            )
+    });
+}
+
 /// Asks for the name of a file or folder.
 pub fn ask_name(
     title: &'static str,

@@ -1,0 +1,51 @@
+# Delivery plan
+
+[Status](status.md) records the current handoff. [Features](features.md) tracks individual functions and [hardware](hardware.md) records physical evidence. Keep all three in sync with this checklist. Tick a box only with evidence, record partial work and the next test in status, and keep failed or deferred tests visible. A cross-check never counts as a native run.
+
+## Verified increments
+
+- [x] [Coordinate probe reservations](../crates/engine/src/open.rs) across processes using simulated IDs. Repeated the contention and abrupt-exit tests 100 times on Apple Silicon. Hardware handoff tests remain below.
+- [x] [Bound incoming requests](../crates/engine/src/server.rs), [expire synchronous callbacks](../crates/client/src/lib.rs) and check the protocol without shutting down an incompatible engine.
+- [x] [Reject ambiguous generic images](../crates/project/src/build.rs), missing framework application metadata and [writes after failed builds in the current engine](../crates/engine/tests/session.rs).
+- [x] [Replace files atomically](../crates/storage/src/lib.rs) and [test recovery copies](../apps/gui/src/workbench_tests.rs) without overwriting the original source.
+- [x] [Generate seven offline starters](../crates/project/src/templates.rs). [Test CLI and MCP creation](../apps/cli/tests/starters.rs), including permissions and preservation of existing files. Build all seven locally with and without Blinkwright and stop the generated emulator demo in main.
+- [x] Prepare the [CI workflow](../.github/workflows/check.yml). Hosted runs, native acceptance and release artifacts remain open.
+
+## 1. Reliability and portability
+
+- [ ] Enforce crate boundaries. Keep the engine as sole target owner and expose operations to GUI, CLI and MCP. Separate device, board, framework, compiler, build, probe, protocol and programmer data. Declare per-session capabilities, including live access, breakpoint and watch limits, SWO, RTT, trace and cores.
+- [ ] Coordinate physical probes across projects through driver handoffs. Test two processes, abnormal exit, several probes, multiple clients and reconnection.
+- [ ] Isolate SEGGER in a supervised helper per probe. Test hang, crash, incompatible library and cleanup. Evaluate ST-LINK isolation separately.
+- [ ] Bound synchronous waits, request sizes and queue memory. Separate telemetry from replies. Handle cancellation, blocked subprocess trees, recovering sessions, version negotiation and updates with active clients. Record who changed state and recent commands without secrets.
+- [ ] Resolve firmware deterministically, including profiles, target, build provenance, memory layout, image sets and device identity. Reject ambiguous or stale writes. Require explicit recovery after interrupted flash. Test a failed build with a previous ELF.
+- [ ] Preserve unsaved edits after a crash. Atomic saves, external changes, project trust before running tools, diagnostic export and opt-in crash reports.
+- [ ] CI with locked dependencies, formatting, clippy, unit and required emulator suites. Native GUI builds and startup on macOS, Windows and Linux. Report missing test prerequisites.
+- [ ] Test GPUI performance on large projects, graphics, native menus, international keyboards, shortcuts, accessibility, DPI, multiple displays, USB, serial and child processes.
+
+## 2. First run
+
+- [ ] Welcome screen with recent folders, connected hardware, import, new project and a board-free emulator demo. Suggest detected boards only when identification is reliable.
+- [ ] Shared templates for GUI, CLI and MCP. Choose board or chip, framework, language, template, toolchain, debugger, name and location. Validate before writing, preserve user files, and build outside Blinkwright.
+- [ ] Show required tools, versions, download sizes, disk space and terms before installation. Support side-by-side versions, project pins, checksums, offline cache, resume, rollback and repair.
+- [ ] Cover Arm GNU, LLVM, CMake, Ninja, clangd, QEMU, Zephyr SDK, nRF Util / nRF Connect SDK, ESP-IDF with Python and OpenOCD, STM32Cube packages, CubeMX, CubeProgrammer and J-Link. Review redistribution separately for each.
+- [ ] Debug and release profiles, multiple hardware configurations, multi-project workspaces, settings import/export and portable mode.
+
+## 3. Firmware and hardware matrix
+
+- [ ] NUCLEO-F031K6, F401RE and F446RE. Bare metal and HAL, empty, blink, UART, timer and FreeRTOS. Import CMake and .ioc, launch CubeMX, regenerate safely, refresh CMake and clangd. Keep pin and clock configuration in CubeMX.
+- [ ] nRF52 DK. Zephyr, nRF Connect SDK and minimal bare metal. Empty, blink, UART, BLE central/peripheral, GPIO interrupt and low power.
+- [ ] ESP32-C6 Feather and original ESP32 Feather. ESP-IDF hello, blink, Wi-Fi station/AP, BLE, tasks, deep sleep, menuconfig, monitor and build system version tests.
+- [ ] Evaluate internal STM32 RAM loaders with explicit device allowlists, range checks, erase geometry, verification and recovery. Keep CubeProgrammer available. Never retry a failed write with another backend automatically.
+- [ ] Physical acceptance deferred. Create, build, program, verify, break, inspect, step and reconnect from each client. Repeat missing NUCLEO fault and breakpoint checks. Cover standalone ST-LINK/V2, V3, J-Link, ESP-Prog, custom ESP32 board, reset during debug and cable loss. Run 100 connection cycles and eight hours of live acquisition with memory measurements.
+- [ ] Extend the catalog after validation, including RP2040/RP2350, NXP, Silicon Labs and Renesas.
+
+## 4. Professional features
+
+- [ ] Complete the open entries and validate previews in [the generated roadmap](roadmap.md). Include editor recovery, split view, Git, terminal, imports, memory analysis, offline snapshots, register groups, live plots, serial recording, trace timeline, RTOS objects, multicore, RISC-V coverage, power and instruction trace. Distinguish ESP RISC-V support from general support.
+- [ ] Review threads, timing and settings visually. Exercise MCP with several assistants, permission levels, attribution and concurrent manual debugging.
+
+## 5. Public release
+
+- [ ] Decide licensing (MIT OR Apache-2.0 proposed), audit dependencies, firmware and vendor assets, add LICENSE, CONTRIBUTING, SECURITY, system and USB requirements, user guide and component inventory.
+- [ ] Package GUI and CLI. Signed and notarized macOS Apple Silicon DMG, signed Windows x64 MSI or EXE, Linux x64 AppImage and deb. Evaluate Intel Mac and ARM64 Linux/Windows separately.
+- [ ] Verify checksums, signing, clean install, first run, upgrade, signed updates, rollback and uninstall on clean native machines. Separate hardware runners. Beta before stable release.

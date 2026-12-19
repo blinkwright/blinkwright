@@ -152,10 +152,7 @@ pub fn write(path: &Path, value: &impl Serialize) -> io::Result<()> {
     if let Some(folder) = path.parent() {
         fs::create_dir_all(folder)?;
     }
-    // Replacing the file in one step cannot leave half of it behind.
-    let temporary = path.with_extension("tmp");
-    fs::write(&temporary, text)?;
-    fs::rename(temporary, path)
+    storage::replace(path, &text)
 }
 
 /// The folder for settings, following the habits of each system.

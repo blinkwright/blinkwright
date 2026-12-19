@@ -55,6 +55,10 @@ impl Desk {
         history.with_file_name("projects").join(name)
     }
 
+    pub fn recovery(history: &Path, folder: &Path) -> PathBuf {
+        Self::file(history, folder).with_extension("recovery")
+    }
+
     pub fn load(history: &Path, folder: &Path) -> Option<Self> {
         let desk: Self = settings::read(&Self::file(history, folder))?;
         (desk.folder == folder).then_some(desk)

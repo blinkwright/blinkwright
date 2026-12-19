@@ -3363,6 +3363,7 @@ dependencies = [
  "serde",
  "serde_json",
  "settings",
+ "storage",
  "tools",
  "trash",
 ]
@@ -5956,6 +5957,7 @@ dependencies = [
  "probe",
  "serde",
  "serde_json",
+ "storage",
  "toml 1.2.3+spec-1.1.0",
  "toml_edit 0.25.22+spec-1.1.0",
 ]
@@ -7009,6 +7011,7 @@ name = "settings"
 version = "0.0.1"
 dependencies = [
  "serde",
+ "storage",
  "toml 1.2.3+spec-1.1.0",
 ]
 
@@ -7234,6 +7237,13 @@ name = "static_assertions"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
+
+[[package]]
+name = "storage"
+version = "0.0.1"
+dependencies = [
+ "tempfile",
+]
 
 [[package]]
 name = "str_indices"

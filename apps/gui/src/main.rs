@@ -34,6 +34,8 @@ use workbench::Workbench;
 actions!(
     blinkwright,
     [
+        RevealRecovery,
+        NewProject,
         OpenFolder,
         NewFile,
         Save,
@@ -76,6 +78,8 @@ actions!(
 
 /// Everything the command box offers, by name.
 const COMMANDS: &[NamedAction] = &[
+    ("Show recovery copies", || Box::new(RevealRecovery)),
+    ("New project", || Box::new(NewProject)),
     ("Open folder", || Box::new(OpenFolder)),
     ("New file", || Box::new(NewFile)),
     ("Save", || Box::new(Save)),
@@ -211,12 +215,14 @@ fn menus() -> Vec<Menu> {
             MenuItem::action("Quit Blinkwright", Quit),
         ]),
         Menu::new("File").items([
+            MenuItem::action("New Project…", NewProject),
             MenuItem::action("New File…", NewFile),
             MenuItem::action("Open Folder…", OpenFolder),
             MenuItem::action("Go to File or Command…", QuickOpen),
             item(),
             MenuItem::action("Save", Save),
             MenuItem::action("Save All", SaveAll),
+            MenuItem::action("Show Recovery Copies", RevealRecovery),
             MenuItem::action("Close Tab", CloseTab),
         ]),
         Menu::new("Edit").items([

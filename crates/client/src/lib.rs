@@ -8,13 +8,13 @@ use std::{
     sync::{
         Arc, Mutex, PoisonError,
         atomic::{AtomicU64, Ordering},
-        mpsc::{Sender, channel},
+        mpsc::{RecvTimeoutError, Sender, channel},
     },
     thread,
     time::{Duration, Instant},
 };
 
-use api::{Event, Failure, GetStatus, Message, Request, Shutdown};
+use api::{Event, Failure, Message, Request};
 use interprocess::local_socket::Stream;
 
 /// The hidden argument that makes a program run as the engine.
@@ -46,15 +46,19 @@ impl Client {
     pub fn connect(folder: &Path, on_event: impl Fn(Event) + Send + 'static) -> io::Result<Self> {
         let folder = folder.canonicalize()?;
         let stream = match engine::connect_socket(&folder) {
-            Ok(stream) if same_version(&folder) => stream,
-            Ok(_) => {
-                // An engine from before an update.
-                shut_down(&folder);
-                start(&folder)?
-            }
+            Ok(stream) => stream,
             Err(_) => start(&folder)?,
         };
-        Ok(Self::new(stream, on_event))
+        let client = Self::new(stream, on_event);
+        match client.call(&api::GetProtocol {}) {
+            Ok(version) if version == api::VERSION => Ok(client),
+            Err(failure) if failure.code != Failure::UNKNOWN_METHOD => {
+                Err(io::Error::other(failure.message))
+            }
+            _ => Err(io::Error::other(
+                "another Blinkwright version owns this project. Finish that session and close its clients before reopening",
+            )),
+        }
     }
 
     /// Connects only if the project has an engine already.
@@ -105,7 +109,20 @@ impl Client {
         request: &R,
         on_answer: impl FnOnce(Result<R::Reply, Failure>) + Send + 'static,
     ) {
+        self.enqueue(request, on_answer);
+    }
+
+    fn enqueue<R: Request>(
+        &self,
+        request: &R,
+        on_answer: impl FnOnce(Result<R::Reply, Failure>) + Send + 'static,
+    ) -> u64 {
         let id = self.next.fetch_add(1, Ordering::Relaxed);
+        let line = Message::request(id, request).to_line();
+        if line.len() > api::MAX_REQUEST_BYTES {
+            on_answer(Err(Failure::new("Request too large. Send smaller chunks.")));
+            return id;
+        }
         let on_answer: OnAnswer = Box::new(move |answer| {
             on_answer(answer.and_then(|value| {
                 serde_json::from_value(value)
@@ -116,26 +133,88 @@ impl Client {
             let mut waiting = self.waiting.lock().unwrap_or_else(PoisonError::into_inner);
             let Some(waiting) = waiting.as_mut() else {
                 drop(waiting);
-                return on_answer(Err(closed()));
+                on_answer(Err(closed()));
+                return id;
             };
             waiting.insert(id, on_answer);
         }
-        // If the thread is gone, the reader answers with an error soon.
-        self.writer
-            .send(Message::request(id, request).to_line())
-            .ok();
+        if self.writer.send(line).is_err()
+            && let Some(callback) = self.remove(id)
+        {
+            callback(Err(closed()));
+        }
+        id
     }
 
-    /// Sends a request and waits for the answer.
+    fn remove(&self, id: u64) -> Option<OnAnswer> {
+        self.waiting
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_mut()?
+            .remove(&id)
+    }
+
     pub fn call<R: Request>(&self, request: &R) -> Result<R::Reply, Failure>
     where
         R::Reply: Send + 'static,
     {
+        self.call_until(request, || false)
+    }
+
+    /// Stops waiting locally. A write already in progress must finish on the engine.
+    pub fn call_until<R: Request>(
+        &self,
+        request: &R,
+        cancelled: impl Fn() -> bool,
+    ) -> Result<R::Reply, Failure>
+    where
+        R::Reply: Send + 'static,
+    {
+        let seconds = match R::METHOD {
+            api::RunBuild::METHOD => 3600,
+            api::WriteProgram::METHOD | api::Connect::METHOD => 600,
+            _ => 60,
+        };
+        self.wait(request, Duration::from_secs(seconds), cancelled)
+    }
+
+    fn wait<R: Request>(
+        &self,
+        request: &R,
+        limit: Duration,
+        cancelled: impl Fn() -> bool,
+    ) -> Result<R::Reply, Failure>
+    where
+        R::Reply: Send + 'static,
+    {
+        if cancelled() {
+            return Err(Failure::new("cancelled"));
+        }
         let (sender, receiver) = channel();
-        self.request(request, move |answer| {
+        let id = self.enqueue(request, move |answer| {
             sender.send(answer).ok();
         });
-        receiver.recv().unwrap_or_else(|_| Err(closed()))
+        let start = Instant::now();
+        loop {
+            let left = limit.saturating_sub(start.elapsed());
+            match receiver.recv_timeout(left.min(Duration::from_millis(50))) {
+                Ok(answer) => return answer,
+                Err(RecvTimeoutError::Disconnected) => return Err(closed()),
+                Err(RecvTimeoutError::Timeout) => {}
+            }
+            if cancelled() || start.elapsed() >= limit {
+                self.remove(id);
+                let why = if start.elapsed() >= limit {
+                    "Timed out"
+                } else {
+                    "Cancelled"
+                };
+                return Err(Failure::new(format!(
+                    "{why} waiting for {}. The operation may still be running. Check status before retrying.",
+                    R::METHOD
+                )));
+            }
+        }
     }
 }
 
@@ -168,28 +247,6 @@ fn receive(message: Message, waiting: &Waiting, on_event: &impl Fn(Event)) {
             Some(error) => Err(error),
             None => Ok(message.result.unwrap_or_default()),
         });
-    }
-}
-
-fn same_version(folder: &Path) -> bool {
-    let Ok(client) = Client::connect_existing(folder, |_| {}) else {
-        return false;
-    };
-    match client.call(&GetStatus {}) {
-        Ok(status) => status.version == api::VERSION,
-        // Any other version may not even understand the question. A wrong
-        // project file is an error that the user will see later.
-        Err(failure) => failure.code == Failure::FAILED,
-    }
-}
-
-fn shut_down(folder: &Path) {
-    if let Ok(client) = Client::connect_existing(folder, |_| {}) {
-        client.call(&Shutdown {}).ok();
-    }
-    let begin = Instant::now();
-    while engine::connect_socket(folder).is_ok() && begin.elapsed() < START_TIME {
-        thread::sleep(Duration::from_millis(20));
     }
 }
 
@@ -239,4 +296,32 @@ pub fn run_engine() -> Option<io::Result<()>> {
     }
     let folder = arguments.next()?;
     Some(engine::serve(Path::new(&folder)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use api::GetStatus;
+    #[test]
+    fn timeout_forgets_callback_and_ignores_late_reply() {
+        let (writer, lines) = channel();
+        let client = Client {
+            writer,
+            waiting: Arc::new(Mutex::new(Some(HashMap::new()))),
+            next: Arc::new(AtomicU64::new(1)),
+        };
+        let failure = client
+            .wait(&GetStatus {}, Duration::ZERO, || false)
+            .unwrap_err();
+        assert!(failure.message.contains("before retrying"));
+        assert!(lines.try_recv().is_ok());
+        assert!(client.remove(1).is_none());
+        receive(
+            Message::response(1, Ok(serde_json::Value::Null)),
+            &client.waiting,
+            &|_| panic!(),
+        );
+        assert!(client.call_until(&GetStatus {}, || true).is_err());
+        assert!(lines.try_recv().is_err());
+    }
 }

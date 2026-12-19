@@ -1,7 +1,7 @@
 //! The serial port of the board: text from the program, with the places in the
 //! source for addresses in it.
 
-use std::{path::Path, sync::mpsc::Sender};
+use std::{path::Path, sync::mpsc::SyncSender};
 
 use api::{PortEntry, SerialState};
 use project::Project;
@@ -61,7 +61,7 @@ impl Terminal {
         name: String,
         baud: u32,
         reset: bool,
-        worker: Sender<Incoming>,
+        worker: SyncSender<Incoming>,
     ) -> Result<Self> {
         let port = Port::open(&name, baud, move |data| {
             let data = data.map(<[u8]>::to_vec).map_err(|e| e.to_string());

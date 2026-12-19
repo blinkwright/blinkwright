@@ -8,7 +8,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** Write and navigate firmware without needing another editor.
 
-22 of 29 functions done, 0 in preview.
+22 of 29 functions done, 1 in preview.
 
 ### Work to do
 
@@ -26,7 +26,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [x] Notice files changed by other programs
 - [x] Ask before unsaved text is lost
 - [x] Remember open tabs and breakpoints
-- [ ] Recover unsaved text after a crash
+- [ ] Recover unsaved text after a crash *(preview)*
 - [ ] Replace in the whole project
 - [ ] Two files side by side
 - [ ] Application menu on Windows and Linux
@@ -126,7 +126,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** From a new folder to a program running on the board, with nothing else installed by hand.
 
-1 of 12 functions done, 2 in preview.
+1 of 12 functions done, 3 in preview.
 
 ### Work to do
 
@@ -145,7 +145,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [ ] Program, verify and erase flash *(preview)*
 - [ ] External flash memories
 - [ ] Option bytes and protection
-- [ ] New project from a chip or a board
+- [ ] New project from a chip or a board *(preview)*
 - [ ] Open STM32CubeMX projects that use CMake
 - [ ] Flash and RAM use by region, file and symbol
 

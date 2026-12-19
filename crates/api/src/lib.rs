@@ -13,7 +13,10 @@ pub use requests::*;
 pub use symbols::{Child, Format, Location, Static, Value as Variable};
 
 /// Both sides must have the same version, because messages change.
-pub const VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "+8");
+pub const VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "+9");
+
+/// Includes the terminating newline and leaves room for hex-encoded memory.
+pub const MAX_REQUEST_BYTES: usize = 4 * 1024 * 1024;
 
 /// A question to the engine. Its type says what the answer looks like.
 pub trait Request: Serialize + DeserializeOwned {

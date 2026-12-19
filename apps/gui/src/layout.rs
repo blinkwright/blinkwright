@@ -725,6 +725,8 @@ impl Render for Workbench {
             .size_full()
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)
+            .on_action(cx.listener(Self::reveal_recovery))
+            .on_action(cx.listener(Self::new_project))
             .on_action(cx.listener(Self::choose_folder))
             .on_action(cx.listener(|this, _: &NewFile, window, cx| {
                 if let Some(folder) = this.folder.clone() {

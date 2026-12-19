@@ -4,6 +4,8 @@
 mod build;
 mod chip;
 mod system;
+mod templates;
+pub use templates::{STARTERS, Starter, create_project, starter};
 
 use std::{
     fs, io,
@@ -14,7 +16,7 @@ use probe::Interface;
 use serde::{Deserialize, Serialize};
 use toml_edit::{DocumentMut, Item, Table, value};
 
-pub use build::{build_command, program_file};
+pub use build::{build_command, program_file, resolve_program};
 pub use chip::suggest_chip;
 pub use system::{ESP_CHIPS, System, esp_target, flash_command, images, system};
 
@@ -235,9 +237,7 @@ impl Project {
         set("build", "extra", new.extra != from.extra, value(extra));
 
         let path = folder.join(FILE_NAME);
-        let temporary = path.with_extension("toml.tmp");
-        fs::write(&temporary, document.to_string())?;
-        fs::rename(temporary, path)
+        storage::replace(&path, &document.to_string())
     }
 
     /// The name for display.

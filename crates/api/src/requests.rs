@@ -53,6 +53,9 @@ macro_rules! requests {
 pub type Done = ();
 
 requests! {
+    /// Independent of project validity, connected targets and build artifacts.
+    "protocol" GetProtocol {} -> String;
+
     /// What the engine is doing.
     "status" GetStatus {} -> Status;
 

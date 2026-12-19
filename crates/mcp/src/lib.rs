@@ -360,6 +360,9 @@ mod tests {
         assert!(observe.contains(&"read_variables".into()));
         assert!(!observe.contains(&"control_program".into()));
         assert!(control.contains(&"control_program".into()));
+        assert!(observe.contains(&"list_starters".into()));
+        assert!(!control.contains(&"create_project".into()));
+        assert!(names(Level::Modify).contains(&"create_project".into()));
         assert!(!control.contains(&"write_memory".into()));
         assert!(names(Level::Modify).contains(&"write_memory".into()));
 

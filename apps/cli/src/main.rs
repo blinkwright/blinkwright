@@ -86,6 +86,33 @@ fn run(arguments: Arguments) -> Result<bool> {
     let folder = project::find_folder(&start);
     let json = arguments.json;
     match arguments.command {
+        Command::Starters => {
+            if json {
+                print_json(&project::STARTERS);
+            } else {
+                for entry in project::STARTERS {
+                    print_line(&format!(
+                        "{:<22} {} ({})",
+                        entry.id, entry.label, entry.tools
+                    ));
+                }
+            }
+            Ok(true)
+        }
+        Command::New { name, board } => {
+            let path = project::create_project(&start, &name, &board)?;
+            let entry = project::starter(&board)?;
+            if json {
+                print_json(&serde_json::json!({"folder":path,"starter":entry}));
+            } else {
+                print_line(&format!(
+                    "Created {}\nRequired tools: {}",
+                    path.display(),
+                    entry.tools
+                ));
+            }
+            Ok(true)
+        }
         Command::Doctor => {
             doctor(&folder, json);
             Ok(true)
@@ -302,7 +329,9 @@ impl Session {
 
     fn run(&self, command: Command) -> Result<bool> {
         match command {
-            Command::Init { .. }
+            Command::Starters
+            | Command::New { .. }
+            | Command::Init { .. }
             | Command::Doctor
             | Command::Install { .. }
             | Command::Mcp { .. } => {

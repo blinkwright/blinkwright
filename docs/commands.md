@@ -1,6 +1,37 @@
 # Command line and MCP
 
-Both work today, with the emulated chip. Tests with real probes follow.
+Both share an engine. See the [hardware log](hardware.md) for the combinations exercised from the command line.
+
+## Creating a project
+
+In the window, choose **File → New Project** or search for **New project** in the command box. Pick the parent directory, enter a name and click a starter. This creates a new folder. Existing folders are never reused. Use `init` inside an existing project.
+
+For a board-free first run with Arm GNU, CMake, Ninja and QEMU for Arm installed, run
+
+```sh
+blinkwright starters
+blinkwright new first --board emulator
+blinkwright -C first doctor
+blinkwright -C first debug
+blinkwright -C first detach
+```
+
+Project names start with an ASCII letter and contain up to 64 ASCII letters, digits, hyphens or underscores. Use a portable name. With `-C`, creation starts in that exact directory.
+
+| ID | Example | Independent build inside the new folder |
+| --- | --- | --- |
+| `emulator` | STM32F407 motor control | `cmake --preset debug && cmake --build --preset debug` |
+| `nucleo-f031k6`, `nucleo-f401re`, `nucleo-f446re` | Bare-metal LED blink with reset clocks | Same CMake commands |
+| `nrf52dk/nrf52832` | Zephyr LED blink | `west build -b nrf52dk/nrf52832` |
+| `esp32c6-feather`, `esp32` | ESP-IDF serial greeting | `idf.py build` with the ESP-IDF environment active |
+
+Use `blinkwright install` for the supported host tools. SDKs, probes and QEMU still need their own installations. Creating files does not download tools, build, flash or attach to a board.
+
+For an ambiguous output, specify `program = "build/app.elf"` under `[build]` in `blinkwright.toml`. A framework build must supply its application metadata. A failed build blocks programming until a successful build in the current engine. A client timeout stops waiting locally. Inspect the running operation before retrying.
+
+## Recovery copies
+
+With history enabled, after a typing pause the editor writes plain text copies beside the local project history. **File → Show Recovery Copies** reveals the folder. After a crash, compare the copy with the source and copy back the edits you want. Older copies stay until you remove them. A normal save or explicit discard removes the current editor's copy. The last keystrokes before a crash may be missing. Treat the recovery folder as private source code.
 
 ## Command line
 
@@ -9,6 +40,8 @@ Both work today, with the emulated chip. Tests with real probes follow.
 The window and the command line share one session: halt in one, and read a variable in the other.
 
 ```text
+blinkwright starters                        Offline templates and their tools
+blinkwright new <name> --board <id>         Create a new child folder
 blinkwright init [--chip <name> | --board <name>] [--probe <id>] [--interface swd|jtag] [--speed <kHz>]
 blinkwright doctor                          Which programs are installed
 blinkwright install [tool]...               Download the missing ones: compiler, cmake, ninja, clangd
@@ -172,6 +205,8 @@ The assistant works in the same session as the window, so you see each stop and 
 | `list_peripherals`, `read_peripheral` | Observe | Registers decoded into fields |
 | `read_log` | Observe | New text from the program, over RTT or the serial port, and from breakpoints that print |
 | `list_breakpoints` | Observe | With the number of hits |
+| `list_starters` | Observe | Offline starter IDs, frameworks and tool requirements |
+| `create_project` | Modify | Create a new child directory using `name` and `board` without changing the active project |
 | `build_project` | Control | Runs the build command of the project, returns errors with their place |
 | `connect`, `disconnect` | Control | Without disturbing the program |
 | `control_program`, `run_to_line` | Control | Run, halt, step, reset |

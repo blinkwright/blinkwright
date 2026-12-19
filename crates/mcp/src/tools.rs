@@ -62,6 +62,37 @@ pub fn describe(level: Level) -> Vec<Value> {
 
 const TOOLS: &[Tool] = &[
     Tool {
+        name: "list_starters",
+        title: "List firmware templates",
+        level: Level::Observe,
+        description: "Board IDs and tools needed for new standalone firmware projects.",
+        properties: || json!({}),
+        required: &[],
+        run: |_, arguments| {
+            let Nothing {} = read(arguments)?;
+            to_json(&project::STARTERS)
+        },
+    },
+    Tool {
+        name: "create_project",
+        title: "Create firmware project",
+        level: Level::Modify,
+        description: "Create a new child folder of the current workspace from a starter. Does not install tools, switch projects or program a chip.",
+        properties: || json!({"name":{"type":"string"},"board":{"type":"string","enum":project::STARTERS.iter().map(|s|s.id).collect::<Vec<_>>()}}),
+        required: &["name", "board"],
+        run: |chip, arguments| {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct New {
+                name: String,
+                board: String,
+            }
+            let New { name, board } = read(arguments)?;
+            let path = project::create_project(&chip.path("."), &name, &board)?;
+            Ok(json!({"folder":path,"starter":project::starter(&board)?}))
+        },
+    },
+    Tool {
         name: "status",
         title: "Status",
         level: Level::Observe,

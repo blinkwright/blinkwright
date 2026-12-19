@@ -1,0 +1,59 @@
+name: Check
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: cargo fmt --all --check
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - run: cargo clippy --locked -p gui --features measure -- -D warnings
+      - run: cargo build --locked -p gui -p cli
+      - name: Prepare required Arm emulator tests
+        run: |
+          brew install qemu
+          target/debug/blinkwright install compiler cmake ninja
+          target/debug/blinkwright -C firmware/demo build
+          target/debug/blinkwright -C firmware/freertos build
+          command -v qemu-system-arm
+          test -s firmware/demo/build/motor-control.elf
+          test -s firmware/freertos/build/tasks.elf
+      - name: Run workspace and check for skipped Arm tests
+        run: |
+          set -o pipefail
+          export BLINKWRIGHT_THREADS="$PWD/firmware/freertos"
+          cargo test --locked --workspace --no-fail-fast -- --show-output 2>&1 | tee "$RUNNER_TEMP/tests.log"
+          if grep -i 'skipped:' "$RUNNER_TEMP/tests.log" | grep -v 'no program for an ESP32'; then exit 1; fi
+      - name: Check generated documentation
+        run: |
+          cargo xtask features
+          cargo xtask hardware
+          git diff --exit-code -- README.md docs
+  native:
+    if: github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libfontconfig1-dev libxcb1-dev libx11-xcb-dev libasound2-dev libvulkan-dev libssl-dev libzstd-dev
+      - run: cargo build --locked -p gui -p cli
+      - run: cargo test --locked --workspace --no-fail-fast

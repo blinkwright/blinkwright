@@ -178,14 +178,7 @@ const TEMPORARY: &str = ".blinkwright-tmp";
 
 /// Writes through a temporary file, so a failure cannot leave half a file.
 pub fn write(path: &Path, text: &str) -> io::Result<()> {
-    let mut temporary = path.as_os_str().to_owned();
-    temporary.push(TEMPORARY);
-    let temporary = PathBuf::from(temporary);
-    fs::write(&temporary, text)?;
-    if let Ok(metadata) = fs::metadata(path) {
-        fs::set_permissions(&temporary, metadata.permissions())?;
-    }
-    fs::rename(&temporary, path)
+    storage::replace(path, text)
 }
 
 pub fn language(path: &Path) -> &'static str {

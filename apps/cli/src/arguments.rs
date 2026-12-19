@@ -19,6 +19,15 @@ pub struct Arguments {
 
 #[derive(Subcommand)]
 pub enum Command {
+    /// List standalone project templates and required tools
+    Starters,
+    /// Create a new firmware project in a new child folder
+    New {
+        name: String,
+        /// Board ID from starters, or emulator
+        #[arg(long)]
+        board: String,
+    },
     /// Write the project file: which chip, and how to reach it
     Init {
         /// For example STM32F407VG. Found in the project files otherwise

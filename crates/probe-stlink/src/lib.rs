@@ -250,9 +250,9 @@ impl Probe for StLink {
         // Only one program at a time can use the probe.
         self.driver = None;
         let result = programmer::program(&program, &self.info.serial, &self.options, elf);
-        let driver = self.driver()?;
+        // Preserve the programming error even when the probe was unplugged.
         result?;
-        cortex_m::reset_and_halt(driver)
+        cortex_m::reset_and_halt(self.driver()?)
     }
 }
 

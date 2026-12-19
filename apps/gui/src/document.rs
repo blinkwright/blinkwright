@@ -39,6 +39,7 @@ pub struct Document {
     pub editor: Entity<EditorState>,
     pub saved_text: SharedString,
     pub modified: bool,
+    pub recovery: Option<PathBuf>,
     /// Where the program stands.
     halted: SharedRow,
     /// The line whose margin the pointer is over.
@@ -85,12 +86,34 @@ impl Document {
             editor,
             saved_text: text,
             modified: false,
+            recovery: None,
             halted,
             hovered,
             after_typing: None,
         };
         document.apply_settings(window, cx);
         document
+    }
+
+    /// Each open editor owns only its own copy, even across windows.
+    pub fn snapshot(&mut self, folder: &Path, cx: &App) -> std::io::Result<()> {
+        if !self.modified {
+            self.discard_snapshot();
+            return Ok(());
+        }
+        let text = self.editor.read(cx).value();
+        if let Some(path) = &self.recovery {
+            return storage::replace(path, &text);
+        }
+        std::fs::create_dir_all(folder)?;
+        self.recovery = Some(storage::snapshot(folder, &self.name(), &text)?);
+        Ok(())
+    }
+
+    pub fn discard_snapshot(&mut self) {
+        if let Some(path) = self.recovery.take() {
+            std::fs::remove_file(path).ok();
+        }
     }
 
     pub fn path(&self) -> PathBuf {

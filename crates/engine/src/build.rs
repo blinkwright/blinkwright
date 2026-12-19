@@ -4,7 +4,7 @@ use std::{
     io::{self, BufRead as _, BufReader, Read},
     path::{Path, PathBuf},
     process::{Command, Stdio},
-    sync::mpsc::Sender,
+    sync::mpsc::SyncSender,
     thread,
     time::Instant,
 };
@@ -31,7 +31,7 @@ pub(crate) struct Job {
 
 impl Job {
     /// Builds. The worker gets the output and at the end the report.
-    pub fn build(self, worker: Sender<Incoming>) {
+    pub fn build(self, worker: SyncSender<Incoming>) {
         thread::spawn(move || {
             let begin = Instant::now();
             let (success, problems) = self.run(&worker);
@@ -47,7 +47,7 @@ impl Job {
     }
 
     /// Writes the program with the tools of the framework.
-    pub fn flash(self, worker: Sender<Incoming>) {
+    pub fn flash(self, worker: SyncSender<Incoming>) {
         thread::spawn(move || {
             let (success, _) = self.run(&worker);
             worker
@@ -56,7 +56,7 @@ impl Job {
         });
     }
 
-    fn run(&self, worker: &Sender<Incoming>) -> (bool, Vec<Problem>) {
+    fn run(&self, worker: &SyncSender<Incoming>) -> (bool, Vec<Problem>) {
         let compiler = self.compiler.as_deref();
         worker
             .send(Incoming::Output(format!("$ {}\n", self.command)))
@@ -141,7 +141,7 @@ fn run(
     command: &str,
     compiler: Option<&Path>,
     environment: &Environment,
-    worker: &Sender<Incoming>,
+    worker: &SyncSender<Incoming>,
 ) -> (bool, Vec<Problem>) {
     let mut shell = if cfg!(windows) {
         let mut shell = Command::new("cmd");
@@ -187,7 +187,7 @@ fn run(
     (success, problems)
 }
 
-fn follow(folder: &Path, stream: impl Read, worker: &Sender<Incoming>) -> Vec<Problem> {
+fn follow(folder: &Path, stream: impl Read, worker: &SyncSender<Incoming>) -> Vec<Problem> {
     let mut problems = Vec::new();
     let mut reader = BufReader::new(stream);
     let mut line = Vec::new();

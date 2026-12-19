@@ -3,7 +3,7 @@
 use std::{
     collections::VecDeque,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, PoisonError, mpsc::RecvTimeoutError, mpsc::channel},
+    sync::{Arc, Mutex, PoisonError},
     time::{Duration, Instant},
 };
 
@@ -120,16 +120,9 @@ impl Chip {
     where
         R::Reply: Send + 'static,
     {
-        let (sender, receiver) = channel();
         self.client()?
-            .request(&request, move |result| drop(sender.send(result)));
-        loop {
-            match receiver.recv_timeout(CHECK) {
-                Ok(result) => return result.map_err(|failure| failure.message),
-                Err(RecvTimeoutError::Timeout) => self.check_cancelled()?,
-                Err(RecvTimeoutError::Disconnected) => return Err("the engine has ended".into()),
-            }
-        }
+            .call_until(&request, || self.cancelled.contains(&self.request))
+            .map_err(|failure| failure.message)
     }
 
     fn check_cancelled(&self) -> Result<()> {

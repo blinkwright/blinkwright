@@ -741,3 +741,45 @@ fn shows_the_threads(cx: &mut TestAppContext) {
     press(&mut cx);
     wait(&workbench, &mut cx, "the program again", running);
 }
+
+#[gpui_kit::test]
+fn recovers_without_replacing_the_source(cx: &mut TestAppContext) {
+    let project = Project::new("recover");
+    let (workbench, mut cx) = open(&project, cx);
+    let history = project.0.join("settings/history.toml");
+    cx.update(|_, cx| workbench.update(cx, |w, _| w.set_history(history.clone())));
+    focus_editor(&workbench, &mut cx);
+    cx.simulate_input("// unsaved ");
+    cx.run_until_parked();
+    cx.executor()
+        .advance_clock(super::SEND_AFTER + Duration::from_millis(10));
+    cx.run_until_parked();
+    let copy = workbench.read_with(&cx, |w, _| w.recovery_file().unwrap());
+    assert!(
+        fs::read_to_string(&copy)
+            .unwrap()
+            .starts_with("// unsaved ")
+    );
+    assert!(
+        !fs::read_to_string(project.file("main.c"))
+            .unwrap()
+            .starts_with("// unsaved ")
+    );
+    let next = cx.update(|window, cx| {
+        use gpui_kit::AppContext as _;
+        cx.new(|cx| {
+            Workbench::new(
+                Some(project.0.join("firmware/demo")),
+                Some(history),
+                window,
+                cx,
+            )
+        })
+    });
+    assert_eq!(
+        next.read_with(&cx, |w, _| w.recovery_file()),
+        Some(copy.clone())
+    );
+    cx.update(|window, cx| workbench.update(cx, |w, cx| w.save(window, cx)));
+    assert!(!copy.exists());
+}

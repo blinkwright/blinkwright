@@ -16,7 +16,27 @@ The editor, the build, the debugger, the command line and the MCP server work wi
 
 The details are in [hardware.md](hardware.md).
 
+## Current development
+
+Follow the [delivery checklist](delivery.md) and [feature registry](features.md). Keep hardware results separate. The table above refers to previous board tests, not the new starters.
+
+- Seven [offline starters](commands.md#creating-a-project) are in preview. All seven built locally on Apple Silicon through Blinkwright. Fresh copies without blinkwright.toml also produced their ELF files directly with CMake, west and idf.py. The independent ESP builds selected esp32c6 and esp32 respectively. The generated QEMU demo stopped at main. CLI and MCP creation, permissions and collision handling have tests. The macOS GUI and CLI development binaries linked successfully. The native picker still needs a manual review.
+- Engine protocol +9 adds a project-independent handshake, 4 MiB requests, bounded input queue and synchronous deadlines. An incompatible engine stays alive. Probe reservations cover direct debug sessions and the USB handoff. The tests use simulated IDs. STM32 programming still uses CubeProgrammer with verification and now preserves failure details.
+- Ambiguous applications and incomplete framework outputs no longer select the newest binary. The current engine rejects programming after a failed build. Durable build provenance, chip identity checks and stale outputs across restarts remain open.
+- Editor, project and settings writers share atomic replacement. Recovery is in preview. Copies are local plain text with manual restoration. Test large files, cleanup and concurrent windows before promoting it.
+- GitHub Actions configuration is prepared. It has not run on hosted runners. Windows and Linux jobs require manual dispatch. Local cross-checks omit the GUI.
+
+## Verification on Apple Silicon
+
+`cargo xtask check` passed with the ESP32-C3 emulator fixture enabled. The workspace reported 231 passed and one ignored online package test. The Linux and Windows checks cover non-GUI targets only. The first concurrent probe test exposed a transient release failure. Explicit unlock on drop fixed the failure in 100 consecutive repetitions. No physical target was accessed for these tests.
+
 ## Next
+
+1. Supervise SEGGER in a helper and add cancellation of child process trees. Exercise driver failure, high telemetry volume and client reconnects. A client timeout alone does not stop a job.
+2. Add SDK discovery and setup to the starter picker, then version pins, HAL and CubeMX import. Automate the independent builds in CI and test the picker visually.
+3. Continue the [delivery checklist](delivery.md) through packaging and release. Keep native Windows/Linux and real board tests deferred until the owner schedules them.
+
+## Deferred hardware and native acceptance
 
 1. **Real boards**, in this order. Each needs a program, `blinkwright test-board --record`, fixes, and a commit.
    1. Adafruit ESP32 Feather (ESP-WROOM-32): J-Link at GPIO 12 to 15, and USB for its power and serial port.

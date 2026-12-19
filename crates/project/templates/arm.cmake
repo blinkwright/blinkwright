@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.22)
+project(@NAME@ C)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+add_executable(firmware src/startup.c src/main.c)
+set_target_properties(firmware PROPERTIES SUFFIX .elf LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/memory.ld")
+target_compile_options(firmware PRIVATE -mcpu=@CORE@ -mthumb -Og -g3 -Wall -Wextra -ffreestanding)
+target_link_options(firmware PRIVATE -mcpu=@CORE@ -mthumb -nostartfiles --specs=nosys.specs "-T${CMAKE_CURRENT_SOURCE_DIR}/memory.ld")

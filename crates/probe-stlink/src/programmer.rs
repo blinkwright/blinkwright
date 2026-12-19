@@ -12,7 +12,7 @@ use tools::Tool;
 pub fn find() -> Result<PathBuf> {
     tools::find(Tool::StProgrammer, None).ok_or_else(|| {
         Error::VendorLibrary(
-            "STM32CubeProgrammer is not installed. ST-LINK needs it to write programs".into(),
+            "Install STM32CubeProgrammer from ST and run blinkwright doctor before writing STM32 flash".into(),
         )
     })
 }
@@ -29,8 +29,12 @@ pub fn program(program: &Path, serial: &str, options: &Options, elf: &Path) -> R
     if output.status.success() {
         return Ok(());
     }
-    let text = String::from_utf8_lossy(&output.stdout);
-    Err(Error::Target(reason(&text)))
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    Err(Error::Target(format!(
+        "{}. Check the connection and verify flash before retrying",
+        reason(&format!("{stdout}\n{stderr}"))
+    )))
 }
 
 fn arguments(serial: &str, options: &Options) -> Vec<String> {
@@ -62,6 +66,13 @@ fn reason(output: &str) -> String {
         .lines()
         .filter_map(|line| line.trim().strip_prefix("Error:"))
         .next_back()
+        .or_else(|| {
+            plain
+                .lines()
+                .rev()
+                .map(str::trim)
+                .find(|line| !line.is_empty())
+        })
         .map_or_else(
             || "STM32CubeProgrammer failed without a reason".into(),
             |text| format!("STM32CubeProgrammer: {}", text.trim()),
@@ -78,6 +89,18 @@ mod tests {
         assert_eq!(
             reason(output),
             "STM32CubeProgrammer: No debug probe detected."
+        );
+    }
+
+    #[test]
+    fn preserves_plain_diagnostics() {
+        assert_eq!(
+            reason("progress\nNo USB device\n"),
+            "STM32CubeProgrammer: No USB device"
+        );
+        assert_eq!(
+            reason("Error: Failure\nsummary"),
+            "STM32CubeProgrammer: Failure"
         );
     }
 

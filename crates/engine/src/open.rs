@@ -6,6 +6,10 @@ use probe::{
     esp::{self, Family},
 };
 use project::Project;
+use std::{
+    fs::{self, File, TryLockError},
+    path::Path,
+};
 
 use crate::{Error, Result, error};
 
@@ -16,6 +20,47 @@ pub(crate) struct Opened {
     pub id: String,
     pub name: &'static str,
     pub probe: Box<dyn Probe>,
+    pub lease: Option<Lease>,
+}
+
+#[derive(Debug)]
+pub(crate) struct Lease(File);
+
+impl Drop for Lease {
+    fn drop(&mut self) {
+        // A concurrent process launch can briefly inherit a duplicate descriptor.
+        self.0.unlock().ok();
+    }
+}
+
+// Keep the inode in place so competing engines always lock the same file.
+// The OS releases the lock even if an engine crashes during a USB handoff.
+fn acquire(folder: &Path, id: &str) -> Result<Lease> {
+    use std::fmt::Write as _;
+    let mut name = String::new();
+    for byte in id.bytes() {
+        write!(name, "{byte:02x}").unwrap();
+    }
+    let problem = |e| {
+        Error(format!(
+            "cannot reserve {id}. Check permissions in {} ({e})",
+            folder.display()
+        ))
+    };
+    fs::create_dir_all(folder).map_err(problem)?;
+    let file = File::options()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(folder.join(name))
+        .map_err(problem)?;
+    match file.try_lock() {
+        Ok(()) => Ok(Lease(file)),
+        Err(TryLockError::WouldBlock) => error(format!(
+            "{id} is in use. Disconnect it in the other Blinkwright project first"
+        )),
+        Err(TryLockError::Error(e)) => Err(problem(e)),
+    }
 }
 
 pub(crate) fn open(project: &Project) -> Result<Opened> {
@@ -30,12 +75,17 @@ pub(crate) fn open(project: &Project) -> Result<Opened> {
             return error("choose the chip in the project settings first");
         }
         return Ok(Opened {
+            lease: None,
             id: EMULATOR.into(),
             name: "Emulated chip",
             probe: Box::new(probe_emulator::Emulator::open(&options.chip)?),
         });
     }
     let info = choose(probe::list()?, &project.debug.probe, &options.chip)?;
+    let folder = settings::folder().ok_or_else(|| {
+        Error("set BLINKWRIGHT_CONFIG to a writable folder to reserve the probe".into())
+    })?;
+    let lease = acquire(&folder.join("probes"), &info.id)?;
     let probe: Box<dyn Probe> = match info.kind {
         _ if esp::is_esp(&options.chip) => Box::new(probe_esp::Esp::open(&info, &options)?),
         ProbeKind::JLink if options.chip.is_empty() => {
@@ -50,6 +100,7 @@ pub(crate) fn open(project: &Project) -> Result<Opened> {
     };
     Ok(Opened {
         name: info.kind.name(),
+        lease: Some(lease),
         id: info.id,
         probe,
     })
@@ -103,6 +154,55 @@ pub(crate) fn list() -> Result<Vec<ProbeEntry>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn exclusive_until_session_ends() {
+        let folder =
+            std::env::temp_dir().join(format!("blinkwright-leases-{}", std::process::id()));
+        let first = acquire(&folder, "stlink:123").unwrap();
+        assert!(
+            acquire(&folder, "stlink:123")
+                .unwrap_err()
+                .0
+                .contains("in use")
+        );
+        drop(acquire(&folder, "jlink:123").unwrap());
+        drop(first);
+        drop(acquire(&folder, "stlink:123").unwrap());
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn another_process_cannot_take_a_reserved_probe() {
+        const CHILD: &str = "BLINKWRIGHT_TEST_PROBE_LEASE";
+        if let Some(folder) = std::env::var_os(CHILD) {
+            let folder = Path::new(&folder);
+            assert!(
+                acquire(folder, "stlink:456")
+                    .unwrap_err()
+                    .0
+                    .contains("in use")
+            );
+            let _lease = acquire(folder, "jlink:456").unwrap();
+            // The OS must release the file even when Rust destructors do not run.
+            std::process::exit(42);
+        }
+        let folder =
+            std::env::temp_dir().join(format!("blinkwright-probe-child-{}", std::process::id()));
+        let lease = acquire(&folder, "stlink:456").unwrap();
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "open::tests::another_process_cannot_take_a_reserved_probe",
+            ])
+            .env(CHILD, &folder)
+            .status()
+            .unwrap();
+        assert_eq!(status.code(), Some(42));
+        drop(acquire(&folder, "jlink:456").unwrap());
+        drop(lease);
+        fs::remove_dir_all(&folder).unwrap();
+    }
 
     fn probes() -> Vec<ProbeInfo> {
         let info = |id: &str, kind| ProbeInfo {

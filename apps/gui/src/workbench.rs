@@ -45,7 +45,7 @@ const SEND_AFTER: Duration = Duration::from_millis(150);
 const SAVE_AFTER: Duration = Duration::from_secs(1);
 const REMEMBER_AFTER: Duration = Duration::from_secs(1);
 /// Files opened with a new project, if they exist.
-const FIRST_FILES: [&str; 3] = ["src/main.c", "Core/Src/main.c", "main.c"];
+const FIRST_FILES: [&str; 4] = ["src/main.c", "main/main.c", "Core/Src/main.c", "main.c"];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
@@ -258,6 +258,11 @@ impl Workbench {
         }
         self.read_folder(HashSet::new(), true, cx);
         self.offer_guide(window, cx);
+        if self.recovery_file().is_some() {
+            let message =
+                "Unsaved copies are available. Choose File → Show Recovery Copies to review them.";
+            window.push_notification(Notification::info(message), cx);
+        }
         cx.notify();
     }
 
@@ -471,6 +476,70 @@ impl Workbench {
         cx.notify();
     }
 
+    fn recovery_folder(&self) -> Option<PathBuf> {
+        Some(Desk::recovery(
+            self.history_path.as_deref()?,
+            self.folder.as_deref()?,
+        ))
+    }
+
+    fn recovery_file(&self) -> Option<PathBuf> {
+        std::fs::read_dir(self.recovery_folder()?)
+            .ok()?
+            .flatten()
+            .map(|e| e.path())
+            .find(|p| p.extension().is_some_and(|ext| ext == "txt") && p.is_file())
+    }
+
+    pub(crate) fn reveal_recovery(
+        &mut self,
+        _: &crate::RevealRecovery,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(path) = self.recovery_file() {
+            cx.reveal_path(&path);
+        } else {
+            window.push_notification(
+                Notification::info("No recovery copies for this project."),
+                cx,
+            );
+        }
+    }
+
+    pub(crate) fn new_project(
+        &mut self,
+        _: &crate::NewProject,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let answer = cx.prompt_for_paths(PathPromptOptions {
+            files: false,
+            directories: true,
+            multiple: false,
+            prompt: Some("Choose project location".into()),
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            if let Ok(Ok(Some(mut paths))) = answer.await
+                && let Some(parent) = paths.pop()
+            {
+                this.update_in(cx, |_, window, cx| {
+                    let view = cx.entity();
+                    dialogs::new_project(
+                        parent,
+                        move |path, window, cx| {
+                            view.update(cx, |this, cx| this.switch_folder(path, window, cx));
+                        },
+                        window,
+                        cx,
+                    );
+                })
+                .ok();
+            }
+        })
+        .detach();
+    }
+
     pub(crate) fn choose_folder(
         &mut self,
         _: &OpenFolder,
@@ -624,7 +693,24 @@ impl Workbench {
         document.after_typing = Some(cx.spawn_in(window, async move |this, cx| {
             let timer = |time| cx.background_executor().timer(time);
             timer(SEND_AFTER).await;
-            this.update(cx, |this, cx| this.send_all(cx)).ok();
+            this.update_in(cx, |this, window, cx| {
+                this.send_all(cx);
+                if let Some(folder) = this.recovery_folder()
+                    && let Some(document) = this
+                        .documents
+                        .iter_mut()
+                        .find(|d| d.editor.entity_id() == editor)
+                    && let Err(error) = document.snapshot(&folder, cx)
+                {
+                    window.push_notification(
+                        Notification::warning(format!(
+                            "Cannot save a recovery copy ({error}). Save your work now."
+                        )),
+                        cx,
+                    );
+                }
+            })
+            .ok();
             if save {
                 cx.background_executor()
                     .timer(SAVE_AFTER - SEND_AFTER)
@@ -695,6 +781,7 @@ impl Workbench {
             window.push_notification(Notification::error(message), cx);
             return false;
         }
+        document.discard_snapshot();
         document.saved_text = text;
         document.modified = false;
         self.assistant
@@ -812,6 +899,13 @@ impl Workbench {
                             index.is_none_or(|index| this.write(index, window, cx))
                         });
                     if saved {
+                        if !save {
+                            for document in &mut this.documents {
+                                if paths.contains(&document.path()) {
+                                    document.discard_snapshot();
+                                }
+                            }
+                        }
                         then(this, window, cx);
                     }
                 });
@@ -839,9 +933,10 @@ impl Workbench {
     fn drop_documents(&mut self, path: &Path, window: &mut Window, cx: &mut Context<Self>) {
         let active = self.documents.get(self.active).map(Document::path);
         let mut closed = Vec::new();
-        self.documents.retain(|document| {
+        self.documents.retain_mut(|document| {
             let keep = !document.path().starts_with(path);
             if !keep {
+                document.discard_snapshot();
                 closed.push(document.path());
             }
             keep

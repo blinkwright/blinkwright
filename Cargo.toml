@@ -23,6 +23,7 @@ probe-stlink = { path = "crates/probe-stlink" }
 project = { path = "crates/project" }
 serial = { path = "crates/serial" }
 settings = { path = "crates/settings" }
+storage = { path = "crates/storage" }
 symbols = { path = "crates/symbols" }
 tools = { path = "crates/tools" }
 trace = { path = "crates/trace" }
