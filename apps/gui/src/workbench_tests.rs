@@ -1,0 +1,389 @@
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    time::{Duration, Instant},
+};
+
+use gpui_kit::{
+    Entity, Modifiers, TestAppContext, VisualTestContext,
+    component::{WindowExt as _, input::Position},
+    point, px,
+};
+
+use super::{Mode, Workbench};
+use crate::debug::Tab;
+
+/// A copy of the demo project. The folder goes away with the value.
+struct Project(PathBuf);
+
+impl Project {
+    fn new(name: &str) -> Self {
+        let root = std::env::temp_dir().join(format!("blinkwright-{name}-{}", std::process::id()));
+        let source = root.join("firmware/demo/src");
+        fs::create_dir_all(&source).unwrap();
+        for (name, text) in [
+            ("main.c", include_str!("../../../firmware/demo/src/main.c")),
+            (
+                "motor.c",
+                include_str!("../../../firmware/demo/src/motor.c"),
+            ),
+            (
+                "motor.h",
+                include_str!("../../../firmware/demo/src/motor.h"),
+            ),
+        ] {
+            fs::write(source.join(name), text).unwrap();
+        }
+        Self(root.canonicalize().unwrap())
+    }
+
+    fn file(&self, name: &str) -> PathBuf {
+        self.0.join("firmware/demo/src").join(name)
+    }
+}
+
+impl Drop for Project {
+    fn drop(&mut self) {
+        fs::remove_dir_all(&self.0).ok();
+    }
+}
+
+fn open(project: &Project, cx: &mut TestAppContext) -> (Entity<Workbench>, VisualTestContext) {
+    // The engine answers from its own threads.
+    cx.executor().allow_parking();
+    cx.update(|cx| {
+        gpui_kit::init(cx);
+        // No server: its answers would arrive at random times.
+        crate::preferences::init(None, cx);
+        crate::preferences::use_clangd(Path::new("/missing/clangd"), cx);
+        crate::load_theme(cx);
+        crate::bind_keys(cx);
+    });
+    let folder = project.0.join("firmware/demo");
+    let mut workbench = None;
+    let window = cx.add_window(|window, cx| {
+        use gpui_kit::AppContext as _;
+        let view = cx.new(|cx| Workbench::new(Some(folder), None, window, cx));
+        workbench = Some(view.clone());
+        gpui_kit::component::Root::new(view, window, cx)
+    });
+    let cx = VisualTestContext::from_window(window.into(), cx);
+    cx.run_until_parked();
+    (workbench.unwrap(), cx)
+}
+
+fn shortcut(key: &str) -> String {
+    let main = if cfg!(target_os = "macos") {
+        "cmd"
+    } else {
+        "ctrl"
+    };
+    format!("{main}-{key}")
+}
+
+fn focus_editor(workbench: &Entity<Workbench>, cx: &mut VisualTestContext) {
+    cx.update(|window, cx| {
+        let editor = workbench.read(cx).documents[0].editor.clone();
+        editor.update(cx, |editor, cx| editor.focus(window, cx));
+    });
+}
+
+fn breakpoint_rows(workbench: &Entity<Workbench>, cx: &VisualTestContext) -> Vec<usize> {
+    workbench.read_with(cx, |workbench, cx| {
+        let breakpoints = workbench.breakpoints.read(cx);
+        breakpoints.iter().map(|(_, row, _)| row).collect()
+    })
+}
+
+#[gpui_kit::test]
+fn edits_and_saves_a_file(cx: &mut TestAppContext) {
+    let project = Project::new("edit");
+    let (workbench, mut cx) = open(&project, cx);
+    focus_editor(&workbench, &mut cx);
+    cx.simulate_input("// edited ");
+    assert!(workbench.read_with(&cx, |w, _| w.documents[0].modified));
+    cx.simulate_keystrokes(&shortcut("s"));
+    assert!(!workbench.read_with(&cx, |w, _| w.documents[0].modified));
+    let saved = fs::read_to_string(project.file("main.c")).unwrap();
+    assert!(saved.starts_with("// edited #include <stdint.h>\n"));
+}
+
+#[gpui_kit::test]
+fn closing_a_changed_file_asks_first(cx: &mut TestAppContext) {
+    let project = Project::new("close");
+    let (workbench, mut cx) = open(&project, cx);
+    focus_editor(&workbench, &mut cx);
+    cx.simulate_input("x");
+    cx.simulate_keystrokes(&shortcut("w"));
+    assert_eq!(workbench.read_with(&cx, |w, _| w.documents.len()), 1);
+    let may_close =
+        cx.update(|window, cx| workbench.update(cx, |w, cx| w.window_may_close(window, cx)));
+    assert!(!may_close);
+}
+
+#[gpui_kit::test]
+fn files_changed_outside_are_read_again(cx: &mut TestAppContext) {
+    let project = Project::new("outside");
+    let (workbench, mut cx) = open(&project, cx);
+    fs::write(project.file("main.c"), "int other;\n").unwrap();
+    cx.update(|window, cx| workbench.update(cx, |w, cx| w.refresh(window, cx)));
+    workbench.read_with(&cx, |w, cx| {
+        assert_eq!(w.documents[0].editor.read(cx).value(), "int other;\n");
+        assert!(!w.documents[0].modified);
+    });
+
+    // Changes made here are never thrown away.
+    focus_editor(&workbench, &mut cx);
+    cx.simulate_input("// mine ");
+    fs::write(project.file("main.c"), "int third;\n").unwrap();
+    cx.update(|window, cx| workbench.update(cx, |w, cx| w.refresh(window, cx)));
+    workbench.read_with(&cx, |w, cx| {
+        assert!(w.documents[0].editor.read(cx).value().contains("// mine"));
+        assert!(w.documents[0].modified);
+    });
+}
+
+#[gpui_kit::test]
+fn a_renamed_file_keeps_its_tab_and_breakpoints(cx: &mut TestAppContext) {
+    let project = Project::new("rename");
+    let (workbench, mut cx) = open(&project, cx);
+    let (old, new) = (project.file("main.c"), project.file("app.c"));
+    cx.update(|_, cx| {
+        workbench.update(cx, |w, cx| {
+            w.toggle_breakpoint(45, cx);
+            crate::files::rename(&old, &new).unwrap();
+            w.renamed(&old, &new, cx);
+        });
+    });
+    cx.run_until_parked();
+    workbench.read_with(&cx, |w, cx| {
+        assert_eq!(w.documents[0].path(), new);
+        assert!(w.breakpoints.read(cx).in_file(&new).eq([(45, true)]));
+        assert!(w.all_files.contains(&new) && !w.all_files.contains(&old));
+    });
+}
+
+#[gpui_kit::test]
+fn a_click_beside_the_line_sets_a_breakpoint(cx: &mut TestAppContext) {
+    let project = Project::new("click");
+    let (workbench, mut cx) = open(&project, cx);
+    let row = workbench.read_with(&cx, |w, cx| {
+        let bounds = w.documents[0].editor.read(cx).row_bounds(4);
+        bounds.expect("the first lines are visible")
+    });
+    let place = point(row.left() + px(8.), row.center().y);
+    cx.simulate_click(place, Modifiers::default());
+    assert_eq!(breakpoint_rows(&workbench, &cx), [4]);
+    cx.simulate_click(place, Modifiers::default());
+    assert_eq!(breakpoint_rows(&workbench, &cx), [0; 0]);
+
+    // A new line above moves it.
+    cx.simulate_click(place, Modifiers::default());
+    focus_editor(&workbench, &mut cx);
+    cx.simulate_keystrokes("enter");
+    assert_eq!(breakpoint_rows(&workbench, &cx), [5]);
+}
+
+/// A project that runs the real demo program on the emulated chip. `None`
+/// without QEMU or without a build of the demo.
+fn debug_project(name: &str) -> Option<(Project, PathBuf)> {
+    let demo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../firmware/demo");
+    let demo = demo.canonicalize().unwrap();
+    let program = demo.join("build/motor-control.elf");
+    if tools::find(tools::Tool::Emulator, None).is_none() || !program.is_file() {
+        eprintln!("skipped: QEMU or the demo program is missing");
+        return None;
+    }
+    let project = Project::new(name);
+    let mut file = project::Project::default();
+    file.target.chip = "STM32F407VG".into();
+    file.debug.probe = "emulator".into();
+    file.debug.watch = vec!["ticks_ms".into()];
+    file.build.program = program.to_str().unwrap().into();
+    let folder = project.0.join("firmware/demo");
+    fs::remove_dir_all(folder.join("src")).unwrap();
+    file.save(&folder).unwrap();
+    Some((project, demo.join("src/main.c")))
+}
+
+/// Lets the engine work, which lives on real threads, until something is true.
+fn wait(
+    workbench: &Entity<Workbench>,
+    cx: &mut VisualTestContext,
+    what: &str,
+    done: impl Fn(&Workbench, &gpui_kit::App) -> bool,
+) {
+    let begin = Instant::now();
+    while !workbench.read_with(cx, |w, cx| done(w, cx)) {
+        assert!(
+            begin.elapsed() < Duration::from_secs(10),
+            "waiting for {what}, {}",
+            workbench.read_with(cx, |w, cx| format!("{:?}", w.session.read(cx).state()))
+        );
+        std::thread::sleep(Duration::from_millis(5));
+        cx.executor().advance_clock(Duration::from_millis(5));
+        cx.run_until_parked();
+    }
+}
+
+#[gpui_kit::test]
+fn debugs_the_demo(cx: &mut TestAppContext) {
+    let Some((project, main)) = debug_project("debug") else {
+        return;
+    };
+    let (workbench, mut cx) = open(&project, cx);
+    let source = fs::read_to_string(&main).unwrap();
+    let row = |text: &str| source.lines().position(|line| line.contains(text)).unwrap();
+    let stop = row("motor_step(&motor");
+    cx.update(|window, cx| {
+        workbench.update(cx, |w, cx| {
+            w.open(main.clone(), window, cx);
+            w.toggle_breakpoint(stop, cx);
+            w.run_or_halt(window, cx);
+        });
+    });
+    let halted = |row: usize| {
+        move |w: &Workbench, _: &gpui_kit::App| {
+            w.documents.first().and_then(|d| d.halted()) == Some(row)
+        }
+    };
+    wait(
+        &workbench,
+        &mut cx,
+        "main",
+        halted(row("    board_init();")),
+    );
+    assert!(workbench.read_with(&cx, |w, _| w.mode == Mode::Debug));
+
+    cx.simulate_keystrokes("f5");
+    wait(&workbench, &mut cx, "breakpoint", halted(stop));
+    wait(&workbench, &mut cx, "values", |w, cx| {
+        let session = w.session.read(cx);
+        let watched = session.watch.rows()[0].variable().is_some();
+        watched && session.frames.len() == 2 && session.registers.len() > 16
+    });
+    workbench.read_with(&cx, |w, cx| {
+        assert_eq!(w.cursor(cx), Some(Position::new(stop as u32, 0)));
+        let locals = w.session.read(cx).locals.rows();
+        assert!(locals.iter().any(|row| row.name == "now"));
+    });
+
+    cx.simulate_keystrokes("f10");
+    let next = halted(row("pwm_set_duty(motor.duty)"));
+    wait(&workbench, &mut cx, "step", next);
+
+    // A changed value arrives in the program and comes back.
+    cx.update(|_, cx| {
+        workbench.update(cx, |w, cx| {
+            w.toggle_breakpoint(stop, cx);
+            w.session.update(cx, |session, cx| {
+                session.assign("ticks_ms".into(), "777".into(), cx);
+            });
+        });
+    });
+    wait(&workbench, &mut cx, "assignment", |w, cx| {
+        let rows = w.session.read(cx).watch.rows();
+        rows[0].variable().is_some_and(|v| v.text == "777")
+    });
+
+    cx.simulate_keystrokes("f5");
+    wait(&workbench, &mut cx, "samples", |w, cx| {
+        let trace = w.session.read(cx).traces.get("ticks_ms");
+        trace.is_some_and(|trace| trace.len() > 20)
+    });
+    if !tools::register_files().is_empty() {
+        let peripherals = workbench.read_with(&cx, |w, cx| w.bottom.read(cx).peripherals());
+        cx.update(|_, cx| {
+            workbench.update(cx, |w, cx| {
+                w.bottom
+                    .update(cx, |bottom, cx| bottom.select(Tab::Peripherals, cx));
+            });
+            peripherals.update(cx, |view, cx| view.show("USART2", cx));
+        });
+        wait(&workbench, &mut cx, "registers", |_, cx| {
+            let values = peripherals.read(cx).read_values();
+            values.contains_key("SR") && !values.contains_key("DR")
+        });
+    }
+
+    cx.simulate_keystrokes("shift-f5");
+    wait(&workbench, &mut cx, "the end", |w, cx| {
+        *w.session.read(cx).state() == api::State::Disconnected
+    });
+    assert_eq!(
+        workbench.read_with(&cx, |w, _| w.documents[0].halted()),
+        None
+    );
+}
+
+#[gpui_kit::test]
+fn marks_lines_without_code(cx: &mut TestAppContext) {
+    let Some((project, main)) = debug_project("marks") else {
+        return;
+    };
+    let (workbench, mut cx) = open(&project, cx);
+    cx.update(|window, cx| {
+        workbench.update(cx, |w, cx| {
+            w.open(main.clone(), window, cx);
+            w.toggle_breakpoint(0, cx);
+        });
+    });
+    // Known from the compiled program, without a connection to a chip.
+    wait(&workbench, &mut cx, "the state", |w, cx| {
+        let state = w.breakpoints.read(cx).state(&main, 0);
+        state == Some(&api::BreakpointState::NoCode)
+    });
+}
+
+#[gpui_kit::test]
+fn debugging_needs_a_chip(cx: &mut TestAppContext) {
+    let project = Project::new("setup");
+    let (workbench, mut cx) = open(&project, cx);
+    cx.simulate_keystrokes("f5");
+    cx.run_until_parked();
+    // The guide opens instead.
+    assert!(cx.update(|window, cx| window.has_active_dialog(cx)));
+    workbench.read_with(&cx, |w, cx| {
+        assert_eq!(*w.session.read(cx).state(), api::State::Disconnected);
+    });
+}
+
+#[gpui_kit::test]
+fn every_settings_page_opens(cx: &mut TestAppContext) {
+    use crate::preferences::Page;
+    let project = Project::new("settings");
+    let (workbench, mut cx) = open(&project, cx);
+    for page in Page::USER.into_iter().chain(Page::PROJECT) {
+        cx.update(|window, cx| workbench.update(cx, |w, cx| w.open_settings(page, window, cx)));
+        cx.run_until_parked();
+        cx.update(|window, cx| {
+            assert!(window.has_active_dialog(cx), "{page:?}");
+            window.close_dialog(cx);
+        });
+        cx.run_until_parked();
+    }
+}
+
+#[test]
+fn finds_the_expression_at_the_cursor() {
+    let text = "x = motor.pid[2].gain + y;";
+    assert_eq!(super::expression_at(text, 6), "motor");
+    assert_eq!(super::expression_at(text, 18), "motor.pid[2].gain");
+    assert_eq!(super::expression_at(text, 0), "x");
+}
+
+#[gpui_kit::test]
+fn going_back_returns_to_the_last_place(cx: &mut TestAppContext) {
+    let project = Project::new("back");
+    let (workbench, mut cx) = open(&project, cx);
+    cx.update(|window, cx| {
+        workbench.update(cx, |w, cx| {
+            w.documents[0].show(Position::new(20, 4), 0, window, cx);
+            w.open_at(project.file("motor.h"), Position::new(2, 0), 0, window, cx);
+            assert_eq!(w.active, 1);
+            w.go_back(window, cx);
+            assert_eq!(w.active, 0);
+            assert_eq!(w.cursor(cx), Some(Position::new(20, 4)));
+        });
+    });
+}

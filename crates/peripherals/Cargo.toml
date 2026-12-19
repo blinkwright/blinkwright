@@ -1,0 +1,15 @@
+[package]
+name = "peripherals"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+roxmltree.workspace = true
+
+[dev-dependencies]
+tools.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,272 @@
+//! Plot, memory, terminal and build output, below the editor.
+
+use api::State;
+use gpui_kit::{
+    component::{
+        ActiveTheme as _, IconName, Sizable as _,
+        button::{Button, ButtonVariants as _},
+        h_flex,
+        input::{Input, InputEvent, InputState},
+        tab::{Tab as TabItem, TabBar},
+        v_flex,
+    },
+    prelude::FluentBuilder as _,
+    *,
+};
+
+use super::{
+    inspector::series_color,
+    memory::MemoryView,
+    mono,
+    peripherals::PeripheralsView,
+    plot::{Series, limits, plot},
+    session::Session,
+    text::{Text, text_view},
+    traces::WINDOWS,
+};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tab {
+    Plot,
+    Memory,
+    Peripherals,
+    Terminal,
+    Output,
+}
+
+const TABS: [(Tab, &str); 5] = [
+    (Tab::Plot, "Plot"),
+    (Tab::Memory, "Memory"),
+    (Tab::Peripherals, "Peripherals"),
+    (Tab::Terminal, "Terminal"),
+    (Tab::Output, "Output"),
+];
+
+pub struct BottomPanel {
+    session: Entity<Session>,
+    tab: Tab,
+    memory: Entity<MemoryView>,
+    peripherals: Entity<PeripheralsView>,
+    /// Text for the program.
+    input: Entity<InputState>,
+    /// Seconds in the plot.
+    seconds: u32,
+}
+
+impl BottomPanel {
+    pub fn new(session: Entity<Session>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        cx.observe(&session, |_, _, cx| cx.notify()).detach();
+        let input =
+            cx.new(|cx| InputState::new(window, cx).placeholder("Send a line to the program"));
+        cx.subscribe_in(&input, window, |this, input, event, window, cx| {
+            if matches!(event, InputEvent::PressEnter { .. }) {
+                let text = format!("{}\n", input.read(cx).value());
+                input.update(cx, |input, cx| input.set_value("", window, cx));
+                this.session
+                    .update(cx, |session, cx| session.send_text(text, cx));
+            }
+        })
+        .detach();
+        Self {
+            memory: cx.new(|cx| MemoryView::new(session.clone(), window, cx)),
+            peripherals: cx.new(|cx| PeripheralsView::new(session.clone(), window, cx)),
+            session,
+            tab: Tab::Plot,
+            input,
+            seconds: WINDOWS[0],
+        }
+    }
+
+    pub fn select(&mut self, tab: Tab, cx: &mut Context<Self>) {
+        self.tab = tab;
+        self.memory.update(cx, |memory, cx| {
+            memory.set_visible(tab == Tab::Memory, cx);
+        });
+        self.peripherals.update(cx, |peripherals, cx| {
+            peripherals.set_visible(tab == Tab::Peripherals, cx);
+        });
+        cx.notify();
+    }
+
+    #[cfg(any(test, feature = "measure"))]
+    pub fn peripherals(&self) -> Entity<PeripheralsView> {
+        self.peripherals.clone()
+    }
+
+    /// Whether every frame shows something new while the program runs.
+    pub fn is_moving(&self) -> bool {
+        self.tab == Tab::Plot
+    }
+
+    fn plot(&self, columns: usize, cx: &mut Context<Self>) -> AnyElement {
+        let session = self.session.read(cx);
+        let plotted: Vec<_> = session
+            .traces
+            .plotted()
+            .filter_map(|(slot, name)| Some((slot, name.to_owned(), session.traces.get(name)?)))
+            .collect();
+        if plotted.is_empty() {
+            let hint = "Numbers of the Live Watch are drawn here while the program runs.";
+            return note(hint, cx).into_any_element();
+        }
+        let end = session.traces.now(*session.state() == State::Running);
+        let time = end - f64::from(self.seconds)..end;
+        let mut legend = Vec::new();
+        let mut series = Vec::new();
+        for (slot, name, trace) in &plotted {
+            let (values, color) = (limits(trace, &time), series_color(*slot, cx));
+            legend.push((
+                name.clone(),
+                format!("{} to {}", values.start, values.end),
+                color,
+            ));
+            series.push(Series::new(trace, time.clone(), values, columns, color));
+        }
+        let rate = format!("{:.0} samples/s", session.rate);
+        let theme = cx.theme();
+        let (muted, border) = (theme.muted_foreground, theme.border);
+        let window = WINDOWS.iter().position(|w| *w == self.seconds).unwrap_or(0);
+        v_flex()
+            .size_full()
+            .px_4()
+            .pb_3()
+            .gap_2()
+            .child(
+                h_flex()
+                    .gap_6()
+                    .text_size(px(12.))
+                    .children(legend.into_iter().map(|(name, range, color)| {
+                        h_flex()
+                            .gap_2()
+                            .child(div().w(px(12.)).h(px(2.)).bg(color))
+                            .child(name)
+                            .child(div().text_color(muted).child(range))
+                    }))
+                    .child(div().flex_1())
+                    .child(div().text_color(muted).child(rate))
+                    .child(
+                        TabBar::new("plot-window")
+                            .segmented()
+                            .xsmall()
+                            .selected_index(window)
+                            .on_click(cx.listener(|this, index: &usize, _, cx| {
+                                this.seconds = WINDOWS[*index];
+                                cx.notify();
+                            }))
+                            .children(WINDOWS.map(|s| TabItem::new().label(format!("{s} s")))),
+                    ),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .child(plot(series, Some((border, 6)), 1.5)),
+            )
+            .into_any_element()
+    }
+
+    fn terminal(&self, cx: &mut Context<Self>) -> AnyElement {
+        let session = self.session.read(cx);
+        let connected = session.state().is_connected();
+        let text = if session.log.is_empty() {
+            let hint = "Text that the program sends over RTT appears here.";
+            note(hint, cx).into_any_element()
+        } else {
+            text_view("log", &session.log, cx).into_any_element()
+        };
+        v_flex()
+            .size_full()
+            .child(div().flex_1().min_h_0().child(text))
+            .when(connected, |panel| {
+                panel.child(
+                    div()
+                        .px_4()
+                        .py_2()
+                        .child(Input::new(&self.input).small().font_family(mono(cx))),
+                )
+            })
+            .into_any_element()
+    }
+
+    /// Copies or clears the text of a tab.
+    fn text_buttons(&self, cx: &mut Context<Self>) -> Option<impl IntoElement> {
+        let text: fn(&mut Session) -> &mut Text = match self.tab {
+            Tab::Terminal => |session| &mut session.log,
+            Tab::Output => |session| &mut session.output,
+            _ => return None,
+        };
+        let button = |id: &'static str, icon, name: &'static str| {
+            Button::new(id).ghost().xsmall().icon(icon).tooltip(name)
+        };
+        Some(
+            h_flex()
+                .pr_3()
+                .gap_1()
+                .child(
+                    button("copy", IconName::Copy, "Copy everything").on_click(cx.listener(
+                        move |this, _, _, cx| {
+                            let all = this
+                                .session
+                                .update(cx, |session, _| text(session).to_text());
+                            cx.write_to_clipboard(ClipboardItem::new_string(all));
+                        },
+                    )),
+                )
+                .child(
+                    button("clear", IconName::Delete, "Clear").on_click(cx.listener(
+                        move |this, _, _, cx| {
+                            this.session.update(cx, |session, cx| {
+                                text(session).clear();
+                                cx.notify();
+                            });
+                        },
+                    )),
+                ),
+        )
+    }
+}
+
+pub fn note(text: &'static str, cx: &App) -> impl IntoElement + use<> {
+    div()
+        .px_4()
+        .text_size(px(12.5))
+        .text_color(cx.theme().muted_foreground)
+        .child(text)
+}
+
+pub fn output_view(session: &Session, cx: &App) -> AnyElement {
+    if session.output.is_empty() {
+        return note("Messages of the compiler appear here.", cx).into_any_element();
+    }
+    text_view("output", &session.output, cx).into_any_element()
+}
+
+impl Render for BottomPanel {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let columns = window.viewport_size().width.as_f32() as usize / 2;
+        let content = match self.tab {
+            Tab::Plot => self.plot(columns, cx),
+            Tab::Memory => self.memory.clone().into_any_element(),
+            Tab::Peripherals => self.peripherals.clone().into_any_element(),
+            Tab::Terminal => self.terminal(cx),
+            Tab::Output => output_view(self.session.read(cx), cx),
+        };
+        let selected = TABS.iter().position(|(tab, _)| *tab == self.tab);
+        v_flex()
+            .size_full()
+            .bg(cx.theme().background)
+            .gap_3()
+            .child(
+                TabBar::new("bottom-tabs")
+                    .underline()
+                    .px_4()
+                    .selected_index(selected.unwrap_or(0))
+                    .on_click(cx.listener(|this, index: &usize, _, cx| {
+                        this.select(TABS[*index].0, cx);
+                    }))
+                    .children(TABS.map(|(_, name)| TabItem::new().label(name)))
+                    .when_some(self.text_buttons(cx), |bar, buttons| bar.suffix(buttons)),
+            )
+            .child(div().flex_1().min_h_0().overflow_hidden().child(content))
+    }
+}

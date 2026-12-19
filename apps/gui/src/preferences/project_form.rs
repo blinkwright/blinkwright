@@ -1,0 +1,477 @@
+//! The settings of a project: chip, probe, and how to build and start it.
+
+use api::{Interface, ListChips, ListProbes, ProbeEntry};
+use gpui_kit::{
+    component::{
+        Disableable as _, IconName, Sizable as _,
+        button::{Button, ButtonVariants as _},
+        h_flex,
+        input::{Input, InputEvent, InputState},
+        v_flex,
+    },
+    prelude::FluentBuilder as _,
+    *,
+};
+use project::{Project, SPEEDS_KHZ};
+
+use super::controls::{choice, heading, muted, option, row, switch, text_field, text_input};
+use crate::{debug::Session, project_file::ProjectFile};
+
+const MOST_CHIPS: usize = 60;
+/// Letters that similar chips share, as in `STM32F4`.
+const FAMILY: usize = 7;
+
+/// Answers of the engine that can take a moment.
+enum Loading<T> {
+    Waiting,
+    Done(T),
+    Failed(String),
+}
+
+pub struct ProjectForm {
+    session: Entity<Session>,
+    project: Entity<ProjectFile>,
+    search: Entity<InputState>,
+    chips: Loading<Vec<String>>,
+    /// Found in the files of the project.
+    suggestion: Option<String>,
+    probes: Loading<Vec<ProbeEntry>>,
+    command: Entity<InputState>,
+    program: Entity<InputState>,
+    stop_at: Entity<InputState>,
+    registers: Entity<InputState>,
+}
+
+/// What the entry `probe` of a project file means.
+pub fn probe_name(probe: &str) -> String {
+    match probe {
+        "" | "auto" => "The connected probe".into(),
+        "emulator" => "Emulated chip, no board".into(),
+        "jlink" => "The connected J-Link".into(),
+        "stlink" => "The connected ST-LINK".into(),
+        id => match id.split_once(':') {
+            Some(("jlink", serial)) => format!("J-Link {serial}"),
+            Some(("stlink", serial)) => format!("ST-LINK {serial}"),
+            _ => id.into(),
+        },
+    }
+}
+
+fn speed_name(khz: u32) -> String {
+    if khz < 1000 {
+        format!("{khz} kHz")
+    } else {
+        format!("{} MHz", f64::from(khz) / 1000.0)
+    }
+}
+
+/// Chips that fit the typed text, those that start with it first.
+fn matches(chips: &[String], typed: &str) -> Vec<String> {
+    let typed = typed.trim().to_uppercase();
+    let mut found: Vec<_> = chips
+        .iter()
+        .filter_map(|chip| Some((chip.to_uppercase().find(&typed)? > 0, chip)))
+        .collect();
+    found.sort_by_key(|(inside, _)| *inside);
+    let chips = found.into_iter().map(|(_, chip)| chip.clone());
+    chips.take(MOST_CHIPS).collect()
+}
+
+impl ProjectForm {
+    pub fn new(session: Entity<Session>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let project = session.read(cx).project().clone();
+        cx.observe(&project, |_, _, cx| cx.notify()).detach();
+        let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search, like F407VG"));
+        cx.subscribe(&search, |_, _, event, cx| {
+            if matches!(event, InputEvent::Change) {
+                cx.notify();
+            }
+        })
+        .detach();
+
+        let (folder, values) = {
+            let file = project.read(cx);
+            (file.folder().map(ToOwned::to_owned), file.get().clone())
+        };
+        let set = |change: fn(&mut Project, String)| {
+            let project = project.clone();
+            move |text: String, cx: &mut App| {
+                project.update(cx, |file, cx| {
+                    file.change(|project| change(project, text), cx);
+                });
+            }
+        };
+        // What happens when the fields stay empty.
+        let automatic = |found: Option<String>| match found {
+            Some(found) => format!("Automatic: {found}"),
+            None => "Not found by itself".into(),
+        };
+        let unset = Project::default();
+        let found = folder.as_deref();
+        let command = automatic(found.and_then(|f| project::build_command(f, &unset)));
+        let program = automatic(found.and_then(|f| {
+            let path = project::program_file(f, &unset)?;
+            Some(path.strip_prefix(f).unwrap_or(&path).display().to_string())
+        }));
+        let command = text_input(
+            &values.build.command,
+            command,
+            set(|project, text| project.build.command = text),
+            window,
+            cx,
+        );
+        let program = text_input(
+            &values.build.program,
+            program,
+            set(|project, text| project.build.program = text),
+            window,
+            cx,
+        );
+        let stop_at = text_input(
+            &values.debug.stop_at,
+            "Before the first instruction",
+            set(|project, text| project.debug.stop_at = text),
+            window,
+            cx,
+        );
+        let registers = text_input(
+            &values.target.registers,
+            "From STM32CubeIDE, if it is installed",
+            set(|project, text| project.target.registers = text),
+            window,
+            cx,
+        );
+        let mut this = Self {
+            session,
+            project,
+            search,
+            chips: Loading::Waiting,
+            suggestion: folder.as_deref().and_then(project::suggest_chip),
+            probes: Loading::Waiting,
+            command,
+            program,
+            stop_at,
+            registers,
+        };
+        this.load_chips(cx);
+        this.load_probes(cx);
+        this
+    }
+
+    fn load_chips(&mut self, cx: &mut Context<Self>) {
+        let view = cx.weak_entity();
+        self.session.update(cx, |session, cx| {
+            let done = move |_: &mut Session,
+                             result: Result<Vec<String>, api::Failure>,
+                             cx: &mut Context<Session>| {
+                view.update(cx, |this, cx| {
+                    this.chips = match result {
+                        Ok(chips) => Loading::Done(chips),
+                        Err(failure) => Loading::Failed(failure.message),
+                    };
+                    cx.notify();
+                })
+                .ok();
+            };
+            session.ask(ListChips {}, done, cx);
+        });
+    }
+
+    fn load_probes(&mut self, cx: &mut Context<Self>) {
+        self.probes = Loading::Waiting;
+        let view = cx.weak_entity();
+        self.session.update(cx, |session, cx| {
+            let done = move |_: &mut Session,
+                             result: Result<Vec<ProbeEntry>, api::Failure>,
+                             cx: &mut Context<Session>| {
+                view.update(cx, |this, cx| {
+                    this.probes = match result {
+                        Ok(probes) => Loading::Done(probes),
+                        Err(failure) => Loading::Failed(failure.message),
+                    };
+                    cx.notify();
+                })
+                .ok();
+            };
+            session.ask(ListProbes {}, done, cx);
+        });
+        cx.notify();
+    }
+
+    /// Changes the project from a click.
+    fn set<T: 'static>(
+        &self,
+        change: impl Fn(&mut Project, T) + 'static,
+    ) -> impl Fn(T, &mut Window, &mut App) + 'static {
+        let project = self.project.clone();
+        move |value, _, cx| {
+            project.update(cx, |file, cx| {
+                file.change(|project| change(project, value), cx);
+            });
+        }
+    }
+
+    fn chip_option(
+        &self,
+        id: ElementId,
+        chip: &str,
+        description: Option<SharedString>,
+        cx: &App,
+    ) -> Stateful<Div> {
+        let chosen = self
+            .project
+            .read(cx)
+            .get()
+            .target
+            .chip
+            .eq_ignore_ascii_case(chip);
+        let set = self.set(|project, chip: String| project.target.chip = chip);
+        let name = chip.to_owned();
+        option(
+            id,
+            name.clone(),
+            description,
+            chosen,
+            move |window, cx| set(name.clone(), window, cx),
+            cx,
+        )
+    }
+
+    pub fn chip(&self, cx: &mut Context<Self>) -> AnyElement {
+        let chosen = self.project.read(cx).get().target.chip.clone();
+        let typed = self.search.read(cx).value().trim().to_owned();
+        // The chosen name is often the same with more detail.
+        let suggestion = self.suggestion.clone().filter(|suggestion| {
+            chosen.len() <= suggestion.len() || !chosen.starts_with(suggestion.as_str())
+        });
+        let suggested = suggestion
+            .as_deref()
+            .is_some_and(|s| s.eq_ignore_ascii_case(&chosen));
+        let mut found = match &self.chips {
+            Loading::Done(chips) if typed.is_empty() => {
+                let near = self.suggestion.as_deref().unwrap_or(&chosen);
+                let family: String = near.chars().take(FAMILY).collect();
+                matches(chips, &family)
+            }
+            Loading::Done(chips) => matches(chips, &typed),
+            _ => Vec::new(),
+        };
+        let exact = found.iter().any(|chip| chip.eq_ignore_ascii_case(&typed));
+        if !typed.is_empty() && !exact {
+            // Names that nobody knows can still be right.
+            found.push(typed.to_uppercase());
+        }
+        let note = match &self.chips {
+            Loading::Waiting => Some("Reading the list of chips…".to_owned()),
+            Loading::Failed(_) => Some(
+                "The list of chips comes with the J-Link Software, which was not found. Write \
+                 the name that is printed on the chip."
+                    .into(),
+            ),
+            Loading::Done(_) => None,
+        };
+        v_flex()
+            .size_full()
+            .when(!chosen.is_empty() && !suggested, |list| {
+                list.child(self.chip_option(
+                    "chosen-chip".into(),
+                    &chosen,
+                    Some("Chosen".into()),
+                    cx,
+                ))
+            })
+            .children(suggestion.map(|chip| {
+                let from = Some("Found in the files of this project".into());
+                self.chip_option("suggested-chip".into(), &chip, from, cx)
+            }))
+            .child(div().py_3().child(Input::new(&self.search).cleanable(true)))
+            .children(note.map(|note| muted(note, cx).pb_2()))
+            .child(
+                v_flex()
+                    .id("chips")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .children(found.iter().enumerate().map(|(index, chip)| {
+                        self.chip_option(("chip", index).into(), chip, None, cx)
+                    })),
+            )
+            .into_any_element()
+    }
+
+    pub fn probe(&self, cx: &mut Context<Self>) -> AnyElement {
+        let debug = self.project.read(cx).get().debug.clone();
+        let mut entries = vec![(
+            "auto".to_owned(),
+            SharedString::from("Automatic"),
+            Some(SharedString::from(
+                "The J-Link or ST-LINK that is connected",
+            )),
+        )];
+        match &self.probes {
+            Loading::Done(probes) => entries.extend(probes.iter().map(|probe| {
+                let about = (probe.id == "emulator")
+                    .then(|| "Runs the program on this computer, to try things out".into());
+                let name = if probe.id == "emulator" {
+                    "Emulated chip".into()
+                } else {
+                    probe.name.clone().into()
+                };
+                (probe.id.clone(), name, about)
+            })),
+            Loading::Waiting | Loading::Failed(_) => {}
+        }
+        let known = |id: &str| entries.iter().any(|(known, ..)| known == id);
+        if !debug.probe.is_empty() && !known(&debug.probe) {
+            let about = match debug.probe.as_str() {
+                "jlink" | "stlink" => None,
+                _ if matches!(self.probes, Loading::Waiting) => None,
+                _ => Some("Not connected now".into()),
+            };
+            entries.push((debug.probe.clone(), probe_name(&debug.probe).into(), about));
+        }
+        let boards = entries.iter().filter(|(id, ..)| id.contains(':')).count();
+        let note = match &self.probes {
+            Loading::Waiting => Some("Looking for probes…".to_owned()),
+            Loading::Failed(why) => Some(why.clone()),
+            Loading::Done(_) if boards == 0 => {
+                Some("No J-Link or ST-LINK is connected to this computer.".into())
+            }
+            Loading::Done(_) => None,
+        };
+        let list = entries
+            .into_iter()
+            .enumerate()
+            .map(|(index, (id, name, about))| {
+                let chosen = debug.probe == id || (debug.probe.is_empty() && id == "auto");
+                let set = self.set(|project, probe: String| project.debug.probe = probe);
+                option(
+                    ("probe", index),
+                    name,
+                    about,
+                    chosen,
+                    move |window, cx| set(id.clone(), window, cx),
+                    cx,
+                )
+            });
+        let list: Vec<_> = list.collect();
+        v_flex()
+            .children(list)
+            .child(
+                h_flex()
+                    .pt_2()
+                    .gap_3()
+                    .child(
+                        Button::new("probes-again")
+                            .ghost()
+                            .small()
+                            .icon(IconName::RefreshCw)
+                            .label("Look again")
+                            .disabled(matches!(self.probes, Loading::Waiting))
+                            .on_click(cx.listener(|this, _, _, cx| this.load_probes(cx))),
+                    )
+                    .children(note.map(|note| muted(note, cx))),
+            )
+            .when(debug.probe != "emulator", |page| {
+                page.child(heading("Connection", cx))
+                    .child(self.connection(&debug, cx))
+            })
+            .into_any_element()
+    }
+
+    fn connection(&self, debug: &project::Debug, cx: &App) -> Div {
+        let speed = SPEEDS_KHZ
+            .iter()
+            .position(|speed| *speed >= debug.speed_khz)
+            .unwrap_or(SPEEDS_KHZ.len() - 1);
+        v_flex()
+            .child(row(
+                "Interface",
+                Some("SWD needs two wires, JTAG four."),
+                choice(
+                    "interface",
+                    ["SWD", "JTAG"],
+                    debug.interface as usize,
+                    self.set(|project, index| {
+                        project.debug.interface = [Interface::Swd, Interface::Jtag][index];
+                    }),
+                ),
+                cx,
+            ))
+            .child(row(
+                "Speed",
+                Some("Choose a lower one for long cables."),
+                choice(
+                    "speed",
+                    SPEEDS_KHZ.map(speed_name),
+                    speed,
+                    self.set(|project, index: usize| {
+                        project.debug.speed_khz = SPEEDS_KHZ[index];
+                    }),
+                ),
+                cx,
+            ))
+            .child(row(
+                "Connect under reset",
+                Some("For programs that sleep or switch the debug pins off."),
+                switch(
+                    "under-reset",
+                    debug.under_reset,
+                    self.set(|project, on| project.debug.under_reset = on),
+                ),
+                cx,
+            ))
+    }
+
+    pub fn build(&self, cx: &App) -> AnyElement {
+        v_flex()
+            .child(text_field(
+                "Build command",
+                "Runs in the project folder. Empty for CMake and Make projects.",
+                &self.command,
+                cx,
+            ))
+            .child(text_field(
+                "Program",
+                "The ELF file that the build makes. Usually found by itself.",
+                &self.program,
+                cx,
+            ))
+            .child(text_field(
+                "Stop at",
+                "Debugging starts at this function.",
+                &self.stop_at,
+                cx,
+            ))
+            .child(text_field(
+                "Register description",
+                "An SVD file of the chip. It gives peripheral registers their names.",
+                &self.registers,
+                cx,
+            ))
+            .into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{matches, probe_name, speed_name};
+
+    #[test]
+    fn finds_chips_by_any_part() {
+        let chips = ["STM32F407VG", "STM32F407VE", "LPC407X", "XSTM32F4"].map(String::from);
+        assert_eq!(matches(&chips, "407v"), ["STM32F407VG", "STM32F407VE"]);
+        assert_eq!(
+            matches(&chips, "stm32f4"),
+            ["STM32F407VG", "STM32F407VE", "XSTM32F4"]
+        );
+        assert_eq!(matches(&chips, "").len(), 4);
+    }
+
+    #[test]
+    fn names_are_clear() {
+        assert_eq!(probe_name("jlink:260112345"), "J-Link 260112345");
+        assert_eq!(speed_name(1800), "1.8 MHz");
+        assert_eq!(speed_name(480), "480 kHz");
+    }
+}

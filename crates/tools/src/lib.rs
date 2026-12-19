@@ -1,0 +1,356 @@
+//! Finds the programs that firmware development needs, and says how to get the
+//! missing ones.
+
+mod install;
+
+use std::{
+    env,
+    ffi::OsString,
+    fs,
+    path::{Path, PathBuf},
+};
+
+use serde::{Deserialize, Serialize};
+
+pub use install::{Download, clangd_download, install_clangd};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Tool {
+    Compiler,
+    Cmake,
+    Ninja,
+    Clangd,
+    JLink,
+    StProgrammer,
+    Emulator,
+}
+
+impl Tool {
+    pub const ALL: [Self; 7] = [
+        Self::Compiler,
+        Self::Cmake,
+        Self::Ninja,
+        Self::Clangd,
+        Self::JLink,
+        Self::StProgrammer,
+        Self::Emulator,
+    ];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Compiler => "Arm GNU compiler",
+            Self::Cmake => "CMake",
+            Self::Ninja => "Ninja",
+            Self::Clangd => "clangd",
+            Self::JLink => "J-Link Software",
+            Self::StProgrammer => "STM32CubeProgrammer",
+            Self::Emulator => "QEMU",
+        }
+    }
+
+    /// Why the user wants it.
+    pub fn purpose(self) -> &'static str {
+        match self {
+            Self::Compiler => "Turns your code into a program for the chip",
+            Self::Cmake | Self::Ninja => "Build projects that use CMake",
+            Self::Clangd => "Code completion, errors while typing, definitions",
+            Self::JLink => "Needed for J-Link probes",
+            Self::StProgrammer => "Writes programs through ST-LINK probes",
+            Self::Emulator => "Runs programs on an emulated chip, without a board",
+        }
+    }
+
+    pub fn website(self) -> &'static str {
+        match self {
+            Self::Compiler => "https://developer.arm.com/downloads/-/arm-gnu-toolchain-downloads",
+            Self::Cmake => "https://cmake.org/download/",
+            Self::Ninja => "https://ninja-build.org/",
+            Self::Clangd => "https://clangd.llvm.org/installation",
+            Self::JLink => "https://www.segger.com/downloads/jlink/",
+            Self::StProgrammer => "https://www.st.com/en/development-tools/stm32cubeprog.html",
+            Self::Emulator => "https://www.qemu.org/download/",
+        }
+    }
+
+    /// Names of the program, best first.
+    fn programs(self) -> &'static [&'static str] {
+        match self {
+            Self::Compiler => &["arm-none-eabi-gcc"],
+            Self::Cmake => &["cmake"],
+            Self::Ninja => &["ninja"],
+            Self::Clangd => &["clangd"],
+            Self::StProgrammer => &["STM32_Programmer_CLI"],
+            Self::Emulator => &["qemu-system-arm"],
+            Self::JLink if cfg!(target_os = "macos") => &["libjlinkarm.dylib"],
+            Self::JLink if cfg!(windows) => &["JLink_x64.dll"],
+            Self::JLink => &["libjlinkarm.so"],
+        }
+    }
+
+    /// Replaces the search, for unusual installations.
+    fn variable(self) -> Option<&'static str> {
+        match self {
+            Self::JLink => Some("JLINK_LIBRARY"),
+            Self::StProgrammer => Some("STM32_PROGRAMMER_CLI"),
+            _ => None,
+        }
+    }
+}
+
+/// `configured` comes from the settings. It wins over the search, and a wrong
+/// one is reported as missing instead of being replaced.
+pub fn find(tool: Tool, configured: Option<&Path>) -> Option<PathBuf> {
+    let variable = || env::var_os(tool.variable()?).map(PathBuf::from);
+    if let Some(path) = configured.map(Path::to_owned).or_else(variable) {
+        return path.is_file().then_some(path);
+    }
+    let names = tool.programs().iter().map(|name| match tool {
+        Tool::JLink => (*name).to_owned(),
+        _ => format!("{name}{}", env::consts::EXE_SUFFIX),
+    });
+    let names: Vec<_> = names.collect();
+    let found = folders(tool)
+        .iter()
+        .flat_map(|folder| names.iter().map(move |name| folder.join(name)))
+        .find(|path| path.is_file());
+    found.or_else(|| numbered(tool))
+}
+
+/// Linux distributions can install `clangd-20` without a plain `clangd`.
+fn numbered(tool: Tool) -> Option<PathBuf> {
+    if tool != Tool::Clangd || !cfg!(target_os = "linux") {
+        return None;
+    }
+    let version = |path: &PathBuf| -> Option<u32> {
+        let name = path.file_name()?.to_str()?;
+        name.strip_prefix("clangd-")?.parse().ok()
+    };
+    children(Path::new("/usr/bin"), "clangd-")
+        .into_iter()
+        .filter(|path| version(path).is_some())
+        .max_by_key(version)
+}
+
+/// Where to look, best first.
+fn folders(tool: Tool) -> Vec<PathBuf> {
+    let mut folders = Vec::new();
+    match tool {
+        Tool::Clangd => {
+            folders.extend(install::folder().map(|folder| folder.join("bin")));
+            folders.extend(
+                [
+                    "/opt/homebrew/opt/llvm/bin",
+                    "/usr/local/opt/llvm/bin",
+                    r"C:\Program Files\LLVM\bin",
+                ]
+                .map(PathBuf::from),
+            );
+        }
+        Tool::JLink if cfg!(target_os = "macos") => {
+            return vec!["/Applications/SEGGER/JLink".into()];
+        }
+        Tool::JLink if cfg!(windows) => return vec![r"C:\Program Files\SEGGER\JLink".into()],
+        Tool::JLink => return vec!["/opt/SEGGER/JLink".into()],
+        _ => {}
+    }
+    folders.extend(search_path());
+    match tool {
+        Tool::Compiler => folders.extend(compilers()),
+        Tool::StProgrammer => folders.extend(programmers()),
+        Tool::Emulator => folders.push(r"C:\Program Files\qemu".into()),
+        Tool::Cmake => {
+            folders.push("/Applications/CMake.app/Contents/bin".into());
+            folders.push(r"C:\Program Files\CMake\bin".into());
+            folders.extend(cube_tools("cmake"));
+        }
+        Tool::Ninja => folders.extend(cube_tools("ninja")),
+        // On macOS, /usr/bin/clangd is a stub that offers to install Xcode if
+        // it is absent. Use the real programs only.
+        Tool::Clangd if cfg!(target_os = "macos") => {
+            folders.retain(|folder| folder != Path::new("/usr/bin"));
+            folders.push(
+                "/Applications/Xcode.app/Contents/Developer/Toolchains/\
+                 XcodeDefault.xctoolchain/usr/bin"
+                    .into(),
+            );
+            folders.push("/Library/Developer/CommandLineTools/usr/bin".into());
+        }
+        _ => {}
+    }
+    folders
+}
+
+/// All folders with an Arm compiler.
+pub fn compiler_folders(configured: Option<&Path>) -> Vec<PathBuf> {
+    let has_compiler = |folder: &PathBuf| {
+        ["arm-none-eabi-gcc", "starm-clang"]
+            .iter()
+            .any(|name| program(folder, name).is_file())
+    };
+    let mut folders: Vec<_> = configured
+        .and_then(Path::parent)
+        .map(Path::to_owned)
+        .into_iter()
+        .chain(search_path())
+        .chain(compilers())
+        .filter(has_compiler)
+        .collect();
+    // A link such as Homebrew's leads to the folder that clangd will see.
+    let real: Vec<_> = folders
+        .iter()
+        .filter_map(|f| f.canonicalize().ok())
+        .collect();
+    folders.extend(real);
+    let mut known = Vec::new();
+    folders.retain(|folder| {
+        let new = !known.contains(folder);
+        known.push(folder.clone());
+        new
+    });
+    folders
+}
+
+/// The search path for build commands, with the tools found here in it. The
+/// user's own order stays first.
+pub fn search_path_for_builds(compiler: Option<&Path>) -> OsString {
+    let mut folders: Vec<PathBuf> = Vec::new();
+    folders.extend(compiler.and_then(Path::parent).map(Path::to_owned));
+    folders.extend(search_path());
+    for tool in [Tool::Compiler, Tool::Cmake, Tool::Ninja] {
+        if let Some(folder) = find(tool, None).and_then(|p| Some(p.parent()?.to_owned()))
+            && !folders.contains(&folder)
+        {
+            folders.push(folder);
+        }
+    }
+    env::join_paths(folders).unwrap_or_else(|_| env::var_os("PATH").unwrap_or_default())
+}
+
+fn program(folder: &Path, name: &str) -> PathBuf {
+    folder.join(format!("{name}{}", env::consts::EXE_SUFFIX))
+}
+
+fn search_path() -> impl Iterator<Item = PathBuf> {
+    let path = env::var_os("PATH").unwrap_or_default();
+    // Programs started from the Finder get a short PATH without Homebrew.
+    let extra = ["/opt/homebrew/bin", "/usr/local/bin"].map(PathBuf::from);
+    env::split_paths(&path)
+        .filter(|folder| folder.is_absolute())
+        .chain(extra.into_iter().filter(|_| cfg!(target_os = "macos")))
+        .collect::<Vec<_>>()
+        .into_iter()
+}
+
+/// Where the installers of compilers put them.
+fn compilers() -> Vec<PathBuf> {
+    let mut parents: Vec<PathBuf> = vec![
+        "/Applications/ArmGNUToolchain".into(),
+        r"C:\Program Files (x86)\Arm GNU Toolchain arm-none-eabi".into(),
+        r"C:\Program Files\Arm GNU Toolchain arm-none-eabi".into(),
+        "/opt".into(),
+    ];
+    parents.extend(env::home_dir().map(|home| home.join("opt")));
+    let installed = parents.iter().flat_map(|parent| children(parent, ""));
+    let installed = installed.flat_map(|f| [f.join("bin"), f.join("arm-none-eabi/bin")]);
+    installed
+        .filter(|folder| program(folder, "arm-none-eabi-gcc").is_file())
+        .chain(cube_tools("gnu-tools-for-stm32"))
+        .collect()
+}
+
+fn programmers() -> Vec<PathBuf> {
+    let own = if cfg!(target_os = "macos") {
+        "/Applications/STMicroelectronics/STM32Cube/STM32CubeProgrammer/\
+         STM32CubeProgrammer.app/Contents/MacOs/bin"
+            .into()
+    } else if cfg!(windows) {
+        r"C:\Program Files\STMicroelectronics\STM32Cube\STM32CubeProgrammer\bin".into()
+    } else {
+        let home = env::home_dir().unwrap_or_default();
+        home.join("STMicroelectronics/STM32Cube/STM32CubeProgrammer/bin")
+    };
+    [own]
+        .into_iter()
+        .chain(cube_tools("cubeprogrammer"))
+        .collect()
+}
+
+/// Descriptions of the registers of chips, in SVD format. They come with
+/// STM32CubeIDE and STM32CubeCLT, newest version first.
+pub fn register_files() -> Vec<PathBuf> {
+    let from_ide = cube_plugins()
+        .into_iter()
+        .flat_map(|folder| children(&folder, "com.st.stm32cube.ide.mcu.productdb.debug_"))
+        .map(|folder| folder.join("resources/cmsis"));
+    let parent = if cfg!(windows) {
+        r"C:\ST"
+    } else if cfg!(target_os = "macos") {
+        "/opt/ST"
+    } else {
+        "/opt/st"
+    };
+    let from_tools = ["STM32CubeCLT", "stm32cubeclt"]
+        .into_iter()
+        .flat_map(|name| children(Path::new(parent), name));
+    from_ide
+        .chain(from_tools)
+        .flat_map(|folder| children(&folder.join("STMicroelectronics_CMSIS_SVD"), ""))
+        .filter(|file| file.extension().is_some_and(|end| end == "svd"))
+        .collect()
+}
+
+/// Programs that STM32CubeIDE brings along.
+fn cube_tools(name: &str) -> Vec<PathBuf> {
+    let plugin = format!("com.st.stm32cube.ide.mcu.externaltools.{name}.");
+    cube_plugins()
+        .iter()
+        .flat_map(|folder| children(folder, &plugin))
+        .map(|folder| folder.join("tools/bin"))
+        .collect()
+}
+
+fn cube_plugins() -> Vec<PathBuf> {
+    if cfg!(target_os = "macos") {
+        vec!["/Applications/STMicroelectronics/STM32CubeIDE.app/Contents/Eclipse/plugins".into()]
+    } else if cfg!(windows) {
+        let found = children(Path::new(r"C:\ST"), "STM32CubeIDE");
+        let plugins = found.into_iter().map(|f| f.join(r"STM32CubeIDE\plugins"));
+        plugins.collect()
+    } else {
+        let found = children(Path::new("/opt/st"), "stm32cubeide");
+        found.into_iter().map(|f| f.join("plugins")).collect()
+    }
+}
+
+/// Folders whose name starts with `prefix`, newest version first.
+fn children(folder: &Path, prefix: &str) -> Vec<PathBuf> {
+    let Ok(entries) = fs::read_dir(folder) else {
+        return Vec::new();
+    };
+    let mut found: Vec<_> = entries
+        .flatten()
+        .filter(|entry| entry.file_name().to_string_lossy().starts_with(prefix))
+        .map(|entry| entry.path())
+        .collect();
+    found.sort();
+    found.reverse();
+    found
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_wrong_configured_path_is_not_replaced() {
+        assert_eq!(find(Tool::Clangd, Some(Path::new("/missing/clangd"))), None);
+    }
+
+    #[test]
+    fn builds_find_the_chosen_compiler_first() {
+        let path = search_path_for_builds(Some(Path::new("/my/bin/arm-none-eabi-gcc")));
+        let first = env::split_paths(&path).next();
+        assert_eq!(first.as_deref(), Some(Path::new("/my/bin")));
+    }
+}

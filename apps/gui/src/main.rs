@@ -1,0 +1,318 @@
+//! Blinkwright IDE.
+
+mod assets;
+mod assistant;
+mod breakpoints;
+mod debug;
+mod dialogs;
+mod document;
+mod files;
+mod layout;
+mod led;
+#[cfg(feature = "measure")]
+mod measure;
+mod palette;
+mod preferences;
+mod problems;
+mod project_file;
+mod search;
+mod workbench;
+
+use std::{env, path::PathBuf, time::Duration};
+
+use gpui_kit::{
+    component::{
+        Theme, ThemeMode, ThemeRegistry, TitleBar,
+        input::{self, CursorBlink},
+    },
+    *,
+};
+use palette::NamedAction;
+use workbench::Workbench;
+
+actions!(
+    blinkwright,
+    [
+        OpenFolder,
+        NewFile,
+        Save,
+        SaveAll,
+        CloseTab,
+        QuickOpen,
+        SearchProject,
+        FormatFile,
+        SwitchHeader,
+        GoBack,
+        ToggleProblems,
+        OpenSettings,
+        OpenProjectSettings,
+        OpenGuide,
+        EditMode,
+        DebugMode,
+        Build,
+        RunOrHalt,
+        Attach,
+        StopDebugging,
+        Restart,
+        StepOver,
+        StepInto,
+        StepOut,
+        RunToCursor,
+        WatchSelection,
+        ToggleBreakpoint,
+        ClearBreakpoints,
+        ToggleTheme,
+        Quit
+    ]
+);
+
+/// Everything the command box offers, by name.
+const COMMANDS: &[NamedAction] = &[
+    ("Open folder", || Box::new(OpenFolder)),
+    ("New file", || Box::new(NewFile)),
+    ("Save", || Box::new(Save)),
+    ("Save all", || Box::new(SaveAll)),
+    ("Close tab", || Box::new(CloseTab)),
+    ("Find in this file", || Box::new(input::Search)),
+    ("Replace in this file", || Box::new(input::Replace)),
+    ("Search in the project", || Box::new(SearchProject)),
+    ("Show suggestions", || Box::new(input::ShowCompletions)),
+    ("Go to definition", || Box::new(input::GoToDefinition)),
+    ("Go back", || Box::new(GoBack)),
+    ("Switch between header and source", || {
+        Box::new(SwitchHeader)
+    }),
+    ("Format file", || Box::new(FormatFile)),
+    ("Show or hide problems", || Box::new(ToggleProblems)),
+    ("Build", || Box::new(Build)),
+    ("Debug, run or halt", || Box::new(RunOrHalt)),
+    ("Attach to the running program", || Box::new(Attach)),
+    ("Stop debugging", || Box::new(StopDebugging)),
+    ("Restart the program", || Box::new(Restart)),
+    ("Step over", || Box::new(StepOver)),
+    ("Step into", || Box::new(StepInto)),
+    ("Step out", || Box::new(StepOut)),
+    ("Run to the cursor", || Box::new(RunToCursor)),
+    ("Watch the selected variable", || Box::new(WatchSelection)),
+    ("Set or remove a breakpoint", || Box::new(ToggleBreakpoint)),
+    ("Remove all breakpoints", || Box::new(ClearBreakpoints)),
+    ("Edit layout", || Box::new(EditMode)),
+    ("Debug layout", || Box::new(DebugMode)),
+    ("Light or dark colors", || Box::new(ToggleTheme)),
+    ("Settings", || Box::new(OpenSettings)),
+    ("Project settings: chip, probe, build", || {
+        Box::new(OpenProjectSettings)
+    }),
+    ("Set up step by step", || Box::new(OpenGuide)),
+    ("Quit", || Box::new(Quit)),
+];
+
+fn main() {
+    // The same program is also the engine, in a process of its own.
+    if let Some(result) = client::run_engine() {
+        if let Err(error) = result {
+            eprintln!("{error}");
+            std::process::exit(1);
+        }
+        return;
+    }
+    let folder = env::args_os().nth(1).map(PathBuf::from);
+    gpui_kit::application()
+        .with_assets(assets::Assets)
+        .run(move |cx| {
+            gpui_kit::init(cx);
+            let config = settings::folder();
+            preferences::init(config.as_ref().map(|c| c.join("settings.toml")), cx);
+            load_theme(cx);
+            bind_keys(cx);
+            cx.set_menus(menus());
+            cx.on_window_closed(|cx, _| {
+                if cx.windows().is_empty() {
+                    cx.quit();
+                }
+            })
+            .detach();
+
+            let bounds = Bounds::centered(None, size(px(1440.), px(900.)), cx);
+            let options = WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(bounds)),
+                window_min_size: Some(size(px(960.), px(600.))),
+                // Covered windows are not drawn, so a measured one stays on top.
+                #[cfg(feature = "measure")]
+                kind: WindowKind::PopUp,
+                ..TitleBar::window_options()
+            };
+            gpui_kit::open_window(options, cx, move |window, cx| {
+                let history = config.map(|c| c.join("history.toml"));
+                let workbench = cx.new(|cx| Workbench::new(folder, history, window, cx));
+                ask_before_closing(&workbench, window, cx);
+                preferences::apply_theme(window, cx);
+                #[cfg(feature = "measure")]
+                measure::start(&workbench, window, cx);
+                workbench
+            })
+            .detach_and_log_err(cx);
+            cx.activate(true);
+        });
+}
+
+fn ask_before_closing(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
+    let view = workbench.downgrade();
+    window.on_window_should_close(cx, move |window, cx| {
+        view.update(cx, |this, cx| this.window_may_close(window, cx))
+            .unwrap_or(true)
+    });
+    // Works also while a panel outside the workbench has the focus.
+    let (view, window) = (workbench.downgrade(), window.window_handle());
+    cx.on_action(move |_: &Quit, cx| {
+        let view = view.clone();
+        cx.defer(move |cx| {
+            let closed = window.update(cx, |_, window, cx| {
+                let may_close = view
+                    .update(cx, |this, cx| this.window_may_close(window, cx))
+                    .unwrap_or(true);
+                if may_close {
+                    window.remove_window();
+                }
+            });
+            if closed.is_err() {
+                cx.quit();
+            }
+        });
+    });
+}
+
+fn menus() -> Vec<Menu> {
+    let item = MenuItem::separator;
+    vec![
+        Menu::new("Blinkwright").items([
+            MenuItem::action("Settings…", OpenSettings),
+            MenuItem::action("Set Up Step by Step…", OpenGuide),
+            item(),
+            MenuItem::action("Quit Blinkwright", Quit),
+        ]),
+        Menu::new("File").items([
+            MenuItem::action("New File…", NewFile),
+            MenuItem::action("Open Folder…", OpenFolder),
+            MenuItem::action("Go to File or Command…", QuickOpen),
+            item(),
+            MenuItem::action("Save", Save),
+            MenuItem::action("Save All", SaveAll),
+            MenuItem::action("Close Tab", CloseTab),
+        ]),
+        Menu::new("Edit").items([
+            MenuItem::os_action("Undo", input::Undo, OsAction::Undo),
+            MenuItem::os_action("Redo", input::Redo, OsAction::Redo),
+            item(),
+            MenuItem::os_action("Cut", input::Cut, OsAction::Cut),
+            MenuItem::os_action("Copy", input::Copy, OsAction::Copy),
+            MenuItem::os_action("Paste", input::Paste, OsAction::Paste),
+            MenuItem::os_action("Select All", input::SelectAll, OsAction::SelectAll),
+            item(),
+            MenuItem::action("Find", input::Search),
+            MenuItem::action("Search in the Project", SearchProject),
+            MenuItem::action("Format File", FormatFile),
+        ]),
+        Menu::new("View").items([
+            MenuItem::action("Edit Layout", EditMode),
+            MenuItem::action("Debug Layout", DebugMode),
+            item(),
+            MenuItem::action("Problems", ToggleProblems),
+            MenuItem::action("Light or Dark Colors", ToggleTheme),
+        ]),
+        Menu::new("Go").items([
+            MenuItem::action("Back", GoBack),
+            MenuItem::action("Definition", input::GoToDefinition),
+            MenuItem::action("Header or Source", SwitchHeader),
+        ]),
+        Menu::new("Project").items([
+            MenuItem::action("Build", Build),
+            item(),
+            MenuItem::action("Chip, Probe and Build Settings…", OpenProjectSettings),
+        ]),
+        Menu::new("Debug").items([
+            MenuItem::action("Debug, Run or Halt", RunOrHalt),
+            MenuItem::action("Attach to the Running Program", Attach),
+            MenuItem::action("Restart the Program", Restart),
+            MenuItem::action("Stop Debugging", StopDebugging),
+            item(),
+            MenuItem::action("Step Over", StepOver),
+            MenuItem::action("Step Into", StepInto),
+            MenuItem::action("Step Out", StepOut),
+            MenuItem::action("Run to the Cursor", RunToCursor),
+            item(),
+            MenuItem::action("Set or Remove a Breakpoint", ToggleBreakpoint),
+            MenuItem::action("Remove All Breakpoints", ClearBreakpoints),
+            MenuItem::action("Watch the Selected Variable", WatchSelection),
+        ]),
+    ]
+}
+
+fn load_theme(cx: &mut App) {
+    ThemeRegistry::global_mut(cx)
+        .load_themes_from_str(include_str!("theme.json"))
+        .expect("the built-in theme is valid");
+    let find = |name: &str, cx: &App| ThemeRegistry::global(cx).themes()[name].clone();
+    let (dark, light) = (find("Blinkwright Dark", cx), find("Blinkwright Light", cx));
+    Theme::update(cx, |theme| {
+        theme.dark_theme = dark;
+        theme.light_theme = light;
+        // Every blink repaints the window, so it stops when nobody types.
+        theme.cursor_blink = CursorBlink::blinking(Duration::from_millis(500))
+            .with_idle_timeout(Duration::from_secs(5));
+    });
+    Theme::change(ThemeMode::Dark, None, cx);
+}
+
+/// A shortcut with Command on macOS and Ctrl elsewhere.
+#[cfg(target_os = "macos")]
+macro_rules! main_key {
+    ($key:literal) => {
+        concat!("cmd-", $key)
+    };
+}
+#[cfg(not(target_os = "macos"))]
+macro_rules! main_key {
+    ($key:literal) => {
+        concat!("ctrl-", $key)
+    };
+}
+
+fn bind_keys(cx: &mut App) {
+    cx.bind_keys([
+        KeyBinding::new(main_key!("o"), OpenFolder, None),
+        KeyBinding::new(main_key!("n"), NewFile, None),
+        KeyBinding::new(main_key!("s"), Save, None),
+        KeyBinding::new(main_key!("alt-s"), SaveAll, None),
+        KeyBinding::new(main_key!("p"), QuickOpen, None),
+        KeyBinding::new(main_key!("shift-p"), QuickOpen, None),
+        KeyBinding::new(main_key!("shift-f"), SearchProject, None),
+        KeyBinding::new(main_key!("shift-m"), ToggleProblems, None),
+        KeyBinding::new(main_key!(","), OpenSettings, None),
+        KeyBinding::new(main_key!("alt-,"), OpenProjectSettings, None),
+        KeyBinding::new("ctrl-space", input::ShowCompletions, Some("Input")),
+        // macOS can use Ctrl+Space to change the keyboard language.
+        #[cfg(target_os = "macos")]
+        KeyBinding::new("alt-escape", input::ShowCompletions, Some("Input")),
+        KeyBinding::new("f12", input::GoToDefinition, Some("Input")),
+        KeyBinding::new("ctrl--", GoBack, None),
+        KeyBinding::new("f4", SwitchHeader, None),
+        KeyBinding::new("shift-alt-f", FormatFile, None),
+        KeyBinding::new(main_key!("w"), CloseTab, None),
+        KeyBinding::new(main_key!("1"), EditMode, None),
+        KeyBinding::new(main_key!("2"), DebugMode, None),
+        KeyBinding::new("f5", RunOrHalt, None),
+        KeyBinding::new("shift-f5", StopDebugging, None),
+        KeyBinding::new(main_key!("shift-f5"), Restart, None),
+        KeyBinding::new("f7", Build, None),
+        KeyBinding::new(main_key!("b"), Build, None),
+        KeyBinding::new("f10", StepOver, None),
+        KeyBinding::new("f11", StepInto, None),
+        KeyBinding::new("shift-f11", StepOut, None),
+        KeyBinding::new("ctrl-f10", RunToCursor, None),
+        KeyBinding::new("shift-f9", WatchSelection, None),
+        KeyBinding::new("f9", ToggleBreakpoint, None),
+        KeyBinding::new(main_key!("shift-l"), ToggleTheme, None),
+        KeyBinding::new(main_key!("q"), Quit, None),
+    ]);
+}

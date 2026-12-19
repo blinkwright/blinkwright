@@ -1,0 +1,260 @@
+//! Workspace files on disk.
+
+use std::{
+    collections::HashSet,
+    fs, io,
+    path::{Path, PathBuf},
+};
+
+use gpui_kit::component::{input::TabSize, tree::TreeItem};
+
+const IGNORED: &[&str] = &["target", "build", "node_modules"];
+/// Protects against very large folders such as a home folder.
+const MAX_DEPTH: usize = 16;
+const MAX_ENTRIES: usize = 50_000;
+
+/// A file or folder. Unlike `TreeItem`, it can be made on another thread.
+#[derive(Clone, Debug)]
+pub struct Entry {
+    pub name: String,
+    pub path: PathBuf,
+    /// `None` for files.
+    pub children: Option<Vec<Entry>>,
+}
+
+/// Folders first, then files, by name.
+pub fn scan(root: &Path) -> Vec<Entry> {
+    scan_folder(root, 0, &mut 0)
+}
+
+fn scan_folder(folder: &Path, depth: usize, count: &mut usize) -> Vec<Entry> {
+    let Ok(entries) = fs::read_dir(folder) else {
+        return Vec::new();
+    };
+    let mut result = Vec::new();
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let Ok(kind) = entry.file_type() else {
+            continue;
+        };
+        // Blinkwright's own temporary files live only for a moment.
+        let hidden = name.starts_with('.') || name.ends_with(TEMPORARY);
+        if hidden || (kind.is_dir() && IGNORED.contains(&name.as_str())) {
+            continue;
+        }
+        *count += 1;
+        if *count > MAX_ENTRIES {
+            break;
+        }
+        let path = entry.path();
+        let children = kind.is_dir().then(|| {
+            if depth < MAX_DEPTH {
+                scan_folder(&path, depth + 1, count)
+            } else {
+                Vec::new()
+            }
+        });
+        result.push(Entry {
+            name,
+            path,
+            children,
+        });
+    }
+    result.sort_by_cached_key(|entry| (entry.children.is_none(), entry.name.to_lowercase()));
+    result
+}
+
+/// All files, without the folders.
+pub fn flatten(entries: &[Entry]) -> Vec<PathBuf> {
+    let mut files = Vec::new();
+    for entry in entries {
+        match &entry.children {
+            Some(children) => files.extend(flatten(children)),
+            None => files.push(entry.path.clone()),
+        }
+    }
+    files
+}
+
+/// Rows for the file panel. `expanded` holds the paths of the open folders.
+pub fn tree_items(entries: &[Entry], expanded: &HashSet<PathBuf>) -> Vec<TreeItem> {
+    entries
+        .iter()
+        .map(|entry| {
+            let item = TreeItem::new(entry.path.to_string_lossy().into_owned(), &entry.name);
+            match &entry.children {
+                Some(children) => item
+                    .folder(true)
+                    .expanded(expanded.contains(&entry.path))
+                    .children(tree_items(children, expanded)),
+                None => item,
+            }
+        })
+        .collect()
+}
+
+/// The folders that are open in the file panel.
+pub fn expanded(items: &[TreeItem]) -> HashSet<PathBuf> {
+    let mut result = HashSet::new();
+    for item in items {
+        if item.is_expanded() {
+            result.insert(PathBuf::from(item.id.as_str()));
+        }
+        result.extend(expanded(&item.children));
+    }
+    result
+}
+
+/// The indentation a text already uses, or `default` if it shows none.
+pub fn indentation(text: &str, default: usize) -> TabSize {
+    const WIDTHS: [usize; 3] = [2, 4, 8];
+    let (mut tabs, mut spaces, mut previous) = (0, [0; WIDTHS.len()], 0);
+    for line in text.lines().take(2000) {
+        let width = line.len() - line.trim_start_matches(' ').len();
+        if line.starts_with('\t') {
+            tabs += 1;
+        } else if !line.trim().is_empty() {
+            if let Some(index) = WIDTHS.iter().position(|w| *w == width.abs_diff(previous)) {
+                spaces[index] += 1;
+            }
+            previous = width;
+        }
+    }
+    let best = (0..WIDTHS.len()).max_by_key(|&i| (spaces[i], WIDTHS[i] == default));
+    let (hard_tabs, tab_size) = match best {
+        Some(i) if spaces[i] > tabs => (false, WIDTHS[i]),
+        _ => (tabs > 0, default),
+    };
+    TabSize {
+        tab_size,
+        hard_tabs,
+    }
+}
+
+/// Whether a `.clang-format` file applies to this file.
+pub fn has_style(path: &Path) -> bool {
+    path.ancestors().skip(1).any(|folder| {
+        folder.join(".clang-format").is_file() || folder.join("_clang-format").is_file()
+    })
+}
+
+/// Creates an empty file, but never replaces one.
+pub fn create(path: &Path) -> io::Result<()> {
+    if let Some(folder) = path.parent() {
+        fs::create_dir_all(folder)?;
+    }
+    fs::File::create_new(path).map(drop)
+}
+
+/// Renames a file or folder, but never replaces another one.
+pub fn rename(old: &Path, new: &Path) -> io::Result<()> {
+    // On disks that ignore case, "Main.c" and "main.c" are the same file.
+    let same = |a: &Path, b: &Path| a.canonicalize().ok() == b.canonicalize().ok();
+    if new.exists() && !same(old, new) {
+        return Err(io::ErrorKind::AlreadyExists.into());
+    }
+    fs::rename(old, new)
+}
+
+pub fn move_to_trash(path: &Path) -> Result<(), trash::Error> {
+    #[allow(unused_mut)]
+    let mut context = trash::TrashContext::new();
+    #[cfg(target_os = "macos")]
+    {
+        // The other method controls the Finder and needs the user's permission.
+        use trash::macos::{DeleteMethod, TrashContextExtMacos as _};
+        context.set_delete_method(DeleteMethod::NsFileManager);
+    }
+    context.delete(path)
+}
+
+/// Reads a text file. Binary files are refused rather than shown damaged.
+pub fn read(path: &Path) -> io::Result<String> {
+    String::from_utf8(fs::read(path)?)
+        .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "not a text file"))
+}
+
+const TEMPORARY: &str = ".blinkwright-tmp";
+
+/// Writes through a temporary file, so a failure cannot leave half a file.
+pub fn write(path: &Path, text: &str) -> io::Result<()> {
+    let mut temporary = path.as_os_str().to_owned();
+    temporary.push(TEMPORARY);
+    let temporary = PathBuf::from(temporary);
+    fs::write(&temporary, text)?;
+    if let Ok(metadata) = fs::metadata(path) {
+        fs::set_permissions(&temporary, metadata.permissions())?;
+    }
+    fs::rename(&temporary, path)
+}
+
+pub fn language(path: &Path) -> &'static str {
+    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+    match path.extension().and_then(|e| e.to_str()) {
+        Some("c" | "h") => "c",
+        Some("cpp" | "cc" | "cxx" | "hpp" | "hh") => "cpp",
+        Some("cmake") => "cmake",
+        _ if name == "CMakeLists.txt" => "cmake",
+        _ => "text",
+    }
+}
+
+/// For people, where `language` is for the highlighter.
+pub fn language_name(path: &Path) -> &'static str {
+    match language(path) {
+        "c" => "C",
+        "cpp" => "C++",
+        "cmake" => "CMake",
+        _ => "Text",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn saves_and_reads_back() {
+        let folder = std::env::temp_dir().join(format!("blinkwright-{}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        let file = folder.join("a.c");
+        write(&file, "int x;\n").unwrap();
+        write(&file, "int y;\n").unwrap();
+        assert_eq!(read(&file).unwrap(), "int y;\n");
+        assert_eq!(fs::read_dir(&folder).unwrap().count(), 1, "no leftovers");
+        fs::write(&file, [0xFF, 0xFE]).unwrap();
+        assert!(read(&file).is_err());
+        fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn finds_the_indentation_in_use() {
+        let of = |text| {
+            let found = indentation(text, 4);
+            (found.tab_size, found.hard_tabs)
+        };
+        assert_eq!(
+            of("int main(void)\n{\n  if (x)\n  {\n    y();\n  }\n}\n"),
+            (2, false)
+        );
+        assert_eq!(of("{\n\tx();\n\ty();\n}\n"), (4, true));
+        assert_eq!(of(""), (4, false));
+    }
+
+    #[test]
+    fn never_replaces_another_file() {
+        let folder = std::env::temp_dir().join(format!("blinkwright-names-{}", std::process::id()));
+        let (a, b) = (folder.join("sub/a.c"), folder.join("sub/b.c"));
+        create(&a).unwrap();
+        create(&b).unwrap();
+        assert!(create(&a).is_err());
+        assert!(rename(&a, &b).is_err());
+        rename(&a, &folder.join("sub/c.c")).unwrap();
+        let entries = scan(&folder);
+        assert_eq!(entries[0].name, "sub");
+        assert_eq!(flatten(&entries), [b, folder.join("sub/c.c")]);
+        let open = HashSet::from([folder.join("sub")]);
+        assert_eq!(expanded(&tree_items(&entries, &open)), open);
+        fs::remove_dir_all(&folder).unwrap();
+    }
+}

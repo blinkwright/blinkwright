@@ -1,0 +1,50 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "apps/*", "xtask"]
+
+[workspace.package]
+version = "0.0.1"
+edition = "2024"
+rust-version = "1.100"
+publish = false
+
+[workspace.dependencies]
+api = { path = "crates/api" }
+client = { path = "crates/client" }
+engine = { path = "crates/engine" }
+language = { path = "crates/language" }
+peripherals = { path = "crates/peripherals" }
+probe = { path = "crates/probe" }
+probe-emulator = { path = "crates/probe-emulator" }
+probe-jlink = { path = "crates/probe-jlink" }
+probe-stlink = { path = "crates/probe-stlink" }
+project = { path = "crates/project" }
+settings = { path = "crates/settings" }
+symbols = { path = "crates/symbols" }
+tools = { path = "crates/tools" }
+
+clap = { version = "4.6", features = ["derive"] }
+futures-channel = "0.3"
+gimli = { version = "0.34", default-features = false, features = ["read", "std"] }
+interprocess = "2.4"
+libloading = "0.9"
+# The version used by the GUI's code editor.
+lsp-types = { version = "0.97", features = ["proposed"] }
+nusb = "0.2"
+object = { version = "0.41", default-features = false, features = ["read_core", "elf", "std"] }
+roxmltree = "0.21"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
+toml = "1"
+toml_edit = { version = "0.25", features = ["serde"] }
+trash = "5"
+ureq = { version = "3", default-features = false }
+url = "2"
+zip = { version = "9", default-features = false, features = ["deflate"] }
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[workspace.lints.clippy]
+undocumented_unsafe_blocks = "deny"

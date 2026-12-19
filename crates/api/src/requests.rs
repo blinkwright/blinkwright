@@ -1,0 +1,296 @@
+//! Everything that a client can ask for.
+
+use std::path::PathBuf;
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::{
+    Breakpoint, Failure, Format, Frame, Location, Problem, Request, State, Static, Status,
+    Variable, hex,
+};
+
+/// Defines the requests, and [`Call`], which is any of them.
+macro_rules! requests {
+    ($($(#[$about:meta])* $method:literal $name:ident {
+        $($(#[$field_about:meta])* $field:ident: $type:ty,)*
+    } -> $reply:ty;)*) => {
+        $($(#[$about])*
+        #[derive(Clone, Debug, Serialize, Deserialize)]
+        pub struct $name { $($(#[$field_about])* pub $field: $type,)* }
+
+        impl Request for $name {
+            const METHOD: &'static str = $method;
+            type Reply = $reply;
+        })*
+
+        #[derive(Clone, Debug)]
+        pub enum Call { $($name($name),)* }
+
+        impl Call {
+            pub const METHODS: &'static [&'static str] = &[$($method),*];
+
+            pub fn parse(method: &str, params: Option<Value>) -> Result<Self, Failure> {
+                let params = params.unwrap_or_else(|| Value::Object(Default::default()));
+                let wrong = |error: serde_json::Error| Failure {
+                    code: Failure::WRONG_PARAMETERS,
+                    message: format!("{method}: {error}"),
+                };
+                match method {
+                    $($method => serde_json::from_value(params).map(Self::$name).map_err(wrong),)*
+                    _ => Err(Failure {
+                        code: Failure::UNKNOWN_METHOD,
+                        message: format!("there is no request `{method}`"),
+                    }),
+                }
+            }
+        }
+    };
+}
+
+/// Replies without content.
+pub type Done = ();
+
+requests! {
+    /// What the engine is doing.
+    "status" GetStatus {} -> Status;
+
+    /// Ends the engine. Other clients lose their connection too.
+    "shutdown" Shutdown {} -> Done;
+
+    /// The probes that are connected to this computer.
+    "probes" ListProbes {} -> Vec<ProbeEntry>;
+
+    /// Names of all chips that the installed software knows.
+    "chips" ListChips {} -> Vec<String>;
+
+    /// Builds the project. The output arrives as events, the reply at the end.
+    "build" RunBuild {} -> BuildReport;
+
+    /// Connects to the chip as the project file says.
+    "connect" Connect {
+        /// Writes the program to the chip and starts it from the beginning.
+        /// Otherwise the running program is not disturbed.
+        #[serde(default)]
+        program: bool,
+    } -> Status;
+
+    /// Gives the chip back. The program continues.
+    "disconnect" Disconnect {} -> Done;
+
+    "run" Run {} -> State;
+
+    "halt" Pause {} -> State;
+
+    /// Starts a step. The `state` event tells when and where it ends.
+    "step" Step { kind: StepKind, } -> State;
+
+    /// Runs to a line, as if a breakpoint were there once.
+    "run_to" RunTo { file: PathBuf, line: u32, } -> State;
+
+    /// Starts the program again.
+    "reset" Reset {
+        /// Waits before the first instruction.
+        #[serde(default)]
+        halt: bool,
+    } -> State;
+
+    /// Replaces all breakpoints of a file.
+    "breakpoints.set" SetBreakpoints { file: PathBuf, lines: Vec<u32>, } -> Vec<Breakpoint>;
+
+    "breakpoints" ListBreakpoints {} -> Vec<Breakpoint>;
+
+    /// The active functions, innermost first. The core must be halted.
+    "stack" GetStack {} -> Vec<Frame>;
+
+    /// The variables of an active function.
+    "locals" GetLocals {
+        #[serde(default)]
+        frame: usize,
+        #[serde(default)]
+        format: Format,
+    } -> Vec<Named>;
+
+    /// The value of an expression such as `motor.pid[2].gain`. Variables with
+    /// a fixed place can be read while the program runs.
+    "evaluate" Evaluate {
+        expression: String,
+        #[serde(default)]
+        frame: usize,
+        #[serde(default)]
+        format: Format,
+    } -> Variable;
+
+    /// Changes a variable or a register.
+    "assign" Assign {
+        expression: String,
+        value: String,
+        #[serde(default)]
+        frame: usize,
+    } -> Variable;
+
+    /// All variables with a fixed address.
+    "statics" ListStatics {} -> Vec<Static>;
+
+    "registers" GetRegisters {} -> Vec<RegisterValue>;
+
+    "registers.write" WriteRegister { name: String, value: u32, } -> Done;
+
+    /// Reads memory of any kind: flash, RAM, or the registers of peripherals.
+    "memory.read" ReadMemory {
+        /// A number or an expression, for example `0x20000000` or `&motor`.
+        address: String,
+        length: u32,
+    } -> Memory;
+
+    "memory.write" WriteMemory {
+        address: String,
+        #[serde(with = "hex")]
+        data: Vec<u8>,
+    } -> Done;
+
+    /// The peripherals of the chip, from the description of its manufacturer.
+    "peripherals" ListPeripherals {} -> Vec<PeripheralEntry>;
+
+    /// The registers of a peripheral, without their values.
+    "peripherals.describe" DescribePeripheral { name: String, } -> Vec<PeripheralRegister>;
+
+    /// Reads all registers of `GPIOA`, or the single one of `GPIOA.ODR`.
+    /// Registers that change when they are read are read only alone.
+    "peripherals.read" ReadPeripheral { path: String, } -> Vec<PeripheralValue>;
+
+    /// Changes a register, `GPIOA.ODR`, or a field, `GPIOA.ODR.ODR5`.
+    "peripherals.write" WritePeripheral {
+        path: String,
+        /// A number, or the name of one of the choices of a field.
+        value: String,
+    } -> Done;
+
+    /// Chooses the variables that this client wants to follow. They arrive as
+    /// `samples` events, also while the program runs.
+    "watch" SetWatch {
+        expressions: Vec<String>,
+        /// Wanted samples per second.
+        rate: u32,
+        #[serde(default)]
+        format: Format,
+    } -> Done;
+
+    /// Sends text to the program, where it arrives as RTT input.
+    "log.send" SendLog { text: String, } -> Done;
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum StepKind {
+    /// To the next line, through called functions.
+    Over,
+    /// To the next line, also in a called function.
+    Into,
+    /// Until the function returns.
+    Out,
+    Instruction,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ProbeEntry {
+    /// For the project file.
+    pub id: String,
+    pub name: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct BuildReport {
+    pub success: bool,
+    pub seconds: f32,
+    pub problems: Vec<Problem>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Named {
+    pub name: String,
+    #[serde(flatten)]
+    pub value: Variable,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct RegisterValue {
+    pub name: String,
+    pub value: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Memory {
+    pub address: u32,
+    #[serde(with = "hex")]
+    pub data: Vec<u8>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PeripheralEntry {
+    pub name: String,
+    pub description: String,
+    pub address: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PeripheralRegister {
+    pub name: String,
+    pub description: String,
+    pub address: u32,
+    /// Number of bits.
+    pub size: u32,
+    pub readable: bool,
+    pub writable: bool,
+    pub changes_when_read: bool,
+    /// Highest bits first.
+    pub fields: Vec<PeripheralField>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PeripheralField {
+    pub name: String,
+    pub description: String,
+    /// The lowest bit.
+    pub offset: u32,
+    /// Number of bits.
+    pub width: u32,
+    pub writable: bool,
+    #[serde(default)]
+    pub choices: Vec<FieldChoice>,
+}
+
+impl PeripheralField {
+    /// The part of a register that belongs to this field.
+    pub fn value(&self, register: u32) -> u32 {
+        let mask = u32::MAX >> (32 - self.width.clamp(1, 32));
+        register.checked_shr(self.offset).unwrap_or(0) & mask
+    }
+
+    pub fn choice(&self, value: u32) -> Option<&FieldChoice> {
+        self.choices.iter().find(|choice| choice.value == value)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct FieldChoice {
+    pub value: u32,
+    pub name: String,
+    pub description: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PeripheralValue {
+    pub name: String,
+    /// `None` if the register was not read.
+    pub value: Option<u32>,
+}
+
+impl Breakpoint {
+    pub fn location(&self) -> Location {
+        Location {
+            file: self.file.clone(),
+            line: self.line,
+        }
+    }
+}

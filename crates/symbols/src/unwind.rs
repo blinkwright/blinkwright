@@ -1,0 +1,239 @@
+//! Finds the chain of calling functions.
+
+use std::collections::HashMap;
+
+use gimli::{BaseAddresses, CfaRule, DebugFrame, LittleEndian, RegisterRule, UnwindSection as _};
+
+use crate::{Context, Location, Program, register};
+
+/// A damaged stack must not give an endless list.
+const LIMIT: usize = 64;
+
+/// A function that waits for the one before it in the list.
+#[derive(Clone, Debug)]
+pub struct Frame {
+    pub function: String,
+    pub location: Option<Location>,
+    pub address: u32,
+    /// The registers as this function sees them, as far as they are known.
+    pub(crate) registers: HashMap<u16, u32>,
+    /// The stack pointer before the call.
+    pub(crate) cfa: Option<u32>,
+    /// Only the first function owns the real registers.
+    pub(crate) top: bool,
+    /// The inlined copy inside the function, if it is one.
+    pub(crate) inlined: Option<usize>,
+    /// An address inside the last instruction that ran.
+    pub(crate) lookup: u32,
+}
+
+impl Frame {
+    /// False for the functions that wait for another one. Inlined copies count
+    /// as the function that contains them.
+    pub fn is_innermost(&self) -> bool {
+        self.top
+    }
+
+    pub fn stack_pointer(&self) -> Option<u32> {
+        self.registers.get(&register::SP).copied()
+    }
+}
+
+struct Step {
+    registers: HashMap<u16, u32>,
+    cfa: Option<u32>,
+    /// The address is the next instruction, not the one after a call.
+    exact: bool,
+}
+
+impl Program {
+    /// The functions that are active now, innermost first.
+    pub fn unwind(&self, context: &mut dyn Context) -> Vec<Frame> {
+        let registers: HashMap<u16, u32> = (0..=15)
+            .filter_map(|number| Some((number, context.register(number)?)))
+            .collect();
+        let mut step = Step {
+            registers,
+            cfa: None,
+            exact: true,
+        };
+        let mut frames = Vec::new();
+        while frames.len() < LIMIT {
+            let Some(&pc) = step.registers.get(&register::PC) else {
+                break;
+            };
+            let pc = pc & !1;
+            // After a call, the return address can belong to the next line.
+            let lookup = if step.exact { pc } else { pc.saturating_sub(1) };
+            let next = self.caller(&mut step, lookup, frames.is_empty(), context);
+            self.add_frames(&mut frames, &step, pc, lookup);
+            match next {
+                Some(next)
+                    if next.registers.get(&register::SP) != step.registers.get(&register::SP)
+                        || next.registers.get(&register::PC)
+                            != step.registers.get(&register::PC) =>
+                {
+                    step = next;
+                }
+                _ => break,
+            }
+        }
+        frames
+    }
+
+    /// One frame for the function, and one more for each inlined copy.
+    fn add_frames(&self, frames: &mut Vec<Frame>, step: &Step, pc: u32, lookup: u32) {
+        let top = frames.is_empty();
+        let mut location = self.location(lookup);
+        let mut add = |function: String, location: Option<Location>, inlined| {
+            frames.push(Frame {
+                function,
+                location,
+                address: pc,
+                registers: step.registers.clone(),
+                cfa: step.cfa,
+                top,
+                inlined,
+                lookup,
+            });
+        };
+        let Some(function) = self.function_at(lookup) else {
+            let name = self.symbol_before(lookup);
+            return add(name.unwrap_or_else(|| "unknown".into()), location, None);
+        };
+        for (index, inlined) in function.inlined.iter().enumerate().rev() {
+            if inlined.ranges.iter().any(|r| r.contains(&lookup)) {
+                add(inlined.name.clone(), location, Some(index));
+                location = inlined.call.clone();
+            }
+        }
+        add(function.name.clone(), location, None);
+    }
+
+    /// Assembly functions have only a name in the symbol table.
+    fn symbol_before(&self, address: u32) -> Option<String> {
+        self.symbols
+            .iter()
+            .filter(|(_, start)| address >= **start && address - **start < 0x1000)
+            .max_by_key(|(_, start)| **start)
+            .map(|(name, _)| name.clone())
+    }
+
+    fn caller(
+        &self,
+        step: &mut Step,
+        lookup: u32,
+        top: bool,
+        context: &mut dyn Context,
+    ) -> Option<Step> {
+        let mut registers = self
+            .saved_registers(step, lookup, context)
+            // Without a description, only the innermost function can still have
+            // its return address in the register.
+            .or_else(|| top.then(|| step.registers.clone()))?;
+        let mut return_address = *registers.get(&register::LR)?;
+        let mut exact = false;
+        if return_address >> 24 == 0xFF {
+            if return_address == u32::MAX {
+                return None;
+            }
+            return_address = interrupted(return_address, &mut registers, context)?;
+            exact = true;
+        }
+        if return_address & !1 == 0 {
+            return None;
+        }
+        registers.insert(register::PC, return_address & !1);
+        Some(Step {
+            registers,
+            cfa: None,
+            exact,
+        })
+    }
+
+    /// The registers of the caller, from the description by the compiler.
+    fn saved_registers(
+        &self,
+        step: &mut Step,
+        lookup: u32,
+        context: &mut dyn Context,
+    ) -> Option<HashMap<u16, u32>> {
+        let mut section = DebugFrame::new(&self.frames, LittleEndian);
+        section.set_address_size(4);
+        let bases = BaseAddresses::default();
+        let entry = section
+            .fde_for_address(&bases, lookup.into(), DebugFrame::cie_from_offset)
+            .ok()?;
+        let mut unwind = gimli::UnwindContext::new();
+        let row = entry
+            .unwind_info_for_address(&section, &bases, &mut unwind, lookup.into())
+            .ok()?;
+        let CfaRule::RegisterAndOffset {
+            register: base,
+            offset,
+        } = row.cfa()
+        else {
+            return None;
+        };
+        let cfa = step.registers.get(&base.0)?.wrapping_add(*offset as u32);
+        step.cfa = Some(cfa);
+        let mut caller = HashMap::new();
+        for number in 0..15u16 {
+            let value = match row.register(gimli::Register(number)) {
+                None | Some(RegisterRule::Undefined | RegisterRule::SameValue) => {
+                    // The first registers may be changed by any function.
+                    match number {
+                        0..=3 | 12 => None,
+                        _ => step.registers.get(&number).copied(),
+                    }
+                }
+                Some(RegisterRule::Offset(offset)) => {
+                    let mut bytes = [0; 4];
+                    context
+                        .memory(cfa.wrapping_add(offset as u32), &mut bytes)
+                        .then(|| u32::from_le_bytes(bytes))
+                }
+                Some(RegisterRule::ValOffset(offset)) => Some(cfa.wrapping_add(offset as u32)),
+                Some(RegisterRule::Register(other)) => step.registers.get(&other.0).copied(),
+                _ => None,
+            };
+            if let Some(value) = value {
+                caller.insert(number, value);
+            }
+        }
+        caller.insert(register::SP, cfa);
+        Some(caller)
+    }
+}
+
+/// Reads what the core saved on the stack when the interrupt came. Returns the
+/// address of the interrupted instruction.
+fn interrupted(
+    code: u32,
+    registers: &mut HashMap<u16, u32>,
+    context: &mut dyn Context,
+) -> Option<u32> {
+    let thread_stack = code & (1 << 2) != 0;
+    let stack = if thread_stack {
+        context.register(register::PSP)?
+    } else {
+        *registers.get(&register::SP)?
+    };
+    let mut bytes = [0; 32];
+    if !context.memory(stack, &mut bytes) {
+        return None;
+    }
+    let word = |index: usize| {
+        let bytes = &bytes[index * 4..index * 4 + 4];
+        u32::from_le_bytes(bytes.try_into().expect("four bytes"))
+    };
+    for (index, number) in [0, 1, 2, 3, 12, register::LR].into_iter().enumerate() {
+        registers.insert(number, word(index));
+    }
+    let with_float = code & (1 << 4) == 0;
+    let size = if with_float { 0x68 } else { 0x20 };
+    // The core keeps the stack aligned to 8 bytes and notes it in the status.
+    let padding = if word(7) & (1 << 9) != 0 { 4 } else { 0 };
+    registers.insert(register::SP, stack.wrapping_add(size + padding));
+    Some(word(6))
+}

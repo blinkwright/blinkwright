@@ -1,0 +1,535 @@
+//! Connects the editor with clangd: suggestions, documentation, definitions,
+//! problems and formatting.
+
+use std::{
+    cell::RefCell,
+    collections::{BTreeMap, HashMap},
+    path::{Path, PathBuf},
+    rc::Rc,
+};
+
+use futures_channel::mpsc;
+use gpui_kit::{
+    component::input::{
+        CompletionProvider, DefinitionProvider, EditorState, HoverProvider, Rope, RopeExt as _,
+    },
+    *,
+};
+use language::{
+    Clangd, Client, Event, SwitchSourceHeader, compile_commands,
+    lsp_types::{
+        CompletionContext, CompletionItem, CompletionParams, CompletionResponse, Diagnostic,
+        DidChangeTextDocumentParams, DidCloseTextDocumentParams, DidOpenTextDocumentParams,
+        DidSaveTextDocumentParams, DocumentFormattingParams, FormattingOptions,
+        GotoDefinitionParams, GotoDefinitionResponse, Hover, HoverParams, LocationLink,
+        TextDocumentContentChangeEvent, TextDocumentIdentifier, TextDocumentItem,
+        TextDocumentPositionParams, TextEdit, VersionedTextDocumentIdentifier,
+        notification::{
+            DidChangeTextDocument, DidCloseTextDocument, DidOpenTextDocument, DidSaveTextDocument,
+        },
+        request::{Completion, Formatting, GotoDefinition, HoverRequest},
+    },
+    path_to_uri, uri_to_path,
+};
+
+use crate::{files, preferences};
+
+/// A server that keeps failing is not started again and again.
+const MAX_RESTARTS: usize = 3;
+
+/// The path of an open file. Renaming changes it for all who share it.
+pub type SharedPath = Rc<RefCell<PathBuf>>;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum State {
+    /// No folder is open.
+    Off,
+    Missing,
+    Running,
+    Failed,
+}
+
+struct OpenFile {
+    version: i32,
+    text: Rope,
+}
+
+pub struct Assistant {
+    state: State,
+    clangd: Option<Clangd>,
+    client: Option<Client>,
+    /// Where the server found the build information when it started.
+    build_information: Option<PathBuf>,
+    restarts: usize,
+    open: HashMap<PathBuf, OpenFile>,
+    problems: BTreeMap<PathBuf, Vec<Diagnostic>>,
+    events: Task<()>,
+}
+
+/// The problems of this file changed.
+pub struct ProblemsChanged(pub PathBuf);
+
+impl EventEmitter<ProblemsChanged> for Assistant {}
+
+impl Assistant {
+    pub fn new() -> Self {
+        Self {
+            state: State::Off,
+            clangd: None,
+            client: None,
+            build_information: None,
+            restarts: 0,
+            open: HashMap::new(),
+            problems: BTreeMap::new(),
+            events: Task::ready(()),
+        }
+    }
+
+    pub fn state(&self) -> State {
+        self.state
+    }
+
+    /// Without build information, clangd guesses the compiler options.
+    pub fn knows_the_build(&self) -> bool {
+        self.build_information.is_some()
+    }
+
+    pub fn problems(&self) -> impl Iterator<Item = (&Path, &Diagnostic)> {
+        self.problems
+            .iter()
+            .flat_map(|(path, problems)| problems.iter().map(|p| (path.as_path(), p)))
+    }
+
+    /// Starts clangd for a folder, if it is not already running for it.
+    pub fn start(&mut self, folder: &Path, cx: &mut Context<Self>) {
+        let tools = &preferences::get(cx).tools;
+        let program = tools::find(tools::Tool::Clangd, tools.clangd.as_deref());
+        let clangd = program.map(|program| Clangd {
+            program,
+            folder: folder.into(),
+            compiler: tools.compiler.clone(),
+        });
+        let same = |a: &Clangd, b: &Clangd| {
+            (&a.program, &a.folder, &a.compiler) == (&b.program, &b.folder, &b.compiler)
+        };
+        if let (Some(old), Some(new)) = (&self.clangd, &clangd)
+            && same(old, new)
+            && self.build_information == compile_commands(folder)
+        {
+            return;
+        }
+        self.clangd = clangd;
+        self.restarts = 0;
+        self.launch(cx);
+    }
+
+    fn launch(&mut self, cx: &mut Context<Self>) {
+        self.client = None;
+        self.open.clear();
+        for path in std::mem::take(&mut self.problems).into_keys() {
+            cx.emit(ProblemsChanged(path));
+        }
+        cx.notify();
+        let Some(clangd) = &self.clangd else {
+            self.state = State::Missing;
+            return;
+        };
+        self.build_information = compile_commands(&clangd.folder);
+        let (sender, mut receiver) = mpsc::unbounded();
+        let send = move |event| drop(sender.unbounded_send(event));
+        match clangd.start(send) {
+            Ok(client) => {
+                self.client = Some(client);
+                self.state = State::Running;
+            }
+            Err(_) => {
+                self.state = State::Failed;
+                return;
+            }
+        }
+        // Replacing this task also ends the listening to an older server.
+        self.events = cx.spawn(async move |this, cx| {
+            while let Ok(event) = receiver.recv().await {
+                if this.update(cx, |this, cx| this.receive(event, cx)).is_err() {
+                    break;
+                }
+            }
+        });
+    }
+
+    fn receive(&mut self, event: Event, cx: &mut Context<Self>) {
+        match event {
+            Event::Diagnostics {
+                path,
+                version,
+                diagnostics,
+            } => {
+                let Some(file) = self.open.get(&path) else {
+                    return;
+                };
+                // A newer text is already on its way to the server.
+                if version.is_some_and(|version| version != file.version) {
+                    return;
+                }
+                if diagnostics.is_empty() {
+                    self.problems.remove(&path);
+                } else {
+                    self.problems.insert(path.clone(), diagnostics);
+                }
+                cx.emit(ProblemsChanged(path));
+                cx.notify();
+            }
+            Event::Closed => {
+                self.client = None;
+                self.state = State::Failed;
+                cx.notify();
+                if self.restarts < MAX_RESTARTS {
+                    self.restarts += 1;
+                    // Files open again when their text is next sent.
+                    self.launch(cx);
+                }
+            }
+        }
+    }
+
+    /// Gives the server the current text. Does nothing if it has it already.
+    pub fn sync(&mut self, path: &Path, text: &Rope) {
+        let language = files::language(path);
+        let (Some(client), true) = (&self.client, matches!(language, "c" | "cpp")) else {
+            return;
+        };
+        let Some(uri) = path_to_uri(path) else {
+            return;
+        };
+        match self.open.get_mut(path) {
+            Some(file) if file.text == *text => {}
+            Some(file) => {
+                file.version += 1;
+                file.text = text.clone();
+                client.notify::<DidChangeTextDocument>(DidChangeTextDocumentParams {
+                    text_document: VersionedTextDocumentIdentifier::new(uri, file.version),
+                    content_changes: vec![TextDocumentContentChangeEvent {
+                        range: None,
+                        range_length: None,
+                        text: text.to_string(),
+                    }],
+                });
+            }
+            None => {
+                let version = 1;
+                client.notify::<DidOpenTextDocument>(DidOpenTextDocumentParams {
+                    text_document: TextDocumentItem::new(
+                        uri,
+                        language.into(),
+                        version,
+                        text.to_string(),
+                    ),
+                });
+                self.open.insert(
+                    path.into(),
+                    OpenFile {
+                        version,
+                        text: text.clone(),
+                    },
+                );
+            }
+        }
+    }
+
+    pub fn saved(&self, path: &Path) {
+        if let (Some(client), Some(_), Some(uri)) =
+            (&self.client, self.open.get(path), path_to_uri(path))
+        {
+            client.notify::<DidSaveTextDocument>(DidSaveTextDocumentParams {
+                text_document: TextDocumentIdentifier::new(uri),
+                text: None,
+            });
+        }
+    }
+
+    pub fn close(&mut self, path: &Path, cx: &mut Context<Self>) {
+        if self.open.remove(path).is_none() {
+            return;
+        }
+        if let (Some(client), Some(uri)) = (&self.client, path_to_uri(path)) {
+            client.notify::<DidCloseTextDocument>(DidCloseTextDocumentParams {
+                text_document: TextDocumentIdentifier::new(uri),
+            });
+        }
+        self.problems.remove(path);
+        cx.notify();
+    }
+
+    fn position(
+        &mut self,
+        path: &Path,
+        text: &Rope,
+        offset: usize,
+    ) -> Option<(&Client, TextDocumentPositionParams)> {
+        self.sync(path, text);
+        self.open.get(path)?;
+        let document = TextDocumentIdentifier::new(path_to_uri(path)?);
+        let position = text.offset_to_position(offset);
+        Some((
+            self.client.as_ref()?,
+            TextDocumentPositionParams::new(document, position),
+        ))
+    }
+
+    /// The edits that bring a file into the project's style.
+    pub fn format(
+        &mut self,
+        path: &Path,
+        text: &Rope,
+        tab_size: u32,
+        insert_spaces: bool,
+    ) -> Option<impl Future<Output = Result<Vec<TextEdit>>> + use<>> {
+        self.sync(path, text);
+        self.open.get(path)?;
+        let request = self
+            .client
+            .as_ref()?
+            .request::<Formatting>(DocumentFormattingParams {
+                text_document: TextDocumentIdentifier::new(path_to_uri(path)?),
+                options: FormattingOptions {
+                    tab_size,
+                    insert_spaces,
+                    ..Default::default()
+                },
+                work_done_progress_params: Default::default(),
+            });
+        Some(async move { Ok(request.await?.unwrap_or_default()) })
+    }
+
+    /// The header of a source file, or the source file of a header.
+    pub fn counterpart(
+        &mut self,
+        path: &Path,
+        text: &Rope,
+    ) -> Option<impl Future<Output = Option<PathBuf>> + use<>> {
+        self.sync(path, text);
+        self.open.get(path)?;
+        let request = self
+            .client
+            .as_ref()?
+            .request::<SwitchSourceHeader>(TextDocumentIdentifier::new(path_to_uri(path)?));
+        Some(async move { uri_to_path(&request.await.ok()??) })
+    }
+}
+
+struct Provider {
+    path: SharedPath,
+    assistant: Entity<Assistant>,
+}
+
+/// Adds the language functions to an editor.
+pub fn install(
+    editor: &mut EditorState,
+    path: SharedPath,
+    assistant: Entity<Assistant>,
+    show_document: component::input::ShowDocumentHandler,
+) {
+    let provider = Rc::new(Provider { path, assistant });
+    let functions = editor.lsp_mut();
+    functions.completion_provider = Some(provider.clone());
+    functions.hover_provider = Some(provider.clone());
+    functions.definition_provider = Some(provider);
+    functions.show_document = Some(show_document);
+    functions.completion_menu.max_width = px(560.);
+}
+
+impl CompletionProvider for Provider {
+    fn completions(
+        &self,
+        text: &Rope,
+        offset: usize,
+        _: CompletionContext,
+        _: &mut Window,
+        cx: &mut App,
+    ) -> Task<Result<CompletionResponse>> {
+        let request = self.assistant.update(cx, |assistant, _| {
+            let (client, position) = assistant.position(&self.path.borrow(), text, offset)?;
+            Some(client.request::<Completion>(CompletionParams {
+                text_document_position: position,
+                work_done_progress_params: Default::default(),
+                partial_result_params: Default::default(),
+                context: None,
+            }))
+        });
+        cx.background_executor().spawn(async move {
+            let items = match request {
+                Some(request) => match request.await? {
+                    Some(CompletionResponse::Array(items)) => items,
+                    Some(CompletionResponse::List(list)) => list.items,
+                    None => Vec::new(),
+                },
+                None => Vec::new(),
+            };
+            Ok(CompletionResponse::Array(arrange(items)))
+        })
+    }
+
+    fn is_completion_trigger(&self, offset: usize, new_text: &str, cx: &mut App) -> bool {
+        if !preferences::get(cx).assistance.suggest_while_typing {
+            return false;
+        }
+        let assistant = self.assistant.read(cx);
+        // The text just before the new character tells "->" from "-" and a
+        // name from a number.
+        let before = assistant
+            .open
+            .get(&*self.path.borrow())
+            .map(|file| {
+                let end = offset.min(file.text.len());
+                let start = (0..=end.saturating_sub(32))
+                    .rev()
+                    .find(|start| file.text.is_char_boundary(*start))
+                    .unwrap_or(0);
+                if file.text.is_char_boundary(end) {
+                    file.text.slice(start..end).to_string()
+                } else {
+                    String::new()
+                }
+            })
+            .unwrap_or_default();
+        starts_suggestions(&before, new_text)
+    }
+}
+
+/// Whether typing `new` after `before` should open the list of suggestions.
+fn starts_suggestions(before: &str, new: &str) -> bool {
+    let mut characters = new.chars();
+    let (Some(character), None) = (characters.next(), characters.next()) else {
+        return false;
+    };
+    let is_name = |c: char| c.is_alphanumeric() || c == '_';
+    match character {
+        '.' => !before.ends_with(|c: char| c.is_ascii_digit()),
+        '>' => before.ends_with('-'),
+        ':' => before.ends_with(':'),
+        '"' | '<' | '/' => before
+            .rsplit('\n')
+            .next()
+            .is_some_and(|line| line.trim_start().starts_with("#include")),
+        c if is_name(c) => {
+            let word = before.rsplit(|c| !is_name(c)).next().unwrap_or("");
+            let first = word.chars().next().unwrap_or(c);
+            !first.is_numeric()
+        }
+        _ => false,
+    }
+}
+
+/// clangd marks some names with a leading space or bullet and sorts by a key.
+fn arrange(mut items: Vec<CompletionItem>) -> Vec<CompletionItem> {
+    items.sort_by(|a, b| a.sort_text.cmp(&b.sort_text));
+    for item in &mut items {
+        item.label = item.label.trim_start_matches([' ', '•']).to_owned();
+        // The names are plain text: the kit inserts no placeholders.
+        if let Some(filter) = &item.filter_text
+            && !item.label.starts_with(filter.as_str())
+        {
+            item.filter_text = None;
+        }
+    }
+    items
+}
+
+impl HoverProvider for Provider {
+    fn hover(
+        &self,
+        text: &Rope,
+        offset: usize,
+        _: &mut Window,
+        cx: &mut App,
+    ) -> Task<Result<Option<Hover>>> {
+        if !preferences::get(cx).assistance.show_documentation {
+            return Task::ready(Ok(None));
+        }
+        let request = self.assistant.update(cx, |assistant, _| {
+            let (client, position) = assistant.position(&self.path.borrow(), text, offset)?;
+            Some(client.request::<HoverRequest>(HoverParams {
+                text_document_position_params: position,
+                work_done_progress_params: Default::default(),
+            }))
+        });
+        cx.background_executor().spawn(async move {
+            match request {
+                Some(request) => Ok(request.await?),
+                None => Ok(None),
+            }
+        })
+    }
+}
+
+impl DefinitionProvider for Provider {
+    fn definitions(
+        &self,
+        text: &Rope,
+        offset: usize,
+        _: &mut Window,
+        cx: &mut App,
+    ) -> Task<Result<Vec<LocationLink>>> {
+        let request = self.assistant.update(cx, |assistant, _| {
+            let (client, position) = assistant.position(&self.path.borrow(), text, offset)?;
+            Some(client.request::<GotoDefinition>(GotoDefinitionParams {
+                text_document_position_params: position,
+                work_done_progress_params: Default::default(),
+                partial_result_params: Default::default(),
+            }))
+        });
+        cx.background_executor().spawn(async move {
+            let Some(request) = request else {
+                return Ok(Vec::new());
+            };
+            let locations = match request.await? {
+                Some(GotoDefinitionResponse::Link(links)) => return Ok(links),
+                Some(GotoDefinitionResponse::Array(locations)) => locations,
+                Some(GotoDefinitionResponse::Scalar(location)) => vec![location],
+                None => Vec::new(),
+            };
+            Ok(locations
+                .into_iter()
+                .map(|location| LocationLink {
+                    origin_selection_range: None,
+                    target_uri: location.uri,
+                    target_range: location.range,
+                    target_selection_range: location.range,
+                })
+                .collect())
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::starts_suggestions;
+
+    #[test]
+    fn suggestions_start_at_names_and_members() {
+        for (before, new) in [
+            ("", "m"),
+            ("int mo", "t"),
+            ("motor", "."),
+            ("motor-", ">"),
+            ("std:", ":"),
+            ("#include ", "<"),
+            ("x;\n  #include \"drivers", "/"),
+        ] {
+            assert!(starts_suggestions(before, new), "{before}{new}");
+        }
+        for (before, new) in [
+            ("0", "x"),
+            ("0x4", "f"),
+            ("1", "."),
+            ("a ", ">"),
+            ("a ", "/"),
+            ("x ", "\""),
+            ("a", ";"),
+            ("a", "pasted text"),
+            ("a", ""),
+        ] {
+            assert!(!starts_suggestions(before, new), "{before}{new}");
+        }
+    }
+}

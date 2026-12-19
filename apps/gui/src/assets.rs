@@ -1,0 +1,38 @@
+//! Our own icons, with the component library's icons as a fallback.
+
+use std::borrow::Cow;
+
+use gpui_kit::{AssetSource, SharedString, assets::Assets as KitAssets};
+
+pub const BREAKPOINT: &str = "blinkwright/breakpoint.svg";
+
+pub const BREAKPOINT_OFF: &str = "blinkwright/breakpoint-off.svg";
+
+/// The program is halted at a breakpoint.
+pub const BREAKPOINT_HALTED: &str = "blinkwright/breakpoint-halted.svg";
+
+pub const STEP_OVER: &str = "blinkwright/step-over.svg";
+pub const STEP_INTO: &str = "blinkwright/step-into.svg";
+pub const STEP_OUT: &str = "blinkwright/step-out.svg";
+pub const BUILD: &str = "blinkwright/build.svg";
+
+pub struct Assets;
+
+impl AssetSource for Assets {
+    fn load(&self, path: &str) -> gpui_kit::Result<Option<Cow<'static, [u8]>>> {
+        match path {
+            BREAKPOINT => Ok(Some(Cow::Borrowed(include_bytes!("breakpoint.svg")))),
+            BREAKPOINT_OFF => Ok(Some(Cow::Borrowed(include_bytes!("breakpoint-off.svg")))),
+            BREAKPOINT_HALTED => Ok(Some(Cow::Borrowed(include_bytes!("breakpoint-halted.svg")))),
+            STEP_OVER => Ok(Some(Cow::Borrowed(include_bytes!("step-over.svg")))),
+            STEP_INTO => Ok(Some(Cow::Borrowed(include_bytes!("step-into.svg")))),
+            STEP_OUT => Ok(Some(Cow::Borrowed(include_bytes!("step-out.svg")))),
+            BUILD => Ok(Some(Cow::Borrowed(include_bytes!("build.svg")))),
+            _ => KitAssets.load(path),
+        }
+    }
+
+    fn list(&self, path: &str) -> gpui_kit::Result<Vec<SharedString>> {
+        KitAssets.list(path)
+    }
+}

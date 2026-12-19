@@ -1,0 +1,55 @@
+//! The engine: one process per project that owns the debug probe. The window,
+//! the command line and other tools are its clients, so all of them see the
+//! same session.
+//!
+//! One thread owns the target and does everything in order. Other threads only
+//! carry messages to it and from it.
+
+mod breakpoints;
+mod build;
+mod core;
+mod fault;
+mod open;
+mod peripheral;
+mod rtt;
+mod server;
+mod session;
+mod socket;
+mod steps;
+mod watch;
+mod worker;
+
+use std::fmt;
+
+pub use server::serve;
+pub use socket::{connect as connect_socket, socket_name};
+
+type Result<T> = std::result::Result<T, Error>;
+
+/// Why something failed, in words for the user.
+#[derive(Debug)]
+struct Error(String);
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for Error {}
+
+impl From<probe::Error> for Error {
+    fn from(error: probe::Error) -> Self {
+        Self(error.to_string())
+    }
+}
+
+impl From<symbols::Error> for Error {
+    fn from(error: symbols::Error) -> Self {
+        Self(error.to_string())
+    }
+}
+
+fn error<T>(text: impl Into<String>) -> Result<T> {
+    Err(Error(text.into()))
+}

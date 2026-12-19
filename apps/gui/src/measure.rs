@@ -1,0 +1,293 @@
+//! Pictures and speed measurements of the real window.
+//!
+//! Run with `cargo run --release -p gui --features measure -- <folder>` and
+//! set `BLINKWRIGHT_MEASURE` to the folder for the pictures.
+
+use std::{
+    env,
+    path::PathBuf,
+    time::{Duration, Instant},
+};
+
+use gpui_kit::{
+    component::{Theme, ThemeMode, WindowExt as _, input::Position},
+    *,
+};
+
+use crate::{
+    GoBack, OpenGuide, QuickOpen, SearchProject, ToggleProblems,
+    debug::Tab,
+    files,
+    preferences::Page,
+    workbench::{Mode, Side, Workbench},
+};
+
+const SETTLE: Duration = Duration::from_millis(400);
+const DRAWS: usize = 500;
+const RECORD: Duration = Duration::from_secs(5);
+
+/// macOS draws no hidden window, and none at all while the screen is locked.
+/// Drawing here keeps the pictures right in both cases.
+fn draw(workbench: &Entity<Workbench>, cx: &mut AsyncWindowContext) -> Result<Duration> {
+    cx.update(|window, cx| {
+        // Plots move with the time.
+        workbench.update(cx, |_, cx| cx.notify());
+        window.refresh();
+        let start = Instant::now();
+        window.draw(cx).clear(cx);
+        start.elapsed()
+    })
+}
+
+pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
+    window.on_next_frame(|_, _| println!("first frame"));
+    let Some(folder) = env::var_os("BLINKWRIGHT_MEASURE").map(PathBuf::from) else {
+        return;
+    };
+    let workbench = workbench.clone();
+    let run = async move |cx: &mut AsyncWindowContext| {
+        let wait = |cx: &AsyncWindowContext, time| cx.background_executor().timer(time);
+        let picture = async |name: &str, cx: &mut AsyncWindowContext| {
+            let path = folder.join(name).with_extension("png");
+            // Panels slide in, and some views need a second frame.
+            for _ in 0..40 {
+                draw(&workbench, cx)?;
+                wait(cx, Duration::from_millis(16)).await;
+            }
+            cx.update(|window, _| window.render_to_image())??
+                .save(path)?;
+            Ok::<_, Box<dyn std::error::Error>>(())
+        };
+        let keys = |text: &'static str, cx: &mut AsyncWindowContext| {
+            for key in text.split(' ') {
+                // A key goes to what the last frame showed.
+                draw(&workbench, cx)?;
+                let key = Keystroke::parse(key).map_err(|error| error.to_string())?;
+                cx.update(|window, cx| window.dispatch_keystroke(key, cx))?;
+            }
+            Ok::<_, Box<dyn std::error::Error>>(())
+        };
+        let action = |action: Box<dyn Action>, cx: &mut AsyncWindowContext| {
+            draw(&workbench, cx)?;
+            cx.update(|window, cx| window.dispatch_action(action, cx))
+        };
+        // Enough for clangd to start and to check the file.
+        wait(cx, SETTLE * 4).await;
+        picture("edit", cx).await?;
+
+        // Writes a line with an error, with the same keys a user would press.
+        let path = cx.update(|window, cx| {
+            workbench.update(cx, |this, cx| {
+                let document = &this.documents[0];
+                let end = Position::new(46, 40);
+                document.show(end, 0, window, cx);
+                document
+                    .editor
+                    .update(cx, |editor, cx| editor.focus(window, cx));
+                document.path()
+            })
+        })?;
+        keys("enter m o t o r .", cx)?;
+        wait(cx, SETTLE * 2).await;
+        picture("edit-suggestions", cx).await?;
+        keys("escape s p e e d ;", cx)?;
+        action(Box::new(ToggleProblems), cx)?;
+        wait(cx, SETTLE * 3).await;
+        picture("edit-problems", cx).await?;
+        action(Box::new(ToggleProblems), cx)?;
+        cx.update(|window, cx| {
+            let text = files::read(&path).unwrap_or_default();
+            workbench.update(cx, |this, cx| {
+                this.documents[0].reload(text, window, cx);
+                this.send_all(cx);
+            });
+        })?;
+        wait(cx, SETTLE).await;
+
+        // Rests the pointer on a name, then jumps to where it is defined.
+        let place = cx.update(|_, cx| {
+            let this = workbench.read(cx);
+            let row = this.documents[0].editor.read(cx).row_bounds(45)?;
+            Some(point(row.left() + px(190.), row.center().y))
+        })?;
+        for position in place
+            .into_iter()
+            .flat_map(|p| [p, p + point(px(1.), px(0.))])
+        {
+            cx.update(|window, cx| {
+                let event = MouseMoveEvent {
+                    position,
+                    ..Default::default()
+                };
+                window.dispatch_event(PlatformInput::MouseMove(event), cx);
+            })?;
+            wait(cx, SETTLE).await;
+        }
+        picture("edit-documentation", cx).await?;
+        cx.update(|window, cx| {
+            workbench.update(cx, |this, cx| {
+                let document = &this.documents[0];
+                document.show(Position::new(45, 14), 0, window, cx);
+                let editor = document.editor.clone();
+                editor.update(cx, |editor, cx| editor.focus(window, cx));
+            });
+        })?;
+        keys("f12", cx)?;
+        wait(cx, SETTLE * 2).await;
+        picture("edit-definition", cx).await?;
+        action(Box::new(GoBack), cx)?;
+
+        for (page, name) in [
+            (Page::Appearance, "settings"),
+            (Page::Tools, "settings-tools"),
+            (Page::Chip, "settings-chip"),
+            (Page::Probe, "settings-probe"),
+            (Page::Build, "settings-build"),
+        ] {
+            cx.update(|window, cx| {
+                workbench.update(cx, |this, cx| this.open_settings(page, window, cx));
+            })?;
+            wait(cx, SETTLE * 2).await;
+            picture(name, cx).await?;
+            cx.update(|window, cx| window.close_dialog(cx))?;
+            wait(cx, SETTLE).await;
+        }
+        action(Box::new(OpenGuide), cx)?;
+        wait(cx, SETTLE * 2).await;
+        picture("guide", cx).await?;
+        cx.update(|window, cx| window.close_dialog(cx))?;
+        wait(cx, SETTLE).await;
+        action(Box::new(QuickOpen), cx)?;
+        wait(cx, SETTLE).await;
+        keys("m o", cx)?;
+        wait(cx, SETTLE).await;
+        picture("quick-open", cx).await?;
+        keys("escape", cx)?;
+        wait(cx, SETTLE).await;
+        action(Box::new(SearchProject), cx)?;
+        keys("s p e e d", cx)?;
+        wait(cx, SETTLE).await;
+        picture("search", cx).await?;
+
+        let until = async |halted: bool, cx: &mut AsyncWindowContext| {
+            for _ in 0..600 {
+                let state = cx.update(|_, cx| {
+                    let this = workbench.read(cx);
+                    this.session.read(cx).state().clone()
+                })?;
+                if state.is_connected() && state.is_halted() == halted {
+                    return Ok::<_, Box<dyn std::error::Error>>(());
+                }
+                draw(&workbench, cx)?;
+                wait(cx, Duration::from_millis(50)).await;
+            }
+            Err("the program did not get there".into())
+        };
+        let run = |cx: &mut AsyncWindowContext| {
+            cx.update(|window, cx| workbench.update(cx, |this, cx| this.run_or_halt(window, cx)))
+        };
+        cx.update(|_, cx| workbench.update(cx, |this, _| this.side = Side::Files))?;
+        run(cx)?;
+        until(true, cx).await?;
+        run(cx)?;
+        wait(cx, RECORD).await;
+        picture("debug-running", cx).await?;
+
+        let before = cx.update(|window, _| window.frame_duration_snapshot())?;
+        wait(cx, RECORD).await;
+        let after = cx.update(|window, _| window.frame_duration_snapshot())?;
+        let mut times = Vec::new();
+        for _ in 0..DRAWS {
+            times.push(draw(&workbench, cx)?);
+            wait(cx, Duration::from_millis(4)).await;
+        }
+        times.sort();
+        println!(
+            "drawing alone: median {:.2} ms, 99% {:.2} ms",
+            times[DRAWS / 2].as_secs_f64() * 1e3,
+            times[DRAWS * 99 / 100].as_secs_f64() * 1e3,
+        );
+        for (name, mut new, old) in [
+            (
+                "draw",
+                after.draw_duration_histogram,
+                before.draw_duration_histogram,
+            ),
+            (
+                "interval",
+                after.present_interval_histogram,
+                before.present_interval_histogram,
+            ),
+        ] {
+            new.subtract(&old).ok();
+            let ms = |nanoseconds: u64| nanoseconds as f64 / 1e6;
+            println!(
+                "{name}: {} frames, median {:.2} ms, 99% {:.2} ms, max {:.2} ms",
+                new.len(),
+                ms(new.value_at_quantile(0.5)),
+                ms(new.value_at_quantile(0.99)),
+                ms(new.max()),
+            );
+        }
+
+        let select = |tab, cx: &mut AsyncWindowContext| {
+            cx.update(|_, cx| {
+                workbench.update(cx, |this, cx| {
+                    this.bottom.update(cx, |panel, cx| panel.select(tab, cx));
+                });
+            })
+        };
+        cx.update(|_, cx| workbench.update(cx, |this, cx| this.toggle_breakpoint(45, cx)))?;
+        until(true, cx).await?;
+        wait(cx, SETTLE).await;
+        picture("debug-halted", cx).await?;
+        select(Tab::Memory, cx)?;
+        for _ in 0..2 {
+            run(cx)?;
+            wait(cx, SETTLE).await;
+        }
+        picture("debug-memory", cx).await?;
+        select(Tab::Peripherals, cx)?;
+        wait(cx, SETTLE).await;
+        cx.update(|_, cx| {
+            let view = workbench.read(cx).bottom.read(cx).peripherals();
+            view.update(cx, |view, cx| view.show("USART2", cx));
+        })?;
+        wait(cx, SETTLE).await;
+        cx.update(|_, cx| {
+            let view = workbench.read(cx).bottom.read(cx).peripherals();
+            view.update(cx, |view, cx| view.toggle("SR", cx));
+        })?;
+        picture("debug-peripherals", cx).await?;
+        select(Tab::Terminal, cx)?;
+        picture("debug-terminal", cx).await?;
+        select(Tab::Plot, cx)?;
+
+        cx.update(|window, cx| {
+            Theme::change(ThemeMode::Light, Some(window), cx);
+            workbench.update(cx, |this, cx| {
+                this.set_mode(Mode::Debug, cx);
+            });
+        })?;
+        wait(cx, SETTLE).await;
+        picture("debug-light", cx).await?;
+        cx.update(|_, cx| {
+            workbench.update(cx, |this, cx| {
+                this.session
+                    .update(cx, |session, cx| session.disconnect(cx));
+                this.set_mode(Mode::Edit, cx);
+            });
+        })?;
+        // Long enough for the text cursor to stop blinking.
+        wait(cx, Duration::from_secs(6)).await;
+        println!("idle");
+        Ok::<_, Box<dyn std::error::Error>>(())
+    };
+    window
+        .spawn(cx, async move |cx| {
+            if let Err(error) = run(cx).await {
+                eprintln!("measurement failed: {error}");
+            }
+        })
+        .detach();
+}

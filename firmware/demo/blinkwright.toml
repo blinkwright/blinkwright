@@ -1,0 +1,10 @@
+[project]
+name = "motor-control"
+
+[target]
+chip = "STM32F407VG"
+
+[debug]
+# Change this to "auto" if you have a board.
+probe = "emulator"
+watch = ["motor.speed_rpm", "motor.current_ma", "motor.duty"]

@@ -1,0 +1,229 @@
+//! Reads the debug information of a compiled program: which address belongs to
+//! which line, where the variables are, and how to find the calling functions.
+//!
+//! Nothing here talks to a target. Memory and registers come in through
+//! [`Context`], so everything can be tested without hardware.
+
+mod expression;
+mod lines;
+mod load;
+mod types;
+mod unwind;
+mod value;
+
+use std::{
+    collections::HashMap,
+    fmt,
+    ops::Range,
+    path::{Path, PathBuf},
+};
+
+use serde::{Deserialize, Serialize};
+
+pub use expression::Place;
+pub use lines::Resolved;
+pub use types::{Kind, Member, Type, TypeId};
+pub use unwind::Frame;
+pub use value::{Child, Format, Value, Write};
+
+pub type Result<T> = std::result::Result<T, Error>;
+
+/// A problem, in words for the user.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Error(pub String);
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for Error {}
+
+fn error<T>(text: impl Into<String>) -> Result<T> {
+    Err(Error(text.into()))
+}
+
+/// Numbers of registers as DWARF uses them for Arm.
+pub mod register {
+    pub const SP: u16 = 13;
+    pub const LR: u16 = 14;
+    pub const PC: u16 = 15;
+    /// The stack pointers of interrupts and of threads. Our own numbers.
+    pub const MSP: u16 = 1000;
+    pub const PSP: u16 = 1001;
+    /// `s0` to `s31`.
+    pub const S0: u16 = 64;
+    /// `d0` to `d15`, pairs of the above.
+    pub const D0: u16 = 256;
+}
+
+/// What the target has at this moment.
+pub trait Context {
+    /// Returns false if the memory cannot be read.
+    fn memory(&mut self, address: u32, data: &mut [u8]) -> bool;
+
+    /// `None` if the value is not known, for example while the core runs.
+    fn register(&mut self, number: u16) -> Option<u32>;
+}
+
+/// A place in the source.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Location {
+    pub file: PathBuf,
+    /// Counts from 1, as compilers do.
+    pub line: u32,
+}
+
+#[derive(Default)]
+pub struct Program {
+    files: Vec<PathBuf>,
+    rows: Vec<lines::Row>,
+    functions: Vec<Function>,
+    statics: Vec<Variable>,
+    static_names: HashMap<String, usize>,
+    types: types::Types,
+    /// The section that describes how functions save registers.
+    frames: Vec<u8>,
+    symbols: HashMap<String, u32>,
+    /// Address and length of all parts in flash, with their content.
+    sections: Vec<(u32, Vec<u8>)>,
+}
+
+#[derive(Debug)]
+struct Function {
+    name: String,
+    range: Range<u32>,
+    frame_base: Option<Vec<u8>>,
+    variables: Vec<Local>,
+    /// Functions that the compiler placed inside this one, outermost first.
+    inlined: Vec<Inlined>,
+}
+
+#[derive(Debug)]
+struct Inlined {
+    name: String,
+    ranges: Vec<Range<u32>>,
+    /// Where it was called.
+    call: Option<Location>,
+}
+
+#[derive(Debug)]
+struct Local {
+    variable: Variable,
+    /// Where the variable exists. Empty means in the whole function.
+    scope: Vec<Range<u32>>,
+    /// Index into [`Function::inlined`].
+    owner: Option<usize>,
+}
+
+#[derive(Clone, Debug)]
+struct Variable {
+    name: String,
+    ty: TypeId,
+    storage: Storage,
+}
+
+#[derive(Clone, Debug)]
+enum Storage {
+    /// A fixed address.
+    Static(u32),
+    /// A DWARF expression.
+    Expression(Vec<u8>),
+    /// The same, different for each part of the function.
+    List(Vec<(Range<u32>, Vec<u8>)>),
+    Constant(Vec<u8>),
+    /// The compiler removed it.
+    Missing,
+}
+
+/// A variable with a fixed address.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Static {
+    pub name: String,
+    pub type_name: String,
+    pub address: u32,
+    pub size: u32,
+}
+
+impl Program {
+    pub fn load(path: &Path) -> Result<Self> {
+        let data = std::fs::read(path)
+            .map_err(|e| Error(format!("cannot read {}: {e}", path.display())))?;
+        Self::parse(&data).map_err(|e| Error(format!("{}: {e}", path.display())))
+    }
+
+    /// Knows nothing but the basic types. Memory can still be read with it.
+    pub fn empty() -> Self {
+        let mut program = Self::default();
+        program.add_basic_types();
+        program
+    }
+
+    /// All variables with a fixed address, by name.
+    pub fn statics(&self) -> Vec<Static> {
+        let mut statics: Vec<_> = self
+            .statics
+            .iter()
+            .filter_map(|variable| {
+                let Storage::Static(address) = variable.storage else {
+                    return None;
+                };
+                Some(Static {
+                    name: variable.name.clone(),
+                    type_name: self.types.name(variable.ty),
+                    address,
+                    size: self.types.size(variable.ty),
+                })
+            })
+            .collect();
+        statics.sort_by(|a, b| a.name.cmp(&b.name));
+        statics
+    }
+
+    /// Address of a function or variable from the symbol table, which also
+    /// lists assembly code.
+    pub fn symbol(&self, name: &str) -> Option<u32> {
+        self.symbols.get(name).copied()
+    }
+
+    /// The variable or function at an address, with the distance from its start.
+    pub fn symbol_at(&self, address: u32) -> Option<(&str, u32)> {
+        if let Some(function) = self.function_at(address) {
+            return Some((&function.name, address - function.range.start));
+        }
+        self.statics
+            .iter()
+            .filter_map(|variable| match variable.storage {
+                Storage::Static(start) => Some((variable, address.checked_sub(start)?)),
+                _ => None,
+            })
+            .filter(|(variable, distance)| *distance < self.types.size(variable.ty).max(1))
+            .map(|(variable, distance)| (variable.name.as_str(), distance))
+            .next()
+    }
+
+    /// Start and end of the function around an address.
+    pub fn function_range(&self, address: u32) -> Option<Range<u32>> {
+        self.function_at(address).map(|f| f.range.clone())
+    }
+
+    pub fn function_name(&self, address: u32) -> Option<&str> {
+        self.function_at(address).map(|f| f.name.as_str())
+    }
+
+    /// The content of the program in flash.
+    pub fn sections(&self) -> &[(u32, Vec<u8>)] {
+        &self.sections
+    }
+
+    pub fn has_debug_information(&self) -> bool {
+        !self.rows.is_empty()
+    }
+
+    fn function_at(&self, address: u32) -> Option<&Function> {
+        let index = self.functions.partition_point(|f| f.range.start <= address);
+        let function = self.functions.get(index.checked_sub(1)?)?;
+        function.range.contains(&address).then_some(function)
+    }
+}

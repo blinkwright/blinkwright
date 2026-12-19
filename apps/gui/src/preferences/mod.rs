@@ -1,0 +1,94 @@
+//! The user's settings inside the running program, and the dialogs for them.
+
+mod controls;
+mod dialog;
+mod guide;
+mod project_form;
+mod tools_view;
+
+use std::{fs, path::PathBuf};
+
+use gpui_kit::{
+    component::{Theme, ThemeMode, WindowExt as _, notification::Notification},
+    *,
+};
+use settings::{Settings, Theme as ThemeChoice};
+
+pub use dialog::{Page, open};
+pub use guide::{Callbacks as GuideCallbacks, open as open_guide};
+pub use project_form::probe_name;
+
+pub struct Preferences {
+    settings: Settings,
+    path: Option<PathBuf>,
+    /// Shown once, when a window exists.
+    pub problem: Option<SharedString>,
+}
+
+impl Global for Preferences {}
+
+/// Reads the settings file. Tests pass `None` and touch no file.
+pub fn init(path: Option<PathBuf>, cx: &mut App) {
+    let mut problem = None;
+    let settings = match path.as_deref().map(Settings::load) {
+        Some(Ok(settings)) => settings,
+        Some(Err(error)) => {
+            // Keep the user's text, since the next change writes a new file.
+            let path = path.as_deref().expect("a file was read");
+            let kept = path.with_extension("broken.toml");
+            fs::rename(path, &kept).ok();
+            problem = Some(
+                format!(
+                    "The settings file could not be read, so the defaults are in use. \
+                     The old file is now {}. {error}",
+                    kept.display()
+                )
+                .into(),
+            );
+            Settings::default()
+        }
+        None => Settings::default(),
+    };
+    cx.set_global(Preferences {
+        settings,
+        path,
+        problem,
+    });
+}
+
+#[cfg(test)]
+pub fn use_clangd(path: &std::path::Path, cx: &mut App) {
+    let preferences = cx.global_mut::<Preferences>();
+    preferences.settings.tools.clangd = Some(path.into());
+}
+
+pub fn get(cx: &App) -> &Settings {
+    &cx.global::<Preferences>().settings
+}
+
+pub fn change(window: &mut Window, cx: &mut App, change: impl FnOnce(&mut Settings)) {
+    let preferences = cx.global_mut::<Preferences>();
+    let mut settings = preferences.settings.clone();
+    change(&mut settings);
+    if settings == preferences.settings {
+        return;
+    }
+    let result = match &preferences.path {
+        Some(path) => settings.save(path),
+        None => Ok(()),
+    };
+    preferences.settings = settings;
+    if let Err(error) = result {
+        let message = format!("Cannot save the settings: {error}");
+        window.push_notification(Notification::error(message), cx);
+    }
+    apply_theme(window, cx);
+}
+
+pub fn apply_theme(window: &mut Window, cx: &mut App) {
+    match get(cx).theme {
+        ThemeChoice::System => Theme::sync_system_appearance(Some(window), cx),
+        ThemeChoice::Dark => Theme::change(ThemeMode::Dark, Some(window), cx),
+        ThemeChoice::Light => Theme::change(ThemeMode::Light, Some(window), cx),
+    }
+}

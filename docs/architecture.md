@@ -1,0 +1,237 @@
+# Architecture
+
+The engine, its clients and the debugger exist and follow this document. Parts that do not exist yet are marked as planned. Choices marked **[D*n*]** refer to [decisions.md](decisions.md).
+
+## 1. Overview
+
+A debug probe can be owned by only one process at a time. If the GUI, the CLI and the MCP server each opened the probe, only one could work. So a single background process owns the hardware and the others are its clients.
+
+```mermaid
+flowchart TB
+    GUI[GUI] --> API
+    CLI[CLI] --> API
+    MCP[MCP server] --> API
+    API[Engine API: local socket] --> ENG
+    subgraph DAEMON[Engine process]
+        ENG[Engine] --> DBG[Debug session]
+        ENG --> BLD[Build and project]
+        DBG --> SYM[Symbols and expressions]
+        DBG --> PER[Peripheral registers]
+        DBG --> BE[Probe]
+        BE --> SL[ST-LINK driver]
+        BE --> JC[J-Link driver]
+        BE --> EM[Emulated chip]
+    end
+    JC --> JL[SEGGER library]
+    JL --> HW1[J-Link]
+    SL --> HW2[ST-LINK]
+    SL --> SP[STM32CubeProgrammer, to write programs]
+    EM --> QE[QEMU]
+```
+
+This gives four useful properties:
+
+- You can halt in the GUI, then read a variable from a terminal or an AI assistant in the same session.
+- The GUI contains no debug logic, so the GUI toolkit can be replaced without touching the engine.
+- A probe or driver crash does not take down the editor or lose unsaved files.
+- Every feature can be tested without a GUI.
+
+The engine starts on demand and exits when idle: after ten seconds without clients, or after an hour while a chip is connected, so that the command line can come back. It is the same program as its client, started with a hidden argument.
+
+## 2. Repository layout
+
+A single Cargo workspace.
+
+```text
+blinkwright/
+  apps/
+    gui/               Desktop application
+    cli/               `blinkwright` command
+  crates/
+    api/               Requests, replies, events. No logic.
+    client/            Connects to the engine, starts it if needed
+    engine/            Owns the target: session, steps, breakpoints, live values, faults, RTT
+    symbols/           ELF and DWARF: lines, types, unwinding, C expressions
+    peripherals/       Registers of peripherals, from SVD files
+    probe/             Probe trait, discovery, Cortex-M debug units
+    probe-jlink/       J-Link through SEGGER's official library
+    probe-stlink/      ST-LINK: our own driver, plus ST's program to write flash
+    probe-emulator/    Emulated chip, through QEMU
+    project/           Project file `blinkwright.toml`, build command
+    tools/             Finds compilers and other programs, downloads clangd
+    language/          Language server client and clangd
+    settings/          User settings and recent folders
+  firmware/demo/       The program that the tests debug
+  docs/
+  features.toml        Every function and its state
+  xtask/               Development tasks, such as `cargo xtask features`
+```
+
+Planned: `mcp` (tools for AI assistants), `trace` (SWO and timeline) and `rtos` (threads and kernel objects).
+
+### Dependency rules
+
+CI will enforce these rules:
+
+1. `api` contains messages and no logic.
+2. `apps/gui`, `apps/cli` and the planned `mcp` reach hardware only through `client`.
+3. Only `probe-*` crates may use a vendor library or USB. No vendor type appears outside them.
+4. `symbols` and `peripherals` know nothing about probes, so they can be tested from files.
+
+## 3. Probes
+
+We use official vendor software where it offers a complete debug interface, and our own code everywhere else. External crates are kept to small, general-purpose ones.
+
+| Probe | Route | Reason |
+| --- | --- | --- |
+| J-Link | SEGGER's library, loaded from the user's installation | Complete and fast: run control, flash, RTT, SWO, High-Speed Sampling |
+| ST-LINK/V2, V2-1, V3: debugging | Our own USB driver | ST's programming API has no halt, step, breakpoint, register or SWO function |
+| ST-LINK/V2, V2-1, V3: programming | STM32CubeProgrammer, from the user's installation | Covers all STM32 families, external memories, option bytes and protection |
+| ST-LINK/V1 | Not supported | Obsolete since 2019 |
+
+### The probe interface
+
+The `Probe` trait has the operations that a debugger needs: read and write memory while the core runs, halt, run, step, registers, breakpoints, reset and program. `crates/probe/src/cortex_m.rs` builds most of them from memory access alone, because the debug registers of Cortex-M are memory mapped. ST-LINK uses this shared code. J-Link uses SEGGER's own functions.
+
+Later, each probe will state its abilities, such as SWO or High-Speed Sampling, so that clients can explain what is missing. They will never test for a probe by name.
+
+### Emulated chip
+
+`probe = "emulator"` runs the program in QEMU on the computer. It behaves like a probe: same breakpoints, live values and steps. It is meant to try things out and for automated tests. Only STM32F4 is emulated, with few peripherals.
+
+### J-Link helper process
+
+Today the engine loads SEGGER's library itself. It is planned to run in a small process of its own, for three reasons:
+
+- A fault inside the library cannot crash the IDE.
+- The pylink project documents that one process cannot use several J-Links through the library. One helper per probe removes that limit.
+- The library must match the CPU type of the program. An Intel helper can use an older Intel-only library on an Apple Silicon Mac through Rosetta.
+
+The library is not stored in this repository and is not distributed with the product. See [decisions.md](decisions.md#3-probe-access).
+
+The driver switches off automatic firmware updates, so connecting never changes the user's probe.
+
+## 4. Adding hardware support
+
+| To add | You write | Recompile? |
+| --- | --- | --- |
+| A chip in a supported family | A target file, or import a CMSIS-Pack | No |
+| Peripheral registers | Name an SVD file in the project. Those of STM32CubeIDE are found by themselves | No |
+| A board | A short TOML file: chip, probe, clock, SWO pin | No |
+| A probe | One crate. Memory access alone is enough to start | Yes |
+| Flash for a new STM32 family | Nothing. SEGGER's and ST's libraries include it | No |
+| A CPU architecture | An `arch` module: registers, unwinding, faults, debug units | Yes |
+| An RTOS | An `rtos` module that reads kernel structures through symbols | Yes |
+
+Every backend must pass the same conformance suite, which runs on the emulated chip and against real boards on a hardware runner.
+
+Third-party plugins come later, as separate processes that speak a documented protocol. Rust has no stable binary interface, so loading plugin libraries directly would break with each compiler release.
+
+Vendor packs and SVD files are downloaded from the vendor when needed. They enter `targets/` only after their licence has been checked.
+
+## 5. Engine API
+
+- **Control:** JSON-RPC 2.0 over a Unix socket or a Windows named pipe. It is easy to inspect and to use from other languages.
+- **Data:** samples arrive in the same connection, in batches of about 60 per second. This is enough for 1000 samples per second. Trace will need a faster way.
+- **Versioning:** client and engine exchange versions on connection. An incompatible client gets a clear error.
+- **Access:** the socket is restricted to the current user. There is no network port by default.
+
+### Several clients on one session
+
+Each session has one command queue. Commands run in order, and each resulting event goes to all clients. Planned: events say which client caused them, so the GUI can show who halted the core.
+
+## 6. Live data
+
+Reading variables while the firmware runs is the feature users judge first.
+
+1. A watch expression is compiled once into an address, size and type.
+2. The scheduler merges nearby addresses into block reads and orders them by requested rate.
+3. Samples get a host timestamp and go into a fixed-size ring buffer.
+4. Clients receive batches at display rate, whatever the sampling rate is.
+
+J-Link can sample inside the probe through High-Speed Sampling, which gives more regular timing. Other probes use repeated reads from the computer.
+
+Rules:
+
+- Show the **achieved** rate next to the requested one. Never interpolate silently.
+- Live watch accepts only variables with a fixed address. Locals are read when halted.
+- Show `optimized out` when the compiler removed a value. Never show a guess.
+- If a target cannot be read while running, say so. Never halt it silently.
+
+## 7. Safety rules
+
+Debugging can damage data or drive real hardware, so the engine enforces these rules for every client.
+
+- **Reads with side effects.** Reading some peripheral registers clears flags or consumes data. SVD files rarely mark them, so `crates/peripherals/src/effects.rs` lists the well-known ones of STM32. Automatic refresh skips them and an explicit read is required. Known limit: the capture registers of timers are read, although this clears a flag when a channel is used as an input.
+- **Attach is passive.** Attaching does not reset, halt or program the target unless asked.
+- **Dangerous operations are separate.** Mass erase, option bytes and readout protection have their own commands and always need confirmation.
+
+Operations belong to four levels:
+
+| Level | Examples | CLI | MCP default |
+| --- | --- | --- | --- |
+| Observe | Read variables, memory, status, logs | Allowed | Allowed |
+| Control | Halt, step, reset, breakpoints, build | Allowed | User enables per session |
+| Modify | Write memory, write variables, program flash | Allowed | User enables per session |
+| Destructive | Mass erase, option bytes, protection | Needs `--yes` | Confirmed by the user for each call |
+
+## 8. Build and projects
+
+- `blinkwright.toml` describes targets, toolchain, probe and debug settings. It is small, readable and made for version control.
+- CMake with Ninja is the default build system. STM32CubeMX can generate CMake projects, so those can be opened directly.
+- A project may define its own build command. Debugging needs only an ELF file.
+- Toolchains are found on the system or downloaded after the user agrees, with a pinned version and checksum.
+- `clangd` reads `compile_commands.json`, which CMake writes. Without it, completion works with general Cortex-M4 options and the problems panel says so.
+
+## 9. The IDE
+
+This is a complete development environment, not a debugger with a file viewer. [features.md](features.md) lists the functions.
+
+- **Workspace:** a folder with one or more projects. Opening any folder works. A guide asks for the chip, the probe and the build, and writes them to `blinkwright.toml`.
+- **Files:** the editor owns text buffers and undo history. Unsaved changes will be kept in a recovery file, so a crash loses nothing.
+- **Changes from outside:** files changed by Git, CubeMX or an assistant are reloaded, or compared if there are unsaved edits.
+- **Code intelligence:** `clangd` in a separate process. Editing stays fast if it is slow or absent. It is started again after a crash, up to three times.
+- **Settings:** one window with two parts. *Blinkwright* is for the user and is stored in a readable TOML file. The other part belongs to the project and is stored in `blinkwright.toml`. Each setting must answer a common need. Things that should simply be right, such as line numbers, have no setting.
+
+The GUI follows these rules:
+
+- It never blocks on the engine. Requests are asynchronous and stale values are visibly marked.
+- It has two main modes, Edit and Debug, with a fixed, clear default layout for each.
+- Every action has a command name, a shortcut and an equivalent CLI command.
+
+The toolkit is GPUI with GPUI Kit **[D4]**.
+
+Design choices, approved on 18 December 2026:
+
+- The LED is the recurring element: green while running, amber when halted, and the same shape for pins.
+- Amber means "where the target is" or "what changed". It is also the single main action.
+- Debug mode hides the file tree and gives the space to live data.
+- Panels are separated by thin lines, without toolbars or icon strips.
+
+## 10. Performance targets
+
+Targets are goals to be measured in CI. The prototype was measured on 18 December 2026 on an Apple M2 Pro with a 120 Hz screen, in a 1440 by 900 window. That was before completion, search and settings were added. Since then only the time to draw a frame was measured again: 3.4 ms median, 4.9 ms at 99%.
+
+| Measure | Target | Prototype |
+| --- | --- | --- |
+| Start to first frame | under 500 ms | 165 to 239 ms. 0.7 to 1.2 s on the first start after a build |
+| Live debug view, time to draw a frame | under 8 ms | 2.9 ms median, 3.5 ms at 99% |
+| Live debug view, frame rate | Screen rate | 120 frames/s |
+| Idle CPU | close to 0% | 0% in four of seven runs of 8 to 10 s. Up to 5% in the others, when memory use also dropped |
+| Memory | none set | 110 to 142 MB |
+| Key press to screen | under 16 ms | Not measured |
+| Open a 50 MB ELF with debug information | under 1 s | Not built yet |
+| Step, including refreshed views | under 50 ms | Not built yet |
+
+The live view showed three variables at 1000 samples per second each. To repeat the measurement:
+
+```bash
+BLINKWRIGHT_MEASURE=/tmp cargo run --release -p gui --features measure -- firmware/demo
+```
+
+## 11. Testing
+
+- **Unit tests** for decoding and parsing, from recorded data.
+- **Emulated chip** for the engine, the command line and the window, which debug the demo program without hardware. These tests are skipped if QEMU is missing.
+- **Hardware tests** on real boards with J-Link and ST-LINK.
+- **CI** on macOS, Windows and Linux.

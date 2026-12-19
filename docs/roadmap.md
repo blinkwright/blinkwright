@@ -1,0 +1,212 @@
+<!-- Written by `cargo xtask features` from features.toml. Do not edit. -->
+
+# Roadmap
+
+The steps are in the order of work and have no dates. All functions by area are in [features](features.md).
+
+## 1. Editor
+
+**Goal:** Write and navigate firmware without needing another editor.
+
+18 of 29 functions done, 0 in preview.
+
+### Work to do
+
+1. Find references, rename a symbol and list the symbols of a file, through clangd.
+2. Remember open tabs and breakpoints, and recover unsaved text after a crash.
+3. Comment, move and duplicate lines. The editor component has none of these, so they are ours.
+4. Give Windows and Linux an application menu, and try the window on both.
+
+### Functions
+
+- [x] Open any folder, with a list of recent ones
+- [x] File tree: create, rename, delete to the trash
+- [x] Open a file or run a command from one box
+- [x] Search in the whole project
+- [x] Notice files changed by other programs
+- [x] Ask before unsaved text is lost
+- [ ] Remember open tabs and breakpoints
+- [ ] Recover unsaved text after a crash
+- [ ] Replace in the whole project
+- [ ] Two files side by side
+- [ ] Application menu on Windows and Linux
+- [x] Colours for C, C++ and CMake
+- [x] Completion while typing
+- [x] Errors and warnings while typing
+- [x] Documentation when the pointer rests on a name
+- [x] Go to definition, go back
+- [x] Switch between header and source
+- [x] Format a file, also when saving
+- [x] Keep the indentation style of each file
+- [x] Settings in one window, applied at once
+- [x] Guide for the first start: tools, chip, probe, build
+- [x] Settings of the project: chip, probe, interface, speed, build
+- [x] Download clangd for macOS, Windows and Linux
+- [ ] Find references
+- [ ] Rename a symbol in all files
+- [ ] List the functions and types of a file
+- [ ] Apply the corrections that clangd proposes
+- [ ] Comment, move and duplicate lines
+- [ ] Fold functions and blocks
+
+## 2. Run control
+
+**Goal:** Click beside a line in the window, and a real board stops there.
+
+3 of 17 functions done, 12 in preview.
+
+### Work to do
+
+1. Run the tests of the emulated chip on real boards with J-Link and ST-LINK/V2.
+2. Stop only when a condition is true, or after a number of hits.
+3. Print a message at a line without stopping there.
+
+### Functions
+
+- [ ] Find connected probes *(preview)*
+- [ ] Identify an STM32 without reset or halt *(preview)*
+- [ ] J-Link: full control *(preview)*
+- [ ] ST-LINK/V2, V2-1, V3: full control *(preview)*
+- [ ] Attach to a running program without reset *(preview)*
+- [x] Window, command line and assistants share one session
+- [x] Debug on an emulated chip, without a board
+- [ ] Breakpoints with a click beside the line *(preview)*
+- [ ] List of breakpoints, to switch off or remove *(preview)*
+- [ ] Run, halt, step over *(preview)*
+- [ ] Step into, step out, run to cursor, step one instruction *(preview)*
+- [ ] Reset, and reset then halt *(preview)*
+- [ ] Call stack *(preview)*
+- [ ] True state of each breakpoint and free hardware slots *(preview)*
+- [ ] Conditions and hit counts
+- [ ] Print a message without stopping in the source
+- [x] Commands with readable or JSON output
+
+## 3. Live inspection
+
+**Goal:** See and change every variable, register and byte of a running board.
+
+0 of 27 functions done, 16 in preview.
+
+### Work to do
+
+1. Search, fill, compare and save memory.
+2. Own groups of registers, and a search by register name.
+3. Stop when a variable is read or written.
+4. Disassembly, the use of the stack, and memory shown as variables.
+5. Offer each function in the command line at the same time as in the window.
+
+### Functions
+
+- [ ] Explain a peripheral register in the code, from SVD
+- [ ] Stop when a variable is read or written
+- [ ] Disassembly mixed with source
+- [ ] Live Watch: variables while the program runs *(preview)*
+- [ ] Add any C expression, change a value while running *(preview)*
+- [ ] Open structures and arrays, choose the number format *(preview)*
+- [ ] Choose the rate, see the achieved one *(preview)*
+- [ ] Plot variables over time *(preview)*
+- [ ] Record values to a file *(preview)*
+- [ ] Local variables of each function in the call stack *(preview)*
+- [ ] List and filter all static variables
+- [ ] Core registers *(preview)*
+- [ ] Peripheral registers with their fields, from SVD *(preview)*
+- [ ] Change a field, mark what changed, search by name *(preview)*
+- [ ] Own groups with the registers you use
+- [ ] Warn before reading a register that changes when read *(preview)*
+- [ ] Memory view with changed bytes marked *(preview)*
+- [ ] Any address: RAM, flash, peripherals, external memory *(preview)*
+- [ ] Edit, fill and search memory
+- [ ] Save memory to a file, compare it with a file or the program
+- [ ] Memory shown as variables with names and types
+- [ ] Stack content and highest use, with a limit
+- [ ] Explain a fault in words, with the line that caused it *(preview)*
+- [ ] Save the state of the board and open it later without hardware
+- [ ] RTT terminal *(preview)*
+- [ ] Semihosting output
+- [ ] Every debug function as a command *(preview)*
+
+## 4. Build and projects
+
+**Goal:** From a new folder to a program running on the board, with nothing else installed by hand.
+
+0 of 11 functions done, 2 in preview.
+
+### Work to do
+
+1. Download toolchains with a fixed version and checksum.
+2. Program flash through SEGGER's library and ST's programming API.
+3. Templates for chips and boards, and import of STM32CubeMX projects.
+
+### Functions
+
+- [ ] Built-in terminal
+- [ ] Git: changed lines, compare, commit
+- [ ] Colours for assembly and linker scripts
+- [ ] Build with CMake and Ninja, errors linked to the source *(preview)*
+- [ ] Download Arm GNU and LLVM toolchains with a fixed version
+- [ ] Program, verify and erase flash *(preview)*
+- [ ] External flash memories
+- [ ] Option bytes and protection
+- [ ] New project from a chip or a board
+- [ ] Open STM32CubeMX projects that use CMake
+- [ ] Flash and RAM use by region, file and symbol
+
+## 5. Automation
+
+**Goal:** A script or an AI assistant works on the same session as you, within limits you set.
+
+0 of 4 functions done, 0 in preview.
+
+### Work to do
+
+1. MCP server on top of the engine, with the four permission levels.
+2. Show in the window who halted or changed something.
+3. Examples for automated tests on real hardware.
+
+### Functions
+
+- [ ] MCP server for AI assistants
+- [ ] Permission levels: observe, control, modify, destroy
+- [ ] Show which client halted or changed something
+- [ ] Automated tests on real boards, with exit codes
+
+## 6. Trace and timing
+
+**Goal:** See what the firmware did over time, not only where it is now.
+
+0 of 6 functions done, 0 in preview.
+
+### Work to do
+
+1. Receive SWO from both probes and write our own decoder.
+2. Put interrupts, tasks, variables and messages on one time axis.
+3. Read tasks, stacks and objects of an RTOS.
+
+### Functions
+
+- [ ] Stack use by call path, without running
+- [ ] SWO: messages, interrupts, variables, program counter
+- [ ] Record each access to a variable
+- [ ] One timeline for interrupts, tasks, variables and messages
+- [ ] Where the time goes, by function
+- [ ] RTOS tasks, stacks and objects
+
+## 7. More hardware
+
+**Goal:** More chips, probes and existing projects.
+
+0 of 6 functions done, 0 in preview.
+
+### Work to do
+
+1. A second core architecture, to prove that the structure holds.
+2. Import projects from STM32CubeIDE, Keil and IAR.
+
+### Functions
+
+- [ ] Share an ST-LINK with other ST programs
+- [ ] Several cores in one session
+- [ ] RISC-V
+- [ ] Import STM32CubeIDE, Keil and IAR projects
+- [ ] Power measurement
+- [ ] Instruction trace and code coverage

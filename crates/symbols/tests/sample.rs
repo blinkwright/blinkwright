@@ -1,0 +1,408 @@
+//! Reads the two programs in `tests/data`, built from the same source without
+//! and with optimisation.
+
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+};
+
+use symbols::{Context, Format, Frame, Program, Write, register};
+
+/// Memory and registers of a chip that stands still.
+struct Chip {
+    memory: HashMap<u32, u8>,
+    registers: HashMap<u16, u32>,
+}
+
+impl Context for Chip {
+    fn memory(&mut self, address: u32, data: &mut [u8]) -> bool {
+        for (index, byte) in data.iter_mut().enumerate() {
+            match self.memory.get(&(address + index as u32)) {
+                Some(value) => *byte = *value,
+                None => return false,
+            }
+        }
+        true
+    }
+
+    fn register(&mut self, number: u16) -> Option<u32> {
+        self.registers.get(&number).copied()
+    }
+}
+
+impl Chip {
+    fn new() -> Self {
+        Self {
+            memory: (0x2001_0000..0x2002_0000).map(|a| (a, 0)).collect(),
+            registers: (0..16).map(|number| (number, 0)).collect(),
+        }
+    }
+
+    fn store(&mut self, address: u32, value: u32) {
+        for (index, byte) in value.to_le_bytes().into_iter().enumerate() {
+            self.memory.insert(address + index as u32, byte);
+        }
+    }
+}
+
+fn data(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/data")
+        .join(name)
+}
+
+fn program(name: &str) -> Program {
+    Program::load(&data(name)).unwrap()
+}
+
+/// The initial content of the variables, as the file has it.
+fn loaded(name: &str) -> Chip {
+    use object::{Object, ObjectSegment};
+    let mut chip = Chip::new();
+    let bytes = std::fs::read(data(name)).unwrap();
+    for segment in object::File::parse(&*bytes).unwrap().segments() {
+        let content = segment.data().unwrap();
+        for offset in 0..segment.size() {
+            let byte = content.get(offset as usize).copied().unwrap_or(0);
+            let address = (segment.address() + offset) as u32;
+            chip.memory.insert(address, byte);
+        }
+    }
+    chip
+}
+
+fn line_of(text: &str) -> u32 {
+    let source = std::fs::read_to_string(data("sample.c")).unwrap();
+    let index = source.lines().position(|line| line.contains(text));
+    index.unwrap() as u32 + 1
+}
+
+/// What is shown for an expression.
+fn show(program: &Program, chip: &mut Chip, frame: Option<&Frame>, expression: &str) -> String {
+    let place = program.place(expression, frame, chip).unwrap();
+    let value = program.value(expression, &place, Format::Automatic, frame, chip);
+    value.unwrap().text
+}
+
+/// Stopped in `inner` of the program without optimisation, called by `outer`.
+fn stopped() -> (Program, Chip, Vec<Frame>) {
+    let program = program("sample-O0.elf");
+    let mut chip = loaded("sample-O0.elf");
+    let line = program
+        .resolve_line(Path::new("/sample/sample.c"), line_of("sum += square;"))
+        .unwrap();
+    let sp = 0x2001_F000;
+    chip.registers.insert(register::SP, sp);
+    chip.registers.insert(7, sp);
+    chip.registers.insert(register::PC, line.addresses[0]);
+    // Variables of `inner`.
+    chip.store(sp + 4, 100);
+    chip.store(sp + 28, 101);
+    chip.store(sp + 24, 2);
+    chip.store(sp + 20, 4);
+    // `inner` saved r7 above its variables, 36 bytes further.
+    let outer_sp = sp + 40;
+    chip.store(sp + 36, outer_sp);
+    let call = program
+        .resolve_line(Path::new("/sample/sample.c"), line_of("local += inner"))
+        .unwrap();
+    // The instruction after the call.
+    chip.registers
+        .insert(register::LR, (call.addresses[0] + 10) | 1);
+    // Variables of `outer`, then r7 and the return address.
+    let channels = program.symbol("channels").unwrap();
+    chip.store(outer_sp + 4, channels + 16);
+    chip.store(outer_sp + 12, 99);
+    chip.store(outer_sp + 16, 0x2001_FFF0);
+    let call = program
+        .resolve_line(Path::new("/sample/sample.c"), line_of("outer(&channels"))
+        .unwrap();
+    chip.store(outer_sp + 20, (call.addresses[0] + 6) | 1);
+    let frames = program.unwind(&mut chip);
+    (program, chip, frames)
+}
+
+#[test]
+fn finds_lines() {
+    let program = program("sample-O0.elf");
+    let file = Path::new("/sample/sample.c");
+    let line = line_of("uint32_t sum = argument;");
+    let found = program.resolve_line(file, line).unwrap();
+    assert_eq!((found.line, found.addresses.len()), (line, 1));
+    let location = program.location(found.addresses[0]).unwrap();
+    assert_eq!((location.file.as_path(), location.line), (file, line));
+    assert!(program.starts_statement(found.addresses[0]));
+    assert!(!program.starts_statement(found.addresses[0] + 2));
+
+    // The variables of a function are ready only at its first statement.
+    let bracket = line_of("uint32_t inner(uint32_t argument)") + 1;
+    assert_eq!(program.resolve_line(file, bracket).unwrap().line, line);
+    // Nothing follows the last line.
+    assert_eq!(program.resolve_line(file, 1000), None);
+    // Declarations far from code do not move to the next function.
+    assert_eq!(program.resolve_line(file, line_of("float gain;")), None);
+
+    // The same file on another computer.
+    let moved = Path::new("/home/someone/project/sample/sample.c");
+    assert_eq!(program.resolve_line(moved, line), Some(found));
+    assert_eq!(program.resolve_line(Path::new("/x/other.c"), line), None);
+}
+
+#[test]
+fn skips_the_prologue() {
+    let program = program("sample-O0.elf");
+    let inner = program.symbol("inner").unwrap();
+    let range = program.function_range(inner).unwrap();
+    let start = program.after_prologue(&range);
+    let line = program.location(start).unwrap().line;
+    assert_eq!(line, line_of("uint32_t sum = argument;"));
+}
+
+#[test]
+fn shows_types_of_all_kinds() {
+    let program = program("sample-O0.elf");
+    let mut chip = loaded("sample-O0.elf");
+    let mut show = |expression: &str| show(&program, &mut chip, None, expression);
+    assert_eq!(show("channels[1].gain"), "1.5");
+    assert_eq!(show("channels[1].low"), "5");
+    assert_eq!(show("channels[1].signed_bits"), "-2");
+    assert_eq!(show("channels[1].raw"), 0x0403_0201.to_string());
+    assert_eq!(show("channels[1].parts[2]"), "3");
+    assert_eq!(show("channels[1].mode"), "MODE_ON");
+    assert_eq!(show("channels[0].mode"), "MODE_OFF");
+    assert_eq!(show("channels"), "3 elements");
+    assert_eq!(show("first.next->values[1][2]"), "-6");
+    assert_eq!(show("(*first.next).values[0][1]"), "2");
+    assert!(show("second.name").ends_with(" \"second\""));
+    assert!(show("first.next").ends_with(" second"));
+    let total = program.symbol("total").unwrap();
+    assert_eq!(show("&total"), format!("{total:#010x} total"));
+    assert_eq!(show("*(uint8_t *)channels"), "0");
+    assert_eq!(
+        show(&format!("*(uint32_t *){:#x}", 0x0800_0000)),
+        "537001984"
+    );
+}
+
+#[test]
+fn explains_wrong_expressions() {
+    let program = program("sample-O0.elf");
+    let mut chip = loaded("sample-O0.elf");
+    let mut wrong = |expression: &str| {
+        let place = program.place(expression, None, &mut chip);
+        place.unwrap_err().to_string()
+    };
+    assert_eq!(wrong("nothing"), "there is no variable `nothing` here");
+    assert_eq!(wrong("channels[7]"), "the last element is 2");
+    assert_eq!(
+        wrong("first.next.name"),
+        "this is a pointer: write `->name`"
+    );
+    assert_eq!(wrong("first.other"), "`node` has no member `other`");
+    assert_eq!(
+        wrong("first."),
+        "the name of a member is missing in `first.`"
+    );
+    assert_eq!(wrong("total total"), "unexpected `total` in `total total`");
+    assert_eq!(wrong(""), "type the name of a variable");
+}
+
+#[test]
+fn lists_members_with_their_expressions() {
+    let program = program("sample-O0.elf");
+    let mut chip = loaded("sample-O0.elf");
+    let mut children = |expression: &str| {
+        let place = program.place(expression, None, &mut chip).unwrap();
+        let value = program.value(expression, &place, Format::Automatic, None, &mut chip);
+        let children = value.unwrap().children;
+        children
+            .into_iter()
+            .map(|c| c.expression)
+            .collect::<Vec<_>>()
+    };
+    // The members of the union without a name are direct members.
+    assert_eq!(
+        children("channels[1]"),
+        [
+            "channels[1].gain",
+            "channels[1].low",
+            "channels[1].signed_bits",
+            "channels[1].raw",
+            "channels[1].parts",
+            "channels[1].mode"
+        ]
+    );
+    assert_eq!(children("first.next")[0], "first.next->next");
+    assert_eq!(children("*first.next")[0], "(*first.next).next");
+    assert_eq!(
+        children("first.values"),
+        ["first.values[0]", "first.values[1]"]
+    );
+}
+
+#[test]
+fn changes_values() {
+    let program = program("sample-O0.elf");
+    let mut chip = loaded("sample-O0.elf");
+    let mut assign = |expression: &str, text: &str| {
+        let place = program.place(expression, None, &mut chip).unwrap();
+        program.assign(&place, text, None, &mut chip)
+    };
+    let channels = program.symbol("channels").unwrap();
+    let at = channels + 16;
+    let write = |offset, bytes: &[u8]| Ok(Write::Memory(at + offset, bytes.to_vec()));
+    assert_eq!(
+        assign("channels[1].gain", "2"),
+        write(0, &2f32.to_le_bytes())
+    );
+    assert_eq!(
+        assign("channels[1].raw", "0x10"),
+        write(8, &[0x10, 0, 0, 0])
+    );
+    assert_eq!(assign("channels[1].mode", "MODE_ON"), write(12, &[5]));
+    // -2 in bits 3 to 6 stays, and bits 0 to 2 change from 5 to 1.
+    assert_eq!(assign("channels[1].low", "1"), write(4, &[0b0111_0001]));
+    assert_eq!(assign("first.values[0][0]", "-2"), {
+        let address = program.symbol("first").unwrap() + 4;
+        Ok(Write::Memory(address, vec![0xFE, 0xFF]))
+    });
+    assert_eq!(assign("$r3", "7"), Ok(Write::Register(3, 7)));
+    assert!(assign("channels[1].low", "8").is_err());
+    assert!(assign("channels[1]", "8").is_err());
+    assert!(assign("total", "fast").is_err());
+}
+
+#[test]
+fn finds_calling_functions_and_their_variables() {
+    let (program, mut chip, frames) = stopped();
+    let names: Vec<_> = frames.iter().map(|f| f.function.as_str()).collect();
+    assert_eq!(names, ["inner", "outer", "Reset_Handler"]);
+    let lines: Vec<_> = frames
+        .iter()
+        .map(|f| f.location.as_ref().unwrap().line)
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            line_of("sum += square;"),
+            line_of("local += inner"),
+            line_of("outer(&channels[1]);")
+        ]
+    );
+
+    let inner = Some(&frames[0]);
+    let mut locals = program.locals(&frames[0]);
+    locals.sort();
+    assert_eq!(locals, ["argument", "i", "square", "sum"]);
+    assert_eq!(show(&program, &mut chip, inner, "argument"), "100");
+    assert_eq!(show(&program, &mut chip, inner, "sum"), "101");
+    assert_eq!(show(&program, &mut chip, inner, "square"), "4");
+
+    let outer = Some(&frames[1]);
+    assert_eq!(program.locals(&frames[1]), ["channel", "local"]);
+    assert_eq!(show(&program, &mut chip, outer, "local"), "99");
+    assert_eq!(show(&program, &mut chip, outer, "channel->gain"), "1.5");
+    // Variables of one function are unknown in the other.
+    assert!(program.place("sum", outer, &mut chip).is_err());
+}
+
+#[test]
+fn looks_behind_an_interrupt() {
+    let (program, mut chip, before) = stopped();
+    let pc = before[0].address;
+    // The core saves eight words, then enters the handler.
+    let sp = 0x2001_F000 - 32;
+    for (index, value) in [0, 0, 0, 0, 0, chip.registers[&14], pc, 0x0100_0000]
+        .into_iter()
+        .enumerate()
+    {
+        chip.store(sp + index as u32 * 4, value);
+    }
+    let handler = program.symbol("SysTick_Handler").unwrap();
+    chip.registers.insert(register::SP, sp);
+    chip.registers.insert(register::MSP, sp);
+    chip.registers.insert(register::PC, handler);
+    chip.registers.insert(register::LR, 0xFFFF_FFF9);
+    let frames = program.unwind(&mut chip);
+    let names: Vec<_> = frames.iter().map(|f| f.function.as_str()).collect();
+    assert_eq!(
+        names,
+        ["SysTick_Handler", "inner", "outer", "Reset_Handler"]
+    );
+    assert_eq!(frames[1].address, pc);
+    assert_eq!(show(&program, &mut chip, Some(&frames[1]), "sum"), "101");
+}
+
+#[test]
+fn understands_optimised_programs() {
+    let program = program("sample-O2.elf");
+    let mut chip = loaded("sample-O2.elf");
+    // `twice` has no code of its own: the compiler placed it inside `inner`.
+    let line = line_of("total += result;");
+    let file = Path::new("/sample/sample.c");
+    let found = program.resolve_line(file, line).unwrap();
+    assert_eq!(found.line, line);
+    chip.registers.insert(register::PC, found.addresses[0]);
+    chip.registers.insert(register::SP, 0x2001_F000);
+    let outer = program.symbol("outer").unwrap();
+    chip.registers.insert(register::LR, (outer + 10) | 1);
+    let frames = program.unwind(&mut chip);
+    let names: Vec<_> = frames.iter().take(3).map(|f| f.function.as_str()).collect();
+    assert_eq!(names, ["twice", "inner", "outer"]);
+    assert_eq!(
+        frames[1].location.as_ref().unwrap().line,
+        line_of("return twice(sum);")
+    );
+    // Every variable is either shown or said to be missing, without an error.
+    for frame in frames.iter().take(3) {
+        for name in program.locals(frame) {
+            assert!(!show(&program, &mut chip, Some(frame), &name).is_empty());
+        }
+    }
+}
+
+#[test]
+fn names_addresses() {
+    let program = program("sample-O0.elf");
+    let inner = program.symbol("inner").unwrap();
+    assert_eq!(program.symbol_at(inner + 4), Some(("inner", 4)));
+    let channels = program.symbol("channels").unwrap();
+    assert_eq!(program.symbol_at(channels + 20), Some(("channels", 20)));
+    assert_eq!(program.symbol_at(0x4000_0000), None);
+    let statics = program.statics();
+    let names: Vec<_> = statics.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(
+        names,
+        [
+            "callback", "channels", "first", "second", "total", "vectors"
+        ]
+    );
+    assert_eq!(
+        (statics[1].type_name.as_str(), statics[1].size),
+        ("channel_t[3]", 48)
+    );
+}
+
+#[test]
+fn reads_memory_without_a_program() {
+    let program = Program::empty();
+    let mut chip = Chip::new();
+    chip.store(0x2001_0000, 42);
+    let text = show(&program, &mut chip, None, "*(uint32_t *)0x20010000");
+    assert_eq!(text, "42");
+    assert!(!program.has_debug_information());
+}
+
+#[test]
+fn knows_what_comes_after_a_line() {
+    let program = program("sample-O0.elf");
+    let line = |text: &str| {
+        let file = Path::new("/sample/sample.c");
+        let found = program.resolve_line(file, line_of(text)).unwrap();
+        found.addresses[0]
+    };
+    let after = program.next_line(line("uint32_t square")).unwrap();
+    assert_eq!(after, line("sum += square;"));
+    assert_eq!(program.inline_depth(line("sum += square;")), 0);
+    assert_eq!(program.inline_depth(line("total += result;")), 1);
+}

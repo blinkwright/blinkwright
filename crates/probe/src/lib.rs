@@ -1,0 +1,114 @@
+//! Types shared by all debug probe drivers.
+
+pub mod cortex_m;
+mod discovery;
+mod error;
+pub mod target;
+
+use std::path::Path;
+
+use serde::{Deserialize, Serialize};
+
+pub use cortex_m::Register;
+pub use discovery::{ProbeInfo, ProbeKind, list};
+pub use error::{Error, Result};
+
+/// How the probe talks to the chip.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Interface {
+    #[default]
+    Swd,
+    Jtag,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Options {
+    /// Name of the chip, for example `STM32F407VG`. Only J-Link needs it.
+    pub chip: String,
+    pub interface: Interface,
+    /// The probe uses the nearest speed that is not higher.
+    pub speed_khz: u32,
+    /// Holds the reset line while connecting. Needed when the running program
+    /// switches the debug pins off.
+    pub under_reset: bool,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Self {
+            chip: String::new(),
+            interface: Interface::Swd,
+            speed_khz: 4000,
+            under_reset: false,
+        }
+    }
+}
+
+/// Why the core does not run.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Halt {
+    /// The debugger asked for it.
+    Request,
+    Breakpoint,
+    Watchpoint,
+    /// The core stopped at a fault that the debugger watches for.
+    Fault,
+}
+
+/// An open connection to a target through a debug probe.
+///
+/// Opening a connection must not reset or halt the target, unless
+/// [`Options::under_reset`] is set.
+pub trait Probe: Send {
+    /// Firmware or driver version, for display.
+    fn version(&self) -> String;
+
+    /// Target supply voltage in millivolts, if the probe can measure it.
+    fn target_voltage_mv(&mut self) -> Result<Option<u32>>;
+
+    /// Works while the core runs. Aligned words are read in one access, as
+    /// peripheral registers need.
+    fn read_memory(&mut self, address: u32, data: &mut [u8]) -> Result<()>;
+
+    fn write_memory(&mut self, address: u32, data: &[u8]) -> Result<()>;
+
+    /// `None` while the core runs.
+    fn halted(&mut self) -> Result<Option<Halt>>;
+
+    fn halt(&mut self) -> Result<()>;
+
+    fn run(&mut self) -> Result<()>;
+
+    /// Runs one instruction, without entering interrupts where possible.
+    fn step(&mut self) -> Result<()>;
+
+    /// Resets the chip and halts before its first instruction.
+    fn reset_and_halt(&mut self) -> Result<()>;
+
+    /// The core must be halted.
+    fn read_register(&mut self, register: Register) -> Result<u32>;
+
+    /// The core must be halted.
+    fn write_register(&mut self, register: Register, value: u32) -> Result<()>;
+
+    /// How many breakpoints can be set at the same time.
+    fn breakpoint_limit(&mut self) -> Result<usize>;
+
+    fn set_breakpoint(&mut self, address: u32) -> Result<()>;
+
+    /// Does nothing when there is no breakpoint at this address.
+    fn clear_breakpoint(&mut self, address: u32) -> Result<()>;
+
+    /// Writes an ELF file to the chip and verifies it. The core is halted after
+    /// a reset when this returns.
+    fn program(&mut self, elf: &Path) -> Result<()>;
+
+    /// Reads one aligned 32-bit word.
+    fn read_u32(&mut self, address: u32) -> Result<u32> {
+        let mut data = [0; 4];
+        self.read_memory(address, &mut data)?;
+        Ok(u32::from_le_bytes(data))
+    }
+}

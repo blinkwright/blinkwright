@@ -1,0 +1,284 @@
+//! The project file `blinkwright.toml`: which chip, which probe, and how to
+//! build. It belongs in version control together with the firmware.
+
+mod build;
+mod chip;
+
+use std::{
+    fs, io,
+    path::{Path, PathBuf},
+};
+
+use probe::Interface;
+use serde::{Deserialize, Serialize};
+use toml_edit::{DocumentMut, Item, Table, value};
+
+pub use build::{build_command, program_file};
+pub use chip::suggest_chip;
+
+pub const FILE_NAME: &str = "blinkwright.toml";
+pub const SPEEDS_KHZ: [u32; 7] = [100, 480, 1000, 1800, 4000, 8000, 24000];
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Project {
+    pub project: General,
+    pub target: Target,
+    pub debug: Debug,
+    pub build: Build,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct General {
+    pub name: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Target {
+    /// Name of the chip, for example `STM32F407VG`.
+    pub chip: String,
+    /// An SVD file that describes the registers, seen from the project folder.
+    /// Empty: the one of the manufacturer, if it is installed.
+    pub registers: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Debug {
+    /// `auto`, `emulator`, `jlink`, `stlink`, or one probe such as
+    /// `jlink:260112345`.
+    pub probe: String,
+    pub interface: Interface,
+    pub speed_khz: u32,
+    pub under_reset: bool,
+    /// Function where a new session waits. Empty: before the first instruction.
+    pub stop_at: String,
+    /// Expressions of the Live Watch.
+    pub watch: Vec<String>,
+}
+
+impl Default for Debug {
+    fn default() -> Self {
+        Self {
+            probe: "auto".into(),
+            interface: Interface::Swd,
+            speed_khz: 4000,
+            under_reset: false,
+            stop_at: "main".into(),
+            watch: Vec::new(),
+        }
+    }
+}
+
+/// Both are found by themselves in most projects.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Build {
+    /// Runs in the project folder.
+    pub command: String,
+    /// The ELF file that the build makes, seen from the project folder.
+    pub program: String,
+}
+
+impl Project {
+    /// Reads the project file. A missing file gives the defaults.
+    pub fn load(folder: &Path) -> io::Result<Self> {
+        let text = read(folder)?;
+        toml::from_str(&text).map_err(|error| invalid(&error.to_string()))
+    }
+
+    pub fn exists(folder: &Path) -> bool {
+        folder.join(FILE_NAME).is_file()
+    }
+
+    /// Writes only what has changed, so that comments and unknown entries stay.
+    pub fn save(&self, folder: &Path) -> io::Result<()> {
+        let text = read(folder)?;
+        let mut document: DocumentMut = text.parse().map_err(|e| invalid(&format!("{e}")))?;
+        let old: Self = toml::from_str(&text).map_err(|e| invalid(&e.to_string()))?;
+        let mut set = |section: &str, name: &str, changed: bool, item: Item| {
+            if !changed {
+                return;
+            }
+            let table = document
+                .entry(section)
+                .or_insert_with(|| Item::Table(Table::new()));
+            match table.as_table_like_mut() {
+                Some(table) => match table.get_mut(name) {
+                    // Keeps a comment behind the old value.
+                    Some(old) => {
+                        let decor = old.as_value().map(|v| v.decor().clone());
+                        *old = item;
+                        if let (Some(value), Some(decor)) = (old.as_value_mut(), decor) {
+                            *value.decor_mut() = decor;
+                        }
+                    }
+                    None => {
+                        table.insert(name, item);
+                    }
+                },
+                None => *table = item,
+            }
+        };
+        let (new, from) = (&self.debug, &old.debug);
+        let text = |text: &String| value(text.as_str());
+        set(
+            "project",
+            "name",
+            self.project.name != old.project.name,
+            text(&self.project.name),
+        );
+        set(
+            "target",
+            "chip",
+            self.target.chip != old.target.chip,
+            text(&self.target.chip),
+        );
+        set(
+            "target",
+            "registers",
+            self.target.registers != old.target.registers,
+            text(&self.target.registers),
+        );
+        set("debug", "probe", new.probe != from.probe, text(&new.probe));
+        let interface = match new.interface {
+            Interface::Swd => "swd",
+            Interface::Jtag => "jtag",
+        };
+        set(
+            "debug",
+            "interface",
+            new.interface != from.interface,
+            value(interface),
+        );
+        set(
+            "debug",
+            "speed_khz",
+            new.speed_khz != from.speed_khz,
+            value(i64::from(new.speed_khz)),
+        );
+        set(
+            "debug",
+            "under_reset",
+            new.under_reset != from.under_reset,
+            value(new.under_reset),
+        );
+        set(
+            "debug",
+            "stop_at",
+            new.stop_at != from.stop_at,
+            text(&new.stop_at),
+        );
+        let watch: toml_edit::Array = new.watch.iter().collect();
+        set("debug", "watch", new.watch != from.watch, value(watch));
+        let (new, from) = (&self.build, &old.build);
+        set(
+            "build",
+            "command",
+            new.command != from.command,
+            text(&new.command),
+        );
+        set(
+            "build",
+            "program",
+            new.program != from.program,
+            text(&new.program),
+        );
+
+        let path = folder.join(FILE_NAME);
+        let temporary = path.with_extension("toml.tmp");
+        fs::write(&temporary, document.to_string())?;
+        fs::rename(temporary, path)
+    }
+
+    /// The name for display.
+    pub fn display_name(&self, folder: &Path) -> String {
+        if !self.project.name.is_empty() {
+            return self.project.name.clone();
+        }
+        folder
+            .file_name()
+            .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
+    }
+}
+
+/// The folder of the project that contains a path, or the path itself.
+pub fn find_folder(start: &Path) -> PathBuf {
+    start
+        .ancestors()
+        .find(|folder| Project::exists(folder))
+        .unwrap_or(start)
+        .to_owned()
+}
+
+fn read(folder: &Path) -> io::Result<String> {
+    match fs::read_to_string(folder.join(FILE_NAME)) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(String::new()),
+        result => result,
+    }
+}
+
+fn invalid(why: &str) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, format!("{FILE_NAME}: {why}"))
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+
+    pub fn folder(name: &str) -> PathBuf {
+        let name = format!("blinkwright-project-{name}-{}", std::process::id());
+        let folder = std::env::temp_dir().join(name);
+        fs::create_dir_all(&folder).unwrap();
+        folder
+    }
+
+    #[test]
+    fn saving_keeps_comments_and_unknown_entries() {
+        let folder = folder("save");
+        let path = folder.join(FILE_NAME);
+        fs::write(
+            &path,
+            "# Our board\n[target]\nchip = \"STM32F405RG\" # rev B\ncolour = 3\n",
+        )
+        .unwrap();
+        let mut project = Project::load(&folder).unwrap();
+        assert_eq!(project.debug, Debug::default());
+        project.target.chip = "STM32F407VG".into();
+        project.debug.speed_khz = 1800;
+        project.debug.interface = Interface::Jtag;
+        project.debug.watch = vec!["motor.duty".into()];
+        project.save(&folder).unwrap();
+        assert_eq!(
+            fs::read_to_string(&path).unwrap(),
+            "# Our board\n[target]\nchip = \"STM32F407VG\" # rev B\ncolour = 3\n\n\
+             [debug]\ninterface = \"jtag\"\nspeed_khz = 1800\nwatch = [\"motor.duty\"]\n"
+        );
+        assert_eq!(Project::load(&folder).unwrap(), project);
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn wrong_files_are_not_overwritten() {
+        let folder = folder("wrong");
+        let path = folder.join(FILE_NAME);
+        fs::write(&path, "[debug]\nspeed_khz = \"fast\"\n").unwrap();
+        assert!(Project::load(&folder).is_err());
+        assert!(Project::default().save(&folder).is_err());
+        assert!(fs::read_to_string(&path).unwrap().contains("fast"));
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn finds_the_project_around_a_file() {
+        let folder = folder("find");
+        let inside = folder.join("src/drivers");
+        fs::create_dir_all(&inside).unwrap();
+        assert_eq!(find_folder(&inside), inside);
+        Project::default().save(&folder).unwrap();
+        assert_eq!(find_folder(&inside), folder);
+        fs::remove_dir_all(folder).unwrap();
+    }
+}

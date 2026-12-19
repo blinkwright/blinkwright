@@ -1,0 +1,354 @@
+//! A connected chip: halting, running and reading its state.
+
+use std::{
+    collections::BTreeSet,
+    path::Path,
+    time::{Duration, Instant},
+};
+
+use api::{Connection, Frame, Halt, Reason, State, Stop};
+use probe::{Register, target};
+use project::Project;
+use symbols::Program;
+
+use crate::{Error, Result, core::Core, error, fault, open::Opened, rtt::Rtt, steps::Goal};
+
+/// Time for a program that sleeps to wake up, see [`Session::leave_breakpoint`].
+const WAKE_UP: Duration = Duration::from_millis(500);
+/// How much of each part of the program is compared with the chip.
+const COMPARED: usize = 2048;
+
+pub(crate) struct Session {
+    pub core: Core,
+    pub connection: Connection,
+    pub start: Instant,
+    pub state: State,
+    pub limit: usize,
+    /// Breakpoints of the user that are set on the chip.
+    set: BTreeSet<u32>,
+    /// Breakpoints of a step, removed when the core halts.
+    pub(crate) temporary: Vec<u32>,
+    pub(crate) goal: Option<Goal>,
+    /// The active functions, read once for each halt.
+    frames: Option<Vec<symbols::Frame>>,
+    rtt: Option<Rtt>,
+}
+
+impl Session {
+    pub fn new(opened: Opened, project: &Project, program: &Program) -> Result<Self> {
+        let mut probe = opened.probe;
+        let info = target::identify(probe.as_mut())?;
+        let connection = Connection {
+            probe: opened.id,
+            description: format!("{}, {}", opened.name, probe.version()),
+            interface: project.debug.interface,
+            speed_khz: project.debug.speed_khz,
+            voltage_mv: probe.target_voltage_mv()?,
+            core: info.core.to_owned(),
+            device: info.device.map(str::to_owned),
+        };
+        let limit = probe.breakpoint_limit()?;
+        Ok(Self {
+            core: Core::new(probe),
+            connection,
+            start: Instant::now(),
+            state: State::Running,
+            limit,
+            set: BTreeSet::new(),
+            temporary: Vec::new(),
+            goal: None,
+            frames: None,
+            rtt: Rtt::new(program),
+        })
+    }
+
+    /// Writes the program. The core waits before its first instruction.
+    pub fn program(&mut self, elf: &Path) -> Result<()> {
+        self.core.probe.program(elf)?;
+        self.core.moved(true);
+        // Some programmers clear all breakpoints.
+        self.set.clear();
+        Ok(())
+    }
+
+    /// Whether the chip has this program in its flash.
+    pub fn has_program(&mut self, program: &Program) -> Result<bool> {
+        for (address, content) in program.sections() {
+            let content = &content[..content.len().min(COMPARED)];
+            let mut found = vec![0; content.len()];
+            self.core.probe.read_memory(*address, &mut found)?;
+            if found != content {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    /// Looks at the state of the chip after connecting to it.
+    pub fn look(&mut self, program: &Program, reason: Reason) -> Result<()> {
+        match self.core.poll()? {
+            Some(_) => self.stopped(program, reason),
+            None => {
+                self.state = State::Running;
+                Ok(())
+            }
+        }
+    }
+
+    pub fn set_breakpoints(&mut self, wanted: &BTreeSet<u32>) -> Result<()> {
+        let old: Vec<u32> = self.set.difference(wanted).copied().collect();
+        for address in old {
+            if !self.temporary.contains(&address) {
+                self.core.probe.clear_breakpoint(address)?;
+            }
+            self.set.remove(&address);
+        }
+        let new: Vec<u32> = wanted.difference(&self.set).copied().collect();
+        for address in new {
+            self.core.probe.set_breakpoint(address)?;
+            self.set.insert(address);
+        }
+        // With some probes, a running core halts for a moment for this.
+        self.core.poll()?;
+        Ok(())
+    }
+
+    pub fn has_breakpoint(&self, address: u32) -> bool {
+        self.set.contains(&address)
+    }
+
+    pub(crate) fn free_slots(&self) -> usize {
+        self.limit
+            .saturating_sub(self.set.len() + self.temporary.len())
+    }
+
+    pub(crate) fn set_temporary(&mut self, address: u32) -> Result<()> {
+        if !self.set.contains(&address) {
+            self.core.probe.set_breakpoint(address)?;
+        }
+        self.temporary.push(address);
+        Ok(())
+    }
+
+    pub(crate) fn clear_temporary(&mut self) -> Result<()> {
+        for address in std::mem::take(&mut self.temporary) {
+            if !self.set.contains(&address) {
+                self.core.probe.clear_breakpoint(address)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn need_halt(&self) -> Result<()> {
+        match self.state {
+            State::Halted(_) => Ok(()),
+            _ => error("the program runs; halt it first"),
+        }
+    }
+
+    pub fn run(&mut self) -> Result<()> {
+        if self.state == State::Running {
+            return Ok(());
+        }
+        self.goal = None;
+        self.resume()?;
+        self.state = State::Running;
+        Ok(())
+    }
+
+    /// Lets the core run, also from a place with a breakpoint.
+    pub(crate) fn resume(&mut self) -> Result<()> {
+        self.frames = None;
+        self.leave_breakpoint()?;
+        self.core.run()
+    }
+
+    /// The core would stop again at once at the breakpoint where it stands.
+    fn leave_breakpoint(&mut self) -> Result<()> {
+        let pc = self.core.pc()?;
+        if !self.set.contains(&pc) && !self.temporary.contains(&pc) {
+            return Ok(());
+        }
+        self.core.probe.clear_breakpoint(pc)?;
+        let result = if sleeps(self.core.word_at(pc)?) {
+            self.pass_sleep(pc)
+        } else {
+            self.core.step()
+        };
+        self.core.probe.set_breakpoint(pc)?;
+        result
+    }
+
+    /// A single step never ends at an instruction that waits for an interrupt,
+    /// because steps do not enter interrupts.
+    fn pass_sleep(&mut self, pc: u32) -> Result<()> {
+        let next = pc + 2;
+        let known = self.set.contains(&next) || self.temporary.contains(&next);
+        if !known {
+            self.core.probe.set_breakpoint(next)?;
+        }
+        self.core.run()?;
+        let begin = Instant::now();
+        while self.core.poll()?.is_none() && begin.elapsed() < WAKE_UP {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        if !known {
+            self.core.probe.clear_breakpoint(next)?;
+        }
+        Ok(())
+    }
+
+    pub fn halt(&mut self, program: &Program) -> Result<()> {
+        if self.state.is_halted() {
+            return Ok(());
+        }
+        self.core.halt()?;
+        self.goal = None;
+        self.clear_temporary()?;
+        self.stopped(program, Reason::Request)
+    }
+
+    /// Finds out the real state after something went wrong.
+    pub fn recover(&mut self, program: &Program) {
+        self.goal = None;
+        self.core.halt().ok();
+        self.clear_temporary().ok();
+        self.look(program, Reason::Request).ok();
+    }
+
+    /// Starts the program again and waits before its first instruction.
+    pub fn reset(&mut self, program: &Program) -> Result<()> {
+        self.goal = None;
+        self.core.probe.reset_and_halt()?;
+        self.core.moved(true);
+        self.clear_temporary()?;
+        self.stopped(program, Reason::Start)
+    }
+
+    /// Looks whether the core has halted by itself. Returns true if the state
+    /// has changed.
+    pub fn poll(&mut self, program: &Program) -> Result<bool> {
+        if self.goal.as_ref().is_some_and(|goal| !goal.waits()) {
+            return self.advance(program);
+        }
+        if self.state != State::Running {
+            return Ok(false);
+        }
+        let Some(halt) = self.core.poll()? else {
+            return Ok(false);
+        };
+        self.core_halted(program, halt)
+    }
+
+    fn core_halted(&mut self, program: &Program, halt: Halt) -> Result<bool> {
+        if self.goal.is_some() {
+            let pc = self.core.pc()?;
+            if self.temporary.contains(&pc) {
+                return self.arrived(program, pc);
+            }
+            // Something else was faster, for example a breakpoint in an
+            // interrupt. The user wants to see that.
+            self.goal = None;
+            self.clear_temporary()?;
+        }
+        self.stopped(program, halt.into())?;
+        Ok(true)
+    }
+
+    /// Describes where the core stands.
+    pub(crate) fn stopped(&mut self, program: &Program, reason: Reason) -> Result<()> {
+        self.frames = None;
+        let address = self.core.pc()?;
+        let explanation = fault::explain(&mut self.core).unwrap_or_default();
+        let frame = self.frames(program)?.first();
+        let (function, location) = match frame {
+            Some(frame) => (Some(frame.function.clone()), frame.location.clone()),
+            None => (None, None),
+        };
+        self.state = State::Halted(Stop {
+            reason: if explanation.is_empty() || reason != Reason::Breakpoint {
+                reason
+            } else {
+                Reason::Fault
+            },
+            address,
+            function,
+            location,
+            explanation,
+        });
+        Ok(())
+    }
+
+    /// The active functions. The core must be halted.
+    pub fn frames(&mut self, program: &Program) -> Result<&[symbols::Frame]> {
+        if self.frames.is_none() {
+            self.frames = Some(program.unwind(&mut self.core));
+        }
+        Ok(self.frames.as_deref().unwrap_or_default())
+    }
+
+    /// The function that the user looks at. `None` while the program runs,
+    /// when only variables with a fixed place can be seen.
+    pub fn frame(&mut self, program: &Program, index: usize) -> Result<Option<symbols::Frame>> {
+        if !self.state.is_halted() {
+            return Ok(None);
+        }
+        let frames = self.frames(program)?;
+        match frames.get(index) {
+            Some(frame) => Ok(Some(frame.clone())),
+            None if index == 0 => Ok(None),
+            None => error("this function is not active any more"),
+        }
+    }
+
+    /// The registers or the memory were changed by the user.
+    pub fn changed(&mut self) {
+        self.frames = None;
+    }
+
+    pub fn stack(&mut self, program: &Program) -> Result<Vec<Frame>> {
+        self.need_halt()?;
+        let frames = self.frames(program)?;
+        let frames = frames.iter().map(|frame| Frame {
+            function: frame.function.clone(),
+            address: frame.address,
+            location: frame.location.clone(),
+        });
+        Ok(frames.collect())
+    }
+
+    pub fn registers(&mut self) -> Result<Vec<api::RegisterValue>> {
+        self.need_halt()?;
+        /// Describes the floating point unit. Zero if there is none.
+        const MVFR0: u32 = 0xE000_EF40;
+        let floats = self.core.word(MVFR0).is_ok_and(|value| value != 0);
+        let count = if floats { 32 } else { 0 };
+        let mut values = Vec::new();
+        for register in Register::all().chain((0..count).map(Register::float)) {
+            values.push(api::RegisterValue {
+                name: register.name(),
+                value: self.core.read(register)?,
+            });
+        }
+        Ok(values)
+    }
+
+    /// New text from the program.
+    pub fn log(&mut self) -> Result<Vec<(u32, String)>> {
+        match &self.rtt {
+            Some(rtt) => rtt.receive(&mut self.core),
+            None => Ok(Vec::new()),
+        }
+    }
+
+    pub fn send_log(&mut self, text: &str) -> Result<()> {
+        let rtt = self.rtt.as_ref();
+        let rtt = rtt.ok_or_else(|| Error("the program does not use RTT".into()))?;
+        rtt.send(&mut self.core, text)
+    }
+}
+
+/// `WFI` and `WFE` wait for an interrupt or an event.
+pub(crate) fn sleeps(instruction: u32) -> bool {
+    matches!(instruction & 0xFFFF, 0xBF30 | 0xBF20)
+}

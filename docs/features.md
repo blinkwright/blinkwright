@@ -1,0 +1,167 @@
+<!-- Written by `cargo xtask features` from features.toml. Do not edit. -->
+
+# Features
+
+**21 of 100 done**, 30 in preview. The order of work is in the [roadmap](roadmap.md).
+
+| | Meaning |
+| --- | --- |
+| ● Done | Works. The link opens the test or the picture that shows it |
+| ◐ Preview | Can be tried, but was not tested on real hardware |
+| ○ Planned | Not there yet |
+
+## Files and workspace
+
+6 of 13 done
+
+| Function | Status | Step |
+| --- | --- | --- |
+| Open any folder, with a list of recent ones | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
+| File tree: create, rename, delete to the trash | [● Done](../apps/gui/src/files.rs) | Editor |
+| Open a file or run a command from one box | [● Done](../apps/gui/src/palette.rs) | Editor |
+| Search in the whole project | [● Done](../apps/gui/src/search.rs) | Editor |
+| Notice files changed by other programs | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
+| Ask before unsaved text is lost | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
+| Remember open tabs and breakpoints | ○ Planned | Editor |
+| Recover unsaved text after a crash | ○ Planned | Editor |
+| Replace in the whole project | ○ Planned | Editor |
+| Two files side by side | ○ Planned | Editor |
+| Application menu on Windows and Linux | ○ Planned | Editor |
+| Built-in terminal | ○ Planned | Build and projects |
+| Git: changed lines, compare, commit | ○ Planned | Build and projects |
+
+## Code editing
+
+12 of 20 done
+
+| Function | Status | Step |
+| --- | --- | --- |
+| Colours for C, C++ and CMake | [● Done](../docs/images/edit.png) | Editor |
+| Completion while typing<br><sub>clangd, with the headers of the Arm compiler</sub> | [● Done](../crates/language/tests/clangd.rs) | Editor |
+| Errors and warnings while typing | [● Done](../crates/language/tests/clangd.rs) | Editor |
+| Documentation when the pointer rests on a name | [● Done](../crates/language/tests/clangd.rs) | Editor |
+| Go to definition, go back | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
+| Switch between header and source | [● Done](../crates/language/tests/clangd.rs) | Editor |
+| Format a file, also when saving<br><sub>In the style of the project's .clang-format file</sub> | [● Done](../crates/language/tests/clangd.rs) | Editor |
+| Keep the indentation style of each file | [● Done](../apps/gui/src/files.rs) | Editor |
+| Settings in one window, applied at once | [● Done](../crates/settings/src/lib.rs) | Editor |
+| Guide for the first start: tools, chip, probe, build | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
+| Settings of the project: chip, probe, interface, speed, build | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
+| Download clangd for macOS, Windows and Linux<br><sub>Official package, checked before use</sub> | [● Done](../crates/tools/src/install.rs) | Editor |
+| Find references | ○ Planned | Editor |
+| Rename a symbol in all files | ○ Planned | Editor |
+| List the functions and types of a file | ○ Planned | Editor |
+| Apply the corrections that clangd proposes | ○ Planned | Editor |
+| Comment, move and duplicate lines | ○ Planned | Editor |
+| Fold functions and blocks | ○ Planned | Editor |
+| Colours for assembly and linker scripts | ○ Planned | Build and projects |
+| Explain a peripheral register in the code, from SVD | ○ Planned | Live inspection |
+
+## Probes and targets
+
+2 of 10 done
+
+| Function | Status | Step |
+| --- | --- | --- |
+| Find connected probes<br><sub>Waits for a test with real probes</sub> | ◐ Preview | Run control |
+| Identify an STM32 without reset or halt<br><sub>Waits for a test with real probes</sub> | ◐ Preview | Run control |
+| J-Link: full control<br><sub>SEGGER's library. Waits for a test with real probes</sub> | ◐ Preview | Run control |
+| ST-LINK/V2, V2-1, V3: full control<br><sub>Our own driver. Waits for a test with real probes</sub> | ◐ Preview | Run control |
+| Attach to a running program without reset<br><sub>Waits for a test with real probes</sub> | ◐ Preview | Run control |
+| Window, command line and assistants share one session | [● Done](../apps/cli/tests/debugging.rs) | Run control |
+| Debug on an emulated chip, without a board<br><sub>QEMU, for STM32F4</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Run control |
+| Share an ST-LINK with other ST programs<br><sub>ST-LINK server protocol</sub> | ○ Planned | More hardware |
+| Several cores in one session | ○ Planned | More hardware |
+| RISC-V | ○ Planned | More hardware |
+
+## Run control
+
+0 of 11 done
+
+| Function | Status | Step |
+| --- | --- | --- |
+| Breakpoints with a click beside the line<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Run control |
+| List of breakpoints, to switch off or remove<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Run control |
+| Run, halt, step over<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Run control |
+| Step into, step out, run to cursor, step one instruction<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Run control |
+| Reset, and reset then halt<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Run control |
+| Call stack<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Run control |
+| True state of each breakpoint and free hardware slots<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Run control |
+| Conditions and hit counts<br><sub>The core stops briefly. The window says so</sub> | ○ Planned | Run control |
+| Print a message without stopping in the source<br><sub>The core stops briefly</sub> | ○ Planned | Run control |
+| Stop when a variable is read or written<br><sub>Commonly up to four</sub> | ○ Planned | Live inspection |
+| Disassembly mixed with source | ○ Planned | Live inspection |
+
+## Live inspection
+
+0 of 23 done
+
+| Function | Status | Step |
+| --- | --- | --- |
+| Live Watch: variables while the program runs<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
+| Add any C expression, change a value while running<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
+| Open structures and arrays, choose the number format<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
+| Choose the rate, see the achieved one<br><sub>Shows the achieved rate. Works on the emulated chip</sub> | ◐ Preview | Live inspection |
+| Plot variables over time<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
+| Record values to a file<br><sub>`blinkwright watch` writes CSV</sub> | ◐ Preview | Live inspection |
+| Local variables of each function in the call stack<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
+| List and filter all static variables | ○ Planned | Live inspection |
+| Core registers<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
+| Peripheral registers with their fields, from SVD<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
+| Change a field, mark what changed, search by name<br><sub>Names of registers cannot be searched yet</sub> | ◐ Preview | Live inspection |
+| Own groups with the registers you use | ○ Planned | Live inspection |
+| Warn before reading a register that changes when read<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
+| Memory view with changed bytes marked<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
+| Any address: RAM, flash, peripherals, external memory<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
+| Edit, fill and search memory | ○ Planned | Live inspection |
+| Save memory to a file, compare it with a file or the program | ○ Planned | Live inspection |
+| Memory shown as variables with names and types | ○ Planned | Live inspection |
+| Stack content and highest use, with a limit | ○ Planned | Live inspection |
+| Explain a fault in words, with the line that caused it<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
+| Save the state of the board and open it later without hardware | ○ Planned | Live inspection |
+| RTT terminal<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
+| Semihosting output | ○ Planned | Live inspection |
+
+## Build and flash
+
+0 of 10 done
+
+| Function | Status | Step |
+| --- | --- | --- |
+| Build with CMake and Ninja, errors linked to the source<br><sub>The wanted build command can be set in the project</sub> | ◐ Preview | Build and projects |
+| Download Arm GNU and LLVM toolchains with a fixed version | ○ Planned | Build and projects |
+| Program, verify and erase flash<br><sub>Writes and verifies ELF files. Waits for a test with real probes</sub> | ◐ Preview | Build and projects |
+| External flash memories | ○ Planned | Build and projects |
+| Option bytes and protection<br><sub>Always ask first</sub> | ○ Planned | Build and projects |
+| New project from a chip or a board | ○ Planned | Build and projects |
+| Open STM32CubeMX projects that use CMake | ○ Planned | Build and projects |
+| Flash and RAM use by region, file and symbol | ○ Planned | Build and projects |
+| Stack use by call path, without running | ○ Planned | Trace and timing |
+| Import STM32CubeIDE, Keil and IAR projects | ○ Planned | More hardware |
+
+## Command line and assistants
+
+1 of 6 done
+
+| Function | Status | Step |
+| --- | --- | --- |
+| Commands with readable or JSON output | [● Done](../apps/cli/tests/debugging.rs) | Run control |
+| Every debug function as a command<br><sub>Every debug function of the window. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
+| MCP server for AI assistants | ○ Planned | Automation |
+| Permission levels: observe, control, modify, destroy | ○ Planned | Automation |
+| Show which client halted or changed something | ○ Planned | Automation |
+| Automated tests on real boards, with exit codes | ○ Planned | Automation |
+
+## Trace and timing
+
+0 of 7 done
+
+| Function | Status | Step |
+| --- | --- | --- |
+| SWO: messages, interrupts, variables, program counter<br><sub>One shared, limited channel</sub> | ○ Planned | Trace and timing |
+| Record each access to a variable<br><sub>Commonly up to four</sub> | ○ Planned | Trace and timing |
+| One timeline for interrupts, tasks, variables and messages | ○ Planned | Trace and timing |
+| Where the time goes, by function | ○ Planned | Trace and timing |
+| RTOS tasks, stacks and objects<br><sub>FreeRTOS, then Zephyr and ThreadX</sub> | ○ Planned | Trace and timing |
+| Power measurement<br><sub>STLINK-V3PWR first</sub> | ○ Planned | More hardware |
+| Instruction trace and code coverage<br><sub>Needs a trace probe such as J-Trace</sub> | ○ Planned | More hardware |

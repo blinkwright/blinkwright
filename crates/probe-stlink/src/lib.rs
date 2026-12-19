@@ -1,0 +1,738 @@
+//! Native driver for ST-LINK/V2, V2-1 and STLINK-V3.
+//!
+//! Talks to the probe directly over USB. On Windows this goes through the USB
+//! driver supplied by ST. Programming flash is left to ST's own
+//! STM32CubeProgrammer, which knows the flash of every STM32.
+
+mod programmer;
+mod usb;
+
+use std::{path::Path, thread, time::Duration};
+
+use probe::{
+    Error, Halt, Interface, Options, Probe, ProbeInfo, ProbeKind, Register, Result,
+    cortex_m::{self, Words},
+};
+use usb::UsbTransport;
+
+const COMMAND_LEN: usize = 16;
+
+mod cmd {
+    pub const GET_VERSION: u8 = 0xF1;
+    pub const DEBUG: u8 = 0xF2;
+    pub const DFU: u8 = 0xF3;
+    pub const SWIM: u8 = 0xF4;
+    pub const GET_MODE: u8 = 0xF5;
+    pub const GET_VOLTAGE: u8 = 0xF7;
+    pub const GET_VERSION_V3: u8 = 0xFB;
+
+    pub const DFU_EXIT: u8 = 0x07;
+    pub const SWIM_EXIT: u8 = 0x01;
+
+    // These follow `DEBUG`.
+    pub const READ_MEM32: u8 = 0x07;
+    pub const WRITE_MEM32: u8 = 0x08;
+    pub const READ_MEM8: u8 = 0x0C;
+    pub const WRITE_MEM8: u8 = 0x0D;
+    pub const EXIT: u8 = 0x21;
+    pub const ENTER: u8 = 0x30;
+    pub const DRIVE_RESET: u8 = 0x3C;
+    pub const LAST_STATUS: u8 = 0x3E;
+    pub const SET_SWD_DIVIDER: u8 = 0x43;
+    pub const SET_JTAG_DIVIDER: u8 = 0x44;
+    pub const OPEN_ACCESS_PORT: u8 = 0x4B;
+    pub const SET_SPEED_V3: u8 = 0x61;
+    pub const GET_SPEEDS_V3: u8 = 0x62;
+
+    pub const ENTER_SWD: u8 = 0xA3;
+    pub const ENTER_JTAG: u8 = 0xA4;
+    pub const RESET_LOW: u8 = 0;
+    pub const RESET_HIGH: u8 = 1;
+}
+
+const STATUS_OK: u8 = 0x80;
+/// The target was busy. The same request can succeed a moment later.
+const STATUS_WAIT: [u8; 2] = [0x10, 0x14];
+const MODE_DFU: u8 = 0;
+const MODE_DEBUG: u8 = 2;
+const MODE_SWIM: u8 = 3;
+
+/// Oldest firmware accepted. Older versions need an ST firmware update.
+const MIN_FIRMWARE_V2: u8 = 26;
+const MIN_FIRMWARE_V3: u8 = 3;
+/// From this firmware on, the access port must be opened first.
+const ACCESS_PORT_FIRMWARE_V2: u8 = 28;
+
+/// Speed in kHz and the matching divider of V2 and V2-1, fastest first.
+const SWD_DIVIDERS: [(u32, u16); 12] = [
+    (4000, 0),
+    (1800, 1),
+    (1200, 2),
+    (950, 3),
+    (480, 7),
+    (240, 15),
+    (125, 31),
+    (100, 40),
+    (50, 79),
+    (25, 158),
+    (15, 265),
+    (5, 798),
+];
+const JTAG_DIVIDERS: [(u32, u16); 7] = [
+    (9000, 4),
+    (4500, 8),
+    (2250, 16),
+    (1125, 32),
+    (562, 64),
+    (281, 128),
+    (140, 256),
+];
+
+/// The address counter of the access port wraps at this size.
+const BLOCK: usize = 1024;
+/// Longest transfer of single bytes that all models accept.
+const BYTES: usize = 64;
+
+/// Sends one command, then either sends `data` or reads `reply`.
+trait Transport: Send {
+    fn transfer(
+        &mut self,
+        command: &[u8; COMMAND_LEN],
+        data: &[u8],
+        reply: &mut [u8],
+    ) -> Result<()>;
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Version {
+    hardware: u8,
+    firmware: u8,
+}
+
+pub struct StLink {
+    info: ProbeInfo,
+    options: Options,
+    version: Version,
+    /// Absent only while ST's programmer uses the probe.
+    driver: Option<Driver<UsbTransport>>,
+}
+
+impl StLink {
+    pub fn open(info: &ProbeInfo, options: &Options) -> Result<Self> {
+        match info.kind {
+            ProbeKind::StLinkV2 | ProbeKind::StLinkV21 | ProbeKind::StLinkV3 => {}
+            other => return Err(Error::Unsupported(other.name().into())),
+        }
+        let driver = Driver::connect(UsbTransport::open(info)?, options)?;
+        Ok(Self {
+            info: info.clone(),
+            options: options.clone(),
+            version: driver.version,
+            driver: Some(driver),
+        })
+    }
+
+    fn driver(&mut self) -> Result<&mut Driver<UsbTransport>> {
+        if self.driver.is_none() {
+            let transport = UsbTransport::open(&self.info)?;
+            self.driver = Some(Driver::connect(transport, &self.options)?);
+        }
+        Ok(self.driver.as_mut().expect("connected above"))
+    }
+}
+
+impl Probe for StLink {
+    fn version(&self) -> String {
+        let name = self.info.kind.name();
+        format!("{name}, firmware J{}", self.version.firmware)
+    }
+
+    fn target_voltage_mv(&mut self) -> Result<Option<u32>> {
+        self.driver()?.voltage_mv().map(Some)
+    }
+
+    fn read_memory(&mut self, address: u32, data: &mut [u8]) -> Result<()> {
+        self.driver()?.read_memory(address, data)
+    }
+
+    fn write_memory(&mut self, address: u32, data: &[u8]) -> Result<()> {
+        self.driver()?.write_memory(address, data)
+    }
+
+    fn halted(&mut self) -> Result<Option<Halt>> {
+        cortex_m::halted(self.driver()?)
+    }
+
+    fn halt(&mut self) -> Result<()> {
+        cortex_m::halt(self.driver()?)
+    }
+
+    fn run(&mut self) -> Result<()> {
+        cortex_m::run(self.driver()?)
+    }
+
+    fn step(&mut self) -> Result<()> {
+        cortex_m::step(self.driver()?)
+    }
+
+    fn reset_and_halt(&mut self) -> Result<()> {
+        cortex_m::reset_and_halt(self.driver()?)
+    }
+
+    fn read_register(&mut self, register: Register) -> Result<u32> {
+        cortex_m::read_register(self.driver()?, register)
+    }
+
+    fn write_register(&mut self, register: Register, value: u32) -> Result<()> {
+        cortex_m::write_register(self.driver()?, register, value)
+    }
+
+    fn breakpoint_limit(&mut self) -> Result<usize> {
+        cortex_m::breakpoint_limit(self.driver()?)
+    }
+
+    fn set_breakpoint(&mut self, address: u32) -> Result<()> {
+        cortex_m::set_breakpoint(self.driver()?, address)
+    }
+
+    fn clear_breakpoint(&mut self, address: u32) -> Result<()> {
+        cortex_m::clear_breakpoint(self.driver()?, address)
+    }
+
+    fn program(&mut self, elf: &Path) -> Result<()> {
+        let program = programmer::find()?;
+        // Only one program at a time can use the probe.
+        self.driver = None;
+        let result = programmer::program(&program, &self.info.serial, &self.options, elf);
+        let driver = self.driver()?;
+        result?;
+        cortex_m::reset_and_halt(driver)
+    }
+}
+
+struct Driver<T: Transport> {
+    transport: T,
+    version: Version,
+    connected: bool,
+}
+
+impl<T: Transport> Driver<T> {
+    fn connect(transport: T, options: &Options) -> Result<Self> {
+        let mut driver = Self {
+            transport,
+            version: Version {
+                hardware: 0,
+                firmware: 0,
+            },
+            connected: false,
+        };
+        driver.version = driver.read_version()?;
+        let Version { hardware, firmware } = driver.version;
+        let minimum = if hardware < 3 {
+            MIN_FIRMWARE_V2
+        } else {
+            MIN_FIRMWARE_V3
+        };
+        if firmware < minimum {
+            return Err(Error::Unsupported(format!(
+                "ST-LINK firmware J{firmware} is too old; update to J{minimum} or later with ST's tool"
+            )));
+        }
+        driver.leave_other_modes()?;
+        driver.set_speed(options)?;
+        if options.under_reset {
+            driver.checked(&[cmd::DRIVE_RESET, cmd::RESET_LOW])?;
+        }
+        let connected = driver.enter(options.interface);
+        if options.under_reset {
+            // The core stops as soon as the reset line is released.
+            let halted = connected.and_then(|()| driver.catch_reset());
+            driver.checked(&[cmd::DRIVE_RESET, cmd::RESET_HIGH])?;
+            halted?;
+            thread::sleep(Duration::from_millis(20));
+            cortex_m::halt(&mut driver)?;
+        } else {
+            connected?;
+        }
+        cortex_m::enable(&mut driver)?;
+        Ok(driver)
+    }
+
+    fn catch_reset(&mut self) -> Result<()> {
+        self.write_word(0xE000_EDF0, 0xA05F_0001)?;
+        self.write_word(0xE000_EDFC, 1)
+    }
+
+    fn command<const N: usize>(&mut self, bytes: &[u8]) -> Result<[u8; N]> {
+        let mut reply = [0; N];
+        self.transfer(bytes, &[], &mut reply)?;
+        Ok(reply)
+    }
+
+    fn transfer(&mut self, bytes: &[u8], data: &[u8], reply: &mut [u8]) -> Result<()> {
+        let mut command = [0; COMMAND_LEN];
+        command[..bytes.len()].copy_from_slice(bytes);
+        self.transport.transfer(&command, data, reply)
+    }
+
+    /// A debug command whose reply starts with a status.
+    fn checked(&mut self, bytes: &[u8]) -> Result<()> {
+        let command = [&[cmd::DEBUG], bytes].concat();
+        let [status, _] = self.command(&command)?;
+        if status == STATUS_OK {
+            return Ok(());
+        }
+        Err(Error::Target(format!(
+            "no connection (status {status:#04x}); check power and wiring"
+        )))
+    }
+
+    fn read_version(&mut self) -> Result<Version> {
+        let reply: [u8; 6] = self.command(&[cmd::GET_VERSION])?;
+        let packed = u16::from_be_bytes([reply[0], reply[1]]);
+        if packed >> 12 >= 3 {
+            // Newer probes report full version numbers through another command.
+            let reply: [u8; 12] = self.command(&[cmd::GET_VERSION_V3])?;
+            return Ok(Version {
+                hardware: reply[0],
+                firmware: reply[2],
+            });
+        }
+        Ok(Version {
+            hardware: (packed >> 12) as u8,
+            firmware: ((packed >> 6) & 0x3F) as u8,
+        })
+    }
+
+    /// The probe can be left in another mode by a previous program.
+    fn leave_other_modes(&mut self) -> Result<()> {
+        let [mode, _] = self.command(&[cmd::GET_MODE])?;
+        let exit = match mode {
+            MODE_DFU => [cmd::DFU, cmd::DFU_EXIT],
+            MODE_DEBUG => [cmd::DEBUG, cmd::EXIT],
+            MODE_SWIM => [cmd::SWIM, cmd::SWIM_EXIT],
+            _ => return Ok(()),
+        };
+        self.command::<0>(&exit).map(|_| ())
+    }
+
+    fn set_speed(&mut self, options: &Options) -> Result<()> {
+        let jtag = options.interface == Interface::Jtag;
+        if self.version.hardware < 3 {
+            let (command, dividers) = if jtag {
+                (cmd::SET_JTAG_DIVIDER, &JTAG_DIVIDERS[..])
+            } else {
+                (cmd::SET_SWD_DIVIDER, &SWD_DIVIDERS[..])
+            };
+            let divider = nearest(dividers.iter().copied(), options.speed_khz);
+            let [low, high] = divider.unwrap_or(1).to_le_bytes();
+            return self.checked(&[command, low, high]);
+        }
+        let reply: [u8; 52] = self.command(&[cmd::DEBUG, cmd::GET_SPEEDS_V3, jtag.into()])?;
+        let count = usize::from(reply[8]).min(10);
+        let speeds = reply[12..].as_chunks().0.iter().take(count).map(|bytes| {
+            let speed = u32::from_le_bytes(*bytes);
+            (speed, speed)
+        });
+        let Some(speed) = nearest(speeds, options.speed_khz) else {
+            return Err(Error::Usb("the probe reports no speeds".into()));
+        };
+        let s = speed.to_le_bytes();
+        let command = [
+            cmd::DEBUG,
+            cmd::SET_SPEED_V3,
+            jtag.into(),
+            0,
+            s[0],
+            s[1],
+            s[2],
+            s[3],
+        ];
+        let reply: [u8; 8] = self.command(&command)?;
+        if reply[0] != STATUS_OK {
+            return Err(Error::Usb(format!("the probe refuses {speed} kHz")));
+        }
+        Ok(())
+    }
+
+    fn enter(&mut self, interface: Interface) -> Result<()> {
+        let mode = match interface {
+            Interface::Swd => cmd::ENTER_SWD,
+            Interface::Jtag => cmd::ENTER_JTAG,
+        };
+        self.checked(&[cmd::ENTER, mode])?;
+        self.connected = true;
+        let Version { hardware, firmware } = self.version;
+        if hardware >= 3 || firmware >= ACCESS_PORT_FIRMWARE_V2 {
+            self.checked(&[cmd::OPEN_ACCESS_PORT, 0])?;
+        }
+        Ok(())
+    }
+
+    fn voltage_mv(&mut self) -> Result<u32> {
+        let r: [u8; 8] = self.command(&[cmd::GET_VOLTAGE])?;
+        let reference = u32::from_le_bytes([r[0], r[1], r[2], r[3]]);
+        let measured = u32::from_le_bytes([r[4], r[5], r[6], r[7]]);
+        if reference == 0 {
+            return Err(Error::Usb("invalid voltage reading".into()));
+        }
+        // The probe measures half the target voltage against a 1.2 V reference.
+        Ok((u64::from(measured) * 2400 / u64::from(reference)) as u32)
+    }
+
+    fn read_memory(&mut self, address: u32, data: &mut [u8]) -> Result<()> {
+        let mut position = 0;
+        for part in parts(address, data.len()) {
+            let part_data = &mut data[position..position + part.length];
+            let code = if part.words {
+                cmd::READ_MEM32
+            } else {
+                cmd::READ_MEM8
+            };
+            self.access(code, &part, |driver, command| {
+                // A single byte comes with a second, meaningless one.
+                let mut reply = vec![0; part.length.max(2)];
+                driver.transfer(command, &[], &mut reply)?;
+                part_data.copy_from_slice(&reply[..part.length]);
+                Ok(())
+            })?;
+            position += part.length;
+        }
+        Ok(())
+    }
+
+    fn write_memory(&mut self, address: u32, data: &[u8]) -> Result<()> {
+        let mut position = 0;
+        for part in parts(address, data.len()) {
+            let part_data = &data[position..position + part.length];
+            let code = if part.words {
+                cmd::WRITE_MEM32
+            } else {
+                cmd::WRITE_MEM8
+            };
+            self.access(code, &part, |driver, command| {
+                driver.transfer(command, part_data, &mut [])
+            })?;
+            position += part.length;
+        }
+        Ok(())
+    }
+
+    /// Runs a memory command, and again if the target was busy.
+    fn access(
+        &mut self,
+        code: u8,
+        part: &Part,
+        mut transfer: impl FnMut(&mut Self, &[u8]) -> Result<()>,
+    ) -> Result<()> {
+        let a = part.address.to_le_bytes();
+        let length = (part.length as u16).to_le_bytes();
+        let command = [
+            cmd::DEBUG,
+            code,
+            a[0],
+            a[1],
+            a[2],
+            a[3],
+            length[0],
+            length[1],
+        ];
+        let mut pause = Duration::from_millis(1);
+        loop {
+            transfer(self, &command)?;
+            // The transfer always succeeds. Errors are reported separately.
+            let status: [u8; 12] = self.command(&[cmd::DEBUG, cmd::LAST_STATUS])?;
+            if status[0] == STATUS_OK {
+                return Ok(());
+            }
+            if !STATUS_WAIT.contains(&status[0]) || pause > Duration::from_millis(64) {
+                return Err(Error::Target(format!(
+                    "cannot access {:#010x} (status {:#04x})",
+                    part.address, status[0]
+                )));
+            }
+            thread::sleep(pause);
+            pause *= 2;
+        }
+    }
+}
+
+impl<T: Transport> Words for Driver<T> {
+    fn read_word(&mut self, address: u32) -> Result<u32> {
+        let mut data = [0; 4];
+        self.read_memory(address, &mut data)?;
+        Ok(u32::from_le_bytes(data))
+    }
+
+    fn write_word(&mut self, address: u32, value: u32) -> Result<()> {
+        self.write_memory(address, &value.to_le_bytes())
+    }
+}
+
+impl<T: Transport> Drop for Driver<T> {
+    fn drop(&mut self) {
+        if self.connected {
+            // Nothing useful can be done if the probe was unplugged.
+            let _ = cortex_m::release(self);
+            let _ = self.command::<0>(&[cmd::DEBUG, cmd::EXIT]);
+        }
+    }
+}
+
+/// The fastest speed that is not above the wanted one, or else the slowest.
+fn nearest<V: Copy>(speeds: impl Iterator<Item = (u32, V)> + Clone, wanted: u32) -> Option<V> {
+    let allowed = speeds.clone().filter(|(speed, _)| *speed <= wanted);
+    allowed
+        .max_by_key(|(speed, _)| *speed)
+        .or_else(|| speeds.min_by_key(|(speed, _)| *speed))
+        .map(|(_, value)| value)
+}
+
+#[derive(Debug, PartialEq)]
+struct Part {
+    address: u32,
+    length: usize,
+    words: bool,
+}
+
+/// Splits a range so that whole words are used wherever possible.
+fn parts(address: u32, length: usize) -> Vec<Part> {
+    let mut parts = Vec::new();
+    let (mut address, mut left) = (address, length);
+    while left > 0 {
+        let offset = address as usize % 4;
+        let words = offset == 0 && left >= 4;
+        let length = if words {
+            (left & !3).min(BLOCK - address as usize % BLOCK)
+        } else if offset != 0 {
+            left.min(4 - offset)
+        } else {
+            left.min(BYTES)
+        };
+        parts.push(Part {
+            address,
+            length,
+            words,
+        });
+        address = address.wrapping_add(length as u32);
+        left -= length;
+    }
+    parts
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{
+        collections::{HashMap, VecDeque},
+        sync::{Arc, Mutex},
+    };
+
+    use super::*;
+
+    type Log = Arc<Mutex<Vec<[u8; COMMAND_LEN]>>>;
+
+    /// A probe with scripted replies for setup and a memory for the target.
+    struct Fake {
+        version: Vec<u8>,
+        mode: u8,
+        enter: u8,
+        memory: HashMap<u32, u8>,
+        /// Status of the next memory accesses. Empty means success.
+        statuses: VecDeque<u8>,
+        log: Log,
+    }
+
+    impl Fake {
+        fn new() -> Self {
+            Self {
+                version: vec![0x29, 0x47, 0x83, 0x04, 0x48, 0x37],
+                mode: 1,
+                enter: STATUS_OK,
+                memory: HashMap::new(),
+                statuses: VecDeque::new(),
+                log: Log::default(),
+            }
+        }
+
+        fn connect(self) -> (Result<Driver<Fake>>, Log) {
+            let log = self.log.clone();
+            (Driver::connect(self, &Options::default()), log)
+        }
+    }
+
+    impl Transport for Fake {
+        fn transfer(
+            &mut self,
+            command: &[u8; COMMAND_LEN],
+            data: &[u8],
+            reply: &mut [u8],
+        ) -> Result<()> {
+            self.log.lock().unwrap().push(*command);
+            let address = u32::from_le_bytes(command[2..6].try_into().unwrap());
+            let length = usize::from(u16::from_le_bytes([command[6], command[7]]));
+            let mut answer = match command[..2] {
+                [cmd::GET_VERSION, _] => self.version.clone(),
+                [cmd::GET_VERSION_V3, _] => vec![3, 0, 15, 7, 0, 0, 0, 0, 0x83, 0x04, 0x4F, 0x37],
+                [cmd::GET_MODE, _] => vec![self.mode, 0],
+                [cmd::GET_VOLTAGE, _] => vec![0xDC, 0x05, 0, 0, 0x0E, 0x08, 0, 0], // 1500, 2062
+                [cmd::DEBUG, cmd::ENTER] => vec![self.enter, 0],
+                [cmd::DEBUG, cmd::GET_SPEEDS_V3] => {
+                    let speeds = [24000u32, 8000, 3300, 1000].map(u32::to_le_bytes).concat();
+                    [&[STATUS_OK, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0][..], &speeds].concat()
+                }
+                [cmd::DEBUG, cmd::LAST_STATUS] => {
+                    vec![self.statuses.pop_front().unwrap_or(STATUS_OK)]
+                }
+                [cmd::DEBUG, cmd::READ_MEM32 | cmd::READ_MEM8] => (address..)
+                    .take(length)
+                    .map(|a| self.memory.get(&a).copied().unwrap_or(0))
+                    .collect(),
+                [cmd::DEBUG, cmd::WRITE_MEM32 | cmd::WRITE_MEM8] => {
+                    assert_eq!(data.len(), length);
+                    self.memory.extend((address..).zip(data.iter().copied()));
+                    Vec::new()
+                }
+                _ => vec![STATUS_OK],
+            };
+            answer.resize(reply.len(), 0);
+            reply.copy_from_slice(&answer);
+            Ok(())
+        }
+    }
+
+    fn sent(log: &Log, command: &[u8]) -> bool {
+        log.lock().unwrap().iter().any(|c| c.starts_with(command))
+    }
+
+    #[test]
+    fn connects_without_reset_and_disconnects() {
+        let (driver, log) = Fake::new().connect();
+        let driver = driver.unwrap();
+        let v = driver.version;
+        assert_eq!((v.hardware, v.firmware), (2, 37));
+        drop(driver);
+        assert!(sent(&log, &[0xF2, 0x30, 0xA3]));
+        assert!(!sent(&log, &[0xF2, cmd::DRIVE_RESET]));
+        let log = log.lock().unwrap();
+        assert_eq!(log.last().unwrap()[..2], [0xF2, 0x21]);
+    }
+
+    #[test]
+    fn connects_under_reset_only_when_asked() {
+        let fake = Fake::new();
+        let log = fake.log.clone();
+        let options = Options {
+            under_reset: true,
+            ..Options::default()
+        };
+        Driver::connect(fake, &options).unwrap();
+        let log = log.lock().unwrap();
+        let find = |command: &[u8]| log.iter().position(|c| c.starts_with(command)).unwrap();
+        let low = find(&[0xF2, cmd::DRIVE_RESET, 0]);
+        let enter = find(&[0xF2, cmd::ENTER]);
+        let high = find(&[0xF2, cmd::DRIVE_RESET, 1]);
+        assert!(low < enter && enter < high);
+    }
+
+    #[test]
+    fn reads_the_extended_version_of_v3_probes() {
+        let mut fake = Fake::new();
+        fake.version = vec![0x30, 0, 0x83, 0x04, 0x4F, 0x37];
+        let (driver, log) = fake.connect();
+        let version = driver.unwrap().version;
+        assert_eq!((version.hardware, version.firmware), (3, 15));
+        // The nearest speed below 4000 kHz.
+        let [low, high, ..] = 3300u32.to_le_bytes();
+        assert!(sent(&log, &[0xF2, cmd::SET_SPEED_V3, 0, 0, low, high]));
+        assert!(sent(&log, &[0xF2, cmd::OPEN_ACCESS_PORT, 0]));
+    }
+
+    #[test]
+    fn leaves_dfu_mode_first() {
+        let mut fake = Fake::new();
+        fake.mode = MODE_DFU;
+        let (driver, log) = fake.connect();
+        driver.unwrap();
+        assert!(sent(&log, &[0xF3, 0x07]));
+    }
+
+    #[test]
+    fn reads_memory_little_endian() {
+        let mut fake = Fake::new();
+        let id = 0x410F_C241u32.to_le_bytes();
+        fake.memory.extend((0xE000_ED00..).zip(id));
+        let (driver, log) = fake.connect();
+        assert_eq!(driver.unwrap().read_word(0xE000_ED00), Ok(0x410F_C241));
+        assert!(sent(&log, &[0xF2, 0x07, 0x00, 0xED, 0x00, 0xE0, 4, 0]));
+    }
+
+    #[test]
+    fn writes_back_what_it_reads() {
+        let (driver, _) = Fake::new().connect();
+        let mut driver = driver.unwrap();
+        let data: Vec<u8> = (0..=255).cycle().take(3000).collect();
+        driver.write_memory(0x2000_0003, &data).unwrap();
+        let mut back = vec![0; data.len()];
+        driver.read_memory(0x2000_0003, &mut back).unwrap();
+        assert_eq!(back, data);
+    }
+
+    #[test]
+    fn splits_ranges_at_words_and_blocks() {
+        let part = |address, length, words| Part {
+            address,
+            length,
+            words,
+        };
+        assert_eq!(
+            parts(0x2000_03FE, 9),
+            [
+                part(0x2000_03FE, 2, false),
+                part(0x2000_0400, 4, true),
+                part(0x2000_0404, 3, false)
+            ]
+        );
+        assert_eq!(
+            parts(0x2000_0300, 0x200),
+            [
+                part(0x2000_0300, 0x100, true),
+                part(0x2000_0400, 0x100, true)
+            ]
+        );
+    }
+
+    #[test]
+    fn reports_a_failed_read_and_retries_a_busy_target() {
+        let (driver, _) = Fake::new().connect();
+        let mut driver = driver.unwrap();
+        driver.transport.statuses = VecDeque::from([0x16]);
+        assert!(matches!(
+            driver.read_word(0x1000_0000),
+            Err(Error::Target(_))
+        ));
+        driver.transport.statuses = VecDeque::from([0x10, 0x14]);
+        assert_eq!(driver.read_word(0x2000_0000), Ok(0));
+    }
+
+    #[test]
+    fn reports_a_missing_target() {
+        let mut fake = Fake::new();
+        fake.enter = 0x09;
+        assert!(matches!(fake.connect().0, Err(Error::Target(_))));
+    }
+
+    #[test]
+    fn chooses_the_nearest_speed_below() {
+        let choose = |khz| nearest(SWD_DIVIDERS.iter().copied(), khz);
+        assert_eq!(choose(4000), Some(0));
+        assert_eq!(choose(10_000), Some(0));
+        assert_eq!(choose(1000), Some(3));
+        assert_eq!(choose(1), Some(798));
+    }
+
+    #[test]
+    fn converts_voltage() {
+        let (driver, _) = Fake::new().connect();
+        assert_eq!(driver.unwrap().voltage_mv(), Ok(3299));
+    }
+}

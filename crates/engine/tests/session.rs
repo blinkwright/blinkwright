@@ -1,0 +1,544 @@
+//! Debugs the demo program on the emulated chip, through the same connection
+//! that the window and the command line use. Skipped without QEMU or without a
+//! build of the demo.
+
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    sync::{
+        atomic::{AtomicU32, Ordering},
+        mpsc::{Receiver, channel},
+    },
+    thread,
+    time::{Duration, Instant},
+};
+
+use api::*;
+use client::Client;
+
+struct Debugger {
+    client: Client,
+    events: Receiver<Event>,
+    folder: PathBuf,
+    sources: PathBuf,
+}
+
+impl Drop for Debugger {
+    fn drop(&mut self) {
+        self.client.call(&Shutdown {}).ok();
+        fs::remove_dir_all(&self.folder).ok();
+    }
+}
+
+impl Debugger {
+    fn new() -> Option<Self> {
+        static NUMBER: AtomicU32 = AtomicU32::new(0);
+        let demo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../firmware/demo");
+        let demo = demo.canonicalize().unwrap();
+        let elf = demo.join("build/motor-control.elf");
+        if tools::find(tools::Tool::Emulator, None).is_none() || !elf.is_file() {
+            eprintln!("skipped: QEMU or the demo program is missing");
+            return None;
+        }
+        let number = NUMBER.fetch_add(1, Ordering::Relaxed);
+        let name = format!("blinkwright-engine-{}-{number}", std::process::id());
+        let folder = std::env::temp_dir().join(name);
+        fs::create_dir_all(&folder).unwrap();
+        let mut project = project::Project::default();
+        project.target.chip = "STM32F407VG".into();
+        project.debug.probe = "emulator".into();
+        project.build.program = elf.to_str().unwrap().into();
+        project.save(&folder).unwrap();
+
+        let served = folder.canonicalize().unwrap();
+        thread::spawn(move || engine::serve(&served).unwrap());
+        let (sender, events) = channel();
+        let begin = Instant::now();
+        let client = loop {
+            let sender = sender.clone();
+            let on_event = move |event| {
+                sender.send(event).ok();
+            };
+            match Client::connect_existing(&folder, on_event) {
+                Ok(client) => break client,
+                Err(error) if begin.elapsed() > Duration::from_secs(5) => panic!("{error}"),
+                Err(_) => thread::sleep(Duration::from_millis(10)),
+            }
+        };
+        Some(Self {
+            client,
+            events,
+            folder,
+            sources: demo.join("src"),
+        })
+    }
+
+    fn call<R: Request>(&self, request: R) -> R::Reply
+    where
+        R::Reply: Send + 'static,
+    {
+        self.client.call(&request).unwrap()
+    }
+
+    fn fails<R: Request>(&self, request: R) -> String
+    where
+        R::Reply: Send + 'static,
+    {
+        match self.client.call(&request) {
+            Ok(_) => panic!("{} must fail", R::METHOD),
+            Err(failure) => failure.message,
+        }
+    }
+
+    fn event<T>(&self, wanted: impl Fn(Event) -> Option<T>) -> T {
+        let end = Instant::now() + Duration::from_secs(5);
+        loop {
+            let left = end.saturating_duration_since(Instant::now());
+            let event = self.events.recv_timeout(left).expect("an event in time");
+            if let Some(found) = wanted(event) {
+                return found;
+            }
+        }
+    }
+
+    /// Waits until the program stands, and returns where.
+    fn stop(&self) -> Stop {
+        self.event(|event| match event {
+            Event::State(State::Halted(stop)) => Some(stop),
+            _ => None,
+        })
+    }
+
+    /// Writes the program and waits for `main`.
+    fn start(&self) -> Stop {
+        self.call(Connect { program: true });
+        loop {
+            let stop = self.stop();
+            if stop.function.as_deref() == Some("main") {
+                return stop;
+            }
+        }
+    }
+
+    fn step(&self, kind: StepKind) -> Stop {
+        while self.events.try_recv().is_ok() {}
+        self.call(Step { kind });
+        self.stop()
+    }
+
+    fn file(&self, name: &str) -> PathBuf {
+        self.sources.join(name)
+    }
+
+    fn line(&self, file: &str, text: &str) -> u32 {
+        let source = fs::read_to_string(self.file(file)).unwrap();
+        let index = source.lines().position(|line| line.contains(text));
+        index.unwrap() as u32 + 1
+    }
+
+    fn set(&self, file: &str, lines: &[u32]) -> Vec<Breakpoint> {
+        self.call(SetBreakpoints {
+            file: self.file(file),
+            lines: lines.into(),
+        })
+    }
+
+    fn value(&self, expression: &str) -> String {
+        self.call(Evaluate {
+            expression: expression.into(),
+            frame: 0,
+            format: Format::Automatic,
+        })
+        .text
+    }
+}
+
+fn line(stop: &Stop) -> u32 {
+    stop.location.as_ref().unwrap().line
+}
+
+#[test]
+fn stops_at_breakpoints_and_goes_on() {
+    let Some(debugger) = Debugger::new() else {
+        return;
+    };
+    let wanted = debugger.line("main.c", "motor_step(&motor");
+    let set = debugger.set("main.c", &[wanted, 1]);
+    // Known before a chip is connected.
+    assert_eq!(set[0].state, BreakpointState::NoCode);
+    assert_eq!(set[1].state, BreakpointState::Ready { line: wanted });
+
+    let stop = debugger.start();
+    assert_eq!(stop.reason, Reason::Start);
+    // The variable before this call needs no code of its own.
+    assert_eq!(line(&stop), debugger.line("main.c", "    board_init();"));
+
+    let mut before = None;
+    for _ in 0..3 {
+        debugger.call(Run {});
+        let stop = debugger.stop();
+        assert_eq!((stop.reason, line(&stop)), (Reason::Breakpoint, wanted));
+        let now: u32 = debugger.value("now").parse().unwrap();
+        assert!(before < Some(now), "time goes on between the stops");
+        before = Some(now);
+    }
+    let names = debugger.call(GetStack {});
+    assert_eq!(names[0].function, "main");
+    assert_eq!(names.last().unwrap().function, "Reset_Handler");
+
+    // Without breakpoints it runs until it is halted.
+    debugger.set("main.c", &[]);
+    debugger.call(Run {});
+    thread::sleep(Duration::from_millis(50));
+    assert_eq!(debugger.call(GetStatus {}).state, State::Running);
+    assert!(debugger.fails(GetStack {}).contains("halt it"));
+    let State::Halted(stop) = debugger.call(Pause {}) else {
+        panic!("not halted");
+    };
+    assert_eq!(stop.reason, Reason::Request);
+}
+
+#[test]
+fn tells_which_breakpoints_have_no_place() {
+    let Some(debugger) = Debugger::new() else {
+        return;
+    };
+    debugger.start();
+    let lines: Vec<u32> = (1..80).collect();
+    let set = debugger.set("main.c", &lines);
+    let no_slot = |b: &&Breakpoint| b.state == BreakpointState::NoSlot { limit: 5 };
+    assert!(set.iter().any(|b| no_slot(&b)));
+    assert!(
+        set.iter()
+            .any(|b| matches!(b.state, BreakpointState::Ready { .. }))
+    );
+}
+
+#[test]
+fn steps_through_functions() {
+    let Some(debugger) = Debugger::new() else {
+        return;
+    };
+    let call = debugger.line("main.c", "motor_step(&motor");
+    debugger.set("main.c", &[call]);
+    debugger.start();
+    debugger.call(Run {});
+    assert_eq!(line(&debugger.stop()), call);
+
+    let over = debugger.step(StepKind::Over);
+    assert_eq!(over.reason, Reason::Step);
+    assert_eq!(
+        line(&over),
+        debugger.line("main.c", "pwm_set_duty(motor.duty)")
+    );
+
+    // Around the loop to the same call again. It first calls two others.
+    debugger.call(Run {});
+    debugger.stop();
+    let mut visited = Vec::new();
+    for _ in 0..12 {
+        let stop = debugger.step(StepKind::Into);
+        let function = stop.function.unwrap();
+        if function == "motor_step" {
+            break;
+        }
+        visited.push(function);
+        if visited.last().unwrap() != "main" {
+            debugger.step(StepKind::Out);
+        }
+    }
+    assert!(visited.contains(&"encoder_read_rpm".into()), "{visited:?}");
+    assert!(visited.contains(&"shunt_read_ma".into()), "{visited:?}");
+    let stack = debugger.call(GetStack {});
+    assert_eq!(stack[0].function, "motor_step");
+    assert_eq!(stack[1].function, "main");
+    let locals = debugger.call(GetLocals {
+        frame: 0,
+        format: Format::Automatic,
+    });
+    assert!(locals.iter().any(|local| local.name == "motor"));
+
+    let out = debugger.step(StepKind::Out);
+    assert_eq!(out.function.as_deref(), Some("main"));
+    // The call is the last instruction of its line.
+    assert!((call..=call + 1).contains(&line(&out)));
+}
+
+#[test]
+fn steps_over_a_line_that_waits() {
+    let Some(debugger) = Debugger::new() else {
+        return;
+    };
+    debugger.start();
+    // `board_init` waits for clocks and takes many instructions.
+    let begin = Instant::now();
+    let stop = debugger.step(StepKind::Over);
+    assert_eq!(line(&stop), debugger.line("main.c", "motor_init(&motor"));
+    assert!(begin.elapsed() < Duration::from_secs(2));
+
+    let before = stop.address;
+    let stop = debugger.step(StepKind::Instruction);
+    assert!((2..=4).contains(&(stop.address - before)));
+
+    let target = debugger.line("main.c", "update_led(now);");
+    debugger.call(RunTo {
+        file: debugger.file("main.c"),
+        line: target,
+    });
+    assert_eq!(line(&debugger.stop()), target);
+}
+
+#[test]
+fn reads_and_changes_variables() {
+    let Some(debugger) = Debugger::new() else {
+        return;
+    };
+    debugger.start();
+    debugger.call(Run {});
+    thread::sleep(Duration::from_millis(100));
+    // Variables with a fixed place are visible while the program runs.
+    let time = || debugger.value("ticks_ms").parse::<u32>().unwrap();
+    let before = time();
+    thread::sleep(Duration::from_millis(50));
+    assert!(time() > before);
+    assert!(
+        debugger
+            .fails(Evaluate {
+                expression: "last_control".into(),
+                frame: 0,
+                format: Format::Automatic
+            })
+            .contains("last_control")
+    );
+
+    debugger.call(Pause {});
+    let assign = |expression: &str, value: &str| {
+        debugger.call(Assign {
+            expression: expression.into(),
+            value: value.into(),
+            frame: 0,
+        })
+    };
+    assert_eq!(assign("ticks_ms", "123456").text, "123456");
+    let motor = debugger.call(Evaluate {
+        expression: "motor".into(),
+        frame: 0,
+        format: Format::Automatic,
+    });
+    assert!(motor.children.len() > 3);
+    for child in &motor.children {
+        debugger.value(&child.expression);
+    }
+
+    let memory = debugger.call(ReadMemory {
+        address: "&ticks_ms".into(),
+        length: 4,
+    });
+    assert_eq!(memory.data, 123_456u32.to_le_bytes());
+    debugger.call(WriteMemory {
+        address: "ticks_ms".into(),
+        data: vec![1, 0, 0, 0],
+    });
+    assert_eq!(debugger.value("ticks_ms"), "1");
+
+    let registers = debugger.call(GetRegisters {});
+    assert_eq!(registers[15].name, "pc");
+    assert_eq!(
+        registers.len(),
+        19 + 32,
+        "the core has a floating point unit"
+    );
+    debugger.call(WriteRegister {
+        name: "r9".into(),
+        value: 77,
+    });
+    assert_eq!(debugger.value("$r9"), "77");
+
+    let statics = debugger.call(ListStatics {});
+    assert!(statics.iter().any(|s| s.name == "motor"));
+    // Nothing is at this address.
+    assert!(
+        debugger
+            .fails(ReadMemory {
+                address: "0xC0000000".into(),
+                length: 4
+            })
+            .contains("read")
+    );
+}
+
+#[test]
+fn follows_variables_while_the_program_runs() {
+    let Some(debugger) = Debugger::new() else {
+        return;
+    };
+    debugger.start();
+    debugger.call(SetWatch {
+        expressions: vec![
+            "motor.speed_rpm".into(),
+            "ticks_ms".into(),
+            "nothing".into(),
+        ],
+        rate: 200,
+        format: Format::Automatic,
+    });
+    debugger.call(Run {});
+    let begin = Instant::now();
+    let mut points = Vec::new();
+    let mut texts = Vec::new();
+    let mut rate = 0.0;
+    while begin.elapsed() < Duration::from_millis(700) {
+        let samples = debugger.event(|event| match event {
+            Event::Samples(samples) if samples.rate > 0.0 => Some(samples),
+            _ => None,
+        });
+        points.extend(samples.points);
+        rate = samples.rate;
+        if !samples.values.is_empty() {
+            texts = samples.values;
+        }
+    }
+    assert!(points.len() > 80, "only {} points", points.len());
+    assert!((100.0..=250.0).contains(&rate), "{rate} samples per second");
+    assert!(points.is_sorted_by_key(|point| point.values[1]));
+    assert!(points.is_sorted_by(|a, b| a.time < b.time));
+    let Watched::Value(speed) = &texts[0] else {
+        panic!("{:?}", texts[0]);
+    };
+    assert!(speed.number.unwrap() > 0.0);
+    assert!(matches!(&texts[2], Watched::Error(why) if why.contains("nothing")));
+}
+
+#[test]
+fn shows_text_from_the_program() {
+    let Some(debugger) = Debugger::new() else {
+        return;
+    };
+    debugger.start();
+    debugger.call(Run {});
+    let text = debugger.event(|event| match event {
+        Event::Log(log) => Some(log.text),
+        _ => None,
+    });
+    assert!(!text.trim().is_empty());
+    let why = debugger.fails(SendLog { text: "x".into() });
+    assert_eq!(why, "the program has no RTT input");
+}
+
+#[test]
+fn starts_again_and_disconnects() {
+    let Some(debugger) = Debugger::new() else {
+        return;
+    };
+    assert!(debugger.fails(Run {}).contains("no chip is connected"));
+    debugger.start();
+    let status = debugger.call(GetStatus {});
+    assert_eq!(status.connection.unwrap().core, "Cortex-M4");
+    let State::Halted(stop) = debugger.call(Reset { halt: true }) else {
+        panic!("not halted");
+    };
+    assert_eq!(stop.function.as_deref(), Some("Reset_Handler"));
+    debugger.call(Reset { halt: false });
+    assert_eq!(debugger.call(GetStatus {}).state, State::Running);
+    debugger.call(Disconnect {});
+    let status = debugger.call(GetStatus {});
+    assert_eq!(
+        (status.connection, status.state),
+        (None, State::Disconnected)
+    );
+}
+
+#[test]
+fn two_clients_see_the_same_session() {
+    let Some(debugger) = Debugger::new() else {
+        return;
+    };
+    let (sender, events) = channel();
+    let other = Client::connect_existing(&debugger.folder, move |event| {
+        sender.send(event).ok();
+    })
+    .unwrap();
+    debugger.start();
+    other.call(&Run {}).unwrap();
+    assert_eq!(debugger.call(GetStatus {}).state, State::Running);
+    debugger.call(Pause {});
+    let halted = |event: &Event| matches!(event, Event::State(State::Halted(_)));
+    while !halted(&events.recv_timeout(Duration::from_secs(5)).unwrap()) {}
+    // Leaving does not disturb the others.
+    drop(other);
+    let closed = events.iter().last();
+    assert_eq!(closed, Some(Event::Closed));
+    assert!(debugger.call(GetStatus {}).state.is_halted());
+}
+
+#[test]
+fn builds_and_reports_errors() {
+    let Some(debugger) = Debugger::new() else {
+        return;
+    };
+    let mut project = project::Project::load(&debugger.folder).unwrap();
+    project.build.command = if cfg!(windows) {
+        "echo a.c:3:7: error: wrong& exit 1".into()
+    } else {
+        "echo 'a.c:3:7: error: wrong'; exit 1".into()
+    };
+    project.save(&debugger.folder).unwrap();
+    let report = debugger.call(RunBuild {});
+    assert!(!report.success);
+    let problem = &report.problems[0];
+    assert_eq!((problem.line, problem.column), (3, 7));
+    assert!(problem.file.ends_with("a.c"));
+    let text = debugger.event(|event| match event {
+        Event::Output(output) if !output.text.starts_with('$') => Some(output.text),
+        _ => None,
+    });
+    assert!(text.contains("wrong"));
+}
+
+#[test]
+fn reads_and_changes_peripherals() {
+    let Some(debugger) = Debugger::new() else {
+        return;
+    };
+    if tools::register_files().is_empty() {
+        eprintln!("skipped: STM32CubeIDE is not installed");
+        return;
+    }
+    let list = debugger.call(ListPeripherals {});
+    assert!(list.iter().any(|entry| entry.name == "TIM2"));
+    let name = || "TIM2".to_owned();
+    assert!(
+        debugger
+            .fails(ReadPeripheral { path: name() })
+            .contains("no chip")
+    );
+    debugger.start();
+    let registers = debugger.call(DescribePeripheral { name: name() });
+    let value = |register: &str| {
+        let values = debugger.call(ReadPeripheral { path: name() });
+        assert_eq!(values.len(), registers.len());
+        values.iter().find(|v| v.name == register).unwrap().value
+    };
+    let write = |path: &str, value: &str| WritePeripheral {
+        path: path.into(),
+        value: value.into(),
+    };
+    debugger.call(write("TIM2.ARR", "0x1234"));
+    assert_eq!(value("ARR"), Some(0x1234));
+    // A field changes nothing else.
+    debugger.call(write("TIM2.DIER.UIE", "1"));
+    debugger.call(write("tim2.dier.cc2ie", "1"));
+    assert_eq!(value("DIER"), Some(0b101));
+    debugger.call(write("TIM2.DIER.UIE", "0"));
+    assert_eq!(value("DIER"), Some(0b100));
+    let error = debugger.fails(write("TIM2.DIER.UIE", "2"));
+    assert!(error.contains("largest value"), "{error}");
+
+    // Received data is read only when asked for.
+    let data = |path: &str| {
+        let values = debugger.call(ReadPeripheral { path: path.into() });
+        values.iter().find(|v| v.name == "DR").unwrap().value
+    };
+    assert_eq!(data("USART2"), None);
+    assert!(data("USART2.DR").is_some());
+}

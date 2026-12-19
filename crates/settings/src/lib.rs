@@ -1,0 +1,227 @@
+//! User settings, stored as a small TOML file.
+//!
+//! Only choices that users really make belong here. Everything else has one
+//! good default and no switch.
+
+use std::{
+    env, fs, io,
+    path::{Path, PathBuf},
+};
+
+use serde::{Deserialize, Serialize};
+
+pub const FONT_SIZES: std::ops::RangeInclusive<u32> = 9..=28;
+pub const TAB_WIDTHS: [u32; 3] = [2, 4, 8];
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "kebab-case")]
+pub struct Settings {
+    pub theme: Theme,
+    pub editor: Editor,
+    pub assistance: Assistance,
+    pub tools: Tools,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Theme {
+    System,
+    #[default]
+    Dark,
+    Light,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "kebab-case")]
+pub struct Editor {
+    pub font_size: u32,
+    pub tab_width: u32,
+    pub wrap_lines: bool,
+    pub close_brackets: bool,
+    pub save_automatically: bool,
+    pub format_on_save: bool,
+}
+
+impl Default for Editor {
+    fn default() -> Self {
+        Self {
+            font_size: 13,
+            tab_width: 4,
+            wrap_lines: false,
+            close_brackets: true,
+            save_automatically: false,
+            format_on_save: false,
+        }
+    }
+}
+
+/// Help while writing code.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "kebab-case")]
+pub struct Assistance {
+    /// Off: suggestions appear only on request.
+    pub suggest_while_typing: bool,
+    pub show_documentation: bool,
+    pub underline_problems: bool,
+}
+
+impl Default for Assistance {
+    fn default() -> Self {
+        Self {
+            suggest_while_typing: true,
+            show_documentation: true,
+            underline_problems: true,
+        }
+    }
+}
+
+/// Programs found automatically unless a path is given.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "kebab-case")]
+pub struct Tools {
+    pub clangd: Option<PathBuf>,
+    /// `arm-none-eabi-gcc`.
+    pub compiler: Option<PathBuf>,
+}
+
+impl Settings {
+    /// Reads the settings. A missing file gives the defaults.
+    pub fn load(path: &Path) -> io::Result<Self> {
+        let text = match fs::read_to_string(path) {
+            Ok(text) => text,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Self::default()),
+            Err(error) => return Err(error),
+        };
+        let mut settings: Self = toml::from_str(&text)
+            .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error.to_string()))?;
+        settings.correct();
+        Ok(settings)
+    }
+
+    pub fn save(&self, path: &Path) -> io::Result<()> {
+        save(path, self)
+    }
+
+    /// Brings values edited by hand back into range.
+    fn correct(&mut self) {
+        let editor = &mut self.editor;
+        editor.font_size = editor
+            .font_size
+            .clamp(*FONT_SIZES.start(), *FONT_SIZES.end());
+        if !TAB_WIDTHS.contains(&editor.tab_width) {
+            editor.tab_width = Editor::default().tab_width;
+        }
+    }
+}
+
+/// What the program remembers by itself. Losing it does no harm.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "kebab-case")]
+pub struct History {
+    /// Most recent first.
+    pub folders: Vec<PathBuf>,
+    /// Projects whose user does not want the guide.
+    pub without_guide: Vec<PathBuf>,
+}
+
+impl History {
+    const LENGTH: usize = 8;
+
+    pub fn load(path: &Path) -> Self {
+        fs::read_to_string(path)
+            .ok()
+            .and_then(|text| toml::from_str(&text).ok())
+            .unwrap_or_default()
+    }
+
+    pub fn add_folder(&mut self, folder: PathBuf) {
+        self.folders.retain(|known| *known != folder);
+        self.folders.insert(0, folder);
+        self.folders.truncate(Self::LENGTH);
+    }
+
+    pub fn save(&self, path: &Path) -> io::Result<()> {
+        save(path, self)
+    }
+}
+
+fn save(path: &Path, value: &impl Serialize) -> io::Result<()> {
+    let text = toml::to_string_pretty(value).map_err(io::Error::other)?;
+    if let Some(folder) = path.parent() {
+        fs::create_dir_all(folder)?;
+    }
+    // Replacing the file in one step cannot leave half of it behind.
+    let temporary = path.with_extension("tmp");
+    fs::write(&temporary, text)?;
+    fs::rename(temporary, path)
+}
+
+/// The folder for settings, following the habits of each system.
+/// `BLINKWRIGHT_CONFIG` replaces it.
+pub fn folder() -> Option<PathBuf> {
+    if let Some(folder) = env::var_os("BLINKWRIGHT_CONFIG") {
+        return Some(folder.into());
+    }
+    let variable = |name| {
+        env::var_os(name)
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+    };
+    let base = if cfg!(target_os = "macos") {
+        variable("HOME")?.join("Library/Application Support")
+    } else if cfg!(windows) {
+        variable("APPDATA")?
+    } else {
+        variable("XDG_CONFIG_HOME").or_else(|| Some(variable("HOME")?.join(".config")))?
+    };
+    Some(base.join("Blinkwright"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn file(name: &str) -> PathBuf {
+        env::temp_dir()
+            .join(format!("blinkwright-{name}-{}", std::process::id()))
+            .join("settings.toml")
+    }
+
+    #[test]
+    fn settings_survive_saving() {
+        let path = file("save");
+        let mut settings = Settings::load(&path).unwrap();
+        assert_eq!(settings, Settings::default());
+        settings.editor.font_size = 16;
+        settings.theme = Theme::System;
+        settings.assistance.suggest_while_typing = false;
+        settings.tools.clangd = Some("/opt/clangd".into());
+        settings.save(&path).unwrap();
+        assert_eq!(Settings::load(&path).unwrap(), settings);
+        fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn a_partial_file_keeps_the_other_defaults() {
+        let path = file("partial");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, "[editor]\nfont-size = 900\ntab-width = 3\n").unwrap();
+        let settings = Settings::load(&path).unwrap();
+        assert_eq!(settings.editor.font_size, *FONT_SIZES.end());
+        assert_eq!(settings.editor.tab_width, 4);
+        assert!(settings.assistance.suggest_while_typing);
+        fs::write(&path, "editor = 3").unwrap();
+        assert!(Settings::load(&path).is_err());
+        fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn history_has_no_duplicates() {
+        let mut history = History::default();
+        for i in 0..20 {
+            history.add_folder(format!("/{}", i % 10).into());
+        }
+        assert_eq!(history.folders.len(), History::LENGTH);
+        assert_eq!(history.folders[0], PathBuf::from("/9"));
+    }
+}

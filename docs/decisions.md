@@ -1,0 +1,72 @@
+# Decisions
+
+Each entry is marked **Decided** or **Open**.
+
+## 1. Name
+
+**Decided, 18 December 2026: Blinkwright**, in full Blinkwright IDE. *Blink* is the LED program everyone writes first. A *wright* is a craftsman who builds, as in *shipwright*.
+
+Checked on the same day: no exact or similar mark in [TMview](https://www.tmdn.org/tmview/), and .com, .dev, .org, .io, .eu, crates.io, npm, PyPI, Homebrew and the GitHub account name were free. Nothing has been registered yet. TMview is not an official register, so a trade mark professional should check classes 9 and 42 before the public launch.
+
+## 2. Licence
+
+**Open.**
+
+| Option | Effect |
+| --- | --- |
+| **MIT OR Apache-2.0** (recommended) | Same as probe-rs and most Rust libraries. Simple for contributors and chip vendors. Anyone may make a closed version |
+| GPL-3.0 | Distributed modified versions must stay open. Some companies avoid it |
+
+## 3. Probe access
+
+**Decided, 18 December 2026.** Use official vendor software where possible and as few external projects as possible. probe-rs is not used.
+
+| Job | J-Link | ST-LINK/V2, V2-1 and V3 |
+| --- | --- | --- |
+| Run control, registers, live memory, SWO | SEGGER library | Our own USB driver |
+| Flash, erase, option bytes, protection | SEGGER library | ST's STM32CubeProgrammer |
+
+ST's official programming API has no halt, step, breakpoint, register or SWO function, so it cannot drive a debugger alone. See [research](research.md#official-st-link-software).
+
+Vendor libraries are loaded from the user's installation, never bundled. Only the matching `probe-*` crate depends on them.
+
+To be measured on hardware: whether our driver and ST's API can share one ST-LINK without reconnecting.
+
+## 4. GUI toolkit
+
+**Decided, 18 December 2026: GPUI with GPUI Kit.** GPUI was made for the Zed code editor, the closest case to ours. The kit has a code editor, dockable panels, large tables and charts.
+
+A working prototype in `apps/gui` confirmed the choice on macOS, see [architecture](architecture.md#10-performance-targets) for the measurements.
+
+- **Accepted risk:** GPUI is pre-1.0, so updates can break our code. Versions are pinned exactly, and the GUI holds no debug logic, so it can be replaced.
+- **Still to check:** the prototype on real Windows and Linux computers.
+
+egui was rejected because it has no complete code editor. Slint was rejected because we would have to build the code editor ourselves.
+
+## 5. First hardware
+
+**Decided.** STM32, with J-Link and ST-LINK/V2. The ST-LINK/V2-1 and V3 drivers exist but wait for a probe to test with. The first exact chip is still to be named.
+
+ST-LINK/V1 is not supported. The stlink project lists it as obsolete since 2019.
+
+## 6. First firmware language
+
+**Open.** Recommendation: C and C++ first. Rust firmware can be added later, as its debug information uses the same format.
+
+## 7. Intel Macs
+
+**Open.** Recommendation: Apple Silicon only. Arm's guide for its GNU toolchain lists no Intel Mac build, and Arm's LLVM toolchain has deprecated them.
+
+## 8. Default compiler
+
+**Open.** Recommendation: Arm GNU Toolchain by default, with Arm Toolchain for Embedded (LLVM) as the second option.
+
+## 9. Code intelligence
+
+**Decided, 18 December 2026: clangd**, the language server of the LLVM project. It understands C and C++ like a compiler and asks the Arm compiler for its headers. Blinkwright uses the copy installed on the computer, or the one selected in the settings. Our own client speaks to it, without another external crate than the protocol types.
+
+It is the same program on all systems. If it is missing, Blinkwright downloads the official package of the clangd project for any Mac, or for Windows and Linux on x86-64, and checks it against a checksum stored in the code.
+
+## 10. Feature list
+
+**Decided, 18 December 2026.** `features.toml` is the only place where functions and their state are written. The public pages are generated from it, and a test fails when they are out of date. A function counts as done only with a test or a picture that shows it.

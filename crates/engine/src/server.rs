@@ -1,0 +1,97 @@
+//! Accepts clients and carries their messages to the worker.
+
+use std::{
+    io::{self, BufReader, Write as _},
+    path::Path,
+    sync::{
+        Arc,
+        mpsc::{Receiver, Sender, SyncSender, channel, sync_channel},
+    },
+    thread,
+};
+
+use api::{Call, Failure, Message};
+use interprocess::local_socket::{Stream, prelude::*};
+
+use crate::{socket, worker::Worker};
+
+pub(crate) type ClientId = u64;
+
+/// What reaches the worker.
+pub(crate) enum Incoming {
+    Joined(ClientId, SyncSender<String>),
+    Left(ClientId),
+    Call(ClientId, u64, Call),
+    /// A line that is not a valid request.
+    Wrong(ClientId, u64, Failure),
+    Built(ClientId, u64, api::BuildReport),
+    Output(String),
+}
+
+/// Lines that wait for a slow client before the engine gives it up.
+const QUEUE: usize = 4096;
+
+/// Runs the engine for a project until nobody needs it.
+pub fn serve(folder: &Path) -> io::Result<()> {
+    let listener = socket::listen(folder)?;
+    let (sender, receiver) = channel();
+    let accept = sender.clone();
+    thread::spawn(move || {
+        for (id, stream) in listener.incoming().enumerate() {
+            match stream {
+                Ok(stream) => welcome(id as ClientId, stream, &accept),
+                Err(error) => eprintln!("a client could not connect: {error}"),
+            }
+        }
+    });
+    Worker::new(folder, sender, receiver).run();
+    Ok(())
+}
+
+fn welcome(id: ClientId, stream: Stream, worker: &Sender<Incoming>) {
+    let stream = Arc::new(stream);
+    let (lines, queue) = sync_channel(QUEUE);
+    if worker.send(Incoming::Joined(id, lines)).is_err() {
+        return;
+    }
+    let writer = stream.clone();
+    thread::spawn(move || send(&writer, &queue));
+    let worker = worker.clone();
+    thread::spawn(move || {
+        receive(id, BufReader::new(&*stream), &worker);
+        worker.send(Incoming::Left(id)).ok();
+    });
+}
+
+fn send(mut writer: &Stream, queue: &Receiver<String>) {
+    while let Ok(line) = queue.recv() {
+        if writer.write_all(line.as_bytes()).is_err() {
+            break;
+        }
+    }
+}
+
+fn receive(client: ClientId, reader: impl io::BufRead, worker: &Sender<Incoming>) {
+    for line in reader.lines() {
+        let Ok(line) = line else { break };
+        if line.trim().is_empty() {
+            continue;
+        }
+        let incoming = match serde_json::from_str::<Message>(&line) {
+            Ok(message) if message.is_goodbye() => break,
+            Ok(message) => {
+                let id = message.id.unwrap_or(0);
+                match Call::parse(&message.method.unwrap_or_default(), message.params) {
+                    Ok(call) => Incoming::Call(client, id, call),
+                    Err(failure) => Incoming::Wrong(client, id, failure),
+                }
+            }
+            Err(error) => {
+                Incoming::Wrong(client, 0, Failure::new(format!("not a message: {error}")))
+            }
+        };
+        if worker.send(incoming).is_err() {
+            break;
+        }
+    }
+}

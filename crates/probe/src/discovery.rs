@@ -1,0 +1,145 @@
+//! Finds debug probes by USB identifier, without opening them.
+
+use nusb::MaybeFuture;
+use serde::Serialize;
+
+use crate::{Error, Result};
+
+const VENDOR_SEGGER: u16 = 0x1366;
+const VENDOR_ST: u16 = 0x0483;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ProbeKind {
+    JLink,
+    StLinkV1,
+    StLinkV2,
+    StLinkV21,
+    StLinkV3,
+}
+
+impl ProbeKind {
+    fn from_usb(vendor: u16, product: u16) -> Option<Self> {
+        match (vendor, product) {
+            (VENDOR_SEGGER, _) => Some(Self::JLink),
+            (VENDOR_ST, 0x3744) => Some(Self::StLinkV1),
+            (VENDOR_ST, 0x3748) => Some(Self::StLinkV2),
+            (VENDOR_ST, 0x374b | 0x3752) => Some(Self::StLinkV21),
+            (VENDOR_ST, 0x374d | 0x374e | 0x374f | 0x3753 | 0x3754 | 0x3757) => {
+                Some(Self::StLinkV3)
+            }
+            _ => None,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::JLink => "J-Link",
+            Self::StLinkV1 => "ST-LINK/V1",
+            Self::StLinkV2 => "ST-LINK/V2",
+            Self::StLinkV21 => "ST-LINK/V2-1",
+            Self::StLinkV3 => "STLINK-V3",
+        }
+    }
+
+    fn id_prefix(self) -> &'static str {
+        match self {
+            Self::JLink => "jlink",
+            _ => "stlink",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ProbeInfo {
+    /// Stable identifier, for example `jlink:260112345`.
+    pub id: String,
+    pub kind: ProbeKind,
+    pub serial: String,
+    pub vendor_id: u16,
+    pub product_id: u16,
+}
+
+impl ProbeInfo {
+    fn new(kind: ProbeKind, vendor_id: u16, product_id: u16, raw_serial: &str) -> Self {
+        let serial = normalize_serial(kind, raw_serial);
+        Self {
+            id: format!("{}:{serial}", kind.id_prefix()),
+            kind,
+            serial,
+            vendor_id,
+            product_id,
+        }
+    }
+
+    /// Describes a USB device, or returns `None` if it is not a known probe.
+    pub fn from_usb_device(device: &nusb::DeviceInfo) -> Option<Self> {
+        let (vendor, product) = (device.vendor_id(), device.product_id());
+        let kind = ProbeKind::from_usb(vendor, product)?;
+        let serial = device.serial_number().unwrap_or("unknown");
+        Some(Self::new(kind, vendor, product, serial))
+    }
+}
+
+/// Lists connected probes, sorted by identifier.
+pub fn list() -> Result<Vec<ProbeInfo>> {
+    let devices = nusb::list_devices()
+        .wait()
+        .map_err(|e| Error::Usb(e.to_string()))?;
+    let mut probes: Vec<_> = devices
+        .filter_map(|d| ProbeInfo::from_usb_device(&d))
+        .collect();
+    probes.sort_by(|a, b| a.id.cmp(&b.id));
+    Ok(probes)
+}
+
+/// J-Link pads its serial number with zeros. Some ST-LINK/V2 units report raw
+/// bytes instead of text, so those are shown in hexadecimal.
+fn normalize_serial(kind: ProbeKind, raw: &str) -> String {
+    if kind == ProbeKind::JLink
+        && let Ok(number) = raw.parse::<u32>()
+    {
+        return number.to_string();
+    }
+    if !raw.is_empty() && raw.chars().all(|c| c.is_ascii_alphanumeric()) {
+        return raw.to_owned();
+    }
+    raw.chars().map(|c| format!("{:02X}", c as u32)).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recognises_known_probes() {
+        assert_eq!(ProbeKind::from_usb(0x1366, 0x0101), Some(ProbeKind::JLink));
+        assert_eq!(
+            ProbeKind::from_usb(0x0483, 0x3744),
+            Some(ProbeKind::StLinkV1)
+        );
+        assert_eq!(
+            ProbeKind::from_usb(0x0483, 0x3748),
+            Some(ProbeKind::StLinkV2)
+        );
+        assert_eq!(
+            ProbeKind::from_usb(0x0483, 0x5740),
+            None,
+            "ST virtual COM port"
+        );
+    }
+
+    #[test]
+    fn removes_padding_from_jlink_serial() {
+        let info = ProbeInfo::new(ProbeKind::JLink, 0x1366, 0x0101, "000260112345");
+        assert_eq!(info.id, "jlink:260112345");
+    }
+
+    #[test]
+    fn shows_binary_stlink_serial_as_hex() {
+        assert_eq!(
+            normalize_serial(ProbeKind::StLinkV2, "H\u{ff}\u{6}"),
+            "48FF06"
+        );
+    }
+}

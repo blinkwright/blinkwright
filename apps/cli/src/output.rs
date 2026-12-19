@@ -1,0 +1,147 @@
+//! Results as text for people.
+
+use std::fmt::Write as _;
+
+use api::{
+    Breakpoint, BreakpointState, Frame, Location, Memory, PeripheralField, PeripheralRegister,
+    Reason, State, Status, Stop, Variable,
+};
+
+pub fn place(location: &Location) -> String {
+    format!("{}:{}", location.file.display(), location.line)
+}
+
+pub fn state(state: &State) -> String {
+    match state {
+        State::Disconnected => "Not connected".into(),
+        State::Busy { action } => action.clone(),
+        State::Running => "Running".into(),
+        State::Halted(stop) => stopped(stop),
+    }
+}
+
+fn stopped(stop: &Stop) -> String {
+    let reason = match stop.reason {
+        Reason::Request | Reason::Step => "Halted",
+        Reason::Breakpoint => "Stopped at a breakpoint",
+        Reason::Watchpoint => "Stopped at a data access",
+        Reason::Fault => "Crashed",
+        Reason::Start => "Ready to run",
+    };
+    let mut text = match &stop.function {
+        Some(function) => format!("{reason} in {function}"),
+        None => format!("{reason} at {:#010x}", stop.address),
+    };
+    if let Some(location) = &stop.location {
+        write!(text, ", {}", place(location)).ok();
+    }
+    for line in &stop.explanation {
+        write!(text, "\n  {line}").ok();
+    }
+    text
+}
+
+pub fn status(status: &Status) -> String {
+    let mut lines = vec![format!("Project  {}", status.project)];
+    if !status.chip.is_empty() {
+        lines.push(format!("Chip     {}", status.chip));
+    }
+    if let Some(program) = &status.program {
+        lines.push(format!("Program  {}", program.display()));
+    }
+    if let Some(connection) = &status.connection {
+        lines.push(format!("Probe    {}", connection.description));
+        let device = connection.device.iter().map(|name| format!(", {name}"));
+        let device: String = device.collect();
+        lines.push(format!("Core     {}{device}", connection.core));
+        if let Some(mv) = connection.voltage_mv {
+            lines.push(format!("Voltage  {:.2} V", f64::from(mv) / 1000.0));
+        }
+    }
+    lines.push(format!("State    {}", state(&status.state)));
+    lines.join("\n")
+}
+
+pub fn variable(name: &str, value: &Variable) -> String {
+    format!("{name} = {}", value.text)
+}
+
+pub fn breakpoint(breakpoint: &Breakpoint) -> String {
+    let state = match &breakpoint.state {
+        BreakpointState::Waiting => "waits for the first build".into(),
+        BreakpointState::Ready { line } if *line == breakpoint.line => "ready".into(),
+        BreakpointState::Ready { line } => format!("stops at line {line}"),
+        BreakpointState::NoCode => "no code here".into(),
+        BreakpointState::NoSlot { limit } => format!("the chip allows only {limit} at once"),
+    };
+    format!("{}  {state}", place(&breakpoint.location()))
+}
+
+pub fn stack(frames: &[Frame]) -> String {
+    let line = |(index, frame): (usize, &Frame)| {
+        let place = match &frame.location {
+            Some(location) => place(location),
+            None => format!("{:#010x}", frame.address),
+        };
+        format!("{index:>2}  {}  {place}", frame.function)
+    };
+    let lines: Vec<_> = frames.iter().enumerate().map(line).collect();
+    lines.join("\n")
+}
+
+pub fn register(register: &PeripheralRegister, value: Option<u32>) -> String {
+    let digits = register.size.div_ceil(4) as usize;
+    let value = match value {
+        Some(value) => format!("0x{value:0digits$x}"),
+        None if !register.readable => "write only".into(),
+        None if register.changes_when_read => "changes when read".into(),
+        None => "not available".into(),
+    };
+    let name = &register.name;
+    format!("{name:<12} {value:<18} {}", register.description)
+}
+
+pub fn field(field: &PeripheralField, value: u32) -> String {
+    let bits = match field.width {
+        1 => field.offset.to_string(),
+        width => format!("{}:{}", field.offset + width - 1, field.offset),
+    };
+    let choice = field
+        .choice(value)
+        .map(|choice| format!(" {}", choice.name));
+    let value = format!("{value:#x}{}", choice.unwrap_or_default());
+    let name = &field.name;
+    format!("  {bits:>5}  {name:<12} {value:<12} {}", field.description)
+}
+
+pub fn memory(memory: &Memory) -> String {
+    let rows = memory.data.chunks(16).enumerate().map(|(row, bytes)| {
+        let address = memory.address.wrapping_add(row as u32 * 16);
+        let digits: Vec<_> = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
+        let text = bytes.iter().map(|&byte| match byte {
+            b' '..=b'~' => byte as char,
+            _ => '.',
+        });
+        let text: String = text.collect();
+        format!("{address:08x}  {:<47}  {text}", digits.join(" "))
+    });
+    rows.collect::<Vec<_>>().join("\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use api::Memory;
+
+    #[test]
+    fn memory_looks_like_a_table() {
+        let memory = Memory {
+            address: 0x2000_0000,
+            data: b"RTT\0\x01abcdefghijkl".into(),
+        };
+        assert_eq!(
+            super::memory(&memory),
+            "20000000  52 54 54 00 01 61 62 63 64 65 66 67 68 69 6a 6b  RTT..abcdefghijk\n\
+             20000010  6c                                               l"
+        );
+    }
+}

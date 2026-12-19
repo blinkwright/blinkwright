@@ -1,0 +1,828 @@
+//! Variables, call stack, breakpoints and registers, to the right of the
+//! editor.
+
+use std::path::{Path, PathBuf};
+
+use api::{BreakpointState, Format, Interface, Reason, State, Watched};
+use gpui_kit::{
+    component::{
+        ActiveTheme as _, Icon, IconName, Sizable as _,
+        button::{Button, ButtonVariants as _},
+        checkbox::Checkbox,
+        h_flex,
+        input::{Escape, Input, InputEvent, InputState},
+        v_flex,
+    },
+    prelude::FluentBuilder as _,
+    *,
+};
+
+use super::{
+    mono,
+    plot::{Series, limits, plot},
+    session::Session,
+    tree::Row,
+};
+use crate::{OpenProjectSettings, breakpoints::Breakpoints, palette::file_name};
+
+const TREND_WIDTH: f32 = 64.;
+const TREND_SECONDS: f64 = 6.;
+const MOST_SUGGESTIONS: usize = 8;
+
+/// The user chose a source line in a debug view.
+pub struct ShowLine {
+    pub path: PathBuf,
+    pub row: usize,
+}
+
+impl EventEmitter<ShowLine> for Inspector {}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Part {
+    Watch,
+    Locals,
+    Registers,
+}
+
+/// A value that the user is changing.
+struct Editing {
+    part: Part,
+    expression: String,
+    input: Entity<InputState>,
+    _events: Subscription,
+}
+
+pub struct Inspector {
+    session: Entity<Session>,
+    /// For a new expression.
+    adding: Entity<InputState>,
+    /// Names of all variables, for suggestions.
+    names: Vec<String>,
+    editing: Option<Editing>,
+    show_floats: bool,
+}
+
+pub fn series_color(slot: usize, cx: &App) -> Hsla {
+    let theme = cx.theme();
+    [theme.chart_1, theme.chart_2, theme.chart_3][slot]
+}
+
+fn section(title: &'static str, cx: &App) -> Div {
+    h_flex()
+        .h(px(40.))
+        .px_4()
+        .pt_2()
+        .justify_between()
+        .text_xs()
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(cx.theme().muted_foreground)
+        .child(title)
+}
+
+fn hint(text: &'static str, cx: &App) -> Div {
+    div()
+        .px_4()
+        .text_size(px(12.5))
+        .text_color(cx.theme().muted_foreground)
+        .child(text)
+}
+
+/// How one value looks.
+struct Shown {
+    text: String,
+    writable: bool,
+    changed: bool,
+}
+
+impl Inspector {
+    pub fn new(session: Entity<Session>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        cx.observe(&session, |_, _, cx| cx.notify()).detach();
+        let breakpoints = session.read(cx).breakpoints().clone();
+        cx.observe(&breakpoints, |_, _, cx| cx.notify()).detach();
+        let adding =
+            cx.new(|cx| InputState::new(window, cx).placeholder("Add a variable or expression"));
+        cx.subscribe_in(
+            &adding,
+            window,
+            |this, input, event, window, cx| match event {
+                InputEvent::PressEnter { .. } => {
+                    let expression = input.read(cx).value();
+                    this.add(&expression, window, cx);
+                }
+                InputEvent::Focus => this.read_names(cx),
+                InputEvent::Change => cx.notify(),
+                InputEvent::Blur => {}
+            },
+        )
+        .detach();
+        Self {
+            session,
+            adding,
+            names: Vec::new(),
+            editing: None,
+            show_floats: false,
+        }
+    }
+
+    fn add(&mut self, expression: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.session
+            .update(cx, |session, cx| session.add_watch(expression, cx));
+        self.adding
+            .update(cx, |input, cx| input.set_value("", window, cx));
+        cx.notify();
+    }
+
+    /// The program can have been built again since the last time.
+    fn read_names(&mut self, cx: &mut Context<Self>) {
+        let view = cx.weak_entity();
+        self.session.update(cx, |session, cx| {
+            session.ask(
+                api::ListStatics {},
+                move |_, result, cx| {
+                    let names = result.unwrap_or_default().into_iter().map(|v| v.name);
+                    view.update(cx, |this, cx| {
+                        this.names = names.collect();
+                        this.names.sort_unstable();
+                        cx.notify();
+                    })
+                    .ok();
+                },
+                cx,
+            );
+        });
+    }
+
+    // Target
+
+    fn target(&self, cx: &App) -> impl IntoElement + use<> {
+        let session = self.session.read(cx);
+        let project = session.project().read(cx).get();
+        let muted = cx.theme().muted_foreground;
+        let chip = match project.target.chip.as_str() {
+            "" => "No chip chosen".to_owned(),
+            chip => chip.to_owned(),
+        };
+        let details = match session.connection() {
+            Some(connection) => {
+                let interface = match connection.interface {
+                    Interface::Swd => "SWD",
+                    Interface::Jtag => "JTAG",
+                };
+                let mut parts = vec![connection.core.clone()];
+                parts.extend(
+                    connection
+                        .voltage_mv
+                        .map(|mv| format!("{:.1} V", f64::from(mv) / 1000.0)),
+                );
+                if connection.probe != "emulator" {
+                    let speed = f64::from(connection.speed_khz) / 1000.0;
+                    parts.push(format!("{interface} {speed} MHz"));
+                }
+                parts.push(connection.description.clone());
+                parts.join(" · ")
+            }
+            None => crate::preferences::probe_name(&project.debug.probe),
+        };
+        h_flex()
+            .px_4()
+            .pt_3()
+            .pb_1()
+            .gap_3()
+            .child(Icon::new(IconName::Cpu).text_color(muted))
+            .child(
+                v_flex()
+                    .flex_1()
+                    .overflow_hidden()
+                    .child(div().text_size(px(13.)).truncate().child(chip))
+                    .child(
+                        div()
+                            .text_size(px(11.))
+                            .text_color(muted)
+                            .truncate()
+                            .child(details),
+                    ),
+            )
+            .child(
+                Button::new("target-settings")
+                    .ghost()
+                    .xsmall()
+                    .icon(IconName::Settings2)
+                    .tooltip("Chip, probe and speed")
+                    .on_click(|_, window, cx| {
+                        window.dispatch_action(Box::new(OpenProjectSettings), cx);
+                    }),
+            )
+    }
+
+    /// What went wrong in the program, in words.
+    fn fault(&self, cx: &App) -> Option<impl IntoElement + use<>> {
+        let stop = self.session.read(cx).stop()?;
+        if stop.reason != Reason::Fault {
+            return None;
+        }
+        let color = cx.theme().danger;
+        Some(
+            v_flex()
+                .mx_4()
+                .mt_3()
+                .p_3()
+                .gap_1()
+                .rounded(px(6.))
+                .bg(color.opacity(0.12))
+                .text_size(px(12.5))
+                .child(
+                    h_flex()
+                        .gap_2()
+                        .text_color(color)
+                        .font_weight(FontWeight::MEDIUM)
+                        .child(Icon::new(IconName::TriangleAlert).xsmall())
+                        .child("The program crashed"),
+                )
+                .children(stop.explanation.clone()),
+        )
+    }
+
+    // Variables
+
+    fn start_editing(
+        &mut self,
+        part: Part,
+        expression: String,
+        value: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let input = cx.new(|cx| InputState::new(window, cx).default_value(value));
+        input.update(cx, |input, cx| {
+            input.focus(window, cx);
+            input.select_all(window, cx);
+        });
+        let events = cx.subscribe(&input, |this, input, event, cx| {
+            let Some(editing) = &this.editing else { return };
+            match event {
+                InputEvent::PressEnter { .. } => {
+                    let value = input.read(cx).value().trim().to_owned();
+                    let expression = editing.expression.clone();
+                    this.session
+                        .update(cx, |session, cx| session.assign(expression, value, cx));
+                    this.editing = None;
+                    cx.notify();
+                }
+                InputEvent::Blur => {
+                    this.editing = None;
+                    cx.notify();
+                }
+                _ => {}
+            }
+        });
+        self.editing = Some(Editing {
+            part,
+            expression,
+            input,
+            _events: events,
+        });
+        cx.notify();
+    }
+
+    /// The text of a value. A click changes it.
+    fn value(
+        &self,
+        part: Part,
+        id: ElementId,
+        expression: &str,
+        shown: Shown,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let Shown {
+            text,
+            writable,
+            changed,
+        } = shown;
+        if let Some(editing) = &self.editing
+            && editing.part == part
+            && editing.expression == expression
+        {
+            return div()
+                .w(px(130.))
+                .capture_action(cx.listener(|this, _: &Escape, _, cx| {
+                    this.editing = None;
+                    cx.stop_propagation();
+                    cx.notify();
+                }))
+                .child(Input::new(&editing.input).xsmall().font_family(mono(cx)))
+                .into_any_element();
+        }
+        let (warning, hover) = (cx.theme().warning, cx.theme().secondary_hover);
+        let (expression, value) = (expression.to_owned(), text.clone());
+        div()
+            .id(id)
+            .max_w(px(170.))
+            .px_1()
+            .rounded(px(3.))
+            .truncate()
+            .when(changed, |text| text.text_color(warning))
+            .when(writable, |text| {
+                text.cursor_pointer()
+                    .hover(|text| text.bg(hover))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        let (expression, value) = (expression.clone(), value.clone());
+                        this.start_editing(part, expression, value, window, cx);
+                    }))
+            })
+            .child(text)
+            .into_any_element()
+    }
+
+    fn row(
+        &self,
+        part: Part,
+        index: usize,
+        row: &Row,
+        large: bool,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let name = match part {
+            Part::Watch => "watch",
+            _ => "local",
+        };
+        let id =
+            |what: &str| ElementId::from((SharedString::from(format!("{name}-{what}")), index));
+        let muted = cx.theme().muted_foreground;
+        let (text, kind, error) = match &row.value {
+            Some(Watched::Value(value)) => (value.text.clone(), value.type_name.clone(), None),
+            Some(Watched::Error(error)) => ("–".into(), String::new(), Some(error.clone())),
+            None => ("–".into(), String::new(), None),
+        };
+        let editable = row
+            .variable()
+            .is_some_and(|v| v.writable && v.children.is_empty());
+        let value = self.value(
+            part,
+            id("value"),
+            &row.expression,
+            Shown {
+                text,
+                writable: editable,
+                // While the program runs, everything changes.
+                changed: row.changed && self.session.read(cx).state().is_halted(),
+            },
+            cx,
+        );
+        let expression = row.expression.clone();
+        let opens = row.can_open();
+        let icon = if row.opened {
+            IconName::ChevronDown
+        } else {
+            IconName::ChevronRight
+        };
+        h_flex()
+            .id(id("row"))
+            .group("variable")
+            .h(px(if large { 44. } else { 25. }))
+            .pl(px(6. + 14. * row.depth as f32))
+            .pr_3()
+            .gap_1()
+            .font_family(mono(cx))
+            .text_size(px(12.5))
+            .child(
+                div()
+                    .id(id("open"))
+                    .flex_none()
+                    .size(px(18.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .when(opens, |mark| {
+                        mark.cursor_pointer()
+                            .child(Icon::new(icon).xsmall().text_color(muted))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.session.update(cx, |session, cx| match part {
+                                    Part::Watch => session.toggle_watch(&expression, cx),
+                                    _ => session.toggle_local(&expression, cx),
+                                });
+                            }))
+                    }),
+            )
+            .child(
+                v_flex()
+                    .flex_1()
+                    .overflow_hidden()
+                    .child(div().truncate().child(row.name.clone()))
+                    .when(large, |names| {
+                        let below = error.unwrap_or(kind);
+                        names.child(
+                            div()
+                                .text_size(px(11.))
+                                .text_color(muted)
+                                .truncate()
+                                .child(below),
+                        )
+                    }),
+            )
+            .child(value)
+    }
+
+    fn watch(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let rows = self.session.read(cx).watch.rows();
+        let mut list = v_flex();
+        for (index, row) in rows.iter().enumerate() {
+            let top = row.depth == 0;
+            let trend = self.trend(index, &row.expression, cx);
+            let expression = row.expression.clone();
+            let line = self.row(Part::Watch, index, row, top, cx).children(trend);
+            list = list.child(line.when(top, |line| {
+                line.child(
+                    div()
+                        .invisible()
+                        .group_hover("variable", |button| button.visible())
+                        .child(
+                            Button::new(("unwatch", index))
+                                .ghost()
+                                .xsmall()
+                                .icon(IconName::Close)
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.session.update(cx, |session, cx| {
+                                        session.remove_watch(&expression, cx);
+                                    });
+                                })),
+                        ),
+                )
+            }));
+        }
+        list
+    }
+
+    /// The last seconds of a number. A click adds it to the plot.
+    fn trend(
+        &self,
+        index: usize,
+        expression: &str,
+        cx: &mut Context<Self>,
+    ) -> Option<impl IntoElement + use<>> {
+        let session = self.session.read(cx);
+        let trace = session.traces.get(expression)?;
+        let end = session.traces.now(*session.state() == State::Running);
+        let time = end - TREND_SECONDS..end;
+        let slot = session.traces.slot(expression);
+        let color = match slot {
+            Some(slot) => series_color(slot, cx),
+            None => cx.theme().muted_foreground.opacity(0.6),
+        };
+        let values = limits(trace, &time);
+        let line = Series::new(trace, time, values, TREND_WIDTH as usize, color);
+        let expression = expression.to_owned();
+        Some(
+            div()
+                .id(("trend", index))
+                .flex_none()
+                .ml_2()
+                .w(px(TREND_WIDTH))
+                .h(px(20.))
+                .cursor_pointer()
+                .child(plot(vec![line], None, 1.0))
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    let fits = this.session.update(cx, |session, cx| {
+                        cx.notify();
+                        session.traces.toggle_plot(&expression)
+                    });
+                    if !fits {
+                        use gpui_kit::component::{WindowExt as _, notification::Notification};
+                        let message = "The plot is full. Click the trend of another variable to \
+                                       remove that one first.";
+                        window.push_notification(Notification::info(message), cx);
+                    }
+                })),
+        )
+    }
+
+    fn add_line(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let input = self.adding.read(cx);
+        let text = input.value().trim().to_lowercase();
+        let focused = input.focus_handle(cx).is_focused(window);
+        let suggestions: Vec<String> = if text.is_empty() || !focused {
+            Vec::new()
+        } else {
+            let fits = |name: &&String| name.to_lowercase().contains(&text);
+            let found = self.names.iter().filter(fits);
+            found.take(MOST_SUGGESTIONS).cloned().collect()
+        };
+        let hover = cx.theme().sidebar_accent;
+        v_flex()
+            .px_4()
+            .pt_2()
+            .child(Input::new(&self.adding).small().font_family(mono(cx)))
+            .children(suggestions.into_iter().enumerate().map(|(index, name)| {
+                let chosen = name.clone();
+                div()
+                    .id(("suggestion", index))
+                    .h(px(24.))
+                    .px_2()
+                    .flex()
+                    .items_center()
+                    .rounded(px(4.))
+                    .font_family(mono(cx))
+                    .text_size(px(12.5))
+                    .cursor_pointer()
+                    .hover(|row| row.bg(hover))
+                    .child(name)
+                    // Before the input loses the focus and the list closes.
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, _, window, cx| {
+                            this.add(&chosen, window, cx);
+                            cx.stop_propagation();
+                        }),
+                    )
+            }))
+    }
+
+    fn locals(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let rows = self.session.read(cx).locals.rows();
+        if rows.is_empty() {
+            return hint("This function has no local variables.", cx);
+        }
+        let mut list = v_flex();
+        for (index, row) in rows.iter().enumerate() {
+            list = list.child(self.row(Part::Locals, index, row, false, cx));
+        }
+        list
+    }
+
+    fn format_button(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let (name, next) = match self.session.read(cx).format() {
+            Format::Automatic => ("Decimal", Format::Hex),
+            Format::Hex => ("Hexadecimal", Format::Binary),
+            Format::Binary => ("Binary", Format::Automatic),
+        };
+        Button::new("format")
+            .ghost()
+            .xsmall()
+            .label(name)
+            .tooltip("How numbers are shown")
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.session
+                    .update(cx, |session, cx| session.set_format(next, cx));
+            }))
+    }
+
+    // Places in the program
+
+    fn call_stack(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let session = self.session.read(cx);
+        let chosen = session.frame();
+        let frames = session.frames.clone();
+        let (muted, warning) = (cx.theme().muted_foreground, cx.theme().warning);
+        let hover = cx.theme().sidebar_accent;
+        let font = mono(cx);
+        v_flex().children(frames.into_iter().enumerate().map(|(index, frame)| {
+            let place = match &frame.location {
+                Some(location) => format!("{}:{}", file_name(&location.file), location.line),
+                None => format!("{:#010x}", frame.address),
+            };
+            h_flex()
+                .id(("frame", index))
+                .px_4()
+                .h(px(26.))
+                .gap_3()
+                .justify_between()
+                .font_family(font.clone())
+                .text_size(px(12.5))
+                .cursor_pointer()
+                .hover(|row| row.bg(hover))
+                .when(index == chosen, |row| row.bg(warning.opacity(0.12)))
+                .child(div().flex_1().truncate().child(frame.function))
+                .child(div().flex_none().text_color(muted).child(place))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.session
+                        .update(cx, |session, cx| session.choose_frame(index, cx));
+                }))
+        }))
+    }
+
+    fn breakpoints(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let breakpoints = self.session.read(cx).breakpoints().clone();
+        let list: Vec<_> = breakpoints
+            .read(cx)
+            .iter()
+            .map(|(path, row, enabled)| {
+                let problem = explain(breakpoints.read(cx).state(path, row), row);
+                (path.to_owned(), row, enabled, problem)
+            })
+            .collect();
+        if list.is_empty() {
+            return hint("Click beside a line number to stop there.", cx);
+        }
+        let mut rows = v_flex();
+        for (index, line) in list.into_iter().enumerate() {
+            rows = rows.child(self.breakpoint(index, line, &breakpoints, cx));
+        }
+        rows
+    }
+
+    fn breakpoint(
+        &self,
+        index: usize,
+        (path, row, enabled, problem): (PathBuf, usize, bool, Option<String>),
+        breakpoints: &Entity<Breakpoints>,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let change = |run: fn(&mut Breakpoints, &Path, usize, bool)| {
+            let (breakpoints, path) = (breakpoints.clone(), path.clone());
+            move |on: bool, cx: &mut App| {
+                breakpoints.update(cx, |breakpoints, cx| {
+                    run(breakpoints, &path, row, on);
+                    cx.notify();
+                });
+            }
+        };
+        let enable = change(Breakpoints::set_enabled);
+        let remove = change(|breakpoints, path, row, _| breakpoints.toggle(path, row));
+        let muted = cx.theme().muted_foreground;
+        let place = format!("{}:{}", file_name(&path), row + 1);
+        h_flex()
+            .h(px(28.))
+            .px_4()
+            .gap_2()
+            .child(
+                Checkbox::new(("enabled", index))
+                    .small()
+                    .checked(enabled)
+                    .on_click(move |on, _, cx| enable(*on, cx)),
+            )
+            .child(
+                h_flex()
+                    .id(("place", index))
+                    .flex_1()
+                    .gap_3()
+                    .overflow_hidden()
+                    .cursor_pointer()
+                    .font_family(mono(cx))
+                    .text_size(px(12.5))
+                    .child(div().flex_none().child(place))
+                    .children(
+                        problem
+                            .filter(|_| enabled)
+                            .map(|problem| div().text_color(muted).truncate().child(problem)),
+                    )
+                    .on_click(cx.listener(move |_, _, _, cx| {
+                        cx.emit(ShowLine {
+                            path: path.clone(),
+                            row,
+                        });
+                    })),
+            )
+            .child(
+                Button::new(("remove", index))
+                    .ghost()
+                    .xsmall()
+                    .icon(IconName::Close)
+                    .on_click(move |_, _, cx| remove(true, cx)),
+            )
+    }
+
+    // Registers
+
+    fn registers(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let session = self.session.read(cx);
+        let is_float = |name: &str| name.starts_with('s') && name[1..].parse::<u8>().is_ok();
+        let old = &session.old_registers;
+        let all: Vec<_> = session
+            .registers
+            .iter()
+            .filter(|register| self.show_floats || !is_float(&register.name))
+            .map(|register| {
+                let changed = old
+                    .get(&register.name)
+                    .is_some_and(|v| *v != register.value);
+                let text = if is_float(&register.name) {
+                    format!("{}", f32::from_bits(register.value))
+                } else {
+                    format!("{:08X}", register.value)
+                };
+                (register.name.clone(), text, changed)
+            })
+            .collect();
+        let has_floats = session.registers.iter().any(|r| is_float(&r.name));
+        let muted = cx.theme().muted_foreground;
+        let half = all.len().div_ceil(2);
+        let columns: Vec<_> = all
+            .chunks(half.max(1))
+            .enumerate()
+            .map(|(column, registers)| {
+                let mut lines = v_flex().flex_1().overflow_hidden();
+                for (index, (name, text, changed)) in registers.iter().enumerate() {
+                    let id = ElementId::from(("register", column * half + index));
+                    // Only numbers that people write back as they see them.
+                    let value = self.value(
+                        Part::Registers,
+                        id,
+                        &format!("${name}"),
+                        Shown {
+                            text: if is_float(name) {
+                                text.clone()
+                            } else {
+                                format!("0x{text}")
+                            },
+                            writable: true,
+                            changed: *changed,
+                        },
+                        cx,
+                    );
+                    lines = lines.child(
+                        h_flex()
+                            .h(px(22.))
+                            .justify_between()
+                            .child(div().text_color(muted).child(name.clone()))
+                            .child(value),
+                    );
+                }
+                lines
+            })
+            .collect();
+        v_flex()
+            .child(
+                h_flex()
+                    .items_start()
+                    .px_4()
+                    .gap_4()
+                    .font_family(mono(cx))
+                    .text_size(px(12.))
+                    .children(columns),
+            )
+            .when(has_floats, |list| {
+                let label = if self.show_floats {
+                    "Hide floating point registers"
+                } else {
+                    "Show floating point registers"
+                };
+                list.child(
+                    h_flex().px_2().pt_1().child(
+                        Button::new("floats")
+                            .ghost()
+                            .xsmall()
+                            .label(label)
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.show_floats = !this.show_floats;
+                                cx.notify();
+                            })),
+                    ),
+                )
+            })
+    }
+}
+
+/// Why a breakpoint does not stop where the user put it.
+pub fn explain(state: Option<&BreakpointState>, row: usize) -> Option<String> {
+    match state? {
+        BreakpointState::Ready { line } if *line as usize != row + 1 => {
+            Some(format!("stops at line {line}"))
+        }
+        BreakpointState::Ready { .. } | BreakpointState::Waiting => None,
+        BreakpointState::NoCode => Some("no code here".into()),
+        BreakpointState::NoSlot { limit } => Some(format!("the chip allows only {limit} at once")),
+    }
+}
+
+impl Render for Inspector {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let session = self.session.read(cx);
+        let halted = session.state().is_halted();
+        let running = *session.state() == State::Running;
+        let format = self.format_button(cx).into_any_element();
+        let stopped = halted.then(|| {
+            v_flex()
+                .child(section("Local variables", cx))
+                .child(self.locals(cx))
+                .child(section("Call stack", cx))
+                .child(self.call_stack(cx))
+        });
+        let registers = halted.then(|| {
+            v_flex()
+                .child(section("Core registers", cx))
+                .child(self.registers(cx))
+        });
+        v_flex()
+            .id("inspector")
+            .size_full()
+            .overflow_y_scroll()
+            .pb_4()
+            .bg(cx.theme().sidebar)
+            .child(self.target(cx))
+            .children(self.fault(cx))
+            .child(section("Live Watch", cx).child(format))
+            .child(self.watch(cx))
+            .child(self.add_line(window, cx))
+            .children(stopped)
+            .when(running, |panel| {
+                panel
+                    .child(section("Call stack and registers", cx))
+                    .child(hint(
+                        "Halt the program to see them, and local variables.",
+                        cx,
+                    ))
+            })
+            .child(section("Breakpoints", cx))
+            .child(self.breakpoints(cx))
+            .children(registers)
+    }
+}

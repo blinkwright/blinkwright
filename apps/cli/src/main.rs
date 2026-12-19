@@ -1,0 +1,630 @@
+//! Blinkwright for the command line. It talks to the same engine as the
+//! window, so both can work on one session at the same time.
+
+mod arguments;
+mod output;
+
+use std::{
+    collections::BTreeMap,
+    env, fs,
+    io::Write as _,
+    path::{Path, PathBuf},
+    process::ExitCode,
+    sync::mpsc::{Receiver, RecvTimeoutError, channel},
+    time::{Duration, Instant},
+};
+
+use api::*;
+use arguments::{Arguments, Break, Command, MemoryCommand, PeripheralCommand};
+use clap::Parser as _;
+use client::Client;
+use project::Project;
+use serde::Serialize;
+use settings::Settings;
+use tools::Tool;
+
+type Result<T, E = String> = std::result::Result<T, E>;
+
+/// How long a step may take before the command gives up.
+const STEP_TIME: Duration = Duration::from_secs(10);
+const MOST_CHIPS: usize = 50;
+
+fn main() -> ExitCode {
+    // The same program is also the engine, in a process of its own.
+    if let Some(result) = client::run_engine() {
+        return match result {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(_) => ExitCode::FAILURE,
+        };
+    }
+    let arguments = Arguments::parse();
+    let json = arguments.json;
+    match run(arguments) {
+        Ok(true) => ExitCode::SUCCESS,
+        Ok(false) => ExitCode::FAILURE,
+        Err(error) => {
+            if json {
+                print_json(&serde_json::json!({ "error": error }));
+            } else {
+                eprintln!("error: {error}");
+            }
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn print_json(value: &impl Serialize) {
+    let text = serde_json::to_string_pretty(value).expect("results are valid JSON");
+    print_line(&text);
+}
+
+/// Ends quietly when the reader, for example `head`, has enough.
+fn print_line(text: &str) {
+    if writeln!(std::io::stdout(), "{text}").is_err() {
+        std::process::exit(0);
+    }
+}
+
+struct Session {
+    folder: PathBuf,
+    json: bool,
+    client: Client,
+    events: Receiver<Event>,
+}
+
+/// Returns false if the command worked but its result is a failure, such as a
+/// build with errors.
+fn run(arguments: Arguments) -> Result<bool> {
+    let start = match arguments.project {
+        Some(folder) => folder,
+        None => env::current_dir().map_err(|error| error.to_string())?,
+    };
+    let start = start
+        .canonicalize()
+        .map_err(|error| format!("{}: {error}", start.display()))?;
+    let folder = project::find_folder(&start);
+    let json = arguments.json;
+    match arguments.command {
+        Command::Doctor => {
+            doctor(json);
+            Ok(true)
+        }
+        Command::Init {
+            chip,
+            probe,
+            interface,
+            speed,
+        } => {
+            let interface = interface.map(|interface| match interface {
+                arguments::Interface::Swd => Interface::Swd,
+                arguments::Interface::Jtag => Interface::Jtag,
+            });
+            init(&folder, chip, probe, interface, speed, json)
+        }
+        command => {
+            let (sender, events) = channel();
+            let on_event = move |event| drop(sender.send(event));
+            let client = Client::connect(&folder, on_event)
+                .map_err(|error| format!("the engine does not start: {error}"))?;
+            Session {
+                folder,
+                json,
+                client,
+                events,
+            }
+            .run(command)
+        }
+    }
+}
+
+fn doctor(json: bool) {
+    let settings = settings::folder().map(|folder| folder.join("settings.toml"));
+    let settings = settings.and_then(|path| Settings::load(&path).ok());
+    let chosen = settings.unwrap_or_default().tools;
+    let found = Tool::ALL.map(|tool| {
+        let configured = match tool {
+            Tool::Clangd => chosen.clangd.as_deref(),
+            Tool::Compiler => chosen.compiler.as_deref(),
+            _ => None,
+        };
+        (tool, tools::find(tool, configured))
+    });
+    if json {
+        let list = found.map(
+            |(tool, path)| serde_json::json!({ "tool": tool, "name": tool.name(), "path": path }),
+        );
+        return print_json(&list);
+    }
+    for (tool, path) in found {
+        match path {
+            Some(path) => print_line(&format!("{:<20} {}", tool.name(), path.display())),
+            None => print_line(&format!(
+                "{:<20} not found. {}. {}",
+                tool.name(),
+                tool.purpose(),
+                tool.website()
+            )),
+        }
+    }
+}
+
+fn init(
+    folder: &Path,
+    chip: Option<String>,
+    probe: Option<String>,
+    interface: Option<Interface>,
+    speed: Option<u32>,
+    json: bool,
+) -> Result<bool> {
+    let mut project = Project::load(folder).map_err(|error| error.to_string())?;
+    if let Some(chip) = chip {
+        project.target.chip = chip;
+    } else if project.target.chip.is_empty() {
+        project.target.chip = project::suggest_chip(folder)
+            .ok_or("the files of this project do not name a chip. Choose it with --chip")?;
+    }
+    let debug = &mut project.debug;
+    debug.probe = probe.unwrap_or_else(|| debug.probe.clone());
+    debug.interface = interface.unwrap_or(debug.interface);
+    debug.speed_khz = speed.unwrap_or(debug.speed_khz);
+    project.save(folder).map_err(|error| error.to_string())?;
+    if json {
+        print_json(&project);
+    } else {
+        let file = folder.join(project::FILE_NAME);
+        print_line(&format!("{}: {}", file.display(), project.target.chip));
+    }
+    Ok(true)
+}
+
+impl Session {
+    fn call<R: Request>(&self, request: R) -> Result<R::Reply>
+    where
+        R::Reply: Send + 'static,
+    {
+        self.client
+            .call(&request)
+            .map_err(|failure| failure.message)
+    }
+
+    fn show<T: Serialize>(&self, value: &T, text: impl FnOnce(&T) -> String) {
+        if self.json {
+            print_json(value);
+            return;
+        }
+        let text = text(value);
+        if !text.is_empty() {
+            print_line(&text);
+        }
+    }
+
+    fn run(&self, command: Command) -> Result<bool> {
+        match command {
+            Command::Init { .. } | Command::Doctor => unreachable!("work without the engine"),
+            Command::Probes => {
+                let probes = self.call(ListProbes {})?;
+                self.show(&probes, |probes| {
+                    let lines = probes.iter().map(|p| format!("{:<30} {}", p.id, p.name));
+                    lines.collect::<Vec<_>>().join("\n")
+                });
+            }
+            Command::Chips { text } => self.chips(text.unwrap_or_default().to_uppercase())?,
+            Command::Build => return self.build(),
+            Command::Debug { no_build } => {
+                if !no_build && !self.build()? {
+                    return Ok(false);
+                }
+                self.forget_events();
+                let status = self.call(Connect { program: true })?;
+                let project = Project::load(&self.folder).unwrap_or_default();
+                if !project.debug.stop_at.is_empty() && status.state == State::Running {
+                    self.wait_for_stop(Some(STEP_TIME))?;
+                }
+                self.status()?;
+            }
+            Command::Attach => {
+                self.call(Connect { program: false })?;
+                self.status()?;
+            }
+            Command::Detach => self.call(Disconnect {})?,
+            Command::Status => self.status()?,
+            Command::Run { wait } => {
+                self.forget_events();
+                let state = self.call(Run {})?;
+                let state = if wait {
+                    self.wait_for_stop(None)?
+                } else {
+                    state
+                };
+                self.show(&state, output::state);
+            }
+            Command::Halt => {
+                let state = self.call(Pause {})?;
+                self.show(&state, output::state);
+            }
+            Command::Step { kind } => {
+                self.forget_events();
+                self.call(Step { kind: kind.into() })?;
+                let state = self.wait_for_stop(Some(STEP_TIME))?;
+                self.show(&state, output::state);
+            }
+            Command::RunTo { place } => {
+                let (file, line) = parse_place(&place)?;
+                self.forget_events();
+                self.call(RunTo { file, line })?;
+                let state = self.wait_for_stop(None)?;
+                self.show(&state, output::state);
+            }
+            Command::Reset { halt } => {
+                let state = self.call(Reset { halt })?;
+                self.show(&state, output::state);
+            }
+            Command::Break(command) => self.breakpoints(command)?,
+            Command::Stack => {
+                let frames = self.call(GetStack {})?;
+                self.show(&frames, |frames| output::stack(frames));
+            }
+            Command::Locals { frame, format } => {
+                let format = format.into();
+                let locals = self.call(GetLocals { frame, format })?;
+                self.show(&locals, |locals| {
+                    let lines = locals.iter().map(|l| output::variable(&l.name, &l.value));
+                    lines.collect::<Vec<_>>().join("\n")
+                });
+            }
+            Command::Get {
+                expressions,
+                frame,
+                format,
+            } => self.get(expressions, frame, format.into())?,
+            Command::Set { expression, value } => {
+                let request = Assign {
+                    expression: expression.clone(),
+                    value,
+                    frame: 0,
+                };
+                let value = self.call(request)?;
+                self.show(&value, |value| output::variable(&expression, value));
+            }
+            Command::Watch {
+                expressions,
+                rate,
+                seconds,
+            } => self.watch(expressions, rate, seconds)?,
+            Command::Registers => {
+                let registers = self.call(GetRegisters {})?;
+                self.show(&registers, |registers| {
+                    let lines = registers
+                        .iter()
+                        .map(|r| format!("{:<9} {:#010x}", r.name, r.value));
+                    lines.collect::<Vec<_>>().join("\n")
+                });
+            }
+            Command::Memory(command) => self.memory(command)?,
+            Command::Peripheral(command) => self.peripheral(command)?,
+            Command::Log { seconds } => self.log(seconds)?,
+        }
+        Ok(true)
+    }
+
+    fn status(&self) -> Result<()> {
+        let status = self.call(GetStatus {})?;
+        self.show(&status, output::status);
+        Ok(())
+    }
+
+    fn chips(&self, text: String) -> Result<()> {
+        let mut chips = self.call(ListChips {})?;
+        chips.retain(|chip| chip.to_uppercase().contains(&text));
+        self.show(&chips, |chips| {
+            let mut lines = chips.clone();
+            lines.truncate(MOST_CHIPS);
+            if chips.len() > MOST_CHIPS {
+                lines.push(format!("and {} more", chips.len() - MOST_CHIPS));
+            }
+            lines.join("\n")
+        });
+        Ok(())
+    }
+
+    fn build(&self) -> Result<bool> {
+        let (sender, receiver) = channel();
+        self.client
+            .request(&RunBuild {}, move |report| drop(sender.send(report)));
+        let report = loop {
+            let report = receiver.recv_timeout(Duration::from_millis(20));
+            while let Ok(event) = self.events.try_recv() {
+                if let Event::Output(output) = event {
+                    eprint!("{}", output.text);
+                }
+            }
+            match report {
+                Ok(report) => break report.map_err(|failure| failure.message)?,
+                Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Disconnected) => return Err("the engine has ended".into()),
+            }
+        };
+        self.show(&report, |report| {
+            let result = if report.success { "Built" } else { "Failed" };
+            format!("{result} in {:.1} s", report.seconds)
+        });
+        Ok(report.success)
+    }
+
+    /// Older events must not look like the result of the next command.
+    fn forget_events(&self) {
+        while self.events.try_recv().is_ok() {}
+    }
+
+    fn event(&self, end: Option<Instant>) -> Result<Option<Event>> {
+        let event = match end {
+            Some(end) => {
+                let left = end.saturating_duration_since(Instant::now());
+                match self.events.recv_timeout(left) {
+                    Err(RecvTimeoutError::Timeout) => return Ok(None),
+                    event => event.ok(),
+                }
+            }
+            None => self.events.recv().ok(),
+        };
+        match event {
+            Some(Event::Closed) | None => Err("the engine has ended".into()),
+            event => Ok(event),
+        }
+    }
+
+    fn wait_for_stop(&self, limit: Option<Duration>) -> Result<State> {
+        let end = limit.map(|limit| Instant::now() + limit);
+        loop {
+            match self.event(end)? {
+                Some(Event::State(state @ State::Halted(_))) => return Ok(state),
+                Some(Event::State(State::Disconnected)) => {
+                    return Err("the connection to the chip is lost".into());
+                }
+                Some(_) => {}
+                None => return Err("the program runs and does not get there".into()),
+            }
+        }
+    }
+
+    fn breakpoints(&self, command: Break) -> Result<()> {
+        let mut files: BTreeMap<PathBuf, Vec<u32>> = BTreeMap::new();
+        for breakpoint in self.call(ListBreakpoints {})? {
+            files
+                .entry(breakpoint.file)
+                .or_default()
+                .push(breakpoint.line);
+        }
+        let mut changed = Vec::new();
+        match command {
+            Break::List => {}
+            Break::Clear => {
+                changed.extend(files.keys().cloned());
+                files.clear();
+            }
+            Break::Add { places } => {
+                for place in places {
+                    let (file, line) = parse_place(&place)?;
+                    let lines = files.entry(file.clone()).or_default();
+                    if !lines.contains(&line) {
+                        lines.push(line);
+                    }
+                    changed.push(file);
+                }
+            }
+            Break::Remove { places } => {
+                for place in places {
+                    let (file, line) = parse_place(&place)?;
+                    let lines = files.entry(file.clone()).or_default();
+                    let count = lines.len();
+                    lines.retain(|known| *known != line);
+                    if lines.len() == count {
+                        return Err(format!("there is no breakpoint at {place}"));
+                    }
+                    changed.push(file);
+                }
+            }
+        }
+        for file in changed {
+            let lines = files.get(&file).cloned().unwrap_or_default();
+            self.call(SetBreakpoints { file, lines })?;
+        }
+        let breakpoints = self.call(ListBreakpoints {})?;
+        self.show(&breakpoints, |breakpoints| {
+            let lines: Vec<_> = breakpoints.iter().map(output::breakpoint).collect();
+            lines.join("\n")
+        });
+        Ok(())
+    }
+
+    fn get(&self, expressions: Vec<String>, frame: usize, format: Format) -> Result<()> {
+        let mut values = Vec::new();
+        for expression in expressions {
+            let request = Evaluate {
+                expression: expression.clone(),
+                frame,
+                format,
+            };
+            let value = self.call(request)?;
+            values.push(Named {
+                name: expression,
+                value,
+            });
+        }
+        self.show(&values, |values| {
+            let mut lines = Vec::new();
+            for named in values {
+                lines.push(output::variable(&named.name, &named.value));
+            }
+            lines.join("\n")
+        });
+        Ok(())
+    }
+
+    fn watch(&self, expressions: Vec<String>, rate: u32, seconds: Option<f64>) -> Result<()> {
+        // A wrong name is an error here, not an empty column.
+        for expression in &expressions {
+            self.call(Evaluate {
+                expression: expression.clone(),
+                frame: 0,
+                format: Format::Automatic,
+            })?;
+        }
+        if !self.json {
+            let names = expressions.iter().map(|name| csv(name));
+            print_line(&format!("time,{}", names.collect::<Vec<_>>().join(",")));
+        }
+        self.call(SetWatch {
+            expressions,
+            rate,
+            format: Format::Automatic,
+        })?;
+        let end = end_after(seconds)?;
+        while let Some(event) = self.event(end)? {
+            match event {
+                Event::Samples(samples) => {
+                    for point in samples.points {
+                        self.print_sample(&point);
+                    }
+                }
+                Event::State(State::Disconnected) => break,
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
+    /// With `--json`, each line is one sample, so that a reader needs no end.
+    fn print_sample(&self, sample: &Sample) {
+        if self.json {
+            let line = serde_json::to_string(sample).expect("samples are valid JSON");
+            return print_line(&line);
+        }
+        let values = sample.values.iter();
+        let values = values.map(|value| value.map_or(String::new(), |v| v.to_string()));
+        let values: Vec<_> = values.collect();
+        print_line(&format!("{:.4},{}", sample.time, values.join(",")));
+    }
+
+    fn memory(&self, command: MemoryCommand) -> Result<()> {
+        match command {
+            MemoryCommand::Read {
+                address,
+                length,
+                output,
+            } => {
+                let memory = self.call(ReadMemory { address, length })?;
+                match output {
+                    Some(path) => fs::write(&path, &memory.data)
+                        .map_err(|error| format!("{}: {error}", path.display()))?,
+                    None => self.show(&memory, output::memory),
+                }
+            }
+            MemoryCommand::Write { address, data } => {
+                let data = hex::decode(data.trim_start_matches("0x"))
+                    .ok_or("the data must be hexadecimal bytes, for example 01A0")?;
+                self.call(WriteMemory { address, data })?;
+            }
+        }
+        Ok(())
+    }
+
+    fn peripheral(&self, command: PeripheralCommand) -> Result<()> {
+        match command {
+            PeripheralCommand::List => {
+                let list = self.call(ListPeripherals {})?;
+                self.show(&list, |list| {
+                    let mut lines = Vec::new();
+                    for entry in list {
+                        let (name, address) = (&entry.name, entry.address);
+                        lines.push(format!("{name:<16} {address:#010x}  {}", entry.description));
+                    }
+                    lines.join("\n")
+                });
+            }
+            PeripheralCommand::Read { path } => {
+                let values = self.call(ReadPeripheral { path: path.clone() })?;
+                if self.json {
+                    print_json(&values);
+                    return Ok(());
+                }
+                let (name, one) = path.split_once('.').unwrap_or((&path, ""));
+                let name = name.to_owned();
+                let registers = self.call(DescribePeripheral { name })?;
+                for value in &values {
+                    let register = registers.iter().find(|r| r.name == value.name);
+                    let Some(register) = register else {
+                        continue;
+                    };
+                    print_line(&output::register(register, value.value));
+                    if let (false, Some(value)) = (one.is_empty(), value.value) {
+                        for field in &register.fields {
+                            print_line(&output::field(field, field.value(value)));
+                        }
+                    }
+                }
+            }
+            PeripheralCommand::Write { path, value } => {
+                self.call(WritePeripheral { path, value })?;
+            }
+        }
+        Ok(())
+    }
+
+    fn log(&self, seconds: Option<f64>) -> Result<()> {
+        if !self.call(GetStatus {})?.state.is_connected() {
+            return Err("no chip is connected".into());
+        }
+        let end = end_after(seconds)?;
+        while let Some(event) = self.event(end)? {
+            match event {
+                Event::Log(log) if self.json => {
+                    let line = serde_json::to_string(&log).expect("texts are valid JSON");
+                    print_line(&line);
+                }
+                Event::Log(log) => {
+                    let mut out = std::io::stdout();
+                    if write!(out, "{}", log.text)
+                        .and_then(|()| out.flush())
+                        .is_err()
+                    {
+                        break;
+                    }
+                }
+                Event::State(State::Disconnected) => break,
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+}
+
+fn end_after(seconds: Option<f64>) -> Result<Option<Instant>> {
+    let Some(seconds) = seconds else {
+        return Ok(None);
+    };
+    let time = Duration::try_from_secs_f64(seconds).map_err(|_| "the time is not valid")?;
+    Ok(Instant::now().checked_add(time))
+}
+
+/// Expressions can contain commas and quotes.
+fn csv(text: &str) -> String {
+    if text.contains([',', '"']) {
+        format!("\"{}\"", text.replace('"', "\"\""))
+    } else {
+        text.into()
+    }
+}
+
+/// `src/main.c:42`, seen from the current folder.
+fn parse_place(text: &str) -> Result<(PathBuf, u32)> {
+    let wrong = || format!("`{text}` is not a place such as src/main.c:42");
+    let (file, line) = text.rsplit_once(':').ok_or_else(wrong)?;
+    let line = line.parse().ok().filter(|line| *line > 0);
+    let line = line.ok_or_else(wrong)?;
+    let file = Path::new(file);
+    let path = file
+        .canonicalize()
+        .map_err(|error| format!("{}: {error}", file.display()))?;
+    Ok((path, line))
+}

@@ -1,0 +1,223 @@
+# Every function of Blinkwright, in one place.
+#
+# After a change run `cargo xtask features`. It writes docs/features.md,
+# docs/roadmap.md, the progress pictures and the summary in README.md.
+#
+# status:
+#   "planned"  not there yet
+#   "preview"  can be tried, but was not tested on real hardware
+#   "done"     works. `proof` names the test, or the picture in docs/images, that shows it
+#
+# A feature without `status` is planned. Steps are in the order of work.
+
+[[step]]
+id = "editor"
+name = "Editor"
+goal = "Write and navigate firmware without needing another editor."
+work = [
+  "Find references, rename a symbol and list the symbols of a file, through clangd.",
+  "Remember open tabs and breakpoints, and recover unsaved text after a crash.",
+  "Comment, move and duplicate lines. The editor component has none of these, so they are ours.",
+  "Give Windows and Linux an application menu, and try the window on both.",
+]
+
+[[step]]
+id = "run"
+name = "Run control"
+goal = "Click beside a line in the window, and a real board stops there."
+work = [
+  "Run the tests of the emulated chip on real boards with J-Link and ST-LINK/V2.",
+  "Stop only when a condition is true, or after a number of hits.",
+  "Print a message at a line without stopping there.",
+]
+
+[[step]]
+id = "inspect"
+name = "Live inspection"
+goal = "See and change every variable, register and byte of a running board."
+work = [
+  "Search, fill, compare and save memory.",
+  "Own groups of registers, and a search by register name.",
+  "Stop when a variable is read or written.",
+  "Disassembly, the use of the stack, and memory shown as variables.",
+  "Offer each function in the command line at the same time as in the window.",
+]
+
+[[step]]
+id = "build"
+name = "Build and projects"
+goal = "From a new folder to a program running on the board, with nothing else installed by hand."
+work = [
+  "Download toolchains with a fixed version and checksum.",
+  "Program flash through SEGGER's library and ST's programming API.",
+  "Templates for chips and boards, and import of STM32CubeMX projects.",
+]
+
+[[step]]
+id = "automate"
+name = "Automation"
+goal = "A script or an AI assistant works on the same session as you, within limits you set."
+work = [
+  "MCP server on top of the engine, with the four permission levels.",
+  "Show in the window who halted or changed something.",
+  "Examples for automated tests on real hardware.",
+]
+
+[[step]]
+id = "trace"
+name = "Trace and timing"
+goal = "See what the firmware did over time, not only where it is now."
+work = [
+  "Receive SWO from both probes and write our own decoder.",
+  "Put interrupts, tasks, variables and messages on one time axis.",
+  "Read tasks, stacks and objects of an RTOS.",
+]
+
+[[step]]
+id = "reach"
+name = "More hardware"
+goal = "More chips, probes and existing projects."
+work = [
+  "A second core architecture, to prove that the structure holds.",
+  "Import projects from STM32CubeIDE, Keil and IAR.",
+]
+
+[[area]]
+name = "Files and workspace"
+features = [
+  { id = "open-folder", step = "editor", status = "done", proof = "edits_and_saves_a_file", name = "Open any folder, with a list of recent ones" },
+  { id = "file-tree", step = "editor", status = "done", proof = "never_replaces_another_file", name = "File tree: create, rename, delete to the trash" },
+  { id = "quick-open", step = "editor", status = "done", proof = "the_file_name_matters_most", name = "Open a file or run a command from one box" },
+  { id = "project-search", step = "editor", status = "done", proof = "capital_letters_make_the_search_exact", name = "Search in the whole project" },
+  { id = "outside-changes", step = "editor", status = "done", proof = "files_changed_outside_are_read_again", name = "Notice files changed by other programs" },
+  { id = "ask-before-closing", step = "editor", status = "done", proof = "closing_a_changed_file_asks_first", name = "Ask before unsaved text is lost" },
+  { id = "restore-tabs", step = "editor", name = "Remember open tabs and breakpoints" },
+  { id = "recovery", step = "editor", name = "Recover unsaved text after a crash" },
+  { id = "project-replace", step = "editor", name = "Replace in the whole project" },
+  { id = "split", step = "editor", name = "Two files side by side" },
+  { id = "menus", step = "editor", name = "Application menu on Windows and Linux" },
+  { id = "terminal", step = "build", name = "Built-in terminal" },
+  { id = "git", step = "build", name = "Git: changed lines, compare, commit" },
+]
+
+[[area]]
+name = "Code editing"
+features = [
+  { id = "highlighting", step = "editor", status = "done", proof = "edit.png", name = "Colours for C, C++ and CMake" },
+  { id = "completion", step = "editor", status = "done", proof = "completes_explains_and_reports_problems", name = "Completion while typing", note = "clangd, with the headers of the Arm compiler" },
+  { id = "problems", step = "editor", status = "done", proof = "finds_the_headers_of_the_arm_compiler", name = "Errors and warnings while typing" },
+  { id = "documentation", step = "editor", status = "done", proof = "completes_explains_and_reports_problems", name = "Documentation when the pointer rests on a name" },
+  { id = "definition", step = "editor", status = "done", proof = "going_back_returns_to_the_last_place", name = "Go to definition, go back" },
+  { id = "header-source", step = "editor", status = "done", proof = "switches_between_header_and_source", name = "Switch between header and source" },
+  { id = "format", step = "editor", status = "done", proof = "completes_explains_and_reports_problems", name = "Format a file, also when saving", note = "In the style of the project's .clang-format file" },
+  { id = "indentation", step = "editor", status = "done", proof = "finds_the_indentation_in_use", name = "Keep the indentation style of each file" },
+  { id = "settings", step = "editor", status = "done", proof = "settings_survive_saving", name = "Settings in one window, applied at once" },
+  { id = "guide", step = "editor", status = "done", proof = "debugging_needs_a_chip", name = "Guide for the first start: tools, chip, probe, build" },
+  { id = "project-settings", step = "editor", status = "done", proof = "every_settings_page_opens", name = "Settings of the project: chip, probe, interface, speed, build" },
+  { id = "clangd-download", step = "editor", status = "done", proof = "the_official_packages_contain_clangd", name = "Download clangd for macOS, Windows and Linux", note = "Official package, checked before use" },
+  { id = "references", step = "editor", name = "Find references" },
+  { id = "rename", step = "editor", name = "Rename a symbol in all files" },
+  { id = "outline", step = "editor", name = "List the functions and types of a file" },
+  { id = "quick-fixes", step = "editor", name = "Apply the corrections that clangd proposes" },
+  { id = "line-commands", step = "editor", name = "Comment, move and duplicate lines" },
+  { id = "folding", step = "editor", name = "Fold functions and blocks" },
+  { id = "assembly", step = "build", name = "Colours for assembly and linker scripts" },
+  { id = "register-hover", step = "inspect", name = "Explain a peripheral register in the code, from SVD" },
+]
+
+[[area]]
+name = "Probes and targets"
+features = [
+  { id = "list-probes", step = "run", status = "preview", name = "Find connected probes", note = "Waits for a test with real probes" },
+  { id = "identify", step = "run", status = "preview", name = "Identify an STM32 without reset or halt", note = "Waits for a test with real probes" },
+  { id = "jlink", step = "run", status = "preview", name = "J-Link: full control", note = "SEGGER's library. Waits for a test with real probes" },
+  { id = "stlink", step = "run", status = "preview", name = "ST-LINK/V2, V2-1, V3: full control", note = "Our own driver. Waits for a test with real probes" },
+  { id = "attach", step = "run", status = "preview", name = "Attach to a running program without reset", note = "Waits for a test with real probes" },
+  { id = "engine", step = "run", status = "done", proof = "debugs_from_the_command_line", name = "Window, command line and assistants share one session" },
+  { id = "emulated", step = "run", status = "done", proof = "debugs_the_demo", name = "Debug on an emulated chip, without a board", note = "QEMU, for STM32F4" },
+  { id = "stlink-sharing", step = "reach", name = "Share an ST-LINK with other ST programs", note = "ST-LINK server protocol" },
+  { id = "multicore", step = "reach", name = "Several cores in one session" },
+  { id = "riscv", step = "reach", name = "RISC-V" },
+]
+
+[[area]]
+name = "Run control"
+features = [
+  { id = "breakpoints", step = "run", status = "preview", name = "Breakpoints with a click beside the line", note = "Works on the emulated chip. Waits for a test with real probes" },
+  { id = "breakpoint-list", step = "run", status = "preview", name = "List of breakpoints, to switch off or remove", note = "Works on the emulated chip. Waits for a test with real probes" },
+  { id = "run-halt-step", step = "run", status = "preview", name = "Run, halt, step over", note = "Works on the emulated chip. Waits for a test with real probes" },
+  { id = "step-more", step = "run", status = "preview", name = "Step into, step out, run to cursor, step one instruction", note = "Works on the emulated chip. Waits for a test with real probes" },
+  { id = "reset", step = "run", status = "preview", name = "Reset, and reset then halt", note = "Works on the emulated chip. Waits for a test with real probes" },
+  { id = "call-stack", step = "run", status = "preview", name = "Call stack", note = "Works on the emulated chip. Waits for a test with real probes" },
+  { id = "breakpoint-state", step = "run", status = "preview", name = "True state of each breakpoint and free hardware slots", note = "Works on the emulated chip. Waits for a test with real probes" },
+  { id = "conditional", step = "run", name = "Conditions and hit counts", note = "The core stops briefly. The window says so" },
+  { id = "logpoints", step = "run", name = "Print a message without stopping in the source", note = "The core stops briefly" },
+  { id = "watchpoints", step = "inspect", name = "Stop when a variable is read or written", note = "Commonly up to four" },
+  { id = "disassembly", step = "inspect", name = "Disassembly mixed with source" },
+]
+
+[[area]]
+name = "Live inspection"
+features = [
+  { id = "live-watch", step = "inspect", status = "preview", name = "Live Watch: variables while the program runs", note = "Works on the emulated chip. Waits for a test with real probes" },
+  { id = "live-edit", step = "inspect", status = "preview", name = "Add any C expression, change a value while running", note = "Works on the emulated chip. Waits for a test with real probes" },
+  { id = "live-format", step = "inspect", status = "preview", name = "Open structures and arrays, choose the number format", note = "Works on the emulated chip. Waits for a test with real probes" },
+  { id = "live-rate", step = "inspect", status = "preview", name = "Choose the rate, see the achieved one", note = "Shows the achieved rate. Works on the emulated chip" },
+  { id = "plot", step = "inspect", status = "preview", name = "Plot variables over time", note = "Works on the emulated chip. Waits for a test with real probes" },
+  { id = "record", step = "inspect", status = "preview", name = "Record values to a file", note = "`blinkwright watch` writes CSV" },
+  { id = "locals", step = "inspect", status = "preview", name = "Local variables of each function in the call stack", note = "Works on the emulated chip. Waits for a test with real probes" },
+  { id = "statics", step = "inspect", name = "List and filter all static variables" },
+  { id = "core-registers", step = "inspect", status = "preview", name = "Core registers", note = "Works on the emulated chip. Waits for a test with real probes" },
+  { id = "peripherals", step = "inspect", status = "preview", name = "Peripheral registers with their fields, from SVD", note = "Works on the emulated chip. Waits for a test with real probes" },
+  { id = "peripheral-edit", step = "inspect", status = "preview", name = "Change a field, mark what changed, search by name", note = "Names of registers cannot be searched yet" },
+  { id = "register-groups", step = "inspect", name = "Own groups with the registers you use" },
+  { id = "side-effects", step = "inspect", status = "preview", name = "Warn before reading a register that changes when read", note = "Works on the emulated chip. Waits for a test with real probes" },
+  { id = "memory", step = "inspect", status = "preview", name = "Memory view with changed bytes marked", note = "Works on the emulated chip. Waits for a test with real probes" },
+  { id = "memory-any", step = "inspect", status = "preview", name = "Any address: RAM, flash, peripherals, external memory", note = "Works on the emulated chip. Waits for a test with real probes" },
+  { id = "memory-edit", step = "inspect", name = "Edit, fill and search memory" },
+  { id = "memory-compare", step = "inspect", name = "Save memory to a file, compare it with a file or the program" },
+  { id = "symbolic-memory", step = "inspect", name = "Memory shown as variables with names and types" },
+  { id = "stack", step = "inspect", name = "Stack content and highest use, with a limit" },
+  { id = "fault", step = "inspect", status = "preview", name = "Explain a fault in words, with the line that caused it", note = "Works on the emulated chip. Waits for a test with real probes" },
+  { id = "snapshot", step = "inspect", name = "Save the state of the board and open it later without hardware" },
+  { id = "rtt", step = "inspect", status = "preview", name = "RTT terminal", note = "Works on the emulated chip. Waits for a test with real probes" },
+  { id = "semihosting", step = "inspect", name = "Semihosting output" },
+]
+
+[[area]]
+name = "Build and flash"
+features = [
+  { id = "cmake", step = "build", status = "preview", name = "Build with CMake and Ninja, errors linked to the source", note = "The wanted build command can be set in the project" },
+  { id = "toolchains", step = "build", name = "Download Arm GNU and LLVM toolchains with a fixed version" },
+  { id = "flash", step = "build", status = "preview", name = "Program, verify and erase flash", note = "Writes and verifies ELF files. Waits for a test with real probes" },
+  { id = "external-flash", step = "build", name = "External flash memories" },
+  { id = "option-bytes", step = "build", name = "Option bytes and protection", note = "Always ask first" },
+  { id = "new-project", step = "build", name = "New project from a chip or a board" },
+  { id = "cubemx", step = "build", name = "Open STM32CubeMX projects that use CMake" },
+  { id = "size", step = "build", name = "Flash and RAM use by region, file and symbol" },
+  { id = "stack-static", step = "trace", name = "Stack use by call path, without running" },
+  { id = "import", step = "reach", name = "Import STM32CubeIDE, Keil and IAR projects" },
+]
+
+[[area]]
+name = "Command line and assistants"
+features = [
+  { id = "cli-json", step = "run", status = "done", proof = "debugs_from_the_command_line", name = "Commands with readable or JSON output" },
+  { id = "cli-debug", step = "inspect", status = "preview", name = "Every debug function as a command", note = "Every debug function of the window. Waits for a test with real probes" },
+  { id = "mcp", step = "automate", name = "MCP server for AI assistants" },
+  { id = "permissions", step = "automate", name = "Permission levels: observe, control, modify, destroy" },
+  { id = "who", step = "automate", name = "Show which client halted or changed something" },
+  { id = "hardware-tests", step = "automate", name = "Automated tests on real boards, with exit codes" },
+]
+
+[[area]]
+name = "Trace and timing"
+features = [
+  { id = "swo", step = "trace", name = "SWO: messages, interrupts, variables, program counter", note = "One shared, limited channel" },
+  { id = "data-log", step = "trace", name = "Record each access to a variable", note = "Commonly up to four" },
+  { id = "timeline", step = "trace", name = "One timeline for interrupts, tasks, variables and messages" },
+  { id = "profiler", step = "trace", name = "Where the time goes, by function" },
+  { id = "rtos", step = "trace", name = "RTOS tasks, stacks and objects", note = "FreeRTOS, then Zephyr and ThreadX" },
+  { id = "power", step = "reach", name = "Power measurement", note = "STLINK-V3PWR first" },
+  { id = "etm", step = "reach", name = "Instruction trace and code coverage", note = "Needs a trace probe such as J-Trace" },
+]
