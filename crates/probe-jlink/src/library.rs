@@ -10,7 +10,7 @@ use std::{
 use probe::{Error, Result};
 use tools::Tool;
 
-use crate::c_string;
+use crate::driver::c_string;
 
 #[repr(C)]
 #[derive(Default)]

@@ -29,7 +29,7 @@ pub enum Interface {
     Jtag,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Options {
     /// Name of the chip, for example `STM32F407VG`. J-Link needs it, and
     /// ST-LINK to write the flash of other manufacturers.
@@ -66,7 +66,7 @@ pub enum Halt {
 }
 
 /// Which accesses to a variable a watchpoint sees.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Access {
     Read,
     Write,
@@ -75,7 +75,7 @@ pub enum Access {
 
 /// A part of the memory that the chip itself observes. `size` is a power of
 /// two, and `address` is a multiple of it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Watchpoint {
     pub address: u32,
     pub size: u32,
@@ -83,7 +83,7 @@ pub struct Watchpoint {
 }
 
 /// What the chip can observe at the same time.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WatchpointLimits {
     pub count: usize,
     /// Largest size of one of them.
@@ -97,6 +97,11 @@ pub struct WatchpointLimits {
 pub trait Probe: Send {
     /// Firmware or driver version, for display.
     fn version(&self) -> String;
+
+    /// False after a terminal transport failure. This does no I/O.
+    fn is_connected(&self) -> bool {
+        true
+    }
 
     fn architecture(&self) -> Architecture {
         Architecture::Arm

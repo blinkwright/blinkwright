@@ -29,6 +29,7 @@ mod worker;
 
 use std::fmt;
 
+pub use probe_jlink::{ARGUMENT as JLINK_HELPER, serve as serve_jlink};
 pub use server::serve;
 pub use socket::{connect as connect_socket, socket_name};
 

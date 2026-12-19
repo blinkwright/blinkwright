@@ -18,6 +18,8 @@ The details are in [hardware.md](hardware.md).
 
 ## Current development
 
+- Native J-Link connections and catalog queries now run in a separate process. Both Mac executables built. A CLI lookup returned STM32F407VG from the installed SEGGER library without opening USB. Tests cover invalid serials, malformed frames, child exit, blocked reads and writes, flash uncertainty and recoverable errors. No new physical results. Still measure throughput, normal disconnect, multiple probes, unplugging and crash recovery on hardware.
+
 Follow the [delivery checklist](delivery.md) and [feature registry](features.md). Keep hardware results separate. The table above refers to previous board tests, not the new starters.
 
 - Seven [offline starters](commands.md#creating-a-project) are in preview. All seven built locally on Apple Silicon through Blinkwright. Fresh copies without blinkwright.toml also produced their ELF files directly with CMake, west and idf.py. The independent ESP builds selected esp32c6 and esp32 respectively. The generated QEMU demo stopped at main. CLI and MCP creation, permissions and collision handling have tests. The macOS GUI and CLI development binaries linked successfully. The native picker still needs a manual review.
@@ -32,7 +34,7 @@ Follow the [delivery checklist](delivery.md) and [feature registry](features.md)
 
 ## Next
 
-1. Supervise SEGGER in a helper and add cancellation of child process trees. Exercise driver failure, high telemetry volume and client reconnects. A client timeout alone does not stop a job.
+1. Add cancellation of build process trees without affecting flash jobs. Exercise driver failure, high telemetry volume and client reconnects. A client timeout alone does not stop a job.
 2. Add SDK discovery and setup to the starter picker, then version pins, HAL and CubeMX import. Automate the independent builds in CI and test the picker visually.
 3. Continue the [delivery checklist](delivery.md) through packaging and release. Keep native Windows/Linux and real board tests deferred until the owner schedules them.
 

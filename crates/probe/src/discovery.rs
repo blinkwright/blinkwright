@@ -1,7 +1,7 @@
 //! Finds debug probes by USB identifier, without opening them.
 
 use nusb::MaybeFuture;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::{Error, Result, esp};
 
@@ -10,7 +10,7 @@ const VENDOR_ST: u16 = 0x0483;
 const VENDOR_ESPRESSIF: u16 = 0x303A;
 const VENDOR_FTDI: u16 = 0x0403;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum ProbeKind {
     JLink,
@@ -77,7 +77,7 @@ impl ProbeKind {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProbeInfo {
     /// Stable identifier, for example `jlink:260112345`.
     pub id: String,

@@ -4,6 +4,8 @@
 
 ## Verified increments
 
+- [x] [Supervise native J-Link helpers](../crates/probe-jlink/src/transport.rs) with bounded frames, timeouts, process cleanup and explicit reconnect after failure. [Test the child entry point](../apps/cli/tests/jlink.rs) without USB.
+
 - [x] [Coordinate probe reservations](../crates/engine/src/open.rs) across processes using simulated IDs. Repeated the contention and abrupt-exit tests 100 times on Apple Silicon. Hardware handoff tests remain below.
 - [x] [Bound incoming requests](../crates/engine/src/server.rs), [expire synchronous callbacks](../crates/client/src/lib.rs) and check the protocol without shutting down an incompatible engine.
 - [x] [Reject ambiguous generic images](../crates/project/src/build.rs), missing framework application metadata and [writes after failed builds in the current engine](../crates/engine/tests/session.rs).
@@ -15,7 +17,7 @@
 
 - [ ] Enforce crate boundaries. Keep the engine as sole target owner and expose operations to GUI, CLI and MCP. Separate device, board, framework, compiler, build, probe, protocol and programmer data. Declare per-session capabilities, including live access, breakpoint and watch limits, SWO, RTT, trace and cores.
 - [ ] Coordinate physical probes across projects through driver handoffs. Test two processes, abnormal exit, several probes, multiple clients and reconnection.
-- [ ] Isolate SEGGER in a supervised helper per probe. Test hang, crash, incompatible library and cleanup. Evaluate ST-LINK isolation separately.
+- [ ] Verify the isolated helper against incompatible libraries, simultaneous probes and physical disconnects. Measure step latency, watch rate and SWO throughput. Evaluate ST-LINK isolation separately.
 - [ ] Bound synchronous waits, request sizes and queue memory. Separate telemetry from replies. Handle cancellation, blocked subprocess trees, recovering sessions, version negotiation and updates with active clients. Record who changed state and recent commands without secrets.
 - [ ] Resolve firmware deterministically, including profiles, target, build provenance, memory layout, image sets and device identity. Reject ambiguous or stale writes. Require explicit recovery after interrupted flash. Test a failed build with a previous ELF.
 - [ ] Preserve unsaved edits after a crash. Atomic saves, external changes, project trust before running tools, diagnostic export and opt-in crash reports.

@@ -291,7 +291,11 @@ fn start(folder: &Path) -> io::Result<Stream> {
 /// normal start.
 pub fn run_engine() -> Option<io::Result<()>> {
     let mut arguments = std::env::args_os().skip(1);
-    if arguments.next()? != ENGINE_ARGUMENT {
+    let mode = arguments.next()?;
+    if mode == engine::JLINK_HELPER {
+        return Some(engine::serve_jlink());
+    }
+    if mode != ENGINE_ARGUMENT {
         return None;
     }
     let folder = arguments.next()?;

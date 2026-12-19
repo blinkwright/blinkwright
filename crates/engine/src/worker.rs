@@ -132,6 +132,16 @@ impl Worker {
                 Err(RecvTimeoutError::Disconnected) => break,
             }
             self.look_at_chip();
+            if self
+                .session
+                .as_ref()
+                .is_some_and(|s| !s.core.probe.is_connected())
+            {
+                self.session = None;
+                self.output("Probe connection lost. Reconnect to continue.\n".into());
+                self.tell_breakpoints();
+                self.tell_state();
+            }
             let limit = if self.session.is_some() || self.terminal.is_some() {
                 IDLE_CONNECTED
             } else if !self.breakpoints.is_empty() {

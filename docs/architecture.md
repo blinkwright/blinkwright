@@ -108,11 +108,11 @@ Later, each probe will state its abilities, such as SWO or High-Speed Sampling, 
 
 ### J-Link helper process
 
-Today the engine loads SEGGER's library itself. It is planned to run in a small process of its own, for three reasons:
+For native J-Link sessions the engine starts a copy of the running executable for each probe. Only this helper loads SEGGER. Catalog and library version queries use short-lived helpers. ESP targets that use J-Link with OpenOCD still go through OpenOCD.
 
-- A fault inside the library cannot crash the IDE.
-- The pylink project documents that one process cannot use several J-Links through the library. One helper per probe removes that limit.
-- The library must match the CPU type of the program. An Intel helper can use an older Intel-only library on an Apple Silicon Mac through Rosetta.
+The private pipe carries one length-prefixed request and reply at a time. Frames are capped at 8 MiB. Read and write requests cover up to 1 MiB per transfer. Normal calls have 10 seconds, discovery and connection 30 seconds, and programming 9 minutes. On an invalid frame, exit or timeout the engine terminates and reaps the helper. It never retries a write. Reconnect and verify the device after an interrupted download. Closing the pipe gives the driver two seconds to clean up before forced termination.
+
+An Intel-only helper for older libraries on Apple Silicon remains a possible extension. The current helper uses the architecture of the parent.
 
 The library is not stored in this repository and is not distributed with the product. See [decisions.md](decisions.md#3-probe-access).
 

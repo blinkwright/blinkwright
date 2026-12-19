@@ -8,6 +8,8 @@ publish.workspace = true
 [dependencies]
 libloading.workspace = true
 probe.workspace = true
+serde.workspace = true
+serde_json.workspace = true
 tools.workspace = true
 
 [lints]

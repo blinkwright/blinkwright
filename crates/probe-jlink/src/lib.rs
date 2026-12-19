@@ -1,268 +1,221 @@
-//! J-Link driver based on SEGGER's official library.
-//!
-//! The library is not part of this project. It is loaded at run time from the
-//! user's own J-Link Software installation.
-
+//! SEGGER runs only in the helper. The engine holds the reservation and
+//! serializes operations through the same Probe interface as other drivers.
+mod driver;
 mod library;
+mod transport;
 
-use std::{collections::HashMap, ffi::CString, path::Path};
-
-use library::{HwStatus, Library};
 use probe::{
-    Error, Halt, Interface, Options, Probe, ProbeInfo, ProbeKind, Register, Result, Watchpoint,
-    WatchpointLimits,
-    cortex_m::{self, Words},
-    swo,
+    Error, Halt, Options, Probe, ProbeInfo, Register, Result, Watchpoint, WatchpointLimits,
 };
+use serde::{Deserialize, Serialize};
+use std::{
+    io,
+    path::{Path, PathBuf},
+};
+use transport::Helper;
 
-/// More is possible with some models, but also needs better wires.
-const FASTEST_TRACE: u32 = 4_000_000;
-const INTERFACE_JTAG: i32 = 0;
-const INTERFACE_SWD: i32 = 1;
-/// Debug fault status: why the core halted.
-const DFSR: u32 = 0xE000_ED30;
+pub const ARGUMENT: &str = "--blinkwright-jlink-helper";
+const MAX_MEMORY: usize = 1 << 20;
+
+#[derive(Serialize, Deserialize)]
+enum Call {
+    Info,
+    Chips,
+    Open(ProbeInfo, Options),
+    Read(u32, usize),
+    Write(u32, Vec<u8>),
+    Voltage,
+    Halted,
+    Halt,
+    Run,
+    Step,
+    Reset,
+    ReadRegister(u16),
+    WriteRegister(u16, u32),
+    BreakpointLimit,
+    SetBreakpoint(u32),
+    ClearBreakpoint(u32),
+    WatchpointLimits,
+    SetWatchpoint(Watchpoint),
+    ClearWatchpoint(Watchpoint),
+    WatchpointHit,
+    StartTrace(u32),
+    StopTrace,
+    ReadTrace,
+    Program(PathBuf),
+}
+
+fn encode<T: Serialize>(answer: Result<T>) -> io::Result<Vec<u8>> {
+    serde_json::to_vec(&answer).map_err(io::Error::other)
+}
+
+fn dispatch(driver: &mut dyn Probe, call: Call) -> io::Result<Vec<u8>> {
+    match call {
+        Call::Read(address, len) if len <= MAX_MEMORY => {
+            let mut data = vec![0; len];
+            encode(driver.read_memory(address, &mut data).map(|()| data))
+        }
+        Call::Write(address, data) if data.len() <= MAX_MEMORY => {
+            encode(driver.write_memory(address, &data))
+        }
+        Call::Voltage => encode(driver.target_voltage_mv()),
+        Call::Halted => encode(driver.halted()),
+        Call::Halt => encode(driver.halt()),
+        Call::Run => encode(driver.run()),
+        Call::Step => encode(driver.step()),
+        Call::Reset => encode(driver.reset_and_halt()),
+        Call::ReadRegister(register) => encode(driver.read_register(Register(register))),
+        Call::WriteRegister(register, value) => {
+            encode(driver.write_register(Register(register), value))
+        }
+        Call::BreakpointLimit => encode(driver.breakpoint_limit()),
+        Call::SetBreakpoint(address) => encode(driver.set_breakpoint(address)),
+        Call::ClearBreakpoint(address) => encode(driver.clear_breakpoint(address)),
+        Call::WatchpointLimits => encode(driver.watchpoint_limits()),
+        Call::SetWatchpoint(point) => encode(driver.set_watchpoint(&point)),
+        Call::ClearWatchpoint(point) => encode(driver.clear_watchpoint(&point)),
+        Call::WatchpointHit => encode(driver.watchpoint_hit()),
+        Call::StartTrace(source_hz) => encode(driver.start_trace(source_hz)),
+        Call::StopTrace => encode(driver.stop_trace()),
+        Call::ReadTrace => encode(driver.read_trace()),
+        Call::Program(elf) => encode(driver.program(&elf)),
+        _ => Err(io::Error::other("invalid J-Link operation")),
+    }
+}
+
+/// A helper can serve one physical probe or a single library query.
+pub fn serve() -> io::Result<()> {
+    let (mut input, mut output) = (io::stdin().lock(), io::stdout().lock());
+    let mut next = || -> io::Result<Call> {
+        serde_json::from_slice(&transport::read(&mut input)?).map_err(io::Error::other)
+    };
+    let mut driver = match next()? {
+        Call::Chips => return transport::write(&mut output, &encode(driver::chips())?),
+        Call::Info => return transport::write(&mut output, &encode(driver::library_info())?),
+        Call::Open(info, options) => {
+            let opened = driver::JLink::open(&info, &options);
+            let version = opened.as_ref().map(Probe::version).map_err(Clone::clone);
+            transport::write(&mut output, &encode(version)?)?;
+            let Ok(driver) = opened else { return Ok(()) };
+            driver
+        }
+        _ => return Err(io::Error::other("open a J-Link first")),
+    };
+    loop {
+        match next() {
+            Ok(call) => transport::write(&mut output, &dispatch(&mut driver, call)?)?,
+            Err(e) if e.kind() == io::ErrorKind::UnexpectedEof => return Ok(()),
+            Err(e) => return Err(e),
+        }
+    }
+}
+
+pub fn chips() -> Result<Vec<String>> {
+    Helper::start()?.call(Call::Chips)
+}
+pub fn library_info() -> Result<(PathBuf, String)> {
+    Helper::start()?.call(Call::Info)
+}
 
 pub struct JLink {
-    library: Library,
-    /// Handles of the library, by address.
-    breakpoints: HashMap<u32, i32>,
+    version: String,
+    helper: Helper,
 }
 
 impl JLink {
-    /// Opens the probe and connects. The chip must have SEGGER's name, for
-    /// example `STM32F407VG`.
     pub fn open(info: &ProbeInfo, options: &Options) -> Result<Self> {
-        let device = options.chip.as_str();
-        if info.kind != ProbeKind::JLink {
-            return Err(Error::Unsupported(format!(
-                "{} is not a J-Link",
-                info.kind.name()
-            )));
-        }
-        let serial: u32 = info
-            .serial
-            .parse()
-            .map_err(|_| Error::ProbeNotFound(info.id.clone()))?;
-        if device.is_empty() {
-            return Err(Error::Target("J-Link needs the name of the chip".into()));
-        }
-        let allowed = |c: char| c.is_ascii_alphanumeric() || "-_ ()".contains(c);
-        if !device.chars().all(allowed) {
-            return Err(Error::Target(format!("invalid chip name `{device}`")));
-        }
-
-        let library = Library::load()?;
-        // Keep the library silent and never change the probe's firmware.
-        for command in [
-            "DisableAutoUpdateFW",
-            "SuppressInfoUpdateFW",
-            "SetBatchMode = 1",
-            "HideDeviceSelection = 1",
-            "SuppressControlPanel",
-        ] {
-            library.execute(command)?;
-        }
-        library.select_usb(serial)?;
-        library.open()?;
-        // From here on, dropping `jlink` closes the connection.
-        let mut jlink = Self {
-            library,
-            breakpoints: HashMap::new(),
-        };
-        jlink.library.execute(&format!("device = {device}"))?;
-        let interface = match options.interface {
-            Interface::Swd => INTERFACE_SWD,
-            Interface::Jtag => INTERFACE_JTAG,
-        };
-        // SEGGER's library uses the reset line by itself when the chip does not
-        // answer. The option then also halts at the first instruction.
-        if options.under_reset {
-            jlink.library.use_reset_line();
-        }
-        jlink.library.connect(interface, options.speed_khz)?;
-        if options.under_reset {
-            jlink.library.reset()?;
-        }
-        // The library leaves crashes to the program.
-        cortex_m::catch_faults(&mut jlink)?;
-        Ok(jlink)
-    }
-}
-
-/// The library has no simple function for watchpoints, so the registers of the
-/// core are used directly.
-impl Words for JLink {
-    fn read_word(&mut self, address: u32) -> Result<u32> {
-        self.read_u32(address)
-    }
-
-    fn write_word(&mut self, address: u32, value: u32) -> Result<()> {
-        self.library.write_memory(address, &value.to_le_bytes())
+        let mut helper = Helper::start()?;
+        let version = helper.call(Call::Open(info.clone(), options.clone()))?;
+        Ok(Self { version, helper })
     }
 }
 
 impl Probe for JLink {
     fn version(&self) -> String {
-        format!("SEGGER library {}", self.library.version())
+        self.version.clone()
     }
-
-    fn target_voltage_mv(&mut self) -> Result<Option<u32>> {
-        let HwStatus { voltage_mv, .. } = self.library.hardware_status()?;
-        Ok(Some(voltage_mv.into()))
+    fn is_connected(&self) -> bool {
+        self.helper.active()
     }
-
     fn read_memory(&mut self, address: u32, data: &mut [u8]) -> Result<()> {
-        self.library.read_memory(address, data)
+        check_length(data.len())?;
+        let bytes: Vec<u8> = self.helper.call(Call::Read(address, data.len()))?;
+        if bytes.len() != data.len() {
+            return Err(Error::Usb(
+                "Incomplete J-Link read. Reconnect the probe".into(),
+            ));
+        }
+        data.copy_from_slice(&bytes);
+        Ok(())
     }
-
     fn write_memory(&mut self, address: u32, data: &[u8]) -> Result<()> {
-        self.library.write_memory(address, data)
+        check_length(data.len())?;
+        self.helper.call(Call::Write(address, data.to_owned()))
     }
-
+    fn target_voltage_mv(&mut self) -> Result<Option<u32>> {
+        self.helper.call(Call::Voltage)
+    }
     fn halted(&mut self) -> Result<Option<Halt>> {
-        if !self.library.is_halted()? {
-            return Ok(None);
-        }
-        let reason = self.read_u32(DFSR)?;
-        let pc = self.library.read_register(Register::PC.0) & !1;
-        Ok(Some(if reason & (1 << 3) != 0 {
-            Halt::Fault
-        } else if reason & (1 << 2) != 0 {
-            Halt::Watchpoint
-        } else if reason & (1 << 1) != 0 || self.breakpoints.contains_key(&pc) {
-            Halt::Breakpoint
-        } else {
-            Halt::Request
-        }))
+        self.helper.call(Call::Halted)
     }
-
     fn halt(&mut self) -> Result<()> {
-        self.library.halt()
+        self.helper.call(Call::Halt)
     }
-
     fn run(&mut self) -> Result<()> {
-        // The reasons of the last halt stay until they are cleared.
-        self.library.write_memory(DFSR, &0x1Fu32.to_le_bytes())?;
-        self.library.go();
-        Ok(())
+        self.helper.call(Call::Run)
     }
-
     fn step(&mut self) -> Result<()> {
-        self.library.step()
+        self.helper.call(Call::Step)
     }
-
     fn reset_and_halt(&mut self) -> Result<()> {
-        self.library.reset()?;
-        // The library has switched it off.
-        cortex_m::catch_faults(self)
+        self.helper.call(Call::Reset)
     }
-
     fn read_register(&mut self, register: Register) -> Result<u32> {
-        Ok(self.library.read_register(register.0))
+        self.helper.call(Call::ReadRegister(register.0))
     }
-
     fn write_register(&mut self, register: Register, value: u32) -> Result<()> {
-        self.library.write_register(register.0, value)
+        self.helper.call(Call::WriteRegister(register.0, value))
     }
-
     fn breakpoint_limit(&mut self) -> Result<usize> {
-        cortex_m::breakpoint_limit(self)
+        self.helper.call(Call::BreakpointLimit)
     }
-
     fn set_breakpoint(&mut self, address: u32) -> Result<()> {
-        if !self.breakpoints.contains_key(&address) {
-            let handle = self.library.set_breakpoint(address)?;
-            self.breakpoints.insert(address, handle);
-        }
-        Ok(())
+        self.helper.call(Call::SetBreakpoint(address))
     }
-
     fn clear_breakpoint(&mut self, address: u32) -> Result<()> {
-        match self.breakpoints.remove(&address) {
-            Some(handle) => self.library.clear_breakpoint(handle),
-            None => Ok(()),
-        }
+        self.helper.call(Call::ClearBreakpoint(address))
     }
-
     fn watchpoint_limits(&mut self) -> Result<WatchpointLimits> {
-        cortex_m::watchpoint_limits(self)
+        self.helper.call(Call::WatchpointLimits)
     }
-
-    fn set_watchpoint(&mut self, watchpoint: &Watchpoint) -> Result<()> {
-        cortex_m::set_watchpoint(self, watchpoint)
+    fn set_watchpoint(&mut self, point: &Watchpoint) -> Result<()> {
+        self.helper.call(Call::SetWatchpoint(*point))
     }
-
-    fn clear_watchpoint(&mut self, watchpoint: &Watchpoint) -> Result<()> {
-        cortex_m::clear_watchpoint(self, watchpoint)
+    fn clear_watchpoint(&mut self, point: &Watchpoint) -> Result<()> {
+        self.helper.call(Call::ClearWatchpoint(*point))
     }
-
     fn watchpoint_hit(&mut self) -> Result<Option<u32>> {
-        cortex_m::watchpoint_hit(self)
+        self.helper.call(Call::WatchpointHit)
     }
-
     fn start_trace(&mut self, source_hz: u32) -> Result<u32> {
-        self.library.stop_swo();
-        let speeds = self.library.swo_speeds()?;
-        let fastest = speeds.fastest().min(FASTEST_TRACE);
-        let (divider, speed) = swo::divider(source_hz, fastest, |speed| speeds.can(speed))
-            .ok_or_else(|| Error::Unsupported("no speed fits the clock of the chip".into()))?;
-        self.library.start_swo(speed)?;
-        Ok(divider)
+        self.helper.call(Call::StartTrace(source_hz))
     }
-
     fn stop_trace(&mut self) -> Result<()> {
-        self.library.stop_swo();
-        Ok(())
+        self.helper.call(Call::StopTrace)
     }
-
     fn read_trace(&mut self) -> Result<Vec<u8>> {
-        Ok(self.library.read_swo())
+        self.helper.call(Call::ReadTrace)
     }
-
     fn program(&mut self, elf: &Path) -> Result<()> {
-        self.library.reset()?;
-        self.library.download(elf)?;
-        self.reset_and_halt()
+        self.helper.call(Call::Program(elf.to_owned()))
     }
 }
 
-impl Drop for JLink {
-    fn drop(&mut self) {
-        // Nothing useful can be done if the probe was unplugged.
-        for handle in self.breakpoints.values() {
-            let _ = self.library.clear_breakpoint(*handle);
-        }
-        let _ = cortex_m::release_faults(self);
-        if let Ok(true) = self.library.is_halted() {
-            self.library.go();
-        }
-        self.library.close();
+fn check_length(len: usize) -> Result<()> {
+    if len > MAX_MEMORY {
+        return Err(Error::Unsupported(
+            "Use J-Link memory transfers of at most 1 MiB".into(),
+        ));
     }
-}
-
-/// Loads the library and returns its path and version. Needs no probe.
-pub fn library_info() -> Result<(std::path::PathBuf, String)> {
-    let library = Library::load()?;
-    Ok((library.path().to_owned(), library.version()))
-}
-
-/// Names of all chips that SEGGER's library supports. Needs no probe.
-pub fn chips() -> Result<Vec<String>> {
-    Ok(Library::load()?.chips())
-}
-
-fn c_string(text: &str) -> Result<CString> {
-    CString::new(text).map_err(|_| Error::VendorLibrary("text contains a zero byte".into()))
-}
-
-#[cfg(test)]
-mod tests {
-    /// Runs on computers with SEGGER's software, without a probe.
-    #[test]
-    fn the_library_lists_its_chips() {
-        match super::chips() {
-            Ok(chips) => assert!(chips.iter().any(|name| name == "STM32F407VG")),
-            Err(error) => eprintln!("skipped: {error}"),
-        }
-    }
+    Ok(())
 }
