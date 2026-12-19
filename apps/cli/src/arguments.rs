@@ -20,7 +20,11 @@ pub struct Arguments {
 #[derive(Subcommand)]
 pub enum Command {
     /// List standalone project templates and required tools
-    Starters,
+    Starters {
+        /// Check local tools for this board without installing or running them
+        #[arg(long)]
+        board: Option<String>,
+    },
     /// Create a new firmware project in a new child folder
     New {
         name: String,

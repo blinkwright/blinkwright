@@ -74,6 +74,26 @@ const TOOLS: &[Tool] = &[
         },
     },
     Tool {
+        name: "check_starter",
+        title: "Check starter requirements",
+        level: Level::Observe,
+        description: "Check local tool discovery for one starter and list setup links and available download sizes. Does not execute tools.",
+        properties: || json!({"board":{"type":"string","enum":project::STARTERS.iter().map(|s|s.id).collect::<Vec<_>>()}}),
+        required: &["board"],
+        run: |chip, arguments| {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct Check {
+                board: String,
+            }
+            let Check { board } = read(arguments)?;
+            to_json(&client::setup::check(
+                &chip.path("."),
+                project::starter(&board)?,
+            ))
+        },
+    },
+    Tool {
         name: "create_project",
         title: "Create firmware project",
         level: Level::Modify,

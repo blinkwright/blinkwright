@@ -222,6 +222,7 @@ features = [
   { id = "flash", step = "build", status = "preview", name = "Program, verify and erase flash", note = "Writes and verifies ELF files. Waits for a test with real probes" },
   { id = "external-flash", step = "build", name = "External flash memories" },
   { id = "option-bytes", step = "build", name = "Option bytes and protection", note = "Always ask first" },
+  { id = "starter-tools", step = "build", status = "preview", name = "Check local tools before creating a project", note = "GUI, CLI and MCP share offline discovery. Version compatibility is unchecked." },
   { id = "new-project", step = "build", status = "preview", name = "New project from a chip or a board" },
   { id = "cubemx", step = "build", name = "Open STM32CubeMX projects that use CMake" },
   { id = "size", step = "build", name = "Flash and RAM use by region, file and symbol" },

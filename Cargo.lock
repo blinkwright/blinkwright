@@ -1147,7 +1147,11 @@ dependencies = [
  "api",
  "engine",
  "interprocess",
+ "project",
+ "serde",
  "serde_json",
+ "settings",
+ "tools",
 ]
 
 [[package]]

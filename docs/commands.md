@@ -4,12 +4,13 @@ Both share an engine. See the [hardware log](hardware.md) for the combinations e
 
 ## Creating a project
 
-In the window, choose **File → New Project** or search for **New project** in the command box. Pick the parent directory, enter a name and click a starter. This creates a new folder. Existing folders are never reused. Use `init` inside an existing project.
+In the window, choose **File → New Project** or search for **New project** in the command box. Pick the parent directory, choose a starter, review its tools, enter a name and click **Create project**. This creates a new folder. Existing folders are never reused. Use `init` inside an existing project.
 
 For a board-free first run with Arm GNU, CMake, Ninja and QEMU for Arm installed, run
 
 ```sh
 blinkwright starters
+blinkwright starters --board emulator
 blinkwright new first --board emulator
 blinkwright -C first doctor
 blinkwright -C first debug
@@ -24,6 +25,8 @@ Project names start with an ASCII letter and contain up to 64 ASCII letters, dig
 | `nucleo-f031k6`, `nucleo-f401re`, `nucleo-f446re` | Bare-metal LED blink with reset clocks | Same CMake commands |
 | `nrf52dk/nrf52832` | Zephyr LED blink | `west build -b nrf52dk/nrf52832` |
 | `esp32c6-feather`, `esp32` | ESP-IDF serial greeting | `idf.py build` with the ESP-IDF environment active |
+
+The check uses local paths and settings without running SDK scripts. Found tools may still need configuration or compatible versions. Missing tools do not block creation. The JSON report includes vendor links, known download sizes and available install commands.
 
 Use `blinkwright install` for the supported host tools. SDKs, probes and QEMU still need their own installations. Creating files does not download tools, build, flash or attach to a board.
 
@@ -46,7 +49,7 @@ With history enabled, after a typing pause the editor writes plain text copies b
 The window and the command line share one session: halt in one, and read a variable in the other.
 
 ```text
-blinkwright starters                        Offline templates and their tools
+blinkwright starters [--board ID]           List templates or check local tools
 blinkwright new <name> --board <id>         Create a new child folder
 blinkwright init [--chip <name> | --board <name>] [--probe <id>] [--interface swd|jtag] [--speed <kHz>]
 blinkwright doctor                          Which programs are installed
@@ -212,6 +215,7 @@ The assistant works in the same session as the window, so you see each stop and 
 | `list_peripherals`, `read_peripheral` | Observe | Registers decoded into fields |
 | `read_log` | Observe | New text from the program, over RTT or the serial port, and from breakpoints that print |
 | `list_breakpoints` | Observe | With the number of hits |
+| `check_starter` | Observe | Check tools for a board ID without creating files |
 | `list_starters` | Observe | Offline starter IDs, frameworks and tool requirements |
 | `create_project` | Modify | Create a new child directory using `name` and `board` without changing the active project |
 | `cancel_build` | Control | Request cancellation of the project build, even if another client started it. Cancelling an MCP request itself only targets its own build |

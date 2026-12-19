@@ -18,6 +18,8 @@ The details are in [hardware.md](hardware.md).
 
 ## Current development
 
+- New Project, `starters --board ID` and MCP `check_starter` check local tools for each starter before creation. Tests compare CLI and observe-only MCP reports and exercise confirmation in the GUI. Discovery follows local settings and SDK conventions. It does not execute tools, verify versions or test USB access.
+
 - Protocol +10 adds build cancellation and a cancelled flag on build reports. The GUI, CLI and MCP use it. A regression test cancels the build started by Debug before any connection. Tests also cover a second client, descendants, cancellation notifications and a successful subsequent build. The Windows taskkill path needs a native run. Cancellation cannot stop a detached process or interrupt framework discovery.
 
 - Native J-Link connections and catalog queries now run in a separate process. Both Mac executables built. A CLI lookup returned STM32F407VG from the installed SEGGER library without opening USB. Tests cover invalid serials, malformed frames, child exit, blocked reads and writes, flash uncertainty and recoverable errors. No new physical results. Still measure throughput, normal disconnect, multiple probes, unplugging and crash recovery on hardware.
@@ -32,12 +34,12 @@ Follow the [delivery checklist](delivery.md) and [feature registry](features.md)
 
 ## Verification on Apple Silicon
 
-`cargo xtask check` passed with the ESP32-C3 emulator fixture enabled. The workspace reported 239 passed and one ignored online package test. The Linux and Windows checks cover non-GUI targets only. The first concurrent probe test exposed a transient release failure. Explicit unlock on drop fixed the failure in 100 consecutive repetitions. No physical target was accessed for these tests.
+`cargo xtask check` passed with the ESP32-C3 emulator fixture enabled. The workspace reported 241 passed and one ignored online package test. The Linux and Windows checks cover non-GUI targets only. The first concurrent probe test exposed a transient release failure. Explicit unlock on drop fixed the failure in 100 consecutive repetitions. No physical target was accessed for these tests.
 
 ## Next
 
 1. Exercise high telemetry volume and client reconnects. Bound framework discovery and check what happens if a tool detaches from its process group. A client timeout alone does not stop a job.
-2. Add SDK discovery and setup to the starter picker, then version pins, HAL and CubeMX import. Automate the independent builds in CI and test the picker visually.
+2. Add guided SDK installation to the starter picker, then version pins, HAL and CubeMX import. Automate the independent builds in CI and test the picker visually.
 3. Continue the [delivery checklist](delivery.md) through packaging and release. Keep native Windows/Linux and real board tests deferred until the owner schedules them.
 
 ## Deferred hardware and native acceptance

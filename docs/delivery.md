@@ -28,6 +28,8 @@
 
 ## 2. First run
 
+- [x] [Check local tools](../crates/client/src/setup.rs) before creating files in the window, CLI and MCP. Show vendor links and available package sizes.
+
 - [ ] Welcome screen with recent folders, connected hardware, import, new project and a board-free emulator demo. Suggest detected boards only when identification is reliable.
 - [ ] Shared templates for GUI, CLI and MCP. Choose board or chip, framework, language, template, toolchain, debugger, name and location. Validate before writing, preserve user files, and build outside Blinkwright.
 - [ ] Show required tools, versions, download sizes, disk space and terms before installation. Support side-by-side versions, project pins, checksums, offline cache, resume, rollback and repair.

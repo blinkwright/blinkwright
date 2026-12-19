@@ -126,7 +126,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** From a new folder to a program running on the board, with nothing else installed by hand.
 
-1 of 13 functions done, 4 in preview.
+1 of 14 functions done, 5 in preview.
 
 ### Work to do
 
@@ -146,6 +146,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [ ] Program, verify and erase flash *(preview)*
 - [ ] External flash memories
 - [ ] Option bytes and protection
+- [ ] Check local tools before creating a project *(preview)*
 - [ ] New project from a chip or a board *(preview)*
 - [ ] Open STM32CubeMX projects that use CMake
 - [ ] Flash and RAM use by region, file and symbol

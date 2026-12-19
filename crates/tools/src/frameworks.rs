@@ -187,7 +187,7 @@ fn read_installer(list: &Value) -> Option<EspIdf> {
 
 impl EspIdf {
     /// The Python with the packages that ESP-IDF needs.
-    fn python(&self) -> Option<PathBuf> {
+    pub fn python(&self) -> Option<PathBuf> {
         let all = children(&self.tools.join("python_env"), "idf");
         // The installation manager makes one for each version in its folder.
         let all = all.into_iter().chain([self.tools.join("python/venv")]);

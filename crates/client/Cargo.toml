@@ -9,7 +9,11 @@ publish.workspace = true
 api.workspace = true
 engine.workspace = true
 interprocess.workspace = true
+project.workspace = true
+serde.workspace = true
 serde_json.workspace = true
+settings.workspace = true
+tools.workspace = true
 
 [lints]
 workspace = true

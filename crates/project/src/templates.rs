@@ -107,6 +107,28 @@ pub const STARTERS: &[Starter] = &[
     },
 ];
 
+impl Starter {
+    pub fn system(self) -> crate::System {
+        match self.recipe {
+            Recipe::Zephyr => crate::System::Zephyr,
+            Recipe::Esp => crate::System::EspIdf,
+            Recipe::Nucleo { .. } | Recipe::Demo => crate::System::Other,
+        }
+    }
+
+    pub fn esp_compiler(self) -> Option<&'static str> {
+        match probe::esp::Family::of(self.chip)?.architecture {
+            probe::Architecture::Xtensa => Some("xtensa-esp-elf-gcc"),
+            probe::Architecture::RiscV => Some("riscv32-esp-elf-gcc"),
+            probe::Architecture::Arm => None,
+        }
+    }
+
+    pub fn emulated(self) -> bool {
+        matches!(self.recipe, Recipe::Demo)
+    }
+}
+
 pub fn starter(id: &str) -> Result<&'static Starter, String> {
     STARTERS
         .iter()

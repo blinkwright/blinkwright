@@ -86,7 +86,23 @@ fn run(arguments: Arguments) -> Result<bool> {
     let folder = project::find_folder(&start);
     let json = arguments.json;
     match arguments.command {
-        Command::Starters => {
+        Command::Starters { board: Some(board) } => {
+            let entry = project::starter(&board)?;
+            let checks = client::setup::check(&start, entry);
+            if json {
+                print_json(&checks)
+            } else {
+                print_line(entry.label);
+                for check in checks {
+                    print_line(&check.summary());
+                    if !check.found {
+                        print_line(&format!("  {}", check.install.unwrap_or(check.website)));
+                    }
+                }
+            }
+            Ok(true)
+        }
+        Command::Starters { board: None } => {
             if json {
                 print_json(&project::STARTERS);
             } else {
@@ -329,7 +345,7 @@ impl Session {
 
     fn run(&self, command: Command) -> Result<bool> {
         match command {
-            Command::Starters
+            Command::Starters { .. }
             | Command::New { .. }
             | Command::Init { .. }
             | Command::Doctor

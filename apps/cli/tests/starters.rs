@@ -15,6 +15,32 @@ fn cli_and_mcp_share_offline_starters() {
         cmd.current_dir(&dir);
         cmd
     };
+    let result = cli()
+        .args(["starters", "--board", "esp32c6-feather", "--json"])
+        .output()
+        .unwrap();
+    assert!(result.status.success());
+    let checks: Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert!(
+        checks
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|c| c["name"] == "riscv32-esp-elf-gcc")
+    );
+    let mut observer = cli()
+        .args(["mcp", "--allow", "observe"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let request = r#"{"id":1,"jsonrpc":"2.0","method":"tools/call","params":{"name":"check_starter","arguments":{"board":"esp32c6-feather"}}}"#;
+    writeln!(observer.stdin.take().unwrap(), "{request}").unwrap();
+    let output = observer.wait_with_output().unwrap();
+    let reply: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let content = reply["result"]["content"][0]["text"].as_str().unwrap();
+    assert_eq!(serde_json::from_str::<Value>(content).unwrap(), checks);
+    assert_eq!(fs::read_dir(&dir).unwrap().count(), 0);
     let args = ["new", "first", "--board", "emulator", "--json"];
     let result = cli().args(args).output().unwrap();
     assert!(result.status.success());

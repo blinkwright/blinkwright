@@ -4,13 +4,14 @@ use std::{cell::Cell, rc::Rc};
 
 use gpui_kit::{
     component::{
-        WindowExt as _,
+        Sizable as _, WindowExt as _,
         button::{Button, ButtonVariant, ButtonVariants as _},
         dialog::DialogFooter,
         input::{Input, InputState},
         notification::Notification,
         v_flex,
     },
+    prelude::FluentBuilder as _,
     *,
 };
 
@@ -23,40 +24,29 @@ pub fn new_project(
     window: &mut Window,
     cx: &mut App,
 ) {
-    let name = cx.new(|cx| InputState::new(window, cx).placeholder("Project name"));
     let open = Rc::new(open);
-    let focus = Cell::new(true);
-    window.open_alert_dialog(cx, move |dialog, window, cx| {
-        if focus.replace(false) {
-            name.update(cx, |input, cx| input.focus(window, cx));
-        }
+    window.open_alert_dialog(cx, move |dialog, _, _| {
         let mut choices = v_flex().gap_1();
         for entry in project::STARTERS {
-            let (parent, name, open) = (parent.clone(), name.clone(), open.clone());
+            let (parent, open) = (parent.clone(), open.clone());
             choices = choices.child(Button::new(entry.id).label(entry.label).w_full().on_click(
                 move |_, window, cx| {
-                    let name = name.read(cx).value();
-                    match project::create_project(&parent, name.trim(), entry.id) {
-                        Ok(path) => {
-                            window.close_dialog(cx);
-                            window.push_notification(
-                                Notification::info(format!("Required tools: {}", entry.tools)),
-                                cx,
-                            );
-                            open(path, window, cx);
-                        }
-                        Err(message) => window.push_notification(Notification::error(message), cx),
-                    }
+                    window.close_dialog(cx);
+                    let open = open.clone();
+                    review_starter(
+                        parent.clone(),
+                        entry,
+                        move |path, window, cx| open(path, window, cx),
+                        window,
+                        cx,
+                    );
                 },
             ));
         }
         dialog
             .title("New project")
-            .description(format!(
-                "Enter a name and choose a starter to create a folder in {}.",
-                parent.display()
-            ))
-            .child(v_flex().gap_3().child(Input::new(&name)).child(choices))
+            .description("Choose an example to review its tools before creating files.")
+            .child(choices)
             .footer(
                 DialogFooter::new().child(
                     Button::new("cancel")
@@ -64,6 +54,75 @@ pub fn new_project(
                         .on_click(|_, window, cx| window.close_dialog(cx)),
                 ),
             )
+    });
+}
+
+pub(crate) fn review_starter(
+    parent: std::path::PathBuf,
+    entry: &'static project::Starter,
+    open: impl Fn(std::path::PathBuf, &mut Window, &mut App) + 'static,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let compiler = crate::preferences::get(cx).tools.compiler.as_deref();
+    let checks = client::setup::inspect(&parent, entry, compiler);
+    let hint = if checks.iter().any(|check| check.install.is_some()) {
+        "Get missing build tools in Settings → Tools. Creating files works offline."
+    } else {
+        entry.tools
+    };
+    let name = cx.new(|cx| InputState::new(window, cx).placeholder("Project name"));
+    let focus = Cell::new(true);
+    let open = Rc::new(open);
+    window.open_alert_dialog(cx, move |dialog, window, cx| {
+        if focus.replace(false) {
+            name.update(cx, |field, cx| field.focus(window, cx));
+        }
+        let mut rows = v_flex().gap_2().text_sm();
+        for (index, check) in checks.iter().enumerate() {
+            let website = check.website;
+            let row = gpui_kit::component::h_flex()
+                .gap_2()
+                .justify_between()
+                .child(check.summary())
+                .when(!check.found, |row| {
+                    row.child(
+                        Button::new(("source", index))
+                            .small()
+                            .label("Website")
+                            .on_click(move |_, _, cx| cx.open_url(website)),
+                    )
+                });
+            rows = rows.child(row);
+        }
+        let (name, parent, open) = (name.clone(), parent.clone(), open.clone());
+        let description = format!("{} · {}", entry.chip, parent.display());
+        dialog
+            .confirm()
+            .title(entry.label)
+            .description(description)
+            .ok_text("Create project")
+            .child(
+                v_flex()
+                    .gap_3()
+                    .child(Input::new(&name))
+                    .child(rows)
+                    .child(div().text_xs().child(hint)),
+            )
+            .on_ok(move |_, window, cx| {
+                let value = name.read(cx).value();
+                match project::create_project(&parent, value.trim(), entry.id) {
+                    Ok(path) => {
+                        let open = open.clone();
+                        window.defer(cx, move |window, cx| open(path, window, cx));
+                        true
+                    }
+                    Err(message) => {
+                        window.push_notification(Notification::error(message), cx);
+                        false
+                    }
+                }
+            })
     });
 }
 

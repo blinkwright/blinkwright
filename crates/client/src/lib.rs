@@ -1,5 +1,7 @@
 //! Talks to the engine of a project, and starts it when there is none.
 
+pub mod setup;
+
 use std::{
     collections::HashMap,
     io::{self, BufRead as _, BufReader, Write as _},

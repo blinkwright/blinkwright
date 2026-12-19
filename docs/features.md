@@ -2,7 +2,7 @@
 
 # Features
 
-**28 of 119 done**, 56 in preview. The order of work is in the [roadmap](roadmap.md).
+**28 of 120 done**, 57 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -147,7 +147,7 @@
 
 ## Build and flash
 
-1 of 12 done
+1 of 13 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -158,6 +158,7 @@
 | Program, verify and erase flash<br><sub>Writes and verifies ELF files. Waits for a test with real probes</sub> | ◐ Preview | Build and projects |
 | External flash memories | ○ Planned | Build and projects |
 | Option bytes and protection<br><sub>Always ask first</sub> | ○ Planned | Build and projects |
+| Check local tools before creating a project<br><sub>GUI, CLI and MCP share offline discovery. Version compatibility is unchecked.</sub> | ◐ Preview | Build and projects |
 | New project from a chip or a board | ◐ Preview | Build and projects |
 | Open STM32CubeMX projects that use CMake | ○ Planned | Build and projects |
 | Flash and RAM use by region, file and symbol | ○ Planned | Build and projects |

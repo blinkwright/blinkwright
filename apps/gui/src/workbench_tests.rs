@@ -810,3 +810,32 @@ fn cancel_build_stops_debug_before_programming(cx: &mut TestAppContext) {
     assert!(workbench.read_with(&cx, |w, cx| *w.session.read(cx).state()
         == api::State::Disconnected));
 }
+
+#[gpui_kit::test]
+fn reviews_tools_before_creating_a_project(cx: &mut TestAppContext) {
+    let project = Project::new("review-starter");
+    let (workbench, mut cx) = open(&project, cx);
+    let view = workbench.clone();
+    cx.update(|window, cx| {
+        crate::dialogs::review_starter(
+            project.0.clone(),
+            project::starter("emulator").unwrap(),
+            move |path, window, cx| {
+                view.update(cx, |w, cx| w.switch_folder(path, window, cx));
+            },
+            window,
+            cx,
+        );
+    });
+    cx.run_until_parked();
+    cx.simulate_input("demoTest");
+    let folder = project.0.join("demoTest");
+    assert!(!folder.exists());
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert!(folder.join("src/main.c").is_file());
+    assert_eq!(
+        workbench.read_with(&cx, |w, _| w.folder.clone()),
+        Some(folder)
+    );
+}
