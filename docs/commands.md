@@ -24,6 +24,8 @@ blinkwright attach                          Connect without disturbing the progr
 blinkwright detach
 blinkwright status
 
+blinkwright test-board [--record <hardware.toml> --setup <name> --board <name>]    Try every function on the board
+
 blinkwright run [--wait]
 blinkwright halt
 blinkwright step [over|into|out|instruction]

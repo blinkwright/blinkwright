@@ -236,7 +236,7 @@ features = [
   { id = "mcp", step = "automate", status = "preview", name = "MCP server for AI assistants", note = "Works on the emulated chip. Waits for a test with real probes" },
   { id = "permissions", step = "automate", status = "preview", name = "Permission levels: observe, control, modify, destroy", note = "Nothing can erase a whole chip yet, so the last level has no tools" },
   { id = "who", step = "automate", name = "Show which client halted or changed something" },
-  { id = "hardware-tests", step = "automate", name = "Automated tests on real boards, with exit codes" },
+  { id = "hardware-tests", step = "automate", status = "preview", name = "Automated tests on real boards, with exit codes", note = "`blinkwright test-board`. Results are in hardware.toml. So far only emulated chips" },
 ]
 
 [[area]]

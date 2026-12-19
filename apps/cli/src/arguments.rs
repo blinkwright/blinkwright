@@ -108,12 +108,29 @@ pub enum Command {
     #[command(subcommand)]
     Break(Break),
 
+    /// Test the debugger on the connected board, function by function. Replaces
+    /// the program on the chip
+    TestBoard {
+        /// Use the program that is built already
+        #[arg(long)]
+        no_build: bool,
+        /// Add the result to this file, `hardware.toml` of Blinkwright
+        #[arg(long, requires_all = ["setup", "board"])]
+        record: Option<PathBuf>,
+        /// The name of the chip and probe in that file, for example stm32-jlink
+        #[arg(long, requires = "record")]
+        setup: Option<String>,
+        /// The name printed on the board
+        #[arg(long, requires = "record")]
+        board: Option<String>,
+    },
     /// Let the program run and show where its time goes: functions, interrupts
     /// and sleep. Needs the SWO pin
     Timing {
         #[arg(long, default_value_t = 2.0)]
         seconds: f64,
     },
+
     /// Show the threads of FreeRTOS or Zephyr with their stacks, or look at
     /// another one
     Threads {

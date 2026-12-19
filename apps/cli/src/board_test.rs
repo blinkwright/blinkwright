@@ -1,0 +1,693 @@
+//! Tests the functions of the debugger on the connected board, one by one.
+//! `hardware.toml` in the repository keeps the results.
+
+use std::{
+    collections::BTreeMap,
+    fs,
+    path::{Path, PathBuf},
+    thread::sleep,
+    time::{Duration, Instant, SystemTime},
+};
+
+use api::*;
+use serde::Serialize;
+
+use crate::{STEP_TIME, Session, print_json, print_line};
+
+/// How long the program runs before something is expected of it.
+const WHILE: Duration = Duration::from_millis(500);
+/// Enough to find one that changes, and quick also with a slow probe.
+const MOST_VARIABLES: usize = 200;
+
+enum Outcome {
+    Passed(String),
+    /// Not possible with this chip, probe or program.
+    Skipped(String),
+}
+
+type Check = fn(&mut Test) -> Result<Outcome, String>;
+
+/// The names are those in `hardware.toml`. The order matters: later checks use
+/// what earlier ones leave behind.
+const CHECKS: [(&str, Check); 15] = [
+    ("program", program),
+    ("verify", verify),
+    ("registers", registers),
+    ("memory", memory),
+    ("step", step),
+    ("stack", stack),
+    ("breakpoint", breakpoint),
+    ("live", live),
+    ("watchpoint", watchpoint),
+    ("halt", halt),
+    ("threads", threads),
+    ("peripherals", peripherals),
+    ("swo", swo),
+    ("reset", reset),
+    ("attach", attach),
+];
+
+struct Test<'a> {
+    session: &'a Session,
+    connection: Option<Connection>,
+    /// Where the program stopped at first.
+    start: Option<Stop>,
+    /// A variable that the running program changes.
+    changing: Option<Static>,
+}
+
+/// One entry of `hardware.toml`.
+#[derive(Default, Serialize)]
+struct Record {
+    setup: String,
+    board: String,
+    date: String,
+    version: String,
+    computer: String,
+    chip: String,
+    probe: String,
+    speed_khz: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    voltage_mv: Option<u32>,
+    passed: Vec<String>,
+    /// With the reason.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    failed: BTreeMap<String, String>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    skipped: BTreeMap<String, String>,
+}
+
+/// Where a result goes.
+pub struct Target {
+    pub file: PathBuf,
+    pub setup: String,
+    pub board: String,
+}
+
+impl Session {
+    /// Returns false if a check failed.
+    pub fn test_board(&self, target: Option<Target>) -> Result<bool, String> {
+        if let Some(target) = &target {
+            // A wrong name should not show up only after the test.
+            check_setup(target)?;
+        }
+        let status = self.call(GetStatus {})?;
+        let breakpoints = self.call(ListBreakpoints {})?;
+        let watchpoints = self.call(ListWatchpoints {})?;
+        let mut files: BTreeMap<PathBuf, Vec<LineBreakpoint>> = BTreeMap::new();
+        for one in breakpoints {
+            let (line, rule) = (one.line, one.rule);
+            let lines = files.entry(one.file).or_default();
+            lines.push(LineBreakpoint { line, rule });
+        }
+        // Those of the user would stop the program at other places.
+        for file in files.keys() {
+            self.set_lines(file, Vec::new())?;
+        }
+        self.call(SetWatchpoints {
+            watchpoints: Vec::new(),
+        })?;
+
+        let mut test = Test {
+            session: self,
+            connection: None,
+            start: None,
+            changing: None,
+        };
+        let mut record = test.run();
+
+        for (file, lines) in files {
+            self.set_lines(&file, lines)?;
+        }
+        let watchpoints = watchpoints.into_iter().map(|one| one.watchpoint);
+        self.call(SetWatchpoints {
+            watchpoints: watchpoints.collect(),
+        })?;
+
+        record.version = status.version;
+        record.chip = status.chip;
+        record.date = today();
+        record.computer = format!("{} {}", std::env::consts::OS, std::env::consts::ARCH);
+        if let Some(connection) = test.connection {
+            if target.is_some() && is_emulated(Some(&connection)) {
+                return Err("only the results of real boards are recorded".into());
+            }
+            record.probe = connection.description;
+            record.speed_khz = connection.speed_khz;
+            record.voltage_mv = connection.voltage_mv;
+        }
+        if let Some(target) = target {
+            record.setup = target.setup;
+            record.board = target.board;
+            append(&target.file, &record)?;
+        }
+        if self.json {
+            print_json(&record);
+        } else {
+            let (passed, failed) = (record.passed.len(), record.failed.len());
+            let skipped = record.skipped.len();
+            print_line(&format!(
+                "\n{passed} passed, {failed} failed, {skipped} skipped"
+            ));
+        }
+        Ok(record.failed.is_empty())
+    }
+
+    fn set_lines(&self, file: &Path, lines: Vec<LineBreakpoint>) -> Result<(), String> {
+        let file = file.to_owned();
+        self.call(SetBreakpoints { file, lines }).map(drop)
+    }
+}
+
+impl Test<'_> {
+    fn run(&mut self) -> Record {
+        let mut record = Record::default();
+        for (name, check) in CHECKS {
+            let result = if name != "program" && self.connection.is_none() {
+                Ok(Outcome::Skipped("there is no connection".into()))
+            } else {
+                check(self)
+            };
+            let (sign, text) = match &result {
+                Ok(Outcome::Passed(text)) => ("passed ", text),
+                Ok(Outcome::Skipped(text)) => ("skipped", text),
+                Err(text) => ("FAILED ", text),
+            };
+            if !self.session.json {
+                print_line(&format!("{sign}  {name:<12} {text}"));
+            }
+            let name = name.to_owned();
+            match result {
+                Ok(Outcome::Passed(_)) => record.passed.push(name),
+                Ok(Outcome::Skipped(why)) => drop(record.skipped.insert(name, why)),
+                Err(why) => drop(record.failed.insert(name, why)),
+            }
+        }
+        record
+    }
+
+    fn wait(&self) -> Result<Stop, String> {
+        match self.session.wait_for_stop(Some(STEP_TIME))? {
+            State::Halted(stop) => Ok(stop),
+            state => Err(format!("the chip is not halted but {state:?}")),
+        }
+    }
+
+    /// Halts if it runs.
+    fn halted(&self) -> Result<Stop, String> {
+        match self.session.call(GetStatus {})?.state {
+            State::Halted(stop) => Ok(stop),
+            _ => match self.session.call(Pause {})? {
+                State::Halted(stop) => Ok(stop),
+                _ => self.wait(),
+            },
+        }
+    }
+
+    fn run_on(&self) -> Result<(), String> {
+        self.session.forget_events();
+        self.session.call(Run {})?;
+        sleep(WHILE);
+        match self.session.call(GetStatus {})?.state {
+            State::Running => Ok(()),
+            state => Err(format!("the program does not go on: {}", describe(&state))),
+        }
+    }
+
+    fn read(&self, address: u32, length: u32) -> Result<Vec<u8>, String> {
+        let address = format!("{address:#x}");
+        let memory = self.session.call(ReadMemory { address, length })?;
+        Ok(memory.data)
+    }
+
+    fn write(&self, address: u32, data: Vec<u8>) -> Result<(), String> {
+        let address = format!("{address:#x}");
+        self.session.call(WriteMemory { address, data })?;
+        Ok(())
+    }
+
+    /// The program must run.
+    fn find_changing(&self) -> Result<Option<Static>, String> {
+        let mut statics = self.session.call(ListStatics {})?;
+        statics.retain(|one| [1, 2, 4].contains(&one.size));
+        statics.truncate(MOST_VARIABLES);
+        let read = |one: &Static| self.read(one.address, one.size).ok();
+        let before: Vec<_> = statics.iter().map(read).collect();
+        sleep(WHILE);
+        let mut pairs = statics.into_iter().zip(before);
+        let found = pairs.find(|(one, before)| {
+            let expression = one.name.clone();
+            let has_number = || {
+                let value = self.session.call(evaluate(expression));
+                value.is_ok_and(|value| value.number.is_some())
+            };
+            before.is_some() && read(one) != *before && has_number()
+        });
+        Ok(found.map(|(one, _)| one))
+    }
+}
+
+fn is_emulated(connection: Option<&Connection>) -> bool {
+    connection.is_some_and(|one| one.probe.starts_with("emulator"))
+}
+
+fn evaluate(expression: String) -> Evaluate {
+    Evaluate {
+        expression,
+        frame: 0,
+        format: Format::Automatic,
+    }
+}
+
+fn describe(state: &State) -> String {
+    match state {
+        State::Halted(stop) => format!("{:?} at {}", stop.reason, place(stop)),
+        state => format!("{state:?}"),
+    }
+}
+
+fn place(stop: &Stop) -> String {
+    match &stop.function {
+        Some(function) => function.clone(),
+        None => format!("{:#010x}", stop.address),
+    }
+}
+
+fn program(test: &mut Test) -> Result<Outcome, String> {
+    let begin = Instant::now();
+    test.session.forget_events();
+    let status = test.session.call(Connect { program: true })?;
+    let seconds = begin.elapsed().as_secs_f64();
+    let connection = status.connection.ok_or("there is no connection")?;
+    let text = format!(
+        "{}, {} at {} kHz, {seconds:.1} s",
+        connection.description, connection.core, connection.speed_khz
+    );
+    test.connection = Some(connection);
+    let stop = match status.state {
+        State::Halted(stop) => stop,
+        _ => test.wait().map_err(|error| {
+            format!("the program did not stop at its start, see `stop_at`: {error}")
+        })?,
+    };
+    let text = format!("{text}, stopped in {}", place(&stop));
+    test.start = Some(stop);
+    Ok(Outcome::Passed(text))
+}
+
+fn verify(test: &mut Test) -> Result<Outcome, String> {
+    let comparison = test.session.call(CompareMemory {
+        address: String::new(),
+        file: None,
+    })?;
+    match comparison.differences.first() {
+        Some(first) => Err(format!("the flash differs at {:#010x}", first.address)),
+        None if comparison.compared == 0 => Err("nothing was compared".into()),
+        None => Ok(Outcome::Passed(format!(
+            "{} bytes in flash are right",
+            comparison.compared
+        ))),
+    }
+}
+
+fn registers(test: &mut Test) -> Result<Outcome, String> {
+    let stop = test.halted()?;
+    let registers = test.session.call(GetRegisters {})?;
+    match registers.iter().find(|register| register.name == "pc") {
+        Some(pc) if pc.value == stop.address => Ok(Outcome::Passed(format!(
+            "{} registers, pc {:#010x}",
+            registers.len(),
+            pc.value
+        ))),
+        Some(pc) => Err(format!(
+            "pc is {:#010x}, but the program stands at {:#010x}",
+            pc.value, stop.address
+        )),
+        None => Err("there is no pc".into()),
+    }
+}
+
+/// Uses the free part of the stack, and puts back what was there.
+fn memory(test: &mut Test) -> Result<Outcome, String> {
+    test.halted()?;
+    let registers = test.session.call(GetRegisters {})?;
+    let is_stack = |name: &str| ["sp", "a1"].contains(&name);
+    let pointer = registers.iter().find(|one| is_stack(&one.name));
+    let pointer = pointer.ok_or("there is no stack pointer")?.value;
+    // Not a multiple of four, to see whether the rest stays as it is.
+    let (address, length) = ((pointer - 256) & !3, 64);
+    let before = test.read(address, length)?;
+    let pattern: Vec<u8> = (0..61).map(|n: u8| n.wrapping_mul(37) ^ 0x5A).collect();
+    test.write(address + 1, pattern.clone())?;
+    let after = test.read(address, length)?;
+    test.write(address, before.clone())?;
+    let mut wanted = before.clone();
+    wanted[1..62].copy_from_slice(&pattern);
+    if after != wanted {
+        return Err(format!("RAM at {address:#010x} has not what was written"));
+    }
+    if test.read(address, length)? != before {
+        return Err(format!("RAM at {address:#010x} was not put back"));
+    }
+    Ok(Outcome::Passed(format!(
+        "wrote and read 61 bytes at {:#010x}",
+        address + 1
+    )))
+}
+
+fn step(test: &mut Test) -> Result<Outcome, String> {
+    let before = test.halted()?;
+    let mut stop = before.clone();
+    for kind in [StepKind::Instruction, StepKind::Over] {
+        test.session.forget_events();
+        test.session.call(Step { kind })?;
+        let next = test.wait()?;
+        if next.reason != Reason::Step || next.address == stop.address {
+            let state = State::Halted(next);
+            return Err(format!(
+                "{kind:?} ended wrong: {} after {:#010x}",
+                describe(&state),
+                stop.address
+            ));
+        }
+        stop = next;
+    }
+    let line = |stop: &Stop| stop.location.as_ref().map_or(0, |place| place.line);
+    Ok(Outcome::Passed(format!(
+        "one instruction and one line, from line {} to {}",
+        line(&before),
+        line(&stop)
+    )))
+}
+
+fn stack(test: &mut Test) -> Result<Outcome, String> {
+    test.halted()?;
+    let frames = test.session.call(GetStack {})?;
+    let names: Vec<_> = frames.iter().map(|frame| frame.function.as_str()).collect();
+    if names.is_empty() {
+        return Err("no function is active".into());
+    }
+    test.session.call(GetLocals {
+        frame: 0,
+        format: Format::Automatic,
+    })?;
+    Ok(Outcome::Passed(names.join(" < ")))
+}
+
+/// Starts the program again, which must come by the same place.
+fn breakpoint(test: &mut Test) -> Result<Outcome, String> {
+    let place = test.start.as_ref().and_then(|stop| stop.location.clone());
+    let Some(Location { file, line }) = place else {
+        return Ok(Outcome::Skipped("the start has no line".into()));
+    };
+    test.session.set_lines(&file, vec![line.into()])?;
+    let result = test.session.call(Reset { halt: true }).and_then(|_| {
+        test.session.forget_events();
+        test.session.call(Run {})?;
+        test.wait()
+    });
+    test.session.set_lines(&file, Vec::new())?;
+    let stop = result?;
+    let found = stop.location.as_ref().map(|place| place.line);
+    if stop.reason != Reason::Breakpoint || found != Some(line) {
+        let state = State::Halted(stop);
+        return Err(format!("wanted line {line}, got {}", describe(&state)));
+    }
+    Ok(Outcome::Passed(format!("stopped at line {line}")))
+}
+
+fn live(test: &mut Test) -> Result<Outcome, String> {
+    test.run_on()?;
+    test.changing = test.find_changing()?;
+    let Some(variable) = &test.changing else {
+        return Ok(Outcome::Skipped("no variable changes by itself".into()));
+    };
+    let watch = |expressions| SetWatch {
+        expressions,
+        rate: 1000,
+        format: Format::Automatic,
+    };
+    test.session.forget_events();
+    test.session.call(watch(vec![variable.name.clone()]))?;
+    let end = Instant::now() + 2 * WHILE;
+    let mut values = Vec::new();
+    while let Some(event) = test.session.event(Some(end))? {
+        if let Event::Samples(samples) = event {
+            values.extend(samples.points.iter().filter_map(|point| point.values[0]));
+        }
+    }
+    test.session.call(watch(Vec::new()))?;
+    if !values.windows(2).any(|pair| pair[0] != pair[1]) {
+        return Err(format!("{} does not change", variable.name));
+    }
+    let rate = values.len() as f64 / (2 * WHILE).as_secs_f64();
+    Ok(Outcome::Passed(format!(
+        "{} {rate:.0} times per second",
+        variable.name
+    )))
+}
+
+fn watchpoint(test: &mut Test) -> Result<Outcome, String> {
+    let Some(variable) = &test.changing else {
+        return Ok(Outcome::Skipped("no variable changes by itself".into()));
+    };
+    test.halted()?;
+    let watchpoint = Watchpoint {
+        expression: variable.name.clone(),
+        ..Watchpoint::default()
+    };
+    let set = test.session.call(SetWatchpoints {
+        watchpoints: vec![watchpoint],
+    })?;
+    let result = match set.first().map(|one| &one.state) {
+        Some(BreakpointState::Ready { .. }) => {
+            test.session.forget_events();
+            test.session.call(Run {}).and_then(|_| test.wait())
+        }
+        state => Err(format!("it was not set: {state:?}")),
+    };
+    test.session.call(SetWatchpoints {
+        watchpoints: Vec::new(),
+    })?;
+    let stop = result?;
+    if stop.reason != Reason::Watchpoint {
+        return Err(format!("got {}", describe(&State::Halted(stop))));
+    }
+    Ok(Outcome::Passed(format!(
+        "{} in {}",
+        stop.explanation.join(" "),
+        place(&stop)
+    )))
+}
+
+fn halt(test: &mut Test) -> Result<Outcome, String> {
+    for _ in 0..5 {
+        test.run_on()?;
+        let begin = Instant::now();
+        test.session.call(Pause {})?;
+        test.halted()?;
+        if begin.elapsed() > 2 * WHILE {
+            return Err(format!("needed {:.1} s", begin.elapsed().as_secs_f64()));
+        }
+    }
+    Ok(Outcome::Passed("five times".into()))
+}
+
+fn threads(test: &mut Test) -> Result<Outcome, String> {
+    let system = test.connection.as_ref().and_then(|one| one.system.clone());
+    let Some(system) = system else {
+        return Ok(Outcome::Skipped("the program has no threads".into()));
+    };
+    test.halted()?;
+    let list = test.session.call(GetThreads {})?;
+    if list.threads.is_empty() {
+        return Err(format!("{system} has no threads"));
+    }
+    for thread in &list.threads {
+        // The probe shows one core, and this thread can run on the other one.
+        let is_elsewhere = thread.state == ThreadState::Running
+            && thread.stack.is_some_and(|stack| stack.used.is_none());
+        if is_elsewhere {
+            continue;
+        }
+        test.session.call(SelectThread {
+            id: Some(thread.id),
+        })?;
+        if test.session.call(GetStack {})?.is_empty() {
+            return Err(format!("{} has no functions", thread.name));
+        }
+    }
+    test.session.call(SelectThread { id: None })?;
+    let names = list.threads.iter().map(|one| one.name.as_str());
+    let names: Vec<_> = names.collect();
+    Ok(Outcome::Passed(format!("{system}: {}", names.join(", "))))
+}
+
+fn peripherals(test: &mut Test) -> Result<Outcome, String> {
+    let list = match test.session.call(ListPeripherals {}) {
+        Ok(list) if !list.is_empty() => list,
+        Ok(_) => return Ok(Outcome::Skipped("there is no description".into())),
+        Err(why) => return Ok(Outcome::Skipped(why)),
+    };
+    test.halted()?;
+    let mut problem = String::new();
+    for peripheral in &list {
+        let path = peripheral.name.clone();
+        match test.session.call(ReadPeripheral { path }) {
+            Ok(values) if values.iter().any(|one| one.value.is_some()) => {
+                return Ok(Outcome::Passed(format!(
+                    "{} known, read {}",
+                    list.len(),
+                    peripheral.name
+                )));
+            }
+            Ok(_) => {}
+            Err(error) => problem = error,
+        }
+    }
+    Err(format!("none can be read. {problem}"))
+}
+
+fn swo(test: &mut Test) -> Result<Outcome, String> {
+    if !test.connection.as_ref().is_some_and(|one| one.swo) {
+        return Ok(Outcome::Skipped("not with this chip and probe".into()));
+    }
+    test.halted()?;
+    test.session.call(StartTiming {})?;
+    let ran = test.run_on();
+    test.session.call(StopTiming {})?;
+    ran?;
+    let timing = test.session.call(GetTiming {})?;
+    if timing.samples == 0 {
+        return Err("nothing was received. Is SWO of the chip connected to the probe?".into());
+    }
+    Ok(Outcome::Passed(format!(
+        "{} samples, {} interrupts, core at {} MHz, lost {}",
+        timing.samples,
+        timing.interrupts.len(),
+        f64::from(timing.core_clock_hz) / 1e6,
+        timing.lost
+    )))
+}
+
+fn reset(test: &mut Test) -> Result<Outcome, String> {
+    test.session.call(Reset { halt: true })?;
+    let stop = test.halted()?;
+    test.run_on()?;
+    Ok(Outcome::Passed(format!("halted in {}", place(&stop))))
+}
+
+/// Leaves the running program alone, and comes back to it.
+fn attach(test: &mut Test) -> Result<Outcome, String> {
+    if is_emulated(test.connection.as_ref()) {
+        return Ok(Outcome::Skipped("an emulated chip ends with it".into()));
+    }
+    test.session.call(Disconnect {})?;
+    let status = test.session.call(Connect { program: false })?;
+    let result = match status.state {
+        State::Running => Ok(Outcome::Passed("the program was not disturbed".into())),
+        state => Err(format!("the program does not run: {}", describe(&state))),
+    };
+    test.session.call(Disconnect {})?;
+    result
+}
+
+fn check_setup(target: &Target) -> Result<(), String> {
+    let file = target.file.display();
+    let text = fs::read_to_string(&target.file).map_err(|error| format!("{file}: {error}"))?;
+    let table: toml::Table = toml::from_str(&text).map_err(|error| format!("{file}: {error}"))?;
+    let setups = table.get("setup").and_then(|setups| setups.as_array());
+    let ids = setups.into_iter().flatten();
+    let ids: Vec<_> = ids.filter_map(|one| one.get("id")?.as_str()).collect();
+    if ids.contains(&target.setup.as_str()) {
+        return Ok(());
+    }
+    Err(format!(
+        "{file} has no setup `{}`. It has {}",
+        target.setup,
+        ids.join(", ")
+    ))
+}
+
+fn append(file: &Path, record: &Record) -> Result<(), String> {
+    let problem = |error: &dyn std::fmt::Display| format!("{}: {error}", file.display());
+    let mut text = fs::read_to_string(file).map_err(|error| problem(&error))?;
+    let entry = toml::to_string(&BTreeMap::from([("result", [record])]));
+    text.push('\n');
+    text.push_str(&entry.map_err(|error| problem(&error))?);
+    fs::write(file, text).map_err(|error| problem(&error))
+}
+
+/// Year, month and day in UTC.
+fn today() -> String {
+    let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH);
+    date(now.map_or(0, |time| time.as_secs() / 86400))
+}
+
+fn date(mut days: u64) -> String {
+    let is_leap = |year: u64| {
+        year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400))
+    };
+    let mut year = 1970;
+    loop {
+        let length = if is_leap(year) { 366 } else { 365 };
+        if days < length {
+            break;
+        }
+        days -= length;
+        year += 1;
+    }
+    let february = if is_leap(year) { 29 } else { 28 };
+    let mut month = 1;
+    for length in [31, february, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31] {
+        if days < length {
+            break;
+        }
+        days -= length;
+        month += 1;
+    }
+    format!("{year}-{month:02}-{:02}", days + 1)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn knows_the_date() {
+        assert_eq!(date(0), "1970-01-01");
+        assert_eq!(date(19_782), "2024-02-29");
+        assert_eq!(date(20_819), "2027-01-01");
+    }
+
+    #[test]
+    fn every_check_is_described() {
+        let text = include_str!("../../../hardware.toml");
+        let table: toml::Table = toml::from_str(text).unwrap();
+        let known = table["check"].as_array().unwrap();
+        for (name, _) in CHECKS {
+            let found = known.iter().find(|one| one["id"].as_str() == Some(name));
+            assert_eq!(found.unwrap()["by"].as_str(), Some("command"), "{name}");
+        }
+    }
+
+    #[test]
+    fn adds_a_result_to_the_file() {
+        let file = std::env::temp_dir().join(format!("hardware-{}.toml", std::process::id()));
+        fs::write(&file, "[[result]]\nsetup = \"old\"\n").unwrap();
+        let record = Record {
+            setup: "stm32-jlink".into(),
+            passed: vec!["program".into()],
+            failed: BTreeMap::from([("swo".into(), "said \"no\"".into())]),
+            ..Record::default()
+        };
+        append(&file, &record).unwrap();
+        let table: toml::Table = toml::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
+        fs::remove_file(file).unwrap();
+        assert_eq!(table["result"][0]["setup"].as_str(), Some("old"));
+        assert_eq!(
+            table["result"][1]["failed"]["swo"].as_str(),
+            Some("said \"no\"")
+        );
+    }
+}

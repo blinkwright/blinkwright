@@ -9,7 +9,7 @@ A fast, native, open-source IDE for microcontroller firmware, built around the d
 ## Progress
 
 <!-- progress: written by `cargo xtask features` -->
-**28 of 118 functions are done** and 52 can be tried as a preview.
+**28 of 118 functions are done** and 53 can be tried as a preview.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/progress-dark.svg">
@@ -76,10 +76,13 @@ Open the folder of a project for [Zephyr](https://docs.zephyrproject.org/latest/
 | [Features](docs/features.md) | Every function and its state, with proof for what is done |
 | [Roadmap](docs/roadmap.md) | Order of work |
 | [Commands](docs/commands.md) | Command line, and tools for AI assistants |
+| [Tests on real boards](docs/hardware.md) | What was tested on which chip and probe, and how to add a test |
 | [Research](docs/research.md) | What existing tools do, what we can build on, and sources |
 | [Decisions](docs/decisions.md) | Choices made and still open |
 
 ## Contributing
+
+A test on your own board helps most. [This page](docs/hardware.md) explains how: one command does it and keeps the result.
 
 `features.toml` lists every function. To change the state of one, edit its line and run:
 

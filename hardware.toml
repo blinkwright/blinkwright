@@ -1,0 +1,163 @@
+# Tests on real boards. `docs/hardware.md` presents them and explains how to
+# make one. After a change here: cargo xtask hardware
+#
+# To extend it, add a [[setup]] for another chip or probe, or a [[check]] for
+# another function. `blinkwright test-board --record` adds each [[result]].
+
+# What to test together: a family of chips and a probe.
+
+[[setup]]
+id = "stm32-jlink"
+chips = "STM32"
+probe = "J-Link"
+wiring = "SWDIO, SWCLK, GND and VTref. SWO (PB3) for the timing"
+
+[[setup]]
+id = "stm32-stlink-v2"
+chips = "STM32"
+probe = "ST-LINK/V2"
+wiring = "SWDIO, SWCLK, GND and VDD. SWO (PB3) for the timing"
+
+[[setup]]
+id = "stm32-stlink-onboard"
+chips = "STM32"
+probe = "ST-LINK/V2-1 or V3 of a Nucleo or Discovery board"
+wiring = "Only USB"
+
+[[setup]]
+id = "nrf52-jlink"
+chips = "nRF52"
+probe = "J-Link, also the one of a Nordic DK"
+wiring = "Only USB with a DK. Otherwise SWDIO, SWCLK, GND and VTref"
+
+[[setup]]
+id = "nrf52-stlink"
+chips = "nRF52"
+probe = "ST-LINK"
+wiring = "SWDIO, SWCLK, GND and VDD"
+
+[[setup]]
+id = "esp32-usb"
+chips = "ESP32-C3, C5, C6, C61, H2, P4, S3"
+probe = "Built into the chip"
+wiring = "A USB cable at the port marked USB, not UART or COM"
+
+[[setup]]
+id = "esp32-jlink"
+chips = "ESP32, ESP32-S2, ESP32-C2"
+probe = "J-Link"
+wiring = "TCK, TMS, TDI, TDO, GND and VTref. The pins are in docs/commands.md"
+
+[[setup]]
+id = "esp32-esp-prog"
+chips = "ESP32, ESP32-S2, ESP32-C2"
+probe = "ESP-Prog"
+wiring = "TCK, TMS, TDI, TDO and GND. The pins are in docs/commands.md"
+
+# What to look at. `by = "command"` is done by `blinkwright test-board`, and
+# `by = "hand"` needs a person, who adds the name to `passed` or `failed`.
+
+[[check]]
+id = "program"
+by = "command"
+name = "Write the program and stop at its start"
+
+[[check]]
+id = "verify"
+by = "command"
+name = "The flash has what was compiled"
+
+[[check]]
+id = "registers"
+by = "command"
+name = "Read the registers of the core"
+
+[[check]]
+id = "memory"
+by = "command"
+name = "Write and read RAM, also at odd addresses"
+
+[[check]]
+id = "step"
+by = "command"
+name = "Step an instruction and a line"
+
+[[check]]
+id = "stack"
+by = "command"
+name = "Active functions and local variables"
+
+[[check]]
+id = "breakpoint"
+by = "command"
+name = "Stop at a line"
+
+[[check]]
+id = "live"
+by = "command"
+name = "Live values while the program runs"
+
+[[check]]
+id = "watchpoint"
+by = "command"
+name = "Stop when a variable changes"
+
+[[check]]
+id = "halt"
+by = "command"
+name = "Run and halt, five times"
+
+[[check]]
+id = "threads"
+by = "command"
+name = "Threads of FreeRTOS or Zephyr, each with its functions"
+
+[[check]]
+id = "peripherals"
+by = "command"
+name = "Registers of a peripheral"
+
+[[check]]
+id = "swo"
+by = "command"
+name = "Timing over the SWO pin"
+
+[[check]]
+id = "reset"
+by = "command"
+name = "Reset and start again"
+
+[[check]]
+id = "attach"
+by = "command"
+name = "Detach and attach without disturbing the program"
+
+[[check]]
+id = "unplug-probe"
+by = "hand"
+name = "Pull the USB cable of the probe while the program runs. The window says so, and debugging works again after it is back"
+
+[[check]]
+id = "power-off"
+by = "hand"
+name = "Switch the board off and on while debugging. The window says so and does not hang"
+
+[[check]]
+id = "sleep"
+by = "hand"
+name = "Debug a program that sleeps. Connecting under reset helps if it cannot be reached"
+
+[[check]]
+id = "crash"
+by = "hand"
+name = "Write to address 0xFFFFFFF0 in the program. The window explains the fault and shows the line"
+
+[[check]]
+id = "serial"
+by = "hand"
+name = "Read and send text in the Serial panel"
+
+[[check]]
+id = "window"
+by = "hand"
+name = "An hour of work in the window: edit, build, debug, live values, plot"

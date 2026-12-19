@@ -5,6 +5,22 @@ mod common;
 use common::{Project, line_with};
 
 #[test]
+fn tests_a_board() {
+    let Some(project) = Project::new("board") else {
+        return;
+    };
+    let (source, line) = line_with("motor_step(&motor");
+    let place = format!("{}:{line}", source.display());
+    project.text(&["break", "add", &place]);
+    let json = project.text(&["test-board", "--no-build", "--json"]);
+    let result: serde_json::Value = serde_json::from_str(&json).unwrap();
+    assert_eq!(result["passed"].as_array().unwrap().len(), 12, "{json}");
+    assert!(result["failed"].is_null(), "{json}");
+    // The breakpoints of the user are there again.
+    assert!(project.text(&["break", "list"]).contains(&place));
+}
+
+#[test]
 fn debugs_from_the_command_line() {
     let Some(project) = Project::new("cli") else {
         return;

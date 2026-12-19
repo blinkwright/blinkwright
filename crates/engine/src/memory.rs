@@ -98,9 +98,19 @@ pub(crate) fn compare_program(core: &mut Core, program: &Program) -> Result<Comp
     if program.sections().is_empty() {
         return error("there is no compiled program yet. Build the project first");
     }
+    // Espressif's tool writes a checksum of the ELF file here when it makes the
+    // file for the chip.
+    let checksum = program.symbol("esp_app_desc").map(|start| start + 144);
     let mut result = Comparison::default();
     for (address, wanted) in program.sections() {
-        let found = read(core, *address, wanted.len() as u32)?;
+        let mut found = read(core, *address, wanted.len() as u32)?;
+        let place = checksum.and_then(|start| start.checked_sub(*address));
+        let place = place.map(|start| start as usize..start as usize + 32);
+        if let Some((wanted, found)) =
+            place.and_then(|place| Some((wanted.get(place.clone())?, found.get_mut(place)?)))
+        {
+            found.copy_from_slice(wanted);
+        }
         result.compared += wanted.len() as u32;
         let new = differences(*address, wanted, &found);
         result.differences.extend(new);

@@ -2,7 +2,7 @@
 
 # Features
 
-**28 of 118 done**, 52 in preview. The order of work is in the [roadmap](roadmap.md).
+**28 of 118 done**, 53 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -174,7 +174,7 @@
 | MCP server for AI assistants<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Automation |
 | Permission levels: observe, control, modify, destroy<br><sub>Nothing can erase a whole chip yet, so the last level has no tools</sub> | ◐ Preview | Automation |
 | Show which client halted or changed something | ○ Planned | Automation |
-| Automated tests on real boards, with exit codes | ○ Planned | Automation |
+| Automated tests on real boards, with exit codes<br><sub>`blinkwright test-board`. Results are in hardware.toml. So far only emulated chips</sub> | ◐ Preview | Automation |
 
 ## Trace and timing
 

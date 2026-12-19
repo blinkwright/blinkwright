@@ -2,6 +2,7 @@
 //! window, so both can work on one session at the same time.
 
 mod arguments;
+mod board_test;
 mod output;
 
 use std::{
@@ -355,6 +356,22 @@ impl Session {
                     self.wait_for_stop(Some(STEP_TIME))?;
                 }
                 self.status()?;
+            }
+            Command::TestBoard {
+                no_build,
+                record,
+                setup,
+                board,
+            } => {
+                if !no_build && !self.build()? {
+                    return Ok(false);
+                }
+                let target = record.map(|file| board_test::Target {
+                    file,
+                    setup: setup.unwrap_or_default(),
+                    board: board.unwrap_or_default(),
+                });
+                return self.test_board(target);
             }
             Command::Attach => {
                 self.call(Connect { program: false })?;

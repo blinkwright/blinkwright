@@ -1,0 +1,73 @@
+<!-- Written by `cargo xtask hardware` from hardware.toml. Do not edit. -->
+# Tests on real boards
+
+The automated tests use an emulated chip. Only these tests show that a function works with a real probe and a real chip.
+
+## Make a test
+
+1. Connect the board as the table below says, and open the folder of a project that runs on it.
+2. Choose the chip and the probe in `blinkwright.toml` or in the window, and build.
+3. Run the test. It **replaces the program on the chip**, and needs half a minute:
+
+   ```bash
+   blinkwright test-board
+   ```
+
+4. Keep the result, with a name from the table and the name printed on the board:
+
+   ```bash
+   blinkwright test-board --record path/to/blinkwright/hardware.toml --setup stm32-jlink --board "NUCLEO-F401RE"
+   ```
+
+5. Do the tests by hand, and add their names to `passed` or `failed` of the new entry.
+6. Run `cargo xtask hardware` to write this page again.
+
+Without `--record`, the exit code tells whether a check failed, for automated tests.
+
+## What to test together
+
+| Name | Chips | Probe | Wiring | Newest result |
+| --- | --- | --- | --- | --- |
+| `stm32-jlink` | STM32 | J-Link | SWDIO, SWCLK, GND and VTref. SWO (PB3) for the timing | Not tested yet |
+| `stm32-stlink-v2` | STM32 | ST-LINK/V2 | SWDIO, SWCLK, GND and VDD. SWO (PB3) for the timing | Not tested yet |
+| `stm32-stlink-onboard` | STM32 | ST-LINK/V2-1 or V3 of a Nucleo or Discovery board | Only USB | Not tested yet |
+| `nrf52-jlink` | nRF52 | J-Link, also the one of a Nordic DK | Only USB with a DK. Otherwise SWDIO, SWCLK, GND and VTref | Not tested yet |
+| `nrf52-stlink` | nRF52 | ST-LINK | SWDIO, SWCLK, GND and VDD | Not tested yet |
+| `esp32-usb` | ESP32-C3, C5, C6, C61, H2, P4, S3 | Built into the chip | A USB cable at the port marked USB, not UART or COM | Not tested yet |
+| `esp32-jlink` | ESP32, ESP32-S2, ESP32-C2 | J-Link | TCK, TMS, TDI, TDO, GND and VTref. The pins are in docs/commands.md | Not tested yet |
+| `esp32-esp-prog` | ESP32, ESP32-S2, ESP32-C2 | ESP-Prog | TCK, TMS, TDI, TDO and GND. The pins are in docs/commands.md | Not tested yet |
+
+## Checks of `blinkwright test-board`
+
+| Name | What |
+| --- | --- |
+| `program` | Write the program and stop at its start |
+| `verify` | The flash has what was compiled |
+| `registers` | Read the registers of the core |
+| `memory` | Write and read RAM, also at odd addresses |
+| `step` | Step an instruction and a line |
+| `stack` | Active functions and local variables |
+| `breakpoint` | Stop at a line |
+| `live` | Live values while the program runs |
+| `watchpoint` | Stop when a variable changes |
+| `halt` | Run and halt, five times |
+| `threads` | Threads of FreeRTOS or Zephyr, each with its functions |
+| `peripherals` | Registers of a peripheral |
+| `swo` | Timing over the SWO pin |
+| `reset` | Reset and start again |
+| `attach` | Detach and attach without disturbing the program |
+
+## Checks by hand
+
+| Name | What |
+| --- | --- |
+| `unplug-probe` | Pull the USB cable of the probe while the program runs. The window says so, and debugging works again after it is back |
+| `power-off` | Switch the board off and on while debugging. The window says so and does not hang |
+| `sleep` | Debug a program that sleeps. Connecting under reset helps if it cannot be reached |
+| `crash` | Write to address 0xFFFFFFF0 in the program. The window explains the fault and shows the line |
+| `serial` | Read and send text in the Serial panel |
+| `window` | An hour of work in the window: edit, build, debug, live values, plot |
+
+## Results
+
+No real board was tested yet.
