@@ -30,7 +30,7 @@ Follow the [delivery checklist](delivery.md) and [feature registry](features.md)
 - Engine protocol +9 adds a project-independent handshake, 4 MiB requests, bounded input queue and synchronous deadlines. An incompatible engine stays alive. Probe reservations cover direct debug sessions and the USB handoff. The tests use simulated IDs. STM32 programming still uses CubeProgrammer with verification and now preserves failure details.
 - Ambiguous applications and incomplete framework outputs no longer select the newest binary. The current engine rejects programming after a failed build. Durable build provenance, chip identity checks and stale outputs across restarts remain open.
 - Editor, project and settings writers share atomic replacement. Recovery is in preview. Copies are local plain text with manual restoration. Test large files, cleanup and concurrent windows before promoting it.
-- GitHub Actions configuration is prepared. It has not run on hosted runners. Windows and Linux jobs require manual dispatch. Local cross-checks omit the GUI.
+- The macOS CI job builds all four generated Arm projects with CMake after removing blinkwright.toml. The exact build step passed locally. Missing QEMU, FreeRTOS test configuration or clangd fails the test step. Optional SEGGER, STM32CubeIDE and ESP emulator skips remain in the log. It has not run on hosted runners. Windows and Linux jobs require manual dispatch. Local cross-checks omit the GUI.
 
 ## Verification on Apple Silicon
 
@@ -39,7 +39,7 @@ Follow the [delivery checklist](delivery.md) and [feature registry](features.md)
 ## Next
 
 1. Exercise high telemetry volume and client reconnects. Bound framework discovery and check what happens if a tool detaches from its process group. A client timeout alone does not stop a job.
-2. Add guided SDK installation to the starter picker, then version pins, HAL and CubeMX import. Automate the independent builds in CI and test the picker visually.
+2. Add guided SDK installation to the starter picker, then version pins, HAL and CubeMX import. Add independent Zephyr and ESP-IDF builds to CI and test the picker visually.
 3. Continue the [delivery checklist](delivery.md) through packaging and release. Keep native Windows/Linux and real board tests deferred until the owner schedules them.
 
 ## Deferred hardware and native acceptance

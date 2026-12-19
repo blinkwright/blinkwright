@@ -22,18 +22,47 @@ jobs:
       - name: Prepare required Arm emulator tests
         run: |
           brew install qemu
+          dirname "$(xcrun --find clangd)" >> "$GITHUB_PATH"
           target/debug/blinkwright install compiler cmake ninja
           target/debug/blinkwright -C firmware/demo build
           target/debug/blinkwright -C firmware/freertos build
           command -v qemu-system-arm
           test -s firmware/demo/build/motor-control.elf
           test -s firmware/freertos/build/tasks.elf
+      - name: Build generated Arm projects with CMake alone
+        run: |
+          set -eu
+          cli="$PWD/target/debug/blinkwright"
+          root=$(mktemp -d "$RUNNER_TEMP/arm-starters.XXXXXX")
+          "$cli" -C firmware/demo doctor --json > "$root/tools.json"
+          for tool in compiler cmake ninja; do
+            program=$(jq -er --arg tool "$tool" '.[] | select(.tool == $tool) | .path' "$root/tools.json")
+            test -x "$program"
+            export PATH="$(dirname "$program"):$PATH"
+          done
+          for board in emulator nucleo-f031k6 nucleo-f401re nucleo-f446re; do
+            "$cli" -C "$root" new "$board" --board "$board"
+            (
+              cd "$root/$board"
+              rm blinkwright.toml
+              cmake --preset debug
+              cmake --build --preset debug
+              if [ "$board" = emulator ]; then
+                test -s build/motor-control.elf
+              else
+                test -s build/firmware.elf
+              fi
+            )
+          done
       - name: Run workspace and check for skipped Arm tests
         run: |
           set -o pipefail
           export BLINKWRIGHT_THREADS="$PWD/firmware/freertos"
           cargo test --locked --workspace --no-fail-fast -- --show-output 2>&1 | tee "$RUNNER_TEMP/tests.log"
-          if grep -i 'skipped:' "$RUNNER_TEMP/tests.log" | grep -v 'no program for an ESP32'; then exit 1; fi
+          # Vendor libraries and the ESP emulator fixture are optional on hosted Macs.
+          if grep -Ei 'skipped: (QEMU|BLINKWRIGHT_THREADS|clangd)' "$RUNNER_TEMP/tests.log"; then
+            exit 1
+          fi
       - name: Check generated documentation
         run: |
           cargo xtask features
