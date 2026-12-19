@@ -5,7 +5,7 @@ use std::{
     path::Path,
     sync::{
         Arc,
-        mpsc::{Receiver, SyncSender, sync_channel},
+        mpsc::{SyncSender, sync_channel},
     },
     thread,
 };
@@ -13,13 +13,13 @@ use std::{
 use api::{Call, Failure, Message};
 use interprocess::local_socket::{Stream, prelude::*};
 
-use crate::{socket, worker::Worker};
+use crate::{outbox, socket, worker::Worker};
 
 pub(crate) type ClientId = u64;
 
 /// What reaches the worker.
 pub(crate) enum Incoming {
-    Joined(ClientId, SyncSender<String>),
+    Joined(ClientId, outbox::Outbox),
     Left(ClientId),
     Call(ClientId, u64, Call),
     /// A line that is not a valid request.
@@ -31,9 +31,6 @@ pub(crate) enum Incoming {
     Received(u64, std::result::Result<Vec<u8>, String>),
     Output(String),
 }
-
-/// Lines that wait for a slow client before the engine gives it up.
-const QUEUE: usize = 4096;
 
 /// Runs the engine for a project until nobody needs it.
 pub fn serve(folder: &Path) -> io::Result<()> {
@@ -54,12 +51,24 @@ pub fn serve(folder: &Path) -> io::Result<()> {
 
 fn welcome(id: ClientId, stream: Stream, worker: &SyncSender<Incoming>) {
     let stream = Arc::new(stream);
-    let (lines, queue) = sync_channel(QUEUE);
+    let (lines, queue) = outbox::channel();
     if worker.send(Incoming::Joined(id, lines)).is_err() {
         return;
     }
     let writer = stream.clone();
-    thread::spawn(move || send(&writer, &queue));
+    let failed = worker.clone();
+    thread::spawn(move || {
+        #[cfg(unix)]
+        let _ = writer.set_send_timeout(Some(std::time::Duration::from_secs(10)));
+        if send(&writer, queue).is_err() {
+            failed.send(Incoming::Left(id)).ok();
+        }
+        #[cfg(unix)]
+        {
+            let Stream::UdSocket(socket) = &*writer;
+            let _ = rustix::net::shutdown(socket, rustix::net::Shutdown::Both);
+        }
+    });
     let worker = worker.clone();
     thread::spawn(move || {
         receive(id, BufReader::new(&*stream), &worker);
@@ -67,12 +76,11 @@ fn welcome(id: ClientId, stream: Stream, worker: &SyncSender<Incoming>) {
     });
 }
 
-fn send(mut writer: &Stream, queue: &Receiver<String>) {
-    while let Ok(line) = queue.recv() {
-        if writer.write_all(line.as_bytes()).is_err() {
-            break;
-        }
+fn send(mut writer: &Stream, queue: outbox::Reader) -> io::Result<()> {
+    while let Some(line) = queue.next() {
+        writer.write_all(line.as_bytes())?;
     }
+    Ok(())
 }
 
 fn receive(client: ClientId, mut reader: impl io::BufRead, worker: &SyncSender<Incoming>) {

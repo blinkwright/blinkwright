@@ -161,7 +161,12 @@ fn run(arguments: Arguments) -> Result<bool> {
         }
         command => {
             let (sender, events) = channel();
-            let on_event = move |event| drop(sender.send(event));
+            let on_event = move |event| match event {
+                Event::Dropped(count) => {
+                    eprintln!("Engine skipped {count} events. Reduce the data rate.")
+                }
+                event => drop(sender.send(event)),
+            };
             let client = Client::connect(&folder, on_event)
                 .map_err(|error| format!("the engine does not start: {error}"))?;
             Session {

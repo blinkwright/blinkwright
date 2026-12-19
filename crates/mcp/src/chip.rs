@@ -50,6 +50,11 @@ impl Seen {
                 .log
                 .extend(Some(state.problem).filter(|p| !p.is_empty())),
             Event::Breakpoints(_) | Event::Watchpoints(_) => {}
+            Event::Dropped(count) => {
+                let warning = format!("Engine skipped {count} events. Reduce the data rate.");
+                self.build.push_str(&format!("{warning}\n"));
+                self.log.push_back(warning);
+            }
             Event::Closed => self.closed = true,
         }
         while self.log.len() > MOST_LINES {

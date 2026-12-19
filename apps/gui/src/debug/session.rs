@@ -398,6 +398,10 @@ impl Session {
             }
             Event::Received(output) => self.serial_text.push(&output.text, None),
             Event::Output(output) => self.output.push(&output.text, None),
+            Event::Dropped(count) => self.output.push(
+                &format!("Engine skipped {count} events. Reduce the data rate.\n"),
+                None,
+            ),
             Event::Closed => {
                 self.engine = Engine::Off;
                 self.building = false;

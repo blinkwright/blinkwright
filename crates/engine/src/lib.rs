@@ -13,6 +13,7 @@ mod core;
 mod fault;
 mod memory;
 mod open;
+mod outbox;
 mod peripheral;
 mod rtt;
 mod rules;

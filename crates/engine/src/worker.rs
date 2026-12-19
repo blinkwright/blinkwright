@@ -7,7 +7,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         Arc,
-        mpsc::{Receiver, RecvTimeoutError, SyncSender, TrySendError},
+        mpsc::{Receiver, RecvTimeoutError, SyncSender},
     },
     time::{Duration, Instant, SystemTime},
 };
@@ -25,7 +25,9 @@ use crate::{
     breakpoints::{Breakpoints, DataPlan, Plan},
     build::{self, Job},
     core::{changes, from_dwarf},
-    error, memory, open, peripheral,
+    error, memory, open,
+    outbox::Outbox,
+    peripheral,
     peripheral::Peripherals,
     rules::Hits,
     server::{ClientId, Incoming},
@@ -56,7 +58,7 @@ pub(crate) struct Worker {
     folder: PathBuf,
     sender: SyncSender<Incoming>,
     receiver: Receiver<Incoming>,
-    clients: HashMap<ClientId, SyncSender<String>>,
+    clients: HashMap<ClientId, Outbox>,
     watches: HashMap<ClientId, Watch>,
     /// Clients that must not disturb the program by reading, and the places
     /// where that would happen.
@@ -217,6 +219,9 @@ impl Worker {
                 let value = serde_json::to_value(report).expect("valid JSON");
                 self.send(client, &Message::response(id, Ok(value)));
             }
+            // The reader can still have queued calls after an overloaded
+            // client lost its permissions, watches and reply channel.
+            Incoming::Call(client, ..) if !self.clients.contains_key(&client) => {}
             Incoming::Call(client, id, call) => {
                 self.protect(client);
                 let result = self.answer(client, id, call);
@@ -259,28 +264,35 @@ impl Worker {
     }
 
     fn leave(&mut self, client: ClientId) {
-        self.clients.remove(&client);
+        if self.clients.remove(&client).is_none() {
+            return;
+        }
         self.watches.remove(&client);
         self.careful.remove(&client);
         self.idle_since = Instant::now();
     }
 
     fn send(&mut self, client: ClientId, message: &Message) {
-        let Some(lines) = self.clients.get(&client) else {
-            return;
-        };
-        match lines.try_send(message.to_line()) {
-            Ok(()) => {}
-            // A client that does not read cannot be helped.
-            Err(TrySendError::Full(_) | TrySendError::Disconnected(_)) => self.leave(client),
+        self.deliver(client, message.to_line().into(), false);
+    }
+
+    fn deliver(&mut self, client: ClientId, line: Arc<str>, streaming: bool) {
+        if let Some(lines) = self.clients.get(&client)
+            && !lines.push(line, streaming)
+        {
+            self.leave(client);
         }
     }
 
     fn tell(&mut self, event: &Event) {
-        let message = Message::event(event);
+        let streaming = matches!(
+            event,
+            Event::Output(_) | Event::Log(_) | Event::Received(_) | Event::Messages(_)
+        );
+        let line: Arc<str> = Message::event(event).to_line().into();
         let clients: Vec<_> = self.clients.keys().copied().collect();
         for client in clients {
-            self.send(client, &message);
+            self.deliver(client, line.clone(), streaming);
         }
     }
 
@@ -532,7 +544,7 @@ impl Worker {
         }
         session.core.forbid(None);
         for (client, message) in all {
-            self.send(client, &message);
+            self.deliver(client, message.to_line().into(), true);
         }
     }
 
@@ -1053,10 +1065,8 @@ impl Worker {
             let event = Event::State(State::Busy {
                 action: WRITING.into(),
             });
-            let message = Message::event(&event).to_line();
-            for lines in self.clients.values() {
-                lines.try_send(message.clone()).ok();
-            }
+            self.tell(&event);
+            let program = &self.program;
             session.program(&project::images(&self.folder, &project, &file))?;
             session.catch_faults(program)?;
             session.look(program, Reason::Start)?;
@@ -1172,4 +1182,43 @@ fn start_of(program: &Program, name: &str) -> Option<u32> {
 fn compiler() -> Option<PathBuf> {
     let path = settings::folder()?.join("settings.toml");
     Settings::load(&path).ok()?.tools.compiler
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::outbox;
+
+    #[test]
+    fn retired_client_cannot_execute_pending_calls() {
+        let (sender, receiver) = std::sync::mpsc::sync_channel(1);
+        let mut worker = Worker::new(Path::new("."), sender, receiver);
+        let (slow, _blocked) = outbox::channel();
+        worker.receive(Incoming::Joined(1, slow));
+        worker.careful.insert(1, Arc::default());
+        let (fast, reader) = outbox::channel();
+        worker.receive(Incoming::Joined(2, fast));
+        for _ in 0..5000 {
+            worker.output("hello".into());
+            let line = reader.next().unwrap();
+            let message: Message = serde_json::from_str(&line).unwrap();
+            assert!(matches!(message.into_event(), Some(Event::Output(_))));
+        }
+        assert!(worker.clients.contains_key(&1));
+        for id in 0..5000 {
+            worker.receive(Incoming::Call(
+                1,
+                id,
+                Call::GetProtocol(api::GetProtocol {}),
+            ));
+        }
+        assert!(!worker.clients.contains_key(&1));
+        assert!(!worker.careful.contains_key(&1));
+        worker.receive(Incoming::Call(1, 5000, Call::Shutdown(api::Shutdown {})));
+        assert!(!worker.ends);
+        worker.receive(Incoming::Call(2, 1, Call::GetProtocol(api::GetProtocol {})));
+        let reply: Message = serde_json::from_str(&reader.next().unwrap()).unwrap();
+        assert_eq!(reply.id, Some(1));
+        assert!(reply.error.is_none());
+    }
 }

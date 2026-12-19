@@ -489,9 +489,23 @@ fn two_clients_see_the_same_session() {
     while !halted(&events.recv_timeout(Duration::from_secs(5)).unwrap()) {}
     // Leaving does not disturb the others.
     drop(other);
-    let closed = events.iter().last();
-    assert_eq!(closed, Some(Event::Closed));
+    while events.recv_timeout(Duration::from_secs(5)).unwrap() != Event::Closed {}
     assert!(debugger.call(GetStatus {}).state.is_halted());
+
+    let (sender, events) = channel();
+    let again = Client::connect_existing(&debugger.folder, move |event| {
+        sender.send(event).ok();
+    })
+    .unwrap();
+    assert_eq!(again.call(&GetProtocol {}).unwrap(), VERSION);
+    assert!(again.call(&GetStatus {}).unwrap().state.is_halted());
+    assert!(events.try_recv().is_err());
+    debugger.call(Run {});
+    assert_eq!(
+        events.recv_timeout(Duration::from_secs(5)).unwrap(),
+        Event::State(State::Running)
+    );
+    debugger.call(Pause {});
 }
 
 #[test]

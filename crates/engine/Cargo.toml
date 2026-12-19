@@ -23,7 +23,7 @@ tools.workspace = true
 trace.workspace = true
 
 [target.'cfg(unix)'.dependencies]
-rustix.workspace = true
+rustix = { workspace = true, features = ["net"] }
 
 [dev-dependencies]
 client.workspace = true

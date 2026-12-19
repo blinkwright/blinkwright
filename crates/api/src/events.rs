@@ -9,6 +9,8 @@ use crate::{Halt, Interface, Location, Variable};
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "event", content = "data", rename_all = "snake_case")]
 pub enum Event {
+    /// Number of streaming events skipped for this slow connection.
+    Dropped(u64),
     State(State),
     Breakpoints(Vec<Breakpoint>),
     Watchpoints(Vec<WatchpointStatus>),

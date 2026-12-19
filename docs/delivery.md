@@ -4,6 +4,8 @@
 
 ## Verified increments
 
+- [x] [Reserve per-client queue space](../crates/engine/src/outbox.rs) for replies and state changes. [Test slow client eviction](../crates/engine/src/worker.rs) and [reconnection to QEMU](../crates/engine/tests/session.rs).
+
 - [x] [Cancel compiler process groups](../crates/engine/tests/session.rs) and suppress automatic programming. Exercise [the GUI action](../apps/gui/src/workbench_tests.rs) and [MCP cancellation of CLI and assistant builds](../apps/cli/tests/assistant.rs) on macOS. Test Windows tree termination on a native runner later.
 
 - [x] [Supervise native J-Link helpers](../crates/probe-jlink/src/transport.rs) with bounded frames, timeouts, process cleanup and explicit reconnect after failure. [Test the child entry point](../apps/cli/tests/jlink.rs) without USB.
