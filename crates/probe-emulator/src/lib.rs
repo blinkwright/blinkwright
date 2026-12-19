@@ -201,6 +201,10 @@ impl Probe for Emulator {
         self.qemu.gdb.write_register(register, value)
     }
 
+    fn catches_faults(&self) -> bool {
+        false
+    }
+
     /// QEMU has no limit. The numbers are the ones of real chips: the small
     /// core of the nRF51 has fewer.
     fn breakpoint_limit(&mut self) -> Result<usize> {

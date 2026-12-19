@@ -63,6 +63,11 @@ fn small_core(core: &mut Core) -> Result<Option<String>> {
         let text = "Jump to an address without Thumb bit: wrong function pointer";
         return Ok(Some(text.into()));
     }
+    if matches!(place >> 28, 4 | 5 | 10..) {
+        return Ok(Some(format!(
+            "Code runs from {place:#010x}, where no code is allowed"
+        )));
+    }
     let Ok(instruction) = core.word(place) else {
         return Ok(Some(format!(
             "Code runs from {place:#010x}, where nothing answers"

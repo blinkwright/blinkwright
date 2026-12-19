@@ -154,23 +154,38 @@ impl Session {
         Ok(())
     }
 
-    /// Stops the program when it crashes. Arm cores do that by themselves.
+    /// Stops the program when it crashes. Real Arm cores do that by themselves.
     pub fn catch_faults(&mut self, program: &Program) -> Result<()> {
         let handlers: &[&str] = match self.core.architecture {
             Architecture::RiscV => &["_panic_handler"],
             // The second is for faults that come as an interrupt.
             Architecture::Xtensa => &["xt_unhandled_exception", "panicHandler"],
-            Architecture::Arm => return Ok(()),
+            Architecture::Arm if self.core.probe.catches_faults() => return Ok(()),
+            // The usual names, and those of Zephyr.
+            Architecture::Arm => &[
+                "HardFault_Handler",
+                "MemManage_Handler",
+                "BusFault_Handler",
+                "UsageFault_Handler",
+                "z_arm_hard_fault",
+                "z_arm_mpu_fault",
+                "z_arm_bus_fault",
+                "z_arm_usage_fault",
+            ],
         };
         if !self.traps.is_empty() {
             return Ok(());
         }
         for address in handlers.iter().filter_map(|name| program.symbol(name)) {
-            self.core.probe.set_breakpoint(address)?;
-            self.traps.insert(address);
+            if self.traps.insert(address) {
+                self.core.probe.set_breakpoint(address)?;
+            }
         }
-        let limit = self.core.probe.breakpoint_limit()?;
-        self.limit = limit.saturating_sub(self.traps.len());
+        // An emulated Arm core has the limit of a real one, which needs none.
+        if self.core.architecture != Architecture::Arm {
+            let limit = self.core.probe.breakpoint_limit()?;
+            self.limit = limit.saturating_sub(self.traps.len());
+        }
         self.core.poll()?;
         Ok(())
     }
@@ -475,7 +490,8 @@ impl Session {
     pub fn frames(&mut self, program: &Program) -> Result<&[symbols::Frame]> {
         if self.frames.is_none() {
             let pc = self.core.pc()?;
-            let frames = if self.traps.contains(&pc) {
+            let is_arm = self.core.architecture == Architecture::Arm;
+            let frames = if self.traps.contains(&pc) && !is_arm {
                 program.unwind(&mut fault::Crashed::new(&mut self.core))
             } else {
                 program.unwind(&mut self.core)

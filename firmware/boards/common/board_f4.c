@@ -61,7 +61,7 @@ void timer_start(uint32_t hz)
 {
     TIM2_ARR = SystemCoreClock / hz - 1u;
     TIM2_DIER = 1u;
-    NVIC_ISER0 = 1u << TIM2_IRQ;
+    NVIC_ISER0 = 1u << TIMER_IRQ;
     TIM2_CR1 = 1u;
 }
 

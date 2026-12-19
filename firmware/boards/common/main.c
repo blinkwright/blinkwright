@@ -26,7 +26,7 @@ void SysTick_Handler(void)
 }
 
 /* A triangle between -1000 and 1000. */
-void TIM2_IRQHandler(void)
+void Timer_Handler(void)
 {
     timer_clear();
     wave.level += wave.step;
@@ -88,7 +88,7 @@ int main(void)
     SYST_CVR = 0;
     SYST_CSR = 7u;
     timer_start(5000);
-    print("nucleo started\n");
+    print("started\n");
 
     for (;;) {
         int letter = serial_receive();

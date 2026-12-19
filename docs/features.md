@@ -80,15 +80,15 @@
 
 | Function | Status | Step |
 | --- | --- | --- |
-| Nordic nRF5x: identify and program<br><sub>The nRF51 works on the emulated chip. nRF51 and nRF52 through any probe, nRF53 and nRF54 through J-Link. Waits for a test with real chips</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
-| Nordic nRF5x: full debugging<br><sub>The nRF51 works on the emulated chip. Waits for a test with real chips. Both cores of the nRF5340 need several cores in one session</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
+| Nordic nRF5x: identify and program<br><sub>The nRF51 works on the emulated chip. nRF51 and nRF52 through any probe, nRF53 and nRF54 through J-Link. Tested on an nRF52832 with J-Link</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
+| Nordic nRF5x: full debugging<br><sub>The nRF51 works on the emulated chip. Tested on an nRF52832 with J-Link. Both cores of the nRF5340 need several cores in one session</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
 | Nordic nRF5x: unlock a protected chip<br><sub>Erases the whole chip. Always ask first</sub> | ○ Planned | Nordic, ESP32 and Zephyr |
 | Nordic nRF5x: program a SoftDevice or a bootloader together with the program<br><sub>`extra` in the project file. Waits for a test with real chips</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
 | Nordic nRF5x: keep the radio alive at a breakpoint<br><sub>J-Link monitor mode</sub> | ○ Planned | Nordic, ESP32 and Zephyr |
-| Zephyr: open, build and program projects<br><sub>Through `west`. Builds, programs and debugs on the emulated chip. The toolchain bundle of the nRF Connect SDK is not found by itself yet. Waits for a test with real probes</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
+| Zephyr: open, build and program projects<br><sub>Through `west`. Builds, programs and debugs on the emulated chip. The toolchain bundle of the nRF Connect SDK is not found by itself yet. Tested on an nRF52-DK</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
 | Zephyr: choose the board from a list | [● Done](../crates/engine/src/build.rs) | Nordic, ESP32 and Zephyr |
 | Zephyr: edit Kconfig and devicetree | ○ Planned | Nordic, ESP32 and Zephyr |
-| Zephyr: threads with their stacks and state<br><sub>Emulated Cortex-M0, M3, M4 and M33. No real board yet</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
+| Zephyr: threads with their stacks and state<br><sub>Emulated Cortex-M0, M3, M4 and M33. Tested on an nRF52-DK</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
 | ESP32: program through USB or a serial port<br><sub>Through Espressif's own tools. Works on Espressif's emulator of the ESP32-C3. Waits for a test with a real board</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
 | ESP32: open and build ESP-IDF projects<br><sub>With the installed ESP-IDF. Built for the ESP32-C3 so far</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
 | ESP32: serial monitor that explains a crash with source lines<br><sub>Works on Espressif's emulator of the ESP32-C3. Waits for a test with a real board</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
@@ -182,10 +182,10 @@
 
 | Function | Status | Step |
 | --- | --- | --- |
-| SWO: messages, interrupts and program counter<br><sub>Tested on an STM32F4 with J-Link and ST-LINK. Nordic waits for a test</sub> | ◐ Preview | Trace and timing |
+| SWO: messages, interrupts and program counter<br><sub>Tested on an STM32F4 with J-Link and ST-LINK, and on an nRF52832 with J-Link</sub> | ◐ Preview | Trace and timing |
 | Record each access to a variable<br><sub>Commonly up to four</sub> | ○ Planned | Trace and timing |
 | One timeline for interrupts, tasks, variables and messages | ○ Planned | Trace and timing |
-| Where the time goes, by function and interrupt<br><sub>Tested on an STM32F4 with J-Link and ST-LINK</sub> | ◐ Preview | Trace and timing |
+| Where the time goes, by function and interrupt<br><sub>Tested on an STM32F4 with J-Link and ST-LINK, and on an nRF52832 with J-Link</sub> | ◐ Preview | Trace and timing |
 | FreeRTOS: tasks with their stacks and state<br><sub>Emulated Cortex-M3, M4 and M33, ESP32, ESP32-C3 and S3. No real board yet</sub> | ◐ Preview | Trace and timing |
 | Queues, semaphores and timers of an RTOS, and ThreadX | ○ Planned | Trace and timing |
 | Power measurement<br><sub>STLINK-V3PWR first</sub> | ○ Planned | More hardware |

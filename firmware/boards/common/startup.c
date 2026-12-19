@@ -6,7 +6,7 @@ extern int main(void);
 
 void Reset_Handler(void);
 void SysTick_Handler(void);
-void TIM2_IRQHandler(void);
+void Timer_Handler(void);
 
 void Default_Handler(void)
 {
@@ -27,7 +27,7 @@ __attribute__((section(".vectors"), used)) static const uintptr_t vectors[16 + 3
     [11] = (uintptr_t)Default_Handler,
     [14] = (uintptr_t)Default_Handler,
     [15] = (uintptr_t)SysTick_Handler,
-    [16 + TIM2_IRQ] = (uintptr_t)TIM2_IRQHandler,
+    [16 + TIMER_IRQ] = (uintptr_t)Timer_Handler,
 };
 
 void Reset_Handler(void)

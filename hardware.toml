@@ -134,6 +134,11 @@ by = "command"
 name = "Timing over the SWO pin"
 
 [[check]]
+id = "fault"
+by = "command"
+name = "Stop when the program crashes, and tell why"
+
+[[check]]
 id = "reset"
 by = "command"
 name = "Reset and start again"
@@ -217,4 +222,31 @@ passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoi
 
 [result.skipped]
 swo = "not with this chip and probe"
+threads = "the program has no threads"
+
+[[result]]
+setup = "nrf52-jlink"
+board = "nRF52-DK with Zephyr"
+date = "2026-12-19"
+version = "0.0.1+8"
+computer = "macos aarch64"
+chip = "nRF52832_xxAA"
+probe = "J-Link, SEGGER library 10.14"
+speed_khz = 4000
+voltage_mv = 3300
+passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoint", "live", "live-memory", "watchpoint", "halt", "threads", "peripherals", "swo", "fault", "reset", "attach"]
+
+[[result]]
+setup = "nrf52-jlink"
+board = "nRF52-DK"
+date = "2026-12-19"
+version = "0.0.1+8"
+computer = "macos aarch64"
+chip = "nRF52832_xxAA"
+probe = "J-Link, SEGGER library 10.14"
+speed_khz = 4000
+voltage_mv = 3300
+passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoint", "live", "live-memory", "watchpoint", "halt", "peripherals", "swo", "fault", "reset", "attach"]
+
+[result.skipped]
 threads = "the program has no threads"

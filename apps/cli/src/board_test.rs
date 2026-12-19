@@ -29,7 +29,7 @@ type Check = fn(&mut Test) -> Result<Outcome, String>;
 
 /// The names are those in `hardware.toml`. The order matters: later checks use
 /// what earlier ones leave behind.
-const CHECKS: [(&str, Check); 16] = [
+const CHECKS: [(&str, Check); 17] = [
     ("program", program),
     ("verify", verify),
     ("registers", registers),
@@ -44,6 +44,7 @@ const CHECKS: [(&str, Check); 16] = [
     ("threads", threads),
     ("peripherals", peripherals),
     ("swo", swo),
+    ("fault", fault),
     ("reset", reset),
     ("attach", attach),
 ];
@@ -627,6 +628,30 @@ fn swo(test: &mut Test) -> Result<Outcome, String> {
         f64::from(timing.core_clock_hz) / 1e6,
         timing.lost
     )))
+}
+
+/// Lets the program run where no code is. It is broken after that, until the
+/// next check resets it.
+fn fault(test: &mut Test) -> Result<Outcome, String> {
+    // Writing the flash can switch off what stops the core at a crash.
+    test.session.call(Disconnect {})?;
+    program(test)?;
+    test.halted()?;
+    test.session.call(Assign {
+        expression: "$pc".into(),
+        value: "0xF0000000".into(),
+        frame: 0,
+    })?;
+    test.session.forget_events();
+    test.session.call(Run {})?;
+    let stop = test.wait()?;
+    if stop.reason != Reason::Fault {
+        return Err(format!("got {}", describe(&State::Halted(stop))));
+    }
+    if stop.explanation.is_empty() {
+        return Err("the reason was not found".into());
+    }
+    Ok(Outcome::Passed(stop.explanation.join(", ")))
 }
 
 fn reset(test: &mut Test) -> Result<Outcome, String> {

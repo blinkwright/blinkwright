@@ -135,6 +135,11 @@ pub trait Probe: Send {
     /// The core must be halted.
     fn write_register(&mut self, register: Register, value: u32) -> Result<()>;
 
+    /// Whether an Arm core stops by itself when the program crashes.
+    fn catches_faults(&self) -> bool {
+        true
+    }
+
     /// How many breakpoints can be set at the same time.
     fn breakpoint_limit(&mut self) -> Result<usize>;
 

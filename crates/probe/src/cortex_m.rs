@@ -34,7 +34,10 @@ const S_HALT: u32 = 1 << 17;
 const S_RESET_ST: u32 = 1 << 25;
 const DCRSR_WRITE: u32 = 1 << 16;
 const VC_CORERESET: u32 = 1;
-const VC_HARDERR: u32 = 1 << 10;
+/// Stop at wrong memory accesses, states and divisions, and at every hard fault.
+/// A missing floating point unit is left out, because some systems switch it on
+/// in that handler. A small core has only the last one and ignores the others.
+const VC_FAULTS: u32 = 1 << 4 | 1 << 6 | 1 << 7 | 1 << 8 | 1 << 10;
 /// Enables the watchpoint and trace units.
 const TRCENA: u32 = 1 << 24;
 const SYSRESETREQ: u32 = 0x05FA_0004;
@@ -54,15 +57,25 @@ pub trait Words {
     fn write_word(&mut self, address: u32, value: u32) -> Result<()>;
 }
 
-/// Allows halting, and stops the core when a hard fault happens.
+/// Allows halting, and stops the core when it crashes.
 pub fn enable(target: &mut impl Words) -> Result<()> {
     let status = target.read_word(DHCSR)?;
     if status & C_DEBUGEN == 0 {
         target.write_word(DHCSR, DBGKEY | C_DEBUGEN)?;
     }
-    let control = target.read_word(DEMCR)?;
-    target.write_word(DEMCR, control | TRCENA | VC_HARDERR)?;
+    catch_faults(target)?;
     target.write_word(FP_CTRL, 0b11)
+}
+
+pub fn catch_faults(target: &mut impl Words) -> Result<()> {
+    let control = target.read_word(DEMCR)?;
+    target.write_word(DEMCR, control | TRCENA | VC_FAULTS)
+}
+
+/// The program handles its faults itself again.
+pub fn release_faults(target: &mut impl Words) -> Result<()> {
+    let control = target.read_word(DEMCR)?;
+    target.write_word(DEMCR, control & !(VC_FAULTS | VC_CORERESET))
 }
 
 /// Gives the chip back as if no debugger had been there.
@@ -73,8 +86,7 @@ pub fn release(target: &mut impl Words) -> Result<()> {
     for index in 0..watchpoint_limits(target)?.count {
         target.write_word(watch_unit(index) + 8, 0)?;
     }
-    let control = target.read_word(DEMCR)?;
-    target.write_word(DEMCR, control & !(VC_HARDERR | VC_CORERESET))?;
+    release_faults(target)?;
     // Without C_HALT the core continues.
     target.write_word(DHCSR, DBGKEY | C_DEBUGEN)?;
     target.write_word(DHCSR, DBGKEY)

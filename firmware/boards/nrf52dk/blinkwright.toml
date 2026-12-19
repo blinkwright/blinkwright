@@ -1,0 +1,8 @@
+[project]
+name = "nrf52dk"
+
+[target]
+chip = "nRF52832_xxAA"
+
+[debug]
+watch = ["wave.level", "average"]

@@ -65,7 +65,7 @@ impl JLink {
         library.select_usb(serial)?;
         library.open()?;
         // From here on, dropping `jlink` closes the connection.
-        let jlink = Self {
+        let mut jlink = Self {
             library,
             breakpoints: HashMap::new(),
         };
@@ -83,6 +83,8 @@ impl JLink {
         if options.under_reset {
             jlink.library.reset()?;
         }
+        // The library leaves crashes to the program.
+        cortex_m::catch_faults(&mut jlink)?;
         Ok(jlink)
     }
 }
@@ -150,7 +152,9 @@ impl Probe for JLink {
     }
 
     fn reset_and_halt(&mut self) -> Result<()> {
-        self.library.reset()
+        self.library.reset()?;
+        // The library has switched it off.
+        cortex_m::catch_faults(self)
     }
 
     fn read_register(&mut self, register: Register) -> Result<u32> {
@@ -218,7 +222,7 @@ impl Probe for JLink {
     fn program(&mut self, elf: &Path) -> Result<()> {
         self.library.reset()?;
         self.library.download(elf)?;
-        self.library.reset()
+        self.reset_and_halt()
     }
 }
 
@@ -228,6 +232,7 @@ impl Drop for JLink {
         for handle in self.breakpoints.values() {
             let _ = self.library.clear_breakpoint(*handle);
         }
+        let _ = cortex_m::release_faults(self);
         if let Ok(true) = self.library.is_halted() {
             self.library.go();
         }

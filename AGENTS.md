@@ -30,7 +30,7 @@ cargo build --release -p cli                    # target/release/blinkwright
 cargo xtask check                               # before every commit
 cargo xtask features                            # after a change of features.toml
 cargo xtask hardware                            # after a change of hardware.toml
-blinkwright -C firmware/nucleo/f446re test-board   # tests a real board
+blinkwright -C firmware/boards/f446re test-board   # tests a real board
 ```
 
 `cargo xtask check` runs the format, clippy, all tests, and compiles for Windows and Linux. Tests with the emulated chip are skipped without QEMU.
@@ -57,6 +57,8 @@ blinkwright -C firmware/nucleo/f446re test-board   # tests a real board
 - The STM32F0 keeps its bus on while it sleeps. Other families were not tried.
 - A Cortex-M0 cannot read words from addresses that are not aligned, and does not tell why it crashed. `crates/engine/src/fault.rs` finds the reason from the instruction.
 - A core does not step away from an address with a breakpoint. The J-Link library and QEMU take care of it, the ST-LINK does not. Step only through `Session::step_core`.
+- J-Link's library lets a program crash without stopping, and each reset by the library switches off what stops the core. `reset_and_halt` in `crates/probe-jlink` sets it again.
+- An nRF52832 answers the debugger with zeros where no memory is, without an error. The program itself crashes there.
 - SEGGER's functions have nearly the same names: `JLINKARM_GetNumBPs` counts the breakpoints that are set, not the free ones.
 - An engine keeps running after its window or command ends. Stop the old one after a new build, or it still answers: `pkill -f "blinkwright engine"` and `pkill -f "blinkwright-ide engine"`.
 - `blinkwright run --wait` waits forever if the program never stops. Scripts need a time limit.

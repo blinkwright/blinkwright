@@ -11,7 +11,7 @@ extern uint32_t SystemCoreClock;
 
 void board_init(void);
 void led_set(int on);
-/* Calls TIM2_IRQHandler so many times per second. */
+/* Calls Timer_Handler so many times per second. */
 void timer_start(uint32_t hz);
 void timer_clear(void);
 void serial_send(char letter);
