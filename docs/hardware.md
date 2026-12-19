@@ -80,12 +80,6 @@ Without `--record`, the exit code tells whether a check failed, for automated te
 
 ● program · ● verify · ● registers · ● memory · ● step · ● stack · ● breakpoint · ● live · ● live-memory · ● watchpoint · ● halt · – threads · ● peripherals · – swo · ● reset · ● attach
 
-### NUCLEO-F031K6, 2026-12-19
-
-`stm32-stlink-onboard` · STM32F031K6 · ST-LINK/V2-1, ST-LINK/V2-1, firmware J40 at 4000 kHz, 3277 mV · version 0.0.1+8 · macos aarch64
-
-● program · ● verify · ● registers · ● memory · ● step · ● stack · ● breakpoint · ● live · ● live-memory · ● watchpoint · ● halt · – threads · ● peripherals · – swo · ● reset · ● attach
-
 ### NUCLEO-F401RE, 2026-12-19
 
 `stm32-stlink-onboard` · STM32F401RE · ST-LINK/V2-1, ST-LINK/V2-1, firmware J40 at 4000 kHz, 3246 mV · version 0.0.1+8 · macos aarch64
