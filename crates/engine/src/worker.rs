@@ -75,6 +75,7 @@ pub(crate) struct Worker {
     /// The port to open again when the program is written.
     reopen: Option<(String, u32)>,
     building: Option<build::Running>,
+    listing_boards: bool,
     last_build_failed: bool,
     /// Other tools write the program.
     writing: bool,
@@ -114,6 +115,7 @@ impl Worker {
             terminals: 0,
             reopen: None,
             building: None,
+            listing_boards: false,
             last_build_failed: false,
             writing: false,
             failures: 0,
@@ -152,6 +154,7 @@ impl Worker {
                 IDLE
             };
             if self.clients.is_empty()
+                && !self.listing_boards
                 && self.building.is_none()
                 && !self.writing
                 && self.idle_since.elapsed() > limit
@@ -202,6 +205,13 @@ impl Worker {
             }
             Incoming::Wrong(client, id, failure) => {
                 self.send(client, &Message::response(id, Err(failure)));
+            }
+            Incoming::Boards(client, id, result) => {
+                self.listing_boards = false;
+                let result = result
+                    .map(|boards| serde_json::to_value(boards).expect("valid JSON"))
+                    .map_err(|error| Failure::new(error.to_string()));
+                self.send(client, &Message::response(id, result));
             }
             Incoming::Built(client, id, mut report) => {
                 // A cancellation accepted before this reply must also stop the
@@ -605,6 +615,11 @@ impl Worker {
                 self.load_program();
                 reply(&request, &self.status()?)
             }
+            Call::Shutdown(_) if self.listing_boards => {
+                return error(
+                    "Wait for Zephyr board discovery to finish before closing the engine.",
+                );
+            }
             Call::Shutdown(_) if self.writing || self.building.is_some() => {
                 return error(
                     "wait for the build or flash operation to finish before closing the engine",
@@ -630,10 +645,19 @@ impl Worker {
                 self.build(client, id)?;
                 None
             }
-            Call::ListBoards(request) => reply(
-                &request,
-                &build::boards(&self.folder, compiler().as_deref())?,
-            ),
+            Call::ListBoards(_) => {
+                if self.listing_boards {
+                    return error("Zephyr board discovery is running. Try again when it finishes.");
+                }
+                let folder = self.folder.clone();
+                let sender = self.sender.clone();
+                std::thread::Builder::new().spawn(move || {
+                    let result = build::boards(&folder, compiler().as_deref());
+                    sender.send(Incoming::Boards(client, id, result)).ok();
+                })?;
+                self.listing_boards = true;
+                None
+            }
             Call::WriteProgram(request) => {
                 if self.write_program(client, id)? {
                     return Ok(None);

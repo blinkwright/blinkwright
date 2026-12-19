@@ -10,6 +10,7 @@ mod assembly;
 mod breakpoints;
 mod build;
 mod core;
+mod discovery;
 mod fault;
 mod memory;
 mod open;

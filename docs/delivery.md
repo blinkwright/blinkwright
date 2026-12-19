@@ -4,6 +4,10 @@
 
 ## Verified increments
 
+- [x] [Limit SDK subprocess queries](../crates/engine/src/discovery.rs), support cancellation during ESP-IDF environment export and [keep the engine responsive during Zephyr discovery](../apps/cli/tests/debugging.rs). Verified on macOS.
+- [x] [Bound MCP log history and sample storage](../crates/mcp/src/history.rs). Test incomplete recording handling, interruption and subsequent recording with the emulator.
+- [x] [Bound build lines and diagnostics](../crates/engine/src/build.rs). Verify that a stalled Unix socket accounts for 6000 build lines and still answers a request.
+
 - [x] [Reserve per-client queue space](../crates/engine/src/outbox.rs) for replies and state changes. [Test slow client eviction](../crates/engine/src/worker.rs) and [reconnection to QEMU](../crates/engine/tests/session.rs).
 
 - [x] [Cancel compiler process groups](../crates/engine/tests/session.rs) and suppress automatic programming. Exercise [the GUI action](../apps/gui/src/workbench_tests.rs) and [MCP cancellation of CLI and assistant builds](../apps/cli/tests/assistant.rs) on macOS. Test Windows tree termination on a native runner later.

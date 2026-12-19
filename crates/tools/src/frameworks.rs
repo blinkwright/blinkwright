@@ -7,7 +7,7 @@ use std::{
     ffi::OsString,
     fs, io,
     path::{Path, PathBuf},
-    process::{Command, Stdio},
+    process::{Command, Output},
 };
 
 use serde_json::Value;
@@ -196,21 +196,24 @@ impl EspIdf {
     }
 
     /// Asks ESP-IDF itself which tools belong to it.
-    pub fn environment(&self) -> io::Result<Environment> {
+    pub fn environment(
+        &self,
+        query: impl FnOnce(&mut Command) -> io::Result<Output>,
+    ) -> io::Result<Environment> {
         let python = self.python().ok_or_else(|| {
             io::Error::other(format!(
                 "ESP-IDF in {} is not installed completely; run its install script",
                 self.folder.display()
             ))
         })?;
-        let output = Command::new(&python)
-            .arg(self.folder.join("tools/idf_tools.py"))
-            .args(["export", "--format", "key-value"])
-            .env("IDF_PATH", &self.folder)
-            .env("IDF_TOOLS_PATH", &self.tools)
-            .env("PATH", env::join_paths(search_path()).unwrap_or_default())
-            .stdin(Stdio::null())
-            .output()?;
+        let output = query(
+            Command::new(&python)
+                .arg(self.folder.join("tools/idf_tools.py"))
+                .args(["export", "--format", "key-value"])
+                .env("IDF_PATH", &self.folder)
+                .env("IDF_TOOLS_PATH", &self.tools)
+                .env("PATH", env::join_paths(search_path()).unwrap_or_default()),
+        )?;
         if !output.status.success() {
             let why = String::from_utf8_lossy(&output.stderr);
             return Err(io::Error::other(format!("ESP-IDF: {}", why.trim())));

@@ -89,3 +89,60 @@ fn debugs_from_the_command_line() {
     assert!(!wrong.status.success());
     assert!(String::from_utf8_lossy(&wrong.stderr).contains("no variable"));
 }
+
+#[cfg(unix)]
+#[test]
+fn discovery_does_not_block_the_engine() {
+    use std::{
+        fs,
+        os::unix::fs::PermissionsExt as _,
+        process::Stdio,
+        time::{Duration, Instant},
+    };
+
+    let Some(project) = Project::new("west") else {
+        return;
+    };
+    for folder in [".west", "zephyr", ".venv/bin"] {
+        fs::create_dir_all(project.0.join(folder)).unwrap();
+    }
+    fs::write(project.0.join(".west/config"), "").unwrap();
+    fs::write(project.0.join("zephyr/VERSION"), "").unwrap();
+    let west = project.0.join(".venv/bin/west");
+    fs::write(
+        &west,
+        r#"#!/bin/sh
+touch started
+i=0
+while test ! -f resume; do
+    i=$((i + 1))
+    test "$i" -lt 100 || exit 1
+    sleep 0.1
+done
+echo 'testboard|A test board|cpu'
+"#,
+    )
+    .unwrap();
+    fs::set_permissions(&west, fs::Permissions::from_mode(0o700)).unwrap();
+    let mut listing = project
+        .command()
+        .env("ZEPHYR_TOOLCHAIN_VARIANT", "gnuarmemb")
+        .arg("boards")
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let start = Instant::now();
+    while !project.0.join("started").exists() {
+        assert!(listing.try_wait().unwrap().is_none());
+        assert!(start.elapsed() < Duration::from_secs(5));
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    project.text(&["status"]);
+    let duplicate = project.run(&["boards"]);
+    fs::write(project.0.join("resume"), "").unwrap();
+    let output = listing.wait_with_output().unwrap();
+    assert!(String::from_utf8_lossy(&duplicate.stderr).contains("discovery is running"));
+    assert!(output.status.success());
+    assert!(String::from_utf8_lossy(&output.stdout).contains("testboard"));
+    assert!(project.text(&["boards"]).contains("testboard"));
+}

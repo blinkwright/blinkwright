@@ -91,7 +91,7 @@ impl Job {
         worker
             .send(Incoming::Output(format!("$ {}\n", self.command)))
             .ok();
-        match environment(&self.folder, compiler) {
+        match environment(&self.folder, compiler, stop) {
             Ok(environment) => run(
                 &self.folder,
                 &self.command,
@@ -109,11 +109,15 @@ impl Job {
 }
 
 /// What the framework of the project needs.
-fn environment(folder: &Path, compiler: Option<&Path>) -> io::Result<Environment> {
+fn environment(
+    folder: &Path,
+    compiler: Option<&Path>,
+    stop: Option<&AtomicBool>,
+) -> io::Result<Environment> {
     match project::system(folder) {
         System::Zephyr => tools::zephyr(folder, compiler),
         System::EspIdf => match tools::esp_idf() {
-            Some(idf) => idf.environment(),
+            Some(idf) => idf.environment(|command| crate::discovery::query(command, stop)),
             None => Err(io::Error::other(
                 "ESP-IDF was not found. Install it first, see \
                  https://docs.espressif.com/projects/esp-idf/",
@@ -135,19 +139,18 @@ pub(crate) fn boards(folder: &Path, compiler: Option<&Path>) -> Result<Vec<Board
     if let Some(workspace) = tools::zephyr_workspace(folder) {
         west.current_dir(workspace);
     }
-    let output = west
-        .args(["boards", "-f", "{name}|{full_name}|{qualifiers}"])
-        .stdin(Stdio::null())
-        .output()?;
+    west.args(["boards", "-f", "{name}|{full_name}|{qualifiers}"]);
+    let output = crate::discovery::query(&mut west, None)?;
     if !output.status.success() {
         let why = String::from_utf8_lossy(&output.stderr);
         return error(format!("west: {}", why.trim()));
     }
-    Ok(read_boards(&String::from_utf8_lossy(&output.stdout)))
+    read_boards(&String::from_utf8_lossy(&output.stdout))
 }
 
 /// A board with several chips or cores has several names.
-fn read_boards(text: &str) -> Vec<BoardEntry> {
+fn read_boards(text: &str) -> Result<Vec<BoardEntry>> {
+    let mut budget = 4 * 1024 * 1024usize;
     let mut boards = Vec::new();
     for line in text.lines() {
         let mut parts = line.split('|');
@@ -155,22 +158,31 @@ fn read_boards(text: &str) -> Vec<BoardEntry> {
         else {
             continue;
         };
-        let variants: Vec<_> = variants.split(',').filter(|v| !v.is_empty()).collect();
-        let name = name.trim().to_owned();
-        if variants.len() < 2 {
+        let variants = variants.split(',').filter(|v| !v.is_empty());
+        let name = name.trim();
+        let mut add = |id: String| -> Result<()> {
+            // A long board name can be repeated for thousands of qualifiers.
+            let bytes = id.len() + name.len();
+            if boards.len() >= 32768 || bytes > budget {
+                return error("Zephyr board list is too large. Check the output of west boards.");
+            }
+            budget -= bytes;
             boards.push(BoardEntry {
-                id: id.to_owned(),
-                name,
+                id,
+                name: name.to_owned(),
             });
-            continue;
+            Ok(())
+        };
+        if variants.clone().nth(1).is_none() {
+            add(id.to_owned())?;
+        } else {
+            for variant in variants {
+                add(format!("{id}/{variant}"))?;
+            }
         }
-        boards.extend(variants.iter().map(|variant| BoardEntry {
-            id: format!("{id}/{variant}"),
-            name: name.clone(),
-        }));
     }
     boards.sort_by(|a, b| a.id.cmp(&b.id));
-    boards
+    Ok(boards)
 }
 
 fn run(
@@ -250,7 +262,7 @@ fn run(
 }
 
 #[cfg(unix)]
-fn stop_tree(child: &mut Child) -> io::Result<()> {
+pub(super) fn stop_tree(child: &mut Child) -> io::Result<()> {
     use rustix::process::{Pid, Signal, kill_process_group};
     match kill_process_group(Pid::from_child(child), Signal::KILL) {
         Ok(()) | Err(rustix::io::Errno::SRCH) => Ok(()),
@@ -259,7 +271,7 @@ fn stop_tree(child: &mut Child) -> io::Result<()> {
 }
 
 #[cfg(windows)]
-fn stop_tree(child: &mut Child) -> io::Result<()> {
+pub(super) fn stop_tree(child: &mut Child) -> io::Result<()> {
     use std::os::windows::process::CommandExt as _;
     if child.try_wait()?.is_some() {
         return Ok(());
@@ -394,10 +406,16 @@ mod tests {
     }
 
     #[test]
+    fn rejects_excessive_board_name_expansion() {
+        let line = format!("board|{}|{}", "a".repeat(8192), "cpu,".repeat(1024));
+        assert!(read_boards(&line).is_err());
+    }
+
+    #[test]
     fn lists_boards_with_their_variants() {
         let text = "bbc_microbit|micro:bit|nrf51822\n\
                     nrf5340dk|nRF5340 DK|nrf5340/cpuapp,nrf5340/cpunet\n";
-        let boards = read_boards(text);
+        let boards = read_boards(text).unwrap();
         let ids: Vec<_> = boards.iter().map(|board| board.id.as_str()).collect();
         let dk = ["nrf5340dk/nrf5340/cpuapp", "nrf5340dk/nrf5340/cpunet"];
         assert_eq!(ids, ["bbc_microbit", dk[0], dk[1]]);
