@@ -25,6 +25,7 @@ use super::{
     serial::SerialView,
     session::Session,
     text::{Text, text_view},
+    threads::ThreadsView,
     traces::WINDOWS,
 };
 
@@ -34,16 +35,18 @@ pub enum Tab {
     Assembly,
     Memory,
     Peripherals,
+    Threads,
     Terminal,
     Serial,
     Output,
 }
 
-const TABS: [(Tab, &str); 7] = [
+const TABS: [(Tab, &str); 8] = [
     (Tab::Plot, "Plot"),
     (Tab::Assembly, "Assembly"),
     (Tab::Memory, "Memory"),
     (Tab::Peripherals, "Peripherals"),
+    (Tab::Threads, "Threads"),
     (Tab::Terminal, "Terminal"),
     (Tab::Serial, "Serial"),
     (Tab::Output, "Output"),
@@ -55,6 +58,7 @@ pub struct BottomPanel {
     assembly: Entity<AssemblyView>,
     memory: Entity<MemoryView>,
     peripherals: Entity<PeripheralsView>,
+    threads: Entity<ThreadsView>,
     serial: Entity<SerialView>,
     /// Text for the program.
     input: Entity<InputState>,
@@ -90,6 +94,7 @@ impl BottomPanel {
             assembly,
             memory: cx.new(|cx| MemoryView::new(session.clone(), window, cx)),
             peripherals: cx.new(|cx| PeripheralsView::new(session.clone(), window, cx)),
+            threads: cx.new(|cx| ThreadsView::new(session.clone(), cx)),
             session,
             serial,
             tab: Tab::Plot,
@@ -109,6 +114,9 @@ impl BottomPanel {
         self.peripherals.update(cx, |peripherals, cx| {
             peripherals.set_visible(tab == Tab::Peripherals, cx);
         });
+        self.threads.update(cx, |threads, cx| {
+            threads.set_visible(tab == Tab::Threads, cx);
+        });
         if tab == Tab::Serial {
             self.serial.update(cx, SerialView::load_ports);
         }
@@ -123,6 +131,11 @@ impl BottomPanel {
     #[cfg(test)]
     pub fn memory(&self) -> Entity<MemoryView> {
         self.memory.clone()
+    }
+
+    #[cfg(any(test, feature = "measure"))]
+    pub fn threads(&self) -> Entity<ThreadsView> {
+        self.threads.clone()
     }
 
     #[cfg(any(test, feature = "measure"))]
@@ -287,11 +300,18 @@ impl Render for BottomPanel {
             Tab::Assembly => self.assembly.clone().into_any_element(),
             Tab::Memory => self.memory.clone().into_any_element(),
             Tab::Peripherals => self.peripherals.clone().into_any_element(),
+            Tab::Threads => self.threads.clone().into_any_element(),
             Tab::Terminal => self.terminal(cx),
             Tab::Serial => self.serial.clone().into_any_element(),
             Tab::Output => output_view(self.session.read(cx), cx),
         };
-        let selected = TABS.iter().position(|(tab, _)| *tab == self.tab);
+        // Most programs have no threads, and the tab would only be in the way.
+        let connection = self.session.read(cx).connection();
+        let has_threads = connection.is_some_and(|connection| connection.system.is_some());
+        let shown = |tab: Tab| tab != Tab::Threads || has_threads || self.tab == tab;
+        let tabs = TABS.into_iter().filter(|(tab, _)| shown(*tab));
+        let tabs: Vec<_> = tabs.collect();
+        let selected = tabs.iter().position(|(tab, _)| *tab == self.tab);
         v_flex()
             .size_full()
             .bg(cx.theme().background)
@@ -301,10 +321,10 @@ impl Render for BottomPanel {
                     .underline()
                     .px_4()
                     .selected_index(selected.unwrap_or(0))
-                    .on_click(cx.listener(|this, index: &usize, _, cx| {
-                        this.select(TABS[*index].0, cx);
+                    .children(tabs.iter().map(|(_, name)| TabItem::new().label(*name)))
+                    .on_click(cx.listener(move |this, index: &usize, _, cx| {
+                        this.select(tabs[*index].0, cx);
                     }))
-                    .children(TABS.map(|(_, name)| TabItem::new().label(name)))
                     .when_some(self.text_buttons(cx), |bar, buttons| bar.suffix(buttons)),
             )
             .child(div().flex_1().min_h_0().overflow_hidden().child(content))

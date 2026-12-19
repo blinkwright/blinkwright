@@ -6,22 +6,23 @@ use std::{
     time::{Duration, Instant},
 };
 
-use api::{Connection, Frame, Halt, Printed, Reason, StackUse, State, Stop};
+use api::{Connection, Frame, Halt, Printed, Reason, StackUse, State, Stop, ThreadState, Threads};
 use probe::{Architecture, Register, WatchpointLimits, target};
 use project::Project;
-use symbols::Program;
+use symbols::{Program, register};
 
 use crate::{
     Error, Result,
     arch::sleep_length,
     breakpoints::Watched,
-    core::Core,
+    core::{Core, from_dwarf},
     error, fault,
     open::Opened,
     rtt::Rtt,
     rules::{Content, Hits, Mark},
     stack::{self, Painted},
     steps::Goal,
+    threads::{self, List},
 };
 
 /// Time for a program that sleeps to wake up, see [`Session::leave_breakpoint`].
@@ -59,9 +60,21 @@ pub(crate) struct Session {
     traps: BTreeSet<u32>,
     /// The active functions, read once for each halt.
     frames: Option<Vec<symbols::Frame>>,
+    /// Read once for each halt too.
+    threads: Option<List>,
+    /// Another thread that the user looks at.
+    selected: Option<Selected>,
     rtt: Option<Rtt>,
     /// Where the use of the stack is measured.
     painted: Option<Painted>,
+}
+
+/// A thread that waits, while the core belongs to another one.
+struct Selected {
+    id: u32,
+    frames: Vec<symbols::Frame>,
+    /// What the state was before.
+    stop: Stop,
 }
 
 impl Session {
@@ -76,6 +89,7 @@ impl Session {
             voltage_mv: probe.target_voltage_mv()?,
             core: info.core.to_owned(),
             device: info.device.map(str::to_owned),
+            system: threads::system(program).map(str::to_owned),
         };
         let limit = probe.breakpoint_limit()?;
         let watch_limits = probe.watchpoint_limits()?;
@@ -99,6 +113,8 @@ impl Session {
             goal: None,
             traps: BTreeSet::new(),
             frames: None,
+            threads: None,
+            selected: None,
             rtt: Rtt::new(program),
             painted: None,
         })
@@ -250,7 +266,8 @@ impl Session {
 
     /// Lets the core run, also from a place with a breakpoint.
     pub(crate) fn resume(&mut self, program: &Program) -> Result<()> {
-        self.frames = None;
+        self.changed();
+        self.selected = None;
         self.judged = None;
         self.remember_contents(program);
         if self.leave_breakpoint()? && self.data_was_used()? {
@@ -376,7 +393,8 @@ impl Session {
 
     /// Describes where the core stands.
     pub(crate) fn stopped(&mut self, program: &Program, reason: Reason) -> Result<()> {
-        self.frames = None;
+        self.changed();
+        self.selected = None;
         let pc = self.core.pc()?;
         let mut explanation =
             fault::explain(&mut self.core, self.traps.contains(&pc)).unwrap_or_default();
@@ -404,7 +422,7 @@ impl Session {
         Ok(())
     }
 
-    /// The active functions. The core must be halted.
+    /// The active functions of the core, which must be halted.
     pub fn frames(&mut self, program: &Program) -> Result<&[symbols::Frame]> {
         if self.frames.is_none() {
             let pc = self.core.pc()?;
@@ -424,7 +442,7 @@ impl Session {
         if !self.state.is_halted() {
             return Ok(None);
         }
-        let frames = self.frames(program)?;
+        let frames = self.seen_frames(program)?;
         match frames.get(index) {
             Some(frame) => Ok(Some(frame.clone())),
             None if index == 0 => Ok(None),
@@ -432,14 +450,89 @@ impl Session {
         }
     }
 
+    /// The functions of the thread that the user looks at.
+    fn seen_frames(&mut self, program: &Program) -> Result<&[symbols::Frame]> {
+        match self.selected {
+            Some(ref selected) => Ok(&selected.frames),
+            None => self.frames(program),
+        }
+    }
+
     /// The registers or the memory were changed by the user.
     pub fn changed(&mut self) {
         self.frames = None;
+        self.threads = None;
+    }
+
+    pub fn looks_at_thread(&self) -> bool {
+        self.selected.is_some()
+    }
+
+    pub fn threads(&mut self, program: &Program) -> Result<Threads> {
+        let mut threads = self.list_threads(program, true)?.threads.clone();
+        threads.selected = self.selected.as_ref().map(|selected| selected.id);
+        Ok(threads)
+    }
+
+    /// The highest use of the stacks takes longer to read than all the rest.
+    fn list_threads(&mut self, program: &Program, with_highest: bool) -> Result<&List> {
+        self.need_halt()?;
+        let known = self.threads.as_ref();
+        if known.is_none_or(|list| with_highest && !list.with_highest) {
+            self.frames(program)?;
+            let frames = self.frames.as_deref().unwrap_or_default();
+            self.threads = Some(List::read(program, &mut self.core, frames, with_highest)?);
+        }
+        self.threads
+            .as_ref()
+            .ok_or_else(|| Error("there are no threads".into()))
+    }
+
+    /// Looks at another thread, or at the running one without an `id`.
+    pub fn select_thread(&mut self, program: &Program, id: Option<u32>) -> Result<()> {
+        self.need_halt()?;
+        if let Some(selected) = self.selected.take() {
+            self.state = State::Halted(selected.stop);
+        }
+        let Some(id) = id else {
+            return Ok(());
+        };
+        let Some(thread) = self.list_threads(program, false)?.find(id).cloned() else {
+            return error("this thread does not exist any more");
+        };
+        if thread.state == ThreadState::Running {
+            // The core of the probe shows it already, if it is on that one.
+            return match thread.core {
+                Some(core) if thread.stack.is_some_and(|stack| stack.used.is_none()) => error(
+                    format!("{} runs on core {core}, which is not visible", thread.name),
+                ),
+                _ => Ok(()),
+            };
+        }
+        let frames = match &self.threads {
+            Some(list) => list.frames(id, program, &mut self.core),
+            None => Vec::new(),
+        };
+        let Some(first) = frames.first() else {
+            return error(format!("the registers of {} cannot be found", thread.name));
+        };
+        if let State::Halted(stop) = &mut self.state {
+            let own = stop.clone();
+            stop.address = first.address;
+            stop.function = Some(first.function.clone());
+            stop.location = first.location.clone();
+            self.selected = Some(Selected {
+                id,
+                frames,
+                stop: own,
+            });
+        }
+        Ok(())
     }
 
     pub fn stack(&mut self, program: &Program) -> Result<Vec<Frame>> {
         self.need_halt()?;
-        let frames = self.frames(program)?;
+        let frames = self.seen_frames(program)?;
         let frames = frames.iter().map(|frame| Frame {
             function: frame.function.clone(),
             address: frame.address,
@@ -450,6 +543,13 @@ impl Session {
 
     pub fn stack_use(&mut self, program: &Program, quick: bool) -> Result<StackUse> {
         let halted = self.state.is_halted();
+        // Every thread has its own one. Interrupts use the stack of `main`.
+        if halted && threads::system(program).is_some() {
+            let seen = self.selected.as_ref().map(|selected| selected.id);
+            if let Some(stack) = self.list_threads(program, !quick)?.stack_use(seen) {
+                return Ok(stack);
+            }
+        }
         let painted = self.painted.filter(|_| !quick);
         stack::look(program, &mut self.core, halted, painted)
     }
@@ -469,6 +569,16 @@ impl Session {
             core == Architecture::Arm && self.core.word(MVFR0).is_ok_and(|value| value != 0);
         let count = if floats { 32 } else { 0 };
         let mut values = Vec::new();
+        if let Some(first) = self.selected.as_ref().and_then(|one| one.frames.first()) {
+            // Only a part of them is saved.
+            let numbers = (0..register::D0).chain([register::OWN_PC]);
+            let known = numbers.filter_map(|number| {
+                let name = from_dwarf(core, number)?.name();
+                let value = first.register(number)?;
+                Some(api::RegisterValue { name, value })
+            });
+            return Ok(known.collect());
+        }
         for register in core
             .registers()
             .into_iter()

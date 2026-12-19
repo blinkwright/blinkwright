@@ -113,6 +113,13 @@ impl Core {
         Ok(self.probe.write_register(register, value)?)
     }
 
+    /// Whether it is an Arm core with the instructions of Cortex-M33 and newer.
+    pub fn is_mainline_v8(&mut self) -> bool {
+        const CPUID: u32 = 0xE000_ED00;
+        self.word(CPUID)
+            .is_ok_and(|id| matches!(id >> 4 & 0xFFF, 0xD21..=0xD24))
+    }
+
     pub fn pc(&mut self) -> Result<u32> {
         let pc = self.read(self.architecture.pc())?;
         Ok(match self.architecture {

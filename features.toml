@@ -158,7 +158,7 @@ features = [
   { id = "zephyr-build", step = "wireless", status = "preview", name = "Zephyr: open, build and program projects", note = "Through `west`. Builds, programs and debugs on the emulated chip. The toolchain bundle of the nRF Connect SDK is not found by itself yet. Waits for a test with real probes" },
   { id = "zephyr-board", step = "wireless", status = "done", proof = "lists_boards_with_their_variants", name = "Zephyr: choose the board from a list" },
   { id = "zephyr-config", step = "wireless", name = "Zephyr: edit Kconfig and devicetree" },
-  { id = "zephyr-threads", step = "wireless", name = "Zephyr: threads with their stacks and state" },
+  { id = "zephyr-threads", step = "wireless", name = "Zephyr: threads with their stacks and state", status = "preview", note = "Emulated Cortex-M0, M3, M4 and M33. No real board yet" },
   { id = "esp-flash", step = "wireless", status = "preview", name = "ESP32: program through USB or a serial port", note = "Through Espressif's own tools. Works on Espressif's emulator of the ESP32-C3. Waits for a test with a real board" },
   { id = "esp-idf", step = "wireless", status = "preview", name = "ESP32: open and build ESP-IDF projects", note = "With the installed ESP-IDF. Built for the ESP32-C3 so far" },
   { id = "esp-monitor", step = "wireless", status = "preview", name = "ESP32: serial monitor that explains a crash with source lines", note = "Works on Espressif's emulator of the ESP32-C3. Waits for a test with a real board" },
@@ -246,7 +246,8 @@ features = [
   { id = "data-log", step = "trace", name = "Record each access to a variable", note = "Commonly up to four" },
   { id = "timeline", step = "trace", name = "One timeline for interrupts, tasks, variables and messages" },
   { id = "profiler", step = "trace", name = "Where the time goes, by function" },
-  { id = "rtos", step = "trace", name = "RTOS tasks, stacks and objects", note = "FreeRTOS and ThreadX. Zephyr has its own entry" },
+  { id = "rtos", step = "trace", name = "FreeRTOS: tasks with their stacks and state", status = "preview", note = "Emulated Cortex-M3, M4 and M33, ESP32, ESP32-C3 and S3. No real board yet" },
+  { id = "rtos-objects", step = "trace", name = "Queues, semaphores and timers of an RTOS, and ThreadX" },
   { id = "power", step = "reach", name = "Power measurement", note = "STLINK-V3PWR first" },
   { id = "etm", step = "reach", name = "Instruction trace and code coverage", note = "Needs a trace probe such as J-Trace" },
 ]

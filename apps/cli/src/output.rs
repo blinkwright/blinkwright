@@ -4,8 +4,8 @@ use std::fmt::Write as _;
 
 use api::{
     Access, Assembly, Breakpoint, BreakpointState, Comparison, Frame, Location, Memory,
-    PeripheralField, PeripheralRegister, Reason, Rule, StackUse, State, Status, Stop, Variable,
-    WatchpointStatus,
+    PeripheralField, PeripheralRegister, Reason, Rule, StackUse, State, Status, Stop, ThreadState,
+    Threads, Variable, WatchpointStatus,
 };
 
 pub fn place(location: &Location) -> String {
@@ -133,6 +133,49 @@ pub fn stack(frames: &[Frame]) -> String {
     lines.join("\n")
 }
 
+pub fn threads(list: &Threads) -> String {
+    let mut lines = vec![format!(
+        "{:<20} {:<10} {:>4}  {:<22} {}",
+        "thread", "state", "prio", "stack used, highest", "in"
+    )];
+    for thread in &list.threads {
+        let mark = if list.selected == Some(thread.id) {
+            "*"
+        } else {
+            ""
+        };
+        let state = match thread.core {
+            Some(core) => format!("{} {core}", thread_state(thread.state)),
+            None => thread_state(thread.state).to_owned(),
+        };
+        let stack = thread.stack.map_or_else(String::new, |stack| {
+            let bytes = |value: Option<u32>| value.map_or("?".into(), |value| value.to_string());
+            let (used, highest) = (bytes(stack.used), bytes(stack.highest));
+            format!("{used}, {highest} of {}", stack.size)
+        });
+        let location = thread.location.as_ref().map(place).unwrap_or_default();
+        let line = format!(
+            "{:<20} {state:<10} {:>4}  {stack:<22} {}  {location}",
+            format!("{mark}{}", thread.name),
+            thread.priority,
+            thread.function.as_deref().unwrap_or(""),
+        );
+        lines.push(line.trim_end().to_owned());
+    }
+    lines.join("\n")
+}
+
+fn thread_state(state: ThreadState) -> &'static str {
+    match state {
+        ThreadState::Running => "running",
+        ThreadState::Ready => "ready",
+        ThreadState::Waiting => "waiting",
+        ThreadState::Sleeping => "sleeping",
+        ThreadState::Suspended => "suspended",
+        ThreadState::Ended => "ended",
+    }
+}
+
 pub fn assembly(assembly: &Assembly) -> String {
     let mut lines = Vec::new();
     if let Some(function) = &assembly.function {
@@ -153,18 +196,24 @@ pub fn assembly(assembly: &Assembly) -> String {
 
 pub fn stack_use(stack: &StackUse) -> String {
     let size = stack.top - stack.limit;
-    let mut lines = vec![format!(
+    let thread = stack.thread.iter().map(|name| format!("thread   {name}"));
+    let mut lines: Vec<_> = thread.collect();
+    lines.push(format!(
         "size     {size} bytes, {:#010x} down to {:#010x} ({})",
         stack.top, stack.limit, stack.below
-    )];
+    ));
     match stack.used {
         Some(used) => lines.push(format!("used     {used} bytes now")),
         None => lines.push("used     known when the program is halted".into()),
     }
     match stack.highest {
+        Some(highest) if stack.thread.is_some() => {
+            lines.push(format!("highest  {highest} bytes since the thread started"));
+        }
         Some(highest) => lines.push(format!(
             "highest  {highest} bytes since the measurement began"
         )),
+        None if stack.thread.is_some() => lines.push("highest  not known".into()),
         None => lines.push("highest  not measured, see `stack --measure`".into()),
     }
     if stack.overflow {

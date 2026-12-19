@@ -2,7 +2,7 @@
 
 # Features
 
-**28 of 117 done**, 48 in preview. The order of work is in the [roadmap](roadmap.md).
+**28 of 118 done**, 50 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -88,7 +88,7 @@
 | Zephyr: open, build and program projects<br><sub>Through `west`. Builds, programs and debugs on the emulated chip. The toolchain bundle of the nRF Connect SDK is not found by itself yet. Waits for a test with real probes</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
 | Zephyr: choose the board from a list | [● Done](../crates/engine/src/build.rs) | Nordic, ESP32 and Zephyr |
 | Zephyr: edit Kconfig and devicetree | ○ Planned | Nordic, ESP32 and Zephyr |
-| Zephyr: threads with their stacks and state | ○ Planned | Nordic, ESP32 and Zephyr |
+| Zephyr: threads with their stacks and state<br><sub>Emulated Cortex-M0, M3, M4 and M33. No real board yet</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
 | ESP32: program through USB or a serial port<br><sub>Through Espressif's own tools. Works on Espressif's emulator of the ESP32-C3. Waits for a test with a real board</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
 | ESP32: open and build ESP-IDF projects<br><sub>With the installed ESP-IDF. Built for the ESP32-C3 so far</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
 | ESP32: serial monitor that explains a crash with source lines<br><sub>Works on Espressif's emulator of the ESP32-C3. Waits for a test with a real board</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
@@ -178,7 +178,7 @@
 
 ## Trace and timing
 
-0 of 7 done
+0 of 8 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -186,6 +186,7 @@
 | Record each access to a variable<br><sub>Commonly up to four</sub> | ○ Planned | Trace and timing |
 | One timeline for interrupts, tasks, variables and messages | ○ Planned | Trace and timing |
 | Where the time goes, by function | ○ Planned | Trace and timing |
-| RTOS tasks, stacks and objects<br><sub>FreeRTOS and ThreadX. Zephyr has its own entry</sub> | ○ Planned | Trace and timing |
+| FreeRTOS: tasks with their stacks and state<br><sub>Emulated Cortex-M3, M4 and M33, ESP32, ESP32-C3 and S3. No real board yet</sub> | ◐ Preview | Trace and timing |
+| Queues, semaphores and timers of an RTOS, and ThreadX | ○ Planned | Trace and timing |
 | Power measurement<br><sub>STLINK-V3PWR first</sub> | ○ Planned | More hardware |
 | Instruction trace and code coverage<br><sub>Needs a trace probe such as J-Trace</sub> | ○ Planned | More hardware |

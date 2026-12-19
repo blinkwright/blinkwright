@@ -22,6 +22,7 @@ mod socket;
 mod stack;
 mod steps;
 mod terminal;
+mod threads;
 mod watch;
 mod worker;
 

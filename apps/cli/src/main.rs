@@ -269,6 +269,25 @@ impl Session {
             .map_err(|failure| failure.message)
     }
 
+    fn threads(&self, select: Option<String>) -> Result<()> {
+        let list = self.call(GetThreads {})?;
+        if let Some(name) = select {
+            let wanted = name.strip_prefix("0x");
+            let wanted = wanted.and_then(|digits| u32::from_str_radix(digits, 16).ok());
+            let mut threads = list.threads.iter();
+            let found = threads.find(|one| one.name == name || Some(one.id) == wanted);
+            let id = match found {
+                Some(thread) => Some(thread.id),
+                None if name == "running" => None,
+                None => return Err(format!("there is no thread `{name}`")),
+            };
+            self.call(SelectThread { id })?;
+        }
+        let list = self.call(GetThreads {})?;
+        self.show(&list, output::threads);
+        Ok(())
+    }
+
     fn show<T: Serialize>(&self, value: &T, text: impl FnOnce(&T) -> String) {
         if self.json {
             print_json(value);
@@ -375,6 +394,7 @@ impl Session {
                 self.show(&state, output::state);
             }
             Command::Break(command) => self.breakpoints(command)?,
+            Command::Threads { select } => self.threads(select)?,
             Command::Stack { usage: true, .. } => {
                 let stack = self.call(GetStackUse { quick: false })?;
                 self.show(&stack, output::stack_use);

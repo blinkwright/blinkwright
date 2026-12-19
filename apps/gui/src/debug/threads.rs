@@ -1,0 +1,273 @@
+//! The threads of FreeRTOS or Zephyr: what each one does, and its stack.
+
+use api::{GetThreads, SelectThread, Thread, ThreadStack, ThreadState, Threads};
+use gpui_kit::component::{h_flex, v_flex};
+use gpui_kit::{component::ActiveTheme as _, prelude::FluentBuilder as _, *};
+
+use super::{
+    mono,
+    session::{Session, SessionEvent, ask},
+    size_text, text_note,
+};
+use crate::palette::file_name;
+
+const STATE_WIDTH: f32 = 96.;
+const PRIORITY_WIDTH: f32 = 64.;
+const STACK_WIDTH: f32 = 250.;
+/// From here on a stack is nearly full.
+const NARROW: f32 = 0.9;
+
+pub struct ThreadsView {
+    session: Entity<Session>,
+    list: Option<Threads>,
+    problem: Option<String>,
+    visible: bool,
+}
+
+impl ThreadsView {
+    pub fn new(session: Entity<Session>, cx: &mut Context<Self>) -> Self {
+        cx.subscribe(&session, |this, _, event, cx| {
+            if matches!(event, SessionEvent::Place) {
+                this.program_moved(cx);
+            }
+        })
+        .detach();
+        Self {
+            session,
+            list: None,
+            problem: None,
+            visible: false,
+        }
+    }
+
+    pub fn set_visible(&mut self, visible: bool, cx: &mut Context<Self>) {
+        if self.visible != visible {
+            self.visible = visible;
+            self.program_moved(cx);
+        }
+    }
+
+    #[cfg(test)]
+    pub fn list(&self) -> Option<&Threads> {
+        self.list.as_ref()
+    }
+
+    fn program_moved(&mut self, cx: &mut Context<Self>) {
+        if !self.session.read(cx).state().is_halted() {
+            self.list = None;
+            self.problem = None;
+            return cx.notify();
+        }
+        if !self.visible {
+            return;
+        }
+        ask(
+            &self.session,
+            GetThreads {},
+            |this: &mut Self, result, cx| {
+                match result {
+                    Ok(list) => (this.list, this.problem) = (Some(list), None),
+                    Err(failure) => (this.list, this.problem) = (None, Some(failure.message)),
+                }
+                cx.notify();
+            },
+            cx,
+        );
+    }
+
+    /// The first thread that waits for something.
+    #[cfg(any(test, feature = "measure"))]
+    pub fn choose_waiting(&mut self, cx: &mut Context<Self>) {
+        let threads = self.list.iter().flat_map(|list| &list.threads);
+        let mut own = threads.filter(|thread| thread.state == ThreadState::Waiting);
+        if let Some(thread) = own.find(|thread| thread.frame > 0).cloned() {
+            self.choose(&thread, cx);
+        }
+    }
+
+    /// Shows the functions and variables of a thread.
+    pub fn choose(&mut self, thread: &Thread, cx: &mut Context<Self>) {
+        let running = thread.state == ThreadState::Running;
+        // The one of the other core gets a message that tells why not.
+        let id = (!running || thread.core.is_some()).then_some(thread.id);
+        let frame = if running { 0 } else { thread.frame };
+        self.session.update(cx, |session, cx| {
+            session.choose_thread(SelectThread { id }, frame, cx);
+        });
+    }
+
+    fn row(
+        &self,
+        index: usize,
+        thread: &Thread,
+        chosen: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let theme = cx.theme();
+        let (muted, warning) = (theme.muted_foreground, theme.warning);
+        let hover = theme.secondary_hover;
+        let place = match &thread.location {
+            Some(location) => format!("{}:{}", file_name(&location.file), location.line),
+            None => String::new(),
+        };
+        let state = match thread.core {
+            Some(core) => format!("{} on {core}", state_text(thread.state)),
+            None => state_text(thread.state).to_owned(),
+        };
+        let runs = thread.state == ThreadState::Running;
+        let clicked = thread.clone();
+        h_flex()
+            .id(("thread", index))
+            .h(px(28.))
+            .flex_none()
+            .px_4()
+            .gap_4()
+            .cursor_pointer()
+            .hover(|row| row.bg(hover))
+            .when(chosen, |row| row.bg(warning.opacity(0.12)))
+            .child(
+                div()
+                    .w(px(150.))
+                    .flex_none()
+                    .truncate()
+                    .child(thread.name.clone()),
+            )
+            .child(
+                div()
+                    .w(px(STATE_WIDTH))
+                    .flex_none()
+                    .when(!runs, |state| state.text_color(muted))
+                    .child(state),
+            )
+            .child(
+                div()
+                    .w(px(PRIORITY_WIDTH))
+                    .flex_none()
+                    .text_color(muted)
+                    .child(thread.priority.to_string()),
+            )
+            .child(
+                div()
+                    .w(px(STACK_WIDTH))
+                    .flex_none()
+                    .children(thread.stack.map(|stack| stack_bar(stack, cx))),
+            )
+            .child(
+                h_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .gap_3()
+                    .child(thread.function.clone().unwrap_or_default())
+                    .child(div().truncate().text_color(muted).child(place)),
+            )
+            .on_click(cx.listener(move |this, _, _, cx| this.choose(&clicked, cx)))
+            .into_any_element()
+    }
+
+    fn table(&self, list: &Threads, cx: &mut Context<Self>) -> AnyElement {
+        let muted = cx.theme().muted_foreground;
+        let title = |width: f32, text: &'static str| div().w(px(width)).flex_none().child(text);
+        let head = h_flex()
+            .h(px(26.))
+            .flex_none()
+            .px_4()
+            .gap_4()
+            .text_size(px(12.))
+            .text_color(muted)
+            .child(title(150., "Thread"))
+            .child(title(STATE_WIDTH, "State"))
+            .child(title(PRIORITY_WIDTH, "Priority"))
+            .child(title(STACK_WIDTH, "Stack, now and at most"))
+            .child("Stands in");
+        let rows = list.threads.iter().enumerate().map(|(index, thread)| {
+            let chosen = match list.selected {
+                Some(id) => id == thread.id,
+                // The probe sees the one whose stack it knows.
+                None => {
+                    thread.state == ThreadState::Running
+                        && thread.stack.is_none_or(|stack| stack.used.is_some())
+                }
+            };
+            self.row(index, thread, chosen, cx)
+        });
+        let rows: Vec<_> = rows.collect();
+        v_flex()
+            .size_full()
+            .child(head)
+            .child(
+                v_flex()
+                    .id("threads")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .font_family(mono(cx))
+                    .text_size(px(12.5))
+                    .children(rows),
+            )
+            .into_any_element()
+    }
+}
+
+fn state_text(state: ThreadState) -> &'static str {
+    match state {
+        ThreadState::Running => "Running",
+        ThreadState::Ready => "Ready",
+        ThreadState::Waiting => "Waiting",
+        ThreadState::Sleeping => "Sleeping",
+        ThreadState::Suspended => "Suspended",
+        ThreadState::Ended => "Ended",
+    }
+}
+
+/// How full the stack of a thread is.
+fn stack_bar(stack: ThreadStack, cx: &App) -> impl IntoElement + use<> {
+    let theme = cx.theme();
+    let part = |bytes: u32| (bytes as f32 / stack.size.max(1) as f32).min(1.0);
+    let most = stack.highest.or(stack.used).unwrap_or(0);
+    let color = if part(most) > NARROW {
+        theme.danger
+    } else {
+        theme.primary
+    };
+    let fill = |bytes, opacity| {
+        div()
+            .absolute()
+            .h_full()
+            .rounded(px(2.))
+            .bg(color.opacity(opacity))
+            .w(relative(part(bytes)))
+    };
+    let text = |bytes: Option<u32>| bytes.map(size_text);
+    let numbers = [text(stack.used), text(stack.highest)];
+    let numbers: Vec<_> = numbers.into_iter().flatten().collect();
+    h_flex()
+        .gap_3()
+        .child(
+            div()
+                .relative()
+                .w(px(60.))
+                .h(px(4.))
+                .flex_none()
+                .rounded(px(2.))
+                .bg(theme.border)
+                .child(fill(most, 0.35))
+                .children(stack.used.map(|used| fill(used, 1.0))),
+        )
+        .child(div().text_color(theme.muted_foreground).child(format!(
+            "{} of {}",
+            numbers.join(", "),
+            size_text(stack.size)
+        )))
+}
+
+impl Render for ThreadsView {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let content = match (&self.list, &self.problem) {
+            (Some(list), _) => self.table(&list.clone(), cx),
+            (None, Some(problem)) => text_note(problem.clone(), cx),
+            _ if self.session.read(cx).state().is_halted() => text_note("Reading…", cx),
+            _ => text_note("Halt the program to see its threads.", cx),
+        };
+        div().size_full().child(content)
+    }
+}

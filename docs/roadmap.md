@@ -172,7 +172,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** Program and debug an nRF5x or an ESP32 board as easily as an STM32, with or without Zephyr.
 
-2 of 16 functions done, 9 in preview.
+2 of 16 functions done, 10 in preview.
 
 ### Work to do
 
@@ -190,7 +190,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [ ] Zephyr: open, build and program projects *(preview)*
 - [x] Zephyr: choose the board from a list
 - [ ] Zephyr: edit Kconfig and devicetree
-- [ ] Zephyr: threads with their stacks and state
+- [ ] Zephyr: threads with their stacks and state *(preview)*
 - [ ] ESP32: program through USB or a serial port *(preview)*
 - [ ] ESP32: open and build ESP-IDF projects *(preview)*
 - [ ] ESP32: serial monitor that explains a crash with source lines *(preview)*
@@ -203,7 +203,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** See what the firmware did over time, not only where it is now.
 
-0 of 6 functions done, 0 in preview.
+0 of 7 functions done, 1 in preview.
 
 ### Work to do
 
@@ -218,7 +218,8 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [ ] Record each access to a variable
 - [ ] One timeline for interrupts, tasks, variables and messages
 - [ ] Where the time goes, by function
-- [ ] RTOS tasks, stacks and objects
+- [ ] FreeRTOS: tasks with their stacks and state *(preview)*
+- [ ] Queues, semaphores and timers of an RTOS, and ThreadX
 
 ## 8. More hardware
 

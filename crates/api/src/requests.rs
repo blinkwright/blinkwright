@@ -195,6 +195,16 @@ requests! {
     /// The active functions, innermost first. The core must be halted.
     "stack" GetStack {} -> Vec<Frame>;
 
+    /// The threads of FreeRTOS or Zephyr. The core must be halted.
+    "threads" GetThreads {} -> Threads;
+
+    /// Looks at another thread: its functions, variables and registers. Until
+    /// the program runs again, or without an `id`.
+    "threads.select" SelectThread {
+        #[serde(default)]
+        id: Option<u32>,
+    } -> State;
+
     /// The variables of an active function.
     "locals" GetLocals {
         #[serde(default)]
@@ -310,6 +320,64 @@ pub struct BuildReport {
     pub success: bool,
     pub seconds: f32,
     pub problems: Vec<Problem>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Threads {
+    /// `FreeRTOS` or `Zephyr`.
+    pub system: String,
+    /// The most important ones first.
+    pub threads: Vec<Thread>,
+    /// The one that the other requests look at, if not the running one.
+    pub selected: Option<u32>,
+}
+
+/// A thread, or a task as FreeRTOS calls it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Thread {
+    /// The address of its description.
+    pub id: u32,
+    pub name: String,
+    pub state: ThreadState,
+    /// On which core it runs, if there are several.
+    pub core: Option<u32>,
+    /// As the system counts them. A high number is important for FreeRTOS, and
+    /// a low one for Zephyr.
+    pub priority: i32,
+    pub stack: Option<ThreadStack>,
+    /// Where `function` is in the active functions of the thread.
+    #[serde(default)]
+    pub frame: usize,
+    /// The function of the program that waits, without those of the system that
+    /// it has called.
+    pub function: Option<String>,
+    pub location: Option<Location>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ThreadState {
+    Running,
+    /// Could run, but others are more important.
+    Ready,
+    /// For a queue, a semaphore or another event.
+    Waiting,
+    /// For some time.
+    Sleeping,
+    Suspended,
+    Ended,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ThreadStack {
+    /// The lowest address.
+    pub start: u32,
+    pub size: u32,
+    /// In bytes.
+    pub used: Option<u32>,
+    /// The most since the thread has started, if the system fills new stacks
+    /// with a pattern.
+    pub highest: Option<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

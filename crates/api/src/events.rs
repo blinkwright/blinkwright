@@ -61,6 +61,9 @@ pub struct Connection {
     /// What the chip says about itself.
     pub core: String,
     pub device: Option<String>,
+    /// The operating system with threads in the program, such as `FreeRTOS`.
+    #[serde(default)]
+    pub system: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -268,6 +271,9 @@ pub struct Instruction {
 /// The stack of `main` and of the interrupts. It grows down from `top`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct StackUse {
+    /// Whose stack it is, if the program has threads.
+    #[serde(default)]
+    pub thread: Option<String>,
     pub top: u32,
     pub limit: u32,
     /// What lies below the limit, such as variables.

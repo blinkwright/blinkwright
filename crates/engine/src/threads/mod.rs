@@ -1,0 +1,386 @@
+//! The threads of an operating system, read from its own variables.
+//!
+//! Nothing must be added to the program, except for Zephyr, which has a list
+//! of its threads only on request. Each system has a file here that fills in
+//! [`Found`], and the rest is the same for all.
+
+mod freertos;
+mod saved;
+mod zephyr;
+
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+};
+
+use api::{StackUse, Thread, ThreadStack, ThreadState, Threads};
+use symbols::{Context, Program};
+
+use crate::{Result, core::Core, error};
+use saved::Saved;
+
+/// More are the sign of a damaged list.
+const MOST: usize = 256;
+/// The memory is read in blocks of this size. The entries of a system are small
+/// and lie close to each other.
+const BLOCK: u32 = 64;
+
+/// A thread as a system describes it.
+struct Found {
+    thread: Thread,
+    /// How the system fills a new stack, if it does.
+    pattern: Option<u8>,
+    saved: Option<Saved>,
+}
+
+struct System {
+    name: &'static str,
+    /// A function that is always in the main folder of its source.
+    function: &'static str,
+    /// Folders of the system, seen from the one of the function. Others can
+    /// have examples, which belong to the user.
+    folders: &'static [&'static str],
+    /// Only programs with this system have it.
+    variable: &'static str,
+    threads: fn(&mut Reader) -> Result<Vec<Found>>,
+}
+
+const SYSTEMS: [System; 2] = [
+    System {
+        name: "Zephyr",
+        function: "z_cstart",
+        folders: &[".", "../arch", "../include", "../lib", "../subsys"],
+        variable: "_kernel",
+        threads: zephyr::threads,
+    },
+    System {
+        name: "FreeRTOS",
+        function: "vTaskSwitchContext",
+        folders: &["."],
+        variable: "pxReadyTasksLists",
+        threads: freertos::threads,
+    },
+];
+
+impl System {
+    fn variable(&self, program: &Program) -> bool {
+        program.symbol(self.variable).is_some()
+    }
+
+    fn folders(&self, program: &Program) -> Vec<PathBuf> {
+        let address = program.symbol(self.function).map(|address| address & !1);
+        let location = address.and_then(|address| program.location(address));
+        let main = location.as_ref().and_then(|place| place.file.parent());
+        let Some(main) = main else {
+            return Vec::new();
+        };
+        let folders = self.folders.iter();
+        let folder = |name: &&str| match name.strip_prefix("../") {
+            Some(name) => main.with_file_name(name),
+            None => main.to_owned(),
+        };
+        folders.map(folder).collect()
+    }
+}
+
+/// The function that has called the system, or the innermost one if the thread
+/// did not call it.
+fn own_function(frames: &[symbols::Frame], system: &[PathBuf]) -> usize {
+    let is_system = |frame: &symbols::Frame| {
+        let location = frame.location.as_ref();
+        location.is_some_and(|location| is_system(&location.file, system))
+    };
+    let called = frames.iter().position(is_system).unwrap_or(0);
+    let rest = frames.iter().enumerate().skip(called);
+    let mut own = rest.filter(|(_, frame)| frame.location.is_some() && !is_system(frame));
+    own.next().map_or(0, |(index, _)| index)
+}
+
+fn is_system(file: &Path, folders: &[PathBuf]) -> bool {
+    // Zephyr writes a part of itself into the build folder of the project.
+    let generated = Path::new("include/generated");
+    folders.iter().any(|folder| file.starts_with(folder))
+        || file.ancestors().any(|parent| parent.ends_with(generated))
+}
+
+/// The threads now, and the registers of those that wait.
+pub(crate) struct List {
+    pub threads: Threads,
+    saved: HashMap<u32, Saved>,
+    /// Whether the highest use of each stack was read.
+    pub with_highest: bool,
+}
+
+/// The name of the system in the program.
+pub(crate) fn system(program: &Program) -> Option<&'static str> {
+    let has = |system: &&System| system.variable(program);
+    SYSTEMS.iter().find(has).map(|system| system.name)
+}
+
+impl List {
+    /// The core must be halted. `frames` are the functions that run now.
+    pub fn read(
+        program: &Program,
+        core: &mut Core,
+        frames: &[symbols::Frame],
+        with_highest: bool,
+    ) -> Result<Self> {
+        let sp = frames.iter().filter_map(|frame| frame.stack_pointer());
+        let pointers: Vec<u32> = sp.collect();
+        let first = frames.first();
+        let reader = &mut Reader::new(program, core);
+        for system in SYSTEMS {
+            if system.variable(program) {
+                let found = (system.threads)(reader)?;
+                return Ok(Self::new(
+                    &system,
+                    found,
+                    &pointers,
+                    first,
+                    with_highest,
+                    reader,
+                ));
+            }
+        }
+        error("the program has no threads of FreeRTOS or Zephyr")
+    }
+
+    fn new(
+        system: &System,
+        found: Vec<Found>,
+        pointers: &[u32],
+        now: Option<&symbols::Frame>,
+        with_highest: bool,
+        reader: &mut Reader,
+    ) -> Self {
+        let folders = system.folders(reader.program);
+        let mut saved = HashMap::new();
+        let mut threads = Vec::new();
+        for mut one in found {
+            let thread = &mut one.thread;
+            if let Some(stack) = &mut thread.stack {
+                let end = stack.start + stack.size;
+                let top = match (&one.saved, thread.state) {
+                    // The chip has the real value. In an interrupt, the one of
+                    // the thread is further behind.
+                    (_, ThreadState::Running) => {
+                        let own = |sp: &&u32| (stack.start..=end).contains(*sp);
+                        pointers.iter().find(own).copied()
+                    }
+                    (Some(saved), _) => Some(saved.stack),
+                    (None, _) => None,
+                };
+                stack.used = top.map(|top| end.saturating_sub(top));
+                stack.highest = one
+                    .pattern
+                    .filter(|_| with_highest)
+                    .and_then(|pattern| reader.highest(stack.start, stack.size, pattern))
+                    // Registers that were never used are saved with the pattern.
+                    .map(|highest| highest.max(stack.used.unwrap_or(0)));
+            }
+            let is_here = thread.stack.is_none_or(|stack| stack.used.is_some());
+            if thread.state == ThreadState::Running
+                && is_here
+                && let Some(now) = now
+            {
+                thread.function = Some(now.function.clone());
+                thread.location = now.location.clone();
+            }
+            if let Some(registers) = one.saved
+                && thread.state != ThreadState::Running
+            {
+                let frames = registers.unwind(reader.program, reader);
+                thread.frame = own_function(&frames, &folders);
+                if let Some(frame) = frames.into_iter().nth(thread.frame) {
+                    thread.function = Some(frame.function);
+                    thread.location = frame.location;
+                }
+                saved.insert(thread.id, registers);
+            }
+            threads.push(one.thread);
+        }
+        let threads = Threads {
+            system: system.name.into(),
+            threads,
+            selected: None,
+        };
+        Self {
+            threads,
+            saved,
+            with_highest,
+        }
+    }
+
+    /// Of one thread, or of the one that the core runs.
+    pub fn stack_use(&self, id: Option<u32>) -> Option<StackUse> {
+        let mut threads = self.threads.threads.iter();
+        let thread = threads.find(|thread| match id {
+            Some(id) => thread.id == id,
+            None => {
+                let used = thread.stack.and_then(|stack| stack.used);
+                thread.state == ThreadState::Running && used.is_some()
+            }
+        })?;
+        let stack = thread.stack?;
+        let most = stack.highest.or(stack.used)?;
+        Some(StackUse {
+            thread: Some(thread.name.clone()),
+            top: stack.start + stack.size,
+            limit: stack.start,
+            below: "other memory".into(),
+            used: stack.used,
+            overflow: most > stack.size,
+            highest: stack.highest,
+        })
+    }
+
+    pub fn find(&self, id: u32) -> Option<&Thread> {
+        self.threads.threads.iter().find(|thread| thread.id == id)
+    }
+
+    /// The functions of a thread that waits.
+    pub fn frames(&self, id: u32, program: &Program, core: &mut Core) -> Vec<symbols::Frame> {
+        let saved = self.saved.get(&id);
+        saved.map_or_else(Vec::new, |saved| saved.unwind(program, core))
+    }
+}
+
+/// Reads variables of the system by expressions, and each part of the memory
+/// only once.
+struct Reader<'a> {
+    program: &'a Program,
+    core: &'a mut Core,
+    blocks: HashMap<u32, Option<[u8; BLOCK as usize]>>,
+}
+
+impl<'a> Reader<'a> {
+    fn new(program: &'a Program, core: &'a mut Core) -> Self {
+        Self {
+            program,
+            core,
+            blocks: HashMap::new(),
+        }
+    }
+
+    fn place(&mut self, expression: &str) -> Option<symbols::Place> {
+        let program = self.program;
+        program.place(expression, None, self).ok()
+    }
+
+    /// `None` if the program has no such variable, as many are optional.
+    fn number(&mut self, expression: &str) -> Option<i64> {
+        let place = self.place(expression)?;
+        let program = self.program;
+        program.integer(&place, None, self).ok()?
+    }
+
+    fn pointer(&mut self, expression: &str) -> Option<u32> {
+        self.number(expression).map(|value| value as u32)
+    }
+
+    fn address(&mut self, expression: &str) -> Option<u32> {
+        self.place(expression)?.address()
+    }
+
+    fn size(&mut self, expression: &str) -> Option<u32> {
+        let place = self.place(expression)?;
+        Some(self.program.size_of(&place))
+    }
+
+    fn word(&mut self, address: u32) -> Option<u32> {
+        let mut bytes = [0; 4];
+        self.memory(address, &mut bytes)
+            .then(|| u32::from_le_bytes(bytes))
+    }
+
+    /// The text in an array of characters.
+    fn text(&mut self, expression: &str) -> Option<String> {
+        let place = self.place(expression)?;
+        let size = self.program.size_of(&place).min(64);
+        let mut bytes = vec![0; size as usize];
+        if !self.memory(place.address()?, &mut bytes) {
+            return None;
+        }
+        let end = bytes.iter().position(|byte| *byte == 0);
+        bytes.truncate(end.unwrap_or(bytes.len()));
+        let text = String::from_utf8_lossy(&bytes).into_owned();
+        (!text.is_empty()).then_some(text)
+    }
+
+    /// How much of a stack was ever used, if the rest still has the pattern.
+    fn highest(&mut self, start: u32, size: u32, pattern: u8) -> Option<u32> {
+        let mut free = 0;
+        // Some systems put a mark of their own at the end.
+        const MARK: u32 = 4;
+        let mut first = MARK;
+        'blocks: while free < size {
+            let mut bytes = [0; 256];
+            let part = &mut bytes[..(size - free).min(256) as usize];
+            self.core.read_memory(start + free, part).ok()?;
+            for byte in &part[first as usize..] {
+                if *byte != pattern {
+                    break 'blocks;
+                }
+                free += 1;
+            }
+            free += std::mem::take(&mut first);
+        }
+        (free > 0).then(|| size - free.min(size))
+    }
+}
+
+impl Context for Reader<'_> {
+    fn memory(&mut self, address: u32, data: &mut [u8]) -> bool {
+        for (index, byte) in data.iter_mut().enumerate() {
+            let Some(at) = address.checked_add(index as u32) else {
+                return false;
+            };
+            let start = at / BLOCK * BLOCK;
+            let core = &mut *self.core;
+            let block = self.blocks.entry(start).or_insert_with(|| {
+                let mut block = [0; BLOCK as usize];
+                let read = core.read_memory(start, &mut block);
+                read.is_ok().then_some(block)
+            });
+            match block {
+                Some(block) => *byte = block[(at - start) as usize],
+                None => return false,
+            }
+        }
+        true
+    }
+
+    /// The system has only variables with a fixed place.
+    fn register(&mut self, _: u16) -> Option<u32> {
+        None
+    }
+}
+
+fn stack(start: u32, size: u32) -> ThreadStack {
+    ThreadStack {
+        start,
+        size,
+        used: None,
+        highest: None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn finds_the_system_next_to_its_main_function() {
+        let generated = Path::new("/app/build/zephyr/include/generated/zephyr/syscalls/kernel.h");
+        let folders = [
+            PathBuf::from("/zephyr/kernel"),
+            PathBuf::from("/zephyr/arch"),
+        ];
+        assert!(is_system(generated, &folders));
+        assert!(is_system(Path::new("/zephyr/kernel/msg_q.c"), &folders));
+        assert!(!is_system(
+            Path::new("/zephyr/samples/blinky/src/main.c"),
+            &folders
+        ));
+    }
+}

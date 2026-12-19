@@ -714,6 +714,17 @@ impl Worker {
                 let (session, program) = self.session()?;
                 reply(&request, &session.stack(program)?)
             }
+            Call::GetThreads(request) => {
+                let (session, program) = self.session()?;
+                reply(&request, &session.threads(program)?)
+            }
+            Call::SelectThread(request) => {
+                let (session, program) = self.session()?;
+                let result = session.select_thread(program, request.id);
+                self.tell_state();
+                result?;
+                reply(&request, &self.state())
+            }
             Call::GetLocals(request) => {
                 let (session, program) = self.session()?;
                 let frame = session.frame(program, request.frame)?;
@@ -750,6 +761,9 @@ impl Worker {
                 let Some(register) = session.core.architecture.register(&request.name) else {
                     return error(format!("there is no register `{}`", request.name));
                 };
+                if session.looks_at_thread() {
+                    return error("the registers of a thread that waits cannot be changed");
+                }
                 session.core.write(register, request.value)?;
                 session.changed();
                 self.tell_values();

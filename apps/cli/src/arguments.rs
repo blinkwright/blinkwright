@@ -108,6 +108,14 @@ pub enum Command {
     #[command(subcommand)]
     Break(Break),
 
+    /// Show the threads of FreeRTOS or Zephyr with their stacks, or look at
+    /// another one
+    Threads {
+        /// Name or address of the thread that `stack`, `locals`, `get` and
+        /// `registers` look at, until the program runs. `running` for the
+        /// first one again
+        select: Option<String>,
+    },
     /// Show the active functions
     Stack {
         /// Show how many bytes of the stack are in use instead

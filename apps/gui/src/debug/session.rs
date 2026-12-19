@@ -10,8 +10,9 @@ use api::{
     Assign, BuildReport, CloseSerial, Connect, Connection, Disconnect, Evaluate, Event, Failure,
     Format, Frame, GetLocals, GetRegisters, GetStack, GetStackUse, GetStatus, ListBreakpoints,
     ListWatchpoints, MeasureStack, OpenSerial, Pause, Reason, RegisterValue, Request, Reset,
-    ResetSerial, Run, RunBuild, RunTo, Samples, SendLog, SendSerial, SerialState, SetBreakpoints,
-    SetWatch, SetWatchpoints, StackUse, State, Step, StepKind, Stop, Watched, WriteProgram,
+    ResetSerial, Run, RunBuild, RunTo, Samples, SelectThread, SendLog, SendSerial, SerialState,
+    SetBreakpoints, SetWatch, SetWatchpoints, StackUse, State, Step, StepKind, Stop, Watched,
+    WriteProgram,
 };
 use client::Client;
 use futures_channel::{mpsc, oneshot};
@@ -71,6 +72,8 @@ pub struct Session {
     /// Active functions, innermost first.
     pub frames: Vec<Frame>,
     frame: usize,
+    /// The function to show at the next stop, if not the innermost one.
+    next_frame: Option<usize>,
     pub registers: Vec<RegisterValue>,
     /// Values at the last stop.
     pub old_registers: HashMap<String, u32>,
@@ -119,6 +122,7 @@ impl Session {
             changes: 0,
             frames: Vec::new(),
             frame: 0,
+            next_frame: None,
             registers: Vec::new(),
             old_registers: HashMap::new(),
             stack_use: None,
@@ -469,11 +473,17 @@ impl Session {
 
     /// Reads what the user can see only while the program stands still.
     fn halted(&mut self, cx: &mut Context<Self>) {
-        self.frame = 0;
+        let chosen = self.next_frame.take();
+        self.frame = chosen.unwrap_or(0);
+        // Only the stack tells where an outer function stands.
+        let is_outer = self.frame > 0;
         self.ask(
             GetStack {},
-            |this, result, cx| {
+            move |this, result, cx| {
                 this.frames = result.unwrap_or_default();
+                if is_outer {
+                    cx.emit(SessionEvent::Place);
+                }
                 cx.notify();
             },
             cx,
@@ -485,10 +495,16 @@ impl Session {
                 .map(|register| (register.name, register.value));
             self.old_registers = old.collect();
         }
+        if chosen.is_some() {
+            // Those of another thread have not changed, they are others.
+            self.old_registers.clear();
+        }
         self.read_registers(cx);
         self.read_locals(cx);
         self.read_stack_use(cx);
-        cx.emit(SessionEvent::Place);
+        if !is_outer {
+            cx.emit(SessionEvent::Place);
+        }
     }
 
     fn read_registers(&mut self, cx: &mut Context<Self>) {
@@ -604,6 +620,24 @@ impl Session {
         self.watch.forget_values();
         self.traces.clear();
         self.rate = 0.0;
+    }
+
+    /// Looks at another thread, which changes the state too. `frame` is the
+    /// function to show.
+    pub fn choose_thread(&mut self, request: SelectThread, frame: usize, cx: &mut Context<Self>) {
+        self.next_frame = Some(frame);
+        self.ask(
+            request,
+            |this, result, cx| {
+                // The state comes separately, before or after this answer.
+                if let Err(failure) = result {
+                    this.next_frame = None;
+                    this.choose_frame(0, cx);
+                    cx.emit(SessionEvent::Failed(sentence(&failure.message)));
+                }
+            },
+            cx,
+        );
     }
 
     pub fn choose_frame(&mut self, frame: usize, cx: &mut Context<Self>) {

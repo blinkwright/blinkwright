@@ -22,6 +22,7 @@ use super::{
     plot::{Series, limits, plot},
     rules::{edit_line, edit_variable, problem, summary, verb},
     session::Session,
+    size_text,
     tree::Row,
 };
 use crate::{OpenProjectSettings, breakpoints::Breakpoints, palette::file_name};
@@ -79,15 +80,6 @@ fn section(title: &'static str, cx: &App) -> Div {
         .font_weight(FontWeight::MEDIUM)
         .text_color(cx.theme().muted_foreground)
         .child(title)
-}
-
-/// Bytes in a short form.
-fn size_text(bytes: u32) -> String {
-    if bytes < 1024 {
-        format!("{bytes} B")
-    } else {
-        format!("{:.1} KB", f64::from(bytes) / 1024.0)
-    }
 }
 
 fn hint(text: &'static str, cx: &App) -> Div {
@@ -645,7 +637,7 @@ impl Inspector {
                         .text_size(px(12.))
                         .text_color(muted)
                         .child(format!("Stack: {text}"))
-                        .when(stack.highest.is_none(), |line| {
+                        .when(stack.highest.is_none() && stack.thread.is_none(), |line| {
                             line.child(
                                 Button::new("measure-stack")
                                     .ghost()
@@ -948,12 +940,14 @@ impl Render for Inspector {
         let session = self.session.read(cx);
         let halted = session.state().is_halted();
         let running = *session.state() == State::Running;
+        let stack = session.stack_use.as_ref();
+        let thread = stack.and_then(|stack| stack.thread.clone());
         let format = self.format_button(cx).into_any_element();
         let stopped = halted.then(|| {
             v_flex()
                 .child(section("Local variables", cx))
                 .child(self.locals(cx))
-                .child(section("Call stack", cx))
+                .child(section("Call stack", cx).children(thread))
                 .child(self.call_stack(cx))
                 .children(self.stack_use(cx))
         });

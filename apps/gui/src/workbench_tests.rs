@@ -685,3 +685,59 @@ fn renames_a_name_in_all_files(cx: &mut TestAppContext) {
         cx.run_until_parked();
     }
 }
+
+/// Needs a project for QEMU with FreeRTOS and the program `build/tasks.elf`.
+#[gpui_kit::test]
+fn shows_the_threads(cx: &mut TestAppContext) {
+    let Some(folder) = std::env::var_os("BLINKWRIGHT_THREADS").map(PathBuf::from) else {
+        eprintln!("skipped: BLINKWRIGHT_THREADS names no project");
+        return;
+    };
+    let project = Project::new("threads");
+    let mut file = project::Project::load(&folder).unwrap();
+    let program = folder.join("build/tasks.elf");
+    file.build.program = program.to_str().unwrap().into();
+    let own = project.0.join("firmware/demo");
+    fs::remove_dir_all(own.join("src")).unwrap();
+    file.save(&own).unwrap();
+    let (workbench, mut cx) = open(&project, cx);
+    let halted = |w: &Workbench, cx: &gpui_kit::App| w.session.read(cx).state().is_halted();
+    let running =
+        |w: &Workbench, cx: &gpui_kit::App| *w.session.read(cx).state() == api::State::Running;
+    let press = |cx: &mut VisualTestContext| {
+        cx.update(|window, cx| workbench.update(cx, |w, cx| w.run_or_halt(window, cx)));
+    };
+    press(&mut cx);
+    wait(&workbench, &mut cx, "main", halted);
+    press(&mut cx);
+    wait(&workbench, &mut cx, "the program", running);
+    std::thread::sleep(Duration::from_secs(1));
+    press(&mut cx);
+    wait(&workbench, &mut cx, "a stop", halted);
+    cx.update(|_, cx| {
+        workbench.update(cx, |w, cx| {
+            w.bottom
+                .update(cx, |bottom, cx| bottom.select(Tab::Threads, cx));
+        });
+    });
+    let view = workbench.read_with(&cx, |w, cx| w.bottom.read(cx).threads());
+    wait(&workbench, &mut cx, "threads", |_, cx| {
+        view.read(cx).list().is_some()
+    });
+    view.update(&mut cx, |view, cx| view.choose_waiting(cx));
+    wait(&workbench, &mut cx, "another thread", |w, cx| {
+        let session = w.session.read(cx);
+        let chosen = view
+            .read(cx)
+            .list()
+            .is_some_and(|list| list.selected.is_some());
+        // The editor shows the line of the task, not one of the system.
+        let place = session
+            .frames
+            .get(session.frame())
+            .and_then(|f| f.location.clone());
+        chosen && place.is_some_and(|place| place.file.ends_with("src/main.c"))
+    });
+    press(&mut cx);
+    wait(&workbench, &mut cx, "the program again", running);
+}

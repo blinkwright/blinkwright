@@ -11,6 +11,7 @@ pub mod rules;
 mod serial;
 mod session;
 mod text;
+mod threads;
 mod traces;
 mod tree;
 
@@ -20,6 +21,15 @@ pub use serial::SerialView;
 pub use session::{Session, SessionEvent};
 
 use gpui_kit::{component::ActiveTheme as _, *};
+
+/// Bytes in a short form.
+pub(super) fn size_text(bytes: u32) -> String {
+    if bytes < 1024 {
+        format!("{bytes} B")
+    } else {
+        format!("{:.1} KB", f64::from(bytes) / 1024.0)
+    }
+}
 
 /// A hint in place of content that is not there.
 fn text_note(text: impl Into<SharedString>, cx: &App) -> AnyElement {

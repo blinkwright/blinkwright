@@ -8,6 +8,7 @@ use crate::{Architecture, Context, Location, Program, arch::Windows, register};
 
 /// A damaged stack must not give an endless list.
 const LIMIT: usize = 64;
+const UNKNOWN: &str = "unknown";
 
 /// A function that waits for the one before it in the list.
 #[derive(Clone, Debug)]
@@ -36,8 +37,26 @@ impl Frame {
         self.top
     }
 
+    /// The registers of this function, as far as they are known.
+    pub fn register(&self, number: u16) -> Option<u32> {
+        self.registers.get(&number).copied()
+    }
+
     pub fn stack_pointer(&self) -> Option<u32> {
         self.registers.get(&self.sp).copied()
+    }
+}
+
+/// The registers of the core belong to another thread.
+struct OnlyMemory<'a>(&'a mut dyn Context);
+
+impl Context for OnlyMemory<'_> {
+    fn memory(&mut self, address: u32, data: &mut [u8]) -> bool {
+        self.0.memory(address, data)
+    }
+
+    fn register(&mut self, _: u16) -> Option<u32> {
+        None
     }
 }
 
@@ -61,25 +80,45 @@ impl Program {
 
     fn unwind_to(&self, limit: usize, context: &mut dyn Context) -> Vec<Frame> {
         let registers = (0..self.architecture.general()).chain([self.architecture.pc()]);
-        self.unwind_from(registers, limit, context)
+        let registers = registers
+            .filter_map(|number| Some((number, context.register(number)?)))
+            .collect();
+        self.unwind_from(registers, true, limit, context)
     }
 
-    /// The functions of a thread that waits. The context has its registers.
+    /// The functions of a thread that waits, from its saved registers. `exact`
+    /// means that it continues at this address, and not after a call.
+    pub fn unwind_saved(
+        &self,
+        registers: &HashMap<u16, u32>,
+        exact: bool,
+        context: &mut dyn Context,
+    ) -> Vec<Frame> {
+        let context = &mut OnlyMemory(context);
+        let mut frames = self.unwind_from(registers.clone(), exact, LIMIT, context);
+        // Below the first function of a thread there is only a pattern.
+        while frames.len() > 1 && frames.last().is_some_and(|f| f.function == UNKNOWN) {
+            frames.pop();
+        }
+        for frame in &mut frames {
+            frame.top = false;
+        }
+        frames
+    }
+
     fn unwind_from(
         &self,
-        registers: impl Iterator<Item = u16>,
+        registers: HashMap<u16, u32>,
+        exact: bool,
         limit: usize,
         context: &mut dyn Context,
     ) -> Vec<Frame> {
         let core = self.architecture;
         let mut windows = (core == Architecture::Xtensa).then(|| Windows::new(context));
-        let registers: HashMap<u16, u32> = registers
-            .filter_map(|number| Some((number, context.register(number)?)))
-            .collect();
         let mut step = Step {
             registers,
             cfa: None,
-            exact: true,
+            exact,
         };
         let mut frames = Vec::new();
         while frames.len() < limit {
@@ -95,6 +134,7 @@ impl Program {
             };
             self.add_frames(&mut frames, &step, pc, lookup);
             match next {
+                Some(next) if self.is_made_up(&next, context) => break,
                 Some(next)
                     if next.registers.get(&core.sp()) != step.registers.get(&core.sp())
                         || next.registers.get(&core.pc()) != step.registers.get(&core.pc()) =>
@@ -105,6 +145,29 @@ impl Program {
             }
         }
         frames
+    }
+
+    /// Systems start a thread as if another function had called it. Its return
+    /// address is the begin of that function, which no call can leave behind,
+    /// except one at the very end of the function before.
+    fn is_made_up(&self, step: &Step, context: &mut dyn Context) -> bool {
+        if self.architecture != Architecture::Arm || step.exact {
+            return false;
+        }
+        let pc = step.registers.get(&self.architecture.pc());
+        let Some(pc) = pc.map(|pc| self.architecture.code(*pc)) else {
+            return false;
+        };
+        let starts = |(_, start): (&String, &u32)| self.architecture.code(*start) == pc;
+        let mut code = [0; 4];
+        if !self.labels().any(starts) || !context.memory(pc.wrapping_sub(4), &mut code) {
+            return false;
+        }
+        let first = u16::from_le_bytes([code[0], code[1]]);
+        let second = u16::from_le_bytes([code[2], code[3]]);
+        let direct = first & 0xF800 == 0xF000 && second & 0xC000 == 0xC000;
+        let by_register = second & 0xFF87 == 0x4780;
+        !direct && !by_register
     }
 
     /// One frame for the function, and one more for each inlined copy.
@@ -126,7 +189,7 @@ impl Program {
         };
         let Some(function) = self.function_at(lookup) else {
             let name = self.symbol_before(lookup);
-            return add(name.unwrap_or_else(|| "unknown".into()), location, None);
+            return add(name.unwrap_or_else(|| UNKNOWN.into()), location, None);
         };
         for (index, inlined) in function.inlined.iter().enumerate().rev() {
             if inlined.ranges.iter().any(|r| r.contains(&lookup)) {

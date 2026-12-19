@@ -22,13 +22,18 @@ use probe::{
 use tools::Tool;
 
 /// Boards of QEMU, by the start of the chip name.
-const MACHINES: [(&str, &str); 6] = [
+const MACHINES: [(&str, &str); 10] = [
     ("STM32F405", "netduinoplus2"),
     ("STM32F407", "netduinoplus2"),
     ("STM32L475", "b-l475e-iot01a"),
     ("STM32F205", "netduino2"),
     ("STM32F100", "stm32vldiscovery"),
     ("NRF51", "microbit"),
+    // Boards of Arm for programs without a real chip, as Zephyr names them.
+    ("AN385", "mps2-an385"),
+    ("AN386", "mps2-an386"),
+    ("AN500", "mps2-an500"),
+    ("AN521", "mps2-an521"),
 ];
 
 pub struct Emulator {
@@ -75,7 +80,7 @@ impl Emulator {
         let machine = machine(chip).ok_or_else(|| {
             Error::Unsupported(format!(
                 "QEMU cannot emulate {chip}; it can emulate STM32F405, F407, L475, F205, F100, \
-                 nRF51, ESP32, ESP32-C3 and ESP32-S3"
+                 nRF51, ESP32, ESP32-C3, ESP32-S3, and the boards MPS2 of Arm"
             ))
         })?;
         Ok(Self {

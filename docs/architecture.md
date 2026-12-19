@@ -71,7 +71,7 @@ blinkwright/
   xtask/               Development tasks, such as `cargo xtask features`
 ```
 
-Planned: `trace` (SWO and timeline) and `rtos` (threads and kernel objects).
+Planned: `trace` (SWO and timeline).
 
 ### Dependency rules
 
@@ -126,7 +126,7 @@ The driver switches off automatic firmware updates, so connecting never changes 
 | A probe | One crate. Memory access alone is enough to start | Yes |
 | Flash for a new STM32 family | Nothing. SEGGER's and ST's libraries include it | No |
 | A CPU architecture | An `arch` module: registers, unwinding, faults, debug units | Yes |
-| An RTOS | An `rtos` module that reads kernel structures through symbols | Yes |
+| An RTOS | A file in `crates/engine/src/threads` that reads kernel structures through symbols | Yes |
 
 Every backend must pass the same conformance suite, which runs on the emulated chip and against real boards on a hardware runner.
 

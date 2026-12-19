@@ -40,7 +40,7 @@ struct Place {
 
 fn place(program: &Program, core: &mut Core) -> Result<Place> {
     if core.architecture != Architecture::Arm {
-        return error("every task has its own stack on this chip. See the list of threads");
+        return error("halt the program to see the stack of the task that runs");
     }
     let vectors = core.word(VTOR).unwrap_or(0);
     let top = core.word(vectors)?;
@@ -96,6 +96,7 @@ pub(crate) fn look(
         _ => None,
     };
     Ok(StackUse {
+        thread: None,
         top: place.top,
         limit: place.limit,
         below: place.below.into(),

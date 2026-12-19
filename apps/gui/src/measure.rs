@@ -71,6 +71,35 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
             draw(&workbench, cx)?;
             cx.update(|window, cx| window.dispatch_action(action, cx))
         };
+        if env::var_os("BLINKWRIGHT_THREADS").is_some() {
+            // Any project with FreeRTOS or Zephyr, instead of the demo.
+            let run = |cx: &mut AsyncWindowContext| {
+                cx.update(|window, cx| {
+                    workbench.update(cx, |this, cx| this.run_or_halt(window, cx));
+                })
+            };
+            run(cx)?;
+            wait(cx, RECORD * 3).await;
+            run(cx)?;
+            wait(cx, RECORD).await;
+            run(cx)?;
+            cx.update(|_, cx| {
+                workbench.update(cx, |this, cx| {
+                    this.bottom
+                        .update(cx, |panel, cx| panel.select(Tab::Threads, cx));
+                });
+            })?;
+            wait(cx, SETTLE).await;
+            picture("threads", cx).await?;
+            cx.update(|_, cx| {
+                let view = workbench.read(cx).bottom.read(cx).threads();
+                view.update(cx, |view, cx| view.choose_waiting(cx));
+            })?;
+            wait(cx, SETTLE).await;
+            picture("threads-waiting", cx).await?;
+            println!("idle");
+            return Ok(());
+        }
         // Enough for clangd to start and to check the file.
         wait(cx, SETTLE * 4).await;
         picture("edit", cx).await?;

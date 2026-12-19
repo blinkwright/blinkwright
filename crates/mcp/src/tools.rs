@@ -152,6 +152,17 @@ const TOOLS: &[Tool] = &[
         },
     },
     Tool {
+        name: "read_threads",
+        title: "Read the threads",
+        level: Level::Observe,
+        description: "The threads of FreeRTOS or Zephyr, what each one waits for, and how much of \
+                      its stack was used. The program must be halted. With `thread`, also its \
+                      functions and their variables.",
+        properties: || json!({ "thread": text("The name of one thread") }),
+        required: &[],
+        run: read_threads,
+    },
+    Tool {
         name: "read_assembly",
         title: "Read assembly",
         level: Level::Observe,
@@ -1084,6 +1095,31 @@ fn describe_samples(expressions: &[String], samples: &[Sample]) -> Value {
         "samples_per_second": rate.round(),
         "variables": variables,
     })
+}
+
+fn read_threads(chip: &mut Chip, arguments: Value) -> Result<Value> {
+    #[derive(Deserialize)]
+    struct Arguments {
+        thread: Option<String>,
+    }
+    let Arguments { thread: name } = read(arguments)?;
+    let threads = chip.ask(GetThreads {})?;
+    let Some(name) = name else {
+        return to_json(&threads);
+    };
+    let Some(thread) = threads.threads.iter().find(|thread| thread.name == name) else {
+        return Err(format!("there is no thread `{name}`"));
+    };
+    let before = threads.selected;
+    chip.ask(SelectThread {
+        id: Some(thread.id),
+    })?;
+    let functions = read_stack(chip, json!({}));
+    // The user may look at another one in the window.
+    chip.ask(SelectThread { id: before })?;
+    let mut result = to_json(thread)?;
+    result["functions"] = functions?;
+    Ok(result)
 }
 
 fn read_stack(chip: &mut Chip, arguments: Value) -> Result<Value> {
