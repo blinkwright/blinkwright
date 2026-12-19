@@ -47,7 +47,7 @@ pub fn open(address: &Address) -> Result<Stream> {
 }
 
 impl Gdb {
-    pub fn connect(address: &Address) -> Result<Self> {
+    pub fn connect(address: &Address, known: Option<HashMap<String, u32>>) -> Result<Self> {
         let mut gdb = Self {
             stream: open(address)?,
             received: Vec::new(),
@@ -61,7 +61,10 @@ impl Gdb {
         gdb.request("Qqemu.sstep=0x7")?;
         gdb.request("?")?;
         gdb.request("qSupported:xmlRegisters=arm")?;
-        gdb.numbers = gdb.describe_registers()?;
+        gdb.numbers = match known {
+            Some(numbers) => numbers,
+            None => gdb.describe_registers()?,
+        };
         Ok(gdb)
     }
 
@@ -70,6 +73,7 @@ impl Gdb {
         let mut next = 0;
         let mut numbers = HashMap::new();
         let list = self.file("target.xml")?;
+        read_numbers(&list, &mut next, &mut numbers);
         for part in list.split("<xi:include").skip(1) {
             if let Some(name) = attribute(part, "href") {
                 let file = self.file(&name)?;
@@ -97,8 +101,16 @@ impl Gdb {
 
     /// QEMU's number, and whether it is the upper half of a register with 64
     /// bits: `s3` is the upper half of `d1`.
-    fn locate(&self, register: Register) -> Result<(u32, Option<bool>)> {
-        let name = register.name();
+    fn locate(&mut self, register: Register) -> Result<(u32, Option<bool>)> {
+        let mut name = register.name();
+        if let Some(&base) = self.numbers.get("windowbase")
+            && let Some(number) = name.strip_prefix('a').and_then(|n| n.parse::<u32>().ok())
+        {
+            // The functions of an Xtensa core see a part of a ring.
+            let base = self.read_number(base, register)?;
+            let base = u32::from(base.first().copied().unwrap_or(0));
+            name = format!("ar{}", (base * 4 + number) % 64);
+        }
         let half = match register.0 {
             0x40..=0x5F => Some(register.0 % 2 == 1),
             _ => None,
@@ -107,7 +119,10 @@ impl Gdb {
             Some(_) => format!("d{}", (register.0 - 0x40) / 2),
             None => name,
         };
-        let number = self.numbers.get(&name).copied();
+        // Both names are usual for this register of RISC-V.
+        let other = if name == "s0" { "fp" } else { "" };
+        let number = self.numbers.get(&name).or_else(|| self.numbers.get(other));
+        let number = number.copied();
         let number = number.ok_or_else(|| {
             Error::Unsupported(format!("the emulator does not give {}", register.name()))
         })?;

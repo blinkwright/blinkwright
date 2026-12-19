@@ -9,7 +9,7 @@ use std::{
 };
 
 use crate::{
-    Error, Probe, Register, Result,
+    Architecture, Error, Probe, Result,
     image::{self, Part},
 };
 
@@ -154,7 +154,7 @@ fn load(probe: &mut dyn Probe, start: u32, data: &[u8]) -> Result<()> {
         // An empty chip has no valid first state.
         ("xpsr", 1 << 24),
     ] {
-        let register = Register::from_name(name).expect("every core has it");
+        let register = Architecture::Arm.register(name).expect("every core has it");
         probe.write_register(register, value)?;
     }
     probe.run()?;

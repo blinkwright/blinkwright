@@ -4,6 +4,7 @@
 //! with a pattern on request, and later the lowest changed word tells it.
 
 use api::StackUse;
+use probe::Architecture;
 use symbols::Program;
 
 use crate::{Result, core::Core, error};
@@ -38,6 +39,9 @@ struct Place {
 }
 
 fn place(program: &Program, core: &mut Core) -> Result<Place> {
+    if core.architecture != Architecture::Arm {
+        return error("every task has its own stack on this chip. See the list of threads");
+    }
     let vectors = core.word(VTOR).unwrap_or(0);
     let top = core.word(vectors)?;
     if !(0x1000_0000..0x4000_0000).contains(&top) {

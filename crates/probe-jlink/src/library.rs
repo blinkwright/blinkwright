@@ -289,12 +289,12 @@ impl Library {
         check(unsafe { (self.reset)() }, "cannot reset the chip")
     }
 
-    pub fn read_register(&self, index: u8) -> u32 {
+    pub fn read_register(&self, index: u16) -> u32 {
         // SAFETY: plain integer argument.
         unsafe { (self.read_reg)(index.into()) }
     }
 
-    pub fn write_register(&self, index: u8, value: u32) -> Result<()> {
+    pub fn write_register(&self, index: u16, value: u32) -> Result<()> {
         // SAFETY: plain integer arguments.
         match unsafe { (self.write_reg)(index.into(), value) } {
             0 => Ok(()),

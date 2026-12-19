@@ -656,14 +656,7 @@ impl Session {
         let builds = self.folder.as_ref().is_some_and(|folder| {
             project::build_command(folder, self.project.read(cx).get()).is_some()
         });
-        let start = |this: &mut Self, cx: &mut Context<Self>| {
-            // Nobody can debug an ESP32 here yet. Its text has to do.
-            if this.is_esp(cx) {
-                this.write_program(cx);
-            } else {
-                this.connect(true, cx);
-            }
-        };
+        let start = |this: &mut Self, cx: &mut Context<Self>| this.connect(true, cx);
         if builds {
             self.build(start, cx);
         } else {

@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use gimli::{BaseAddresses, CfaRule, DebugFrame, LittleEndian, RegisterRule, UnwindSection as _};
 
-use crate::{Context, Location, Program, register};
+use crate::{Architecture, Context, Location, Program, arch::Windows, register};
 
 /// A damaged stack must not give an endless list.
 const LIMIT: usize = 64;
@@ -19,6 +19,8 @@ pub struct Frame {
     pub(crate) registers: HashMap<u16, u32>,
     /// The stack pointer before the call.
     pub(crate) cfa: Option<u32>,
+    /// Its number.
+    sp: u16,
     /// Only the first function owns the real registers.
     pub(crate) top: bool,
     /// The inlined copy inside the function, if it is one.
@@ -35,7 +37,7 @@ impl Frame {
     }
 
     pub fn stack_pointer(&self) -> Option<u32> {
-        self.registers.get(&register::SP).copied()
+        self.registers.get(&self.sp).copied()
     }
 }
 
@@ -58,7 +60,20 @@ impl Program {
     }
 
     fn unwind_to(&self, limit: usize, context: &mut dyn Context) -> Vec<Frame> {
-        let registers: HashMap<u16, u32> = (0..=15)
+        let registers = (0..self.architecture.general()).chain([self.architecture.pc()]);
+        self.unwind_from(registers, limit, context)
+    }
+
+    /// The functions of a thread that waits. The context has its registers.
+    fn unwind_from(
+        &self,
+        registers: impl Iterator<Item = u16>,
+        limit: usize,
+        context: &mut dyn Context,
+    ) -> Vec<Frame> {
+        let core = self.architecture;
+        let mut windows = (core == Architecture::Xtensa).then(|| Windows::new(context));
+        let registers: HashMap<u16, u32> = registers
             .filter_map(|number| Some((number, context.register(number)?)))
             .collect();
         let mut step = Step {
@@ -68,19 +83,21 @@ impl Program {
         };
         let mut frames = Vec::new();
         while frames.len() < limit {
-            let Some(&pc) = step.registers.get(&register::PC) else {
+            let Some(&pc) = step.registers.get(&core.pc()) else {
                 break;
             };
-            let pc = pc & !1;
+            let pc = core.code(pc);
             // After a call, the return address can belong to the next line.
             let lookup = if step.exact { pc } else { pc.saturating_sub(1) };
-            let next = self.caller(&mut step, lookup, frames.is_empty(), context);
+            let next = match &mut windows {
+                Some(windows) => self.window_caller(&mut step, lookup, windows, context),
+                None => self.caller(&mut step, lookup, frames.is_empty(), context),
+            };
             self.add_frames(&mut frames, &step, pc, lookup);
             match next {
                 Some(next)
-                    if next.registers.get(&register::SP) != step.registers.get(&register::SP)
-                        || next.registers.get(&register::PC)
-                            != step.registers.get(&register::PC) =>
+                    if next.registers.get(&core.sp()) != step.registers.get(&core.sp())
+                        || next.registers.get(&core.pc()) != step.registers.get(&core.pc()) =>
                 {
                     step = next;
                 }
@@ -101,6 +118,7 @@ impl Program {
                 address: pc,
                 registers: step.registers.clone(),
                 cfa: step.cfa,
+                sp: self.architecture.sp(),
                 top,
                 inlined,
                 lookup,
@@ -139,9 +157,9 @@ impl Program {
             // Without a description, only the innermost function can still have
             // its return address in the register.
             .or_else(|| top.then(|| step.registers.clone()))?;
-        let mut return_address = *registers.get(&register::LR)?;
+        let mut return_address = *registers.get(&self.architecture.link())?;
         let mut exact = false;
-        if return_address >> 24 == 0xFF {
+        if self.architecture == Architecture::Arm && return_address >> 24 == 0xFF {
             if return_address == u32::MAX {
                 return None;
             }
@@ -151,11 +169,60 @@ impl Program {
         if return_address & !1 == 0 {
             return None;
         }
-        registers.insert(register::PC, return_address & !1);
+        registers.insert(self.architecture.pc(), return_address & !1);
         Some(Step {
             registers,
             cfa: None,
             exact,
+        })
+    }
+
+    /// The caller on an Xtensa core. The return address says how far the
+    /// registers have moved, so the compiler only has to tell where the stack
+    /// of the function starts.
+    fn window_caller(
+        &self,
+        step: &mut Step,
+        lookup: u32,
+        windows: &mut Windows,
+        context: &mut dyn Context,
+    ) -> Option<Step> {
+        let core = Architecture::Xtensa;
+        let sp = *step.registers.get(&core.sp())?;
+        self.saved_registers(step, lookup, context);
+        let pc = *step.registers.get(&core.pc())?;
+        // All code is in the same quarter of the memory.
+        let target = |link: u32| link & 0x3FFF_FFFF | pc & 0xC000_0000;
+        if step.exact
+            && self
+                .function_range(pc)
+                .is_some_and(|range| range.start == pc)
+        {
+            // The first instruction moves the registers. Until then, the
+            // return address is where the caller has put it.
+            let mut registers = step.registers.clone();
+            let link = *registers.get(&8)?;
+            registers.insert(core.pc(), target(link));
+            return (link >> 30 == 2).then_some(Step {
+                registers,
+                cfa: None,
+                exact: false,
+            });
+        }
+        let link = *step.registers.get(&core.link())?;
+        let shift = link >> 30;
+        if link == 0 || shift == 0 {
+            return None;
+        }
+        let mut registers: HashMap<u16, u32> =
+            windows.caller(shift, sp, context).into_iter().collect();
+        registers.insert(core.pc(), target(link));
+        // Stacks grow down. Anything else is left from a program before.
+        let grows = registers.get(&core.sp()).is_some_and(|caller| *caller > sp);
+        grows.then_some(Step {
+            registers,
+            cfa: None,
+            exact: false,
         })
     }
 
@@ -186,15 +253,16 @@ impl Program {
         let cfa = step.registers.get(&base.0)?.wrapping_add(*offset as u32);
         step.cfa = Some(cfa);
         let mut caller = HashMap::new();
-        for number in 0..15u16 {
+        let core = self.architecture;
+        for number in (0..core.general()).filter(|number| *number != core.pc()) {
             let value = match row.register(gimli::Register(number)) {
                 None | Some(RegisterRule::Undefined | RegisterRule::SameValue) => {
                     // The first registers may be changed by any function.
                     match number {
-                        0..=3 | 12 => None,
+                        _ if core.is_scratch(number) => None,
                         // A function that calls others without saving where it
                         // came from never returns. It is the start of a thread.
-                        register::LR if !step.exact => None,
+                        _ if number == core.link() && !step.exact => None,
                         _ => step.registers.get(&number).copied(),
                     }
                 }
@@ -212,7 +280,7 @@ impl Program {
                 caller.insert(number, value);
             }
         }
-        caller.insert(register::SP, cfa);
+        caller.insert(core.sp(), cfa);
         Some(caller)
     }
 }

@@ -221,9 +221,10 @@ pub fn compiler_folders(configured: Option<&Path>) -> Vec<PathBuf> {
 }
 
 /// Shows the instructions of a program. It belongs to the compiler.
-pub fn disassembler(compiler: Option<&Path>) -> Option<PathBuf> {
+pub fn disassembler(name: &str, compiler: Option<&Path>) -> Option<PathBuf> {
     let folders = compiler_folders(compiler).into_iter();
-    let names = ["arm-none-eabi-objdump", "arm-zephyr-eabi-objdump"];
+    // Zephyr has its own compiler for Arm.
+    let names = [name, &name.replace("none", "zephyr")];
     let mut programs = folders.flat_map(|folder| names.map(|name| program(&folder, name)));
     programs.find(|path| path.is_file())
 }

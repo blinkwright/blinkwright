@@ -544,14 +544,25 @@ const TOOLS: &[Tool] = &[
         title: "Write the program to the chip",
         level: Level::Modify,
         description: "Writes the compiled program to flash, starts it, and stops at `main`. Build \
-                      it first. An ESP32 runs on, because it cannot be debugged yet.",
-        properties: || json!({}),
+                      it first.",
+        properties: || {
+            json!({
+                "debug": {
+                    "type": "boolean",
+                    "description": "False writes the program and lets it run, which an ESP32 \
+                                    can do with a serial port and no debug probe"
+                },
+            })
+        },
         required: &[],
         run: |chip, arguments| {
-            let Nothing {} = read(arguments)?;
+            #[derive(Deserialize)]
+            struct Arguments {
+                debug: Option<bool>,
+            }
+            let Arguments { debug } = read(arguments)?;
             chip.forget_states()?;
-            let name = chip.ask(GetStatus {})?.chip;
-            if name.to_uppercase().starts_with("ESP32") {
+            if debug == Some(false) {
                 chip.ask(WriteProgram {})?;
                 return Ok(json!({ "written": true }));
             }

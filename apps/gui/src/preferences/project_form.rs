@@ -395,7 +395,7 @@ impl ProjectForm {
             .into_any_element()
     }
 
-    /// An ESP32 gets its program through a serial port.
+    /// An ESP32 can get its program through a serial port too.
     fn port(&self, cx: &mut Context<Self>) -> AnyElement {
         let chosen = self.project.read(cx).get().debug.port.clone();
         let mut entries = vec![(
@@ -432,8 +432,7 @@ impl ProjectForm {
         let list: Vec<_> = list.collect();
         v_flex()
             .child(muted(
-                "The program is written through the serial port of the board. Its text appears \
-                 in the same place.",
+                "For the text of the program, and to write it without a debug probe.",
                 cx,
             ))
             .child(div().h_2())
@@ -460,28 +459,33 @@ impl ProjectForm {
     }
 
     pub fn probe(&self, cx: &mut Context<Self>) -> AnyElement {
-        if self.session.read(cx).is_esp(cx) {
-            return self.port(cx);
-        }
+        let is_esp = self.session.read(cx).is_esp(cx);
         let debug = self.project.read(cx).get().debug.clone();
         let mut entries = vec![(
             "auto".to_owned(),
             SharedString::from("Automatic"),
-            Some(SharedString::from(
-                "The J-Link or ST-LINK that is connected",
-            )),
+            Some(SharedString::from(if is_esp {
+                "The USB port of the chip itself, an ESP-Prog or a J-Link"
+            } else {
+                "The J-Link or ST-LINK that is connected"
+            })),
         )];
         match &self.probes {
-            Loading::Done(probes) => entries.extend(probes.iter().map(|probe| {
-                let about = (probe.id == "emulator")
-                    .then(|| "Runs the program on this computer, to try things out".into());
-                let name = if probe.id == "emulator" {
-                    "Emulated chip".into()
-                } else {
-                    probe.name.clone().into()
-                };
-                (probe.id.clone(), name, about)
-            })),
+            Loading::Done(probes) => entries.extend(
+                probes
+                    .iter()
+                    .filter(|probe| fits(&probe.id, is_esp))
+                    .map(|probe| {
+                        let about = (probe.id == "emulator")
+                            .then(|| "Runs the program on this computer, to try things out".into());
+                        let name = if probe.id == "emulator" {
+                            "Emulated chip".into()
+                        } else {
+                            probe.name.clone().into()
+                        };
+                        (probe.id.clone(), name, about)
+                    }),
+            ),
             Loading::Waiting | Loading::Failed(_) => {}
         }
         let known = |id: &str| entries.iter().any(|(known, ..)| known == id);
@@ -497,6 +501,9 @@ impl ProjectForm {
         let note = match &self.probes {
             Loading::Waiting => Some("Looking for probes…".to_owned()),
             Loading::Failed(why) => Some(why.clone()),
+            Loading::Done(_) if boards == 0 && is_esp => {
+                Some("No probe is connected. Use the port marked USB, not UART.".into())
+            }
             Loading::Done(_) if boards == 0 => {
                 Some("No J-Link or ST-LINK is connected to this computer.".into())
             }
@@ -523,30 +530,36 @@ impl ProjectForm {
             .child(self.again_button(note, cx))
             .when(debug.probe != "emulator", |page| {
                 page.child(heading("Connection", cx))
-                    .child(self.connection(&debug, cx))
+                    .child(self.connection(&debug, is_esp, cx))
+            })
+            .when(is_esp, |page| {
+                page.child(heading("Serial port", cx)).child(self.port(cx))
             })
             .into_any_element()
     }
 
-    fn connection(&self, debug: &project::Debug, cx: &App) -> Div {
+    /// An ESP32 needs JTAG, and has nothing to choose except the speed.
+    fn connection(&self, debug: &project::Debug, is_esp: bool, cx: &App) -> Div {
         let speed = SPEEDS_KHZ
             .iter()
             .position(|speed| *speed >= debug.speed_khz)
             .unwrap_or(SPEEDS_KHZ.len() - 1);
         v_flex()
-            .child(row(
-                "Interface",
-                Some("SWD needs two wires, JTAG four."),
-                choice(
-                    "interface",
-                    ["SWD", "JTAG"],
-                    debug.interface as usize,
-                    self.set(|project, index| {
-                        project.debug.interface = [Interface::Swd, Interface::Jtag][index];
-                    }),
-                ),
-                cx,
-            ))
+            .children((!is_esp).then(|| {
+                row(
+                    "Interface",
+                    Some("SWD needs two wires, JTAG four."),
+                    choice(
+                        "interface",
+                        ["SWD", "JTAG"],
+                        debug.interface as usize,
+                        self.set(|project, index| {
+                            project.debug.interface = [Interface::Swd, Interface::Jtag][index];
+                        }),
+                    ),
+                    cx,
+                )
+            }))
             .child(row(
                 "Speed",
                 Some("Choose a lower one for long cables."),
@@ -560,16 +573,18 @@ impl ProjectForm {
                 ),
                 cx,
             ))
-            .child(row(
-                "Connect under reset",
-                Some("For programs that sleep or switch the debug pins off."),
-                switch(
-                    "under-reset",
-                    debug.under_reset,
-                    self.set(|project, on| project.debug.under_reset = on),
-                ),
-                cx,
-            ))
+            .children((!is_esp).then(|| {
+                row(
+                    "Connect under reset",
+                    Some("For programs that sleep or switch the debug pins off."),
+                    switch(
+                        "under-reset",
+                        debug.under_reset,
+                        self.set(|project, on| project.debug.under_reset = on),
+                    ),
+                    cx,
+                )
+            }))
     }
 
     pub fn build(&self, cx: &App) -> AnyElement {
@@ -609,9 +624,18 @@ impl ProjectForm {
     }
 }
 
+/// Whether a probe can debug the chip of the project, by the start of its name.
+fn fits(probe: &str, is_esp: bool) -> bool {
+    match probe.split_once(':') {
+        Some(("esp", _)) => is_esp,
+        Some(("stlink", _)) => !is_esp,
+        _ => true,
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{matches, probe_name, speed_name};
+    use super::{fits, matches, probe_name, speed_name};
 
     #[test]
     fn finds_chips_by_any_part() {
@@ -622,6 +646,13 @@ mod tests {
             ["STM32F407VG", "STM32F407VE", "XSTM32F4"]
         );
         assert_eq!(matches(&chips, "").len(), 4);
+    }
+
+    #[test]
+    fn offers_only_probes_that_fit() {
+        assert!(fits("esp:7C:DF", true) && !fits("esp:7C:DF", false));
+        assert!(fits("stlink:1", false) && !fits("stlink:1", true));
+        assert!(fits("jlink:1", true) && fits("emulator", true));
     }
 
     #[test]

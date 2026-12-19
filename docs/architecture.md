@@ -56,6 +56,7 @@ blinkwright/
     probe/             Probe trait, discovery, Cortex-M debug units
     probe-jlink/       J-Link through SEGGER's official library
     probe-stlink/      ST-LINK: our own driver, plus ST's program to write flash
+    probe-esp/         ESP32 chips, through Espressif's version of OpenOCD
     probe-emulator/    Emulated chip, through QEMU
     serial/            Serial ports, and sockets in their place
     project/           Project file `blinkwright.toml`, build command
@@ -101,7 +102,7 @@ Later, each probe will state its abilities, such as SWO or High-Speed Sampling, 
 
 ### Emulated chip
 
-`probe = "emulator"` runs the program in QEMU on the computer. It behaves like a probe: same breakpoints, live values and steps. It is meant to try things out and for automated tests. A few STM32 chips and the nRF51 are emulated, with few peripherals.
+`probe = "emulator"` runs the program in QEMU on the computer. It behaves like a probe: same breakpoints, live values and steps. It is meant to try things out and for automated tests. A few STM32 chips, the nRF51, the ESP32, ESP32-C3 and ESP32-S3 are emulated, with few peripherals.
 
 ### J-Link helper process
 
@@ -186,7 +187,7 @@ Operations belong to four levels. `blinkwright mcp --allow <level>` sets the lev
 - `blinkwright.toml` describes targets, toolchain, probe and debug settings. It is small, readable and made for version control.
 - CMake with Ninja is the default build system. STM32CubeMX can generate CMake projects, so those can be opened directly.
 - A project may define its own build command. Debugging needs only an ELF file.
-- Zephyr and ESP-IDF projects are recognised by their main CMake file. They are built and, for an ESP32, written by the tools of the framework, `west` and `idf.py`. `crates/tools/src/frameworks.rs` finds the installation and gives these tools the variables that their own scripts would set.
+- Zephyr and ESP-IDF projects are recognised by their main CMake file. They are built by the tools of the framework, `west` and `idf.py`, which also write an ESP32 that has no debug probe. `crates/tools/src/frameworks.rs` finds the installation and gives these tools the variables that their own scripts would set.
 - Several files can belong to one program: all images of a Zephyr build with a bootloader, and the files in `extra`, such as a SoftDevice. They can be ELF or Intel HEX.
 - The engine owns the serial port, so the window, the command line and an assistant can use it together. It closes the port while a tool writes an ESP32, and opens it again.
 - Toolchains are found on the system or downloaded after the user agrees, with a pinned version and checksum.

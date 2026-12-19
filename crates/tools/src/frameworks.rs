@@ -236,6 +236,20 @@ impl EspIdf {
             .collect()
     }
 
+    /// One of Espressif's own programs, such as OpenOCD, in its newest version.
+    pub fn program(&self, name: &str) -> Option<PathBuf> {
+        // QEMU has a package for each kind of core.
+        let (package, folder) = match name.strip_prefix("qemu-system-") {
+            Some(core) => (format!("qemu-{core}"), "qemu/bin"),
+            None => ("openocd-esp32".into(), "openocd-esp32/bin"),
+        };
+        let versions = children(&self.tools.join("tools").join(package), "");
+        let mut programs = versions
+            .iter()
+            .map(|version| program(&version.join(folder), name));
+        programs.find(|path| path.is_file())
+    }
+
     /// Espressif's clangd, which also knows Xtensa chips.
     pub fn clangd(&self) -> Option<PathBuf> {
         let versions = children(&self.tools.join("tools/esp-clangd"), "");

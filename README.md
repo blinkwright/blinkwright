@@ -9,7 +9,7 @@ A fast, native, open-source IDE for microcontroller firmware, built around the d
 ## Progress
 
 <!-- progress: written by `cargo xtask features` -->
-**28 of 117 functions are done** and 46 can be tried as a preview.
+**28 of 117 functions are done** and 48 can be tried as a preview.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/progress-dark.svg">
@@ -66,7 +66,7 @@ For a real board, choose the chip and the probe in the project settings. J-Link 
 
 ### Zephyr and ESP32
 
-Open the folder of a project for [Zephyr](https://docs.zephyrproject.org/latest/develop/getting_started/) or [ESP-IDF](https://docs.espressif.com/projects/esp-idf/) and choose the board or the chip. F5 does the rest, with the installed framework. A Zephyr program is debugged like any other. An ESP32 is written through its serial port and its text appears below the editor, where a crash is explained with lines of the source. [More](docs/commands.md#zephyr-and-esp32)
+Open the folder of a project for [Zephyr](https://docs.zephyrproject.org/latest/develop/getting_started/) or [ESP-IDF](https://docs.espressif.com/projects/esp-idf/) and choose the board or the chip. F5 does the rest, with the installed framework. A Zephyr program is debugged like any other. An ESP32-C3, C6 or S3 needs only a USB cable to its own USB port to be debugged, and [the others](docs/commands.md#zephyr-and-esp32) a JTAG adapter. Its text appears below the editor, where a crash is explained with lines of the source. [More](docs/commands.md#zephyr-and-esp32)
 
 ## Documents
 

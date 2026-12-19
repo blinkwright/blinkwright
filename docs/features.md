@@ -2,7 +2,7 @@
 
 # Features
 
-**28 of 117 done**, 46 in preview. The order of work is in the [roadmap](roadmap.md).
+**28 of 117 done**, 48 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -94,8 +94,8 @@
 | ESP32: serial monitor that explains a crash with source lines<br><sub>Works on Espressif's emulator of the ESP32-C3. Waits for a test with a real board</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
 | ESP32: change the configuration of ESP-IDF | ○ Planned | Nordic, ESP32 and Zephyr |
 | Serial port of any board: read and write text | [● Done](../crates/engine/tests/session.rs) | Nordic, ESP32 and Zephyr |
-| ESP32-C, H and P: debugging<br><sub>RISC-V, through the USB port of the chip</sub> | ○ Planned | Nordic, ESP32 and Zephyr |
-| ESP32, S2 and S3: debugging<br><sub>Xtensa, through JTAG or the USB port of the S3</sub> | ○ Planned | Nordic, ESP32 and Zephyr |
+| ESP32-C, H and P: debugging<br><sub>RISC-V, through the USB port of the chip. Works on the emulated ESP32-C3, and the probe with a simulated core. Waits for a test with a real board</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
+| ESP32, S2 and S3: debugging<br><sub>Xtensa, through JTAG or the USB port of the S3. Works on the emulated ESP32 and ESP32-S3. Waits for a test with a real board</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
 
 ## Run control
 

@@ -70,3 +70,30 @@ fn controls_a_real_program() {
     let sp = chip.read_register(Register::SP);
     assert_eq!(chip.read_register(Register::MSP), sp);
 }
+
+/// Needs Espressif's QEMU and a program, named by `BLINKWRIGHT_ESP_ELF` and
+/// `BLINKWRIGHT_ESP_CHIP`.
+#[test]
+fn controls_an_esp32() {
+    let (Ok(elf), Ok(chip)) = (
+        std::env::var("BLINKWRIGHT_ESP_ELF"),
+        std::env::var("BLINKWRIGHT_ESP_CHIP"),
+    ) else {
+        return eprintln!("skipped: no program for an ESP32");
+    };
+    let mut chip = Emulator::open(&chip).unwrap();
+    let core = chip.architecture();
+    chip.program(elf.as_ref()).unwrap();
+    for register in core.registers() {
+        let value = chip.read_register(register);
+        println!("{} {value:x?}", register.name());
+    }
+    let start = chip.read_register(core.pc()).unwrap();
+    chip.step().unwrap();
+    assert_ne!(chip.read_register(core.pc()).unwrap(), start);
+    chip.run().unwrap();
+    thread::sleep(Duration::from_millis(1500));
+    assert_eq!(chip.halted(), Ok(None));
+    chip.halt().unwrap();
+    println!("pc {:x?}", chip.read_register(core.pc()));
+}

@@ -430,16 +430,8 @@ impl<'a> Parser<'a> {
             return Ok(self.constant(number));
         }
         if let Some(name) = word.strip_prefix('$') {
-            let number = match name {
-                "sp" => register::SP,
-                "lr" => register::LR,
-                "pc" => register::PC,
-                other => other
-                    .strip_prefix('r')
-                    .and_then(|n| n.parse().ok())
-                    .filter(|n| *n < 16)
-                    .ok_or_else(|| Error(format!("there is no register `{word}`")))?,
-            };
+            let number = self.program.architecture.register(name);
+            let number = number.ok_or_else(|| Error(format!("there is no register `{word}`")))?;
             let mut place = self.constant(0);
             place.at = At::Register(number);
             place.fixed = false;

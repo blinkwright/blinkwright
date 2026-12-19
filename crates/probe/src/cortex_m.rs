@@ -8,7 +8,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use crate::{Access, Error, Halt, Result, Watchpoint, WatchpointLimits};
+use crate::{Access, Error, Halt, Register, Result, Watchpoint, WatchpointLimits};
 
 const DFSR: u32 = 0xE000_ED30;
 const AIRCR: u32 = 0xE000_ED0C;
@@ -47,52 +47,6 @@ const DWT_ID: u32 = 0x1F << 27;
 const LARGEST_WATCHPOINT: u32 = 1 << 15;
 
 const TIMEOUT: Duration = Duration::from_millis(500);
-
-/// A core register. The value is the selector that Arm defines for `DCRSR`,
-/// which SEGGER's library uses too.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct Register(pub u8);
-
-impl Register {
-    pub const SP: Self = Self(13);
-    pub const LR: Self = Self(14);
-    pub const PC: Self = Self(15);
-    pub const XPSR: Self = Self(16);
-    pub const MSP: Self = Self(17);
-    pub const PSP: Self = Self(18);
-
-    /// The registers shown to the user, in order.
-    pub fn all() -> impl Iterator<Item = Self> {
-        (0..=18).map(Self)
-    }
-
-    /// Register `s0` to `s31` of the floating point unit.
-    pub fn float(number: u8) -> Self {
-        Self(0x40 + number)
-    }
-
-    pub fn name(self) -> String {
-        match self.0 {
-            13 => "sp".into(),
-            14 => "lr".into(),
-            15 => "pc".into(),
-            16 => "xpsr".into(),
-            17 => "msp".into(),
-            18 => "psp".into(),
-            0x21 => "fpscr".into(),
-            number @ 0x40..=0x5F => format!("s{}", number - 0x40),
-            number => format!("r{number}"),
-        }
-    }
-
-    pub fn from_name(name: &str) -> Option<Self> {
-        let name = name.to_ascii_lowercase();
-        Self::all()
-            .chain([Self(0x21)])
-            .chain((0..32).map(Self::float))
-            .find(|register| register.name() == name)
-    }
-}
 
 /// The part of a probe that this module needs.
 pub trait Words {
@@ -368,6 +322,7 @@ mod tests {
     use std::collections::HashMap;
 
     use super::*;
+    use crate::Architecture;
 
     /// Debug registers of a core, as the manual describes them.
     struct Core {
@@ -533,8 +488,8 @@ mod tests {
     #[test]
     fn register_names_match_both_ways() {
         for name in ["r0", "r12", "sp", "pc", "xpsr", "s31", "fpscr"] {
-            assert_eq!(Register::from_name(name).unwrap().name(), name);
+            assert_eq!(Architecture::Arm.register(name).unwrap().name(), name);
         }
-        assert_eq!(Register::from_name("r99"), None);
+        assert_eq!(Architecture::Arm.register("r99"), None);
     }
 }

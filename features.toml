@@ -164,8 +164,8 @@ features = [
   { id = "esp-monitor", step = "wireless", status = "preview", name = "ESP32: serial monitor that explains a crash with source lines", note = "Works on Espressif's emulator of the ESP32-C3. Waits for a test with a real board" },
   { id = "esp-config", step = "wireless", name = "ESP32: change the configuration of ESP-IDF" },
   { id = "serial", step = "wireless", status = "done", proof = "explains_addresses_in_serial_text", name = "Serial port of any board: read and write text" },
-  { id = "esp-debug-riscv", step = "wireless", name = "ESP32-C, H and P: debugging", note = "RISC-V, through the USB port of the chip" },
-  { id = "esp-debug-xtensa", step = "wireless", name = "ESP32, S2 and S3: debugging", note = "Xtensa, through JTAG or the USB port of the S3" },
+  { id = "esp-debug-riscv", step = "wireless", status = "preview", name = "ESP32-C, H and P: debugging", note = "RISC-V, through the USB port of the chip. Works on the emulated ESP32-C3, and the probe with a simulated core. Waits for a test with a real board" },
+  { id = "esp-debug-xtensa", step = "wireless", status = "preview", name = "ESP32, S2 and S3: debugging", note = "Xtensa, through JTAG or the USB port of the S3. Works on the emulated ESP32 and ESP32-S3. Waits for a test with a real board" },
 ]
 
 [[area]]

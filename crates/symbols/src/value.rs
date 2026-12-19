@@ -298,7 +298,9 @@ impl Program {
                     if !letters.is_empty() {
                         text = format!("{text} {}", quoted(&letters));
                     }
-                } else if let Some((name, distance)) = self.symbol_at(address & !1) {
+                } else if let Some((name, distance)) =
+                    self.symbol_at(self.architecture.code(address))
+                {
                     text = match distance {
                         0 => format!("{text} {name}"),
                         _ => format!("{text} {name}+{distance}"),

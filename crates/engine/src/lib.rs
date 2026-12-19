@@ -5,6 +5,7 @@
 //! One thread owns the target and does everything in order. Other threads only
 //! carry messages to it and from it.
 
+mod arch;
 mod assembly;
 mod breakpoints;
 mod build;

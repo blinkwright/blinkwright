@@ -4,6 +4,7 @@
 //! Nothing here talks to a target. Memory and registers come in through
 //! [`Context`], so everything can be tested without hardware.
 
+mod arch;
 mod condition;
 mod expression;
 mod lines;
@@ -21,6 +22,7 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
+pub use arch::{Architecture, RISCV};
 pub use expression::Place;
 pub use lines::Resolved;
 pub use types::{Kind, Member, Type, TypeId};
@@ -53,6 +55,12 @@ pub mod register {
     /// The stack pointers of interrupts and of threads. Our own numbers.
     pub const MSP: u16 = 1000;
     pub const PSP: u16 = 1001;
+    /// For cores where DWARF does not number the program counter.
+    pub const OWN_PC: u16 = 1002;
+    /// All 64 registers of an Xtensa core, and which of them are in use.
+    pub const WINDOWS: u16 = 1100;
+    pub const WINDOW_BASE: u16 = 1170;
+    pub const WINDOW_START: u16 = 1171;
     /// `s0` to `s31`.
     pub const S0: u16 = 64;
     /// `d0` to `d15`, pairs of the above.
@@ -78,6 +86,7 @@ pub struct Location {
 
 #[derive(Default)]
 pub struct Program {
+    architecture: Architecture,
     files: Vec<PathBuf>,
     rows: Vec<lines::Row>,
     functions: Vec<Function>,
@@ -163,6 +172,10 @@ impl Program {
         let mut program = Self::default();
         program.add_basic_types();
         program
+    }
+
+    pub fn architecture(&self) -> Architecture {
+        self.architecture
     }
 
     /// All variables with a fixed address, by name.

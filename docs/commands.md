@@ -70,10 +70,28 @@ blinkwright init --board nrf52840dk/nrf52840     # Zephyr: the board tells the c
 blinkwright debug
 
 blinkwright init --chip ESP32-C3                 # ESP-IDF
-blinkwright flash && blinkwright serial --reset
+blinkwright debug                                # with a debug probe
+blinkwright flash && blinkwright serial --reset  # with a serial port only
 ```
 
-An ESP32 cannot be debugged yet. After a crash, `serial` adds the place in the source to each address:
+To debug an ESP32:
+
+| Chip | What to connect |
+| --- | --- |
+| ESP32-C3, C5, C6, C61, H2, P4, S3 | A USB cable to the port of the chip itself. Boards with two ports mark it USB, the other one UART or COM |
+| ESP32, ESP32-S2, ESP32-C2 | An ESP-Prog or a J-Link at the JTAG pins. An ST-LINK does not work |
+
+| JTAG pins | TCK | TMS | TDI | TDO |
+| --- | --- | --- | --- | --- |
+| ESP32 | GPIO13 | GPIO14 | GPIO12 | GPIO15 |
+| ESP32-S2 | GPIO39 | GPIO42 | GPIO41 | GPIO40 |
+| ESP32-C2 | GPIO6 | GPIO4 | GPIO5 | GPIO7 |
+
+A program that uses these pins, or the USB pins of the chip, ends the connection. Live values of an ESP32, S2 or S3 stop the program for a moment each time, because only the core itself can read its memory there.
+
+Without a board, `probe = "emulator"` runs a program for the ESP32, ESP32-C3 or ESP32-S3 on this computer. An S3 needs `CONFIG_ESP_CONSOLE_SECONDARY_NONE=y` for this, because the emulator has no USB port.
+
+After a crash, `serial` adds the place in the source to each address:
 
 ```text
 MEPC    : 0x42006bde  RA      : 0x42006c1c

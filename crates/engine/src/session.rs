@@ -7,12 +7,13 @@ use std::{
 };
 
 use api::{Connection, Frame, Halt, Printed, Reason, StackUse, State, Stop};
-use probe::{Register, WatchpointLimits, target};
+use probe::{Architecture, Register, WatchpointLimits, target};
 use project::Project;
 use symbols::Program;
 
 use crate::{
     Error, Result,
+    arch::sleep_length,
     breakpoints::Watched,
     core::Core,
     error, fault,
@@ -54,6 +55,8 @@ pub(crate) struct Session {
     /// Breakpoints of a step, removed when the core halts.
     pub(crate) temporary: Vec<u32>,
     pub(crate) goal: Option<Goal>,
+    /// Where the program goes after a fault. The chip stops there.
+    traps: BTreeSet<u32>,
     /// The active functions, read once for each halt.
     frames: Option<Vec<symbols::Frame>>,
     rtt: Option<Rtt>,
@@ -94,6 +97,7 @@ impl Session {
             passed: None,
             temporary: Vec::new(),
             goal: None,
+            traps: BTreeSet::new(),
             frames: None,
             rtt: Rtt::new(program),
             painted: None,
@@ -112,6 +116,28 @@ impl Session {
         self.watched.clear();
         self.contents.clear();
         self.painted = None;
+        self.traps.clear();
+        Ok(())
+    }
+
+    /// Stops the program when it crashes. Arm cores do that by themselves.
+    pub fn catch_faults(&mut self, program: &Program) -> Result<()> {
+        let handlers: &[&str] = match self.core.architecture {
+            Architecture::RiscV => &["_panic_handler"],
+            // The second is for faults that come as an interrupt.
+            Architecture::Xtensa => &["xt_unhandled_exception", "panicHandler"],
+            Architecture::Arm => return Ok(()),
+        };
+        if !self.traps.is_empty() {
+            return Ok(());
+        }
+        for address in handlers.iter().filter_map(|name| program.symbol(name)) {
+            self.core.probe.set_breakpoint(address)?;
+            self.traps.insert(address);
+        }
+        let limit = self.core.probe.breakpoint_limit()?;
+        self.limit = limit.saturating_sub(self.traps.len());
+        self.core.poll()?;
         Ok(())
     }
 
@@ -244,12 +270,13 @@ impl Session {
     /// Returns whether there was one.
     fn leave_breakpoint(&mut self) -> Result<bool> {
         let pc = self.core.pc()?;
-        if !self.set.contains(&pc) && !self.temporary.contains(&pc) {
+        if !self.set.contains(&pc) && !self.temporary.contains(&pc) && !self.traps.contains(&pc) {
             return Ok(false);
         }
         self.core.probe.clear_breakpoint(pc)?;
-        let result = if sleeps(self.core.word_at(pc)?) {
-            self.pass_sleep(pc)
+        let sleep = sleep_length(self.core.architecture, self.core.word_at(pc)?);
+        let result = if let Some(length) = sleep {
+            self.pass_sleep(pc + length)
         } else {
             self.core.step()
         };
@@ -259,8 +286,7 @@ impl Session {
 
     /// A single step never ends at an instruction that waits for an interrupt,
     /// because steps do not enter interrupts.
-    fn pass_sleep(&mut self, pc: u32) -> Result<()> {
-        let next = pc + 2;
+    fn pass_sleep(&mut self, next: u32) -> Result<()> {
         let known = self.set.contains(&next) || self.temporary.contains(&next);
         if !known {
             self.core.probe.set_breakpoint(next)?;
@@ -351,14 +377,18 @@ impl Session {
     /// Describes where the core stands.
     pub(crate) fn stopped(&mut self, program: &Program, reason: Reason) -> Result<()> {
         self.frames = None;
-        let address = self.core.pc()?;
-        let mut explanation = fault::explain(&mut self.core).unwrap_or_default();
+        let pc = self.core.pc()?;
+        let mut explanation =
+            fault::explain(&mut self.core, self.traps.contains(&pc)).unwrap_or_default();
         let faulty = !explanation.is_empty();
         explanation.append(&mut self.explanation);
         let frame = self.frames(program)?.first();
-        let (function, location) = match frame {
-            Some(frame) => (Some(frame.function.clone()), frame.location.clone()),
-            None => (None, None),
+        let (address, function, location) = match frame {
+            Some(frame) => {
+                let place = (Some(frame.function.clone()), frame.location.clone());
+                (frame.address, place.0, place.1)
+            }
+            None => (pc, None, None),
         };
         self.state = State::Halted(Stop {
             reason: if !faulty || reason != Reason::Breakpoint {
@@ -377,7 +407,13 @@ impl Session {
     /// The active functions. The core must be halted.
     pub fn frames(&mut self, program: &Program) -> Result<&[symbols::Frame]> {
         if self.frames.is_none() {
-            self.frames = Some(program.unwind(&mut self.core));
+            let pc = self.core.pc()?;
+            let frames = if self.traps.contains(&pc) {
+                program.unwind(&mut fault::Crashed::new(&mut self.core))
+            } else {
+                program.unwind(&mut self.core)
+            };
+            self.frames = Some(frames);
         }
         Ok(self.frames.as_deref().unwrap_or_default())
     }
@@ -428,10 +464,16 @@ impl Session {
         self.need_halt()?;
         /// Describes the floating point unit. Zero if there is none.
         const MVFR0: u32 = 0xE000_EF40;
-        let floats = self.core.word(MVFR0).is_ok_and(|value| value != 0);
+        let core = self.core.architecture;
+        let floats =
+            core == Architecture::Arm && self.core.word(MVFR0).is_ok_and(|value| value != 0);
         let count = if floats { 32 } else { 0 };
         let mut values = Vec::new();
-        for register in Register::all().chain((0..count).map(Register::float)) {
+        for register in core
+            .registers()
+            .into_iter()
+            .chain((0..count).map(Register::float))
+        {
             values.push(api::RegisterValue {
                 name: register.name(),
                 value: self.core.read(register)?,
@@ -453,9 +495,4 @@ impl Session {
         let rtt = rtt.ok_or_else(|| Error("the program does not use RTT".into()))?;
         rtt.send(&mut self.core, text)
     }
-}
-
-/// `WFI` and `WFE` wait for an interrupt or an event.
-pub(crate) fn sleeps(instruction: u32) -> bool {
-    matches!(instruction & 0xFFFF, 0xBF30 | 0xBF20)
 }

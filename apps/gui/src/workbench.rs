@@ -1311,9 +1311,6 @@ impl Workbench {
     pub fn start_debugging(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.is_ready(window, cx) && self.save_all(window, cx) {
             self.session.update(cx, |session, cx| session.debug(cx));
-            if self.session.read(cx).is_esp(cx) {
-                self.show_lower(Lower::Output, cx);
-            }
         }
     }
 

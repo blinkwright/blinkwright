@@ -1,4 +1,5 @@
-//! Descriptions of the registers of a chip, which Nordic publishes one by one.
+//! Descriptions of the registers of a chip, which Nordic and
+//! Espressif publish one by one.
 //! Those of STM32 chips come with ST's tools.
 
 use std::{fs, io, path::PathBuf};
@@ -17,9 +18,30 @@ macro_rules! nordic {
     };
 }
 
+/// The same for Espressif's repository.
+macro_rules! espressif {
+    ($file:literal) => {
+        concat!(
+            "https://raw.githubusercontent.com/espressif/svd/",
+            "be20aa12560889d6125d144cdb48cf615ac17628/svd/",
+            $file,
+            ".svd"
+        )
+    };
+}
+
+/// Their names start like those of others, but there is no description yet.
+const WITHOUT: [&str; 5] = [
+    "ESP32-C5",
+    "ESP32-C61",
+    "ESP32-H21",
+    "ESP32-H4",
+    "ESP32-S31",
+];
+
 /// The start of a chip name, then address, size and checksum of its file. The
 /// first that fits is the right one.
-const FILES: [(&str, &str, u64, &str); 13] = [
+const FILES: [(&str, &str, u64, &str); 21] = [
     (
         "NRF51",
         nordic!("nrf51/nrf51"),
@@ -98,10 +120,61 @@ const FILES: [(&str, &str, u64, &str); 13] = [
         3_542_863,
         "b4787bb032b71c00341d5e00ad4ee64bb23bc3762879335570278a4e641ed44b",
     ),
+    (
+        "ESP32-C2",
+        espressif!("esp32c2"),
+        838_066,
+        "966777659ac55db6ce5aff5b27198228ece570128fb3e5a8f4e0c56707f7c623",
+    ),
+    (
+        "ESP32-C3",
+        espressif!("esp32c3"),
+        1_366_305,
+        "9ef33dbff56d807996fd8edfa4aa4ad008b5a861c241d36280caa0dedbbca41a",
+    ),
+    (
+        "ESP32-C6",
+        espressif!("esp32c6"),
+        2_823_563,
+        "519b374c472483b170d6e5b479e48c07675c18af5bf2613c61eff888dc0fc8cd",
+    ),
+    (
+        "ESP32-H2",
+        espressif!("esp32h2"),
+        2_125_669,
+        "78b63a839a7968e178a61495a024857cb93f12c8b80c74fd70470c3e8671080a",
+    ),
+    (
+        "ESP32-P4",
+        espressif!("esp32p4"),
+        5_383_915,
+        "ef13fce373f783e17f64440c5ef945167c8fb40ea6ae4cc751d027993f5092da",
+    ),
+    (
+        "ESP32-S2",
+        espressif!("esp32s2"),
+        1_856_197,
+        "082b2ee12c2bf955ee330eb51a72b525962ea90d2174d0fa01d02d1cdd83a546",
+    ),
+    (
+        "ESP32-S3",
+        espressif!("esp32s3"),
+        2_781_196,
+        "d7629249eba2ad660a960530d124966e9274c8228341380dd4102f251e879e17",
+    ),
+    (
+        "ESP32",
+        espressif!("esp32"),
+        1_726_634,
+        "f80fb973c19896eb904c00efcead9242f0027deb0a297b7b427d6982172dfcac",
+    ),
 ];
 
 fn find(chip: &str) -> Option<Download> {
     let chip = chip.to_ascii_uppercase();
+    if WITHOUT.iter().any(|name| chip.starts_with(name)) {
+        return None;
+    }
     let (_, url, size, sha256) = FILES.iter().find(|(start, ..)| chip.starts_with(start))?;
     Some(Download::file(url, *size, sha256))
 }
@@ -134,6 +207,9 @@ mod tests {
         assert_eq!(name("nRF52832_xxAB"), Some("nrf52.svd"));
         assert_eq!(name("nRF5340_xxAA_APP"), Some("nrf5340_application.svd"));
         assert_eq!(name("nRF5340_xxAA_NET"), Some("nrf5340_network.svd"));
+        assert_eq!(name("ESP32-C3-MINI-1"), Some("esp32c3.svd"));
+        assert_eq!(name("ESP32-WROOM-32"), Some("esp32.svd"));
+        assert_eq!(name("ESP32-C61"), None);
         assert_eq!(name("STM32F407VG"), None);
     }
 }

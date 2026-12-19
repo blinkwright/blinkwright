@@ -1,6 +1,7 @@
 //! Says in words why the chip stopped at a fault.
 
-use probe::Register;
+use probe::{Architecture, Register};
+use symbols::{Context, register};
 
 use crate::{Result, core::Core};
 
@@ -10,7 +11,13 @@ const MMFAR: u32 = 0xE000_ED34;
 const BFAR: u32 = 0xE000_ED38;
 
 /// Reads the fault registers. Empty if the core is not in a fault handler.
-pub(crate) fn explain(core: &mut Core) -> Result<Vec<String>> {
+pub(crate) fn explain(core: &mut Core, crashed: bool) -> Result<Vec<String>> {
+    match core.architecture {
+        Architecture::Arm => {}
+        Architecture::RiscV => return riscv(core),
+        Architecture::Xtensa if crashed => return xtensa(core),
+        Architecture::Xtensa => return Ok(Vec::new()),
+    }
     // Exceptions 3 to 6 are the faults.
     let exception = core.read(Register::XPSR)? & 0x1FF;
     if !(3..=6).contains(&exception) {
@@ -21,6 +28,95 @@ pub(crate) fn explain(core: &mut Core) -> Result<Vec<String>> {
     let memory = core.word(MMFAR)?;
     let bus = core.word(BFAR)?;
     Ok(describe(status, hard, memory, bus))
+}
+
+/// The chip as it was before the jump to the handler of a fault.
+pub(crate) struct Crashed<'a> {
+    core: &'a mut Core,
+    /// Where an Xtensa core has saved its registers.
+    saved: Option<u32>,
+}
+
+/// Places in the frame that Espressif's code makes after a fault.
+const SAVED_PC: u32 = 4;
+const SAVED_A0: u32 = 12;
+const SAVED_CAUSE: u32 = 80;
+const SAVED_ADDRESS: u32 = 84;
+
+impl<'a> Crashed<'a> {
+    /// The core stands at the first instruction of the handler.
+    pub fn new(core: &'a mut Core) -> Self {
+        let saved = saved_frame(core).ok().flatten();
+        Self { core, saved }
+    }
+}
+
+/// The argument of the handler.
+fn saved_frame(core: &mut Core) -> Result<Option<u32>> {
+    if core.architecture != Architecture::Xtensa {
+        return Ok(None);
+    }
+    named(core, "a6").map(Some)
+}
+
+impl Context for Crashed<'_> {
+    fn memory(&mut self, address: u32, data: &mut [u8]) -> bool {
+        self.core.memory(address, data)
+    }
+
+    fn register(&mut self, number: u16) -> Option<u32> {
+        if let Some(saved) = self.saved {
+            return match number {
+                0..=15 => self
+                    .core
+                    .word(saved + SAVED_A0 + u32::from(number) * 4)
+                    .ok(),
+                register::OWN_PC => self.core.word(saved + SAVED_PC).ok(),
+                // All others are on the stack.
+                _ => None,
+            };
+        }
+        // Here, the registers are still as they were.
+        match number {
+            register::OWN_PC => named(self.core, "mepc").ok(),
+            number => self.core.register(number),
+        }
+    }
+}
+
+fn named(core: &mut Core, name: &str) -> Result<u32> {
+    let register = core.architecture.register(name);
+    core.read(register.expect("every core of this kind has it"))
+}
+
+fn riscv(core: &mut Core) -> Result<Vec<String>> {
+    let cause = named(core, "mcause")?;
+    let value = named(core, "mtval")?;
+    let text = match cause {
+        1 => format!("Code runs from {value:#010x}, where no code is allowed"),
+        2 => "Unknown instruction: the program counter is in data, or `abort` was called".into(),
+        4 | 6 => format!("Access to {value:#010x}, which is not aligned"),
+        5 => format!("Reading from {value:#010x}, where nothing answers"),
+        7 => format!("Writing to {value:#010x}, where nothing answers"),
+        // Interrupts have the highest bit, and 0 is the value after a reset.
+        _ => return Ok(Vec::new()),
+    };
+    Ok(vec![text])
+}
+
+fn xtensa(core: &mut Core) -> Result<Vec<String>> {
+    let saved = named(core, "a6")?;
+    let value = core.word(saved + SAVED_ADDRESS)?;
+    let text = match core.word(saved + SAVED_CAUSE)? {
+        0 => "Unknown instruction: the program counter is in data, or `abort` was called".into(),
+        2 | 20 => format!("Code runs from {value:#010x}, where no code is allowed"),
+        6 => "Division by zero".into(),
+        9 => format!("Access to {value:#010x}, which is not aligned"),
+        28 => format!("Reading from {value:#010x}, where nothing answers"),
+        29 => format!("Writing to {value:#010x}, where nothing answers"),
+        _ => return Ok(Vec::new()),
+    };
+    Ok(vec![text])
 }
 
 fn describe(status: u32, hard: u32, memory: u32, bus: u32) -> Vec<String> {

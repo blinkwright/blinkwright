@@ -2,8 +2,7 @@
 //! values in them, such as `speed {motor.speed_rpm}`.
 
 use crate::{
-    Context, Error, Format, Frame, Program, Result, error, expression::Parser, register,
-    types::Kind,
+    Context, Error, Format, Frame, Program, Result, error, expression::Parser, types::Kind,
 };
 
 /// Both sides of these, from the weakest to the strongest. Within a level the
@@ -60,6 +59,8 @@ impl From<bool> for Number {
 /// A chip with zeros everywhere. Finds wrong names without a real one.
 struct Nothing {
     pc: u32,
+    /// Its number.
+    register: u16,
 }
 
 impl Context for Nothing {
@@ -69,7 +70,7 @@ impl Context for Nothing {
     }
 
     fn register(&mut self, number: u16) -> Option<u32> {
-        Some(if number == register::PC { self.pc } else { 0 })
+        Some(if number == self.register { self.pc } else { 0 })
     }
 }
 
@@ -119,7 +120,7 @@ impl Program {
 
     /// A variable that stays at one address. Needs no chip.
     pub fn fixed_place(&self, expression: &str) -> Result<crate::Place> {
-        let place = self.place(expression, None, &mut Nothing { pc: 0 })?;
+        let place = self.place(expression, None, &mut self.nowhere(None).0)?;
         if place.is_fixed() {
             return Ok(place);
         }
@@ -129,6 +130,7 @@ impl Program {
     fn nowhere(&self, address: Option<u32>) -> (Nothing, Option<Frame>) {
         let mut nothing = Nothing {
             pc: address.unwrap_or(0),
+            register: self.architecture.pc(),
         };
         let frame = address.and_then(|_| self.innermost(&mut nothing));
         (nothing, frame)
@@ -425,7 +427,7 @@ impl<'a> Calculation<'a> {
     }
 
     fn variable(&mut self) -> Result<Number> {
-        let mut nothing = Nothing { pc: 0 };
+        let mut nothing = Nothing { pc: 0, register: 0 };
         let context: &mut dyn Context = if self.skipped > 0 {
             &mut nothing
         } else {

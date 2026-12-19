@@ -2,13 +2,14 @@
 
 use std::{collections::HashMap, ops::Range, sync::Arc};
 
-use probe::{Halt, Probe, Register};
+use probe::{Architecture, Halt, Probe, Register};
 use symbols::{Context, register};
 
 use crate::{Result, error};
 
 pub(crate) struct Core {
     pub probe: Box<dyn Probe>,
+    pub architecture: Architecture,
     /// Registers read since the core halted.
     registers: HashMap<Register, u32>,
     halted: bool,
@@ -23,6 +24,7 @@ const CORE_EFFECTS: [Range<u32>; 2] = [0xE000_E010..0xE000_E014, 0xE000_EDF0..0x
 impl Core {
     pub fn new(probe: Box<dyn Probe>) -> Self {
         Self {
+            architecture: probe.architecture(),
             probe,
             registers: HashMap::new(),
             halted: false,
@@ -112,11 +114,15 @@ impl Core {
     }
 
     pub fn pc(&mut self) -> Result<u32> {
-        Ok(self.read(Register::PC)? & !1)
+        let pc = self.read(self.architecture.pc())?;
+        Ok(match self.architecture {
+            Architecture::Arm => pc & !1,
+            _ => pc,
+        })
     }
 
     pub fn sp(&mut self) -> Result<u32> {
-        self.read(Register::SP)
+        self.read(self.architecture.sp())
     }
 
     pub fn word(&mut self, address: u32) -> Result<u32> {
@@ -129,12 +135,17 @@ pub(crate) fn changes(address: u32) -> String {
 }
 
 /// The register of the probe for a number that DWARF uses.
-pub(crate) fn from_dwarf(number: u16) -> Option<Register> {
+pub(crate) fn from_dwarf(core: Architecture, number: u16) -> Option<Register> {
     Some(match number {
-        0..=15 => Register(number as u8),
+        0..=15 => core.general(number),
+        16..=31 if core == Architecture::RiscV => core.general(number),
+        register::OWN_PC => core.pc(),
+        register::WINDOW_BASE => core.register("windowbase")?,
+        register::WINDOW_START => core.register("windowstart")?,
+        register::WINDOWS..1164 => Register::ring(number - register::WINDOWS),
         register::MSP => Register::MSP,
         register::PSP => Register::PSP,
-        register::S0..96 => Register::float((number - register::S0) as u8),
+        register::S0..96 => Register::float(number - register::S0),
         _ => return None,
     })
 }
@@ -148,6 +159,7 @@ impl Context for Core {
         if !self.halted {
             return None;
         }
-        self.read(from_dwarf(number)?).ok()
+        let register = from_dwarf(self.architecture, number)?;
+        self.read(register).ok()
     }
 }

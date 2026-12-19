@@ -3,17 +3,20 @@
 pub mod cortex_m;
 mod discovery;
 mod error;
+pub mod esp;
 pub mod image;
 pub mod nordic;
+pub mod process;
+mod register;
 pub mod target;
 
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-pub use cortex_m::Register;
 pub use discovery::{ProbeInfo, ProbeKind, list};
 pub use error::{Error, Result};
+pub use register::{Architecture, Register};
 
 /// How the probe talks to the chip.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -92,6 +95,15 @@ pub struct WatchpointLimits {
 pub trait Probe: Send {
     /// Firmware or driver version, for display.
     fn version(&self) -> String;
+
+    fn architecture(&self) -> Architecture {
+        Architecture::Arm
+    }
+
+    /// The name of the chip, if the probe knows it without asking the chip.
+    fn chip(&self) -> Option<&'static str> {
+        None
+    }
 
     /// Target supply voltage in millivolts, if the probe can measure it.
     fn target_voltage_mv(&mut self) -> Result<Option<u32>>;

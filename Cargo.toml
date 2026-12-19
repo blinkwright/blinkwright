@@ -17,6 +17,7 @@ mcp = { path = "crates/mcp" }
 peripherals = { path = "crates/peripherals" }
 probe = { path = "crates/probe" }
 probe-emulator = { path = "crates/probe-emulator" }
+probe-esp = { path = "crates/probe-esp" }
 probe-jlink = { path = "crates/probe-jlink" }
 probe-stlink = { path = "crates/probe-stlink" }
 project = { path = "crates/project" }

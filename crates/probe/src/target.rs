@@ -2,7 +2,7 @@
 
 use serde::Serialize;
 
-use crate::{Error, Probe, Result};
+use crate::{Architecture, Error, Probe, Result};
 
 const CPUID: u32 = 0xE000_ED00;
 const ARM_IMPLEMENTER: u32 = 0x41;
@@ -19,7 +19,18 @@ pub struct TargetInfo {
 
 /// Reads the CPU and device identifiers. Does not halt the core.
 pub fn identify(probe: &mut dyn Probe) -> Result<TargetInfo> {
-    identify_with(|address| probe.read_u32(address))
+    let core = match probe.architecture() {
+        Architecture::Arm => return identify_with(|address| probe.read_u32(address)),
+        Architecture::RiscV => "RISC-V",
+        Architecture::Xtensa => "Xtensa",
+    };
+    Ok(TargetInfo {
+        cpuid: 0,
+        core,
+        device_id: None,
+        revision_id: None,
+        device: probe.chip(),
+    })
 }
 
 fn identify_with(mut read: impl FnMut(u32) -> Result<u32>) -> Result<TargetInfo> {

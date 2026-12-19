@@ -5,18 +5,20 @@
 //! memory while the program runs.
 
 mod address;
+mod esp;
 mod gdb;
 mod monitor;
 
-use std::{
-    path::{Path, PathBuf},
-    process::{Child, Command, Stdio},
-};
+use std::path::{Path, PathBuf};
 
 use address::Address;
+use esp::Esp;
 use gdb::Gdb;
 use monitor::Monitor;
-use probe::{Error, Halt, Probe, Register, Result, Watchpoint, WatchpointLimits, image, nordic};
+use probe::{
+    Architecture, Error, Halt, Probe, Register, Result, Watchpoint, WatchpointLimits, image,
+    nordic, process::Process,
+};
 use tools::Tool;
 
 /// Boards of QEMU, by the start of the chip name.
@@ -30,10 +32,18 @@ const MACHINES: [(&str, &str); 6] = [
 ];
 
 pub struct Emulator {
-    process: Child,
+    qemu: Qemu,
+    machine: &'static str,
+    /// What the ESP32 chips need in addition.
+    esp: Option<Esp>,
+}
+
+/// The running program and both connections to it.
+struct Qemu {
     gdb: Gdb,
     monitor: Monitor,
-    machine: &'static str,
+    /// Ends with this.
+    _process: Process,
 }
 
 /// The QEMU board for a chip. The F405 stands in for the very similar F407.
@@ -54,82 +64,66 @@ fn find() -> Result<PathBuf> {
 impl Emulator {
     /// Starts the emulator with a halted core and no program.
     pub fn open(chip: &str) -> Result<Self> {
+        if let Some(esp) = Esp::find(chip) {
+            let esp = esp?;
+            return Ok(Self {
+                qemu: Qemu::start(esp.program(), esp.family.id, &esp.arguments())?,
+                machine: esp.family.id,
+                esp: Some(esp),
+            });
+        }
         let machine = machine(chip).ok_or_else(|| {
             Error::Unsupported(format!(
-                "QEMU cannot emulate {chip}; it can emulate STM32F405, F407, L475, F205, F100 and nRF51"
+                "QEMU cannot emulate {chip}; it can emulate STM32F405, F407, L475, F205, F100, \
+                 nRF51, ESP32, ESP32-C3 and ESP32-S3"
             ))
         })?;
-        let program = find()?;
-        let (for_gdb, for_monitor) = (Address::new()?, Address::new()?);
-        let mut process = command(&program)
-            .args(["-M", machine, "-S", "-display", "none"])
-            .args(["-serial", "none", "-monitor", "none"])
-            .args(["-gdb", &for_gdb.server()])
-            .args(["-qmp", &for_monitor.server()])
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .map_err(|e| Error::VendorLibrary(format!("cannot start QEMU: {e}")))?;
-        let connect = || Ok((Gdb::connect(&for_gdb)?, Monitor::connect(&for_monitor)?));
-        match connect() {
-            Ok((gdb, monitor)) => Ok(Self {
-                process,
-                gdb,
-                monitor,
-                machine,
-            }),
-            Err(error) => {
-                end(&mut process);
-                Err(error)
-            }
-        }
+        Ok(Self {
+            qemu: Qemu::start(&find()?, machine, &[])?,
+            machine,
+            esp: None,
+        })
     }
-}
 
-impl Emulator {
     fn is_nordic(&self) -> bool {
         self.machine == "microbit"
     }
 }
 
-/// A small shell script starts QEMU and waits until its input closes. This
-/// happens also when the engine crashes, so QEMU never stays behind.
-#[cfg(unix)]
-fn command(program: &Path) -> Command {
-    let mut command = Command::new("/bin/sh");
-    command
-        .args([
-            "-c",
-            r#""$0" "$@" </dev/null & read -r _; kill -9 $!; wait"#,
-        ])
-        .arg(program)
-        .stdin(Stdio::piped());
-    command
-}
-
-#[cfg(not(unix))]
-fn command(program: &Path) -> Command {
-    let mut command = Command::new(program);
-    command.stdin(Stdio::null());
-    command
-}
-
-fn end(process: &mut Child) {
-    if cfg!(not(unix)) {
-        process.kill().ok();
+impl Qemu {
+    fn start(program: &Path, machine: &str, more: &[String]) -> Result<Self> {
+        let (for_gdb, for_monitor) = (Address::new()?, Address::new()?);
+        let (gdb_server, monitor_server) = (for_gdb.server(), for_monitor.server());
+        let own = [
+            "-M",
+            machine,
+            "-S",
+            "-display",
+            "none",
+            "-serial",
+            "none",
+            "-monitor",
+            "none",
+            "-gdb",
+            &gdb_server,
+            "-qmp",
+            &monitor_server,
+        ];
+        let arguments = own.map(str::to_owned).into_iter().chain(more.to_vec());
+        let mut process = Process::start(program, &arguments.collect::<Vec<_>>())
+            .map_err(|e| Error::VendorLibrary(format!("cannot start QEMU: {e}")))?;
+        drop(process.messages());
+        let known = esp::register_numbers(machine);
+        Ok(Self {
+            gdb: Gdb::connect(&for_gdb, known)?,
+            monitor: Monitor::connect(&for_monitor)?,
+            _process: process,
+        })
     }
-    // This also closes its input.
-    process.wait().ok();
 }
 
 fn connection(error: impl std::fmt::Display) -> Error {
     Error::Usb(format!("no connection to the emulator: {error}"))
-}
-
-impl Drop for Emulator {
-    fn drop(&mut self) {
-        end(&mut self.process);
-    }
 }
 
 impl Probe for Emulator {
@@ -137,104 +131,134 @@ impl Probe for Emulator {
         format!("QEMU, board {}", self.machine)
     }
 
+    fn architecture(&self) -> Architecture {
+        self.esp
+            .as_ref()
+            .map_or(Architecture::Arm, |esp| esp.family.architecture)
+    }
+
+    fn chip(&self) -> Option<&'static str> {
+        Some(self.esp.as_ref()?.family.name)
+    }
+
     fn target_voltage_mv(&mut self) -> Result<Option<u32>> {
         Ok(None)
     }
 
     fn read_memory(&mut self, address: u32, data: &mut [u8]) -> Result<()> {
-        if self.gdb.is_running()? {
-            self.monitor.read_memory(address, data)
+        if self.qemu.gdb.is_running()? {
+            self.qemu.monitor.read_memory(address, data)
         } else {
-            self.gdb.read_memory(address, data)
+            self.qemu.gdb.read_memory(address, data)
         }
     }
 
     /// Stops the program for a moment if it runs.
     fn write_memory(&mut self, address: u32, data: &[u8]) -> Result<()> {
-        let running = self.gdb.is_running()?;
+        let running = self.qemu.gdb.is_running()?;
         if running {
-            self.gdb.halt()?;
+            self.qemu.gdb.halt()?;
         }
-        let result = self.gdb.write_memory(address, data);
+        let result = self.qemu.gdb.write_memory(address, data);
         // A breakpoint can win the race against the halt. Then it stays halted.
-        if running && self.gdb.reason() == Halt::Request {
-            self.gdb.run()?;
+        if running && self.qemu.gdb.reason() == Halt::Request {
+            self.qemu.gdb.run()?;
         }
         result
     }
 
     fn halted(&mut self) -> Result<Option<Halt>> {
-        Ok((!self.gdb.is_running()?).then(|| self.gdb.reason()))
+        Ok((!self.qemu.gdb.is_running()?).then(|| self.qemu.gdb.reason()))
     }
 
     fn halt(&mut self) -> Result<()> {
-        self.gdb.halt()
+        self.qemu.gdb.halt()
     }
 
     fn run(&mut self) -> Result<()> {
-        self.gdb.run()
+        self.qemu.gdb.run()
     }
 
     fn step(&mut self) -> Result<()> {
-        self.gdb.step()
+        self.qemu.gdb.step()
     }
 
     fn reset_and_halt(&mut self) -> Result<()> {
-        self.gdb.halt()?;
-        self.monitor.reset()
+        self.qemu.gdb.halt()?;
+        self.qemu.monitor.reset()
     }
 
     fn read_register(&mut self, register: Register) -> Result<u32> {
-        self.gdb.read_register(register)
+        self.qemu.gdb.read_register(register)
     }
 
     fn write_register(&mut self, register: Register, value: u32) -> Result<()> {
-        self.gdb.write_register(register, value)
+        self.qemu.gdb.write_register(register, value)
     }
 
     /// QEMU has no limit. The numbers are the ones of real chips: the small
     /// core of the nRF51 has fewer.
     fn breakpoint_limit(&mut self) -> Result<usize> {
-        Ok(if self.is_nordic() { 4 } else { 6 })
+        Ok(match self.architecture() {
+            Architecture::RiscV => 8,
+            // Two in the chip, and Espressif's tools put others in the flash.
+            Architecture::Xtensa => 16,
+            Architecture::Arm if self.is_nordic() => 4,
+            Architecture::Arm => 6,
+        })
     }
 
     fn set_breakpoint(&mut self, address: u32) -> Result<()> {
-        self.gdb.breakpoint(true, address)
+        self.qemu.gdb.breakpoint(true, address)
     }
 
     fn clear_breakpoint(&mut self, address: u32) -> Result<()> {
-        self.gdb.breakpoint(false, address)
+        self.qemu.gdb.breakpoint(false, address)
     }
 
     fn watchpoint_limits(&mut self) -> Result<WatchpointLimits> {
         Ok(WatchpointLimits {
-            count: if self.is_nordic() { 2 } else { 4 },
-            size: 1 << 15,
+            count: match self.architecture() {
+                Architecture::RiscV => 8,
+                Architecture::Xtensa => 2,
+                Architecture::Arm if self.is_nordic() => 2,
+                Architecture::Arm => 4,
+            },
+            size: match self.architecture() {
+                Architecture::Xtensa => 64,
+                _ => 1 << 15,
+            },
         })
     }
 
     fn set_watchpoint(&mut self, watchpoint: &Watchpoint) -> Result<()> {
-        self.gdb.watchpoint(true, watchpoint)
+        self.qemu.gdb.watchpoint(true, watchpoint)
     }
 
     fn clear_watchpoint(&mut self, watchpoint: &Watchpoint) -> Result<()> {
-        self.gdb.watchpoint(false, watchpoint)
+        self.qemu.gdb.watchpoint(false, watchpoint)
     }
 
     fn watchpoint_hit(&mut self) -> Result<Option<u32>> {
-        Ok(self.gdb.take_watchpoint_hit())
+        Ok(self.qemu.gdb.take_watchpoint_hit())
     }
 
     fn program(&mut self, elf: &Path) -> Result<()> {
+        if let Some(esp) = &self.esp {
+            esp.write(elf)?;
+            // It reads the flash only at its start.
+            self.qemu = Qemu::start(esp.program(), esp.family.id, &esp.arguments())?;
+            return Ok(());
+        }
         if self.is_nordic() {
             // The same way as on a real chip, so that tests cover it.
             return nordic::program(self, elf);
         }
         let parts = image::parts(elf)?;
-        self.gdb.halt()?;
+        self.qemu.gdb.halt()?;
         for part in parts {
-            self.gdb.write_memory(part.address, &part.data)?;
+            self.qemu.gdb.write_memory(part.address, &part.data)?;
         }
-        self.monitor.reset()
+        self.qemu.monitor.reset()
     }
 }

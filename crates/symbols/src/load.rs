@@ -6,12 +6,10 @@ use gimli::{
     AttributeValue, DebugInfoOffset, DebuggingInformationEntry, DwAt, EndianSlice, EntriesTreeNode,
     LittleEndian, UnitOffset, UnitSectionOffset, constants as dw,
 };
-use object::{
-    Architecture, Object, ObjectSection, ObjectSymbol, SectionFlags, SymbolKind, SymbolSection,
-};
+use object::{Object, ObjectSection, ObjectSymbol, SectionFlags, SymbolKind, SymbolSection};
 
 use crate::{
-    Error, Function, Inlined, Local, Location, Program, Result, Storage, Variable,
+    Architecture, Error, Function, Inlined, Local, Location, Program, Result, Storage, Variable,
     lines::Row,
     types::{Kind, Member, Type, TypeId},
 };
@@ -28,13 +26,17 @@ fn dwarf_error(error: gimli::Error) -> Error {
 impl Program {
     pub(crate) fn parse(data: &[u8]) -> Result<Self> {
         let elf = object::File::parse(data).map_err(|e| Error(e.to_string()))?;
-        let is_arm = match elf.architecture() {
-            Architecture::Arm => true,
-            // Both kinds of ESP32.
-            Architecture::Riscv32 | Architecture::Xtensa => false,
+        let architecture = match elf.architecture() {
+            object::Architecture::Arm => Architecture::Arm,
+            object::Architecture::Riscv32 => Architecture::RiscV,
+            object::Architecture::Xtensa => Architecture::Xtensa,
             _ => return Err(Error("this is not a program for a microcontroller".into())),
         };
-        let mut program = Self::default();
+        let is_arm = architecture == Architecture::Arm;
+        let mut program = Self {
+            architecture,
+            ..Self::default()
+        };
         for symbol in elf.symbols() {
             // Names of source files have no place in the program.
             if symbol.is_undefined() || symbol.kind() == SymbolKind::File {

@@ -69,7 +69,7 @@ pub enum Command {
         no_build: bool,
     },
     /// Build, write the program to the chip and start it, without debugging.
-    /// The way for an ESP32, through its serial port
+    /// An ESP32 needs only its serial port for this
     Flash {
         /// Write the program that is there already
         #[arg(long)]

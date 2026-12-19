@@ -15,14 +15,13 @@ use std::{
 use api::{
     Call, Event, Failure, Log, Message, Named, Output, Reason, Request, SerialState, State, Status,
 };
-use probe::Register;
 use project::{Project, System};
 use serde_json::Value;
 use settings::Settings;
 use symbols::{Program, Write};
 
 use crate::{
-    Error, Result, assembly,
+    Error, Result, arch, assembly,
     breakpoints::{Breakpoints, DataPlan, Plan},
     build::{self, Job},
     core::{changes, from_dwarf},
@@ -747,10 +746,10 @@ impl Worker {
             }
             Call::GetRegisters(request) => reply(&request, &self.session()?.0.registers()?),
             Call::WriteRegister(request) => {
-                let Some(register) = Register::from_name(&request.name) else {
+                let (session, _) = self.session()?;
+                let Some(register) = session.core.architecture.register(&request.name) else {
                     return error(format!("there is no register `{}`", request.name));
                 };
-                let (session, _) = self.session()?;
                 session.core.write(register, request.value)?;
                 session.changed();
                 self.tell_values();
@@ -894,9 +893,16 @@ impl Worker {
             let number = number.and_then(std::result::Result::ok);
             number.ok_or_else(|| Error(format!("the program has no function `{place}`")))?
         };
-        let address = address & !1;
-        let Some(disassembler) = tools::disassembler(compiler().as_deref()) else {
-            return error("the disassembler comes with the Arm GNU compiler, which is missing");
+        let address = self.program.architecture().code(address);
+        let kind = match &self.session {
+            Some(session) => session.core.architecture,
+            None => arch::of_program(self.program.architecture()),
+        };
+        let name = assembly::disassembler(kind, &self.project()?.target.chip);
+        let Some(disassembler) = tools::disassembler(&name, compiler().as_deref()) else {
+            return error(format!(
+                "the disassembler {name} comes with the compiler for this chip, which is missing"
+            ));
         };
         let (function, range) = assembly::place(&self.program, address);
         let file = self.loaded.as_ref().map(|(path, _)| path);
@@ -907,7 +913,7 @@ impl Worker {
             _ => {
                 let core = &mut self.session()?.0.core;
                 let bytes = memory::read(core, address, assembly::UNKNOWN)?;
-                assembly::read(&disassembler, assembly::Code::Bytes(&bytes), &range)?
+                assembly::read(&disassembler, assembly::Code::Bytes(&bytes, kind), &range)?
             }
         };
         let program = &self.program;
@@ -931,17 +937,15 @@ impl Worker {
         if write && file.is_none() {
             return error("there is no compiled program yet. Build the project first");
         }
-        if project::esp_target(&project.target.chip).is_some() {
-            return error(
-                "an ESP32 cannot be debugged yet. Write the program, and read its text from \
-                 the serial port",
-            );
-        }
         self.failures = 0;
         self.busy("Connecting");
         let opened = open::open(&project)?;
         let mut session = Session::new(opened, &project, &self.program)?;
         let program = &self.program;
+        let wanted = arch::of_program(program.architecture());
+        if self.loaded.is_some() && wanted != session.core.architecture {
+            return error("the program was built for another kind of chip. Build it again");
+        }
         if let (true, Some(file)) = (write, file) {
             let event = Event::State(State::Busy {
                 action: WRITING.into(),
@@ -951,8 +955,10 @@ impl Worker {
                 lines.try_send(message.clone()).ok();
             }
             session.program(&project::images(&self.folder, &project, &file))?;
+            session.catch_faults(program)?;
             session.look(program, Reason::Start)?;
         } else {
+            session.catch_faults(program)?;
             session.look(program, Reason::Request)?;
             if self.loaded.is_some() && !session.has_program(program).unwrap_or(true) {
                 self.output(
@@ -968,8 +974,7 @@ impl Worker {
         let (session, program) = self.session()?;
         if write
             && stop
-            && !project.debug.stop_at.is_empty()
-            && let Some(start) = program.symbol(&project.debug.stop_at)
+            && let Some(start) = start_of(program, &project.debug.stop_at)
         {
             let place = match program.function_range(start) {
                 Some(range) => program.after_prologue(&range),
@@ -1020,8 +1025,8 @@ impl Worker {
         match program.assign(&place, value, frame.as_ref(), core)? {
             Write::Memory(address, bytes) => core.probe.write_memory(address, &bytes)?,
             Write::Register(number, value) => {
-                let register =
-                    from_dwarf(number).ok_or_else(|| Error("unknown register".into()))?;
+                let register = from_dwarf(core.architecture, number)
+                    .ok_or_else(|| Error("unknown register".into()))?;
                 core.write(register, value)?;
             }
         }
@@ -1043,6 +1048,12 @@ impl Worker {
             .and_then(|value| u32::try_from(value).ok())
             .ok_or_else(|| Error(format!("`{text}` is not an address")))
     }
+}
+
+/// Where the program of the user starts. ESP-IDF has another name for `main`.
+fn start_of(program: &Program, name: &str) -> Option<u32> {
+    let own = (name == "main").then(|| program.symbol("app_main"));
+    own.flatten().or_else(|| program.symbol(name))
 }
 
 /// The compiler that the user chose in the settings.

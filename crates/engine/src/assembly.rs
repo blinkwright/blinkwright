@@ -10,6 +10,7 @@ use std::{
 };
 
 use api::{Assembly, Instruction, Location};
+use probe::Architecture;
 use symbols::Program;
 
 use crate::{Error, Result, error};
@@ -23,7 +24,19 @@ pub(crate) const UNKNOWN: u32 = 256;
 pub(crate) enum Code<'a> {
     Program(&'a Path),
     /// Bytes from the chip, for code that is not in the program.
-    Bytes(&'a [u8]),
+    Bytes(&'a [u8], Architecture),
+}
+
+/// The program of the compiler that shows instructions.
+pub(crate) fn disassembler(core: Architecture, chip: &str) -> String {
+    match core {
+        Architecture::Arm => "arm-none-eabi-objdump".into(),
+        Architecture::RiscV => "riscv32-esp-elf-objdump".into(),
+        Architecture::Xtensa => {
+            let family = project::esp_target(chip).unwrap_or_else(|| "esp32".into());
+            format!("xtensa-{family}-elf-objdump")
+        }
+    }
 }
 
 /// The function around an address, or the code from there on.
@@ -54,12 +67,17 @@ pub(crate) fn read(
                 .arg(format!("--stop-address={:#x}", range.end))
                 .arg(elf);
         }
-        Code::Bytes(bytes) => {
+        Code::Bytes(bytes, core) => {
             let name = format!("blinkwright-code-{}.bin", std::process::id());
             let path = env::temp_dir().join(name);
             fs::write(&path, bytes).map_err(|error| Error(error.to_string()))?;
             command
-                .args(["-D", "-z", "-b", "binary", "-marm", "-Mforce-thumb"])
+                .args(["-D", "-z", "-b", "binary"])
+                .args(match core {
+                    Architecture::Arm => &["-marm", "-Mforce-thumb"][..],
+                    Architecture::RiscV => &["-mriscv:rv32"],
+                    Architecture::Xtensa => &["-mxtensa"],
+                })
                 .arg(format!("--adjust-vma={:#x}", range.start))
                 .arg(&path);
             temporary = Some(path);
@@ -97,7 +115,7 @@ fn parse(line: &str) -> Option<Instruction> {
         .collect();
     let arguments = rest.join("  ");
     let target = name
-        .starts_with(['b', 'c'])
+        .starts_with(['b', 'c', 'j'])
         .then(|| target(&arguments))
         .flatten();
     Some(Instruction {

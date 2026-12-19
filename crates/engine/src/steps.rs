@@ -14,9 +14,10 @@ use symbols::Program;
 
 use crate::{
     Result,
+    arch::{call_length, sleep_length},
     core::Core,
     error,
-    session::{Session, sleeps},
+    session::Session,
 };
 
 /// How long a part of a step may keep others waiting.
@@ -93,15 +94,6 @@ impl Core {
     }
 }
 
-/// Number of bytes of a call, or `None` for other instructions.
-fn call_length(instruction: u32) -> Option<u32> {
-    let (first, second) = (instruction & 0xFFFF, instruction >> 16);
-    if first & 0xF800 == 0xF000 && second & 0xD000 == 0xD000 {
-        return Some(4); // BL
-    }
-    (first & 0xFF80 == 0x4780).then_some(2) // BLX with a register
-}
-
 impl Session {
     /// Starts a step. It can be complete when this returns.
     pub fn step(&mut self, program: &Program, kind: StepKind) -> Result<()> {
@@ -136,8 +128,8 @@ impl Session {
 
     fn step_instruction(&mut self, program: &Program) -> Result<()> {
         let pc = self.core.pc()?;
-        if sleeps(self.core.word_at(pc)?) {
-            return self.run_to_address(program, pc + 2, 0, Reason::Step);
+        if let Some(length) = sleep_length(self.core.architecture, self.core.word_at(pc)?) {
+            return self.run_to_address(program, pc + length, 0, Reason::Step);
         }
         self.remember_contents(program);
         self.single_step()?;
@@ -262,10 +254,11 @@ impl Session {
         let instruction = self.core.word_at(pc)?;
         let stack = self.core.sp()?;
         let run_to = |addresses| Next::Wait(Wait { stack, last: false }, addresses);
-        if sleeps(instruction) {
-            return Ok(run_to(vec![pc + 2]));
+        let core = self.core.architecture;
+        if let Some(length) = sleep_length(core, instruction) {
+            return Ok(run_to(vec![pc + length]));
         }
-        if let Some(length) = call_length(instruction)
+        if let Some(length) = call_length(core, instruction)
             && !step.into
         {
             return Ok(run_to(vec![pc + length]));
@@ -350,18 +343,4 @@ enum Next {
     Continue,
     /// Run to one of these addresses.
     Wait(Wait, Vec<u32>),
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn recognises_calls() {
-        assert_eq!(call_length(0xFFC6_F7FF), Some(4)); // bl
-        assert_eq!(call_length(0x0000_4798), Some(2)); // blx r3
-        assert_eq!(call_length(0x0000_4770), None); // bx lr
-        assert_eq!(call_length(0xB9F2_F000), None); // b.w
-        assert!(sleeps(0x1234_BF30));
-    }
 }

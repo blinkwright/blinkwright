@@ -3,10 +3,12 @@
 use nusb::MaybeFuture;
 use serde::Serialize;
 
-use crate::{Error, Result};
+use crate::{Error, Result, esp};
 
 const VENDOR_SEGGER: u16 = 0x1366;
 const VENDOR_ST: u16 = 0x0483;
+const VENDOR_ESPRESSIF: u16 = 0x303A;
+const VENDOR_FTDI: u16 = 0x0403;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
@@ -16,6 +18,11 @@ pub enum ProbeKind {
     StLinkV2,
     StLinkV21,
     StLinkV3,
+    /// The probe inside an ESP32 chip.
+    EspUsb,
+    /// The chip FT2232H, which other adapters have too.
+    EspProg,
+    EspProg2,
 }
 
 impl ProbeKind {
@@ -28,6 +35,9 @@ impl ProbeKind {
             (VENDOR_ST, 0x374d | 0x374e | 0x374f | 0x3753 | 0x3754 | 0x3757) => {
                 Some(Self::StLinkV3)
             }
+            (VENDOR_ESPRESSIF, 0x1001) => Some(Self::EspUsb),
+            (VENDOR_ESPRESSIF, 0x1002) => Some(Self::EspProg2),
+            (VENDOR_FTDI, 0x6010) => Some(Self::EspProg),
             _ => None,
         }
     }
@@ -39,12 +49,29 @@ impl ProbeKind {
             Self::StLinkV2 => "ST-LINK/V2",
             Self::StLinkV21 => "ST-LINK/V2-1",
             Self::StLinkV3 => "STLINK-V3",
+            Self::EspUsb => "ESP32 USB",
+            Self::EspProg => "ESP-Prog",
+            Self::EspProg2 => "ESP-Prog-2",
+        }
+    }
+
+    pub fn is_st_link(self) -> bool {
+        self.id_prefix() == "stlink"
+    }
+
+    /// Whether it can debug this chip.
+    pub fn fits(self, chip: &str) -> bool {
+        match self.id_prefix() {
+            "jlink" => true,
+            "esp" => esp::is_esp(chip),
+            _ => !esp::is_esp(chip),
         }
     }
 
     fn id_prefix(self) -> &'static str {
         match self {
             Self::JLink => "jlink",
+            Self::EspUsb | Self::EspProg | Self::EspProg2 => "esp",
             _ => "stlink",
         }
     }
@@ -101,6 +128,10 @@ fn normalize_serial(kind: ProbeKind, raw: &str) -> String {
     {
         return number.to_string();
     }
+    // An ESP32 uses its network address, such as `7C:DF:A1:00:00:00`.
+    if kind == ProbeKind::EspUsb {
+        return raw.to_owned();
+    }
     if !raw.is_empty() && raw.chars().all(|c| c.is_ascii_alphanumeric()) {
         return raw.to_owned();
     }
@@ -127,6 +158,16 @@ mod tests {
             None,
             "ST virtual COM port"
         );
+    }
+
+    #[test]
+    fn knows_the_chips_of_a_probe() {
+        let own = ProbeKind::from_usb(0x303A, 0x1001).unwrap();
+        assert!(own.fits("ESP32-C3") && !own.fits("STM32F407VG"));
+        assert!(ProbeKind::JLink.fits("ESP32") && ProbeKind::JLink.fits("nRF52840_xxAA"));
+        assert!(ProbeKind::StLinkV2.fits("STM32F407VG") && !ProbeKind::StLinkV2.fits("ESP32"));
+        let info = ProbeInfo::new(own, 0x303A, 0x1001, "7C:DF:A1:00:00:01");
+        assert_eq!(info.id, "esp:7C:DF:A1:00:00:01");
     }
 
     #[test]
