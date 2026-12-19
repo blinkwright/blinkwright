@@ -211,6 +211,13 @@ pub fn compiler_folders(configured: Option<&Path>) -> Vec<PathBuf> {
     folders
 }
 
+/// Shows the instructions of a program. It belongs to the compiler.
+pub fn disassembler(compiler: Option<&Path>) -> Option<PathBuf> {
+    let folders = compiler_folders(compiler).into_iter();
+    let programs = folders.map(|folder| program(&folder, "arm-none-eabi-objdump"));
+    programs.into_iter().find(|path| path.is_file())
+}
+
 /// The search path for build commands, with the tools found here in it. The
 /// user's own order stays first.
 pub fn search_path_for_builds(compiler: Option<&Path>) -> OsString {

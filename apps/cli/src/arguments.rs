@@ -89,7 +89,22 @@ pub enum Command {
     Break(Break),
 
     /// Show the active functions
-    Stack,
+    Stack {
+        /// Show how many bytes of the stack are in use instead
+        #[arg(long = "use")]
+        usage: bool,
+        /// Begin to measure the highest use, which `--use` shows later. Fills
+        /// the free part of the stack with a pattern
+        #[arg(long, conflicts_with = "usage")]
+        measure: bool,
+    },
+    /// Show the instructions of a function, mixed with the source
+    Assembly {
+        /// A function or an address. The place where the program stands
+        /// without this
+        #[arg(default_value = "")]
+        place: String,
+    },
     /// Show the local variables
     Locals {
         /// Number from `stack`
@@ -228,6 +243,29 @@ pub enum MemoryCommand {
         address: String,
         /// Hexadecimal bytes, for example 01A0
         data: String,
+    },
+    /// Search for bytes
+    Find {
+        address: String,
+        /// Number of bytes to search in
+        length: u32,
+        /// Hexadecimal bytes, for example 01A0
+        data: String,
+    },
+    /// Write the same bytes again and again
+    Fill {
+        address: String,
+        /// Number of bytes to write
+        length: u32,
+        #[arg(default_value = "00")]
+        data: String,
+    },
+    /// Compare the flash with the compiled program, or any memory with a file
+    /// that `read --output` has written
+    Compare {
+        #[arg(requires = "file")]
+        address: Option<String>,
+        file: Option<PathBuf>,
     },
 }
 

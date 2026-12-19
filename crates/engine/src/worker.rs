@@ -20,11 +20,11 @@ use settings::Settings;
 use symbols::{Program, Write};
 
 use crate::{
-    Error, Result,
+    Error, Result, assembly,
     breakpoints::{Breakpoints, DataPlan, Plan},
     build,
     core::{changes, from_dwarf},
-    error, open, peripheral,
+    error, memory, open, peripheral,
     peripheral::Peripherals,
     rules::Hits,
     server::{ClientId, Incoming},
@@ -484,6 +484,52 @@ impl Worker {
                 self.load_program();
                 reply(&request, &self.plan_data().watchpoints)
             }
+            Call::GetAssembly(request) => {
+                self.load_program();
+                reply(&request, &self.assembly(request.place.trim())?)
+            }
+            Call::GetStackUse(request) => {
+                let (session, program) = self.session()?;
+                reply(&request, &session.stack_use(program, request.quick)?)
+            }
+            Call::MeasureStack(request) => {
+                let (session, program) = self.session()?;
+                reply(&request, &session.measure_stack(program)?)
+            }
+            Call::FindMemory(request) => {
+                let address = self.address(&request.address)?;
+                let core = &mut self.session()?.0.core;
+                let found = memory::find(core, address, request.length, &request.data)?;
+                reply(&request, &found)
+            }
+            Call::FillMemory(request) => {
+                let address = self.address(&request.address)?;
+                let (session, _) = self.session()?;
+                memory::fill(&mut session.core, address, request.length, &request.data)?;
+                session.changed();
+                self.tell_values();
+                reply(&request, &())
+            }
+            Call::SaveMemory(request) => {
+                let address = self.address(&request.address)?;
+                let core = &mut self.session()?.0.core;
+                memory::save(core, address, request.length, &request.file)?;
+                reply(&request, &())
+            }
+            Call::CompareMemory(request) => {
+                let result = match &request.file {
+                    Some(file) => {
+                        let address = self.address(&request.address)?;
+                        let core = &mut self.session()?.0.core;
+                        memory::compare_file(core, address, file)?
+                    }
+                    None => {
+                        let (session, program) = self.session()?;
+                        memory::compare_program(&mut session.core, program)?
+                    }
+                };
+                reply(&request, &result)
+            }
             Call::BeCareful(request) => {
                 let places = self.effects();
                 self.careful.insert(client, places);
@@ -641,13 +687,55 @@ impl Worker {
                  project settings",
             );
         };
-        let settings = settings::folder().map(|folder| folder.join("settings.toml"));
-        let settings = settings.and_then(|path| Settings::load(&path).ok());
-        let compiler = settings.and_then(|settings| settings.tools.compiler);
+        let compiler = compiler();
         self.building = true;
         let sender = self.sender.clone();
         build::start(&self.folder, command, compiler, client, id, sender);
         Ok(())
+    }
+
+    /// The instructions of a function, or where the program stands.
+    fn assembly(&mut self, place: &str) -> Result<api::Assembly> {
+        let address = if place.is_empty() {
+            let Some(session) = &mut self.session else {
+                return error("name a function, because no chip is connected");
+            };
+            if !session.state.is_halted() {
+                return error("the program runs; halt it, or name a function");
+            }
+            session.core.pc()?
+        } else if let Some(address) = self.program.symbol(place) {
+            address
+        } else if self.session.is_some() {
+            self.address(place)?
+        } else {
+            let number = place.strip_prefix("0x").map(|n| u32::from_str_radix(n, 16));
+            let number = number.and_then(std::result::Result::ok);
+            number.ok_or_else(|| Error(format!("the program has no function `{place}`")))?
+        };
+        let address = address & !1;
+        let Some(disassembler) = tools::disassembler(compiler().as_deref()) else {
+            return error("the disassembler comes with the Arm GNU compiler, which is missing");
+        };
+        let (function, range) = assembly::place(&self.program, address);
+        let file = self.loaded.as_ref().map(|(path, _)| path);
+        let instructions = match (&function, file) {
+            (Some(_), Some(file)) => {
+                assembly::read(&disassembler, assembly::Code::Program(file), &range)?
+            }
+            _ => {
+                let core = &mut self.session()?.0.core;
+                let bytes = memory::read(core, address, assembly::UNKNOWN)?;
+                assembly::read(&disassembler, assembly::Code::Bytes(&bytes), &range)?
+            }
+        };
+        let program = &self.program;
+        Ok(assembly::add_source(
+            program,
+            &self.folder,
+            function,
+            instructions,
+        ))
     }
 
     fn connect(&mut self, write: bool) -> Result<()> {
@@ -764,4 +852,10 @@ impl Worker {
             .and_then(|value| u32::try_from(value).ok())
             .ok_or_else(|| Error(format!("`{text}` is not an address")))
     }
+}
+
+/// The compiler that the user chose in the settings.
+fn compiler() -> Option<PathBuf> {
+    let path = settings::folder()?.join("settings.toml");
+    Settings::load(&path).ok()?.tools.compiler
 }

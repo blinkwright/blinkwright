@@ -31,6 +31,7 @@ const TREND_SECONDS: f64 = 6.;
 const MOST_SUGGESTIONS: usize = 8;
 
 /// The user chose a source line in a debug view.
+#[derive(Clone)]
 pub struct ShowLine {
     pub path: PathBuf,
     pub row: usize,
@@ -78,6 +79,15 @@ fn section(title: &'static str, cx: &App) -> Div {
         .font_weight(FontWeight::MEDIUM)
         .text_color(cx.theme().muted_foreground)
         .child(title)
+}
+
+/// Bytes in a short form.
+fn size_text(bytes: u32) -> String {
+    if bytes < 1024 {
+        format!("{bytes} B")
+    } else {
+        format!("{:.1} KB", f64::from(bytes) / 1024.0)
+    }
 }
 
 fn hint(text: &'static str, cx: &App) -> Div {
@@ -604,6 +614,85 @@ impl Inspector {
         }))
     }
 
+    /// How full the stack is, with the highest use if it is measured.
+    fn stack_use(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+        let stack = self.session.read(cx).stack_use.clone()?;
+        let used = stack.used?;
+        let size = (stack.top - stack.limit).max(1);
+        let theme = cx.theme();
+        let (muted, border) = (theme.muted_foreground, theme.border);
+        let part = |bytes: u32| relative((bytes as f32 / size as f32).min(1.0));
+        let most = stack.highest.unwrap_or(used);
+        let color = if stack.overflow || most as f32 > size as f32 * 0.9 {
+            theme.danger
+        } else {
+            theme.primary
+        };
+        let mut text = format!("{} of {} used", size_text(used), size_text(size));
+        if let Some(highest) = stack.highest {
+            text.push_str(&format!(", {} at most", size_text(highest)));
+        }
+        let about = "Fills the free part of the stack with a pattern, to show the highest use at \
+                     the next stops";
+        Some(
+            v_flex()
+                .px_4()
+                .pt_2()
+                .gap_1()
+                .child(
+                    h_flex()
+                        .justify_between()
+                        .text_size(px(12.))
+                        .text_color(muted)
+                        .child(format!("Stack: {text}"))
+                        .when(stack.highest.is_none(), |line| {
+                            line.child(
+                                Button::new("measure-stack")
+                                    .ghost()
+                                    .xsmall()
+                                    .label("Measure")
+                                    .tooltip(about)
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.session
+                                            .update(cx, |session, cx| session.measure_stack(cx));
+                                    })),
+                            )
+                        }),
+                )
+                .child(
+                    div()
+                        .relative()
+                        .h(px(4.))
+                        .rounded(px(2.))
+                        .bg(border)
+                        .child(
+                            div()
+                                .absolute()
+                                .h_full()
+                                .rounded(px(2.))
+                                .bg(color.opacity(0.35))
+                                .w(part(most)),
+                        )
+                        .child(
+                            div()
+                                .absolute()
+                                .h_full()
+                                .rounded(px(2.))
+                                .bg(color)
+                                .w(part(used)),
+                        ),
+                )
+                .when(stack.overflow, |view| {
+                    view.child(
+                        div()
+                            .text_size(px(12.5))
+                            .text_color(color)
+                            .child("The stack is too small and overwrites other memory."),
+                    )
+                }),
+        )
+    }
+
     fn add_variable_button(&self, cx: &App) -> impl IntoElement + use<> {
         let breakpoints = self.session.read(cx).breakpoints().clone();
         Button::new("add-variable")
@@ -866,6 +955,7 @@ impl Render for Inspector {
                 .child(self.locals(cx))
                 .child(section("Call stack", cx))
                 .child(self.call_stack(cx))
+                .children(self.stack_use(cx))
         });
         let registers = halted.then(|| {
             v_flex()

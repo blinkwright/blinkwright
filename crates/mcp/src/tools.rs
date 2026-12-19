@@ -14,6 +14,7 @@ use crate::{
 /// Long lists cost an assistant a lot and help it little.
 const MOST_ENTRIES: usize = 100;
 const MOST_MEMBERS: usize = 40;
+const MOST_INSTRUCTIONS: usize = 400;
 const MOST_FRAMES: usize = 20;
 const MOST_LINES: usize = 200;
 const MOST_BYTES: u32 = 4096;
@@ -138,6 +139,36 @@ const TOOLS: &[Tool] = &[
         run: read_stack,
     },
     Tool {
+        name: "read_stack_use",
+        title: "Read the stack use",
+        level: Level::Observe,
+        description: "Size of the stack, bytes in use now, and the most bytes in use since \
+                      measure_stack. Tells whether the stack has overwritten other memory.",
+        properties: || json!({}),
+        required: &[],
+        run: |chip, arguments| {
+            let Nothing {} = read(arguments)?;
+            stack_use(chip.ask(GetStackUse { quick: false })?)
+        },
+    },
+    Tool {
+        name: "read_assembly",
+        title: "Read assembly",
+        level: Level::Observe,
+        description: "The instructions of a function, mixed with its source lines. Shows what \
+                      the compiler made, and where exactly the program stands.",
+        properties: || {
+            json!({
+                "place": text("A function or an address. Where the program stands without this")
+            })
+        },
+        required: &[],
+        run: |chip, arguments| {
+            let AssemblyPlace { place } = read(arguments)?;
+            assembly(chip.ask(GetAssembly { place })?)
+        },
+    },
+    Tool {
         name: "read_registers",
         title: "Read core registers",
         level: Level::Observe,
@@ -180,6 +211,60 @@ const TOOLS: &[Tool] = &[
                 "address": format!("{:#010x}", memory.address),
                 "data": hex::encode(&memory.data),
             }))
+        },
+    },
+    Tool {
+        name: "find_in_memory",
+        title: "Find in memory",
+        level: Level::Observe,
+        description: "Addresses in RAM or flash where some bytes are.",
+        properties: || {
+            json!({
+                "address": text("Where to begin, a number or an expression"),
+                "length": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Number of bytes to search in",
+                },
+                "data": text("Hexadecimal bytes, such as 01A0. Numbers begin with the lowest byte"),
+            })
+        },
+        required: &["address", "length", "data"],
+        run: |chip, arguments| {
+            let Search {
+                address,
+                length,
+                data,
+            } = read(arguments)?;
+            let data = bytes(&data)?;
+            let found = chip.ask(FindMemory {
+                address,
+                length,
+                data,
+            })?;
+            let found: Vec<_> = found.iter().map(|a| format!("{a:#010x}")).collect();
+            list(found, |_| true)
+        },
+    },
+    Tool {
+        name: "compare_flash",
+        title: "Compare the flash",
+        level: Level::Observe,
+        description: "Compares the flash with the compiled program, to see whether the chip has \
+                      this program and whether it is damaged.",
+        properties: || json!({}),
+        required: &[],
+        run: |chip, arguments| {
+            let Nothing {} = read(arguments)?;
+            let mut result = chip.ask(CompareMemory {
+                address: String::new(),
+                file: None,
+            })?;
+            let count = result.differences.len();
+            result.differences.truncate(MOST_FRAMES);
+            let mut shown = to_json(&result)?;
+            shown["number_of_differences"] = count.into();
+            Ok(shown)
         },
     },
     Tool {
@@ -337,6 +422,20 @@ const TOOLS: &[Tool] = &[
         },
     },
     Tool {
+        name: "measure_stack",
+        title: "Measure the stack",
+        level: Level::Control,
+        description: "Begins to measure the highest use of the stack, which read_stack_use shows \
+                      later. Fills the free part of the stack with a pattern. The program must \
+                      be halted.",
+        properties: || json!({}),
+        required: &[],
+        run: |chip, arguments| {
+            let Nothing {} = read(arguments)?;
+            stack_use(chip.ask(MeasureStack {})?)
+        },
+    },
+    Tool {
         name: "set_breakpoint",
         title: "Set a breakpoint",
         level: Level::Control,
@@ -471,8 +570,7 @@ const TOOLS: &[Tool] = &[
         required: &["address", "data"],
         run: |chip, arguments| {
             let NewMemory { address, data } = read(arguments)?;
-            let data = hex::decode(data.trim_start_matches("0x"))
-                .ok_or("the data must be hexadecimal bytes, such as 01A0")?;
+            let data = bytes(&data)?;
             let count = data.len();
             chip.ask(WriteMemory { address, data })?;
             Ok(json!({ "written_bytes": count }))
@@ -604,6 +702,21 @@ struct MemoryArguments {
 
 fn usual_length() -> u32 {
     64
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AssemblyPlace {
+    #[serde(default)]
+    place: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Search {
+    address: String,
+    length: u32,
+    data: String,
 }
 
 #[derive(Deserialize)]
@@ -759,7 +872,58 @@ fn list<T: serde::Serialize>(all: Vec<T>, fits: impl Fn(&T) -> bool) -> Result<V
     Ok(result)
 }
 
+fn bytes(text: &str) -> Result<Vec<u8>> {
+    hex::decode(text.trim_start_matches("0x"))
+        .filter(|bytes| !bytes.is_empty())
+        .ok_or_else(|| "the data must be hexadecimal bytes, such as 01A0".into())
+}
+
 // What the larger tools do
+
+fn stack_use(stack: StackUse) -> Result<Value> {
+    Ok(json!({
+        "size": stack.top - stack.limit,
+        "top": format!("{:#010x}", stack.top),
+        "limit": format!("{:#010x}", stack.limit),
+        "below_the_limit": stack.below,
+        "used_now": stack.used,
+        "highest_use": stack.highest,
+        "overflow": stack.overflow,
+    }))
+}
+
+/// Plain text, because it is much shorter than JSON.
+fn assembly(assembly: Assembly) -> Result<Value> {
+    let mut lines = Vec::new();
+    for instruction in assembly.instructions.iter().take(MOST_INSTRUCTIONS) {
+        if let (Some(source), Some(location)) = (&instruction.source, &instruction.location) {
+            lines.push(format!("{}: {source}", location.line));
+        }
+        let line = format!(
+            "  {:08x} {} {}",
+            instruction.address, instruction.name, instruction.arguments
+        );
+        lines.push(line.trim_end().to_owned());
+    }
+    let left_out = assembly
+        .instructions
+        .len()
+        .saturating_sub(MOST_INSTRUCTIONS);
+    if left_out > 0 {
+        lines.push(format!(
+            "{left_out} more instructions; ask for a later address"
+        ));
+    }
+    let file = assembly
+        .instructions
+        .iter()
+        .find_map(|i| i.location.as_ref());
+    Ok(json!({
+        "function": assembly.function,
+        "file": file.map(|location| &location.file),
+        "code": lines,
+    }))
+}
 
 fn variable(name: &str, value: Variable) -> Value {
     let mut result = json!({

@@ -1,8 +1,10 @@
 //! The debugger as the user sees it. The engine does the work.
 
+mod assembly;
 mod bottom;
 mod inspector;
 mod memory;
+mod memory_tools;
 mod peripherals;
 mod plot;
 pub mod rules;
@@ -16,6 +18,17 @@ pub use inspector::{Inspector, ShowLine};
 pub use session::{Session, SessionEvent};
 
 use gpui_kit::{component::ActiveTheme as _, *};
+
+/// A hint in place of content that is not there.
+fn text_note(text: impl Into<SharedString>, cx: &App) -> AnyElement {
+    div()
+        .px_4()
+        .font_family(cx.theme().font_family.clone())
+        .text_size(px(12.5))
+        .text_color(cx.theme().muted_foreground)
+        .child(text.into())
+        .into_any_element()
+}
 
 pub(crate) fn mono(cx: &App) -> SharedString {
     cx.theme().mono_font_family.clone()

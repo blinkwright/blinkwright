@@ -3,8 +3,9 @@
 use std::fmt::Write as _;
 
 use api::{
-    Access, Breakpoint, BreakpointState, Frame, Location, Memory, PeripheralField,
-    PeripheralRegister, Reason, Rule, State, Status, Stop, Variable, WatchpointStatus,
+    Access, Assembly, Breakpoint, BreakpointState, Comparison, Frame, Location, Memory,
+    PeripheralField, PeripheralRegister, Reason, Rule, StackUse, State, Status, Stop, Variable,
+    WatchpointStatus,
 };
 
 pub fn place(location: &Location) -> String {
@@ -129,6 +130,70 @@ pub fn stack(frames: &[Frame]) -> String {
         format!("{index:>2}  {}  {place}", frame.function)
     };
     let lines: Vec<_> = frames.iter().enumerate().map(line).collect();
+    lines.join("\n")
+}
+
+pub fn assembly(assembly: &Assembly) -> String {
+    let mut lines = Vec::new();
+    if let Some(function) = &assembly.function {
+        lines.push(format!("{function}:"));
+    }
+    for instruction in &assembly.instructions {
+        if let (Some(source), Some(location)) = (&instruction.source, &instruction.location) {
+            lines.push(format!("{:>5}  {source}", location.line));
+        }
+        let line = format!(
+            "    {:08x}  {:<10} {:<8} {}",
+            instruction.address, instruction.code, instruction.name, instruction.arguments
+        );
+        lines.push(line.trim_end().to_owned());
+    }
+    lines.join("\n")
+}
+
+pub fn stack_use(stack: &StackUse) -> String {
+    let size = stack.top - stack.limit;
+    let mut lines = vec![format!(
+        "size     {size} bytes, {:#010x} down to {:#010x} ({})",
+        stack.top, stack.limit, stack.below
+    )];
+    match stack.used {
+        Some(used) => lines.push(format!("used     {used} bytes now")),
+        None => lines.push("used     known when the program is halted".into()),
+    }
+    match stack.highest {
+        Some(highest) => lines.push(format!(
+            "highest  {highest} bytes since the measurement began"
+        )),
+        None => lines.push("highest  not measured, see `stack --measure`".into()),
+    }
+    if stack.overflow {
+        lines.push("the stack is too small and overwrites other memory".into());
+    }
+    lines.join("\n")
+}
+
+pub fn comparison(result: &Comparison) -> String {
+    if result.differences.is_empty() {
+        return format!("{} bytes are equal", result.compared);
+    }
+    let digits = |bytes: &[u8]| -> String {
+        let shown = bytes.iter().take(16).map(|byte| format!("{byte:02x}"));
+        shown.collect::<Vec<_>>().join(" ")
+    };
+    let mut lines = vec![format!(
+        "{:<10}{:<8}{:<49}on the chip",
+        "address", "bytes", "expected"
+    )];
+    lines.extend(result.differences.iter().map(|difference| {
+        format!(
+            "{:08x}  {:<8}{:<49}{}",
+            difference.address,
+            difference.length,
+            digits(&difference.wanted),
+            digits(&difference.found)
+        )
+    }));
     lines.join("\n")
 }
 

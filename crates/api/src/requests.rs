@@ -6,8 +6,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::{
-    Breakpoint, Failure, Format, Frame, LineBreakpoint, Location, Problem, Request, State, Static,
-    Status, Variable, Watchpoint, WatchpointStatus, hex,
+    Assembly, Breakpoint, Comparison, Failure, Format, Frame, LineBreakpoint, Location, Problem,
+    Request, StackUse, State, Static, Status, Variable, Watchpoint, WatchpointStatus, hex,
 };
 
 /// Defines the requests, and [`Call`], which is any of them.
@@ -107,6 +107,53 @@ requests! {
     "watchpoints.set" SetWatchpoints { watchpoints: Vec<Watchpoint>, } -> Vec<WatchpointStatus>;
 
     "watchpoints" ListWatchpoints {} -> Vec<WatchpointStatus>;
+
+    /// The instructions of the function at a place: its name, an address, an
+    /// expression, or nothing for where the program stands. Functions also
+    /// work without a chip.
+    "assembly" GetAssembly {
+        #[serde(default)]
+        place: String,
+    } -> Assembly;
+
+    /// How much of the stack is used now, and at most since `stack.measure`.
+    "stack.use" GetStackUse {
+        /// Leaves out the highest use, which takes a moment with a slow probe.
+        #[serde(default)]
+        quick: bool,
+    } -> StackUse;
+
+    /// Fills the free part of the stack with a pattern, to see later how much
+    /// was used. The core must be halted.
+    "stack.measure" MeasureStack {} -> StackUse;
+
+    /// Where these bytes are.
+    "memory.find" FindMemory {
+        address: String,
+        length: u32,
+        #[serde(with = "hex")]
+        data: Vec<u8>,
+    } -> Vec<u32>;
+
+    /// Writes the same bytes again and again.
+    "memory.fill" FillMemory {
+        address: String,
+        length: u32,
+        #[serde(with = "hex")]
+        data: Vec<u8>,
+    } -> Done;
+
+    /// Writes memory to a file, byte by byte.
+    "memory.save" SaveMemory { address: String, length: u32, file: PathBuf, } -> Done;
+
+    /// Compares the memory from an address with such a file, or the flash with
+    /// the compiled program.
+    "memory.compare" CompareMemory {
+        #[serde(default)]
+        address: String,
+        #[serde(default)]
+        file: Option<PathBuf>,
+    } -> Comparison;
 
     /// From now on, refuses to read memory for this client where reading would
     /// change something, such as the data register of a UART. A register that

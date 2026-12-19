@@ -9,9 +9,12 @@ use gpui_kit::{
         dialog::DialogFooter,
         input::{Input, InputState},
         notification::Notification,
+        v_flex,
     },
     *,
 };
+
+use crate::preferences::controls::text_field;
 
 /// Asks for the name of a file or folder.
 pub fn ask_name(
@@ -55,6 +58,71 @@ pub fn ask_value(
             .on_ok(move |_, window, cx| {
                 let name = typed.read(cx).value().trim().to_owned();
                 if let Err(message) = accept(&name, window, cx) {
+                    window.push_notification(Notification::error(message), cx);
+                    return false;
+                }
+                true
+            })
+    });
+}
+
+/// One text in [`ask_values`].
+pub struct Field {
+    name: &'static str,
+    hint: &'static str,
+    value: String,
+}
+
+impl Field {
+    pub fn new(name: &'static str, hint: &'static str, value: &str) -> Self {
+        Self {
+            name,
+            hint,
+            value: value.into(),
+        }
+    }
+}
+
+/// Asks for several texts. The dialog stays open while `accept` returns an
+/// error.
+pub fn ask_values(
+    title: &'static str,
+    button: &'static str,
+    fields: Vec<Field>,
+    accept: impl Fn(&[String], &mut Window, &mut App) -> Result<(), String> + 'static,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let fields = fields.into_iter().map(|field| {
+        let input = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder(field.hint)
+                .default_value(field.value)
+        });
+        (field.name, field.hint, input)
+    });
+    let fields: Rc<Vec<_>> = Rc::new(fields.collect());
+    let needs_focus = Cell::new(true);
+    let accept = Rc::new(accept);
+    window.open_alert_dialog(cx, move |dialog, window, cx| {
+        if needs_focus.replace(false)
+            && let Some((_, _, input)) = fields.first()
+        {
+            input.update(cx, |input, cx| input.focus(window, cx));
+        }
+        let rows = fields.iter();
+        let rows = rows.map(|(name, hint, input)| text_field(name, hint, input, cx));
+        let rows: Vec<_> = rows.collect();
+        let (typed, accept) = (fields.clone(), accept.clone());
+        dialog
+            .confirm()
+            .title(title)
+            .ok_text(button)
+            .child(v_flex().children(rows))
+            .on_ok(move |_, window, cx| {
+                let values = typed.iter().map(|(_, _, input)| input.read(cx).value());
+                let values: Vec<String> = values.map(|value| value.trim().to_owned()).collect();
+                if let Err(message) = accept(&values, window, cx) {
                     window.push_notification(Notification::error(message), cx);
                     return false;
                 }

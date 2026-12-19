@@ -229,6 +229,61 @@ pub struct Frame {
     pub location: Option<Location>,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Assembly {
+    /// `None` for code that belongs to no known function.
+    pub function: Option<String>,
+    pub instructions: Vec<Instruction>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Instruction {
+    pub address: u32,
+    /// The bytes, as the disassembler groups them.
+    pub code: String,
+    pub name: String,
+    pub arguments: String,
+    /// Where a jump or call goes.
+    pub target: Option<u32>,
+    pub location: Option<Location>,
+    /// The text of the source line, at the first instruction of it.
+    pub source: Option<String>,
+}
+
+/// The stack of `main` and of the interrupts. It grows down from `top`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct StackUse {
+    pub top: u32,
+    pub limit: u32,
+    /// What lies below the limit, such as variables.
+    pub below: String,
+    /// Bytes in use. Unknown while the program runs.
+    pub used: Option<u32>,
+    /// The stack has left its place.
+    pub overflow: bool,
+    /// The most bytes in use since the measurement began.
+    pub highest: Option<u32>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Comparison {
+    /// Number of bytes.
+    pub compared: u32,
+    pub differences: Vec<Difference>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Difference {
+    pub address: u32,
+    pub length: u32,
+    /// The first bytes, in the file or program.
+    #[serde(with = "crate::hex")]
+    pub wanted: Vec<u8>,
+    /// The same on the chip.
+    #[serde(with = "crate::hex")]
+    pub found: Vec<u8>,
+}
+
 /// Values of watched variables, several points in time at once.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Samples {

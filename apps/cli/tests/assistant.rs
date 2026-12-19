@@ -142,6 +142,18 @@ fn an_assistant_debugs_the_program() {
     let memory = assistant.call("read_memory", memory);
     assert_eq!(memory["data"].as_str().unwrap().to_lowercase(), "34120000");
 
+    let place = json!({ "place": "motor_step" });
+    let code = assistant.call("read_assembly", place);
+    assert!(code["code"].as_array().unwrap().len() > 20, "{code}");
+    assistant.call("measure_stack", json!({}));
+    let stack = assistant.call("read_stack_use", json!({}));
+    assert!(stack["highest_use"].as_u64().unwrap() > 0, "{stack}");
+    let flash = assistant.call("compare_flash", json!({}));
+    assert_eq!(flash["number_of_differences"], 0, "{flash}");
+    let search = json!({ "address": "&ticks_ms", "length": 4, "data": "3412" });
+    let found = assistant.call("find_in_memory", search);
+    assert_eq!(found["found"].as_array().unwrap().len(), 1, "{found}");
+
     // The data register of USART2 must keep what it has.
     for (tool, arguments) in [
         ("read_memory", json!({ "address": "0x40004400" })),

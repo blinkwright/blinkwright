@@ -105,7 +105,7 @@ impl Workbench {
         let assistant = cx.new(|_| Assistant::new());
         let search = cx.new(|cx| SearchPanel::new(window, cx));
         let inspector = cx.new(|cx| Inspector::new(session.clone(), window, cx));
-        let subscriptions = vec![
+        let mut subscriptions = vec![
             cx.observe(&session, |_, _, cx| cx.notify()),
             cx.subscribe_in(&session, window, |this, _, event, window, cx| {
                 this.session_event(event, window, cx);
@@ -149,6 +149,17 @@ impl Workbench {
                 preferences::apply_theme(window, cx);
             }),
         ];
+        let bottom = cx.new(|cx| BottomPanel::new(session.clone(), window, cx));
+        subscriptions.push(cx.subscribe_in(
+            &bottom,
+            window,
+            |this, _, line: &ShowLine, window, cx| {
+                if let Some(path) = this.find_source(&line.path) {
+                    let start = Position::new(line.row as u32, 0);
+                    this.open_at(path, start, 0, window, cx);
+                }
+            },
+        ));
         let mut this = Self {
             folder: None,
             history: history_path
@@ -169,7 +180,7 @@ impl Workbench {
             project,
             assistant,
             search,
-            bottom: cx.new(|cx| BottomPanel::new(session.clone(), window, cx)),
+            bottom,
             breakpoints,
             session,
             inspector,

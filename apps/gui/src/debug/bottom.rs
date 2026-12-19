@@ -15,6 +15,8 @@ use gpui_kit::{
 };
 
 use super::{
+    ShowLine,
+    assembly::AssemblyView,
     inspector::series_color,
     memory::MemoryView,
     mono,
@@ -28,14 +30,16 @@ use super::{
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tab {
     Plot,
+    Assembly,
     Memory,
     Peripherals,
     Terminal,
     Output,
 }
 
-const TABS: [(Tab, &str); 5] = [
+const TABS: [(Tab, &str); 6] = [
     (Tab::Plot, "Plot"),
+    (Tab::Assembly, "Assembly"),
     (Tab::Memory, "Memory"),
     (Tab::Peripherals, "Peripherals"),
     (Tab::Terminal, "Terminal"),
@@ -45,6 +49,7 @@ const TABS: [(Tab, &str); 5] = [
 pub struct BottomPanel {
     session: Entity<Session>,
     tab: Tab,
+    assembly: Entity<AssemblyView>,
     memory: Entity<MemoryView>,
     peripherals: Entity<PeripheralsView>,
     /// Text for the program.
@@ -52,6 +57,8 @@ pub struct BottomPanel {
     /// Seconds in the plot.
     seconds: u32,
 }
+
+impl EventEmitter<ShowLine> for BottomPanel {}
 
 impl BottomPanel {
     pub fn new(session: Entity<Session>, window: &mut Window, cx: &mut Context<Self>) -> Self {
@@ -67,7 +74,11 @@ impl BottomPanel {
             }
         })
         .detach();
+        let assembly = cx.new(|cx| AssemblyView::new(session.clone(), window, cx));
+        cx.subscribe(&assembly, |_, _, line: &ShowLine, cx| cx.emit(line.clone()))
+            .detach();
         Self {
+            assembly,
             memory: cx.new(|cx| MemoryView::new(session.clone(), window, cx)),
             peripherals: cx.new(|cx| PeripheralsView::new(session.clone(), window, cx)),
             session,
@@ -79,6 +90,9 @@ impl BottomPanel {
 
     pub fn select(&mut self, tab: Tab, cx: &mut Context<Self>) {
         self.tab = tab;
+        self.assembly.update(cx, |assembly, cx| {
+            assembly.set_visible(tab == Tab::Assembly, cx);
+        });
         self.memory.update(cx, |memory, cx| {
             memory.set_visible(tab == Tab::Memory, cx);
         });
@@ -86,6 +100,16 @@ impl BottomPanel {
             peripherals.set_visible(tab == Tab::Peripherals, cx);
         });
         cx.notify();
+    }
+
+    #[cfg(test)]
+    pub fn assembly(&self) -> Entity<AssemblyView> {
+        self.assembly.clone()
+    }
+
+    #[cfg(test)]
+    pub fn memory(&self) -> Entity<MemoryView> {
+        self.memory.clone()
     }
 
     #[cfg(any(test, feature = "measure"))]
@@ -246,6 +270,7 @@ impl Render for BottomPanel {
         let columns = window.viewport_size().width.as_f32() as usize / 2;
         let content = match self.tab {
             Tab::Plot => self.plot(columns, cx),
+            Tab::Assembly => self.assembly.clone().into_any_element(),
             Tab::Memory => self.memory.clone().into_any_element(),
             Tab::Peripherals => self.peripherals.clone().into_any_element(),
             Tab::Terminal => self.terminal(cx),

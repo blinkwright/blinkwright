@@ -720,3 +720,126 @@ fn stops_when_a_variable_changes() {
     thread::sleep(Duration::from_millis(100));
     assert_eq!(debugger.call(GetStatus {}).state, State::Running);
 }
+
+#[test]
+fn shows_the_instructions_with_their_source() {
+    let Some(debugger) = Debugger::new() else {
+        return;
+    };
+    let read = |place: &str| {
+        debugger.call(GetAssembly {
+            place: place.into(),
+        })
+    };
+    // Works before a chip is connected.
+    let main = read("main");
+    assert_eq!(main.function.as_deref(), Some("main"));
+    let call = main.instructions.iter().find(|i| i.target.is_some());
+    assert_eq!(call.unwrap().name, "bl");
+    let sources = main.instructions.iter().filter_map(|i| i.source.as_deref());
+    assert!(sources.clone().any(|source| source == "board_init();"));
+    let fault = debugger.fails(GetAssembly {
+        place: "nothing".into(),
+    });
+    assert!(fault.contains("nothing"), "{fault}");
+
+    let stop = debugger.start();
+    let here = read("");
+    assert_eq!(here, main);
+    assert!(here.instructions.iter().any(|i| i.address == stop.address));
+
+    // Code that is only in the memory of the chip: nop, then bx lr.
+    debugger.call(WriteMemory {
+        address: "0x20001000".into(),
+        data: vec![0x00, 0xBF, 0x70, 0x47],
+    });
+    let code = read("0x20001000");
+    assert_eq!(code.function, None);
+    let names: Vec<_> = code.instructions.iter().map(|i| i.name.as_str()).collect();
+    assert_eq!(names[..2], ["nop", "bx"]);
+}
+
+#[test]
+fn searches_fills_saves_and_compares_memory() {
+    let Some(debugger) = Debugger::new() else {
+        return;
+    };
+    debugger.start();
+    let address = "0x20002000".to_owned();
+    debugger.call(FillMemory {
+        address: address.clone(),
+        length: 10_001,
+        data: vec![0xAB, 0xCD],
+    });
+    debugger.call(WriteMemory {
+        address: "0x20003000".into(),
+        data: vec![1, 2, 3],
+    });
+    let found = debugger.call(FindMemory {
+        address: address.clone(),
+        length: 10_000,
+        data: vec![2, 3],
+    });
+    assert_eq!(found, [0x2000_3001]);
+
+    let file = debugger.folder.join("memory.bin");
+    debugger.call(SaveMemory {
+        address: address.clone(),
+        length: 10_001,
+        file: file.clone(),
+    });
+    assert_eq!(fs::metadata(&file).unwrap().len(), 10_001);
+    let compare = || {
+        debugger.call(CompareMemory {
+            address: address.clone(),
+            file: Some(file.clone()),
+        })
+    };
+    assert!(compare().differences.is_empty());
+    debugger.call(WriteMemory {
+        address: "0x20003001".into(),
+        data: vec![9],
+    });
+    let result = compare();
+    assert_eq!(result.compared, 10_001);
+    assert_eq!(
+        result.differences,
+        [Difference {
+            address: 0x2000_3001,
+            length: 1,
+            wanted: vec![2],
+            found: vec![9],
+        }]
+    );
+    // The flash has the compiled program.
+    let flash = debugger.call(CompareMemory {
+        address: String::new(),
+        file: None,
+    });
+    assert!(flash.compared > 1000 && flash.differences.is_empty());
+}
+
+#[test]
+fn measures_the_stack() {
+    let Some(debugger) = Debugger::new() else {
+        return;
+    };
+    debugger.start();
+    let before = debugger.call(GetStackUse { quick: false });
+    assert_eq!(before.top, 0x2002_0000);
+    assert_eq!((before.below.as_str(), before.highest), ("variables", None));
+    let used = before.used.unwrap();
+    assert!(used > 0 && used < 200 && !before.overflow, "{before:?}");
+
+    let begin = debugger.call(MeasureStack {});
+    assert_eq!(begin.highest, Some(used));
+    debugger.call(Run {});
+    thread::sleep(Duration::from_millis(200));
+    // Functions and interrupts need more than `main` alone. It can be read
+    // while the program runs.
+    let after = debugger.call(GetStackUse { quick: false });
+    assert_eq!(after.used, None);
+    let highest = after.highest.unwrap();
+    assert!(highest > used && highest < 1000, "{after:?}");
+    assert!(debugger.fails(MeasureStack {}).contains("halt"));
+}

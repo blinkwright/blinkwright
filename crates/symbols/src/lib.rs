@@ -89,6 +89,8 @@ pub struct Program {
     symbols: HashMap<String, u32>,
     /// Address and length of all parts in flash, with their content.
     sections: Vec<(u32, Vec<u8>)>,
+    /// Where the variables are, without places kept free for stack and heap.
+    data: Vec<Range<u32>>,
 }
 
 #[derive(Debug)]
@@ -186,6 +188,41 @@ impl Program {
     /// lists assembly code.
     pub fn symbol(&self, name: &str) -> Option<u32> {
         self.symbols.get(name).copied()
+    }
+
+    /// Addresses of the variables whose names have this in them.
+    pub fn symbols_with(&self, part: &str) -> Vec<u32> {
+        let found = self.symbols.iter().filter(|(name, _)| name.contains(part));
+        let mut found: Vec<_> = found.map(|(_, address)| *address).collect();
+        found.sort_unstable();
+        found
+    }
+
+    /// The function around an address and all of its code, with the constants
+    /// behind it. Also for assembly, which has only a name.
+    pub fn code_around(&self, address: u32) -> Option<(&str, Range<u32>)> {
+        let section = self.sections.iter().find_map(|(start, content)| {
+            let range = *start..*start + content.len() as u32;
+            range.contains(&address).then_some(range)
+        })?;
+        let after = |start: &u32| *start > address && *start < section.end;
+        let next = self.symbols.values().copied().filter(after).min();
+        let end = next.unwrap_or(section.end);
+        if let Some(function) = self.function_at(address) {
+            let start = function.range.start;
+            return Some((&function.name, start..end.max(function.range.end)));
+        }
+        let before = self.symbols.iter();
+        let before = before.filter(|(_, start)| **start <= address && **start >= section.start);
+        let (name, start) =
+            before.max_by_key(|(name, start)| (**start, std::cmp::Reverse(*name)))?;
+        Some((name, *start..end))
+    }
+
+    /// Where the variables below an address end.
+    pub fn data_end(&self, top: u32) -> Option<u32> {
+        let ends = self.data.iter().map(|range| range.end);
+        ends.filter(|end| *end <= top).max()
     }
 
     /// The variable or function at an address, with the distance from its start.

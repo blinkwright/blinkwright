@@ -8,9 +8,10 @@ use std::{
 
 use api::{
     Assign, BuildReport, Connect, Connection, Disconnect, Evaluate, Event, Failure, Format, Frame,
-    GetLocals, GetRegisters, GetStack, GetStatus, ListBreakpoints, ListWatchpoints, Pause,
-    RegisterValue, Request, Reset, Run, RunBuild, RunTo, Samples, SendLog, SetBreakpoints,
-    SetWatch, SetWatchpoints, State, Step, StepKind, Stop, Watched,
+    GetLocals, GetRegisters, GetStack, GetStackUse, GetStatus, ListBreakpoints, ListWatchpoints,
+    MeasureStack, Pause, Reason, RegisterValue, Request, Reset, Run, RunBuild, RunTo, Samples,
+    SendLog, SetBreakpoints, SetWatch, SetWatchpoints, StackUse, State, Step, StepKind, Stop,
+    Watched,
 };
 use client::Client;
 use futures_channel::{mpsc, oneshot};
@@ -68,6 +69,8 @@ pub struct Session {
     pub registers: Vec<RegisterValue>,
     /// Values at the last stop.
     pub old_registers: HashMap<String, u32>,
+    /// Unknown if the program does not say where its stack is.
+    pub stack_use: Option<StackUse>,
     pub watch: Tree,
     pub locals: Tree,
     format: Format,
@@ -110,6 +113,7 @@ impl Session {
             frame: 0,
             registers: Vec::new(),
             old_registers: HashMap::new(),
+            stack_use: None,
             watch: Tree::default(),
             locals: Tree::default(),
             format: Format::Automatic,
@@ -460,6 +464,7 @@ impl Session {
         }
         self.read_registers(cx);
         self.read_locals(cx);
+        self.read_stack_use(cx);
         cx.emit(SessionEvent::Place);
     }
 
@@ -468,6 +473,40 @@ impl Session {
             GetRegisters {},
             |this, result, cx| {
                 this.registers = result.unwrap_or_default();
+                cx.notify();
+            },
+            cx,
+        );
+    }
+
+    fn read_stack_use(&mut self, cx: &mut Context<Self>) {
+        // Steps must stay fast, and change the highest use rarely.
+        let stepped = self.stop().is_some_and(|stop| stop.reason == Reason::Step);
+        self.ask(
+            GetStackUse { quick: stepped },
+            move |this, result, cx| {
+                let old = this.stack_use.take().and_then(|old| old.highest);
+                this.stack_use = result.ok();
+                if stepped && let Some(stack) = &mut this.stack_use {
+                    stack.highest = old.max(stack.used).filter(|_| old.is_some());
+                }
+                cx.notify();
+            },
+            cx,
+        );
+    }
+
+    /// Begins to watch the highest use of the stack.
+    pub fn measure_stack(&mut self, cx: &mut Context<Self>) {
+        self.ask(
+            MeasureStack {},
+            |this, result, cx| {
+                match result {
+                    Ok(stack) => this.stack_use = Some(stack),
+                    Err(failure) => {
+                        cx.emit(SessionEvent::Failed(sentence(&failure.message)));
+                    }
+                }
                 cx.notify();
             },
             cx,
@@ -537,6 +576,7 @@ impl Session {
         self.frame = 0;
         self.registers.clear();
         self.old_registers.clear();
+        self.stack_use = None;
         self.locals.clear();
         self.watch.forget_values();
         self.traces.clear();
@@ -831,7 +871,7 @@ impl Session {
 }
 
 /// Messages of the engine are parts of a sentence, like those of compilers.
-fn sentence(message: &str) -> String {
+pub fn sentence(message: &str) -> String {
     let mut letters = message.chars();
     let first = letters.next().map(|c| c.to_uppercase().to_string());
     let end = if message.ends_with(['.', '!', '?']) {

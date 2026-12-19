@@ -457,3 +457,64 @@ fn going_back_returns_to_the_last_place(cx: &mut TestAppContext) {
         });
     });
 }
+
+#[gpui_kit::test]
+fn shows_assembly_memory_and_stack(cx: &mut TestAppContext) {
+    let Some((project, _)) = debug_project("tools") else {
+        return;
+    };
+    let (workbench, mut cx) = open(&project, cx);
+    let bottom = workbench.read_with(&cx, |w, _| w.bottom.clone());
+    let select = |tab, cx: &mut VisualTestContext| {
+        cx.update(|_, cx| bottom.update(cx, |bottom, cx| bottom.select(tab, cx)));
+    };
+    select(Tab::Assembly, &mut cx);
+    cx.update(|window, cx| workbench.update(cx, |w, cx| w.run_or_halt(window, cx)));
+    wait(&workbench, &mut cx, "assembly", |_, cx| {
+        bottom.read(cx).assembly().read(cx).function() == Some("main")
+    });
+    wait(&workbench, &mut cx, "the stack", |w, cx| {
+        let stack = &w.session.read(cx).stack_use;
+        stack.as_ref().is_some_and(|stack| stack.used.is_some())
+    });
+    cx.update(|_, cx| {
+        workbench.update(cx, |w, cx| {
+            w.session
+                .update(cx, |session, cx| session.measure_stack(cx));
+        });
+    });
+    wait(&workbench, &mut cx, "the highest use", |w, cx| {
+        let stack = &w.session.read(cx).stack_use;
+        stack.as_ref().is_some_and(|stack| stack.highest.is_some())
+    });
+
+    select(Tab::Memory, &mut cx);
+    let memory = bottom.read_with(&cx, |bottom, _| bottom.memory());
+    wait(&workbench, &mut cx, "memory", |_, cx| {
+        memory.read(cx).memory.is_some()
+    });
+    // The program keeps the name of its RTT channel in RAM or flash.
+    cx.update(|_, cx| {
+        memory.update(cx, |memory, cx| {
+            memory.find("0x08000000".into(), b"motor control".to_vec(), cx);
+        });
+    });
+    wait(&workbench, &mut cx, "the text", |_, cx| {
+        let memory = memory.read(cx);
+        memory.found.is_some()
+            && memory
+                .memory
+                .as_ref()
+                .is_some_and(|m| m.address > 0x0800_0000)
+    });
+    cx.update(|_, cx| {
+        memory.update(cx, |memory, cx| {
+            let (address, file) = (String::new(), None);
+            memory.compare(api::CompareMemory { address, file }, cx);
+        });
+    });
+    wait(&workbench, &mut cx, "the comparison", |_, cx| {
+        let result = &memory.read(cx).comparison;
+        result.as_ref().is_some_and(|r| r.differences.is_empty())
+    });
+}

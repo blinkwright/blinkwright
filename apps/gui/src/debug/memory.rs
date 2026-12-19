@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use api::{Memory, ReadMemory, WriteMemory};
+use api::{Comparison, Memory, ReadMemory, WriteMemory};
 use gpui_kit::{
     component::{
         ActiveTheme as _, Disableable as _, IconName, Sizable as _,
@@ -18,6 +18,7 @@ use gpui_kit::{
 use super::{
     mono,
     session::{Session, ask},
+    text_note,
 };
 use crate::dialogs;
 
@@ -34,11 +35,11 @@ const PLACES: [(&str, &str); 4] = [
 ];
 
 pub struct MemoryView {
-    session: Entity<Session>,
+    pub(super) session: Entity<Session>,
     input: Entity<InputState>,
     /// What the user wants to see, as a number or an expression.
-    wanted: String,
-    memory: Option<Memory>,
+    pub(super) wanted: String,
+    pub(crate) memory: Option<Memory>,
     /// The same bytes before the last change of the program.
     previous: Option<Memory>,
     problem: Option<String>,
@@ -48,6 +49,11 @@ pub struct MemoryView {
     outdated: bool,
     was_running: bool,
     refresh: Task<()>,
+    /// What the user searched last, and where it was found with which length.
+    pub(super) searched: String,
+    pub(crate) found: Option<(u32, usize)>,
+    /// Shown in place of the bytes.
+    pub(crate) comparison: Option<Comparison>,
 }
 
 impl MemoryView {
@@ -83,6 +89,9 @@ impl MemoryView {
             outdated: false,
             was_running: false,
             refresh: Task::ready(()),
+            searched: String::new(),
+            found: None,
+            comparison: None,
         }
     }
 
@@ -103,6 +112,8 @@ impl MemoryView {
         self.was_running = state == api::State::Running;
         if !state.is_connected() {
             self.memory = None;
+            self.comparison = None;
+            self.found = None;
             self.refresh = Task::ready(());
             return;
         }
@@ -120,13 +131,13 @@ impl MemoryView {
         }
     }
 
-    fn show(&mut self, wanted: String, cx: &mut Context<Self>) {
+    pub(super) fn show(&mut self, wanted: String, cx: &mut Context<Self>) {
         self.wanted = wanted;
         self.previous = None;
         self.read(cx);
     }
 
-    fn read(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn read(&mut self, cx: &mut Context<Self>) {
         // A slow probe must not collect requests.
         if !self.visible || !self.session.read(cx).state().is_connected() {
             return;
@@ -169,10 +180,11 @@ impl MemoryView {
         );
     }
 
-    fn go_to(&mut self, wanted: String, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn go_to(&mut self, wanted: String, window: &mut Window, cx: &mut Context<Self>) {
         self.input.update(cx, |input, cx| {
             input.set_value(wanted.clone(), window, cx);
         });
+        self.comparison = None;
         self.show(wanted, cx);
     }
 
@@ -255,6 +267,8 @@ impl MemoryView {
                         this.go_to(address.into(), window, cx);
                     }))
             }))
+            .child(div().flex_1())
+            .child(self.tools(connected, cx))
     }
 
     fn bytes(&self, memory: &Memory, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -265,7 +279,15 @@ impl MemoryView {
         let changed = |index: usize| {
             previous.is_some_and(|previous| previous.data.get(index) != memory.data.get(index))
         };
+        let found = self.found;
+        let is_found = |address: u32| {
+            found.is_some_and(|(start, length)| {
+                let distance = address.wrapping_sub(start) as usize;
+                distance < length
+            })
+        };
         let (muted, warning) = (cx.theme().muted_foreground, cx.theme().warning);
+        let selection = cx.theme().selection;
         let hover = cx.theme().secondary_hover;
         let rows = memory.data.chunks(ROW).enumerate().map(|(row, bytes)| {
             let text: String = bytes.iter().map(|byte| letter(*byte)).collect();
@@ -280,6 +302,7 @@ impl MemoryView {
                     .cursor_pointer()
                     .hover(|cell| cell.bg(hover))
                     .when(column % 8 == 0 && column > 0, |cell| cell.ml_2())
+                    .when(is_found(address), |cell| cell.bg(selection))
                     .when(changed(index), |cell| cell.text_color(warning))
                     .child(format!("{byte:02X}"))
                     .on_click(cx.listener(move |this, _, window, cx| {
@@ -316,13 +339,17 @@ impl Render for MemoryView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let connected = self.session.read(cx).state().is_connected();
         let content = match (&self.memory, &self.problem) {
-            (_, _) if !connected => note("Memory is visible while a chip is connected.", cx),
-            (_, Some(problem)) => note(problem.clone(), cx),
+            (_, _) if !connected => text_note("Memory is visible while a chip is connected.", cx),
+            (_, Some(problem)) => text_note(problem.clone(), cx),
+            _ if self.comparison.is_some() => {
+                let result = self.comparison.clone().unwrap_or_default();
+                self.differences(&result, cx).into_any_element()
+            }
             (Some(memory), None) => {
                 let memory = memory.clone();
                 self.bytes(&memory, cx).into_any_element()
             }
-            (None, None) => note("Reading…", cx),
+            (None, None) => text_note("Reading…", cx),
         };
         v_flex().size_full().child(self.bar(connected, cx)).child(
             div()
@@ -335,13 +362,4 @@ impl Render for MemoryView {
                 .child(content),
         )
     }
-}
-
-fn note(text: impl Into<SharedString>, cx: &App) -> AnyElement {
-    div()
-        .px_4()
-        .font_family(cx.theme().font_family.clone())
-        .text_color(cx.theme().muted_foreground)
-        .child(text.into())
-        .into_any_element()
 }

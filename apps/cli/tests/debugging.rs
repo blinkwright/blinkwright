@@ -42,7 +42,20 @@ fn debugs_from_the_command_line() {
     assert!(log.contains(" now is "), "{log}");
 
     project.text(&["break", "clear"]);
+    project.text(&["halt"]);
+    let code = project.text(&["assembly", "main"]);
+    assert!(
+        code.contains("board_init();") && code.contains("bl "),
+        "{code}"
+    );
+    project.text(&["stack", "--measure"]);
+    let compared = project.text(&["memory", "compare"]);
+    assert!(compared.contains("bytes are equal"), "{compared}");
+    let found = project.text(&["memory", "find", "&ticks_ms", "64", "00"]);
+    assert!(found.starts_with("0x200"), "{found}");
     project.text(&["run"]);
+    let stack = project.text(&["stack", "--use"]);
+    assert!(stack.contains("since the measurement"), "{stack}");
     let table = project.text(&["watch", "ticks_ms", "--rate", "50", "--seconds", "0.5"]);
     let mut lines = table.lines();
     assert_eq!(lines.next(), Some("time,ticks_ms"));

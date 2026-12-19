@@ -6,7 +6,7 @@ mod output;
 
 use std::{
     collections::BTreeMap,
-    env, fs,
+    env,
     io::Write as _,
     path::{Path, PathBuf},
     process::ExitCode,
@@ -268,7 +268,19 @@ impl Session {
                 self.show(&state, output::state);
             }
             Command::Break(command) => self.breakpoints(command)?,
-            Command::Stack => {
+            Command::Stack { usage: true, .. } => {
+                let stack = self.call(GetStackUse { quick: false })?;
+                self.show(&stack, output::stack_use);
+            }
+            Command::Stack { measure: true, .. } => {
+                let stack = self.call(MeasureStack {})?;
+                self.show(&stack, output::stack_use);
+            }
+            Command::Assembly { place } => {
+                let assembly = self.call(GetAssembly { place })?;
+                self.show(&assembly, output::assembly);
+            }
+            Command::Stack { .. } => {
                 let frames = self.call(GetStack {})?;
                 self.show(&frames, |frames| output::stack(frames));
             }
@@ -308,7 +320,7 @@ impl Session {
                     lines.collect::<Vec<_>>().join("\n")
                 });
             }
-            Command::Memory(command) => self.memory(command)?,
+            Command::Memory(command) => return self.memory(command),
             Command::Peripheral(command) => self.peripheral(command)?,
             Command::Log { seconds } => self.log(seconds)?,
         }
@@ -548,27 +560,76 @@ impl Session {
         print_line(&format!("{:.4},{}", sample.time, values.join(",")));
     }
 
-    fn memory(&self, command: MemoryCommand) -> Result<()> {
+    /// Returns false if a comparison found differences.
+    fn memory(&self, command: MemoryCommand) -> Result<bool> {
+        let bytes = |text: &str| {
+            hex::decode(text.trim_start_matches("0x"))
+                .filter(|bytes| !bytes.is_empty())
+                .ok_or("the data must be hexadecimal bytes, for example 01A0")
+        };
         match command {
             MemoryCommand::Read {
                 address,
                 length,
-                output,
+                output: Some(file),
+            } => {
+                // The engine has another working folder.
+                let file = std::path::absolute(file).map_err(|error| error.to_string())?;
+                self.call(SaveMemory {
+                    address,
+                    length,
+                    file,
+                })?;
+            }
+            MemoryCommand::Read {
+                address, length, ..
             } => {
                 let memory = self.call(ReadMemory { address, length })?;
-                match output {
-                    Some(path) => fs::write(&path, &memory.data)
-                        .map_err(|error| format!("{}: {error}", path.display()))?,
-                    None => self.show(&memory, output::memory),
-                }
+                self.show(&memory, output::memory);
             }
             MemoryCommand::Write { address, data } => {
-                let data = hex::decode(data.trim_start_matches("0x"))
-                    .ok_or("the data must be hexadecimal bytes, for example 01A0")?;
+                let data = bytes(&data)?;
                 self.call(WriteMemory { address, data })?;
             }
+            MemoryCommand::Find {
+                address,
+                length,
+                data,
+            } => {
+                let data = bytes(&data)?;
+                let found = self.call(FindMemory {
+                    address,
+                    length,
+                    data,
+                })?;
+                self.show(&found, |found| {
+                    let lines = found.iter().map(|address| format!("{address:#010x}"));
+                    lines.collect::<Vec<_>>().join("\n")
+                });
+                return Ok(!found.is_empty());
+            }
+            MemoryCommand::Fill {
+                address,
+                length,
+                data,
+            } => {
+                let data = bytes(&data)?;
+                self.call(FillMemory {
+                    address,
+                    length,
+                    data,
+                })?;
+            }
+            MemoryCommand::Compare { address, file } => {
+                let file = file.map(std::path::absolute).transpose();
+                let file = file.map_err(|error| error.to_string())?;
+                let address = address.unwrap_or_default();
+                let result = self.call(CompareMemory { address, file })?;
+                self.show(&result, output::comparison);
+                return Ok(result.differences.is_empty());
+            }
         }
-        Ok(())
+        Ok(true)
     }
 
     fn peripheral(&self, command: PeripheralCommand) -> Result<()> {

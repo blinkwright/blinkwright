@@ -6,7 +6,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use api::{Connection, Frame, Halt, Printed, Reason, State, Stop};
+use api::{Connection, Frame, Halt, Printed, Reason, StackUse, State, Stop};
 use probe::{Register, WatchpointLimits, target};
 use project::Project;
 use symbols::Program;
@@ -19,6 +19,7 @@ use crate::{
     open::Opened,
     rtt::Rtt,
     rules::{Content, Hits, Mark},
+    stack::{self, Painted},
     steps::Goal,
 };
 
@@ -56,6 +57,8 @@ pub(crate) struct Session {
     /// The active functions, read once for each halt.
     frames: Option<Vec<symbols::Frame>>,
     rtt: Option<Rtt>,
+    /// Where the use of the stack is measured.
+    painted: Option<Painted>,
 }
 
 impl Session {
@@ -93,6 +96,7 @@ impl Session {
             goal: None,
             frames: None,
             rtt: Rtt::new(program),
+            painted: None,
         })
     }
 
@@ -105,6 +109,7 @@ impl Session {
         self.marks.clear();
         self.watched.clear();
         self.contents.clear();
+        self.painted = None;
         Ok(())
     }
 
@@ -403,6 +408,18 @@ impl Session {
             location: frame.location.clone(),
         });
         Ok(frames.collect())
+    }
+
+    pub fn stack_use(&mut self, program: &Program, quick: bool) -> Result<StackUse> {
+        let halted = self.state.is_halted();
+        let painted = self.painted.filter(|_| !quick);
+        stack::look(program, &mut self.core, halted, painted)
+    }
+
+    pub fn measure_stack(&mut self, program: &Program) -> Result<StackUse> {
+        self.need_halt()?;
+        self.painted = Some(stack::paint(program, &mut self.core)?);
+        self.stack_use(program, false)
     }
 
     pub fn registers(&mut self) -> Result<Vec<api::RegisterValue>> {

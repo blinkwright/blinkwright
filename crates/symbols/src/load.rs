@@ -56,6 +56,12 @@ impl Program {
             };
             let writable = sh_flags.0 & object::elf::SHF_WRITE.0 != 0;
             let loaded = sh_flags.0 & object::elf::SHF_ALLOC.0 != 0;
+            let name = section.name().unwrap_or_default();
+            let reserved = name.contains("stack") || name.contains("heap");
+            if loaded && writable && !reserved && section.size() > 0 {
+                let start = section.address() as u32;
+                program.data.push(start..start + section.size() as u32);
+            }
             if loaded
                 && !writable
                 && let Ok(content) = section.data()
