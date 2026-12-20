@@ -47,7 +47,7 @@ impl Snapshot {
         {
             return Err("The script changed. Reopen Memory regions and review it again.".into());
         }
-        let draft = linker::change(&self.text, region, origin, length)?;
+        let draft = preview::linker_draft(&self.path, &self.text, region, origin, length)?;
         self.editor
             .update(cx, |field, cx| field.replace_all(draft, window, cx));
         Ok(())
@@ -105,10 +105,35 @@ impl Snapshot {
                     .gap_3()
                     .justify_between()
                     .child(
-                        div()
-                            .text_sm()
-                            .font_family(crate::debug::mono(cx))
-                            .child(text),
+                        v_flex()
+                            .flex_1()
+                            .gap_1()
+                            .child(
+                                div()
+                                    .text_sm()
+                                    .font_family(crate::debug::mono(cx))
+                                    .child(text.lines().next().unwrap_or_default().to_owned()),
+                            )
+                            .children(r.bank.as_ref().filter(|_| r.check().is_ok()).map(|bank| {
+                                let part = |n: u64| relative(n as f32 / bank.length as f32);
+                                div()
+                                    .relative()
+                                    .w_full()
+                                    .h(px(6.))
+                                    .bg(cx.theme().sidebar)
+                                    .child(
+                                        div()
+                                            .absolute()
+                                            .h_full()
+                                            .left(part(r.origin - bank.origin))
+                                            .w(part(r.length))
+                                            .bg(cx.theme().success),
+                                    )
+                            }))
+                            .child(crate::preferences::controls::muted(
+                                r.check().err().unwrap_or_else(|| r.limits()),
+                                cx,
+                            )),
                     )
                     .child(
                         Button::new(("region", i))
@@ -176,7 +201,7 @@ fn open_rows(
         let mut body=v_flex().id("preview").gap_3()
             .max_h(window.viewport_size().height-px(205.)).overflow_y_scroll();
         if matches!(rows.first(),Some(Block::Region(_))){
-            let hint="Check the chip memory map before saving. Undo and auto-save follow editor settings.";
+            let hint="Bars show the assigned range in each known bank. Check usage in the build log. Editor auto-save applies.";
             body=body.child(crate::preferences::controls::muted(hint,cx));
         }
         if rows.is_empty(){body=body.child("No content to display.");}

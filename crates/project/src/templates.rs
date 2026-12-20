@@ -37,29 +37,29 @@ enum Recipe {
 
 #[derive(Clone, Copy)]
 struct Layout {
-    flash: &'static str,
-    ram: &'static str,
+    flash: u32,
+    ram: u32,
     m0: bool,
 }
 
 const F031_K6: Layout = Layout {
-    flash: "32K",
-    ram: "4K",
+    flash: 32,
+    ram: 4,
     m0: true,
 };
 const F401_E: Layout = Layout {
-    flash: "512K",
-    ram: "96K",
+    flash: 512,
+    ram: 96,
     m0: false,
 };
 const F401_C: Layout = Layout {
-    flash: "256K",
-    ram: "64K",
+    flash: 256,
+    ram: 64,
     m0: false,
 };
 const F446_RE: Layout = Layout {
-    flash: "512K",
-    ram: "128K",
+    flash: 512,
+    ram: 128,
     m0: false,
 };
 
@@ -209,6 +209,13 @@ pub const STARTERS: &[Starter] = &[
         tools: "Zephyr workspace, west and SDK",
         recipe: Recipe::Zephyr { blink: false },
     },
+    esp("esp32c2", "ESP32-C2 · ESP-IDF hello", "ESP32-C2"),
+    esp("esp32c5", "ESP32-C5 · ESP-IDF hello", "ESP32-C5"),
+    esp("esp32c61", "ESP32-C61 · ESP-IDF hello", "ESP32-C61"),
+    esp("esp32h2", "ESP32-H2 · ESP-IDF hello", "ESP32-H2"),
+    esp("esp32p4", "ESP32-P4 · ESP-IDF hello", "ESP32-P4"),
+    esp("esp32s2", "ESP32-S2 · ESP-IDF hello", "ESP32-S2"),
+    esp("esp32s31", "ESP32-S31 · ESP-IDF hello", "ESP32-S31"),
     esp("esp32c3", "ESP32-C3 · ESP-IDF hello", "ESP32-C3"),
     esp("esp32c6", "ESP32-C6 · ESP-IDF hello", "ESP32-C6"),
     esp("esp32s3", "ESP32-S3 · ESP-IDF hello", "ESP32-S3"),
@@ -262,6 +269,25 @@ pub const STARTERS: &[Starter] = &[
     },
 ];
 
+pub(crate) fn bank(chip: &str, name: &str) -> Option<crate::linker::Bank> {
+    let s = STARTERS
+        .iter()
+        .find(|s| s.stm32() && s.chip.eq_ignore_ascii_case(chip))?;
+    let Recipe::Stm32 { layout, .. } = s.recipe else {
+        return None;
+    };
+    let (origin, kib) = match name {
+        "FLASH" => (0x0800_0000, layout.flash),
+        "RAM" => (0x2000_0000, layout.ram),
+        _ => return None,
+    };
+    Some(crate::linker::Bank {
+        chip: s.chip,
+        origin,
+        length: u64::from(kib) * 1024,
+    })
+}
+
 impl Starter {
     pub fn stm32(self) -> bool {
         matches!(self.recipe, Recipe::Stm32 { .. })
@@ -296,7 +322,7 @@ impl Starter {
         };
         match self.recipe {
             Recipe::Stm32 { layout, .. } => format!(
-                "{board}{} · {} flash · {} RAM",
+                "{board}{} · {}K flash · {}K RAM",
                 if layout.m0 { "Cortex-M0" } else { "Cortex-M4" },
                 layout.flash,
                 layout.ram
@@ -661,10 +687,15 @@ fn generate_stm32(
     files.add("src/main.c", &main.replace("@PIN@", pin))?;
     files.add(
         "memory.ld",
-        &include_str!("../../../firmware/boards/common/memory.ld.in")
-            .replace("${START}", "0x08000000")
-            .replace("${FLASH}", flash)
-            .replace("${RAM}", ram),
+        &concat!(
+            include_str!("../../../firmware/boards/common/memory.ld.in"),
+            include_str!("../templates/bounds.ld")
+        )
+        .replace("@FLASH@", &format!("{flash}K"))
+        .replace("@RAM@", &format!("{ram}K"))
+        .replace("${START}", "0x08000000")
+        .replace("${FLASH}", &format!("{flash}K"))
+        .replace("${RAM}", &format!("{ram}K")),
     )?;
     files.add("src/startup.c", include_str!("../templates/startup.c"))?;
     Ok(())
@@ -708,6 +739,16 @@ mod tests {
             assert!(!root.join("bad").exists());
         }
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn esp_starters_select_the_exact_family() {
+        for chip in crate::ESP_CHIPS {
+            let target = crate::esp_target(chip).unwrap();
+            let entry = starter(&target).unwrap();
+            assert_eq!(entry.chip, chip);
+            assert!(entry.esp_compiler().is_some());
+        }
     }
 
     #[test]

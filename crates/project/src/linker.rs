@@ -1,7 +1,61 @@
 //! Numeric GNU ld MEMORY regions. Never evaluate expressions or rewrite other sections.
 use regex::Regex;
 use serde::Serialize;
-use std::{ops::Range, sync::LazyLock};
+use std::{io::Read, ops::Range, path::Path, sync::LazyLock};
+
+#[derive(Clone, Debug, Serialize)]
+pub struct Bank {
+    pub chip: &'static str,
+    pub origin: u64,
+    pub length: u64,
+}
+
+impl Bank {
+    fn last(&self) -> u64 {
+        self.origin + self.length - 1
+    }
+    fn contains(&self, r: &Region) -> bool {
+        r.origin >= self.origin && r.last <= self.last()
+    }
+}
+
+fn configured_chip(path: &Path) -> Result<String, String> {
+    if path.file_name().and_then(|n| n.to_str()) != Some("memory.ld") {
+        return Ok(String::new());
+    }
+    let config = path.with_file_name(crate::FILE_NAME);
+    let meta = match config.symlink_metadata() {
+        Ok(meta) => meta,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(String::new()),
+        Err(e) => {
+            return Err(format!(
+                "Check project settings before editing memory ({e})."
+            ));
+        }
+    };
+    if !meta.is_file() || meta.len() > 1024 * 1024 {
+        return Err("Use a regular blinkwright.toml up to 1 MiB for memory checks.".into());
+    }
+    let mut text = String::new();
+    std::fs::File::open(config)
+        .and_then(|f| f.take(1024 * 1024 + 1).read_to_string(&mut text))
+        .map_err(|_| "Cannot read blinkwright.toml. Check project settings.")?;
+    if text.len() > 1024 * 1024 {
+        return Err("Check the size of blinkwright.toml.".into());
+    }
+    let project: crate::Project =
+        toml::from_str(&text).map_err(|_| "Repair blinkwright.toml before editing memory.")?;
+    Ok(project.target.chip)
+}
+
+pub fn for_file(path: &Path, source: &str) -> Result<Vec<Region>, String> {
+    let chip = configured_chip(path)?;
+    let mut entries = regions(source)?;
+    for region in &mut entries {
+        region.bank = crate::templates::bank(&chip, &region.name);
+    }
+    Ok(entries)
+}
 
 #[derive(Clone, Debug, Serialize)]
 pub struct Region {
@@ -10,10 +64,58 @@ pub struct Region {
     pub origin: u64,
     pub length: u64,
     pub last: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bank: Option<Bank>,
     #[serde(skip)]
     origin_span: Range<usize>,
     #[serde(skip)]
     length_span: Range<usize>,
+}
+
+impl Region {
+    pub fn limits(&self) -> String {
+        let Some(bank) = &self.bank else {
+            return "Device limits unknown".into();
+        };
+        if !bank.contains(self) {
+            return format!(
+                "Outside {} bank {:#010X}–{:#010X}",
+                bank.chip,
+                bank.origin,
+                bank.last()
+            );
+        }
+        format!(
+            "{} · {} KiB · {} bytes before, {} after",
+            bank.chip,
+            bank.length / 1024,
+            self.origin - bank.origin,
+            bank.last() - self.last
+        )
+    }
+
+    pub fn check(&self) -> Result<(), String> {
+        if let Some(bank) = &self.bank {
+            if !bank.contains(self) {
+                return Err(format!(
+                    "Keep {} inside {} addresses {:#010X}–{:#010X}. Reduce the length when moving the origin.",
+                    self.name,
+                    bank.chip,
+                    bank.origin,
+                    bank.last()
+                ));
+            }
+            if self.name == "RAM" && !(self.last + 1).is_multiple_of(8) {
+                return Err(
+                    "Align the top of RAM to eight bytes for the initial stack pointer.".into(),
+                );
+            }
+            if self.name == "FLASH" && !self.origin.is_multiple_of(512) {
+                return Err("Align FLASH to 512 bytes for the starter vector table.".into());
+            }
+        }
+        Ok(())
+    }
 }
 
 static ENTRY: LazyLock<Regex> = LazyLock::new(|| {
@@ -21,7 +123,8 @@ static ENTRY: LazyLock<Regex> = LazyLock::new(|| {
 });
 static HEADER: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?m)^[ \t]*MEMORY[ \t\r\n]*\{").unwrap());
-static COMMENTS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?s)/\*.*?\*/").unwrap());
+static MASKED: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"(?s)/\*.*?\*/|"[^"\r\n\\]*""#).unwrap());
 const UNSUPPORTED: &str =
     "Open the source editor for scripts with expressions, includes or nonstandard MEMORY syntax.";
 
@@ -49,10 +152,14 @@ pub fn regions(source: &str) -> Result<Vec<Region>, String> {
         return Err("Open linker scripts larger than 1 MiB as text.".into());
     }
     let mut masked = source.as_bytes().to_vec();
-    for span in COMMENTS.find_iter(source) {
+    for span in MASKED.find_iter(source) {
         for c in &mut masked[span.range()] {
             if *c != b'\n' {
-                *c = b' ';
+                *c = if span.as_str().starts_with('"') {
+                    b'?'
+                } else {
+                    b' '
+                };
             }
         }
     }
@@ -102,6 +209,7 @@ pub fn regions(source: &str) -> Result<Vec<Region>, String> {
             origin,
             length,
             last,
+            bank: None,
             attributes: caps.get(2).map_or("", |m| m.as_str()).into(),
             origin_span: span(3),
             length_span: span(4),
@@ -134,6 +242,40 @@ pub fn change(source: &str, name: &str, origin: &str, length: &str) -> Result<St
 mod tests {
     use super::*;
     const SCRIPT: &str = "/* MEMORY { invalid } */\r\nMEMORY\r\n{\r\n FLASH (rx) : ORIGIN = 0x08000000, LENGTH = 512K /* keep */\r\n RAM (rwx) : ORIGIN = 0x20000000, LENGTH = 96K\r\n}\r\nSECTIONS {}";
+    #[test]
+    fn exact_starter_limits_are_checked_before_writing() {
+        let folder = crate::tests::folder("linker-banks");
+        let project = crate::create_project(&folder, "test", "stm32f401cc").unwrap();
+        let path = project.join("memory.ld");
+        let source = std::fs::read_to_string(&path).unwrap();
+        let draft = |name, origin, length| {
+            crate::preview::linker_draft(&path, &source, name, origin, length)
+        };
+        for (region, origin, len) in [
+            ("FLASH", "0x08004000", "256K"),
+            ("FLASH", "0x08000004", "128K"),
+            ("RAM", "0x20000000", "65532"),
+            ("RAM", "0x20000000", "96K"),
+            ("RAM", "0x10000000", "8K"),
+        ] {
+            assert!(draft(region, origin, len).is_err());
+        }
+        let smaller = draft("FLASH", "0x08004000", "240K").unwrap();
+        let regions = for_file(&path, &smaller).unwrap();
+        assert_eq!(regions[0].bank.as_ref().unwrap().length, 256 * 1024);
+        assert!(regions[0].limits().contains("16384 bytes before"));
+        assert!(smaller.contains("FLASH exceeds device limits"));
+        assert_eq!(source, std::fs::read_to_string(&path).unwrap());
+        std::fs::write(project.join(crate::FILE_NAME), "[target]\nchip='STM32F401'").unwrap();
+        assert!(
+            for_file(&path, &source)
+                .unwrap()
+                .iter()
+                .all(|r| r.bank.is_none())
+        );
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
     #[test]
     fn memory_patch_preserves_comments_and_checks_the_whole_layout() {
         let draft = change(SCRIPT, "FLASH", "0x08004000", "496K").unwrap();

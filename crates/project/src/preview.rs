@@ -37,8 +37,13 @@ impl Block {
                 sample,
             } => format!("{address:#010X}   {length} bytes   gap {gap}   {sample}"),
             Self::Region(r) => format!(
-                "{} ({})   {:#010X} – {:#010X}   {} bytes",
-                r.name, r.attributes, r.origin, r.last, r.length
+                "{} ({})   {:#010X} – {:#010X}   {} bytes\n{}",
+                r.name,
+                r.attributes,
+                r.origin,
+                r.last,
+                r.length,
+                r.limits()
             ),
         }
     }
@@ -80,7 +85,11 @@ pub fn linker_draft(
     {
         return Err("Choose a GNU .ld file.".into());
     }
-    linker::change(text, name, origin, length)
+    let draft = linker::change(text, name, origin, length)?;
+    for region in linker::for_file(path, &draft)? {
+        region.check()?;
+    }
+    Ok(draft)
 }
 
 pub fn blocks(path: &Path, source: &str) -> Result<Vec<Block>, String> {
@@ -90,7 +99,7 @@ pub fn blocks(path: &Path, source: &str) -> Result<Vec<Block>, String> {
         .unwrap_or_default()
         .to_ascii_lowercase();
     let result = match ext.as_str() {
-        "ld" => linker::regions(source)?
+        "ld" => linker::for_file(path, source)?
             .into_iter()
             .map(Block::Region)
             .collect(),

@@ -11,7 +11,7 @@ Launch `blinkwright-ide --welcome` to see the start screen without reopening the
 3. Enter a name and choose the parent with **Browse**. The wizard shows the destination before writing. Use **Back** to revise an earlier choice.
 4. Review the build tools and optional debug tools. **Create project** works offline. **Create and build** also compiles when build prerequisites are detected and a target is set. Neither option flashes a device.
 
-To capture the five onboarding screens with the native renderer on macOS, use a fresh output directory. Set `BLINKWRIGHT_COMPACT=1` for the minimum window size. The run checks the wizard steps and exits without creating firmware.
+To capture the six onboarding screens with the native renderer on macOS, use a fresh output directory. Set `BLINKWRIGHT_COMPACT=1` for the minimum window size. The run checks the wizard steps and exits without creating firmware.
 
 ```sh
 out=$(mktemp -d)
@@ -36,7 +36,7 @@ Project names start with an ASCII letter and contain up to 64 ASCII letters, dig
 | `emulator` | STM32F407 motor control | `cmake --preset debug && cmake --build --preset debug` |
 | `stm32f031k6`, `stm32f401cc`, `stm32f401ce`, `stm32f401re`, `stm32f446re` | Empty firmware, reset clocks, no GPIO setup | Same CMake commands |
 | `zephyr` | No preset chip or board, no LED required | `west build -b <board>` |
-| `esp32c3`, `esp32c6`, `esp32s3` | ESP-IDF greeting, default console | `idf.py set-target <id>` then `idf.py build` |
+| `esp32c2`, `esp32c3`, `esp32c5`, `esp32c6`, `esp32c61`, `esp32h2`, `esp32p4`, `esp32s2`, `esp32s3`, `esp32s31` | ESP-IDF greeting, default console | `idf.py set-target <id>` then `idf.py build` |
 | `nucleo-f031k6`, `nucleo-f401re`, `nucleo-f446re` | Bare-metal LED blink with reset clocks | Same CMake commands |
 | `nucleo-f031k6-hal` | HAL blink, STM32CubeF0 1.12.0 | Same CMake commands |
 | `nucleo-f401re-hal`, `nucleo-f446re-hal` | HAL blink, STM32CubeF4 1.28.3 | Same CMake commands |
@@ -52,9 +52,13 @@ blinkwright new sensor --board stm32f401cc --release --optimization Os --define 
 blinkwright new radio --board zephyr --zephyr-board nrf52840dk/nrf52840
 ```
 
-MCP `create_project` accepts an optional `options` object with `release`, `optimization`, `defines` (array), `probe` and `zephyr_board`. The latter applies to the generic Zephyr starter only. Choose a board supported by the installed workspace. Name validation does not check SDK availability.
+MCP `create_project` accepts an optional `options` object with `release`, `analyze`, `optimization`, `defines` (array), `probe` and `zephyr_board`. The latter applies to the generic Zephyr starter only. Choose a board supported by the installed workspace. Name validation does not check SDK availability.
 
 For HAL projects, install the matching firmware package with CubeMX or get [CubeF0 v1.12.0](https://github.com/STMicroelectronics/STM32CubeF0/tree/v1.12.0) or [CubeF4 v1.28.3](https://github.com/STMicroelectronics/STM32CubeF4/tree/v1.28.3) with the HAL and CMSIS device submodules. CMake reads `package.xml` in the matching `STM32Cube/Repository/STM32Cube_FW_F4_V1.28.3` or `STM32Cube/Repository/STM32Cube_FW_F0_V1.12.0` folder under your home directory. For another location set `STM32CUBE_F4_ROOT` or `STM32CUBE_F0_ROOT` to the absolute package directory before starting Blinkwright. Reconfigure after changes. The generated CMake file pins the version. It references the local drivers directly. The templates use reset clocks and contain no pin configuration file for CubeMX.
+
+For the generic Zephyr starter the wizard suggests nRF52 board IDs from the selected workspace. Filter by typing in the board field. The list reads literal identifiers under zephyr/boards/nordic without starting west. Choose the exact board and qualifier, including revisions and emulation modes. You can also type a custom ID. CLI `starters --board zephyr --json` and MCP `check_starter` return these suggestions as `board_ids` when available.
+
+Checks report `detected_version` from local Zephyr and ESP-IDF metadata when available. ESP-IDF automatic build requires an exact match in the literal SUPPORTED_TARGETS list in tools/idf_py_actions/constants.py and a matching soc_caps.h. Missing metadata or a different SDK format can prevent verification. Check `idf.py --list-targets` manually in that case. No SDK code runs during discovery.
 
 The check uses local paths and settings without running SDK scripts. Found tools may still need configuration or compatible versions. Missing tools do not block creation. The JSON report includes vendor links, known download sizes and available install commands.
 
@@ -84,6 +88,8 @@ blinkwright preview firmware.hex
 blinkwright preview memory.ld --json
 blinkwright preview memory.ld --region FLASH 0x08004000 496K
 ```
+
+For a memory.ld next to blinkwright.toml, exact STM32F031K6, STM32F401CC, STM32F401CE, STM32F401RE and STM32F446RE targets supply FLASH and RAM limits. Bars show assigned ranges inside each bank. JSON includes the bank origin and size in bytes. Other region names and unknown targets have no device capacity checks. Moving FLASH requires separate bootloader and vector handling. Editing the region alone cannot configure boot behavior. New STM32 templates also enforce bounds and alignment in GNU ld and print memory usage on each link. Older scripts are left unchanged.
 
 The last command prints the complete proposed script and leaves the original intact. MCP accepts an optional `region` object with string fields `name`, `origin` and `length`.
 

@@ -20,6 +20,9 @@ Distribution, native platform campaigns and physical board runs are deferred. Ke
 
 ## Verified increments
 
+- [x] Build seven additional ESP-IDF starters with verified stable target metadata. Report local SDK versions and suggest nRF52 identifiers from Nordic board metadata in Zephyr workspaces.
+- [x] Show assigned memory ranges for exact STM32 starter parts. Check them in linker drafts and independently at link time in new templates. Print the GNU ld usage report.
+
 - [x] Preserve distinct CubeMX reference names, packages, cores and memory totals in catalog queries. Search by package, core or reference without turning a package name into a manual chip selection.
 
 - [x] Run a locally approved program before and after a build, with literal arguments, cancellation, a deadline and failure propagation. Report enabled stages to MCP. Support the GCC analyzer on generated STM32 application main.c.

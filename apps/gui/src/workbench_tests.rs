@@ -813,6 +813,36 @@ fn cancel_build_stops_debug_before_programming(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn wizard_suggests_only_board_ids_from_the_selected_workspace(cx: &mut TestAppContext) {
+    let project = Project::new("nordic-wizard");
+    let board = project.0.join("zephyr/boards/nordic/dk");
+    fs::create_dir_all(&board).unwrap();
+    fs::create_dir_all(project.0.join(".west")).unwrap();
+    fs::write(project.0.join(".west/config"), "").unwrap();
+    fs::write(project.0.join("zephyr/VERSION"), "VERSION_MAJOR = 4").unwrap();
+    fs::write(board.join("dk.yaml"), "identifier: dk/nrf52840").unwrap();
+    fs::write(board.join("other.yaml"), "identifier: other/nrf5340").unwrap();
+    let (_workbench, mut cx) = open(&project, cx);
+    let wizard = cx.update(|window, cx| {
+        let wizard = crate::wizard::open(
+            crate::wizard::Start::New,
+            Some(project.0.clone()),
+            |_, _, _, _| {},
+            window,
+            cx,
+        );
+        wizard.update(cx, |w, cx| {
+            w.select(project::starter("zephyr").unwrap(), cx);
+            w.next(window, cx);
+            w.next(window, cx);
+        });
+        wizard
+    });
+    cx.run_until_parked();
+    wizard.read_with(&cx, |w, _| assert_eq!(w.board_ids(), ["dk/nrf52840"]));
+}
+
+#[gpui_kit::test]
 fn reviews_tools_before_creating_a_project(cx: &mut TestAppContext) {
     let project = Project::new("review-starter");
     let (workbench, mut cx) = open(&project, cx);

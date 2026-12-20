@@ -57,7 +57,12 @@ fn nucleo_vectors_and_sdk_versions() {
             vec!["--preset", "debug"],
             vec!["--build", "--preset", "debug"],
         ] {
+            let build = args[0] == "--build";
             let output = command().args(args).output().unwrap();
+            if build && output.status.success() {
+                let log = String::from_utf8_lossy(&output.stdout);
+                assert!(log.contains("FLASH:") && log.contains("RAM:"), "{log}");
+            }
             assert!(
                 output.status.success(),
                 "{}: {}{}",
@@ -89,6 +94,20 @@ fn nucleo_vectors_and_sdk_versions() {
             let flags = fs::read_to_string(release.join("compile_commands.json")).unwrap();
             assert!(flags.contains("-O2"));
             assert!(release.join("firmware.elf").is_file());
+            let script = folder.join("memory.ld");
+            let text = fs::read_to_string(&script).unwrap();
+            fs::write(&script, text.replace("LENGTH = 256K", "LENGTH = 512K")).unwrap();
+            let bad = command()
+                .args(["--build", "--preset", "debug"])
+                .output()
+                .unwrap();
+            assert!(!bad.status.success());
+            let log = format!(
+                "{}{}",
+                String::from_utf8_lossy(&bad.stdout),
+                String::from_utf8_lossy(&bad.stderr)
+            );
+            assert!(log.contains("FLASH exceeds device limits"), "{log}");
         }
     }
     fs::remove_dir_all(root).unwrap();

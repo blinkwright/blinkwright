@@ -1,5 +1,6 @@
 //! Offline checks and explicit, versioned installs for the three project pickers.
 //! Discovery never runs SDK scripts, including those in an unfamiliar workspace.
+mod sdk;
 use project::{Starter, System};
 use serde::Serialize;
 use std::path::Path;
@@ -26,6 +27,10 @@ impl Package {
 
 #[derive(Debug, Serialize)]
 pub struct Check {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub board_ids: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub detected_version: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub required_version: Option<&'static str>,
     pub instructions: Option<&'static str>,
@@ -59,6 +64,8 @@ impl Check {
         };
         Self {
             required_version: None,
+            board_ids: Vec::new(),
+            detected_version: None,
             instructions: if found {
                 None
             } else {
@@ -91,6 +98,8 @@ impl Check {
     fn sdk(name: &'static str, purpose: &'static str, found: bool, website: &'static str) -> Self {
         Self {
             required_version: None,
+            board_ids: Vec::new(),
+            detected_version: None,
             package: None,
             instructions: None,
             name,
@@ -126,7 +135,7 @@ impl Check {
     pub fn summary(&self) -> String {
         let state = if self.found { "Found" } else { "Missing" };
         let mut line = format!("{state} · {} ({})", self.name, self.purpose);
-        if let Some(version) = self.required_version {
+        if let Some(version) = self.detected_version.as_deref().or(self.required_version) {
             line.push_str(&format!(" · {version}"));
         }
         if let (Some(size), Some(package)) = (self.download_bytes, self.package) {
@@ -164,6 +173,13 @@ pub fn install_package(
     Ok(())
 }
 
+pub fn nordic_boards(folder: &Path) -> Vec<String> {
+    tools::zephyr_workspace(folder)
+        .as_deref()
+        .map(sdk::nordic)
+        .unwrap_or_default()
+}
+
 pub fn inspect(folder: &Path, starter: &Starter, compiler: Option<&Path>) -> Vec<Check> {
     let host = |tool, role| Check::host(tool, role, compiler);
     let mut list = Vec::new();
@@ -185,12 +201,17 @@ pub fn inspect(folder: &Path, starter: &Starter, compiler: Option<&Path>) -> Vec
         System::Zephyr => {
             const GUIDE: &str =
                 "https://docs.zephyrproject.org/latest/develop/getting_started/index.html";
+            let workspace = tools::zephyr_workspace(folder);
             list.push(Check::sdk(
                 "Zephyr workspace",
                 "build",
-                tools::zephyr_workspace(folder).is_some(),
+                workspace.is_some(),
                 GUIDE,
             ));
+            list[0].detected_version = workspace.as_deref().and_then(sdk::zephyr);
+            if starter.id == "zephyr" {
+                list[0].board_ids = workspace.as_deref().map(sdk::nordic).unwrap_or_default();
+            }
             list.push(Check::sdk(
                 "west and toolchain",
                 "build",
@@ -215,6 +236,21 @@ pub fn inspect(folder: &Path, starter: &Starter, compiler: Option<&Path>) -> Vec
             const GUIDE: &str = "https://docs.espressif.com/projects/idf-im-ui/en/latest/";
             let idf = tools::esp_idf();
             list.push(Check::sdk("ESP-IDF", "build", idf.is_some(), GUIDE));
+            list[0].detected_version = idf.as_ref().and_then(|i| sdk::idf(&i.folder));
+            let target = project::esp_target(starter.chip).expect("ESP starter target");
+            let mut support = Check::sdk(
+                starter.chip,
+                "build",
+                idf.as_ref()
+                    .is_some_and(|i| sdk::target(&i.folder, &target)),
+                GUIDE,
+            );
+            if idf.is_some() && !support.found {
+                support.instructions = Some(
+                    "Cannot verify stable target support. Check idf.py --list-targets and the SoC headers. You can still create the project and build manually.",
+                );
+            }
+            list.push(support);
             list.push(Check::sdk(
                 "ESP-IDF Python",
                 "build",
@@ -239,7 +275,10 @@ pub fn inspect(folder: &Path, starter: &Starter, compiler: Option<&Path>) -> Vec
                     .is_some(),
                 GUIDE,
             ));
-            if let Some(first) = list.iter_mut().find(|c| !c.found) {
+            if let Some(first) = list
+                .iter_mut()
+                .find(|c| !c.found && c.instructions.is_none())
+            {
                 first.instructions = Some(if compiler == "riscv32-esp-elf-gcc" {
                     "Open Espressif Installation Manager. Install or repair ESP-IDF with the selected target, the RISC-V toolchain, Python environment and OpenOCD."
                 } else {

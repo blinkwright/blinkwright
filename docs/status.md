@@ -18,6 +18,9 @@ The details are in [hardware.md](hardware.md).
 
 ## Current development
 
+- 26 starters. New ESP-IDF projects for C2, C5, C61, H2, P4, S2 and S31 compiled locally with ESP-IDF 6.1.1. Checked sdkconfig and the ELF architecture of all seven. SDK checks read stable target declarations and SoC headers. Version detection also identified Zephyr 4.5.1. The generic Zephyr wizard suggests installed Nordic nRF52 board IDs and accepts custom input. A window test checks workspace isolation. Physical runs remain deferred.
+- The memory editor shows assigned ranges for the five exact STM32 starter layouts. GUI, CLI and MCP check bank limits and alignment for memory.ld with a sibling project file. New templates enforce limits independently in GNU ld and print memory usage. An integration test increases a 256 KiB script to 512 KiB and verifies the standalone linker rejects it. Remaining work includes reserved areas, section placement and multi-bank maps.
+
 - Protocol +13 adds CubeMX variants to chip search in project settings, CLI and MCP. A local query for STM32F401CCU found STM32F401CCUx, UFQFPN48, Cortex-M4, 256 KiB flash and 64 KiB RAM. Distinct packages stay separate. No memory bank or starter is generated from these totals. New Project still lists only supported starter targets.
 
 - Project Build settings and CLI hooks configure one program per stage in local user settings. MCP reports enablement only. Tests cover ordering, errors, deadline, project isolation and literal arguments. Review scripts again when folder contents change. Multiple programs, configurable working directories and timeouts, and native Windows cancellation checks remain open.
@@ -26,11 +29,11 @@ The details are in [hardware.md](hardware.md).
 - GUI, CLI and MCP preview Markdown, validated Intel HEX segments and simple GNU ld MEMORY blocks. Linker drafts preserve comments and check alignment, overlap and overflow. A window test covers undo and external changes. The shared HEX reader now rejects missing end records, overlaps and address overflow before programming. No flashing was tested.
 
 - The wizard, CLI and MCP share validated STM32 and Zephyr creation options. On macOS a new STM32F401CC Release build with Os, two defines and ST-LINK selected produced ELF, HEX, BIN and map files. A generic Zephyr project compiled for nrf52840dk/nrf52840. No hardware was accessed. The compact settings screen was adjusted after inspecting the rendered image.
-- New Project uses one four-step wizard. The start screen replaces the automatic first-run guide. Use `--welcome` to bypass last-folder restore. [Capture instructions](commands.md#creating-a-project) cover five native screens at 960×600 and 1440×900. A first pass found Enter closing the dialog and HAL selection failing to match its board. Automated checks cover search, confirmation and compiling a new emulator project without connecting. Native folder selection and pixel comparisons remain open.
+- New Project uses one four-step wizard. The start screen replaces the automatic first-run guide. Use `--welcome` to bypass last-folder restore. [Capture instructions](commands.md#creating-a-project) cover six native screens at 960×600 and 1440×900. A first pass found Enter closing the dialog and HAL selection failing to match its board. Automated checks cover search, confirmation and compiling a new emulator project without connecting. Native folder selection and pixel comparisons remain open.
 
 - File type icons appear in the tree, tabs and quick open. A separate read-only viewer, `bytes` and MCP `read_binary_page` share file offsets and 256-byte pages. Automated tests cover bundled icons, opening without an editable tab, page boundaries and observer path restrictions. External opening uses OS associations for CubeMX, IAR and Keil. No external application was launched.
 - Protocol +12 adds provenance to chip queries. Background discovery combines built-in names, CubeMX, Zephyr, ESP-IDF and optional J-Link. The local catalogs returned 1,686 visible STM32 part numbers, 13 Nordic SoC variants and 13 ESP-IDF header directories. These counts describe the installed files only. No target capability is inferred.
-- 19 starters in total. Five new empty STM32 projects share reviewed layouts with independent vector checks, including F401CC and F401CE. Generic Zephyr leaves the board and chip unset. Three ESP-IDF starters use chip IDs. The additional ESP-IDF variants have generation tests only. See [feature work](delivery.md#feature-work-before-platform-acceptance) for the expanded backlog.
+- Five empty STM32 projects share reviewed layouts with independent vector checks, including F401CC and F401CE. Generic Zephyr leaves the board and chip unset. See [feature work](delivery.md#feature-work-before-platform-acceptance) for the expanded backlog.
 
 - Three STM32 HAL blink starters use local CubeF0 1.12.0 and CubeF4 1.28.3 packages. On macOS all three built via the CLI. All six NUCLEO variants built from standalone CMake projects in a path with spaces. ELF checks cover stack, reset and SysTick vectors. CubeF4 1.27.1 was rejected as expected. The F0 package was checked out in a temporary directory for these tests. No new board tests.
 
@@ -67,7 +70,7 @@ Follow the [delivery checklist](delivery.md) and [feature registry](features.md)
 
 ## Verification on Apple Silicon
 
-`cargo xtask check` passed with the ESP32-C3 emulator fixture and both Cube packages available. The workspace reported 291 passed and one ignored online package test. The Linux and Windows checks cover non-GUI targets only. The first concurrent probe test exposed a transient release failure. Explicit unlock on drop fixed the failure in 100 consecutive repetitions. No physical target was accessed for these tests.
+`cargo xtask check` passed with the ESP32-C3 emulator fixture and both Cube packages available. The workspace reported 297 passed and one ignored online package test. The Linux and Windows checks cover non-GUI targets only. The first concurrent probe test exposed a transient release failure. Explicit unlock on drop fixed the failure in 100 consecutive repetitions. No physical target was accessed for these tests.
 
 ## Next
 

@@ -11,7 +11,7 @@ if(BLINKWRIGHT_ANALYZE)
     -fanalyzer -Wshadow -Wconversion -Wformat=2 -Wundef)
 endif()
 target_compile_definitions(firmware PRIVATE @DEFINES@)
-target_link_options(firmware PRIVATE "-Wl,-Map=firmware.map")
+target_link_options(firmware PRIVATE "-Wl,-Map=firmware.map,--print-memory-usage")
 add_custom_command(TARGET firmware POST_BUILD
   COMMAND "${CMAKE_OBJCOPY}" -O ihex "$<TARGET_FILE:firmware>" firmware.hex
   COMMAND "${CMAKE_OBJCOPY}" -O binary "$<TARGET_FILE:firmware>" firmware.bin

@@ -6,7 +6,7 @@ use crate::preferences::{
 };
 use gpui_kit::{
     component::{
-        ActiveTheme as _, Disableable as _, WindowExt as _,
+        ActiveTheme as _, Disableable as _, Sizable as _, WindowExt as _,
         button::{Button, ButtonVariants as _},
         h_flex,
         input::{Input, InputEvent, InputState},
@@ -45,6 +45,8 @@ pub struct Wizard {
     query: Entity<InputState>,
     name: Entity<InputState>,
     zephyr: Entity<InputState>,
+    boards: Vec<String>,
+    board_scan: Option<Task<()>>,
     defines: Entity<InputState>,
     profile: usize,
     optimization: usize,
@@ -60,7 +62,7 @@ pub struct Wizard {
 fn targets(filter: usize, query: &str) -> Vec<&'static Starter> {
     let query = query.to_lowercase();
     let mut names = std::collections::HashSet::new();
-    STARTERS
+    let mut results: Vec<_> = STARTERS
         .iter()
         .filter(|s| match filter {
             1 => s.board().is_none() && !s.emulated() && !s.chip.is_empty(),
@@ -82,7 +84,14 @@ fn targets(filter: usize, query: &str) -> Vec<&'static Starter> {
             query.split_whitespace().all(|word| text.contains(word))
         })
         .filter(|s| names.insert(s.target_name()))
-        .collect()
+        .collect();
+    if !query.trim().is_empty() {
+        results.sort_by_key(|s| {
+            !s.id.eq_ignore_ascii_case(query.trim())
+                && !s.target_name().eq_ignore_ascii_case(query.trim())
+        });
+    }
+    results
 }
 
 pub fn open(
@@ -132,6 +141,8 @@ pub fn open(
             selected: (start == Start::Demo).then(|| project::starter("emulator").unwrap()),
             query,
             zephyr,
+            boards: Vec::new(),
+            board_scan: None,
             defines,
             profile: 0,
             optimization: 0,
@@ -233,8 +244,38 @@ impl Wizard {
         Ok(path)
     }
 
+    #[cfg(test)]
+    pub(crate) fn board_ids(&self) -> &[String] {
+        &self.boards
+    }
+
+    fn scan_boards(&mut self, cx: &mut Context<Self>) {
+        self.boards.clear();
+        self.board_scan = None;
+        let Some(parent) = self.parent.clone() else {
+            return;
+        };
+        if self.selected.is_none_or(|s| s.id != "zephyr") {
+            return;
+        }
+        let scan = cx
+            .background_executor()
+            .spawn(async move { client::setup::nordic_boards(&parent) });
+        self.board_scan = Some(cx.spawn(async move |this, cx| {
+            let boards = scan.await;
+            this.update(cx, |this, cx| {
+                this.boards = boards;
+                cx.notify();
+            })
+            .ok();
+        }));
+    }
+
     fn go(&mut self, step: Step, window: &mut Window, cx: &mut Context<Self>) {
         self.step = step;
+        if step == Step::Details {
+            self.scan_boards(cx);
+        }
         self.problem = None;
         self.focus(window, cx);
         cx.notify();
@@ -316,6 +357,7 @@ impl Wizard {
                 this.update(cx, |this, cx| {
                     if this.step == Step::Details {
                         this.parent = Some(path);
+                        this.scan_boards(cx);
                         this.problem = None;
                         cx.notify();
                     }
@@ -451,8 +493,33 @@ impl Wizard {
                 cx,
             ))
             .when(self.selected.unwrap().id == "zephyr", |v| {
+                let query = self.zephyr.read(cx).value().trim().to_ascii_lowercase();
+                let choices = self
+                    .boards
+                    .iter()
+                    .filter(|s| s.contains(&query))
+                    .enumerate()
+                    .map(|(i, id)| {
+                        let board = id.clone();
+                        let input = self.zephyr.clone();
+                        Button::new(("zephyr-id", i))
+                            .small()
+                            .label(id.clone())
+                            .on_click(move |_, window, cx| {
+                                input.update(cx, |input, cx| {
+                                    input.set_value(board.clone(), window, cx)
+                                });
+                            })
+                    });
                 v.child("Zephyr board ID (optional)")
-                    .child(Input::new(&self.zephyr))
+                    .child(Input::new(&self.zephyr).cleanable(true))
+                    .when(!self.boards.is_empty(), |v| {
+                        v.child(muted(
+                            "Local nRF52 boards · type to filter or enter any Zephyr ID",
+                            cx,
+                        ))
+                        .child(h_flex().flex_wrap().gap_1().children(choices))
+                    })
                     .child(muted(
                         "Leave blank to choose a board in project settings later.",
                         cx,
@@ -665,6 +732,8 @@ mod tests {
     use super::targets;
     #[test]
     fn search_distinguishes_custom_pcbs_boards_and_emulated_targets() {
+        assert_eq!(targets(1, "esp32c6")[0].id, "esp32c6");
+        assert_eq!(targets(1, "ESP32-S3")[0].id, "esp32s3");
         assert_eq!(targets(2, "401re").len(), 1);
         assert_eq!(targets(2, "401re hal")[0].id, "nucleo-f401re-hal");
         assert_eq!(targets(1, "401re")[0].id, "stm32f401re");

@@ -231,6 +231,9 @@ fn run(arguments: Arguments) -> Result<bool> {
                 print_line(entry.label);
                 for check in checks {
                     print_line(&check.summary());
+                    for id in &check.board_ids {
+                        print_line(&format!("  --zephyr-board {id}"));
+                    }
                     if let Some(help) = check.instructions {
                         print_line(&format!("  {help}"));
                     }

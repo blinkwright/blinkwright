@@ -159,11 +159,11 @@
 | External flash memories | ○ Planned | Build and projects |
 | Option bytes and protection<br><sub>Always ask first</sub> | ○ Planned | Build and projects |
 | Install missing build tools for a starter and recheck its SDK<br><sub>Versioned host packages in GUI, CLI and MCP. Zephyr and ESP-IDF use vendor guides.</sub> | ◐ Preview | Build and projects |
-| Check local tools before creating a project<br><sub>GUI, CLI and MCP share offline discovery. STM32 HAL starters check the Cube package version.</sub> | ◐ Preview | Build and projects |
-| Board-independent firmware starters<br><sub>Five exact STM32 layouts, Zephyr without a preset board and ESP-IDF chip targets</sub> | ◐ Preview | Build and projects |
+| Check local tools before creating a project<br><sub>Check Cube package versions, detect Zephyr and ESP-IDF versions and verify stable ESP-IDF targets offline.</sub> | ◐ Preview | Build and projects |
+| Board-independent firmware starters<br><sub>Five exact STM32 layouts, local Nordic nRF52 suggestions for Zephyr and eleven ESP-IDF chip targets</sub> | ◐ Preview | Build and projects |
 | Discover MCU names from local vendor catalogs and SDKs<br><sub>Local STM32CubeMX variants, packages, cores and memory totals, Nordic Zephyr variants, ESP-IDF headers, starter names and J-Link</sub> | ◐ Preview | Build and projects |
 | Show target provenance, memory regions and separate build, flash and debug capabilities | ○ Planned | Build and projects |
-| Edit linker memory regions with overlap and address checks<br><sub>Single-line numeric GNU ld regions, undo and stale file checks. Hardware bounds and section placement pending</sub> | ◐ Preview | Build and projects |
+| Edit linker memory regions with overlap and address checks<br><sub>Numeric GNU ld regions, undo, stale file checks, bank limits for five STM32 parts and linker usage reports. Section placement pending</sub> | ◐ Preview | Build and projects |
 | Map sections, stack, heap and reserved ranges with a link map view | ○ Planned | Build and projects |
 | Configure pre-build and post-build programs and arguments<br><sub>Local pre and post programs with literal arguments, timeout and cancellation. MCP reports activation only</sub> | ◐ Preview | Build and projects |
 | Edit defines, include paths, optimization, warnings and build profiles<br><sub>Choose profile, optimization, defines and probe when generating STM32 firmware</sub> | ◐ Preview | Build and projects |

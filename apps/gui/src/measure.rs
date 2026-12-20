@@ -115,6 +115,24 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
                 cx.update(|_, cx| wizard.read(cx).step() == crate::wizard::Step::Review)?,
                 "expected tools"
             );
+            cx.update(|window, cx| {
+                window.close_dialog(cx);
+                let wizard = crate::wizard::open(
+                    crate::wizard::Start::New,
+                    Some(folder.clone()),
+                    |_, _, _, _| {},
+                    window,
+                    cx,
+                );
+                wizard.update(cx, |view, cx| {
+                    view.select(project::starter("zephyr").unwrap(), cx);
+                    view.next(window, cx);
+                    view.next(window, cx);
+                    view.sample(window, cx);
+                    assert!(view.step() == crate::wizard::Step::Details);
+                });
+            })?;
+            picture("zephyr", cx).await?;
             cx.update(|_, cx| cx.quit())?;
             return Ok(());
         }

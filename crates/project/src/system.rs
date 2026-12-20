@@ -19,7 +19,7 @@ pub enum System {
 }
 
 /// What ESP-IDF can build for.
-pub const ESP_CHIPS: [&str; 10] = [
+pub const ESP_CHIPS: [&str; 11] = [
     "ESP32",
     "ESP32-C2",
     "ESP32-C3",
@@ -30,6 +30,7 @@ pub const ESP_CHIPS: [&str; 10] = [
     "ESP32-P4",
     "ESP32-S2",
     "ESP32-S3",
+    "ESP32-S31",
 ];
 
 /// What the main CMake file of a project asks for.
