@@ -1,8 +1,8 @@
 //! The settings of a project: chip, probe, and how to build and start it.
 
 use api::{
-    BoardEntry, Failure, Interface, ListBoards, ListChips, ListPorts, ListProbes, PortEntry,
-    ProbeEntry, Request,
+    BoardEntry, ChipEntry, Failure, Interface, ListBoards, ListChips, ListPorts, ListProbes,
+    PortEntry, ProbeEntry, Request,
 };
 use gpui_kit::{
     component::{
@@ -15,7 +15,7 @@ use gpui_kit::{
     prelude::FluentBuilder as _,
     *,
 };
-use project::{ESP_CHIPS, Project, SPEEDS_KHZ, System};
+use project::{Project, SPEEDS_KHZ, System};
 
 use super::controls::{choice, heading, muted, option, row, switch, text_field, text_input};
 use crate::{debug::Session, project_file::ProjectFile};
@@ -48,7 +48,7 @@ pub struct ProjectForm {
     /// For Zephyr, which builds for a board.
     boards: Loading<Vec<BoardEntry>>,
     ports: Loading<Vec<PortEntry>>,
-    chips: Loading<Vec<String>>,
+    chips: Loading<Vec<ChipEntry>>,
     /// Found in the files of the project.
     suggestion: Option<String>,
     cube: Result<Option<project::cubemx::CubeMx>, String>,
@@ -84,14 +84,15 @@ fn speed_name(khz: u32) -> String {
 }
 
 /// Chips that fit the typed text, those that start with it first.
-fn matches(chips: &[String], typed: &str) -> Vec<String> {
+fn matches<'a>(chips: &'a [ChipEntry], typed: &str, system: System) -> Vec<&'a ChipEntry> {
     let typed = typed.trim().to_uppercase();
     let mut found: Vec<_> = chips
         .iter()
-        .filter_map(|chip| Some((chip.to_uppercase().find(&typed)? > 0, chip)))
+        .filter(|chip| system != System::EspIdf || project::esp_family_name(&chip.name))
+        .filter_map(|chip| Some((chip.name.to_uppercase().find(&typed)? > 0, chip)))
         .collect();
     found.sort_by_key(|(inside, _)| *inside);
-    let chips = found.into_iter().map(|(_, chip)| chip.clone());
+    let chips = found.into_iter().map(|(_, chip)| chip);
     chips.take(MOST_CHIPS).collect()
 }
 
@@ -202,8 +203,7 @@ impl ProjectForm {
         };
         match system {
             System::Zephyr => this.load(ListBoards {}, |this| &mut this.boards, cx),
-            System::EspIdf => this.chips = Loading::Done(ESP_CHIPS.map(String::from).into()),
-            System::Other => this.load(ListChips {}, |this| &mut this.chips, cx),
+            System::EspIdf | System::Other => this.load(ListChips {}, |this| &mut this.chips, cx),
         }
         this.look_again(cx);
         this
@@ -355,27 +355,34 @@ impl ProjectForm {
             Loading::Done(chips) if typed.is_empty() => {
                 let near = self.suggestion.as_deref().unwrap_or(&chosen);
                 let family: String = near.chars().take(FAMILY).collect();
-                matches(chips, &family)
+                matches(chips, &family, self.system)
             }
-            Loading::Done(chips) => matches(chips, &typed),
+            Loading::Done(chips) => matches(chips, &typed, self.system),
             _ => Vec::new(),
         };
-        let exact = found.iter().any(|chip| chip.eq_ignore_ascii_case(&typed));
+        let exact = found
+            .iter()
+            .any(|chip| chip.name.eq_ignore_ascii_case(&typed));
+        let manual;
         if !typed.is_empty() && !exact {
             // Names that nobody knows can still be right.
             // Other manufacturers also use small letters: nRF52840_xxAA.
             let name = typed.to_uppercase();
             let one_case = name.starts_with("STM32") || name.starts_with("ESP32");
-            found.push(if one_case { name } else { typed.clone() });
+            manual = ChipEntry {
+                name: if one_case { name } else { typed.clone() },
+                sources: vec!["Manual entry".into()],
+            };
+            found.push(&manual);
         }
         let note = match &self.chips {
             Loading::Waiting => Some("Reading the list of chips…".to_owned()),
-            Loading::Failed(_) => Some(
-                "The list of chips comes with the J-Link Software, which was not found. Write \
-                 the name that is printed on the chip."
-                    .into(),
-            ),
-            Loading::Done(_) => None,
+            Loading::Failed(_) => {
+                Some("Chip search failed. Enter the exact part number manually.".into())
+            }
+            Loading::Done(_) => {
+                Some("Sources identify names only. Check probe and SDK support separately.".into())
+            }
         };
         v_flex()
             .size_full()
@@ -427,7 +434,12 @@ impl ProjectForm {
                     .min_h_0()
                     .overflow_y_scroll()
                     .children(found.iter().enumerate().map(|(index, chip)| {
-                        self.chip_option(("chip", index).into(), chip, None, cx)
+                        self.chip_option(
+                            ("chip", index).into(),
+                            &chip.name,
+                            Some(chip.sources.join(", ").into()),
+                            cx,
+                        )
                     })),
             )
             .into_any_element()
@@ -689,13 +701,21 @@ mod tests {
 
     #[test]
     fn finds_chips_by_any_part() {
-        let chips = ["STM32F407VG", "STM32F407VE", "LPC407X", "XSTM32F4"].map(String::from);
-        assert_eq!(matches(&chips, "407v"), ["STM32F407VG", "STM32F407VE"]);
-        assert_eq!(
-            matches(&chips, "stm32f4"),
-            ["STM32F407VG", "STM32F407VE", "XSTM32F4"]
-        );
-        assert_eq!(matches(&chips, "").len(), 4);
+        let chips =
+            ["STM32F407VG", "STM32F407VE", "LPC407X", "XSTM32F4"].map(|name| api::ChipEntry {
+                name: name.into(),
+                sources: vec![],
+            });
+        let names = |query: &str| {
+            matches(&chips, query, project::System::Other)
+                .into_iter()
+                .map(|c| c.name.as_str())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(names("407v"), ["STM32F407VG", "STM32F407VE"]);
+        assert_eq!(names("stm32f4"), ["STM32F407VG", "STM32F407VE", "XSTM32F4"]);
+        assert_eq!(names("").len(), 4);
+        assert!(matches(&chips, "", project::System::EspIdf).is_empty());
     }
 
     #[test]

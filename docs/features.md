@@ -2,7 +2,7 @@
 
 # Features
 
-**28 of 136 done**, 61 in preview. The order of work is in the [roadmap](roadmap.md).
+**28 of 136 done**, 62 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -161,7 +161,7 @@
 | Install missing build tools for a starter and recheck its SDK<br><sub>Versioned host packages in GUI, CLI and MCP. Zephyr and ESP-IDF use vendor guides.</sub> | ◐ Preview | Build and projects |
 | Check local tools before creating a project<br><sub>GUI, CLI and MCP share offline discovery. STM32 HAL starters check the Cube package version.</sub> | ◐ Preview | Build and projects |
 | Board-independent firmware starters<br><sub>Five exact STM32 layouts, Zephyr without a preset board and ESP-IDF chip targets</sub> | ◐ Preview | Build and projects |
-| Discover MCU names from local vendor catalogs and SDKs | ○ Planned | Build and projects |
+| Discover MCU names from local vendor catalogs and SDKs<br><sub>Local STM32CubeMX part numbers, Nordic Zephyr variants, ESP-IDF headers, starter names and J-Link</sub> | ◐ Preview | Build and projects |
 | Show target provenance, memory regions and separate build, flash and debug capabilities | ○ Planned | Build and projects |
 | Edit linker memory regions with overlap and address checks | ○ Planned | Build and projects |
 | Map sections, stack, heap and reserved ranges with a link map view | ○ Planned | Build and projects |

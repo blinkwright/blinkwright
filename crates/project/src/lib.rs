@@ -19,7 +19,7 @@ use toml_edit::{DocumentMut, Item, Table, value};
 
 pub use build::{build_command, program_file, resolve_program};
 pub use chip::suggest_chip;
-pub use system::{ESP_CHIPS, System, esp_target, flash_command, images, system};
+pub use system::{ESP_CHIPS, System, esp_family_name, esp_target, flash_command, images, system};
 
 pub const FILE_NAME: &str = "blinkwright.toml";
 pub const SPEEDS_KHZ: [u32; 7] = [100, 480, 1000, 1800, 4000, 8000, 24000];

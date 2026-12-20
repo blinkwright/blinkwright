@@ -54,6 +54,17 @@ blinkwright cubemx --import STM32F401RE
 
 Inspection reads MCU metadata and suggests a build command. Import checks the chip again and creates only `blinkwright.toml`. Neither operation runs the build, launches CubeMX or replaces files. If the part number is ambiguous, review the target in CubeMX. If CMake files are missing, generate them there and reopen the folder. Check the build command and target before building or programming.
 
+## Finding a target
+
+Use `blinkwright chips 401CC --sources` to see which local catalogs contributed each name. With `--json`, plain queries return strings while `--sources` returns names and their sources. The chip picker shows the same provenance. Discovery uses installed files and does not connect to a board.
+
+- STM32CubeMX supplies visible STM32 part numbers from `db/mcu/families.xml`. Set `STM32CUBEMX_DB` to the absolute path of this file for a custom installation. Missing, malformed or oversized databases (over 16 MiB) are skipped.
+- Zephyr supplies Nordic SoC variants from the workspace under `zephyr/soc/nordic`. Use the board picker for Zephyr projects. A package name such as `nRF52832_QFAA` may differ from the J-Link device spelling.
+- ESP-IDF headers under `components/soc` identify known families present locally, including possible preview targets. Check the active SDK with `idf.py --list-targets` before building.
+- Built-in names and starter targets are always available. The optional J-Link library adds its device names.
+
+Results are suggestions. Verify the exact device, memory layout and selected tool support independently. The engine reads its environment at startup.
+
 ## Cancelling a build
 
 Use **Project → Cancel Build**, the square button during a local build, or `blinkwright cancel-build` from another terminal in the project. The command acknowledges the request. Wait for the original build to finish before starting a replacement. A cancelled build returns a failure exit code and its JSON report contains `"cancelled": true`. Automatic debugging and programming stop at that point. On Unix, cancellation stops waiting for output from detached processes. Detached tools may keep changing build files. Check that they have finished and rebuild successfully before flashing.
@@ -78,7 +89,7 @@ blinkwright doctor                          Which programs are installed
 blinkwright install --board ID              Install missing managed tools for this starter
 blinkwright install [tool]...               Download the missing ones: compiler, cmake, ninja, clangd
 blinkwright probes
-blinkwright chips [text]
+blinkwright chips [text] [--sources]
 blinkwright boards [text]                   Boards of Zephyr, for init --board
 blinkwright ports                           Serial ports
 
@@ -239,6 +250,7 @@ The assistant works in the same session as the window, so you see each stop and 
 | `read_log` | Observe | Return up to 200 recent RTT, serial and logpoint lines. History holds up to 5000 lines or 2 MiB. Lines over 64 KiB retain a marked tail. `older_lines_left_out` counts omitted complete lines. |
 | `list_breakpoints` | Observe | With the number of hits |
 | `install_starter_tool` | Modify | Download one missing managed package for this user with a board ID and a package ID from `check_starter`, then repeat discovery |
+| `list_chips` | Observe | Search by optional `text`, returning sources, total count and up to 100 names |
 | `inspect_cubemx` | Observe | Read the chip and proposed build command in the current folder |
 | `import_cubemx` | Modify | Confirm `expected_chip` and create settings for a CubeMX CMake project |
 | `check_starter` | Observe | Check tools for a board ID without creating files |

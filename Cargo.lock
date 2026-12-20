@@ -1708,6 +1708,7 @@ dependencies = [
  "probe-jlink",
  "probe-stlink",
  "project",
+ "roxmltree",
  "rustix",
  "serde_json",
  "serial",

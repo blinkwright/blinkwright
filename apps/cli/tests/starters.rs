@@ -173,3 +173,49 @@ fn cubemx_import_requires_confirmation_and_has_one_writer() {
     assert!(!dir.join("ran.txt").exists());
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn chip_sources_are_observable_and_plain_json_stays_compatible() {
+    let dir = std::env::temp_dir().join(format!("blinkwright-chips-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let db = dir.join("families.xml");
+    fs::write(&db, r#"<Family><Mcu RPN="STM32TEST01"/></Family>"#).unwrap();
+    let cli = || {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_blinkwright"));
+        cmd.current_dir(&dir).env("STM32CUBEMX_DB", &db);
+        cmd
+    };
+    let output = cli()
+        .args(["chips", "stm32test01", "--json"])
+        .output()
+        .unwrap();
+    assert_eq!(
+        serde_json::from_slice::<Value>(&output.stdout).unwrap(),
+        serde_json::json!(["STM32TEST01"])
+    );
+    let output = cli()
+        .args(["chips", "STM32TEST01", "--sources", "--json"])
+        .output()
+        .unwrap();
+    let sources: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(sources[0]["sources"][0], "STM32CubeMX");
+    let mut observer = cli()
+        .args(["mcp", "--allow", "observe"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let request = r#"{"id":1,"jsonrpc":"2.0","method":"tools/call","params":{"name":"list_chips","arguments":{"text":"stm32test01"}}}"#;
+    writeln!(observer.stdin.take().unwrap(), "{request}").unwrap();
+    let output = observer.wait_with_output().unwrap();
+    let reply: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let content = reply["result"]["content"][0]["text"].as_str().unwrap();
+    assert_eq!(
+        serde_json::from_str::<Value>(content).unwrap()["chips"],
+        sources
+    );
+    if let Ok(client) = client::Client::connect_existing(&dir, |_| {}) {
+        client.call(&api::Shutdown {}).unwrap();
+    }
+    fs::remove_dir_all(dir).unwrap();
+}

@@ -75,6 +75,7 @@ pub(crate) struct Worker {
     /// The port to open again when the program is written.
     reopen: Option<(String, u32)>,
     building: Option<build::Running>,
+    chip_queries: Vec<(ClientId, u64)>,
     listing_boards: bool,
     last_build_failed: bool,
     /// Other tools write the program.
@@ -115,6 +116,7 @@ impl Worker {
             terminals: 0,
             reopen: None,
             building: None,
+            chip_queries: Vec::new(),
             listing_boards: false,
             last_build_failed: false,
             writing: false,
@@ -154,6 +156,7 @@ impl Worker {
                 IDLE
             };
             if self.clients.is_empty()
+                && self.chip_queries.is_empty()
                 && !self.listing_boards
                 && self.building.is_none()
                 && !self.writing
@@ -205,6 +208,11 @@ impl Worker {
             }
             Incoming::Wrong(client, id, failure) => {
                 self.send(client, &Message::response(id, Err(failure)));
+            }
+            Incoming::Chips(chips) => {
+                for (client, id) in std::mem::take(&mut self.chip_queries) {
+                    self.deliver(client, chips.line(id).into(), false);
+                }
             }
             Incoming::Boards(client, id, result) => {
                 self.listing_boards = false;
@@ -630,7 +638,24 @@ impl Worker {
                 reply(&request, &())
             }
             Call::ListProbes(request) => reply(&request, &open::list()?),
-            Call::ListChips(request) => reply(&request, &probe_jlink::chips()?),
+            Call::ListChips(_) => {
+                if self.chip_queries.len() >= 16 {
+                    return error("Too many chip queries. Retry after discovery finishes.");
+                }
+                if self.chip_queries.is_empty() {
+                    let folder = self.folder.clone();
+                    let sender = self.sender.clone();
+                    std::thread::Builder::new().spawn(move || {
+                        sender
+                            .send(Incoming::Chips(api::PreparedResult::new(
+                                &crate::catalog::chips(&folder),
+                            )))
+                            .ok();
+                    })?;
+                }
+                self.chip_queries.push((client, id));
+                None
+            }
             Call::CancelBuild(request) => {
                 let Some(job) = &self.building else {
                     return error("there is no build to cancel");

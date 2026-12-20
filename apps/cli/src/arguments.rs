@@ -60,7 +60,12 @@ pub enum Command {
     /// List the connected debug probes
     Probes,
     /// List the chips whose name contains a text
-    Chips { text: Option<String> },
+    Chips {
+        text: Option<String>,
+        /// Show which catalogs contain each name
+        #[arg(long)]
+        sources: bool,
+    },
     /// List the boards of Zephyr whose name contains a text
     Boards { text: Option<String> },
     /// List the serial ports

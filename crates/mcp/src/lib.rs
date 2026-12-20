@@ -363,6 +363,7 @@ mod tests {
         assert!(control.contains(&"control_program".into()));
         assert!(!observe.contains(&"cancel_build".into()));
         assert!(control.contains(&"cancel_build".into()));
+        assert!(observe.contains(&"list_chips".into()));
         assert!(observe.contains(&"list_starters".into()));
         assert!(observe.contains(&"inspect_cubemx".into()));
         assert!(!control.contains(&"import_cubemx".into()));

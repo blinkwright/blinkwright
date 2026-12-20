@@ -66,7 +66,7 @@ requests! {
     "probes" ListProbes {} -> Vec<ProbeEntry>;
 
     /// Names of all chips that the installed software knows.
-    "chips" ListChips {} -> Vec<String>;
+    "chips" ListChips {} -> Vec<ChipEntry>;
 
     /// Builds the project. The output arrives as events, the reply at the end.
     "build" RunBuild {} -> BuildReport;
@@ -318,6 +318,12 @@ pub struct ProbeEntry {
     /// For the project file.
     pub id: String,
     pub name: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ChipEntry {
+    pub name: String,
+    pub sources: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

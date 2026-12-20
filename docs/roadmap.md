@@ -126,7 +126,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** From a new folder to a program running on the board, with nothing else installed by hand.
 
-1 of 30 functions done, 9 in preview.
+1 of 30 functions done, 10 in preview.
 
 ### Work to do
 
@@ -149,7 +149,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [ ] Install missing build tools for a starter and recheck its SDK *(preview)*
 - [ ] Check local tools before creating a project *(preview)*
 - [ ] Board-independent firmware starters *(preview)*
-- [ ] Discover MCU names from local vendor catalogs and SDKs
+- [ ] Discover MCU names from local vendor catalogs and SDKs *(preview)*
 - [ ] Show target provenance, memory regions and separate build, flash and debug capabilities
 - [ ] Edit linker memory regions with overlap and address checks
 - [ ] Map sections, stack, heap and reserved ranges with a link map view

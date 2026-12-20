@@ -7,7 +7,7 @@
 Distribution, native platform campaigns and physical board runs are deferred. Keep automated software checks with each change.
 
 - [x] Generate empty, pin-independent STM32 projects for reviewed layouts, an unbound Zephyr application and ESP-IDF chip projects. Keep board examples as optional overlays.
-- [ ] Discover chip names from local vendor databases, SDKs and probe libraries without requiring a probe.
+- [x] Discover chip names from local vendor databases, SDKs and probe libraries without requiring a probe.
 - [ ] Record source and SDK version per device, package, core and memory bank. Keep naming, build, flash, debug and hardware evidence separate. Resolve conflicts explicitly. Never infer a linker layout from total RAM or flash size.
 - [ ] Start with GNU ld MEMORY regions. Show origin, length, end, attributes and utilization. Check overflow, overlap, alignment, bootloader offsets and reserved areas. Preserve comments and unsupported expressions, offer a diff and undo, refuse stale writes. Follow with section placement, heap, stack, multiple banks and map file comparison.
 - [ ] Add GUI build profiles and corresponding CLI and MCP configuration. Support ordered pre/post programs with argument lists, working directory, variable expansion, cancellation, timeout, log and failure policy. Require local trust before running project-supplied scripts. Never run on open. A failed hook must prevent automatic flashing.

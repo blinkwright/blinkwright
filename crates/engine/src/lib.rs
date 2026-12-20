@@ -9,6 +9,7 @@ mod arch;
 mod assembly;
 mod breakpoints;
 mod build;
+mod catalog;
 mod core;
 mod discovery;
 mod fault;

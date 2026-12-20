@@ -443,7 +443,9 @@ impl Session {
                     lines.collect::<Vec<_>>().join("\n")
                 });
             }
-            Command::Chips { text } => self.chips(text.unwrap_or_default().to_uppercase())?,
+            Command::Chips { text, sources } => {
+                self.chips(text.unwrap_or_default().to_uppercase(), sources)?
+            }
             Command::Boards { text } => {
                 let text = text.unwrap_or_default().to_lowercase();
                 let mut boards = self.call(ListBoards {})?;
@@ -626,9 +628,23 @@ impl Session {
         Ok(())
     }
 
-    fn chips(&self, text: String) -> Result<()> {
+    fn chips(&self, text: String, sources: bool) -> Result<()> {
         let mut chips = self.call(ListChips {})?;
-        chips.retain(|chip| chip.to_uppercase().contains(&text));
+        chips.retain(|chip| chip.name.to_uppercase().contains(&text));
+        if sources && self.json {
+            print_json(&chips);
+            return Ok(());
+        }
+        let chips: Vec<_> = chips
+            .into_iter()
+            .map(|chip| {
+                if sources {
+                    format!("{} · {}", chip.name, chip.sources.join(", "))
+                } else {
+                    chip.name
+                }
+            })
+            .collect();
         self.show(&chips, |chips| {
             let mut lines = chips.clone();
             lines.truncate(MOST_CHIPS);

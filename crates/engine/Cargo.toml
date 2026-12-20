@@ -15,6 +15,7 @@ probe-esp.workspace = true
 probe-jlink.workspace = true
 probe-stlink.workspace = true
 project.workspace = true
+roxmltree.workspace = true
 serde_json.workspace = true
 serial.workspace = true
 settings.workspace = true

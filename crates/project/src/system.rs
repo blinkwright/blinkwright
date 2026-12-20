@@ -85,6 +85,11 @@ pub fn flash_command(folder: &Path, project: &Project, port: &str) -> Option<Str
     }
 }
 
+/// Only offer canonical family names in the ESP-IDF picker.
+pub fn esp_family_name(name: &str) -> bool {
+    name.starts_with("ESP32") && probe::esp::Family::of(name).is_some_and(|f| f.name == name)
+}
+
 /// Espressif's name for tools: `esp32c3` for `ESP32-C3` and `ESP32-C3-MINI-1`.
 pub fn esp_target(chip: &str) -> Option<String> {
     const FAMILIES: [&str; 12] = [

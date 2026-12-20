@@ -13,7 +13,7 @@ pub use requests::*;
 pub use symbols::{Child, Format, Location, Static, Value as Variable};
 
 /// Both sides must have the same version, because messages change.
-pub const VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "+11");
+pub const VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "+12");
 
 /// Includes the terminating newline and leaves room for hex-encoded memory.
 pub const MAX_REQUEST_BYTES: usize = 4 * 1024 * 1024;
@@ -65,6 +65,22 @@ impl Failure {
             code: Self::FAILED,
             message: message.into(),
         }
+    }
+}
+
+/// Encode a large result once off the debug thread, even with multiple clients.
+pub struct PreparedResult(String);
+
+impl PreparedResult {
+    pub fn new(value: &impl Serialize) -> Self {
+        Self(serde_json::to_string(value).expect("responses are valid JSON"))
+    }
+
+    pub fn line(&self, id: u64) -> String {
+        format!(
+            "{{\"jsonrpc\":\"2.0\",\"id\":{id},\"result\":{}}}\n",
+            self.0
+        )
     }
 }
 
