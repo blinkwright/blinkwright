@@ -18,6 +18,8 @@ The details are in [hardware.md](hardware.md).
 
 ## Current development
 
+- 19 starters in total. Five new empty STM32 projects share reviewed layouts with independent vector checks, including F401CC and F401CE. Generic Zephyr leaves the board and chip unset. Three ESP-IDF starters use chip IDs. The new Zephyr and ESP-IDF variants have generation tests only. See [feature work](delivery.md#feature-work-before-platform-acceptance) for the expanded backlog.
+
 - Three STM32 HAL blink starters use local CubeF0 1.12.0 and CubeF4 1.28.3 packages. On macOS all three built via the CLI. All six NUCLEO variants built from standalone CMake projects in a path with spaces. ELF checks cover stack, reset and SysTick vectors. CubeF4 1.27.1 was rejected as expected. The F0 package was checked out in a temporary directory for these tests. No new board tests.
 
 - New Project checks tools in the background. Install missing managed tools individually, cancel a download, follow vendor SDK instructions and check again. CLI `install --board ID` installs the managed subset. MCP `install_starter_tool` requires Modify and a missing versioned package ID. Tests cover a compiler path change, external-only templates, rejected package URLs and permissions. Vendor SDK installations still happen outside Blinkwright.
@@ -45,7 +47,7 @@ The details are in [hardware.md](hardware.md).
 
 Follow the [delivery checklist](delivery.md) and [feature registry](features.md). Keep hardware results separate. The table above refers to previous board tests, not the new starters.
 
-- Ten [offline starters](commands.md#creating-a-project) are in preview. All ten built locally on Apple Silicon through Blinkwright. Fresh copies without blinkwright.toml also produced their ELF files directly with CMake, west and idf.py. The independent ESP builds selected esp32c6 and esp32 respectively. The generated QEMU demo stopped at main. CLI and MCP creation, permissions and collision handling have tests. The macOS GUI and CLI development binaries linked successfully. The native picker still needs a manual review.
+- The original ten [offline starters](commands.md#creating-a-project) are in preview. All ten built locally on Apple Silicon through Blinkwright. Fresh copies without blinkwright.toml also produced their ELF files directly with CMake, west and idf.py. The independent ESP builds selected esp32c6 and esp32 respectively. The generated QEMU demo stopped at main. CLI and MCP creation, permissions and collision handling have tests. The macOS GUI and CLI development binaries linked successfully. The native picker still needs a manual review.
 - Engine protocol +9 adds a project-independent handshake, 4 MiB requests, bounded input queue and synchronous deadlines. An incompatible engine stays alive. Probe reservations cover direct debug sessions and the USB handoff. The tests use simulated IDs. See the [ST-LINK programming decision](decisions.md) for the IAR and ST references. STM32 programming still uses CubeProgrammer with verification and now preserves failure details.
 - Ambiguous applications and incomplete framework outputs no longer select the newest binary. The current engine rejects programming after a failed build. Durable build provenance, chip identity checks and stale outputs across restarts remain open.
 - Editor, project and settings writers share atomic replacement. Recovery is in preview. Copies are local plain text with manual restoration. Test large files, cleanup and concurrent windows before promoting it.
@@ -57,9 +59,9 @@ Follow the [delivery checklist](delivery.md) and [feature registry](features.md)
 
 ## Next
 
-1. Measure long-running GUI memory use and test Windows detached build processes and named pipe timeouts. A client timeout alone does not stop a job.
-2. Test a complete CubeMX export, add launch and regeneration with change review, and extend project version pins to other SDKs. Review how to delegate SDK installation to vendor installers. Add independent Zephyr and ESP-IDF builds to CI and test the picker visually.
-3. Continue the [delivery checklist](delivery.md) through packaging and release. Keep native Windows/Linux and real board tests deferred until the owner schedules them.
+1. Discover targets independently from J-Link. Keep device metadata and supported operations separate.
+2. Implement the linker editor, build profiles and hooks, editor previews, file associations and analysis integrations in the [feature plan](delivery.md#feature-work-before-platform-acceptance). Continue CubeMX change review, SDK pins and memory bounds.
+3. Defer distribution, native platform acceptance, detached Windows process tests and real board runs until the feature phase is complete.
 
 ## Deferred hardware and native acceptance
 

@@ -20,7 +20,7 @@ fn nucleo_vectors_and_sdk_versions() {
     let path = tools::search_path_for_builds(None);
     for starter in project::STARTERS
         .iter()
-        .filter(|s| s.id.starts_with("nucleo-"))
+        .filter(|s| s.id.starts_with("nucleo-") || s.id.starts_with("stm32"))
     {
         let folder = project::create_project(&root, starter.id, starter.id).unwrap();
         fs::remove_file(folder.join(project::FILE_NAME)).unwrap();
@@ -81,7 +81,8 @@ fn check_vectors(folder: &Path, starter: &project::Starter) {
     let word = |i: usize| u32::from_le_bytes(bytes[4 * i..4 * i + 4].try_into().unwrap());
     let stack = match starter.chip {
         "STM32F031K6" => 0x2000_1000,
-        "STM32F401RE" => 0x2001_8000,
+        "STM32F401CC" => 0x2001_0000,
+        "STM32F401RE" | "STM32F401CE" => 0x2001_8000,
         "STM32F446RE" => 0x2002_0000,
         chip => panic!("add a stack check for {chip}"),
     };

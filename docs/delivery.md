@@ -2,6 +2,20 @@
 
 [Status](status.md) records the current handoff. [Features](features.md) tracks individual functions and [hardware](hardware.md) records physical evidence. Keep all three in sync with this checklist. Tick a box only with evidence, record partial work and the next test in status, and keep failed or deferred tests visible. A cross-check never counts as a native run.
 
+## Feature work before platform acceptance
+
+Distribution, native platform campaigns and physical board runs are deferred. Keep automated software checks with each change.
+
+- [x] Generate empty, pin-independent STM32 projects for reviewed layouts, an unbound Zephyr application and ESP-IDF chip projects. Keep board examples as optional overlays.
+- [ ] Discover chip names from local vendor databases, SDKs and probe libraries without requiring a probe.
+- [ ] Record source and SDK version per device, package, core and memory bank. Keep naming, build, flash, debug and hardware evidence separate. Resolve conflicts explicitly. Never infer a linker layout from total RAM or flash size.
+- [ ] Start with GNU ld MEMORY regions. Show origin, length, end, attributes and utilization. Check overflow, overlap, alignment, bootloader offsets and reserved areas. Preserve comments and unsupported expressions, offer a diff and undo, refuse stale writes. Follow with section placement, heap, stack, multiple banks and map file comparison.
+- [ ] Add GUI build profiles and corresponding CLI and MCP configuration. Support ordered pre/post programs with argument lists, working directory, variable expansion, cancellation, timeout, log and failure policy. Require local trust before running project-supplied scripts. Never run on open. A failed hook must prevent automatic flashing.
+- [ ] Add defines, includes, optimization, debug information, warnings, LTO, linker flags, map/size reports and HEX/BIN export. Preview actual commands and update the compilation database. Keep generated builds usable outside the IDE.
+- [ ] Add workspace and tab icons by file kind, accessible labels, source/preview switching, Markdown without active content, paged binary offset/hex/ASCII with search and comparison, Intel HEX checksums, sparse addresses and overlaps. Preserve originals on save.
+- [ ] Open .ioc and other text-based vendor files as source or in a user-selected application. Pass paths as arguments, check unsaved changes and review generated differences before refreshing CMake and clangd.
+- [ ] Integrate external analysis using compile_commands.json. Start with compiler warnings and clang-tidy, then optional MISRA C and CERT C analyzers. Show rule IDs, tool/version, coverage, deviations and baselines. Do not bundle proprietary rule text or claim certification.
+
 ## Verified increments
 
 - [x] [Generate three HAL blink projects](../crates/project/src/templates.rs). [Test all six NUCLEO variants](../crates/engine/tests/stm32.rs) with standalone CMake and inspect vectors. Enforce the package version and reject incorrect SDKs. Physical behavior remains unverified.

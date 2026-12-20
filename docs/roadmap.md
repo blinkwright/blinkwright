@@ -126,7 +126,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** From a new folder to a program running on the board, with nothing else installed by hand.
 
-1 of 16 functions done, 8 in preview.
+1 of 30 functions done, 9 in preview.
 
 ### Work to do
 
@@ -148,6 +148,20 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [ ] Option bytes and protection
 - [ ] Install missing build tools for a starter and recheck its SDK *(preview)*
 - [ ] Check local tools before creating a project *(preview)*
+- [ ] Board-independent firmware starters *(preview)*
+- [ ] Discover MCU names from local vendor catalogs and SDKs
+- [ ] Show target provenance, memory regions and separate build, flash and debug capabilities
+- [ ] Edit linker memory regions with overlap and address checks
+- [ ] Map sections, stack, heap and reserved ranges with a link map view
+- [ ] Configure pre-build and post-build programs and arguments
+- [ ] Edit defines, include paths, optimization, warnings and build profiles
+- [ ] Configure map files, size reports and HEX and BIN export
+- [ ] Show file type icons in the workspace and tabs
+- [ ] Browse binary files by offset, hex bytes and ASCII
+- [ ] Inspect Intel HEX addresses, gaps, records and checksums
+- [ ] Switch between Markdown source and rendered preview
+- [ ] Open CubeMX and other project formats as text or in a registered tool
+- [ ] Run external static analysis with MISRA C and other safety rule profiles
 - [ ] New project from a chip or a board *(preview)*
 - [ ] STM32 HAL blink starters with pinned CubeF0 and CubeF4 packages *(preview)*
 - [ ] Open STM32CubeMX projects that use CMake *(preview)*

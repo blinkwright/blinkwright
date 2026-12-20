@@ -29,23 +29,46 @@ pub struct Cube {
 
 #[derive(Clone, Copy)]
 enum Recipe {
-    Nucleo {
-        flash: &'static str,
-        ram: &'static str,
-        m0: bool,
-    },
-    Zephyr,
+    Stm32 { layout: Layout, blink: bool },
+    Zephyr { blink: bool },
     Esp,
     Demo,
 }
 
-const fn nucleo(
-    id: &'static str,
-    label: &'static str,
-    chip: &'static str,
+#[derive(Clone, Copy)]
+struct Layout {
     flash: &'static str,
     ram: &'static str,
     m0: bool,
+}
+
+const F031_K6: Layout = Layout {
+    flash: "32K",
+    ram: "4K",
+    m0: true,
+};
+const F401_E: Layout = Layout {
+    flash: "512K",
+    ram: "96K",
+    m0: false,
+};
+const F401_C: Layout = Layout {
+    flash: "256K",
+    ram: "64K",
+    m0: false,
+};
+const F446_RE: Layout = Layout {
+    flash: "512K",
+    ram: "128K",
+    m0: false,
+};
+
+const fn stm32(
+    id: &'static str,
+    label: &'static str,
+    chip: &'static str,
+    layout: Layout,
+    blink: bool,
 ) -> Starter {
     Starter {
         id,
@@ -54,33 +77,30 @@ const fn nucleo(
         framework: "bare-metal",
         cube: None,
         tools: "Arm GNU, CMake, Ninja. ST-LINK programming needs STM32CubeProgrammer",
-        recipe: Recipe::Nucleo { flash, ram, m0 },
+        recipe: Recipe::Stm32 { layout, blink },
     }
 }
 
-const F031: Starter = nucleo(
+const F031: Starter = stm32(
     "nucleo-f031k6",
     "NUCLEO-F031K6 · Blink",
     "STM32F031K6",
-    "32K",
-    "4K",
+    F031_K6,
     true,
 );
-const F401: Starter = nucleo(
+const F401: Starter = stm32(
     "nucleo-f401re",
     "NUCLEO-F401RE · Blink",
     "STM32F401RE",
-    "512K",
-    "96K",
-    false,
+    F401_E,
+    true,
 );
-const F446: Starter = nucleo(
+const F446: Starter = stm32(
     "nucleo-f446re",
     "NUCLEO-F446RE · Blink",
     "STM32F446RE",
-    "512K",
-    "128K",
-    false,
+    F446_RE,
+    true,
 );
 
 const fn hal(
@@ -89,7 +109,13 @@ const fn hal(
     label: &'static str,
     device: &'static str,
 ) -> Starter {
-    let m0 = matches!(base.recipe, Recipe::Nucleo { m0: true, .. });
+    let m0 = matches!(
+        base.recipe,
+        Recipe::Stm32 {
+            layout: Layout { m0: true, .. },
+            ..
+        }
+    );
     let (family, version, tools) = if m0 {
         (
             "F0",
@@ -117,6 +143,18 @@ const fn hal(
     }
 }
 
+const fn esp(id: &'static str, label: &'static str, chip: &'static str) -> Starter {
+    Starter {
+        id,
+        label,
+        chip,
+        framework: "esp-idf",
+        cube: None,
+        tools: "ESP-IDF with support for the selected target",
+        recipe: Recipe::Esp,
+    }
+}
+
 pub const STARTERS: &[Starter] = &[
     Starter {
         id: "emulator",
@@ -127,6 +165,53 @@ pub const STARTERS: &[Starter] = &[
         tools: "Arm GNU, CMake, Ninja, QEMU for Arm",
         recipe: Recipe::Demo,
     },
+    stm32(
+        "stm32f031k6",
+        "STM32F031K6 · Empty",
+        "STM32F031K6",
+        F031_K6,
+        false,
+    ),
+    stm32(
+        "stm32f401re",
+        "STM32F401RE · Empty",
+        "STM32F401RE",
+        F401_E,
+        false,
+    ),
+    stm32(
+        "stm32f401ce",
+        "STM32F401CE · Empty",
+        "STM32F401CE",
+        F401_E,
+        false,
+    ),
+    stm32(
+        "stm32f401cc",
+        "STM32F401CC · Empty",
+        "STM32F401CC",
+        F401_C,
+        false,
+    ),
+    stm32(
+        "stm32f446re",
+        "STM32F446RE · Empty",
+        "STM32F446RE",
+        F446_RE,
+        false,
+    ),
+    Starter {
+        id: "zephyr",
+        label: "Zephyr · Choose a board after creation",
+        chip: "",
+        framework: "zephyr",
+        cube: None,
+        tools: "Zephyr workspace, west and SDK",
+        recipe: Recipe::Zephyr { blink: false },
+    },
+    esp("esp32c3", "ESP32-C3 · ESP-IDF hello", "ESP32-C3"),
+    esp("esp32c6", "ESP32-C6 · ESP-IDF hello", "ESP32-C6"),
+    esp("esp32s3", "ESP32-S3 · ESP-IDF hello", "ESP32-S3"),
     F031,
     F401,
     F446,
@@ -155,7 +240,7 @@ pub const STARTERS: &[Starter] = &[
         framework: "zephyr",
         cube: None,
         tools: "Zephyr workspace, west, SDK and J-Link for debugging",
-        recipe: Recipe::Zephyr,
+        recipe: Recipe::Zephyr { blink: true },
     },
     Starter {
         id: "esp32c6-feather",
@@ -180,9 +265,9 @@ pub const STARTERS: &[Starter] = &[
 impl Starter {
     pub fn system(self) -> crate::System {
         match self.recipe {
-            Recipe::Zephyr => crate::System::Zephyr,
+            Recipe::Zephyr { .. } => crate::System::Zephyr,
             Recipe::Esp => crate::System::EspIdf,
-            Recipe::Nucleo { .. } | Recipe::Demo => crate::System::Other,
+            Recipe::Stm32 { .. } | Recipe::Demo => crate::System::Other,
         }
     }
 
@@ -277,20 +362,25 @@ fn generate(files: &mut Files<'_>, starter: &Starter, name: &str) -> io::Result<
     project.target.chip = starter.chip.into();
     files.add(".gitignore", "/build/\n/sdkconfig.old\n")?;
     match starter.recipe {
-        Recipe::Nucleo { flash, ram, m0 } => {
+        Recipe::Stm32 { layout, blink } => {
             arm(files)?;
             project.build.program = "build/firmware.elf".into();
-            generate_nucleo(files, name, flash, ram, m0, starter.cube)?;
+            generate_stm32(files, name, layout, starter.cube, blink)?;
         }
-        Recipe::Zephyr => {
-            project.target.board = starter.id.into();
+        Recipe::Zephyr { blink } => {
             files.add(
                 "CMakeLists.txt",
                 &include_str!("../../../firmware/zephyr/CMakeLists.txt")
                     .replace("project(threads)", &format!("project({name})")),
             )?;
-            files.add("prj.conf", "CONFIG_GPIO=y\nCONFIG_DEBUG_OPTIMIZATIONS=y\n")?;
-            files.add("src/main.c", include_str!("../templates/zephyr.c"))?;
+            if blink {
+                project.target.board = starter.id.into();
+                files.add("prj.conf", "CONFIG_GPIO=y\nCONFIG_DEBUG_OPTIMIZATIONS=y\n")?;
+                files.add("src/main.c", include_str!("../templates/zephyr.c"))?;
+            } else {
+                files.add("prj.conf", "CONFIG_DEBUG_OPTIMIZATIONS=y\n")?;
+                files.add("src/main.c", "#include <zephyr/kernel.h>\n\nint main(void)\n{\n    k_sleep(K_FOREVER);\n    return 0;\n}\n")?;
+            }
         }
         Recipe::Esp => {
             project.debug.stop_at = "app_main".into();
@@ -334,14 +424,14 @@ fn generate(files: &mut Files<'_>, starter: &Starter, name: &str) -> io::Result<
     files.add(crate::FILE_NAME, &text)
 }
 
-fn generate_nucleo(
+fn generate_stm32(
     files: &mut Files<'_>,
     name: &str,
-    flash: &str,
-    ram: &str,
-    m0: bool,
+    layout: Layout,
     cube: Option<Cube>,
+    blink: bool,
 ) -> io::Result<()> {
+    let Layout { flash, ram, m0 } = layout;
     let (core, clock, enable, port, pin) = if m0 {
         ("cortex-m0", "0x40021014u", "18", "0x48000400u", "3")
     } else {
@@ -350,7 +440,9 @@ fn generate_nucleo(
     let mut cmake = include_str!("../templates/arm.cmake")
         .replace("@NAME@", name)
         .replace("@CORE@", core);
-    let main = if let Some(cube) = cube {
+    let main = if !blink {
+        include_str!("../templates/empty.c").to_owned()
+    } else if let Some(cube) = cube {
         let lower = cube.family.to_ascii_lowercase();
         cmake.push_str(
             &include_str!("../templates/hal.cmake")
@@ -407,6 +499,13 @@ mod tests {
             let path = create_project(&folder, &name, s.id).unwrap();
             let p = Project::load(&path).unwrap();
             assert_eq!(p.target.chip, s.chip);
+            if matches!(s.recipe, Recipe::Stm32 { blink: false, .. }) {
+                assert!(p.target.board.is_empty());
+                assert_eq!(
+                    fs::read_to_string(path.join("src/main.c")).unwrap(),
+                    include_str!("../templates/empty.c")
+                );
+            }
             if let Some(cube) = s.cube {
                 let cmake = fs::read_to_string(path.join("CMakeLists.txt")).unwrap();
                 assert!(cmake.contains(cube.device) && cmake.contains(cube.version));
@@ -425,7 +524,16 @@ mod tests {
             let command = crate::build_command(&path, &p).unwrap();
             let prefix = match s.recipe {
                 Recipe::Esp => "idf.py set-target",
-                Recipe::Zephyr => "west build -p auto -b nrf52dk/nrf52832",
+                Recipe::Zephyr { blink: false } => {
+                    assert!(p.target.board.is_empty());
+                    assert!(
+                        !fs::read_to_string(path.join("src/main.c"))
+                            .unwrap()
+                            .contains("gpio")
+                    );
+                    "west build"
+                }
+                Recipe::Zephyr { blink: true } => "west build -p auto -b nrf52dk/nrf52832",
                 _ => "cmake --preset debug",
             };
             assert!(command.starts_with(prefix), "{command}");

@@ -2,7 +2,7 @@
 
 # Features
 
-**28 of 122 done**, 60 in preview. The order of work is in the [roadmap](roadmap.md).
+**28 of 136 done**, 61 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -147,7 +147,7 @@
 
 ## Build and flash
 
-1 of 15 done
+1 of 29 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -160,6 +160,20 @@
 | Option bytes and protection<br><sub>Always ask first</sub> | ○ Planned | Build and projects |
 | Install missing build tools for a starter and recheck its SDK<br><sub>Versioned host packages in GUI, CLI and MCP. Zephyr and ESP-IDF use vendor guides.</sub> | ◐ Preview | Build and projects |
 | Check local tools before creating a project<br><sub>GUI, CLI and MCP share offline discovery. STM32 HAL starters check the Cube package version.</sub> | ◐ Preview | Build and projects |
+| Board-independent firmware starters<br><sub>Five exact STM32 layouts, Zephyr without a preset board and ESP-IDF chip targets</sub> | ◐ Preview | Build and projects |
+| Discover MCU names from local vendor catalogs and SDKs | ○ Planned | Build and projects |
+| Show target provenance, memory regions and separate build, flash and debug capabilities | ○ Planned | Build and projects |
+| Edit linker memory regions with overlap and address checks | ○ Planned | Build and projects |
+| Map sections, stack, heap and reserved ranges with a link map view | ○ Planned | Build and projects |
+| Configure pre-build and post-build programs and arguments | ○ Planned | Build and projects |
+| Edit defines, include paths, optimization, warnings and build profiles | ○ Planned | Build and projects |
+| Configure map files, size reports and HEX and BIN export | ○ Planned | Build and projects |
+| Show file type icons in the workspace and tabs | ○ Planned | Build and projects |
+| Browse binary files by offset, hex bytes and ASCII | ○ Planned | Build and projects |
+| Inspect Intel HEX addresses, gaps, records and checksums | ○ Planned | Build and projects |
+| Switch between Markdown source and rendered preview | ○ Planned | Build and projects |
+| Open CubeMX and other project formats as text or in a registered tool | ○ Planned | Build and projects |
+| Run external static analysis with MISRA C and other safety rule profiles | ○ Planned | Build and projects |
 | New project from a chip or a board | ◐ Preview | Build and projects |
 | STM32 HAL blink starters with pinned CubeF0 and CubeF4 packages<br><sub>Standalone builds and vector checks on F031K6, F401RE and F446RE templates. Physical runs pending.</sub> | ◐ Preview | Build and projects |
 | Open STM32CubeMX projects that use CMake<br><sub>Inspect one .ioc file and confirm the chip before import. CubeMX launch and regeneration remain open</sub> | ◐ Preview | Build and projects |
