@@ -45,6 +45,15 @@ Project names start with an ASCII letter and contain up to 64 ASCII letters, dig
 
 The `--board` argument accepts any starter ID, including chip IDs. For example, run `blinkwright new sensor --board stm32f401cc`. Select the exact part and check memory.ld against your hardware, especially when using a bootloader. Changing the debug chip does not regenerate the linker script. For `zephyr`, select a board in project settings before building or use `west build -b` with your own board.
 
+STM32 starters offer Debug and Release presets, a probe choice and space-separated C definitions. Debug uses `-Og` in `build`, Release uses `-O2` in `build/release`. Explicit optimization and definitions apply to both. The generated CMake targets emit firmware.elf, firmware.map, firmware.bin and firmware.hex. To build outside Blinkwright use `cmake --preset release && cmake --build --preset release` or the debug equivalent. Existing projects keep their files.
+
+```sh
+blinkwright new sensor --board stm32f401cc --release --optimization Os --define USE_UART --define LEVEL=2 --probe stlink
+blinkwright new radio --board zephyr --zephyr-board nrf52840dk/nrf52840
+```
+
+MCP `create_project` accepts an optional `options` object with `release`, `optimization`, `defines` (array), `probe` and `zephyr_board`. The latter applies to the generic Zephyr starter only. Choose a board supported by the installed workspace. Name validation does not check SDK availability.
+
 For HAL projects, install the matching firmware package with CubeMX or get [CubeF0 v1.12.0](https://github.com/STMicroelectronics/STM32CubeF0/tree/v1.12.0) or [CubeF4 v1.28.3](https://github.com/STMicroelectronics/STM32CubeF4/tree/v1.28.3) with the HAL and CMSIS device submodules. CMake reads `package.xml` in the matching `STM32Cube/Repository/STM32Cube_FW_F4_V1.28.3` or `STM32Cube/Repository/STM32Cube_FW_F0_V1.12.0` folder under your home directory. For another location set `STM32CUBE_F4_ROOT` or `STM32CUBE_F0_ROOT` to the absolute package directory before starting Blinkwright. Reconfigure after changes. The generated CMake file pins the version. It references the local drivers directly. The templates use reset clocks and contain no pin configuration file for CubeMX.
 
 The check uses local paths and settings without running SDK scripts. Found tools may still need configuration or compatible versions. Missing tools do not block creation. The JSON report includes vendor links, known download sizes and available install commands.

@@ -270,3 +270,53 @@ fn bytes_in_cli_and_mcp_are_file_offsets_and_observers_stay_in_the_project() {
     }
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn cli_and_mcp_generate_matching_customized_firmware() {
+    let root = std::env::temp_dir().join(format!("blinkwright-profile-{}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    let cli = || {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_blinkwright"));
+        cmd.current_dir(&root);
+        cmd
+    };
+    let output = cli()
+        .args([
+            "new",
+            "first",
+            "--board",
+            "stm32f401cc",
+            "--release",
+            "--probe",
+            "stlink",
+            "--define",
+            "USE_UART",
+            "--define",
+            "LEVEL=2",
+            "--optimization",
+            "Os",
+        ])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let mut mcp = cli()
+        .args(["mcp", "--allow", "modify"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let request = serde_json::json!({"id":1,"jsonrpc":"2.0","method":"tools/call","params":{"name":"create_project","arguments":{"name":"second","board":"stm32f401cc","options":{"release":true,"probe":"stlink","optimization":"Os","defines":["USE_UART","LEVEL=2"]}}}});
+    writeln!(mcp.stdin.take().unwrap(), "{request}").unwrap();
+    let out = mcp.wait_with_output().unwrap();
+    assert!(out.status.success());
+    for name in ["first", "second"] {
+        let dir = root.join(name);
+        let p = project::Project::load(&dir).unwrap();
+        assert_eq!(p.debug.probe, "stlink");
+        assert_eq!(p.build.program, "build/release/firmware.elf");
+        assert!(p.build.command.contains("--preset release"));
+        let text = fs::read_to_string(dir.join("CMakeLists.txt")).unwrap();
+        assert!(text.contains("-Os") && text.contains("USE_UART LEVEL=2"));
+    }
+    fs::remove_dir_all(root).unwrap();
+}

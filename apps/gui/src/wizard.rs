@@ -44,6 +44,11 @@ pub struct Wizard {
     filter: usize,
     query: Entity<InputState>,
     name: Entity<InputState>,
+    zephyr: Entity<InputState>,
+    defines: Entity<InputState>,
+    profile: usize,
+    optimization: usize,
+    probe: usize,
     parent: Option<PathBuf>,
     selected: Option<&'static Starter>,
     tools: Option<Entity<StarterTools>>,
@@ -99,8 +104,10 @@ pub fn open(
                 ""
             })
     });
+    let zephyr = cx.new(|cx| InputState::new(window, cx).placeholder("nrf52840dk/nrf52840"));
+    let defines = cx.new(|cx| InputState::new(window, cx).placeholder("USE_UART DEBUG_LEVEL=2"));
     let view = cx.new(|cx| {
-        for input in [&query, &name] {
+        for input in [&query, &name, &zephyr, &defines] {
             cx.subscribe_in(
                 input,
                 window,
@@ -124,6 +131,11 @@ pub fn open(
             filter: if start == Start::Examples { 2 } else { 0 },
             selected: (start == Start::Demo).then(|| project::starter("emulator").unwrap()),
             query,
+            zephyr,
+            defines,
+            profile: 0,
+            optimization: 0,
+            probe: 0,
             name,
             parent,
             tools: None,
@@ -182,9 +194,32 @@ impl Wizard {
             .is_some_and(|e| e.id == s.id || (e.board().is_some() && e.board() == s.board()))
     }
 
+    fn options(&self, cx: &App) -> project::Creation {
+        let mut options = project::Creation::default();
+        let entry = self.selected.unwrap();
+        if entry.id == "zephyr" {
+            options.zephyr_board = self.zephyr.read(cx).value().trim().to_owned();
+        } else if entry.stm32() {
+            options.probe = ["auto", "stlink", "jlink"][self.probe].into();
+            options.release = self.profile == 1;
+            if self.optimization != 0 {
+                options.optimization = project::OPTIMIZATIONS[self.optimization - 1].into();
+            }
+            options.defines = self
+                .defines
+                .read(cx)
+                .value()
+                .split_whitespace()
+                .map(str::to_string)
+                .collect();
+        }
+        options
+    }
+
     fn destination(&self, cx: &App) -> Result<PathBuf, String> {
         let name = self.name.read(cx).value();
         project::validate_name(name.trim())?;
+        self.options(cx).validate(self.selected.unwrap())?;
         let root = self
             .parent
             .as_ref()
@@ -223,7 +258,10 @@ impl Wizard {
                     cx.notify();
                     return;
                 }
-                let tools = starter_tools(self.parent.clone().unwrap(), self.selected.unwrap(), cx);
+                let entry = self.selected.unwrap();
+                let target_set =
+                    !entry.chip.is_empty() || !self.options(cx).zephyr_board.is_empty();
+                let tools = starter_tools(self.parent.clone().unwrap(), entry, target_set, cx);
                 self.watching = Some(cx.observe(&tools, |_, _, cx| cx.notify()));
                 self.tools = Some(tools);
                 Step::Review
@@ -238,7 +276,7 @@ impl Wizard {
             return;
         }
         let result = self.destination(cx).and_then(|_| {
-            project::create_project(
+            self.options(cx).create(
                 self.parent.as_ref().unwrap(),
                 self.name.read(cx).value().trim(),
                 self.selected.unwrap().id,
@@ -363,6 +401,24 @@ impl Wizard {
             .child(muted(entry.tools, cx))
     }
 
+    fn setting(
+        &self,
+        id: &'static str,
+        labels: &[&'static str],
+        field: fn(&mut Self) -> &mut usize,
+        selected: usize,
+        cx: &Context<Self>,
+    ) -> Div {
+        let view = cx.entity();
+        let buttons = choice(id, labels.to_vec(), selected, move |i, _, cx| {
+            view.update(cx, |this, cx| {
+                *field(this) = i;
+                cx.notify();
+            });
+        });
+        h_flex().justify_between().child(id).child(buttons)
+    }
+
     fn details(&self, cx: &Context<Self>) -> Div {
         let folder = self
             .parent
@@ -372,16 +428,16 @@ impl Wizard {
         v_flex()
             .gap_3()
             .text_sm()
-            .child("Project name")
-            .child(Input::new(&self.name))
-            .child(muted(
-                "Start with a letter. Use letters, numbers, hyphens or underscores.",
-                cx,
-            ))
-            .child(div().pt_3().child("Location"))
+            .child(
+                h_flex()
+                    .gap_3()
+                    .child(div().w(px(144.)).child("Project name"))
+                    .child(div().flex_1().child(Input::new(&self.name))),
+            )
             .child(
                 h_flex()
                     .gap_2()
+                    .child(div().w(px(144.)).child("Parent folder"))
                     .child(div().flex_1().truncate().child(folder))
                     .child(
                         Button::new("browse")
@@ -390,12 +446,49 @@ impl Wizard {
                     ),
             )
             .child(muted(
-                "Blinkwright creates a new folder here. Existing files are preserved.",
+                "A new folder will be created. Existing files are preserved.",
                 cx,
             ))
+            .when(self.selected.unwrap().id == "zephyr", |v| {
+                v.child("Zephyr board ID (optional)")
+                    .child(Input::new(&self.zephyr))
+                    .child(muted(
+                        "Leave blank to choose a board in project settings later.",
+                        cx,
+                    ))
+            })
+            .when(self.selected.unwrap().stm32(), |v| {
+                v.child(self.setting(
+                    "Build profile",
+                    &["Debug", "Release"],
+                    |w| &mut w.profile,
+                    self.profile,
+                    cx,
+                ))
+                .child(self.setting(
+                    "Optimization",
+                    &["Default", "Og", "O0", "O1", "O2", "O3", "Os"],
+                    |w| &mut w.optimization,
+                    self.optimization,
+                    cx,
+                ))
+                .child(self.setting(
+                    "Debug probe",
+                    &["Auto", "ST-LINK", "J-Link"],
+                    |w| &mut w.probe,
+                    self.probe,
+                    cx,
+                ))
+                .child(
+                    h_flex()
+                        .gap_3()
+                        .child(div().w(px(144.)).child("Defines"))
+                        .child(div().flex_1().child(Input::new(&self.defines))),
+                )
+            })
             .when(!self.name.read(cx).value().is_empty(), |v| {
                 match self.destination(cx) {
-                    Ok(path) => v.child(div().truncate().child(path.display().to_string())),
+                    Ok(path) => v.child(muted(path.display().to_string(), cx).truncate()),
                     Err(message) => v.child(div().text_color(cx.theme().danger).child(message)),
                 }
             })
@@ -450,7 +543,7 @@ impl Render for Wizard {
         let title = [
             "Choose a target",
             "Choose an application",
-            "Name your project",
+            "Configure your project",
             "Check your tools",
         ][pos];
         let body = match self.step {
@@ -464,6 +557,23 @@ impl Render for Wizard {
                     self.name.read(cx).value(),
                     self.selected.unwrap().label
                 )))
+                .when(self.selected.unwrap().stm32(), |v| {
+                    let o = self.options(cx);
+                    let profile = if o.release { "Release" } else { "Debug" };
+                    let opt = if o.optimization.is_empty() {
+                        if o.release { "O2" } else { "Og" }
+                    } else {
+                        &o.optimization
+                    };
+                    v.child(muted(
+                        format!(
+                            "{profile} · -{opt} · Probe {} · {} defines",
+                            o.probe,
+                            o.defines.len()
+                        ),
+                        cx,
+                    ))
+                })
                 .child(self.tools.clone().unwrap()),
         };
         let enabled = match self.step {

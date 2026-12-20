@@ -209,7 +209,13 @@ const TOOLS: &[Tool] = &[
         title: "Create firmware project",
         level: Level::Modify,
         description: "Create a new child folder of the current workspace from a starter. Does not install tools, switch projects or program a chip.",
-        properties: || json!({"name":{"type":"string"},"board":{"type":"string","enum":project::STARTERS.iter().map(|s|s.id).collect::<Vec<_>>()}}),
+        properties: || {
+            json!({"name":{"type":"string"},"board":{"type":"string","enum":project::STARTERS.iter().map(|s|s.id).collect::<Vec<_>>()},
+            "options":{"type":"object","additionalProperties":false,"properties":{
+                "zephyr_board":{"type":"string"},"release":{"type":"boolean"},"probe":{"enum":["auto","jlink","stlink"]},
+                "optimization":{"enum":project::OPTIMIZATIONS},"defines":{"type":"array","items":{"type":"string"}}
+            }}})
+        },
         required: &["name", "board"],
         run: |chip, arguments| {
             #[derive(Deserialize)]
@@ -217,9 +223,15 @@ const TOOLS: &[Tool] = &[
             struct New {
                 name: String,
                 board: String,
+                #[serde(default)]
+                options: project::Creation,
             }
-            let New { name, board } = read(arguments)?;
-            let path = project::create_project(&chip.path("."), &name, &board)?;
+            let New {
+                name,
+                board,
+                options,
+            } = read(arguments)?;
+            let path = options.create(&chip.path("."), &name, &board)?;
             Ok(json!({"folder":path,"starter":project::starter(&board)?}))
         },
     },

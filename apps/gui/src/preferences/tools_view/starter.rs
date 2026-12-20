@@ -18,6 +18,7 @@ pub(crate) struct StarterTools {
     tools: Entity<ToolsView>,
     parent: PathBuf,
     entry: &'static Starter,
+    target_set: bool,
     checks: Vec<Check>,
     scan: Option<Task<()>>,
 }
@@ -25,6 +26,7 @@ pub(crate) struct StarterTools {
 pub(crate) fn starter_tools(
     parent: PathBuf,
     entry: &'static Starter,
+    target_set: bool,
     cx: &mut App,
 ) -> Entity<StarterTools> {
     let tools = super::view(cx);
@@ -36,6 +38,7 @@ pub(crate) fn starter_tools(
             tools,
             parent,
             entry,
+            target_set,
             checks: Vec::new(),
             scan: None,
         };
@@ -47,7 +50,7 @@ pub(crate) fn starter_tools(
 impl StarterTools {
     pub fn can_build(&self) -> bool {
         self.scan.is_none()
-            && !self.entry.chip.is_empty()
+            && self.target_set
             && self.checks.iter().all(|c| c.found || c.purpose != "build")
     }
 
@@ -152,7 +155,7 @@ impl Render for StarterTools {
                 h_flex()
                     .gap_2()
                     .justify_between()
-                    .child(div().text_xs().child(if self.entry.chip.is_empty() {
+                    .child(div().text_xs().child(if !self.target_set {
                         "Choose a board in settings after creation."
                     } else if self.can_build() {
                         "Build tools found. Creating files alone runs no commands."
@@ -183,7 +186,12 @@ mod tests {
             crate::preferences::init(None, cx);
             cx.global_mut::<Preferences>().settings.tools.compiler =
                 Some(folder.join("missing-gcc"));
-            starter_tools(folder.clone(), project::starter("emulator").unwrap(), cx)
+            starter_tools(
+                folder.clone(),
+                project::starter("emulator").unwrap(),
+                true,
+                cx,
+            )
         });
         cx.run_until_parked();
         cx.update(|cx| {

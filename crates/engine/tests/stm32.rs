@@ -67,6 +67,29 @@ fn nucleo_vectors_and_sdk_versions() {
             );
         }
         check_vectors(&folder, starter);
+        for ext in ["elf", "bin", "hex", "map"] {
+            assert!(
+                folder
+                    .join(format!("build/firmware.{ext}"))
+                    .metadata()
+                    .unwrap()
+                    .len()
+                    > 0
+            );
+        }
+        if starter.id == "stm32f401cc" {
+            for args in [
+                vec!["--preset", "release"],
+                vec!["--build", "--preset", "release"],
+            ] {
+                let output = command().args(args).output().unwrap();
+                assert!(output.status.success(), "{output:?}");
+            }
+            let release = folder.join("build/release");
+            let flags = fs::read_to_string(release.join("compile_commands.json")).unwrap();
+            assert!(flags.contains("-O2"));
+            assert!(release.join("firmware.elf").is_file());
+        }
     }
     fs::remove_dir_all(root).unwrap();
 }

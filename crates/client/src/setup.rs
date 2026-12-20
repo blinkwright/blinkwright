@@ -241,9 +241,9 @@ pub fn inspect(folder: &Path, starter: &Starter, compiler: Option<&Path>) -> Vec
             ));
             if let Some(first) = list.iter_mut().find(|c| !c.found) {
                 first.instructions = Some(if compiler == "riscv32-esp-elf-gcc" {
-                    "Open Espressif Installation Manager. Install or repair ESP-IDF with ESP32-C6 support, the RISC-V toolchain, Python environment and OpenOCD."
+                    "Open Espressif Installation Manager. Install or repair ESP-IDF with the selected target, the RISC-V toolchain, Python environment and OpenOCD."
                 } else {
-                    "Open Espressif Installation Manager. Install or repair ESP-IDF with ESP32 support, the Xtensa toolchain, Python environment and OpenOCD."
+                    "Open Espressif Installation Manager. Install or repair ESP-IDF with the selected target, the Xtensa toolchain, Python environment and OpenOCD."
                 });
             }
         }

@@ -44,6 +44,21 @@ pub enum Command {
         /// Board ID from starters, or emulator
         #[arg(long)]
         board: String,
+        /// Board ID for the generic Zephyr starter
+        #[arg(long, default_value = "")]
+        zephyr_board: String,
+        /// STM32 debug probe (auto, stlink, jlink)
+        #[arg(long, default_value = "")]
+        probe: String,
+        /// Select the release preset for an STM32 starter
+        #[arg(long)]
+        release: bool,
+        /// Override STM32 compiler optimization, for example Os
+        #[arg(long, default_value = "")]
+        optimization: String,
+        /// Add a preprocessor definition to both STM32 profiles
+        #[arg(long = "define")]
+        defines: Vec<String>,
     },
     /// Write the project file: which chip, and how to reach it
     Init {

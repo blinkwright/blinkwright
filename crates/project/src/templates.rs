@@ -263,6 +263,10 @@ pub const STARTERS: &[Starter] = &[
 ];
 
 impl Starter {
+    pub fn stm32(self) -> bool {
+        matches!(self.recipe, Recipe::Stm32 { .. })
+    }
+
     /// Board recipes must never be offered for an arbitrary PCB with the same MCU.
     pub fn board(self) -> Option<&'static str> {
         match self.recipe {
@@ -368,9 +372,80 @@ pub fn starter(id: &str) -> Result<&'static Starter, String> {
 }
 
 pub fn create_project(parent: &Path, name: &str, id: &str) -> Result<PathBuf, String> {
-    let starter = starter(id)?;
-    validate_name(name)?;
-    create_folder(parent, name, starter)
+    Creation::default().create(parent, name, id)
+}
+
+pub const OPTIMIZATIONS: [&str; 6] = ["Og", "O0", "O1", "O2", "O3", "Os"];
+
+#[derive(Default, Clone, serde::Deserialize, Serialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Creation {
+    pub zephyr_board: String,
+    pub probe: String,
+    pub release: bool,
+    pub optimization: String,
+    pub defines: Vec<String>,
+}
+
+impl Creation {
+    pub fn validate(&self, s: &Starter) -> Result<(), String> {
+        if !self.zephyr_board.is_empty() {
+            let board = &self.zephyr_board;
+            if s.id != "zephyr"
+                || board.len() > 128
+                || !board.is_ascii()
+                || !board
+                    .split(['/', '@'])
+                    .all(|part| crate::build::plain(part) && !part.starts_with('.'))
+            {
+                return Err("Choose the generic Zephyr starter and enter a board ID such as nrf52840dk/nrf52840.".into());
+            }
+        }
+        if !s.stm32()
+            && (self.release
+                || !self.defines.is_empty()
+                || !self.optimization.is_empty()
+                || !self.probe.is_empty())
+        {
+            return Err(
+                "Select an STM32 chip or NUCLEO board to customize Arm build settings.".into(),
+            );
+        }
+        if !matches!(self.probe.as_str(), "" | "auto" | "jlink" | "stlink") {
+            return Err("Choose auto, jlink or stlink.".into());
+        }
+        if !self.optimization.is_empty() && !OPTIMIZATIONS.contains(&self.optimization.as_str()) {
+            return Err("Use an optimization such as Og, O2 or Os.".into());
+        }
+        let mut keys = std::collections::BTreeSet::new();
+        if self.defines.len() > 128 {
+            return Err("Use at most 128 preprocessor definitions.".into());
+        }
+        for item in &self.defines {
+            let (key, value) = item.split_once('=').unwrap_or((item, "1"));
+            if item.len() > 256
+                || key.is_empty()
+                || key.as_bytes()[0].is_ascii_digit()
+                || !key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+                || value.is_empty()
+                || !value
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"_.-".contains(&b))
+                || matches!(key, "PUBLIC" | "PRIVATE" | "INTERFACE")
+                || !keys.insert(key)
+            {
+                return Err("Use distinct C identifiers with optional simple values, such as LED=1 or USE_UART.".into());
+            }
+        }
+        Ok(())
+    }
+
+    pub fn create(&self, parent: &Path, name: &str, id: &str) -> Result<PathBuf, String> {
+        let starter = starter(id)?;
+        validate_name(name)?;
+        self.validate(starter)?;
+        create_folder(parent, name, starter, self)
+    }
 }
 
 pub fn validate_name(name: &str) -> Result<(), String> {
@@ -391,7 +466,12 @@ pub fn validate_name(name: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn create_folder(parent: &Path, name: &str, starter: &Starter) -> Result<PathBuf, String> {
+fn create_folder(
+    parent: &Path,
+    name: &str,
+    starter: &Starter,
+    options: &Creation,
+) -> Result<PathBuf, String> {
     let folder = parent.join(name);
     fs::create_dir(&folder).map_err(|e| {
         format!(
@@ -403,7 +483,7 @@ fn create_folder(parent: &Path, name: &str, starter: &Starter) -> Result<PathBuf
         folder: &folder,
         created: Vec::new(),
     };
-    if let Err(e) = generate(&mut files, starter, name) {
+    if let Err(e) = generate(&mut files, starter, name, options) {
         for path in files.created.iter().rev() {
             if path.is_dir() {
                 fs::remove_dir(path).ok();
@@ -441,16 +521,29 @@ impl Files<'_> {
     }
 }
 
-fn generate(files: &mut Files<'_>, starter: &Starter, name: &str) -> io::Result<()> {
+fn generate(
+    files: &mut Files<'_>,
+    starter: &Starter,
+    name: &str,
+    options: &Creation,
+) -> io::Result<()> {
     let mut project = Project::default();
     project.project.name = name.into();
     project.target.chip = starter.chip.into();
     files.add(".gitignore", "/build/\n/sdkconfig.old\n")?;
     match starter.recipe {
         Recipe::Stm32 { layout, blink } => {
-            arm(files)?;
+            arm(files, include_str!("../templates/presets.json"))?;
+            if !options.probe.is_empty() {
+                project.debug.probe = options.probe.clone();
+            }
             project.build.program = "build/firmware.elf".into();
-            generate_stm32(files, name, layout, starter.cube, blink)?;
+            if options.release {
+                project.build.program = "build/release/firmware.elf".into();
+                project.build.command =
+                    "cmake --preset release && cmake --build --preset release".into();
+            }
+            generate_stm32(files, name, layout, starter.cube, blink, options)?;
         }
         Recipe::Zephyr { blink } => {
             files.add(
@@ -463,6 +556,7 @@ fn generate(files: &mut Files<'_>, starter: &Starter, name: &str) -> io::Result<
                 files.add("prj.conf", "CONFIG_GPIO=y\nCONFIG_DEBUG_OPTIMIZATIONS=y\n")?;
                 files.add("src/main.c", include_str!("../templates/zephyr.c"))?;
             } else {
+                project.target.board = options.zephyr_board.clone();
                 files.add("prj.conf", "CONFIG_DEBUG_OPTIMIZATIONS=y\n")?;
                 files.add("src/main.c", "#include <zephyr/kernel.h>\n\nint main(void)\n{\n    k_sleep(K_FOREVER);\n    return 0;\n}\n")?;
             }
@@ -488,7 +582,10 @@ fn generate(files: &mut Files<'_>, starter: &Starter, name: &str) -> io::Result<
             files.add("main/main.c","#include <stdio.h>\n\nvoid app_main(void)\n{\n    puts(\"Hello from Blinkwright!\");\n}\n")?;
         }
         Recipe::Demo => {
-            arm(files)?;
+            arm(
+                files,
+                include_str!("../../../firmware/demo/CMakePresets.json"),
+            )?;
             project.debug.probe = "emulator".into();
             project.build.program = "build/motor-control.elf".into();
             macro_rules! copy { ($($path:literal),*) => { $(files.add($path,include_str!(concat!("../../../firmware/demo/",$path)))?;)* }; }
@@ -515,6 +612,7 @@ fn generate_stm32(
     layout: Layout,
     cube: Option<Cube>,
     blink: bool,
+    options: &Creation,
 ) -> io::Result<()> {
     let Layout { flash, ram, m0 } = layout;
     let (core, clock, enable, port, pin) = if m0 {
@@ -522,9 +620,16 @@ fn generate_stm32(
     } else {
         ("cortex-m4", "0x40023830u", "0", "0x40020000u", "5")
     };
+    let optimization = if options.optimization.is_empty() {
+        "$<$<CONFIG:Debug>:-Og> $<$<CONFIG:Release>:-O2>".into()
+    } else {
+        format!("-{}", options.optimization)
+    };
     let mut cmake = include_str!("../templates/arm.cmake")
         .replace("@NAME@", name)
-        .replace("@CORE@", core);
+        .replace("@CORE@", core)
+        .replace("@OPTIMIZATION@", &optimization)
+        .replace("@DEFINES@", &options.defines.join(" "));
     let main = if !blink {
         include_str!("../templates/empty.c").to_owned()
     } else if let Some(cube) = cube {
@@ -562,11 +667,8 @@ fn generate_stm32(
     Ok(())
 }
 
-fn arm(files: &mut Files<'_>) -> io::Result<()> {
-    files.add(
-        "CMakePresets.json",
-        include_str!("../../../firmware/demo/CMakePresets.json"),
-    )?;
+fn arm(files: &mut Files<'_>, presets: &str) -> io::Result<()> {
+    files.add("CMakePresets.json", presets)?;
     files.add(
         "arm-none-eabi.cmake",
         include_str!("../../../firmware/demo/arm-none-eabi.cmake"),
@@ -576,6 +678,35 @@ fn arm(files: &mut Files<'_>) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn rejects_invalid_customization_before_creating_a_folder() {
+        let root = crate::tests::folder("create-options");
+        for bad in ["A;bad", "A=$(cmd)", "A=1)", "1B", "A=", "PUBLIC", "A=\n"] {
+            let options = Creation {
+                defines: vec![bad.to_owned()],
+                ..Default::default()
+            };
+            assert!(options.create(&root, "test", "stm32f401cc").is_err());
+            assert!(!root.join("test").exists());
+        }
+        let mut options = Creation {
+            zephyr_board: "nrf52840dk/nrf52840".into(),
+            ..Default::default()
+        };
+        let dir = options.create(&root, "nordic", "zephyr").unwrap();
+        let p = Project::load(&dir).unwrap();
+        assert_eq!(
+            crate::build_command(&dir, &p).unwrap(),
+            "west build -p auto -b nrf52840dk/nrf52840"
+        );
+        for bad in ["../other", "board;run", "--target", "a//b"] {
+            options.zephyr_board = bad.into();
+            assert!(options.create(&root, "bad", "zephyr").is_err());
+            assert!(!root.join("bad").exists());
+        }
+        fs::remove_dir_all(root).unwrap();
+    }
+
     #[test]
     fn all_starters_are_standalone() {
         let folder = crate::tests::folder("starters");

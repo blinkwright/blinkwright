@@ -2,7 +2,7 @@
 
 # Features
 
-**29 of 136 done**, 64 in preview. The order of work is in the [roadmap](roadmap.md).
+**29 of 136 done**, 66 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -166,8 +166,8 @@
 | Edit linker memory regions with overlap and address checks | ○ Planned | Build and projects |
 | Map sections, stack, heap and reserved ranges with a link map view | ○ Planned | Build and projects |
 | Configure pre-build and post-build programs and arguments | ○ Planned | Build and projects |
-| Edit defines, include paths, optimization, warnings and build profiles | ○ Planned | Build and projects |
-| Configure map files, size reports and HEX and BIN export | ○ Planned | Build and projects |
+| Edit defines, include paths, optimization, warnings and build profiles<br><sub>Choose profile, optimization, defines and probe when generating STM32 firmware</sub> | ◐ Preview | Build and projects |
+| Configure map files, size reports and HEX and BIN export<br><sub>New STM32 CMake projects emit ELF, BIN, HEX and map files</sub> | ◐ Preview | Build and projects |
 | Show file type icons in the workspace and tabs | [● Done](../apps/gui/src/files.rs) | Build and projects |
 | Browse binary files by offset, hex bytes and ASCII<br><sub>Read-only 256-byte pages in GUI, CLI and MCP. Search and comparison remain open</sub> | ◐ Preview | Build and projects |
 | Inspect Intel HEX addresses, gaps, records and checksums | ○ Planned | Build and projects |

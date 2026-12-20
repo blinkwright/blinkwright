@@ -209,8 +209,23 @@ fn run(arguments: Arguments) -> Result<bool> {
             }
             Ok(true)
         }
-        Command::New { name, board } => {
-            let path = project::create_project(&start, &name, &board)?;
+        Command::New {
+            name,
+            board,
+            zephyr_board,
+            probe,
+            release,
+            optimization,
+            defines,
+        } => {
+            let options = project::Creation {
+                zephyr_board,
+                probe,
+                release,
+                optimization,
+                defines,
+            };
+            let path = options.create(&start, &name, &board)?;
             let entry = project::starter(&board)?;
             if json {
                 print_json(&serde_json::json!({"folder":path,"starter":entry}));
