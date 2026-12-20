@@ -20,6 +20,8 @@ Distribution, native platform campaigns and physical board runs are deferred. Ke
 
 ## Verified increments
 
+- [x] Preview passive Markdown and validated Intel HEX segments. Edit numeric GNU ld memory blocks with undo and stale-file protection. CLI and MCP return drafts without writing files.
+
 - [x] [Generate three HAL blink projects](../crates/project/src/templates.rs). [Test all six NUCLEO variants](../crates/engine/tests/stm32.rs) with standalone CMake and inspect vectors. Enforce the package version and reject incorrect SDKs. Physical behavior remains unverified.
 
 - [x] [Guide starter setup](../apps/gui/src/preferences/tools_view/starter.rs) with shared managed downloads, cancellation, vendor instructions and local rechecks. [Test CLI and MCP package selection](../apps/cli/tests/starters.rs).

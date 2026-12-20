@@ -914,3 +914,48 @@ fn creates_and_builds_the_emulated_starter_without_debugging(cx: &mut TestAppCon
         );
     });
 }
+
+#[gpui_kit::test]
+fn memory_region_changes_are_undoable_and_reject_a_stale_file(cx: &mut TestAppContext) {
+    let project = Project::new("memory-region");
+    let path = project.file("memory.ld");
+    let script = include_str!("../../../firmware/demo/stm32f407.ld");
+    fs::write(&path, script).unwrap();
+    let (workbench, mut cx) = open(&project, cx);
+    let snapshot = cx.update(|window, cx| {
+        workbench.update(cx, |w, cx| {
+            assert!(w.open(path.clone(), window, cx));
+            crate::preview::Snapshot::new(&w.documents[w.active], cx)
+        })
+    });
+    cx.update(|window, cx| {
+        snapshot
+            .apply("FLASH", "0x08004000", "1008K", window, cx)
+            .unwrap()
+    });
+    cx.run_until_parked();
+    cx.update(|window, cx| {
+        let w = workbench.read(cx);
+        let doc = &w.documents[w.active];
+        assert!(doc.modified);
+        assert!(doc.editor.read(cx).value().contains("1008K"));
+        doc.editor
+            .clone()
+            .update(cx, |editor, cx| editor.focus(window, cx));
+    });
+    cx.simulate_keystrokes(&shortcut("z"));
+    cx.run_until_parked();
+    assert!(workbench.read_with(
+        &cx,
+        |w, cx| w.documents[w.active].editor.read(cx).value().as_ref() == script
+    ));
+    fs::write(&path, "external changes").unwrap();
+    cx.update(|window, cx| {
+        assert!(
+            snapshot
+                .apply("RAM", "0x20000000", "64K", window, cx)
+                .is_err()
+        )
+    });
+    assert_eq!(fs::read_to_string(path).unwrap(), "external changes");
+}

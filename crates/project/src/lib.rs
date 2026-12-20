@@ -5,6 +5,8 @@ mod build;
 pub mod bytes;
 mod chip;
 pub mod cubemx;
+pub mod linker;
+pub mod preview;
 mod system;
 mod templates;
 pub use templates::{

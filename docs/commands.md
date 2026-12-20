@@ -77,6 +77,16 @@ Inspection reads MCU metadata and suggests a build command. Import checks the ch
 
 ## Viewing files
 
+Use the preview control above a Markdown, .hex, .ihex or .ld source tab. Intel HEX shows addresses, gaps and the first bytes of each segment after validation. Markdown loads no external resources. In a GNU ld MEMORY block select a region to change its origin and length. Use one numeric ORIGIN and LENGTH pair per line. Expressions and includes require manual editing. Review the memory limits in the device documentation before saving. Editor changes support Undo and follow your auto-save setting.
+
+```sh
+blinkwright preview firmware.hex
+blinkwright preview memory.ld --json
+blinkwright preview memory.ld --region FLASH 0x08004000 496K
+```
+
+The last command prints the complete proposed script and leaves the original intact. MCP accepts an optional `region` object with string fields `name`, `origin` and `length`.
+
 Select a binary image in the workspace or use **View bytes on disk** on any file. The read-only viewer shows offsets, hex and ASCII, 256 bytes at a time. Use Previous, Next, Refresh or Go to offset. Changes in a text editor appear here only after saving. Unknown file types with NUL bytes or invalid UTF-8 also open as bytes.
 
 ```sh
@@ -284,6 +294,7 @@ The assistant works in the same session as the window, so you see each stop and 
 | `read_log` | Observe | Return up to 200 recent RTT, serial and logpoint lines. History holds up to 5000 lines or 2 MiB. Lines over 64 KiB retain a marked tail. `older_lines_left_out` counts omitted complete lines. |
 | `list_breakpoints` | Observe | With the number of hits |
 | `install_starter_tool` | Modify | Download one missing managed package for this user with a board ID and a package ID from `check_starter`, then repeat discovery |
+| `preview_file` | Observe | Preview Markdown, Intel HEX or a GNU linker script in the workspace, optionally returning a linker draft |
 | `read_binary_page` | Observe | Read a binary `file` inside the workspace starting at an optional numeric byte `offset` |
 | `list_chips` | Observe | Search by optional `text`, returning sources, total count and up to 100 names |
 | `inspect_cubemx` | Observe | Read the chip and proposed build command in the current folder |

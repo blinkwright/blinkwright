@@ -15,6 +15,7 @@ mod led;
 mod measure;
 mod palette;
 mod preferences;
+mod preview;
 mod problems;
 mod project_file;
 mod search;

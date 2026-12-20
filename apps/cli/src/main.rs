@@ -125,6 +125,28 @@ fn run(arguments: Arguments) -> Result<bool> {
     let json = arguments.json;
     let install_board = matches!(&arguments.command, Command::Install { board: Some(_), .. });
     match arguments.command {
+        Command::Preview { file, region } => {
+            let path = start.join(file);
+            let text = project::preview::read(&path)?;
+            if let [name, origin, length] = region.as_slice() {
+                let edited = project::preview::linker_draft(&path, &text, name, origin, length)?;
+                if json {
+                    print_json(&edited)
+                } else {
+                    print!("{edited}");
+                }
+            } else {
+                let blocks = project::preview::blocks(&path, &text)?;
+                if json {
+                    print_json(&blocks)
+                } else {
+                    for block in blocks {
+                        print_line(&block.label());
+                    }
+                }
+            }
+            Ok(true)
+        }
         Command::Bytes { file, offset } => {
             let page = project::bytes::read(&start.join(file), offset)?;
             if json {
@@ -454,7 +476,8 @@ impl Session {
 
     fn run(&self, command: Command) -> Result<bool> {
         match command {
-            Command::Bytes { .. }
+            Command::Preview { .. }
+            | Command::Bytes { .. }
             | Command::CubeMx { .. }
             | Command::Starters { .. }
             | Command::New { .. }

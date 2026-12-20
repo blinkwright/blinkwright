@@ -60,7 +60,69 @@ pub fn describe(level: Level) -> Vec<Value> {
     allowed.map(describe).collect()
 }
 
+fn workspace_file(chip: &Chip, file: &str) -> Result<std::path::PathBuf> {
+    let root = chip.path(".").canonicalize().map_err(|e| e.to_string())?;
+    let relative = std::path::Path::new(file);
+    if !relative
+        .components()
+        .all(|c| matches!(c, std::path::Component::Normal(_)))
+        || file.contains([':', '\\'])
+    {
+        return Err("Use a workspace-relative path with forward slashes.".into());
+    }
+    let path = root
+        .join(relative)
+        .canonicalize()
+        .map_err(|e| e.to_string())?;
+
+    if !path.starts_with(&root) {
+        return Err("Choose a file inside this workspace.".into());
+    }
+    Ok(path)
+}
+
 const TOOLS: &[Tool] = &[
+    Tool {
+        name: "preview_file",
+        title: "Preview firmware source",
+        level: Level::Observe,
+        description: "Inspect Markdown, Intel HEX segments or GNU ld regions in this workspace. With a region, return a validated linker draft without writing it.",
+        properties: || json!({"file":{"type":"string"},"region":{"type":"object","properties":{"name":{"type":"string"},"origin":{"type":"string"},"length":{"type":"string"}},"required":["name","origin","length"]}}),
+        required: &["file"],
+        run: |chip, args| {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct Edit {
+                name: String,
+                origin: String,
+                length: String,
+            }
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct Preview {
+                file: String,
+                region: Option<Edit>,
+            }
+            let Preview { file, region } = read(args)?;
+            let path = workspace_file(chip, &file)?;
+            let text = project::preview::read(&path)?;
+            if let Some(r) = region {
+                let draft =
+                    project::preview::linker_draft(&path, &text, &r.name, &r.origin, &r.length)?;
+                if draft.len() > 65536 {
+                    return Err("Use CLI preview for scripts over 64 KiB.".into());
+                }
+                return Ok(json!({"draft":draft}));
+            }
+            let blocks = project::preview::blocks(&path, &text)?;
+            let result =
+                json!({"total":blocks.len(),"blocks":&blocks[..blocks.len().min(MOST_ENTRIES)]});
+            if result.to_string().len() > 65536 {
+                return Err("Use CLI preview for larger reports.".into());
+            }
+            Ok(result)
+        },
+    },
     Tool {
         name: "inspect_cubemx",
         title: "Inspect CubeMX project",
@@ -106,20 +168,8 @@ const TOOLS: &[Tool] = &[
                 offset: u64,
             }
             let Page { file, offset } = read(arguments)?;
-            let root = chip.path(".").canonicalize().map_err(|e| e.to_string())?;
-            let relative = std::path::Path::new(&file);
-            if !relative
-                .components()
-                .all(|c| matches!(c, std::path::Component::Normal(_)))
-                || file.contains([':', '\\'])
-            {
-                return Err("Use a workspace-relative path with forward slashes.".into());
-            }
-            let path = root
-                .join(relative)
-                .canonicalize()
-                .map_err(|e| e.to_string())?;
-            if !path.starts_with(&root) || !project::bytes::binary(&path) {
+            let path = workspace_file(chip, &file)?;
+            if !project::bytes::binary(&path) {
                 return Err("Choose a binary image inside this workspace.".into());
             }
             to_json(&project::bytes::read(&path, offset)?)

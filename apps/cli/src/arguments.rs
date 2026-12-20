@@ -19,6 +19,13 @@ pub struct Arguments {
 
 #[derive(Subcommand)]
 pub enum Command {
+    /// Preview Markdown, Intel HEX segments or GNU linker regions
+    Preview {
+        file: PathBuf,
+        /// Return the revised linker script without changing the original
+        #[arg(long,num_args=3,value_names=["NAME","ORIGIN","LENGTH"])]
+        region: Vec<String>,
+    },
     /// Read up to 256 bytes at a file offset, without loading the complete image
     Bytes {
         file: PathBuf,

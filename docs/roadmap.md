@@ -126,7 +126,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** From a new folder to a program running on the board, with nothing else installed by hand.
 
-2 of 30 functions done, 14 in preview.
+2 of 30 functions done, 17 in preview.
 
 ### Work to do
 
@@ -151,15 +151,15 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [ ] Board-independent firmware starters *(preview)*
 - [ ] Discover MCU names from local vendor catalogs and SDKs *(preview)*
 - [ ] Show target provenance, memory regions and separate build, flash and debug capabilities
-- [ ] Edit linker memory regions with overlap and address checks
+- [ ] Edit linker memory regions with overlap and address checks *(preview)*
 - [ ] Map sections, stack, heap and reserved ranges with a link map view
 - [ ] Configure pre-build and post-build programs and arguments
 - [ ] Edit defines, include paths, optimization, warnings and build profiles *(preview)*
 - [ ] Configure map files, size reports and HEX and BIN export *(preview)*
 - [x] Show file type icons in the workspace and tabs
 - [ ] Browse binary files by offset, hex bytes and ASCII *(preview)*
-- [ ] Inspect Intel HEX addresses, gaps, records and checksums
-- [ ] Switch between Markdown source and rendered preview
+- [ ] Inspect Intel HEX addresses, gaps, records and checksums *(preview)*
+- [ ] Switch between Markdown source and rendered preview *(preview)*
 - [ ] Open CubeMX and other project formats as text or in a registered tool *(preview)*
 - [ ] Run external static analysis with MISRA C and other safety rule profiles
 - [ ] New project from a chip or a board *(preview)*

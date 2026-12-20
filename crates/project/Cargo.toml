@@ -8,6 +8,8 @@ publish.workspace = true
 [dependencies]
 storage.workspace = true
 probe.workspace = true
+regex.workspace = true
+markdown.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 toml.workspace = true

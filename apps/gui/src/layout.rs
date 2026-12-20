@@ -396,6 +396,28 @@ impl Workbench {
             .size_full()
             .bg(cx.theme().background)
             .child(self.tabs(cx))
+            .when_some(project::preview::title(&document.path()), |panel, title| {
+                panel.child(
+                    h_flex()
+                        .px_3()
+                        .py_1()
+                        .bg(cx.theme().sidebar)
+                        .justify_between()
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(cx.theme().muted_foreground)
+                                .child("Source"),
+                        )
+                        .child(Button::new("preview-file").small().label(title).on_click(
+                            cx.listener(|this, _, window, cx| {
+                                if let Some(document) = this.documents.get(this.active) {
+                                    crate::preview::show(document, window, cx);
+                                }
+                            }),
+                        )),
+                )
+            })
             .child(
                 div()
                     .id("editor-area")

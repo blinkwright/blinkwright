@@ -5962,7 +5962,9 @@ dependencies = [
 name = "project"
 version = "0.0.1"
 dependencies = [
+ "markdown",
  "probe",
+ "regex",
  "serde",
  "serde_json",
  "storage",

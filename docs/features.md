@@ -2,7 +2,7 @@
 
 # Features
 
-**29 of 136 done**, 66 in preview. The order of work is in the [roadmap](roadmap.md).
+**29 of 136 done**, 69 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -163,15 +163,15 @@
 | Board-independent firmware starters<br><sub>Five exact STM32 layouts, Zephyr without a preset board and ESP-IDF chip targets</sub> | ◐ Preview | Build and projects |
 | Discover MCU names from local vendor catalogs and SDKs<br><sub>Local STM32CubeMX part numbers, Nordic Zephyr variants, ESP-IDF headers, starter names and J-Link</sub> | ◐ Preview | Build and projects |
 | Show target provenance, memory regions and separate build, flash and debug capabilities | ○ Planned | Build and projects |
-| Edit linker memory regions with overlap and address checks | ○ Planned | Build and projects |
+| Edit linker memory regions with overlap and address checks<br><sub>Single-line numeric GNU ld regions, undo and stale file checks. Hardware bounds and section placement pending</sub> | ◐ Preview | Build and projects |
 | Map sections, stack, heap and reserved ranges with a link map view | ○ Planned | Build and projects |
 | Configure pre-build and post-build programs and arguments | ○ Planned | Build and projects |
 | Edit defines, include paths, optimization, warnings and build profiles<br><sub>Choose profile, optimization, defines and probe when generating STM32 firmware</sub> | ◐ Preview | Build and projects |
 | Configure map files, size reports and HEX and BIN export<br><sub>New STM32 CMake projects emit ELF, BIN, HEX and map files</sub> | ◐ Preview | Build and projects |
 | Show file type icons in the workspace and tabs | [● Done](../apps/gui/src/files.rs) | Build and projects |
 | Browse binary files by offset, hex bytes and ASCII<br><sub>Read-only 256-byte pages in GUI, CLI and MCP. Search and comparison remain open</sub> | ◐ Preview | Build and projects |
-| Inspect Intel HEX addresses, gaps, records and checksums | ○ Planned | Build and projects |
-| Switch between Markdown source and rendered preview | ○ Planned | Build and projects |
+| Inspect Intel HEX addresses, gaps, records and checksums<br><sub>Verified segments with gaps and sample bytes. Record navigation pending</sub> | ◐ Preview | Build and projects |
+| Switch between Markdown source and rendered preview<br><sub>Passive text, headings, lists, tables and code. No network or active content</sub> | ◐ Preview | Build and projects |
 | Open CubeMX and other project formats as text or in a registered tool<br><sub>Workspace command for CubeMX, IAR and Keil via OS associations. Manual application selection remains open</sub> | ◐ Preview | Build and projects |
 | Run external static analysis with MISRA C and other safety rule profiles | ○ Planned | Build and projects |
 | New project from a chip or a board<br><sub>Welcome screen, searchable targets, compatible applications, destination validation and optional first build</sub> | ◐ Preview | Build and projects |

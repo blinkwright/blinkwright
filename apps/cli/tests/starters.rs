@@ -320,3 +320,45 @@ fn cli_and_mcp_generate_matching_customized_firmware() {
     }
     fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn linker_drafts_match_without_writes() {
+    let dir = std::env::temp_dir().join(format!("blinkwright-draft-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let path = dir.join("memory.ld");
+    let source = "MEMORY\n{\n RAM (rwx) : ORIGIN = 0x20000000, LENGTH = 96K\n}\n";
+    fs::write(&path, source).unwrap();
+    let cli = || {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_blinkwright"));
+        cmd.current_dir(&dir);
+        cmd
+    };
+    let out = cli()
+        .args([
+            "preview",
+            "memory.ld",
+            "--region",
+            "RAM",
+            "0x20000000",
+            "64K",
+        ])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    let draft = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(draft, source.replace("96K", "64K"));
+    let mut mcp = cli()
+        .args(["mcp", "--allow", "observe"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let req = serde_json::json!({"id":1,"jsonrpc":"2.0","method":"tools/call","params":{"name":"preview_file","arguments":{"file":"memory.ld","region":{"name":"RAM","origin":"0x20000000","length":"64K"}}}});
+    writeln!(mcp.stdin.take().unwrap(), "{req}").unwrap();
+    let reply: Value = serde_json::from_slice(&mcp.wait_with_output().unwrap().stdout).unwrap();
+    let value: Value =
+        serde_json::from_str(reply["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(value["draft"], draft);
+    assert_eq!(fs::read_to_string(path).unwrap(), source);
+    fs::remove_dir_all(dir).unwrap();
+}

@@ -1,6 +1,6 @@
 # Status
 
-Last change: 20 December 2026. Update this page at the end of each piece of work.
+Last change: 21 December 2026. Update this page at the end of each piece of work.
 
 ## Where the work stands
 
@@ -18,10 +18,12 @@ The details are in [hardware.md](hardware.md).
 
 ## Current development
 
+- GUI, CLI and MCP preview Markdown, validated Intel HEX segments and simple GNU ld MEMORY blocks. Linker drafts preserve comments and check alignment, overlap and overflow. A window test covers undo and external changes. The shared HEX reader now rejects missing end records, overlaps and address overflow before programming. No flashing was tested.
+
 - The wizard, CLI and MCP share validated STM32 and Zephyr creation options. On macOS a new STM32F401CC Release build with Os, two defines and ST-LINK selected produced ELF, HEX, BIN and map files. A generic Zephyr project compiled for nrf52840dk/nrf52840. No hardware was accessed. The compact settings screen was adjusted after inspecting the rendered image.
 - New Project uses one four-step wizard. The start screen replaces the automatic first-run guide. Use `--welcome` to bypass last-folder restore. [Capture instructions](commands.md#creating-a-project) cover five native screens at 960×600 and 1440×900. A first pass found Enter closing the dialog and HAL selection failing to match its board. Automated checks cover search, confirmation and compiling a new emulator project without connecting. Native folder selection and pixel comparisons remain open.
 
-- File type icons appear in the tree, tabs and quick open. A separate read-only viewer, `bytes` and MCP `read_binary_page` share file offsets and 256-byte pages. Automated tests cover bundled icons, opening without an editable tab, page boundaries and observer path restrictions. External opening uses OS associations for CubeMX, IAR and Keil. No external application was launched. Intel HEX and Markdown still use the text editor.
+- File type icons appear in the tree, tabs and quick open. A separate read-only viewer, `bytes` and MCP `read_binary_page` share file offsets and 256-byte pages. Automated tests cover bundled icons, opening without an editable tab, page boundaries and observer path restrictions. External opening uses OS associations for CubeMX, IAR and Keil. No external application was launched.
 - Protocol +12 adds provenance to chip queries. Background discovery combines built-in names, CubeMX, Zephyr, ESP-IDF and optional J-Link. The local catalogs returned 1,686 visible STM32 part numbers, 13 Nordic SoC variants and 13 ESP-IDF header directories. These counts describe the installed files only. No target capability is inferred.
 - 19 starters in total. Five new empty STM32 projects share reviewed layouts with independent vector checks, including F401CC and F401CE. Generic Zephyr leaves the board and chip unset. Three ESP-IDF starters use chip IDs. The additional ESP-IDF variants have generation tests only. See [feature work](delivery.md#feature-work-before-platform-acceptance) for the expanded backlog.
 
@@ -60,12 +62,12 @@ Follow the [delivery checklist](delivery.md) and [feature registry](features.md)
 
 ## Verification on Apple Silicon
 
-`cargo xtask check` passed with the ESP32-C3 emulator fixture and both Cube packages available. The workspace reported 281 passed and one ignored online package test. The Linux and Windows checks cover non-GUI targets only. The first concurrent probe test exposed a transient release failure. Explicit unlock on drop fixed the failure in 100 consecutive repetitions. No physical target was accessed for these tests.
+`cargo xtask check` passed with the ESP32-C3 emulator fixture and both Cube packages available. The workspace reported 286 passed and one ignored online package test. The Linux and Windows checks cover non-GUI targets only. The first concurrent probe test exposed a transient release failure. Explicit unlock on drop fixed the failure in 100 consecutive repetitions. No physical target was accessed for these tests.
 
 ## Next
 
 1. Extend device metadata with versions, bank layouts, core selection and separate build, flash and debug capabilities.
-2. Implement the linker editor, build profiles and hooks, editor previews, file associations and analysis integrations in the [feature plan](delivery.md#feature-work-before-platform-acceptance). Continue CubeMX change review, SDK pins and memory bounds.
+2. Extend linker editing, build profiles and hooks, editor previews, file associations and analysis integrations in the [feature plan](delivery.md#feature-work-before-platform-acceptance). Continue CubeMX change review, SDK pins and memory bounds.
 3. Defer distribution, native platform acceptance, detached Windows process tests and real board runs until the feature phase is complete.
 
 ## Deferred hardware and native acceptance
