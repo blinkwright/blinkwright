@@ -77,6 +77,15 @@ Distribution, native platform campaigns and physical board runs are deferred. Ke
 - [ ] Physical acceptance deferred. Create, build, program, verify, break, inspect, step and reconnect from each client. Repeat missing NUCLEO fault and breakpoint checks. Cover standalone ST-LINK/V2, V3, J-Link, ESP-Prog, custom ESP32 board, reset during debug and cable loss. Run 100 connection cycles and eight hours of live acquisition with memory measurements.
 - [ ] Extend the catalog after validation, including RP2040/RP2350, NXP, Silicon Labs and Renesas.
 
+### Community hardware validation and AI agents (future)
+
+Treat the IDE and the agent tools as equal ways to develop firmware. A contributor should be able to validate a new board or MCU with or without an LLM. Defer physical runs until the hardware phase.
+
+- [ ] Extend `test-board` into a shared workflow for the GUI, CLI and MCP. Let contributors describe a board, MCU, revision, probe, wiring and SDK. Generate a reproducible test plan from available capabilities and show missing prerequisites.
+- [ ] Start with a read-only inventory. Explain which steps reset the device or overwrite firmware and require explicit consent before those steps. Enforce the same permissions for agents. Support cancellation, time limits and recovery guidance.
+- [ ] Provide structured results for each check with tool versions, expected and observed behavior, logs, and reasons for failures or skips. Let an agent suggest next steps and prepare a minimal reproduction. Preserve the actual observations separately from its interpretation.
+- [ ] Export a local, reviewable report and issue or pull request draft. Redact secrets, paths and serial numbers. Never upload automatically. Require maintainer review before updating hardware evidence for the exact tested combination.
+
 ## 4. Professional features
 
 - [ ] Complete the open entries and validate previews in [the generated roadmap](roadmap.md). Include editor recovery, split view, Git, terminal, imports, memory analysis, offline snapshots, register groups, live plots, serial recording, trace timeline, RTOS objects, multicore, RISC-V coverage, power and instruction trace. Distinguish ESP RISC-V support from general support.

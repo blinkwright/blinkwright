@@ -67,6 +67,8 @@ Follow the [delivery checklist](delivery.md) and [feature registry](features.md)
 
 ## Deferred hardware and native acceptance
 
+The [community validation plan](delivery.md#community-hardware-validation-and-ai-agents-future) tracks guided board and MCU tests with optional LLM assistance, shared GUI/CLI/MCP capabilities and reviewable evidence. This is future work. No new hardware results were recorded.
+
 1. **Real boards**, in this order. Each needs a program, `blinkwright test-board --record`, fixes, and a commit.
    1. Adafruit ESP32 Feather (ESP-WROOM-32): J-Link at GPIO 12 to 15, and USB for its power and serial port.
    2. An own board with an ESP32-WROOM-32D: the same, if these pins can be reached.
