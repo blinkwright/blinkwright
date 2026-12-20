@@ -4,7 +4,19 @@ Both share an engine. See the [hardware log](hardware.md) for the combinations e
 
 ## Creating a project
 
-In the window, choose **File → New Project** or search for **New project** in the command box. Pick the parent directory, choose a starter, review its tools, enter a name and click **Create project**. This creates a new folder. Existing folders are never reused. Use `init` inside an existing project.
+Launch `blinkwright-ide --welcome` to see the start screen without reopening the last project. Choose **Try the emulator** for a board-free project, **Board examples** for a development kit or **Open or import** for an existing folder. **File → New Project** and the command box open the same wizard from any workspace.
+
+1. Search for a part, board, framework or example. The list includes targets with working generators. The full catalog under project settings also contains names with no generator.
+2. Choose a compatible application. Board-specific GPIO examples require the corresponding board.
+3. Enter a name and choose the parent with **Browse**. The wizard shows the destination before writing. Use **Back** to revise an earlier choice.
+4. Review the build tools and optional debug tools. **Create project** works offline. **Create and build** also compiles when build prerequisites are detected and a target is set. Neither option flashes a device.
+
+To capture the five onboarding screens with the native renderer on macOS, use a fresh output directory. Set `BLINKWRIGHT_COMPACT=1` for the minimum window size. The run checks the wizard steps and exits without creating firmware.
+
+```sh
+out=$(mktemp -d)
+BLINKWRIGHT_CONFIG="$out/config" BLINKWRIGHT_MEASURE="$out" BLINKWRIGHT_ONBOARDING=1 cargo run -p gui --features measure -- --welcome
+```
 
 For a board-free first run with Arm GNU, CMake, Ninja and QEMU for Arm installed, run
 

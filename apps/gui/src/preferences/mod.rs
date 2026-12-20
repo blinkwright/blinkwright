@@ -17,7 +17,7 @@ use settings::{Settings, Theme as ThemeChoice};
 pub use dialog::{Page, open};
 pub use guide::{Callbacks as GuideCallbacks, open as open_guide};
 pub use project_form::probe_name;
-pub(crate) use tools_view::starter_tools;
+pub(crate) use tools_view::{StarterTools, starter_tools};
 
 pub struct Preferences {
     settings: Settings,

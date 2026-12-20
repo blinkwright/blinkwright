@@ -263,6 +263,82 @@ pub const STARTERS: &[Starter] = &[
 ];
 
 impl Starter {
+    /// Board recipes must never be offered for an arbitrary PCB with the same MCU.
+    pub fn board(self) -> Option<&'static str> {
+        match self.recipe {
+            Recipe::Stm32 { blink: true, .. } => {
+                Some(self.id.strip_suffix("-hal").unwrap_or(self.id))
+            }
+            Recipe::Zephyr { blink: true } => Some(self.id),
+            Recipe::Esp if self.id.ends_with("-feather") => Some(self.id),
+            _ => None,
+        }
+    }
+
+    pub fn target_name(self) -> String {
+        match self.board() {
+            Some(board) => board.to_ascii_uppercase(),
+            None if self.emulated() => "QEMU · STM32F407".into(),
+            None if self.chip.is_empty() => "Custom Zephyr board".into(),
+            None => self.chip.into(),
+        }
+    }
+
+    pub fn hardware(self) -> String {
+        let board = if self.board().is_some() {
+            format!("{} · ", self.chip)
+        } else {
+            String::new()
+        };
+        match self.recipe {
+            Recipe::Stm32 { layout, .. } => format!(
+                "{board}{} · {} flash · {} RAM",
+                if layout.m0 { "Cortex-M0" } else { "Cortex-M4" },
+                layout.flash,
+                layout.ram
+            ),
+            Recipe::Zephyr { blink: false } => {
+                "Choose the board in project settings before building".into()
+            }
+            Recipe::Zephyr { blink: true } => format!("{board}Nordic Semiconductor · Zephyr"),
+            Recipe::Esp => format!("{board}Espressif · ESP-IDF"),
+            Recipe::Demo => "Emulated Cortex-M4 · No hardware required".into(),
+        }
+    }
+
+    pub fn example(self) -> (&'static str, &'static str) {
+        match self.recipe {
+            Recipe::Stm32 { blink: false, .. } => (
+                "Empty · Bare metal",
+                "Start with reset clocks and no pin assignments.",
+            ),
+            Recipe::Stm32 { blink: true, .. } if self.cube.is_some() => (
+                "Blink · STM32 HAL",
+                "Toggle the board LED using the ST firmware package.",
+            ),
+            Recipe::Stm32 { blink: true, .. } => (
+                "Blink · Bare metal",
+                "Drive the board LED directly through GPIO registers.",
+            ),
+            Recipe::Zephyr { blink: true } => (
+                "Blink · Zephyr",
+                "Toggle the LED defined by the board's device tree.",
+            ),
+            Recipe::Zephyr { blink: false } => (
+                "Empty · Zephyr",
+                "Minimal application with no board-specific GPIO.",
+            ),
+            Recipe::Esp => (
+                "Hello · ESP-IDF",
+                "Print a greeting on the default console.",
+            ),
+            Recipe::Demo => (
+                "Motor control · QEMU",
+                "Step through C code and inspect simulated motor variables.",
+            ),
+        }
+    }
+
     pub fn system(self) -> crate::System {
         match self.recipe {
             Recipe::Zephyr { .. } => crate::System::Zephyr,
@@ -293,6 +369,11 @@ pub fn starter(id: &str) -> Result<&'static Starter, String> {
 
 pub fn create_project(parent: &Path, name: &str, id: &str) -> Result<PathBuf, String> {
     let starter = starter(id)?;
+    validate_name(name)?;
+    create_folder(parent, name, starter)
+}
+
+pub fn validate_name(name: &str) -> Result<(), String> {
     let reserved = name.to_ascii_uppercase();
     if name.is_empty()
         || name.len() > 64
@@ -307,6 +388,10 @@ pub fn create_project(parent: &Path, name: &str, id: &str) -> Result<PathBuf, St
     {
         return Err("Use a portable name of up to 64 letters, digits, underscores or hyphens, starting with a letter.".into());
     }
+    Ok(())
+}
+
+fn create_folder(parent: &Path, name: &str, starter: &Starter) -> Result<PathBuf, String> {
     let folder = parent.join(name);
     fs::create_dir(&folder).map_err(|e| {
         format!(

@@ -1,0 +1,563 @@
+//! One draft shared across target selection, examples, location and tool review.
+use crate::preferences::{
+    StarterTools,
+    controls::{choice, muted, option},
+    starter_tools,
+};
+use gpui_kit::{
+    component::{
+        ActiveTheme as _, Disableable as _, WindowExt as _,
+        button::{Button, ButtonVariants as _},
+        h_flex,
+        input::{Input, InputEvent, InputState},
+        v_flex,
+    },
+    prelude::FluentBuilder as _,
+    *,
+};
+use project::{STARTERS, Starter};
+use std::{path::PathBuf, rc::Rc};
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Start {
+    New,
+    Examples,
+    Demo,
+}
+#[derive(Clone, Copy, PartialEq, PartialOrd)]
+pub enum Step {
+    Target,
+    Application,
+    Details,
+    Review,
+}
+const STEPS: [(Step, &str); 4] = [
+    (Step::Target, "Target"),
+    (Step::Application, "Application"),
+    (Step::Details, "Project"),
+    (Step::Review, "Tools"),
+];
+type Open = Rc<dyn Fn(PathBuf, bool, &mut Window, &mut App)>;
+
+pub struct Wizard {
+    step: Step,
+    filter: usize,
+    query: Entity<InputState>,
+    name: Entity<InputState>,
+    parent: Option<PathBuf>,
+    selected: Option<&'static Starter>,
+    tools: Option<Entity<StarterTools>>,
+    watching: Option<Subscription>,
+    problem: Option<String>,
+    open: Open,
+}
+
+fn targets(filter: usize, query: &str) -> Vec<&'static Starter> {
+    let query = query.to_lowercase();
+    let mut names = std::collections::HashSet::new();
+    STARTERS
+        .iter()
+        .filter(|s| match filter {
+            1 => s.board().is_none() && !s.emulated() && !s.chip.is_empty(),
+            2 => s.board().is_some(),
+            3 => s.emulated(),
+            _ => true,
+        })
+        .filter(|s| {
+            let text = format!(
+                "{} {} {} {} {} {}",
+                s.target_name(),
+                s.label,
+                s.id,
+                s.framework,
+                s.hardware(),
+                s.example().0
+            )
+            .to_lowercase();
+            query.split_whitespace().all(|word| text.contains(word))
+        })
+        .filter(|s| names.insert(s.target_name()))
+        .collect()
+}
+
+pub fn open(
+    start: Start,
+    parent: Option<PathBuf>,
+    open: impl Fn(PathBuf, bool, &mut Window, &mut App) + 'static,
+    window: &mut Window,
+    cx: &mut App,
+) -> Entity<Wizard> {
+    let query = cx.new(|cx| {
+        InputState::new(window, cx).placeholder("Search by part, board, framework or example")
+    });
+    let name = cx.new(|cx| {
+        InputState::new(window, cx)
+            .placeholder("Project name")
+            .default_value(if start == Start::Demo {
+                "motor-demo"
+            } else {
+                ""
+            })
+    });
+    let view = cx.new(|cx| {
+        for input in [&query, &name] {
+            cx.subscribe_in(
+                input,
+                window,
+                |this: &mut Wizard, _, event, window, cx| match event {
+                    InputEvent::Change => {
+                        this.problem = None;
+                        cx.notify();
+                    }
+                    InputEvent::PressEnter { .. } => this.next(window, cx),
+                    _ => {}
+                },
+            )
+            .detach();
+        }
+        Wizard {
+            step: if start == Start::Demo {
+                Step::Details
+            } else {
+                Step::Target
+            },
+            filter: if start == Start::Examples { 2 } else { 0 },
+            selected: (start == Start::Demo).then(|| project::starter("emulator").unwrap()),
+            query,
+            name,
+            parent,
+            tools: None,
+            watching: None,
+            problem: None,
+            open: Rc::new(open),
+        }
+    });
+    let dialog_view = view.clone();
+    window.open_dialog(cx, move |dialog, _, _| {
+        dialog
+            .w(px(834.))
+            .p_0()
+            .centered()
+            .on_ok(|_, _, _| false)
+            .overlay_closable(false)
+            .close_button(false)
+            .child(dialog_view.clone())
+    });
+    let initial = view.clone();
+    window.defer(cx, move |window, cx| {
+        initial.update(cx, |this, cx| this.focus(window, cx))
+    });
+    view
+}
+
+impl Wizard {
+    #[cfg(any(test, feature = "measure"))]
+    pub fn step(&self) -> Step {
+        self.step
+    }
+
+    #[cfg(feature = "measure")]
+    pub fn sample(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.name
+            .update(cx, |input, cx| input.set_value("sensor", window, cx));
+    }
+
+    fn focus(&self, window: &mut Window, cx: &mut App) {
+        let input = match self.step {
+            Step::Target => &self.query,
+            Step::Details => &self.name,
+            _ => return,
+        };
+        input.read(cx).focus_handle(cx).focus(window, cx);
+    }
+
+    pub fn select(&mut self, entry: &'static Starter, cx: &mut Context<Self>) {
+        self.selected = Some(entry);
+        self.problem = None;
+        cx.notify();
+    }
+
+    fn matches_target(&self, s: &Starter) -> bool {
+        self.selected
+            .is_some_and(|e| e.id == s.id || (e.board().is_some() && e.board() == s.board()))
+    }
+
+    fn destination(&self, cx: &App) -> Result<PathBuf, String> {
+        let name = self.name.read(cx).value();
+        project::validate_name(name.trim())?;
+        let root = self
+            .parent
+            .as_ref()
+            .filter(|p| p.is_dir())
+            .ok_or("Choose an existing project location.")?;
+        let path = root.join(name.trim());
+        if path.try_exists().map_err(|e| e.to_string())? {
+            return Err("This folder already exists. Choose a different name or location.".into());
+        }
+        Ok(path)
+    }
+
+    fn go(&mut self, step: Step, window: &mut Window, cx: &mut Context<Self>) {
+        self.step = step;
+        self.problem = None;
+        self.focus(window, cx);
+        cx.notify();
+    }
+
+    pub fn next(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let step = match self.step {
+            Step::Target => {
+                let list = targets(self.filter, &self.query.read(cx).value());
+                if !list.iter().any(|e| self.matches_target(e)) {
+                    if list.len() != 1 {
+                        return;
+                    }
+                    self.select(list[0], cx);
+                }
+                Step::Application
+            }
+            Step::Application => Step::Details,
+            Step::Details => {
+                if let Err(message) = self.destination(cx) {
+                    self.problem = Some(message);
+                    cx.notify();
+                    return;
+                }
+                let tools = starter_tools(self.parent.clone().unwrap(), self.selected.unwrap(), cx);
+                self.watching = Some(cx.observe(&tools, |_, _, cx| cx.notify()));
+                self.tools = Some(tools);
+                Step::Review
+            }
+            Step::Review => return,
+        };
+        self.go(step, window, cx);
+    }
+
+    pub fn create(&mut self, build: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if self.step != Step::Review || (build && !self.can_build(cx)) {
+            return;
+        }
+        let result = self.destination(cx).and_then(|_| {
+            project::create_project(
+                self.parent.as_ref().unwrap(),
+                self.name.read(cx).value().trim(),
+                self.selected.unwrap().id,
+            )
+        });
+        match result {
+            Ok(path) => {
+                window.close_dialog(cx);
+                let open = self.open.clone();
+                window.defer(cx, move |window, cx| open(path, build, window, cx));
+            }
+            Err(message) => {
+                self.problem = Some(message);
+                cx.notify();
+            }
+        }
+    }
+
+    pub fn can_build(&self, cx: &App) -> bool {
+        self.tools
+            .as_ref()
+            .is_some_and(|tools| tools.read(cx).can_build())
+    }
+
+    fn browse(&mut self, cx: &mut Context<Self>) {
+        let answer = cx.prompt_for_paths(PathPromptOptions {
+            files: false,
+            directories: true,
+            multiple: false,
+            prompt: Some("Choose project location".into()),
+        });
+        cx.spawn(async move |this, cx| {
+            if let Ok(Ok(Some(mut paths))) = answer.await
+                && let Some(path) = paths.pop()
+            {
+                this.update(cx, |this, cx| {
+                    if this.step == Step::Details {
+                        this.parent = Some(path);
+                        this.problem = None;
+                        cx.notify();
+                    }
+                })
+                .ok();
+            }
+        })
+        .detach();
+    }
+
+    fn target(&self, cx: &Context<Self>) -> Div {
+        let list = targets(self.filter, &self.query.read(cx).value());
+        let view = cx.entity();
+        let tabs = choice(
+            "target-types",
+            ["All", "Chips", "Boards", "Emulator"],
+            self.filter,
+            move |filter, _, cx| {
+                view.update(cx, |this, cx| {
+                    this.filter = filter;
+                    cx.notify();
+                });
+            },
+        );
+        let count = list.len();
+        let rows = list.into_iter().map(|s| {
+            let view = cx.entity();
+            option(
+                s.id,
+                s.target_name(),
+                Some(s.hardware().into()),
+                self.matches_target(s),
+                move |_, cx| view.update(cx, |this, cx| this.select(s, cx)),
+                cx,
+            )
+            .flex_none()
+        });
+        let empty = "No matching starter. Try a shorter search or open an existing project.";
+        let results = v_flex()
+            .id("targets")
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .gap_1()
+            .when(count == 0, |rows| rows.child(muted(empty, cx)))
+            .children(rows);
+        v_flex()
+            .flex_1()
+            .min_h_0()
+            .gap_3()
+            .child(Input::new(&self.query).cleanable(true))
+            .child(
+                h_flex()
+                    .justify_between()
+                    .child(tabs)
+                    .child(muted(format!("{count} targets"), cx)),
+            )
+            .child(results)
+    }
+
+    fn application(&self, entry: &Starter, cx: &Context<Self>) -> Div {
+        let name = entry.target_name();
+        v_flex()
+            .gap_3()
+            .child(name.clone())
+            .child(muted(entry.hardware(), cx))
+            .children(
+                STARTERS
+                    .iter()
+                    .filter(|s| s.target_name() == name)
+                    .map(|s| {
+                        let view = cx.entity();
+                        let (title, description) = s.example();
+                        option(
+                            s.id,
+                            title,
+                            Some(description.into()),
+                            s.id == entry.id,
+                            move |_, cx| view.update(cx, |this, cx| this.select(s, cx)),
+                            cx,
+                        )
+                    }),
+            )
+            .child(muted(entry.tools, cx))
+    }
+
+    fn details(&self, cx: &Context<Self>) -> Div {
+        let folder = self
+            .parent
+            .as_deref()
+            .map(|p| p.display().to_string())
+            .unwrap_or_else(|| "Select a folder".into());
+        v_flex()
+            .gap_3()
+            .text_sm()
+            .child("Project name")
+            .child(Input::new(&self.name))
+            .child(muted(
+                "Start with a letter. Use letters, numbers, hyphens or underscores.",
+                cx,
+            ))
+            .child(div().pt_3().child("Location"))
+            .child(
+                h_flex()
+                    .gap_2()
+                    .child(div().flex_1().truncate().child(folder))
+                    .child(
+                        Button::new("browse")
+                            .label("Browse…")
+                            .on_click(cx.listener(|this, _, _, cx| this.browse(cx))),
+                    ),
+            )
+            .child(muted(
+                "Blinkwright creates a new folder here. Existing files are preserved.",
+                cx,
+            ))
+            .when(!self.name.read(cx).value().is_empty(), |v| {
+                match self.destination(cx) {
+                    Ok(path) => v.child(div().truncate().child(path.display().to_string())),
+                    Err(message) => v.child(div().text_color(cx.theme().danger).child(message)),
+                }
+            })
+    }
+}
+
+impl Render for Wizard {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.theme();
+        let muted_color = theme.muted_foreground;
+        let primary = theme.primary;
+        let border = theme.border;
+        let pos = self.step as usize;
+        let nav = v_flex()
+            .w(px(200.))
+            .h_full()
+            .flex_none()
+            .bg(theme.sidebar)
+            .border_r_1()
+            .border_color(border)
+            .p_4()
+            .gap_2()
+            .child(div().text_lg().pb_4().child("New project"))
+            .children(STEPS.into_iter().enumerate().map(|(i, (step, name))| {
+                let current = self.step == step;
+                h_flex()
+                    .id(("step", i))
+                    .gap_2()
+                    .p_2()
+                    .rounded_md()
+                    .text_sm()
+                    .text_color(if current { primary } else { muted_color })
+                    .when(current, |v| v.bg(primary.opacity(0.1)))
+                    .when(i < pos, |v| {
+                        v.cursor_pointer()
+                            .hover(|v| v.bg(primary.opacity(0.06)))
+                            .on_click(
+                                cx.listener(move |this, _, window, cx| this.go(step, window, cx)),
+                            )
+                    })
+                    .child(format!("{:02}", i + 1))
+                    .child(name)
+            }))
+            .child(div().flex_1())
+            .children(self.selected.map(|s| {
+                v_flex()
+                    .gap_1()
+                    .text_xs()
+                    .child(s.target_name())
+                    .child(muted(s.example().0, cx))
+            }));
+        let title = [
+            "Choose a target",
+            "Choose an application",
+            "Name your project",
+            "Check your tools",
+        ][pos];
+        let body = match self.step {
+            Step::Target => self.target(cx),
+            Step::Application => self.application(self.selected.unwrap(), cx),
+            Step::Details => self.details(cx),
+            Step::Review => v_flex()
+                .gap_2()
+                .child(div().text_sm().truncate().child(format!(
+                    "{}  ·  {}",
+                    self.name.read(cx).value(),
+                    self.selected.unwrap().label
+                )))
+                .child(self.tools.clone().unwrap()),
+        };
+        let enabled = match self.step {
+            Step::Target => {
+                let list = targets(self.filter, &self.query.read(cx).value());
+                list.len() == 1 || list.iter().any(|s| self.matches_target(s))
+            }
+            Step::Details => self.destination(cx).is_ok(),
+            _ => true,
+        };
+        let buttons = h_flex()
+            .gap_2()
+            .pt_3()
+            .border_t_1()
+            .border_color(border)
+            .child(
+                Button::new("cancel")
+                    .ghost()
+                    .label("Cancel")
+                    .on_click(|_, window, cx| window.close_dialog(cx)),
+            )
+            .child(div().flex_1())
+            .when(pos > 0, |v| {
+                v.child(Button::new("back").label("Back").on_click(
+                    cx.listener(move |this, _, window, cx| this.go(STEPS[pos - 1].0, window, cx)),
+                ))
+            })
+            .map(|v| {
+                if self.step == Step::Review {
+                    v.child(
+                        Button::new("create")
+                            .label("Create project")
+                            .primary()
+                            .on_click(
+                                cx.listener(|this, _, window, cx| this.create(false, window, cx)),
+                            ),
+                    )
+                    .child(
+                        Button::new("build")
+                            .label("Create and build")
+                            .disabled(!self.can_build(cx))
+                            .on_click(
+                                cx.listener(|this, _, window, cx| this.create(true, window, cx)),
+                            ),
+                    )
+                } else {
+                    v.child(
+                        Button::new("next")
+                            .label("Next")
+                            .primary()
+                            .disabled(!enabled)
+                            .on_click(cx.listener(|this, _, window, cx| this.next(window, cx))),
+                    )
+                }
+            });
+        let height = (window.viewport_size().height - px(112.)).min(px(550.));
+        h_flex().h(height).items_start().child(nav).child(
+            v_flex()
+                .h_full()
+                .flex_1()
+                .min_w_0()
+                .p_5()
+                .gap_3()
+                .child(div().text_xl().child(title))
+                .child(
+                    div()
+                        .id(("content", pos))
+                        .flex_1()
+                        .min_h_0()
+                        .flex()
+                        .flex_col()
+                        .when(pos != 0, |v| v.overflow_y_scroll())
+                        .child(body),
+                )
+                .children(
+                    self.problem
+                        .clone()
+                        .map(|text| div().text_sm().text_color(cx.theme().danger).child(text)),
+                )
+                .child(buttons),
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::targets;
+    #[test]
+    fn search_distinguishes_custom_pcbs_boards_and_emulated_targets() {
+        assert_eq!(targets(2, "401re").len(), 1);
+        assert_eq!(targets(2, "401re hal")[0].id, "nucleo-f401re-hal");
+        assert_eq!(targets(1, "401re")[0].id, "stm32f401re");
+        assert!(targets(1, "blink").is_empty());
+        assert_eq!(targets(3, "")[0].id, "emulator");
+        assert!(targets(0, "no-such-part").is_empty());
+    }
+}

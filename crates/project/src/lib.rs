@@ -7,7 +7,7 @@ mod chip;
 pub mod cubemx;
 mod system;
 mod templates;
-pub use templates::{Cube, STARTERS, Starter, create_project, starter};
+pub use templates::{Cube, STARTERS, Starter, create_project, starter, validate_name};
 
 use std::{
     fs, io,

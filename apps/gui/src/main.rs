@@ -18,6 +18,7 @@ mod preferences;
 mod problems;
 mod project_file;
 mod search;
+mod wizard;
 mod workbench;
 
 use std::{env, path::PathBuf, time::Duration};
@@ -142,7 +143,9 @@ fn main() {
         }
         return;
     }
-    let folder = env::args_os().nth(1).map(PathBuf::from);
+    let arg = env::args_os().nth(1);
+    let restore = arg.is_none();
+    let folder = arg.filter(|a| a != "--welcome").map(PathBuf::from);
     gpui_kit::application()
         .with_assets(assets::Assets)
         .run(move |cx| {
@@ -159,7 +162,14 @@ fn main() {
             })
             .detach();
 
-            let bounds = Bounds::centered(None, size(px(1440.), px(900.)), cx);
+            let initial_size = size(px(1440.), px(900.));
+            #[cfg(feature = "measure")]
+            let initial_size = if env::var_os("BLINKWRIGHT_COMPACT").is_some() {
+                size(px(960.), px(600.))
+            } else {
+                initial_size
+            };
+            let bounds = Bounds::centered(None, initial_size, cx);
             let options = WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 window_min_size: Some(size(px(960.), px(600.))),
@@ -170,7 +180,7 @@ fn main() {
             };
             gpui_kit::open_window(options, cx, move |window, cx| {
                 let history = config.map(|c| c.join("history.toml"));
-                let workbench = cx.new(|cx| Workbench::new(folder, history, window, cx));
+                let workbench = cx.new(|cx| Workbench::new(folder, history, restore, window, cx));
                 ask_before_closing(&workbench, window, cx);
                 preferences::apply_theme(window, cx);
                 #[cfg(feature = "measure")]

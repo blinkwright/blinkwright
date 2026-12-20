@@ -174,7 +174,7 @@
 | Switch between Markdown source and rendered preview | ○ Planned | Build and projects |
 | Open CubeMX and other project formats as text or in a registered tool<br><sub>Workspace command for CubeMX, IAR and Keil via OS associations. Manual application selection remains open</sub> | ◐ Preview | Build and projects |
 | Run external static analysis with MISRA C and other safety rule profiles | ○ Planned | Build and projects |
-| New project from a chip or a board | ◐ Preview | Build and projects |
+| New project from a chip or a board<br><sub>Welcome screen, searchable targets, compatible applications, destination validation and optional first build</sub> | ◐ Preview | Build and projects |
 | STM32 HAL blink starters with pinned CubeF0 and CubeF4 packages<br><sub>Standalone builds and vector checks on F031K6, F401RE and F446RE templates. Physical runs pending.</sub> | ◐ Preview | Build and projects |
 | Open STM32CubeMX projects that use CMake<br><sub>Inspect one .ioc file and confirm the chip before import. CubeMX launch and regeneration remain open</sub> | ◐ Preview | Build and projects |
 | Flash and RAM use by region, file and symbol | ○ Planned | Build and projects |

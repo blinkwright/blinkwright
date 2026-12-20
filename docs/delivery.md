@@ -61,7 +61,8 @@ Distribution, native platform campaigns and physical board runs are deferred. Ke
 
 - [x] [Check local tools](../crates/client/src/setup.rs) before creating files in the window, CLI and MCP. Show vendor links and available package sizes.
 
-- [ ] Welcome screen with recent folders, connected hardware, import, new project and a board-free emulator demo. Suggest detected boards only when identification is reliable.
+- [x] Welcome screen, recent folders, open/import, board examples, emulator shortcut and four-step creation wizard. Capture native onboarding screens at two sizes and test creation and first build.
+- [ ] Show connected hardware and suggest boards only when identification is reliable. Add visual comparisons for both themes and verify the native directory chooser.
 - [ ] Shared templates for GUI, CLI and MCP. Choose board or chip, framework, language, template, toolchain, debugger, name and location. Validate before writing, preserve user files, and build outside Blinkwright.
 - [ ] Show required tools, versions, download sizes, disk space and terms before installation. Support side-by-side versions, project pins, checksums, offline cache, resume, rollback and repair.
 - [ ] Cover Arm GNU, LLVM, CMake, Ninja, clangd, QEMU, Zephyr SDK, nRF Util / nRF Connect SDK, ESP-IDF with Python and OpenOCD, STM32Cube packages, CubeMX, CubeProgrammer and J-Link. Review redistribution separately for each.

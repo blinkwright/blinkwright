@@ -443,37 +443,134 @@ impl Workbench {
     }
 
     fn welcome(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let hint = match self.folder {
-            Some(_) => "Choose a file on the left to start editing.",
-            None => "Open the folder that contains your firmware.",
+        use crate::wizard::Start;
+        use gpui_kit::assets::IconName as Symbol;
+        let theme = cx.theme();
+        let fg = theme.muted_foreground;
+        let accent = theme.primary;
+        let hover = theme.sidebar_accent;
+        let border = theme.border;
+        let actions = [
+            (
+                Symbol::FileCode,
+                "New project",
+                "Choose a chip or board and a compatible application.",
+                Some(Start::New),
+            ),
+            (
+                Symbol::FolderOpen,
+                "Open or import",
+                "Open a firmware folder or a CubeMX CMake project.",
+                None,
+            ),
+            (
+                Symbol::CircuitBoard,
+                "Board examples",
+                "Browse examples for development boards.",
+                Some(Start::Examples),
+            ),
+            (
+                Symbol::Play,
+                "Try the emulator",
+                "Debug a motor controller in QEMU without hardware.",
+                Some(Start::Demo),
+            ),
+        ];
+        let actions = actions
+            .into_iter()
+            .enumerate()
+            .map(|(i, (icon, label, hint, start))| {
+                h_flex()
+                    .id(("start", i))
+                    .w_full()
+                    .gap_3()
+                    .p_3()
+                    .rounded_lg()
+                    .border_1()
+                    .border_color(border)
+                    .cursor_pointer()
+                    .hover(move |v| v.bg(hover))
+                    .child(Icon::new(icon).text_color(accent))
+                    .child(
+                        v_flex()
+                            .flex_1()
+                            .gap_1()
+                            .text_sm()
+                            .child(label)
+                            .child(div().text_xs().text_color(fg).child(hint)),
+                    )
+                    .child(Icon::new(IconName::ChevronRight).small().text_color(fg))
+                    .on_click(cx.listener(move |this, _, window, cx| match start {
+                        Some(start) => {
+                            this.start_project(start, window, cx);
+                        }
+                        None => this.choose_folder(&OpenFolder, window, cx),
+                    }))
+            });
+        let recent = self
+            .history
+            .folders
+            .iter()
+            .filter(|f| Some(*f) != self.folder.as_ref())
+            .take(5)
+            .cloned()
+            .collect::<Vec<_>>();
+        let current = self.folder.is_some();
+        let headline = if current { "Workspace" } else { "Blinkwright" };
+        let hint = if current {
+            "Select a file in the sidebar or start another project."
+        } else {
+            "Build and debug embedded firmware."
         };
-        let recent = self.history.folders.iter().take(5).enumerate();
         v_flex()
             .size_full()
-            .bg(cx.theme().background)
+            .bg(theme.background)
             .items_center()
             .justify_center()
-            .gap_5()
-            .child(led(18., cx.theme().success, true))
-            .child(div().text_color(cx.theme().muted_foreground).child(hint))
-            .when(self.folder.is_none(), |page| {
-                page.child(
-                    Button::new("open-folder")
-                        .primary()
-                        .label("Open folder")
-                        .on_click(|_, window, cx| window.dispatch_action(Box::new(OpenFolder), cx)),
-                )
-                .children(recent.map(|(index, folder)| {
-                    let path = folder.clone();
-                    Button::new(("recent", index))
-                        .ghost()
-                        .small()
-                        .label(folder.display().to_string())
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            this.switch_folder(path.clone(), window, cx);
-                        }))
-                }))
-            })
+            .child(
+                v_flex()
+                    .max_h_full()
+                    .id("welcome")
+                    .overflow_y_scroll()
+                    .w(px(530.))
+                    .max_w_full()
+                    .p_5()
+                    .gap_2()
+                    .child(
+                        h_flex()
+                            .gap_3()
+                            .text_2xl()
+                            .child(led(16., accent, true))
+                            .child(headline),
+                    )
+                    .child(div().text_sm().pb_3().text_color(fg).child(hint))
+                    .children(actions)
+                    .when(!recent.is_empty(), |v| {
+                        v.child(
+                            div()
+                                .pt_3()
+                                .text_sm()
+                                .text_color(fg)
+                                .child("Recent folders"),
+                        )
+                    })
+                    .children(recent.into_iter().enumerate().map(|(index, folder)| {
+                        div()
+                            .id(("recent", index))
+                            .cursor_pointer()
+                            .truncate()
+                            .text_sm()
+                            .hover(|v| v.text_color(accent))
+                            .child(folder.display().to_string())
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                if folder.is_dir() {
+                                    this.switch_folder(folder.clone(), window, cx);
+                                } else {
+                                    this.choose_folder(&OpenFolder, window, cx);
+                                }
+                            }))
+                    })),
+            )
     }
 
     /// Problems or the output of the compiler, while editing.
@@ -543,6 +640,9 @@ impl Workbench {
     }
 
     fn body(&self, cx: &mut Context<Self>) -> AnyElement {
+        if self.folder.is_none() {
+            return self.welcome(cx).into_any_element();
+        }
         match self.mode {
             Mode::Edit => h_resizable("edit-layout")
                 .child(

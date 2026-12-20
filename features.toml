@@ -238,7 +238,7 @@ features = [
   { id = "markdown-view", step = "build", name = "Switch between Markdown source and rendered preview" },
   { id = "external-editors", status = "preview", note = "Workspace command for CubeMX, IAR and Keil via OS associations. Manual application selection remains open", step = "build", name = "Open CubeMX and other project formats as text or in a registered tool" },
   { id = "safety-analysis", step = "build", name = "Run external static analysis with MISRA C and other safety rule profiles" },
-  { id = "new-project", step = "build", status = "preview", name = "New project from a chip or a board" },
+  { id = "new-project", step = "build", status = "preview", name = "New project from a chip or a board", note = "Welcome screen, searchable targets, compatible applications, destination validation and optional first build" },
   { id = "stm32-hal-starters", step = "build", status = "preview", name = "STM32 HAL blink starters with pinned CubeF0 and CubeF4 packages", note = "Standalone builds and vector checks on F031K6, F401RE and F446RE templates. Physical runs pending." },
   { id = "cubemx", step = "build", status = "preview", name = "Open STM32CubeMX projects that use CMake", note = "Inspect one .ioc file and confirm the chip before import. CubeMX launch and regeneration remain open" },
   { id = "size", step = "build", name = "Flash and RAM use by region, file and symbol" },

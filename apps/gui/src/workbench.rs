@@ -105,6 +105,7 @@ impl Workbench {
     pub fn new(
         folder: Option<PathBuf>,
         history_path: Option<PathBuf>,
+        restore_last: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -208,11 +209,14 @@ impl Workbench {
                 window.push_notification(Notification::warning(problem).autohide(false), cx);
             });
         }
-        if let Some(folder) = folder.or_else(|| this.last_folder()) {
+        if let Some(folder) = folder.or_else(|| {
+            if restore_last {
+                this.last_folder()
+            } else {
+                None
+            }
+        }) {
             this.set_folder(folder, window, cx);
-        } else if this.history_path.is_some() {
-            // The first start. The dialog layer exists only later.
-            cx.defer_in(window, |this, window, cx| this.open_guide(window, cx));
         }
         this
     }
@@ -513,31 +517,48 @@ impl Workbench {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let answer = cx.prompt_for_paths(PathPromptOptions {
-            files: false,
-            directories: true,
-            multiple: false,
-            prompt: Some("Choose project location".into()),
-        });
-        cx.spawn_in(window, async move |this, cx| {
-            if let Ok(Ok(Some(mut paths))) = answer.await
-                && let Some(parent) = paths.pop()
-            {
-                this.update_in(cx, |_, window, cx| {
-                    let view = cx.entity();
-                    dialogs::new_project(
-                        parent,
-                        move |path, window, cx| {
-                            view.update(cx, |this, cx| this.switch_folder(path, window, cx));
+        self.start_project(crate::wizard::Start::New, window, cx);
+    }
+
+    pub(crate) fn start_project(
+        &self,
+        start: crate::wizard::Start,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<crate::wizard::Wizard> {
+        let parent = self
+            .folder
+            .as_deref()
+            .and_then(Path::parent)
+            .map(Path::to_owned)
+            .or_else(std::env::home_dir);
+        let view = cx.entity();
+        crate::wizard::open(
+            start,
+            parent,
+            move |path, build, window, cx| {
+                view.update(cx, |this, cx| {
+                    this.ask_about_changes(
+                        this.modified(),
+                        move |this, window, cx| {
+                            this.set_folder(path.clone(), window, cx);
+                            if build {
+                                let folder = this.folder.clone();
+                                cx.defer_in(window, move |this, window, cx| {
+                                    if this.folder == folder {
+                                        this.build(window, cx);
+                                    }
+                                });
+                            }
                         },
                         window,
                         cx,
                     );
-                })
-                .ok();
-            }
-        })
-        .detach();
+                });
+            },
+            window,
+            cx,
+        )
     }
 
     pub(crate) fn choose_folder(

@@ -45,6 +45,12 @@ pub(crate) fn starter_tools(
 }
 
 impl StarterTools {
+    pub fn can_build(&self) -> bool {
+        self.scan.is_none()
+            && !self.entry.chip.is_empty()
+            && self.checks.iter().all(|c| c.found || c.purpose != "build")
+    }
+
     fn search(&mut self, cx: &mut Context<Self>) {
         let parent = self.parent.clone();
         let entry = self.entry;
@@ -70,10 +76,23 @@ impl Render for StarterTools {
         let mut rows = v_flex().gap_2().text_sm();
         let mut guides = std::collections::HashSet::new();
         for (index, check) in self.checks.iter().enumerate() {
+            let (label, color) = if check.found {
+                ("Found", cx.theme().success)
+            } else if check.purpose == "build" {
+                ("Missing", cx.theme().warning)
+            } else {
+                ("Optional", cx.theme().muted_foreground)
+            };
+            let summary = check.summary();
+            let description = summary
+                .split_once(" · ")
+                .map_or(summary.as_str(), |(_, text)| text)
+                .to_owned();
             let mut row = h_flex()
                 .justify_between()
                 .gap_2()
-                .child(div().flex_1().child(check.summary()));
+                .child(div().w(px(70.)).text_color(color).child(label))
+                .child(div().flex_1().child(description));
             let mut progress = None;
             if let Some(package) = check.package {
                 let tool = package.tool;
@@ -100,7 +119,9 @@ impl Render for StarterTools {
                 );
             }
             rows = rows.child(row).children(progress);
-            if let Some(help) = check.instructions {
+            if let Some(help) = check.instructions
+                && check.purpose == "build"
+            {
                 rows = rows.child(
                     div()
                         .text_xs()
@@ -131,7 +152,13 @@ impl Render for StarterTools {
                 h_flex()
                     .gap_2()
                     .justify_between()
-                    .child(div().text_xs().child("You can create files offline."))
+                    .child(div().text_xs().child(if self.entry.chip.is_empty() {
+                        "Choose a board in settings after creation."
+                    } else if self.can_build() {
+                        "Build tools found. Creating files alone runs no commands."
+                    } else {
+                        "Install missing build tools or create files offline."
+                    }))
                     .child(
                         Button::new("recheck-starter")
                             .small()

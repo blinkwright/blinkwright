@@ -71,6 +71,53 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
             draw(&workbench, cx)?;
             cx.update(|window, cx| window.dispatch_action(action, cx))
         };
+        if env::var_os("BLINKWRIGHT_ONBOARDING").is_some() {
+            picture("welcome", cx).await?;
+            let wizard = cx.update(|window, cx| {
+                crate::wizard::open(
+                    crate::wizard::Start::New,
+                    Some(folder.clone()),
+                    |_, _, _, _| {},
+                    window,
+                    cx,
+                )
+            })?;
+            picture("targets", cx).await?;
+            assert!(
+                cx.update(|_, cx| wizard.read(cx).step() == crate::wizard::Step::Target)?,
+                "expected targets"
+            );
+            cx.update(|window, cx| {
+                wizard.update(cx, |view, cx| {
+                    view.select(project::starter("nucleo-f401re-hal").unwrap(), cx);
+                    view.next(window, cx);
+                })
+            })?;
+            picture("application", cx).await?;
+            assert!(
+                cx.update(|_, cx| wizard.read(cx).step() == crate::wizard::Step::Application)?,
+                "expected application"
+            );
+            cx.update(|window, cx| {
+                wizard.update(cx, |view, cx| {
+                    view.next(window, cx);
+                    view.sample(window, cx);
+                })
+            })?;
+            picture("project", cx).await?;
+            assert!(
+                cx.update(|_, cx| wizard.read(cx).step() == crate::wizard::Step::Details)?,
+                "expected project"
+            );
+            cx.update(|window, cx| wizard.update(cx, |view, cx| view.next(window, cx)))?;
+            picture("tools", cx).await?;
+            assert!(
+                cx.update(|_, cx| wizard.read(cx).step() == crate::wizard::Step::Review)?,
+                "expected tools"
+            );
+            cx.update(|_, cx| cx.quit())?;
+            return Ok(());
+        }
         if env::var_os("BLINKWRIGHT_THREADS").is_some() {
             // Any project with FreeRTOS or Zephyr, instead of the demo.
             let run = |cx: &mut AsyncWindowContext| {
@@ -332,6 +379,9 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
         .spawn(cx, async move |cx| {
             if let Err(error) = run(cx).await {
                 eprintln!("measurement failed: {error}");
+                if env::var_os("BLINKWRIGHT_ONBOARDING").is_some() {
+                    std::process::exit(1);
+                }
             }
         })
         .detach();

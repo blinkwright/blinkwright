@@ -64,7 +64,7 @@ fn open(project: &Project, cx: &mut TestAppContext) -> (Entity<Workbench>, Visua
     let mut workbench = None;
     let window = cx.add_window(|window, cx| {
         use gpui_kit::AppContext as _;
-        let view = cx.new(|cx| Workbench::new(Some(folder), None, window, cx));
+        let view = cx.new(|cx| Workbench::new(Some(folder), None, false, window, cx));
         workbench = Some(view.clone());
         gpui_kit::component::Root::new(view, window, cx)
     });
@@ -606,7 +606,7 @@ fn a_project_opens_as_it_was_left(cx: &mut TestAppContext) {
 
     let second = cx.update(|window, cx| {
         use gpui_kit::AppContext as _;
-        cx.new(|cx| Workbench::new(Some(folder), Some(history), window, cx))
+        cx.new(|cx| Workbench::new(Some(folder), Some(history), false, window, cx))
     });
     second.read_with(&cx, |w, cx| {
         let files: Vec<_> = w.documents.iter().map(|d| d.path()).collect();
@@ -771,6 +771,7 @@ fn recovers_without_replacing_the_source(cx: &mut TestAppContext) {
             Workbench::new(
                 Some(project.0.join("firmware/demo")),
                 Some(history),
+                false,
                 window,
                 cx,
             )
@@ -816,22 +817,30 @@ fn reviews_tools_before_creating_a_project(cx: &mut TestAppContext) {
     let project = Project::new("review-starter");
     let (workbench, mut cx) = open(&project, cx);
     let view = workbench.clone();
-    cx.update(|window, cx| {
-        crate::dialogs::review_starter(
-            project.0.clone(),
-            project::starter("emulator").unwrap(),
-            move |path, window, cx| {
+    let wizard = cx.update(|window, cx| {
+        crate::wizard::open(
+            crate::wizard::Start::New,
+            Some(project.0.clone()),
+            move |path, build, window, cx| {
+                assert!(!build);
                 view.update(cx, |w, cx| w.switch_folder(path, window, cx));
             },
             window,
             cx,
-        );
+        )
     });
+    cx.run_until_parked();
+    cx.simulate_input("qemu");
+    cx.simulate_keystrokes("enter");
+    cx.update(|window, cx| wizard.update(cx, |w, cx| w.next(window, cx)));
     cx.run_until_parked();
     cx.simulate_input("demoTest");
     let folder = project.0.join("demoTest");
     assert!(!folder.exists());
     cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert!(!folder.exists());
+    cx.update(|window, cx| wizard.update(cx, |w, cx| w.create(false, window, cx)));
     cx.run_until_parked();
     assert!(folder.join("src/main.c").is_file());
     assert_eq!(
@@ -872,4 +881,36 @@ fn binary_pages_do_not_create_editable_documents(cx: &mut TestAppContext) {
     });
     cx.run_until_parked();
     assert_eq!(fs::read(path).unwrap(), [0x41; 512]);
+}
+
+#[gpui_kit::test]
+fn creates_and_builds_the_emulated_starter_without_debugging(cx: &mut TestAppContext) {
+    let project = Project::new("build-starter");
+    let (workbench, mut cx) = open(&project, cx);
+    let wizard = cx.update(|window, cx| {
+        workbench.update(cx, |w, cx| {
+            w.start_project(crate::wizard::Start::Demo, window, cx)
+        })
+    });
+    cx.run_until_parked();
+    cx.update(|window, cx| wizard.update(cx, |w, cx| w.next(window, cx)));
+    cx.run_until_parked();
+    assert!(wizard.read_with(&cx, |w, _| w.step() == crate::wizard::Step::Review));
+    if !wizard.read_with(&cx, |w, cx| w.can_build(cx)) {
+        return eprintln!("skipped: missing build tools");
+    }
+    cx.update(|window, cx| wizard.update(cx, |w, cx| w.create(true, window, cx)));
+    cx.run_until_parked();
+    wait(&workbench, &mut cx, "first build", |w, cx| {
+        w.session.read(cx).last_build().is_some()
+    });
+    workbench.read_with(&cx, |w, cx| {
+        let session = w.session.read(cx);
+        assert!(session.last_build().unwrap().success);
+        assert_eq!(*session.state(), api::State::Disconnected);
+        assert_eq!(
+            w.folder.as_ref().unwrap(),
+            &project.0.join("firmware/motor-demo")
+        );
+    });
 }

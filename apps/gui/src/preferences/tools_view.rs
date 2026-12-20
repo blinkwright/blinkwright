@@ -2,7 +2,7 @@
 //! the others.
 
 mod starter;
-pub(crate) use starter::starter_tools;
+pub(crate) use starter::{StarterTools, starter_tools};
 
 use std::{
     collections::HashMap,
