@@ -125,6 +125,29 @@ fn run(arguments: Arguments) -> Result<bool> {
     let json = arguments.json;
     let install_board = matches!(&arguments.command, Command::Install { board: Some(_), .. });
     match arguments.command {
+        Command::Hooks {
+            before,
+            after,
+            clear,
+        } => {
+            use settings::hooks::Hooks;
+            let mut hooks = if clear {
+                Hooks::default()
+            } else {
+                Hooks::load(&folder).map_err(|e| e.to_string())?
+            };
+            if let Some(text) = &before {
+                hooks.before = Hooks::parse(text)?;
+            }
+            if let Some(text) = &after {
+                hooks.after = Hooks::parse(text)?;
+            }
+            if clear || before.is_some() || after.is_some() {
+                hooks.save(&folder).map_err(|e| e.to_string())?;
+            }
+            print_json(&hooks);
+            Ok(true)
+        }
         Command::Preview { file, region } => {
             let path = start.join(file);
             let text = project::preview::read(&path)?;
@@ -237,6 +260,7 @@ fn run(arguments: Arguments) -> Result<bool> {
             zephyr_board,
             probe,
             release,
+            analyze,
             optimization,
             defines,
         } => {
@@ -244,6 +268,7 @@ fn run(arguments: Arguments) -> Result<bool> {
                 zephyr_board,
                 probe,
                 release,
+                analyze,
                 optimization,
                 defines,
             };
@@ -476,7 +501,8 @@ impl Session {
 
     fn run(&self, command: Command) -> Result<bool> {
         match command {
-            Command::Preview { .. }
+            Command::Hooks { .. }
+            | Command::Preview { .. }
             | Command::Bytes { .. }
             | Command::CubeMx { .. }
             | Command::Starters { .. }

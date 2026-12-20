@@ -287,6 +287,7 @@ fn cli_and_mcp_generate_matching_customized_firmware() {
             "--board",
             "stm32f401cc",
             "--release",
+            "--analyze",
             "--probe",
             "stlink",
             "--define",
@@ -305,7 +306,7 @@ fn cli_and_mcp_generate_matching_customized_firmware() {
         .stdout(Stdio::piped())
         .spawn()
         .unwrap();
-    let request = serde_json::json!({"id":1,"jsonrpc":"2.0","method":"tools/call","params":{"name":"create_project","arguments":{"name":"second","board":"stm32f401cc","options":{"release":true,"probe":"stlink","optimization":"Os","defines":["USE_UART","LEVEL=2"]}}}});
+    let request = serde_json::json!({"id":1,"jsonrpc":"2.0","method":"tools/call","params":{"name":"create_project","arguments":{"name":"second","board":"stm32f401cc","options":{"analyze":true,"release":true,"probe":"stlink","optimization":"Os","defines":["USE_UART","LEVEL=2"]}}}});
     writeln!(mcp.stdin.take().unwrap(), "{request}").unwrap();
     let out = mcp.wait_with_output().unwrap();
     assert!(out.status.success());
@@ -316,6 +317,7 @@ fn cli_and_mcp_generate_matching_customized_firmware() {
         assert_eq!(p.build.program, "build/release/firmware.elf");
         assert!(p.build.command.contains("--preset release"));
         let text = fs::read_to_string(dir.join("CMakeLists.txt")).unwrap();
+        assert!(text.contains("application code\" ON)") && text.contains("-fanalyzer"));
         assert!(text.contains("-Os") && text.contains("USE_UART LEVEL=2"));
     }
     fs::remove_dir_all(root).unwrap();
@@ -360,5 +362,54 @@ fn linker_drafts_match_without_writes() {
         serde_json::from_str(reply["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
     assert_eq!(value["draft"], draft);
     assert_eq!(fs::read_to_string(path).unwrap(), source);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn hooks_require_local_approval_for_each_root() {
+    let dir = std::env::temp_dir().join(format!("blinkwright-local-{}", std::process::id()));
+    let other = dir.join("other");
+    fs::create_dir_all(&other).unwrap();
+    let cli = |folder: &std::path::Path| {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_blinkwright"));
+        cmd.current_dir(folder)
+            .env("BLINKWRIGHT_CONFIG", dir.join("config"));
+        cmd
+    };
+    let args = serde_json::json!([std::env::current_exe().unwrap(), "private argument"]);
+    assert!(
+        cli(&dir)
+            .args(["hooks", "--before", &args.to_string()])
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
+    let read = |path: &std::path::Path| {
+        serde_json::from_slice::<Value>(&cli(path).arg("hooks").output().unwrap().stdout).unwrap()
+    };
+    assert_eq!(read(&dir)["before"], args);
+    assert_eq!(read(&other)["before"], serde_json::json!([]));
+    let mut mcp = cli(&dir)
+        .args(["mcp", "--allow", "observe"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let req = serde_json::json!({"id":1,"jsonrpc":"2.0","method":"tools/call","params":{"name":"build_hooks","arguments":{}}});
+    writeln!(mcp.stdin.take().unwrap(), "{req}").unwrap();
+    let reply: Value = serde_json::from_slice(&mcp.wait_with_output().unwrap().stdout).unwrap();
+    let value: Value =
+        serde_json::from_str(reply["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(value, serde_json::json!({"before":true,"after":false}));
+    assert!(
+        cli(&dir)
+            .args(["hooks", "--clear"])
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
+    assert_eq!(read(&dir)["before"], serde_json::json!([]));
     fs::remove_dir_all(dir).unwrap();
 }

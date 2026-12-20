@@ -20,6 +20,8 @@ Distribution, native platform campaigns and physical board runs are deferred. Ke
 
 ## Verified increments
 
+- [x] Run a locally approved program before and after a build, with literal arguments, cancellation, a deadline and failure propagation. Report enabled stages to MCP. Support the GCC analyzer on generated STM32 application main.c.
+
 - [x] Preview passive Markdown and validated Intel HEX segments. Edit numeric GNU ld memory blocks with undo and stale-file protection. CLI and MCP return drafts without writing files.
 
 - [x] [Generate three HAL blink projects](../crates/project/src/templates.rs). [Test all six NUCLEO variants](../crates/engine/tests/stm32.rs) with standalone CMake and inspect vectors. Enforce the package version and reject incorrect SDKs. Physical behavior remains unverified.

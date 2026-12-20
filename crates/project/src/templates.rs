@@ -383,6 +383,7 @@ pub struct Creation {
     pub zephyr_board: String,
     pub probe: String,
     pub release: bool,
+    pub analyze: bool,
     pub optimization: String,
     pub defines: Vec<String>,
 }
@@ -403,6 +404,7 @@ impl Creation {
         }
         if !s.stm32()
             && (self.release
+                || self.analyze
                 || !self.defines.is_empty()
                 || !self.optimization.is_empty()
                 || !self.probe.is_empty())
@@ -629,6 +631,7 @@ fn generate_stm32(
         .replace("@NAME@", name)
         .replace("@CORE@", core)
         .replace("@OPTIMIZATION@", &optimization)
+        .replace("@ANALYZE@", if options.analyze { "ON" } else { "OFF" })
         .replace("@DEFINES@", &options.defines.join(" "));
     let main = if !blink {
         include_str!("../templates/empty.c").to_owned()

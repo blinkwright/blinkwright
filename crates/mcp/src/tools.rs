@@ -83,6 +83,18 @@ fn workspace_file(chip: &Chip, file: &str) -> Result<std::path::PathBuf> {
 
 const TOOLS: &[Tool] = &[
     Tool {
+        name: "build_hooks",
+        title: "Local build hooks",
+        level: Level::Observe,
+        description: "Report enabled local build stages without disclosing program arguments. Only the local user can authorize programs.",
+        properties: || json!({}),
+        required: &[],
+        run: |chip, _| {
+            let hooks = settings::hooks::Hooks::load(&chip.path(".")).map_err(|e| e.to_string())?;
+            Ok(json!({"before":!hooks.before.is_empty(),"after":!hooks.after.is_empty()}))
+        },
+    },
+    Tool {
         name: "preview_file",
         title: "Preview firmware source",
         level: Level::Observe,
@@ -263,7 +275,7 @@ const TOOLS: &[Tool] = &[
             json!({"name":{"type":"string"},"board":{"type":"string","enum":project::STARTERS.iter().map(|s|s.id).collect::<Vec<_>>()},
             "options":{"type":"object","additionalProperties":false,"properties":{
                 "zephyr_board":{"type":"string"},"release":{"type":"boolean"},"probe":{"enum":["auto","jlink","stlink"]},
-                "optimization":{"enum":project::OPTIMIZATIONS},"defines":{"type":"array","items":{"type":"string"}}
+                "analyze":{"type":"boolean"},"optimization":{"enum":project::OPTIMIZATIONS},"defines":{"type":"array","items":{"type":"string"}}
             }}})
         },
         required: &["name", "board"],

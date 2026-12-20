@@ -109,6 +109,22 @@ Use `blinkwright chips 401CC --sources` to see which local catalogs contributed 
 
 Results are suggestions. Verify the exact device, memory layout and selected tool support independently. The engine reads its environment at startup.
 
+## Local build hooks
+
+Under project **Build** settings, enter one JSON array for each program and click **Apply local hooks**. The first element must be an absolute executable path (.exe on Windows). Each following element is one literal argument. For scripts choose an interpreter as the program. Only enable scripts you have reviewed, including after changing branches. Do not put credentials in the fields. Local settings are plain text and the CLI shows the arguments.
+
+```sh
+blinkwright hooks --before '["/usr/bin/python3","generate.py"]' --after '["/usr/bin/python3","report.py"]'
+blinkwright hooks
+blinkwright hooks --clear
+```
+
+These settings live in the user configuration directory, keyed by canonical project folder. Authorization persists if the folder contents change. Opening a project does not execute hooks. Blinkwright builds run the first program in the project folder, then the build command, then the second program. Each hook inherits the build environment and BLINKWRIGHT_PROJECT and has a 120 second limit. Failure stops the sequence and fails the build. Check for detached processes after cancellation. A separate flash command does not run hooks. Review the normal build command and project files too. Builds execute project code.
+
+## Compiler analysis
+
+For new STM32 projects select a profile with **+ analysis**, pass `new --analyze` or set MCP creation option `analyze` to true. This sets the default for the CMake cache option `BLINKWRIGHT_ANALYZE`. Reconfigure with `cmake --preset debug -DBLINKWRIGHT_ANALYZE=ON` to enable it in an existing build of this template. GCC checks src/main.c with -fanalyzer and additional warnings. Use a compiler with analyzer support. Other translation units, MISRA C and CERT C checks are outside this profile.
+
 ## Cancelling a build
 
 Use **Project → Cancel Build**, the square button during a local build, or `blinkwright cancel-build` from another terminal in the project. The command acknowledges the request. Wait for the original build to finish before starting a replacement. A cancelled build returns a failure exit code and its JSON report contains `"cancelled": true`. Automatic debugging and programming stop at that point. On Unix, cancellation stops waiting for output from detached processes. Detached tools may keep changing build files. Check that they have finished and rebuild successfully before flashing.
@@ -294,6 +310,7 @@ The assistant works in the same session as the window, so you see each stop and 
 | `read_log` | Observe | Return up to 200 recent RTT, serial and logpoint lines. History holds up to 5000 lines or 2 MiB. Lines over 64 KiB retain a marked tail. `older_lines_left_out` counts omitted complete lines. |
 | `list_breakpoints` | Observe | With the number of hits |
 | `install_starter_tool` | Modify | Download one missing managed package for this user with a board ID and a package ID from `check_starter`, then repeat discovery |
+| `build_hooks` | Observe | Report whether local before and after programs are enabled |
 | `preview_file` | Observe | Preview Markdown, Intel HEX or a GNU linker script in the workspace, optionally returning a linker draft |
 | `read_binary_page` | Observe | Read a binary `file` inside the workspace starting at an optional numeric byte `offset` |
 | `list_chips` | Observe | Search by optional `text`, returning sources, total count and up to 100 names |

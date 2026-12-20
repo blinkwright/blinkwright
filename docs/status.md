@@ -18,6 +18,9 @@ The details are in [hardware.md](hardware.md).
 
 ## Current development
 
+- Project Build settings and CLI hooks configure one program per stage in local user settings. MCP reports enablement only. Tests cover ordering, errors, deadline, project isolation and literal arguments. Review scripts again when folder contents change. Multiple programs, configurable working directories and timeouts, and native Windows cancellation checks remain open.
+- New STM32 projects can opt into GCC analysis for src/main.c from all three interfaces. A generated STM32F401CC Debug project linked on macOS and Arm GCC 16.2 diagnosed a deliberate null dereference (CWE-476) in a temporary copy. Whole-project checks and MISRA C profiles remain open.
+
 - GUI, CLI and MCP preview Markdown, validated Intel HEX segments and simple GNU ld MEMORY blocks. Linker drafts preserve comments and check alignment, overlap and overflow. A window test covers undo and external changes. The shared HEX reader now rejects missing end records, overlaps and address overflow before programming. No flashing was tested.
 
 - The wizard, CLI and MCP share validated STM32 and Zephyr creation options. On macOS a new STM32F401CC Release build with Os, two defines and ST-LINK selected produced ELF, HEX, BIN and map files. A generic Zephyr project compiled for nrf52840dk/nrf52840. No hardware was accessed. The compact settings screen was adjusted after inspecting the rendered image.
@@ -62,7 +65,7 @@ Follow the [delivery checklist](delivery.md) and [feature registry](features.md)
 
 ## Verification on Apple Silicon
 
-`cargo xtask check` passed with the ESP32-C3 emulator fixture and both Cube packages available. The workspace reported 286 passed and one ignored online package test. The Linux and Windows checks cover non-GUI targets only. The first concurrent probe test exposed a transient release failure. Explicit unlock on drop fixed the failure in 100 consecutive repetitions. No physical target was accessed for these tests.
+`cargo xtask check` passed with the ESP32-C3 emulator fixture and both Cube packages available. The workspace reported 290 passed and one ignored online package test. The Linux and Windows checks cover non-GUI targets only. The first concurrent probe test exposed a transient release failure. Explicit unlock on drop fixed the failure in 100 consecutive repetitions. No physical target was accessed for these tests.
 
 ## Next
 

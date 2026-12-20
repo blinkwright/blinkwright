@@ -19,6 +19,15 @@ pub struct Arguments {
 
 #[derive(Subcommand)]
 pub enum Command {
+    /// Read or authorize local build programs as JSON argument arrays
+    Hooks {
+        #[arg(long)]
+        before: Option<String>,
+        #[arg(long)]
+        after: Option<String>,
+        #[arg(long,conflicts_with_all=["before","after"])]
+        clear: bool,
+    },
     /// Preview Markdown, Intel HEX segments or GNU linker regions
     Preview {
         file: PathBuf,
@@ -60,6 +69,9 @@ pub enum Command {
         /// Select the release preset for an STM32 starter
         #[arg(long)]
         release: bool,
+        /// Enable GCC static analysis for STM32 application code
+        #[arg(long)]
+        analyze: bool,
         /// Override STM32 compiler optimization, for example Os
         #[arg(long, default_value = "")]
         optimization: String,

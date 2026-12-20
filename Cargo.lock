@@ -4557,6 +4557,7 @@ dependencies = [
  "project",
  "serde",
  "serde_json",
+ "settings",
  "tools",
 ]
 
@@ -7021,6 +7022,7 @@ name = "settings"
 version = "0.0.1"
 dependencies = [
  "serde",
+ "serde_json",
  "storage",
  "toml 1.2.3+spec-1.1.0",
 ]

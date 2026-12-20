@@ -87,24 +87,73 @@ impl Job {
         worker: &SyncSender<Incoming>,
         stop: Option<&AtomicBool>,
     ) -> (bool, Vec<Problem>) {
-        let compiler = self.compiler.as_deref();
-        worker
-            .send(Incoming::Output(format!("$ {}\n", self.command)))
-            .ok();
-        match environment(&self.folder, compiler, stop) {
-            Ok(environment) => run(
+        let result = (|| {
+            let hooks = if stop.is_some() {
+                settings::hooks::Hooks::load(&self.folder)?
+            } else {
+                Default::default()
+            };
+            let env = environment(&self.folder, self.compiler.as_deref(), stop)?;
+            Ok::<_, io::Error>(self.stages(worker, stop, &env, &hooks))
+        })();
+        result.unwrap_or_else(|error| {
+            worker.send(Incoming::Output(format!("{error}\n"))).ok();
+            (false, Vec::new())
+        })
+    }
+
+    fn stages(
+        &self,
+        worker: &SyncSender<Incoming>,
+        stop: Option<&AtomicBool>,
+        env: &Environment,
+        hooks: &settings::hooks::Hooks,
+    ) -> (bool, Vec<Problem>) {
+        let mut problems = Vec::new();
+        for (stage, args) in [
+            ("Pre-build", Some(&hooks.before)),
+            ("Build", None),
+            ("Post-build", Some(&hooks.after)),
+        ] {
+            let (command, deadline) = if let Some(args) = args {
+                let Some(program) = args.first() else {
+                    continue;
+                };
+                worker
+                    .send(Incoming::Output(format!("{stage}: {program}\n")))
+                    .ok();
+                let mut cmd = Command::new(program);
+                cmd.args(&args[1..])
+                    .env("BLINKWRIGHT_PROJECT", &self.folder);
+                (cmd, Some(Instant::now() + Duration::from_secs(120)))
+            } else {
+                worker
+                    .send(Incoming::Output(format!("$ {}\n", self.command)))
+                    .ok();
+                (shell(&self.command), None)
+            };
+            let (ok, diagnostics) = run(
                 &self.folder,
-                &self.command,
-                compiler,
-                &environment,
+                command,
+                self.compiler.as_deref(),
+                env,
                 worker,
                 stop,
-            ),
-            Err(error) => {
-                worker.send(Incoming::Output(format!("{error}\n"))).ok();
-                (false, Vec::new())
+                deadline,
+            );
+            problems.extend(diagnostics);
+            if !ok {
+                if args.is_some() {
+                    worker
+                        .send(Incoming::Output(format!(
+                            "{stage} failed. Check the program and arguments in Build settings.\n"
+                        )))
+                        .ok();
+                }
+                return (false, problems);
             }
         }
+        (true, problems)
     }
 }
 
@@ -185,18 +234,8 @@ fn read_boards(text: &str) -> Result<Vec<BoardEntry>> {
     Ok(boards)
 }
 
-fn run(
-    folder: &Path,
-    command: &str,
-    compiler: Option<&Path>,
-    environment: &Environment,
-    worker: &SyncSender<Incoming>,
-    stop: Option<&AtomicBool>,
-) -> (bool, Vec<Problem>) {
-    if stop.is_some_and(|s| s.load(Ordering::Acquire)) {
-        return (false, Vec::new());
-    }
-    let mut shell = if cfg!(windows) {
+fn shell(command: &str) -> Command {
+    if cfg!(windows) {
         let mut shell = Command::new("cmd");
         shell.args(["/S", "/C", command]);
         shell
@@ -204,7 +243,21 @@ fn run(
         let mut shell = Command::new("/bin/sh");
         shell.args(["-c", command]);
         shell
-    };
+    }
+}
+
+fn run(
+    folder: &Path,
+    mut shell: Command,
+    compiler: Option<&Path>,
+    environment: &Environment,
+    worker: &SyncSender<Incoming>,
+    stop: Option<&AtomicBool>,
+    deadline: Option<Instant>,
+) -> (bool, Vec<Problem>) {
+    if stop.is_some_and(|s| s.load(Ordering::Acquire)) {
+        return (false, Vec::new());
+    }
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt as _;
@@ -236,15 +289,28 @@ fn run(
     let output = child.stdout.take().expect("piped");
     let errors = child.stderr.take().expect("piped");
     #[cfg(unix)]
-    let (output, errors) = (BuildPipe(output, stop), BuildPipe(errors, stop));
+    let (output, errors) = (
+        BuildPipe(output, stop, deadline),
+        BuildPipe(errors, stop, deadline),
+    );
     thread::scope(|scope| {
         let out = scope.spawn(|| follow(folder, output, worker));
         let err = scope.spawn(|| follow(folder, errors, worker));
+        let mut interrupted = false;
         if let Some(stop) = stop {
             // Keep the leader unreaped while a descendant still holds a pipe.
             // Its process group ID cannot be reused until we finish signalling.
             loop {
-                if stop.load(Ordering::Acquire) {
+                let expired = deadline.is_some_and(|end| Instant::now() >= end);
+                if stop.load(Ordering::Acquire) || expired {
+                    interrupted = true;
+                    if expired {
+                        worker
+                            .send(Incoming::Output(
+                                "Build hook timed out. Check for blocked tools.\n".into(),
+                            ))
+                            .ok();
+                    }
                     if let Err(error) = stop_tree(&mut child) {
                         child.kill().ok();
                         worker.send(Incoming::Output(format!("Could not stop the build tree ({error}). Check for running tools.\n"))).ok();
@@ -257,7 +323,7 @@ fn run(
                 thread::sleep(Duration::from_millis(20));
             }
         }
-        let success = child.wait().is_ok_and(|status| status.success());
+        let success = child.wait().is_ok_and(|status| status.success()) && !interrupted;
         let mut problems = out.join().unwrap_or_default();
         problems.extend(err.join().unwrap_or_default());
         (success, problems)
@@ -267,7 +333,7 @@ fn run(
 // A tool can leave the build process group and retain its output pipes.
 // Poll before each read so cancellation can end both readers without EOF.
 #[cfg(unix)]
-struct BuildPipe<'a, R>(R, Option<&'a AtomicBool>);
+struct BuildPipe<'a, R>(R, Option<&'a AtomicBool>, Option<Instant>);
 
 #[cfg(unix)]
 impl<R: Read + std::os::fd::AsFd> Read for BuildPipe<'_, R> {
@@ -280,7 +346,7 @@ impl<R: Read + std::os::fd::AsFd> Read for BuildPipe<'_, R> {
             tv_sec: 0,
             tv_nsec: 50_000_000,
         };
-        while !stop.load(Ordering::Acquire) {
+        while !stop.load(Ordering::Acquire) && self.2.is_none_or(|end| Instant::now() < end) {
             let mut pipe = [PollFd::new(&self.0, PollFlags::IN)];
             match poll(&mut pipe, Some(&timeout)) {
                 Ok(0) | Err(rustix::io::Errno::INTR) => continue,
@@ -404,6 +470,71 @@ fn problem(folder: &Path, line: &str) -> Option<Problem> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn hooks_are_ordered_and_failure_stops_the_build() {
+        let folder = std::env::temp_dir().join(format!("blinkwright-hooks-{}", std::process::id()));
+        std::fs::create_dir(&folder).unwrap();
+        let mut job = Job {
+            folder: folder.clone(),
+            command: "echo build >> order".into(),
+            compiler: None,
+            client: 1,
+            id: 1,
+        };
+        let (worker, _events) = std::sync::mpsc::sync_channel(64);
+        let hook = |s: &str| vec!["/bin/sh".into(), "-c".into(), s.into()];
+        let mut hooks = settings::hooks::Hooks {
+            before: hook("echo before >> order"),
+            after: hook("echo after >> order"),
+        };
+        let build = |job: &Job, hooks: &settings::hooks::Hooks| {
+            job.stages(
+                &worker,
+                Some(&AtomicBool::new(false)),
+                &Environment::default(),
+                hooks,
+            )
+            .0
+        };
+        assert!(build(&job, &hooks));
+        hooks.after = hook("exit 4");
+        assert!(!build(&job, &hooks));
+        job.command = "exit 5".into();
+        hooks.after = hook("echo unexpected >> order");
+        assert!(!build(&job, &hooks));
+        hooks.before = hook("exit 1");
+        job.command = "echo unexpected >> order".into();
+        assert!(!build(&job, &hooks));
+        assert_eq!(
+            std::fs::read_to_string(folder.join("order")).unwrap(),
+            "before\nbuild\nafter\nbefore\nbuild\nbefore\n"
+        );
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn hook_deadline_stops_the_process_group() {
+        let (worker, events) = std::sync::mpsc::sync_channel(10);
+        let start = Instant::now();
+        let (ok, _) = run(
+            Path::new("."),
+            shell("sleep 10"),
+            None,
+            &Environment::default(),
+            &worker,
+            Some(&AtomicBool::new(false)),
+            Some(start + Duration::from_millis(100)),
+        );
+        assert!(!ok && start.elapsed() < Duration::from_secs(5));
+        assert!(
+            events
+                .try_iter()
+                .any(|e| matches!(e,Incoming::Output(line) if line.contains("timed out")))
+        );
+    }
 
     #[test]
     fn oversized_line_cannot_hide_the_next_diagnostic() {

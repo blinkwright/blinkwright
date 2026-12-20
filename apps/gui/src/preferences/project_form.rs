@@ -54,6 +54,10 @@ pub struct ProjectForm {
     cube: Result<Option<project::cubemx::CubeMx>, String>,
     probes: Loading<Vec<ProbeEntry>>,
     command: Entity<InputState>,
+    hook_root: Option<std::path::PathBuf>,
+    before: Entity<InputState>,
+    after: Entity<InputState>,
+    hook_status: String,
     program: Entity<InputState>,
     extra: Entity<InputState>,
     stop_at: Entity<InputState>,
@@ -184,7 +188,44 @@ impl ProjectForm {
             Ok(None) => folder.as_deref().and_then(project::suggest_chip),
             Err(_) => None,
         };
+        let hook_root = folder.as_deref().and_then(|p| p.canonicalize().ok());
+        let mut hook_status = String::new();
+        let hooks = hook_root
+            .as_deref()
+            .and_then(|p| {
+                settings::hooks::Hooks::load(p)
+                    .map_err(|e| hook_status = e.to_string())
+                    .ok()
+            })
+            .unwrap_or_default();
+        let mut input = |args: &[String]| {
+            let value = if args.is_empty() {
+                String::new()
+            } else {
+                serde_json::to_string(args).unwrap_or_default()
+            };
+            cx.new(|cx| {
+                InputState::new(window, cx)
+                    .placeholder("Disabled")
+                    .default_value(value)
+            })
+        };
+        let before = input(&hooks.before);
+        let after = input(&hooks.after);
+        for field in [&before, &after] {
+            cx.subscribe(field, |this, _, event, cx| {
+                if matches!(event, InputEvent::Change) {
+                    this.hook_status = "Pending local approval".into();
+                    cx.notify();
+                }
+            })
+            .detach();
+        }
         let mut this = Self {
+            hook_root,
+            before,
+            after,
+            hook_status,
             session,
             project,
             system,
@@ -649,7 +690,31 @@ impl ProjectForm {
             }))
     }
 
-    pub fn build(&self, cx: &App) -> AnyElement {
+    fn authorize_hooks(&self, cx: &App) -> Result<(), String> {
+        use settings::hooks::Hooks;
+        let root = self
+            .hook_root
+            .as_ref()
+            .ok_or("Open a project folder first.")?;
+        if self
+            .project
+            .read(cx)
+            .folder()
+            .and_then(|p| p.canonicalize().ok())
+            .as_ref()
+            != Some(root)
+        {
+            return Err("Project changed. Reopen Build settings.".into());
+        }
+        Hooks {
+            before: Hooks::parse(&self.before.read(cx).value())?,
+            after: Hooks::parse(&self.after.read(cx).value())?,
+        }
+        .save(root)
+        .map_err(|e| e.to_string())
+    }
+
+    pub fn build(&self, cx: &mut Context<Self>) -> AnyElement {
         v_flex()
             .child(text_field(
                 "Build command",
@@ -657,6 +722,12 @@ impl ProjectForm {
                 &self.command,
                 cx,
             ))
+            .child(text_field("Before build",r#"JSON array, e.g. ["/usr/bin/python3","generate.py"]. Runs in the project folder."#,&self.before,cx))
+            .child(text_field("After successful build","Trust the program and script before enabling. Clear both fields to disable.",&self.after,cx))
+            .child(h_flex().gap_3().child(Button::new("save-hooks").label("Apply local hooks").disabled(self.hook_root.is_none()).on_click(cx.listener(|this,_,_,cx|{
+                this.hook_status=this.authorize_hooks(cx).map(|()|"Saved on this computer".to_string()).unwrap_or_else(|e|e);
+                cx.notify();
+            }))).child(muted(self.hook_status.clone(),cx)))
             .child(text_field(
                 "Program",
                 "The ELF file that the build makes. Usually found by itself.",

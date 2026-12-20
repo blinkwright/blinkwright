@@ -10,6 +10,7 @@ name = "blinkwright-ide"
 path = "src/main.rs"
 
 [dependencies]
+serde_json.workspace = true
 storage.workspace = true
 api.workspace = true
 client.workspace = true
@@ -27,7 +28,6 @@ gpui = { version = "=0.3.0", default-features = false, features = ["profiler"], 
 
 [dev-dependencies]
 engine.workspace = true
-serde_json.workspace = true
 gpui-kit = { version = "=1.0.0", features = ["test-support"] }
 
 [features]

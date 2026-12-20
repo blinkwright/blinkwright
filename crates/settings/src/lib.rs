@@ -3,6 +3,7 @@
 //! Only choices that users really make belong here. Everything else has one
 //! good default and no switch.
 
+pub mod hooks;
 use std::{
     env, fs, io,
     path::{Path, PathBuf},

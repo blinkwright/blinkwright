@@ -201,7 +201,8 @@ impl Wizard {
             options.zephyr_board = self.zephyr.read(cx).value().trim().to_owned();
         } else if entry.stm32() {
             options.probe = ["auto", "stlink", "jlink"][self.probe].into();
-            options.release = self.profile == 1;
+            options.release = self.profile % 2 == 1;
+            options.analyze = self.profile >= 2;
             if self.optimization != 0 {
                 options.optimization = project::OPTIMIZATIONS[self.optimization - 1].into();
             }
@@ -460,7 +461,7 @@ impl Wizard {
             .when(self.selected.unwrap().stm32(), |v| {
                 v.child(self.setting(
                     "Build profile",
-                    &["Debug", "Release"],
+                    &["Debug", "Release", "Debug + analysis", "Release + analysis"],
                     |w| &mut w.profile,
                     self.profile,
                     cx,
@@ -567,7 +568,8 @@ impl Render for Wizard {
                     };
                     v.child(muted(
                         format!(
-                            "{profile} · -{opt} · Probe {} · {} defines",
+                            "{profile}{} · -{opt} · Probe {} · {} defines",
+                            if o.analyze { " + GCC analysis" } else { "" },
                             o.probe,
                             o.defines.len()
                         ),
