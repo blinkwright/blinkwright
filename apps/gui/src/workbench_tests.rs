@@ -824,22 +824,30 @@ fn wizard_suggests_only_board_ids_from_the_selected_workspace(cx: &mut TestAppCo
     fs::write(board.join("other.yaml"), "identifier: other/nrf5340").unwrap();
     let (_workbench, mut cx) = open(&project, cx);
     let wizard = cx.update(|window, cx| {
-        let wizard = crate::wizard::open(
+        crate::wizard::open(
             crate::wizard::Start::New,
             Some(project.0.clone()),
             |_, _, _, _| {},
             window,
             cx,
-        );
-        wizard.update(cx, |w, cx| {
-            w.select(project::starter("zephyr").unwrap(), cx);
-            w.next(window, cx);
-            w.next(window, cx);
-        });
-        wizard
+        )
     });
     cx.run_until_parked();
     wizard.read_with(&cx, |w, _| assert_eq!(w.board_ids(), ["dk/nrf52840"]));
+    cx.simulate_input("nrf52840");
+    cx.simulate_keystrokes("enter");
+    cx.update(|window, cx| wizard.update(cx, |w, cx| w.next(window, cx)));
+    cx.run_until_parked();
+    cx.simulate_input("nordicTest");
+    cx.update(|window, cx| wizard.update(cx, |w, cx| w.next(window, cx)));
+    cx.run_until_parked();
+    cx.update(|window, cx| wizard.update(cx, |w, cx| w.create(false, window, cx)));
+    let created = project.0.join("nordicTest");
+    assert!(created.join("CMakeLists.txt").is_file());
+    assert_eq!(
+        project::Project::load(&created).unwrap().target.board,
+        "dk/nrf52840"
+    );
 }
 
 #[gpui_kit::test]

@@ -202,7 +202,7 @@ pub const STARTERS: &[Starter] = &[
     ),
     Starter {
         id: "zephyr",
-        label: "Zephyr · Choose a board after creation",
+        label: "Zephyr · Custom board",
         chip: "",
         framework: "zephyr",
         cube: None,
@@ -328,7 +328,7 @@ impl Starter {
                 layout.ram
             ),
             Recipe::Zephyr { blink: false } => {
-                "Choose the board in project settings before building".into()
+                "Select a board during setup or later in project settings".into()
             }
             Recipe::Zephyr { blink: true } => format!("{board}Nordic Semiconductor · Zephyr"),
             Recipe::Esp => format!("{board}Espressif · ESP-IDF"),

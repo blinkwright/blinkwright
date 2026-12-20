@@ -59,6 +59,11 @@ pub struct Wizard {
     open: Open,
 }
 
+struct Target {
+    entry: &'static Starter,
+    board: Option<String>,
+}
+
 fn targets(filter: usize, query: &str) -> Vec<&'static Starter> {
     let query = query.to_lowercase();
     let mut names = std::collections::HashSet::new();
@@ -155,6 +160,9 @@ pub fn open(
             open: Rc::new(open),
         }
     });
+    if start != Start::Demo {
+        view.update(cx, |this, cx| this.scan_boards(cx));
+    }
     let dialog_view = view.clone();
     window.open_dialog(cx, move |dialog, _, _| {
         dialog
@@ -203,6 +211,58 @@ impl Wizard {
     fn matches_target(&self, s: &Starter) -> bool {
         self.selected
             .is_some_and(|e| e.id == s.id || (e.board().is_some() && e.board() == s.board()))
+    }
+
+    fn choices(&self, cx: &App) -> Vec<Target> {
+        let query = self.query.read(cx).value().trim().to_ascii_lowercase();
+        let mut choices = targets(self.filter, &query)
+            .into_iter()
+            .map(|entry| Target { entry, board: None })
+            .collect::<Vec<_>>();
+        if matches!(self.filter, 0 | 2) {
+            let entry = project::starter("zephyr").unwrap();
+            for id in &self.boards {
+                let text = format!("{id} nordic zephyr empty");
+                if query.split_whitespace().all(|word| text.contains(word)) {
+                    choices.push(Target {
+                        entry,
+                        board: Some(id.clone()),
+                    });
+                }
+            }
+        }
+        choices
+    }
+
+    fn chosen(&self, target: &Target, cx: &App) -> bool {
+        if target.entry.id != "zephyr" {
+            return self.matches_target(target.entry);
+        }
+        let id = self.zephyr.read(cx).value();
+        self.matches_target(target.entry)
+            && match &target.board {
+                Some(board) => board == id.as_ref(),
+                None => !self.boards.iter().any(|b| b == id.as_ref()),
+            }
+    }
+
+    fn choose(&mut self, target: &Target, window: &mut Window, cx: &mut Context<Self>) {
+        if target.entry.id == "zephyr" {
+            let id = target.board.clone().unwrap_or_default();
+            self.zephyr
+                .update(cx, |input, cx| input.set_value(id, window, cx));
+        }
+        self.select(target.entry, cx);
+    }
+
+    fn target_label(&self, entry: &Starter, cx: &App) -> String {
+        if entry.id == "zephyr" {
+            let value = self.zephyr.read(cx).value();
+            if !value.trim().is_empty() {
+                return value.trim().to_owned();
+            }
+        }
+        entry.target_name()
     }
 
     fn options(&self, cx: &App) -> project::Creation {
@@ -255,9 +315,7 @@ impl Wizard {
         let Some(parent) = self.parent.clone() else {
             return;
         };
-        if self.selected.is_none_or(|s| s.id != "zephyr") {
-            return;
-        }
+
         let scan = cx
             .background_executor()
             .spawn(async move { client::setup::nordic_boards(&parent) });
@@ -273,9 +331,7 @@ impl Wizard {
 
     fn go(&mut self, step: Step, window: &mut Window, cx: &mut Context<Self>) {
         self.step = step;
-        if step == Step::Details {
-            self.scan_boards(cx);
-        }
+
         self.problem = None;
         self.focus(window, cx);
         cx.notify();
@@ -284,12 +340,12 @@ impl Wizard {
     pub fn next(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let step = match self.step {
             Step::Target => {
-                let list = targets(self.filter, &self.query.read(cx).value());
-                if !list.iter().any(|e| self.matches_target(e)) {
+                let list = self.choices(cx);
+                if !list.iter().any(|e| self.chosen(e, cx)) {
                     if list.len() != 1 {
                         return;
                     }
-                    self.select(list[0], cx);
+                    self.choose(&list[0], window, cx);
                 }
                 Step::Application
             }
@@ -369,7 +425,7 @@ impl Wizard {
     }
 
     fn target(&self, cx: &Context<Self>) -> Div {
-        let list = targets(self.filter, &self.query.read(cx).value());
+        let list = self.choices(cx);
         let view = cx.entity();
         let tabs = choice(
             "target-types",
@@ -383,14 +439,21 @@ impl Wizard {
             },
         );
         let count = list.len();
-        let rows = list.into_iter().map(|s| {
+        let rows = list.into_iter().enumerate().map(|(index, target)| {
             let view = cx.entity();
+            let (name, description) = match &target.board {
+                Some(id) => (
+                    id.clone(),
+                    "Nordic · Zephyr · Empty application".to_string(),
+                ),
+                None => (target.entry.target_name(), target.entry.hardware()),
+            };
             option(
-                s.id,
-                s.target_name(),
-                Some(s.hardware().into()),
-                self.matches_target(s),
-                move |_, cx| view.update(cx, |this, cx| this.select(s, cx)),
+                ("project-target", index),
+                name,
+                Some(description.into()),
+                self.chosen(&target, cx),
+                move |window, cx| view.update(cx, |this, cx| this.choose(&target, window, cx)),
                 cx,
             )
             .flex_none()
@@ -422,7 +485,7 @@ impl Wizard {
         let name = entry.target_name();
         v_flex()
             .gap_3()
-            .child(name.clone())
+            .child(self.target_label(entry, cx))
             .child(muted(entry.hardware(), cx))
             .children(
                 STARTERS
@@ -511,19 +574,30 @@ impl Wizard {
                                 });
                             })
                     });
-                v.child("Zephyr board ID (optional)")
-                    .child(Input::new(&self.zephyr).cleanable(true))
+                v.gap_2()
+                    .child(
+                        h_flex()
+                            .gap_3()
+                            .child(div().w(px(144.)).child("Zephyr board ID"))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .child(Input::new(&self.zephyr).cleanable(true)),
+                            ),
+                    )
                     .when(!self.boards.is_empty(), |v| {
                         v.child(muted(
-                            "Local nRF52 boards · type to filter or enter any Zephyr ID",
+                            "Local nRF52 targets · type to filter, enter another ID or leave blank",
                             cx,
                         ))
                         .child(h_flex().flex_wrap().gap_1().children(choices))
                     })
-                    .child(muted(
-                        "Leave blank to choose a board in project settings later.",
-                        cx,
-                    ))
+                    .when(self.boards.is_empty(), |v| {
+                        v.child(muted(
+                            "Optional. Leave blank to choose a board in project settings later.",
+                            cx,
+                        ))
+                    })
             })
             .when(self.selected.unwrap().stm32(), |v| {
                 v.child(self.setting(
@@ -605,7 +679,7 @@ impl Render for Wizard {
                 v_flex()
                     .gap_1()
                     .text_xs()
-                    .child(s.target_name())
+                    .child(div().truncate().child(self.target_label(s, cx)))
                     .child(muted(s.example().0, cx))
             }));
         let title = [
@@ -623,7 +697,7 @@ impl Render for Wizard {
                 .child(div().text_sm().truncate().child(format!(
                     "{}  ·  {}",
                     self.name.read(cx).value(),
-                    self.selected.unwrap().label
+                    self.target_label(self.selected.unwrap(), cx)
                 )))
                 .when(self.selected.unwrap().stm32(), |v| {
                     let o = self.options(cx);
@@ -647,8 +721,8 @@ impl Render for Wizard {
         };
         let enabled = match self.step {
             Step::Target => {
-                let list = targets(self.filter, &self.query.read(cx).value());
-                list.len() == 1 || list.iter().any(|s| self.matches_target(s))
+                let list = self.choices(cx);
+                list.len() == 1 || list.iter().any(|s| self.chosen(s, cx))
             }
             Step::Details => self.destination(cx).is_ok(),
             _ => true,

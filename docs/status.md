@@ -18,6 +18,8 @@ The details are in [hardware.md](hardware.md).
 
 ## Current development
 
+- New Project searches installed Nordic nRF52 targets in All and Boards. Selecting a result fills the board ID in the generic Zephyr application. A window test searches by chip and checks the board written to disk. The compact rendering shows all 13 local choices. A fresh thingy52/nrf52832 project compiled on macOS with Zephyr 4.5.1. No board was connected.
+
 - 26 starters. New ESP-IDF projects for C2, C5, C61, H2, P4, S2 and S31 compiled locally with ESP-IDF 6.1.1. Checked sdkconfig and the ELF architecture of all seven. SDK checks read stable target declarations and SoC headers. Version detection also identified Zephyr 4.5.1. The generic Zephyr wizard suggests installed Nordic nRF52 board IDs and accepts custom input. A window test checks workspace isolation. Physical runs remain deferred.
 - The memory editor shows assigned ranges for the five exact STM32 starter layouts. GUI, CLI and MCP check bank limits and alignment for memory.ld with a sibling project file. New templates enforce limits independently in GNU ld and print memory usage. An integration test increases a 256 KiB script to 512 KiB and verifies the standalone linker rejects it. Remaining work includes reserved areas, section placement and multi-bank maps.
 
