@@ -28,7 +28,9 @@ Project names start with an ASCII letter and contain up to 64 ASCII letters, dig
 
 The check uses local paths and settings without running SDK scripts. Found tools may still need configuration or compatible versions. Missing tools do not block creation. The JSON report includes vendor links, known download sizes and available install commands.
 
-Use `blinkwright install` for the supported host tools. SDKs, probes and QEMU still need their own installations. Creating files does not download tools, build, flash or attach to a board.
+Use **Install** beside a missing managed tool or run `blinkwright install --board emulator` to install all missing managed packages for that starter. The command prints a fresh check. An empty managed list downloads nothing. The report can still show missing external dependencies. `starters --board ID --json` includes the managed package ID, source URL and SHA-256 digest.
+
+Use **Open guide** to follow the [Zephyr setup for your OS](https://docs.zephyrproject.org/latest/develop/getting_started/index.html) or the [Espressif Installation Manager guide](https://docs.espressif.com/projects/idf-im-ui/en/latest/). Choose **Check again** after installation. SDKs, probes and QEMU use external installers. Creating files alone does not download tools, build, flash or attach to a board.
 
 For an ambiguous output, specify `program = "build/app.elf"` under `[build]` in `blinkwright.toml`. A framework build must supply its application metadata. A failed build blocks programming until a successful build in the current engine. A client timeout stops waiting locally. Inspect the running operation before retrying.
 
@@ -53,6 +55,7 @@ blinkwright starters [--board ID]           List templates or check local tools
 blinkwright new <name> --board <id>         Create a new child folder
 blinkwright init [--chip <name> | --board <name>] [--probe <id>] [--interface swd|jtag] [--speed <kHz>]
 blinkwright doctor                          Which programs are installed
+blinkwright install --board ID              Install missing managed tools for this starter
 blinkwright install [tool]...               Download the missing ones: compiler, cmake, ninja, clangd
 blinkwright probes
 blinkwright chips [text]
@@ -215,6 +218,7 @@ The assistant works in the same session as the window, so you see each stop and 
 | `list_peripherals`, `read_peripheral` | Observe | Registers decoded into fields |
 | `read_log` | Observe | Return up to 200 recent RTT, serial and logpoint lines. History holds up to 5000 lines or 2 MiB. Lines over 64 KiB retain a marked tail. `older_lines_left_out` counts omitted complete lines. |
 | `list_breakpoints` | Observe | With the number of hits |
+| `install_starter_tool` | Modify | Download one missing managed package for this user with a board ID and a package ID from `check_starter`, then repeat discovery |
 | `check_starter` | Observe | Check tools for a board ID without creating files |
 | `list_starters` | Observe | Offline starter IDs, frameworks and tool requirements |
 | `create_project` | Modify | Create a new child directory using `name` and `board` without changing the active project |

@@ -70,3 +70,44 @@ fn cli_and_mcp_share_offline_starters() {
     }
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn installing_for_an_external_sdk_cannot_fall_back_to_installing_every_tool() {
+    let dir = std::env::temp_dir().join(format!("blinkwright-plan-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let cli = || {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_blinkwright"));
+        cmd.current_dir(&dir)
+            .env("BLINKWRIGHT_CONFIG", dir.join("config"));
+        cmd
+    };
+    let report = cli()
+        .args(["install", "--board", "esp32", "--json"])
+        .output()
+        .unwrap();
+    assert!(report.status.success());
+    let json: Value = serde_json::from_slice(&report.stdout).unwrap();
+    let checks = json.as_array().unwrap();
+    assert!(checks.iter().all(|c| c["package"].is_null()));
+    assert!(checks.iter().any(|c| c["name"] == "xtensa-esp-elf-gcc"));
+    assert!(
+        !cli()
+            .args(["install", "--board", "esp32", "compiler"])
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
+    let mut mcp = cli()
+        .args(["mcp", "--allow", "modify"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let call = r#"{"id":1,"jsonrpc":"2.0","method":"tools/call","params":{"name":"install_starter_tool","arguments":{"board":"esp32","package":"https://invalid.example/tool"}}}"#;
+    writeln!(mcp.stdin.take().unwrap(), "{call}").unwrap();
+    let reply: Value = serde_json::from_slice(&mcp.wait_with_output().unwrap().stdout).unwrap();
+    assert_eq!(reply["result"]["isError"], true);
+    assert!(!dir.join("config/tools").exists());
+    fs::remove_dir_all(dir).unwrap();
+}

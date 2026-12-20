@@ -189,7 +189,7 @@ Operations belong to four levels. `blinkwright mcp --allow <level>` sets the lev
 | --- | --- | --- | --- |
 | Observe | Read variables, memory, status, logs | Allowed | Allowed |
 | Control | Halt, step, reset, breakpoints, build | Allowed | With `--allow control` |
-| Modify | Write memory, write variables, program flash | Allowed | With `--allow modify` |
+| Modify | Write memory, write variables, program flash, create starter folders and install missing managed starter tools for this user | Allowed | With `--allow modify` |
 | Destructive | Mass erase, option bytes, protection | Needs `--yes` | Confirmed by the user for each call |
 
 ## 8. Build and projects

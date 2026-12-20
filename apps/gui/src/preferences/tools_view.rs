@@ -1,6 +1,9 @@
 //! The programs that Blinkwright works with: which are there, and how to get
 //! the others.
 
+mod starter;
+pub(crate) use starter::starter_tools;
+
 use std::{
     collections::HashMap,
     path::PathBuf,
@@ -95,12 +98,19 @@ impl ToolsView {
     }
 
     fn install(&mut self, tool: Tool, cx: &mut Context<Self>) {
+        if self.downloads.contains_key(&tool) {
+            return;
+        }
         let progress = Arc::new(Progressing::default());
         self.downloads.insert(tool, progress.clone());
         self.problem = None;
+        let configured = configured(tool, get(cx));
         let installing = cx.background_executor().spawn({
             let progress = progress.clone();
             async move {
+                if let Some(path) = tools::find(tool, configured.as_deref()) {
+                    return Ok(path);
+                }
                 tools::install(tool, |bytes| {
                     progress.bytes.store(bytes, Ordering::Relaxed);
                     !progress.cancelled.load(Ordering::Relaxed)

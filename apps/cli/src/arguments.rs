@@ -62,7 +62,10 @@ pub enum Command {
     /// Download missing tools: the official packages of the compiler, CMake,
     /// Ninja and clangd, for your user only
     Install {
-        /// All missing ones without this
+        /// Install only missing managed build tools for a starter, then check again
+        #[arg(long, conflicts_with = "tools")]
+        board: Option<String>,
+        /// All missing ones without this or --board
         tools: Vec<Download>,
     },
     /// Give an AI assistant tools for this project, over MCP. The assistant
@@ -398,7 +401,7 @@ pub enum Level {
     Observe,
     /// Also build, halt, step, reset and set breakpoints
     Control,
-    /// Also write variables, memory and flash
+    /// Also write variables, memory and flash, create projects and install managed starter tools
     Modify,
 }
 

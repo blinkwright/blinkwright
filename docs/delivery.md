@@ -4,6 +4,8 @@
 
 ## Verified increments
 
+- [x] [Guide starter setup](../apps/gui/src/preferences/tools_view/starter.rs) with shared managed downloads, cancellation, vendor instructions and local rechecks. [Test CLI and MCP package selection](../apps/cli/tests/starters.rs).
+
 - [x] [Protect managed package replacement](../crates/tools/src/install.rs) with per-version locks, rollback and recovery. Verify a fresh install and replacement using the official Ninja package on macOS.
 
 - [x] [Cancel on Unix with inherited output pipes](../crates/engine/tests/session.rs) even after a helper creates its own session. Verify programming stays blocked after cancellation.

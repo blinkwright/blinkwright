@@ -1,12 +1,33 @@
-//! Offline tool discovery shared by the three project pickers. No SDK scripts
-//! run during discovery, including those in an unfamiliar workspace.
+//! Offline checks and explicit, versioned installs for the three project pickers.
+//! Discovery never runs SDK scripts, including those in an unfamiliar workspace.
 use project::{Starter, System};
 use serde::Serialize;
 use std::path::Path;
 use tools::Tool;
 
+#[derive(Clone, Copy, Debug, Serialize)]
+pub struct Package {
+    pub id: &'static str,
+    pub tool: Tool,
+    pub url: &'static str,
+    pub sha256: &'static str,
+}
+
+impl Package {
+    fn new(tool: Tool, download: tools::Download) -> Self {
+        Self {
+            id: download.id(),
+            tool,
+            url: download.url,
+            sha256: download.checksum(),
+        }
+    }
+}
+
 #[derive(Debug, Serialize)]
 pub struct Check {
+    pub instructions: Option<&'static str>,
+    pub package: Option<Package>,
     pub name: &'static str,
     pub purpose: &'static str,
     pub found: bool,
@@ -35,6 +56,26 @@ impl Check {
             _ => None,
         };
         Self {
+            instructions: if found {
+                None
+            } else {
+                match tool {
+                    Tool::Compiler if custom.is_some() => Some(
+                        "Correct the compiler path in Settings → Tools or reset it to automatic detection.",
+                    ),
+                    Tool::Emulator => Some(
+                        "Install QEMU with Arm system emulation and make qemu-system-arm available on PATH.",
+                    ),
+                    Tool::StProgrammer => Some(
+                        "For ST-LINK programming, install STM32CubeProgrammer with its command line tools.",
+                    ),
+                    Tool::JLink => Some(
+                        "For a J-Link probe, install the SEGGER J-Link Software and Documentation Pack.",
+                    ),
+                    _ => None,
+                }
+            },
+            package: package.map(|download| Package::new(tool, download)),
             name: tool.name(),
             purpose,
             found,
@@ -46,6 +87,8 @@ impl Check {
 
     fn sdk(name: &'static str, purpose: &'static str, found: bool, website: &'static str) -> Self {
         Self {
+            package: None,
+            instructions: None,
             name,
             purpose,
             found,
@@ -58,8 +101,12 @@ impl Check {
     pub fn summary(&self) -> String {
         let state = if self.found { "Found" } else { "Missing" };
         let mut line = format!("{state} · {} ({})", self.name, self.purpose);
-        if let Some(size) = self.download_bytes {
-            line.push_str(&format!(" · {:.1} MB", size as f64 / 1e6));
+        if let (Some(size), Some(package)) = (self.download_bytes, self.package) {
+            line.push_str(&format!(
+                " · {} · {} MB",
+                package.id,
+                size.div_ceil(1_000_000)
+            ));
         }
         line
     }
@@ -70,6 +117,23 @@ pub fn check(folder: &Path, starter: &Starter) -> Vec<Check> {
         .and_then(|f| settings::Settings::load(&f.join("settings.toml")).ok())
         .and_then(|s| s.tools.compiler);
     inspect(folder, starter, compiler.as_deref())
+}
+
+/// Accept only a package returned by a fresh check for this starter. A stale
+/// plan must never turn into a reinstall or a download from a caller's URL.
+pub fn install_package(
+    folder: &Path,
+    starter: &Starter,
+    id: &str,
+    progress: impl FnMut(u64) -> bool,
+) -> Result<(), String> {
+    let package = check(folder, starter)
+        .into_iter()
+        .filter_map(|c| c.package)
+        .find(|p| p.id == id)
+        .ok_or("Package unavailable or already installed. Check the starter requirements again.")?;
+    tools::install(package.tool, progress).map_err(|e| format!("{}: {e}", package.id))?;
+    Ok(())
 }
 
 pub fn inspect(folder: &Path, starter: &Starter, compiler: Option<&Path>) -> Vec<Check> {
@@ -88,7 +152,8 @@ pub fn inspect(folder: &Path, starter: &Starter, compiler: Option<&Path>) -> Vec
             }
         }
         System::Zephyr => {
-            const GUIDE: &str = "https://docs.zephyrproject.org/latest/develop/getting_started/";
+            const GUIDE: &str =
+                "https://docs.zephyrproject.org/latest/develop/getting_started/index.html";
             list.push(Check::sdk(
                 "Zephyr workspace",
                 "build",
@@ -104,9 +169,19 @@ pub fn inspect(folder: &Path, starter: &Starter, compiler: Option<&Path>) -> Vec
             list.push(host(Tool::Cmake, "build"));
             list.push(host(Tool::Ninja, "build"));
             list.push(host(Tool::JLink, "J-Link debug"));
+            if !list[0].found {
+                list[0].instructions = Some(
+                    "Follow the Zephyr guide for your OS. Create the zephyrproject workspace in your home folder with west, then run west update and install the Python dependencies.",
+                );
+            }
+            if !list[1].found {
+                list[1].instructions = Some(
+                    "Use the workspace .venv for west. Follow the SDK installation step and include the Arm toolchain for nRF52.",
+                );
+            }
         }
         System::EspIdf => {
-            const GUIDE: &str = "https://docs.espressif.com/projects/esp-idf/";
+            const GUIDE: &str = "https://docs.espressif.com/projects/idf-im-ui/en/latest/";
             let idf = tools::esp_idf();
             list.push(Check::sdk("ESP-IDF", "build", idf.is_some(), GUIDE));
             list.push(Check::sdk(
@@ -133,6 +208,13 @@ pub fn inspect(folder: &Path, starter: &Starter, compiler: Option<&Path>) -> Vec
                     .is_some(),
                 GUIDE,
             ));
+            if let Some(first) = list.iter_mut().find(|c| !c.found) {
+                first.instructions = Some(if compiler == "riscv32-esp-elf-gcc" {
+                    "Open Espressif Installation Manager. Install or repair ESP-IDF with ESP32-C6 support, the RISC-V toolchain, Python environment and OpenOCD."
+                } else {
+                    "Open Espressif Installation Manager. Install or repair ESP-IDF with ESP32 support, the Xtensa toolchain, Python environment and OpenOCD."
+                });
+            }
         }
     }
     list
@@ -153,6 +235,10 @@ mod tests {
         };
         let demo = checks("emulator");
         assert!(!demo[0].found && demo[0].install.is_none());
+        assert!(demo[0].instructions.is_some() && demo[0].package.is_none());
+        let esp = project::starter("esp32").unwrap();
+        assert!(install_package(&folder, esp, "ninja-1.13.2", |_| panic!()).is_err());
+        assert!(install_package(&folder, esp, "https://invalid.example", |_| panic!()).is_err());
         assert!(demo.iter().any(|c| c.name == "QEMU"));
         let board = checks("nucleo-f401re");
         assert!(board.iter().any(|c| c.name == "STM32CubeProgrammer"));

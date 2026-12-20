@@ -123,9 +123,24 @@ fn run(arguments: Arguments) -> Result<bool> {
         .map_err(|error| format!("{}: {error}", start.display()))?;
     let folder = project::find_folder(&start);
     let json = arguments.json;
+    let install_board = matches!(&arguments.command, Command::Install { board: Some(_), .. });
     match arguments.command {
-        Command::Starters { board: Some(board) } => {
+        Command::Starters { board: Some(board) }
+        | Command::Install {
+            board: Some(board), ..
+        } => {
             let entry = project::starter(&board)?;
+            if install_board {
+                for package in client::setup::check(&start, entry)
+                    .into_iter()
+                    .filter_map(|c| c.package)
+                {
+                    if !json {
+                        eprintln!("Installing {}", package.id);
+                    }
+                    client::setup::install_package(&start, entry, package.id, |_| true)?;
+                }
+            }
             let checks = client::setup::check(&start, entry);
             if json {
                 print_json(&checks)
@@ -133,6 +148,9 @@ fn run(arguments: Arguments) -> Result<bool> {
                 print_line(entry.label);
                 for check in checks {
                     print_line(&check.summary());
+                    if let Some(help) = check.instructions {
+                        print_line(&format!("  {help}"));
+                    }
                     if !check.found {
                         print_line(&format!("  {}", check.install.unwrap_or(check.website)));
                     }
@@ -187,7 +205,7 @@ fn run(arguments: Arguments) -> Result<bool> {
             project.target.board = board.unwrap_or(project.target.board);
             init(&folder, project, chip, probe, interface, speed, json)
         }
-        Command::Install { tools } => {
+        Command::Install { tools, board: None } => {
             install(tools.into_iter().map(Tool::from).collect(), json)?;
             Ok(true)
         }

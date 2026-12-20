@@ -32,7 +32,7 @@ pub enum Level {
     Observe,
     /// Also builds, halts, steps, resets and sets breakpoints.
     Control,
-    /// Also writes variables, memory and flash.
+    /// Also writes variables, memory and flash, creates projects and installs managed starter tools.
     Modify,
 }
 
@@ -365,6 +365,8 @@ mod tests {
         assert!(control.contains(&"cancel_build".into()));
         assert!(observe.contains(&"list_starters".into()));
         assert!(observe.contains(&"check_starter".into()));
+        assert!(!control.contains(&"install_starter_tool".into()));
+        assert!(names(Level::Modify).contains(&"install_starter_tool".into()));
         assert!(!control.contains(&"create_project".into()));
         assert!(names(Level::Modify).contains(&"create_project".into()));
         assert!(!control.contains(&"write_memory".into()));

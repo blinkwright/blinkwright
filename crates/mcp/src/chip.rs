@@ -134,7 +134,7 @@ impl Chip {
         result.map_err(|failure| failure.message)
     }
 
-    fn check_cancelled(&self) -> Result<()> {
+    pub(super) fn check_cancelled(&self) -> Result<()> {
         if self.cancelled.contains(&self.request) {
             return Err("cancelled".into());
         }

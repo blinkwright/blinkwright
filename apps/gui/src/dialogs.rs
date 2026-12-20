@@ -4,14 +4,13 @@ use std::{cell::Cell, rc::Rc};
 
 use gpui_kit::{
     component::{
-        Sizable as _, WindowExt as _,
+        WindowExt as _,
         button::{Button, ButtonVariant, ButtonVariants as _},
         dialog::DialogFooter,
         input::{Input, InputState},
         notification::Notification,
         v_flex,
     },
-    prelude::FluentBuilder as _,
     *,
 };
 
@@ -64,36 +63,13 @@ pub(crate) fn review_starter(
     window: &mut Window,
     cx: &mut App,
 ) {
-    let compiler = crate::preferences::get(cx).tools.compiler.as_deref();
-    let checks = client::setup::inspect(&parent, entry, compiler);
-    let hint = if checks.iter().any(|check| check.install.is_some()) {
-        "Get missing build tools in Settings → Tools. Creating files works offline."
-    } else {
-        entry.tools
-    };
+    let tools = crate::preferences::starter_tools(parent.clone(), entry, cx);
     let name = cx.new(|cx| InputState::new(window, cx).placeholder("Project name"));
     let focus = Cell::new(true);
     let open = Rc::new(open);
     window.open_alert_dialog(cx, move |dialog, window, cx| {
         if focus.replace(false) {
             name.update(cx, |field, cx| field.focus(window, cx));
-        }
-        let mut rows = v_flex().gap_2().text_sm();
-        for (index, check) in checks.iter().enumerate() {
-            let website = check.website;
-            let row = gpui_kit::component::h_flex()
-                .gap_2()
-                .justify_between()
-                .child(check.summary())
-                .when(!check.found, |row| {
-                    row.child(
-                        Button::new(("source", index))
-                            .small()
-                            .label("Website")
-                            .on_click(move |_, _, cx| cx.open_url(website)),
-                    )
-                });
-            rows = rows.child(row);
         }
         let (name, parent, open) = (name.clone(), parent.clone(), open.clone());
         let description = format!("{} · {}", entry.chip, parent.display());
@@ -106,8 +82,7 @@ pub(crate) fn review_starter(
                 v_flex()
                     .gap_3()
                     .child(Input::new(&name))
-                    .child(rows)
-                    .child(div().text_xs().child(hint)),
+                    .child(tools.clone()),
             )
             .on_ok(move |_, window, cx| {
                 let value = name.read(cx).value();

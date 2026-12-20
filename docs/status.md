@@ -18,6 +18,8 @@ The details are in [hardware.md](hardware.md).
 
 ## Current development
 
+- New Project checks tools in the background. Install missing managed tools individually, cancel a download, follow vendor SDK instructions and check again. CLI `install --board ID` installs the managed subset. MCP `install_starter_tool` requires Modify and a missing versioned package ID. Tests cover a compiler path change, external-only templates, rejected package URLs and permissions. Vendor SDK installations still happen outside Blinkwright.
+
 - The managed installer now locks each version across processes, restores the old directory after a failed rename and recovers a sole previous copy on retry. Unit tests cover contention and rollback. Installed and reinstalled Ninja in a temporary configuration folder on macOS and verified version 1.13.2. The full online package matrix remains untested.
 
 - Unix compiler output readers now check for cancellation even when a detached tool retains stdout and stderr. The reproduction timed out before the fix. On macOS cancellation now returns while the helper still holds the pipes, programming remains blocked and a subsequent build succeeds. Detached tools can still run and write files. Flash jobs keep their original blocking readers.
@@ -48,12 +50,12 @@ Follow the [delivery checklist](delivery.md) and [feature registry](features.md)
 
 ## Verification on Apple Silicon
 
-`cargo xtask check` passed with the ESP32-C3 emulator fixture enabled. The workspace reported 264 passed and one ignored online package test. The Linux and Windows checks cover non-GUI targets only. The first concurrent probe test exposed a transient release failure. Explicit unlock on drop fixed the failure in 100 consecutive repetitions. No physical target was accessed for these tests.
+`cargo xtask check` passed with the ESP32-C3 emulator fixture enabled. The workspace reported 266 passed and one ignored online package test. The Linux and Windows checks cover non-GUI targets only. The first concurrent probe test exposed a transient release failure. Explicit unlock on drop fixed the failure in 100 consecutive repetitions. No physical target was accessed for these tests.
 
 ## Next
 
 1. Measure long-running GUI memory use and test Windows detached build processes and named pipe timeouts. A client timeout alone does not stop a job.
-2. Add guided SDK installation to the starter picker, then version pins, HAL and CubeMX import. Add independent Zephyr and ESP-IDF builds to CI and test the picker visually.
+2. Add project version pins, HAL starters and CubeMX import. Review how to delegate SDK installation to vendor installers. Add independent Zephyr and ESP-IDF builds to CI and test the picker visually.
 3. Continue the [delivery checklist](delivery.md) through packaging and release. Keep native Windows/Linux and real board tests deferred until the owner schedules them.
 
 ## Deferred hardware and native acceptance

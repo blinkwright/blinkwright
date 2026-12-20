@@ -53,7 +53,7 @@ pub fn describe(level: Level) -> Vec<Value> {
             "annotations": {
                 "readOnlyHint": tool.level == Level::Observe,
                 "destructiveHint": tool.level == Level::Modify,
-                "openWorldHint": false,
+                "openWorldHint": tool.name == "install_starter_tool",
             },
         })
     };
@@ -91,6 +91,30 @@ const TOOLS: &[Tool] = &[
                 &chip.path("."),
                 project::starter(&board)?,
             ))
+        },
+    },
+    Tool {
+        name: "install_starter_tool",
+        title: "Install a missing build tool",
+        level: Level::Modify,
+        description: "Download and install one missing managed build tool for this user. Use a package.id from check_starter. Does not install vendor SDKs or execute project scripts.",
+        properties: || json!({"board":{"type":"string","enum":project::STARTERS.iter().map(|s|s.id).collect::<Vec<_>>()},"package":{"type":"string"}}),
+        required: &["board", "package"],
+        run: |chip, arguments| {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct Install {
+                board: String,
+                package: String,
+            }
+            let Install { board, package } = read(arguments)?;
+            let folder = chip.path(".");
+            let entry = project::starter(&board)?;
+            chip.check_cancelled()?;
+            client::setup::install_package(&folder, entry, &package, |_| {
+                chip.check_cancelled().is_ok()
+            })?;
+            to_json(&client::setup::check(&folder, entry))
         },
     },
     Tool {
