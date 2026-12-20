@@ -6,7 +6,37 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use api::ChipEntry;
+use api::{ChipEntry, CubeVariant};
+
+fn variant(node: roxmltree::Node<'_, '_>) -> CubeVariant {
+    let field = |s: &str| !s.is_empty() && s.len() <= 96 && !s.chars().any(char::is_control);
+    let attr = |key: &str| {
+        node.attribute(key)
+            .filter(|s| field(s))
+            .unwrap_or_default()
+            .to_owned()
+    };
+    let number = |key: &str| {
+        let mut values = node.children().filter(|n| n.has_tag_name(key));
+        let n = values.next()?.text()?.trim().parse::<u32>().ok()?;
+        (n > 0 && values.next().is_none()).then_some(n)
+    };
+    CubeVariant {
+        reference: attr("RefName"),
+        package: attr("PackageName"),
+        cores: node
+            .children()
+            .filter(|n| n.has_tag_name("Core"))
+            .filter_map(|n| n.text())
+            .map(str::trim)
+            .filter(|s| field(s))
+            .take(8)
+            .map(String::from)
+            .collect(),
+        flash_kib: number("Flash"),
+        ram_kib: number("Ram"),
+    }
+}
 
 #[derive(Default)]
 struct Catalog(BTreeMap<String, ChipEntry>);
@@ -22,6 +52,7 @@ impl Catalog {
             .or_insert_with(|| ChipEntry {
                 name: name.into(),
                 sources: vec![],
+                cube_variants: vec![],
             });
         if !entry.sources.iter().any(|s| s == source) {
             entry.sources.push(source.into());
@@ -42,10 +73,18 @@ impl Catalog {
             }
             if let Some(part) = node.attribute("RPN")
                 && part.starts_with("STM32")
-                && part.len() >= 11
+                && (11..=96).contains(&part.len())
                 && part.bytes().all(|c| c.is_ascii_alphanumeric())
             {
                 self.add(part, "STM32CubeMX");
+                let detail = variant(node);
+                if let Some(chip) = self.0.get_mut(&part.to_ascii_uppercase())
+                    && detail != CubeVariant::default()
+                    && chip.cube_variants.len() < 32
+                    && !chip.cube_variants.contains(&detail)
+                {
+                    chip.cube_variants.push(detail);
+                }
             }
         }
     }
@@ -149,6 +188,30 @@ pub fn chips(folder: &Path) -> Vec<ChipEntry> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn keeps_package_variants_and_ambiguous_sizes_separate() {
+        let mut c = Catalog::default();
+        c.cube(r#"<Family>
+        <Mcu RPN="STM32TEST01" RefName="STM32TEST01A" PackageName="QFN"><Core>M4</Core><Core>M0</Core><Flash>256</Flash><Ram>32</Ram></Mcu>
+        <Mcu RPN="STM32TEST01" PackageName="BGA"><Flash>128</Flash><Flash>256</Flash><Ram>unknown</Ram></Mcu>
+        <Mcu RPN="STM32TEST01" PackageName="BGA"><Flash>128</Flash><Flash>256</Flash><Ram>unknown</Ram></Mcu>
+        </Family>"#);
+        let chip = &c.0["STM32TEST01"];
+        assert!(
+            chip.matches_catalog("qfn")
+                && chip.matches_catalog("m0")
+                && chip.matches_catalog("bga")
+        );
+        assert!(chip.description("BGA").contains("BGA"));
+        assert!(!chip.description("BGA").contains("QFN"));
+        let variants = &chip.cube_variants;
+        assert_eq!(variants.len(), 2);
+        assert_eq!(variants[0].cores, ["M4", "M0"]);
+        assert_eq!(variants[0].flash_kib, Some(256));
+        assert_eq!(variants[1].flash_kib, None);
+        assert_eq!(variants[1].ram_kib, None);
+    }
+
     #[test]
     fn catalogs_merge_local_metadata_without_a_probe() {
         let mut catalog = Catalog::default();

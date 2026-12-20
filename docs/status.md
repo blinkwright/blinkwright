@@ -18,6 +18,8 @@ The details are in [hardware.md](hardware.md).
 
 ## Current development
 
+- Protocol +13 adds CubeMX variants to chip search in project settings, CLI and MCP. A local query for STM32F401CCU found STM32F401CCUx, UFQFPN48, Cortex-M4, 256 KiB flash and 64 KiB RAM. Distinct packages stay separate. No memory bank or starter is generated from these totals. New Project still lists only supported starter targets.
+
 - Project Build settings and CLI hooks configure one program per stage in local user settings. MCP reports enablement only. Tests cover ordering, errors, deadline, project isolation and literal arguments. Review scripts again when folder contents change. Multiple programs, configurable working directories and timeouts, and native Windows cancellation checks remain open.
 - New STM32 projects can opt into GCC analysis for src/main.c from all three interfaces. A generated STM32F401CC Debug project linked on macOS and Arm GCC 16.2 diagnosed a deliberate null dereference (CWE-476) in a temporary copy. Whole-project checks and MISRA C profiles remain open.
 
@@ -65,7 +67,7 @@ Follow the [delivery checklist](delivery.md) and [feature registry](features.md)
 
 ## Verification on Apple Silicon
 
-`cargo xtask check` passed with the ESP32-C3 emulator fixture and both Cube packages available. The workspace reported 290 passed and one ignored online package test. The Linux and Windows checks cover non-GUI targets only. The first concurrent probe test exposed a transient release failure. Explicit unlock on drop fixed the failure in 100 consecutive repetitions. No physical target was accessed for these tests.
+`cargo xtask check` passed with the ESP32-C3 emulator fixture and both Cube packages available. The workspace reported 291 passed and one ignored online package test. The Linux and Windows checks cover non-GUI targets only. The first concurrent probe test exposed a transient release failure. Explicit unlock on drop fixed the failure in 100 consecutive repetitions. No physical target was accessed for these tests.
 
 ## Next
 

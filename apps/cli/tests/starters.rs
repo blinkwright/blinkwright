@@ -179,7 +179,11 @@ fn chip_sources_are_observable_and_plain_json_stays_compatible() {
     let dir = std::env::temp_dir().join(format!("blinkwright-chips-{}", std::process::id()));
     fs::create_dir(&dir).unwrap();
     let db = dir.join("families.xml");
-    fs::write(&db, r#"<Family><Mcu RPN="STM32TEST01"/></Family>"#).unwrap();
+    fs::write(
+        &db,
+        r#"<Family><Mcu RPN="STM32TEST01" PackageName="QFN"><Ram>32</Ram></Mcu></Family>"#,
+    )
+    .unwrap();
     let cli = || {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_blinkwright"));
         cmd.current_dir(&dir).env("STM32CUBEMX_DB", &db);
@@ -194,11 +198,12 @@ fn chip_sources_are_observable_and_plain_json_stays_compatible() {
         serde_json::json!(["STM32TEST01"])
     );
     let output = cli()
-        .args(["chips", "STM32TEST01", "--sources", "--json"])
+        .args(["chips", "qfn", "--sources", "--json"])
         .output()
         .unwrap();
     let sources: Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(sources[0]["sources"][0], "STM32CubeMX");
+    assert_eq!(sources[0]["cube_variants"][0]["ram_kib"], 32);
     let mut observer = cli()
         .args(["mcp", "--allow", "observe"])
         .stdin(Stdio::piped())

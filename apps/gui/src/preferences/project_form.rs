@@ -93,7 +93,8 @@ fn matches<'a>(chips: &'a [ChipEntry], typed: &str, system: System) -> Vec<&'a C
     let mut found: Vec<_> = chips
         .iter()
         .filter(|chip| system != System::EspIdf || project::esp_family_name(&chip.name))
-        .filter_map(|chip| Some((chip.name.to_uppercase().find(&typed)? > 0, chip)))
+        .filter(|chip| chip.matches_catalog(&typed))
+        .map(|chip| (!chip.name.to_uppercase().starts_with(&typed), chip))
         .collect();
     found.sort_by_key(|(inside, _)| *inside);
     let chips = found.into_iter().map(|(_, chip)| chip);
@@ -405,7 +406,13 @@ impl ProjectForm {
             .iter()
             .any(|chip| chip.name.eq_ignore_ascii_case(&typed));
         let manual;
-        if !typed.is_empty() && !exact {
+        if !typed.is_empty()
+            && !exact
+            && (found.is_empty()
+                || found
+                    .iter()
+                    .any(|c| c.name.to_uppercase().contains(&typed.to_uppercase())))
+        {
             // Names that nobody knows can still be right.
             // Other manufacturers also use small letters: nRF52840_xxAA.
             let name = typed.to_uppercase();
@@ -413,6 +420,7 @@ impl ProjectForm {
             manual = ChipEntry {
                 name: if one_case { name } else { typed.clone() },
                 sources: vec!["Manual entry".into()],
+                cube_variants: vec![],
             };
             found.push(&manual);
         }
@@ -478,7 +486,7 @@ impl ProjectForm {
                         self.chip_option(
                             ("chip", index).into(),
                             &chip.name,
-                            Some(chip.sources.join(", ").into()),
+                            Some(chip.description(&typed).into()),
                             cx,
                         )
                     })),
@@ -776,6 +784,7 @@ mod tests {
             ["STM32F407VG", "STM32F407VE", "LPC407X", "XSTM32F4"].map(|name| api::ChipEntry {
                 name: name.into(),
                 sources: vec![],
+                cube_variants: vec![],
             });
         let names = |query: &str| {
             matches(&chips, query, project::System::Other)

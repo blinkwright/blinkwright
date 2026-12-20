@@ -707,7 +707,13 @@ impl Session {
 
     fn chips(&self, text: String, sources: bool) -> Result<()> {
         let mut chips = self.call(ListChips {})?;
-        chips.retain(|chip| chip.name.to_uppercase().contains(&text));
+        chips.retain(|chip| {
+            if sources {
+                chip.matches_catalog(&text)
+            } else {
+                chip.name.to_uppercase().contains(&text)
+            }
+        });
         if sources && self.json {
             print_json(&chips);
             return Ok(());
@@ -716,7 +722,7 @@ impl Session {
             .into_iter()
             .map(|chip| {
                 if sources {
-                    format!("{} · {}", chip.name, chip.sources.join(", "))
+                    format!("{} · {}", chip.name, chip.description(&text))
                 } else {
                     chip.name
                 }

@@ -225,7 +225,7 @@ features = [
   { id = "starter-setup", step = "build", status = "preview", name = "Install missing build tools for a starter and recheck its SDK", note = "Versioned host packages in GUI, CLI and MCP. Zephyr and ESP-IDF use vendor guides." },
   { id = "starter-tools", step = "build", status = "preview", name = "Check local tools before creating a project", note = "GUI, CLI and MCP share offline discovery. STM32 HAL starters check the Cube package version." },
   { id = "generic-starters", step = "build", name = "Board-independent firmware starters", status = "preview", note = "Five exact STM32 layouts, Zephyr without a preset board and ESP-IDF chip targets" },
-  { id = "target-catalog", status = "preview", note = "Local STM32CubeMX part numbers, Nordic Zephyr variants, ESP-IDF headers, starter names and J-Link", step = "build", name = "Discover MCU names from local vendor catalogs and SDKs" },
+  { id = "target-catalog", status = "preview", note = "Local STM32CubeMX variants, packages, cores and memory totals, Nordic Zephyr variants, ESP-IDF headers, starter names and J-Link", step = "build", name = "Discover MCU names from local vendor catalogs and SDKs" },
   { id = "target-profiles", step = "build", name = "Show target provenance, memory regions and separate build, flash and debug capabilities" },
   { id = "linker-regions", status = "preview", note = "Single-line numeric GNU ld regions, undo and stale file checks. Hardware bounds and section placement pending", step = "build", name = "Edit linker memory regions with overlap and address checks" },
   { id = "linker-sections", step = "build", name = "Map sections, stack, heap and reserved ranges with a link map view" },

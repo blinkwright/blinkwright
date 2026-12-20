@@ -20,6 +20,8 @@ Distribution, native platform campaigns and physical board runs are deferred. Ke
 
 ## Verified increments
 
+- [x] Preserve distinct CubeMX reference names, packages, cores and memory totals in catalog queries. Search by package, core or reference without turning a package name into a manual chip selection.
+
 - [x] Run a locally approved program before and after a build, with literal arguments, cancellation, a deadline and failure propagation. Report enabled stages to MCP. Support the GCC analyzer on generated STM32 application main.c.
 
 - [x] Preview passive Markdown and validated Intel HEX segments. Edit numeric GNU ld memory blocks with undo and stale-file protection. CLI and MCP return drafts without writing files.

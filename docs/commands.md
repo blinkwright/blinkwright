@@ -102,6 +102,8 @@ Use **Open in associated application** in the file menu for .ioc, .ewp, .eww, .u
 
 Use `blinkwright chips 401CC --sources` to see which local catalogs contributed each name. With `--json`, plain queries return strings while `--sources` returns names and their sources. The chip picker shows the same provenance. Discovery uses installed files and does not connect to a board.
 
+Search for a package, reference or core with `blinkwright chips UFQFPN48 --sources --json`, in the chip picker in project settings or with MCP `list_chips`. The catalog returns the parent part number and its available CubeMX variants (up to 32 per part, 8 cores per variant). Ambiguous or missing sizes stay unknown. Neither memory totals nor package matches select a linker script. The New Project wizard uses the smaller starter catalog.
+
 - STM32CubeMX supplies visible STM32 part numbers from `db/mcu/families.xml`. Set `STM32CUBEMX_DB` to the absolute path of this file for a custom installation. Missing, malformed or oversized databases (over 16 MiB) are skipped.
 - Zephyr supplies Nordic SoC variants from the workspace under `zephyr/soc/nordic`. Use the board picker for Zephyr projects. A package name such as `nRF52832_QFAA` may differ from the J-Link device spelling.
 - ESP-IDF headers under `components/soc` identify known families present locally, including possible preview targets. Check the active SDK with `idf.py --list-targets` before building.

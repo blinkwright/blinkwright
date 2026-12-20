@@ -324,6 +324,71 @@ pub struct ProbeEntry {
 pub struct ChipEntry {
     pub name: String,
     pub sources: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cube_variants: Vec<CubeVariant>,
+}
+
+/// CubeMX totals are catalog hints. They don't specify addressable memory banks.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct CubeVariant {
+    pub reference: String,
+    pub package: String,
+    pub cores: Vec<String>,
+    pub flash_kib: Option<u32>,
+    pub ram_kib: Option<u32>,
+}
+
+impl CubeVariant {
+    fn summary(&self) -> String {
+        let mut parts = vec![
+            self.reference.clone(),
+            self.package.clone(),
+            self.cores.join(" + "),
+        ];
+        if let Some(size) = self.flash_kib {
+            parts.push(format!("{size}K flash"));
+        }
+        if let Some(size) = self.ram_kib {
+            parts.push(format!("{size}K RAM"));
+        }
+        parts.retain(|p| !p.is_empty());
+        parts.join(" · ")
+    }
+}
+
+impl CubeVariant {
+    fn matches(&self, upper: &str) -> bool {
+        std::iter::once(&self.reference)
+            .chain([&self.package])
+            .chain(self.cores.iter())
+            .any(|field| field.to_ascii_uppercase().contains(upper))
+    }
+}
+
+impl ChipEntry {
+    pub fn matches_catalog(&self, query: &str) -> bool {
+        let text = query.trim().to_ascii_uppercase();
+        self.name.to_ascii_uppercase().contains(&text)
+            || self.cube_variants.iter().any(|v| v.matches(&text))
+    }
+
+    pub fn description(&self, query: &str) -> String {
+        let mut text = self.sources.join(", ");
+        let upper = query.trim().to_ascii_uppercase();
+        let show_all = self.name.to_ascii_uppercase().contains(&upper);
+        let mut matches = self
+            .cube_variants
+            .iter()
+            .filter(|v| show_all || v.matches(&upper));
+        if let Some(first) = matches.next() {
+            let more = matches.count();
+            text.push_str(&format!(" · {}", first.summary()));
+            if more > 0 {
+                text.push_str(&format!(" (+{more} more)"));
+            }
+        }
+        text
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

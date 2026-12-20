@@ -191,7 +191,7 @@ const TOOLS: &[Tool] = &[
         name: "list_chips",
         title: "Search chip catalogs",
         level: Level::Observe,
-        description: "Search local chip names and their sources. A match does not establish flash or debug support. Returns up to 100 matches.",
+        description: "Search chip names, CubeMX package references, packages and cores. Memory totals do not define linker banks. A match does not establish flash or debug support. Returns up to 100 matches.",
         properties: || json!({"text":{"type":"string"}}),
         required: &[],
         run: |chip, arguments| {
@@ -205,7 +205,7 @@ const TOOLS: &[Tool] = &[
             let matches: Vec<_> = chip
                 .ask(ListChips {})?
                 .into_iter()
-                .filter(|c| c.name.to_uppercase().contains(&text))
+                .filter(|c| c.matches_catalog(&text))
                 .collect();
             Ok(json!({"total":matches.len(),"chips":&matches[..matches.len().min(100)]}))
         },
