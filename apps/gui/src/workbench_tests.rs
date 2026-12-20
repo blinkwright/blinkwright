@@ -855,3 +855,21 @@ fn cubemx_waits_for_confirmation_and_reloads_the_project(cx: &mut TestAppContext
         assert_eq!(p.get().target.chip, "STM32F401RE");
     });
 }
+
+#[gpui_kit::test]
+fn binary_pages_do_not_create_editable_documents(cx: &mut TestAppContext) {
+    let project = Project::new("bytes");
+    let path = project.file("firmware.bin");
+    fs::write(&path, [0x41; 512]).unwrap();
+    let (workbench, mut cx) = open(&project, cx);
+    cx.update(|window, cx| {
+        workbench.update(cx, |w, cx| {
+            let count = w.documents.len();
+            assert!(!w.open(path.clone(), window, cx));
+            assert_eq!(w.documents.len(), count);
+            assert!(window.has_active_dialog(cx));
+        })
+    });
+    cx.run_until_parked();
+    assert_eq!(fs::read(path).unwrap(), [0x41; 512]);
+}

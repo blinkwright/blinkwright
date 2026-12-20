@@ -125,6 +125,18 @@ fn run(arguments: Arguments) -> Result<bool> {
     let json = arguments.json;
     let install_board = matches!(&arguments.command, Command::Install { board: Some(_), .. });
     match arguments.command {
+        Command::Bytes { file, offset } => {
+            let page = project::bytes::read(&start.join(file), offset)?;
+            if json {
+                print_json(&page);
+            } else {
+                print_line(&format!("{} bytes", page.size));
+                for line in page.lines() {
+                    print_line(&line);
+                }
+            }
+            Ok(true)
+        }
         Command::CubeMx { import } => {
             let info = match import {
                 Some(chip) => project::cubemx::import(&start, &chip)?,
@@ -427,7 +439,8 @@ impl Session {
 
     fn run(&self, command: Command) -> Result<bool> {
         match command {
-            Command::CubeMx { .. }
+            Command::Bytes { .. }
+            | Command::CubeMx { .. }
             | Command::Starters { .. }
             | Command::New { .. }
             | Command::Init { .. }

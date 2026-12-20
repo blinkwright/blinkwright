@@ -3,6 +3,7 @@
 mod assets;
 mod assistant;
 mod breakpoints;
+mod byte_view;
 mod debug;
 mod desk;
 mod dialogs;

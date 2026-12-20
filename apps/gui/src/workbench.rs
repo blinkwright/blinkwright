@@ -587,7 +587,15 @@ impl Workbench {
             cx.notify();
             return true;
         }
+        if project::bytes::binary(&path) {
+            crate::byte_view::open(path, window, cx);
+            return false;
+        }
         let text = match files::read(&path) {
+            Err(error) if error.kind() == std::io::ErrorKind::InvalidData => {
+                crate::byte_view::open(path, window, cx);
+                return false;
+            }
             Ok(text) => text,
             Err(error) => {
                 let message = format!("Cannot open {}: {error}", file_name(&path));
@@ -638,6 +646,29 @@ impl Workbench {
         self.remember_later(cx);
         cx.notify();
         true
+    }
+
+    pub(crate) fn open_external(
+        &mut self,
+        path: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.documents.iter().any(|d| d.is(&path) && d.modified) {
+            window.push_notification(
+                Notification::error("Save your changes before opening the file externally."),
+                cx,
+            );
+            return;
+        }
+        if !files::external_project(&path) || !path.is_file() || path.is_symlink() {
+            window.push_notification(
+                Notification::error("Choose the original vendor project file."),
+                cx,
+            );
+            return;
+        }
+        cx.open_with_system(&path);
     }
 
     /// Opens a place and remembers the current one for "Go back".

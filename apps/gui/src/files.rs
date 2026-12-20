@@ -170,7 +170,14 @@ pub fn move_to_trash(path: &Path) -> Result<(), trash::Error> {
 
 /// Reads a text file. Binary files are refused rather than shown damaged.
 pub fn read(path: &Path) -> io::Result<String> {
-    String::from_utf8(fs::read(path)?)
+    let data = fs::read(path)?;
+    if data.contains(&0) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "file contains binary data",
+        ));
+    }
+    String::from_utf8(data)
         .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "not a text file"))
 }
 
@@ -179,6 +186,48 @@ const TEMPORARY: &str = ".blinkwright-tmp";
 /// Writes through a temporary file, so a failure cannot leave half a file.
 pub fn write(path: &Path, text: &str) -> io::Result<()> {
     storage::replace(path, text)
+}
+
+pub fn external_project(path: &Path) -> bool {
+    matches!(
+        extension(path).as_str(),
+        "ioc" | "ewp" | "eww" | "uvprojx" | "uvmpw"
+    )
+}
+
+fn extension(path: &Path) -> String {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or_default()
+        .to_ascii_lowercase()
+}
+
+pub fn icon(path: &Path) -> gpui_kit::assets::IconName {
+    use gpui_kit::assets::IconName as I;
+    if path
+        .file_name()
+        .is_some_and(|s| s == "CMakeLists.txt" || s == "Makefile")
+    {
+        return I::Hammer;
+    }
+    match extension(path).as_str() {
+        "ioc" => I::CircuitBoard,
+        "ewp" | "eww" | "uvprojx" | "uvmpw" => I::FileBox,
+        "md" | "markdown" => I::BookOpenText,
+        "ld" | "icf" | "sct" => I::MemoryStick,
+        "map" => I::Map,
+        "elf" | "axf" => I::Cpu,
+        "hex" | "ihex" | "srec" | "s19" => I::FileDigit,
+        "svd" | "dts" | "dtsi" | "overlay" => I::Microchip,
+        "cmake" | "mk" => I::Hammer,
+        "c" | "cc" | "cpp" | "cxx" | "s" | "asm" => I::FileCode,
+        "h" | "hpp" | "hh" => I::FileBraces,
+        "toml" | "conf" | "yaml" | "yml" | "json" | "xml" => I::FileCog,
+        "py" | "sh" | "ps1" | "bat" => I::FileTerminal,
+        "txt" | "log" => I::FileText,
+        _ if project::bytes::binary(path) => I::Binary,
+        _ => I::File,
+    }
 }
 
 pub fn language(path: &Path) -> &'static str {
@@ -250,4 +299,35 @@ mod tests {
         assert_eq!(expanded(&tree_items(&entries, &open)), open);
         fs::remove_dir_all(&folder).unwrap();
     }
+}
+
+#[test]
+fn firmware_icons_are_bundled_and_vendor_open_is_explicit() {
+    use gpui_kit::AssetSource;
+    for name in [
+        "CMakeLists.txt",
+        "board.IOC",
+        "p.ewp",
+        "README.md",
+        "memory.ld",
+        "main.map",
+        "motor.elf",
+        "image.hex",
+        "device.svd",
+        "main.c",
+        "motor.h",
+        "project.toml",
+        "script.py",
+        "notes.txt",
+        "data.bin",
+        "other",
+    ] {
+        let id = icon(Path::new(name)).path();
+        assert!(
+            crate::assets::Assets.load(&id).unwrap().is_some(),
+            "{name} {id}"
+        );
+    }
+    assert!(external_project(Path::new("motor.IOC")));
+    assert!(!external_project(Path::new("motor.ioc.exe")));
 }

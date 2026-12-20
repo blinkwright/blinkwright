@@ -2,7 +2,7 @@
 
 # Features
 
-**28 of 136 done**, 62 in preview. The order of work is in the [roadmap](roadmap.md).
+**29 of 136 done**, 64 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -147,7 +147,7 @@
 
 ## Build and flash
 
-1 of 29 done
+2 of 29 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -168,11 +168,11 @@
 | Configure pre-build and post-build programs and arguments | ○ Planned | Build and projects |
 | Edit defines, include paths, optimization, warnings and build profiles | ○ Planned | Build and projects |
 | Configure map files, size reports and HEX and BIN export | ○ Planned | Build and projects |
-| Show file type icons in the workspace and tabs | ○ Planned | Build and projects |
-| Browse binary files by offset, hex bytes and ASCII | ○ Planned | Build and projects |
+| Show file type icons in the workspace and tabs | [● Done](../apps/gui/src/files.rs) | Build and projects |
+| Browse binary files by offset, hex bytes and ASCII<br><sub>Read-only 256-byte pages in GUI, CLI and MCP. Search and comparison remain open</sub> | ◐ Preview | Build and projects |
 | Inspect Intel HEX addresses, gaps, records and checksums | ○ Planned | Build and projects |
 | Switch between Markdown source and rendered preview | ○ Planned | Build and projects |
-| Open CubeMX and other project formats as text or in a registered tool | ○ Planned | Build and projects |
+| Open CubeMX and other project formats as text or in a registered tool<br><sub>Workspace command for CubeMX, IAR and Keil via OS associations. Manual application selection remains open</sub> | ◐ Preview | Build and projects |
 | Run external static analysis with MISRA C and other safety rule profiles | ○ Planned | Build and projects |
 | New project from a chip or a board | ◐ Preview | Build and projects |
 | STM32 HAL blink starters with pinned CubeF0 and CubeF4 packages<br><sub>Standalone builds and vector checks on F031K6, F401RE and F446RE templates. Physical runs pending.</sub> | ◐ Preview | Build and projects |

@@ -263,9 +263,9 @@ impl Workbench {
             let is_active = active.as_ref() == Some(&path);
             let is_folder = entry.is_folder();
             let icon = match (is_folder, entry.is_expanded()) {
-                (true, true) => IconName::ChevronDown,
-                (true, false) => IconName::ChevronRight,
-                _ => IconName::File,
+                (true, true) => gpui_kit::assets::IconName::ChevronDown,
+                (true, false) => gpui_kit::assets::IconName::ChevronRight,
+                _ => crate::files::icon(&path),
             };
             let view = view.clone();
             let theme = cx.theme();
@@ -334,6 +334,7 @@ impl Workbench {
                         .when(active, |tab| {
                             tab.bg(theme.background).text_color(theme.foreground)
                         })
+                        .child(Icon::new(crate::files::icon(&document.path())).xsmall())
                         .child(document.name())
                         .child(mark)
                         .on_click(cx.listener(move |this, _, _, cx| {
@@ -703,6 +704,24 @@ fn file_menu(
         "Show in Finder"
     } else {
         "Show in file manager"
+    };
+    let menu = if is_folder {
+        menu
+    } else {
+        let menu = menu.item(item(
+            "View bytes on disk…",
+            &path,
+            |_, path, window, cx| crate::byte_view::open(path, window, cx),
+        ));
+        if crate::files::external_project(&path) {
+            menu.item(item(
+                "Open in associated application…",
+                &path,
+                Workbench::open_external,
+            ))
+        } else {
+            menu
+        }
     };
     menu.item(item("New file…", &folder, Workbench::new_file))
         .item(item("New folder…", &folder, Workbench::new_folder))

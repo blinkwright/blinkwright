@@ -19,6 +19,12 @@ pub struct Arguments {
 
 #[derive(Subcommand)]
 pub enum Command {
+    /// Read up to 256 bytes at a file offset, without loading the complete image
+    Bytes {
+        file: PathBuf,
+        #[arg(long,default_value="0",value_parser=project::bytes::offset)]
+        offset: u64,
+    },
     /// Inspect a CubeMX folder without building or running any scripts
     #[command(name = "cubemx")]
     CubeMx {

@@ -91,6 +91,41 @@ const TOOLS: &[Tool] = &[
         },
     },
     Tool {
+        name: "read_binary_page",
+        title: "Read a firmware file page",
+        level: Level::Observe,
+        description: "Read up to 256 bytes from a binary image inside this workspace. Offset is a file position, not a chip address.",
+        properties: || json!({"file":{"type":"string"},"offset":{"type":"integer","minimum":0}}),
+        required: &["file"],
+        run: |chip, arguments| {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct Page {
+                file: String,
+                #[serde(default)]
+                offset: u64,
+            }
+            let Page { file, offset } = read(arguments)?;
+            let root = chip.path(".").canonicalize().map_err(|e| e.to_string())?;
+            let relative = std::path::Path::new(&file);
+            if !relative
+                .components()
+                .all(|c| matches!(c, std::path::Component::Normal(_)))
+                || file.contains([':', '\\'])
+            {
+                return Err("Use a workspace-relative path with forward slashes.".into());
+            }
+            let path = root
+                .join(relative)
+                .canonicalize()
+                .map_err(|e| e.to_string())?;
+            if !path.starts_with(&root) || !project::bytes::binary(&path) {
+                return Err("Choose a binary image inside this workspace.".into());
+            }
+            to_json(&project::bytes::read(&path, offset)?)
+        },
+    },
+    Tool {
         name: "list_chips",
         title: "Search chip catalogs",
         level: Level::Observe,

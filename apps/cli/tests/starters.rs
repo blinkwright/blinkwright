@@ -219,3 +219,54 @@ fn chip_sources_are_observable_and_plain_json_stays_compatible() {
     }
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn bytes_in_cli_and_mcp_are_file_offsets_and_observers_stay_in_the_project() {
+    let dir = std::env::temp_dir().join(format!("blinkwright-pages-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let folder = dir.join("project");
+    fs::create_dir(&folder).unwrap();
+    let cli = || {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_blinkwright"));
+        cmd.current_dir(&folder);
+        cmd
+    };
+    fs::write(folder.join("image.bin"), [1, 2, 3, 4]).unwrap();
+    fs::write(dir.join("private.bin"), [5, 6, 7, 8]).unwrap();
+    fs::write(folder.join("private.txt"), "text").unwrap();
+    let result = cli()
+        .args(["bytes", "image.bin", "--offset", "0x2", "--json"])
+        .output()
+        .unwrap();
+    let expected = serde_json::json!({"offset":2,"size":4,"data":[3,4]});
+    assert_eq!(
+        serde_json::from_slice::<Value>(&result.stdout).unwrap(),
+        expected
+    );
+    let read = |file: &str| {
+        let mut mcp = cli()
+            .args(["mcp", "--allow", "observe"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let request = serde_json::json!({"id":1,"jsonrpc":"2.0","method":"tools/call","params":{"name":"read_binary_page","arguments":{"file":file,"offset":2}}});
+        writeln!(mcp.stdin.take().unwrap(), "{request}").unwrap();
+        let output = mcp.wait_with_output().unwrap();
+        let reply: Value = serde_json::from_slice(&output.stdout).unwrap();
+        reply["result"].clone()
+    };
+    let reply = read("image.bin");
+    assert_eq!(
+        serde_json::from_str::<Value>(reply["content"][0]["text"].as_str().unwrap()).unwrap(),
+        expected
+    );
+    assert_eq!(read("../private.bin")["isError"], true);
+    assert_eq!(read("private.txt")["isError"], true);
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(dir.join("private.bin"), folder.join("link.bin")).unwrap();
+        assert_eq!(read("link.bin")["isError"], true);
+    }
+    fs::remove_dir_all(dir).unwrap();
+}

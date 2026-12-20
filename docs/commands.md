@@ -54,6 +54,19 @@ blinkwright cubemx --import STM32F401RE
 
 Inspection reads MCU metadata and suggests a build command. Import checks the chip again and creates only `blinkwright.toml`. Neither operation runs the build, launches CubeMX or replaces files. If the part number is ambiguous, review the target in CubeMX. If CMake files are missing, generate them there and reopen the folder. Check the build command and target before building or programming.
 
+## Viewing files
+
+Select a binary image in the workspace or use **View bytes on disk** on any file. The read-only viewer shows offsets, hex and ASCII, 256 bytes at a time. Use Previous, Next, Refresh or Go to offset. Changes in a text editor appear here only after saving. Unknown file types with NUL bytes or invalid UTF-8 also open as bytes.
+
+```sh
+blinkwright bytes build/firmware.elf --offset 0x100
+blinkwright bytes image.bin --offset 256 --json
+```
+
+Offsets are positions in the file. ELF sections and Intel HEX records are not decoded by this command. JSON includes offset, file size and a byte array. The MCP observer accepts workspace-relative paths with forward slashes and these extensions only: .bin, .elf, .axf, .o, .obj, .a, .uf2 and .img.
+
+Use **Open in associated application** in the file menu for .ioc, .ewp, .eww, .uvprojx and .uvmpw. Save changes first and configure the file association in your operating system. Normal clicks open text in the editor.
+
 ## Finding a target
 
 Use `blinkwright chips 401CC --sources` to see which local catalogs contributed each name. With `--json`, plain queries return strings while `--sources` returns names and their sources. The chip picker shows the same provenance. Discovery uses installed files and does not connect to a board.
@@ -250,6 +263,7 @@ The assistant works in the same session as the window, so you see each stop and 
 | `read_log` | Observe | Return up to 200 recent RTT, serial and logpoint lines. History holds up to 5000 lines or 2 MiB. Lines over 64 KiB retain a marked tail. `older_lines_left_out` counts omitted complete lines. |
 | `list_breakpoints` | Observe | With the number of hits |
 | `install_starter_tool` | Modify | Download one missing managed package for this user with a board ID and a package ID from `check_starter`, then repeat discovery |
+| `read_binary_page` | Observe | Read a binary `file` inside the workspace starting at an optional numeric byte `offset` |
 | `list_chips` | Observe | Search by optional `text`, returning sources, total count and up to 100 names |
 | `inspect_cubemx` | Observe | Read the chip and proposed build command in the current folder |
 | `import_cubemx` | Modify | Confirm `expected_chip` and create settings for a CubeMX CMake project |

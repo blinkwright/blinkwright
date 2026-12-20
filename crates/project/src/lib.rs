@@ -2,6 +2,7 @@
 //! build. It belongs in version control together with the firmware.
 
 mod build;
+pub mod bytes;
 mod chip;
 pub mod cubemx;
 mod system;

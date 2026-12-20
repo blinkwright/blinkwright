@@ -22,6 +22,23 @@ pub const STEP_INTO: &str = "blinkwright/step-into.svg";
 pub const STEP_OUT: &str = "blinkwright/step-out.svg";
 pub const BUILD: &str = "blinkwright/build.svg";
 
+gpui_kit::assets::icon_assets!(
+    FileIcons,
+    [
+        Hammer,
+        CircuitBoard,
+        FileBox,
+        BookOpenText,
+        FileDigit,
+        Microchip,
+        FileCode,
+        FileBraces,
+        FileCog,
+        FileTerminal,
+        Binary
+    ]
+);
+
 pub struct Assets;
 
 impl AssetSource for Assets {
@@ -38,11 +55,16 @@ impl AssetSource for Assets {
             STEP_INTO => Ok(Some(Cow::Borrowed(include_bytes!("step-into.svg")))),
             STEP_OUT => Ok(Some(Cow::Borrowed(include_bytes!("step-out.svg")))),
             BUILD => Ok(Some(Cow::Borrowed(include_bytes!("build.svg")))),
-            _ => KitAssets.load(path),
+            _ => match FileIcons.load(path)? {
+                Some(bytes) => Ok(Some(bytes)),
+                None => KitAssets.load(path),
+            },
         }
     }
 
     fn list(&self, path: &str) -> gpui_kit::Result<Vec<SharedString>> {
-        KitAssets.list(path)
+        let mut paths = KitAssets.list(path)?;
+        paths.extend(FileIcons.list(path)?);
+        Ok(paths)
     }
 }

@@ -9,8 +9,9 @@ use std::{
 };
 
 use gpui_kit::{
+    assets::IconName,
     component::{
-        ActiveTheme as _, Icon, IconName, Sizable as _, WindowExt as _,
+        ActiveTheme as _, Icon, Sizable as _, WindowExt as _,
         command::{Command, CommandItem, CommandState},
         h_flex,
         input::{Escape, Position},
@@ -208,13 +209,14 @@ fn items(palette: &Palette) -> Vec<CommandItem> {
             Choice::File(path) => {
                 let relative = path.strip_prefix(&palette.content.folder).unwrap_or(path);
                 let name: SharedString = file_name(path);
+                let icon = crate::files::icon(path);
                 let folder: SharedString = relative
                     .parent()
                     .map(|parent| parent.display().to_string())
                     .unwrap_or_default()
                     .into();
                 CommandItem::new().label(name.clone()).child(move |_, cx| {
-                    row(IconName::File, name.clone(), cx).child(
+                    row(icon, name.clone(), cx).child(
                         div()
                             .flex_1()
                             .truncate()
