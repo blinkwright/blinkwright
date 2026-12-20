@@ -66,11 +66,49 @@ fn print_line(text: &str) {
     }
 }
 
+fn serial_input(
+    mut input: impl std::io::BufRead,
+    sender: std::sync::mpsc::SyncSender<Result<String>>,
+) {
+    use std::io::{BufRead as _, Read as _};
+    const LIMIT: usize = 64 * 1024;
+    loop {
+        let mut line = String::new();
+        match input.by_ref().take(LIMIT as u64 + 1).read_line(&mut line) {
+            Ok(0) => break,
+            Ok(n) if n > LIMIT => {
+                sender
+                    .send(Err(
+                        "Serial input line exceeds 64 KiB. Send shorter lines.".into()
+                    ))
+                    .ok();
+                break;
+            }
+            Ok(_) => {}
+            Err(error) => {
+                sender
+                    .send(Err(format!("Cannot read serial input: {error}")))
+                    .ok();
+                break;
+            }
+        }
+        if line.ends_with("\r\n") {
+            line.truncate(line.len() - 2);
+        }
+        if !line.ends_with('\n') {
+            line.push('\n');
+        }
+        if sender.send(Ok(line)).is_err() {
+            break;
+        }
+    }
+}
+
 struct Session {
     folder: PathBuf,
     json: bool,
     client: Client,
-    events: Receiver<Event>,
+    events: Receiver<client::events::Pending>,
 }
 
 /// Returns false if the command worked but its result is a failure, such as a
@@ -161,12 +199,7 @@ fn run(arguments: Arguments) -> Result<bool> {
         }
         command => {
             let (sender, events) = channel();
-            let on_event = move |event| match event {
-                Event::Dropped(count) => {
-                    eprintln!("Engine skipped {count} events. Reduce the data rate.")
-                }
-                event => drop(sender.send(event)),
-            };
+            let on_event = client::events::buffered(move |event| drop(sender.send(event)));
             let client = Client::connect(&folder, on_event)
                 .map_err(|error| format!("the engine does not start: {error}"))?;
             Session {
@@ -584,8 +617,12 @@ impl Session {
     {
         let drain = |limit| {
             for event in self.events.try_iter().take(limit) {
-                if let Event::Output(output) = event {
-                    eprint!("{}", output.text);
+                match event.take() {
+                    Event::Output(output) => eprint!("{}", output.text),
+                    Event::Dropped(count) => {
+                        eprintln!("Skipped {count} events. Reduce the data rate.")
+                    }
+                    _ => {}
                 }
             }
         };
@@ -614,18 +651,12 @@ impl Session {
         } else if reset {
             self.call(ResetSerial {})?;
         }
-        std::thread::scope(|_| {
-            let (sender, lines) = channel();
-            std::thread::spawn(move || {
-                for line in std::io::stdin().lines().map_while(Result::ok) {
-                    if sender.send(line).is_err() {
-                        break;
-                    }
-                }
-            });
+        let result = std::thread::scope(|_| {
+            let (sender, lines) = std::sync::mpsc::sync_channel(8);
+            std::thread::spawn(move || serial_input(std::io::stdin().lock(), sender));
             loop {
-                while let Ok(line) = lines.try_recv() {
-                    self.call(SendSerial { text: line + "\n" })?;
+                for line in lines.try_iter().take(8) {
+                    self.call(SendSerial { text: line? })?;
                 }
                 let soon = Instant::now() + Duration::from_millis(50);
                 match self.event(Some(end.map_or(soon, |end| end.min(soon))))? {
@@ -647,16 +678,22 @@ impl Session {
                 }
             }
             Ok(())
-        })?;
+        });
         if !join {
-            self.call(CloseSerial {})?;
+            let closed = self.call(CloseSerial {});
+            result?;
+            closed?;
+        } else {
+            result?;
         }
         Ok(())
     }
 
     /// Older events must not look like the result of the next command.
     fn forget_events(&self) {
-        while self.events.try_recv().is_ok() {}
+        for pending in self.events.try_iter() {
+            drop(pending.take());
+        }
     }
 
     fn event(&self, end: Option<Instant>) -> Result<Option<Event>> {
@@ -670,7 +707,11 @@ impl Session {
             }
             None => self.events.recv().ok(),
         };
-        match event {
+        match event.map(client::events::Pending::take) {
+            Some(Event::Dropped(count)) => {
+                eprintln!("Skipped {count} events. Reduce the data rate.");
+                Ok(Some(Event::Dropped(count)))
+            }
             Some(Event::Closed) | None => Err("the engine has ended".into()),
             event => Ok(event),
         }
@@ -1023,4 +1064,17 @@ fn parse_place(text: &str) -> Result<(PathBuf, u32)> {
         .canonicalize()
         .map_err(|error| format!("{}: {error}", file.display()))?;
     Ok((path, line))
+}
+
+#[test]
+fn serial_input_limits_lines_and_normalizes_endings() {
+    let (sender, lines) = std::sync::mpsc::sync_channel(4);
+    serial_input("a\r\nb\nc".as_bytes(), sender);
+    assert_eq!(
+        lines.iter().collect::<Result<Vec<_>>>().unwrap(),
+        ["a\n", "b\n", "c\n"]
+    );
+    let (sender, lines) = std::sync::mpsc::sync_channel(1);
+    serial_input("x".repeat(65537).as_bytes(), sender);
+    assert!(lines.try_recv().unwrap().is_err());
 }

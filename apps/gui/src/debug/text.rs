@@ -6,6 +6,7 @@ use gpui_kit::{component::ActiveTheme as _, *};
 
 const MOST_LINES: usize = 20_000;
 const LONGEST_LINE: usize = 2000;
+const MAX_BYTES: usize = 4 * 1024 * 1024;
 
 #[derive(Clone)]
 struct Line {
@@ -17,6 +18,7 @@ struct Line {
 #[derive(Clone, Default)]
 pub struct Text {
     lines: Rc<VecDeque<Line>>,
+    bytes: usize,
     /// The last line has no end yet.
     open: bool,
     scroll: UniformListScrollHandle,
@@ -38,20 +40,28 @@ impl Text {
         let lines = Rc::make_mut(&mut self.lines);
         for part in text.split_inclusive('\n') {
             let ended = part.ends_with('\n');
-            let part = part.trim_end_matches(['\n', '\r']);
-            match lines.back_mut() {
-                Some(line) if self.open && line.text.len() < LONGEST_LINE => {
-                    line.text.push_str(part);
+            let mut rest = part.trim_end_matches(['\n', '\r']);
+            loop {
+                if !self.open {
+                    lines.push_back(Line {
+                        time,
+                        text: String::new(),
+                    });
                 }
-                _ => lines.push_back(Line {
-                    time,
-                    text: part.into(),
-                }),
+                let line = lines.back_mut().expect("an open line");
+                let room = LONGEST_LINE - line.text.len();
+                let end = rest.floor_char_boundary(room.min(rest.len()));
+                line.text.push_str(&rest[..end]);
+                self.bytes += end;
+                rest = &rest[end..];
+                while self.bytes > MAX_BYTES || lines.len() > MOST_LINES {
+                    self.bytes -= lines.pop_front().unwrap().text.len();
+                }
+                self.open = rest.is_empty() && !ended;
+                if rest.is_empty() {
+                    break;
+                }
             }
-            self.open = !ended;
-        }
-        while lines.len() > MOST_LINES {
-            lines.pop_front();
         }
         if self.follows {
             self.scroll.scroll_to_bottom();
@@ -66,6 +76,7 @@ impl Text {
 
     pub fn clear(&mut self) {
         Rc::make_mut(&mut self.lines).clear();
+        self.bytes = 0;
         self.open = false;
     }
 
@@ -143,6 +154,27 @@ mod tests {
         assert_eq!(text.to_text(), "speed 3\nready");
         let times: Vec<_> = text.lines.iter().map(|line| line.time).collect();
         assert_eq!(times, [Some(0.5), Some(1.0)]);
+    }
+
+    #[test]
+    fn splits_large_utf8_chunks_and_evicts_old_text() {
+        let mut text = Text::new();
+        text.push(&"a".repeat(super::LONGEST_LINE - 1), None);
+        text.push("🙂end\n", None);
+        assert_eq!(text.lines.back().unwrap().text, "🙂end");
+        text.push(&"λ".repeat(super::MAX_BYTES), None);
+        assert!(text.bytes <= super::MAX_BYTES);
+        assert!(
+            text.lines
+                .iter()
+                .all(|l| l.text.len() <= super::LONGEST_LINE)
+        );
+        assert_eq!(
+            text.bytes,
+            text.lines.iter().map(|l| l.text.len()).sum::<usize>()
+        );
+        text.clear();
+        assert_eq!(text.bytes, 0);
     }
 
     #[test]

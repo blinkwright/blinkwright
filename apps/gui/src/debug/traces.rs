@@ -13,6 +13,7 @@ pub const WINDOWS: [u32; 3] = [6, 20, 60];
 /// The plot runs a little behind, so that the newest samples are always there
 /// and it moves evenly.
 const DELAY: f64 = 0.1;
+const MAX_POINTS: usize = 1_000_000;
 
 pub type Trace = VecDeque<(f64, f32)>;
 
@@ -41,6 +42,7 @@ impl Traces {
             (known, new) => known.or(new),
         };
         let oldest = last.time - f64::from(WINDOWS[WINDOWS.len() - 1]);
+        let limit = MAX_POINTS / expressions.len().max(1);
         for (index, expression) in expressions.iter().enumerate() {
             let values = points.iter().filter_map(|point| {
                 let value = (*point.values.get(index)?)?;
@@ -51,6 +53,12 @@ impl Traces {
             }
             let trace = self.traces.get_mut(expression).expect("just inserted");
             trace.extend(values);
+            if trace.len() > limit {
+                trace.drain(..trace.len() - limit);
+            }
+            if trace.capacity() > 2 * limit {
+                trace.shrink_to(limit);
+            }
             while trace.front().is_some_and(|(time, _)| *time < oldest) {
                 trace.pop_front();
             }
@@ -123,6 +131,15 @@ impl Traces {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn repeated_timestamps_cannot_overfill_history() {
+        let mut traces = Traces::default();
+        let expressions: Vec<_> = (0..100).map(|i| i.to_string()).collect();
+        let points = vec![sample(0.5, &[Some(1.0)]); MAX_POINTS / 100 + 2];
+        traces.push(&expressions, &points);
+        assert_eq!(traces.get("0").unwrap().len(), MAX_POINTS / 100);
+    }
 
     fn names(names: &[&str]) -> Vec<String> {
         names.iter().map(|name| (*name).to_owned()).collect()

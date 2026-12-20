@@ -230,7 +230,8 @@ impl Session {
         };
         let (sender, mut receiver) = mpsc::unbounded();
         let connecting = cx.background_executor().spawn(async move {
-            let on_event = move |event| drop(sender.unbounded_send(event));
+            let on_event =
+                client::events::buffered(move |event| drop(sender.unbounded_send(event)));
             connect(&folder, on_event)
         });
         // Replacing this task also ends the listening to an older engine.
@@ -240,7 +241,8 @@ impl Session {
             if !connected.unwrap_or(false) {
                 return;
             }
-            while let Ok(event) = receiver.recv().await {
+            while let Ok(pending) = receiver.recv().await {
+                let event = pending.take();
                 let closed = event == Event::Closed;
                 let result = this.update(cx, |this, cx| this.receive(event, cx));
                 if result.is_err() || closed {
@@ -398,10 +400,17 @@ impl Session {
             }
             Event::Received(output) => self.serial_text.push(&output.text, None),
             Event::Output(output) => self.output.push(&output.text, None),
-            Event::Dropped(count) => self.output.push(
-                &format!("Engine skipped {count} events. Reduce the data rate.\n"),
-                None,
-            ),
+            Event::Dropped(count) => {
+                let warning = format!("Skipped {count} events. Reduce the data rate.\n");
+                self.output.push_line(&warning, None);
+                if !self.log.is_empty() {
+                    self.log.push_line(&warning, None);
+                }
+                if self.serial.port.is_some() {
+                    self.serial_text.push_line(&warning, None);
+                }
+                self.traces.clear();
+            }
             Event::Closed => {
                 self.engine = Engine::Off;
                 self.building = false;

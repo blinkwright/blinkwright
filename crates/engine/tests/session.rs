@@ -501,10 +501,19 @@ fn two_clients_see_the_same_session() {
     assert!(again.call(&GetStatus {}).unwrap().state.is_halted());
     assert!(events.try_recv().is_err());
     debugger.call(Run {});
-    assert_eq!(
-        events.recv_timeout(Duration::from_secs(5)).unwrap(),
-        Event::State(State::Running)
-    );
+    // The target may already have written RTT data when the engine reports Run.
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        let left = deadline.saturating_duration_since(Instant::now());
+        assert!(!left.is_zero());
+        match events.recv_timeout(left).unwrap() {
+            Event::Log(_) => continue,
+            event => {
+                assert_eq!(event, Event::State(State::Running));
+                break;
+            }
+        }
+    }
     debugger.call(Pause {});
 }
 

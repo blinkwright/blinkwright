@@ -1,5 +1,6 @@
 //! Talks to the engine of a project, and starts it when there is none.
 
+pub mod events;
 pub mod setup;
 
 use std::{
@@ -10,7 +11,7 @@ use std::{
     sync::{
         Arc, Mutex, PoisonError,
         atomic::{AtomicU64, Ordering},
-        mpsc::{RecvTimeoutError, Sender, channel},
+        mpsc::{RecvTimeoutError, SyncSender, TrySendError, channel, sync_channel},
     },
     thread,
     time::{Duration, Instant},
@@ -21,6 +22,8 @@ use interprocess::local_socket::Stream;
 
 /// The hidden argument that makes a program run as the engine.
 pub const ENGINE_ARGUMENT: &str = "engine";
+const REQUEST_QUEUE: usize = 64;
+const MAX_PENDING: usize = 256;
 const START_TIME: Duration = Duration::from_secs(5);
 
 type Answer = Result<serde_json::Value, Failure>;
@@ -30,7 +33,7 @@ type Waiting = Arc<Mutex<Option<HashMap<u64, OnAnswer>>>>;
 /// A connection to the engine. Copies share it.
 #[derive(Clone)]
 pub struct Client {
-    writer: Sender<String>,
+    writer: SyncSender<String>,
     waiting: Waiting,
     next: Arc<AtomicU64>,
 }
@@ -76,7 +79,7 @@ impl Client {
 
     fn new(stream: Stream, on_event: impl Fn(Event) + Send + 'static) -> Self {
         let stream = Arc::new(stream);
-        let (lines, queue) = channel::<String>();
+        let (lines, queue) = sync_channel::<String>(REQUEST_QUEUE);
         let writer = stream.clone();
         thread::spawn(move || write(&writer, queue));
         let waiting: Waiting = Arc::new(Mutex::new(Some(HashMap::new())));
@@ -133,6 +136,13 @@ impl Client {
         });
         {
             let mut waiting = self.waiting.lock().unwrap_or_else(PoisonError::into_inner);
+            if waiting.as_ref().is_some_and(|map| map.len() >= MAX_PENDING) {
+                drop(waiting);
+                on_answer(Err(Failure::new(
+                    "Too many pending requests. Wait for the engine and retry.",
+                )));
+                return id;
+            }
             let Some(waiting) = waiting.as_mut() else {
                 drop(waiting);
                 on_answer(Err(closed()));
@@ -140,10 +150,15 @@ impl Client {
             };
             waiting.insert(id, on_answer);
         }
-        if self.writer.send(line).is_err()
+        if let Err(error) = self.writer.try_send(line)
             && let Some(callback) = self.remove(id)
         {
-            callback(Err(closed()));
+            callback(Err(match error {
+                TrySendError::Full(_) => {
+                    Failure::new("Request queue full. Wait for the engine and retry.")
+                }
+                TrySendError::Disconnected(_) => closed(),
+            }));
         }
         id
     }
@@ -309,8 +324,28 @@ mod tests {
     use super::*;
     use api::GetStatus;
     #[test]
+    fn a_stalled_writer_cannot_accumulate_requests_or_callbacks() {
+        let (writer, lines) = sync_channel(1);
+        let client = Client {
+            writer,
+            waiting: Arc::new(Mutex::new(Some(HashMap::new()))),
+            next: Arc::new(AtomicU64::new(1)),
+        };
+        client.request(&GetStatus {}, |_| {});
+        let full = client.call(&GetStatus {}).unwrap_err();
+        assert!(full.message.contains("queue full"));
+        assert!(client.remove(2).is_none());
+        for _ in 1..MAX_PENDING {
+            lines.try_recv().unwrap();
+            client.request(&GetStatus {}, |_| {});
+        }
+        let busy = client.call(&GetStatus {}).unwrap_err();
+        assert!(busy.message.contains("pending requests"));
+    }
+
+    #[test]
     fn timeout_forgets_callback_and_ignores_late_reply() {
-        let (writer, lines) = channel();
+        let (writer, lines) = sync_channel(1);
         let client = Client {
             writer,
             waiting: Arc::new(Mutex::new(Some(HashMap::new()))),

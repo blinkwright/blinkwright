@@ -151,6 +151,8 @@ A physical session holds an OS file lock under the user configuration directory,
 
 Protocol +11 gives each client a FIFO with up to 4096 entries and 64 MiB of serialized data, excluding the message being written. Above 256 entries or 2 MiB, the engine groups skipped live samples, logs, serial data, logpoints and compiler output into a `dropped` event with a count. State changes, stopped values and replies can use the remaining capacity. A client exceeding the hard limit loses its session permissions and pending calls. Unix sockets have a ten-second write timeout. Windows named pipes need separate supervision.
 
+GUI and CLI event readers reserve capacity for control events. Live data beyond 1024 entries or 4 MiB produces a gap count. Exhausting 2048 entries or 16 MiB ends the subscription. These budgets count text or serialized payload size, excluding allocator overhead. Client writers allow 64 queued requests and 256 outstanding callbacks. Each GUI console retains up to 4 MiB or 20000 lines. Watched variables share a million plot points. CLI serial input accepts eight queued lines of up to 64 KiB each.
+
 Each session has one command queue. Commands run in order, and each resulting event goes to all clients. Planned: events say which client caused them, so the GUI can show who halted the core.
 
 ## 6. Live data

@@ -18,6 +18,8 @@ The details are in [hardware.md](hardware.md).
 
 ## Current development
 
+- GUI and CLI bound unread events, reserve space for control traffic and report stream gaps. Client writers reject excess requests before sending them. GUI console and graph histories and CLI serial input have storage limits. The QEMU reconnect test assumed that Running preceded RTT output. It now allows intervening log messages, still verifies the first state and passed 20 consecutive runs.
+
 - Zephyr board listing runs outside the debug worker. A CLI test holds a simulated west command open, queries engine status, checks duplicate rejection and retries after completion. The installed west returned three nRF52 DK variants. A new ESP32-C6 starter built with the installed ESP-IDF and produced c6.elf. SDK subprocess queries have a 30-second deadline and 4 MiB per output stream. Unix tests cover cancellation, inherited pipes and excessive output. Windows taskkill, pipe cleanup and detached processes still need native validation.
 
 - Build and framework flash output readers cap individual lines at 64 KiB and parsed diagnostics at 2048 entries or 2 MiB of paths and messages per stream. The next valid line survives truncation. A Unix socket test stopped reading during 6000 build lines and accounted for every delivered or skipped line before the next reply. Ten consecutive repetitions passed locally.
@@ -42,11 +44,11 @@ Follow the [delivery checklist](delivery.md) and [feature registry](features.md)
 
 ## Verification on Apple Silicon
 
-`cargo xtask check` passed with the ESP32-C3 emulator fixture enabled. The workspace reported 256 passed and one ignored online package test. The Linux and Windows checks cover non-GUI targets only. The first concurrent probe test exposed a transient release failure. Explicit unlock on drop fixed the failure in 100 consecutive repetitions. No physical target was accessed for these tests.
+`cargo xtask check` passed with the ESP32-C3 emulator fixture enabled. The workspace reported 262 passed and one ignored online package test. The Linux and Windows checks cover non-GUI targets only. The first concurrent probe test exposed a transient release failure. Explicit unlock on drop fixed the failure in 100 consecutive repetitions. No physical target was accessed for these tests.
 
 ## Next
 
-1. Bound GUI and CLI storage. Test detached build processes that keep stdout or stderr open and Windows named pipe timeouts. A client timeout alone does not stop a job.
+1. Measure long-running GUI memory use and test detached build processes that keep stdout or stderr open and Windows named pipe timeouts. A client timeout alone does not stop a job.
 2. Add guided SDK installation to the starter picker, then version pins, HAL and CubeMX import. Add independent Zephyr and ESP-IDF builds to CI and test the picker visually.
 3. Continue the [delivery checklist](delivery.md) through packaging and release. Keep native Windows/Linux and real board tests deferred until the owner schedules them.
 

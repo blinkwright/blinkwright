@@ -4,6 +4,8 @@
 
 ## Verified increments
 
+- [x] [Limit unread events](../crates/client/src/events.rs), request queues, console history, graph points and CLI serial input. Unit tests cover overload, repeated timestamps and UTF-8 boundaries. Long hardware runs remain open.
+
 - [x] [Limit SDK subprocess queries](../crates/engine/src/discovery.rs), support cancellation during ESP-IDF environment export and [keep the engine responsive during Zephyr discovery](../apps/cli/tests/debugging.rs). Verified on macOS.
 - [x] [Bound MCP log history and sample storage](../crates/mcp/src/history.rs). Test incomplete recording handling, interruption and subsequent recording with the emulator.
 - [x] [Bound build lines and diagnostics](../crates/engine/src/build.rs). Verify that a stalled Unix socket accounts for 6000 build lines and still answers a request.
