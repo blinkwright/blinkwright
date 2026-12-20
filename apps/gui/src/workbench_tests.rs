@@ -839,3 +839,19 @@ fn reviews_tools_before_creating_a_project(cx: &mut TestAppContext) {
         Some(folder)
     );
 }
+
+#[gpui_kit::test]
+fn cubemx_waits_for_confirmation_and_reloads_the_project(cx: &mut TestAppContext) {
+    let project = Project::new("cubemx");
+    let folder = project.0.join("firmware/demo");
+    fs::write(folder.join("motor.ioc"), "Mcu.CPN=STM32F401RET6").unwrap();
+    fs::write(folder.join("CMakeLists.txt"), "project(motor)").unwrap();
+    let (workbench, mut cx) = open(&project, cx);
+    let file = workbench.read_with(&cx, |w, cx| w.session.read(cx).project().clone());
+    assert!(!folder.join("blinkwright.toml").exists());
+    file.update(&mut cx, |p, cx| p.import_cube("STM32F401RE", cx));
+    file.read_with(&cx, |p, _| {
+        assert!(p.exists());
+        assert_eq!(p.get().target.chip, "STM32F401RE");
+    });
+}

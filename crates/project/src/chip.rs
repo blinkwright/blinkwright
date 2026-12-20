@@ -17,11 +17,25 @@ pub fn suggest_chip(folder: &Path) -> Option<String> {
     if let Some(chip) = system::chip(folder, system(folder)) {
         return Some(chip);
     }
+    if let Some(info) = crate::cubemx::inspect(folder).ok()? {
+        return Some(info.chip);
+    }
     let mut files = Vec::new();
     collect(folder, 3, &mut files);
     // The best source first. Compiler options know only the family.
-    let sources: [fn(&str) -> bool; 3] = [
-        |name| name.ends_with(".ioc"),
+    let nested: std::collections::BTreeSet<_> = files
+        .iter()
+        .filter(|file| {
+            file.extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("ioc"))
+        })
+        .map(|file| crate::cubemx::read_chip(file))
+        .collect::<Result<_, _>>()
+        .ok()?;
+    if !nested.is_empty() {
+        return (nested.len() == 1).then(|| nested.into_iter().next().unwrap());
+    }
+    let sources: [fn(&str) -> bool; 2] = [
         |name| name == ".cproject",
         |name| {
             matches!(name, "CMakeLists.txt" | "Makefile" | "platformio.ini")
@@ -45,9 +59,8 @@ pub fn suggest_chip(folder: &Path) -> Option<String> {
         .filter(|name| name.to_ascii_lowercase().ends_with(".ld"))
         .flat_map(|name| names(&name));
     let all: Vec<_> = inside(sources[0])
-        .chain(inside(sources[1]))
         .chain(scripts)
-        .chain(inside(sources[2]))
+        .chain(inside(sources[1]))
         .collect();
     let complete = |name: &&String| name.len() == 11 || name.starts_with("nRF");
     let complete = all.iter().find(complete);

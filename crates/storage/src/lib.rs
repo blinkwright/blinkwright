@@ -6,6 +6,20 @@ use std::{
     path::Path,
 };
 
+/// Publish a new, complete file only if no other writer has claimed its name.
+pub fn create(path: &Path, text: &str) -> io::Result<()> {
+    let folder = path
+        .parent()
+        .ok_or_else(|| io::Error::other("Choose a writable folder."))?;
+    let mut file = tempfile::Builder::new()
+        .prefix(".blinkwright-")
+        .tempfile_in(folder)?;
+    file.write_all(text.as_bytes())?;
+    file.as_file().sync_all()?;
+    file.persist_noclobber(path).map_err(|e| e.error)?;
+    Ok(())
+}
+
 /// Each writer owns a unique temporary file on the destination filesystem.
 pub fn replace(path: &Path, text: &str) -> io::Result<()> {
     let path = match fs::symlink_metadata(path) {

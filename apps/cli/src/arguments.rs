@@ -19,6 +19,13 @@ pub struct Arguments {
 
 #[derive(Subcommand)]
 pub enum Command {
+    /// Inspect a CubeMX folder without building or running any scripts
+    #[command(name = "cubemx")]
+    CubeMx {
+        /// Create blinkwright.toml if the detected chip matches this part number
+        #[arg(long, value_name = "CHIP")]
+        import: Option<String>,
+    },
     /// List standalone project templates and required tools
     Starters {
         /// Check local tools for this board without installing or running them

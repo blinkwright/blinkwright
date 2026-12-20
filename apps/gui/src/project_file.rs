@@ -55,6 +55,14 @@ impl ProjectFile {
         }
     }
 
+    pub fn import_cube(&mut self, chip: &str, cx: &mut Context<Self>) {
+        let Some(folder) = &self.folder else { return };
+        match project::cubemx::import(folder, chip) {
+            Ok(_) => self.reload(cx),
+            Err(error) => cx.emit(ProjectProblem(error)),
+        }
+    }
+
     pub fn change(&mut self, change: impl FnOnce(&mut Project), cx: &mut Context<Self>) {
         let Some(folder) = &self.folder else { return };
         let mut project = self.project.clone();

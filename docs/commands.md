@@ -38,6 +38,17 @@ Use **Open guide** to follow the [Zephyr setup for your OS](https://docs.zephyrp
 
 For an ambiguous output, specify `program = "build/app.elf"` under `[build]` in `blinkwright.toml`. A framework build must supply its application metadata. A failed build blocks programming until a successful build in the current engine. A client timeout stops waiting locally. Inspect the running operation before retrying.
 
+## Importing a CubeMX project
+
+Open the folder containing one original `.ioc` file and `CMakeLists.txt`. Review the chip in project settings and choose **Import**. On the command line, inspect first and confirm the reported part number.
+
+```sh
+blinkwright cubemx --json
+blinkwright cubemx --import STM32F401RE
+```
+
+Inspection reads MCU metadata and suggests a build command. Import checks the chip again and creates only `blinkwright.toml`. Neither operation runs the build, launches CubeMX or replaces files. If the part number is ambiguous, review the target in CubeMX. If CMake files are missing, generate them there and reopen the folder. Check the build command and target before building or programming.
+
 ## Cancelling a build
 
 Use **Project → Cancel Build**, the square button during a local build, or `blinkwright cancel-build` from another terminal in the project. The command acknowledges the request. Wait for the original build to finish before starting a replacement. A cancelled build returns a failure exit code and its JSON report contains `"cancelled": true`. Automatic debugging and programming stop at that point. On Unix, cancellation stops waiting for output from detached processes. Detached tools may keep changing build files. Check that they have finished and rebuild successfully before flashing.
@@ -223,6 +234,8 @@ The assistant works in the same session as the window, so you see each stop and 
 | `read_log` | Observe | Return up to 200 recent RTT, serial and logpoint lines. History holds up to 5000 lines or 2 MiB. Lines over 64 KiB retain a marked tail. `older_lines_left_out` counts omitted complete lines. |
 | `list_breakpoints` | Observe | With the number of hits |
 | `install_starter_tool` | Modify | Download one missing managed package for this user with a board ID and a package ID from `check_starter`, then repeat discovery |
+| `inspect_cubemx` | Observe | Read the chip and proposed build command in the current folder |
+| `import_cubemx` | Modify | Confirm `expected_chip` and create settings for a CubeMX CMake project |
 | `check_starter` | Observe | Check tools for a board ID without creating files |
 | `list_starters` | Observe | Offline starter IDs, frameworks and tool requirements |
 | `create_project` | Modify | Create a new child directory using `name` and `board` without changing the active project |

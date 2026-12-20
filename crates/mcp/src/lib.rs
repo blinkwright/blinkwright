@@ -364,6 +364,9 @@ mod tests {
         assert!(!observe.contains(&"cancel_build".into()));
         assert!(control.contains(&"cancel_build".into()));
         assert!(observe.contains(&"list_starters".into()));
+        assert!(observe.contains(&"inspect_cubemx".into()));
+        assert!(!control.contains(&"import_cubemx".into()));
+        assert!(names(Level::Modify).contains(&"import_cubemx".into()));
         assert!(observe.contains(&"check_starter".into()));
         assert!(!control.contains(&"install_starter_tool".into()));
         assert!(names(Level::Modify).contains(&"install_starter_tool".into()));

@@ -36,6 +36,7 @@ The details are in [hardware.md](hardware.md).
 
 - Protocol +11 bounds serialized queues per connection and reports lost streaming events in order. Tests exercise 100,000 skipped events, byte limits, a second reader during overload, ignored calls after eviction and a new connection to a halted QEMU session. Unix writers have a timeout. Windows named pipes still need a native solution for blocked writes.
 
+- CubeMX import is in preview. GUI, CLI and MCP check one root .ioc, require CMake and confirm the chip before creating settings. Tests cover ambiguous input, concurrent imports, permissions and GUI reload. On macOS, importing the [ST F401RE board file](https://github.com/STMicroelectronics/STM32_open_pin_data/blob/master/boards/A40_Nucleo_NUCLEO-F401RE_STM32F401RE_Board_AllConfig.ioc) alongside the Blinkwright HAL starter preserved all nine files and produced a firmware ELF. Full CubeMX generation is still untested.
 - New Project, `starters --board ID` and MCP `check_starter` check local tools for each starter before creation. Tests compare CLI and observe-only MCP reports and exercise confirmation in the GUI. Discovery follows local settings and SDK conventions. It checks Cube firmware versions without executing tools or testing USB access.
 
 - Protocol +10 adds build cancellation and a cancelled flag on build reports. The GUI, CLI and MCP use it. A regression test cancels the build started by Debug before any connection. Tests also cover a second client, descendants, cancellation notifications and a successful subsequent build. The Windows taskkill path needs a native run. Build cancellation also interrupts ESP-IDF environment export. A detached process can survive cancellation.
@@ -52,12 +53,12 @@ Follow the [delivery checklist](delivery.md) and [feature registry](features.md)
 
 ## Verification on Apple Silicon
 
-`cargo xtask check` passed with the ESP32-C3 emulator fixture and both Cube packages available. The workspace reported 268 passed and one ignored online package test. The Linux and Windows checks cover non-GUI targets only. The first concurrent probe test exposed a transient release failure. Explicit unlock on drop fixed the failure in 100 consecutive repetitions. No physical target was accessed for these tests.
+`cargo xtask check` passed with the ESP32-C3 emulator fixture and both Cube packages available. The workspace reported 271 passed and one ignored online package test. The Linux and Windows checks cover non-GUI targets only. The first concurrent probe test exposed a transient release failure. Explicit unlock on drop fixed the failure in 100 consecutive repetitions. No physical target was accessed for these tests.
 
 ## Next
 
 1. Measure long-running GUI memory use and test Windows detached build processes and named pipe timeouts. A client timeout alone does not stop a job.
-2. Add CubeMX import and extend project version pins to other SDKs. Review how to delegate SDK installation to vendor installers. Add independent Zephyr and ESP-IDF builds to CI and test the picker visually.
+2. Test a complete CubeMX export, add launch and regeneration with change review, and extend project version pins to other SDKs. Review how to delegate SDK installation to vendor installers. Add independent Zephyr and ESP-IDF builds to CI and test the picker visually.
 3. Continue the [delivery checklist](delivery.md) through packaging and release. Keep native Windows/Linux and real board tests deferred until the owner schedules them.
 
 ## Deferred hardware and native acceptance

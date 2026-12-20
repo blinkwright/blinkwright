@@ -62,6 +62,35 @@ pub fn describe(level: Level) -> Vec<Value> {
 
 const TOOLS: &[Tool] = &[
     Tool {
+        name: "inspect_cubemx",
+        title: "Inspect CubeMX project",
+        level: Level::Observe,
+        description: "Read the chip and proposed build command from one CubeMX project without running it.",
+        properties: || json!({}),
+        required: &[],
+        run: |chip, arguments| {
+            let Nothing {} = read(arguments)?;
+            to_json(&project::cubemx::inspect(&chip.path("."))?)
+        },
+    },
+    Tool {
+        name: "import_cubemx",
+        title: "Import CubeMX project",
+        level: Level::Modify,
+        description: "Create a new blinkwright.toml for the chip returned by inspect_cubemx. No replacement, regeneration, build or programming.",
+        properties: || json!({"expected_chip":{"type":"string"}}),
+        required: &["expected_chip"],
+        run: |chip, arguments| {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct Import {
+                expected_chip: String,
+            }
+            let Import { expected_chip } = read(arguments)?;
+            to_json(&project::cubemx::import(&chip.path("."), &expected_chip)?)
+        },
+    },
+    Tool {
         name: "list_starters",
         title: "List firmware templates",
         level: Level::Observe,

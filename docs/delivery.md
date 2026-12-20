@@ -54,7 +54,8 @@
 
 ## 3. Firmware and hardware matrix
 
-- [ ] NUCLEO-F031K6, F401RE and F446RE. Bare metal and HAL, empty, blink, UART, timer and FreeRTOS. Import CMake and .ioc, launch CubeMX, regenerate safely, refresh CMake and clangd. Keep pin and clock configuration in CubeMX.
+- [x] Inspect a single CubeMX .ioc and import an existing CMake project after chip confirmation in GUI, CLI and MCP.
+- [ ] NUCLEO-F031K6, F401RE and F446RE. Bare metal and HAL, empty, blink, UART, timer and FreeRTOS. Validate complete vendor-generated projects, launch CubeMX, regenerate safely, refresh CMake and clangd. Keep pin and clock configuration in CubeMX.
 - [ ] nRF52 DK. Zephyr, nRF Connect SDK and minimal bare metal. Empty, blink, UART, BLE central/peripheral, GPIO interrupt and low power.
 - [ ] ESP32-C6 Feather and original ESP32 Feather. ESP-IDF hello, blink, Wi-Fi station/AP, BLE, tasks, deep sleep, menuconfig, monitor and build system version tests.
 - [ ] Evaluate internal STM32 RAM loaders with explicit device allowlists, range checks, erase geometry, verification and recovery. Keep CubeProgrammer available. Never retry a failed write with another backend automatically.

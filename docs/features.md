@@ -2,7 +2,7 @@
 
 # Features
 
-**28 of 122 done**, 59 in preview. The order of work is in the [roadmap](roadmap.md).
+**28 of 122 done**, 60 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -162,7 +162,7 @@
 | Check local tools before creating a project<br><sub>GUI, CLI and MCP share offline discovery. STM32 HAL starters check the Cube package version.</sub> | ◐ Preview | Build and projects |
 | New project from a chip or a board | ◐ Preview | Build and projects |
 | STM32 HAL blink starters with pinned CubeF0 and CubeF4 packages<br><sub>Standalone builds and vector checks on F031K6, F401RE and F446RE templates. Physical runs pending.</sub> | ◐ Preview | Build and projects |
-| Open STM32CubeMX projects that use CMake | ○ Planned | Build and projects |
+| Open STM32CubeMX projects that use CMake<br><sub>Inspect one .ioc file and confirm the chip before import. CubeMX launch and regeneration remain open</sub> | ◐ Preview | Build and projects |
 | Flash and RAM use by region, file and symbol | ○ Planned | Build and projects |
 | Stack use by call path, without running | ○ Planned | Trace and timing |
 | Import STM32CubeIDE, Keil and IAR projects | ○ Planned | More hardware |

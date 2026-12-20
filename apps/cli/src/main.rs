@@ -125,6 +125,32 @@ fn run(arguments: Arguments) -> Result<bool> {
     let json = arguments.json;
     let install_board = matches!(&arguments.command, Command::Install { board: Some(_), .. });
     match arguments.command {
+        Command::CubeMx { import } => {
+            let info = match import {
+                Some(chip) => project::cubemx::import(&start, &chip)?,
+                None => project::cubemx::inspect(&start)?
+                    .ok_or("Open the folder containing the CubeMX .ioc file.")?,
+            };
+            if json {
+                print_json(&info);
+            } else {
+                print_line(&format!("{} · {}", info.file, info.chip));
+                print_line(
+                    info.build_command
+                        .as_deref()
+                        .unwrap_or("Generate the CMake project in CubeMX before importing."),
+                );
+                if info.configured {
+                    print_line("This folder has blinkwright.toml.");
+                } else if info.build_command.is_some() {
+                    print_line(&format!(
+                        "To import, run blinkwright cubemx --import {}",
+                        info.chip
+                    ));
+                }
+            }
+            Ok(true)
+        }
         Command::Starters { board: Some(board) }
         | Command::Install {
             board: Some(board), ..
@@ -401,7 +427,8 @@ impl Session {
 
     fn run(&self, command: Command) -> Result<bool> {
         match command {
-            Command::Starters { .. }
+            Command::CubeMx { .. }
+            | Command::Starters { .. }
             | Command::New { .. }
             | Command::Init { .. }
             | Command::Doctor

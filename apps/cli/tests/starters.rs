@@ -111,3 +111,65 @@ fn installing_for_an_external_sdk_cannot_fall_back_to_installing_every_tool() {
     assert!(!dir.join("config/tools").exists());
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn cubemx_import_requires_confirmation_and_has_one_writer() {
+    let dir = std::env::temp_dir().join(format!("blinkwright-cube-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let cli = || {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_blinkwright"));
+        cmd.current_dir(&dir);
+        cmd
+    };
+    let source = "\u{feff}Mcu.CPN=STM32F401RET6\r\n";
+    fs::write(dir.join("board.ioc"), source).unwrap();
+    fs::write(dir.join("CMakeLists.txt"), "file(WRITE ran.txt bad)").unwrap();
+    let output = cli().args(["cubemx", "--json"]).output().unwrap();
+    let info: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(info["chip"], "STM32F401RE");
+    assert!(
+        !cli()
+            .args(["cubemx", "--import", "STM32F446RE"])
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
+    let file = dir.join("blinkwright.toml");
+    assert!(!file.exists());
+    for level in ["control", "modify"] {
+        let mut process = cli()
+            .args(["mcp", "--allow", level])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let request = r#"{"id":1,"jsonrpc":"2.0","method":"tools/call","params":{"name":"import_cubemx","arguments":{"expected_chip":"STM32F401RE"}}}"#;
+        writeln!(process.stdin.take().unwrap(), "{request}").unwrap();
+        let output = process.wait_with_output().unwrap();
+        let reply: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(
+            reply["result"]["isError"] == true,
+            level != "modify",
+            "{reply}"
+        );
+        assert_eq!(file.exists(), level == "modify");
+    }
+    let expected = fs::read(&file).unwrap();
+    fs::remove_file(&file).unwrap();
+    let import = || {
+        cli()
+            .args(["cubemx", "--import", "STM32F401RE"])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap()
+    };
+    let mut a = import();
+    let mut b = import();
+    assert_ne!(a.wait().unwrap().success(), b.wait().unwrap().success());
+    assert_eq!(fs::read(file).unwrap(), expected);
+    assert_eq!(fs::read_to_string(dir.join("board.ioc")).unwrap(), source);
+    assert!(!dir.join("ran.txt").exists());
+    fs::remove_dir_all(dir).unwrap();
+}

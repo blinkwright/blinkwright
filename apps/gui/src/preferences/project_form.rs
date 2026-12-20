@@ -51,6 +51,7 @@ pub struct ProjectForm {
     chips: Loading<Vec<String>>,
     /// Found in the files of the project.
     suggestion: Option<String>,
+    cube: Result<Option<project::cubemx::CubeMx>, String>,
     probes: Loading<Vec<ProbeEntry>>,
     command: Entity<InputState>,
     program: Entity<InputState>,
@@ -173,6 +174,15 @@ impl ProjectForm {
             window,
             cx,
         );
+        let cube = match (&folder, system) {
+            (Some(folder), System::Other) => project::cubemx::inspect(folder),
+            _ => Ok(None),
+        };
+        let suggestion = match &cube {
+            Ok(Some(info)) => Some(info.chip.clone()),
+            Ok(None) => folder.as_deref().and_then(project::suggest_chip),
+            Err(_) => None,
+        };
         let mut this = Self {
             session,
             project,
@@ -181,7 +191,8 @@ impl ProjectForm {
             boards: Loading::Waiting,
             ports: Loading::Waiting,
             chips: Loading::Waiting,
-            suggestion: folder.as_deref().and_then(project::suggest_chip),
+            suggestion,
+            cube,
             probes: Loading::Waiting,
             command,
             program,
@@ -376,7 +387,34 @@ impl ProjectForm {
                     cx,
                 ))
             })
+            .children(
+                self.cube
+                    .as_ref()
+                    .err()
+                    .map(|message| muted(message.clone(), cx)),
+            )
             .children(suggestion.map(|chip| {
+                if let Ok(Some(info)) = &self.cube
+                    && !self.project.read(cx).exists()
+                {
+                    if info.build_command.is_none() {
+                        return self.chip_option(
+                            "suggested-chip".into(),
+                            &chip,
+                            Some("Generate CMake files in CubeMX to enable import.".into()),
+                            cx,
+                        );
+                    }
+                    let project = self.project.clone();
+                    return option(
+                        "import-cube",
+                        format!("Import {chip}"),
+                        Some(info.file.clone().into()),
+                        false,
+                        move |_, cx| project.update(cx, |file, cx| file.import_cube(&chip, cx)),
+                        cx,
+                    );
+                }
                 let from = Some("Found in the files of this project".into());
                 self.chip_option("suggested-chip".into(), &chip, from, cx)
             }))
