@@ -5,7 +5,7 @@ mod build;
 mod chip;
 mod system;
 mod templates;
-pub use templates::{STARTERS, Starter, create_project, starter};
+pub use templates::{Cube, STARTERS, Starter, create_project, starter};
 
 use std::{
     fs, io,

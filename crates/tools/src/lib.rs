@@ -1,6 +1,7 @@
 //! Finds the programs that firmware development needs, and says how to get the
 //! missing ones.
 
+mod cube;
 mod frameworks;
 mod install;
 mod registers;
@@ -14,6 +15,7 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
+pub use cube::cube_available;
 pub use frameworks::{Environment, EspIdf, esp_idf, framework_compilers, zephyr, zephyr_workspace};
 pub use install::{Download, download, install};
 pub use registers::download_registers;

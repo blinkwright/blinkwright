@@ -26,6 +26,8 @@ impl Package {
 
 #[derive(Debug, Serialize)]
 pub struct Check {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub required_version: Option<&'static str>,
     pub instructions: Option<&'static str>,
     pub package: Option<Package>,
     pub name: &'static str,
@@ -56,6 +58,7 @@ impl Check {
             _ => None,
         };
         Self {
+            required_version: None,
             instructions: if found {
                 None
             } else {
@@ -87,6 +90,7 @@ impl Check {
 
     fn sdk(name: &'static str, purpose: &'static str, found: bool, website: &'static str) -> Self {
         Self {
+            required_version: None,
             package: None,
             instructions: None,
             name,
@@ -98,9 +102,33 @@ impl Check {
         }
     }
 
+    fn cube(cube: project::Cube) -> Self {
+        let (name, website, help) = if cube.family == "F0" {
+            (
+                "STM32CubeF0",
+                "https://www.st.com/en/embedded-software/stm32cubef0.html",
+                "Install the requested package with CubeMX or set STM32CUBE_F0_ROOT to its directory with package.xml, HAL and CMSIS.",
+            )
+        } else {
+            (
+                "STM32CubeF4",
+                "https://www.st.com/en/embedded-software/stm32cubef4.html",
+                "Install the requested package with CubeMX or set STM32CUBE_F4_ROOT to its directory with package.xml, HAL and CMSIS.",
+            )
+        };
+        let found = tools::cube_available(cube.family, cube.version, cube.device);
+        let mut check = Self::sdk(name, "build", found, website);
+        check.required_version = Some(cube.version);
+        check.instructions = (!found).then_some(help);
+        check
+    }
+
     pub fn summary(&self) -> String {
         let state = if self.found { "Found" } else { "Missing" };
         let mut line = format!("{state} · {} ({})", self.name, self.purpose);
+        if let Some(version) = self.required_version {
+            line.push_str(&format!(" · {version}"));
+        }
         if let (Some(size), Some(package)) = (self.download_bytes, self.package) {
             line.push_str(&format!(
                 " · {} · {} MB",
@@ -144,6 +172,9 @@ pub fn inspect(folder: &Path, starter: &Starter, compiler: Option<&Path>) -> Vec
             list.push(host(Tool::Compiler, "build"));
             list.push(host(Tool::Cmake, "build"));
             list.push(host(Tool::Ninja, "build"));
+            if let Some(cube) = starter.cube {
+                list.push(Check::cube(cube));
+            }
             if starter.emulated() {
                 list.push(host(Tool::Emulator, "debug"));
             } else {

@@ -4,6 +4,8 @@
 
 ## Verified increments
 
+- [x] [Generate three HAL blink projects](../crates/project/src/templates.rs). [Test all six NUCLEO variants](../crates/engine/tests/stm32.rs) with standalone CMake and inspect vectors. Enforce the package version and reject incorrect SDKs. Physical behavior remains unverified.
+
 - [x] [Guide starter setup](../apps/gui/src/preferences/tools_view/starter.rs) with shared managed downloads, cancellation, vendor instructions and local rechecks. [Test CLI and MCP package selection](../apps/cli/tests/starters.rs).
 
 - [x] [Protect managed package replacement](../crates/tools/src/install.rs) with per-version locks, rollback and recovery. Verify a fresh install and replacement using the official Ninja package on macOS.

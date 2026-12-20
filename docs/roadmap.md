@@ -126,7 +126,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** From a new folder to a program running on the board, with nothing else installed by hand.
 
-1 of 15 functions done, 6 in preview.
+1 of 16 functions done, 7 in preview.
 
 ### Work to do
 
@@ -149,6 +149,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [ ] Install missing build tools for a starter and recheck its SDK *(preview)*
 - [ ] Check local tools before creating a project *(preview)*
 - [ ] New project from a chip or a board *(preview)*
+- [ ] STM32 HAL blink starters with pinned CubeF0 and CubeF4 packages *(preview)*
 - [ ] Open STM32CubeMX projects that use CMake
 - [ ] Flash and RAM use by region, file and symbol
 

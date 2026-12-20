@@ -13,9 +13,18 @@ pub struct Starter {
     pub label: &'static str,
     pub chip: &'static str,
     pub framework: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cube: Option<Cube>,
     pub tools: &'static str,
     #[serde(skip)]
     recipe: Recipe,
+}
+
+#[derive(Clone, Copy, Serialize)]
+pub struct Cube {
+    pub family: &'static str,
+    pub version: &'static str,
+    pub device: &'static str,
 }
 
 #[derive(Clone, Copy)]
@@ -43,8 +52,68 @@ const fn nucleo(
         label,
         chip,
         framework: "bare-metal",
+        cube: None,
         tools: "Arm GNU, CMake, Ninja. ST-LINK programming needs STM32CubeProgrammer",
         recipe: Recipe::Nucleo { flash, ram, m0 },
+    }
+}
+
+const F031: Starter = nucleo(
+    "nucleo-f031k6",
+    "NUCLEO-F031K6 · Blink",
+    "STM32F031K6",
+    "32K",
+    "4K",
+    true,
+);
+const F401: Starter = nucleo(
+    "nucleo-f401re",
+    "NUCLEO-F401RE · Blink",
+    "STM32F401RE",
+    "512K",
+    "96K",
+    false,
+);
+const F446: Starter = nucleo(
+    "nucleo-f446re",
+    "NUCLEO-F446RE · Blink",
+    "STM32F446RE",
+    "512K",
+    "128K",
+    false,
+);
+
+const fn hal(
+    base: Starter,
+    id: &'static str,
+    label: &'static str,
+    device: &'static str,
+) -> Starter {
+    let m0 = matches!(base.recipe, Recipe::Nucleo { m0: true, .. });
+    let (family, version, tools) = if m0 {
+        (
+            "F0",
+            "1.12.0",
+            "Arm GNU, CMake, Ninja, STM32CubeF0. ST-LINK programming needs STM32CubeProgrammer",
+        )
+    } else {
+        (
+            "F4",
+            "1.28.3",
+            "Arm GNU, CMake, Ninja, STM32CubeF4. ST-LINK programming needs STM32CubeProgrammer",
+        )
+    };
+    Starter {
+        id,
+        label,
+        tools,
+        framework: "stm32-hal",
+        cube: Some(Cube {
+            family,
+            version,
+            device,
+        }),
+        ..base
     }
 }
 
@@ -54,38 +123,37 @@ pub const STARTERS: &[Starter] = &[
         label: "STM32F407 · Motor demo in QEMU",
         chip: "STM32F407VG",
         framework: "bare-metal",
+        cube: None,
         tools: "Arm GNU, CMake, Ninja, QEMU for Arm",
         recipe: Recipe::Demo,
     },
-    nucleo(
-        "nucleo-f031k6",
-        "NUCLEO-F031K6 · Blink",
-        "STM32F031K6",
-        "32K",
-        "4K",
-        true,
+    F031,
+    F401,
+    F446,
+    hal(
+        F031,
+        "nucleo-f031k6-hal",
+        "NUCLEO-F031K6 · HAL blink",
+        "STM32F031x6",
     ),
-    nucleo(
-        "nucleo-f401re",
-        "NUCLEO-F401RE · Blink",
-        "STM32F401RE",
-        "512K",
-        "96K",
-        false,
+    hal(
+        F401,
+        "nucleo-f401re-hal",
+        "NUCLEO-F401RE · HAL blink",
+        "STM32F401xE",
     ),
-    nucleo(
-        "nucleo-f446re",
-        "NUCLEO-F446RE · Blink",
-        "STM32F446RE",
-        "512K",
-        "128K",
-        false,
+    hal(
+        F446,
+        "nucleo-f446re-hal",
+        "NUCLEO-F446RE · HAL blink",
+        "STM32F446xx",
     ),
     Starter {
         id: "nrf52dk/nrf52832",
         label: "nRF52 DK · Zephyr blink",
         chip: "nRF52832_xxAA",
         framework: "zephyr",
+        cube: None,
         tools: "Zephyr workspace, west, SDK and J-Link for debugging",
         recipe: Recipe::Zephyr,
     },
@@ -94,6 +162,7 @@ pub const STARTERS: &[Starter] = &[
         label: "ESP32-C6 Feather · ESP-IDF hello",
         chip: "ESP32-C6",
         framework: "esp-idf",
+        cube: None,
         tools: "ESP-IDF with ESP32-C6 support",
         recipe: Recipe::Esp,
     },
@@ -102,6 +171,7 @@ pub const STARTERS: &[Starter] = &[
         label: "ESP32 · ESP-IDF hello",
         chip: "ESP32",
         framework: "esp-idf",
+        cube: None,
         tools: "ESP-IDF and a JTAG adapter for debugging",
         recipe: Recipe::Esp,
     },
@@ -210,33 +280,7 @@ fn generate(files: &mut Files<'_>, starter: &Starter, name: &str) -> io::Result<
         Recipe::Nucleo { flash, ram, m0 } => {
             arm(files)?;
             project.build.program = "build/firmware.elf".into();
-            let (core, clock, enable, port, pin) = if m0 {
-                ("cortex-m0", "0x40021014u", "18", "0x48000400u", "3")
-            } else {
-                ("cortex-m4", "0x40023830u", "0", "0x40020000u", "5")
-            };
-            files.add(
-                "CMakeLists.txt",
-                &include_str!("../templates/arm.cmake")
-                    .replace("@NAME@", name)
-                    .replace("@CORE@", core),
-            )?;
-            files.add(
-                "memory.ld",
-                &include_str!("../../../firmware/boards/common/memory.ld.in")
-                    .replace("${START}", "0x08000000")
-                    .replace("${FLASH}", flash)
-                    .replace("${RAM}", ram),
-            )?;
-            files.add("src/startup.c", include_str!("../templates/startup.c"))?;
-            files.add(
-                "src/main.c",
-                &include_str!("../templates/blink.c")
-                    .replace("@CLOCK@", clock)
-                    .replace("@ENABLE@", enable)
-                    .replace("@PORT@", port)
-                    .replace("@PIN@", pin),
-            )?;
+            generate_nucleo(files, name, flash, ram, m0, starter.cube)?;
         }
         Recipe::Zephyr => {
             project.target.board = starter.id.into();
@@ -290,6 +334,57 @@ fn generate(files: &mut Files<'_>, starter: &Starter, name: &str) -> io::Result<
     files.add(crate::FILE_NAME, &text)
 }
 
+fn generate_nucleo(
+    files: &mut Files<'_>,
+    name: &str,
+    flash: &str,
+    ram: &str,
+    m0: bool,
+    cube: Option<Cube>,
+) -> io::Result<()> {
+    let (core, clock, enable, port, pin) = if m0 {
+        ("cortex-m0", "0x40021014u", "18", "0x48000400u", "3")
+    } else {
+        ("cortex-m4", "0x40023830u", "0", "0x40020000u", "5")
+    };
+    let mut cmake = include_str!("../templates/arm.cmake")
+        .replace("@NAME@", name)
+        .replace("@CORE@", core);
+    let main = if let Some(cube) = cube {
+        let lower = cube.family.to_ascii_lowercase();
+        cmake.push_str(
+            &include_str!("../templates/hal.cmake")
+                .replace("@VERSION@", cube.version)
+                .replace("@FAMILY@", cube.family)
+                .replace("@LOWER@", &lower)
+                .replace("@DEVICE@", cube.device),
+        );
+        files.add(
+            &format!("src/stm32{lower}xx_hal_conf.h"),
+            &include_str!("../templates/hal_conf.h").replace("@LOWER@", &lower),
+        )?;
+        include_str!("../templates/hal_blink.c")
+            .replace("@LOWER@", &lower)
+            .replace("@BANK@", if m0 { "B" } else { "A" })
+    } else {
+        include_str!("../templates/blink.c")
+            .replace("@CLOCK@", clock)
+            .replace("@ENABLE@", enable)
+            .replace("@PORT@", port)
+    };
+    files.add("CMakeLists.txt", &cmake)?;
+    files.add("src/main.c", &main.replace("@PIN@", pin))?;
+    files.add(
+        "memory.ld",
+        &include_str!("../../../firmware/boards/common/memory.ld.in")
+            .replace("${START}", "0x08000000")
+            .replace("${FLASH}", flash)
+            .replace("${RAM}", ram),
+    )?;
+    files.add("src/startup.c", include_str!("../templates/startup.c"))?;
+    Ok(())
+}
+
 fn arm(files: &mut Files<'_>) -> io::Result<()> {
     files.add(
         "CMakePresets.json",
@@ -312,6 +407,21 @@ mod tests {
             let path = create_project(&folder, &name, s.id).unwrap();
             let p = Project::load(&path).unwrap();
             assert_eq!(p.target.chip, s.chip);
+            if let Some(cube) = s.cube {
+                let cmake = fs::read_to_string(path.join("CMakeLists.txt")).unwrap();
+                assert!(cmake.contains(cube.device) && cmake.contains(cube.version));
+                assert!(!cmake.contains('@'));
+                let main = fs::read_to_string(path.join("src/main.c")).unwrap();
+                assert!(main.contains("HAL_Init()") && !main.contains('@'));
+                assert!(
+                    path.join(format!(
+                        "src/stm32{}xx_hal_conf.h",
+                        cube.family.to_ascii_lowercase()
+                    ))
+                    .is_file()
+                );
+                assert!(!path.join("Drivers").exists());
+            }
             let command = crate::build_command(&path, &p).unwrap();
             let prefix = match s.recipe {
                 Recipe::Esp => "idf.py set-target",

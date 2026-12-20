@@ -45,7 +45,13 @@ pub fn new_project(
         dialog
             .title("New project")
             .description("Choose an example to review its tools before creating files.")
-            .child(choices)
+            .child(
+                div()
+                    .id("starter-options")
+                    .max_h(px(350.))
+                    .overflow_y_scroll()
+                    .child(choices),
+            )
             .footer(
                 DialogFooter::new().child(
                     Button::new("cancel")
