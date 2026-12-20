@@ -29,6 +29,15 @@ pub struct Download {
 }
 
 impl Download {
+    /// Versioned identifier of a managed package on this host.
+    pub fn id(&self) -> &'static str {
+        self.folder
+    }
+
+    pub fn checksum(&self) -> &'static str {
+        self.sha256
+    }
+
     /// A single file, which needs no unpacking.
     pub(crate) fn file(url: &'static str, size: u64, sha256: &'static str) -> Self {
         Self {
@@ -234,6 +243,66 @@ pub fn install(tool: Tool, progress: impl FnMut(u64) -> bool) -> io::Result<Path
     install_into(&tools, tool, &download, env::consts::EXE_SUFFIX, progress)
 }
 
+// Never unlink the lock file. Competing installers must use the same inode.
+struct Installation(fs::File);
+
+impl Drop for Installation {
+    fn drop(&mut self) {
+        self.0.unlock().ok();
+    }
+}
+
+fn reserve(tools: &Path, id: &str) -> io::Result<Installation> {
+    let file = fs::File::options()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(tools.join(format!("{id}.lock")))?;
+    match file.try_lock() {
+        Ok(()) => Ok(Installation(file)),
+        Err(fs::TryLockError::WouldBlock) => Err(io::Error::other(format!(
+            "{id} is being installed. Wait for the other installation and check again."
+        ))),
+        Err(fs::TryLockError::Error(error)) => Err(error),
+    }
+}
+
+fn recover(folder: &Path, backup: &Path) -> io::Result<()> {
+    if backup.try_exists()? {
+        if folder.try_exists()? {
+            return Err(io::Error::other(format!(
+                "Both package copies exist. Check {} and move {} aside before retrying.",
+                folder.display(),
+                backup.display()
+            )));
+        }
+        fs::rename(backup, folder)?;
+    }
+    Ok(())
+}
+
+fn publish(content: &Path, folder: &Path, backup: &Path) -> io::Result<()> {
+    if !folder.try_exists()? {
+        return fs::rename(content, folder);
+    }
+    fs::rename(folder, backup)?;
+    if let Err(error) = fs::rename(content, folder) {
+        if let Err(restore) = fs::rename(backup, folder) {
+            return Err(io::Error::other(format!(
+                "{error}. Restoring the previous package failed ({restore}). Recover it from {}.",
+                backup.display()
+            )));
+        }
+        return Err(error);
+    }
+    fs::remove_dir_all(backup).map_err(|error| {
+        io::Error::other(format!(
+            "New package installed. Check the previous copy in {} before removing it ({error}).",
+            backup.display()
+        ))
+    })
+}
+
 fn install_into(
     tools: &Path,
     tool: Tool,
@@ -242,14 +311,19 @@ fn install_into(
     progress: impl FnMut(u64) -> bool,
 ) -> io::Result<PathBuf> {
     fs::create_dir_all(tools)?;
+    let _installation = reserve(tools, download.folder)?;
+    let folder = tools.join(download.folder);
+    let backup = tools.join(format!("{}.previous", download.folder));
+    recover(&folder, &backup)?;
     let end = match download.url.rsplit('.').next() {
         Some("zip") => "zip",
         _ => "tar",
     };
     let package = tools.join(format!("{}.{end}.part", download.folder));
     let unpacked = tools.join(format!("{}.part", download.folder));
-    fs::remove_dir_all(&unpacked).ok();
-    let folder = tools.join(download.folder);
+    if unpacked.try_exists()? {
+        fs::remove_dir_all(&unpacked)?;
+    }
     // The tool appears under its name only when it is complete.
     let result = fetch(download, &package, progress)
         .and_then(|()| fs::create_dir_all(&unpacked))
@@ -260,8 +334,7 @@ fn install_into(
             if !content.join(download.programs).join(&name).is_file() {
                 return Err(io::Error::other(format!("the package has no {name} in it")));
             }
-            fs::remove_dir_all(&folder).ok();
-            fs::rename(content, &folder)?;
+            publish(&content, &folder, &backup)?;
             Ok(folder.join(download.programs).join(name))
         });
     fs::remove_file(&package).ok();
@@ -369,6 +442,32 @@ mod tests {
         folder: "",
         programs: "",
     };
+
+    #[test]
+    fn exclusive_install_rolls_back_and_recovers_after_interruption() {
+        let root = env::temp_dir().join(format!("blinkwright-install-{}", std::process::id()));
+        fs::create_dir(&root).unwrap();
+        let lease = reserve(&root, "test-1").unwrap();
+        assert!(reserve(&root, "test-1").is_err());
+        assert!(reserve(&root, "test-2").is_ok());
+        drop(lease);
+        assert!(reserve(&root, "test-1").is_ok());
+        let folder = root.join("test-1");
+        let backup = root.join("test-1.previous");
+        let content = root.join("test-1.part");
+        fs::create_dir(&folder).unwrap();
+        fs::write(folder.join("old"), "original").unwrap();
+        assert!(publish(&content, &folder, &backup).is_err());
+        assert!(folder.join("old").exists());
+        fs::rename(&folder, &backup).unwrap();
+        recover(&folder, &backup).unwrap();
+        assert_eq!(fs::read_to_string(folder.join("old")).unwrap(), "original");
+        fs::create_dir(&content).unwrap();
+        fs::write(content.join("new"), "replacement").unwrap();
+        publish(&content, &folder, &backup).unwrap();
+        assert!(folder.join("new").exists() && !backup.exists());
+        fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn accepts_only_the_expected_file() {

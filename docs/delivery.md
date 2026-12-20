@@ -4,6 +4,8 @@
 
 ## Verified increments
 
+- [x] [Protect managed package replacement](../crates/tools/src/install.rs) with per-version locks, rollback and recovery. Verify a fresh install and replacement using the official Ninja package on macOS.
+
 - [x] [Cancel on Unix with inherited output pipes](../crates/engine/tests/session.rs) even after a helper creates its own session. Verify programming stays blocked after cancellation.
 
 - [x] [Limit unread events](../crates/client/src/events.rs), request queues, console history, graph points and CLI serial input. Unit tests cover overload, repeated timestamps and UTF-8 boundaries. Long hardware runs remain open.

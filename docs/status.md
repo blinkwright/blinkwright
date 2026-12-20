@@ -18,6 +18,8 @@ The details are in [hardware.md](hardware.md).
 
 ## Current development
 
+- The managed installer now locks each version across processes, restores the old directory after a failed rename and recovers a sole previous copy on retry. Unit tests cover contention and rollback. Installed and reinstalled Ninja in a temporary configuration folder on macOS and verified version 1.13.2. The full online package matrix remains untested.
+
 - Unix compiler output readers now check for cancellation even when a detached tool retains stdout and stderr. The reproduction timed out before the fix. On macOS cancellation now returns while the helper still holds the pipes, programming remains blocked and a subsequent build succeeds. Detached tools can still run and write files. Flash jobs keep their original blocking readers.
 
 - GUI and CLI bound unread events, reserve space for control traffic and report stream gaps. Client writers reject excess requests before sending them. GUI console and graph histories and CLI serial input have storage limits. The QEMU reconnect test assumed that Running preceded RTT output. It now allows intervening log messages, still verifies the first state and passed 20 consecutive runs.
@@ -46,7 +48,7 @@ Follow the [delivery checklist](delivery.md) and [feature registry](features.md)
 
 ## Verification on Apple Silicon
 
-`cargo xtask check` passed with the ESP32-C3 emulator fixture enabled. The workspace reported 263 passed and one ignored online package test. The Linux and Windows checks cover non-GUI targets only. The first concurrent probe test exposed a transient release failure. Explicit unlock on drop fixed the failure in 100 consecutive repetitions. No physical target was accessed for these tests.
+`cargo xtask check` passed with the ESP32-C3 emulator fixture enabled. The workspace reported 264 passed and one ignored online package test. The Linux and Windows checks cover non-GUI targets only. The first concurrent probe test exposed a transient release failure. Explicit unlock on drop fixed the failure in 100 consecutive repetitions. No physical target was accessed for these tests.
 
 ## Next
 
