@@ -1104,3 +1104,56 @@ fn cancels_build_descendants_without_programming_an_old_image() {
     let report = debugger.call(RunBuild {});
     assert!(report.success && !report.cancelled);
 }
+
+#[cfg(unix)]
+#[test]
+fn cancel_does_not_wait_for_detached_pipe_holders() {
+    // The test executable doubles as a tool that leaves the compiler's
+    // process group while keeping both output descriptors open.
+    if std::env::var_os("BLINKWRIGHT_TEST_PIPE_HOLDER").is_some() {
+        rustix::process::setsid().unwrap();
+        fs::write("holding", "").unwrap();
+        let start = Instant::now();
+        while !Path::new("release").exists() && start.elapsed() < Duration::from_secs(8) {
+            thread::sleep(Duration::from_millis(20));
+        }
+        fs::write("released", "").unwrap();
+        return;
+    }
+    let Some(debugger) = Debugger::new() else {
+        return;
+    };
+    let mut project = project::Project::load(&debugger.folder).unwrap();
+    let executable = std::env::current_exe().unwrap();
+    let quoted = executable.display().to_string().replace('\'', "'\\''");
+    project.build.command = format!(
+        "BLINKWRIGHT_TEST_PIPE_HOLDER=1 '{quoted}' --exact cancel_does_not_wait_for_detached_pipe_holders & wait"
+    );
+    project.save(&debugger.folder).unwrap();
+    let (sender, receiver) = channel();
+    debugger.client.request(&RunBuild {}, move |answer| {
+        sender.send(answer).ok();
+    });
+    let wait = |name| {
+        let start = Instant::now();
+        while !debugger.folder.join(name).exists() {
+            assert!(start.elapsed() < Duration::from_secs(4), "{name}");
+            thread::sleep(Duration::from_millis(20));
+        }
+    };
+    wait("holding");
+    debugger.call(CancelBuild { own_only: false });
+    let report = receiver.recv_timeout(Duration::from_secs(2));
+    fs::write(debugger.folder.join("release"), "").unwrap();
+    wait("released");
+    let report = report.unwrap().unwrap();
+    assert!(report.cancelled && !report.success);
+    assert!(
+        debugger
+            .fails(WriteProgram {})
+            .contains("last build failed")
+    );
+    project.build.command = "echo recovered".into();
+    project.save(&debugger.folder).unwrap();
+    assert!(debugger.call(RunBuild {}).success);
+}

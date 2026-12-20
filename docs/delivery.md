@@ -4,6 +4,8 @@
 
 ## Verified increments
 
+- [x] [Cancel on Unix with inherited output pipes](../crates/engine/tests/session.rs) even after a helper creates its own session. Verify programming stays blocked after cancellation.
+
 - [x] [Limit unread events](../crates/client/src/events.rs), request queues, console history, graph points and CLI serial input. Unit tests cover overload, repeated timestamps and UTF-8 boundaries. Long hardware runs remain open.
 
 - [x] [Limit SDK subprocess queries](../crates/engine/src/discovery.rs), support cancellation during ESP-IDF environment export and [keep the engine responsive during Zephyr discovery](../apps/cli/tests/debugging.rs). Verified on macOS.

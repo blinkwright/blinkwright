@@ -235,6 +235,8 @@ fn run(
     };
     let output = child.stdout.take().expect("piped");
     let errors = child.stderr.take().expect("piped");
+    #[cfg(unix)]
+    let (output, errors) = (BuildPipe(output, stop), BuildPipe(errors, stop));
     thread::scope(|scope| {
         let out = scope.spawn(|| follow(folder, output, worker));
         let err = scope.spawn(|| follow(folder, errors, worker));
@@ -244,6 +246,7 @@ fn run(
             loop {
                 if stop.load(Ordering::Acquire) {
                     if let Err(error) = stop_tree(&mut child) {
+                        child.kill().ok();
                         worker.send(Incoming::Output(format!("Could not stop the build tree ({error}). Check for running tools.\n"))).ok();
                     }
                     break;
@@ -259,6 +262,34 @@ fn run(
         problems.extend(err.join().unwrap_or_default());
         (success, problems)
     })
+}
+
+// A tool can leave the build process group and retain its output pipes.
+// Poll before each read so cancellation can end both readers without EOF.
+#[cfg(unix)]
+struct BuildPipe<'a, R>(R, Option<&'a AtomicBool>);
+
+#[cfg(unix)]
+impl<R: Read + std::os::fd::AsFd> Read for BuildPipe<'_, R> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        use rustix::event::{PollFd, PollFlags, Timespec, poll};
+        let Some(stop) = self.1 else {
+            return self.0.read(buf);
+        };
+        let timeout = Timespec {
+            tv_sec: 0,
+            tv_nsec: 50_000_000,
+        };
+        while !stop.load(Ordering::Acquire) {
+            let mut pipe = [PollFd::new(&self.0, PollFlags::IN)];
+            match poll(&mut pipe, Some(&timeout)) {
+                Ok(0) | Err(rustix::io::Errno::INTR) => continue,
+                Ok(_) => return self.0.read(buf),
+                Err(error) => return Err(error.into()),
+            }
+        }
+        Ok(0)
+    }
 }
 
 #[cfg(unix)]

@@ -219,7 +219,7 @@ impl Worker {
                 if self.building.take().is_some_and(|job| job.cancelled()) {
                     report.cancelled = true;
                     report.success = false;
-                    self.output("Build cancelled. Build again before programming.\n".into());
+                    self.output("Build cancelled. Check for detached tools and rebuild before programming.\n".into());
                 }
                 self.last_build_failed = !report.success;
                 if report.success && self.session.is_none() {
