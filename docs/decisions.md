@@ -116,4 +116,13 @@ The Pico SDK is put together in the same way, from Raspberry Pi's release and th
 
 ## 17. Where QEMU comes from
 
-**Open.** The emulator needs QEMU, and so far the user installs it. The QEMU project itself publishes only its source, and refers to Homebrew and MacPorts on macOS and to MSYS2 or Stefan Weil's installers on Windows. Two others offer programs that need no installer: the xPack project (9.2.4, 34 to 43 MB, for all our systems) and the host tools of the Zephyr SDK. Neither was run here, and it is not known whether the second contains QEMU for Arm on every system. Both would add a project that we depend on, so the owner decides.
+**The user installs it.** The emulator needs QEMU. The QEMU project itself publishes only its source, and refers to Homebrew and MacPorts on macOS and to MSYS2 or Stefan Weil's installers on Windows.
+
+The owner allowed the packages of the xPack project, which need no installer. Both newest ones, 9.2.4 and 8.2.6, were tried on an Apple Silicon Mac against the tests of the emulated chip, which all pass with QEMU 11.2 from Homebrew:
+
+- The first data breakpoint that is hit stops QEMU for good. It does not even answer a request to halt. Other machines and options did not help.
+- What the debugger writes to a peripheral is lost, although QEMU says that it was written.
+
+Together, 25 of 30 tests of a session failed with 9.2.4. With 8.2.6 only the data breakpoints were tried.
+
+An emulator that hangs is worse than one that must be installed, so `blinkwright install` does not offer it. Look again when xPack has QEMU 11 or later: run `cargo test -p engine --test session` with it first in `PATH`. The host tools of the Zephyr SDK were not tried.

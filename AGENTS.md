@@ -90,6 +90,7 @@ The interface is what makes Blinkwright better than other IDEs, so clarity comes
 - On Windows, `canonicalize` of the standard library returns `\\?\C:\…`, which Git and clangd do not understand. Use `dunce::canonicalize`. Clippy checks it.
 - The window cannot be compiled for Windows or Linux from a Mac.
 - Zephyr ignores an `app.overlay` that is added after the first build, without a word, and fails if one is deleted. `notice_overlay` in `crates/engine/src/devicetree` makes it look again. CMake refuses a cache with a comment that has no entry.
+- QEMU 9.2.4 and 8.2.6 hang at the first data breakpoint. Use 11 for the tests with the emulated chip.
 - QEMU does not emulate the clocks of most Zephyr boards. Use `qemu_cortex_m0`, `mps2/an386` or `mps2/an521/cpu0`.
 - An emulated ESP32-S3 needs `CONFIG_ESP_CONSOLE_SECONDARY_NONE=y`. After another `chip`, delete `sdkconfig` and `build`.
 - Clang describes `s1` as the second half of `d0`, and keeps the addresses of variables in a table. GCC does neither, so test changes of `crates/symbols` also with `sample-clang-O2.elf`. Without a linker script, LLVM's linker fills the gap between flash and RAM, and the ELF file has 134 MB.

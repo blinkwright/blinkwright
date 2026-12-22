@@ -55,7 +55,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** Click beside a line in the window, and a real board stops there.
 
-3 of 17 functions done, 14 in preview.
+11 of 17 functions done, 6 in preview.
 
 ### Work to do
 
@@ -67,25 +67,25 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [ ] Identify an STM32 without reset or halt *(preview)*
 - [ ] J-Link: full control *(preview)*
 - [ ] ST-LINK/V2, V2-1, V3: full control *(preview)*
-- [ ] Attach to a running program without reset *(preview)*
+- [x] Attach to a running program without reset
 - [x] Window, command line and assistants share one session
 - [x] Debug on an emulated chip, without a board
-- [ ] Breakpoints with a click beside the line *(preview)*
+- [x] Breakpoints with a click beside the line
 - [ ] List of breakpoints, to switch off or remove *(preview)*
-- [ ] Run, halt, step over *(preview)*
-- [ ] Step into, step out, run to cursor, step one instruction *(preview)*
-- [ ] Reset, and reset then halt *(preview)*
-- [ ] Call stack *(preview)*
+- [x] Run, halt, step over
+- [x] Step into, step out, run to cursor, step one instruction
+- [x] Reset, and reset then halt
+- [x] Call stack
 - [ ] True state of each breakpoint and free hardware slots *(preview)*
-- [ ] Conditions and hit counts *(preview)*
-- [ ] Print a message without changing the source *(preview)*
+- [x] Conditions and hit counts
+- [x] Print a message without changing the source
 - [x] Commands with readable or JSON output
 
 ## 3. Live inspection
 
 **Goal:** See and change every variable, register and byte of a running board.
 
-10 of 27 functions done, 17 in preview.
+18 of 27 functions done, 9 in preview.
 
 ### Work to do
 
@@ -96,14 +96,14 @@ The steps are in the order of work and have no dates. All functions by area are 
 ### Functions
 
 - [ ] Explain a peripheral register in the code, from SVD *(preview)*
-- [ ] Stop when a variable changes, is read or written *(preview)*
+- [x] Stop when a variable changes, is read or written
 - [x] Disassembly mixed with source
 - [x] Live Watch: variables while the program runs
-- [ ] Add any C expression, change a value while running *(preview)*
+- [x] Add any C expression, change a value while running
 - [ ] Open structures and arrays, choose the number format *(preview)*
 - [x] Choose the rate, see the achieved one
 - [x] Plot variables over time
-- [ ] Record values to a file *(preview)*
+- [x] Record values to a file
 - [x] Local variables of each function in the call stack
 - [ ] List and filter all static variables *(preview)*
 - [x] Core registers
@@ -113,13 +113,13 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [ ] Warn before reading a register that changes when read *(preview)*
 - [ ] Memory view with changed bytes marked *(preview)*
 - [ ] Any address: RAM, flash, peripherals, external memory *(preview)*
-- [ ] Edit, fill and search memory *(preview)*
-- [ ] Save memory to a file, compare it with a file or the program *(preview)*
+- [x] Edit, fill and search memory
+- [x] Save memory to a file, compare it with a file or the program
 - [x] Memory shown as variables with names and types
-- [ ] Stack content and highest use, with a limit *(preview)*
-- [ ] Explain a fault in words, with the line that caused it *(preview)*
+- [x] Stack content and highest use, with a limit
+- [x] Explain a fault in words, with the line that caused it
 - [x] Save the state of the board and open it later without hardware
-- [ ] RTT terminal *(preview)*
+- [x] RTT terminal
 - [x] Semihosting output
 - [ ] Every debug function as a command *(preview)*
 
@@ -176,7 +176,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** See, commit and exchange changes with Git without leaving the window, and without ever losing work.
 
-16 of 18 functions done, 2 in preview.
+17 of 18 functions done, 1 in preview.
 
 ### Work to do
 
@@ -198,7 +198,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [x] Clone, fetch, pull and push
 - [x] Ask for passwords, passphrases and new servers in the window
 - [x] Resolve conflicts: choose a side for each place, both, or edit by hand
-- [ ] Tell which commit the program on the chip was built from *(preview)*
+- [x] Tell which commit the program on the chip was built from
 - [x] Flash and RAM that the changes cost since the last commit
 - [x] New projects with a repository and a first commit
 - [x] Warn before a commit with private keys or very large files
@@ -211,7 +211,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** A script or an AI assistant works on the same session as you, within limits you set.
 
-1 of 4 functions done, 3 in preview.
+3 of 4 functions done, 1 in preview.
 
 ### Work to do
 
@@ -220,10 +220,10 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 ### Functions
 
-- [ ] MCP server for AI assistants *(preview)*
+- [x] MCP server for AI assistants
 - [ ] Permission levels: observe, control, modify, destroy *(preview)*
 - [x] Show which client halted or changed something
-- [ ] Automated tests on real boards, with exit codes *(preview)*
+- [x] Automated tests on real boards, with exit codes
 
 ## 7. Nordic, ESP32 and Zephyr
 
@@ -262,7 +262,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** See what the firmware did over time, not only where it is now.
 
-1 of 9 functions done, 8 in preview.
+2 of 9 functions done, 7 in preview.
 
 ### Work to do
 
@@ -278,7 +278,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [ ] One timeline for interrupts, tasks, variables and messages *(preview)*
 - [ ] Where the time goes, by function and interrupt *(preview)*
 - [ ] FreeRTOS: tasks with their stacks and state *(preview)*
-- [ ] Heap of FreeRTOS and newlib: blocks, their owners, free pieces and damage *(preview)*
+- [x] Heap of FreeRTOS and newlib: blocks, their owners, free pieces and damage
 - [ ] Queues, semaphores, mutexes and timers of FreeRTOS and Zephyr *(preview)*
 - [ ] ThreadX: threads, queues, semaphores and timers *(preview)*
 

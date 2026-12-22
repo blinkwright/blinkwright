@@ -9,7 +9,7 @@ The editor, the build, the debugger, the command line and the MCP server work wi
 | Board | Probe | Result |
 | --- | --- | --- |
 | NUCLEO-F446RE | Its ST-LINK, turned into a J-Link | All checks passed |
-| NUCLEO-F401RE | Its ST-LINK/V2-1 | All checks passed |
+| NUCLEO-F401RE | Its ST-LINK/V2-1 | All checks passed, also with FreeRTOS, ThreadX, LLVM and in the window |
 | NUCLEO-F031K6 | Its ST-LINK/V2-1 | All checks passed |
 | STM32F746G-DISCO | Its ST-LINK/V2-1, and the same turned into a J-Link | All checks passed with both |
 | nRF52-DK | Its J-Link | All checks passed, also with Zephyr |
@@ -20,6 +20,9 @@ The details are in [hardware.md](hardware.md).
 
 ## Current development
 
+- The NUCLEO-F401RE with its ST-LINK/V2-1 closed what had waited for a real board. Three runs of `test-board` are recorded: the board program, FreeRTOS and ThreadX. Without a record, the board program built with Arm's LLVM at `-O2` passed the same 21 checks. In the window the automatic run passed: breakpoint, steps, 998 samples per second, serial port, a crash, a saved state, timing and timeline. On the command line these gave the right result: the heap of newlib-nano and FreeRTOS with a damaged block, what each thread can need of its stack, semihosting, RTT, conditions, printed messages, data breakpoints, memory, and the commit of the program. Over MCP a session with breakpoints and variables worked. The starters with and without HAL ran. `features.toml` has the new states, and says what is still open. No fault was found.
+- The FreeRTOS and ThreadX programs for that run were copies of `firmware/freertos` and `firmware/threadx` with 512 KB of flash, 96 KB of RAM, 16 MHz and `core_clock_hz = 16000000`. Without the last line the checks over SWO fail, because these programs do not name the speed of their core.
+- QEMU of the xPack project was tried and is not offered, because it hangs at data breakpoints, see [decision 17](decisions.md#17-where-qemu-comes-from).
 - The Pico SDK 2.3.1 is installed like the other tools: with the button of a new project, in *Settings → Tools*, with `blinkwright install pico-sdk`, and over MCP. It has 19 MB without BTstack, see [decision 16](decisions.md#16-the-pico-sdk-without-btstack). Tried on macOS with an empty home folder on the command line: the starter was built for `pico`, `pico2` and `pico2_w`, also in a project created before the installation. The SDK, TinyUSB and Mbed TLS were the same files as in a clone. The three programs were the same, byte for byte, as with that clone in the same folder. The builds used an installed `picotool`. Without one, the SDK builds it from the internet, which was not tried. Neither were MCP, the button, Windows and Linux. No board was connected.
 - STM32CubeF0 1.12.0 and F4 1.28.3 are installed like the other tools: with the button of a new project, in *Settings → Tools*, with `blinkwright install cube-f0` or `cube-f4`, and over MCP. Only the drivers are downloaded, 19 and 28 MB, see [decision 15](decisions.md#15-stm32cubef0-and-f4-are-put-together-from-sts-repositories). Tried on macOS with an empty home folder: both real downloads, F4 on the command line and F0 over MCP, and all three HAL starters built, also one of each family that was created before the installation. The programs for the F401RE and F446RE were the same, byte for byte, as with ST's complete package. For the F0 this was not compared. The page was seen in both themes, but nobody clicked its button for these packages. Windows and Linux were not tried, and no program ran on a board.
 - Projects of the Pico SDK can be opened, made, built and uploaded over USB, see [commands.md](commands.md#raspberry-pi-pico). `crates/project/src/pico.rs` has the commands and `crates/tools/src/pico.rs` finds the SDK, its boards and registers. SDK 2.3.1 with GCC 16.2 built the starter for `pico`, `pico2` and `pico2_w`. **No board was connected**: `picotool` was only seen to say that it finds none. QEMU has no RP2040 or RP2350, so nothing about debugging is known.
@@ -179,7 +182,7 @@ Follow the [delivery checklist](delivery.md) and [feature registry](features.md)
 
 ## Next
 
-1. Install STM32CubeProgrammer once with the guided installation on a clean computer (`guided-setup`), and also on Windows and Linux. Try the button for STM32CubeF0, F4 and the Pico SDK there too. Then QEMU, whose source is [open](decisions.md#17-where-qemu-comes-from), Zephyr and ESP-IDF. The NUCLEO-C5A3ZG is set aside, because its USB connection fails.
+1. Install STM32CubeProgrammer once with the guided installation on a clean computer (`guided-setup`), and also on Windows and Linux. Try the button for STM32CubeF0, F4 and the Pico SDK there too. Then Zephyr and ESP-IDF. The NUCLEO-C5A3ZG is set aside, because its USB connection fails.
 2. Extend device metadata and connection capabilities with additional reviewed bank layouts and session-level core selection. Validate additional exact device, tool and probe combinations during the hardware phase.
 3. Try Git with servers on the internet, and the password dialogs on Windows and Linux. Try the terminal there too. Try the warning about lost `USER CODE` places with real files. Try `blinkwright install llvm` from the download to the first build, also on Windows and Linux. Continue with file associations and analysis integrations in the [feature plan](delivery.md#feature-work-before-platform-acceptance). Continue SDK pins.
 4. Defer distribution, native platform acceptance, detached Windows process tests and real board runs until the feature phase is complete.
@@ -192,13 +195,15 @@ The [community validation plan](delivery.md#community-hardware-validation-and-ai
    1. Adafruit ESP32 Feather (ESP-WROOM-32): J-Link at GPIO 12 to 15, and USB for its power and serial port.
    2. An own board with an ESP32-WROOM-32D: the same, if these pins can be reached.
    3. nRF54LM20-DK and nRF9151-DK, with the programs of Zephyr. Read the protection first, because unlocking erases the chip.
-2. **The window with more boards.** So far only the NUCLEO-F446RE was used in it. The checks by hand in [hardware.md](hardware.md) belong to it.
+2. **The window with more boards.** So far only the NUCLEO-F446RE with J-Link and the NUCLEO-F401RE with ST-LINK were used in it. The checks by hand in [hardware.md](hardware.md) belong to it.
 3. **A look at the window together with the owner**: threads, timing, settings. It was built while the monitor was off.
 4. Set what real boards have proven to `done` in `features.toml`.
 5. Then the roadmap: registers of the other core of an ESP32, unlock a Nordic chip, both cores of an nRF5340.
 
 ## Known problems
 
+- QEMU 9.2.4 and 8.2.6 hang at the first data breakpoint, and 9.2.4 loses what the debugger writes to peripherals. Linux distributions may have such versions. QEMU 11.2 works. Blinkwright does not check the version yet.
+- A breakpoint that an assistant has set stays after its MCP server has ended, and stops the program of the next client.
 - If another debugger leaves an ESP32-C6 halted, its watchdog resets it, and the next connection takes 5 seconds.
 - If a program on an ESP32 restarts the chip, breakpoints in its RAM can be lost. Those in the flash are set again.
 - The F031K6 was tested before `test-board` had the checks `fault` and `attach-memory`. Run it again when it is connected.

@@ -2,7 +2,7 @@
 
 # Features
 
-**77 of 167 done**, 82 in preview. The order of work is in the [roadmap](roadmap.md).
+**97 of 167 done**, 62 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -34,7 +34,7 @@
 
 ## Version control
 
-16 of 18 done
+17 of 18 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -48,7 +48,7 @@
 | Clone, fetch, pull and push<br><sub>Tested with servers on this computer: folders, HTTP and SSH</sub> | [● Done](../crates/git/tests/repositories.rs) | Version control |
 | Ask for passwords, passphrases and new servers in the window<br><sub>Blinkwright stores nothing. Tested on macOS with servers on this computer</sub> | [● Done](../apps/gui/src/git/sign_in.rs) | Version control |
 | Resolve conflicts: choose a side for each place, both, or edit by hand | [● Done](../apps/gui/src/git/window_tests.rs) | Version control |
-| Tell which commit the program on the chip was built from<br><sub>Tested on the emulated chip only. Knows builds made on this computer. On an ESP32 only the last build</sub> | ◐ Preview | Version control |
+| Tell which commit the program on the chip was built from<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK. Knows builds made on this computer. On an ESP32 only the last build</sub> | [● Done](../crates/engine/tests/origin.rs) | Version control |
 | Flash and RAM that the changes cost since the last commit<br><sub>Compared with the last commit that was built on this computer</sub> | [● Done](../crates/versions/tests/builds.rs) | Version control |
 | New projects with a repository and a first commit | [● Done](../crates/versions/tests/builds.rs) | Version control |
 | Warn before a commit with private keys or very large files | [● Done](../apps/gui/src/git/window_tests.rs) | Version control |
@@ -86,15 +86,15 @@
 
 ## Probes and targets
 
-2 of 11 done
+3 of 11 done
 
 | Function | Status | Step |
 | --- | --- | --- |
-| Find connected probes<br><sub>Waits for a test with real probes</sub> | ◐ Preview | Run control |
-| Identify an STM32 without reset or halt<br><sub>Waits for a test with real probes</sub> | ◐ Preview | Run control |
+| Find connected probes<br><sub>Found the ST-LINK of a NUCLEO-F401RE. An automated test is missing</sub> | ◐ Preview | Run control |
+| Identify an STM32 without reset or halt<br><sub>Works on a NUCLEO-F401RE with its ST-LINK. An automated test is missing</sub> | ◐ Preview | Run control |
 | J-Link: full control<br><sub>SEGGER's library. Waits for a test with real probes</sub> | ◐ Preview | Run control |
-| ST-LINK/V2, V2-1, V3: full control<br><sub>Our own driver. Waits for a test with real probes</sub> | ◐ Preview | Run control |
-| Attach to a running program without reset<br><sub>Waits for a test with real probes</sub> | ◐ Preview | Run control |
+| ST-LINK/V2, V2-1, V3: full control<br><sub>Our own driver. ST-LINK/V2-1 passed all checks on three Nucleo and Discovery boards. V2 and V3 wait for a test</sub> | ◐ Preview | Run control |
+| Attach to a running program without reset<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](../apps/cli/tests/debugging.rs) | Run control |
 | Window, command line and assistants share one session | [● Done](../apps/cli/tests/debugging.rs) | Run control |
 | Debug on an emulated chip, without a board<br><sub>QEMU, for STM32F4</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Run control |
 | Raspberry Pi Pico: build, program and debug the RP2040 and RP2350<br><sub>Projects of the pico-sdk and a starter: build, choice of the board, registers, and upload over USB with picotool. Built for pico, pico2 and pico2_w. **No board was connected**: neither the upload nor debugging with J-Link was tried, and the Debug Probe is not supported yet</sub> | ◐ Preview | More hardware |
@@ -129,51 +129,51 @@
 
 ## Run control
 
-1 of 11 done
+9 of 11 done
 
 | Function | Status | Step |
 | --- | --- | --- |
-| Breakpoints with a click beside the line<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Run control |
-| List of breakpoints, to switch off or remove<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Run control |
-| Run, halt, step over<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Run control |
-| Step into, step out, run to cursor, step one instruction<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Run control |
-| Reset, and reset then halt<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Run control |
-| Call stack<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Run control |
-| True state of each breakpoint and free hardware slots<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Run control |
-| Conditions and hit counts<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Run control |
-| Print a message without changing the source<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Run control |
-| Stop when a variable changes, is read or written<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
+| Breakpoints with a click beside the line<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK, in the window too</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Run control |
+| List of breakpoints, to switch off or remove<br><sub>On a NUCLEO-F401RE lines were added, listed and cleared. Switching off was not tried there</sub> | ◐ Preview | Run control |
+| Run, halt, step over<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK, in the window too</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Run control |
+| Step into, step out, run to cursor, step one instruction<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](../crates/engine/tests/session.rs) | Run control |
+| Reset, and reset then halt<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](../crates/engine/tests/session.rs) | Run control |
+| Call stack<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK, in the window too</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Run control |
+| True state of each breakpoint and free hardware slots<br><sub>A NUCLEO-F401RE told which breakpoints exceed its limit. The free slots were not looked at</sub> | ◐ Preview | Run control |
+| Conditions and hit counts<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](../crates/engine/tests/session.rs) | Run control |
+| Print a message without changing the source<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](../crates/engine/tests/session.rs) | Run control |
+| Stop when a variable changes, is read or written<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
 | Disassembly mixed with source<br><sub>Tested on a NUCLEO-F446RE in the window</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
 
 ## Live inspection
 
-9 of 23 done
+16 of 23 done
 
 | Function | Status | Step |
 | --- | --- | --- |
 | Live Watch: variables while the program runs<br><sub>Tested on a NUCLEO-F446RE in the window</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
-| Add any C expression, change a value while running<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
-| Open structures and arrays, choose the number format<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
+| Add any C expression, change a value while running<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
+| Open structures and arrays, choose the number format<br><sub>On a NUCLEO-F401RE structures, hexadecimal and binary. Arrays only on the emulated chip</sub> | ◐ Preview | Live inspection |
 | Choose the rate, see the achieved one<br><sub>Tested on a NUCLEO-F446RE in the window</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
 | Plot variables over time<br><sub>Tested on a NUCLEO-F446RE in the window</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
-| Record values to a file<br><sub>`blinkwright watch` writes CSV</sub> | ◐ Preview | Live inspection |
+| Record values to a file<br><sub>`blinkwright watch` writes CSV. Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](../apps/cli/tests/debugging.rs) | Live inspection |
 | Local variables of each function in the call stack<br><sub>Tested on a NUCLEO-F446RE in the window</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
-| List and filter all static variables<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
+| List and filter all static variables<br><sub>The list with values was seen with a NUCLEO-F401RE. The filter only on the emulated chip</sub> | ◐ Preview | Live inspection |
 | Core registers<br><sub>Tested on a NUCLEO-F446RE in the window</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
 | Peripheral registers with their fields, from SVD<br><sub>Tested on a NUCLEO-F446RE in the window</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
-| Change a field, mark what changed, search by name<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
+| Change a field, mark what changed, search by name<br><sub>On a NUCLEO-F401RE a field was changed. Marks and search in the window only on the emulated chip</sub> | ◐ Preview | Live inspection |
 | Own groups with the registers you use<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
-| Warn before reading a register that changes when read<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
-| Memory view with changed bytes marked<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
-| Any address: RAM, flash, peripherals, external memory<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
-| Edit, fill and search memory<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
-| Save memory to a file, compare it with a file or the program<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
+| Warn before reading a register that changes when read<br><sub>A NUCLEO-F401RE showed the data register of USART2 as changing when read, without reading it. The question before reading was tried only on the emulated chip</sub> | ◐ Preview | Live inspection |
+| Memory view with changed bytes marked<br><sub>Seen in the window with a NUCLEO-F401RE. The marks only on the emulated chip</sub> | ◐ Preview | Live inspection |
+| Any address: RAM, flash, peripherals, external memory<br><sub>RAM, flash and peripherals of a NUCLEO-F401RE. External memory waits for a comparison</sub> | ◐ Preview | Live inspection |
+| Edit, fill and search memory<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
+| Save memory to a file, compare it with a file or the program<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
 | Memory shown as variables with names and types<br><sub>Tested on a NUCLEO-F446RE in the window</sub> | [● Done](../crates/symbols/tests/sample.rs) | Live inspection |
-| Stack content and highest use, with a limit<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
-| Explain a fault in words, with the line that caused it<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
+| Stack content and highest use, with a limit<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
+| Explain a fault in words, with the line that caused it<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK, in the window too</sub> | [● Done](../apps/cli/tests/debugging.rs) | Live inspection |
 | Save the state of the board and open it later without hardware<br><sub>Tested on a NUCLEO-F446RE in the window. Arm cores only</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
-| RTT terminal<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
-| Semihosting output<br><sub>Tested on a NUCLEO-F446RE. Arm cores only, output only, no files</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
+| RTT terminal<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
+| Semihosting output<br><sub>Tested on a NUCLEO-F446RE with J-Link and a NUCLEO-F401RE with ST-LINK. Arm cores only, output only, no files</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
 
 ## Build and flash
 
@@ -184,8 +184,8 @@
 | Build with CMake and Ninja, errors linked to the source<br><sub>The wanted build command can be set in the project</sub> | ◐ Preview | Build and projects |
 | Cancel a build and prevent automatic programming<br><sub>Tested on macOS with GUI, CLI and MCP clients</sub> | ◐ Preview | Build and projects |
 | Download the Arm GNU compiler, CMake and Ninja, with a fixed version | [● Done](../crates/tools/src/install.rs) | Build and projects |
-| Download the LLVM compiler for Arm<br><sub>Optional. A starter and the demo were built and debugged on the emulated chip. The packages for Windows and Linux were not tried</sub> | ◐ Preview | Build and projects |
-| Program, verify and erase flash<br><sub>Writes and verifies ELF files. Waits for a test with real probes</sub> | ◐ Preview | Build and projects |
+| Download the LLVM compiler for Arm<br><sub>Optional. A starter and the demo were built and debugged on the emulated chip, and the board program at -O2 passed all checks on a NUCLEO-F401RE. The packages for Windows and Linux were not tried</sub> | ◐ Preview | Build and projects |
+| Program, verify and erase flash<br><sub>Writes and verifies ELF files, tested on a NUCLEO-F401RE. There is no command that only erases</sub> | ◐ Preview | Build and projects |
 | Write external flash of the emulated STM32F405 and F407<br><sub>Only the debugger sees it. QEMU has no such memory for the program</sub> | [● Done](../crates/engine/tests/session.rs) | Build and projects |
 | Write external flash of an STM32, with ST's loaders<br><sub>Through STM32CubeProgrammer with an ST-LINK. Tested on an STM32F746G-DISCO. J-Link uses SEGGER's own loaders, which were not tried</sub> | [● Done](../crates/probe-stlink/src/programmer.rs) | Build and projects |
 | Read the option bytes and protection of an STM32<br><sub>Never writes. All values of an STM32F401 were the same as in STM32CubeProgrammer. Other chips were not tried</sub> | ◐ Preview | Build and projects |
@@ -210,7 +210,7 @@
 | Open CubeMX and other project formats as text or in a registered tool<br><sub>Workspace command for CubeMX, IAR and Keil via OS associations. Manual application selection remains open</sub> | ◐ Preview | Build and projects |
 | Run external static analysis with MISRA C and other safety rule profiles<br><sub>clang-tidy for all own files of the last build, with findings in the list of problems, on the command line and over MCP. The GCC analyzer for STM32 starters. MISRA C is pending</sub> | ◐ Preview | Build and projects |
 | New project from a chip or a board<br><sub>Welcome screen, searchable targets, compatible applications, destination validation and optional first build</sub> | ◐ Preview | Build and projects |
-| STM32 HAL blink starters with pinned CubeF0 and CubeF4 packages<br><sub>Standalone builds and vector checks on F031K6, F401RE and F446RE templates. Physical runs pending.</sub> | ◐ Preview | Build and projects |
+| STM32 HAL blink starters with pinned CubeF0 and CubeF4 packages<br><sub>Standalone builds and vector checks on F031K6, F401RE and F446RE templates. The one for the F401RE ran on its board: the LED pin changed every 500 ms. The other two wait for theirs.</sub> | ◐ Preview | Build and projects |
 | Open STM32CubeMX projects that use CMake<br><sub>Inspect one .ioc file and confirm the chip before import. CubeMX launch and regeneration remain open</sub> | ◐ Preview | Build and projects |
 | Flash and RAM use by region, file and symbol | [● Done](../apps/cli/tests/starters.rs) | Build and projects |
 | Stack use by call path, without running<br><sub>Arm Cortex-M and 32-bit RISC-V. Compared with GCC for M0, M4, M33 and six kinds of RISC-V. Calls through pointers, recursion and the ROM are named, not counted</sub> | [● Done](../crates/project/src/stack/tests.rs) | Trace and timing |
@@ -219,20 +219,20 @@
 
 ## Command line and assistants
 
-2 of 6 done
+4 of 6 done
 
 | Function | Status | Step |
 | --- | --- | --- |
 | Commands with readable or JSON output | [● Done](../apps/cli/tests/debugging.rs) | Run control |
-| Every debug function as a command<br><sub>Every debug function of the window. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
-| MCP server for AI assistants<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Automation |
+| Every debug function as a command<br><sub>Every debug function of the window. Nearly all were tried on a NUCLEO-F401RE</sub> | ◐ Preview | Live inspection |
+| MCP server for AI assistants<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK: breakpoints, steps, variables, registers and a data breakpoint</sub> | [● Done](../apps/cli/tests/assistant.rs) | Automation |
 | Permission levels: observe, control, modify, destroy<br><sub>Nothing can erase a whole chip yet, so the last level has no tools</sub> | ◐ Preview | Automation |
 | Show which client halted or changed something<br><sub>Beside the state, in Build output, with `blinkwright actions` and MCP `recent_actions`</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Automation |
-| Automated tests on real boards, with exit codes<br><sub>`blinkwright test-board`. Results are in docs/hardware.md</sub> | ◐ Preview | Automation |
+| Automated tests on real boards, with exit codes<br><sub>`blinkwright test-board`. Results are in docs/hardware.md</sub> | [● Done](../apps/cli/tests/debugging.rs) | Automation |
 
 ## Trace and timing
 
-0 of 10 done
+1 of 10 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -240,9 +240,9 @@
 | Record each access to a variable<br><sub>Up to four at once on Cortex-M3, M4 and M7, over SWO. Tested on an STM32F4 with J-Link and ST-LINK, and on an nRF52832 with J-Link</sub> | ◐ Preview | Trace and timing |
 | One timeline for interrupts, tasks, variables and messages<br><sub>Over SWO. Tested on an STM32F4 with J-Link and ST-LINK, and on an nRF52832 with J-Link, also with FreeRTOS and Zephyr. Messages over RTT have no time and are not in it</sub> | ◐ Preview | Trace and timing |
 | Where the time goes, by function and interrupt<br><sub>Tested on an STM32F4 with J-Link and ST-LINK, and on an nRF52832 with J-Link</sub> | ◐ Preview | Trace and timing |
-| FreeRTOS: tasks with their stacks and state<br><sub>Emulated Cortex-M3, M4 and M33, ESP32, ESP32-C3 and S3. Tested on an ESP32-C6</sub> | ◐ Preview | Trace and timing |
-| Heap of FreeRTOS and newlib: blocks, their owners, free pieces and damage<br><sub>Emulated Cortex-M4</sub> | ◐ Preview | Trace and timing |
+| FreeRTOS: tasks with their stacks and state<br><sub>Emulated Cortex-M3, M4 and M33, ESP32, ESP32-C3 and S3. Tested on an ESP32-C6 and a NUCLEO-F401RE</sub> | ◐ Preview | Trace and timing |
+| Heap of FreeRTOS and newlib: blocks, their owners, free pieces and damage<br><sub>Emulated Cortex-M4. newlib-nano and heap_4 also on a NUCLEO-F401RE</sub> | [● Done](../crates/engine/tests/session.rs) | Trace and timing |
 | Queues, semaphores, mutexes and timers of FreeRTOS and Zephyr<br><sub>Emulated Cortex-M4. Tested with FreeRTOS on an STM32F446 and with Zephyr on an nRF52832, both with J-Link</sub> | ◐ Preview | Trace and timing |
-| ThreadX: threads, queues, semaphores and timers<br><sub>Ports for Arm with one core. Tested on an STM32F401 with ST-LINK. Emulated Cortex-M0 and M4</sub> | ◐ Preview | Trace and timing |
+| ThreadX: threads, queues, semaphores and timers<br><sub>Ports for Arm with one core. Tested on a NUCLEO-F401RE with its ST-LINK. Emulated Cortex-M0 and M4. An automated test is missing</sub> | ◐ Preview | Trace and timing |
 | Power measurement<br><sub>STLINK-V3PWR first</sub> | ○ Planned | More hardware |
 | Instruction trace and code coverage<br><sub>Needs a trace probe such as J-Trace</sub> | ○ Planned | More hardware |
