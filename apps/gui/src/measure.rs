@@ -1033,6 +1033,21 @@ async fn board(
         });
         cx.background_executor().timer(SETTLE * 5).await;
         picture("board-accesses", cx).await?;
+        bottom.update(cx, |bottom, cx| {
+            bottom.select(Tab::Timeline, cx);
+            bottom.timeline().update(cx, |timeline, cx| {
+                timeline.set_length(0.01, cx);
+                timeline.record(vec!["wave.level".into(), "average".into()], cx);
+            });
+        });
+        cx.background_executor().timer(SETTLE * 5).await;
+        picture("board-timeline", cx).await?;
+        let view = bottom.read_with(cx, |bottom, _| bottom.timeline());
+        let seconds = view.read_with(cx, |view, _| view.received());
+        println!("ok {seconds:.1} s in the timeline");
+        if seconds < 1.0 {
+            return Err("the timeline received nothing".into());
+        }
     }
     let script = dunce::canonicalize(folder.join("../common/memory.ld.in"))?;
     cx.update(|window, cx| {

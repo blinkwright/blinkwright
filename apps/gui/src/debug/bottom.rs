@@ -27,6 +27,7 @@ use super::{
     session::Session,
     text::{Text, text_view},
     threads::ThreadsView,
+    timeline::TimelineView,
     timing::TimingView,
     traces::WINDOWS,
     variables::VariablesView,
@@ -41,6 +42,7 @@ pub enum Tab {
     Memory,
     Peripherals,
     Threads,
+    Timeline,
     Timing,
     Accesses,
     Program,
@@ -49,13 +51,14 @@ pub enum Tab {
     Shell,
 }
 
-const TABS: [(Tab, &str); 12] = [
+const TABS: [(Tab, &str); 13] = [
     (Tab::Plot, "Plot"),
     (Tab::Variables, "Variables"),
     (Tab::Assembly, "Assembly"),
     (Tab::Memory, "Memory"),
     (Tab::Peripherals, "Peripherals"),
     (Tab::Threads, "Threads"),
+    (Tab::Timeline, "Timeline"),
     (Tab::Timing, "Timing"),
     (Tab::Accesses, "Accesses"),
     (Tab::Program, "Program output"),
@@ -72,6 +75,7 @@ pub struct BottomPanel {
     memory: Entity<MemoryView>,
     peripherals: Entity<PeripheralsView>,
     threads: Entity<ThreadsView>,
+    timeline: Entity<TimelineView>,
     timing: Entity<TimingView>,
     accesses: Entity<AccessesView>,
     serial: Entity<SerialView>,
@@ -116,6 +120,7 @@ impl BottomPanel {
         Self {
             accesses,
             assembly,
+            timeline: cx.new(|cx| TimelineView::new(session.clone(), window, cx)),
             timing,
             variables: cx.new(|cx| VariablesView::new(session.clone(), window, cx)),
             memory: cx.new(|cx| MemoryView::new(session.clone(), window, cx)),
@@ -146,6 +151,9 @@ impl BottomPanel {
         });
         self.threads.update(cx, |threads, cx| {
             threads.set_visible(tab == Tab::Threads, cx);
+        });
+        self.timeline.update(cx, |timeline, cx| {
+            timeline.set_visible(tab == Tab::Timeline, cx);
         });
         self.timing.update(cx, |timing, cx| {
             timing.set_visible(tab == Tab::Timing, cx);
@@ -185,6 +193,11 @@ impl BottomPanel {
     #[cfg(feature = "measure")]
     pub fn accesses(&self) -> Entity<AccessesView> {
         self.accesses.clone()
+    }
+
+    #[cfg(feature = "measure")]
+    pub fn timeline(&self) -> Entity<TimelineView> {
+        self.timeline.clone()
     }
 
     #[cfg(feature = "measure")]
@@ -356,6 +369,7 @@ impl Render for BottomPanel {
             Tab::Memory => self.memory.clone().into_any_element(),
             Tab::Peripherals => self.peripherals.clone().into_any_element(),
             Tab::Threads => self.threads.clone().into_any_element(),
+            Tab::Timeline => self.timeline.clone().into_any_element(),
             Tab::Timing => self.timing.clone().into_any_element(),
             Tab::Accesses => self.accesses.clone().into_any_element(),
             Tab::Program => self.terminal(cx),
@@ -369,7 +383,7 @@ impl Render for BottomPanel {
         let shown = |tab: Tab| match tab {
             _ if tab == self.tab => true,
             Tab::Threads => has(|connection| connection.system.is_some()),
-            Tab::Timing | Tab::Accesses => has(|connection| connection.swo),
+            Tab::Timeline | Tab::Timing | Tab::Accesses => has(|connection| connection.swo),
             _ => true,
         };
         let tabs = TABS.into_iter().filter(|(tab, _)| shown(*tab));

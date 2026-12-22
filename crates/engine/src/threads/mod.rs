@@ -117,6 +117,26 @@ pub(crate) fn system(program: &Program) -> Option<&'static str> {
     SYSTEMS.iter().find(has).map(|system| system.name)
 }
 
+/// The variable with the thread that runs, for programs with one core.
+pub(crate) fn current(program: &Program) -> Option<&'static str> {
+    let variables = ["pxCurrentTCB", "_kernel.cpus[0].current"];
+    system(program)?;
+    variables
+        .into_iter()
+        .find(|variable| program.fixed_place(variable).is_ok())
+}
+
+/// Also possible while the core runs.
+pub(crate) fn name(program: &Program, core: &mut Core, id: u32) -> String {
+    let reader = &mut Reader::new(program, core);
+    let names = [
+        format!("((TCB_t *){id:#x})->pcTaskName"),
+        format!("((struct k_thread *){id:#x})->name"),
+    ];
+    let name = names.iter().find_map(|name| reader.text(name));
+    name.unwrap_or_else(|| format!("{id:#010x}"))
+}
+
 impl List {
     /// The core must be halted. `frames` are the functions that run now.
     pub fn read(

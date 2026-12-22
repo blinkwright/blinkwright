@@ -240,7 +240,7 @@ impl AccessesView {
 }
 
 /// Commas inside of brackets belong to an expression.
-fn names(text: &str) -> Vec<String> {
+pub(super) fn names(text: &str) -> Vec<String> {
     let mut depth = 0;
     let parts = text.split(|letter| {
         match letter {

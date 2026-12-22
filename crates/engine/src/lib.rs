@@ -31,6 +31,7 @@ mod stack;
 mod steps;
 mod terminal;
 mod threads;
+mod timeline;
 mod timing;
 mod watch;
 mod worker;

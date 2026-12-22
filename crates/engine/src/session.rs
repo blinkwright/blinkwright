@@ -1,23 +1,22 @@
 //! A connected chip: halting, running and reading its state.
 
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::{BTreeMap, BTreeSet, HashMap},
     mem,
     path::PathBuf,
     time::{Duration, Instant},
 };
 
 use api::{
-    AccessLog, Connection, Frame, Halt, Printed, Reason, StackUse, State, Stop, ThreadState,
-    Threads, Timing,
+    Access, AccessLog, Connection, Frame, GetTimeline, Halt, Printed, Reason, StackUse, State,
+    Stop, ThreadState, Threads, Timeline, Timing,
 };
 use probe::{Architecture, Register, WatchpointLimits, target};
 use project::Project;
 use symbols::{Program, register};
 
 use crate::{
-    Error, Result,
-    accesses::Variable,
+    Error, Result, accesses,
     arch::sleep_length,
     breakpoints::Watched,
     core::{Core, from_dwarf},
@@ -29,7 +28,7 @@ use crate::{
     stack::{self, Painted},
     steps::Goal,
     threads::{self, List},
-    timing::{Counts, Receiver},
+    timing::{Counts, Receiver, Wanted},
 };
 
 /// Time for a program that sleeps to wake up, see [`Session::leave_breakpoint`].
@@ -78,6 +77,8 @@ pub(crate) struct Session {
     frames: Option<Vec<symbols::Frame>>,
     /// Read once for each halt too.
     threads: Option<List>,
+    /// Tasks can end, so the names are kept.
+    task_names: HashMap<u32, String>,
     /// Another thread that the user looks at.
     selected: Option<Selected>,
     rtt: Option<Rtt>,
@@ -168,6 +169,7 @@ impl Session {
             traps: BTreeSet::new(),
             frames: None,
             threads: None,
+            task_names: HashMap::new(),
             selected: None,
             // Reading its text would have to change the memory.
             rtt: Rtt::new(program).filter(|_| !is_saved),
@@ -729,13 +731,12 @@ impl Session {
     }
 
     /// Receives the SWO pin, or begins to count anew.
-    /// Records the accesses to variables, or measures the timing without them.
     pub fn start_timing(
         &mut self,
         program: &Program,
         chip: &str,
         clock: u32,
-        recorded: Vec<Variable>,
+        wanted: Wanted,
     ) -> Result<()> {
         if !self.connection.swo {
             return error(
@@ -745,10 +746,11 @@ impl Session {
             );
         }
         self.received = None;
+        self.task_names.clear();
         if let Some(mut old) = self.receiver.take() {
             old.stop(&mut self.core)?;
         }
-        let receiver = Receiver::start(&mut self.core, program, chip, clock, recorded)?;
+        let receiver = Receiver::start(&mut self.core, program, chip, clock, wanted)?;
         self.receiver = Some(receiver);
         Ok(())
     }
@@ -769,12 +771,43 @@ impl Session {
     }
 
     pub fn timing(&mut self, program: &Program) -> Timing {
-        let active = self.receiver.is_some() && self.accesses(program, 0).is_none();
+        let active = self
+            .receiver
+            .as_ref()
+            .is_some_and(Receiver::measures_timing);
         let receiver = self.receiver.as_ref().map(|receiver| &receiver.counts);
         match receiver.or(self.received.as_ref()) {
             Some(counts) => counts.report(program, &mut self.core, active),
             None => Timing::default(),
         }
+    }
+
+    pub fn timeline(&mut self, program: &Program, wanted: &GetTimeline) -> Timeline {
+        let receiver = self.receiver.as_ref().map(|receiver| &receiver.counts);
+        let active = receiver.is_some();
+        let counts = receiver.or(self.received.as_ref());
+        let view = counts
+            .and_then(|counts| counts.view(program, &mut self.core, &mut self.task_names, wanted));
+        view.map_or_else(Timeline::default, |view| Timeline { active, ..view })
+    }
+
+    /// What the timeline records: some variables of the user, and the task that
+    /// runs if the program has an operating system.
+    pub fn timeline_wanted(&mut self, program: &Program, variables: &[String]) -> Result<Wanted> {
+        let written = |names: &[String]| accesses::variables(program, names, Access::Write);
+        // These cores cannot record variables yet, but the rest works.
+        let current = threads::current(program).filter(|_| !self.core.is_mainline_v8());
+        let task = current
+            .map(|name| written(&[name.to_owned()]))
+            .transpose()?;
+        Ok(Wanted::Timeline {
+            variables: if variables.is_empty() {
+                Vec::new()
+            } else {
+                written(variables)?
+            },
+            task: task.and_then(|mut task| task.pop()),
+        })
     }
 
     /// `None` if none were recorded.

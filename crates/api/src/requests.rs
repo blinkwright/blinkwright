@@ -248,6 +248,26 @@ requests! {
         most: u32,
     } -> AccessLog;
 
+    /// Records interrupts, tasks, messages and what is written to some variables
+    /// with their time, over the SWO pin. The tasks of an operating system need
+    /// the place of one of the four variables. `timing.stop` ends it.
+    "timeline.start" StartTimeline {
+        #[serde(default)]
+        expressions: Vec<String>,
+    } -> ();
+
+    /// A part of it. Also possible after the end.
+    "timeline" GetTimeline {
+        /// Seconds since the start. The newest part without it.
+        #[serde(default)]
+        end: Option<f64>,
+        seconds: f64,
+        /// Joins what is closer together than this part of the time, for a
+        /// picture that is so many pixels wide. Zero joins nothing.
+        #[serde(default)]
+        parts: u32,
+    } -> Timeline;
+
     /// What was received since the start. Also possible after the end.
     "timing" GetTiming {} -> Timing;
 
@@ -757,6 +777,74 @@ pub struct AccessEntry {
     /// is recorded.
     pub function: Option<String>,
     pub location: Option<Location>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Timeline {
+    /// Whether more is being received.
+    pub active: bool,
+    /// How long the core has run since the start.
+    pub seconds: f64,
+    /// Before this, some events are forgotten.
+    pub oldest: f64,
+    /// How often the chip had more to send than the pin can carry.
+    pub lost: u32,
+    /// The part of the time that follows, in seconds since the start.
+    pub start: f64,
+    pub end: f64,
+    /// Where something is missing.
+    pub gaps: Vec<f64>,
+    pub lanes: Vec<Lane>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LaneKind {
+    Interrupt,
+    Task,
+    Variable,
+    Messages,
+}
+
+/// Interrupts and tasks have spans, the others have points.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Lane {
+    pub kind: LaneKind,
+    pub name: String,
+    /// How often it happened in this part of the time.
+    pub count: u32,
+    /// Seconds with it. More important interrupts in between are included.
+    pub busy: f64,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub spans: Vec<Span>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub points: Vec<Point>,
+}
+
+impl Lane {
+    pub fn of_points(kind: LaneKind, name: String, points: Vec<Point>) -> Self {
+        Self {
+            kind,
+            name,
+            count: points.len() as u32,
+            busy: 0.0,
+            spans: Vec::new(),
+            points,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Span {
+    pub start: f64,
+    pub end: f64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Point {
+    pub at: f64,
+    pub text: String,
+    pub number: Option<f64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

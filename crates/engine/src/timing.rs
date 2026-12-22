@@ -6,8 +6,11 @@ use std::{
     time::{Duration, Instant},
 };
 
-use api::{AccessLog, FunctionTime, InterruptTime, Timing};
-use probe::{Architecture, swo};
+use api::{AccessLog, FunctionTime, GetTimeline, InterruptTime, Timing};
+use probe::{
+    Architecture,
+    swo::{self, Tell},
+};
 use symbols::Program;
 use trace::{Action, Decoder, Packet};
 
@@ -15,13 +18,15 @@ use crate::{
     Result,
     accesses::{Log, Variable},
     core::Core,
-    error,
+    error, threads,
+    timeline::{Timeline, View},
 };
 
 /// The variable of CMSIS with the speed of the core. Most programs change the
 /// speed when they start.
 const CLOCK: &str = "SystemCoreClock";
-const CLOCK_CHECK: Duration = Duration::from_millis(250);
+/// Everything is unreadable from the change until this finds it.
+const CLOCK_CHECK: Duration = Duration::from_millis(20);
 const VTOR: u32 = 0xE000_ED08;
 /// More are not shown.
 const MOST_FUNCTIONS: usize = 40;
@@ -55,13 +60,23 @@ enum Clock {
     Variable(u32),
 }
 
+/// What is received besides text.
+pub(crate) enum Wanted {
+    Timing,
+    Accesses(Vec<Variable>),
+    Timeline {
+        variables: Vec<Variable>,
+        /// Tells the task that runs. The others are of the user.
+        task: Option<Variable>,
+    },
+}
+
 /// A connection to the pin.
 pub(crate) struct Receiver {
     chip: String,
     clock: Clock,
     next_check: Instant,
-    /// Records the accesses to these. Without them it measures the timing.
-    recorded: Vec<Variable>,
+    wanted: Wanted,
     pub counts: Counts,
 }
 
@@ -72,7 +87,7 @@ impl Receiver {
         program: &Program,
         chip: &str,
         configured: u32,
-        recorded: Vec<Variable>,
+        wanted: Wanted,
     ) -> Result<Self> {
         if core.architecture != Architecture::Arm {
             return error("only chips with an Arm core have an SWO pin");
@@ -92,7 +107,7 @@ impl Receiver {
             chip: chip.into(),
             clock,
             next_check: Instant::now(),
-            recorded,
+            wanted,
             counts: Counts::default(),
         };
         receiver.begin(core)?;
@@ -114,18 +129,46 @@ impl Receiver {
         self.counts.clock = speed;
         // Before the start of the program, the variable is empty.
         if (100_000..=1_000_000_000).contains(&speed) {
-            let timing = self.recorded.is_empty();
-            let probe = core.probe.as_mut();
-            self.counts.bits = swo::start(probe, &self.chip, speed, timing)?;
-            if !timing {
-                let parts: Vec<_> = self.recorded.iter().map(|one| one.part).collect();
-                let units = swo::record(probe, &parts);
-                if units.is_err() {
-                    swo::stop(probe).ok();
-                }
-                self.counts.log = Some(Log::new(self.recorded.clone(), &units?));
+            let tell = match &self.wanted {
+                Wanted::Timing => Tell::Timing,
+                Wanted::Accesses(_) => Tell::Text,
+                Wanted::Timeline { .. } => Tell::Interrupts,
+            };
+            self.counts.bits = swo::start(core.probe.as_mut(), &self.chip, speed, tell)?;
+            let result = self.record(core);
+            if result.is_err() {
+                swo::stop(core.probe.as_mut()).ok();
             }
+            result?;
         }
+        Ok(())
+    }
+
+    /// Lets the chip tell the accesses to the variables.
+    fn record(&mut self, core: &mut Core) -> Result<()> {
+        let (variables, task) = match &self.wanted {
+            Wanted::Timing => return Ok(()),
+            Wanted::Accesses(variables) => (variables.clone(), None),
+            Wanted::Timeline { variables, task } => {
+                let now = task
+                    .as_ref()
+                    .and_then(|task| core.word(task.part.address).ok());
+                let now = now.filter(|task| *task != 0);
+                self.counts.timeline = Some(Timeline::new(now));
+                (variables.clone(), task.clone())
+            }
+        };
+        let with_task = task.is_some();
+        let variables: Vec<_> = variables.into_iter().chain(task).collect();
+        if variables.is_empty() {
+            return Ok(());
+        }
+        let parts: Vec<_> = variables.iter().map(|one| one.part).collect();
+        // The timeline needs the room for the interrupts.
+        let places = self.counts.timeline.is_none();
+        let units = swo::record(core.probe.as_mut(), &parts, places)?;
+        let log = Log::new(variables, &units);
+        self.counts.log = Some(if with_task { log.with_task() } else { log });
         Ok(())
     }
 
@@ -139,6 +182,10 @@ impl Receiver {
         }
         let data = core.probe.read_trace()?;
         Ok(self.counts.take(&data))
+    }
+
+    pub fn measures_timing(&self) -> bool {
+        matches!(self.wanted, Wanted::Timing)
     }
 
     pub fn stop(&mut self, core: &mut Core) -> Result<()> {
@@ -165,8 +212,18 @@ pub(crate) struct Counts {
     asleep: u32,
     lost: u32,
     log: Option<Log>,
+    timeline: Option<Timeline>,
     /// Bytes of letters that have not arrived completely.
     texts: BTreeMap<u32, Vec<u8>>,
+}
+
+/// The exceptions of the core have the same names everywhere. The others have
+/// the name of the function that handles them.
+fn exception_name(number: u16, handler: impl FnOnce(u16) -> Option<String>) -> String {
+    match EXCEPTIONS.get(usize::from(number)) {
+        Some(name) if !name.is_empty() => (*name).to_owned(),
+        _ => handler(number).unwrap_or_else(|| format!("Interrupt {}", number.saturating_sub(16))),
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -192,8 +249,14 @@ impl Counts {
                 } => {
                     let text = self.texts.entry(port.into()).or_default();
                     text.extend(&bytes[..usize::from(length)]);
+                    if let Some(timeline) = &mut self.timeline {
+                        timeline.text(port, &bytes[..usize::from(length)]);
+                    }
                 }
                 Packet::Exception { number, action } => {
+                    if let Some(timeline) = &mut self.timeline {
+                        timeline.exception(number, action);
+                    }
                     if self.waiting.len() < MOST_WAITING {
                         self.waiting.push((number, action));
                     }
@@ -222,8 +285,13 @@ impl Counts {
                 }
                 Packet::Time { cycles, is_exact } => {
                     self.cycles += u64::from(cycles);
-                    if let Some(log) = &mut self.log {
-                        log.time(self.cycles);
+                    let log = self.log.as_mut();
+                    let tasks = log.map(|log| log.time(self.cycles)).unwrap_or_default();
+                    if let Some(timeline) = &mut self.timeline {
+                        for task in tasks {
+                            timeline.task(self.cycles, task);
+                        }
+                        timeline.time(self.cycles);
                     }
                     self.is_exact = is_exact;
                     for (number, action) in mem::take(&mut self.waiting) {
@@ -236,6 +304,9 @@ impl Counts {
                     self.waiting.clear();
                     if let Some(log) = &mut self.log {
                         log.gap();
+                    }
+                    if let Some(timeline) = &mut self.timeline {
+                        timeline.gap();
                     }
                     self.open.clear();
                 }
@@ -301,8 +372,61 @@ impl Counts {
         self.summary(program, &mut names, active)
     }
 
-    /// `None` if the timing was measured instead.
+    /// The part of the timeline that a client wants, or `None` without one.
+    pub fn view(
+        &self,
+        program: &Program,
+        core: &mut Core,
+        tasks: &mut HashMap<u32, String>,
+        wanted: &GetTimeline,
+    ) -> Option<api::Timeline> {
+        let timeline = self.timeline.as_ref()?;
+        let clock = f64::from(self.clock.max(1));
+        let cycles = |seconds: f64| (seconds.max(0.0) * clock) as u64;
+        let end = wanted.end.map_or(self.cycles, cycles).min(self.cycles);
+        let length = cycles(wanted.seconds);
+        let view = View {
+            time: end.saturating_sub(length)..end,
+            cycles_per_second: clock,
+            smallest: length.checked_div(wanted.parts.into()).unwrap_or(0),
+        };
+        let numbers = timeline.numbers();
+        let vectors = core.word(VTOR).unwrap_or(0);
+        let interrupts = numbers.into_iter().map(|number| {
+            let name = exception_name(number, |number| {
+                let address = core.word(vectors + u32::from(number) * 4).ok()?;
+                program.function_name(address & !1).map(str::to_owned)
+            });
+            timeline.interrupt(number, name, &view)
+        });
+        let mut lanes: Vec<_> = interrupts.collect();
+        for task in timeline.tasks() {
+            let name = tasks
+                .entry(task)
+                .or_insert_with(|| threads::name(program, core, task));
+            lanes.push(timeline.task_lane(task, name.clone(), &view));
+        }
+        let log = self.log.as_ref();
+        lanes.extend(log.map(|log| log.lanes(program, &view)).unwrap_or_default());
+        lanes.extend(timeline.messages(&view));
+        let oldest = timeline.oldest().max(log.map_or(0, Log::oldest));
+        Some(api::Timeline {
+            active: false,
+            seconds: view.seconds(self.cycles),
+            oldest: view.seconds(oldest),
+            lost: self.lost,
+            start: view.seconds(view.time.start),
+            end: view.seconds(view.time.end),
+            gaps: timeline.gaps(&view),
+            lanes,
+        })
+    }
+
+    /// `None` if something else was recorded.
     pub fn accesses(&self, program: &Program, active: bool, most: usize) -> Option<AccessLog> {
+        if self.timeline.is_some() {
+            return None;
+        }
         Some(AccessLog {
             active,
             seconds: self.cycles as f64 / f64::from(self.clock.max(1)),
@@ -311,15 +435,10 @@ impl Counts {
         })
     }
 
-    /// The exceptions of the core have the same names everywhere.
     fn names(&self, mut handler: impl FnMut(u16) -> Option<String>) -> HashMap<u16, String> {
-        let name = |number: u16| match EXCEPTIONS.get(usize::from(number)) {
-            Some(name) if !name.is_empty() => (*name).to_owned(),
-            _ => handler(number).unwrap_or_else(|| format!("Interrupt {}", number - 16)),
-        };
         let numbers = self.interrupts.keys().copied();
-        let mut name = name;
-        numbers.map(|number| (number, name(number))).collect()
+        let name = |number| (number, exception_name(number, &mut handler));
+        numbers.map(name).collect()
     }
 
     fn summary(&self, program: &Program, names: &mut HashMap<u16, String>, active: bool) -> Timing {

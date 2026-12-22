@@ -96,9 +96,17 @@ pub fn fixed_clock(chip: &str) -> Option<u32> {
     matches!(way(chip)?, Way::Nordic { .. }).then_some(NORDIC_CORE_HZ)
 }
 
+/// What the chip tells besides text. It needs most of the pin.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Tell {
+    Text,
+    Interrupts,
+    /// And samples of the place in the program.
+    Timing,
+}
+
 /// Makes the chip send and the probe receive. Returns the bits per second.
-/// With `timing` it tells samples and interrupts, which need most of the pin.
-pub fn start(probe: &mut dyn Probe, chip: &str, core_hz: u32, timing: bool) -> Result<u32> {
+pub fn start(probe: &mut dyn Probe, chip: &str, core_hz: u32, tell: Tell) -> Result<u32> {
     let way = way(chip).ok_or_else(|| {
         Error::Unsupported(format!(
             "the SWO pin of {chip} is not known here. STM32F1 to F4, F7, G4, H5, L1, L4, L5, U5 \
@@ -110,14 +118,14 @@ pub fn start(probe: &mut dyn Probe, chip: &str, core_hz: u32, timing: bool) -> R
         Way::Nordic { .. } => NORDIC_CLOCK_HZ,
     };
     let divider = probe.start_trace(source)?;
-    let result = send(probe, way, divider, core_hz, timing);
+    let result = send(probe, way, divider, core_hz, tell);
     if result.is_err() {
         probe.stop_trace().ok();
     }
     result.map(|()| source / divider)
 }
 
-fn send(probe: &mut dyn Probe, way: Way, divider: u32, core_hz: u32, timing: bool) -> Result<()> {
+fn send(probe: &mut dyn Probe, way: Way, divider: u32, core_hz: u32, tell: Tell) -> Result<()> {
     set(probe, DEMCR, TRACE_ENABLE, TRACE_ENABLE)?;
     match way {
         Way::Stm32 { register, bits } => set(probe, register, bits, bits)?,
@@ -135,8 +143,11 @@ fn send(probe: &mut dyn Probe, way: Way, divider: u32, core_hz: u32, timing: boo
     write(probe, TPIU_DIVIDER, divider - 1)?;
     write(probe, TPIU_FORMATTER, FORMATTER_OFF)?;
     let mut dwt = DWT_CYCLES | DWT_SLOW_SAMPLES | DWT_SYNC | samples_reload(core_hz) << 1;
-    if timing {
-        dwt |= DWT_SAMPLES | DWT_EXCEPTIONS;
+    if tell != Tell::Text {
+        dwt |= DWT_EXCEPTIONS;
+    }
+    if tell == Tell::Timing {
+        dwt |= DWT_SAMPLES;
     }
     set(probe, DWT_CONTROL, DWT_OURS | DWT_EXCEPTIONS, dwt)?;
     write(probe, ITM_PRIVILEGE, 0)?;
@@ -153,9 +164,9 @@ fn samples_reload(core_hz: u32) -> u32 {
         .min(DWT_SAMPLE_RELOAD >> 1)
 }
 
-/// Tells each access to these places.
-/// Returns the unit of the chip for each of them.
-pub fn record(probe: &mut dyn Probe, wanted: &[Watchpoint]) -> Result<Vec<usize>> {
+/// Tells each access to these places, and with `places` also the instruction
+/// that writes. Returns the unit of the chip for each of them.
+pub fn record(probe: &mut dyn Probe, wanted: &[Watchpoint], places: bool) -> Result<Vec<usize>> {
     if probe.read_u32(DWT_COMP0 + 8)? & DWT_ARMV8 != 0 {
         return Err(Error::Unsupported(
             "accesses can be recorded on Cortex-M3, M4 and M7 so far, not on newer cores".into(),
@@ -181,7 +192,7 @@ pub fn record(probe: &mut dyn Probe, wanted: &[Watchpoint]) -> Result<Vec<usize>
         let unit = unit_address(*unit);
         write(probe, unit, place.address)?;
         write(probe, unit + 4, place.size.trailing_zeros())?;
-        write(probe, unit + 8, record_function(place.access))?;
+        write(probe, unit + 8, record_function(place.access, places))?;
     }
     Ok(free)
 }
@@ -189,11 +200,12 @@ pub fn record(probe: &mut dyn Probe, wanted: &[Watchpoint]) -> Result<Vec<usize>
 /// Writing tells the instruction and the value, the others only the value. With
 /// the instruction too, an STM32F446 lost about every second access of a program
 /// that used its variable again after a few cycles.
-fn record_function(access: Access) -> u32 {
+fn record_function(access: Access, places: bool) -> u32 {
     match access {
         Access::Any => 0b0010,
         Access::Read => 0b1100,
-        Access::Write => 0b1111,
+        Access::Write if places => 0b1111,
+        Access::Write => 0b1101,
     }
 }
 
@@ -209,8 +221,9 @@ fn stop_record(probe: &mut dyn Probe) -> Result<()> {
     for unit in units(probe)? {
         let function = unit_address(unit) + 8;
         let value = probe.read_u32(function)?;
-        let ours = [Access::Any, Access::Read, Access::Write].map(record_function);
-        if value & DWT_ARMV8 == 0 && ours.contains(&(value & 0b1111)) {
+        // Only these record, the others stop the program.
+        let records = matches!(value & 0b1111, 0b0001..=0b0011 | 0b1100..=0b1111);
+        if value & DWT_ARMV8 == 0 && records {
             write(probe, function, 0)?;
         }
     }
@@ -291,7 +304,9 @@ mod tests {
     fn every_way_to_record_is_told_apart_from_a_halt() {
         for access in [Access::Any, Access::Read, Access::Write] {
             // These would stop the program.
-            assert!(!(0b0100..=0b0111).contains(&record_function(access)));
+            for places in [false, true] {
+                assert!(!(0b0100..=0b0111).contains(&record_function(access, places)));
+            }
         }
     }
 

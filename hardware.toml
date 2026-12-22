@@ -139,6 +139,11 @@ by = "command"
 name = "Each write to a variable, with the function that did it"
 
 [[check]]
+id = "timeline"
+by = "command"
+name = "A timeline right after another recording, 20 times"
+
+[[check]]
 id = "restart"
 by = "command"
 name = "Stop at a breakpoint after the program has restarted the chip"
@@ -345,6 +350,22 @@ probe = "J-Link, SEGGER library 10.14"
 speed_khz = 4000
 voltage_mv = 3300
 passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoint", "live", "live-memory", "watchpoint", "halt", "peripherals", "swo", "accesses", "fault", "reset", "swo-left", "attach-memory", "attach"]
+
+[result.skipped]
+restart = "only for ESP32 so far"
+threads = "the program has no threads"
+
+[[result]]
+setup = "stm32-jlink-onboard"
+board = "NUCLEO-F446RE"
+date = "2026-12-22"
+version = "0.0.1+22"
+computer = "macos aarch64"
+chip = "STM32F446RE"
+probe = "J-Link, SEGGER library 10.14"
+speed_khz = 4000
+voltage_mv = 3300
+passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoint", "live", "live-memory", "watchpoint", "halt", "peripherals", "swo", "accesses", "timeline", "fault", "reset", "swo-left", "attach-memory", "attach"]
 
 [result.skipped]
 restart = "only for ESP32 so far"

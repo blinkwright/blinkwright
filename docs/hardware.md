@@ -57,6 +57,7 @@ Without `--record`, the exit code tells whether a check failed, for automated te
 | `peripherals` | Registers of a peripheral |
 | `swo` | Timing over the SWO pin |
 | `accesses` | Each write to a variable, with the function that did it |
+| `timeline` | A timeline right after another recording, 20 times |
 | `restart` | Stop at a breakpoint after the program has restarted the chip |
 | `fault` | Stop when the program crashes, and tell why |
 | `reset` | Reset and start again |
@@ -78,6 +79,12 @@ Without `--record`, the exit code tells whether a check failed, for automated te
 ## Results
 
 ● passed, ✗ failed, – not possible with this chip, probe or program
+
+### NUCLEO-F446RE, 2026-12-22
+
+`stm32-jlink-onboard` · STM32F446RE · J-Link, SEGGER library 10.14 at 4000 kHz, 3300 mV · version 0.0.1+22 · macos aarch64
+
+● program · ● verify · ● registers · ● memory · ● step · ● stack · ● breakpoint · ● live · ● live-memory · ● watchpoint · ● halt · – threads · ● peripherals · ● swo · ● accesses · ● timeline · – restart · ● fault · ● reset · ● attach · ● swo-left · ● attach-memory
 
 ### NUCLEO-F446RE, 2026-12-22
 

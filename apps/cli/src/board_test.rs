@@ -29,7 +29,7 @@ type Check = fn(&mut Test) -> Result<Outcome, String>;
 
 /// The names are those in `hardware.toml`. The order matters: later checks use
 /// what earlier ones leave behind.
-const CHECKS: [(&str, Check); 21] = [
+const CHECKS: [(&str, Check); 22] = [
     ("program", program),
     ("verify", verify),
     ("registers", registers),
@@ -45,6 +45,7 @@ const CHECKS: [(&str, Check); 21] = [
     ("peripherals", peripherals),
     ("swo", swo),
     ("accesses", accesses),
+    ("timeline", timeline),
     ("restart", restart),
     ("fault", fault),
     ("reset", reset),
@@ -664,6 +665,45 @@ fn accesses(test: &mut Test) -> Result<Outcome, String> {
         "{writes} writes of {name}, the last one by {function}, {} gaps",
         log.lost
     )))
+}
+
+/// Goes from one kind of recording to another while the program runs. Each of
+/// them must bring something.
+fn timeline(test: &mut Test) -> Result<Outcome, String> {
+    const ROUNDS: u32 = 20;
+    const EACH: Duration = Duration::from_millis(100);
+    if !test.connection.as_ref().is_some_and(|one| one.swo) {
+        return Ok(Outcome::Skipped("not with this chip and probe".into()));
+    }
+    test.halted()?;
+    test.session.call(Run {})?;
+    let (mut empty, mut events, mut lost) = (0, 0, 0);
+    for _ in 0..ROUNDS {
+        test.session.call(StartTiming {})?;
+        std::thread::sleep(EACH);
+        let timing = test.session.call(GetTiming {})?;
+        test.session.call(StartTimeline {
+            expressions: Vec::new(),
+        })?;
+        std::thread::sleep(EACH);
+        let timeline = test.session.call(GetTimeline {
+            end: None,
+            seconds: 1.0,
+            parts: 0,
+        })?;
+        let count: u32 = timeline.lanes.iter().map(|lane| lane.count).sum();
+        // The program can be without interrupts, but time passes always.
+        if timing.samples == 0 || (count == 0 && !timing.interrupts.is_empty()) {
+            empty += 1;
+        }
+        events += count;
+        lost += timeline.lost;
+    }
+    test.session.call(StopTiming {})?;
+    if empty > 0 {
+        return Err(format!("{empty} of {ROUNDS} times nothing was received"));
+    }
+    Ok(Outcome::Passed(format!("{events} events, {lost} gaps")))
 }
 
 /// A breakpoint must also work after the program has restarted the chip.

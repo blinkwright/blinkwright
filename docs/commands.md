@@ -424,6 +424,8 @@ blinkwright stack
 blinkwright stack --measure | --use         How full the stack is, and its highest use
 blinkwright threads [<name>|<address>|running]    Threads of FreeRTOS or Zephyr. A name looks at that one
 blinkwright timing [--seconds <s>]          Where the time goes: functions, interrupts, sleep. Over the SWO pin
+blinkwright timeline [<variable>...] [--seconds <s>] [--most <n>]
+                                            Interrupts, tasks, messages and variables on one axis of time
 blinkwright accesses <variable>... [--on write|read|any] [--seconds <s>] [--most <n>]
                                             Each access to up to four variables, with value and line
 blinkwright locals [--frame <n>] [--format hex|binary]
@@ -522,6 +524,8 @@ A chip can keep only a few of these messages until the pin has sent them. If sev
 
 `accesses`, and *Accesses* in the window, record each access to up to four numbers of 1, 2 or 4 bytes. Unlike the Live Watch, which looks at a variable from time to time, this misses no value unless it tells of gaps. For writes it also shows the function and the line. Reads come without them, because the chip could not send so much. It needs a Cortex-M3, M4 or M7, and shares the units of the chip with what stops at a variable. It and `timing` end each other. If the program changes the speed of its core, the record begins anew.
 
+`timeline`, and *Timeline* in the window, show on one axis when interrupts ran, which task of FreeRTOS or Zephyr had the core, what the program printed over SWO, and what it wrote to some variables. The task needs one of the four units, so three variables are left. In the window, scroll sideways to look at earlier events, and point at one to see its time. After a gap the task is unknown until the next change, so nothing is shown there. The time of an interrupt includes more important ones inside of it.
+
 ### Who did what
 
 The window, the command line and assistants share one session. If somebody else halts or steps the program, the title bar of the window says so, for example *Halted by Claude Code*, and `blinkwright status` too. The tab *Build output* tells everything that others do to the chip. `blinkwright actions` and MCP `recent_actions` list the last 200 actions of all: run, halt, step, reset, writing the program, and changes of variables, memory, registers and breakpoints. An assistant has the name that its program gives.
@@ -602,6 +606,7 @@ The assistant works in the same session as the window, so you see each stop and 
 | `set_breakpoint`, `stop_at_variable`, `remove_breakpoint` | Control | With conditions, counts and messages |
 | `measure_timing` | Control | Share of the time of each function and interrupt, over the SWO pin |
 | `record_accesses` | Control | Each access to up to four variables, with time, value and, for writes, the line that did it |
+| `record_timeline` | Control | Interrupts, tasks, messages and up to four variables on one axis of time |
 | `measure_stack` | Control | Begins to measure the highest use of the stack |
 | `program_chip` | Modify | Write the compiled program, stop at `main` |
 | `write_variable`, `write_memory`, `write_peripheral` | Modify | |

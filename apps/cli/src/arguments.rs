@@ -309,6 +309,18 @@ pub enum Command {
         most: u32,
     },
 
+    /// Let the program run and show what happens when: interrupts, tasks,
+    /// messages and what is written to some variables. Needs the SWO pin
+    Timeline {
+        /// Up to four, or three if the program has an operating system
+        expressions: Vec<String>,
+        #[arg(long, default_value_t = 1.0)]
+        seconds: f64,
+        /// How many of the last events to show
+        #[arg(long, default_value_t = 100)]
+        most: usize,
+    },
+
     /// Show the threads of FreeRTOS or Zephyr with their stacks, or look at
     /// another one
     Threads {

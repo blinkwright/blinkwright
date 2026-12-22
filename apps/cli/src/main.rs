@@ -1133,6 +1133,26 @@ impl Session {
                 let log = self.call(GetAccesses { most })?;
                 self.show(&log, output::accesses);
             }
+            Command::Timeline {
+                expressions,
+                seconds,
+                most,
+            } => {
+                if !(0.0..=3600.0).contains(&seconds) {
+                    return Err("`--seconds` must be between 0 and 3600".into());
+                }
+                self.call(StartTimeline { expressions })?;
+                self.call(Run {})?;
+                std::thread::sleep(Duration::from_secs_f64(seconds));
+                self.call(StopTiming {})?;
+                let timeline = self.call(GetTimeline {
+                    end: None,
+                    // All of it, also what ran before the program went on.
+                    seconds: f64::from(u32::MAX),
+                    parts: 0,
+                })?;
+                self.show(&timeline, |timeline| output::timeline(timeline, most));
+            }
             Command::Threads { select } => self.threads(select)?,
             Command::Stack { usage: true, .. } => {
                 let stack = self.call(GetStackUse { quick: false })?;

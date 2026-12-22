@@ -4,8 +4,9 @@ use std::fmt::Write as _;
 
 use api::{
     Access, AccessLog, Action, Assembly, Breakpoint, BreakpointState, Cell, Comparison, Frame,
-    Location, Memory, PeripheralField, PeripheralRegister, ProgramOrigin, Reason, RegisterMeaning,
-    Rule, StackUse, State, Status, Stop, ThreadState, Threads, Timing, Variable, WatchpointStatus,
+    LaneKind, Location, Memory, PeripheralField, PeripheralRegister, ProgramOrigin, Reason,
+    RegisterMeaning, Rule, StackUse, State, Status, Stop, ThreadState, Threads, Timeline, Timing,
+    Variable, WatchpointStatus,
 };
 
 pub fn place(location: &Location) -> String {
@@ -220,6 +221,57 @@ pub fn accesses(log: &AccessLog) -> String {
         lines.push(format!(
             "{} gaps: more came at once than the chip can send, so some accesses are missing",
             log.lost
+        ));
+    }
+    lines.join("\n")
+}
+
+pub fn timeline(timeline: &Timeline, most: usize) -> String {
+    let mut events: Vec<(f64, String)> = Vec::new();
+    for lane in &timeline.lanes {
+        events.extend(lane.spans.iter().map(|span| {
+            let length = (span.end - span.start) * 1e6;
+            (span.start, format!("{:<24} {length:.1} us", lane.name))
+        }));
+        events.extend(lane.points.iter().map(|point| {
+            let equals = if lane.kind == LaneKind::Variable {
+                "= "
+            } else {
+                ""
+            };
+            (
+                point.at,
+                format!("{:<24} {equals}{}", lane.name, point.text),
+            )
+        }));
+    }
+    if events.is_empty() {
+        return "nothing was received. Does the program run, and is the SWO pin of the chip \
+                connected to the probe?"
+            .into();
+    }
+    events.extend(timeline.gaps.iter().map(|at| (*at, "- gap -".into())));
+    events.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let shown = events.iter().skip(events.len().saturating_sub(most));
+    let mut lines: Vec<_> = shown
+        .map(|(at, text)| format!("{:>12.3} ms  {text}", at * 1000.0))
+        .collect();
+    let length = (timeline.end - timeline.start).max(f64::EPSILON);
+    lines.push(String::new());
+    lines.extend(timeline.lanes.iter().map(|lane| match lane.kind {
+        LaneKind::Interrupt | LaneKind::Task => format!(
+            "{:<24} {:>7} times {:>6.1} %",
+            lane.name,
+            lane.count,
+            lane.busy / length * 100.0
+        ),
+        _ => format!("{:<24} {:>7} times", lane.name, lane.count),
+    }));
+    lines.push(format!("{length:.2} s"));
+    if timeline.lost > 0 {
+        lines.push(format!(
+            "{} gaps: more came at once than the chip can send, so some events are missing",
+            timeline.lost
         ));
     }
     lines.join("\n")

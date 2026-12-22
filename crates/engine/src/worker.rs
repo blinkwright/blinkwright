@@ -36,6 +36,7 @@ use crate::{
     server::{ClientId, Incoming},
     session::Session,
     terminal::{self, Terminal},
+    timing::Wanted,
     watch::Watch,
 };
 
@@ -992,7 +993,7 @@ impl Worker {
                 let project = self.project()?;
                 let (chip, clock) = (&project.target.chip, project.debug.core_clock_hz);
                 let (session, program) = self.session()?;
-                session.start_timing(program, chip, clock, Vec::new())?;
+                session.start_timing(program, chip, clock, Wanted::Timing)?;
                 reply(&request, &())
             }
             Call::StartAccesses(request) => {
@@ -1000,8 +1001,21 @@ impl Worker {
                 let (chip, clock) = (&project.target.chip, project.debug.core_clock_hz);
                 let (session, program) = self.session()?;
                 let variables = accesses::variables(program, &request.expressions, request.access)?;
-                session.start_timing(program, chip, clock, variables)?;
+                session.start_timing(program, chip, clock, Wanted::Accesses(variables))?;
                 reply(&request, &())
+            }
+            Call::StartTimeline(request) => {
+                let project = self.project()?;
+                let (chip, clock) = (&project.target.chip, project.debug.core_clock_hz);
+                let (session, program) = self.session()?;
+                let wanted = session.timeline_wanted(program, &request.expressions)?;
+                session.start_timing(program, chip, clock, wanted)?;
+                reply(&request, &())
+            }
+            Call::GetTimeline(request) => {
+                self.receive_log();
+                let (session, program) = self.session()?;
+                reply(&request, &session.timeline(program, &request))
             }
             Call::GetAccesses(request) => {
                 self.receive_log();
@@ -1362,7 +1376,7 @@ impl Worker {
             let chip = &project.target.chip;
             let (session, program) = self.session()?;
             let started =
-                session.start_timing(program, chip, project.debug.core_clock_hz, Vec::new());
+                session.start_timing(program, chip, project.debug.core_clock_hz, Wanted::Timing);
             if let Err(error) = started {
                 // Everything else works without it.
                 self.output(format!("The SWO pin is not used: {error}\n"));

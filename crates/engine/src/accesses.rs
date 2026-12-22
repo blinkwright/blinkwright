@@ -3,11 +3,11 @@
 
 use std::{collections::VecDeque, mem};
 
-use api::{Access, AccessEntry, AccessLog, LoggedVariable};
+use api::{Access, AccessEntry, AccessLog, Lane, LoggedVariable, Point};
 use probe::Watchpoint;
 use symbols::{Context, Format, Place, Program};
 
-use crate::{Error, Result, error};
+use crate::{Error, Result, error, timeline::View};
 
 /// The oldest ones are forgotten.
 const MOST: usize = 100_000;
@@ -88,6 +88,8 @@ pub(crate) struct Log {
     waiting: Vec<Entry>,
     entries: VecDeque<Entry>,
     counts: Vec<(u32, u32)>,
+    /// This one tells the task that runs.
+    task: Option<usize>,
 }
 
 impl Log {
@@ -103,6 +105,12 @@ impl Log {
             }
         }
         log
+    }
+
+    /// The last variable is the one with the task that runs.
+    pub fn with_task(mut self) -> Self {
+        self.task = self.variables.len().checked_sub(1);
+        self
     }
 
     /// The instruction arrives before the value.
@@ -139,13 +147,50 @@ impl Log {
         }
     }
 
-    pub fn time(&mut self, cycles: u64) {
+    /// Returns the tasks that the system has chosen meanwhile.
+    pub fn time(&mut self, cycles: u64) -> Vec<u32> {
+        let mut tasks = Vec::new();
         for entry in mem::take(&mut self.waiting) {
+            if self.task == Some(entry.variable) {
+                tasks.push(u32::from_le_bytes(entry.bytes));
+                continue;
+            }
             if self.entries.len() == MOST {
                 self.entries.pop_front();
             }
             self.entries.push_back(Entry { cycles, ..entry });
         }
+        tasks
+    }
+
+    /// What was written in a part of the time, for each variable.
+    pub fn lanes(&self, program: &Program, view: &View) -> Vec<Lane> {
+        let variables = self.variables.iter().enumerate();
+        let variables = variables.filter(|(index, _)| self.task != Some(*index));
+        let first = self
+            .entries
+            .partition_point(|entry| entry.cycles < view.time.start);
+        let end = self
+            .entries
+            .partition_point(|entry| entry.cycles < view.time.end);
+        let lane = |(index, variable): (usize, &Variable)| {
+            let entries = self.entries.range(first..end.max(first));
+            let entries = entries.filter(|entry| entry.variable == index);
+            let points = entries.map(|entry| {
+                let (text, number) = variable.value(program, entry);
+                let at = view.seconds(entry.cycles);
+                (entry.cycles, Point { at, text, number })
+            });
+            view.values(variable.expression.clone(), points.collect())
+        };
+        variables.map(lane).collect()
+    }
+
+    /// Before this, something is forgotten.
+    pub fn oldest(&self) -> u64 {
+        let full = self.entries.len() == MOST;
+        let first = self.entries.front().filter(|_| full);
+        first.map_or(0, |entry| entry.cycles)
     }
 
     /// Packets are missing, so an instruction could belong to another value.

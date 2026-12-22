@@ -1036,6 +1036,40 @@ const TOOLS: &[Tool] = &[
         run: record_accesses,
     },
     Tool {
+        name: "record_timeline",
+        title: "Record a timeline",
+        level: Level::Control,
+        description: "Lets the program run and records interrupts, tasks of FreeRTOS or Zephyr, \
+                      messages over SWO and what is written to some variables, on one axis of \
+                      time. Returns how often and how long each was active, and the events of the \
+                      last `detail` seconds. Needs a Cortex-M3 or newer whose SWO pin is \
+                      connected to the probe, and M3, M4 or M7 for tasks and variables.",
+        properties: || {
+            json!({
+                "expressions": {
+                    "type": "array",
+                    "items": { "type": "string" },
+                    "maxItems": 4,
+                    "description": "Variables of at most 4 bytes, three if there are tasks",
+                },
+                "seconds": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": LONGEST_WAIT,
+                    "description": "How long, 1 without this",
+                },
+                "detail": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1,
+                    "description": "0.01 without this",
+                },
+            })
+        },
+        required: &[],
+        run: record_timeline,
+    },
+    Tool {
         name: "read_threads",
         title: "Read the threads",
         level: Level::Observe,
@@ -2135,6 +2169,52 @@ fn record_accesses(chip: &mut Chip, arguments: Value) -> Result<Value> {
     to_json(&chip.ask(GetAccesses {
         most: MOST_ENTRIES as u32,
     })?)
+}
+
+fn record_timeline(chip: &mut Chip, arguments: Value) -> Result<Value> {
+    #[derive(Deserialize)]
+    struct Arguments {
+        #[serde(default)]
+        expressions: Vec<String>,
+        seconds: Option<f64>,
+        detail: Option<f64>,
+    }
+    let Arguments {
+        expressions,
+        seconds,
+        detail,
+    } = read(arguments)?;
+    let (seconds, detail) = (seconds.unwrap_or(1.0), detail.unwrap_or(0.01));
+    if !(0.0..=LONGEST_WAIT).contains(&seconds) || !(0.0..=1.0).contains(&detail) {
+        return Err(format!(
+            "`seconds` must be between 0 and {LONGEST_WAIT}, and `detail` between 0 and 1"
+        ));
+    }
+    chip.ask(StartTimeline { expressions })?;
+    chip.ask(Run {})?;
+    std::thread::sleep(Duration::from_secs_f64(seconds));
+    chip.ask(StopTiming {})?;
+    let part = |seconds, parts| GetTimeline {
+        end: None,
+        seconds,
+        parts,
+    };
+    let all = chip.ask(part(f64::from(u32::MAX), 1))?;
+    let last = chip.ask(part(detail, 0))?;
+    let summary = all.lanes.iter().map(|lane| {
+        json!({
+            "kind": lane.kind,
+            "name": lane.name,
+            "count": lane.count,
+            "busy_seconds": lane.busy,
+        })
+    });
+    Ok(json!({
+        "seconds": all.seconds,
+        "lost": all.lost,
+        "summary": summary.collect::<Vec<_>>(),
+        "last_events": last,
+    }))
 }
 
 fn read_threads(chip: &mut Chip, arguments: Value) -> Result<Value> {
