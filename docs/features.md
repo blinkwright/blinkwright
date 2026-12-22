@@ -2,7 +2,7 @@
 
 # Features
 
-**71 of 163 done**, 80 in preview. The order of work is in the [roadmap](roadmap.md).
+**71 of 163 done**, 81 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -181,7 +181,7 @@
 | Build with CMake and Ninja, errors linked to the source<br><sub>The wanted build command can be set in the project</sub> | ◐ Preview | Build and projects |
 | Cancel a build and prevent automatic programming<br><sub>Tested on macOS with GUI, CLI and MCP clients</sub> | ◐ Preview | Build and projects |
 | Download the Arm GNU compiler, CMake and Ninja, with a fixed version | [● Done](../crates/tools/src/install.rs) | Build and projects |
-| Download the LLVM compiler for Arm | ○ Planned | Build and projects |
+| Download the LLVM compiler for Arm<br><sub>Optional. A starter and the demo were built and debugged on the emulated chip. The packages for Windows and Linux were not tried</sub> | ◐ Preview | Build and projects |
 | Program, verify and erase flash<br><sub>Writes and verifies ELF files. Waits for a test with real probes</sub> | ◐ Preview | Build and projects |
 | Write external flash of the emulated STM32F405 and F407<br><sub>Only the debugger sees it. QEMU has no such memory for the program</sub> | [● Done](../crates/engine/tests/session.rs) | Build and projects |
 | Write external flash of an STM32, with ST's loaders<br><sub>Through STM32CubeProgrammer with an ST-LINK. Tested on an STM32F746G-DISCO. J-Link uses SEGGER's own loaders, which were not tried</sub> | [● Done](../crates/probe-stlink/src/programmer.rs) | Build and projects |
@@ -210,7 +210,7 @@
 | STM32 HAL blink starters with pinned CubeF0 and CubeF4 packages<br><sub>Standalone builds and vector checks on F031K6, F401RE and F446RE templates. Physical runs pending.</sub> | ◐ Preview | Build and projects |
 | Open STM32CubeMX projects that use CMake<br><sub>Inspect one .ioc file and confirm the chip before import. CubeMX launch and regeneration remain open</sub> | ◐ Preview | Build and projects |
 | Flash and RAM use by region, file and symbol | [● Done](../apps/cli/tests/starters.rs) | Build and projects |
-| Stack use by call path, without running<br><sub>Arm Cortex-M only. Compared with GCC for M0, M4 and M33. Calls through pointers and recursion are named, not counted</sub> | [● Done](../crates/project/src/stack/tests.rs) | Trace and timing |
+| Stack use by call path, without running<br><sub>Arm Cortex-M and 32-bit RISC-V. Compared with GCC for M0, M4, M33 and six kinds of RISC-V. Calls through pointers, recursion and the ROM are named, not counted</sub> | [● Done](../crates/project/src/stack/tests.rs) | Trace and timing |
 | Open projects of STM32CubeMX2<br><sub>ST's new tool for new families, beginning with the STM32C5. It has other project files, other folders and a new library (HAL2), and needs no USER CODE places</sub> | ○ Planned | More hardware |
 | Import STM32CubeIDE, Keil and IAR projects<br><sub>STM32CubeIDE projects get CMake files. Keil and IAR projects keep their own build, and only the settings to debug come along</sub> | ◐ Preview | More hardware |
 

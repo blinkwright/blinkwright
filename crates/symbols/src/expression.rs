@@ -212,12 +212,19 @@ fn piece_bytes(
     context: &mut dyn Context,
 ) -> Option<Vec<u8>> {
     let size = (piece.size_in_bits? / 8) as usize;
+    // Clang describes `s1` as the second half of `d0`.
+    let skipped = piece.bit_offset.unwrap_or(0);
+    if !skipped.is_multiple_of(8) {
+        return None;
+    }
+    let skipped = (skipped / 8) as usize;
+    let all = skipped.checked_add(size).filter(|all| *all <= 1 << 16)?;
     let mut bytes = match piece.location {
         gimli::Location::Register { register } => {
-            register_bytes(frame, register.0, size as u32, context)?
+            register_bytes(frame, register.0, all as u32, context)?
         }
         gimli::Location::Address { address } => {
-            let mut bytes = vec![0; size];
+            let mut bytes = vec![0; all];
             context
                 .memory(address as u32, &mut bytes)
                 .then_some(bytes)?
@@ -225,7 +232,8 @@ fn piece_bytes(
         gimli::Location::Value { value } => number_bytes(value),
         _ => return None,
     };
-    bytes.resize(size, 0);
+    bytes.resize(all, 0);
+    bytes.drain(..skipped);
     Some(bytes)
 }
 
@@ -577,4 +585,41 @@ pub(crate) fn number(text: &str) -> Option<u32> {
         return u32::from_str_radix(binary, 2).ok();
     }
     digits.parse().ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Registers;
+
+    impl Context for Registers {
+        fn memory(&mut self, _: u32, _: &mut [u8]) -> bool {
+            false
+        }
+
+        fn register(&mut self, number: u16) -> Option<u32> {
+            Some(number.into())
+        }
+    }
+
+    #[test]
+    fn reads_a_part_of_a_register() {
+        let frame = Frame {
+            top: true,
+            ..Frame::default()
+        };
+        let piece = |offset| Piece {
+            size_in_bits: Some(32),
+            bit_offset: offset,
+            location: gimli::Location::Register {
+                register: gimli::Register(register::D0 + 1),
+            },
+        };
+        let read = |offset| piece_bytes(&piece(offset), &frame, &mut Registers);
+        let single = |number: u16| Some(u32::from(register::S0 + number).to_le_bytes().to_vec());
+        assert_eq!(read(None), single(2));
+        assert_eq!(read(Some(32)), single(3));
+        assert_eq!(read(Some(3)), None);
+    }
 }

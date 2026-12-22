@@ -92,3 +92,5 @@ The interface is what makes Blinkwright better than other IDEs, so clarity comes
 - Zephyr ignores an `app.overlay` that is added after the first build, without a word, and fails if one is deleted. `notice_overlay` in `crates/engine/src/devicetree` makes it look again. CMake refuses a cache with a comment that has no entry.
 - QEMU does not emulate the clocks of most Zephyr boards. Use `qemu_cortex_m0`, `mps2/an386` or `mps2/an521/cpu0`.
 - An emulated ESP32-S3 needs `CONFIG_ESP_CONSOLE_SECONDARY_NONE=y`. After another `chip`, delete `sdkconfig` and `build`.
+- Clang describes `s1` as the second half of `d0`, and keeps the addresses of variables in a table. GCC does neither, so test changes of `crates/symbols` also with `sample-clang-O2.elf`. Without a linker script, LLVM's linker fills the gap between flash and RAM, and the ELF file has 134 MB.
+- The tests with Arm's LLVM compiler are skipped if it is not installed: `blinkwright install llvm`.

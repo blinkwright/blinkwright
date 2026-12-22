@@ -187,14 +187,18 @@ impl ToolsView {
 
     fn row(&self, tool: Tool, path: Option<&PathBuf>, cx: &mut Context<Self>) -> impl IntoElement {
         let configured = configured(tool, get(cx)).is_some();
-        let (success, warning) = (cx.theme().success, cx.theme().warning);
+        let theme = cx.theme();
+        let (success, warning, muted_color) =
+            (theme.success, theme.warning, theme.muted_foreground);
         let (icon, color) = match path {
             Some(_) => (IconName::CircleCheck, success),
+            None if tool.is_optional() => (IconName::Minus, muted_color),
             None => (IconName::CircleAlert, warning),
         };
         let place = match path {
             Some(path) => path.display().to_string(),
             None if configured => "The chosen file does not exist".into(),
+            None if tool.is_optional() => "Not installed".into(),
             None => "Not found".into(),
         };
         let downloading = self.downloads.get(&tool);
@@ -254,7 +258,7 @@ impl ToolsView {
         let button = Button::new(("get", tool as usize)).small();
         match tools::download(tool) {
             Some(download) => button
-                .primary()
+                .when(!tool.is_optional(), |button| button.primary())
                 .label(format!("Install ({} MB)", megabytes(download.size)))
                 .on_click(cx.listener(move |this, _, _, cx| this.install(vec![tool], cx))),
             None => button
@@ -332,6 +336,7 @@ impl Render for ToolsView {
         }
         let missing: Vec<_> = found
             .iter()
+            .filter(|(tool, _)| !tool.is_optional())
             .filter(|(tool, path)| path.is_none() && !self.downloads.contains_key(tool))
             .filter_map(|(tool, _)| Some((*tool, tools::download(*tool)?.size)))
             .collect();

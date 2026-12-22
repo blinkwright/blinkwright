@@ -91,6 +91,16 @@ macro_rules! github {
     };
 }
 
+macro_rules! atfe {
+    ($file:literal) => {
+        concat!(
+            "https://github.com/arm/arm-toolchain/releases/download/",
+            "release-23.1.0-ATfE/ATfE-23.1.0-",
+            $file
+        )
+    };
+}
+
 fn package(tool: Tool, os: &str, arch: &str) -> Option<Download> {
     let (folder, programs, url, size, sha256) = match (tool, os, arch) {
         (Tool::Compiler, "macos", "aarch64") => (
@@ -129,6 +139,35 @@ fn package(tool: Tool, os: &str, arch: &str) -> Option<Download> {
             arm!("16.2.rel1", "mingw-w64-x86_64", "zip"),
             322_716_687,
             "0e6e7ee43b38a3a108c4afd37b0418d28688e5b85a79b6b0bde60154717087a1",
+        ),
+        // One package for both kinds of Mac, as a disk image.
+        (Tool::Llvm, "macos", _) => (
+            "arm-llvm-23.1.0",
+            "bin",
+            atfe!("Darwin-universal.dmg"),
+            754_450_184,
+            "6b7ec8861cd7afdd0f872eed661cf87a6ffd289289de314df53b9a43b0547e00",
+        ),
+        (Tool::Llvm, "linux", "x86_64") => (
+            "arm-llvm-23.1.0",
+            "bin",
+            atfe!("Linux-x86_64.tar.xz"),
+            213_607_916,
+            "a7be511613af15151c93961ad39c8cf9ae6889a453c8b547f42f4051a416dc8e",
+        ),
+        (Tool::Llvm, "linux", "aarch64") => (
+            "arm-llvm-23.1.0",
+            "bin",
+            atfe!("Linux-AArch64.tar.xz"),
+            203_200_044,
+            "df3b055d05659d8fda710d820e6c1ceff7bca3234c5067abe82a16e781d8de99",
+        ),
+        (Tool::Llvm, "windows", _) => (
+            "arm-llvm-23.1.0",
+            "bin",
+            atfe!("Windows-x86_64.zip"),
+            696_697_233,
+            "f1aec4fd8ae5c74186c00f620a8c1eea9d03d4d51db2eba5bcd4e707b4c19fe7",
         ),
         (Tool::Cmake, "macos", _) => (
             "cmake-4.5.2",
@@ -405,6 +444,7 @@ fn install_into(
     recover(&folder, &backup)?;
     let end = match download.url.rsplit('.').next() {
         Some("zip" | "bundle") => "zip",
+        Some("dmg") => "dmg",
         _ => "tar",
     };
     let package = tools.join(format!("{}.{end}.part", download.folder));
@@ -507,19 +547,72 @@ fn unpack(package: &Path, folder: &Path) -> io::Result<()> {
         let mut archive = zip::ZipArchive::new(file).map_err(io::Error::other)?;
         return archive.extract(folder).map_err(io::Error::other);
     }
+    if name.is_some_and(|name| name.ends_with(".dmg.part")) {
+        return copy_image(package, folder);
+    }
     // Only for macOS and Linux, where every system has it.
-    let output = Command::new("tar")
+    run(Command::new("tar")
         .arg("-xf")
         .arg(package)
         .arg("-C")
-        .arg(folder)
-        .stdin(Stdio::null())
-        .output()?;
+        .arg(folder))
+}
+
+fn run(command: &mut Command) -> io::Result<()> {
+    let output = command.stdin(Stdio::null()).output()?;
     if output.status.success() {
         return Ok(());
     }
+    let name = command.get_program().to_string_lossy().into_owned();
     let why = String::from_utf8_lossy(&output.stderr);
-    Err(io::Error::other(format!("tar: {}", why.trim())))
+    Err(io::Error::other(format!("{name}: {}", why.trim())))
+}
+
+/// Copies the content of a disk image of macOS.
+fn copy_image(image: &Path, folder: &Path) -> io::Result<()> {
+    // Beside the folder, so that the copy does not contain it.
+    let place = folder.with_extension("image");
+    fs::create_dir_all(&place)?;
+    // Left over if an installation was cut off.
+    run(Command::new("hdiutil").arg("detach").arg(&place)).ok();
+    let attached = run(Command::new("hdiutil")
+        .args([
+            "attach",
+            "-readonly",
+            "-nobrowse",
+            "-noautoopen",
+            "-mountpoint",
+        ])
+        .arg(&place)
+        .arg(image));
+    let copied = attached.and_then(|()| {
+        let copied = copy_content(&place, folder);
+        let detached = run(Command::new("hdiutil").arg("detach").arg(&place));
+        // A program that looks at new disks can keep it busy for a moment.
+        let detached = detached.or_else(|_| {
+            run(Command::new("hdiutil")
+                .args(["detach", "-force"])
+                .arg(&place))
+        });
+        copied.and(detached)
+    });
+    // Only an empty folder can be removed this way.
+    fs::remove_dir(&place).ok();
+    copied
+}
+
+/// Without what belongs only to the disk image: hidden files, and the link to
+/// the applications.
+fn copy_content(place: &Path, folder: &Path) -> io::Result<()> {
+    for entry in fs::read_dir(place)? {
+        let entry = entry?;
+        let is_hidden = entry.file_name().to_string_lossy().starts_with('.');
+        if !is_hidden && !entry.file_type()?.is_symlink() {
+            // Keeps links and permissions, and shares the space where it can.
+            run(Command::new("cp").arg("-Rp").arg(entry.path()).arg(folder))?;
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -600,6 +693,39 @@ mod tests {
     }
 
     #[test]
+    #[cfg(target_os = "macos")]
+    fn unpacks_a_disk_image() {
+        let root = env::temp_dir().join(format!("blinkwright-image-{}", std::process::id()));
+        let source = root.join("source");
+        fs::create_dir_all(source.join("Tool 1/bin")).unwrap();
+        fs::write(source.join("Tool 1/bin/clang-1"), "program").unwrap();
+        std::os::unix::fs::symlink("clang-1", source.join("Tool 1/bin/clang")).unwrap();
+        std::os::unix::fs::symlink("/Applications", source.join("Applications")).unwrap();
+        let image = root.join("tool.dmg");
+        run(Command::new("hdiutil")
+            .args(["create", "-quiet", "-fs", "HFS+", "-srcfolder"])
+            .arg(&source)
+            .arg(&image))
+        .unwrap();
+        // The name that it has while it is installed.
+        let package = root.join("tool.dmg.part");
+        fs::rename(&image, &package).unwrap();
+        let folder = root.join("tool.part");
+        fs::create_dir(&folder).unwrap();
+        unpack(&package, &folder).unwrap();
+        let content = only_folder(&folder).unwrap().unwrap();
+        assert!(content.ends_with("Tool 1"));
+        let link = content.join("bin/clang");
+        assert!(link.is_symlink());
+        assert_eq!(fs::read_to_string(link).unwrap(), "program");
+        assert!(!root.join("tool.image").exists());
+        fs::write(&package, "no image").unwrap();
+        let error = unpack(&package, &folder).unwrap_err().to_string();
+        assert!(error.starts_with("hdiutil: "), "{error}");
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     #[ignore = "needs the internet"]
     fn the_vendor_has_the_licence() {
         let text = licence_text(Tool::StProgrammer).unwrap();
@@ -609,7 +735,13 @@ mod tests {
     }
 
     /// Without those whose licence a user must accept first.
-    const FREE: [Tool; 4] = [Tool::Compiler, Tool::Cmake, Tool::Ninja, Tool::Clangd];
+    const FREE: [Tool; 5] = [
+        Tool::Compiler,
+        Tool::Llvm,
+        Tool::Cmake,
+        Tool::Ninja,
+        Tool::Clangd,
+    ];
 
     #[test]
     fn has_packages_for_every_supported_system() {
@@ -637,7 +769,7 @@ mod tests {
         assert_eq!(package(Tool::JLink, "linux", "x86_64"), None);
     }
 
-    /// Downloads 2 GB: `cargo test -p tools -- --ignored`.
+    /// Downloads 5 GB: `cargo test -p tools -- --ignored`.
     #[test]
     #[ignore = "needs the internet"]
     fn the_official_packages_contain_the_tools() {

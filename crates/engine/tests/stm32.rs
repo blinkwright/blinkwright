@@ -402,3 +402,42 @@ fn check_vectors(folder: &Path, starter: &project::Starter) {
         starter.cube.is_some()
     );
 }
+
+/// A project needs only another toolchain file to use Arm's LLVM compiler.
+#[test]
+fn builds_a_starter_with_llvm() {
+    let wanted = [Tool::Cmake, Tool::Ninja, Tool::Llvm];
+    let [Some(cmake), Some(_), Some(clang)] = wanted.map(|tool| tools::find(tool, None)) else {
+        return eprintln!("skipped: CMake, Ninja or Arm's LLVM compiler is missing");
+    };
+    let root = std::env::temp_dir().join(format!("blinkwright LLVM {}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    let folder = project::create_project(&root, "llvm", "nucleo-f401re").unwrap();
+    // The same text as in docs/commands.md.
+    let text = include_str!("../../../docs/commands.md").replace("\r\n", "\n");
+    let start = "```cmake\n# arm-llvm.cmake\n";
+    let (_, toolchain) = text.split_once(start).unwrap();
+    let (toolchain, _) = toolchain.split_once("```").unwrap();
+    fs::write(folder.join("arm-none-eabi.cmake"), toolchain).unwrap();
+    for arguments in [
+        &["--preset", "debug"][..],
+        &["--build", "--preset", "debug"],
+    ] {
+        let output = Command::new(&cmake)
+            .current_dir(&folder)
+            .env("PATH", tools::search_path_for_builds(None))
+            .env(tools::LLVM_VARIABLE, clang.parent().unwrap())
+            .args(arguments)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+    }
+    let (program, _) = Program::load(&folder.join("build/firmware.elf")).unwrap();
+    let main = program.symbol("main").unwrap();
+    let place = program.location(main).unwrap();
+    assert!(place.file.ends_with("src/main.c"));
+    assert!(folder.join("build/firmware.bin").metadata().unwrap().len() > 512);
+    let report = project::size::read(&folder.join("build/firmware.elf")).unwrap();
+    assert!(report.flash > 512 && report.note.unwrap().contains("LLVM"));
+    fs::remove_dir_all(root).unwrap();
+}

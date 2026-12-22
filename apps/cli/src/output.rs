@@ -441,8 +441,8 @@ pub fn timeline(timeline: &Timeline, most: usize) -> String {
 
 pub fn threads(list: &Threads) -> String {
     let mut lines = vec![format!(
-        "{:<20} {:<10} {:>4}  {:<22} {}",
-        "thread", "state", "prio", "stack used, highest", "in"
+        "{:<20} {:<10} {:>4}  {:<22} {:<10} {}",
+        "thread", "state", "prio", "stack used, highest", "can need", "in"
     )];
     for thread in &list.threads {
         let mark = if list.selected == Some(thread.id) {
@@ -459,14 +459,27 @@ pub fn threads(list: &Threads) -> String {
             let (used, highest) = (bytes(stack.used), bytes(stack.highest));
             format!("{used}, {highest} of {}", stack.size)
         });
+        let needed = thread.stack.and_then(|stack| {
+            let more = if stack.needs_more { " +" } else { "" };
+            let mark = if stack.is_too_small() { "!" } else { "" };
+            Some(format!("{}{more}{mark}", stack.needed?))
+        });
         let location = thread.location.as_ref().map(place).unwrap_or_default();
         let line = format!(
-            "{:<20} {state:<10} {:>4}  {stack:<22} {}  {location}",
+            "{:<20} {state:<10} {:>4}  {stack:<22} {:<10} {}  {location}",
             format!("{mark}{}", thread.name),
             thread.priority,
+            needed.unwrap_or_default(),
             thread.function.as_deref().unwrap_or(""),
         );
         lines.push(line.trim_end().to_owned());
+    }
+    let stacks = || list.threads.iter().filter_map(|thread| thread.stack);
+    if stacks().any(|stack| stack.needs_more) {
+        lines.push("+  at least: not all calls can be followed".into());
+    }
+    if stacks().any(|stack| stack.is_too_small()) {
+        lines.push("!  the stack is smaller than what the code can need".into());
     }
     lines.join("\n")
 }

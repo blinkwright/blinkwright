@@ -73,7 +73,7 @@ pub enum Command {
         /// How many files and symbols to show, the largest first
         #[arg(long, value_name = "COUNT")]
         top: Option<usize>,
-        /// Show the deepest path of calls and its stack instead. Arm Cortex-M only
+        /// Show the deepest path of calls and its stack instead. Arm Cortex-M and RISC-V
         #[arg(long)]
         stack: bool,
     },
@@ -717,6 +717,8 @@ pub enum PeripheralCommand {
 pub enum Download {
     /// Arm GNU compiler
     Compiler,
+    /// Arm's compiler with LLVM. Only installed if it is named here
+    Llvm,
     Cmake,
     Ninja,
     Clangd,
@@ -728,6 +730,7 @@ impl From<Download> for tools::Tool {
     fn from(download: Download) -> Self {
         match download {
             Download::Compiler => Self::Compiler,
+            Download::Llvm => Self::Llvm,
             Download::Cmake => Self::Cmake,
             Download::Ninja => Self::Ninja,
             Download::Clangd => Self::Clangd,

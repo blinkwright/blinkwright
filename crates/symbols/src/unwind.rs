@@ -11,7 +11,7 @@ const LIMIT: usize = 64;
 const UNKNOWN: &str = "unknown";
 
 /// A function that waits for the one before it in the list.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct Frame {
     pub function: String,
     pub location: Option<Location>,
@@ -21,7 +21,7 @@ pub struct Frame {
     /// The stack pointer before the call.
     pub(crate) cfa: Option<u32>,
     /// Its number.
-    sp: u16,
+    pub(crate) sp: u16,
     /// Only the first function owns the real registers.
     pub(crate) top: bool,
     /// The inlined copy inside the function, if it is one.
@@ -40,6 +40,11 @@ impl Frame {
     /// The registers of this function, as far as they are known.
     pub fn register(&self, number: u16) -> Option<u32> {
         self.registers.get(&number).copied()
+    }
+
+    /// The stack pointer before this function was called.
+    pub fn stack_before(&self) -> Option<u32> {
+        self.cfa
     }
 
     pub fn stack_pointer(&self) -> Option<u32> {

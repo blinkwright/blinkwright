@@ -563,3 +563,26 @@ fn fills_messages() {
     assert_eq!(fill("gain {channels[1].gain}"), "gain 1.5");
     assert_eq!(fill("{other}"), "<there is no variable `other` here>");
 }
+
+/// Clang keeps addresses in a table, and counts from the first of several
+/// variables that it has put together.
+#[test]
+fn finds_variables_of_clang() {
+    let program = program("sample-clang-O2.elf");
+    let mut chip = loaded("sample-clang-O2.elf");
+    for (expression, expected) in [
+        ("channels[1].gain", "1.5"),
+        ("channels[1].signed_bits", "-2"),
+        ("second.values[1][2]", "-6"),
+        ("channels[1].raw", "67305985"),
+        ("total", "0"),
+    ] {
+        let found = show(&program, &mut chip, None, expression);
+        assert!(found.contains(expected), "{expression}: {found}");
+    }
+    // `callback` and `total` are one block, as are `second` and `channels`.
+    let statics = program.statics();
+    let place = |name: &str| statics.iter().find(|one| one.name == name).unwrap().address;
+    assert_eq!(place("callback"), place("total") + 4);
+    assert_eq!(place("channels"), place("second") + 20);
+}

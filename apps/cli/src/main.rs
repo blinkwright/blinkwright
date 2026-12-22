@@ -263,10 +263,7 @@ fn print_stack(report: &project::stack::Report) {
             print_line(&format!("{:12}at least: {}", "", entry.reasons()));
         }
     }
-    print_line(&format!(
-        "\nEach interrupt also needs {} that the core saves.",
-        bytes(report.interrupt_frame)
-    ));
+    print_line(&format!("\n{}", report.frame_text()));
     if let Some(reserved) = report.reserved {
         print_line(&format!("The linker script keeps {}.", bytes(reserved)));
     }
@@ -785,7 +782,7 @@ fn run(arguments: Arguments) -> Result<bool> {
 }
 
 /// All tools, with the places of those that are there.
-fn find_tools() -> [(Tool, Option<PathBuf>); 7] {
+fn find_tools() -> [(Tool, Option<PathBuf>); 8] {
     let settings = settings::folder().map(|folder| folder.join("settings.toml"));
     let settings = settings.and_then(|path| Settings::load(&path).ok());
     let chosen = settings.unwrap_or_default().tools;
@@ -805,7 +802,7 @@ fn install(mut wanted: Vec<Tool>, accepted: bool, json: bool) -> Result<()> {
     if wanted.is_empty() {
         let missing = find_tools().into_iter().filter(|(_, path)| path.is_none());
         wanted = missing.map(|(tool, _)| tool).collect();
-        wanted.retain(|tool| tools::download(*tool).is_some());
+        wanted.retain(|tool| !tool.is_optional() && tools::download(*tool).is_some());
         if wanted.is_empty() && !json {
             print_line("nothing to download, see `blinkwright doctor`");
         }
@@ -870,6 +867,11 @@ fn doctor(folder: &Path, json: bool) {
     for (tool, path) in found {
         match path {
             Some(path) => print_line(&format!("{:<20} {}", tool.name(), path.display())),
+            None if tool.is_optional() => print_line(&format!(
+                "{:<20} not installed. {}. Get it with `blinkwright install llvm`",
+                tool.name(),
+                tool.purpose(),
+            )),
             None if tools::download(tool).is_some() => print_line(&format!(
                 "{:<20} not found. {}. Get it with `blinkwright install`",
                 tool.name(),

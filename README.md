@@ -115,7 +115,7 @@ Blinkwright integrates vendor software where available, including SEGGER J-Link,
 
 | Family / environment | Development path |
 | --- | --- |
-| STM32 | Bare-metal or HAL starters, Arm GNU, CMake and Ninja. ST-LINK or J-Link. Import existing CubeMX CMake projects. |
+| STM32 | Bare-metal or HAL starters, Arm GNU, CMake and Ninja. [Arm's LLVM compiler](docs/commands.md#building-with-llvm) is optional. ST-LINK or J-Link. Import existing CubeMX CMake projects. |
 | Nordic nRF | Zephyr board discovery and Nordic targets. J-Link and supported ST-LINK workflows. |
 | ESP32 | ESP-IDF starters, Espressif OpenOCD and USB or external JTAG as appropriate for the device. |
 | Emulated targets | QEMU-backed firmware development and regression tests without physical hardware. |
@@ -199,7 +199,7 @@ watch = ["motor.speed_rpm", "motor.current_ma", "motor.duty"]
 ## Development status
 
 <!-- progress: written by `cargo xtask features` -->
-**71 of 163 functions are done** and 80 can be tried as a preview.
+**71 of 163 functions are done** and 81 can be tried as a preview.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/progress-dark.svg">

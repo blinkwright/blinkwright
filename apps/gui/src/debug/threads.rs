@@ -6,9 +6,11 @@ use api::{
     Threads,
 };
 use gpui_kit::component::{
-    Selectable as _, Sizable as _,
+    Icon, IconName, Selectable as _, Sizable as _,
     button::{Button, ButtonVariants as _},
-    h_flex, v_flex,
+    h_flex,
+    tooltip::Tooltip,
+    v_flex,
 };
 use gpui_kit::{component::ActiveTheme as _, prelude::FluentBuilder as _, *};
 
@@ -23,6 +25,7 @@ const NAME_WIDTH: f32 = 150.;
 const STATE_WIDTH: f32 = 96.;
 const PRIORITY_WIDTH: f32 = 64.;
 const STACK_WIDTH: f32 = 250.;
+const NEED_WIDTH: f32 = 96.;
 /// From here on a stack is nearly full.
 const NARROW: f32 = 0.9;
 
@@ -183,6 +186,18 @@ impl ThreadsView {
                     .children(thread.stack.map(|stack| stack_bar(stack, cx))),
             )
             .child(
+                div()
+                    .id(("need", index))
+                    .w(px(NEED_WIDTH))
+                    .flex_none()
+                    .children(thread.stack.and_then(|stack| need(stack, cx)))
+                    .when_some(thread.stack.and_then(need_about), |need, about| {
+                        need.tooltip(move |window, cx| {
+                            Tooltip::new(about.clone()).build(window, cx)
+                        })
+                    }),
+            )
+            .child(
                 h_flex()
                     .flex_1()
                     .min_w_0()
@@ -305,6 +320,7 @@ impl ThreadsView {
             .child(title(STATE_WIDTH, "State"))
             .child(title(PRIORITY_WIDTH, "Priority"))
             .child(title(STACK_WIDTH, "Stack, now and at most"))
+            .child(title(NEED_WIDTH, "Can need"))
             .child("Stands in");
         let rows = list.threads.iter().enumerate().map(|(index, thread)| {
             let chosen = match list.selected {
@@ -360,6 +376,37 @@ fn state_text(state: ThreadState) -> &'static str {
         ThreadState::Suspended => "Suspended",
         ThreadState::Ended => "Ended",
     }
+}
+
+/// What the code of a thread can need, in red if its stack is smaller.
+fn need(stack: ThreadStack, cx: &App) -> Option<AnyElement> {
+    let more = if stack.needs_more { " +" } else { "" };
+    let text = format!("{}{more}", size_text(stack.needed?));
+    let theme = cx.theme();
+    let line = h_flex().gap_1();
+    Some(if stack.is_too_small() {
+        line.text_color(theme.danger)
+            .child(Icon::new(IconName::TriangleAlert).xsmall())
+            .child(text)
+            .into_any_element()
+    } else {
+        line.text_color(theme.muted_foreground)
+            .child(text)
+            .into_any_element()
+    })
+}
+
+fn need_about(stack: ThreadStack) -> Option<String> {
+    let needed = stack.needed?;
+    let size = size_text(stack.size);
+    Some(match (stack.is_too_small(), stack.needs_more) {
+        (true, _) => format!(
+            "The deepest calls need {}, but the stack has only {size}. Make it larger.",
+            size_text(needed)
+        ),
+        (false, true) => "At least this much. Not all calls can be followed.".into(),
+        (false, false) => format!("Even the deepest calls fit into {size}."),
+    })
 }
 
 /// How full the stack of a thread is.

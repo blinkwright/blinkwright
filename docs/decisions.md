@@ -59,7 +59,7 @@ ST-LINK/V1 is not supported. The stlink project lists it as obsolete since 2019.
 
 ## 8. Default compiler
 
-**Open.** Recommendation: Arm GNU Toolchain by default, with Arm Toolchain for Embedded (LLVM) as the second option.
+**Open.** Recommendation: Arm GNU Toolchain by default, with Arm Toolchain for Embedded (LLVM) as the second option. It works like this now: starters use GCC, and LLVM is downloaded only when asked for, see [commands.md](commands.md#building-with-llvm).
 
 ## 9. Code intelligence
 

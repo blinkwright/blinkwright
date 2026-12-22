@@ -4,7 +4,7 @@ use std::{borrow::Cow, collections::HashMap, ops::Range, path::PathBuf};
 
 use gimli::{
     AttributeValue, DebugInfoOffset, DebuggingInformationEntry, DwAt, EndianSlice, EntriesTreeNode,
-    LittleEndian, UnitOffset, UnitSectionOffset, constants as dw,
+    LittleEndian, Operation, Reader as _, UnitOffset, UnitSectionOffset, constants as dw,
 };
 use object::{Object, ObjectSection, ObjectSymbol, SectionFlags, SymbolKind, SymbolSection};
 
@@ -358,11 +358,11 @@ impl<'a> Loader<'a, '_> {
             return Ok(Storage::Missing);
         };
         if let AttributeValue::Exprloc(expression) = &value {
-            let bytes = expression.0.slice();
-            if let Some(address) = fixed_address(bytes) {
+            let bytes = self.direct(unit, expression.0)?;
+            if let Some(address) = fixed_address(&bytes) {
                 return Ok(Storage::Static(address));
             }
-            return Ok(Storage::Expression(bytes.to_vec()));
+            return Ok(Storage::Expression(bytes));
         }
         let Some(mut list) = self.dwarf.attr_locations(unit, value)? else {
             return Ok(Storage::Missing);
@@ -370,9 +370,36 @@ impl<'a> Loader<'a, '_> {
         let mut parts = Vec::new();
         while let Some(part) = list.next()? {
             let range = part.range.begin as u32..part.range.end as u32;
-            parts.push((range, part.data.0.slice().to_vec()));
+            parts.push((range, self.direct(unit, part.data.0)?));
         }
         Ok(Storage::List(parts))
+    }
+
+    /// Clang keeps addresses in a table of their own, and an expression has only
+    /// their number. This puts the addresses back.
+    fn direct(&self, unit: &Unit<'a>, bytes: Slice<'a>) -> gimli::Result<Vec<u8>> {
+        let mut result = Vec::new();
+        let mut rest = bytes;
+        while !rest.is_empty() {
+            let before = rest;
+            let (code, index) = match Operation::parse(&mut rest, unit.encoding()) {
+                Ok(Operation::AddressIndex { index }) => (dw::DW_OP_addr, index),
+                Ok(Operation::ConstantIndex { index }) => (dw::DW_OP_const4u, index),
+                // A jump counts bytes, whose number would change.
+                Ok(Operation::Bra { .. } | Operation::Skip { .. }) | Err(_) => {
+                    return Ok(bytes.slice().to_vec());
+                }
+                Ok(_) => {
+                    let size = before.len() - rest.len();
+                    result.extend_from_slice(&before.slice()[..size]);
+                    continue;
+                }
+            };
+            let address = self.dwarf.address(unit, index)? as u32;
+            result.push(code.0);
+            result.extend_from_slice(&address.to_le_bytes());
+        }
+        Ok(result)
     }
 
     fn ranges(&self, unit: &Unit<'a>, entry: &Entry<'a>) -> gimli::Result<Vec<Range<u32>>> {
@@ -655,11 +682,28 @@ fn expression(entry: &Entry<'_>, attribute: DwAt) -> Option<Vec<u8>> {
     }
 }
 
-/// An expression that is nothing but an address.
+/// An expression that is nothing but an address, or a place after one. Clang
+/// puts small variables together and counts from the first.
 fn fixed_address(bytes: &[u8]) -> Option<u32> {
-    match bytes {
-        [0x03, address @ ..] => Some(u32::from_le_bytes(address.try_into().ok()?)),
-        _ => None,
+    let (code, rest) = bytes.split_first()?;
+    let (address, rest) = rest.split_first_chunk::<4>()?;
+    if *code != dw::DW_OP_addr.0 {
+        return None;
+    }
+    let address = u32::from_le_bytes(*address);
+    let offset = match rest.split_first() {
+        None => 0,
+        Some((code, rest)) if *code == dw::DW_OP_plus_uconst.0 => {
+            let mut rest = EndianSlice::new(rest, LittleEndian);
+            let offset = rest.read_uleb128().ok()?;
+            u32::try_from(offset).ok().filter(|_| rest.is_empty())?
+        }
+        Some(_) => return None,
+    };
+    // Without a place, the linker has removed it.
+    match address {
+        0 => Some(0),
+        _ => address.checked_add(offset),
     }
 }
 

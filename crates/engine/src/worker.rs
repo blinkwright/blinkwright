@@ -80,6 +80,9 @@ pub(crate) struct Worker {
     loaded: Option<(PathBuf, SystemTime)>,
     /// What this file contained, because a build can replace it.
     image: Vec<u8>,
+    /// What its functions need on the stack, once somebody has asked. `None`
+    /// inside if the code cannot be read, as that of Xtensa.
+    needs: Option<Option<project::stack::Needs>>,
     peripherals: Peripherals,
     session: Option<Session>,
     terminal: Option<Terminal>,
@@ -129,6 +132,7 @@ impl Worker {
             program: Program::empty(),
             loaded: None,
             image: Vec::new(),
+            needs: None,
             peripherals: Peripherals::default(),
             session: None,
             terminal: None,
@@ -607,6 +611,7 @@ impl Worker {
         if file == self.loaded {
             return;
         }
+        self.needs = None;
         (self.program, self.image, self.loaded) = match file {
             None => (Program::empty(), Vec::new(), None),
             Some((path, time)) => match Program::load(&path) {
@@ -1094,8 +1099,14 @@ impl Worker {
                 reply(&request, &session.timing(program))
             }
             Call::GetThreads(request) => {
-                let (session, program) = self.session()?;
-                reply(&request, &session.threads(program)?)
+                let image = &self.image;
+                let read = || project::stack::Needs::read(image).ok();
+                let needs = self.needs.get_or_insert_with(read).take();
+                let threads = self
+                    .session()
+                    .and_then(|(session, program)| session.threads(program, needs.as_ref()));
+                self.needs = Some(needs);
+                reply(&request, &threads?)
             }
             Call::GetObjects(request) => {
                 let (session, program) = self.session()?;
@@ -1562,6 +1573,7 @@ impl Worker {
         if ended.is_some_and(|session| session.connection.saved) {
             // It came with a program of its own.
             (self.program, self.image, self.loaded) = (Program::empty(), Vec::new(), None);
+            self.needs = None;
         }
     }
 
@@ -1589,6 +1601,7 @@ impl Worker {
         self.end_session();
         // Without a file, because the one of the project can be another build.
         (self.program, self.image, self.loaded) = (saved.program, saved.image, None);
+        self.needs = None;
         for watch in self.watches.values_mut() {
             watch.forget_places();
         }

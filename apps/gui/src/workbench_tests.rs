@@ -836,6 +836,17 @@ fn shows_the_threads(cx: &mut TestAppContext) {
     wait(&workbench, &mut cx, "threads", |_, cx| {
         view.read(cx).list().is_some() && view.read(cx).objects().is_some()
     });
+    let threads = view.read_with(&cx, |view, _| view.list().unwrap().threads.clone());
+    for thread in &threads {
+        let stack = thread.stack.unwrap();
+        // What the code can need is never less than what it did use.
+        assert!(
+            stack.needed.unwrap() >= stack.highest.unwrap(),
+            "{thread:?}"
+        );
+    }
+    let worker = threads.iter().find(|one| one.name == "worker").unwrap();
+    assert!(!worker.stack.unwrap().needs_more && !worker.stack.unwrap().is_too_small());
     let objects = view.read_with(&cx, |view, _| view.objects().unwrap().clone());
     // Kind, name, state and who waits, as `src/main.c` made them.
     let seen = |name: Option<&str>| {

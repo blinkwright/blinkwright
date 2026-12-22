@@ -309,11 +309,10 @@ impl SizeView {
                 .when(too_deep(entry), |line| line.text_color(cx.theme().warning))
         });
         let interrupt = report.deepest_interrupt().map(|entry| {
-            let detail = format!(
-                "{}, and {} that the core saves",
-                entry.name,
-                bytes(report.interrupt_frame)
-            );
+            let detail = match report.interrupt_frame {
+                0 => entry.name.clone(),
+                frame => format!("{}, and {} that the core saves", entry.name, bytes(frame)),
+            };
             line("Deepest interrupt", entry.size(), detail)
         });
         let text = "Read from the machine code, nothing runs. + means at least this much. \

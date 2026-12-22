@@ -380,7 +380,7 @@ const TOOLS: &[Tool] = &[
         name: "stack_by_call_path",
         title: "Stack by call path",
         level: Level::Observe,
-        description: "Deepest call path of the built program and its stack, for the start, each interrupt, and functions that nothing calls directly such as tasks. Reads the machine code of an Arm Cortex-M ELF file and runs nothing. `at_least` tells why the real use can be higher. Interrupts can nest and each adds `interrupt_frame` bytes.",
+        description: "Deepest call path of the built program and its stack, for the start, each interrupt, and functions that nothing calls directly such as tasks. Reads the machine code of an ELF file for Arm Cortex-M or 32-bit RISC-V, such as an ESP32-C6, and runs nothing. `at_least` tells why the real use can be higher. Interrupts can nest and each adds `interrupt_frame` bytes, which are 0 on RISC-V.",
         properties: || {
             json!({"file":{"type":"string","description":"ELF file in the project. Default: the program of the project"},
                 "limit":{"type":"integer","minimum":1,"maximum":100,"description":"Number of entries. Default 20"}})
@@ -1330,7 +1330,9 @@ const TOOLS: &[Tool] = &[
         title: "Read the threads",
         level: Level::Observe,
         description: "The threads of FreeRTOS, Zephyr or ThreadX, what each one waits for, \
-                      and how much of its stack was used. The program must be halted. With `thread`, also its \
+                      and how much of its stack was used. `needed` is what its code can need by the deepest \
+                      calls, or at least that with `needs_more`. If it is above `size`, the stack is too \
+                      small. The program must be halted. With `thread`, also its \
                       functions and their variables.",
         properties: || json!({ "thread": text("The name of one thread") }),
         required: &[],

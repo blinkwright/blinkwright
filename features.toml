@@ -252,7 +252,7 @@ features = [
   { id = "cmake", step = "build", status = "preview", name = "Build with CMake and Ninja, errors linked to the source", note = "The wanted build command can be set in the project" },
   { id = "cancel-build", step = "build", status = "preview", name = "Cancel a build and prevent automatic programming", note = "Tested on macOS with GUI, CLI and MCP clients" },
   { id = "toolchains", step = "build", status = "done", proof = "the_official_packages_contain_the_tools", name = "Download the Arm GNU compiler, CMake and Ninja, with a fixed version" },
-  { id = "toolchain-llvm", step = "build", name = "Download the LLVM compiler for Arm" },
+  { id = "toolchain-llvm", step = "build", status = "preview", name = "Download the LLVM compiler for Arm", note = "Optional. A starter and the demo were built and debugged on the emulated chip. The packages for Windows and Linux were not tried" },
   { id = "flash", step = "build", status = "preview", name = "Program, verify and erase flash", note = "Writes and verifies ELF files. Waits for a test with real probes" },
   { id = "external-flash-emulated", step = "build", status = "done", proof = "writes_an_external_flash_only_with_a_fitting_loader", name = "Write external flash of the emulated STM32F405 and F407", note = "Only the debugger sees it. QEMU has no such memory for the program" },
   { id = "external-flash", step = "build", status = "done", proof = "uses_a_loader_only_for_parts_outside_of_the_chip", name = "Write external flash of an STM32, with ST's loaders", note = "Through STM32CubeProgrammer with an ST-LINK. Tested on an STM32F746G-DISCO. J-Link uses SEGGER's own loaders, which were not tried" },
@@ -281,7 +281,7 @@ features = [
   { id = "stm32-hal-starters", step = "build", status = "preview", name = "STM32 HAL blink starters with pinned CubeF0 and CubeF4 packages", note = "Standalone builds and vector checks on F031K6, F401RE and F446RE templates. Physical runs pending." },
   { id = "cubemx", step = "build", status = "preview", name = "Open STM32CubeMX projects that use CMake", note = "Inspect one .ioc file and confirm the chip before import. CubeMX launch and regeneration remain open" },
   { id = "size", step = "build", status = "done", proof = "firmware_size_agrees_between_command_line_and_assistant", name = "Flash and RAM use by region, file and symbol" },
-  { id = "stack-static", step = "trace", status = "done", proof = "agrees_with_gcc_for_each_core_and_optimization", name = "Stack use by call path, without running", note = "Arm Cortex-M only. Compared with GCC for M0, M4 and M33. Calls through pointers and recursion are named, not counted" },
+  { id = "stack-static", step = "trace", status = "done", proof = "agrees_with_gcc_for_each_core_and_optimization", name = "Stack use by call path, without running", note = "Arm Cortex-M and 32-bit RISC-V. Compared with GCC for M0, M4, M33 and six kinds of RISC-V. Calls through pointers, recursion and the ROM are named, not counted" },
   { id = "cubemx2", step = "reach", name = "Open projects of STM32CubeMX2", note = "ST's new tool for new families, beginning with the STM32C5. It has other project files, other folders and a new library (HAL2), and needs no USER CODE places" },
   { id = "import", step = "reach", status = "preview", name = "Import STM32CubeIDE, Keil and IAR projects", note = "STM32CubeIDE projects get CMake files. Keil and IAR projects keep their own build, and only the settings to debug come along" },
 ]

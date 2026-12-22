@@ -15,6 +15,7 @@ use std::{
 };
 
 use api::{Object, ObjectKind, Objects, StackUse, Thread, ThreadStack, ThreadState, Threads};
+use project::stack::Needs;
 use symbols::{Context, Program};
 
 use crate::{Result, core::Core, error};
@@ -27,6 +28,8 @@ const LONGEST: u32 = 64;
 /// The memory is read in blocks of this size. The entries of a system are small
 /// and lie close to each other.
 const BLOCK: u32 = 64;
+/// All registers of any core need less than this.
+const MOST_SAVED: u32 = 1024;
 
 /// A thread as a system describes it.
 struct Found {
@@ -121,6 +124,10 @@ fn is_system(file: &Path, folders: &[PathBuf]) -> bool {
 pub(crate) struct List {
     pub threads: Threads,
     saved: HashMap<u32, Saved>,
+    /// The active functions of each thread, with the bytes above them.
+    active: HashMap<u32, Vec<(u32, u32)>>,
+    /// The most that was saved of a thread that waits.
+    context: u32,
     /// Whether the highest use of each stack was read.
     pub with_highest: bool,
 }
@@ -178,21 +185,11 @@ impl List {
         frames: &[symbols::Frame],
         with_highest: bool,
     ) -> Result<Self> {
-        let sp = frames.iter().filter_map(|frame| frame.stack_pointer());
-        let pointers: Vec<u32> = sp.collect();
-        let first = frames.first();
         let reader = &mut Reader::new(program, core);
         for system in SYSTEMS {
             if system.variable(program) {
                 let found = (system.threads)(reader)?;
-                return Ok(Self::new(
-                    &system,
-                    found,
-                    &pointers,
-                    first,
-                    with_highest,
-                    reader,
-                ));
+                return Ok(Self::new(&system, found, frames, with_highest, reader));
             }
         }
         error("the program has no threads of FreeRTOS, Zephyr or ThreadX")
@@ -201,13 +198,16 @@ impl List {
     fn new(
         system: &System,
         found: Vec<Found>,
-        pointers: &[u32],
-        now: Option<&symbols::Frame>,
+        running: &[symbols::Frame],
         with_highest: bool,
         reader: &mut Reader,
     ) -> Self {
         let folders = system.folders(reader.program);
+        let pointers = running.iter().filter_map(|frame| frame.stack_pointer());
+        let pointers: Vec<u32> = pointers.collect();
         let mut saved = HashMap::new();
+        let mut active = HashMap::new();
+        let mut context = 0;
         let mut threads = Vec::new();
         for mut one in found {
             let thread = &mut one.thread;
@@ -234,8 +234,9 @@ impl List {
             let is_here = thread.stack.is_none_or(|stack| stack.used.is_some());
             if thread.state == ThreadState::Running
                 && is_here
-                && let Some(now) = now
+                && let Some(now) = running.first()
             {
+                active.insert(thread.id, above(running, thread.stack));
                 thread.function = Some(now.function.clone());
                 thread.location = now.location.clone();
             }
@@ -243,6 +244,10 @@ impl List {
                 && thread.state != ThreadState::Running
             {
                 let frames = registers.unwind(reader.program, reader);
+                active.insert(thread.id, above(&frames, thread.stack));
+                let first = frames.first().and_then(|frame| frame.stack_pointer());
+                let bytes = first.and_then(|sp| sp.checked_sub(registers.stack));
+                context = context.max(bytes.filter(|bytes| *bytes < MOST_SAVED).unwrap_or(0));
                 thread.frame = own_function(&frames, &folders);
                 if let Some(frame) = frames.into_iter().nth(thread.frame) {
                     thread.function = Some(frame.function);
@@ -260,7 +265,30 @@ impl List {
         Self {
             threads,
             saved,
+            active,
+            context,
             with_highest,
+        }
+    }
+
+    /// Compares each stack with what the code of its thread can need.
+    pub fn add_needs(&mut self, needs: &Needs) {
+        let context = u64::from(self.context).max(needs.interrupt_frame);
+        for thread in &mut self.threads.threads {
+            let (Some(stack), Some(active)) = (&mut thread.stack, self.active.get(&thread.id))
+            else {
+                continue;
+            };
+            // Each active function tells what it can still call. An outer one
+            // often calls the next one through a pointer, so the most counts.
+            let all = active.iter().filter_map(|(address, above)| {
+                let (bytes, is_more) = needs.at(*address)?;
+                Some((u64::from(*above) + bytes + context, is_more))
+            });
+            if let Some((bytes, is_more)) = all.max() {
+                stack.needed = Some(bytes.try_into().unwrap_or(u32::MAX));
+                stack.needs_more = is_more;
+            }
         }
     }
 
@@ -296,6 +324,20 @@ impl List {
         let saved = self.saved.get(&id);
         saved.map_or_else(Vec::new, |saved| saved.unwind(program, core))
     }
+}
+
+/// The functions that use this stack, with the bytes above each of them.
+fn above(frames: &[symbols::Frame], stack: Option<ThreadStack>) -> Vec<(u32, u32)> {
+    let Some(stack) = stack else {
+        return Vec::new();
+    };
+    let end = stack.start + stack.size;
+    let places = frames.iter().filter_map(|frame| {
+        let before = frame.stack_before()?;
+        let is_here = (stack.start..=end).contains(&before);
+        is_here.then(|| (frame.address, end - before))
+    });
+    places.collect()
 }
 
 /// Reads variables of the system by expressions, and each part of the memory
@@ -475,6 +517,8 @@ fn stack(start: u32, size: u32) -> ThreadStack {
         size,
         used: None,
         highest: None,
+        needed: None,
+        needs_more: false,
     }
 }
 

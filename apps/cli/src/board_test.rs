@@ -583,6 +583,16 @@ fn threads(test: &mut Test) -> Result<Outcome, String> {
         if test.session.call(GetStack {})?.is_empty() {
             return Err(format!("{} has no functions", thread.name));
         }
+        if let Some(stack) = thread.stack
+            && let (Some(needed), Some(highest)) = (stack.needed, stack.highest)
+            && highest > needed
+            && !stack.needs_more
+        {
+            return Err(format!(
+                "{} has used {highest} bytes of its stack, but its code can need only {needed}",
+                thread.name
+            ));
+        }
     }
     test.session.call(SelectThread { id: None })?;
     let names = list.threads.iter().map(|one| one.name.as_str());

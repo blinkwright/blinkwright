@@ -595,7 +595,15 @@ impl Session {
         self.selected.is_some()
     }
 
-    pub fn threads(&mut self, program: &Program) -> Result<Threads> {
+    pub fn threads(
+        &mut self,
+        program: &Program,
+        needs: Option<&project::stack::Needs>,
+    ) -> Result<Threads> {
+        self.list_threads(program, true)?;
+        if let (Some(list), Some(needs)) = (&mut self.threads, needs) {
+            list.add_needs(needs);
+        }
         let mut threads = self.list_threads(program, true)?.threads.clone();
         threads.selected = self.selected.as_ref().map(|selected| selected.id);
         Ok(threads)

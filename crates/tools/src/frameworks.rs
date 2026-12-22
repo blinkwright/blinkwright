@@ -30,6 +30,12 @@ impl Environment {
         command.env("PATH", env::join_paths(all).unwrap_or(path));
         // Only Python programs of a terminal would understand it.
         command.env_remove("PYTHONHOME");
+        // The user's own choice wins.
+        if env::var_os(crate::LLVM_VARIABLE).is_none()
+            && let Some(folder) = crate::llvm_folder()
+        {
+            command.env(crate::LLVM_VARIABLE, folder);
+        }
         command.envs(self.variables.iter().map(|(name, value)| (name, value)));
     }
 }

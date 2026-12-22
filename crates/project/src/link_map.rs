@@ -6,6 +6,7 @@ const LIMIT: usize = 16 * 1024 * 1024;
 const MAX_REGIONS: usize = 128;
 const MAX_SECTIONS: usize = 1900;
 const ADDRESS_SPACE: u64 = 1 << 32;
+const LLVM: &str = "The linker of LLVM wrote this map, and it cannot be read yet. Regions and files are only shown for programs linked with GNU ld.";
 const UNSUPPORTED: &str =
     "Choose a GNU ld map with its Memory Configuration and Linker script and memory map tables.";
 
@@ -252,6 +253,9 @@ pub fn parse(source: &str) -> Result<LinkMap, String> {
     if source.len() > LIMIT {
         return Err("Choose a map up to 16 MiB.".into());
     }
+    if source.trim_start().starts_with("VMA ") {
+        return Err(LLVM.into());
+    }
     let mut lines = source.lines();
     lines
         .find(|line| line.trim() == "Memory Configuration")
@@ -484,6 +488,12 @@ mod tests {
     use super::*;
 
     const MAP: &str = "Memory Configuration\n\nName Origin Length Attributes\nFLASH 0x08000000 0x10000 xr\nRAM 0x20000000 0x1000 xrw\n*default* 0x0 0xffffffff\n\nLinker script and memory map\n\n.text 0x08000000 0x100\n .text.foo 0x08000000 0x100 foo.o\n.long_section_name\n                0x20000000 0x20 load address 0x08000100\n.bss 0x20000020 0x80\n.debug_info 0x0 0x1000\n";
+
+    #[test]
+    fn names_the_map_of_another_linker() {
+        let map = "     VMA      LMA     Size Align Out     In      Symbol\n";
+        assert_eq!(parse(map).unwrap_err(), LLVM);
+    }
 
     #[test]
     fn distinguishes_input_sections_load_addresses_and_metadata() {

@@ -1488,6 +1488,21 @@ pub struct ThreadStack {
     /// The most since the thread has started, if the system fills new stacks
     /// with a pattern.
     pub highest: Option<u32>,
+    /// The most that the machine code of its functions can need, together with
+    /// the registers that are saved when another thread runs.
+    #[serde(default)]
+    pub needed: Option<u32>,
+    /// `needed` is only a lower limit: there are calls through pointers,
+    /// functions that call themselves, or code without a name.
+    #[serde(default)]
+    pub needs_more: bool,
+}
+
+impl ThreadStack {
+    /// The code can need more than there is.
+    pub fn is_too_small(&self) -> bool {
+        self.needed.is_some_and(|needed| needed > self.size)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

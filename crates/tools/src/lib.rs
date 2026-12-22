@@ -26,6 +26,8 @@ pub use sdk::{idf_stable_target, idf_version, read_sdk_metadata, zephyr_version}
 #[serde(rename_all = "kebab-case")]
 pub enum Tool {
     Compiler,
+    /// Another compiler for the same chips, for projects that ask for it.
+    Llvm,
     Cmake,
     Ninja,
     Clangd,
@@ -35,7 +37,7 @@ pub enum Tool {
 }
 
 impl Tool {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Compiler,
         Self::Cmake,
         Self::Ninja,
@@ -43,11 +45,18 @@ impl Tool {
         Self::JLink,
         Self::StProgrammer,
         Self::Emulator,
+        Self::Llvm,
     ];
+
+    /// Only some projects want it, so nothing is wrong without it.
+    pub fn is_optional(self) -> bool {
+        self == Self::Llvm
+    }
 
     pub fn name(self) -> &'static str {
         match self {
             Self::Compiler => "Arm GNU compiler",
+            Self::Llvm => "Arm LLVM compiler",
             Self::Cmake => "CMake",
             Self::Ninja => "Ninja",
             Self::Clangd => "clangd",
@@ -61,6 +70,7 @@ impl Tool {
     pub fn purpose(self) -> &'static str {
         match self {
             Self::Compiler => "Turns your code into a program for the chip",
+            Self::Llvm => "Optional, for projects that use Clang",
             Self::Cmake | Self::Ninja => "Build projects that use CMake",
             Self::Clangd => "Code completion, errors while typing, definitions",
             Self::JLink => "Needed for J-Link probes",
@@ -72,6 +82,7 @@ impl Tool {
     pub fn website(self) -> &'static str {
         match self {
             Self::Compiler => "https://developer.arm.com/downloads/-/arm-gnu-toolchain-downloads",
+            Self::Llvm => "https://github.com/arm/arm-toolchain/releases",
             Self::Cmake => "https://cmake.org/download/",
             Self::Ninja => "https://ninja-build.org/",
             Self::Clangd => "https://clangd.llvm.org/installation",
@@ -85,6 +96,7 @@ impl Tool {
     fn programs(self) -> &'static [&'static str] {
         match self {
             Self::Compiler => &["arm-none-eabi-gcc"],
+            Self::Llvm => &["clang"],
             Self::Cmake => &["cmake"],
             Self::Ninja => &["ninja"],
             Self::Clangd => &["clangd"],
@@ -160,6 +172,8 @@ fn folders(tool: Tool) -> Vec<PathBuf> {
         }
         Tool::JLink if cfg!(windows) => return vec![r"C:\Program Files\SEGGER\JLink".into()],
         Tool::JLink => return vec!["/opt/SEGGER/JLink".into()],
+        // Another `clang` in the search path has no libraries for Arm chips.
+        Tool::Llvm => return llvm_compilers(),
         _ => {}
     }
     folders.extend(search_path());
@@ -214,6 +228,7 @@ pub fn compiler_folders(configured: Option<&Path>) -> Vec<PathBuf> {
         .filter_map(|f| dunce::canonicalize(f).ok())
         .collect();
     folders.extend(real);
+    folders.extend(llvm_folder());
     folders.extend(frameworks::framework_compilers());
     let mut known = Vec::new();
     folders.retain(|folder| {
@@ -249,6 +264,16 @@ pub fn search_path_for_builds(compiler: Option<&Path>) -> OsString {
     env::join_paths(folders).unwrap_or_else(|_| env::var_os("PATH").unwrap_or_default())
 }
 
+/// Tells a build where Arm's LLVM compiler is. It is not in the search path,
+/// because its `clang` would replace that of the computer, or the other way
+/// round.
+pub const LLVM_VARIABLE: &str = "ARM_LLVM_BIN";
+
+/// The folder with the programs of Arm's LLVM compiler.
+pub fn llvm_folder() -> Option<PathBuf> {
+    Some(find(Tool::Llvm, None)?.parent()?.to_owned())
+}
+
 fn program(folder: &Path, name: &str) -> PathBuf {
     folder.join(format!("{name}{}", env::consts::EXE_SUFFIX))
 }
@@ -281,6 +306,17 @@ fn compilers() -> Vec<PathBuf> {
         .chain(installed)
         .filter(|folder| program(folder, "arm-none-eabi-gcc").is_file())
         .chain(cube_tools("gnu-tools-for-stm32"))
+        .collect()
+}
+
+/// Arm's packages of LLVM have folders such as `ATfE-23.1.0-Linux-x86_64`.
+fn llvm_compilers() -> Vec<PathBuf> {
+    let mut parents: Vec<PathBuf> = vec!["/Applications".into(), "/opt".into()];
+    parents.extend(env::home_dir().map(|home| home.join("opt")));
+    let installed = parents.iter().flat_map(|parent| children(parent, "ATfE-"));
+    let downloaded = install::folder(Tool::Llvm).into_iter();
+    downloaded
+        .chain(installed.map(|folder| folder.join("bin")))
         .collect()
 }
 

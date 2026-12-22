@@ -254,9 +254,9 @@ blinkwright size --stack                    # the ten deepest, the start first
 blinkwright size --stack --top 30 --json
 ```
 
-A **+** means *at least*. The analysis names the reason: a call through a pointer, a function that calls itself, or an array whose size is known only at run time. An interrupt comes on top of what runs, together with the 32 bytes that the core saves, or 104 in a program that uses the floating point unit. Interrupts with a higher priority can come on top of others. To see the real use of one run, use **stack --measure**.
+A **+** means *at least*. The analysis names the reason: a call through a pointer, a function that calls itself, an array whose size is known only at run time, or code without a name, such as the ROM of an ESP32. An interrupt comes on top of what runs, together with the 32 bytes that a Cortex-M saves, or 104 in a program that uses the floating point unit. On RISC-V the function of the interrupt saves them itself, so they are part of its number. Interrupts with a higher priority can come on top of others. To see the real use of one run, use **stack --measure**.
 
-This reads the machine code of the ELF file. It works for Arm Cortex-M programs with function names, also for libraries without debug information. MCP `stack_by_call_path` returns the same.
+This reads the machine code of the ELF file. It works for programs with function names for Arm Cortex-M and for RISC-V with 32 bits, such as those for an ESP32-C3 or C6, also for libraries without debug information. It does not work for Xtensa, so not for an ESP32 or ESP32-S3. MCP `stack_by_call_path` returns the same.
 
 ### Heap and stack reservations
 
@@ -394,7 +394,7 @@ blinkwright new <name> --board <id>         Create a new child folder
 blinkwright init [--chip <name> | --board <name>] [--probe <id>] [--interface swd|jtag] [--speed <kHz>]
 blinkwright doctor                          Which programs are installed
 blinkwright install --board ID              Install missing managed tools for this starter
-blinkwright install [tool]...               Download the missing ones: compiler, cmake, ninja, clangd
+blinkwright install [tool]...               Download the missing ones: compiler, cmake, ninja, clangd. `llvm` only by name
 blinkwright probes
 blinkwright chips [text] [--sources]
 blinkwright loaders
@@ -532,6 +532,23 @@ The devices of a Zephyr board are in **Project → Devices and Pins…**. On the
 
 If a part of the program lies in a flash memory beside an STM32, ST's programmer needs a loader for it. Choose it in *Project settings → External flash*, or set `flash_loader = "N25Q128A_STM32F746G-DISCO"` under `[target]`. `blinkwright loaders` lists those of ST for the family of the chip. The name of a `.stldr` file, seen from the project folder, works too. A loader drives the pins of the board in its name, so it fits only the same wiring. Before anything is written, Blinkwright checks the family, the kind of memory, and whether all parts fit. It uses the loader only for files that need it. Each write erases whole sectors, so other data in the same sector is lost. A J-Link ignores this setting and uses SEGGER's loaders.
 
+### Building with LLVM
+
+`blinkwright install llvm`, or *Settings → Tools*, downloads Arm's LLVM compiler (Arm Toolchain for Embedded). It is optional, and no other command downloads it. On macOS the package has 755 MB and needs 2.3 GB.
+
+Each build gets its folder in the variable `ARM_LLVM_BIN`, unless you have set this variable yourself. It is not in the search path, because its `clang` could be mistaken for the one of the computer. A project with CMake uses it with a toolchain file such as this one, in place of `arm-none-eabi.cmake`. Delete the `build` folder after the change.
+
+```cmake
+# arm-llvm.cmake
+set(CMAKE_SYSTEM_NAME Generic)
+set(CMAKE_SYSTEM_PROCESSOR arm)
+set(CMAKE_C_COMPILER "$ENV{ARM_LLVM_BIN}/clang")
+set(CMAKE_C_COMPILER_TARGET arm-none-eabi)
+set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
+```
+
+A warning that `--specs=nosys.specs` is not used does no harm. This option belongs to GCC, so remove it if the project keeps to LLVM. The sizes of functions and variables, the use of the stack and the debugger work as with GCC, but regions and files are missing in the size view, because LLVM writes another kind of map.
+
 ### Threads
 
 FreeRTOS and ThreadX need no preparation. A Zephyr program needs these lines in `prj.conf`:
@@ -543,6 +560,8 @@ CONFIG_INIT_STACKS=y
 ```
 
 The first one gives the list, the second one the size of each stack, and the last one its highest use.
+
+**Can need** tells how much of its stack a thread can use by the deepest calls of its code, together with the registers that are saved when another thread runs. A **+** means *at least*, for the reasons in [Stack by call path](#stack-by-call-path). It is red if the stack is smaller, also if the thread has not needed that much yet. `blinkwright threads` marks this with `!`, and MCP `read_threads` has `needed` and `needs_more`. For Xtensa the column stays empty.
 
 *Queues, semaphores, timers* in the same tab, and `blinkwright objects`, show who holds a mutex and which threads wait. FreeRTOS keeps no list of its queues and semaphores. They are found if a global or static variable has the handle, if they were named with `vQueueAddToRegistry`, or if a task waits for them.
 

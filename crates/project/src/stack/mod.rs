@@ -5,6 +5,7 @@
 //! and how often a function calls itself is not in the code, so such a result
 //! is a lower limit and says why.
 
+mod riscv;
 mod thumb;
 
 use std::{
@@ -29,7 +30,7 @@ pub struct Report {
     pub program: PathBuf,
     /// What the linker script keeps for the stack, if it says so.
     pub reserved: Option<u64>,
-    /// Bytes that the core itself saves for each interrupt.
+    /// Bytes that the core itself saves for each interrupt. A RISC-V core saves none.
     pub interrupt_frame: u64,
     /// Where a stack begins, the deepest first.
     pub entries: Vec<Entry>,
@@ -52,6 +53,8 @@ pub enum Limit {
     Recursion,
     /// An array or `alloca` with a size that is known only at run time.
     Dynamic,
+    /// Code that is not in the program or has no name, such as the ROM.
+    Unknown,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -88,6 +91,7 @@ impl Limit {
             Self::Pointer => "calls through a pointer",
             Self::Recursion => "calls itself",
             Self::Dynamic => "has arrays of variable size",
+            Self::Unknown => "calls code without a name, such as the ROM of the chip",
         }
     }
 }
@@ -109,6 +113,17 @@ impl Entry {
 impl Report {
     pub fn start(&self) -> Option<&Entry> {
         self.entries.iter().find(|entry| entry.kind == Kind::Start)
+    }
+
+    /// What an interrupt needs besides its own functions, as a sentence.
+    pub fn frame_text(&self) -> String {
+        match self.interrupt_frame {
+            0 => "The bytes that an interrupt saves are part of its function.".into(),
+            frame => format!(
+                "Each interrupt also needs {} that the core saves.",
+                crate::size::bytes(frame)
+            ),
+        }
     }
 
     /// The interrupt that needs most. Others can come on top, if their
@@ -163,56 +178,180 @@ struct Function {
     calls: Vec<(u32, u32)>,
     limits: BTreeSet<Limit>,
     floating: bool,
+    /// Ends as an interrupt does. Only a RISC-V core shows this.
+    interrupt: bool,
+    /// Helpers that save its registers. Their stack counts as its own.
+    savers: BTreeSet<u32>,
+}
+
+/// What each function can need, together with those that it calls.
+pub struct Needs {
+    /// The end of the function, its bytes, and whether it can be more.
+    functions: BTreeMap<u32, (u32, u64, bool)>,
+    /// Bytes that the core itself saves for each interrupt.
+    pub interrupt_frame: u64,
+}
+
+impl Needs {
+    pub fn read(data: &[u8]) -> Result<Self, String> {
+        let code = Code::read(data)?;
+        let mut search = Search::new(&code.functions);
+        let functions = code.functions.iter().map(|(address, function)| {
+            let worst = search.worst(*address, &mut Vec::new());
+            let is_more = !worst.limits.is_empty();
+            (*address, (function.end, worst.bytes, is_more))
+        });
+        Ok(Self {
+            functions: functions.collect(),
+            interrupt_frame: code.interrupt_frame,
+        })
+    }
+
+    /// Bytes of the function at this address, and whether it can be more.
+    pub fn at(&self, address: u32) -> Option<(u64, bool)> {
+        let (_, (end, bytes, is_more)) = self.functions.range(..=address).next_back()?;
+        (address < *end).then_some((*bytes, *is_more))
+    }
+}
+
+/// All functions of a program, with what each one uses itself.
+struct Code {
+    functions: BTreeMap<u32, Function>,
+    starts: Vec<(u32, Kind)>,
+    reserved: Option<u64>,
+    interrupt_frame: u64,
+}
+
+impl Code {
+    fn read(data: &[u8]) -> Result<Self, String> {
+        let file = object::File::parse(data).map_err(|_| "Choose an ELF program.")?;
+        let is_arm = match file.architecture() {
+            Architecture::Arm => true,
+            Architecture::Riscv32 => false,
+            _ => {
+                return Err(
+                "The stack by call path can read programs for Arm Cortex-M and for RISC-V with \
+                 32 bits only."
+                    .into(),
+            );
+            }
+        };
+        let mut memory = Memory(Vec::new());
+        for section in file.sections() {
+            let SectionFlags::Elf { sh_flags, .. } = section.flags() else {
+                continue;
+            };
+            let content = section.data().unwrap_or_default();
+            if sh_flags.0 & elf::SHF_ALLOC.0 != 0 && !content.is_empty() {
+                memory.0.push((section.address() as u32, content));
+            }
+        }
+        memory.0.sort_by_key(|(address, _)| *address);
+        let (mut functions, constants) = symbols(&file, is_arm);
+        if functions.is_empty() {
+            return Err(
+                "The program has no function names. Build it without stripping them.".into(),
+            );
+        }
+        let starts: HashSet<u32> = functions.keys().copied().collect();
+        let entry_points = if is_arm {
+            follow_thumb(&memory, &constants, &starts, &mut functions);
+            vectors(&memory, &functions)
+        } else {
+            let walk = riscv_walk(&file, &memory, &constants, &starts)?;
+            for (start, function) in &mut functions {
+                walk.follow(*start, function);
+            }
+            riscv_starts(&file, &functions)
+        };
+        let floating = functions.values().any(|function| function.floating);
+        Ok(Self {
+            functions,
+            starts: entry_points,
+            reserved: reserved(&file),
+            interrupt_frame: match (is_arm, floating) {
+                (false, _) => 0,
+                (true, true) => 104,
+                (true, false) => 32,
+            },
+        })
+    }
 }
 
 fn analyze(data: &[u8]) -> Result<Report, String> {
-    let file = object::File::parse(data).map_err(|_| "Choose an ELF program.")?;
-    if file.architecture() != Architecture::Arm {
-        return Err("The stack by call path is available for Arm Cortex-M only so far.".into());
-    }
-    let mut memory = Memory(Vec::new());
-    for section in file.sections() {
-        let SectionFlags::Elf { sh_flags, .. } = section.flags() else {
-            continue;
-        };
-        let content = section.data().unwrap_or_default();
-        if sh_flags.0 & elf::SHF_ALLOC.0 != 0 && !content.is_empty() {
-            memory.0.push((section.address() as u32, content));
-        }
-    }
-    memory.0.sort_by_key(|(address, _)| *address);
-    let (mut functions, constants) = symbols(&file);
-    if functions.is_empty() {
-        return Err("The program has no function names. Build it without stripping them.".into());
-    }
-    let starts: HashSet<u32> = functions.keys().copied().collect();
+    let code = Code::read(data)?;
+    Ok(Report {
+        program: PathBuf::new(),
+        reserved: code.reserved,
+        interrupt_frame: code.interrupt_frame,
+        entries: entries(&code.functions, &code.starts),
+    })
+}
+
+fn follow_thumb(
+    memory: &Memory,
+    constants: &BTreeMap<u32, bool>,
+    starts: &HashSet<u32>,
+    functions: &mut BTreeMap<u32, Function>,
+) {
     let cases: HashSet<u32> = functions
         .iter()
         .filter(|(_, function)| function.name.starts_with("__gnu_thumb1_case"))
         .map(|(address, _)| *address)
         .collect();
-    for (start, function) in &mut functions {
-        let walk = Walk {
-            memory: &memory,
-            constants: &constants,
-            starts: &starts,
-            cases: &cases,
-        };
+    let walk = Walk {
+        memory,
+        constants,
+        starts,
+        cases: &cases,
+    };
+    for (start, function) in functions {
         walk.follow(*start, function);
     }
-    let floating = functions.values().any(|function| function.floating);
-    let vectors = vectors(&memory, &functions);
-    let reserved = reserved(&file);
-    Ok(Report {
-        program: PathBuf::new(),
-        reserved,
-        interrupt_frame: if floating { 104 } else { 32 },
-        entries: entries(&functions, &vectors),
+}
+
+fn riscv_walk<'a>(
+    file: &object::File,
+    memory: &'a Memory<'a>,
+    constants: &'a BTreeMap<u32, bool>,
+    starts: &'a HashSet<u32>,
+) -> Result<riscv::Walk<'a>, String> {
+    // The compiler lists the extensions of the core here, as text.
+    let attributes = file.section_by_name(".riscv.attributes");
+    let attributes = attributes.and_then(|section| section.data().ok());
+    let has = |name: &[u8]| attributes.is_some_and(|text| text.windows(4).any(|w| w == name));
+    if has(b"zcmt") {
+        return Err(
+            "The stack by call path cannot follow the table jumps (Zcmt) of this \
+                    program. Build it without this extension."
+                .into(),
+        );
+    }
+    let mut symbols = file.symbols();
+    let global_pointer = symbols.find(|symbol| symbol.name() == Ok("__global_pointer$"));
+    Ok(riscv::Walk {
+        memory,
+        constants,
+        starts,
+        global_pointer: global_pointer.map(|symbol| symbol.address() as u32),
+        has_push: has(b"zcmp"),
     })
 }
 
+/// The program names its start. There is no table of interrupts that all
+/// chips share, but their functions end in a way of their own.
+fn riscv_starts(file: &object::File, functions: &BTreeMap<u32, Function>) -> Vec<(u32, Kind)> {
+    let start = Some(file.entry() as u32).filter(|entry| functions.contains_key(entry));
+    let interrupts = functions
+        .iter()
+        .filter(|(address, function)| function.interrupt && Some(**address) != start)
+        .map(|(address, _)| (*address, Kind::Interrupt));
+    let start = start.map(|address| (address, Kind::Start));
+    start.into_iter().chain(interrupts).collect()
+}
+
 /// Functions by address, and the places in the code that hold constants.
-fn symbols(file: &object::File) -> (BTreeMap<u32, Function>, BTreeMap<u32, bool>) {
+fn symbols(file: &object::File, is_arm: bool) -> (BTreeMap<u32, Function>, BTreeMap<u32, bool>) {
     let mut functions: BTreeMap<u32, Function> = BTreeMap::new();
     let mut constants = BTreeMap::new();
     let mut ends = BTreeMap::new();
@@ -222,11 +361,15 @@ fn symbols(file: &object::File) -> (BTreeMap<u32, Function>, BTreeMap<u32, bool>
     for symbol in file.symbols() {
         let name = symbol.name().unwrap_or_default();
         let address = symbol.address() as u32;
-        // These tell what follows: Thumb code or data.
+        // These tell what follows: code or data. That of RISC-V can name the core.
         let is_mark = |mark: &str| name == mark || name.starts_with(&format!("{mark}."));
-        if is_mark("$t") || is_mark("$d") {
+        if is_mark("$t") || is_mark("$d") || !is_arm && name.starts_with("$x") {
             constants.insert(address, name.starts_with("$d"));
-        } else if symbol.kind() == SymbolKind::Text && address & 1 == 1 && symbol.is_definition() {
+        } else if symbol.kind() == SymbolKind::Text
+            && symbol.is_definition()
+            // Thumb code has an odd address.
+            && (!is_arm || address & 1 == 1)
+        {
             let start = address & !1;
             let end = start + symbol.size() as u32;
             let known = functions.entry(start).or_default();
@@ -411,7 +554,7 @@ impl Walk<'_> {
 }
 
 /// The function that starts the program, and those for interrupts.
-fn vectors(memory: &Memory, functions: &BTreeMap<u32, Function>) -> Vec<u32> {
+fn vectors(memory: &Memory, functions: &BTreeMap<u32, Function>) -> Vec<(u32, Kind)> {
     let function = |word: u32| (word & 1 == 1).then(|| functions.get_key_value(&(word & !1)));
     for (start, data) in &memory.0 {
         let words: Vec<u32> = data
@@ -436,7 +579,8 @@ fn vectors(memory: &Memory, functions: &BTreeMap<u32, Function>) -> Vec<u32> {
                 _ => {}
             }
         }
-        return found;
+        let kinds = std::iter::once(Kind::Start).chain(std::iter::repeat(Kind::Interrupt));
+        return found.into_iter().zip(kinds).collect();
     }
     Vec::new()
 }
@@ -478,7 +622,16 @@ struct Search<'a> {
     steps: usize,
 }
 
-impl Search<'_> {
+impl<'a> Search<'a> {
+    fn new(functions: &'a BTreeMap<u32, Function>) -> Self {
+        Self {
+            functions,
+            circles: circles(functions),
+            known: HashMap::new(),
+            steps: 0,
+        }
+    }
+
     fn worst(&mut self, address: u32, above: &mut Vec<u32>) -> Worst {
         if let Some(known) = self.known.get(&address) {
             return known.clone();
@@ -486,7 +639,7 @@ impl Search<'_> {
         let Some(function) = self.functions.get(&address) else {
             // Code without a name, such as a part of the chip's ROM.
             return Worst {
-                limits: [Limit::Pointer].into(),
+                limits: [Limit::Unknown].into(),
                 ..Worst::default()
             };
         };
@@ -528,36 +681,22 @@ impl Search<'_> {
     }
 }
 
-fn entries(functions: &BTreeMap<u32, Function>, vectors: &[u32]) -> Vec<Entry> {
+fn entries(functions: &BTreeMap<u32, Function>, vectors: &[(u32, Kind)]) -> Vec<Entry> {
     let called: HashSet<u32> = functions
         .iter()
         .flat_map(|(from, function)| {
             let targets = function.calls.iter().map(|(_, target)| *target);
+            let targets = targets.chain(function.savers.iter().copied());
             targets.filter(move |target| target != from)
         })
         .collect();
-    let mut starts: Vec<_> = vectors
-        .iter()
-        .enumerate()
-        .map(|(index, address)| {
-            let kind = if index == 0 {
-                Kind::Start
-            } else {
-                Kind::Interrupt
-            };
-            (*address, kind)
-        })
-        .collect();
+    let mut starts = vectors.to_vec();
+    let is_start = |address: &u32| vectors.iter().any(|(start, _)| start == address);
     let others = functions
         .keys()
-        .filter(|address| !called.contains(address) && !vectors.contains(address));
+        .filter(|address| !called.contains(address) && !is_start(address));
     starts.extend(others.map(|address| (*address, Kind::Pointer)));
-    let mut search = Search {
-        functions,
-        circles: circles(functions),
-        known: HashMap::new(),
-        steps: 0,
-    };
+    let mut search = Search::new(functions);
     let entries = starts.into_iter().map(|(address, kind)| {
         let worst = search.worst(address, &mut Vec::new());
         Entry {
