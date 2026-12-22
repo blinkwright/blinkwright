@@ -247,9 +247,12 @@ impl Probe for StLink {
             return nordic::program(self, elf);
         }
         let program = programmer::find()?;
+        let Version { hardware, firmware } = self.driver()?.version;
         // Only one program at a time can use the probe.
         self.driver = None;
-        let result = programmer::program(&program, &self.info.serial, &self.options, elf);
+        let serial = &self.info.serial;
+        let result = programmer::check_probe(&program, serial, hardware, firmware)
+            .and_then(|()| programmer::program(&program, serial, &self.options, elf));
         // Preserve the programming error even when the probe was unplugged.
         result?;
         cortex_m::reset_and_halt(self.driver()?)

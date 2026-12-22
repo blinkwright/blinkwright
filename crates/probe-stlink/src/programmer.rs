@@ -18,6 +18,52 @@ pub fn find() -> Result<PathBuf> {
     })
 }
 
+/// With an ST-LINK/V2-1 and an STLINK-V3 connected, version 2.24 on macOS lists
+/// only one of them, with the serial number of the other. It would write to the
+/// wrong board. The version of the firmware tells them apart.
+pub fn check_probe(program: &Path, serial: &str, hardware: u8, firmware: u8) -> Result<()> {
+    let list = |what: &str| {
+        let output = Command::new(program)
+            .args(["-l", what])
+            .stdin(Stdio::null())
+            .output()
+            .map_err(|e| Error::VendorLibrary(format!("{}: {e}", program.display())))?;
+        Ok(listed_firmware(
+            &String::from_utf8_lossy(&output.stdout),
+            serial,
+        ))
+    };
+    // The first one does not touch the chips. Old versions do not know it.
+    let found = match list("st-link-only")? {
+        Some(found) => Some(found),
+        None => list("st-link")?,
+    };
+    let is_right = found.as_ref().is_some_and(|found| {
+        let rest = found.strip_prefix(&format!("V{hardware}J{firmware}"));
+        rest.is_some_and(|rest| !rest.starts_with(|c: char| c.is_ascii_digit()))
+    });
+    if is_right {
+        return Ok(());
+    }
+    let why = match found {
+        Some(_) => "STM32CubeProgrammer mistakes another ST-LINK for this one",
+        None => "STM32CubeProgrammer does not see this ST-LINK",
+    };
+    Err(Error::Target(format!(
+        "{why}. Nothing was written. Unplug the other ST-LINK probes and try again"
+    )))
+}
+
+/// Such as `V2J41M27`, from the list of the probes.
+fn listed_firmware(output: &str, serial: &str) -> Option<String> {
+    let output = plain(output);
+    let lines = output.lines().filter_map(|line| line.split_once(':'));
+    let mut lines = lines.map(|(name, value)| (name.trim(), value.trim()));
+    lines.find(|(name, value)| *name == "ST-LINK SN" && value.eq_ignore_ascii_case(serial))?;
+    let (name, value) = lines.next()?;
+    (name == "ST-LINK FW").then(|| value.to_owned())
+}
+
 pub fn program(program: &Path, serial: &str, options: &Options, elf: &Path) -> Result<()> {
     let output = Command::new(program)
         .args(arguments(serial, options))
@@ -68,8 +114,8 @@ fn loader(options: &Options, elf: &Path) -> Result<Vec<OsString>> {
     })
 }
 
-/// The useful line of the output, without colours.
-fn reason(output: &str) -> String {
+/// Without colours.
+fn plain(output: &str) -> String {
     let mut plain = String::new();
     let mut rest = output;
     while let Some((before, after)) = rest.split_once('\u{1b}') {
@@ -77,6 +123,12 @@ fn reason(output: &str) -> String {
         rest = after.split_once('m').map_or("", |(_, text)| text);
     }
     plain.push_str(rest);
+    plain
+}
+
+/// The useful line of the output.
+fn reason(output: &str) -> String {
+    let plain = plain(output);
     plain
         .lines()
         .filter_map(|line| line.trim().strip_prefix("Error:"))
@@ -97,6 +149,42 @@ fn reason(output: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn finds_the_firmware_of_a_probe() {
+        let list = "\u{1b}[39mST-Link Probe 0 :\n\u{1b}[90m   ST-LINK SN  : 0027001B33\n\
+                    \u{1b}[90m   ST-LINK FW  : V2J41M27\n   Board Name  : 32F746GDISCOVERY\n";
+        let found = |serial| listed_firmware(list, serial);
+        assert_eq!(found("0027001b33").as_deref(), Some("V2J41M27"));
+        assert_eq!(found("066FFF56"), None);
+    }
+
+    /// The list is what version 2.24 said with two boards.
+    #[cfg(unix)]
+    #[test]
+    fn refuses_a_probe_that_is_mistaken_for_another() {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let name = format!("blinkwright-programmer-{}", std::process::id());
+        let tool = std::env::temp_dir().join(name);
+        let script =
+            "#!/bin/sh\necho '   ST-LINK SN  : 0027001B33'\necho '   ST-LINK FW  : V2J41M27'\n";
+        std::fs::write(&tool, script).unwrap();
+        std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let check = |serial, hardware, firmware| {
+            let result = check_probe(&tool, serial, hardware, firmware);
+            result.map_err(|error| error.to_string())
+        };
+        let right = check("0027001B33", 2, 41);
+        let other = check("0027001B33", 3, 16);
+        let shorter = check("0027001B33", 2, 4);
+        let absent = check("066FFF56", 2, 41);
+        std::fs::remove_file(&tool).unwrap();
+        assert_eq!(right, Ok(()));
+        assert!(other.unwrap_err().contains("mistakes another"));
+        assert!(shorter.is_err());
+        assert!(absent.unwrap_err().contains("does not see"));
+    }
 
     #[test]
     fn finds_the_reason_in_coloured_output() {

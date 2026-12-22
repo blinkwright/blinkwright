@@ -286,9 +286,14 @@ fn compilers() -> Vec<PathBuf> {
 
 fn programmers() -> Vec<PathBuf> {
     let own = if cfg!(target_os = "macos") {
-        "/Applications/STMicroelectronics/STM32Cube/STM32CubeProgrammer/\
-         STM32CubeProgrammer.app/Contents/MacOs/bin"
-            .into()
+        // Newer versions keep it in the resources.
+        let app = Path::new(
+            "/Applications/STMicroelectronics/STM32Cube/STM32CubeProgrammer/\
+             STM32CubeProgrammer.app/Contents",
+        );
+        let folders = ["Resources/bin", "MacOs/bin"].map(|folder| app.join(folder));
+        let is_there = |folder: &&PathBuf| program(folder, "STM32_Programmer_CLI").is_file();
+        folders.iter().find(is_there).unwrap_or(&folders[0]).clone()
     } else if cfg!(windows) {
         r"C:\Program Files\STMicroelectronics\STM32Cube\STM32CubeProgrammer\bin".into()
     } else {
