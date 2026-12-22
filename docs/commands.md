@@ -26,7 +26,7 @@ out=$(mktemp -d)
 BLINKWRIGHT_CONFIG="$out/config" BLINKWRIGHT_MEASURE="$out" BLINKWRIGHT_ONBOARDING=1 cargo run -p gui --features measure -- --welcome
 ```
 
-For a visual check of Edit and all seven settings pages, replace `BLINKWRIGHT_ONBOARDING=1` with `BLINKWRIGHT_SETTINGS=1` and `--welcome` with the path to a project. With `BLINKWRIGHT_MENU_BAR=1` beside `BLINKWRIGHT_ONBOARDING=1`, a Mac shows the menus of Windows and Linux. This mode exits without editing source files, building firmware or programming the chip.
+For a visual check of Edit and all seven settings pages, replace `BLINKWRIGHT_ONBOARDING=1` with `BLINKWRIGHT_SETTINGS=1` and `--welcome` with the path to a project. With `BLINKWRIGHT_MENU_BAR=1` beside `BLINKWRIGHT_ONBOARDING=1`, a Mac shows the menus of Windows and Linux. `BLINKWRIGHT_EMPTY=1` with `firmware/demo` takes pictures of a project without open files, in Edit and in Debug. This mode exits without editing source files, building firmware or programming the chip.
 
 For a board-free first run with Arm GNU, CMake, Ninja and QEMU for Arm installed, run
 
@@ -98,6 +98,12 @@ blinkwright cubemx --import STM32F401RE
 ```
 
 Inspection reads MCU metadata and suggests a build command. Import checks the chip again and creates only `blinkwright.toml`. Neither operation runs the build, launches CubeMX or replaces files. If the part number is ambiguous, review the target in CubeMX. If CMake files are missing, generate them there and reopen the folder. Check the build command and target before building or programming.
+
+### STM32CubeMX2
+
+STM32CubeMX2 writes an `.ioc2` file and one folder for each export. Export for **CMake** there. The window can open the outer folder and then goes to the CMake project by itself. The command line and the MCP server need the folder of the CMake project, and `blinkwright cubemx` in the outer folder names it.
+
+The build uses the preset of CubeMX2, and the import works as above. Descriptions of the registers come with CubeMX2. CubeMX2 owns the files in its list `.settings/exported-files.json` that are `generated` or from a `pack`, and *Git* shows their changes apart from yours. Your code belongs in `main.c` and in files of your own. The export for IAR can be [imported](#importing-a-project-of-another-tool) to debug what IAR has built. The one for Keil, a CMSIS solution, cannot be opened.
 
 ## Importing a project of another tool
 
@@ -445,6 +451,7 @@ blinkwright stack
 blinkwright stack --measure | --use         How full the stack is, and its highest use
 blinkwright threads [<name>|<address>|running]    Threads of FreeRTOS, Zephyr or ThreadX. A name looks at that one
 blinkwright objects                         Queues, semaphores, mutexes and timers, and who waits for them
+blinkwright heap                            How full the heap is, who has each block, and whether it is damaged
 blinkwright options                         Option bytes and protection of an STM32
 blinkwright options set <name>=<value>...   Shows what a change would do. Only for emulated chips
 blinkwright timing [--seconds <s>]          Where the time goes: functions, interrupts, sleep. Over the SWO pin
@@ -571,6 +578,14 @@ The first one gives the list, the second one the size of each stack, and the las
 
 *Queues, semaphores, timers* in the same tab, and `blinkwright objects`, show who holds a mutex and which threads wait. FreeRTOS keeps no list of its queues and semaphores. They are found if a global or static variable has the handle, if they were named with `vQueueAddToRegistry`, or if a task waits for them.
 
+### The heap
+
+*Heap* in the window, `blinkwright heap` and MCP `read_heap` show the memory that the program has taken, while it is halted. They know `heap_1`, `heap_2`, `heap_4` and `heap_5` of FreeRTOS, and `malloc` of newlib and newlib-nano. The program needs no change for that. For each block they show the task, the queue or the variable that has it. A block without an owner is only reached through other memory, or was lost.
+
+If a program writes past the end of a block, it destroys the size of the next one. Then the heap is shown as damaged, with the block before that place. The blocks behind it cannot be read any more. The heaps of Zephyr, ThreadX and ESP-IDF are not shown here.
+
+`heap_5` shows its used blocks only if the table for `vPortDefineHeapRegions` is a global or static variable.
+
 ### Option bytes and protection of an STM32
 
 **Debug → Read the Option Bytes…**, `blinkwright options` and the MCP tool `read_option_bytes` show the read protection, the write protection of the flash, the brown-out level and the settings for watchdog and boot, with what each value means. The program can go on running. The descriptions come from STM32CubeProgrammer or STM32CubeIDE on this computer.
@@ -646,6 +661,7 @@ The assistant works in the same session as the window, so you see each stop and 
 | `read_threads` | Observe | Threads of FreeRTOS, Zephyr or ThreadX with their state, stack and functions |
 | `read_option_bytes` | Observe | Option bytes and protection of an STM32, with what they mean |
 | `read_rtos_objects` | Observe | Queues, semaphores, mutexes, events, timers and pools of memory, and which threads wait |
+| `read_heap` | Observe | Used and free memory of the heap, who has each block, and damage |
 | `read_assembly` | Observe | Instructions of a function, mixed with the source |
 | `read_registers` | Observe | Registers of the core |
 | `read_memory` | Observe | Bytes of RAM and flash |

@@ -142,7 +142,9 @@ pub struct Workbench {
     remembering: Task<()>,
     pub(crate) files: Entity<TreeState>,
     tree_items: Vec<TreeItem>,
-    all_files: Rc<Vec<PathBuf>>,
+    pub(crate) all_files: Rc<Vec<PathBuf>>,
+    /// The last one was closed last.
+    pub(crate) closed: Vec<PathBuf>,
     scan: Task<()>,
     pub(crate) documents: Vec<Document>,
     pub(crate) active: usize,
@@ -315,6 +317,7 @@ impl Workbench {
             files: cx.new(|cx| TreeState::new(cx)),
             tree_items: Vec::new(),
             all_files: Rc::default(),
+            closed: Vec::new(),
             scan: Task::ready(()),
             documents: Vec::new(),
             active: 0,
@@ -370,7 +373,13 @@ impl Workbench {
 
     fn set_folder(&mut self, folder: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         self.remember(cx);
-        let folder = dunce::canonicalize(&folder).unwrap_or(folder);
+        let mut folder = dunce::canonicalize(&folder).unwrap_or(folder);
+        if let Some(export) = project::cubemx2::export(&folder) {
+            let name = export.file_name().unwrap_or_default().to_string_lossy();
+            let message = format!("Opened {name}, the CMake project of STM32CubeMX2.");
+            window.push_notification(Notification::info(message), cx);
+            folder = export;
+        }
         self.history.add_folder(folder.clone());
         self.save_history();
         self.documents.clear();
@@ -381,6 +390,7 @@ impl Workbench {
         self.sheet = None;
         self.git.update(cx, |git, cx| git.open(&folder, cx));
         self.visited.clear();
+        self.closed.clear();
         self.size = None;
         self.breakpoints
             .update(cx, |breakpoints, _| breakpoints.reset());
@@ -1151,7 +1161,7 @@ impl Workbench {
         self.show(path, start, length, window, cx);
     }
 
-    fn show(
+    pub(crate) fn show(
         &mut self,
         path: PathBuf,
         start: Position,
@@ -1458,6 +1468,8 @@ impl Workbench {
             keep
         });
         for path in closed {
+            self.closed.retain(|known| *known != path);
+            self.closed.push(path.clone());
             self.assistant
                 .update(cx, |assistant, cx| assistant.close(&path, cx));
         }

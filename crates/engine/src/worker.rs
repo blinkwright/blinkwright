@@ -1112,6 +1112,10 @@ impl Worker {
                 let (session, program) = self.session()?;
                 reply(&request, &session.objects(program)?)
             }
+            Call::GetHeap(request) => {
+                let (session, program) = self.session()?;
+                reply(&request, &session.heap(program)?)
+            }
             Call::GetOptionBytes(request) => {
                 let session = self.session_with_options(false)?;
                 reply(&request, &options::read(&mut *session.core.probe)?)

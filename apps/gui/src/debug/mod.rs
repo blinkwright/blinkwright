@@ -3,6 +3,7 @@
 mod accesses;
 mod assembly;
 mod bottom;
+mod heap;
 mod inspector;
 mod memory;
 mod memory_tools;

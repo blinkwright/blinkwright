@@ -40,7 +40,9 @@ pub struct Generated {
 pub fn generated(repository: &Repository, snapshot: &Snapshot, folder: &Path) -> Generated {
     let mut generated = Generated::default();
     let folder = dunce::canonicalize(folder).unwrap_or_else(|_| folder.to_owned());
-    if !has_ioc(&folder) {
+    // CubeMX2 has a list of its files instead of places for the user.
+    let listed = project::cubemx2::generated_files(&folder);
+    if !has_ioc(&folder) && listed.is_empty() {
         return generated;
     }
     let root = repository.root();
@@ -54,7 +56,12 @@ pub fn generated(repository: &Repository, snapshot: &Snapshot, folder: &Path) ->
         if change.conflict || change.submodule {
             continue;
         }
-        if is_always_generated(inside) {
+        if !listed.is_empty() {
+            // A new list does not name what is gone.
+            if listed.contains(inside) || inside.starts_with("generated") {
+                generated.files.insert(change.path.clone());
+            }
+        } else if is_always_generated(inside) {
             generated.files.insert(change.path.clone());
         } else if let Some((old_text, new_text)) = texts_with_places(repository, change, &path) {
             let (old, new) = (sections(&old_text), sections(&new_text));

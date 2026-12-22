@@ -8,7 +8,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** Write and navigate firmware without needing another editor.
 
-28 of 31 functions done, 3 in preview.
+29 of 32 functions done, 3 in preview.
 
 ### Work to do
 
@@ -19,6 +19,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 ### Functions
 
 - [x] Open any folder, with a list of recent ones
+- [x] Page of a project without open files, with its files in Edit and the ways to start in Debug
 - [x] Start page with the logo and the recent projects, also in File → Open Recent
 - [x] Open a folder by dropping it on the window or, on macOS, on the icon of the app
 - [x] File tree: create, rename, delete to the trash
@@ -261,7 +262,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** See what the firmware did over time, not only where it is now.
 
-1 of 8 functions done, 7 in preview.
+1 of 9 functions done, 8 in preview.
 
 ### Work to do
 
@@ -277,6 +278,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [ ] One timeline for interrupts, tasks, variables and messages *(preview)*
 - [ ] Where the time goes, by function and interrupt *(preview)*
 - [ ] FreeRTOS: tasks with their stacks and state *(preview)*
+- [ ] Heap of FreeRTOS and newlib: blocks, their owners, free pieces and damage *(preview)*
 - [ ] Queues, semaphores, mutexes and timers of FreeRTOS and Zephyr *(preview)*
 - [ ] ThreadX: threads, queues, semaphores and timers *(preview)*
 
@@ -284,7 +286,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** More chips, probes and existing projects.
 
-0 of 8 functions done, 1 in preview.
+0 of 8 functions done, 2 in preview.
 
 ### Work to do
 
@@ -297,7 +299,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [ ] Share an ST-LINK with other ST programs
 - [ ] Several cores in one session
 - [ ] RISC-V
-- [ ] Open projects of STM32CubeMX2
+- [ ] Open projects of STM32CubeMX2 *(preview)*
 - [ ] Import STM32CubeIDE, Keil and IAR projects *(preview)*
 - [ ] Power measurement
 - [ ] Instruction trace and code coverage

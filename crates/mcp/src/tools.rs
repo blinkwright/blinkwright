@@ -1313,6 +1313,21 @@ const TOOLS: &[Tool] = &[
         run: read_objects,
     },
     Tool {
+        name: "read_heap",
+        title: "Read the heap",
+        level: Level::Observe,
+        description: "The memory that the program has taken with pvPortMalloc of FreeRTOS \
+                      (heap_1, 2, 4 and 5) or malloc of newlib and newlib-nano: used and free \
+                      bytes, the largest free piece, each block with the task, queue or \
+                      variable that has it, and where a program has written past the end of a \
+                      block. Useful if an allocation fails, for leaks and for damaged memory. \
+                      The program must be halted. A block without an owner is only reached \
+                      through other memory, or was lost.",
+        properties: || json!({}),
+        required: &[],
+        run: read_heap,
+    },
+    Tool {
         name: "read_option_bytes",
         title: "Read the option bytes",
         level: Level::Observe,
@@ -2478,6 +2493,11 @@ fn record_timeline(chip: &mut Chip, arguments: Value) -> Result<Value> {
 fn read_objects(chip: &mut Chip, arguments: Value) -> Result<Value> {
     let Nothing {} = read(arguments)?;
     to_json(&chip.ask(GetObjects {})?)
+}
+
+fn read_heap(chip: &mut Chip, arguments: Value) -> Result<Value> {
+    let Nothing {} = read(arguments)?;
+    to_json(&chip.ask(GetHeap {})?)
 }
 
 fn read_option_bytes(chip: &mut Chip, arguments: Value) -> Result<Value> {

@@ -102,6 +102,7 @@ work = [
 name = "Files and workspace"
 features = [
   { id = "open-folder", step = "editor", status = "done", proof = "edits_and_saves_a_file", name = "Open any folder, with a list of recent ones" },
+  { id = "project-page", step = "editor", status = "done", proof = "offers_the_last_file_and_how_to_debug", name = "Page of a project without open files, with its files in Edit and the ways to start in Debug" },
   { id = "start-page", step = "editor", status = "done", proof = "starts_with_the_recent_projects", name = "Start page with the logo and the recent projects, also in File → Open Recent" },
   { id = "drop-folder", step = "editor", status = "done", proof = "opens_a_dropped_folder", name = "Open a folder by dropping it on the window or, on macOS, on the icon of the app" },
   { id = "file-tree", step = "editor", status = "done", proof = "never_replaces_another_file", name = "File tree: create, rename, delete to the trash" },
@@ -284,7 +285,7 @@ features = [
   { id = "cubemx", step = "build", status = "preview", name = "Open STM32CubeMX projects that use CMake", note = "Inspect one .ioc file and confirm the chip before import. CubeMX launch and regeneration remain open" },
   { id = "size", step = "build", status = "done", proof = "firmware_size_agrees_between_command_line_and_assistant", name = "Flash and RAM use by region, file and symbol" },
   { id = "stack-static", step = "trace", status = "done", proof = "agrees_with_gcc_for_each_core_and_optimization", name = "Stack use by call path, without running", note = "Arm Cortex-M and 32-bit RISC-V. Compared with GCC for M0, M4, M33 and six kinds of RISC-V. Calls through pointers, recursion and the ROM are named, not counted" },
-  { id = "cubemx2", step = "reach", name = "Open projects of STM32CubeMX2", note = "ST's new tool for new families, beginning with the STM32C5. It has other project files, other folders and a new library (HAL2), and needs no USER CODE places" },
+  { id = "cubemx2", step = "reach", status = "preview", name = "Open projects of STM32CubeMX2", note = "The CMake export, with its chip, build, registers and generated files. Tried with one project for the STM32C5A3ZG, which was built but not run on a chip. The export for Keil (CMSIS solution) cannot be opened" },
   { id = "import", step = "reach", status = "preview", name = "Import STM32CubeIDE, Keil and IAR projects", note = "STM32CubeIDE projects get CMake files. Keil and IAR projects keep their own build, and only the settings to debug come along" },
 ]
 
@@ -307,6 +308,7 @@ features = [
   { id = "timeline", step = "trace", name = "One timeline for interrupts, tasks, variables and messages", status = "preview", note = "Over SWO. Tested on an STM32F4 with J-Link and ST-LINK, and on an nRF52832 with J-Link, also with FreeRTOS and Zephyr. Messages over RTT have no time and are not in it" },
   { id = "profiler", step = "trace", name = "Where the time goes, by function and interrupt", status = "preview", note = "Tested on an STM32F4 with J-Link and ST-LINK, and on an nRF52832 with J-Link" },
   { id = "rtos", step = "trace", name = "FreeRTOS: tasks with their stacks and state", status = "preview", note = "Emulated Cortex-M3, M4 and M33, ESP32, ESP32-C3 and S3. Tested on an ESP32-C6" },
+  { id = "heap", step = "trace", name = "Heap of FreeRTOS and newlib: blocks, their owners, free pieces and damage", status = "preview", note = "Emulated Cortex-M4" },
   { id = "rtos-objects", step = "trace", name = "Queues, semaphores, mutexes and timers of FreeRTOS and Zephyr", status = "preview", note = "Emulated Cortex-M4. Tested with FreeRTOS on an STM32F446 and with Zephyr on an nRF52832, both with J-Link" },
   { id = "threadx", step = "trace", name = "ThreadX: threads, queues, semaphores and timers", status = "preview", note = "Ports for Arm with one core. Tested on an STM32F401 with ST-LINK. Emulated Cortex-M0 and M4" },
   { id = "power", step = "reach", name = "Power measurement", note = "STLINK-V3PWR first" },

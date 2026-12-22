@@ -393,14 +393,19 @@ fn reads_and_changes_variables() {
 
 /// Compiles a program of `tests/data` for the emulated chip.
 fn compile(name: &str) -> Option<PathBuf> {
+    compile_as(name, name, &["--specs=rdimon.specs"])
+}
+
+/// The same with other options. `output` keeps several programs apart.
+fn compile_as(name: &str, output: &str, options: &[&str]) -> Option<PathBuf> {
     let compiler = tools::find(tools::Tool::Compiler, None)?;
     let demo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../firmware/demo");
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data");
     let output =
-        std::env::temp_dir().join(format!("blinkwright-{name}-{}.elf", std::process::id()));
+        std::env::temp_dir().join(format!("blinkwright-{output}-{}.elf", std::process::id()));
     let result = Command::new(compiler)
         .args(["-mcpu=cortex-m4", "-mthumb", "-g", "-Og", "-nostartfiles"])
-        .arg("--specs=rdimon.specs")
+        .args(options)
         .arg("-T")
         .arg(demo.join("stm32f407.ld"))
         .arg("-Wl,--defsym=end=_bss_end")
@@ -1438,4 +1443,101 @@ fn changes_option_bytes_only_after_a_confirmed_plan() {
     assert!(set(&open, &last.confirm, false).is_err());
     assert_eq!(set(&open, &last.confirm, true).unwrap(), new);
     assert_ne!(flash().unwrap(), program);
+}
+
+/// The heap at each of the three stops of `heap.c`.
+fn heaps(output: &str, options: &[&str]) -> Option<[Heap; 3]> {
+    let program = compile_as("heap", output, options)?;
+    let mut debugger = Debugger::open("demo", program.to_str().unwrap(), "STM32F407VG")?;
+    debugger.sources = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data");
+    debugger.start();
+    debugger.set("heap.c", &[debugger.line("heap.c", "stop here")]);
+    let found = [(); 3].map(|()| {
+        debugger.call(Run {});
+        assert_eq!(debugger.stop().reason, Reason::Breakpoint);
+        let mut heaps = debugger.call(GetHeap {}).heaps;
+        assert_eq!(heaps.len(), 1, "{output}: {heaps:?}");
+        heaps.remove(0)
+    });
+    fs::remove_file(program).ok();
+    Some(found)
+}
+
+/// Owners of the used blocks, with the size that the program wanted at least.
+fn check_heap([empty, filled, damaged]: &[Heap; 3], name: &str) {
+    assert_eq!(filled.name, name);
+    assert_eq!(empty.used, 0, "{empty:?}");
+    assert_eq!(filled.problem, None, "{filled:?}");
+    assert_eq!(filled.used + filled.free, filled.size, "{filled:?}");
+    let used = filled.blocks.iter().filter(|block| block.used);
+    let owners: Vec<_> = used.clone().map(|block| block.owner.as_deref()).collect();
+    assert_eq!(owners, [Some("first"), Some("third")], "{filled:?}");
+    for (block, wanted) in used.zip([100, 40]) {
+        assert!((wanted..wanted + 24).contains(&block.size), "{block:?}");
+    }
+    assert!(filled.largest_free >= 200, "{filled:?}");
+    let Some(HeapProblem::Damaged { before, .. }) = damaged.problem else {
+        panic!("not damaged: {damaged:?}");
+    };
+    assert_eq!(before, Some(filled.blocks[0].address));
+}
+
+#[test]
+fn shows_the_heap_of_the_c_library() {
+    let nano = ["--specs=nano.specs", "--specs=nosys.specs"];
+    for (name, options) in [("newlib-nano", &nano[..]), ("newlib", &nano[1..])] {
+        let Some(heaps) = heaps(name, options) else {
+            return;
+        };
+        check_heap(&heaps, name);
+        assert!(heaps[1].grows);
+    }
+}
+
+#[test]
+fn shows_the_heaps_of_freertos() {
+    let firmware = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../firmware/freertos");
+    let kernel = firmware.join("build/_deps/kernel-src");
+    if !kernel.is_dir() {
+        eprintln!("skipped: firmware/freertos was not built");
+        return;
+    }
+    let include = |path: PathBuf| format!("-I{}", path.display());
+    let folders = [
+        include(firmware.join("src")),
+        include(kernel.join("include")),
+        include(kernel.join("portable/GCC/ARM_CM4F")),
+    ];
+    let run = |number: u32, more: &[&str]| {
+        let source = kernel.join(format!("portable/MemMang/heap_{number}.c"));
+        let mut options = vec![
+            "--specs=nosys.specs",
+            "-mfpu=fpv4-sp-d16",
+            "-mfloat-abi=hard",
+        ];
+        options.extend(["-DFREERTOS", source.to_str().unwrap()]);
+        options.extend(folders.iter().map(String::as_str));
+        options.extend(more);
+        heaps(&format!("freertos-{number}"), &options)
+    };
+    let Some(heaps) = run(4, &[]) else {
+        return;
+    };
+    check_heap(&heaps, "FreeRTOS heap_4");
+    let [_, filled, _] = &heaps;
+    assert_eq!((filled.taken, filled.given_back), (Some(3), Some(1)));
+    // The second block was still there at the worst time.
+    assert!(filled.lowest_free.unwrap() < filled.free);
+    // Pointers in the heap can be mixed with a number.
+    let protected = run(4, &["-DconfigENABLE_HEAP_PROTECTOR=1", "-DPROTECTED"]);
+    check_heap(&protected.unwrap(), "FreeRTOS heap_4");
+    check_heap(&run(2, &[]).unwrap(), "FreeRTOS heap_2");
+    let places = run(5, &["-DREGIONS"]).unwrap();
+    check_heap(&places, "FreeRTOS heap_5");
+    // Both places, without the ends that the heap keeps for itself.
+    assert!((4900..5000).contains(&places[1].size), "{:?}", places[1]);
+
+    let [empty, filled, _] = run(1, &["-DKEEPS"]).unwrap();
+    assert_eq!((empty.used, filled.name.as_str()), (0, "FreeRTOS heap_1"));
+    assert!((340..380).contains(&filled.used), "{filled:?}");
 }

@@ -593,17 +593,20 @@ fn run(arguments: Arguments) -> Result<bool> {
             let info = match import {
                 Some(chip) => project::cubemx::import(&start, &chip)?,
                 None => project::cubemx::inspect(&start)?
-                    .ok_or("Open the folder containing the CubeMX .ioc file.")?,
+                    .ok_or("Open the folder containing the CubeMX .ioc file, or the CMake project of STM32CubeMX2.")?,
             };
             if json {
                 print_json(&info);
             } else {
                 print_line(&format!("{} · {}", info.file, info.chip));
-                print_line(
-                    info.build_command
-                        .as_deref()
-                        .unwrap_or("Generate the CMake project in CubeMX before importing."),
-                );
+                let next = match (&info.build_command, &info.export) {
+                    (Some(command), _) => command.clone(),
+                    (None, Some(export)) => {
+                        format!("The CMake project is in {export}. Use that folder.")
+                    }
+                    _ => "Generate the CMake project in CubeMX before importing.".into(),
+                };
+                print_line(&next);
                 if info.configured {
                     print_line("This folder has blinkwright.toml.");
                 } else if info.build_command.is_some() {
@@ -1276,6 +1279,10 @@ impl Session {
             Command::Objects => {
                 let objects = self.call(GetObjects {})?;
                 self.show(&objects, output::objects);
+            }
+            Command::Heap => {
+                let heaps = self.call(GetHeap {})?;
+                self.show(&heaps, output::heaps);
             }
             Command::Options { command: None } => {
                 let options = self.call(GetOptionBytes {})?;

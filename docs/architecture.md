@@ -135,6 +135,7 @@ The driver switches off automatic firmware updates, so connecting never changes 
 | Flash for a new STM32 family | Nothing. SEGGER's and ST's libraries include it | No |
 | A CPU architecture | An `arch` module: registers, unwinding, faults, debug units | Yes |
 | An RTOS | A file in `crates/engine/src/threads` that reads kernel structures through symbols | Yes |
+| A heap | A reader in `crates/engine/src/heap.rs`, with the variable that only this heap has | Yes |
 
 Every backend must pass the same conformance suite, which runs on the emulated chip and against real boards on a hardware runner.
 
@@ -203,7 +204,7 @@ Operations belong to four levels. `blinkwright mcp --allow <level>` sets the lev
 - The GUI, CLI and MCP call the same offline starter catalog in `project::templates`. File generation needs no engine. The client must open the resulting folder before interacting with its engine.
 - Explicit program paths win. Otherwise use the framework's application artifact or the only ELF/AXF in known generic build folders. Never guess by modification time.
 - `blinkwright.toml` describes targets, toolchain, probe and debug settings. It is small, readable and made for version control.
-- CMake with Ninja is the default build system. STM32CubeMX can generate CMake projects, so those can be opened directly.
+- CMake with Ninja is the default build system. STM32CubeMX and STM32CubeMX2 can generate CMake projects, so those can be opened directly.
 - SDK queries run off the debug worker. One Zephyr board lookup may run per engine. Board enumeration and ESP-IDF environment export have 30 seconds and 4 MiB each for stdout and stderr. The expanded Zephyr list is limited to 32768 entries and 4 MiB of names and IDs. These limits apply before the actual build or flash command starts.
 - Each build has an owner and cancellation flag. The worker accepts cancellation until it processes the completion message, so a late successful exit cannot trigger flashing after an accepted cancellation. Flash jobs never receive this flag. Unix builds use a dedicated process group. Windows requests tree termination with taskkill.
 - A project may define its own build command. Debugging needs only an ELF file.

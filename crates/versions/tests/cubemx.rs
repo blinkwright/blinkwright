@@ -115,3 +115,46 @@ fn warns_about_code_outside_of_the_places() {
     assert_eq!(lost(), []);
     fs::remove_dir_all(folder.parent().unwrap()).ok();
 }
+
+/// Its projects have a list of the generated files, and no `USER CODE`.
+#[test]
+fn knows_the_files_of_cubemx2() {
+    let folder = project("cubemx2");
+    let write = |name: &str, text: &str| {
+        let path = folder.join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+    };
+    let list = |time: u32| {
+        format!(
+            r#"{{"timestamp": "{time}", "files": [
+                {{"fileGroup": "generated", "file": "cmake/flags.cmake"}},
+                {{"fileGroup": "generated", "file": "generated/hal/mx_rcc.c"}},
+                {{"fileGroup": "user_code", "file": "main.c"}}]}}"#
+        )
+    };
+    let all = [
+        "cmake/flags.cmake",
+        "generated/hal/mx_rcc.c",
+        "generated/hal/mx_spi.c",
+        "main.c",
+    ];
+    write(".settings/exported-files.json", &list(1));
+    for name in all {
+        write(name, "int old;\n");
+    }
+    commit(&folder, "CubeMX2");
+    write(".settings/exported-files.json", &list(2));
+    for name in all {
+        write(name, "int new;\n");
+    }
+    // It was in the list before.
+    fs::remove_file(folder.join("generated/hal/mx_spi.c")).unwrap();
+    let changes = versions::changes(&folder).unwrap();
+    let own = changes.files.iter().filter(|file| !file.generated);
+    let own: Vec<_> = own.map(|file| file.path.as_str()).collect();
+    assert_eq!(own, ["main.c"]);
+    assert_eq!(changes.files.len(), 5);
+    assert!(changes.lost.is_empty());
+    fs::remove_dir_all(folder.parent().unwrap()).ok();
+}

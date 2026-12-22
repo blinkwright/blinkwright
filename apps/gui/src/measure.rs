@@ -215,6 +215,41 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
             cx.update(|_, cx| cx.quit())?;
             return Ok(());
         }
+        if let Some(which) = env::var_os("BLINKWRIGHT_EMPTY") {
+            // Needs firmware/demo and QEMU, or any project with `pages`, which
+            // starts no program.
+            let close = |cx: &mut AsyncWindowContext| {
+                cx.update(|window, cx| {
+                    workbench.update(cx, |this, cx| {
+                        while !this.documents.is_empty() {
+                            this.close_tab(0, window, cx);
+                        }
+                    });
+                })
+            };
+            wait(cx, SETTLE * 4).await;
+            close(cx)?;
+            for (mode, name) in [(Mode::Edit, "empty-edit"), (Mode::Debug, "empty-debug")] {
+                cx.update(|_, cx| workbench.update(cx, |this, cx| this.set_mode(mode, cx)))?;
+                for (theme, end) in [(ThemeMode::Light, "-light"), (ThemeMode::Dark, "")] {
+                    cx.update(|window, cx| Theme::change(theme, Some(window), cx))?;
+                    picture(&format!("{name}{end}"), cx).await?;
+                }
+            }
+            if which == "pages" {
+                cx.update(|_, cx| cx.quit())?;
+                return Ok(());
+            }
+            action(Box::new(crate::RunOrHalt), cx)?;
+            wait(cx, SETTLE * 20).await;
+            close(cx)?;
+            picture("empty-halted", cx).await?;
+            action(Box::new(crate::RunOrHalt), cx)?;
+            wait(cx, SETTLE * 3).await;
+            picture("empty-running", cx).await?;
+            cx.update(|_, cx| cx.quit())?;
+            return Ok(());
+        }
         if env::var_os("BLINKWRIGHT_COST").is_some() {
             // Needs a folder with a repository, and builds of two commits.
             action(Box::new(crate::ShowSize), cx)?;
@@ -608,6 +643,37 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
                 wait(cx, SETTLE).await;
                 if shows {
                     picture("objects", cx).await?;
+                    if workbench.read_with(cx, |this, cx| {
+                        let connection = this.session.read(cx).connection();
+                        connection.is_some_and(|connection| connection.heap)
+                    }) {
+                        let show = |tab, cx: &mut AsyncWindowContext| {
+                            workbench.update(cx, |this, cx| {
+                                this.bottom.update(cx, |bottom, cx| bottom.select(tab, cx));
+                                this.bottom.read(cx).heap()
+                            })
+                        };
+                        let view = show(Tab::Heap, cx);
+                        wait(cx, SETTLE * 4).await;
+                        picture("heap", cx).await?;
+                        // Made up: what a program that is wrong would show.
+                        view.update(cx, |view, cx| {
+                            view.show(
+                                |heap| {
+                                    let bad = heap.blocks[1].address;
+                                    heap.problem = Some(api::HeapProblem::Damaged {
+                                        address: heap.blocks[2].address - 8,
+                                        before: Some(bad),
+                                    });
+                                },
+                                cx,
+                            );
+                        });
+                        cx.update(|window, cx| Theme::change(ThemeMode::Light, Some(window), cx))?;
+                        picture("heap-damaged-light", cx).await?;
+                        cx.update(|window, cx| Theme::change(ThemeMode::Dark, Some(window), cx))?;
+                        show(Tab::Threads, cx);
+                    }
                 }
             }
             cx.update(|_, cx| {

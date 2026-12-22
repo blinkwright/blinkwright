@@ -353,6 +353,9 @@ pub enum Command {
     /// Show the queues, semaphores, mutexes and timers of FreeRTOS, Zephyr or ThreadX,
     /// and who waits for them
     Objects,
+    /// Show the memory taken with malloc or pvPortMalloc: how full the heap is,
+    /// who has each block, and whether the program has damaged it
+    Heap,
     /// Show the option bytes and the protection of an STM32
     Options {
         #[command(subcommand)]

@@ -6,6 +6,7 @@ pub mod bytes;
 mod chip;
 pub mod compiler;
 pub mod cubemx;
+pub mod cubemx2;
 pub mod export;
 pub mod import;
 pub mod link_map;

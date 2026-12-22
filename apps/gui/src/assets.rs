@@ -68,6 +68,7 @@ gpui_kit::assets::icon_assets!(
         GitPullRequestArrow,
         Info,
         Pencil,
+        Plug,
         RefreshCw,
         Rows2,
         Square,

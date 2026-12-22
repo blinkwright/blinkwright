@@ -9,6 +9,7 @@ use gpui_kit::{
         ActiveTheme as _, Icon, IconName, Sizable as _, WindowExt as _,
         button::{Button, ButtonVariants as _},
         h_flex,
+        kbd::Kbd,
         notification::Notification,
         v_flex,
     },
@@ -16,7 +17,7 @@ use gpui_kit::{
     *,
 };
 
-use crate::{OpenFolder, assets, led::led, wizard::Start, workbench::Workbench};
+use crate::{OpenFolder, assets, wizard::Start, workbench::Workbench};
 
 /// Opens a project that was open before.
 #[derive(Clone, PartialEq, Action)]
@@ -67,52 +68,105 @@ const ACTIONS: [(Symbol, &str, &str, Go); 5] = [
     ),
 ];
 
+/// A page in the middle of its place, which scrolls if that is too small.
+pub(crate) fn centered(id: &'static str, page: impl IntoElement, cx: &App) -> Stateful<Div> {
+    div()
+        .id(id)
+        .size_full()
+        .bg(cx.theme().background)
+        .overflow_y_scroll()
+        .child(
+            v_flex()
+                .min_h_full()
+                .w_full()
+                .p_5()
+                .items_center()
+                .justify_center()
+                .child(page),
+        )
+}
+
+pub(crate) fn logo(cx: &App) -> Img {
+    let logo = if cx.theme().is_dark() {
+        assets::LOGO_DARK
+    } else {
+        assets::LOGO_LIGHT
+    };
+    // The picture has a margin of its own.
+    img(logo).w(px(262.)).h(px(72.)).ml(px(-11.))
+}
+
+pub(crate) fn column(title: &'static str, cx: &App) -> Div {
+    let muted = cx.theme().muted_foreground;
+    v_flex()
+        .w(COLUMN)
+        .gap_2()
+        .child(div().text_sm().text_color(muted).child(title))
+}
+
+/// Something that the user can start here, with its shortcut.
+pub(crate) fn card(
+    id: impl Into<ElementId>,
+    icon: Symbol,
+    label: impl IntoElement,
+    hint: impl IntoElement,
+    shortcut: Option<Box<dyn Action>>,
+    cx: &App,
+) -> Stateful<Div> {
+    let theme = cx.theme();
+    let (muted, hover) = (theme.muted_foreground, theme.sidebar_accent);
+    let id = id.into();
+    h_flex()
+        .id(id.clone())
+        .debug_selector(move || id.to_string())
+        .w_full()
+        .gap_3()
+        .px_3()
+        .py_2()
+        .rounded_lg()
+        .border_1()
+        .border_color(theme.border)
+        .cursor_pointer()
+        .hover(move |v| v.bg(hover))
+        .child(Icon::new(icon).text_color(theme.primary))
+        .child(
+            v_flex()
+                .flex_1()
+                .min_w_0()
+                .text_sm()
+                .child(label)
+                .child(div().text_xs().text_color(muted).child(hint)),
+        )
+        .children(shortcut.map(Shortcut))
+        .child(Icon::new(IconName::ChevronRight).small().text_color(muted))
+}
+
+/// The keys of an action, as the user can have changed them.
+#[derive(IntoElement)]
+struct Shortcut(Box<dyn Action>);
+
+impl RenderOnce for Shortcut {
+    fn render(self, window: &mut Window, _: &mut App) -> impl IntoElement {
+        div().children(Kbd::global_binding_for_action(self.0.as_ref(), window))
+    }
+}
+
 impl Workbench {
-    /// Without a project the start page, else what to do before a file is open.
     pub(crate) fn welcome(&self, cx: &mut Context<Self>) -> AnyElement {
-        let page = if self.folder.is_some() {
-            self.empty_workspace(cx).into_any_element()
-        } else {
-            self.start_page(cx).into_any_element()
-        };
-        div()
-            .id("welcome")
-            .size_full()
-            .bg(cx.theme().background)
-            .overflow_y_scroll()
-            .child(
-                v_flex()
-                    .min_h_full()
-                    .w_full()
-                    .p_5()
-                    .items_center()
-                    .justify_center()
-                    .child(page),
-            )
-            .into_any_element()
+        let page = self.start_page(cx).into_any_element();
+        centered("welcome", page, cx).into_any_element()
     }
 
     fn start_page(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         let muted = theme.muted_foreground;
-        let logo = if theme.is_dark() {
-            assets::LOGO_DARK
-        } else {
-            assets::LOGO_LIGHT
-        };
         let recent = self.recent(cx);
-        let column = |title: &'static str| {
-            v_flex()
-                .w(COLUMN)
-                .gap_2()
-                .child(div().text_sm().text_color(muted).child(title))
-        };
         let hint = div()
             .py_3()
             .text_sm()
             .text_color(muted)
             .child("You can also drop a folder on this window.");
-        let projects = column("Recent projects").map(|list| {
+        let projects = column("Recent projects", cx).map(|list| {
             if recent.is_empty() {
                 list.child(
                     div()
@@ -128,92 +182,32 @@ impl Workbench {
         v_flex()
             .gap_5()
             .child(
-                v_flex()
-                    // The picture has a margin of its own.
-                    .child(img(logo).w(px(262.)).h(px(72.)).ml(px(-11.)))
-                    .child(
-                        div()
-                            .text_color(muted)
-                            .child("Build and debug embedded firmware."),
-                    ),
+                v_flex().child(logo(cx)).child(
+                    div()
+                        .text_color(muted)
+                        .child("Build and debug embedded firmware."),
+                ),
             )
             .child(
                 h_flex()
                     .items_start()
                     .gap_8()
-                    .child(column("Start").children(self.start_actions(cx)))
+                    .child(column("Start", cx).children(self.start_actions(cx)))
                     .child(projects),
             )
     }
 
-    fn empty_workspace(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = cx.theme();
-        let (muted, accent) = (theme.muted_foreground, theme.primary);
-        let recent = self.recent(cx);
-        v_flex()
-            .w(px(490.))
-            .max_w_full()
-            .gap_2()
-            .child(
-                h_flex()
-                    .gap_3()
-                    .text_2xl()
-                    .child(led(16., accent, true))
-                    .child("Workspace"),
-            )
-            .child(
-                div()
-                    .text_sm()
-                    .pb_3()
-                    .text_color(muted)
-                    .child("Select a file in the sidebar or start another project."),
-            )
-            .children(self.start_actions(cx))
-            .when(!recent.is_empty(), |page| {
-                page.child(
-                    div()
-                        .pt_3()
-                        .text_sm()
-                        .text_color(muted)
-                        .child("Recent projects"),
-                )
-            })
-            .children(recent)
-    }
-
     fn start_actions(&self, cx: &mut Context<Self>) -> Vec<Stateful<Div>> {
-        let theme = cx.theme();
-        let (muted, accent) = (theme.muted_foreground, theme.primary);
-        let (hover, border) = (theme.sidebar_accent, theme.border);
-        let action = |(index, (icon, label, hint, go)): (usize, (Symbol, &'static str, _, Go))| {
-            h_flex()
-                .id(("start", index))
-                .w_full()
-                .gap_3()
-                .px_3()
-                .py_2()
-                .rounded_lg()
-                .border_1()
-                .border_color(border)
-                .cursor_pointer()
-                .hover(move |v| v.bg(hover))
-                .child(Icon::new(icon).text_color(accent))
-                .child(
-                    v_flex()
-                        .flex_1()
-                        .min_w_0()
-                        .text_sm()
-                        .child(label)
-                        .child(div().text_xs().text_color(muted).child(hint)),
-                )
-                .child(Icon::new(IconName::ChevronRight).small().text_color(muted))
-                .on_click(cx.listener(move |this, _, window, cx| match go {
+        let action = |(index, (icon, label, hint, go)): (usize, (_, _, &'static str, Go))| {
+            card(("start", index), icon, label, hint, None, cx).on_click(cx.listener(
+                move |this, _, window, cx| match go {
                     Go::Start(start) => {
                         this.start_project(start, window, cx);
                     }
                     Go::Open => this.choose_folder(&OpenFolder, window, cx),
                     Go::Clone => this.clone_repository(window, cx),
-                }))
+                },
+            ))
         };
         ACTIONS.into_iter().enumerate().map(action).collect()
     }

@@ -4,9 +4,9 @@ use std::fmt::Write as _;
 
 use api::{
     Access, AccessLog, Action, Assembly, Breakpoint, BreakpointState, Cell, Comparison, EffectKind,
-    Frame, LaneKind, Location, Memory, Objects, OptionBytes, OptionPlan, PeripheralField,
-    PeripheralRegister, ProgramOrigin, Reason, RegisterMeaning, Rule, StackUse, State, Status,
-    Stop, ThreadState, Threads, Timeline, Timing, Variable, WatchpointStatus,
+    Frame, Heap, Heaps, LaneKind, Location, Memory, Objects, OptionBytes, OptionPlan,
+    PeripheralField, PeripheralRegister, ProgramOrigin, Reason, RegisterMeaning, Rule, StackUse,
+    State, Status, Stop, ThreadState, Threads, Timeline, Timing, Variable, WatchpointStatus,
 };
 
 pub fn config(config: &api::Config) -> String {
@@ -508,6 +508,49 @@ pub fn objects(list: &Objects) -> String {
         lines.push(line.trim_end().to_owned());
     }
     lines.join("\n")
+}
+
+pub fn heaps(all: &Heaps) -> String {
+    let one = |heap: &Heap| {
+        let grows = if heap.grows { ", and it can grow" } else { "" };
+        let mut lines = vec![format!(
+            "{}: {} of {} bytes used{grows}",
+            heap.name, heap.used, heap.size
+        )];
+        lines.push(format!(
+            "{} bytes free, the largest piece has {}",
+            heap.free, heap.largest_free
+        ));
+        if let Some(lowest) = heap.lowest_free {
+            lines.push(format!("{lowest} bytes were free at the worst time"));
+        }
+        if let (Some(taken), Some(back)) = (heap.taken, heap.given_back) {
+            lines.push(format!("taken {taken} times, given back {back} times"));
+        }
+        if let Some(problem) = &heap.problem {
+            lines.push(format!("!  {}", problem.text()));
+        }
+        if !heap.blocks.is_empty() {
+            lines.push(format!(
+                "{:<12} {:>8}  {:<5} owner",
+                "address", "size", "state"
+            ));
+        }
+        for block in &heap.blocks {
+            let state = if block.used { "used" } else { "free" };
+            let owner = block.owner.as_deref().unwrap_or_default();
+            let line = format!(
+                "{:#010x}   {:>8}  {state:<5} {owner}",
+                block.address, block.size
+            );
+            lines.push(line.trim_end().to_owned());
+        }
+        if heap.more_blocks > 0 {
+            lines.push(format!("and {} more blocks", heap.more_blocks));
+        }
+        lines.join("\n")
+    };
+    all.heaps.iter().map(one).collect::<Vec<_>>().join("\n\n")
 }
 
 pub fn option_plan(plan: &OptionPlan) -> String {

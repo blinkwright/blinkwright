@@ -17,6 +17,7 @@ mod core;
 mod devicetree;
 mod discovery;
 mod fault;
+mod heap;
 mod identify;
 mod loaders;
 mod memory;

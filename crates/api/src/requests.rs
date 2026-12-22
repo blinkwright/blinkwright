@@ -315,6 +315,10 @@ requests! {
     /// must be halted.
     "objects" GetObjects {} -> Objects;
 
+    /// The memory that the program has taken with `malloc` or `pvPortMalloc`.
+    /// The core must be halted.
+    "heap" GetHeap {} -> Heaps;
+
     /// The option bytes and the protection of an STM32, and what they mean. This
     /// only reads, also while the program runs.
     "options" GetOptionBytes {} -> OptionBytes;
@@ -1318,6 +1322,93 @@ impl OptionByte {
 
     pub fn explained(&self) -> &str {
         self.meaning.as_deref().unwrap_or(&self.description)
+    }
+}
+
+/// A program can have the heap of its system and that of the C library.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Heaps {
+    pub heaps: Vec<Heap>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Heap {
+    /// Such as `FreeRTOS heap_4`.
+    pub name: String,
+    pub start: u32,
+    /// All bytes, with what the heap needs for itself.
+    pub size: u32,
+    pub used: u32,
+    pub free: u32,
+    /// No larger piece can be taken at once.
+    pub largest_free: u32,
+    /// The fewest free bytes since the start, if the heap counts them.
+    pub lowest_free: Option<u32>,
+    /// How often memory was taken and given back, if the heap counts it.
+    pub taken: Option<u32>,
+    pub given_back: Option<u32>,
+    /// The heap asks for more memory when it is full, so `free` is not all.
+    pub grows: bool,
+    /// Used and free ones, by address.
+    pub blocks: Vec<HeapBlock>,
+    /// More blocks than those in `blocks`.
+    pub more_blocks: u32,
+    /// Why not all of it could be read.
+    pub problem: Option<HeapProblem>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct HeapBlock {
+    /// What the program got, behind the part that the heap needs itself.
+    pub address: u32,
+    /// All bytes, with that part.
+    pub size: u32,
+    pub used: bool,
+    /// A variable that points to it, or the task or queue in it.
+    pub owner: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+pub enum HeapProblem {
+    /// The part before a block makes no sense.
+    Damaged {
+        address: u32,
+        /// The block before it, which was probably written past its end.
+        before: Option<u32>,
+    },
+    /// This heap does not tell where its used blocks are.
+    OnlyFree,
+}
+
+impl Heap {
+    /// How much of the free memory is not in its largest piece, in percent.
+    pub fn fragmentation(&self) -> u32 {
+        match self.free {
+            0 => 0,
+            free => 100 - (u64::from(self.largest_free) * 100 / u64::from(free)) as u32,
+        }
+    }
+}
+
+impl HeapProblem {
+    /// What it means, and what to do next.
+    pub fn text(&self) -> String {
+        match self {
+            Self::Damaged { address, before } => {
+                let place = match before {
+                    Some(before) => format!(
+                        "The block at {before:#010x} was probably written past its end. \
+                         Set a data breakpoint at {address:#010x} to find who does it."
+                    ),
+                    None => format!("Something has written to {address:#010x}."),
+                };
+                format!("The heap is damaged at {address:#010x}. {place}")
+            }
+            Self::OnlyFree => "This heap does not tell where its used blocks are, \
+                 so only free ones are listed."
+                .into(),
+        }
     }
 }
 

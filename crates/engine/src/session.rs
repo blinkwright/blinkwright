@@ -20,7 +20,7 @@ use crate::{
     arch::sleep_length,
     breakpoints::Watched,
     core::{Core, from_dwarf},
-    error, fault,
+    error, fault, heap,
     open::Opened,
     rtt::Rtt,
     rules::{Content, Hits, Mark},
@@ -133,6 +133,7 @@ impl Session {
             core,
             device,
             system: threads::system(program).map(str::to_owned),
+            heap: heap::is_known(program),
             saved: is_saved,
         };
         if connection.swo {
@@ -612,6 +613,18 @@ impl Session {
     pub fn objects(&mut self, program: &Program) -> Result<api::Objects> {
         self.need_halt()?;
         threads::objects(program, &mut self.core)
+    }
+
+    pub fn heap(&mut self, program: &Program) -> Result<api::Heaps> {
+        self.need_halt()?;
+        let mut threads = Vec::new();
+        if threads::system(program).is_some()
+            // Before the system starts there are none, and the heap is there.
+            && let Ok(list) = self.list_threads(program, false)
+        {
+            threads.clone_from(&list.threads.threads);
+        }
+        heap::read(program, &threads, &mut self.core)
     }
 
     /// The highest use of the stacks takes longer to read than all the rest.

@@ -834,12 +834,12 @@ fn shows_the_threads(cx: &mut TestAppContext) {
     std::thread::sleep(Duration::from_secs(1));
     press(&mut cx);
     wait(&workbench, &mut cx, "a stop", halted);
-    cx.update(|_, cx| {
+    let show = |tab: Tab, cx: &mut VisualTestContext| {
         workbench.update(cx, |w, cx| {
-            w.bottom
-                .update(cx, |bottom, cx| bottom.select(Tab::Threads, cx));
+            w.bottom.update(cx, |bottom, cx| bottom.select(tab, cx));
         });
-    });
+    };
+    show(Tab::Threads, &mut cx);
     let view = workbench.read_with(&cx, |w, cx| w.bottom.read(cx).threads());
     wait(&workbench, &mut cx, "threads", |_, cx| {
         view.read(cx).list().is_some() && view.read(cx).objects().is_some()
@@ -878,6 +878,29 @@ fn shows_the_threads(cx: &mut TestAppContext) {
     assert_eq!(seen(Some("numbers")).0, "queue");
     let beat = seen(Some("beat")).1;
     assert!(beat.ends_with("every 50 ticks, tick"), "{beat}");
+    show(Tab::Heap, &mut cx);
+    let heap = workbench.read_with(&cx, |w, cx| w.bottom.read(cx).heap());
+    wait(&workbench, &mut cx, "the heap", |_, cx| {
+        !heap.read(cx).heaps().is_empty()
+    });
+    let found = heap.read_with(&cx, |view, _| view.heaps()[0].clone());
+    assert_eq!(
+        (found.name.as_str(), found.problem),
+        ("FreeRTOS heap_4", None)
+    );
+    let has = |owner: &str| {
+        let mut owners = found.blocks.iter().filter_map(|one| one.owner.as_deref());
+        assert!(
+            owners.any(|one| one == owner),
+            "no {owner}: {:?}",
+            found.blocks
+        );
+    };
+    has("stack of worker");
+    has("task worker");
+    has("queue numbers");
+    has("mutex bus.lock");
+    show(Tab::Threads, &mut cx);
     view.update(&mut cx, |view, cx| view.choose_waiting(cx));
     wait(&workbench, &mut cx, "another thread", |w, cx| {
         let session = w.session.read(cx);
@@ -1759,4 +1782,57 @@ fn opens_a_dropped_folder(cx: &mut TestAppContext) {
     cx.simulate_input("x");
     drop_on_window(std::slice::from_ref(&project.0), &mut cx);
     assert_eq!(folder(&cx), Some(demo));
+}
+
+#[gpui_kit::test]
+fn offers_the_last_file_and_how_to_debug(cx: &mut TestAppContext) {
+    let project = Project::new("empty");
+    let (workbench, mut cx) = open(&project, cx);
+    let first = workbench.read_with(&cx, |w, _| w.documents[0].path());
+    let click = |name: &'static str, cx: &mut VisualTestContext| {
+        cx.run_until_parked();
+        let place = cx.debug_bounds(name);
+        let place = place.unwrap_or_else(|| panic!("{name} is not on the page"));
+        cx.simulate_click(place.center(), Modifiers::default());
+        cx.run_until_parked();
+    };
+    cx.simulate_keystrokes(&shortcut("w"));
+    assert!(workbench.read_with(&cx, |w, _| w.documents.is_empty()));
+    click("open-file-0", &mut cx);
+    assert_eq!(
+        workbench.read_with(&cx, |w, _| w.documents[0].path()),
+        first
+    );
+
+    // Debugging has no file list, and this project has no chip yet.
+    cx.simulate_keystrokes(&shortcut("w"));
+    cx.simulate_keystrokes(&shortcut("2"));
+    assert!(cx.debug_bounds("open-file-0").is_none());
+    assert!(cx.debug_bounds("start-debugging").is_none());
+    click("debug-settings", &mut cx);
+    assert!(cx.update(|window, cx| window.has_active_dialog(cx)));
+}
+
+#[gpui_kit::test]
+fn opens_the_cmake_project_of_cubemx2(cx: &mut TestAppContext) {
+    let project = Project::new("cubemx2");
+    let root = project.0.join("hello");
+    let export = root.join("hello_cmake");
+    for (name, text) in [
+        ("../hello.ioc2", "device: STM32C5A3ZGT6"),
+        (".settings/exported-files.json", r#"{"files": []}"#),
+        ("cmake/target.cmake", "set(CMSIS_Dname STM32C5A3ZGT6)"),
+        ("CMakeLists.txt", "project(hello)"),
+    ] {
+        let path = export.join(name);
+        fs::create_dir_all(&export).unwrap();
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+    }
+    let (workbench, mut cx) = start(None, None, cx);
+    drop_on_window(&[root], &mut cx);
+    workbench.read_with(&cx, |w, _| {
+        assert_eq!(w.folder.as_deref(), Some(export.as_path()));
+        assert_eq!(w.history.folders, [export]);
+    });
 }

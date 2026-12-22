@@ -603,7 +603,7 @@ impl Workbench {
                 .into_any_element();
         }
         if self.front().is_none() {
-            return self.welcome(cx).into_any_element();
+            return self.empty_page(cx);
         }
         let front = self.pane(self.active, cx).into_any_element();
         let content = match self.beside() {

@@ -342,14 +342,14 @@ fn above(frames: &[symbols::Frame], stack: Option<ThreadStack>) -> Vec<(u32, u32
 
 /// Reads variables of the system by expressions, and each part of the memory
 /// only once.
-struct Reader<'a> {
-    program: &'a Program,
-    core: &'a mut Core,
+pub(crate) struct Reader<'a> {
+    pub program: &'a Program,
+    pub core: &'a mut Core,
     blocks: HashMap<u32, Option<[u8; BLOCK as usize]>>,
 }
 
 impl<'a> Reader<'a> {
-    fn new(program: &'a Program, core: &'a mut Core) -> Self {
+    pub fn new(program: &'a Program, core: &'a mut Core) -> Self {
         Self {
             program,
             core,
@@ -369,7 +369,7 @@ impl<'a> Reader<'a> {
         program.integer(&place, None, self).ok()?
     }
 
-    fn unsigned(&mut self, expression: &str) -> Option<u32> {
+    pub fn unsigned(&mut self, expression: &str) -> Option<u32> {
         self.number(expression).map(|value| value as u32)
     }
 
@@ -414,20 +414,20 @@ impl<'a> Reader<'a> {
         is_name.then_some(text)
     }
 
-    fn pointer(&mut self, expression: &str) -> Option<u32> {
+    pub fn pointer(&mut self, expression: &str) -> Option<u32> {
         self.number(expression).map(|value| value as u32)
     }
 
-    fn address(&mut self, expression: &str) -> Option<u32> {
+    pub fn address(&mut self, expression: &str) -> Option<u32> {
         self.place(expression)?.address()
     }
 
-    fn size(&mut self, expression: &str) -> Option<u32> {
+    pub fn size(&mut self, expression: &str) -> Option<u32> {
         let place = self.place(expression)?;
         Some(self.program.size_of(&place))
     }
 
-    fn word(&mut self, address: u32) -> Option<u32> {
+    pub fn word(&mut self, address: u32) -> Option<u32> {
         let mut bytes = [0; 4];
         self.memory(address, &mut bytes)
             .then(|| u32::from_le_bytes(bytes))

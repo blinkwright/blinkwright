@@ -11,9 +11,16 @@ pub struct CubeMx {
     pub chip: String,
     pub build_command: Option<String>,
     pub configured: bool,
+    /// The folder in this one that STM32CubeMX2 made for CMake. It is the one
+    /// to open.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub export: Option<String>,
 }
 
 pub fn inspect(folder: &Path) -> Result<Option<CubeMx>, String> {
+    if let Some(info) = crate::cubemx2::inspect(folder)? {
+        return Ok(Some(info));
+    }
     let mut selected = None;
     for entry in fs::read_dir(folder).map_err(|e| e.to_string())? {
         let entry = entry.map_err(|e| e.to_string())?;
@@ -51,7 +58,24 @@ pub fn inspect(folder: &Path) -> Result<Option<CubeMx>, String> {
             None
         },
         configured: Project::exists(folder),
+        export: None,
     }))
+}
+
+/// The part of an order number such as `STM32F401RET6` that a probe needs.
+pub(super) fn part_number(value: &str) -> Option<String> {
+    // Mcu.Name may describe a range such as STM32F401R(D-E)Tx.
+    let value = value.trim().to_ascii_uppercase();
+    if !value.starts_with("STM32") || !value.bytes().all(|b| b.is_ascii_alphanumeric()) {
+        return None;
+    }
+    let chip = value.get(..11)?;
+    let code = &chip.as_bytes()[5..];
+    let is_precise = code[0].is_ascii_alphabetic()
+        && code[1].is_ascii_digit()
+        && !code.contains(&b'X')
+        && code[4].is_ascii_alphabetic();
+    is_precise.then(|| chip.to_owned())
 }
 
 pub(super) fn read_chip(path: &Path) -> Result<String, String> {
@@ -76,22 +100,7 @@ pub(super) fn read_chip(path: &Path) -> Result<String, String> {
         ) {
             continue;
         }
-        // Mcu.Name may describe a range such as STM32F401R(D-E)Tx.
-        let value = value.trim().to_ascii_uppercase();
-        if !value.starts_with("STM32") || !value.bytes().all(|b| b.is_ascii_alphanumeric()) {
-            continue;
-        }
-        let Some(chip) = value.get(..11) else {
-            continue;
-        };
-        let code = &chip.as_bytes()[5..];
-        if code[0].is_ascii_alphabetic()
-            && code[1].is_ascii_digit()
-            && !code.contains(&b'X')
-            && code[4].is_ascii_alphabetic()
-        {
-            chips.insert(chip.to_owned());
-        }
+        chips.extend(part_number(value));
     }
     match chips.len() {
         1 => Ok(chips.pop_first().unwrap()),
@@ -113,6 +122,11 @@ pub fn import(folder: &Path, expected: &str) -> Result<CubeMx, String> {
             "This folder already has blinkwright.toml. Review the existing project settings."
                 .into(),
         );
+    }
+    if let Some(export) = &info.export {
+        return Err(format!(
+            "Open the folder {export}, which is the CMake project."
+        ));
     }
     if info.build_command.is_none() {
         return Err("Generate the CMake project in CubeMX, then import this folder again.".into());

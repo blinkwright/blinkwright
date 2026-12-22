@@ -195,7 +195,7 @@ pub fn write(path: &Path, text: &str) -> io::Result<()> {
 pub fn external_project(path: &Path) -> bool {
     matches!(
         extension(path).as_str(),
-        "ioc" | "ewp" | "eww" | "uvprojx" | "uvmpw"
+        "ioc" | "ioc2" | "ewp" | "eww" | "uvprojx" | "uvmpw"
     )
 }
 
@@ -215,7 +215,7 @@ pub fn icon(path: &Path) -> gpui_kit::assets::IconName {
         return I::Hammer;
     }
     match extension(path).as_str() {
-        "ioc" => I::CircuitBoard,
+        "ioc" | "ioc2" => I::CircuitBoard,
         "ewp" | "eww" | "uvprojx" | "uvmpw" => I::FileBox,
         "md" | "markdown" => I::BookOpenText,
         "ld" | "icf" | "sct" => I::MemoryStick,

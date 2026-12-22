@@ -408,7 +408,8 @@ pub fn option_byte_file(device_id: u16) -> Option<PathBuf> {
 }
 
 /// Descriptions of the registers of chips, in SVD format. They come with
-/// STM32CubeIDE and STM32CubeCLT, newest version first.
+/// STM32CubeIDE and STM32CubeCLT, newest version first, and with STM32CubeMX2
+/// for the new families.
 pub fn register_files() -> Vec<PathBuf> {
     let from_ide = cube_plugins()
         .into_iter()
@@ -426,9 +427,33 @@ pub fn register_files() -> Vec<PathBuf> {
         .flat_map(|name| children(Path::new(parent), name));
     from_ide
         .chain(from_tools)
-        .flat_map(|folder| children(&folder.join("STMicroelectronics_CMSIS_SVD"), ""))
+        .map(|folder| folder.join("STMicroelectronics_CMSIS_SVD"))
+        .chain(device_packs().into_iter().map(|pack| pack.join("SVD")))
+        .flat_map(|folder| children(&folder, ""))
         .filter(|file| file.extension().is_some_and(|end| end == "svd"))
         .collect()
+}
+
+/// What STM32CubeMX2 has installed for each family, newest version first.
+fn device_packs() -> Vec<PathBuf> {
+    let variable = |name| std::env::var_os(name).map(PathBuf::from);
+    let data = if cfg!(target_os = "macos") {
+        variable("HOME").map(|home| home.join("Library/Application Support"))
+    } else if cfg!(windows) {
+        variable("LOCALAPPDATA")
+    } else {
+        variable("HOME").map(|home| home.join(".local/share"))
+    };
+    let Some(data) = data else {
+        return Vec::new();
+    };
+    packs_in(&data.join("stm32cube/packs/STMicroelectronics"))
+}
+
+fn packs_in(folder: &Path) -> Vec<PathBuf> {
+    let families = children(folder, "stm32").into_iter();
+    let families = families.filter(|family| family.to_string_lossy().ends_with("_dfp"));
+    families.flat_map(|family| children(&family, "")).collect()
 }
 
 /// Programs that STM32CubeIDE brings along.
@@ -472,6 +497,24 @@ fn children(folder: &Path, prefix: &str) -> Vec<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn finds_the_packs_of_cubemx2() {
+        let folder = std::env::temp_dir().join(format!("blinkwright-packs-{}", std::process::id()));
+        for name in [
+            "stm32c5xx_dfp/2.1.0",
+            "stm32c5xx_dfp/2.2.0",
+            "stm32c5xx_hal_drivers/2.2.0",
+        ] {
+            std::fs::create_dir_all(folder.join(name)).unwrap();
+        }
+        let family = folder.join("stm32c5xx_dfp");
+        assert_eq!(
+            packs_in(&folder),
+            [family.join("2.2.0"), family.join("2.1.0")]
+        );
+        std::fs::remove_dir_all(folder).unwrap();
+    }
 
     #[test]
     fn a_wrong_configured_path_is_not_replaced() {

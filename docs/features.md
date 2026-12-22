@@ -2,7 +2,7 @@
 
 # Features
 
-**73 of 165 done**, 82 in preview. The order of work is in the [roadmap](roadmap.md).
+**74 of 167 done**, 84 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -12,11 +12,12 @@
 
 ## Files and workspace
 
-11 of 14 done
+12 of 15 done
 
 | Function | Status | Step |
 | --- | --- | --- |
 | Open any folder, with a list of recent ones | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
+| Page of a project without open files, with its files in Edit and the ways to start in Debug | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
 | Start page with the logo and the recent projects, also in File → Open Recent | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
 | Open a folder by dropping it on the window or, on macOS, on the icon of the app | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
 | File tree: create, rename, delete to the trash | [● Done](../apps/gui/src/files.rs) | Editor |
@@ -213,7 +214,7 @@
 | Open STM32CubeMX projects that use CMake<br><sub>Inspect one .ioc file and confirm the chip before import. CubeMX launch and regeneration remain open</sub> | ◐ Preview | Build and projects |
 | Flash and RAM use by region, file and symbol | [● Done](../apps/cli/tests/starters.rs) | Build and projects |
 | Stack use by call path, without running<br><sub>Arm Cortex-M and 32-bit RISC-V. Compared with GCC for M0, M4, M33 and six kinds of RISC-V. Calls through pointers, recursion and the ROM are named, not counted</sub> | [● Done](../crates/project/src/stack/tests.rs) | Trace and timing |
-| Open projects of STM32CubeMX2<br><sub>ST's new tool for new families, beginning with the STM32C5. It has other project files, other folders and a new library (HAL2), and needs no USER CODE places</sub> | ○ Planned | More hardware |
+| Open projects of STM32CubeMX2<br><sub>The CMake export, with its chip, build, registers and generated files. Tried with one project for the STM32C5A3ZG, which was built but not run on a chip. The export for Keil (CMSIS solution) cannot be opened</sub> | ◐ Preview | More hardware |
 | Import STM32CubeIDE, Keil and IAR projects<br><sub>STM32CubeIDE projects get CMake files. Keil and IAR projects keep their own build, and only the settings to debug come along</sub> | ◐ Preview | More hardware |
 
 ## Command line and assistants
@@ -231,7 +232,7 @@
 
 ## Trace and timing
 
-0 of 9 done
+0 of 10 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -240,6 +241,7 @@
 | One timeline for interrupts, tasks, variables and messages<br><sub>Over SWO. Tested on an STM32F4 with J-Link and ST-LINK, and on an nRF52832 with J-Link, also with FreeRTOS and Zephyr. Messages over RTT have no time and are not in it</sub> | ◐ Preview | Trace and timing |
 | Where the time goes, by function and interrupt<br><sub>Tested on an STM32F4 with J-Link and ST-LINK, and on an nRF52832 with J-Link</sub> | ◐ Preview | Trace and timing |
 | FreeRTOS: tasks with their stacks and state<br><sub>Emulated Cortex-M3, M4 and M33, ESP32, ESP32-C3 and S3. Tested on an ESP32-C6</sub> | ◐ Preview | Trace and timing |
+| Heap of FreeRTOS and newlib: blocks, their owners, free pieces and damage<br><sub>Emulated Cortex-M4</sub> | ◐ Preview | Trace and timing |
 | Queues, semaphores, mutexes and timers of FreeRTOS and Zephyr<br><sub>Emulated Cortex-M4. Tested with FreeRTOS on an STM32F446 and with Zephyr on an nRF52832, both with J-Link</sub> | ◐ Preview | Trace and timing |
 | ThreadX: threads, queues, semaphores and timers<br><sub>Ports for Arm with one core. Tested on an STM32F401 with ST-LINK. Emulated Cortex-M0 and M4</sub> | ◐ Preview | Trace and timing |
 | Power measurement<br><sub>STLINK-V3PWR first</sub> | ○ Planned | More hardware |

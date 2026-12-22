@@ -115,7 +115,7 @@ Blinkwright integrates vendor software where available, including SEGGER J-Link,
 
 | Family / environment | Development path |
 | --- | --- |
-| STM32 | Bare-metal or HAL starters, Arm GNU, CMake and Ninja. [Arm's LLVM compiler](docs/commands.md#building-with-llvm) is optional. ST-LINK or J-Link. Import existing CubeMX CMake projects. |
+| STM32 | Bare-metal or HAL starters, Arm GNU, CMake and Ninja. [Arm's LLVM compiler](docs/commands.md#building-with-llvm) is optional. ST-LINK or J-Link. Import existing CMake projects of CubeMX and CubeMX2. |
 | Nordic nRF | Zephyr board discovery and Nordic targets. J-Link and supported ST-LINK workflows. |
 | ESP32 | ESP-IDF starters, Espressif OpenOCD and USB or external JTAG as appropriate for the device. |
 | Emulated targets | QEMU-backed firmware development and regression tests without physical hardware. |
@@ -199,11 +199,11 @@ watch = ["motor.speed_rpm", "motor.current_ma", "motor.duty"]
 ## Development status
 
 <!-- progress: written by `cargo xtask features` -->
-**73 of 165 functions are done** and 82 can be tried as a preview.
+**74 of 167 functions are done** and 84 can be tried as a preview.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/progress-dark.svg">
-  <img src="docs/images/progress-light.svg" alt="Functions done in each step: Editor 28 of 31, Run control 3 of 17, Live inspection 10 of 27, Build and projects 8 of 34, Version control 16 of 18, Automation 1 of 4, Nordic, ESP32 and Zephyr 6 of 18, Trace and timing 1 of 8, More hardware 0 of 8">
+  <img src="docs/images/progress-light.svg" alt="Functions done in each step: Editor 29 of 32, Run control 3 of 17, Live inspection 10 of 27, Build and projects 8 of 34, Version control 16 of 18, Automation 1 of 4, Nordic, ESP32 and Zephyr 6 of 18, Trace and timing 1 of 9, More hardware 0 of 8">
 </picture>
 <!-- /progress -->
 

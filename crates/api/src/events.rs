@@ -86,6 +86,9 @@ pub struct Connection {
     /// The operating system with threads in the program, such as `FreeRTOS`.
     #[serde(default)]
     pub system: Option<String>,
+    /// Whether the program has a heap that can be shown.
+    #[serde(default)]
+    pub heap: bool,
     /// Whether the probe and the chip can use the SWO pin.
     #[serde(default)]
     pub swo: bool,

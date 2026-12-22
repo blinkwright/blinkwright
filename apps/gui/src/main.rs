@@ -10,6 +10,7 @@ mod desk;
 mod devices_view;
 mod dialogs;
 mod document;
+mod empty;
 mod export_view;
 mod files;
 mod git;

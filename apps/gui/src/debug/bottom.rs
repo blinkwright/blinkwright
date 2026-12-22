@@ -18,6 +18,7 @@ use super::{
     ShowLine,
     accesses::AccessesView,
     assembly::AssemblyView,
+    heap::HeapView,
     inspector::series_color,
     memory::MemoryView,
     mono,
@@ -42,6 +43,7 @@ pub enum Tab {
     Memory,
     Peripherals,
     Threads,
+    Heap,
     Timeline,
     Timing,
     Accesses,
@@ -51,13 +53,14 @@ pub enum Tab {
     Shell,
 }
 
-const TABS: [(Tab, &str); 13] = [
+const TABS: [(Tab, &str); 14] = [
     (Tab::Plot, "Plot"),
     (Tab::Variables, "Variables"),
     (Tab::Assembly, "Assembly"),
     (Tab::Memory, "Memory"),
     (Tab::Peripherals, "Peripherals"),
     (Tab::Threads, "Threads"),
+    (Tab::Heap, "Heap"),
     (Tab::Timeline, "Timeline"),
     (Tab::Timing, "Timing"),
     (Tab::Accesses, "Accesses"),
@@ -75,6 +78,7 @@ pub struct BottomPanel {
     memory: Entity<MemoryView>,
     peripherals: Entity<PeripheralsView>,
     threads: Entity<ThreadsView>,
+    heap: Entity<HeapView>,
     timeline: Entity<TimelineView>,
     timing: Entity<TimingView>,
     accesses: Entity<AccessesView>,
@@ -126,6 +130,7 @@ impl BottomPanel {
             memory: cx.new(|cx| MemoryView::new(session.clone(), window, cx)),
             peripherals: cx.new(|cx| PeripheralsView::new(session.clone(), window, cx)),
             threads: cx.new(|cx| ThreadsView::new(session.clone(), cx)),
+            heap: cx.new(|cx| HeapView::new(session.clone(), cx)),
             session,
             serial,
             shell,
@@ -151,6 +156,9 @@ impl BottomPanel {
         });
         self.threads.update(cx, |threads, cx| {
             threads.set_visible(tab == Tab::Threads, cx);
+        });
+        self.heap.update(cx, |heap, cx| {
+            heap.set_visible(tab == Tab::Heap, cx);
         });
         self.timeline.update(cx, |timeline, cx| {
             timeline.set_visible(tab == Tab::Timeline, cx);
@@ -188,6 +196,11 @@ impl BottomPanel {
     #[cfg(any(test, feature = "measure"))]
     pub fn threads(&self) -> Entity<ThreadsView> {
         self.threads.clone()
+    }
+
+    #[cfg(any(test, feature = "measure"))]
+    pub fn heap(&self) -> Entity<HeapView> {
+        self.heap.clone()
     }
 
     #[cfg(feature = "measure")]
@@ -369,6 +382,7 @@ impl Render for BottomPanel {
             Tab::Memory => self.memory.clone().into_any_element(),
             Tab::Peripherals => self.peripherals.clone().into_any_element(),
             Tab::Threads => self.threads.clone().into_any_element(),
+            Tab::Heap => self.heap.clone().into_any_element(),
             Tab::Timeline => self.timeline.clone().into_any_element(),
             Tab::Timing => self.timing.clone().into_any_element(),
             Tab::Accesses => self.accesses.clone().into_any_element(),
@@ -383,6 +397,7 @@ impl Render for BottomPanel {
         let shown = |tab: Tab| match tab {
             _ if tab == self.tab => true,
             Tab::Threads => has(|connection| connection.system.is_some()),
+            Tab::Heap => has(|connection| connection.heap),
             Tab::Timeline | Tab::Timing | Tab::Accesses => has(|connection| connection.swo),
             _ => true,
         };
