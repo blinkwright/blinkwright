@@ -4,6 +4,7 @@
 //! may start them, after the user has approved them on this computer. The
 //! reasons are in `docs/git.md`.
 
+pub mod ask;
 pub mod graph;
 mod history;
 pub mod lines;
@@ -94,6 +95,7 @@ pub struct Repository {
     /// The fingerprint of the programs that the user has approved.
     approved: Option<String>,
     cancel: Cancel,
+    asker: Option<ask::Asker>,
 }
 
 impl Repository {
@@ -111,6 +113,7 @@ impl Repository {
             common_dir: PathBuf::new(),
             approved: None,
             cancel: Cancel::default(),
+            asker: None,
         };
         let ask = |name: &str| -> Result<PathBuf> {
             let output = repository.read(["rev-parse", "--path-format=absolute", name])?;
@@ -137,6 +140,11 @@ impl Repository {
     /// Allows exactly these programs. Other ones need another approval.
     pub fn approve(&mut self, fingerprint: Option<String>) {
         self.approved = fingerprint;
+    }
+
+    /// Where questions about passwords go. Without it they are answered with no.
+    pub fn ask(&mut self, asker: ask::Asker) {
+        self.asker = Some(asker);
     }
 
     /// Runs a command that only reads, and starts no program of the repository.
@@ -171,13 +179,20 @@ impl Repository {
             return Err(Error::Untrusted(programs));
         }
         let mut command = run::command(&self.program, &self.root);
-        if !self.has_ssh_command()? {
+        let listening = match &self.asker {
+            Some(asker) => Some(asker.listen(&mut command)?),
+            None => None,
+        };
+        if listening.is_none() && !self.has_ssh_command()? {
             // Without a terminal, a question of ssh would wait forever.
             command.env("GIT_SSH_COMMAND", "ssh -oBatchMode=yes");
         }
         command.args(arguments);
         let output = run::run(command, input, run::WRITE_TIME, &self.cancel)?;
         if !output.success() {
+            if listening.is_some_and(|listening| listening.refused()) {
+                return Err(Error::Cancelled);
+            }
             // Git has no exit code for this, but the file itself is a proof.
             for lock in [
                 self.git_dir.join("index.lock"),

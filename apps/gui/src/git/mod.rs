@@ -6,6 +6,7 @@ mod compare;
 mod conflict;
 mod history;
 mod panel;
+mod sign_in;
 mod state;
 #[cfg(test)]
 mod window_tests;
@@ -17,6 +18,7 @@ pub use compare::{Compare, Subject};
 pub use conflict::Conflict;
 pub use history::History;
 pub use panel::GitPanel;
+pub use sign_in::Asked;
 pub use state::{Action, Failure, Finished, Git, NeedsApproval, Refreshed, Retry, Target};
 pub use versions::{ago, now};
 

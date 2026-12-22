@@ -58,6 +58,7 @@ impl Workbench {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.close_git_question(window, cx);
         if action.changes_files() {
             self.forget_deleted(window, cx);
             self.refresh(window, cx);
@@ -116,6 +117,7 @@ impl Workbench {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.close_git_question(window, cx);
         // Something can have changed before it failed.
         if action.changes_files() {
             self.refresh(window, cx);
@@ -217,6 +219,7 @@ impl Workbench {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.close_git_question(window, cx);
         let (git, programs, retry): (_, Programs, Retry) =
             (self.git.clone(), programs.clone(), retry.clone());
         let names = programs
@@ -923,14 +926,25 @@ impl Workbench {
                 .on_click(move |_, _, _| stop.now())
         });
         window.push_notification(note, cx);
+        let (asker, questions) = super::sign_in::asker().unzip();
         let task = cx.background_executor().spawn({
             let folder = folder.clone();
-            async move { git::clone(&address, &folder, &cancel) }
+            async move { git::clone(&address, &folder, &cancel, asker.as_ref()) }
+        });
+        let asking = questions.map(|mut questions| {
+            cx.spawn_in(window, async move |this, cx| {
+                while let Ok(asked) = questions.recv().await {
+                    this.update_in(cx, |this, window, cx| this.git_asked(&asked, window, cx))
+                        .ok();
+                }
+            })
         });
         cx.spawn_in(window, async move |this, cx| {
             let result = task.await;
+            drop(asking);
             this.update_in(cx, |this, window, cx| {
                 window.remove_notification::<Cloning>(cx);
+                this.close_git_question(window, cx);
                 match result {
                     Ok(()) => this.switch_folder(folder, window, cx),
                     Err(Error::Cancelled) => {}
@@ -1160,23 +1174,25 @@ fn choose(
 /// The next step for frequent problems. Only for advice: nothing depends on it.
 fn hint(action: &Action, text: &str) -> Option<&'static str> {
     let has = |parts: &[&str]| parts.iter().any(|part| text.contains(part));
-    if has(&[
-        "could not read Username",
-        "Authentication failed",
-        "terminal prompts disabled",
-    ]) {
+    if has(&["Authentication failed"]) {
         return Some(
-            "The server wants a password. Run `git fetch` once in a terminal, so that Git \
-             remembers it, and try again.",
+            "The server does not accept this name or password. Most servers want an access token \
+             instead of your password. Create one on its website.",
         );
     }
-    if has(&[
-        "Permission denied (publickey",
-        "Host key verification failed",
-    ]) {
+    if has(&["could not read Username", "terminal prompts disabled"]) {
+        return Some("The server wants to know who you are. Try again and sign in.");
+    }
+    if has(&["REMOTE HOST IDENTIFICATION HAS CHANGED"]) {
         return Some(
-            "The server does not accept your SSH key. Run `git fetch` once in a terminal to see \
-             what it asks, and try again.",
+            "This server has another key than the last time. It was set up again, or somebody \
+             pretends to be it. Ask its owner before you go on.",
+        );
+    }
+    if has(&["Permission denied (publickey"]) {
+        return Some(
+            "The server does not know your SSH key. Add the public key of this computer to your \
+             account there.",
         );
     }
     if has(&[

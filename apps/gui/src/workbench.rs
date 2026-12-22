@@ -13,6 +13,7 @@ use api::{State, StepKind};
 use gpui_kit::{
     component::{
         WindowExt as _,
+        dialog::DialogId,
         input::{InputEditsEvent, InputEvent, Position, ShowDocumentHandler},
         notification::Notification,
         tree::{TreeItem, TreeState},
@@ -36,7 +37,7 @@ use crate::{
     export_view,
     files::{self, Entry},
     git::{
-        Action, Compare, Conflict, Failure, Finished, Git, GitPanel, History as GitHistory,
+        Action, Asked, Compare, Conflict, Failure, Finished, Git, GitPanel, History as GitHistory,
         NeedsApproval, Refreshed,
     },
     palette::{self, Chosen, Content, file_name},
@@ -152,6 +153,8 @@ pub struct Workbench {
     pub(crate) size: Option<size_view::Sizes>,
     /// The user has decided about the unsaved files.
     may_close: bool,
+    /// The dialog with a question of Git.
+    pub(crate) git_question: Option<DialogId>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -188,6 +191,9 @@ impl Workbench {
             }),
             cx.subscribe_in(&git, window, |this, _, event: &Finished, window, cx| {
                 this.git_finished(event, window, cx);
+            }),
+            cx.subscribe_in(&git, window, |this, _, asked: &Asked, window, cx| {
+                this.git_asked(asked, window, cx);
             }),
             cx.subscribe_in(&git, window, |this, _, event: &Failure, window, cx| {
                 this.git_failed(event, window, cx);
@@ -283,6 +289,7 @@ impl Workbench {
             focus: cx.focus_handle(),
             size: None,
             may_close: false,
+            git_question: None,
             _subscriptions: subscriptions,
         };
         this.focus.focus(window, cx);

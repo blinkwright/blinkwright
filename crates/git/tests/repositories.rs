@@ -563,7 +563,7 @@ fn exchanges_commits_with_a_server() {
         );
 
         let folder = place.path("theirs");
-        git::clone(&address, &folder, &git::Cancel::default()).unwrap();
+        git::clone(&address, &folder, &git::Cancel::default(), None).unwrap();
         let theirs = Repository::find(&folder).unwrap().unwrap();
         place.write("theirs/theirs.c", "x\n");
         theirs.stage(&paths(&["theirs.c"])).unwrap();

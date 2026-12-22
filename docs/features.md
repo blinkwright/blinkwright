@@ -2,7 +2,7 @@
 
 # Features
 
-**44 of 151 done**, 74 in preview. The order of work is in the [roadmap](roadmap.md).
+**45 of 152 done**, 74 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -31,7 +31,7 @@
 
 ## Version control
 
-13 of 15 done
+14 of 16 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -42,7 +42,8 @@
 | Stage files or parts of them, and commit | [● Done](../apps/gui/src/git/window_tests.rs) | Version control |
 | Create and switch branches, keep unfinished changes | [● Done](../apps/gui/src/git/window_tests.rs) | Version control |
 | History of the project, of a file and of a line | [● Done](../apps/gui/src/git/window_tests.rs) | Version control |
-| Clone, fetch, pull and push<br><sub>Tested with servers in local folders. A password must be saved by Git or an SSH agent</sub> | [● Done](../crates/git/tests/repositories.rs) | Version control |
+| Clone, fetch, pull and push<br><sub>Tested with servers on this computer: folders, HTTP and SSH</sub> | [● Done](../crates/git/tests/repositories.rs) | Version control |
+| Ask for passwords, passphrases and new servers in the window<br><sub>Blinkwright stores nothing. Tested on macOS with servers on this computer</sub> | [● Done](../apps/gui/src/git/sign_in.rs) | Version control |
 | Resolve conflicts: choose a side for each place, both, or edit by hand | [● Done](../apps/gui/src/git/window_tests.rs) | Version control |
 | Tell which commit the program on the chip was built from<br><sub>Tested on the emulated chip only. Knows builds made on this computer. On an ESP32 only the last build</sub> | ◐ Preview | Version control |
 | Flash and RAM that the changes cost since the last commit<br><sub>Compared with the last commit that was built on this computer</sub> | [● Done](../crates/versions/tests/builds.rs) | Version control |

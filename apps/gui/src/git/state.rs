@@ -11,7 +11,10 @@ use git::{
 };
 use gpui_kit::*;
 
-use super::count;
+use super::{
+    count,
+    sign_in::{Asked, asker},
+};
 
 /// Where to go when the branch changes.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -211,6 +214,9 @@ impl Action {
                 git.commit(message, *amend)?;
                 if let Some(push) = push {
                     git.push(push).map_err(|error| match error {
+                        Error::Cancelled => {
+                            Error::Failed("The commit is done, but was not pushed.".into())
+                        }
                         Error::Failed(text) => {
                             Error::Failed(format!("The commit is done, but was not pushed. {text}"))
                         }
@@ -305,10 +311,13 @@ pub struct Git {
     known: bool,
     reading: Task<()>,
     working: Task<()>,
+    /// Questions of the action that runs.
+    asking: Task<()>,
 }
 
 impl EventEmitter<Refreshed> for Git {}
 impl EventEmitter<Finished> for Git {}
+impl EventEmitter<Asked> for Git {}
 impl EventEmitter<Failure> for Git {}
 impl EventEmitter<NeedsApproval> for Git {}
 
@@ -344,6 +353,7 @@ impl Git {
             known: false,
             reading: Task::ready(()),
             working: Task::ready(()),
+            asking: Task::ready(()),
         }
     }
 
@@ -481,6 +491,14 @@ impl Git {
         self.busy = Some(action.busy());
         cx.notify();
         let (repository, approved) = (self.repository.clone(), self.approved.clone());
+        let (asker, questions) = asker().unzip();
+        if let Some(mut questions) = questions {
+            self.asking = cx.spawn(async move |this, cx| {
+                while let Ok(asked) = questions.recv().await {
+                    this.update(cx, |_, cx| cx.emit(asked)).ok();
+                }
+            });
+        }
         let task = cx.background_executor().spawn({
             let action = action.clone();
             async move {
@@ -488,6 +506,9 @@ impl Git {
                     (Action::Create, _) => create(&folder).map(|()| Done::Complete),
                     (_, Some(mut repository)) => {
                         repository.approve(approval(&repository, &approved));
+                        if let Some(asker) = asker {
+                            repository.ask(asker);
+                        }
                         action.perform(&repository)
                     }
                     (_, None) => Err(Error::Failed("This folder has no repository.".into())),
@@ -501,6 +522,8 @@ impl Git {
             let (result, read) = task.await;
             this.update(cx, |this, cx| {
                 this.busy = None;
+                // A question that is still on its way has nobody waiting.
+                this.asking = Task::ready(());
                 this.show(read, cx);
                 match result {
                     Ok(done) => cx.emit(Finished(action, done)),

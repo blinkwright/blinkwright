@@ -150,6 +150,23 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
             cx.update(|_, cx| cx.quit())?;
             return Ok(());
         }
+        if let Ok(answers) = env::var("BLINKWRIGHT_SIGN_IN") {
+            // Needs a folder with a server that asks. The keys of each answer
+            // are separated by `|`.
+            wait(cx, SETTLE * 4).await;
+            cx.update(|_, cx| {
+                workbench.update(cx, |this, cx| this.git_do(crate::git::Action::Fetch, cx));
+            })?;
+            for (index, answer) in answers.split('|').enumerate() {
+                wait(cx, SETTLE * 4).await;
+                picture(&format!("git-sign-in-{index}"), cx).await?;
+                keys(answer.to_owned().leak(), cx)?;
+            }
+            wait(cx, SETTLE * 4).await;
+            picture("git-signed-in", cx).await?;
+            cx.update(|_, cx| cx.quit())?;
+            return Ok(());
+        }
         if let Some(light) = env::var_os("BLINKWRIGHT_GIT") {
             // Needs a folder with a repository, changes and branches.
             if light == "light" {

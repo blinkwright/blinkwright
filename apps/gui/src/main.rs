@@ -176,6 +176,10 @@ const COMMANDS: &[NamedAction] = &[
 ];
 
 fn main() {
+    // Git and SSH start this program to ask for a password.
+    if let Some(code) = ::git::ask::answer() {
+        std::process::exit(code);
+    }
     // The same program is also the engine, in a process of its own.
     if let Some(result) = client::run_engine() {
         if let Err(error) = result {

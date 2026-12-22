@@ -127,15 +127,22 @@ The engine notes each successful build of a project in a repository: the commit,
 
 A repository that names programs has to be trusted in the window first. The approval counts for assistants too.
 
+## Passwords
+
+Git first uses the helpers and the SSH agent of the user. If it still needs an answer, the window asks: name and password in one dialog, the passphrase of a key, or whether to trust a new server with its fingerprint. Cancel ends the command.
+
+Git and SSH start the program in `SSH_ASKPASS` for this, which is Blinkwright itself. It passes the question to the window over a connection inside this computer, with a secret that is new for each command. The answer goes back the same way. It is never written to a file or a log, and it is forgotten when the command ends. Only a helper that the user has set up in Git remembers it. An own `GIT_ASKPASS`, `core.askPass` or `SSH_ASKPASS` of the user is used instead of the window.
+
+The command line and assistants never ask. There, a command that needs a password fails.
+
 ## What is next
 
-1. Passwords. Git uses the helpers and SSH agent of the user. If it needs an answer, it fails, and Blinkwright says to run `git fetch` once in a terminal.
-2. Read again when a terminal changes the repository while the window stays in front.
-3. The review for CubeMX and the submodules.
+1. Read again when a terminal changes the repository while the window stays in front.
+2. The review for CubeMX and the submodules.
 
 ## How it is tested
 
-Real repositories in temporary folders, with an own `HOME` and `GIT_CONFIG_GLOBAL`, so that the settings of the developer have no influence. Servers are local folders. `crates/git/tests/repositories.rs` tests the crate `crates/versions/tests/builds.rs` the journal and `apps/gui/src/git/window_tests.rs` the window. Not every case of this list has a test yet:
+Real repositories in temporary folders, with an own `HOME` and `GIT_CONFIG_GLOBAL`, so that the settings of the developer have no influence. Servers are local folders. `crates/git/tests/servers.rs` starts an HTTP server with a password and, where the system has one, an `sshd` for a key with a passphrase. `crates/git/tests/repositories.rs` tests the crate `crates/versions/tests/builds.rs` the journal and `apps/gui/src/git/window_tests.rs` the window. Not every case of this list has a test yet:
 
 - No commit yet, no branch, a worktree, a submodule, a project below the root, links.
 - Names with spaces, line breaks, other alphabets and bytes that are not UTF-8.
@@ -146,4 +153,3 @@ Real repositories in temporary folders, with an own `HOME` and `GIT_CONFIG_GLOBA
 ## Open questions
 
 - Which is the oldest version of Git to support? Ubuntu 22.04 has 2.34.
-- How does the program ask for a password? `GIT_ASKPASS` can point to a hidden command of Blinkwright, which asks in the window. Passwords are never stored by Blinkwright.

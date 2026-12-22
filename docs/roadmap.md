@@ -171,7 +171,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** See, commit and exchange changes with Git without leaving the window, and without ever losing work.
 
-13 of 15 functions done, 1 in preview.
+14 of 16 functions done, 1 in preview.
 
 ### Work to do
 
@@ -191,6 +191,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [x] Create and switch branches, keep unfinished changes
 - [x] History of the project, of a file and of a line
 - [x] Clone, fetch, pull and push
+- [x] Ask for passwords, passphrases and new servers in the window
 - [x] Resolve conflicts: choose a side for each place, both, or edit by hand
 - [ ] Tell which commit the program on the chip was built from *(preview)*
 - [x] Flash and RAM that the changes cost since the last commit

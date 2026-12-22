@@ -6,7 +6,8 @@ use std::{
 };
 
 use crate::{
-    Cancel, Content, Error, Operation, Repository, Result, Side, program, run, trust::list,
+    Cancel, Content, Error, Operation, Repository, Result, Side, ask::Asker, program, run,
+    trust::list,
 };
 
 /// How a merge or something like it has ended.
@@ -344,7 +345,7 @@ pub fn init(folder: &Path) -> Result<()> {
 }
 
 /// Copies a repository with its submodules into a new folder.
-pub fn clone(address: &str, folder: &Path, cancel: &Cancel) -> Result<()> {
+pub fn clone(address: &str, folder: &Path, cancel: &Cancel, asker: Option<&Asker>) -> Result<()> {
     let program = program().ok_or(Error::Missing)?;
     let parent = folder.parent().filter(|parent| parent.is_dir());
     let parent = parent.ok_or_else(|| Error::Failed("Choose an existing folder.".into()))?;
@@ -356,12 +357,19 @@ pub fn clone(address: &str, folder: &Path, cancel: &Cancel) -> Result<()> {
     }
     let mut command = run::command(&program, parent);
     let chosen = ["GIT_SSH_COMMAND", "GIT_SSH", "SSH_ASKPASS"];
-    if !chosen.iter().any(|name| std::env::var_os(name).is_some()) {
+    let listening = match asker {
+        Some(asker) => Some(asker.listen(&mut command)?),
+        None => None,
+    };
+    if listening.is_none() && !chosen.iter().any(|name| std::env::var_os(name).is_some()) {
         command.env("GIT_SSH_COMMAND", "ssh -oBatchMode=yes");
     }
     command
         .args(["clone", "--quiet", "--recurse-submodules", "--", address])
         .arg(folder);
     let output = run::run(command, None, run::WRITE_TIME, cancel)?;
+    if !output.success() && listening.is_some_and(|listening| listening.refused()) {
+        return Err(Error::Cancelled);
+    }
     output.checked().map(drop)
 }
