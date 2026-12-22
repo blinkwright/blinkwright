@@ -109,7 +109,7 @@
 | Function | Status | Step |
 | --- | --- | --- |
 | Nordic nRF5x: identify and program<br><sub>nRF51 and nRF52 through any probe, nRF53 and nRF54 through J-Link. Tested on an nRF52832 and an nRF54L15 with J-Link. The nRF51 works on the emulated chip. The nRF53 was not tried</sub> | [● Done](../crates/engine/tests/session.rs) | Nordic, ESP32 and Zephyr |
-| Nordic nRF5x: full debugging<br><sub>The nRF51 works on the emulated chip. Tested on an nRF52832 with J-Link. Both cores of the nRF5340 need several cores in one session. Tested on an nRF54L15 with J-Link and Zephyr</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
+| Nordic nRF5x: full debugging<br><sub>The nRF51 works on the emulated chip. Tested on an nRF52832 with J-Link. Both cores of the nRF5340 need several cores in one session. Tested on an nRF54L15 with J-Link and Zephyr, in the window too, without SWO</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
 | Nordic nRF5x: unlock a protected chip<br><sub>Erases the whole chip. Always ask first</sub> | ○ Planned | Nordic, ESP32 and Zephyr |
 | Nordic nRF5x: program a SoftDevice or a bootloader together with the program<br><sub>`extra` in the project file, and MCUboot of a Zephyr build by itself. Tested on an nRF52832 with J-Link: the SoftDevice S132 7.0.0, enabled by the program, and MCUboot without a signature key. Parts that meet are refused</sub> | [● Done](../crates/engine/tests/session.rs) | Nordic, ESP32 and Zephyr |
 | Nordic nRF5x: keep the radio alive at a breakpoint<br><sub>J-Link monitor mode</sub> | ○ Planned | Nordic, ESP32 and Zephyr |
@@ -160,7 +160,7 @@
 | Local variables of each function in the call stack<br><sub>Tested on a NUCLEO-F446RE in the window</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
 | List and filter all static variables<br><sub>Tested in the window on a NUCLEO-F401RE and a NUCLEO-F031K6</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Live inspection |
 | Core registers<br><sub>Tested on a NUCLEO-F446RE in the window</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
-| Peripheral registers with their fields, from SVD<br><sub>Tested on a NUCLEO-F446RE in the window</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
+| Peripheral registers with their fields, from SVD<br><sub>Tested on a NUCLEO-F446RE and an nRF54L15-DK in the window</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
 | Change a field, mark what changed, search by name<br><sub>Tested on a NUCLEO-F401RE. Marks and search also on a NUCLEO-F031K6</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
 | Own groups with the registers you use<br><sub>Tested in the window on a NUCLEO-F401RE and a NUCLEO-F031K6</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Live inspection |
 | Warn before reading a register that changes when read<br><sub>Tested on a NUCLEO-F446RE in the window: the data register of the serial port was read only when asked for by hand</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Live inspection |

@@ -13,13 +13,19 @@ The editor, the build, the debugger, the command line and the MCP server work wi
 | NUCLEO-F031K6 | Its ST-LINK/V2-1 | All 17 checks that apply passed, also in the window |
 | STM32F746G-DISCO | Its ST-LINK/V2-1, and the same turned into a J-Link | All checks passed with both, also in the window with the ST-LINK |
 | nRF52-DK | Its J-Link | All checks passed, also with Zephyr, a SoftDevice, MCUboot and in the window |
-| nRF54L15-DK | Its J-Link | All 17 checks that apply passed, with Zephyr |
+| nRF54L15-DK | Its J-Link | All 17 checks that apply passed, with Zephyr, also in the window |
 | Adafruit ESP32-C6 Feather | USB of the chip | All 18 checks that apply passed, also in the window |
 
 The details are in [hardware.md](hardware.md).
 
 ## Current development
 
+- The nRF54L15-DK passed all 17 checks that apply again, with `firmware/zephyr` and with a program of its own in `firmware/boards/nrf54l15dk`, the automatic run of the window, a session over MCP, and its serial port in both directions. Its debug port was open, and nothing was unlocked.
+- Zephyr on this board started in `kernel.h` in place of `main.c`, because a function of a header was the first thing in `main`. Blinkwright now stays at the start of the function then. The same for a breakpoint at the first line of a function.
+- `NRF_TIMER20->INTENSET` in the code showed no value, because the description of the nRF54L calls it `GLOBAL_TIMER20_S`. It is found now, also by the search.
+- The debug panel said "No chip chosen" for a project that names only a board of Zephyr. It now shows the connected chip.
+- SWO of the nRF54L15 was tried and is not offered. The chip sent at P2.07, after `TAD.ENABLE`, `TAD.TRACEPORTSPEED` and the pin were set. But the J-Link of the board received nothing, and did not see the pin when it was set high and low. The guide of Nordic names a solder bridge between them, SB24, which was not looked at.
+- The J-Link of this board has new firmware, from 3 December 2026. SEGGER's `JLinkExe` had started the update by itself during a test. Blinkwright never does that.
 - The STM32F746G-DISCO with its ST-LINK/V2-1 passed all 21 checks that apply, the automatic run of the window and a session over MCP. Before, its probe had refused the command that opens the access port of the chip, also from STM32CubeProgrammer 2.24. An update of its firmware from J41 to J48 with ST's program ended that.
 - A step on this chip could end in an interrupt that was waiting, in 6 of 30 steps, although the debugger masks interrupts. At a breakpoint the program then came back to the same line for ever. It is a fault of the first Cortex-M7 (r0p1). The ST-LINK driver now lets the interrupt end and repeats the step: 0 of 30. `test-board` makes a step after each halt, and failed without the fix. With a J-Link this was not tried again.
 - A program that reads the external flash all the time let no access of the ST-LINK through at 1800 and 4000 kHz, and all at 950. The driver now goes down to 950 kHz by itself if the chip stays busy. The window still shows the speed of the project.
@@ -222,7 +228,7 @@ The [community validation plan](delivery.md#community-hardware-validation-and-ai
    1. Adafruit ESP32 Feather (ESP-WROOM-32): J-Link at GPIO 12 to 15, and USB for its power and serial port.
    2. An own board with an ESP32-WROOM-32D: the same, if these pins can be reached.
    3. nRF54LM20-DK and nRF9151-DK, with the programs of Zephyr. Read the protection first, because unlocking erases the chip.
-2. **The window with more boards.** So far only the NUCLEO-F446RE with J-Link, the NUCLEO-F401RE, the F031K6 and the STM32F746G-DISCO with ST-LINK, the nRF52-DK and the ESP32-C6 Feather were used in it. The checks by hand in [hardware.md](hardware.md) belong to it.
+2. **The window with more boards.** So far only the NUCLEO-F446RE with J-Link, the NUCLEO-F401RE, the F031K6 and the STM32F746G-DISCO with ST-LINK, the nRF52-DK, the nRF54L15-DK and the ESP32-C6 Feather were used in it. The checks by hand in [hardware.md](hardware.md) belong to it.
 3. **A look at the window together with the owner**: threads, timing, settings. It was built while the monitor was off.
 4. Set what real boards have proven to `done` in `features.toml`.
 5. Then the roadmap: registers of the other core of an ESP32, unlock a Nordic chip, both cores of an nRF5340.
@@ -232,7 +238,6 @@ The [community validation plan](delivery.md#community-hardware-validation-and-ai
 - An ESP32-C6 whose USB port loses data at the start of the program answers again only after up to 12 seconds. OpenOCD waits so long. No error is shown.
 - Once in about ten runs of the window with the ESP32-C6, the first breakpoint after the start was not reached within 20 seconds. The reason is not known. 67 starts on the command line and five more runs of the window did not show it again. A breakpoint left by an interrupted run did the same on the STM32F746G-DISCO, so this may have been the reason.
 - Writing with the debugger to a peripheral that a SoftDevice owns, such as the radio or the clocks, stops the program. Only the start of SWO is protected from this.
-- A program of Zephyr can stop at its start in `kernel.h` in place of `main.c`, if `main` begins with a function that the compiler has put into it.
 - QEMU 9.2.4 and 8.2.6 hang at the first data breakpoint, and 9.2.4 loses what the debugger writes to peripherals. Linux distributions may have such versions. QEMU 11.2 works. Blinkwright refuses versions before 10 for Arm chips. Version 10 was not tried.
 - If another debugger leaves an ESP32-C6 halted, its watchdog resets it, and the next connection takes 5 seconds.
 - If a program on an ESP32 restarts the chip, breakpoints in its RAM can be lost. Those in the flash are set again.

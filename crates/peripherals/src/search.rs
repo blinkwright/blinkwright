@@ -30,7 +30,9 @@ impl Device {
         let mut found = Vec::new();
         for peripheral in &self.peripherals {
             let name = peripheral.name.to_lowercase();
-            if inside.is_some_and(|inside| !name.starts_with(inside)) {
+            let short = plain(&peripheral.name).to_lowercase();
+            let is_inside = |inside| name.starts_with(inside) || short.starts_with(inside);
+            if inside.is_some_and(|inside| !is_inside(inside)) {
                 continue;
             }
             for register in &peripheral.registers {
@@ -60,7 +62,7 @@ impl Device {
         if let Some((base, register)) = code.split_once("->").or_else(|| code.split_once('.')) {
             // Nordic writes NRF_P0 for P0.
             let base = base.strip_prefix("NRF_").unwrap_or(base);
-            let peripheral = self.peripheral(base).ok()?;
+            let peripheral = self.named_in_code(base)?;
             return Some(Meaning {
                 peripheral,
                 register: peripheral.register(register).ok()?,
@@ -72,12 +74,26 @@ impl Device {
         self.bits(ending.unwrap_or(code))
     }
 
+    /// The code for an nRF54L writes `TIMER20` for `GLOBAL_TIMER20_S`, which is
+    /// also there as `GLOBAL_TIMER20_NS` for the part that is not secure.
+    fn named_in_code(&self, base: &str) -> Option<&Peripheral> {
+        if let Ok(peripheral) = self.peripheral(base) {
+            return Some(peripheral);
+        }
+        let is_open = |name: &str| name.ends_with("_NS");
+        let same = |one: &&Peripheral| plain(&one.name) == plain(base);
+        let mut all = self.peripherals.iter().filter(same);
+        let first = all.clone().next()?;
+        all.find(|one| is_open(&one.name) == is_open(base))
+            .or(Some(first))
+    }
+
     /// `RCC_CFGR_SW_PLL`: a peripheral or its kind, a register and a field.
     fn bits(&self, code: &str) -> Option<Meaning<'_>> {
         let mut best: Option<Meaning> = None;
         for peripheral in &self.peripherals {
             let exact = after(code, &peripheral.name);
-            let Some(rest) = exact.or_else(|| after(code, kind(&peripheral.name))) else {
+            let Some(rest) = exact.or_else(|| after(code, kind(plain(&peripheral.name)))) else {
                 continue;
             };
             let registers = peripheral.registers.iter();
@@ -123,6 +139,13 @@ impl Device {
 fn after<'a>(code: &'a str, name: &str) -> Option<&'a str> {
     let rest = code.strip_prefix(name)?.strip_prefix('_')?;
     (!name.is_empty() && !rest.is_empty()).then_some(rest)
+}
+
+/// Without what the descriptions of newer Nordic chips add to a name.
+fn plain(name: &str) -> &str {
+    let name = name.strip_prefix("GLOBAL_").unwrap_or(name);
+    let short = name.strip_suffix("_NS").or_else(|| name.strip_suffix("_S"));
+    short.unwrap_or(name)
 }
 
 /// `TIM` for TIM2, `GPIO` for GPIOA.
@@ -231,5 +254,22 @@ mod tests {
         assert_eq!(names("GPIOA->"), ["GPIOA.ODR"]);
         assert_eq!(names("output"), ["GPIOA.ODR"]);
         assert!(names("").is_empty() && names(".").is_empty());
+    }
+
+    #[test]
+    fn finds_the_registers_of_newer_nordic_chips() {
+        let mut device = device();
+        let mut timer = device.peripherals[2].clone();
+        device.peripherals.clear();
+        for name in ["GLOBAL_TIMER20_NS", "GLOBAL_TIMER20_S"] {
+            timer.name = name.into();
+            device.peripherals.push(timer.clone());
+        }
+        let name = |code: &str| Some(device.explain(code)?.peripheral.name.as_str());
+        assert_eq!(name("NRF_TIMER20->CR1"), Some("GLOBAL_TIMER20_S"));
+        assert_eq!(name("NRF_TIMER20_NS->CR1"), Some("GLOBAL_TIMER20_NS"));
+        assert_eq!(name("NRF_TIMER2->CR1"), None);
+        assert!(name("TIMER_CR1_CEN_Msk").is_some());
+        assert_eq!(device.find("timer20.cr1").len(), 4);
     }
 }

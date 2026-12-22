@@ -165,7 +165,10 @@ impl Program {
             .clone()
             .find(|r| r.statement && r.line > 0 && r.line != start.line)
             .or_else(|| rows.find(|r| r.statement && r.address > start.address));
-        next.map_or(function.start, |r| r.address)
+        // A function of a header that the compiler has put into this one would
+        // be shown in place of it.
+        next.filter(|next| next.file == start.file)
+            .map_or(function.start, |next| next.address)
     }
 
     /// The program can have been built in another folder or computer, so the
@@ -214,5 +217,22 @@ mod tests {
         let count = |a: &str, b: &str| common_end(Path::new(a), Path::new(b));
         assert_eq!(count("/a/src/main.c", "/b/src/main.c"), 2);
         assert_eq!(count("/a/src/main.c", "/a/src/motor.c"), 0);
+    }
+
+    #[test]
+    fn a_function_does_not_begin_in_a_header() {
+        let row = |address, file, line| Row {
+            address,
+            file,
+            line,
+            statement: true,
+            end: false,
+        };
+        // `main` begins with a function of the header that was put into it.
+        let mut program = Program::empty();
+        program.rows = vec![row(0x100, 0, 90), row(0x102, 1, 222), row(0x106, 0, 90)];
+        assert_eq!(program.after_prologue(&(0x100..0x120)), 0x100);
+        program.rows[1] = row(0x102, 0, 91);
+        assert_eq!(program.after_prologue(&(0x100..0x120)), 0x102);
     }
 }

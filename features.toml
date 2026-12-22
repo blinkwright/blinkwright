@@ -186,7 +186,7 @@ features = [
 name = "Nordic, ESP32 and Zephyr"
 features = [
   { id = "nrf-flash", step = "wireless", status = "done", proof = "debugs_a_nordic_chip", name = "Nordic nRF5x: identify and program", note = "nRF51 and nRF52 through any probe, nRF53 and nRF54 through J-Link. Tested on an nRF52832 and an nRF54L15 with J-Link. The nRF51 works on the emulated chip. The nRF53 was not tried" },
-  { id = "nrf-debug", step = "wireless", status = "preview", name = "Nordic nRF5x: full debugging", note = "The nRF51 works on the emulated chip. Tested on an nRF52832 with J-Link. Both cores of the nRF5340 need several cores in one session. Tested on an nRF54L15 with J-Link and Zephyr" },
+  { id = "nrf-debug", step = "wireless", status = "preview", name = "Nordic nRF5x: full debugging", note = "The nRF51 works on the emulated chip. Tested on an nRF52832 with J-Link. Both cores of the nRF5340 need several cores in one session. Tested on an nRF54L15 with J-Link and Zephyr, in the window too, without SWO" },
   { id = "nrf-protection", step = "wireless", name = "Nordic nRF5x: unlock a protected chip", note = "Erases the whole chip. Always ask first" },
   { id = "nrf-softdevice", step = "wireless", status = "done", proof = "writes_a_program_without_debugging", name = "Nordic nRF5x: program a SoftDevice or a bootloader together with the program", note = "`extra` in the project file, and MCUboot of a Zephyr build by itself. Tested on an nRF52832 with J-Link: the SoftDevice S132 7.0.0, enabled by the program, and MCUboot without a signature key. Parts that meet are refused" },
   { id = "nrf-radio", step = "wireless", name = "Nordic nRF5x: keep the radio alive at a breakpoint", note = "J-Link monitor mode" },
@@ -233,7 +233,7 @@ features = [
   { id = "locals", step = "inspect", status = "done", proof = "reads_and_changes_variables", name = "Local variables of each function in the call stack", note = "Tested on a NUCLEO-F446RE in the window" },
   { id = "statics", step = "inspect", status = "done", proof = "debugs_the_demo", name = "List and filter all static variables", note = "Tested in the window on a NUCLEO-F401RE and a NUCLEO-F031K6" },
   { id = "core-registers", step = "inspect", status = "done", proof = "reads_and_changes_variables", name = "Core registers", note = "Tested on a NUCLEO-F446RE in the window" },
-  { id = "peripherals", step = "inspect", status = "done", proof = "reads_and_changes_peripherals", name = "Peripheral registers with their fields, from SVD", note = "Tested on a NUCLEO-F446RE in the window" },
+  { id = "peripherals", step = "inspect", status = "done", proof = "reads_and_changes_peripherals", name = "Peripheral registers with their fields, from SVD", note = "Tested on a NUCLEO-F446RE and an nRF54L15-DK in the window" },
   { id = "peripheral-edit", step = "inspect", status = "done", proof = "reads_and_changes_peripherals", name = "Change a field, mark what changed, search by name", note = "Tested on a NUCLEO-F401RE. Marks and search also on a NUCLEO-F031K6" },
   { id = "register-groups", step = "inspect", status = "done", proof = "debugs_the_demo", name = "Own groups with the registers you use", note = "Tested in the window on a NUCLEO-F401RE and a NUCLEO-F031K6" },
   { id = "side-effects", step = "inspect", status = "done", proof = "debugs_the_demo", name = "Warn before reading a register that changes when read", note = "Tested on a NUCLEO-F446RE in the window: the data register of the serial port was read only when asked for by hand" },

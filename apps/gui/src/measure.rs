@@ -1536,6 +1536,8 @@ impl Names {
     fn of(folder: &std::path::Path) -> &'static Self {
         if folder.ends_with("nrf52dk") {
             &NORDIC
+        } else if folder.join("prj.conf").is_file() {
+            &ZEPHYR
         } else if folder.join("sdkconfig").is_file() {
             &ESP32
         } else {
@@ -1569,6 +1571,20 @@ const NORDIC: Names = Names {
     received: &["UART0.RXD"],
     search: "timer0.pre",
     code: "NRF_TIMER0->INTENSET",
+    options: false,
+    ..STM32
+};
+
+/// The program for the nRF54L15-DK.
+const ZEPHYR: Names = Names {
+    main: "src/main.c",
+    filter: ("TICKS_MS", "ticks_ms"),
+    script: None,
+    timer: "GLOBAL_TIMER20_S.INTENSET",
+    others: &["GLOBAL_TIMER20_S.PRESCALER", "GLOBAL_UARTE20_S.BAUDRATE"],
+    received: &[],
+    search: "timer20.pre",
+    code: "NRF_TIMER20->INTENSET",
     options: false,
     ..STM32
 };
@@ -1627,10 +1643,13 @@ async fn registers(
     });
     cx.background_executor().timer(SETTLE * 3).await;
     let values = view.read_with(cx, |view, _| view.read_values().clone());
-    if !names.received.iter().any(|name| values.contains_key(*name)) {
+    let has_received = names.received.iter().any(|name| values.contains_key(*name));
+    if !names.received.is_empty() && !has_received {
         return Err("the button Read shows no received data".into());
     }
-    println!("ok received data only by hand");
+    if has_received {
+        println!("ok received data only by hand");
+    }
     picture("board-register-group", cx).await?;
     cx.update(|window, cx| {
         let search = view.read(cx).search();

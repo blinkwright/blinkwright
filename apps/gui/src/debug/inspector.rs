@@ -162,10 +162,8 @@ impl Inspector {
         let session = self.session.read(cx);
         let project = session.project().read(cx).get();
         let muted = cx.theme().muted_foreground;
-        let chip = match project.target.chip.as_str() {
-            "" => "No chip chosen".to_owned(),
-            chip => chip.to_owned(),
-        };
+        let device = session.connection().and_then(|one| one.device.as_deref());
+        let chip = target_name(&project.target.chip, device, &project.target.board).to_owned();
         let details = match session.connection() {
             Some(connection) if connection.saved => {
                 format!("{} · {}", connection.core, connection.description)
@@ -1002,5 +1000,30 @@ impl Render for Inspector {
             .child(self.breakpoints_title(cx))
             .child(self.breakpoints(cx))
             .children(registers)
+    }
+}
+
+/// A project of Zephyr names a board and not a chip. The connected chip then
+/// tells its name.
+fn target_name<'a>(chip: &'a str, device: Option<&'a str>, board: &'a str) -> &'a str {
+    let names = [chip, device.unwrap_or_default(), board];
+    let known = names.into_iter().find(|name| !name.is_empty());
+    known.unwrap_or("No chip chosen")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::target_name;
+
+    #[test]
+    fn a_project_with_only_a_board_shows_its_chip() {
+        let board = "nrf54l15dk/nrf54l15/cpuapp";
+        assert_eq!(target_name("", Some("nRF54L15"), board), "nRF54L15");
+        assert_eq!(target_name("", None, board), board);
+        assert_eq!(
+            target_name("nRF54L15_M33", Some("nRF54L15"), ""),
+            "nRF54L15_M33"
+        );
+        assert_eq!(target_name("", None, ""), "No chip chosen");
     }
 }

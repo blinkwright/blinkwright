@@ -1,0 +1,8 @@
+[project]
+name = "nrf54l15dk"
+
+[target]
+board = "nrf54l15dk/nrf54l15/cpuapp"
+
+[debug]
+watch = ["wave.level", "average"]
