@@ -2,14 +2,13 @@
 //! language Kconfig. The library of the system itself reads them, so the result
 //! is the same as in its own menu. The last build tells how to call it.
 
-mod command;
+pub(crate) mod command;
 mod lines;
+pub(crate) mod script;
 
 use std::{
     env, fs,
-    io::Write as _,
     path::{Path, PathBuf},
-    process::{Command, Stdio},
 };
 
 use api::{Config, ConfigChange, ConfigEffect, ConfigEntry};
@@ -96,34 +95,8 @@ impl Job {
             search: &self.search,
             output,
         };
-        let failed = |why: String| Error(format!("the options cannot be read: {why}"));
-        let mut child = Command::new(&menu.python)
-            .args(["-I", "-c", SCRIPT])
-            .env("PYTHONUTF8", "1")
-            .current_dir(build)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .map_err(|e| failed(format!("{}: {e}", menu.python.display())))?;
-        let question = serde_json::to_vec(&ask).map_err(|e| failed(e.to_string()))?;
-        // It is read completely before anything is written back. If the
-        // script ends early, its own message tells more.
-        if let Some(mut input) = child.stdin.take() {
-            input.write_all(&question).ok();
-        }
-        let output = child
-            .wait_with_output()
-            .map_err(|e| failed(e.to_string()))?;
-        if !output.status.success() {
-            let text = String::from_utf8_lossy(&output.stderr);
-            let last = text.lines().rev().find(|line| !line.trim().is_empty());
-            return Err(failed(format!(
-                "{}. Build the project, then try again",
-                last.unwrap_or("Python gave no reason").trim()
-            )));
-        }
-        serde_json::from_slice(&output.stdout).map_err(|e| failed(e.to_string()))
+        script::run(&menu.python, SCRIPT, &ask, build)
+            .map_err(|why| Error(format!("the options cannot be read: {why}")))
     }
 
     /// The file of the project that keeps the options.
@@ -136,8 +109,7 @@ impl Job {
     }
 
     fn is_own(&self, file: &Path) -> bool {
-        let real = |path: &Path| dunce::canonicalize(path).unwrap_or_else(|_| path.to_owned());
-        real(file).starts_with(real(&self.folder))
+        is_inside(&self.folder, file)
     }
 
     /// Changes only the lines of these options, and keeps the comments.
@@ -178,19 +150,32 @@ impl Job {
     }
 }
 
-fn broken(file: &Path, error: &std::io::Error) -> Error {
+/// The real path, also of a file that does not exist yet.
+fn real(path: &Path) -> PathBuf {
+    dunce::canonicalize(path).unwrap_or_else(|_| {
+        match (path.parent().map(dunce::canonicalize), path.file_name()) {
+            (Some(Ok(folder)), Some(name)) => folder.join(name),
+            _ => path.to_owned(),
+        }
+    })
+}
+
+pub(crate) fn is_inside(folder: &Path, file: &Path) -> bool {
+    real(file).starts_with(real(folder))
+}
+
+pub(crate) fn broken(file: &Path, error: &std::io::Error) -> Error {
     Error(format!("{}: {error}", file.display()))
 }
 
-fn shown(folder: &Path, file: &Path) -> String {
-    let real = |path: &Path| dunce::canonicalize(path).unwrap_or_else(|_| path.to_owned());
+pub(crate) fn shown(folder: &Path, file: &Path) -> String {
     let (folder, file) = (real(folder), real(file));
     let inside = file.strip_prefix(&folder).unwrap_or(&file);
     inside.display().to_string()
 }
 
 /// The folder of the last build. With a bootloader, each program has its own.
-fn build_folder(folder: &Path, project: &Project) -> Result<PathBuf> {
+pub(crate) fn build_folder(folder: &Path, project: &Project) -> Result<PathBuf> {
     let program = project::resolve_program(folder, project).ok().flatten();
     let above = program.iter().flat_map(|file| file.ancestors().skip(1));
     let usual = folder.join("build");

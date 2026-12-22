@@ -14,6 +14,7 @@ mod build;
 mod catalog;
 mod config;
 mod core;
+mod devicetree;
 mod discovery;
 mod fault;
 mod identify;

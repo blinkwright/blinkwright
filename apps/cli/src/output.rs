@@ -63,6 +63,75 @@ pub fn config_change(config: &api::Config, saved: bool) -> String {
     lines.join("\n")
 }
 
+/// With `all`, also the settings of each device.
+pub fn devices(tree: &api::DeviceTree, all: bool) -> String {
+    let mut groups: Vec<&str> = Vec::new();
+    for device in &tree.devices {
+        if !groups.contains(&device.group.as_str()) {
+            groups.push(&device.group);
+        }
+    }
+    let mut lines = vec![tree.board.clone()];
+    lines.extend(tree.problems.iter().map(|why| format!("! {why}")));
+    if tree.outdated {
+        lines.push(
+            "The last build does not have all of this yet. Build the project to use it.".to_owned(),
+        );
+    }
+    for group in groups {
+        lines.push(format!("\n{group}"));
+        for device in tree.devices.iter().filter(|one| one.group == group) {
+            lines.extend(device_lines(device, all));
+        }
+    }
+    match tree.devices.is_empty() {
+        true => "No device found.".into(),
+        false => lines.join("\n").trim_start().to_owned(),
+    }
+}
+
+fn device_lines(device: &api::Device, all: bool) -> Vec<String> {
+    let state = if device.on { "on " } else { "off" };
+    let mut lines = vec![format!("  {state} {:<20} {}", device.name, device.title)];
+    if !device.uses.is_empty() {
+        lines.push(format!("        used as {}", device.uses.join(", ")));
+    }
+    let pins = device.pins.iter().map(|pin| {
+        let shared = match pin.shared.as_slice() {
+            [] => String::new(),
+            names => format!(" (also {})", names.join(", ")),
+        };
+        format!("{} {}{shared}", pin.name, pin.role)
+            .trim()
+            .to_owned()
+    });
+    let pins: Vec<_> = pins.collect();
+    if !pins.is_empty() {
+        lines.push(format!("        pins {}", pins.join(", ")));
+    }
+    if all {
+        if let (Some(address), Some(size)) = (device.address, device.size) {
+            lines.push(format!("        {address:#010x}, {size:#x} bytes"));
+        }
+        for property in device.properties.iter().filter(|p| p.is_set) {
+            lines.push(format!("        {} = {}", property.name, property.value));
+        }
+    }
+    lines
+}
+
+pub fn devices_change(tree: &api::DeviceTree, saved: bool) -> String {
+    let all = tree.problems.iter().chain(&tree.warnings);
+    let mut lines: Vec<_> = all.map(|why| format!("! {why}")).collect();
+    let file = &tree.file;
+    lines.push(match (saved, tree.problems.is_empty()) {
+        (true, _) => format!("Saved in {file}. Build the project to use it."),
+        (false, true) => format!("Nothing is saved. Without --try it goes into {file}."),
+        (false, false) => "Nothing is saved.".into(),
+    });
+    lines.join("\n")
+}
+
 pub fn loaders(loaders: &[api::LoaderEntry]) -> String {
     if loaders.is_empty() {
         return "ST has no loader for this family. Install STM32CubeProgrammer, or name your own \

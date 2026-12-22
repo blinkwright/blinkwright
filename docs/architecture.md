@@ -208,7 +208,7 @@ Operations belong to four levels. `blinkwright mcp --allow <level>` sets the lev
 - Each build has an owner and cancellation flag. The worker accepts cancellation until it processes the completion message, so a late successful exit cannot trigger flashing after an accepted cancellation. Flash jobs never receive this flag. Unix builds use a dedicated process group. Windows requests tree termination with taskkill.
 - A project may define its own build command. Debugging needs only an ELF file.
 - Zephyr and ESP-IDF projects are recognised by their main CMake file. They are built by the tools of the framework, `west` and `idf.py`, which also write an ESP32 that has no debug probe. `crates/tools/src/frameworks.rs` finds the installation and gives these tools the variables that their own scripts would set.
-- The options of Zephyr and ESP-IDF are read by the Kconfig library of the system itself, through a small script. We do not read Kconfig on our own, because its rules differ between both and between versions.
+- The options of Zephyr and ESP-IDF are read by the Kconfig library of the system itself, through a small script. The devicetree is read in the same way. We do not read these languages on our own, because their rules differ between systems and versions.
 - Several files can belong to one program: all images of a Zephyr build with a bootloader, and the files in `extra`, such as a SoftDevice. They can be ELF or Intel HEX.
 - The engine owns the serial port, so the window, the command line and an assistant can use it together. It closes the port while a tool writes an ESP32, and opens it again.
 - Toolchains are found on the system or downloaded after the user agrees, with a pinned version and checksum.

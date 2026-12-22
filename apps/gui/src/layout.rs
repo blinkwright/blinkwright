@@ -678,21 +678,12 @@ impl Workbench {
             .size_full()
             .children(title)
             .when(crate::config_view::belongs(&document.path()), |panel| {
-                panel.child(
-                    h_flex()
-                        .px_3()
-                        .py_1()
-                        .bg(cx.theme().sidebar)
-                        .justify_end()
-                        .child(
-                            Button::new("project-options")
-                                .small()
-                                .label("Project options")
-                                .on_click(|_, window, cx| {
-                                    window.dispatch_action(Box::new(crate::ShowBuildOptions), cx);
-                                }),
-                        ),
-                )
+                let button = Button::new("project-options").label("Project options");
+                panel.child(file_bar(button, || Box::new(crate::ShowBuildOptions), cx))
+            })
+            .when(crate::devices_view::belongs(&document.path()), |panel| {
+                let button = Button::new("devices").label("Devices and pins");
+                panel.child(file_bar(button, || Box::new(crate::ShowDevices), cx))
             })
             .when_some(project::preview::title(&document.path()), |panel, title| {
                 panel.child(
@@ -1381,6 +1372,9 @@ impl Render for Workbench {
             .on_action(cx.listener(|this, _: &crate::ExportFirmware, window, cx| {
                 this.export_firmware(window, cx);
             }))
+            .on_action(cx.listener(|this, _: &crate::ShowDevices, window, cx| {
+                this.show_devices(window, cx);
+            }))
             .on_action(
                 cx.listener(|this, _: &crate::ShowBuildOptions, window, cx| {
                     this.show_build_options(window, cx);
@@ -1449,4 +1443,18 @@ impl Render for Workbench {
             .child(div().flex_1().overflow_hidden().child(self.body(cx)))
             .child(self.status_bar(cx))
     }
+}
+
+/// Above a file that a dialog of ours can also change.
+fn file_bar(button: Button, action: fn() -> Box<dyn Action>, cx: &App) -> Div {
+    h_flex()
+        .px_3()
+        .py_1()
+        .bg(cx.theme().sidebar)
+        .justify_end()
+        .child(
+            button
+                .small()
+                .on_click(move |_, window, cx| window.dispatch_action(action(), cx)),
+        )
 }

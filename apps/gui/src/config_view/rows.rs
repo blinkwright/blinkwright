@@ -392,7 +392,7 @@ fn headline(menu: &[String]) -> Div {
         )
 }
 
-fn badge(text: &'static str, color: Hsla) -> Div {
+pub(crate) fn badge(text: &'static str, color: Hsla) -> Div {
     div()
         .flex_none()
         .px_1()
@@ -405,7 +405,7 @@ fn badge(text: &'static str, color: Hsla) -> Div {
 }
 
 /// Joins lines that were broken for a terminal. Paragraphs and lists stay.
-fn flowing(help: &str) -> String {
+pub(crate) fn flowing(help: &str) -> String {
     let mut text = String::new();
     for line in help.lines().map(str::trim) {
         let is_item = line.starts_with(['-', '*', '•']);

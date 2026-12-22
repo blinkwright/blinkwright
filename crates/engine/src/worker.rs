@@ -28,7 +28,7 @@ use crate::{
     build::{self, Job},
     config,
     core::{changes, from_dwarf},
-    error, identify, loaders, memory, open, option_plan, options,
+    devicetree, error, identify, loaders, memory, open, option_plan, options,
     outbox::Outbox,
     peripheral,
     peripheral::Peripherals,
@@ -238,9 +238,7 @@ impl Worker {
             }
             Incoming::Configured(client, id, result) => {
                 self.configuring -= 1;
-                let result = result
-                    .map(|config| serde_json::to_value(config).expect("valid JSON"))
-                    .map_err(|error| Failure::new(error.to_string()));
+                let result = result.map_err(|error| Failure::new(error.to_string()));
                 self.send(client, &Message::response(id, result));
             }
             Incoming::Boards(client, id, result) => {
@@ -755,6 +753,8 @@ impl Worker {
             Call::SaveConfig(request) => {
                 self.configure(client, id, request.changes, String::new(), true)?
             }
+            Call::ReadDevices(request) => self.devices(client, id, request.changes, false)?,
+            Call::SaveDevices(request) => self.devices(client, id, request.changes, true)?,
             Call::ListFlashLoaders(request) => reply(&request, &loaders::list(&self.project()?)),
             Call::ListProbes(request) => reply(&request, &open::list()?),
             Call::ListChips(_) => {
@@ -1305,6 +1305,9 @@ impl Worker {
                  project settings",
             );
         };
+        if project::system(&self.folder) == System::Zephyr {
+            devicetree::notice_overlay(&self.folder, &project);
+        }
         self.building = Some(self.job(command, client, id).build(self.sender.clone()));
         Ok(())
     }
@@ -1405,7 +1408,6 @@ impl Worker {
         ))
     }
 
-    /// The tools of the framework need a second, so they get a thread.
     fn configure(
         &mut self,
         client: ClientId,
@@ -1414,12 +1416,6 @@ impl Worker {
         search: String,
         saves: bool,
     ) -> Result<Reply> {
-        if self.configuring >= MOST_CONFIGURING {
-            return error("the options are being read. Try again in a moment");
-        }
-        if saves && self.building.is_some() {
-            return error("wait for the build to finish before changing its options");
-        }
         let job = config::Job {
             folder: self.folder.clone(),
             project: self.project()?,
@@ -1427,11 +1423,43 @@ impl Worker {
             search,
             saves,
         };
+        self.ask_framework(client, id, saves, move || job.run())
+    }
+
+    fn devices(
+        &mut self,
+        client: ClientId,
+        id: u64,
+        changes: Vec<api::DeviceChange>,
+        saves: bool,
+    ) -> Result<Reply> {
+        let job = devicetree::Job {
+            folder: self.folder.clone(),
+            project: self.project()?,
+            changes,
+            saves,
+        };
+        self.ask_framework(client, id, saves, move || job.run())
+    }
+
+    /// The tools of the framework need a second, so they get a thread.
+    fn ask_framework<T: serde::Serialize>(
+        &mut self,
+        client: ClientId,
+        id: u64,
+        saves: bool,
+        run: impl FnOnce() -> Result<T> + Send + 'static,
+    ) -> Result<Reply> {
+        if self.configuring >= MOST_CONFIGURING {
+            return error("the options are being read. Try again in a moment");
+        }
+        if saves && self.building.is_some() {
+            return error("wait for the build to finish before changing its options");
+        }
         let sender = self.sender.clone();
         std::thread::Builder::new().spawn(move || {
-            sender
-                .send(Incoming::Configured(client, id, job.run()))
-                .ok();
+            let answer = run().map(|value| serde_json::to_value(value).expect("valid JSON"));
+            sender.send(Incoming::Configured(client, id, answer)).ok();
         })?;
         self.configuring += 1;
         Ok(None)

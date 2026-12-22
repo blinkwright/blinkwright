@@ -1007,6 +1007,14 @@ impl ProjectForm {
                     cx,
                 ))
             })
+            .when(self.system == System::Zephyr, |page| {
+                page.child(row(
+                    "Devices of the board",
+                    Some("What is on, which pins it uses, and settings such as the baud rate."),
+                    devices(),
+                    cx,
+                ))
+            })
             .when(self.has_cmake, |page| {
                 page.child(row(
                     "Compiler, linker, HEX and BIN",
@@ -1054,6 +1062,17 @@ impl ProjectForm {
             ))
             .into_any_element()
     }
+}
+
+fn devices() -> Button {
+    Button::new("devices")
+        .label("Devices and pins…")
+        .on_click(|_, window, cx| {
+            window.close_dialog(cx);
+            window.defer(cx, |window, cx| {
+                window.dispatch_action(Box::new(crate::ShowDevices), cx);
+            });
+        })
 }
 
 fn build_options(label: &'static str) -> Button {

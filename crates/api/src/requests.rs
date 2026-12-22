@@ -109,6 +109,16 @@ requests! {
     /// Saves the changes in the file of the project. The next build uses them.
     "config.save" SaveConfig { changes: Vec<ConfigChange>, } -> Config;
 
+    /// The devicetree of a Zephyr project, as it would be with these changes.
+    /// Saves nothing.
+    "devices.read" ReadDevices {
+        #[serde(default)]
+        changes: Vec<DeviceChange>,
+    } -> DeviceTree;
+
+    /// Saves the changes in an overlay of the project. The next build uses them.
+    "devices.save" SaveDevices { changes: Vec<DeviceChange>, } -> DeviceTree;
+
     /// ST's loaders for a flash memory beside the chip of the project.
     "flash.loaders" ListFlashLoaders {} -> Vec<LoaderEntry>;
 
@@ -748,6 +758,107 @@ pub struct BoardEntry {
     /// For the project file.
     pub id: String,
     pub name: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct DeviceChange {
+    /// A name like `uart0`, or a path.
+    pub device: String,
+    /// `status` turns a device on or off.
+    pub property: String,
+    /// `okay` or `disabled` for the status, `y` or `n` for a switch, numbers,
+    /// a text, or references like `&gpio0 13 1`.
+    pub value: String,
+}
+
+/// What Zephyr knows of the hardware: the chip and the board around it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct DeviceTree {
+    /// What the board calls itself.
+    pub board: String,
+    /// Where changes are saved, seen from the project folder. It may not exist.
+    pub file: String,
+    /// Its files changed after the last build, which does not have that yet.
+    pub outdated: bool,
+    pub devices: Vec<Device>,
+    /// What the changes bring into conflict.
+    pub warnings: Vec<String>,
+    /// Why Zephyr would not accept the changes.
+    pub problems: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Device {
+    pub path: String,
+    pub name: String,
+    pub labels: Vec<String>,
+    pub title: String,
+    pub compatible: String,
+    /// For example `Communication`.
+    pub group: String,
+    pub on: bool,
+    /// The project sets something of it.
+    pub own: bool,
+    pub address: Option<u64>,
+    pub size: Option<u64>,
+    /// What Zephyr or the program uses it for, for example `console`.
+    pub uses: Vec<String>,
+    pub pins: Vec<DevicePin>,
+    pub properties: Vec<DeviceProperty>,
+    pub help: String,
+}
+
+impl Device {
+    /// Whether all words are in its names, texts or pins.
+    pub fn matches(&self, words: &str) -> bool {
+        let pins = self.pins.iter().map(|pin| pin.name.as_str());
+        let names = [&self.name, &self.title, &self.compatible, &self.group];
+        let all = names.into_iter().map(String::as_str);
+        let all = all.chain(self.labels.iter().chain(&self.uses).map(String::as_str));
+        let text = all.chain(pins).collect::<Vec<_>>().join("\n");
+        let text = text.to_lowercase();
+        let mut words = words.split_whitespace();
+        words.all(|word| text.contains(&word.to_lowercase()))
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct DevicePin {
+    /// For example `PA5`. Empty if only its role is known.
+    pub name: String,
+    pub role: String,
+    pub note: String,
+    /// Other devices that are on and use the same pin.
+    pub shared: Vec<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DeviceKind {
+    Switch,
+    Number,
+    Numbers,
+    Bytes,
+    Text,
+    Texts,
+    Reference,
+    /// Can only be read here.
+    Other,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct DeviceProperty {
+    pub name: String,
+    pub kind: DeviceKind,
+    /// Without `is_set`, this is what the driver assumes, or empty.
+    pub value: String,
+    pub is_set: bool,
+    /// Set by the project itself.
+    pub own: bool,
+    pub required: bool,
+    /// All possible values, if they are limited.
+    pub options: Vec<String>,
+    pub help: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

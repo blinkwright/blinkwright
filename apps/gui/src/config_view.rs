@@ -29,6 +29,7 @@ use crate::{
     workbench::Workbench,
 };
 use changes::{key, values};
+pub(crate) use rows::{badge, flowing};
 
 const HEIGHT: f32 = 620.;
 /// More rows make the list slow, and nobody reads them.

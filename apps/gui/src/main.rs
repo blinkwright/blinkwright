@@ -7,6 +7,7 @@ mod byte_view;
 mod config_view;
 mod debug;
 mod desk;
+mod devices_view;
 mod dialogs;
 mod document;
 mod export_view;
@@ -80,6 +81,7 @@ actions!(
         CancelBuild,
         ExportFirmware,
         ShowBuildOptions,
+        ShowDevices,
         ShowBuildPlan,
         ShowSize,
         WriteProgram,
@@ -156,6 +158,9 @@ const COMMANDS: &[NamedAction] = &[
     ("Cancel build", || Box::new(CancelBuild)),
     ("Build options: compiler, linker, HEX and BIN", || {
         Box::new(ShowBuildOptions)
+    }),
+    ("Devices and pins of a Zephyr board (devicetree)", || {
+        Box::new(ShowDevices)
     }),
     ("Build commands: what runs, compiler and linker", || {
         Box::new(ShowBuildPlan)
@@ -371,6 +376,7 @@ fn menus() -> Vec<Menu> {
             MenuItem::action("Export Firmware…", ExportFirmware),
             MenuItem::action("Build Commands…", ShowBuildPlan),
             MenuItem::action("Build Options…", ShowBuildOptions),
+            MenuItem::action("Devices and Pins…", ShowDevices),
             MenuItem::action("Chip, Probe and Build Settings…", OpenProjectSettings),
         ]),
         Menu::new("Git").items([

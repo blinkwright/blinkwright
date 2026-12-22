@@ -202,6 +202,14 @@ pub enum Command {
         #[command(subcommand)]
         command: Option<ConfigCommand>,
     },
+    /// Show the devicetree of a Zephyr project: the devices that are on, or all
+    /// that contain the words, with their pins and settings
+    #[command(args_conflicts_with_subcommands = true)]
+    Devices {
+        words: Vec<String>,
+        #[command(subcommand)]
+        command: Option<DevicesCommand>,
+    },
     /// List ST's loaders for a flash memory beside the chip of the project
     Loaders,
     /// List the boards of Zephyr whose name contains a text
@@ -458,6 +466,29 @@ pub enum ConfigCommand {
         #[arg(long = "try")]
         only_try: bool,
     },
+}
+
+#[derive(Subcommand)]
+pub enum DevicesCommand {
+    /// Change devices in the overlay of the project
+    Set {
+        /// For example `spi1.status=okay` or `uart0.current-speed=9600`
+        #[arg(required = true, value_name = "DEVICE.PROPERTY=VALUE", value_parser = device_change)]
+        changes: Vec<api::DeviceChange>,
+        /// Only show whether it is possible
+        #[arg(long = "try")]
+        only_try: bool,
+    },
+}
+
+fn device_change(text: &str) -> Result<api::DeviceChange, String> {
+    let (name, value) = text.split_once('=').ok_or("write DEVICE.PROPERTY=VALUE")?;
+    let (device, property) = name.rsplit_once('.').ok_or("write DEVICE.PROPERTY=VALUE")?;
+    Ok(api::DeviceChange {
+        device: device.trim().into(),
+        property: property.trim().into(),
+        value: value.trim().trim_matches('"').into(),
+    })
 }
 
 fn config_change(text: &str) -> Result<api::ConfigChange, String> {

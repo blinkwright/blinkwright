@@ -17,8 +17,8 @@ use std::{
 
 use api::*;
 use arguments::{
-    Arguments, Break, Command, ConfigCommand, MemoryCommand, OptionsCommand, PeripheralCommand,
-    StateAction,
+    Arguments, Break, Command, ConfigCommand, DevicesCommand, MemoryCommand, OptionsCommand,
+    PeripheralCommand, StateAction,
 };
 use clap::Parser as _;
 use client::Client;
@@ -1004,6 +1004,36 @@ impl Session {
                     "effects": tried.effects, "problems": tried.problems,
                 });
                 self.show(&result, |_| output::config_change(&tried, !only_try));
+            }
+            Command::Devices {
+                words,
+                command: None,
+            } => {
+                let words = words.join(" ");
+                let mut tree = self.call(ReadDevices {
+                    changes: Vec::new(),
+                })?;
+                tree.devices.retain(|device| match words.is_empty() {
+                    true => device.on,
+                    false => device.matches(&words),
+                });
+                self.show(&tree, |tree| output::devices(tree, !words.is_empty()));
+            }
+            Command::Devices {
+                command: Some(DevicesCommand::Set { changes, only_try }),
+                ..
+            } => {
+                let tried = self.call(ReadDevices {
+                    changes: changes.clone(),
+                })?;
+                if !only_try {
+                    self.call(SaveDevices { changes })?;
+                }
+                let result = serde_json::json!({
+                    "file": tried.file, "saved": !only_try,
+                    "warnings": tried.warnings, "problems": tried.problems,
+                });
+                self.show(&result, |_| output::devices_change(&tried, !only_try));
             }
             Command::Loaders => {
                 let loaders = self.call(ListFlashLoaders {})?;

@@ -268,6 +268,8 @@ The bars count the union of execution ranges fully contained in each region. Ove
 
 Heap and stack counts use named sections (`.bw_heap`, `.heap`, `.Heap`, `.bw_stack`, `.stack`, `.Stack`, `.stack_dummy`). A Cube-style `._user_heap_stack` is reported separately as a combined size. A zero count means no matching bytes were found. Runtime usage and symbol-only reservations cannot be inferred from these counts.
 
+To capture the devices of a built Zephyr project, use `BLINKWRIGHT_DEVICES="uart0 spi0"` with two devices. The second one is turned on or off, but not saved.
+
 To capture the options of a built Zephyr or ESP-IDF project, use `BLINKWRIGHT_CONFIGURE=SHELL` with the name of a switch. This turns the switch on, saves it and builds, so use a copy of the project.
 
 To capture the memory overview, forms, review and linker map with the native renderer, use the capture command above with `BLINKWRIGHT_MEMORY=1` in place of `BLINKWRIGHT_ONBOARDING=1` and the path to a built STM32 starter in place of `--welcome`. The project must contain a supported `memory.ld`, `blinkwright.toml` and `build/firmware.map`. The capture tests Escape navigation without applying a change. It also shows the build options, the build commands, the export and the firmware size, and builds the project once.
@@ -393,6 +395,8 @@ blinkwright probes
 blinkwright chips [text] [--sources]
 blinkwright loaders
 blinkwright config [words]
+blinkwright devices [words]
+blinkwright devices set DEVICE.PROPERTY=VALUE... [--try]
 blinkwright config set NAME=VALUE... [--try]
 blinkwright boards [text]                   Boards of Zephyr, for init --board
 blinkwright ports                           Serial ports
@@ -506,6 +510,8 @@ The port and its speed are `port` and `baud` under `[debug]` in `blinkwright.tom
 
 The options of a Zephyr or ESP-IDF project are in *Build Options…* of the window. On the command line, `blinkwright config` shows those that the project sets, `blinkwright config shell stack` finds all with these words, and `blinkwright config set MAIN_STACK_SIZE=2048 --try` shows what a change would do. Without `--try` it is saved, in `prj.conf` or `sdkconfig`. A value that the system would not accept is refused with the reason. The project must have been built once.
 
+The devices of a Zephyr board are in **Project → Devices and Pins…**. On the command line, `blinkwright devices` shows those that are on, and `blinkwright devices uart` or `blinkwright devices PA5` all with this name or pin. `blinkwright devices set spi1.status=okay uart0.current-speed=9600 --try` shows whether a change is possible and what it conflicts with. Without `--try` it is saved in `app.overlay`, or in the overlay that the project already uses. Values are `okay` or `disabled` for the status, `y` or `n` for a switch, numbers, a text, or references like `"led0.gpios=&gpio0 13 1"`. The project must have been built once.
+
 If a part of the program lies in a flash memory beside an STM32, ST's programmer needs a loader for it. Choose it in *Project settings → External flash*, or set `flash_loader = "N25Q128A_STM32F746G-DISCO"` under `[target]`. `blinkwright loaders` lists those of ST for the family of the chip. The name of a `.stldr` file, seen from the project folder, works too. A loader drives the pins of the board in its name, so it fits only the same wiring. Before anything is written, Blinkwright checks the family, the kind of memory, and whether all parts fit. It uses the loader only for files that need it. Each write erases whole sectors, so other data in the same sector is lost. A J-Link ignores this setting and uses SEGGER's loaders.
 
 ### Threads
@@ -618,6 +624,8 @@ The assistant works in the same session as the window, so you see each stop and 
 | `read_binary_page` | Observe | Read a binary `file` inside the workspace starting at an optional numeric byte `offset` |
 | `find_binary` | Observe | Find a hexadecimal `pattern` in a binary file with resumable offsets |
 | `compare_binary_pages` | Observe | Compare a page of `before` and `after` binary files inside the workspace |
+| `show_devicetree` | Observe | Devices of a Zephyr board by `search`, with pins, settings and what else uses a pin. Without it, those that are on |
+| `change_devicetree` | Modify | Turns devices on or off and changes their settings in the overlay, and warns about conflicts. `save: false` only tries |
 | `find_project_options` | Observe | Kconfig options of a Zephyr or ESP-IDF project by `search`, with value, help and what they need. Without it, those that the project sets |
 | `change_project_options` | Modify | Changes options in `prj.conf` or `sdkconfig` and tells what else changes. `save: false` only tries |
 | `list_flash_loaders` | Observe | ST's loaders for a flash memory beside the chip of the project |

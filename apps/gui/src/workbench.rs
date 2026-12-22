@@ -33,7 +33,7 @@ use crate::{
     config_view,
     debug::{BottomPanel, Inspector, SerialView, Session, SessionEvent, ShowLine, Tab, rules},
     desk::{Desk, OpenFile},
-    dialogs,
+    devices_view, dialogs,
     document::{Committed, Document},
     export_view,
     files::{self, Entry},
@@ -2271,6 +2271,22 @@ impl Workbench {
         };
         let mut open = self.documents.iter();
         open.any(|document| document.modified && document.is(&path))
+    }
+
+    pub fn show_devices(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(folder) = self.folder.clone() else {
+            return;
+        };
+        if project::system(&folder) != project::System::Zephyr {
+            let message = "Only projects of Zephyr describe their devices. In others, the \
+                           program sets up the pins itself.";
+            window.push_notification(Notification::info(message), cx);
+            return;
+        }
+        let view = cx.entity();
+        window.defer(cx, move |window, cx| {
+            devices_view::open(&view, window, cx);
+        });
     }
 
     /// Zephyr and ESP-IDF describe their options themselves. Those of other

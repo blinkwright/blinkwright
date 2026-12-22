@@ -14,6 +14,7 @@ use crate::{
 
 /// Long lists cost an assistant a lot and help it little.
 const MOST_OPTIONS: usize = 60;
+const MOST_DEVICES: usize = 20;
 const MOST_ENTRIES: usize = 100;
 const MOST_MEMBERS: usize = 40;
 const MOST_INSTRUCTIONS: usize = 400;
@@ -487,6 +488,90 @@ const TOOLS: &[Tool] = &[
             Ok(json!({
                 "saved": saves, "file": tried.file,
                 "effects": to_json(&tried.effects)?, "problems": tried.problems,
+            }))
+        },
+    },
+    Tool {
+        name: "show_devicetree",
+        title: "Show the devices of a Zephyr board",
+        level: Level::Observe,
+        description: "Devices of a Zephyr project from its devicetree, by words of their name, \
+                      text, use or pin. Without `search`, those that are on, without their \
+                      settings. Tells pins and which other devices share them. The project must \
+                      have been built once.",
+        properties: || json!({"search":{"type":"string","description":"For example `uart` or `PA5`"}}),
+        required: &[],
+        run: |chip, arguments| {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct Search {
+                #[serde(default)]
+                search: String,
+            }
+            let Search { search } = read(arguments)?;
+            let mut tree = chip.ask(ReadDevices {
+                changes: Vec::new(),
+            })?;
+            let has_words = !search.trim().is_empty();
+            tree.devices.retain(|device| match has_words {
+                true => device.matches(&search),
+                false => device.on,
+            });
+            let total = tree.devices.len();
+            if has_words {
+                tree.devices.truncate(MOST_DEVICES);
+            }
+            for device in &mut tree.devices {
+                if !has_words {
+                    device.properties.clear();
+                    device.help.clear();
+                }
+            }
+            Ok(json!({
+                "file": tree.file, "outdated": tree.outdated, "total": total,
+                "devices": to_json(&tree.devices)?,
+            }))
+        },
+    },
+    Tool {
+        name: "change_devicetree",
+        title: "Change devices of a Zephyr board",
+        level: Level::Modify,
+        description: "Turns devices on or off and changes their properties in the overlay of a \
+                      Zephyr project. Zephyr's own library checks the changes, and refused ones \
+                      come back with the reason. Look at `warnings`: two devices can be the same \
+                      hardware or use the same pin. Set `save` to false to only try. Build the \
+                      project afterwards.",
+        properties: || {
+            json!({
+                "changes": {"type":"array","minItems":1,"items":{"type":"object",
+                    "properties":{"device":{"type":"string","description":"Like uart0, or a path"},
+                        "property":{"type":"string","description":"Like current-speed, or status"},
+                        "value":{"type":"string","description":"okay or disabled for status, y or n \
+                         for a switch, numbers, a text, or references like `&gpio0 13 1`"}},
+                    "required":["device","property","value"]}},
+                "save": {"type":"boolean","description":"Default true"},
+            })
+        },
+        required: &["changes"],
+        run: |chip, arguments| {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct Arguments {
+                changes: Vec<DeviceChange>,
+                save: Option<bool>,
+            }
+            let Arguments { changes, save } = read(arguments)?;
+            let tried = chip.ask(ReadDevices {
+                changes: changes.clone(),
+            })?;
+            let saves = save != Some(false) && tried.problems.is_empty();
+            if saves {
+                chip.ask(SaveDevices { changes })?;
+            }
+            Ok(json!({
+                "saved": saves, "file": tried.file,
+                "warnings": tried.warnings, "problems": tried.problems,
             }))
         },
     },

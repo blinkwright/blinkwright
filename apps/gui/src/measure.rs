@@ -386,6 +386,27 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
             cx.update(|_, cx| cx.quit())?;
             return Ok(());
         }
+        if let Ok(names) = env::var("BLINKWRIGHT_DEVICES") {
+            // Needs a built project of Zephyr, and two devices like `uart0 spi0`.
+            let (first, second) = names.split_once(' ').unwrap_or((&names, &names));
+            let view = cx.update(|window, cx| crate::devices_view::open(&workbench, window, cx))?;
+            wait(cx, RECORD).await;
+            picture("devices", cx).await?;
+            cx.update(|_, cx| view.update(cx, |view, cx| view.example(first, false, cx)))?;
+            wait(cx, SETTLE).await;
+            picture("devices-one", cx).await?;
+            cx.update(|_, cx| view.update(cx, |view, cx| view.example(second, true, cx)))?;
+            wait(cx, RECORD).await;
+            picture("devices-conflict", cx).await?;
+            cx.update(|window, cx| Theme::change(ThemeMode::Light, Some(window), cx))?;
+            wait(cx, SETTLE).await;
+            picture("devices-light", cx).await?;
+            cx.update(|window, cx| view.update(cx, |view, cx| view.review(window, cx)))?;
+            wait(cx, SETTLE * 2).await;
+            picture("devices-review", cx).await?;
+            cx.update(|_, cx| cx.quit())?;
+            return Ok(());
+        }
         if let Ok(name) = env::var("BLINKWRIGHT_CONFIGURE") {
             // Needs a built project of Zephyr or ESP-IDF, and a switch in it.
             let system =
