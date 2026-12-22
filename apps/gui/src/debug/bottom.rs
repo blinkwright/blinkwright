@@ -161,7 +161,7 @@ impl BottomPanel {
         self.variables.clone()
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "measure"))]
     pub fn memory(&self) -> Entity<MemoryView> {
         self.memory.clone()
     }

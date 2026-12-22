@@ -7,6 +7,7 @@ use std::{
     io::{Read as _, Write as _},
     net::TcpListener,
     path::{Path, PathBuf},
+    process::Command,
     sync::{
         atomic::{AtomicU32, Ordering},
         mpsc::{Receiver, channel},
@@ -96,7 +97,7 @@ impl Debugger {
         }
     }
 
-    fn event<T>(&self, wanted: impl Fn(Event) -> Option<T>) -> T {
+    fn event<T>(&self, mut wanted: impl FnMut(Event) -> Option<T>) -> T {
         let end = Instant::now() + Duration::from_secs(5);
         loop {
             let left = end.saturating_duration_since(Instant::now());
@@ -388,6 +389,164 @@ fn reads_and_changes_variables() {
             })
             .contains("read")
     );
+}
+
+/// Compiles a program of `tests/data` for the emulated chip.
+fn compile(name: &str) -> Option<PathBuf> {
+    let compiler = tools::find(tools::Tool::Compiler, None)?;
+    let demo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../firmware/demo");
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data");
+    let output =
+        std::env::temp_dir().join(format!("blinkwright-{name}-{}.elf", std::process::id()));
+    let result = Command::new(compiler)
+        .args(["-mcpu=cortex-m4", "-mthumb", "-g", "-Og", "-nostartfiles"])
+        .arg("--specs=rdimon.specs")
+        .arg("-T")
+        .arg(demo.join("stm32f407.ld"))
+        .arg("-Wl,--defsym=end=_bss_end")
+        .arg(demo.join("src/startup.c"))
+        .arg(source.join(format!("{name}.c")))
+        .arg("-o")
+        .arg(&output)
+        .output()
+        .unwrap();
+    let problems = String::from_utf8_lossy(&result.stderr);
+    assert!(result.status.success(), "{problems}");
+    Some(output)
+}
+
+#[test]
+fn prints_through_the_debugger() {
+    let Some(program) = compile("semihosting") else {
+        eprintln!("skipped: the compiler is missing");
+        return;
+    };
+    let path = program.to_str().unwrap();
+    let Some(debugger) = Debugger::open("demo", path, "STM32F407VG") else {
+        return;
+    };
+    debugger.start();
+    // A step over a function that prints is still one step.
+    for _ in 0..3 {
+        debugger.step(StepKind::Over);
+    }
+    assert_eq!(debugger.value("opened"), "0");
+    debugger.call(Run {});
+    let mut text = String::new();
+    let stop = debugger.event(|event| match event {
+        Event::Log(log) => {
+            text += &log.text;
+            None
+        }
+        Event::State(State::Halted(stop)) => Some(stop),
+        _ => None,
+    });
+    assert_eq!(
+        stop.explanation,
+        ["The program has ended with the code 3"],
+        "{stop:?}"
+    );
+    assert_eq!(text, "ü\nopened 0, input -1\n");
+    fs::remove_file(program).unwrap();
+}
+
+#[test]
+fn a_saved_state_shows_the_same_without_the_chip() {
+    let Some(debugger) = Debugger::new() else {
+        return;
+    };
+    let file = debugger.folder.join("state.bwstate");
+    let save = || SaveState { file: file.clone() };
+    assert!(debugger.fails(save()).contains("no chip is connected"));
+    debugger.start();
+    debugger.call(Run {});
+    assert!(debugger.fails(save()).contains("halt it"));
+    // Somewhere with several functions and an unusual content.
+    while debugger.events.try_recv().is_ok() {}
+    debugger.set("main.c", &[debugger.line("main.c", "motor_step(&motor")]);
+    debugger.stop();
+    debugger.step(StepKind::Into);
+    debugger.call(Assign {
+        expression: "ticks_ms".into(),
+        value: "123456".into(),
+        frame: 0,
+    });
+    let look = || {
+        let State::Halted(stop) = debugger.call(GetStatus {}).state else {
+            panic!("it is not halted");
+        };
+        let locals = |frame| {
+            debugger.call(GetLocals {
+                frame,
+                format: Format::Automatic,
+            })
+        };
+        let assembly = debugger.call(GetAssembly {
+            place: String::new(),
+        });
+        let memory = debugger.call(DescribeMemory {
+            address: "&motor".into(),
+            length: 64,
+            format: Format::Automatic,
+        });
+        (
+            (stop.reason, stop.address, stop.function, stop.location),
+            debugger.call(GetStack {}),
+            (locals(0), locals(1)),
+            debugger.call(GetRegisters {}),
+            debugger.value("ticks_ms"),
+            assembly,
+            memory,
+        )
+    };
+    let before = look();
+    assert!(before.1.len() > 1);
+    fs::write(&file, "int main(void);").unwrap();
+    assert!(debugger.fails(save()).contains("choose another name"));
+    assert_eq!(fs::read_to_string(&file).unwrap(), "int main(void);");
+    fs::remove_file(&file).unwrap();
+    debugger.call(save());
+    debugger.call(save());
+    debugger.call(Disconnect {});
+
+    let status = debugger.call(OpenState { file: file.clone() });
+    let connection = status.connection.unwrap();
+    assert!(connection.saved);
+    assert_eq!(connection.description, "Saved state state.bwstate");
+    assert_eq!(before, look());
+    // The program of the project is another one now, but not here.
+    for error in [
+        debugger.fails(Run {}),
+        debugger.fails(Step {
+            kind: StepKind::Over,
+        }),
+        debugger.fails(Reset { halt: true }),
+        debugger.fails(Assign {
+            expression: "ticks_ms".into(),
+            value: "1".into(),
+            frame: 0,
+        }),
+    ] {
+        assert!(error.contains("saved state"), "{error}");
+    }
+    assert_eq!(before, look(), "nothing has changed");
+    assert!(debugger.fails(save()).contains("already"));
+    let missing = debugger.fails(ReadMemory {
+        address: "0x60000000".into(),
+        length: 4,
+    });
+    assert!(missing.contains("was not saved"), "{missing}");
+
+    // Back to the chip, with the program of the project.
+    debugger.start();
+    assert!(!debugger.call(GetStatus {}).connection.unwrap().saved);
+    // A state of another chip would show wrong names of registers.
+    let mut project = project::Project::load(&debugger.folder).unwrap();
+    project.target.chip = "STM32F401RE".into();
+    project.save(&debugger.folder).unwrap();
+    let error = debugger.fails(OpenState { file });
+    assert!(error.contains("STM32F407VG"), "{error}");
+    assert!(debugger.call(GetStatus {}).connection.is_some());
 }
 
 #[test]

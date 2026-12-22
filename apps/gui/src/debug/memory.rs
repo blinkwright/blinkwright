@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use api::{Comparison, Memory, ReadMemory, WriteMemory};
+use api::{Cell, Comparison, Memory, ReadMemory, WriteMemory};
 use gpui_kit::{
     component::{
         ActiveTheme as _, Disableable as _, IconName, Sizable as _,
@@ -42,11 +42,15 @@ pub struct MemoryView {
     pub(crate) memory: Option<Memory>,
     /// The same bytes before the last change of the program.
     previous: Option<Memory>,
-    problem: Option<String>,
+    /// Shows the variables in this memory instead of its bytes.
+    pub(super) as_variables: bool,
+    pub(crate) cells: Vec<Cell>,
+    pub(super) previous_cells: Vec<Cell>,
+    pub(super) problem: Option<String>,
     visible: bool,
-    reading: bool,
+    pub(super) reading: bool,
     /// The program changed while memory was read.
-    outdated: bool,
+    pub(super) outdated: bool,
     was_running: bool,
     refresh: Task<()>,
     /// What the user searched last, and where it was found with which length.
@@ -83,6 +87,9 @@ impl MemoryView {
             wanted,
             memory: None,
             previous: None,
+            as_variables: false,
+            cells: Vec::new(),
+            previous_cells: Vec::new(),
             problem: None,
             visible: false,
             reading: false,
@@ -108,10 +115,12 @@ impl MemoryView {
         // After a run, the bytes from before the run are the ones to compare.
         if !self.was_running {
             self.previous = self.memory.clone();
+            self.previous_cells = self.cells.clone();
         }
         self.was_running = state == api::State::Running;
         if !state.is_connected() {
             self.memory = None;
+            self.cells.clear();
             self.comparison = None;
             self.found = None;
             self.refresh = Task::ready(());
@@ -131,9 +140,10 @@ impl MemoryView {
         }
     }
 
-    pub(super) fn show(&mut self, wanted: String, cx: &mut Context<Self>) {
+    pub(crate) fn show(&mut self, wanted: String, cx: &mut Context<Self>) {
         self.wanted = wanted;
         self.previous = None;
+        self.previous_cells.clear();
         self.read(cx);
     }
 
@@ -166,8 +176,11 @@ impl MemoryView {
                 }
                 match result {
                     Ok(memory) => {
-                        this.memory = Some(memory);
                         this.problem = None;
+                        if this.as_variables && !this.reading {
+                            this.read_variables(&memory, cx);
+                        }
+                        this.memory = Some(memory);
                     }
                     Err(failure) => {
                         this.memory = None;
@@ -268,6 +281,7 @@ impl MemoryView {
                     }))
             }))
             .child(div().flex_1())
+            .child(self.kind_of_view(cx))
             .child(self.tools(connected, cx))
     }
 
@@ -345,6 +359,7 @@ impl Render for MemoryView {
                 let result = self.comparison.clone().unwrap_or_default();
                 self.differences(&result, cx).into_any_element()
             }
+            (Some(_), None) if self.as_variables => self.variables(cx).into_any_element(),
             (Some(memory), None) => {
                 let memory = memory.clone();
                 self.bytes(&memory, cx).into_any_element()

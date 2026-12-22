@@ -2,7 +2,7 @@
 
 # Features
 
-**53 of 154 done**, 81 in preview. The order of work is in the [roadmap](roadmap.md).
+**64 of 154 done**, 74 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -56,7 +56,7 @@
 
 ## Code editing
 
-17 of 20 done
+18 of 20 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -78,7 +78,7 @@
 | Apply the corrections that clangd proposes | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
 | Comment, move and duplicate lines | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
 | Fold functions and blocks<br><sub>Arrows beside the line numbers, from the editor component. Without a test or a shortcut</sub> | ◐ Preview | Editor |
-| Colours for assembly and linker scripts | ○ Planned | Build and projects |
+| Colours for assembly and linker scripts<br><sub>GNU assembly fully, the ones of Keil and IAR in part</sub> | [● Done](../apps/gui/src/files.rs) | Build and projects |
 | Explain a peripheral register in the code, from SVD<br><sub>`TIM2->CR1` and names of bits such as `TIM_CR1_CEN`, with the value while a chip is connected. Tried with the emulated chip</sub> | ◐ Preview | Live inspection |
 
 ## Probes and targets
@@ -123,7 +123,7 @@
 
 ## Run control
 
-0 of 11 done
+1 of 11 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -137,24 +137,24 @@
 | Conditions and hit counts<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Run control |
 | Print a message without changing the source<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Run control |
 | Stop when a variable changes, is read or written<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
-| Disassembly mixed with source<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
+| Disassembly mixed with source<br><sub>Tested on a NUCLEO-F446RE in the window</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
 
 ## Live inspection
 
-0 of 23 done
+9 of 23 done
 
 | Function | Status | Step |
 | --- | --- | --- |
-| Live Watch: variables while the program runs<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
+| Live Watch: variables while the program runs<br><sub>Tested on a NUCLEO-F446RE in the window</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
 | Add any C expression, change a value while running<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
 | Open structures and arrays, choose the number format<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
-| Choose the rate, see the achieved one<br><sub>Shows the achieved rate. Works on the emulated chip</sub> | ◐ Preview | Live inspection |
-| Plot variables over time<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
+| Choose the rate, see the achieved one<br><sub>Tested on a NUCLEO-F446RE in the window</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
+| Plot variables over time<br><sub>Tested on a NUCLEO-F446RE in the window</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
 | Record values to a file<br><sub>`blinkwright watch` writes CSV</sub> | ◐ Preview | Live inspection |
-| Local variables of each function in the call stack<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
+| Local variables of each function in the call stack<br><sub>Tested on a NUCLEO-F446RE in the window</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
 | List and filter all static variables<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
-| Core registers<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
-| Peripheral registers with their fields, from SVD<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
+| Core registers<br><sub>Tested on a NUCLEO-F446RE in the window</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
+| Peripheral registers with their fields, from SVD<br><sub>Tested on a NUCLEO-F446RE in the window</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
 | Change a field, mark what changed, search by name<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
 | Own groups with the registers you use<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
 | Warn before reading a register that changes when read<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
@@ -162,12 +162,12 @@
 | Any address: RAM, flash, peripherals, external memory<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
 | Edit, fill and search memory<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
 | Save memory to a file, compare it with a file or the program<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
-| Memory shown as variables with names and types | ○ Planned | Live inspection |
+| Memory shown as variables with names and types<br><sub>Tested on a NUCLEO-F446RE in the window</sub> | [● Done](../crates/symbols/tests/sample.rs) | Live inspection |
 | Stack content and highest use, with a limit<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
 | Explain a fault in words, with the line that caused it<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
-| Save the state of the board and open it later without hardware | ○ Planned | Live inspection |
+| Save the state of the board and open it later without hardware<br><sub>Tested on a NUCLEO-F446RE in the window. Arm cores only</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
 | RTT terminal<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
-| Semihosting output | ○ Planned | Live inspection |
+| Semihosting output<br><sub>Tested on a NUCLEO-F446RE. Arm cores only, output only, no files</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
 
 ## Build and flash
 

@@ -6,7 +6,11 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use gpui_kit::component::{input::TabSize, tree::TreeItem};
+use gpui_kit::component::{
+    highlighter::{LanguageConfig, LanguageRegistry},
+    input::TabSize,
+    tree::TreeItem,
+};
 
 const IGNORED: &[&str] = &["target", "build", "node_modules"];
 /// Protects against very large folders such as a home folder.
@@ -236,8 +240,28 @@ pub fn language(path: &Path) -> &'static str {
         Some("c" | "h") => "c",
         Some("cpp" | "cc" | "cxx" | "hpp" | "hh") => "cpp",
         Some("cmake") => "cmake",
+        Some("s" | "S" | "asm") => "asm",
+        Some("ld" | "lds") => "linker",
+        // CMake fills in a template of it.
+        Some("in") if name.ends_with(".ld.in") => "linker",
         _ if name == "CMakeLists.txt" => "cmake",
         _ => "text",
+    }
+}
+
+/// Teaches the editor the languages that it does not know.
+pub fn register_languages() {
+    for grammar in grammars::all() {
+        let language = grammar.language;
+        let config = LanguageConfig::new(
+            grammar.name,
+            language,
+            Vec::new(),
+            grammar.highlights,
+            "",
+            "",
+        );
+        LanguageRegistry::singleton().register(grammar.name, &config);
     }
 }
 
@@ -247,6 +271,8 @@ pub fn language_name(path: &Path) -> &'static str {
         "c" => "C",
         "cpp" => "C++",
         "cmake" => "CMake",
+        "asm" => "Assembly",
+        "linker" => "Linker script",
         _ => "Text",
     }
 }
@@ -267,6 +293,29 @@ mod tests {
         fs::write(&file, [0xFF, 0xFE]).unwrap();
         assert!(read(&file).is_err());
         fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn colors_files_of_firmware() {
+        register_languages();
+        for (name, language) in [
+            ("startup_stm32f401xe.s", "asm"),
+            ("stm32f407.ld", "linker"),
+            ("memory.ld.in", "linker"),
+            ("main.c", "c"),
+        ] {
+            let found = super::language(Path::new(name));
+            assert_eq!(found, language);
+            let known = LanguageRegistry::singleton().language(found);
+            assert!(known.is_some_and(|one| one.language.is_some()), "{name}");
+        }
+        // Every query fits its grammar.
+        let text = gpui_kit::component::Rope::from("Reset_Handler:\n  ldr r0, =1\n");
+        let mut colors = gpui_kit::component::highlighter::SyntaxHighlighter::new("asm");
+        colors.update(None, &text, None);
+        let theme = gpui_kit::component::highlighter::HighlightTheme::default_dark();
+        let styles = colors.styles(&(0..text.len()), &*theme);
+        assert!(styles.iter().any(|(_, style)| style.color.is_some()));
     }
 
     #[test]

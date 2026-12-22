@@ -3,9 +3,9 @@
 use std::fmt::Write as _;
 
 use api::{
-    Access, Action, Assembly, Breakpoint, BreakpointState, Comparison, Frame, Location, Memory,
-    PeripheralField, PeripheralRegister, ProgramOrigin, Reason, RegisterMeaning, Rule, StackUse,
-    State, Status, Stop, ThreadState, Threads, Timing, Variable, WatchpointStatus,
+    Access, Action, Assembly, Breakpoint, BreakpointState, Cell, Comparison, Frame, Location,
+    Memory, PeripheralField, PeripheralRegister, ProgramOrigin, Reason, RegisterMeaning, Rule,
+    StackUse, State, Status, Stop, ThreadState, Threads, Timing, Variable, WatchpointStatus,
 };
 
 pub fn place(location: &Location) -> String {
@@ -439,9 +439,50 @@ pub fn memory(memory: &Memory) -> String {
     rows.collect::<Vec<_>>().join("\n")
 }
 
+/// Memory as variables. A dot stands where no variable is.
+pub fn cells(cells: &[Cell]) -> String {
+    let width = |text: fn(&Cell) -> &str| {
+        let widths = cells.iter().map(|cell| text(cell).chars().count());
+        widths.max().unwrap_or(0).min(40)
+    };
+    let (names, texts) = (width(|cell| &cell.name), width(|cell| &cell.text));
+    let rows = cells.iter().map(|cell| {
+        let name = if cell.name.is_empty() {
+            "."
+        } else {
+            &cell.name
+        };
+        let row = format!(
+            "{:08x}  {name:<names$}  {:<texts$}  {}",
+            cell.address, cell.text, cell.type_name
+        );
+        row.trim_end().to_owned()
+    });
+    rows.collect::<Vec<_>>().join("\n")
+}
+
 #[cfg(test)]
 mod tests {
-    use api::Memory;
+    use api::{Cell, Memory};
+
+    #[test]
+    fn variables_in_memory_stand_in_columns() {
+        let cell = |name: &str, type_name: &str, address, text: &str| Cell {
+            name: name.into(),
+            type_name: type_name.into(),
+            address,
+            size: 2,
+            text: text.into(),
+        };
+        let cells = [
+            cell("motor.speed", "int16_t", 0x2000_0000, "-3"),
+            cell("", "", 0x2000_0002, "00 00"),
+        ];
+        assert_eq!(
+            super::cells(&cells),
+            "20000000  motor.speed  -3     int16_t\n20000002  .            00 00"
+        );
+    }
 
     #[test]
     fn memory_looks_like_a_table() {

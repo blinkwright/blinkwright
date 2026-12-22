@@ -23,6 +23,7 @@ use crate::{
     open::Opened,
     rtt::Rtt,
     rules::{Content, Hits, Mark},
+    semihosting::Asked,
     stack::{self, Painted},
     steps::Goal,
     threads::{self, List},
@@ -56,6 +57,10 @@ pub(crate) struct Session {
     pub hits: Hits,
     /// Texts of breakpoints that nobody has seen yet.
     pub messages: Vec<Printed>,
+    /// What the program printed through the debugger.
+    pub(crate) printed: Vec<u8>,
+    /// How far it has read what the debugger can do.
+    pub(crate) features_read: usize,
     /// For the next stop.
     pub(crate) explanation: Vec<String>,
     /// The answer of the breakpoints where the core stands.
@@ -90,29 +95,55 @@ struct Selected {
     stop: Stop,
 }
 
+impl Drop for Session {
+    fn drop(&mut self) {
+        if self.core.probe.is_connected() {
+            self.stop_timing().ok();
+        }
+    }
+}
+
 impl Session {
     pub fn new(opened: Opened, project: &Project, program: &Program) -> Result<Self> {
         let mut probe = opened.probe;
-        let info = target::identify(probe.as_mut())?;
+        let is_saved = opened.saved.is_some();
+        let (core, device) = match opened.saved {
+            Some(known) => known,
+            None => {
+                let info = target::identify(probe.as_mut())?;
+                (info.core.to_owned(), info.device.map(str::to_owned))
+            }
+        };
         let has_probe = ["jlink:", "stlink:"]
             .iter()
             .any(|kind| opened.id.starts_with(kind));
         let connection = Connection {
             swo: has_probe && probe::swo::supports(&project.target.chip),
             probe: opened.id,
-            description: format!("{}, {}", opened.name, probe.version()),
+            description: match probe.version() {
+                version if version.is_empty() => opened.name,
+                version => format!("{}, {version}", opened.name),
+            },
             interface: project.debug.interface,
             speed_khz: project.debug.speed_khz,
             voltage_mv: probe.target_voltage_mv()?,
-            core: info.core.to_owned(),
-            device: info.device.map(str::to_owned),
+            core,
+            device,
             system: threads::system(program).map(str::to_owned),
+            saved: is_saved,
         };
+        if connection.swo {
+            // Only an attempt, because everything else works without it.
+            probe::swo::stop_left_over(probe.as_mut()).ok();
+        }
         let limit = probe.breakpoint_limit()?;
         let watch_limits = probe.watchpoint_limits()?;
         Ok(Self {
             _lease: opened.lease,
-            core: Core::new(probe, probe::sleep::bus_clock(&project.target.chip)),
+            core: Core::new(
+                probe,
+                probe::sleep::bus_clock(&project.target.chip).filter(|_| !is_saved),
+            ),
             connection,
             start: Instant::now(),
             state: State::Running,
@@ -125,6 +156,8 @@ impl Session {
             contents: Vec::new(),
             hits: Hits::new(),
             messages: Vec::new(),
+            printed: Vec::new(),
+            features_read: 0,
             explanation: Vec::new(),
             judged: None,
             passed: None,
@@ -134,7 +167,8 @@ impl Session {
             frames: None,
             threads: None,
             selected: None,
-            rtt: Rtt::new(program),
+            // Reading its text would have to change the memory.
+            rtt: Rtt::new(program).filter(|_| !is_saved),
             receiver: None,
             received: None,
             painted: None,
@@ -346,6 +380,11 @@ impl Session {
     /// Runs one instruction. With a breakpoint at it, the core would halt again
     /// before it. Only some probes take care of that themselves.
     pub(crate) fn step_core(&mut self) -> Result<()> {
+        match self.answer_program()? {
+            Asked::Nothing => {}
+            Asked::Answered => return Ok(()),
+            Asked::Exit(_) => return self.pass_request(),
+        }
         let pc = self.core.pc()?;
         if !self.halts_at(pc) {
             return self.core.step();
@@ -432,6 +471,18 @@ impl Session {
     fn core_halted(&mut self, program: &Program, halt: Halt) -> Result<bool> {
         let pc = self.core.pc()?;
         let temporary = self.goal.is_some() && self.temporary.contains(&pc);
+        let is_known = self.marks.contains_key(&pc) || temporary;
+        if halt == Halt::Breakpoint && !is_known {
+            match self.answer_program()? {
+                Asked::Nothing => {}
+                Asked::Answered => {
+                    self.passed = Some(Instant::now());
+                    self.resume(program)?;
+                    return Ok(false);
+                }
+                Asked::Exit(text) => self.explanation.push(text),
+            }
+        }
         let stops = match halt {
             // The start of the program fills all variables. That is no news.
             Halt::Watchpoint if matches!(&self.goal, Some(goal) if goal.is_start()) => false,
@@ -631,11 +682,9 @@ impl Session {
 
     pub fn registers(&mut self) -> Result<Vec<api::RegisterValue>> {
         self.need_halt()?;
-        /// Describes the floating point unit. Zero if there is none.
-        const MVFR0: u32 = 0xE000_EF40;
         let core = self.core.architecture;
         let floats =
-            core == Architecture::Arm && self.core.word(MVFR0).is_ok_and(|value| value != 0);
+            core == Architecture::Arm && probe::cortex_m::has_floats(self.core.probe.as_mut());
         let count = if floats { 32 } else { 0 };
         let mut values = Vec::new();
         if let Some(first) = self.selected.as_ref().and_then(|one| one.frames.first()) {
@@ -663,10 +712,14 @@ impl Session {
 
     /// New text from the program.
     pub fn log(&mut self) -> Result<Vec<(u32, String)>> {
-        let mut texts = match &self.rtt {
-            Some(rtt) => rtt.receive(&mut self.core)?,
-            None => Vec::new(),
-        };
+        let mut texts: Vec<_> = self
+            .take_printed()
+            .map(|text| (0, text))
+            .into_iter()
+            .collect();
+        if let Some(rtt) = &self.rtt {
+            texts.extend(rtt.receive(&mut self.core)?);
+        }
         if let Some(receiver) = &mut self.receiver {
             texts.extend(receiver.receive(&mut self.core)?);
         }

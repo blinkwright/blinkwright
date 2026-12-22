@@ -15,6 +15,7 @@ storage.workspace = true
 api.workspace = true
 client.workspace = true
 git.workspace = true
+grammars.workspace = true
 futures-channel.workspace = true
 language.workspace = true
 project.workspace = true

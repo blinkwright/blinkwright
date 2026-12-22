@@ -405,6 +405,8 @@ blinkwright flash [--no-build]              Build, write to the chip, start with
 blinkwright attach                          Connect without disturbing the program
 blinkwright detach
 blinkwright status
+blinkwright state save crash.bwstate        Keep all that is known about the halted chip
+blinkwright state open crash.bwstate        Look at it later without the chip. `detach` ends it
 
 blinkwright test-board [--record <hardware.toml> --setup <name> --board <name>]    Try every function on the board
 
@@ -428,6 +430,7 @@ blinkwright set <expression> <value>
 blinkwright watch <expression>... [--rate <Hz>] [--seconds <s>]      CSV
 blinkwright registers
 blinkwright memory read <address> [length] [--output <file>]
+blinkwright memory variables <address> [length] [--format hex|binary]    The variables in it, with members and elements
 blinkwright memory write <address> <bytes>
 blinkwright memory find <address> <length> <bytes>
 blinkwright memory fill <address> <length> [byte]
@@ -556,6 +559,7 @@ The assistant works in the same session as the window, so you see each stop and 
 | `read_assembly` | Observe | Instructions of a function, mixed with the source |
 | `read_registers` | Observe | Registers of the core |
 | `read_memory` | Observe | Bytes of RAM and flash |
+| `read_memory_as_variables` | Observe | The variables in a part of the memory, with members and elements |
 | `find_in_memory`, `compare_flash` | Observe | Search for bytes, and check that the chip has the compiled program |
 | `list_peripherals`, `read_peripheral` | Observe | Registers decoded into fields |
 | `find_registers`, `explain_register` | Observe | Registers by name, and what code such as `TIM_CR1_CEN` means |
@@ -589,6 +593,7 @@ The assistant works in the same session as the window, so you see each stop and 
 | `build_project` | Control | Runs the build command of the project, returns errors with their place |
 | `connect`, `disconnect` | Control | Without disturbing the program |
 | `control_program`, `run_to_line` | Control | Run, halt, step, reset |
+| `save_state`, `open_state` | Control | Keep the state of a halted chip in a file of the workspace, show it later without the chip |
 | `open_serial`, `send_serial` | Control | Serial port of the board |
 | `set_breakpoint`, `stop_at_variable`, `remove_breakpoint` | Control | With conditions, counts and messages |
 | `measure_timing` | Control | Share of the time of each function and interrupt, over the SWO pin |

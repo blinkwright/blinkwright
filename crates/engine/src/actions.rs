@@ -78,6 +78,14 @@ pub(crate) fn moves(call: &Call) -> bool {
     )
 }
 
+/// Whether the request ends or replaces the connection.
+pub(crate) fn connects(call: &Call) -> bool {
+    matches!(
+        call,
+        Call::Connect(_) | Call::Disconnect(_) | Call::OpenState(_) | Call::WriteProgram(_)
+    )
+}
+
 /// What a request does to the chip, after a name: “the window *halted the
 /// program*”. `None` if it only looks. Breakpoints are told where they change.
 pub(crate) fn describe(call: &Call) -> Option<String> {
@@ -87,6 +95,7 @@ pub(crate) fn describe(call: &Call) -> Option<String> {
         }
         Call::Connect(_) => "attached to the chip".into(),
         Call::Disconnect(_) => "gave the chip back".into(),
+        Call::OpenState(_) => "opened a saved state".into(),
         Call::WriteProgram(_) => "wrote the program to the chip".into(),
         Call::Run(_) => "let the program run".into(),
         Call::Pause(_) => "halted the program".into(),

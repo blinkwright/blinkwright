@@ -7,6 +7,7 @@ use std::{
     ops::Range,
     path::{Path, PathBuf},
     process::{Command, Stdio},
+    sync::atomic::{AtomicU32, Ordering},
 };
 
 use api::{Assembly, Instruction, Location};
@@ -23,6 +24,8 @@ pub(crate) const UNKNOWN: u32 = 256;
 /// What the disassembler reads.
 pub(crate) enum Code<'a> {
     Program(&'a Path),
+    /// The content of such a file, from a saved state.
+    Image(&'a [u8]),
     /// Bytes from the chip, for code that is not in the program.
     Bytes(&'a [u8], Architecture),
 }
@@ -59,18 +62,22 @@ pub(crate) fn read(
 ) -> Result<Vec<Instruction>> {
     let mut command = Command::new(disassembler);
     let mut temporary = None;
+    let mut program = |elf: &Path| {
+        command
+            .args(["-d", "-z", "-C"])
+            .arg(format!("--start-address={:#x}", range.start))
+            .arg(format!("--stop-address={:#x}", range.end))
+            .arg(elf);
+    };
     match code {
-        Code::Program(elf) => {
-            command
-                .args(["-d", "-z", "-C"])
-                .arg(format!("--start-address={:#x}", range.start))
-                .arg(format!("--stop-address={:#x}", range.end))
-                .arg(elf);
+        Code::Program(elf) => program(elf),
+        Code::Image(content) => {
+            let path = temporary_file(content)?;
+            program(&path);
+            temporary = Some(path);
         }
         Code::Bytes(bytes, core) => {
-            let name = format!("blinkwright-code-{}.bin", std::process::id());
-            let path = env::temp_dir().join(name);
-            fs::write(&path, bytes).map_err(|error| Error(error.to_string()))?;
+            let path = temporary_file(bytes)?;
             command
                 .args(["-D", "-z", "-b", "binary"])
                 .args(match core {
@@ -100,6 +107,16 @@ pub(crate) fn read(
     }
     let text = String::from_utf8_lossy(&output.stdout);
     Ok(text.lines().filter_map(parse).collect())
+}
+
+/// Every call has its own file, because two projects can ask at once.
+fn temporary_file(content: &[u8]) -> Result<PathBuf> {
+    static NUMBER: AtomicU32 = AtomicU32::new(0);
+    let number = NUMBER.fetch_add(1, Ordering::Relaxed);
+    let name = format!("blinkwright-code-{}-{number}.bin", std::process::id());
+    let path = env::temp_dir().join(name);
+    fs::write(&path, content).map_err(|error| Error(error.to_string()))?;
+    Ok(path)
 }
 
 /// A line such as ` 8000046:\t4b11      \tldr\tr3, [pc, #68]\t@ (800008c <x>)`.

@@ -29,7 +29,7 @@ type Check = fn(&mut Test) -> Result<Outcome, String>;
 
 /// The names are those in `hardware.toml`. The order matters: later checks use
 /// what earlier ones leave behind.
-const CHECKS: [(&str, Check); 19] = [
+const CHECKS: [(&str, Check); 20] = [
     ("program", program),
     ("verify", verify),
     ("registers", registers),
@@ -47,6 +47,7 @@ const CHECKS: [(&str, Check); 19] = [
     ("restart", restart),
     ("fault", fault),
     ("reset", reset),
+    ("swo-left", swo_left),
     ("attach-memory", attach_memory),
     ("attach", attach),
 ];
@@ -721,6 +722,34 @@ fn attach(test: &mut Test) -> Result<Outcome, String> {
     }
     test.session.call(Disconnect {})?;
     Ok(Outcome::Passed("the program was not disturbed".into()))
+}
+
+/// Trace that stays on without a listener blocks every program that writes to
+/// it, and a reset of the chip does not end it.
+fn swo_left(test: &mut Test) -> Result<Outcome, String> {
+    const CONTROL: u32 = 0xE000_0E80;
+    const PORTS: u32 = 0xE000_0E00;
+    if !test.connection.as_ref().is_some_and(|one| one.swo) {
+        return Ok(Outcome::Skipped("not with this chip and probe".into()));
+    }
+    let connect = |test: &mut Test| {
+        test.session.call(Disconnect {})?;
+        test.session.call(Connect { program: false })?;
+        Ok::<_, String>(test.read(CONTROL, 1)?[0] & 1 != 0)
+    };
+    test.halted()?;
+    test.session.call(StartTiming {})?;
+    let control = test.read(CONTROL, 4)?;
+    if connect(test)? {
+        return Err("it stays on after the end of the connection".into());
+    }
+    // As after an engine that could not end in order.
+    test.write(PORTS, vec![0xFF; 4])?;
+    test.write(CONTROL, control)?;
+    if connect(test)? {
+        return Err("it stays on after a debugger that ended without order".into());
+    }
+    Ok(Outcome::Passed("it is off after each connection".into()))
 }
 
 /// A chip can switch its bus off as soon as the program sleeps. Reads just

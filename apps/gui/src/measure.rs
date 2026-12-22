@@ -154,6 +154,28 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
             cx.update(|_, cx| cx.quit())?;
             return Ok(());
         }
+        if env::var_os("BLINKWRIGHT_BOARD").is_some() {
+            // Needs firmware/boards/<board> and that board. Fails if a panel
+            // does not show what it should.
+            let result = board(&workbench, &picture, cx).await;
+            println!(
+                "{}",
+                result
+                    .as_ref()
+                    .map_or_else(|e| format!("FAILED {e}"), |()| "passed".into())
+            );
+            cx.update(|_, cx| {
+                workbench.update(cx, |this, cx| {
+                    this.session.update(cx, |session, cx| {
+                        session.close_serial(cx);
+                        session.disconnect(cx);
+                    });
+                });
+            })?;
+            wait(cx, SETTLE * 3).await;
+            cx.update(|_, cx| cx.quit())?;
+            return Ok(());
+        }
         if env::var_os("BLINKWRIGHT_STACK").is_some() {
             // Needs a project that was built for a Cortex-M.
             action(Box::new(crate::ShowSize), cx)?;
@@ -803,6 +825,217 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
             }
         })
         .detach();
+}
+
+type Outcome = std::result::Result<(), Box<dyn std::error::Error>>;
+
+/// Goes through the debug view with a real board, and looks at the values.
+async fn board(
+    workbench: &Entity<Workbench>,
+    picture: &impl AsyncFn(&str, &mut AsyncWindowContext) -> Outcome,
+    cx: &mut AsyncWindowContext,
+) -> Outcome {
+    /// Waits until the session shows something.
+    async fn until(
+        workbench: &Entity<Workbench>,
+        what: &str,
+        cx: &mut AsyncWindowContext,
+        done: impl Fn(&crate::debug::Session) -> bool,
+    ) -> Outcome {
+        let begin = Instant::now();
+        while !cx.update(|_, cx| done(workbench.read(cx).session.read(cx)))? {
+            if begin.elapsed() > Duration::from_secs(20) {
+                let state = cx.update(|_, cx| {
+                    let session = workbench.read(cx).session.read(cx);
+                    format!(
+                        "{:?}, output: {}",
+                        session.state(),
+                        session.output.to_text()
+                    )
+                })?;
+                return Err(format!("{what}: {state}").into());
+            }
+            draw(workbench, cx)?;
+            cx.background_executor()
+                .timer(Duration::from_millis(20))
+                .await;
+        }
+        println!("ok {what} after {:?}", begin.elapsed());
+        Ok(())
+    }
+    let session = cx.update(|_, cx| workbench.read(cx).session.clone())?;
+    let bottom = cx.update(|_, cx| workbench.read(cx).bottom.clone())?;
+    let folder = cx.update(|_, cx| workbench.read(cx).folder.clone().unwrap())?;
+    let main = folder.join("../common/main.c").canonicalize()?;
+    let text = files::read(&main)?;
+    let row = text
+        .lines()
+        .position(|line| line.contains("average = smooth("));
+    let row = row.ok_or("main.c has no such line")?;
+    let stopped = |reason: api::Reason| {
+        move |s: &crate::debug::Session| s.stop().is_some_and(|stop| stop.reason == reason)
+    };
+    let running = |s: &crate::debug::Session| *s.state() == api::State::Running;
+
+    cx.update(|window, cx| {
+        workbench.update(cx, |this, cx| {
+            this.open(main.clone(), window, cx);
+            this.toggle_breakpoint(row, cx);
+            this.run_or_halt(window, cx);
+        });
+    })?;
+    until(workbench, "main", cx, stopped(api::Reason::Start)).await?;
+    session.update(cx, |session, cx| session.run(cx));
+    until(
+        workbench,
+        "breakpoint",
+        cx,
+        stopped(api::Reason::Breakpoint),
+    )
+    .await?;
+    until(workbench, "frames, locals and registers", cx, |s| {
+        s.frames.len() == 2 && !s.locals.rows().is_empty() && s.registers.len() > 16
+    })
+    .await?;
+    picture("board-breakpoint", cx).await?;
+    session.update(cx, |session, cx| session.step(api::StepKind::Into, cx));
+    until(workbench, "step into smooth", cx, |s| {
+        s.stop().is_some_and(|stop| {
+            stop.reason == api::Reason::Step && stop.function.as_deref() == Some("smooth")
+        })
+    })
+    .await?;
+    session.update(cx, |session, cx| session.step(api::StepKind::Out, cx));
+    until(workbench, "step out", cx, |s| {
+        s.stop()
+            .is_some_and(|stop| stop.function.as_deref() == Some("main"))
+    })
+    .await?;
+    bottom.update(cx, |bottom, cx| bottom.select(Tab::Assembly, cx));
+    cx.background_executor().timer(SETTLE * 2).await;
+    picture("board-assembly", cx).await?;
+
+    cx.update(|_, cx| workbench.update(cx, |this, cx| this.toggle_breakpoint(row, cx)))?;
+    bottom.update(cx, |bottom, cx| bottom.select(Tab::Plot, cx));
+    session.update(cx, |session, cx| session.run(cx));
+    until(workbench, "live values", cx, |s| {
+        s.traces
+            .get("wave.level")
+            .is_some_and(|trace| trace.len() > 1000)
+    })
+    .await?;
+    let rate = session.read_with(cx, |session, _| session.rate);
+    println!("ok {rate:.0} samples per second");
+    picture("board-plot", cx).await?;
+    for (tab, name) in [
+        (Tab::Variables, "board-variables"),
+        (Tab::Memory, "board-memory"),
+        (Tab::Peripherals, "board-peripherals"),
+    ] {
+        bottom.update(cx, |bottom, cx| bottom.select(tab, cx));
+        cx.background_executor().timer(SETTLE * 3).await;
+        if tab == Tab::Peripherals {
+            let view = bottom.read_with(cx, |bottom, _| bottom.peripherals());
+            view.update(cx, |view, cx| view.show("TIM2", cx));
+            cx.background_executor().timer(SETTLE * 2).await;
+        }
+        picture(name, cx).await?;
+    }
+
+    bottom.update(cx, |bottom, cx| bottom.select(Tab::Memory, cx));
+    let memory = bottom.read_with(cx, |bottom, _| bottom.memory());
+    memory.update(cx, |memory, cx| memory.show_variables(true, cx));
+    cx.background_executor().timer(SETTLE * 3).await;
+    let named = memory.read_with(cx, |memory, _| {
+        memory.cells.iter().any(|cell| cell.name == "wave.level")
+    });
+    if !named {
+        return Err("the memory does not show wave.level".into());
+    }
+    picture("board-memory-variables", cx).await?;
+
+    bottom.update(cx, |bottom, cx| bottom.select(Tab::Serial, cx));
+    session.update(cx, |session, cx| session.open_serial(cx));
+    until(workbench, "serial text", cx, |s| {
+        s.serial_text.to_text().contains("second ")
+    })
+    .await?;
+    session.update(cx, |session, cx| session.send_serial("x".into(), cx));
+    until(workbench, "serial answer", cx, |s| {
+        s.serial_text.to_text().contains("got x")
+    })
+    .await?;
+    picture("board-serial", cx).await?;
+
+    let other = client::Client::connect_existing(&folder, |_| {})?;
+    other.introduce("Helper");
+    other.request(&api::Pause {}, |_| {});
+    until(workbench, "halt by another client", cx, |s| {
+        s.stopped_by() == Some("Helper")
+    })
+    .await?;
+    bottom.update(cx, |bottom, cx| bottom.select(Tab::Output, cx));
+    picture("board-who", cx).await?;
+
+    session.update(cx, |session, cx| {
+        session.assign("$pc".into(), "0xF0000000".into(), cx);
+        session.run(cx);
+    });
+    until(workbench, "crash", cx, |s| {
+        s.stop()
+            .is_some_and(|stop| stop.reason == api::Reason::Fault && !stop.explanation.is_empty())
+    })
+    .await?;
+    picture("board-crash", cx).await?;
+    let crash = session.read_with(cx, |session, _| session.stop().cloned());
+    let file = env::temp_dir().join(format!("blinkwright-board-{}.bwstate", std::process::id()));
+    session.update(cx, |session, cx| {
+        session.save_state(file.clone(), cx);
+        session.disconnect(cx);
+    });
+    until(workbench, "end", cx, |s| {
+        *s.state() == api::State::Disconnected
+    })
+    .await?;
+    session.update(cx, |session, cx| session.open_state(file.clone(), cx));
+    until(workbench, "saved state", cx, |s| {
+        s.connection().is_some_and(|one| one.saved) && s.registers.len() > 16
+    })
+    .await?;
+    let opened = session.read_with(cx, |session, _| session.stop().cloned());
+    let explained = |stop: &Option<api::Stop>| stop.as_ref().map(|one| one.explanation.clone());
+    if explained(&crash) != explained(&opened) {
+        return Err(format!("{crash:?} became {opened:?}").into());
+    }
+    bottom.update(cx, |bottom, cx| bottom.select(Tab::Peripherals, cx));
+    cx.background_executor().timer(SETTLE * 3).await;
+    picture("board-saved-state", cx).await?;
+    std::fs::remove_file(&file)?;
+    session.update(cx, |session, cx| session.connect(true, cx));
+    until(workbench, "restart", cx, stopped(api::Reason::Start)).await?;
+    if session.read_with(cx, |session, _| session.stop().is_some()) {
+        session.update(cx, |session, cx| session.run(cx));
+    }
+    until(workbench, "running again", cx, running).await?;
+    let timed = session.read_with(cx, |s, _| s.connection().is_some_and(|c| c.swo));
+    if timed {
+        bottom.update(cx, |bottom, cx| {
+            bottom.select(Tab::Timing, cx);
+            bottom.timing().update(cx, |timing, cx| timing.start(cx));
+        });
+        cx.background_executor().timer(SETTLE * 5).await;
+        picture("board-timing", cx).await?;
+    }
+    let script = folder.join("../common/memory.ld.in").canonicalize()?;
+    cx.update(|window, cx| {
+        workbench.update(cx, |this, cx| {
+            this.set_mode(Mode::Edit, cx);
+            this.open(script, window, cx);
+        });
+    })?;
+    cx.background_executor().timer(SETTLE).await;
+    picture("board-linker-script", cx).await?;
+    Ok(())
 }
 
 fn example() -> api::Timing {

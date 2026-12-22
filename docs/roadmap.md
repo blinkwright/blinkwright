@@ -82,7 +82,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** See and change every variable, register and byte of a running board.
 
-0 of 27 functions done, 24 in preview.
+10 of 27 functions done, 17 in preview.
 
 ### Work to do
 
@@ -94,17 +94,17 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 - [ ] Explain a peripheral register in the code, from SVD *(preview)*
 - [ ] Stop when a variable changes, is read or written *(preview)*
-- [ ] Disassembly mixed with source *(preview)*
-- [ ] Live Watch: variables while the program runs *(preview)*
+- [x] Disassembly mixed with source
+- [x] Live Watch: variables while the program runs
 - [ ] Add any C expression, change a value while running *(preview)*
 - [ ] Open structures and arrays, choose the number format *(preview)*
-- [ ] Choose the rate, see the achieved one *(preview)*
-- [ ] Plot variables over time *(preview)*
+- [x] Choose the rate, see the achieved one
+- [x] Plot variables over time
 - [ ] Record values to a file *(preview)*
-- [ ] Local variables of each function in the call stack *(preview)*
+- [x] Local variables of each function in the call stack
 - [ ] List and filter all static variables *(preview)*
-- [ ] Core registers *(preview)*
-- [ ] Peripheral registers with their fields, from SVD *(preview)*
+- [x] Core registers
+- [x] Peripheral registers with their fields, from SVD
 - [ ] Change a field, mark what changed, search by name *(preview)*
 - [ ] Own groups with the registers you use *(preview)*
 - [ ] Warn before reading a register that changes when read *(preview)*
@@ -112,19 +112,19 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [ ] Any address: RAM, flash, peripherals, external memory *(preview)*
 - [ ] Edit, fill and search memory *(preview)*
 - [ ] Save memory to a file, compare it with a file or the program *(preview)*
-- [ ] Memory shown as variables with names and types
+- [x] Memory shown as variables with names and types
 - [ ] Stack content and highest use, with a limit *(preview)*
 - [ ] Explain a fault in words, with the line that caused it *(preview)*
-- [ ] Save the state of the board and open it later without hardware
+- [x] Save the state of the board and open it later without hardware
 - [ ] RTT terminal *(preview)*
-- [ ] Semihosting output
+- [x] Semihosting output
 - [ ] Every debug function as a command *(preview)*
 
 ## 4. Build and projects
 
 **Goal:** From a new folder to a program running on the board, with nothing else installed by hand.
 
-4 of 30 functions done, 22 in preview.
+5 of 30 functions done, 22 in preview.
 
 ### Work to do
 
@@ -135,7 +135,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 ### Functions
 
 - [ ] Built-in terminal *(preview)*
-- [ ] Colours for assembly and linker scripts
+- [x] Colours for assembly and linker scripts
 - [ ] Build with CMake and Ninja, errors linked to the source *(preview)*
 - [ ] Cancel a build and prevent automatic programming *(preview)*
 - [x] Download the Arm GNU compiler, CMake and Ninja, with a fixed version

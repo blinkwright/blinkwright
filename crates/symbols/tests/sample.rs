@@ -52,7 +52,7 @@ fn data(name: &str) -> PathBuf {
 }
 
 fn program(name: &str) -> Program {
-    Program::load(&data(name)).unwrap()
+    Program::load(&data(name)).unwrap().0
 }
 
 /// The initial content of the variables, as the file has it.
@@ -381,6 +381,71 @@ fn names_addresses() {
         (statics[1].type_name.as_str(), statics[1].size),
         ("channel_t[3]", 48)
     );
+}
+
+#[test]
+fn shows_memory_as_variables() {
+    let program = program("sample-O0.elf");
+    let mut chip = loaded("sample-O0.elf");
+    let channels = program.symbol("channels").unwrap();
+    let mut read = |address: u32, length: usize| {
+        let mut data = vec![0; length];
+        assert!(chip.memory(address, &mut data));
+        program.cells(address, &data, Format::Automatic, &mut chip)
+    };
+    let cells = read(channels + 16, 16);
+    let shown: Vec<_> = cells
+        .iter()
+        .map(|cell| {
+            (
+                cell.name.as_str(),
+                cell.address - channels,
+                cell.text.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            ("channels[1].gain", 16, "1.5"),
+            ("channels[1].low", 20, "5"),
+            ("channels[1].signed_bits", 20, "-2"),
+            ("", 21, "00 00 00"),
+            ("channels[1].raw", 24, "67305985"),
+            ("channels[1].parts[0]", 24, "1"),
+            ("channels[1].parts[1]", 25, "2"),
+            ("channels[1].parts[2]", 26, "3"),
+            ("channels[1].parts[3]", 27, "4"),
+            ("channels[1].mode", 28, "MODE_ON"),
+            ("", 29, "00 00 00"),
+        ]
+    );
+    // A part that begins before the range is shown as a whole.
+    let middle = read(channels + 18, 4);
+    assert_eq!(
+        (middle[0].address, middle[0].text.as_str()),
+        (channels + 16, "1.5")
+    );
+    // Two dimensions, a negative number and a text behind a pointer.
+    let second = program.symbol("second").unwrap();
+    let cells = read(second, 20);
+    let text = |name: &str| cells.iter().find(|c| c.name == name).unwrap().text.clone();
+    assert_eq!(text("second.values[1][2]"), "-6");
+    assert!(text("second.name").ends_with("\"second\""));
+    // Every name is an expression that leads to the same place.
+    for cell in cells.iter().filter(|cell| !cell.name.is_empty()) {
+        let place = program.place(&cell.name, None, &mut Chip::new()).unwrap();
+        assert_eq!(place.address(), Some(cell.address), "{}", cell.name);
+    }
+}
+
+#[test]
+fn memory_without_variables_is_one_gap() {
+    let mut chip = Chip::new();
+    let cells = Program::empty().cells(u32::MAX - 15, &[7; 16], Format::Automatic, &mut chip);
+    assert_eq!(cells.len(), 1);
+    assert_eq!((cells[0].size, cells[0].address), (16, u32::MAX - 15));
+    assert_eq!(cells[0].text, "07 07 07 07 07 07 07 07 …");
 }
 
 #[test]

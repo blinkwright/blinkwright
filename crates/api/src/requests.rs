@@ -6,8 +6,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::{
-    Action, Assembly, Breakpoint, Comparison, Failure, Format, Frame, LineBreakpoint, Location,
-    Problem, Request, SerialState, StackUse, State, Static, Status, Variable, Watchpoint,
+    Action, Assembly, Breakpoint, Cell, Comparison, Failure, Format, Frame, LineBreakpoint,
+    Location, Problem, Request, SerialState, StackUse, State, Static, Status, Variable, Watchpoint,
     WatchpointStatus, hex,
 };
 
@@ -130,6 +130,13 @@ requests! {
 
     /// Gives the chip back. The program continues.
     "disconnect" Disconnect {} -> Done;
+
+    /// Writes the registers, the memory, the peripherals and the program of a
+    /// halted chip to a file, to look at them later without the chip.
+    "state.save" SaveState { file: PathBuf, } -> Done;
+
+    /// Opens such a file in place of a chip. Nothing in it can run or change.
+    "state.open" OpenState { file: PathBuf, } -> Status;
 
     "run" Run {} -> State;
 
@@ -278,6 +285,15 @@ requests! {
         address: String,
         length: u32,
     } -> Memory;
+
+    /// The same memory as the variables in it, down to members and elements,
+    /// with the places between them.
+    "memory.variables" DescribeMemory {
+        address: String,
+        length: u32,
+        #[serde(default)]
+        format: Format,
+    } -> Vec<Cell>;
 
     "memory.write" WriteMemory {
         address: String,

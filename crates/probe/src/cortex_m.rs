@@ -57,6 +57,12 @@ pub trait Words {
     fn write_word(&mut self, address: u32, value: u32) -> Result<()>;
 }
 
+/// Whether the core has a floating point unit.
+pub fn has_floats(probe: &mut dyn crate::Probe) -> bool {
+    const MVFR0: u32 = 0xE000_EF40;
+    probe.read_u32(MVFR0).is_ok_and(|value| value != 0)
+}
+
 /// Allows halting, and stops the core when it crashes.
 pub fn enable(target: &mut impl Words) -> Result<()> {
     let status = target.read_word(DHCSR)?;

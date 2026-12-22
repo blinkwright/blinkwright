@@ -7,6 +7,7 @@
 mod arch;
 mod condition;
 mod expression;
+mod layout;
 mod lines;
 mod load;
 mod types;
@@ -24,6 +25,7 @@ use serde::{Deserialize, Serialize};
 
 pub use arch::{Architecture, RISCV};
 pub use expression::Place;
+pub use layout::Cell;
 pub use lines::Resolved;
 pub use types::{Kind, Member, Type, TypeId};
 pub use unwind::Frame;
@@ -161,10 +163,13 @@ pub struct Static {
 }
 
 impl Program {
-    pub fn load(path: &Path) -> Result<Self> {
+    /// The program, and the content of its file.
+    pub fn load(path: &Path) -> Result<(Self, Vec<u8>)> {
         let data = std::fs::read(path)
             .map_err(|e| Error(format!("cannot read {}: {e}", path.display())))?;
-        Self::parse(&data).map_err(|e| Error(format!("{}: {e}", path.display())))
+        let program = Self::parse(&data);
+        let program = program.map_err(|e| Error(format!("{}: {e}", path.display())))?;
+        Ok((program, data))
     }
 
     /// Knows nothing but the basic types. Memory can still be read with it.
@@ -232,6 +237,11 @@ impl Program {
         let (name, start) =
             before.max_by_key(|(name, start)| (**start, std::cmp::Reverse(*name)))?;
         Some((name, *start..end))
+    }
+
+    /// Where the variables are.
+    pub fn data_ranges(&self) -> &[Range<u32>] {
+        &self.data
     }
 
     /// Where the variables below an address end.

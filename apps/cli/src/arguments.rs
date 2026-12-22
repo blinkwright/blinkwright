@@ -239,6 +239,11 @@ pub enum Command {
     Detach,
     /// Show what the chip does
     Status,
+    /// Keep all that is known about a halted chip in a file, or look at it later
+    State {
+        #[command(subcommand)]
+        action: StateAction,
+    },
 
     /// Let the program run
     Run {
@@ -473,6 +478,15 @@ pub enum MemoryCommand {
         #[arg(long)]
         output: Option<PathBuf>,
     },
+    /// Show memory as the variables in it, down to members and elements
+    Variables {
+        /// A number or an expression, for example 0x20000000 or `&motor`
+        address: String,
+        #[arg(default_value = "64", value_parser = length)]
+        length: u32,
+        #[arg(long, value_enum, default_value = "automatic")]
+        format: Format,
+    },
     Write {
         address: String,
         /// Hexadecimal bytes, for example 01A0
@@ -611,4 +625,12 @@ mod tests {
     fn commands_are_consistent() {
         Arguments::command().debug_assert();
     }
+}
+
+#[derive(Subcommand)]
+pub enum StateAction {
+    /// Write registers, memory, peripherals and the program to a file
+    Save { file: PathBuf },
+    /// Open such a file in place of the chip. `detach` ends it
+    Open { file: PathBuf },
 }

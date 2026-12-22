@@ -18,9 +18,11 @@ const EMULATOR: &str = "emulator";
 /// An open probe and its name in the project file.
 pub(crate) struct Opened {
     pub id: String,
-    pub name: &'static str,
+    pub name: String,
     pub probe: Box<dyn Probe>,
     pub lease: Option<Lease>,
+    /// Core and device of a saved state. Probes ask the chip.
+    pub saved: Option<(String, Option<String>)>,
 }
 
 #[derive(Debug)]
@@ -76,8 +78,9 @@ pub(crate) fn open(project: &Project) -> Result<Opened> {
         }
         return Ok(Opened {
             lease: None,
+            saved: None,
             id: EMULATOR.into(),
-            name: "Emulated chip",
+            name: "Emulated chip".into(),
             probe: Box::new(probe_emulator::Emulator::open(&options.chip)?),
         });
     }
@@ -99,8 +102,9 @@ pub(crate) fn open(project: &Project) -> Result<Opened> {
         _ => Box::new(probe_stlink::StLink::open(&info, &options)?),
     };
     Ok(Opened {
-        name: info.kind.name(),
+        name: info.kind.name().into(),
         lease: Some(lease),
+        saved: None,
         id: info.id,
         probe,
     })

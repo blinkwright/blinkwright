@@ -9,15 +9,20 @@ mod esp;
 mod gdb;
 mod monitor;
 
-use std::path::{Path, PathBuf};
+use std::{
+    collections::BTreeSet,
+    path::{Path, PathBuf},
+};
 
 use address::Address;
 use esp::Esp;
 use gdb::Gdb;
 use monitor::Monitor;
 use probe::{
-    Architecture, Error, Halt, Probe, Register, Result, Watchpoint, WatchpointLimits, image,
-    nordic, process::Process,
+    Architecture, Error, Halt, Probe, Register, Result, Watchpoint, WatchpointLimits,
+    image::{self, Part},
+    nordic,
+    process::Process,
 };
 use tools::Tool;
 
@@ -41,6 +46,9 @@ pub struct Emulator {
     machine: &'static str,
     /// What the ESP32 chips need in addition.
     esp: Option<Esp>,
+    /// Where the program asks the debugger for something. A real core halts
+    /// there by itself, the emulated one crashes.
+    requests: BTreeSet<u32>,
 }
 
 /// The running program and both connections to it.
@@ -75,6 +83,7 @@ impl Emulator {
                 qemu: Qemu::start(esp.program(), esp.family.id, &esp.arguments())?,
                 machine: esp.family.id,
                 esp: Some(esp),
+                requests: BTreeSet::new(),
             });
         }
         let machine = machine(chip).ok_or_else(|| {
@@ -87,7 +96,26 @@ impl Emulator {
             qemu: Qemu::start(&find()?, machine, &[])?,
             machine,
             esp: None,
+            requests: BTreeSet::new(),
         })
+    }
+
+    /// Halts at each `BKPT 0xAB`. The same bytes in data do no harm.
+    fn catch_requests(&mut self, parts: &[Part]) -> Result<()> {
+        const REQUEST: [u8; 2] = [0xAB, 0xBE];
+        for address in std::mem::take(&mut self.requests) {
+            self.qemu.gdb.breakpoint(false, address)?;
+        }
+        for part in parts {
+            let from = part.address % 2;
+            let halves = part.data[from as usize..].as_chunks().0.iter();
+            let places = (part.address + from..).step_by(2).zip(halves);
+            for (address, _) in places.filter(|(_, half)| **half == REQUEST) {
+                self.qemu.gdb.breakpoint(true, address)?;
+                self.requests.insert(address);
+            }
+        }
+        Ok(())
     }
 
     fn is_nordic(&self) -> bool {
@@ -218,10 +246,16 @@ impl Probe for Emulator {
     }
 
     fn set_breakpoint(&mut self, address: u32) -> Result<()> {
+        if self.requests.contains(&address) {
+            return Ok(());
+        }
         self.qemu.gdb.breakpoint(true, address)
     }
 
     fn clear_breakpoint(&mut self, address: u32) -> Result<()> {
+        if self.requests.contains(&address) {
+            return Ok(());
+        }
         self.qemu.gdb.breakpoint(false, address)
     }
 
@@ -261,13 +295,15 @@ impl Probe for Emulator {
         }
         if self.is_nordic() {
             // The same way as on a real chip, so that tests cover it.
-            return nordic::program(self, elf);
+            nordic::program(self, elf)?;
+            return self.catch_requests(&image::parts(elf)?);
         }
         let parts = image::parts(elf)?;
         self.qemu.gdb.halt()?;
-        for part in parts {
+        for part in &parts {
             self.qemu.gdb.write_memory(part.address, &part.data)?;
         }
+        self.catch_requests(&parts)?;
         self.qemu.monitor.reset()
     }
 }

@@ -10,10 +10,10 @@ use serde_json::Value;
 pub use events::*;
 pub use probe::{Halt, Interface};
 pub use requests::*;
-pub use symbols::{Child, Format, Location, Static, Value as Variable};
+pub use symbols::{Cell, Child, Format, Location, Static, Value as Variable};
 
 /// Both sides must have the same version, because messages change.
-pub const VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "+19");
+pub const VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "+20");
 
 /// Includes the terminating newline and leaves room for hex-encoded memory.
 pub const MAX_REQUEST_BYTES: usize = 4 * 1024 * 1024;

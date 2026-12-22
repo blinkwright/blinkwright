@@ -2106,6 +2106,48 @@ impl Workbench {
         }
     }
 
+    /// Asks where to keep everything that is known about the halted chip.
+    pub fn save_state(&mut self, cx: &mut Context<Self>) {
+        let Some(folder) = self.folder.clone() else {
+            return;
+        };
+        let answer = cx.prompt_for_new_path(&folder, Some("state.bwstate"));
+        cx.spawn(async move |this, cx| {
+            if let Ok(Ok(Some(file))) = answer.await {
+                this.update(cx, |this, cx| {
+                    let session = &this.session;
+                    session.update(cx, |session, cx| session.save_state(file, cx));
+                })
+                .ok();
+            }
+        })
+        .detach();
+    }
+
+    pub fn open_state(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.is_ready(window, cx) {
+            return;
+        }
+        let answer = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some("Open".into()),
+        });
+        cx.spawn(async move |this, cx| {
+            if let Ok(Ok(Some(mut files))) = answer.await
+                && let Some(file) = files.pop()
+            {
+                this.update(cx, |this, cx| {
+                    let session = &this.session;
+                    session.update(cx, |session, cx| session.open_state(file, cx));
+                })
+                .ok();
+            }
+        })
+        .detach();
+    }
+
     /// Whether there is a project with a chip. If not, helps to get there.
     fn is_ready(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let project = self.project.read(cx);

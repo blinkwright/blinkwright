@@ -27,10 +27,10 @@ use crate::{
     Attach, Build, ClearBreakpoints, CloneRepository, CloseTab, DebugMode, EditBreakpoint,
     EditMode, FileChanges, FileHistory, FindUses, FormatFile, GitFetch, GitPull, GitPush, GoBack,
     GoToSymbol, NewBranch, NewFile, OpenFolder, OpenGuide, OpenProjectSettings, OpenSettings,
-    QuickOpen, RenameSymbol, Restart, RunOrHalt, RunToCursor, Save, SaveAll, SearchProject,
-    ShowGit, ShowHistory, ShowSerial, SplitEditor, StashChanges, StepInto, StepOut, StepOver,
-    StopAtVariable, StopDebugging, SwitchHeader, ToggleBreakpoint, ToggleProblems, ToggleTerminal,
-    ToggleTheme, WatchSelection, WhoWrote, WriteProgram, assets, assistant,
+    OpenState, QuickOpen, RenameSymbol, Restart, RunOrHalt, RunToCursor, Save, SaveAll, SaveState,
+    SearchProject, ShowGit, ShowHistory, ShowSerial, SplitEditor, StashChanges, StepInto, StepOut,
+    StepOver, StopAtVariable, StopDebugging, SwitchHeader, ToggleBreakpoint, ToggleProblems,
+    ToggleTerminal, ToggleTheme, WatchSelection, WhoWrote, WriteProgram, assets, assistant,
     debug::output_view,
     files,
     git::{Action as GitAction, Subject, branch_menu, color, entry, icon as git_icon, letter},
@@ -1374,6 +1374,10 @@ impl Render for Workbench {
             }))
             .on_action(cx.listener(|this, _: &ShowSerial, _, cx| this.show_serial(cx)))
             .on_action(cx.listener(|this, _: &Attach, window, cx| this.attach(window, cx)))
+            .on_action(cx.listener(|this, _: &SaveState, _, cx| this.save_state(cx)))
+            .on_action(cx.listener(|this, _: &OpenState, window, cx| {
+                this.open_state(window, cx);
+            }))
             .on_action(cx.listener(|this, _: &crate::IdentifyProgram, window, cx| {
                 this.identify_program(window, cx);
             }))

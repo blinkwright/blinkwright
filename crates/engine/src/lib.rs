@@ -21,6 +21,8 @@ mod outbox;
 mod peripheral;
 mod rtt;
 mod rules;
+mod saved;
+mod semihosting;
 mod server;
 mod session;
 mod socket;

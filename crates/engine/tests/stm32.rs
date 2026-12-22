@@ -379,7 +379,7 @@ int main(void) { snprintf(text, sizeof text, "%.3f", sin(input)); for (;;) {} }"
 }
 
 fn check_vectors(folder: &Path, starter: &project::Starter) {
-    let program = Program::load(&folder.join("build/firmware.elf")).unwrap();
+    let program = Program::load(&folder.join("build/firmware.elf")).unwrap().0;
     let (_, bytes) = program
         .sections()
         .iter()

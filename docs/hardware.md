@@ -60,6 +60,7 @@ Without `--record`, the exit code tells whether a check failed, for automated te
 | `fault` | Stop when the program crashes, and tell why |
 | `reset` | Reset and start again |
 | `attach` | Detach and attach without disturbing the program |
+| `swo-left` | Trace does not stay on when nobody listens any more, which would block the program |
 | `attach-memory` | Flash has the right bytes just after attaching, also if the program sleeps |
 
 ## Checks by hand
@@ -76,6 +77,12 @@ Without `--record`, the exit code tells whether a check failed, for automated te
 ## Results
 
 ● passed, ✗ failed, – not possible with this chip, probe or program
+
+### NUCLEO-F446RE, 2026-12-22
+
+`stm32-jlink-onboard` · STM32F446RE · J-Link, SEGGER library 10.14 at 4000 kHz, 3300 mV · version 0.0.1+20 · macos aarch64
+
+● program · ● verify · ● registers · ● memory · ● step · ● stack · ● breakpoint · ● live · ● live-memory · ● watchpoint · ● halt · – threads · ● peripherals · ● swo · – restart · ● fault · ● reset · ● attach · ● swo-left · ● attach-memory
 
 ### NUCLEO-F446RE, 2026-12-22
 

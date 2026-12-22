@@ -482,6 +482,32 @@ fn marks_lines_without_code(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_saved_state_opens_without_the_chip(cx: &mut TestAppContext) {
+    let Some((project, _)) = debug_project("saved") else {
+        return;
+    };
+    let file = project.0.join("crash.bwstate");
+    let (workbench, mut cx) = open(&project, cx);
+    let session = workbench.read_with(&cx, |w, _| w.session.clone());
+    cx.update(|window, cx| workbench.update(cx, |w, cx| w.run_or_halt(window, cx)));
+    let halted = |w: &Workbench, cx: &gpui_kit::App| w.session.read(cx).state().is_halted();
+    wait(&workbench, &mut cx, "main", halted);
+    cx.update(|_, cx| session.update(cx, |session, cx| session.save_state(file.clone(), cx)));
+    wait(&workbench, &mut cx, "the file", |_, _| {
+        file.metadata().is_ok_and(|file| file.len() > 1000)
+    });
+    cx.update(|_, cx| session.update(cx, |session, cx| session.disconnect(cx)));
+    wait(&workbench, &mut cx, "the end", |w, cx| {
+        *w.session.read(cx).state() == api::State::Disconnected
+    });
+    cx.update(|_, cx| session.update(cx, |session, cx| session.open_state(file.clone(), cx)));
+    wait(&workbench, &mut cx, "the saved state", |w, cx| {
+        let connection = w.session.read(cx).connection();
+        halted(w, cx) && connection.is_some_and(|connection| connection.saved)
+    });
+}
+
+#[gpui_kit::test]
 fn debugging_needs_a_chip(cx: &mut TestAppContext) {
     let project = Project::new("setup");
     let (workbench, mut cx) = open(&project, cx);
@@ -582,6 +608,17 @@ fn shows_assembly_memory_and_stack(cx: &mut TestAppContext) {
                 .memory
                 .as_ref()
                 .is_some_and(|m| m.address > 0x0800_0000)
+    });
+    cx.update(|_, cx| {
+        memory.update(cx, |memory, cx| {
+            memory.show("&motor".into(), cx);
+            memory.show_variables(true, cx);
+        });
+    });
+    wait(&workbench, &mut cx, "the variables in memory", |_, cx| {
+        let cells = &memory.read(cx).cells;
+        let motor = cells.iter().filter(|cell| cell.name.starts_with("motor."));
+        motor.count() > 3
     });
     cx.update(|_, cx| {
         memory.update(cx, |memory, cx| {

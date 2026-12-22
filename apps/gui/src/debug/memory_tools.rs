@@ -286,7 +286,7 @@ impl MemoryView {
     }
 
     /// Shows a short message. There is no window in answers of the engine.
-    fn tell(&mut self, text: &str, cx: &mut Context<Self>) {
+    pub(super) fn tell(&mut self, text: &str, cx: &mut Context<Self>) {
         let text = super::session::sentence(text);
         cx.defer(move |cx| {
             let Some(window) = cx.active_window().or_else(|| cx.windows().first().copied()) else {

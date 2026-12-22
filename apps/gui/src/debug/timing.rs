@@ -85,7 +85,7 @@ impl TimingView {
         cx.notify();
     }
 
-    fn start(&mut self, cx: &mut Context<Self>) {
+    pub fn start(&mut self, cx: &mut Context<Self>) {
         self.problem = None;
         ask(&self.session, StartTiming {}, Self::answered, cx);
     }

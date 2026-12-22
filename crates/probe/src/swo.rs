@@ -159,6 +159,18 @@ pub fn stop(probe: &mut dyn Probe) -> Result<()> {
     quiet
 }
 
+/// Ends what a debugger has left on that could not end in order. A program that
+/// writes to the trace would wait forever, and no reset helps. What the program
+/// has switched on by itself stays.
+pub fn stop_left_over(probe: &mut dyn Probe) -> Result<()> {
+    // Without the flag that tells whether it is sending.
+    const SETTINGS: u32 = !(1 << 23);
+    if probe.read_u32(ITM_CONTROL)? & SETTINGS == ITM_ON {
+        stop(probe)?;
+    }
+    Ok(())
+}
+
 fn write(probe: &mut dyn Probe, address: u32, value: u32) -> Result<()> {
     probe.write_memory(address, &value.to_le_bytes())
 }

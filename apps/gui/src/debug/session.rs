@@ -9,10 +9,10 @@ use std::{
 use api::{
     Actor, Assign, BuildReport, CloseSerial, Connect, Connection, Disconnect, Evaluate, Event,
     Failure, Format, Frame, GetLocals, GetRegisters, GetStack, GetStackUse, GetStatus, Introduce,
-    ListBreakpoints, ListWatchpoints, MeasureStack, OpenSerial, Pause, Reason, RegisterValue,
-    Request, Reset, ResetSerial, Run, RunBuild, RunTo, Samples, SelectThread, SendLog, SendSerial,
-    SerialState, SetBreakpoints, SetWatch, SetWatchpoints, StackUse, State, Step, StepKind, Stop,
-    Watched, WriteProgram,
+    ListBreakpoints, ListWatchpoints, MeasureStack, OpenSerial, OpenState, Pause, Reason,
+    RegisterValue, Request, Reset, ResetSerial, Run, RunBuild, RunTo, Samples, SaveState,
+    SelectThread, SendLog, SendSerial, SerialState, SetBreakpoints, SetWatch, SetWatchpoints,
+    StackUse, State, Step, StepKind, Stop, Watched, WriteProgram,
 };
 use client::Client;
 use futures_channel::{mpsc, oneshot};
@@ -831,6 +831,22 @@ impl Session {
             cx,
         );
         cx.notify();
+    }
+
+    pub fn save_state(&mut self, file: PathBuf, cx: &mut Context<Self>) {
+        self.tell(SaveState { file }, cx);
+    }
+
+    /// Shows a saved state in place of the chip.
+    pub fn open_state(&mut self, file: PathBuf, cx: &mut Context<Self>) {
+        self.ask(
+            OpenState { file },
+            |this, result, cx| match result {
+                Ok(status) => this.connected(status.connection, cx),
+                Err(failure) => this.failed(failure, cx),
+            },
+            cx,
+        );
     }
 
     pub fn disconnect(&mut self, cx: &mut Context<Self>) {

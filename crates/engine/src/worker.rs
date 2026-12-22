@@ -32,6 +32,7 @@ use crate::{
     peripheral,
     peripheral::Peripherals,
     rules::Hits,
+    saved,
     server::{ClientId, Incoming},
     session::Session,
     terminal::{self, Terminal},
@@ -73,6 +74,8 @@ pub(crate) struct Worker {
     program: Program,
     /// The file of `program` and when it was made.
     loaded: Option<(PathBuf, SystemTime)>,
+    /// What this file contained, because a build can replace it.
+    image: Vec<u8>,
     peripherals: Peripherals,
     session: Option<Session>,
     terminal: Option<Terminal>,
@@ -119,6 +122,7 @@ impl Worker {
             breakpoints: Breakpoints::default(),
             program: Program::empty(),
             loaded: None,
+            image: Vec::new(),
             peripherals: Peripherals::default(),
             session: None,
             terminal: None,
@@ -281,6 +285,13 @@ impl Worker {
             _ => false,
         };
         let what = actions::describe(&call).filter(|_| !is_vain);
+        let session = self.session.as_ref();
+        if session.is_some_and(|session| session.connection.saved)
+            && what.is_some()
+            && !actions::connects(&call)
+        {
+            return error(saved::NOTHING_RUNS);
+        }
         let moved_by = self.moved_by.clone();
         if what.is_some() && actions::moves(&call) {
             // First, because the new state is told during the answer.
@@ -505,7 +516,7 @@ impl Worker {
         if self.building.is_some() || self.writing {
             return error("a build is already running");
         }
-        self.session = None;
+        self.end_session();
         let project = self.project()?;
         if project::esp_target(&project.target.chip).is_none() {
             let result = self.connect(true, false).and_then(|()| {
@@ -560,13 +571,13 @@ impl Worker {
         if file == self.loaded {
             return;
         }
-        (self.program, self.loaded) = match file {
-            None => (Program::empty(), None),
+        (self.program, self.image, self.loaded) = match file {
+            None => (Program::empty(), Vec::new(), None),
             Some((path, time)) => match Program::load(&path) {
-                Ok(program) => (program, Some((path, time))),
+                Ok((program, image)) => (program, image, Some((path, time))),
                 Err(error) => {
                     self.output(format!("{error}\n"));
-                    (Program::empty(), None)
+                    (Program::empty(), Vec::new(), None)
                 }
             },
         };
@@ -824,12 +835,39 @@ impl Worker {
                 reply(&request, &self.status()?)
             }
             Call::Disconnect(request) => {
-                if self.session.take().is_some() {
+                if self.session.is_some() {
+                    self.end_session();
                     self.load_program();
                     self.tell_breakpoints();
                     self.tell_state();
                 }
                 reply(&request, &())
+            }
+            Call::SaveState(request) => {
+                let project = self.project()?;
+                let device = self.peripherals.device(&self.folder, &project).ok();
+                let Some(session) = &mut self.session else {
+                    return error("no chip is connected");
+                };
+                if session.connection.saved {
+                    return error("this state is in a file already");
+                }
+                let chip = &project.target.chip;
+                saved::save(
+                    session,
+                    &self.program,
+                    device,
+                    chip,
+                    &self.image,
+                    &request.file,
+                )?;
+                reply(&request, &())
+            }
+            Call::OpenState(request) => {
+                self.open_state(&request.file)?;
+                self.tell_breakpoints();
+                self.tell_state();
+                reply(&request, &self.status()?)
             }
             Call::Run(request) => {
                 let state = self.control(Session::run)?;
@@ -1033,6 +1071,17 @@ impl Worker {
                 session.core.read_memory(address, &mut data)?;
                 reply(&request, &api::Memory { address, data })
             }
+            Call::DescribeMemory(request) => {
+                if request.length > LARGEST_READ {
+                    return error("too much memory at once");
+                }
+                let address = self.address(&request.address)?;
+                let mut data = vec![0; request.length as usize];
+                let (session, program) = self.session()?;
+                session.core.read_memory(address, &mut data)?;
+                let cells = program.cells(address, &data, request.format, &mut session.core);
+                reply(&request, &cells)
+            }
             Call::WriteMemory(request) => {
                 let address = self.address(&request.address)?;
                 let (session, _) = self.session()?;
@@ -1230,6 +1279,9 @@ impl Worker {
             (Some(_), Some(file)) => {
                 assembly::read(&disassembler, assembly::Code::Program(file), &range)?
             }
+            (Some(_), None) if !self.image.is_empty() => {
+                assembly::read(&disassembler, assembly::Code::Image(&self.image), &range)?
+            }
             _ => {
                 let core = &mut self.session()?.0.core;
                 let bytes = memory::read(core, address, assembly::UNKNOWN)?;
@@ -1250,7 +1302,7 @@ impl Worker {
             return error("the program is being written");
         }
         // Frees the probe and allows to load a new program.
-        self.session = None;
+        self.end_session();
         self.load_program();
         let project = self.project()?;
         if self.loaded.is_none() {
@@ -1312,6 +1364,47 @@ impl Worker {
             };
             session.run_to_address(program, place, 0, Reason::Start)?;
         }
+        Ok(())
+    }
+
+    fn end_session(&mut self) {
+        let ended = self.session.take();
+        if ended.is_some_and(|session| session.connection.saved) {
+            // It came with a program of its own.
+            (self.program, self.image, self.loaded) = (Program::empty(), Vec::new(), None);
+        }
+    }
+
+    /// Shows a file in place of the chip.
+    fn open_state(&mut self, file: &Path) -> Result<()> {
+        let saved = saved::open(file)?;
+        let project = self.project()?;
+        let chip = &project.target.chip;
+        if !saved.chip.eq_ignore_ascii_case(chip) {
+            return error(format!(
+                "this is the state of the chip {}, but the project is for {chip}",
+                saved.chip
+            ));
+        }
+        let name = file.file_name().unwrap_or_default().to_string_lossy();
+        let opened = open::Opened {
+            id: format!("saved:{}", file.display()),
+            name: format!("Saved state {name}"),
+            probe: saved.probe,
+            lease: None,
+            saved: Some((saved.core, saved.device)),
+        };
+        let mut session = Session::new(opened, &project, &saved.program)?;
+        session.look(&saved.program, saved.reason)?;
+        self.end_session();
+        // Without a file, because the one of the project can be another build.
+        (self.program, self.image, self.loaded) = (saved.program, saved.image, None);
+        for watch in self.watches.values_mut() {
+            watch.forget_places();
+        }
+        self.failures = 0;
+        self.moved_by = None;
+        self.session = Some(session);
         Ok(())
     }
 

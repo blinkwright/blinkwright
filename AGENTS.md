@@ -64,6 +64,7 @@ blinkwright -C firmware/boards/f446re test-board   # tests a real board
 - J-Link's library lets a program crash without stopping, and each reset by the library switches off what stops the core. `reset_and_halt` in `crates/probe-jlink` sets it again.
 - An nRF52832 answers the debugger with zeros where no memory is, without an error. The program itself crashes there.
 - A reset of an ESP32-C6 clears its breakpoints, but OpenOCD and the emulator keep them in their lists. `insert_again` in `crates/probe-esp` sets them again, also when the program restarts the chip.
+- The trace unit (ITM) of a Cortex-M stays on after a session and after a reset. If nobody takes its text, a program that prints over SWO waits forever. `swo::stop_left_over` in `crates/probe` switches it off.
 - SEGGER's functions have nearly the same names: `JLINKARM_GetNumBPs` counts the breakpoints that are set, not the free ones.
 - An engine keeps running after its window or command ends. Stop the old one after a new build, or it still answers: `pkill -f "blinkwright engine"` and `pkill -f "blinkwright-ide engine"`.
 - `blinkwright run --wait` waits forever if the program never stops. Scripts need a time limit.

@@ -159,7 +159,7 @@ features = [
   { id = "quick-fixes", step = "editor", status = "done", proof = "applies_a_correction_of_clangd", name = "Apply the corrections that clangd proposes" },
   { id = "line-commands", step = "editor", status = "done", proof = "shortcuts_change_whole_lines", name = "Comment, move and duplicate lines" },
   { id = "folding", step = "editor", status = "preview", name = "Fold functions and blocks", note = "Arrows beside the line numbers, from the editor component. Without a test or a shortcut" },
-  { id = "assembly", step = "build", name = "Colours for assembly and linker scripts" },
+  { id = "assembly", step = "build", status = "done", proof = "colors_files_of_firmware", name = "Colours for assembly and linker scripts", note = "GNU assembly fully, the ones of Keil and IAR in part" },
   { id = "register-hover", step = "inspect", status = "preview", name = "Explain a peripheral register in the code, from SVD", note = "`TIM2->CR1` and names of bits such as `TIM_CR1_CEN`, with the value while a chip is connected. Tried with the emulated chip" },
 ]
 
@@ -212,22 +212,22 @@ features = [
   { id = "conditional", step = "run", status = "preview", name = "Conditions and hit counts", note = "Works on the emulated chip. Waits for a test with real probes" },
   { id = "logpoints", step = "run", status = "preview", name = "Print a message without changing the source", note = "Works on the emulated chip. Waits for a test with real probes" },
   { id = "watchpoints", step = "inspect", status = "preview", name = "Stop when a variable changes, is read or written", note = "Works on the emulated chip. Waits for a test with real probes" },
-  { id = "disassembly", step = "inspect", status = "preview", name = "Disassembly mixed with source", note = "Works on the emulated chip. Waits for a test with real probes" },
+  { id = "disassembly", step = "inspect", status = "done", proof = "shows_the_instructions_with_their_source", name = "Disassembly mixed with source", note = "Tested on a NUCLEO-F446RE in the window" },
 ]
 
 [[area]]
 name = "Live inspection"
 features = [
-  { id = "live-watch", step = "inspect", status = "preview", name = "Live Watch: variables while the program runs", note = "Works on the emulated chip. Waits for a test with real probes" },
+  { id = "live-watch", step = "inspect", status = "done", proof = "follows_variables_while_the_program_runs", name = "Live Watch: variables while the program runs", note = "Tested on a NUCLEO-F446RE in the window" },
   { id = "live-edit", step = "inspect", status = "preview", name = "Add any C expression, change a value while running", note = "Works on the emulated chip. Waits for a test with real probes" },
   { id = "live-format", step = "inspect", status = "preview", name = "Open structures and arrays, choose the number format", note = "Works on the emulated chip. Waits for a test with real probes" },
-  { id = "live-rate", step = "inspect", status = "preview", name = "Choose the rate, see the achieved one", note = "Shows the achieved rate. Works on the emulated chip" },
-  { id = "plot", step = "inspect", status = "preview", name = "Plot variables over time", note = "Works on the emulated chip. Waits for a test with real probes" },
+  { id = "live-rate", step = "inspect", status = "done", proof = "follows_variables_while_the_program_runs", name = "Choose the rate, see the achieved one", note = "Tested on a NUCLEO-F446RE in the window" },
+  { id = "plot", step = "inspect", status = "done", proof = "follows_variables_while_the_program_runs", name = "Plot variables over time", note = "Tested on a NUCLEO-F446RE in the window" },
   { id = "record", step = "inspect", status = "preview", name = "Record values to a file", note = "`blinkwright watch` writes CSV" },
-  { id = "locals", step = "inspect", status = "preview", name = "Local variables of each function in the call stack", note = "Works on the emulated chip. Waits for a test with real probes" },
+  { id = "locals", step = "inspect", status = "done", proof = "reads_and_changes_variables", name = "Local variables of each function in the call stack", note = "Tested on a NUCLEO-F446RE in the window" },
   { id = "statics", step = "inspect", status = "preview", name = "List and filter all static variables", note = "Works on the emulated chip. Waits for a test with real probes" },
-  { id = "core-registers", step = "inspect", status = "preview", name = "Core registers", note = "Works on the emulated chip. Waits for a test with real probes" },
-  { id = "peripherals", step = "inspect", status = "preview", name = "Peripheral registers with their fields, from SVD", note = "Works on the emulated chip. Waits for a test with real probes" },
+  { id = "core-registers", step = "inspect", status = "done", proof = "reads_and_changes_variables", name = "Core registers", note = "Tested on a NUCLEO-F446RE in the window" },
+  { id = "peripherals", step = "inspect", status = "done", proof = "reads_and_changes_peripherals", name = "Peripheral registers with their fields, from SVD", note = "Tested on a NUCLEO-F446RE in the window" },
   { id = "peripheral-edit", step = "inspect", status = "preview", name = "Change a field, mark what changed, search by name", note = "Works on the emulated chip. Waits for a test with real probes" },
   { id = "register-groups", step = "inspect", status = "preview", name = "Own groups with the registers you use", note = "Works on the emulated chip. Waits for a test with real probes" },
   { id = "side-effects", step = "inspect", status = "preview", name = "Warn before reading a register that changes when read", note = "Works on the emulated chip. Waits for a test with real probes" },
@@ -235,12 +235,12 @@ features = [
   { id = "memory-any", step = "inspect", status = "preview", name = "Any address: RAM, flash, peripherals, external memory", note = "Works on the emulated chip. Waits for a test with real probes" },
   { id = "memory-edit", step = "inspect", status = "preview", name = "Edit, fill and search memory", note = "Works on the emulated chip. Waits for a test with real probes" },
   { id = "memory-compare", step = "inspect", status = "preview", name = "Save memory to a file, compare it with a file or the program", note = "Works on the emulated chip. Waits for a test with real probes" },
-  { id = "symbolic-memory", step = "inspect", name = "Memory shown as variables with names and types" },
+  { id = "symbolic-memory", step = "inspect", status = "done", proof = "shows_memory_as_variables", name = "Memory shown as variables with names and types", note = "Tested on a NUCLEO-F446RE in the window" },
   { id = "stack", step = "inspect", status = "preview", name = "Stack content and highest use, with a limit", note = "Works on the emulated chip. Waits for a test with real probes" },
   { id = "fault", step = "inspect", status = "preview", name = "Explain a fault in words, with the line that caused it", note = "Works on the emulated chip. Waits for a test with real probes" },
-  { id = "snapshot", step = "inspect", name = "Save the state of the board and open it later without hardware" },
+  { id = "snapshot", step = "inspect", status = "done", proof = "a_saved_state_shows_the_same_without_the_chip", name = "Save the state of the board and open it later without hardware", note = "Tested on a NUCLEO-F446RE in the window. Arm cores only" },
   { id = "rtt", step = "inspect", status = "preview", name = "RTT terminal", note = "Works on the emulated chip. Waits for a test with real probes" },
-  { id = "semihosting", step = "inspect", name = "Semihosting output" },
+  { id = "semihosting", step = "inspect", status = "done", proof = "prints_through_the_debugger", name = "Semihosting output", note = "Tested on a NUCLEO-F446RE. Arm cores only, output only, no files" },
 ]
 
 [[area]]

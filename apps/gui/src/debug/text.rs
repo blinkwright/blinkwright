@@ -89,6 +89,13 @@ impl Text {
         lines.join("\n")
     }
 
+    /// The line that decides how far the view scrolls to the side.
+    fn widest(&self) -> Option<usize> {
+        let lines = self.lines.iter().enumerate();
+        let widest = lines.max_by_key(|(_, line)| line.text.len());
+        widest.map(|(index, _)| index)
+    }
+
     fn at_end(&self) -> bool {
         let scroll = &self.scroll.0.borrow().base_handle;
         let (offset, most) = (scroll.offset().y, scroll.max_offset().y);
@@ -113,6 +120,7 @@ fn without_colors(text: &str) -> String {
 pub fn text_view(id: &'static str, text: &Text, cx: &App) -> impl IntoElement + use<> {
     let lines = text.lines.clone();
     let muted = cx.theme().muted_foreground;
+    let widest = text.widest();
     uniform_list(id, lines.len(), move |range, _, _| {
         range
             .map(|index| {
@@ -135,6 +143,8 @@ pub fn text_view(id: &'static str, text: &Text, cx: &App) -> impl IntoElement + 
             })
             .collect()
     })
+    .with_width_from_item(widest)
+    .with_horizontal_sizing_behavior(ListHorizontalSizingBehavior::Unconstrained)
     .track_scroll(&text.scroll)
     .size_full()
     .font_family(super::mono(cx))
@@ -175,6 +185,14 @@ mod tests {
         );
         text.clear();
         assert_eq!(text.bytes, 0);
+    }
+
+    #[test]
+    fn the_longest_line_decides_the_width() {
+        let mut text = Text::new();
+        assert_eq!(text.widest(), None);
+        text.push("short\nthe longest of them\nmiddle one\n", None);
+        assert_eq!(text.widest(), Some(1));
     }
 
     #[test]

@@ -5,6 +5,7 @@ mod bottom;
 mod inspector;
 mod memory;
 mod memory_tools;
+mod memory_variables;
 mod peripherals;
 mod plot;
 pub mod rules;

@@ -141,6 +141,13 @@ fn an_assistant_debugs_the_program() {
     let memory = json!({ "address": "&ticks_ms", "length": 4 });
     let memory = assistant.call("read_memory", memory);
     assert_eq!(memory["data"].as_str().unwrap().to_lowercase(), "34120000");
+    let place = json!({ "address": "&motor", "length": 16 });
+    let named = assistant.call("read_memory_as_variables", place);
+    let first = &named["variables"][0];
+    assert!(
+        first["name"].as_str().unwrap().starts_with("motor."),
+        "{named}"
+    );
 
     let place = json!({ "place": "motor_step" });
     let code = assistant.call("read_assembly", place);
@@ -341,4 +348,38 @@ fn everybody_sees_who_halted_the_program() {
     let state = assistant.call("control_program", run);
     assert_eq!(state["reason"], "breakpoint", "{state}");
     assert!(state.get("by").is_none(), "{state}");
+    // The engine of a project with breakpoints waits long for its clients.
+    project.text(&["break", "clear"]);
+}
+
+#[test]
+fn a_saved_state_is_there_for_everybody() {
+    let Some(project) = Project::new("saved-state") else {
+        return;
+    };
+    let mut assistant = Assistant::new(&project, "modify");
+    assistant.call("program_chip", json!({}));
+    assistant.call("control_program", json!({ "action": "halt" }));
+    let before = assistant.call("read_registers", json!({}));
+    for bad in ["../state", "/tmp/state", ""] {
+        assistant.fails("save_state", json!({ "file": bad }));
+    }
+    assistant.call("save_state", json!({ "file": "a.bwstate" }));
+    let other = project.0.join("b.bwstate");
+    project.text(&["state", "save", other.to_str().unwrap()]);
+    project.text(&["detach"]);
+
+    let status = project.text(&[
+        "state",
+        "open",
+        project.0.join("a.bwstate").to_str().unwrap(),
+    ]);
+    assert!(status.contains("Saved state a.bwstate"), "{status}");
+    assert_eq!(assistant.call("read_registers", json!({})), before);
+    let error = assistant.fails("control_program", json!({ "action": "run" }));
+    assert!(error.contains("saved state"), "{error}");
+    let state = assistant.call("open_state", json!({ "file": "b.bwstate" }));
+    assert_eq!(state["connection"]["saved"], true, "{state}");
+    assistant.call("disconnect", json!({}));
+    assert!(project.text(&["status"]).contains("Not connected"));
 }

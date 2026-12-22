@@ -166,6 +166,9 @@ impl Inspector {
             chip => chip.to_owned(),
         };
         let details = match session.connection() {
+            Some(connection) if connection.saved => {
+                format!("{} · {}", connection.core, connection.description)
+            }
             Some(connection) => {
                 let interface = match connection.interface {
                     Interface::Swd => "SWD",

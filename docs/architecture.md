@@ -64,6 +64,7 @@ blinkwright/
     tools/             Finds compilers, Zephyr, ESP-IDF and other programs, and downloads them
     mcp/               Tools for AI assistants
     language/          Language server client and clangd
+    grammars/          Colours for assembly and linker scripts
     storage/           Atomic file replacement and recovery copies
     terminal/          A shell and what it shows, for the terminal of the window
     settings/          User settings and recent folders

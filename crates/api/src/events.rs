@@ -89,6 +89,9 @@ pub struct Connection {
     /// Whether the probe and the chip can use the SWO pin.
     #[serde(default)]
     pub swo: bool,
+    /// A file with the state of a chip, in which nothing can run.
+    #[serde(default)]
+    pub saved: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

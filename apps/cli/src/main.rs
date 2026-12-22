@@ -16,7 +16,7 @@ use std::{
 };
 
 use api::*;
-use arguments::{Arguments, Break, Command, MemoryCommand, PeripheralCommand};
+use arguments::{Arguments, Break, Command, MemoryCommand, PeripheralCommand, StateAction};
 use clap::Parser as _;
 use client::Client;
 use project::Project;
@@ -1071,6 +1071,7 @@ impl Session {
             }
             Command::Detach => self.call(Disconnect {})?,
             Command::Status => self.status()?,
+            Command::State { action } => self.saved_state(action)?,
             Command::Run { wait } => {
                 self.forget_events();
                 let state = self.call(Run {})?;
@@ -1178,6 +1179,24 @@ impl Session {
             Command::Log { seconds } => self.log(seconds)?,
         }
         Ok(true)
+    }
+
+    fn saved_state(&self, action: StateAction) -> Result<()> {
+        // The engine has a working folder of its own.
+        let absolute = |file| std::path::absolute(file).map_err(|error| error.to_string());
+        match action {
+            StateAction::Save { file } => {
+                let file = absolute(file)?;
+                self.call(SaveState { file: file.clone() })?;
+                self.show(&file, |file| format!("Saved to {}", file.display()));
+            }
+            StateAction::Open { file } => {
+                let file = absolute(file)?;
+                let status = self.call(OpenState { file })?;
+                self.show(&status, output::status);
+            }
+        }
+        Ok(())
     }
 
     fn status(&self) -> Result<()> {
@@ -1535,6 +1554,19 @@ impl Session {
             } => {
                 let memory = self.call(ReadMemory { address, length })?;
                 self.show(&memory, output::memory);
+            }
+            MemoryCommand::Variables {
+                address,
+                length,
+                format,
+            } => {
+                let format = format.into();
+                let cells = self.call(DescribeMemory {
+                    address,
+                    length,
+                    format,
+                })?;
+                self.show(&cells, |cells| output::cells(cells));
             }
             MemoryCommand::Write { address, data } => {
                 let data = bytes(&data)?;

@@ -154,6 +154,11 @@ by = "command"
 name = "Detach and attach without disturbing the program"
 
 [[check]]
+id = "swo-left"
+by = "command"
+name = "Trace does not stay on when nobody listens any more, which would block the program"
+
+[[check]]
 id = "attach-memory"
 by = "command"
 name = "Flash has the right bytes just after attaching, also if the program sleeps"
@@ -303,6 +308,22 @@ probe = "J-Link, SEGGER library 10.14"
 speed_khz = 4000
 voltage_mv = 3300
 passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoint", "live", "live-memory", "watchpoint", "halt", "peripherals", "swo", "fault", "reset", "attach-memory", "attach"]
+
+[result.skipped]
+restart = "only for ESP32 so far"
+threads = "the program has no threads"
+
+[[result]]
+setup = "stm32-jlink-onboard"
+board = "NUCLEO-F446RE"
+date = "2026-12-22"
+version = "0.0.1+20"
+computer = "macos aarch64"
+chip = "STM32F446RE"
+probe = "J-Link, SEGGER library 10.14"
+speed_khz = 4000
+voltage_mv = 3300
+passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoint", "live", "live-memory", "watchpoint", "halt", "peripherals", "swo", "fault", "reset", "swo-left", "attach-memory", "attach"]
 
 [result.skipped]
 restart = "only for ESP32 so far"

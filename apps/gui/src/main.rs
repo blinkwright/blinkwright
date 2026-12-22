@@ -83,6 +83,8 @@ actions!(
         ShowSerial,
         RunOrHalt,
         Attach,
+        SaveState,
+        OpenState,
         IdentifyProgram,
         StopDebugging,
         Restart,
@@ -162,6 +164,10 @@ const COMMANDS: &[NamedAction] = &[
     ("Serial port", || Box::new(ShowSerial)),
     ("Debug, run or halt", || Box::new(RunOrHalt)),
     ("Attach to the running program", || Box::new(Attach)),
+    ("Save the state of the chip", || Box::new(SaveState)),
+    ("Open a saved state without the chip", || {
+        Box::new(OpenState)
+    }),
     ("Which commit is on the chip?", || Box::new(IdentifyProgram)),
     ("Stop debugging", || Box::new(StopDebugging)),
     ("Restart the program", || Box::new(Restart)),
@@ -218,6 +224,7 @@ fn main() {
         .with_assets(assets::Assets)
         .run(move |cx| {
             gpui_kit::init(cx);
+            files::register_languages();
             let config = settings::folder();
             preferences::init(config.as_ref().map(|c| c.join("settings.toml")), cx);
             load_theme(cx);
@@ -381,6 +388,9 @@ fn menus() -> Vec<Menu> {
             MenuItem::action("Which Commit Is on the Chip?", IdentifyProgram),
             MenuItem::action("Restart the Program", Restart),
             MenuItem::action("Stop Debugging", StopDebugging),
+            item(),
+            MenuItem::action("Save the State of the Chip…", SaveState),
+            MenuItem::action("Open a Saved State…", OpenState),
             item(),
             MenuItem::action("Step Over", StepOver),
             MenuItem::action("Step Into", StepInto),

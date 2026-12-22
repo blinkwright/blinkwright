@@ -248,7 +248,7 @@ impl Program {
         }
     }
 
-    fn text(
+    pub(crate) fn text(
         &self,
         place: &Place,
         bytes: &[u8],

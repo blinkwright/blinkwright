@@ -24,7 +24,7 @@ fn dwarf_error(error: gimli::Error) -> Error {
 }
 
 impl Program {
-    pub(crate) fn parse(data: &[u8]) -> Result<Self> {
+    pub fn parse(data: &[u8]) -> Result<Self> {
         let elf = object::File::parse(data).map_err(|e| Error(e.to_string()))?;
         let architecture = match elf.architecture() {
             object::Architecture::Arm => Architecture::Arm,

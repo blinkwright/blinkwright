@@ -19,6 +19,8 @@ const MOST_INSTRUCTIONS: usize = 400;
 const MOST_FRAMES: usize = 20;
 const MOST_LINES: usize = 200;
 const MOST_BYTES: u32 = 4096;
+/// Variables take much more text than bytes.
+const MOST_DESCRIBED: u32 = 512;
 const MOST_PATCH: usize = 1000;
 /// Points of a recording, after the statistics of all of them.
 const MOST_POINTS: usize = 40;
@@ -1083,6 +1085,47 @@ const TOOLS: &[Tool] = &[
         },
     },
     Tool {
+        name: "read_memory_as_variables",
+        title: "Read memory as variables",
+        level: Level::Observe,
+        description: "Which variables are in a part of the RAM or flash, down to members and \
+                      elements, with their values. An empty name is a place without a variable.",
+        properties: || {
+            json!({
+                "address": text("A number or an expression, such as 0x20000000 or &motor"),
+                "length": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": MOST_DESCRIBED,
+                    "description": "Number of bytes, 64 without this",
+                },
+            })
+        },
+        required: &["address"],
+        run: |chip, arguments| {
+            let MemoryArguments { address, length } = read(arguments)?;
+            if length > MOST_DESCRIBED {
+                return Err(format!("at most {MOST_DESCRIBED} bytes at once"));
+            }
+            let format = Format::Automatic;
+            let cells = chip.ask(DescribeMemory {
+                address,
+                length,
+                format,
+            })?;
+            let cells = cells.iter().map(|cell| {
+                json!({
+                    "name": cell.name,
+                    "type": cell.type_name,
+                    "address": format!("{:#010x}", cell.address),
+                    "size": cell.size,
+                    "value": cell.text,
+                })
+            });
+            Ok(json!({ "variables": cells.collect::<Vec<_>>() }))
+        },
+    },
+    Tool {
         name: "find_in_memory",
         title: "Find in memory",
         level: Level::Observe,
@@ -1274,6 +1317,44 @@ const TOOLS: &[Tool] = &[
             let Nothing {} = read(arguments)?;
             chip.ask(Disconnect {})?;
             Ok(json!({ "connected": false }))
+        },
+    },
+    Tool {
+        name: "save_state",
+        title: "Save the state of the chip",
+        level: Level::Control,
+        description: "Writes registers, memory, peripherals and the program of a halted Arm chip \
+                      to a file inside the workspace. open_state shows it later without the chip.",
+        properties: || json!({ "file": text("Workspace-relative, such as crash.bwstate") }),
+        required: &["file"],
+        run: |chip, arguments| {
+            #[derive(Deserialize)]
+            struct Save {
+                file: String,
+            }
+            let Save { file } = read(arguments)?;
+            let file = new_workspace_file(chip, &file)?;
+            chip.ask(SaveState { file: file.clone() })?;
+            Ok(json!({ "saved": file }))
+        },
+    },
+    Tool {
+        name: "open_state",
+        title: "Open a saved state",
+        level: Level::Control,
+        description: "Shows a file of save_state in place of the chip. Ends a connection to the \
+                      chip. Everything can be read as before, but nothing can run or change. \
+                      Use disconnect to close it.",
+        properties: || json!({ "file": text("Workspace-relative path") }),
+        required: &["file"],
+        run: |chip, arguments| {
+            #[derive(Deserialize)]
+            struct Open {
+                file: String,
+            }
+            let Open { file } = read(arguments)?;
+            let file = workspace_file(chip, &file)?;
+            to_json(&chip.ask(OpenState { file })?)
         },
     },
     Tool {
