@@ -60,8 +60,9 @@ requests! {
     "status" GetStatus {} -> Status;
 
     /// Tells the other clients who this one is. The reply is its number in
-    /// [`Actor`].
-    "introduce" Introduce { name: String, } -> u64;
+    /// [`Actor`]. The breakpoints of a client that `takes_breakpoints` go when
+    /// it leaves. Those of others stay, because a command ends at once.
+    "introduce" Introduce { name: String, takes_breakpoints: bool, } -> u64;
 
     /// What the clients did to the chip lately, oldest first.
     "actions" ListActions {} -> Vec<Action>;
@@ -204,6 +205,10 @@ requests! {
     "watchpoints.set" SetWatchpoints { watchpoints: Vec<Watchpoint>, } -> Vec<WatchpointStatus>;
 
     "watchpoints" ListWatchpoints {} -> Vec<WatchpointStatus>;
+
+    /// How many places the connected chip has for breakpoints, and how many
+    /// are taken.
+    "breakpoints.slots" GetSlots {} -> Option<Slots>;
 
     /// The instructions of the function at a place: its name, an address, an
     /// expression, or nothing for where the program stands. Functions also
@@ -1413,6 +1418,15 @@ impl HeapProblem {
 }
 
 /// What threads use to talk to each other and to wait.
+/// One line can need several places, and lines with the same code share them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Slots {
+    pub lines_used: usize,
+    pub lines: usize,
+    pub variables_used: usize,
+    pub variables: usize,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Objects {
     pub system: String,

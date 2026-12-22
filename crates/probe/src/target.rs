@@ -113,22 +113,74 @@ fn device_name(id: u16) -> Option<&'static str> {
     Some(match id {
         0x410 => "STM32F101/F102/F103 medium-density",
         0x411 => "STM32F2xx",
+        0x412 => "STM32F101/F102/F103 Low-density",
         0x413 => "STM32F405/F407/F415/F417",
         0x414 => "STM32F101/F103 high-density",
         0x415 => "STM32L4x1/L475/L476/L486",
+        0x416 => "STM32L100x8/L100xB/L15xx6/L15xx8/L15xxB",
+        0x417 => "STM32L05x/L06x/L010",
+        0x418 => "STM32F105/F107 Connectivity Line",
         0x419 => "STM32F42x/F43x",
+        0x420 => "STM32F100 Low/Medium density Value Line",
         0x421 => "STM32F446",
         0x422 => "STM32F302xB-xC/F303xB-xC/F358",
         0x423 => "STM32F401xB/C",
+        0x425 => "STM32L03x/L04x/L010",
+        0x427 => "STM32L100xC/L15xxC/L162xC",
+        0x428 => "STM32F100 High-density Value Line",
+        0x429 => "STM32L100x6xxA/L100x8xxA/L100xBxxA/L15xx6xxA/L15xx8xxA/L15xxBxxA",
+        0x430 => "STM32F101/F103 XL-density",
         0x431 => "STM32F411xC/E",
+        0x432 => "STM32F37xx",
         0x433 => "STM32F401xD/E",
+        0x434 => "STM32F469xx/F467xx",
         0x435 => "STM32L43x/L44x",
+        0x436 => "STM32L15xxD/L162xD",
+        0x437 => "STM32L15xxE/L162xE",
+        0x438 => "STM32F303x4-x6-x8/F328xx/F334xx",
+        0x439 => "STM32F301x4-x6-x8/F302x4-x6-x8/F318xx",
         0x440 => "STM32F05x/F030x8",
+        0x441 => "STM32F412",
+        0x442 => "STM32F09x/F030xC",
+        0x443 => "STM32C01x",
+        0x444 => "STM32F03x",
+        0x445 => "STM32F04x/F070x6",
+        0x446 => "STM32F302xE/F303xE/F398xx",
+        0x447 => "STM32L07x/L08x/L010",
+        0x448 => "STM32F07x",
         0x449 => "STM32F74x/F75x",
         0x450 => "STM32H7xx",
+        0x451 => "STM32F76x/F77x",
+        0x452 => "STM32F72x/F73x",
+        0x453 => "STM32C03x",
+        0x455 => "STM32U535/U545",
+        0x456 => "STM32G051/G061",
+        0x457 => "STM32L01x/L02x",
+        0x458 => "STM32F410",
+        0x460 => "STM32G07x/G08x",
+        0x461 => "STM32L496xx/L4A6xx",
+        0x462 => "STM32L45x/L46x",
+        0x463 => "STM32F413/F423",
+        0x464 => "STM32L41x",
+        0x466 => "STM32G03x/G04x",
+        0x467 => "STM32G0B0xx/B1xx/C1xx",
         0x468 => "STM32G43x/G44x",
         0x469 => "STM32G47x/G48x",
+        0x470 => "STM32L4Rxxx/L4Sxxx",
+        0x471 => "STM32L4Pxxx/L4Qxxx",
+        0x472 => "STM32L5xx",
+        0x474 => "STM32H50x",
+        0x479 => "STM32G491xC/E",
+        0x480 => "STM32H7A/B",
+        0x481 => "STM32U5xx",
         0x482 => "STM32U575/U585",
+        0x483 => "STM32H72x/H73x",
+        0x484 => "STM32H5xx",
+        0x492 => "STM32WBA52/54/55",
+        0x494 => "STM32WB1xxx",
+        0x495 => "STM32WB5x/35xx",
+        0x496 => "STM32WB35xx",
+        0x497 => "STM32WLxx",
         _ => return None,
     })
 }
@@ -154,6 +206,13 @@ mod tests {
         assert_eq!(info.device_id, Some(0x413));
         assert_eq!(info.revision_id, Some(0x1007));
         assert_eq!(info.device, Some("STM32F405/F407/F415/F417"));
+    }
+
+    #[test]
+    fn identifies_an_stm32_with_a_cortex_m0() {
+        let target: FakeTarget = vec![(CPUID, 0x410C_C200), (0x4001_5800, 0x1000_6444)];
+        let info = identify_with(|a| read(&target, a)).unwrap();
+        assert_eq!((info.core, info.device), ("Cortex-M0", Some("STM32F03x")));
     }
 
     #[test]

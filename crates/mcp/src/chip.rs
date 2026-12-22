@@ -49,8 +49,11 @@ impl Seen {
             }
             Event::Output(output) => self.history.output(&output.text),
             Event::Serial(state) if !state.problem.is_empty() => self.history.line(&state.problem),
-            Event::Serial(_) | Event::Breakpoints(_) | Event::Watchpoints(_) | Event::Action(_) => {
-            }
+            Event::Serial(_)
+            | Event::Breakpoints(_)
+            | Event::Watchpoints(_)
+            | Event::Slots(_)
+            | Event::Action(_) => {}
             Event::Dropped(count) => {
                 self.history.gap(count);
                 if let Some(recording) = &mut self.recording {
@@ -96,7 +99,7 @@ impl Chip {
         };
         self.name = name.into();
         if let Some(client) = &self.client {
-            client.introduce(name);
+            client.introduce_assistant(name);
         }
     }
 
@@ -128,7 +131,7 @@ impl Chip {
         };
         let client = Client::connect(&self.folder, on_event)
             .map_err(|error| format!("cannot reach the debug engine: {error}"))?;
-        client.introduce(&self.name);
+        client.introduce_assistant(&self.name);
         client
             .call(&BeCareful {})
             .map_err(|failure| failure.message)?;

@@ -390,6 +390,35 @@ fn debugs_the_demo(cx: &mut TestAppContext) {
         });
     }
 
+    // A breakpoint that is switched off keeps its place in the list only.
+    let taken = |wanted: usize| {
+        move |w: &Workbench, cx: &gpui_kit::App| {
+            let slots = w.session.read(cx).slots;
+            slots.is_some_and(|slots| slots.lines_used == wanted)
+        }
+    };
+    let enable = |enabled: bool, cx: &mut VisualTestContext| {
+        cx.update(|_, cx| {
+            workbench.update(cx, |w, cx| {
+                w.breakpoints.update(cx, |breakpoints, cx| {
+                    breakpoints.set_enabled(&main, stop, enabled);
+                    cx.notify();
+                });
+            });
+        });
+    };
+    cx.update(|_, cx| workbench.update(cx, |w, cx| w.toggle_breakpoint(stop, cx)));
+    wait(&workbench, &mut cx, "a stop", halted(stop));
+    enable(false, &mut cx);
+    wait(&workbench, &mut cx, "a free place", taken(0));
+    let listed = workbench.read_with(&cx, |w, cx| {
+        let breakpoints = w.breakpoints.read(cx);
+        breakpoints.in_file(&main).collect::<Vec<_>>()
+    });
+    assert_eq!(listed, [(stop, false)]);
+    enable(true, &mut cx);
+    wait(&workbench, &mut cx, "a taken place", taken(1));
+
     cx.simulate_keystrokes("shift-f5");
     wait(&workbench, &mut cx, "the end", |w, cx| {
         *w.session.read(cx).state() == api::State::Disconnected

@@ -228,6 +228,11 @@ fn tells_which_breakpoints_have_no_place() {
         return;
     };
     debugger.start();
+    debugger.set("main.c", &[debugger.line("main.c", "motor_step(&motor")]);
+    debugger.set_watchpoint("ticks_ms", Access::Change, Rule::default());
+    let slots = debugger.call(GetSlots {}).unwrap();
+    assert_eq!((slots.lines_used, slots.lines), (1, 5));
+    assert_eq!((slots.variables_used, slots.variables), (1, 4));
     let lines: Vec<u32> = (1..80).collect();
     let set = debugger.set("main.c", &lines);
     let no_slot = |b: &&Breakpoint| b.state == BreakpointState::NoSlot { limit: 5 };
@@ -236,6 +241,9 @@ fn tells_which_breakpoints_have_no_place() {
         set.iter()
             .any(|b| matches!(b.state, BreakpointState::Ready { .. }))
     );
+    assert_eq!(debugger.call(GetSlots {}).unwrap().lines_used, 5);
+    debugger.call(Disconnect {});
+    assert_eq!(debugger.call(GetSlots {}), None);
 }
 
 #[test]
@@ -364,6 +372,17 @@ fn reads_and_changes_variables() {
         data: vec![1, 0, 0, 0],
     });
     assert_eq!(debugger.value("ticks_ms"), "1");
+    let shown = |format| {
+        let (expression, frame) = ("ticks_ms".into(), 0);
+        let request = Evaluate {
+            expression,
+            frame,
+            format,
+        };
+        debugger.call(request).text
+    };
+    assert_eq!(shown(Format::Hex), "0x00000001");
+    assert!(shown(Format::Binary).starts_with("0b") && shown(Format::Binary).ends_with("01"));
 
     let registers = debugger.call(GetRegisters {});
     assert_eq!(registers[15].name, "pc");
@@ -1540,4 +1559,57 @@ fn shows_the_heaps_of_freertos() {
     let [empty, filled, _] = run(1, &["-DKEEPS"]).unwrap();
     assert_eq!((empty.used, filled.name.as_str()), (0, "FreeRTOS heap_1"));
     assert!((340..380).contains(&filled.used), "{filled:?}");
+}
+
+/// The program puts the threads and objects of ThreadX in all their states.
+#[test]
+fn shows_threads_and_objects_of_threadx() {
+    let program = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../firmware/threadx/build");
+    if !program.join("threads.elf").is_file() {
+        eprintln!("skipped: firmware/threadx is not built");
+        return;
+    }
+    let Some(debugger) = Debugger::open("threadx", "threads.elf", "STM32F407VG") else {
+        return;
+    };
+    debugger.start();
+    debugger.call(Run {});
+    thread::sleep(Duration::from_secs(1));
+    debugger.call(Pause {});
+
+    let threads = debugger.call(GetThreads {});
+    assert_eq!(threads.system, "ThreadX");
+    let state = |name: &str| {
+        let mut all = threads.threads.iter();
+        all.find(|one| one.name == name).unwrap().state
+    };
+    assert_eq!(state("worker"), ThreadState::Waiting);
+    assert_eq!(state("blinker"), ThreadState::Sleeping);
+    assert_eq!(state("parked"), ThreadState::Suspended);
+    assert_eq!(state("ended"), ThreadState::Ended);
+    let spinner = threads.threads.iter().find(|one| one.name == "spinner");
+    let spinner = spinner.unwrap();
+    assert_eq!(spinner.priority, 20);
+    let stack = spinner.stack.unwrap();
+    assert_eq!(stack.size, 768);
+    assert!(stack.highest.is_some_and(|most| most > 0 && most < 768));
+
+    let objects = debugger.call(GetObjects {}).objects;
+    let object = |name: &str| {
+        let mut all = objects.iter();
+        all.find(|one| one.name.as_deref() == Some(name)).unwrap()
+    };
+    let waiting = |name: &str| -> Vec<&str> {
+        let all = object(name).waiting.iter();
+        all.map(|one| one.name.as_str()).collect()
+    };
+    assert_eq!(object("ready").count, Some(3));
+    assert_eq!(object("lock").owner.as_deref(), Some("parked"));
+    assert_eq!(object("lock").count, Some(2));
+    assert_eq!(waiting("lock"), ["waiter"]);
+    assert_eq!(object("signals").bits, Some(5));
+    assert_eq!(waiting("signals"), ["listener"]);
+    assert_eq!(waiting("numbers"), ["worker"]);
+    assert_eq!(object("blocks").count, Some(1));
+    assert!(object("beat").timer.is_some() && object("once").timer.is_some());
 }

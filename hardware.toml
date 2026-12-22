@@ -565,3 +565,23 @@ passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoi
 
 [result.skipped]
 restart = "only for ESP32 so far"
+
+[[result]]
+setup = "stm32-stlink-onboard"
+board = "NUCLEO-F031K6"
+date = "2026-12-22"
+version = "0.0.1+34"
+computer = "macos aarch64"
+chip = "STM32F031K6"
+probe = "ST-LINK/V2-1, ST-LINK/V2-1, firmware J40"
+speed_khz = 4000
+voltage_mv = 3280
+passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoint", "live", "live-memory", "watchpoint", "halt", "peripherals", "options", "fault", "reset", "attach-memory", "attach"]
+
+[result.skipped]
+accesses = "not with this chip and probe"
+restart = "only for ESP32 so far"
+swo = "not with this chip and probe"
+swo-left = "not with this chip and probe"
+threads = "the program has no threads"
+timeline = "not with this chip and probe"

@@ -118,8 +118,21 @@ impl Client {
 
     /// Tells the other clients a name for this one, such as `the window`.
     pub fn introduce(&self, name: &str) {
-        let name = name.to_owned();
-        self.request(&api::Introduce { name }, |_| {});
+        self.introduce_as(name, false);
+    }
+
+    /// The same for an assistant, which cannot be asked to clean up when it
+    /// ends: the engine removes the breakpoints that it has set.
+    pub fn introduce_assistant(&self, name: &str) {
+        self.introduce_as(name, true);
+    }
+
+    fn introduce_as(&self, name: &str, takes_breakpoints: bool) {
+        let request = api::Introduce {
+            name: name.to_owned(),
+            takes_breakpoints,
+        };
+        self.request(&request, |_| {});
     }
 
     /// Sends a request. `on_answer` is called from another thread.

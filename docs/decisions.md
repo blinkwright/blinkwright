@@ -125,4 +125,4 @@ The owner allowed the packages of the xPack project, which need no installer. Bo
 
 Together, 25 of 30 tests of a session failed with 9.2.4. With 8.2.6 only the data breakpoints were tried.
 
-An emulator that hangs is worse than one that must be installed, so `blinkwright install` does not offer it. Look again when xPack has QEMU 11 or later: run `cargo test -p engine --test session` with it first in `PATH`. The host tools of the Zephyr SDK were not tried.
+An emulator that hangs is worse than one that must be installed, so `blinkwright install` does not offer it, and versions before 10 are refused. Look again when xPack has QEMU 11 or later: run `cargo test -p engine --test session` with it first in `PATH`. The host tools of the Zephyr SDK were not tried.

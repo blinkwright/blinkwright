@@ -2,7 +2,7 @@
 //! at the chip in between.
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     ops::Range,
     path::{Path, PathBuf},
     sync::{
@@ -24,7 +24,7 @@ use crate::{
     Error, Result, accesses,
     actions::{self, Actions},
     arch, assembly,
-    breakpoints::{Breakpoints, DataPlan, Plan},
+    breakpoints::{Breakpoints, DataPlan, Plan, usable},
     build::{self, Job},
     config,
     core::{changes, from_dwarf},
@@ -75,6 +75,8 @@ pub(crate) struct Worker {
     /// Who moved the program last.
     moved_by: Option<api::Actor>,
     breakpoints: Breakpoints,
+    /// Assistants, whose breakpoints go with them.
+    temporary: HashSet<ClientId>,
     program: Program,
     /// The file of `program` and when it was made.
     loaded: Option<(PathBuf, SystemTime)>,
@@ -129,6 +131,7 @@ impl Worker {
             actions: Actions::default(),
             moved_by: None,
             breakpoints: Breakpoints::default(),
+            temporary: HashSet::new(),
             program: Program::empty(),
             loaded: None,
             image: Vec::new(),
@@ -357,6 +360,11 @@ impl Worker {
         }
         self.watches.remove(&client);
         self.careful.remove(&client);
+        if self.temporary.remove(&client) && self.breakpoints.leave(client) {
+            // Nobody waits for an answer. A lost chip is noticed by itself.
+            self.apply_breakpoints().ok();
+            self.apply_watchpoints().ok();
+        }
         self.actions.forget(client);
         self.idle_since = Instant::now();
     }
@@ -457,6 +465,18 @@ impl Worker {
     fn tell_breakpoints(&mut self) {
         self.tell(&Event::Breakpoints(self.plan().breakpoints));
         self.tell(&Event::Watchpoints(self.plan_data().watchpoints));
+        self.tell(&Event::Slots(self.slots()));
+    }
+
+    fn slots(&self) -> Option<api::Slots> {
+        let session = self.session.as_ref()?;
+        let watched = self.plan_data().watched;
+        Some(api::Slots {
+            lines_used: self.plan().addresses.len(),
+            lines: usable(session.limit),
+            variables_used: watched.iter().map(|one| one.parts.len()).sum(),
+            variables: session.watch_limits.count,
+        })
     }
 
     /// Everything that changes option bytes comes through here, and real chips
@@ -749,6 +769,9 @@ impl Worker {
             }
             Call::Introduce(request) => {
                 self.actions.introduce(client, &request.name);
+                if request.takes_breakpoints {
+                    self.temporary.insert(client);
+                }
                 reply(&request, &client)
             }
             Call::ListActions(request) => reply(&request, &self.actions.list()),
@@ -981,9 +1004,10 @@ impl Worker {
             }
             Call::SetBreakpoints(request) => {
                 self.load_program();
-                let changed = self
-                    .breakpoints
-                    .set_lines(request.file.clone(), request.lines.clone());
+                let takes = self.temporary.contains(&client);
+                let changed = self.breakpoints.change_for(client, takes, |all| {
+                    all.set_lines(request.file.clone(), request.lines.clone())
+                });
                 if changed {
                     let file = request.file.file_name().unwrap_or_default();
                     let what = format!("changed the breakpoints in {}", file.to_string_lossy());
@@ -996,9 +1020,17 @@ impl Worker {
                 self.load_program();
                 reply(&request, &self.plan().breakpoints)
             }
+            Call::GetSlots(request) => {
+                self.load_program();
+                reply(&request, &self.slots())
+            }
             Call::SetWatchpoints(request) => {
                 self.load_program();
-                if self.breakpoints.set_data(request.watchpoints.clone()) {
+                let takes = self.temporary.contains(&client);
+                let changed = self.breakpoints.change_for(client, takes, |all| {
+                    all.set_data(request.watchpoints.clone())
+                });
+                if changed {
                     self.tell_action(client, "changed the watched variables".into());
                 }
                 let watchpoints = self.apply_watchpoints()?;
@@ -1636,6 +1668,7 @@ impl Worker {
             session.set_breakpoints(plan.addresses)?;
         }
         self.tell(&Event::Breakpoints(plan.breakpoints.clone()));
+        self.tell(&Event::Slots(self.slots()));
         Ok(plan.breakpoints)
     }
 
@@ -1645,6 +1678,7 @@ impl Worker {
             session.set_watchpoints(&self.program, plan.watched)?;
         }
         self.tell(&Event::Watchpoints(plan.watchpoints.clone()));
+        self.tell(&Event::Slots(self.slots()));
         Ok(plan.watchpoints)
     }
 

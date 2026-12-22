@@ -132,7 +132,13 @@ fn an_assistant_debugs_the_program() {
     let why = state["explanation"][0].as_str().unwrap();
     assert!(why.contains("from 59 to 60"), "{state}");
     let left = assistant.call("remove_breakpoint", json!({ "expression": "ticks_ms" }));
-    assert_eq!(left, json!({ "lines": [], "variables": [] }));
+    let slots = json!({
+        "lines_used": 0, "lines": 5, "variables_used": 0, "variables": 4,
+    });
+    assert_eq!(
+        left,
+        json!({ "lines": [], "variables": [], "slots": slots })
+    );
 
     // Memory and variables.
     let write = json!({ "expression": "ticks_ms", "value": "0x1234" });
@@ -281,6 +287,39 @@ fn explicit_and_automatic_cancellation_stop_the_right_build() {
         assert!(Instant::now() < deadline, "cancelled job still running");
         std::thread::sleep(Duration::from_millis(20));
     }
+}
+
+/// Its breakpoints would stop the program of whoever comes next.
+#[test]
+fn an_assistant_takes_its_breakpoints_along() {
+    let Some(project) = Project::new("leaves") else {
+        return;
+    };
+    let (file, line) = line_with("motor_step(&motor");
+    let own = format!("{}:{}", file.display(), line + 1);
+    project.text(&["break", "add", &own]);
+    let mut assistant = Assistant::new(&project, "modify");
+    assistant.call("program_chip", json!({}));
+    assistant.call("set_breakpoint", json!({ "file": file, "line": line }));
+    assistant.call("stop_at_variable", json!({ "expression": "ticks_ms" }));
+    let list = project.text(&["break", "list"]);
+    assert!(
+        list.contains("ticks_ms") && list.contains("2 of 5 places"),
+        "{list}"
+    );
+    // Killed, so it cannot clean up by itself.
+    drop(assistant);
+    let start = Instant::now();
+    loop {
+        let list = project.text(&["break", "list"]);
+        if list.contains("1 of 5 places") {
+            assert!(list.contains(&own) && !list.contains("ticks_ms"), "{list}");
+            break;
+        }
+        assert!(start.elapsed() < Duration::from_secs(5), "{list}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    project.text(&["break", "clear"]);
 }
 
 #[test]

@@ -183,7 +183,7 @@ impl BottomPanel {
         self.assembly.clone()
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "measure"))]
     pub fn variables(&self) -> Entity<VariablesView> {
         self.variables.clone()
     }

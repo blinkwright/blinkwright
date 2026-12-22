@@ -1719,8 +1719,11 @@ impl Session {
         }
         let breakpoints = self.call(ListBreakpoints {})?;
         let watchpoints = self.call(ListWatchpoints {})?;
+        let slots = self.call(GetSlots {})?;
         if self.json {
-            print_json(&serde_json::json!({ "lines": breakpoints, "data": watchpoints }));
+            print_json(
+                &serde_json::json!({ "lines": breakpoints, "data": watchpoints, "slots": slots }),
+            );
             return Ok(());
         }
         for breakpoint in &breakpoints {
@@ -1728,6 +1731,9 @@ impl Session {
         }
         for watchpoint in &watchpoints {
             print_line(&output::watchpoint(watchpoint));
+        }
+        if let Some(slots) = slots {
+            print_line(&output::slots(slots));
         }
         Ok(())
     }

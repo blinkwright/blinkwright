@@ -81,6 +81,8 @@ pub struct Session {
     pub old_registers: HashMap<String, u32>,
     /// Unknown if the program does not say where its stack is.
     pub stack_use: Option<StackUse>,
+    /// What the chip has for breakpoints, while it is connected.
+    pub slots: Option<api::Slots>,
     pub watch: Tree,
     pub locals: Tree,
     format: Format,
@@ -129,6 +131,7 @@ impl Session {
             registers: Vec::new(),
             old_registers: HashMap::new(),
             stack_use: None,
+            slots: None,
             watch: Tree::default(),
             locals: Tree::default(),
             format: Format::Automatic,
@@ -280,6 +283,7 @@ impl Session {
                 self.ask(
                     Introduce {
                         name: "the window".into(),
+                        takes_breakpoints: false,
                     },
                     |this, result, cx| {
                         this.own_number = result.ok();
@@ -310,6 +314,14 @@ impl Session {
                                 cx.notify();
                             }
                         });
+                    },
+                    cx,
+                );
+                self.ask(
+                    api::GetSlots {},
+                    |this, result, cx| {
+                        this.slots = result.unwrap_or_default();
+                        cx.notify();
                     },
                     cx,
                 );
@@ -406,6 +418,10 @@ impl Session {
             Event::State(state) => self.state_changed(state, cx),
             Event::Breakpoints(breakpoints) => self.show_breakpoints(breakpoints, cx),
             Event::Watchpoints(watchpoints) => self.show_watchpoints(watchpoints, cx),
+            Event::Slots(slots) => {
+                self.slots = slots;
+                cx.notify();
+            }
             Event::Messages(messages) => {
                 for message in messages {
                     let text = format!("{}\n", message.text);

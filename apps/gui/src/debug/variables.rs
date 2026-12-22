@@ -349,7 +349,7 @@ impl Render for VariablesView {
     }
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "measure"))]
 impl VariablesView {
     pub fn value(&self, name: &str) -> Option<&str> {
         let mut values = self.values.iter();

@@ -10,18 +10,30 @@ use crate::{
     connection, gdb,
 };
 
+/// Version 9.2 stops answering at the first data breakpoint, and loses what the
+/// debugger writes to peripherals. Version 11.2 is right, 10 was not tried.
+const OLDEST: u64 = 10;
+
 pub struct Monitor {
     reader: BufReader<Stream>,
+    /// Main and minor number.
+    version: (u64, u64),
 }
 
 impl Monitor {
     pub fn connect(address: &Address) -> Result<Self> {
         let mut monitor = Self {
             reader: BufReader::new(gdb::open(address)?),
+            version: (0, 0),
         };
-        monitor.line()?;
+        monitor.version = version(&monitor.line()?);
         monitor.execute("qmp_capabilities", json!({}))?;
         Ok(monitor)
+    }
+
+    /// For Arm chips. Espressif's own QEMU is older and was tested as it is.
+    pub fn check_version(&self) -> Result<()> {
+        check(self.version)
     }
 
     fn line(&mut self) -> Result<Value> {
@@ -90,9 +102,41 @@ fn parse(text: &str, bytes: impl Fn(u32) -> Vec<u8>) -> Vec<u8> {
         .collect()
 }
 
+fn check((main, minor): (u64, u64)) -> Result<()> {
+    // Without a number nobody knows, so it may try.
+    if main >= OLDEST || (main, minor) == (0, 0) {
+        return Ok(());
+    }
+    Err(Error::VendorLibrary(format!(
+        "QEMU {main}.{minor} is too old: it hangs at data breakpoints and loses changes of \
+         peripherals. Install QEMU 11 or later"
+    )))
+}
+
+/// From the greeting.
+fn version(greeting: &Value) -> (u64, u64) {
+    let numbers = &greeting["QMP"]["version"]["qemu"];
+    let number = |name: &str| numbers[name].as_u64().unwrap_or(0);
+    (number("major"), number("minor"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn refuses_an_old_version() {
+        let check = |main: u64, minor: u64| {
+            let numbers = json!({ "major": main, "minor": minor, "micro": 4 });
+            check(version(
+                &json!({ "QMP": { "version": { "qemu": numbers } } }),
+            ))
+        };
+        let error = check(9, 2).unwrap_err().to_string();
+        assert!(error.contains("QEMU 9.2 is too old"), "{error}");
+        assert!(check(11, 2).is_ok());
+        assert_eq!(version(&json!({})), (0, 0));
+    }
 
     #[test]
     fn reads_the_memory_listing() {

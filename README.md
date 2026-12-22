@@ -72,7 +72,7 @@ cargo run --release -p gui -- firmware/demo
 
 This opens the included motor-control demonstration. Press **F5** to build and start debugging using QEMU, without connecting a physical board.
 
-For this demonstration, install **Arm GNU Toolchain**, **CMake**, **Ninja** and **QEMU for Arm**. The IDE's **Settings → Tools** shows what is available and can install managed host tools. [QEMU](https://www.qemu.org/download/) is installed separately.
+For this demonstration, install **Arm GNU Toolchain**, **CMake**, **Ninja** and **QEMU for Arm**. The IDE's **Settings → Tools** shows what is available and can install managed host tools. [QEMU](https://www.qemu.org/download/) is installed separately. Version 11 or later is recommended, and versions before 10 do not work.
 
 On macOS, build a local development application with the Blinkwright icon for Finder and the Dock.
 
@@ -200,11 +200,11 @@ watch = ["motor.speed_rpm", "motor.current_ma", "motor.duty"]
 ## Development status
 
 <!-- progress: written by `cargo xtask features` -->
-**97 of 167 functions are done** and 62 can be tried as a preview.
+**127 of 167 functions are done** and 32 can be tried as a preview.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/progress-dark.svg">
-  <img src="docs/images/progress-light.svg" alt="Functions done in each step: Editor 31 of 32, Run control 11 of 17, Live inspection 18 of 27, Build and projects 9 of 34, Version control 17 of 18, Automation 3 of 4, Nordic, ESP32 and Zephyr 6 of 18, Trace and timing 2 of 9, More hardware 0 of 8">
+  <img src="docs/images/progress-light.svg" alt="Functions done in each step: Editor 31 of 32, Run control 15 of 17, Live inspection 24 of 27, Build and projects 22 of 34, Version control 17 of 18, Automation 3 of 4, Nordic, ESP32 and Zephyr 6 of 18, Trace and timing 9 of 9, More hardware 0 of 8">
 </picture>
 <!-- /progress -->
 

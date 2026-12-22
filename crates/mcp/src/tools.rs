@@ -2686,6 +2686,7 @@ fn breakpoints(chip: &mut Chip) -> Result<Value> {
     Ok(json!({
         "lines": to_json(&chip.ask(ListBreakpoints {})?)?,
         "variables": to_json(&chip.ask(ListWatchpoints {})?)?,
+        "slots": to_json(&chip.ask(GetSlots {})?)?,
     }))
 }
 

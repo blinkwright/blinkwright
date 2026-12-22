@@ -10,10 +10,18 @@ use api::{Access, Breakpoint, BreakpointState, LineBreakpoint, Rule, WatchpointS
 use probe::{Watchpoint, WatchpointLimits};
 use symbols::{Place, Program};
 
-use crate::rules::{Hits, Key, Mark};
+use crate::{
+    rules::{Hits, Key, Mark},
+    server::ClientId,
+};
 
 /// One comparator stays free for steps.
 const RESERVED: usize = 1;
+
+/// How many of the comparators of a chip can hold breakpoints.
+pub(crate) fn usable(limit: usize) -> usize {
+    limit.saturating_sub(RESERVED)
+}
 
 /// They stay when the chip is disconnected.
 #[derive(Default)]
@@ -21,6 +29,8 @@ pub(crate) struct Breakpoints {
     /// Rules by file and line.
     lines: BTreeMap<PathBuf, BTreeMap<u32, Rule>>,
     data: Vec<api::Watchpoint>,
+    /// Those that go when their client leaves.
+    borrowed: Vec<(ClientId, Mark)>,
 }
 
 /// What to set on the chip for the breakpoints.
@@ -74,6 +84,54 @@ impl Breakpoints {
         self.data != before
     }
 
+    fn marks(&self) -> Vec<Mark> {
+        let lines = self.lines.iter().flat_map(|(file, lines)| {
+            lines.iter().map(|(&line, rule)| Mark {
+                key: Key::Line(file.clone(), line),
+                rule: rule.clone(),
+            })
+        });
+        lines.chain(self.data.iter().map(mark_of)).collect()
+    }
+
+    /// Does `change` for a client. What is new then goes with this client if it
+    /// `takes` its breakpoints. What another client changes belongs to that one.
+    pub fn change_for(
+        &mut self,
+        client: ClientId,
+        takes: bool,
+        change: impl FnOnce(&mut Self) -> bool,
+    ) -> bool {
+        let before = self.marks();
+        let changed = change(self);
+        let after = self.marks();
+        self.borrowed.retain(|(_, mark)| after.contains(mark));
+        if takes {
+            let new = after.into_iter().filter(|mark| !before.contains(mark));
+            self.borrowed.extend(new.map(|mark| (client, mark)));
+        }
+        changed
+    }
+
+    /// Removes what only this client wanted. Returns true if there was any.
+    pub fn leave(&mut self, client: ClientId) -> bool {
+        let borrowed = std::mem::take(&mut self.borrowed).into_iter();
+        let (gone, kept): (Vec<_>, _) = borrowed.partition(|(owner, _)| *owner == client);
+        self.borrowed = kept;
+        for (_, mark) in &gone {
+            match &mark.key {
+                Key::Line(file, line) => {
+                    if let Some(lines) = self.lines.get_mut(file) {
+                        lines.remove(line);
+                    }
+                }
+                Key::Data(..) => self.data.retain(|data| mark_of(data) != *mark),
+            }
+        }
+        self.lines.retain(|_, lines| !lines.is_empty());
+        !gone.is_empty()
+    }
+
     pub fn is_empty(&self) -> bool {
         self.lines.is_empty() && self.data.is_empty()
     }
@@ -87,7 +145,7 @@ impl Breakpoints {
     /// Finds the code of all lines. `limit` is the number of comparators of
     /// the connected chip.
     pub fn plan(&self, program: Option<&Program>, limit: Option<usize>, hits: &Hits) -> Plan {
-        let slots = limit.map_or(usize::MAX, |limit| limit.saturating_sub(RESERVED));
+        let slots = limit.map_or(usize::MAX, usable);
         let mut plan = Plan {
             breakpoints: Vec::new(),
             addresses: BTreeMap::new(),
@@ -125,10 +183,7 @@ impl Breakpoints {
         };
         let mut free = limits.map_or(usize::MAX, |limits| limits.count);
         for wanted in &self.data {
-            let mark = Mark {
-                key: Key::Data(wanted.expression.clone(), wanted.access),
-                rule: wanted.rule.clone(),
-            };
+            let mark = mark_of(wanted);
             let size = limits.map_or(4, |limits| limits.size);
             let hits = hits.get(&mark).copied().unwrap_or(0);
             let state = match watched(program, wanted, mark, size) {
@@ -153,6 +208,13 @@ impl Breakpoints {
             });
         }
         plan
+    }
+}
+
+fn mark_of(data: &api::Watchpoint) -> Mark {
+    Mark {
+        key: Key::Data(data.expression.clone(), data.access),
+        rule: data.rule.clone(),
     }
 }
 
@@ -242,7 +304,36 @@ fn split(address: u32, size: u32, largest: u32) -> Vec<(u32, u32)> {
 
 #[cfg(test)]
 mod tests {
-    use super::split;
+    use super::{Breakpoints, split};
+    use api::{LineBreakpoint, Rule};
+
+    fn lines(numbers: &[u32]) -> Vec<LineBreakpoint> {
+        let rule = Rule::default();
+        let line = |&line| LineBreakpoint {
+            line,
+            rule: rule.clone(),
+        };
+        numbers.iter().map(line).collect()
+    }
+
+    #[test]
+    fn a_client_takes_only_its_own_breakpoints() {
+        let mut all = Breakpoints::default();
+        let set = |all: &mut Breakpoints, client, takes, numbers: &[u32]| {
+            all.change_for(client, takes, |all| {
+                all.set_lines("main.c".into(), lines(numbers))
+            })
+        };
+        set(&mut all, 1, false, &[10]);
+        set(&mut all, 2, true, &[10, 20, 30]);
+        // The window sends all lines of the file and has removed one.
+        set(&mut all, 1, false, &[10, 20, 40]);
+        assert!(!all.leave(1));
+        assert!(all.leave(2));
+        let left: Vec<_> = all.lines.values().flat_map(|lines| lines.keys()).collect();
+        assert_eq!(left, [&10, &40]);
+        assert!(!all.leave(2));
+    }
 
     #[test]
     fn covers_variables_with_few_units() {

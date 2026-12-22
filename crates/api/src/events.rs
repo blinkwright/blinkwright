@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Halt, Interface, Location, Variable};
+use crate::{Halt, Interface, Location, Slots, Variable};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "event", content = "data", rename_all = "snake_case")]
@@ -14,6 +14,8 @@ pub enum Event {
     State(State),
     Breakpoints(Vec<Breakpoint>),
     Watchpoints(Vec<WatchpointStatus>),
+    /// Nothing without a chip.
+    Slots(Option<Slots>),
     /// Texts of breakpoints that print instead of stopping.
     Messages(Vec<Printed>),
     Samples(Samples),

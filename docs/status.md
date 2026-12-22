@@ -10,7 +10,7 @@ The editor, the build, the debugger, the command line and the MCP server work wi
 | --- | --- | --- |
 | NUCLEO-F446RE | Its ST-LINK, turned into a J-Link | All checks passed |
 | NUCLEO-F401RE | Its ST-LINK/V2-1 | All checks passed, also with FreeRTOS, ThreadX, LLVM and in the window |
-| NUCLEO-F031K6 | Its ST-LINK/V2-1 | All checks passed |
+| NUCLEO-F031K6 | Its ST-LINK/V2-1 | All 17 checks that apply passed, also in the window |
 | STM32F746G-DISCO | Its ST-LINK/V2-1, and the same turned into a J-Link | All checks passed with both |
 | nRF52-DK | Its J-Link | All checks passed, also with Zephyr |
 | nRF54L15-DK | Its J-Link | All 17 checks that apply passed, with Zephyr |
@@ -20,6 +20,13 @@ The details are in [hardware.md](hardware.md).
 
 ## Current development
 
+- The NUCLEO-F031K6 with its ST-LINK/V2-1 passed all 17 checks that apply, and the automatic run of the window. Its HAL starter changed the LED pin every 500 ms, its plain starter ran, and the heap of newlib-nano and semihosting gave the right result in 4 KB of RAM.
+- Its option bytes were refused before, because the engine knew the names of only 18 STM32 families. It now knows 70, from the files of STM32CubeProgrammer. The values were the same as those that ST's program shows. Only the families on tested boards were seen on a chip.
+- Breakpoints and data breakpoints of an assistant go when its MCP server ends, also if it was killed. Those of the window and the command line stay. Before, they stopped the program of whoever came next.
+- With QEMU older than version 10 an emulated Arm chip is refused, and the message tells what to install. Tried with xPack 9.2.4.
+- The window, `blinkwright break list` and MCP `list_breakpoints` tell how many places for breakpoints the chip has and how many are taken, with protocol +34.
+- The run of the window with a real board also checks the marks of changed bytes and registers, own groups, search, registers that change when read, the filter of variables, hints of registers, and a breakpoint that is switched off. It passed on both boards, on the F401RE also in the light theme.
+- 30 functions went from `preview` to `done`, each with a test. What is left waits for other boards, Windows or Linux, or has a part missing, which its note names.
 - The NUCLEO-F401RE with its ST-LINK/V2-1 closed what had waited for a real board. Three runs of `test-board` are recorded: the board program, FreeRTOS and ThreadX. Without a record, the board program built with Arm's LLVM at `-O2` passed the same 21 checks. In the window the automatic run passed: breakpoint, steps, 998 samples per second, serial port, a crash, a saved state, timing and timeline. On the command line these gave the right result: the heap of newlib-nano and FreeRTOS with a damaged block, what each thread can need of its stack, semihosting, RTT, conditions, printed messages, data breakpoints, memory, and the commit of the program. Over MCP a session with breakpoints and variables worked. The starters with and without HAL ran. `features.toml` has the new states, and says what is still open. No fault was found.
 - The FreeRTOS and ThreadX programs for that run were copies of `firmware/freertos` and `firmware/threadx` with 512 KB of flash, 96 KB of RAM, 16 MHz and `core_clock_hz = 16000000`. Without the last line the checks over SWO fail, because these programs do not name the speed of their core.
 - QEMU of the xPack project was tried and is not offered, because it hangs at data breakpoints, see [decision 17](decisions.md#17-where-qemu-comes-from).
@@ -195,18 +202,16 @@ The [community validation plan](delivery.md#community-hardware-validation-and-ai
    1. Adafruit ESP32 Feather (ESP-WROOM-32): J-Link at GPIO 12 to 15, and USB for its power and serial port.
    2. An own board with an ESP32-WROOM-32D: the same, if these pins can be reached.
    3. nRF54LM20-DK and nRF9151-DK, with the programs of Zephyr. Read the protection first, because unlocking erases the chip.
-2. **The window with more boards.** So far only the NUCLEO-F446RE with J-Link and the NUCLEO-F401RE with ST-LINK were used in it. The checks by hand in [hardware.md](hardware.md) belong to it.
+2. **The window with more boards.** So far only the NUCLEO-F446RE with J-Link, and the NUCLEO-F401RE and F031K6 with ST-LINK were used in it. The checks by hand in [hardware.md](hardware.md) belong to it.
 3. **A look at the window together with the owner**: threads, timing, settings. It was built while the monitor was off.
 4. Set what real boards have proven to `done` in `features.toml`.
 5. Then the roadmap: registers of the other core of an ESP32, unlock a Nordic chip, both cores of an nRF5340.
 
 ## Known problems
 
-- QEMU 9.2.4 and 8.2.6 hang at the first data breakpoint, and 9.2.4 loses what the debugger writes to peripherals. Linux distributions may have such versions. QEMU 11.2 works. Blinkwright does not check the version yet.
-- A breakpoint that an assistant has set stays after its MCP server has ended, and stops the program of the next client.
+- QEMU 9.2.4 and 8.2.6 hang at the first data breakpoint, and 9.2.4 loses what the debugger writes to peripherals. Linux distributions may have such versions. QEMU 11.2 works. Blinkwright refuses versions before 10 for Arm chips. Version 10 was not tried.
 - If another debugger leaves an ESP32-C6 halted, its watchdog resets it, and the next connection takes 5 seconds.
 - If a program on an ESP32 restarts the chip, breakpoints in its RAM can be lost. Those in the flash are set again.
-- The F031K6 was tested before `test-board` had the checks `fault` and `attach-memory`. Run it again when it is connected.
 - The first 250 ms of text over SWO are lost if the program changes the speed of its core at the start.
 - If several interrupts come at the same moment, SWO loses some of them. The chip has too little memory for more, and `timing` tells the number of gaps.
 - The engine of the window ignores a normal request to end (SIGTERM). It ends by itself after the last client has left.

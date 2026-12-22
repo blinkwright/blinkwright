@@ -2,7 +2,7 @@
 
 # Features
 
-**97 of 167 done**, 62 in preview. The order of work is in the [roadmap](roadmap.md).
+**127 of 167 done**, 32 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -59,7 +59,7 @@
 
 ## Code editing
 
-19 of 20 done
+20 of 20 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -82,16 +82,16 @@
 | Comment, move and duplicate lines | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
 | Fold functions and blocks<br><sub>Arrows beside the line numbers, a shortcut, and commands for all blocks</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
 | Colours for assembly and linker scripts<br><sub>GNU assembly fully, the ones of Keil and IAR in part</sub> | [● Done](../apps/gui/src/files.rs) | Build and projects |
-| Explain a peripheral register in the code, from SVD<br><sub>`TIM2->CR1` and names of bits such as `TIM_CR1_CEN`, with the value while a chip is connected. Tried with the emulated chip</sub> | ◐ Preview | Live inspection |
+| Explain a peripheral register in the code, from SVD<br><sub>`TIM2->CR1` and names of bits such as `TIM_CR1_CEN`, with the value while a chip is connected. Tested on a NUCLEO-F401RE and a NUCLEO-F031K6</sub> | [● Done](../apps/gui/src/register_hover.rs) | Live inspection |
 
 ## Probes and targets
 
-3 of 11 done
+5 of 11 done
 
 | Function | Status | Step |
 | --- | --- | --- |
-| Find connected probes<br><sub>Found the ST-LINK of a NUCLEO-F401RE. An automated test is missing</sub> | ◐ Preview | Run control |
-| Identify an STM32 without reset or halt<br><sub>Works on a NUCLEO-F401RE with its ST-LINK. An automated test is missing</sub> | ◐ Preview | Run control |
+| Find connected probes<br><sub>Tested with J-Link, two ST-LINK/V2-1 at once and an ESP32-C6</sub> | [● Done](../crates/probe/src/discovery.rs) | Run control |
+| Identify an STM32 without reset or halt<br><sub>Tested on a NUCLEO-F401RE and a NUCLEO-F031K6 with their ST-LINK</sub> | [● Done](../crates/probe/src/target.rs) | Run control |
 | J-Link: full control<br><sub>SEGGER's library. Waits for a test with real probes</sub> | ◐ Preview | Run control |
 | ST-LINK/V2, V2-1, V3: full control<br><sub>Our own driver. ST-LINK/V2-1 passed all checks on three Nucleo and Discovery boards. V2 and V3 wait for a test</sub> | ◐ Preview | Run control |
 | Attach to a running program without reset<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](../apps/cli/tests/debugging.rs) | Run control |
@@ -129,17 +129,17 @@
 
 ## Run control
 
-9 of 11 done
+11 of 11 done
 
 | Function | Status | Step |
 | --- | --- | --- |
 | Breakpoints with a click beside the line<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK, in the window too</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Run control |
-| List of breakpoints, to switch off or remove<br><sub>On a NUCLEO-F401RE lines were added, listed and cleared. Switching off was not tried there</sub> | ◐ Preview | Run control |
+| List of breakpoints, to switch off or remove<br><sub>Tested in the window on a NUCLEO-F401RE and a NUCLEO-F031K6</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Run control |
 | Run, halt, step over<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK, in the window too</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Run control |
 | Step into, step out, run to cursor, step one instruction<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](../crates/engine/tests/session.rs) | Run control |
 | Reset, and reset then halt<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](../crates/engine/tests/session.rs) | Run control |
 | Call stack<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK, in the window too</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Run control |
-| True state of each breakpoint and free hardware slots<br><sub>A NUCLEO-F401RE told which breakpoints exceed its limit. The free slots were not looked at</sub> | ◐ Preview | Run control |
+| True state of each breakpoint and free hardware slots<br><sub>Tested in the window on a NUCLEO-F401RE and a NUCLEO-F031K6</sub> | [● Done](../crates/engine/tests/session.rs) | Run control |
 | Conditions and hit counts<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](../crates/engine/tests/session.rs) | Run control |
 | Print a message without changing the source<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](../crates/engine/tests/session.rs) | Run control |
 | Stop when a variable changes, is read or written<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
@@ -147,24 +147,24 @@
 
 ## Live inspection
 
-16 of 23 done
+21 of 23 done
 
 | Function | Status | Step |
 | --- | --- | --- |
 | Live Watch: variables while the program runs<br><sub>Tested on a NUCLEO-F446RE in the window</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
 | Add any C expression, change a value while running<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
-| Open structures and arrays, choose the number format<br><sub>On a NUCLEO-F401RE structures, hexadecimal and binary. Arrays only on the emulated chip</sub> | ◐ Preview | Live inspection |
+| Open structures and arrays, choose the number format<br><sub>Structures, arrays, hexadecimal and binary. Tested on a NUCLEO-F401RE</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
 | Choose the rate, see the achieved one<br><sub>Tested on a NUCLEO-F446RE in the window</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
 | Plot variables over time<br><sub>Tested on a NUCLEO-F446RE in the window</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
 | Record values to a file<br><sub>`blinkwright watch` writes CSV. Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](../apps/cli/tests/debugging.rs) | Live inspection |
 | Local variables of each function in the call stack<br><sub>Tested on a NUCLEO-F446RE in the window</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
-| List and filter all static variables<br><sub>The list with values was seen with a NUCLEO-F401RE. The filter only on the emulated chip</sub> | ◐ Preview | Live inspection |
+| List and filter all static variables<br><sub>Tested in the window on a NUCLEO-F401RE and a NUCLEO-F031K6</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Live inspection |
 | Core registers<br><sub>Tested on a NUCLEO-F446RE in the window</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
 | Peripheral registers with their fields, from SVD<br><sub>Tested on a NUCLEO-F446RE in the window</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
-| Change a field, mark what changed, search by name<br><sub>On a NUCLEO-F401RE a field was changed. Marks and search in the window only on the emulated chip</sub> | ◐ Preview | Live inspection |
-| Own groups with the registers you use<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
-| Warn before reading a register that changes when read<br><sub>A NUCLEO-F401RE showed the data register of USART2 as changing when read, without reading it. The question before reading was tried only on the emulated chip</sub> | ◐ Preview | Live inspection |
-| Memory view with changed bytes marked<br><sub>Seen in the window with a NUCLEO-F401RE. The marks only on the emulated chip</sub> | ◐ Preview | Live inspection |
+| Change a field, mark what changed, search by name<br><sub>Tested on a NUCLEO-F401RE. Marks and search also on a NUCLEO-F031K6</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
+| Own groups with the registers you use<br><sub>Tested in the window on a NUCLEO-F401RE and a NUCLEO-F031K6</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Live inspection |
+| Warn before reading a register that changes when read<br><sub>Tested on a NUCLEO-F401RE and a NUCLEO-F031K6: the data register of the serial port is marked and not read by itself. The button that reads it anyway was not pressed there. An automated test in the window covers the rest</sub> | ◐ Preview | Live inspection |
+| Memory view with changed bytes marked<br><sub>Tested in the window on a NUCLEO-F401RE and a NUCLEO-F031K6</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Live inspection |
 | Any address: RAM, flash, peripherals, external memory<br><sub>RAM, flash and peripherals of a NUCLEO-F401RE. External memory waits for a comparison</sub> | ◐ Preview | Live inspection |
 | Edit, fill and search memory<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
 | Save memory to a file, compare it with a file or the program<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
@@ -177,40 +177,40 @@
 
 ## Build and flash
 
-9 of 35 done
+22 of 35 done
 
 | Function | Status | Step |
 | --- | --- | --- |
-| Build with CMake and Ninja, errors linked to the source<br><sub>The wanted build command can be set in the project</sub> | ◐ Preview | Build and projects |
-| Cancel a build and prevent automatic programming<br><sub>Tested on macOS with GUI, CLI and MCP clients</sub> | ◐ Preview | Build and projects |
+| Build with CMake and Ninja, errors linked to the source<br><sub>The wanted build command can be set in the project</sub> | [● Done](../crates/engine/tests/session.rs) | Build and projects |
+| Cancel a build and prevent automatic programming<br><sub>Tested on macOS with GUI, CLI and MCP clients</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Build and projects |
 | Download the Arm GNU compiler, CMake and Ninja, with a fixed version | [● Done](../crates/tools/src/install.rs) | Build and projects |
 | Download the LLVM compiler for Arm<br><sub>Optional. A starter and the demo were built and debugged on the emulated chip, and the board program at -O2 passed all checks on a NUCLEO-F401RE. The packages for Windows and Linux were not tried</sub> | ◐ Preview | Build and projects |
 | Program, verify and erase flash<br><sub>Writes and verifies ELF files, tested on a NUCLEO-F401RE. There is no command that only erases</sub> | ◐ Preview | Build and projects |
 | Write external flash of the emulated STM32F405 and F407<br><sub>Only the debugger sees it. QEMU has no such memory for the program</sub> | [● Done](../crates/engine/tests/session.rs) | Build and projects |
 | Write external flash of an STM32, with ST's loaders<br><sub>Through STM32CubeProgrammer with an ST-LINK. Tested on an STM32F746G-DISCO. J-Link uses SEGGER's own loaders, which were not tried</sub> | [● Done](../crates/probe-stlink/src/programmer.rs) | Build and projects |
-| Read the option bytes and protection of an STM32<br><sub>Never writes. All values of an STM32F401 were the same as in STM32CubeProgrammer. Other chips were not tried</sub> | ◐ Preview | Build and projects |
+| Read the option bytes and protection of an STM32<br><sub>Never writes. All values of an STM32F401 and an STM32F031 were the same as in STM32CubeProgrammer. Other chips were not tried</sub> | [● Done](../crates/peripherals/src/options.rs) | Build and projects |
 | Change option bytes and protection of the emulated STM32F405 and F407 | [● Done](../crates/engine/tests/session.rs) | Build and projects |
 | Change option bytes and protection of real chips<br><sub>Always ask first. Never set protection level 2, which is for ever</sub> | ○ Planned | Build and projects |
 | Install everything that the chosen board needs with one button<br><sub>With sizes, and with ST's licence, which the user accepts. ST's HAL and CMSIS for the F0 and F4 and the Pico SDK too. Waits for a complete installation of STM32CubeProgrammer. J-Link from SEGGER's website, then found by itself</sub> | ◐ Preview | Build and projects |
 | Install missing build tools for a starter and recheck its SDK<br><sub>Versioned host packages, ST's drivers for the F0 and F4 and the Pico SDK in GUI, CLI and MCP. Zephyr and ESP-IDF use vendor guides.</sub> | ◐ Preview | Build and projects |
-| Check local tools before creating a project<br><sub>Check Cube package versions, detect Zephyr and ESP-IDF versions and verify stable ESP-IDF targets offline.</sub> | ◐ Preview | Build and projects |
-| Board-independent firmware starters<br><sub>Six exact STM32 layouts including STM32F407VG with CCMRAM, local Nordic nRF52 suggestions for Zephyr and eleven ESP-IDF chip targets</sub> | ◐ Preview | Build and projects |
-| Discover MCU names from local vendor catalogs and SDKs<br><sub>Local CubeMX variants, Nordic Zephyr variants, ESP-IDF headers, starter and J-Link names with source versions when available</sub> | ◐ Preview | Build and projects |
-| Show target provenance, memory regions and separate build, flash and debug capabilities<br><sub>Source versions, build declarations, reviewed STM32 ranges, J-Link core device names and separate historical flash/debug checks for exact tested combinations</sub> | ◐ Preview | Build and projects |
-| Edit linker memory regions with overlap and address checks<br><sub>Numeric GNU ld regions, undo, stale file checks, reviewed bank limits, unassigned gaps and reserved range drafts with independent linker assertions</sub> | ◐ Preview | Build and projects |
+| Check local tools before creating a project<br><sub>Check Cube package versions, detect Zephyr and ESP-IDF versions and verify stable ESP-IDF targets offline.</sub> | [● Done](../crates/tools/src/sdk.rs) | Build and projects |
+| Board-independent firmware starters<br><sub>Six exact STM32 layouts including STM32F407VG with CCMRAM, local Nordic nRF52 suggestions for Zephyr and eleven ESP-IDF chip targets</sub> | [● Done](../crates/project/src/templates.rs) | Build and projects |
+| Discover MCU names from local vendor catalogs and SDKs<br><sub>Local CubeMX variants, Nordic Zephyr variants, ESP-IDF headers, starter and J-Link names with source versions when available</sub> | [● Done](../crates/engine/src/catalog.rs) | Build and projects |
+| Show target provenance, memory regions and separate build, flash and debug capabilities<br><sub>Source versions, build declarations, reviewed STM32 ranges, J-Link core device names and separate historical flash/debug checks for exact tested combinations</sub> | [● Done](../crates/engine/src/catalog.rs) | Build and projects |
+| Edit linker memory regions with overlap and address checks<br><sub>Numeric GNU ld regions, undo, stale file checks, reviewed bank limits, unassigned gaps and reserved range drafts with independent linker assertions</sub> | [● Done](../crates/project/src/linker.rs) | Build and projects |
 | Map sections, stack, heap and reserved ranges with a link map view<br><sub>GNU ld map coverage, comparisons and reserved ranges. STM32 starter .data and .bss placement, RAM splits and heap and stack reservations. Map coverage and a review before editing. Exact custom FLASH constants and uninitialized RAM buffers. Runtime measurements pending.</sub> | ◐ Preview | Build and projects |
-| Configure pre-build and post-build programs and arguments<br><sub>Ordered local before and after programs, literal arguments, working directory, timeout and failure policy. MCP reports activation and counts</sub> | ◐ Preview | Build and projects |
+| Configure pre-build and post-build programs and arguments<br><sub>Ordered local before and after programs, literal arguments, working directory, timeout and failure policy. MCP reports activation and counts</sub> | [● Done](../crates/engine/src/build.rs) | Build and projects |
 | Show what a build runs, with the compiler and linker calls<br><sub>Compiler and linker calls are those of the last build. The linker call needs Ninja</sub> | [● Done](../apps/cli/tests/starters.rs) | Build and projects |
-| Edit defines, include paths, optimization, warnings and build profiles<br><sub>Choose profile, optimization, defines and probe for new STM32 firmware. Select existing explicit CMake preset pairs and corresponding image paths. Review STM32 starter optimization, debug information, warnings, LTO, definitions, include paths, unused code removal, newlib-nano, C library heap, libraries and linker options</sub> | ◐ Preview | Build and projects |
-| Configure map files, size reports and HEX and BIN export<br><sub>STM32 starters choose HEX and BIN, their name, the fill byte, the map and the memory report of the linker for each build. Any other project exports its built program with its bootloader on request, except ESP-IDF, whose own tool does it</sub> | ◐ Preview | Build and projects |
+| Edit defines, include paths, optimization, warnings and build profiles<br><sub>Choose profile, optimization, defines and probe for new STM32 firmware. Select existing explicit CMake preset pairs and corresponding image paths. Review STM32 starter optimization, debug information, warnings, LTO, definitions, include paths, unused code removal, newlib-nano, C library heap, libraries and linker options</sub> | [● Done](../crates/project/src/compiler.rs) | Build and projects |
+| Configure map files, size reports and HEX and BIN export<br><sub>STM32 starters choose HEX and BIN, their name, the fill byte, the map and the memory report of the linker for each build. Any other project exports its built program with its bootloader on request, except ESP-IDF, whose own tool does it</sub> | [● Done](../crates/project/src/export.rs) | Build and projects |
 | Show file type icons in the workspace and tabs | [● Done](../apps/gui/src/files.rs) | Build and projects |
-| Browse binary files by offset, hex bytes and ASCII<br><sub>Read-only 256-byte pages, exact resumable hex search and page comparison in GUI, CLI and MCP</sub> | ◐ Preview | Build and projects |
+| Browse binary files by offset, hex bytes and ASCII<br><sub>Read-only 256-byte pages, exact resumable hex search and page comparison in GUI, CLI and MCP</sub> | [● Done](../crates/project/src/bytes.rs) | Build and projects |
 | Inspect Intel HEX addresses, gaps, records and checksums<br><sub>Verified segments with gaps and sample bytes. Record navigation pending</sub> | ◐ Preview | Build and projects |
 | Switch between Markdown source and rendered preview<br><sub>Passive text, headings, lists, tables and code. No network or active content</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Build and projects |
 | Open CubeMX and other project formats as text or in a registered tool<br><sub>Workspace command for CubeMX, IAR and Keil via OS associations. Manual application selection remains open</sub> | ◐ Preview | Build and projects |
 | Run external static analysis with MISRA C and other safety rule profiles<br><sub>clang-tidy for all own files of the last build, with findings in the list of problems, on the command line and over MCP. The GCC analyzer for STM32 starters. MISRA C is pending</sub> | ◐ Preview | Build and projects |
-| New project from a chip or a board<br><sub>Welcome screen, searchable targets, compatible applications, destination validation and optional first build</sub> | ◐ Preview | Build and projects |
-| STM32 HAL blink starters with pinned CubeF0 and CubeF4 packages<br><sub>Standalone builds and vector checks on F031K6, F401RE and F446RE templates. The one for the F401RE ran on its board: the LED pin changed every 500 ms. The other two wait for theirs.</sub> | ◐ Preview | Build and projects |
+| New project from a chip or a board<br><sub>Welcome screen, searchable targets, compatible applications, destination validation and optional first build</sub> | [● Done](../apps/cli/tests/starters.rs) | Build and projects |
+| STM32 HAL blink starters with pinned CubeF0 and CubeF4 packages<br><sub>Standalone builds and vector checks on F031K6, F401RE and F446RE templates. Those for the F401RE and the F031K6 ran on their boards: the LED pin changed every 500 ms. The one for the F446RE waits for its board</sub> | ◐ Preview | Build and projects |
 | Open STM32CubeMX projects that use CMake<br><sub>Inspect one .ioc file and confirm the chip before import. CubeMX launch and regeneration remain open</sub> | ◐ Preview | Build and projects |
 | Flash and RAM use by region, file and symbol | [● Done](../apps/cli/tests/starters.rs) | Build and projects |
 | Stack use by call path, without running<br><sub>Arm Cortex-M and 32-bit RISC-V. Compared with GCC for M0, M4, M33 and six kinds of RISC-V. Calls through pointers, recursion and the ROM are named, not counted</sub> | [● Done](../crates/project/src/stack/tests.rs) | Trace and timing |
@@ -232,17 +232,17 @@
 
 ## Trace and timing
 
-1 of 10 done
+8 of 10 done
 
 | Function | Status | Step |
 | --- | --- | --- |
-| SWO: messages, interrupts and program counter<br><sub>Tested on an STM32F4 with J-Link and ST-LINK, and on an nRF52832 with J-Link</sub> | ◐ Preview | Trace and timing |
-| Record each access to a variable<br><sub>Up to four at once on Cortex-M3, M4 and M7, over SWO. Tested on an STM32F4 with J-Link and ST-LINK, and on an nRF52832 with J-Link</sub> | ◐ Preview | Trace and timing |
-| One timeline for interrupts, tasks, variables and messages<br><sub>Over SWO. Tested on an STM32F4 with J-Link and ST-LINK, and on an nRF52832 with J-Link, also with FreeRTOS and Zephyr. Messages over RTT have no time and are not in it</sub> | ◐ Preview | Trace and timing |
-| Where the time goes, by function and interrupt<br><sub>Tested on an STM32F4 with J-Link and ST-LINK, and on an nRF52832 with J-Link</sub> | ◐ Preview | Trace and timing |
-| FreeRTOS: tasks with their stacks and state<br><sub>Emulated Cortex-M3, M4 and M33, ESP32, ESP32-C3 and S3. Tested on an ESP32-C6 and a NUCLEO-F401RE</sub> | ◐ Preview | Trace and timing |
+| SWO: messages, interrupts and program counter<br><sub>Tested on an STM32F4 with J-Link and ST-LINK, and on an nRF52832 with J-Link</sub> | [● Done](../crates/trace/src/lib.rs) | Trace and timing |
+| Record each access to a variable<br><sub>Up to four at once on Cortex-M3, M4 and M7, over SWO. Tested on an STM32F4 with J-Link and ST-LINK, and on an nRF52832 with J-Link</sub> | [● Done](../crates/engine/src/accesses.rs) | Trace and timing |
+| One timeline for interrupts, tasks, variables and messages<br><sub>Over SWO. Tested on an STM32F4 with J-Link and ST-LINK, and on an nRF52832 with J-Link, also with FreeRTOS and Zephyr. Messages over RTT have no time and are not in it</sub> | [● Done](../crates/engine/src/timeline.rs) | Trace and timing |
+| Where the time goes, by function and interrupt<br><sub>Tested on an STM32F4 with J-Link and ST-LINK, and on an nRF52832 with J-Link</sub> | [● Done](../crates/engine/src/timing.rs) | Trace and timing |
+| FreeRTOS: tasks with their stacks and state<br><sub>Emulated Cortex-M3, M4 and M33, ESP32, ESP32-C3 and S3. Tested on an ESP32-C6 and a NUCLEO-F401RE</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Trace and timing |
 | Heap of FreeRTOS and newlib: blocks, their owners, free pieces and damage<br><sub>Emulated Cortex-M4. newlib-nano and heap_4 also on a NUCLEO-F401RE</sub> | [● Done](../crates/engine/tests/session.rs) | Trace and timing |
-| Queues, semaphores, mutexes and timers of FreeRTOS and Zephyr<br><sub>Emulated Cortex-M4. Tested with FreeRTOS on an STM32F446 and with Zephyr on an nRF52832, both with J-Link</sub> | ◐ Preview | Trace and timing |
-| ThreadX: threads, queues, semaphores and timers<br><sub>Ports for Arm with one core. Tested on a NUCLEO-F401RE with its ST-LINK. Emulated Cortex-M0 and M4. An automated test is missing</sub> | ◐ Preview | Trace and timing |
+| Queues, semaphores, mutexes and timers of FreeRTOS and Zephyr<br><sub>Emulated Cortex-M4. Tested with FreeRTOS on an STM32F446 with J-Link and an STM32F401 with ST-LINK, and with Zephyr on an nRF52832 with J-Link</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Trace and timing |
+| ThreadX: threads, queues, semaphores and timers<br><sub>Ports for Arm with one core. Tested on a NUCLEO-F401RE with its ST-LINK. Emulated Cortex-M0 and M4</sub> | [● Done](../crates/engine/tests/session.rs) | Trace and timing |
 | Power measurement<br><sub>STLINK-V3PWR first</sub> | ○ Planned | More hardware |
 | Instruction trace and code coverage<br><sub>Needs a trace probe such as J-Trace</sub> | ○ Planned | More hardware |

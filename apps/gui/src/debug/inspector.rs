@@ -11,6 +11,7 @@ use gpui_kit::{
         checkbox::Checkbox,
         h_flex,
         input::{Escape, Input, InputEvent, InputState},
+        tooltip::Tooltip,
         v_flex,
     },
     prelude::FluentBuilder as _,
@@ -688,6 +689,25 @@ impl Inspector {
         )
     }
 
+    fn breakpoints_title(&self, cx: &App) -> impl IntoElement + use<> {
+        let slots = self.session.read(cx).slots.map(|slots| {
+            let help = format!(
+                "The chip can stop at {} lines and for {} variables at once. Taken: {} and {}",
+                slots.lines, slots.variables, slots.lines_used, slots.variables_used
+            );
+            div()
+                .id("breakpoint-slots")
+                .child(format!("{} of {}", slots.lines_used, slots.lines))
+                .tooltip(move |window, cx| Tooltip::new(help.clone()).build(window, cx))
+        });
+        section("Breakpoints", cx).child(
+            h_flex()
+                .gap_2()
+                .children(slots)
+                .child(self.add_variable_button(cx)),
+        )
+    }
+
     fn add_variable_button(&self, cx: &App) -> impl IntoElement + use<> {
         let breakpoints = self.session.read(cx).breakpoints().clone();
         Button::new("add-variable")
@@ -979,7 +999,7 @@ impl Render for Inspector {
                         cx,
                     ))
             })
-            .child(section("Breakpoints", cx).child(self.add_variable_button(cx)))
+            .child(self.breakpoints_title(cx))
             .child(self.breakpoints(cx))
             .children(registers)
     }

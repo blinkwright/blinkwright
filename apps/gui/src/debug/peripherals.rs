@@ -457,7 +457,11 @@ impl PeripheralsView {
         ask(&self.session, request, answer, cx);
     }
 
-    fn change_groups(&self, change: impl FnOnce(&mut Vec<RegisterGroup>), cx: &mut Context<Self>) {
+    pub(crate) fn change_groups(
+        &self,
+        change: impl FnOnce(&mut Vec<RegisterGroup>),
+        cx: &mut Context<Self>,
+    ) {
         let project = self.session.read(cx).project().clone();
         project.update(cx, |project, cx| {
             project.change(|project| change(&mut project.debug.groups), cx);
@@ -1132,7 +1136,6 @@ impl Render for PeripheralsView {
 
 #[cfg(any(test, feature = "measure"))]
 impl PeripheralsView {
-    #[cfg(test)]
     pub fn read_values(&self) -> &HashMap<String, u32> {
         &self.values
     }

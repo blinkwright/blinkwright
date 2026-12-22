@@ -12,7 +12,7 @@ use std::{
 use gpui_kit::{
     component::{
         Theme, ThemeMode, WindowExt as _,
-        input::{self, Position},
+        input::{self, Position, Rope},
     },
     *,
 };
@@ -23,6 +23,7 @@ use crate::{
     debug::Tab,
     files,
     preferences::Page,
+    register_hover,
     workbench::{Mode, Sheet, Side, Workbench},
 };
 
@@ -1228,6 +1229,52 @@ async fn board(
     cx.background_executor().timer(SETTLE * 2).await;
     picture("board-assembly", cx).await?;
 
+    // What changes until the next stop is marked.
+    bottom.update(cx, |bottom, cx| bottom.select(Tab::Memory, cx));
+    let memory = bottom.read_with(cx, |bottom, _| bottom.memory());
+    memory.update(cx, |memory, cx| memory.show("&wave".into(), cx));
+    cx.background_executor().timer(SETTLE * 3).await;
+    session.update(cx, |session, cx| session.run(cx));
+    cx.background_executor().timer(SETTLE).await;
+    until(
+        workbench,
+        "breakpoint again",
+        cx,
+        stopped(api::Reason::Breakpoint),
+    )
+    .await?;
+    cx.background_executor().timer(SETTLE * 3).await;
+    picture("board-memory-marks", cx).await?;
+
+    let enable = |enabled: bool, cx: &mut AsyncWindowContext| {
+        cx.update(|_, cx| {
+            workbench.update(cx, |this, cx| {
+                this.breakpoints.update(cx, |all, cx| {
+                    all.set_enabled(&main, row, enabled);
+                    cx.notify();
+                });
+            });
+        })
+    };
+    enable(false, cx)?;
+    session.update(cx, |session, cx| session.run(cx));
+    cx.background_executor().timer(SETTLE * 3).await;
+    if !session.read_with(cx, |session, _| running(session)) {
+        return Err("a breakpoint that is switched off stops the program".into());
+    }
+    enable(true, cx)?;
+    until(
+        workbench,
+        "breakpoint switched on again",
+        cx,
+        stopped(api::Reason::Breakpoint),
+    )
+    .await?;
+    // Nordic's chips have other peripherals.
+    if !folder.ends_with("nrf52dk") {
+        registers(workbench, picture, cx).await?;
+    }
+
     cx.update(|_, cx| workbench.update(cx, |this, cx| this.toggle_breakpoint(row, cx)))?;
     bottom.update(cx, |bottom, cx| bottom.select(Tab::Plot, cx));
     session.update(cx, |session, cx| session.run(cx));
@@ -1371,6 +1418,77 @@ async fn board(
     })?;
     cx.background_executor().timer(SETTLE).await;
     picture("board-linker-script", cx).await?;
+    Ok(())
+}
+
+/// Own groups, search, marks, and registers that change when they are read.
+async fn registers(
+    workbench: &Entity<Workbench>,
+    picture: &impl AsyncFn(&str, &mut AsyncWindowContext) -> Outcome,
+    cx: &mut AsyncWindowContext,
+) -> Outcome {
+    let bottom = cx.update(|_, cx| workbench.read(cx).bottom.clone())?;
+    let session = cx.update(|_, cx| workbench.read(cx).session.clone())?;
+    bottom.update(cx, |bottom, cx| bottom.select(Tab::Peripherals, cx));
+    let view = bottom.read_with(cx, |bottom, _| bottom.peripherals());
+    view.update(cx, |view, cx| {
+        view.add_group("Board", Some("TIM2.CNT".into()), cx);
+        for register in ["TIM2.CR1", "USART2.CR1", "USART2.DR", "USART1.RDR"] {
+            view.toggle_member("Board", register, cx);
+        }
+        view.show_group("Board", cx);
+    });
+    cx.background_executor().timer(SETTLE * 3).await;
+    session.update(cx, |session, cx| session.step(api::StepKind::Over, cx));
+    cx.background_executor().timer(SETTLE * 3).await;
+    let values = view.read_with(cx, |view, _| view.read_values().clone());
+    if values.get("TIM2.CR1").is_none_or(|value| value & 1 == 0) {
+        return Err(format!("the timer does not run: {values:?}").into());
+    }
+    if values.contains_key("USART2.DR") || values.contains_key("USART1.RDR") {
+        return Err("received data was read without a question".into());
+    }
+    picture("board-register-group", cx).await?;
+    cx.update(|window, cx| {
+        let search = view.read(cx).search();
+        search.update(cx, |search, cx| search.set_value("tim2.cr", window, cx));
+    })?;
+    cx.background_executor().timer(SETTLE * 3).await;
+    picture("board-register-search", cx).await?;
+    cx.update(|window, cx| {
+        let search = view.read(cx).search();
+        search.update(cx, |search, cx| search.set_value("", window, cx));
+    })?;
+    // The user keeps the groups that were there.
+    view.update(cx, |view, cx| {
+        view.change_groups(|groups| groups.retain(|group| group.name != "Board"), cx);
+    });
+
+    bottom.update(cx, |bottom, cx| bottom.select(Tab::Variables, cx));
+    let variables = bottom.read_with(cx, |bottom, _| bottom.variables());
+    let filter = |text: &'static str, cx: &mut AsyncWindowContext| {
+        cx.update(|window, cx| {
+            let search = variables.read(cx).search();
+            search.update(cx, |search, cx| search.set_value(text, window, cx));
+        })
+    };
+    filter("TICKS", cx)?;
+    cx.background_executor().timer(SETTLE * 2).await;
+    let (names, value) = variables.read_with(cx, |view, cx| {
+        (view.names(cx), view.value("ticks_ms").is_some())
+    });
+    if names != ["ticks_ms"] || !value {
+        return Err(format!("the filter shows {names:?}").into());
+    }
+    filter("", cx)?;
+    // The code of the board writes numbers, not names of registers.
+    let code = Rope::from("TIM2->CR1 |= 1;");
+    let hint = cx.update(|_, cx| register_hover::explain(&session.downgrade(), &code, 7, cx))?;
+    let hint = hint.ok_or("no register at the cursor")?.await;
+    if !hint.as_ref().is_some_and(|hint| hint.contains("Now `0x")) {
+        return Err(format!("the hint has no value: {hint:?}").into());
+    }
+    println!("ok marks, groups, search, filter and hints");
     Ok(())
 }
 

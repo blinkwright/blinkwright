@@ -103,8 +103,10 @@ impl Emulator {
                  nRF51, ESP32, ESP32-C3, ESP32-S3, and the boards MPS2 of Arm"
             ))
         })?;
+        let qemu = Qemu::start(&find()?, machine, &[])?;
+        qemu.monitor.check_version()?;
         Ok(Self {
-            qemu: Qemu::start(&find()?, machine, &[])?,
+            qemu,
             machine,
             esp: None,
             options: (machine == "netduinoplus2").then(Options::new),

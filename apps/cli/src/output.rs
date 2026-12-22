@@ -265,6 +265,13 @@ pub fn breakpoint(breakpoint: &Breakpoint) -> String {
     )
 }
 
+pub fn slots(slots: api::Slots) -> String {
+    format!(
+        "{} of {} places for lines and {} of {} for variables are taken",
+        slots.lines_used, slots.lines, slots.variables_used, slots.variables
+    )
+}
+
 pub fn watchpoint(status: &WatchpointStatus) -> String {
     let watchpoint = &status.watchpoint;
     let access = match watchpoint.access {

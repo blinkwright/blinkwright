@@ -464,7 +464,7 @@ blinkwright run-to <file>:<line>
 blinkwright reset [--halt]
 blinkwright break add <file>:<line>... [--if <condition>] [--skip <n>] [--print <text>]
 blinkwright break data <expression> [--on change|write|read|any] [--if ...] [--skip ...] [--print ...]
-blinkwright break remove <file>:<line>|<variable>... | list | clear
+blinkwright break remove <file>:<line>|<variable>... | list | clear    `list` also tells how many places are free
 
 blinkwright assembly [function|address]     Instructions, mixed with the source
 blinkwright stack
@@ -662,7 +662,7 @@ A chip can keep only a few of these messages until the pin has sent them. If sev
 
 ### Who did what
 
-The window, the command line and assistants share one session. If somebody else halts or steps the program, the title bar of the window says so, for example *Halted by Claude Code*, and `blinkwright status` too. The tab *Build output* tells everything that others do to the chip. `blinkwright actions` and MCP `recent_actions` list the last 200 actions of all: run, halt, step, reset, writing the program, and changes of variables, memory, registers and breakpoints. An assistant has the name that its program gives.
+The window, the command line and assistants share one session. If somebody else halts or steps the program, the title bar of the window says so, for example *Halted by Claude Code*, and `blinkwright status` too. The tab *Build output* tells everything that others do to the chip. `blinkwright actions` and MCP `recent_actions` list the last 200 actions of all: run, halt, step, reset, writing the program, and changes of variables, memory, registers and breakpoints. An assistant has the name that its program gives. When it disconnects, the breakpoints that it has set go with it. Those of the window and the command line stay.
 
 ### Programs that sleep
 
@@ -709,7 +709,7 @@ The assistant works in the same session as the window, so you see each stop and 
 | `list_peripherals`, `read_peripheral` | Observe | Registers decoded into fields |
 | `find_registers`, `explain_register` | Observe | Registers by name, and what code such as `TIM_CR1_CEN` means |
 | `read_log` | Observe | Return up to 200 recent RTT, serial and logpoint lines. History holds up to 5000 lines or 2 MiB. Lines over 64 KiB retain a marked tail. `older_lines_left_out` counts omitted complete lines. |
-| `list_breakpoints` | Observe | With the number of hits |
+| `list_breakpoints` | Observe | With the number of hits, and how many places of the chip are taken |
 | `install_starter_tool` | Modify | Download one missing managed package for this user with a board ID and a package ID from `check_starter`, then repeat discovery |
 | `build_hooks` | Observe | Report whether local before and after programs are enabled and their counts |
 | `list_build_profiles` | Observe | Report visible paired CMake presets and their build commands |

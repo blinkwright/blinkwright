@@ -55,7 +55,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** Click beside a line in the window, and a real board stops there.
 
-11 of 17 functions done, 6 in preview.
+15 of 17 functions done, 2 in preview.
 
 ### Work to do
 
@@ -63,20 +63,20 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 ### Functions
 
-- [ ] Find connected probes *(preview)*
-- [ ] Identify an STM32 without reset or halt *(preview)*
+- [x] Find connected probes
+- [x] Identify an STM32 without reset or halt
 - [ ] J-Link: full control *(preview)*
 - [ ] ST-LINK/V2, V2-1, V3: full control *(preview)*
 - [x] Attach to a running program without reset
 - [x] Window, command line and assistants share one session
 - [x] Debug on an emulated chip, without a board
 - [x] Breakpoints with a click beside the line
-- [ ] List of breakpoints, to switch off or remove *(preview)*
+- [x] List of breakpoints, to switch off or remove
 - [x] Run, halt, step over
 - [x] Step into, step out, run to cursor, step one instruction
 - [x] Reset, and reset then halt
 - [x] Call stack
-- [ ] True state of each breakpoint and free hardware slots *(preview)*
+- [x] True state of each breakpoint and free hardware slots
 - [x] Conditions and hit counts
 - [x] Print a message without changing the source
 - [x] Commands with readable or JSON output
@@ -85,7 +85,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** See and change every variable, register and byte of a running board.
 
-18 of 27 functions done, 9 in preview.
+24 of 27 functions done, 3 in preview.
 
 ### Work to do
 
@@ -95,23 +95,23 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 ### Functions
 
-- [ ] Explain a peripheral register in the code, from SVD *(preview)*
+- [x] Explain a peripheral register in the code, from SVD
 - [x] Stop when a variable changes, is read or written
 - [x] Disassembly mixed with source
 - [x] Live Watch: variables while the program runs
 - [x] Add any C expression, change a value while running
-- [ ] Open structures and arrays, choose the number format *(preview)*
+- [x] Open structures and arrays, choose the number format
 - [x] Choose the rate, see the achieved one
 - [x] Plot variables over time
 - [x] Record values to a file
 - [x] Local variables of each function in the call stack
-- [ ] List and filter all static variables *(preview)*
+- [x] List and filter all static variables
 - [x] Core registers
 - [x] Peripheral registers with their fields, from SVD
-- [ ] Change a field, mark what changed, search by name *(preview)*
-- [ ] Own groups with the registers you use *(preview)*
+- [x] Change a field, mark what changed, search by name
+- [x] Own groups with the registers you use
 - [ ] Warn before reading a register that changes when read *(preview)*
-- [ ] Memory view with changed bytes marked *(preview)*
+- [x] Memory view with changed bytes marked
 - [ ] Any address: RAM, flash, peripherals, external memory *(preview)*
 - [x] Edit, fill and search memory
 - [x] Save memory to a file, compare it with a file or the program
@@ -127,7 +127,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** From a new folder to a program running on the board, with nothing else installed by hand.
 
-9 of 34 functions done, 24 in preview.
+22 of 34 functions done, 11 in preview.
 
 ### Work to do
 
@@ -139,35 +139,35 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 - [ ] Built-in terminal *(preview)*
 - [x] Colours for assembly and linker scripts
-- [ ] Build with CMake and Ninja, errors linked to the source *(preview)*
-- [ ] Cancel a build and prevent automatic programming *(preview)*
+- [x] Build with CMake and Ninja, errors linked to the source
+- [x] Cancel a build and prevent automatic programming
 - [x] Download the Arm GNU compiler, CMake and Ninja, with a fixed version
 - [ ] Download the LLVM compiler for Arm *(preview)*
 - [ ] Program, verify and erase flash *(preview)*
 - [x] Write external flash of the emulated STM32F405 and F407
 - [x] Write external flash of an STM32, with ST's loaders
-- [ ] Read the option bytes and protection of an STM32 *(preview)*
+- [x] Read the option bytes and protection of an STM32
 - [x] Change option bytes and protection of the emulated STM32F405 and F407
 - [ ] Change option bytes and protection of real chips
 - [ ] Install everything that the chosen board needs with one button *(preview)*
 - [ ] Install missing build tools for a starter and recheck its SDK *(preview)*
-- [ ] Check local tools before creating a project *(preview)*
-- [ ] Board-independent firmware starters *(preview)*
-- [ ] Discover MCU names from local vendor catalogs and SDKs *(preview)*
-- [ ] Show target provenance, memory regions and separate build, flash and debug capabilities *(preview)*
-- [ ] Edit linker memory regions with overlap and address checks *(preview)*
+- [x] Check local tools before creating a project
+- [x] Board-independent firmware starters
+- [x] Discover MCU names from local vendor catalogs and SDKs
+- [x] Show target provenance, memory regions and separate build, flash and debug capabilities
+- [x] Edit linker memory regions with overlap and address checks
 - [ ] Map sections, stack, heap and reserved ranges with a link map view *(preview)*
-- [ ] Configure pre-build and post-build programs and arguments *(preview)*
+- [x] Configure pre-build and post-build programs and arguments
 - [x] Show what a build runs, with the compiler and linker calls
-- [ ] Edit defines, include paths, optimization, warnings and build profiles *(preview)*
-- [ ] Configure map files, size reports and HEX and BIN export *(preview)*
+- [x] Edit defines, include paths, optimization, warnings and build profiles
+- [x] Configure map files, size reports and HEX and BIN export
 - [x] Show file type icons in the workspace and tabs
-- [ ] Browse binary files by offset, hex bytes and ASCII *(preview)*
+- [x] Browse binary files by offset, hex bytes and ASCII
 - [ ] Inspect Intel HEX addresses, gaps, records and checksums *(preview)*
 - [x] Switch between Markdown source and rendered preview
 - [ ] Open CubeMX and other project formats as text or in a registered tool *(preview)*
 - [ ] Run external static analysis with MISRA C and other safety rule profiles *(preview)*
-- [ ] New project from a chip or a board *(preview)*
+- [x] New project from a chip or a board
 - [ ] STM32 HAL blink starters with pinned CubeF0 and CubeF4 packages *(preview)*
 - [ ] Open STM32CubeMX projects that use CMake *(preview)*
 - [x] Flash and RAM use by region, file and symbol
@@ -262,7 +262,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** See what the firmware did over time, not only where it is now.
 
-2 of 9 functions done, 7 in preview.
+9 of 9 functions done, 0 in preview.
 
 ### Work to do
 
@@ -273,14 +273,14 @@ The steps are in the order of work and have no dates. All functions by area are 
 ### Functions
 
 - [x] Stack use by call path, without running
-- [ ] SWO: messages, interrupts and program counter *(preview)*
-- [ ] Record each access to a variable *(preview)*
-- [ ] One timeline for interrupts, tasks, variables and messages *(preview)*
-- [ ] Where the time goes, by function and interrupt *(preview)*
-- [ ] FreeRTOS: tasks with their stacks and state *(preview)*
+- [x] SWO: messages, interrupts and program counter
+- [x] Record each access to a variable
+- [x] One timeline for interrupts, tasks, variables and messages
+- [x] Where the time goes, by function and interrupt
+- [x] FreeRTOS: tasks with their stacks and state
 - [x] Heap of FreeRTOS and newlib: blocks, their owners, free pieces and damage
-- [ ] Queues, semaphores, mutexes and timers of FreeRTOS and Zephyr *(preview)*
-- [ ] ThreadX: threads, queues, semaphores and timers *(preview)*
+- [x] Queues, semaphores, mutexes and timers of FreeRTOS and Zephyr
+- [x] ThreadX: threads, queues, semaphores and timers
 
 ## 9. More hardware
 
