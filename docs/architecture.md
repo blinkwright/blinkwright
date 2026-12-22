@@ -157,7 +157,7 @@ Protocol +11 gives each client a FIFO with up to 4096 entries and 64 MiB of seri
 
 GUI and CLI event readers reserve capacity for control events. Live data beyond 1024 entries or 4 MiB produces a gap count. Exhausting 2048 entries or 16 MiB ends the subscription. These budgets count text or serialized payload size, excluding allocator overhead. Client writers allow 64 queued requests and 256 outstanding callbacks. Each GUI console retains up to 4 MiB or 20000 lines. Watched variables share a million plot points. CLI serial input accepts eight queued lines of up to 64 KiB each.
 
-Each session has one command queue. Commands run in order, and each resulting event goes to all clients. Planned: events say which client caused them, so the GUI can show who halted the core.
+Each session has one command queue. Commands run in order, and each resulting event goes to all clients. Each client tells its name with `introduce`. An `action` event tells all clients who did what to the chip, and a halted state says who halted it, if somebody did. The engine keeps the last 200 actions until it ends. The names come from the clients, so they are information and no protection.
 
 ## 6. Live data
 

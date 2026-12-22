@@ -60,7 +60,12 @@ impl Workbench {
                 Reason::Watchpoint => (theme.danger, "Stopped at a data access".into()),
                 Reason::Fault => (theme.danger, "Crashed".into()),
                 Reason::Start => (theme.warning, "Ready to run".into()),
-                Reason::Request | Reason::Step => (theme.warning, "Halted".into()),
+                Reason::Request | Reason::Step => (
+                    theme.warning,
+                    session
+                        .stopped_by()
+                        .map_or_else(|| "Halted".into(), |name| format!("Halted by {name}")),
+                ),
             },
         }
     }

@@ -29,7 +29,7 @@ type Check = fn(&mut Test) -> Result<Outcome, String>;
 
 /// The names are those in `hardware.toml`. The order matters: later checks use
 /// what earlier ones leave behind.
-const CHECKS: [(&str, Check); 18] = [
+const CHECKS: [(&str, Check); 19] = [
     ("program", program),
     ("verify", verify),
     ("registers", registers),
@@ -47,6 +47,7 @@ const CHECKS: [(&str, Check); 18] = [
     ("restart", restart),
     ("fault", fault),
     ("reset", reset),
+    ("attach-memory", attach_memory),
     ("attach", attach),
 ];
 
@@ -494,7 +495,8 @@ fn live_memory(test: &mut Test) -> Result<Outcome, String> {
     test.write(address, pattern.clone())?;
     test.run_on()?;
     let mut wrong = 0;
-    const READS: u32 = 50;
+    // Wrong words can be as rare as 1 in 3000.
+    const READS: u32 = 1000;
     for _ in 0..READS {
         if test.read(address, length)? != pattern {
             wrong += 1;
@@ -719,6 +721,41 @@ fn attach(test: &mut Test) -> Result<Outcome, String> {
     }
     test.session.call(Disconnect {})?;
     Ok(Outcome::Passed("the program was not disturbed".into()))
+}
+
+/// A chip can switch its bus off as soon as the program sleeps. Reads just
+/// after attaching must not be the ones that find it out.
+fn attach_memory(test: &mut Test) -> Result<Outcome, String> {
+    const ROUNDS: u32 = 20;
+    const READS: u32 = 20;
+    if is_emulated(test.connection.as_ref()) {
+        return Ok(Outcome::Skipped("an emulated chip ends with it".into()));
+    }
+    let Some(start) = &test.start else {
+        return Ok(Outcome::Skipped("the program did not start".into()));
+    };
+    let (address, length) = (start.address & !3, 256);
+    test.halted()?;
+    let wanted = test.read(address, length)?;
+    let begin = Instant::now();
+    let (mut rounds, mut wrong) = (0, 0);
+    while rounds < ROUNDS && begin.elapsed() < STEP_TIME {
+        // This also puts the clocks back that the debugger has changed.
+        test.session.call(Reset { halt: true })?;
+        test.session.call(Disconnect {})?;
+        test.session.call(Connect { program: false })?;
+        for _ in 0..READS {
+            if test.read(address, length)? != wanted {
+                wrong += 1;
+            }
+        }
+        rounds += 1;
+    }
+    let reads = rounds * READS;
+    if wrong > 0 {
+        return Err(format!("{wrong} of {reads} reads were wrong"));
+    }
+    Ok(Outcome::Passed(format!("{reads} reads were right")))
 }
 
 fn check_setup(target: &Target) -> Result<(), String> {

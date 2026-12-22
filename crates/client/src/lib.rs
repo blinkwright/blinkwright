@@ -109,6 +109,12 @@ impl Client {
         }
     }
 
+    /// Tells the other clients a name for this one, such as `the window`.
+    pub fn introduce(&self, name: &str) {
+        let name = name.to_owned();
+        self.request(&api::Introduce { name }, |_| {});
+    }
+
     /// Sends a request. `on_answer` is called from another thread.
     pub fn request<R: Request>(
         &self,

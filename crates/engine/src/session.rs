@@ -485,6 +485,7 @@ impl Session {
             function,
             location,
             explanation,
+            by: None,
         });
         Ok(())
     }

@@ -66,7 +66,6 @@ name = "Automation"
 goal = "A script or an AI assistant works on the same session as you, within limits you set."
 work = [
   "Try the MCP server with several assistants, and let the window start it.",
-  "Show in the window who halted or changed something.",
   "Examples for automated tests on real hardware.",
 ]
 
@@ -286,7 +285,7 @@ features = [
   { id = "cli-debug", step = "inspect", status = "preview", name = "Every debug function as a command", note = "Every debug function of the window. Waits for a test with real probes" },
   { id = "mcp", step = "automate", status = "preview", name = "MCP server for AI assistants", note = "Works on the emulated chip. Waits for a test with real probes" },
   { id = "permissions", step = "automate", status = "preview", name = "Permission levels: observe, control, modify, destroy", note = "Nothing can erase a whole chip yet, so the last level has no tools" },
-  { id = "who", step = "automate", name = "Show which client halted or changed something" },
+  { id = "who", step = "automate", status = "done", proof = "tells_who_else_halted_the_program", name = "Show which client halted or changed something", note = "Beside the state, in Build output, with `blinkwright actions` and MCP `recent_actions`" },
   { id = "hardware-tests", step = "automate", status = "preview", name = "Automated tests on real boards, with exit codes", note = "`blinkwright test-board`. Results are in docs/hardware.md" },
 ]
 

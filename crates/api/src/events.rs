@@ -21,6 +21,8 @@ pub enum Event {
     Log(Log),
     /// Text from the compiler and from the engine itself.
     Output(Output),
+    /// A client did something to the chip.
+    Action(Action),
     /// The serial port was opened, closed or lost.
     Serial(SerialState),
     /// Text from the serial port. Lines that begin with `---` explain
@@ -28,6 +30,24 @@ pub enum Event {
     Received(Output),
     /// The engine has ended or the connection is lost. Made by the client.
     Closed,
+}
+
+/// A client of the engine. The number tells two with the same name apart.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Actor {
+    pub client: u64,
+    /// Such as `the window` or `Claude Code`.
+    pub name: String,
+}
+
+/// Something that a client did to the chip.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Action {
+    /// Seconds since 1970.
+    pub time: i64,
+    pub by: Actor,
+    /// Comes after the name, for example `halted the program`.
+    pub what: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -103,6 +123,10 @@ pub struct Stop {
     /// Why a fault happened, or what a watched variable did, in words.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub explanation: Vec<String>,
+    /// Who halted, stepped or started the program. Missing if it stopped by
+    /// itself, such as at a breakpoint.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<Actor>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -49,7 +49,8 @@ impl Seen {
             }
             Event::Output(output) => self.history.output(&output.text),
             Event::Serial(state) if !state.problem.is_empty() => self.history.line(&state.problem),
-            Event::Serial(_) | Event::Breakpoints(_) | Event::Watchpoints(_) => {}
+            Event::Serial(_) | Event::Breakpoints(_) | Event::Watchpoints(_) | Event::Action(_) => {
+            }
             Event::Dropped(count) => {
                 self.history.gap(count);
                 if let Some(recording) = &mut self.recording {
@@ -71,6 +72,8 @@ pub struct Chip {
     cancelled: Cancelled,
     /// The request that is answered now.
     request: Value,
+    /// How the assistant calls itself.
+    name: String,
 }
 
 impl Chip {
@@ -81,6 +84,19 @@ impl Chip {
             seen: Arc::default(),
             cancelled,
             request: Value::Null,
+            name: "an AI assistant".into(),
+        }
+    }
+
+    /// Remembers who asks, from the `clientInfo` of the protocol.
+    pub fn is_asked_by(&mut self, info: &Value) {
+        let name = ["title", "name"].iter().find_map(|key| info[key].as_str());
+        let Some(name) = name.filter(|name| !name.trim().is_empty() && *name != self.name) else {
+            return;
+        };
+        self.name = name.into();
+        if let Some(client) = &self.client {
+            client.introduce(name);
         }
     }
 
@@ -112,6 +128,7 @@ impl Chip {
         };
         let client = Client::connect(&self.folder, on_event)
             .map_err(|error| format!("the debug engine does not start: {error}"))?;
+        client.introduce(&self.name);
         client
             .call(&BeCareful {})
             .map_err(|failure| failure.message)?;

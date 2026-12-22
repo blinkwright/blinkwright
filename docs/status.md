@@ -18,6 +18,9 @@ The details are in [hardware.md](hardware.md).
 
 ## Current development
 
+- The NUCLEO-F401RE showed two faults in reading a program that sleeps, on an STM32F2 or F4. First, just after attaching, the bus was kept on only once the engine happened to see the core asleep, so some reads before that were wrong. Now the clock of DMA1 is switched on at the first look, through the bit-band alias and so without stopping a program that is awake. Second, also with that clock about 3 of 10000 words were zero, in RAM and flash. `DBG_SLEEP` prevents it, and the engine sets it for the time of the session. Without it 14 of 400 reads of 256 bytes were wrong, with it none in five runs. STM32CubeProgrammer confirmed that the bit is off again afterwards. Reads also became about five times faster. `test-board` has the new check `attach-memory`, and `live-memory` reads 1000 times instead of 50. The NUCLEO-F446RE with its J-Link passed all checks too. There 11 of 300 comparisons of the flash were wrong after the bit was cleared by hand, and none of 300 after it was set. The register always read as 7 with the library of SEGGER, whatever was written, so reading it proves nothing there.
+- Protocol +19 tells [who did what](commands.md#who-did-what) to the chip: beside the state in the window, in *Build output*, with `blinkwright actions` and MCP `recent_actions`. Tested with the emulated chip in the window, and on the NUCLEO-F401RE with the command line and an MCP client.
+- On the NUCLEO-F401RE `identify` found the commit of the program, and the search and explanation of registers worked on the command line. The window was not used with it.
 - Protocol +18 finds registers by name and explains them in code. The debug view has a new tab *Variables* with all global and static variables: filter by name or type, sort by size, and add one to the Live Watch. *Peripherals* also searches registers, and shows own groups of registers, which `blinkwright.toml` keeps under `debug.groups`. Groups never read registers that change when they are read. The editor explains `TIM2->CR1` and `TIM_CR1_CEN`. All of it was tried with the emulated chip only.
 - [Import](commands.md#importing-a-project-of-another-tool) of STM32CubeIDE, Keil and IAR projects, in the window, with `blinkwright import` and over MCP. A copy of a real STM32CubeIDE project for the STM32F446RE was imported and built, with the same options as in its makefile. The program had 8540 bytes of code instead of 8404, with Arm GCC 16.2 instead of the 10.3 of STM32CubeIDE. It did not run on a board yet. Keil and IAR projects were only read, and no program of their compilers was debugged. Options for single files, links outside of the opened folder and own build steps are reported, not converted.
 - Everyday editing: comment, move and duplicate lines, replace in the whole project, corrections of clangd, two files side by side, and a [terminal](decisions.md#13-built-in-terminal). See the [shortcuts](commands.md#everyday-editing). The tests use the real clangd and a real shell. The terminal was tried on macOS only and compiles for Windows and Linux. In the debug view, the tab with the text of the program is now called *Program output*.
@@ -125,7 +128,7 @@ All steps of `cargo xtask check` passed, run one by one. The workspace reported 
 ## Next
 
 1. Extend device metadata and connection capabilities with additional reviewed bank layouts and session-level core selection. Validate additional exact device, tool and probe combinations during the hardware phase.
-2. Try Git with servers on the internet, and the password dialogs on Windows and Linux. Try the commit on the chip with real boards. Try the terminal there too. Try the warning about lost `USER CODE` places with real files. Extend the stack analysis to RISC-V, compare it with the stack of each task, and continue with heap analysis, file associations and analysis integrations in the [feature plan](delivery.md#feature-work-before-platform-acceptance). Continue SDK pins.
+2. Try Git with servers on the internet, and the password dialogs on Windows and Linux. Try the terminal there too. Try the warning about lost `USER CODE` places with real files. Extend the stack analysis to RISC-V, compare it with the stack of each task, and continue with heap analysis, file associations and analysis integrations in the [feature plan](delivery.md#feature-work-before-platform-acceptance). Continue SDK pins.
 3. Defer distribution, native platform acceptance, detached Windows process tests and real board runs until the feature phase is complete.
 
 ## Deferred hardware and native acceptance
@@ -138,13 +141,13 @@ The [community validation plan](delivery.md#community-hardware-validation-and-ai
 2. **The window with a real board.** So far only the command line was used with them. The checks by hand in [hardware.md](hardware.md) belong to it.
 3. **A look at the window together with the owner**: threads, timing, settings. It was built while the monitor was off.
 4. Set what real boards have proven to `done` in `features.toml`.
-5. Then the roadmap: registers of the other core of an ESP32, unlock a Nordic chip, both cores of an nRF5340, who halted or changed something, groups and search of registers, Kconfig of Zephyr and ESP-IDF, objects of an RTOS.
+5. Then the roadmap: registers of the other core of an ESP32, unlock a Nordic chip, both cores of an nRF5340, Kconfig of Zephyr and ESP-IDF, objects of an RTOS.
 
 ## Known problems
 
 - If another debugger leaves an ESP32-C6 halted, its watchdog resets it, and the next connection takes 5 seconds.
 - If a program on an ESP32 restarts the chip, breakpoints in its RAM can be lost. Those in the flash are set again.
-- The three NUCLEO boards were tested before `test-board` had the check `fault`, and the F401RE and F446RE also before it stepped away from a breakpoint. Run it again when they are connected.
+- The F031K6 was tested before `test-board` had the checks `fault` and `attach-memory`. Run it again when it is connected.
 - The first 250 ms of text over SWO are lost if the program changes the speed of its core at the start.
 - If several interrupts come at the same moment, SWO loses some of them. The chip has too little memory for more, and `timing` tells the number of gaps.
 - The engine of the window ignores a normal request to end (SIGTERM). It ends by itself after the last client has left.

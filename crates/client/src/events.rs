@@ -44,7 +44,11 @@ pub fn buffered(send: impl Fn(Pending) + Send + 'static) -> impl Fn(Event) + Sen
         };
         let streaming = matches!(
             &event,
-            Event::Output(_) | Event::Log(_) | Event::Received(_) | Event::Messages(_)
+            Event::Output(_)
+                | Event::Log(_)
+                | Event::Received(_)
+                | Event::Messages(_)
+                | Event::Action(_)
         ) || matches!(&event, Event::Samples(samples) if samples.rate > 0.0);
         let total = q.bytes.saturating_add(bytes);
         let event = if streaming && (q.entries.len() >= STREAM_LIMIT || total > STREAM_BYTES) {

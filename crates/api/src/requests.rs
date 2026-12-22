@@ -6,9 +6,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::{
-    Assembly, Breakpoint, Comparison, Failure, Format, Frame, LineBreakpoint, Location, Problem,
-    Request, SerialState, StackUse, State, Static, Status, Variable, Watchpoint, WatchpointStatus,
-    hex,
+    Action, Assembly, Breakpoint, Comparison, Failure, Format, Frame, LineBreakpoint, Location,
+    Problem, Request, SerialState, StackUse, State, Static, Status, Variable, Watchpoint,
+    WatchpointStatus, hex,
 };
 
 /// Defines the requests, and [`Call`], which is any of them.
@@ -58,6 +58,13 @@ requests! {
 
     /// What the engine is doing.
     "status" GetStatus {} -> Status;
+
+    /// Tells the other clients who this one is. The reply is its number in
+    /// [`Actor`].
+    "introduce" Introduce { name: String, } -> u64;
+
+    /// What the clients did to the chip lately, oldest first.
+    "actions" ListActions {} -> Vec<Action>;
 
     /// Ends the engine. Other clients lose their connection too.
     "shutdown" Shutdown {} -> Done;

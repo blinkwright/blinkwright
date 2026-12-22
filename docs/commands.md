@@ -515,9 +515,13 @@ With a J-Link or an ST-LINK, a Cortex-M3 or newer can send text and its timing o
 
 A chip can keep only a few of these messages until the pin has sent them. If several interrupts come at the same moment, some are missing, and their number is too low. `timing` then tells how many gaps there were.
 
+### Who did what
+
+The window, the command line and assistants share one session. If somebody else halts or steps the program, the title bar of the window says so, for example *Halted by Claude Code*, and `blinkwright status` too. The tab *Build output* tells everything that others do to the chip. `blinkwright actions` and MCP `recent_actions` list the last 200 actions of all: run, halt, step, reset, writing the program, and changes of variables, memory, registers and breakpoints. An assistant has the name that its program gives.
+
 ### Programs that sleep
 
-An STM32F2 or F4 switches its bus off while the core sleeps, and a debugger then reads wrong bytes without any error. Blinkwright notices this and keeps the clock of DMA1 on while debugging, which keeps the bus on. The output says so, because a program that uses DMA1 must still switch this clock on itself.
+An STM32F2 or F4 switches its bus off while the core sleeps, and a debugger then reads wrong bytes without any error. Blinkwright therefore keeps the clock of DMA1 on while debugging, which keeps the bus on. The output says so, because a program that uses DMA1 must still switch this clock on itself. It does this without stopping the core, unless the bus is off already. The bit `DBG_SLEEP` is also set until the end of the session, so do not measure the current of a sleeping program while debugging.
 
 ### Rules of breakpoints
 
@@ -578,6 +582,7 @@ The assistant works in the same session as the window, so you see each stop and 
 | `list_starters` | Observe | Offline starter IDs, frameworks and tool requirements |
 | `create_project` | Modify | Create a new child directory using `name` and `board` without changing the active project. `git` also creates a repository |
 | `git_changes`, `git_diff`, `git_history` | Observe | Changed files with their cost in flash and RAM, submodules that need an update and what CubeMX has generated or removed, the changed lines of one file, and commits |
+| `recent_actions` | Observe | Who did what to the chip lately: the window, the command line or an assistant |
 | `identify_program` | Observe | The commit from which the program on the chip was built |
 | `git_stage`, `git_commit`, `git_create_branch` | Modify | Choose files, commit them, create a branch. Nothing is pushed |
 | `cancel_build` | Control | Request cancellation of the project build, even if another client started it. Cancelling an MCP request itself only targets its own build |

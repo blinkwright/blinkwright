@@ -275,3 +275,70 @@ fn explicit_and_automatic_cancellation_stop_the_right_build() {
         std::thread::sleep(Duration::from_millis(20));
     }
 }
+
+#[test]
+fn everybody_sees_who_halted_the_program() {
+    let Some(project) = Project::new("who") else {
+        return;
+    };
+    let mut assistant = Assistant::new(&project, "modify");
+    let hello = json!({
+        "jsonrpc": "2.0",
+        "id": 0,
+        "method": "initialize",
+        "params": {
+            "protocolVersion": "2025-06-18",
+            "capabilities": {},
+            "clientInfo": { "name": "helper", "title": "Helper", "version": "1" },
+        },
+    });
+    writeln!(assistant.input, "{hello}").unwrap();
+    assistant.output.next().unwrap().unwrap();
+    assistant.call("program_chip", json!({}));
+    project.text(&["run"]);
+    let state = assistant.call("control_program", json!({ "action": "halt" }));
+    assert_eq!(state["by"]["name"], "Helper", "{state}");
+    let status = project.text(&["status"]);
+    assert!(status.contains("Halted by Helper in "), "{status}");
+
+    // To halt again changes nothing, so it is still the work of the other.
+    project.text(&["halt"]);
+    let status = project.text(&["status"]);
+    assert!(status.contains("Halted by Helper in "), "{status}");
+
+    project.text(&["set", "ticks_ms", "5"]);
+    project.text(&["step"]);
+    let status = project.text(&["status"]);
+    assert!(status.contains("Halted in "), "{status}");
+    assert!(!project.run(&["set", "nothing", "5"]).status.success());
+    let actions = assistant.call("recent_actions", json!({}));
+    let told: Vec<_> = actions.as_array().unwrap().iter().collect();
+    let told: Vec<_> = told
+        .iter()
+        .map(|action| {
+            let part = |value: &Value| value.as_str().unwrap().to_owned();
+            format!("{} {}", part(&action["by"]["name"]), part(&action["what"]))
+        })
+        .collect();
+    assert_eq!(
+        told,
+        [
+            "Helper wrote the program and started debugging",
+            "the command line let the program run",
+            "Helper halted the program",
+            "the command line set ticks_ms to 5",
+            "the command line stepped to the next line",
+        ]
+    );
+    let text = project.text(&["actions"]);
+    assert_eq!(text.lines().count(), 5, "{text}");
+
+    // A breakpoint is reached by the program, not by somebody.
+    let (file, line) = line_with("motor_step(&motor");
+    let place = format!("{}:{line}", file.display());
+    project.text(&["break", "add", &place]);
+    let run = json!({ "action": "run", "seconds": 10 });
+    let state = assistant.call("control_program", run);
+    assert_eq!(state["reason"], "breakpoint", "{state}");
+    assert!(state.get("by").is_none(), "{state}");
+}

@@ -23,12 +23,25 @@ pub(crate) struct Core {
     refused: Option<u32>,
     /// For chips whose bus sleeps with the core.
     bus: Option<BusClock>,
-    /// The program sleeps, so the bus was switched on.
+    /// The program had left the bus to sleep, so it was switched on.
     pub keeps_bus: bool,
+    /// Whether the clocks run in sleep only for this session. `None` before
+    /// the first look.
+    debug_sleep: Option<bool>,
     next_look: Instant,
 }
 
-/// How often to look whether the core sleeps.
+/// Otherwise a program that sleeps needs more current until the power is off.
+impl Drop for Core {
+    fn drop(&mut self) {
+        if let (Some(bus), Some(true)) = (self.bus, self.debug_sleep) {
+            // Nothing useful can be done if the probe was unplugged.
+            bus.debug_sleep(self.probe.as_mut(), false).ok();
+        }
+    }
+}
+
+/// How often to look whether the program has switched the bus off again.
 const LOOK: Duration = Duration::from_millis(20);
 
 /// SysTick CTRL and the debug status forget their flags when they are read.
@@ -45,6 +58,7 @@ impl Core {
             refused: None,
             bus,
             keeps_bus: false,
+            debug_sleep: None,
             next_look: Instant::now(),
         }
     }
@@ -85,6 +99,9 @@ impl Core {
         if Instant::now() < self.next_look {
             return Ok(());
         }
+        if self.debug_sleep.is_none() {
+            self.debug_sleep = Some(bus.debug_sleep(self.probe.as_mut(), true)?);
+        }
         self.keeps_bus |= bus.keep(self.probe.as_mut())?;
         self.next_look = Instant::now() + LOOK;
         Ok(())
@@ -114,6 +131,7 @@ impl Core {
             bus.switch_on(self.probe.as_mut())?;
         }
         self.moved(false);
+        self.next_look = Instant::now();
         Ok(self.probe.run()?)
     }
 

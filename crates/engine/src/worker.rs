@@ -21,7 +21,9 @@ use settings::Settings;
 use symbols::{Program, Write};
 
 use crate::{
-    Error, Result, arch, assembly,
+    Error, Result,
+    actions::{self, Actions},
+    arch, assembly,
     breakpoints::{Breakpoints, DataPlan, Plan},
     build::{self, Job},
     core::{changes, from_dwarf},
@@ -63,6 +65,10 @@ pub(crate) struct Worker {
     /// Clients that must not disturb the program by reading, and the places
     /// where that would happen.
     careful: HashMap<ClientId, Arc<[Range<u32>]>>,
+    /// What the clients did to the chip.
+    actions: Actions,
+    /// Who moved the program last.
+    moved_by: Option<api::Actor>,
     breakpoints: Breakpoints,
     program: Program,
     /// The file of `program` and when it was made.
@@ -108,6 +114,8 @@ impl Worker {
             clients: HashMap::new(),
             watches: HashMap::new(),
             careful: HashMap::new(),
+            actions: Actions::default(),
+            moved_by: None,
             breakpoints: Breakpoints::default(),
             program: Program::empty(),
             loaded: None,
@@ -247,7 +255,7 @@ impl Worker {
             Incoming::Call(client, ..) if !self.clients.contains_key(&client) => {}
             Incoming::Call(client, id, call) => {
                 self.protect(client);
-                let result = self.answer(client, id, call);
+                let result = self.act(client, id, call);
                 let refused = self.session.as_ref().and_then(|s| s.core.refused());
                 let result = result.map_err(|error| match refused {
                     Some(address) => Failure::new(changes(address)),
@@ -261,6 +269,35 @@ impl Worker {
                 }
             }
         }
+    }
+
+    /// Answers a request, and tells the others what it did to the chip.
+    fn act(&mut self, client: ClientId, id: u64, call: Call) -> Result<Reply> {
+        let before = self.state();
+        let is_vain = match &call {
+            Call::Pause(_) => before.is_halted(),
+            Call::Run(_) => before == State::Running,
+            Call::Disconnect(_) => before == State::Disconnected,
+            _ => false,
+        };
+        let what = actions::describe(&call).filter(|_| !is_vain);
+        let moved_by = self.moved_by.clone();
+        if what.is_some() && actions::moves(&call) {
+            // First, because the new state is told during the answer.
+            self.moved_by = Some(self.actions.actor(client));
+        }
+        let result = self.answer(client, id, call);
+        match what {
+            Some(what) if result.is_ok() => self.tell_action(client, what),
+            _ if result.is_err() => self.moved_by = moved_by,
+            _ => {}
+        }
+        result
+    }
+
+    fn tell_action(&mut self, client: ClientId, what: String) {
+        let action = self.actions.add(client, what);
+        self.tell(&Event::Action(action));
     }
 
     /// Keeps the next reads of a careful client away from registers that change.
@@ -292,6 +329,7 @@ impl Worker {
         }
         self.watches.remove(&client);
         self.careful.remove(&client);
+        self.actions.forget(client);
         self.idle_since = Instant::now();
     }
 
@@ -310,7 +348,11 @@ impl Worker {
     fn tell(&mut self, event: &Event) {
         let streaming = matches!(
             event,
-            Event::Output(_) | Event::Log(_) | Event::Received(_) | Event::Messages(_)
+            Event::Output(_)
+                | Event::Log(_)
+                | Event::Received(_)
+                | Event::Messages(_)
+                | Event::Action(_)
         );
         let line: Arc<str> = Message::event(event).to_line().into();
         let clients: Vec<_> = self.clients.keys().copied().collect();
@@ -330,7 +372,13 @@ impl Worker {
             };
         }
         let session = self.session.as_ref();
-        session.map_or(State::Disconnected, |session| session.state.clone())
+        let mut state = session.map_or(State::Disconnected, |session| session.state.clone());
+        if let State::Halted(stop) = &mut state
+            && matches!(stop.reason, Reason::Request | Reason::Step | Reason::Start)
+        {
+            stop.by = self.moved_by.clone();
+        }
+        state
     }
 
     /// Tells the state and the watched values that belong to it.
@@ -589,7 +637,7 @@ impl Worker {
         let keeps = self.session.as_ref().is_some_and(|one| one.core.keeps_bus);
         if keeps && !self.told_bus {
             self.output(
-                "The program sleeps, and this chip then switches its bus off. To read the right \
+                "This chip switches its bus off while the program sleeps. To read the right \
                  values, the clock of DMA1 stays on while debugging. A program that uses DMA1 \
                  must still switch it on itself.\n"
                     .into(),
@@ -633,6 +681,11 @@ impl Worker {
                 self.load_program();
                 reply(&request, &self.status()?)
             }
+            Call::Introduce(request) => {
+                self.actions.introduce(client, &request.name);
+                reply(&request, &client)
+            }
+            Call::ListActions(request) => reply(&request, &self.actions.list()),
             Call::Shutdown(_) if self.listing_boards => {
                 return error(
                     "Wait for Zephyr board discovery to finish before closing the engine.",
@@ -811,8 +864,14 @@ impl Worker {
             }
             Call::SetBreakpoints(request) => {
                 self.load_program();
-                self.breakpoints
+                let changed = self
+                    .breakpoints
                     .set_lines(request.file.clone(), request.lines.clone());
+                if changed {
+                    let file = request.file.file_name().unwrap_or_default();
+                    let what = format!("changed the breakpoints in {}", file.to_string_lossy());
+                    self.tell_action(client, what);
+                }
                 let breakpoints = self.apply_breakpoints()?;
                 reply(&request, &breakpoints)
             }
@@ -822,7 +881,9 @@ impl Worker {
             }
             Call::SetWatchpoints(request) => {
                 self.load_program();
-                self.breakpoints.set_data(request.watchpoints.clone());
+                if self.breakpoints.set_data(request.watchpoints.clone()) {
+                    self.tell_action(client, "changed the watched variables".into());
+                }
                 let watchpoints = self.apply_watchpoints()?;
                 reply(&request, &watchpoints)
             }

@@ -81,6 +81,8 @@ pub enum Command {
     Changes,
     /// Find the commit from which the program on the chip was built
     Identify,
+    /// Show who did what to the chip lately: the window, the command line or an assistant
+    Actions,
     /// Write the built program as HEX or BIN files, with a bootloader if it has one
     Export {
         /// Files that end in .hex or .bin. Existing ones are replaced. Default: export/<project>.hex

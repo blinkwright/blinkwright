@@ -757,6 +757,7 @@ fn run(arguments: Arguments) -> Result<bool> {
             let on_event = client::events::buffered(move |event| drop(sender.send(event)));
             let client = Client::connect(&folder, on_event)
                 .map_err(|error| format!("the engine does not start: {error}"))?;
+            client.introduce(output::OWN_NAME);
             Session {
                 folder,
                 json,
@@ -958,6 +959,10 @@ impl Session {
             Command::Identify => {
                 let origin = self.call(IdentifyProgram {})?;
                 self.show(&origin, output::origin);
+            }
+            Command::Actions => {
+                let actions = self.call(ListActions {})?;
+                self.show(&actions, |actions| output::actions(actions));
             }
             Command::Probes => {
                 let probes = self.call(ListProbes {})?;

@@ -231,6 +231,42 @@ fn wait(
 }
 
 #[gpui_kit::test]
+fn tells_who_else_halted_the_program(cx: &mut TestAppContext) {
+    let Some((project, _)) = debug_project("who") else {
+        return;
+    };
+    let (workbench, mut cx) = open(&project, cx);
+    cx.update(|window, cx| {
+        workbench.update(cx, |w, cx| w.run_or_halt(window, cx));
+    });
+    wait(&workbench, &mut cx, "main", |w, cx| {
+        w.session.read(cx).stop().is_some()
+    });
+    let other = client::Client::connect_existing(&project.0.join("firmware/demo"), |_| {}).unwrap();
+    other.introduce("Helper");
+    other.call(&api::Run {}).unwrap();
+    other.call(&api::Pause {}).unwrap();
+    wait(&workbench, &mut cx, "the other's halt", |w, cx| {
+        w.session.read(cx).stopped_by() == Some("Helper")
+    });
+    let expected = "Helper let the program run.\nHelper halted the program.";
+    wait(&workbench, &mut cx, "the actions of the other", |w, cx| {
+        w.session.read(cx).output.to_text().contains(expected)
+    });
+
+    // Its own halt needs no name.
+    cx.simulate_keystrokes("f5");
+    wait(&workbench, &mut cx, "running", |w, cx| {
+        *w.session.read(cx).state() == api::State::Running
+    });
+    cx.simulate_keystrokes("f5");
+    wait(&workbench, &mut cx, "its own halt", |w, cx| {
+        let session = w.session.read(cx);
+        session.stop().is_some_and(|stop| stop.by.is_some()) && session.stopped_by().is_none()
+    });
+}
+
+#[gpui_kit::test]
 fn debugs_the_demo(cx: &mut TestAppContext) {
     let Some((project, main)) = debug_project("debug") else {
         return;

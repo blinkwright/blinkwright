@@ -3,13 +3,28 @@
 use std::fmt::Write as _;
 
 use api::{
-    Access, Assembly, Breakpoint, BreakpointState, Comparison, Frame, Location, Memory,
+    Access, Action, Assembly, Breakpoint, BreakpointState, Comparison, Frame, Location, Memory,
     PeripheralField, PeripheralRegister, ProgramOrigin, Reason, RegisterMeaning, Rule, StackUse,
     State, Status, Stop, ThreadState, Threads, Timing, Variable, WatchpointStatus,
 };
 
 pub fn place(location: &Location) -> String {
     format!("{}:{}", location.file.display(), location.line)
+}
+
+/// How other clients call this one.
+pub const OWN_NAME: &str = "the command line";
+
+pub fn actions(actions: &[Action]) -> String {
+    if actions.is_empty() {
+        return "Nobody has done anything to the chip yet".into();
+    }
+    let now = versions::now();
+    let line = |action: &Action| {
+        let time = versions::ago(action.time, now);
+        format!("{time:<16} {} {}", action.by.name, action.what)
+    };
+    actions.iter().map(line).collect::<Vec<_>>().join("\n")
 }
 
 pub fn state(state: &State) -> String {
@@ -29,9 +44,15 @@ fn stopped(stop: &Stop) -> String {
         Reason::Fault => "Crashed",
         Reason::Start => "Ready to run",
     };
+    let other = stop.by.as_ref().filter(|by| by.name != OWN_NAME);
+    let by = other.map_or_else(String::new, |by| format!(" by {}", by.name));
+    let by = match stop.reason {
+        Reason::Start => String::new(),
+        _ => by,
+    };
     let mut text = match &stop.function {
-        Some(function) => format!("{reason} in {function}"),
-        None => format!("{reason} at {:#010x}", stop.address),
+        Some(function) => format!("{reason}{by} in {function}"),
+        None => format!("{reason}{by} at {:#010x}", stop.address),
     };
     if let Some(location) = &stop.location {
         write!(text, ", {}", place(location)).ok();

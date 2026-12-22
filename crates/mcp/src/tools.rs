@@ -852,6 +852,18 @@ const TOOLS: &[Tool] = &[
         },
     },
     Tool {
+        name: "recent_actions",
+        title: "Who did what to the chip",
+        level: Level::Observe,
+        description: "What the user in the window, the command line, and assistants did to the chip lately, oldest first: who halted, stepped or reset the program, and who changed a variable, memory, a register or breakpoints. `time` is in seconds since 1970. A halted state also has `by`.",
+        properties: || json!({}),
+        required: &[],
+        run: |chip, arguments| {
+            let Nothing {} = read(arguments)?;
+            to_json(&chip.ask(ListActions {})?)
+        },
+    },
+    Tool {
         name: "create_project",
         title: "Create firmware project",
         level: Level::Modify,

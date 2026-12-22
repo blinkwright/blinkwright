@@ -2,7 +2,7 @@
 
 # Features
 
-**52 of 154 done**, 81 in preview. The order of work is in the [roadmap](roadmap.md).
+**53 of 154 done**, 81 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -208,7 +208,7 @@
 
 ## Command line and assistants
 
-1 of 6 done
+2 of 6 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -216,7 +216,7 @@
 | Every debug function as a command<br><sub>Every debug function of the window. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
 | MCP server for AI assistants<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Automation |
 | Permission levels: observe, control, modify, destroy<br><sub>Nothing can erase a whole chip yet, so the last level has no tools</sub> | ◐ Preview | Automation |
-| Show which client halted or changed something | ○ Planned | Automation |
+| Show which client halted or changed something<br><sub>Beside the state, in Build output, with `blinkwright actions` and MCP `recent_actions`</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Automation |
 | Automated tests on real boards, with exit codes<br><sub>`blinkwright test-board`. Results are in docs/hardware.md</sub> | ◐ Preview | Automation |
 
 ## Trace and timing

@@ -7,12 +7,12 @@ use std::{
 };
 
 use api::{
-    Assign, BuildReport, CloseSerial, Connect, Connection, Disconnect, Evaluate, Event, Failure,
-    Format, Frame, GetLocals, GetRegisters, GetStack, GetStackUse, GetStatus, ListBreakpoints,
-    ListWatchpoints, MeasureStack, OpenSerial, Pause, Reason, RegisterValue, Request, Reset,
-    ResetSerial, Run, RunBuild, RunTo, Samples, SelectThread, SendLog, SendSerial, SerialState,
-    SetBreakpoints, SetWatch, SetWatchpoints, StackUse, State, Step, StepKind, Stop, Watched,
-    WriteProgram,
+    Actor, Assign, BuildReport, CloseSerial, Connect, Connection, Disconnect, Evaluate, Event,
+    Failure, Format, Frame, GetLocals, GetRegisters, GetStack, GetStackUse, GetStatus, Introduce,
+    ListBreakpoints, ListWatchpoints, MeasureStack, OpenSerial, Pause, Reason, RegisterValue,
+    Request, Reset, ResetSerial, Run, RunBuild, RunTo, Samples, SelectThread, SendLog, SendSerial,
+    SerialState, SetBreakpoints, SetWatch, SetWatchpoints, StackUse, State, Step, StepKind, Stop,
+    Watched, WriteProgram,
 };
 use client::Client;
 use futures_channel::{mpsc, oneshot};
@@ -68,6 +68,8 @@ pub struct Session {
     moving: bool,
     /// Counts changes of the state, to recognize late timers.
     changes: usize,
+    /// The number of this window among the clients of the engine.
+    own_number: Option<u64>,
 
     /// Active functions, innermost first.
     pub frames: Vec<Frame>,
@@ -120,6 +122,7 @@ impl Session {
             last_build: None,
             moving: false,
             changes: 0,
+            own_number: None,
             frames: Vec::new(),
             frame: 0,
             next_frame: None,
@@ -156,6 +159,17 @@ impl Session {
             State::Halted(stop) => Some(stop),
             _ => None,
         }
+    }
+
+    /// Somebody else who halted, stepped or started the program.
+    pub fn stopped_by(&self) -> Option<&str> {
+        let by = self.stop()?.by.as_ref()?;
+        self.is_other(by).then_some(by.name.as_str())
+    }
+
+    /// False as long as this window does not know its own number.
+    fn is_other(&self, actor: &Actor) -> bool {
+        self.own_number.is_some_and(|own| own != actor.client)
     }
 
     pub fn connection(&self) -> Option<&Connection> {
@@ -262,6 +276,17 @@ impl Session {
                 self.sent_watch.clear();
                 self.sent_breakpoints = 0;
                 self.changes = 0;
+                self.own_number = None;
+                self.ask(
+                    Introduce {
+                        name: "the window".into(),
+                    },
+                    |this, result, cx| {
+                        this.own_number = result.ok();
+                        cx.notify();
+                    },
+                    cx,
+                );
                 // Another window or the command line can be debugging already.
                 self.ask(
                     GetStatus {},
@@ -400,6 +425,12 @@ impl Session {
             }
             Event::Received(output) => self.serial_text.push(&output.text, None),
             Event::Output(output) => self.output.push(&output.text, None),
+            Event::Action(action) if self.is_other(&action.by) => {
+                let line = format!("{} {}", action.by.name, action.what);
+                self.output
+                    .push_line(&format!("{}\n", sentence(&line)), None);
+            }
+            Event::Action(_) => {}
             Event::Dropped(count) => {
                 let warning = format!("Skipped {count} events. Reduce the data rate.\n");
                 self.output.push_line(&warning, None);

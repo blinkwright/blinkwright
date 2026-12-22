@@ -50,23 +50,28 @@ pub(crate) struct Watched {
 }
 
 impl Breakpoints {
-    pub fn set_lines(&mut self, file: PathBuf, lines: Vec<LineBreakpoint>) {
+    /// Returns true if they were different before.
+    pub fn set_lines(&mut self, file: PathBuf, lines: Vec<LineBreakpoint>) -> bool {
+        let lines = lines.into_iter().map(|wanted| (wanted.line, wanted.rule));
+        let lines: BTreeMap<_, _> = lines.collect();
         if lines.is_empty() {
-            self.lines.remove(&file);
-        } else {
-            let lines = lines.into_iter().map(|wanted| (wanted.line, wanted.rule));
-            self.lines.insert(file, lines.collect());
+            return self.lines.remove(&file).is_some();
         }
+        let changed = self.lines.get(&file) != Some(&lines);
+        self.lines.insert(file, lines);
+        changed
     }
 
-    pub fn set_data(&mut self, watchpoints: Vec<api::Watchpoint>) {
-        self.data.clear();
+    /// Returns true if they were different before.
+    pub fn set_data(&mut self, watchpoints: Vec<api::Watchpoint>) -> bool {
+        let before = std::mem::take(&mut self.data);
         for mut watchpoint in watchpoints {
             watchpoint.expression = watchpoint.expression.trim().into();
             if !self.data.contains(&watchpoint) {
                 self.data.push(watchpoint);
             }
         }
+        self.data != before
     }
 
     pub fn is_empty(&self) -> bool {
