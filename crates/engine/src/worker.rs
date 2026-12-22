@@ -21,7 +21,7 @@ use settings::Settings;
 use symbols::{Program, Write};
 
 use crate::{
-    Error, Result,
+    Error, Result, accesses,
     actions::{self, Actions},
     arch, assembly,
     breakpoints::{Breakpoints, DataPlan, Plan},
@@ -992,8 +992,22 @@ impl Worker {
                 let project = self.project()?;
                 let (chip, clock) = (&project.target.chip, project.debug.core_clock_hz);
                 let (session, program) = self.session()?;
-                session.start_timing(program, chip, clock)?;
+                session.start_timing(program, chip, clock, Vec::new())?;
                 reply(&request, &())
+            }
+            Call::StartAccesses(request) => {
+                let project = self.project()?;
+                let (chip, clock) = (&project.target.chip, project.debug.core_clock_hz);
+                let (session, program) = self.session()?;
+                let variables = accesses::variables(program, &request.expressions, request.access)?;
+                session.start_timing(program, chip, clock, variables)?;
+                reply(&request, &())
+            }
+            Call::GetAccesses(request) => {
+                self.receive_log();
+                let (session, program) = self.session()?;
+                let log = session.accesses(program, request.most as usize);
+                reply(&request, &log.unwrap_or_default())
             }
             Call::StopTiming(request) => {
                 for (channel, text) in self.session()?.0.stop_timing()? {
@@ -1347,7 +1361,8 @@ impl Worker {
         if project.debug.swo {
             let chip = &project.target.chip;
             let (session, program) = self.session()?;
-            let started = session.start_timing(program, chip, project.debug.core_clock_hz);
+            let started =
+                session.start_timing(program, chip, project.debug.core_clock_hz, Vec::new());
             if let Err(error) = started {
                 // Everything else works without it.
                 self.output(format!("The SWO pin is not used: {error}\n"));

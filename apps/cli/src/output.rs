@@ -3,9 +3,9 @@
 use std::fmt::Write as _;
 
 use api::{
-    Access, Action, Assembly, Breakpoint, BreakpointState, Cell, Comparison, Frame, Location,
-    Memory, PeripheralField, PeripheralRegister, ProgramOrigin, Reason, RegisterMeaning, Rule,
-    StackUse, State, Status, Stop, ThreadState, Threads, Timing, Variable, WatchpointStatus,
+    Access, AccessLog, Action, Assembly, Breakpoint, BreakpointState, Cell, Comparison, Frame,
+    Location, Memory, PeripheralField, PeripheralRegister, ProgramOrigin, Reason, RegisterMeaning,
+    Rule, StackUse, State, Status, Stop, ThreadState, Threads, Timing, Variable, WatchpointStatus,
 };
 
 pub fn place(location: &Location) -> String {
@@ -194,6 +194,34 @@ pub fn timing(timing: &Timing) -> String {
             interrupt.longest_us
         )
     }));
+    lines.join("\n")
+}
+
+pub fn accesses(log: &AccessLog) -> String {
+    let entries = log.entries.iter().map(|entry| {
+        let kind = if entry.written { "write" } else { "read" };
+        let place = entry.location.as_ref().map(place).unwrap_or_default();
+        let line = format!(
+            "{:>12.3} ms  {:<20} {kind:<5} {:>12}  {}  {place}",
+            entry.seconds * 1000.0,
+            entry.variable,
+            entry.value,
+            entry.function.as_deref().unwrap_or_default(),
+        );
+        line.trim_end().to_owned()
+    });
+    let mut lines: Vec<_> = entries.collect();
+    lines.extend(log.variables.iter().map(|one| {
+        let (reads, writes) = (one.reads, one.writes);
+        format!("{}: {reads} reads, {writes} writes", one.expression)
+    }));
+    lines.push(format!("{:.2} s", log.seconds));
+    if log.lost > 0 {
+        lines.push(format!(
+            "{} gaps: more came at once than the chip can send, so some accesses are missing",
+            log.lost
+        ));
+    }
     lines.join("\n")
 }
 

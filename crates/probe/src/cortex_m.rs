@@ -22,7 +22,7 @@ const FP_COMP0: u32 = 0xE000_2008;
 const DWT_CTRL: u32 = 0xE000_1000;
 /// Comparator, mask and function of the first unit. The next follow after 16
 /// bytes.
-const DWT_COMP0: u32 = 0xE000_1020;
+pub(crate) const DWT_COMP0: u32 = 0xE000_1020;
 
 const DBGKEY: u32 = 0xA05F << 16;
 const C_DEBUGEN: u32 = 1;
@@ -311,7 +311,9 @@ pub fn watchpoint_hit(target: &mut impl Words) -> Result<Option<u32>> {
     // All of them, because reading clears the old ones.
     for index in 0..watchpoint_limits(target)?.count {
         let function = target.read_word(watch_unit(index) + 8)?;
-        if function & DWT_MATCHED != 0 && function & 0x3F != 0 && hit.is_none() {
+        // Others only record accesses, and these match too.
+        let halts = matches!(function & 0x3F, 0b0101..=0b0111 | 0b01_0100..=0b01_0110);
+        if function & DWT_MATCHED != 0 && halts && hit.is_none() {
             hit = Some(target.read_word(watch_unit(index))?);
         }
     }

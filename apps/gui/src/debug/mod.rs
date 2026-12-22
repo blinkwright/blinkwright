@@ -1,5 +1,6 @@
 //! The debugger as the user sees it. The engine does the work.
 
+mod accesses;
 mod assembly;
 mod bottom;
 mod inspector;

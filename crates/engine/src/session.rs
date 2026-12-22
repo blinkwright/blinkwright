@@ -8,7 +8,8 @@ use std::{
 };
 
 use api::{
-    Connection, Frame, Halt, Printed, Reason, StackUse, State, Stop, ThreadState, Threads, Timing,
+    AccessLog, Connection, Frame, Halt, Printed, Reason, StackUse, State, Stop, ThreadState,
+    Threads, Timing,
 };
 use probe::{Architecture, Register, WatchpointLimits, target};
 use project::Project;
@@ -16,6 +17,7 @@ use symbols::{Program, register};
 
 use crate::{
     Error, Result,
+    accesses::Variable,
     arch::sleep_length,
     breakpoints::Watched,
     core::{Core, from_dwarf},
@@ -727,7 +729,14 @@ impl Session {
     }
 
     /// Receives the SWO pin, or begins to count anew.
-    pub fn start_timing(&mut self, program: &Program, chip: &str, clock: u32) -> Result<()> {
+    /// Records the accesses to variables, or measures the timing without them.
+    pub fn start_timing(
+        &mut self,
+        program: &Program,
+        chip: &str,
+        clock: u32,
+        recorded: Vec<Variable>,
+    ) -> Result<()> {
         if !self.connection.swo {
             return error(
                 "the SWO pin needs a J-Link or ST-LINK, and a chip whose pin is known here: \
@@ -736,8 +745,11 @@ impl Session {
             );
         }
         self.received = None;
-        self.receiver = None;
-        self.receiver = Some(Receiver::start(&mut self.core, program, chip, clock)?);
+        if let Some(mut old) = self.receiver.take() {
+            old.stop(&mut self.core)?;
+        }
+        let receiver = Receiver::start(&mut self.core, program, chip, clock, recorded)?;
+        self.receiver = Some(receiver);
         Ok(())
     }
 
@@ -757,12 +769,20 @@ impl Session {
     }
 
     pub fn timing(&mut self, program: &Program) -> Timing {
-        let active = self.receiver.is_some();
+        let active = self.receiver.is_some() && self.accesses(program, 0).is_none();
         let receiver = self.receiver.as_ref().map(|receiver| &receiver.counts);
         match receiver.or(self.received.as_ref()) {
             Some(counts) => counts.report(program, &mut self.core, active),
             None => Timing::default(),
         }
+    }
+
+    /// `None` if none were recorded.
+    pub fn accesses(&self, program: &Program, most: usize) -> Option<AccessLog> {
+        let receiver = self.receiver.as_ref().map(|receiver| &receiver.counts);
+        let active = receiver.is_some();
+        let counts = receiver.or(self.received.as_ref())?;
+        counts.accesses(program, active, most)
     }
 
     pub fn send_log(&mut self, text: &str) -> Result<()> {

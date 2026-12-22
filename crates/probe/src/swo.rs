@@ -5,7 +5,7 @@
 
 use std::{thread, time::Duration};
 
-use crate::{Error, Probe, Result};
+use crate::{Access, Error, Probe, Result, Watchpoint, cortex_m::DWT_COMP0};
 
 const DEMCR: u32 = 0xE000_EDFC;
 const TRACE_ENABLE: u32 = 1 << 24;
@@ -20,6 +20,10 @@ const DWT_SLOW_SAMPLES: u32 = 1 << 9;
 const DWT_SYNC: u32 = 1 << 10;
 const DWT_SAMPLES: u32 = 1 << 12;
 const DWT_EXCEPTIONS: u32 = 1 << 16;
+/// The number of units is in the highest bits.
+const DWT_UNITS: u32 = 28;
+/// Set in the function of a unit of Armv8-M, whose bits mean something else.
+const DWT_ARMV8: u32 = 0b11111 << 27;
 /// Everything that is set here. The other bits belong to other functions.
 const DWT_OURS: u32 = 0x1FFE;
 
@@ -93,7 +97,8 @@ pub fn fixed_clock(chip: &str) -> Option<u32> {
 }
 
 /// Makes the chip send and the probe receive. Returns the bits per second.
-pub fn start(probe: &mut dyn Probe, chip: &str, core_hz: u32) -> Result<u32> {
+/// With `timing` it tells samples and interrupts, which need most of the pin.
+pub fn start(probe: &mut dyn Probe, chip: &str, core_hz: u32, timing: bool) -> Result<u32> {
     let way = way(chip).ok_or_else(|| {
         Error::Unsupported(format!(
             "the SWO pin of {chip} is not known here. STM32F1 to F4, F7, G4, H5, L1, L4, L5, U5 \
@@ -105,14 +110,14 @@ pub fn start(probe: &mut dyn Probe, chip: &str, core_hz: u32) -> Result<u32> {
         Way::Nordic { .. } => NORDIC_CLOCK_HZ,
     };
     let divider = probe.start_trace(source)?;
-    let result = send(probe, way, divider, core_hz);
+    let result = send(probe, way, divider, core_hz, timing);
     if result.is_err() {
         probe.stop_trace().ok();
     }
     result.map(|()| source / divider)
 }
 
-fn send(probe: &mut dyn Probe, way: Way, divider: u32, core_hz: u32) -> Result<()> {
+fn send(probe: &mut dyn Probe, way: Way, divider: u32, core_hz: u32, timing: bool) -> Result<()> {
     set(probe, DEMCR, TRACE_ENABLE, TRACE_ENABLE)?;
     match way {
         Way::Stm32 { register, bits } => set(probe, register, bits, bits)?,
@@ -129,12 +134,10 @@ fn send(probe: &mut dyn Probe, way: Way, divider: u32, core_hz: u32) -> Result<(
     write(probe, TPIU_PROTOCOL, PROTOCOL_UART)?;
     write(probe, TPIU_DIVIDER, divider - 1)?;
     write(probe, TPIU_FORMATTER, FORMATTER_OFF)?;
-    let dwt = DWT_CYCLES
-        | DWT_SLOW_SAMPLES
-        | DWT_SYNC
-        | DWT_SAMPLES
-        | DWT_EXCEPTIONS
-        | samples_reload(core_hz) << 1;
+    let mut dwt = DWT_CYCLES | DWT_SLOW_SAMPLES | DWT_SYNC | samples_reload(core_hz) << 1;
+    if timing {
+        dwt |= DWT_SAMPLES | DWT_EXCEPTIONS;
+    }
     set(probe, DWT_CONTROL, DWT_OURS | DWT_EXCEPTIONS, dwt)?;
     write(probe, ITM_PRIVILEGE, 0)?;
     write(probe, ITM_CONTROL, ITM_ON)?;
@@ -150,11 +153,76 @@ fn samples_reload(core_hz: u32) -> u32 {
         .min(DWT_SAMPLE_RELOAD >> 1)
 }
 
+/// Tells each access to these places.
+/// Returns the unit of the chip for each of them.
+pub fn record(probe: &mut dyn Probe, wanted: &[Watchpoint]) -> Result<Vec<usize>> {
+    if probe.read_u32(DWT_COMP0 + 8)? & DWT_ARMV8 != 0 {
+        return Err(Error::Unsupported(
+            "accesses can be recorded on Cortex-M3, M4 and M7 so far, not on newer cores".into(),
+        ));
+    }
+    stop_record(probe)?;
+    let mut free = Vec::new();
+    for unit in units(probe)? {
+        if probe.read_u32(unit_address(unit) + 8)? & 0b1111 == 0 {
+            free.push(unit);
+        }
+    }
+    if free.len() < wanted.len() {
+        return Err(Error::Target(format!(
+            "this chip can observe {} more places now, not {}. Record fewer variables, or remove \
+             what stops at a variable",
+            free.len(),
+            wanted.len()
+        )));
+    }
+    free.truncate(wanted.len());
+    for (unit, place) in free.iter().zip(wanted) {
+        let unit = unit_address(*unit);
+        write(probe, unit, place.address)?;
+        write(probe, unit + 4, place.size.trailing_zeros())?;
+        write(probe, unit + 8, record_function(place.access))?;
+    }
+    Ok(free)
+}
+
+/// Writing tells the instruction and the value, the others only the value. With
+/// the instruction too, an STM32F446 lost about every second access of a program
+/// that used its variable again after a few cycles.
+fn record_function(access: Access) -> u32 {
+    match access {
+        Access::Any => 0b0010,
+        Access::Read => 0b1100,
+        Access::Write => 0b1111,
+    }
+}
+
+fn units(probe: &mut dyn Probe) -> Result<std::ops::Range<usize>> {
+    Ok(0..(probe.read_u32(DWT_CONTROL)? >> DWT_UNITS) as usize)
+}
+
+fn unit_address(unit: usize) -> u32 {
+    DWT_COMP0 + 16 * unit as u32
+}
+
+fn stop_record(probe: &mut dyn Probe) -> Result<()> {
+    for unit in units(probe)? {
+        let function = unit_address(unit) + 8;
+        let value = probe.read_u32(function)?;
+        let ours = [Access::Any, Access::Read, Access::Write].map(record_function);
+        if value & DWT_ARMV8 == 0 && ours.contains(&(value & 0b1111)) {
+            write(probe, function, 0)?;
+        }
+    }
+    Ok(())
+}
+
 /// Ends it. The pin belongs to the program again after the next reset.
 pub fn stop(probe: &mut dyn Probe) -> Result<()> {
     let quiet = write(probe, ITM_PORTS, 0)
         .and_then(|()| write(probe, ITM_CONTROL, 0))
-        .and_then(|()| set(probe, DWT_CONTROL, DWT_SAMPLES | DWT_EXCEPTIONS, 0));
+        .and_then(|()| set(probe, DWT_CONTROL, DWT_SAMPLES | DWT_EXCEPTIONS, 0))
+        .and_then(|()| stop_record(probe));
     probe.stop_trace()?;
     quiet
 }
@@ -217,6 +285,14 @@ mod tests {
         assert_eq!(way("STM32F030R8"), None);
         assert_eq!(fixed_clock("nRF52832_xxAA"), Some(64_000_000));
         assert_eq!(fixed_clock("STM32F407VG"), None);
+    }
+
+    #[test]
+    fn every_way_to_record_is_told_apart_from_a_halt() {
+        for access in [Access::Any, Access::Read, Access::Write] {
+            // These would stop the program.
+            assert!(!(0b0100..=0b0111).contains(&record_function(access)));
+        }
     }
 
     #[test]

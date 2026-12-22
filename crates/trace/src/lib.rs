@@ -19,6 +19,18 @@ pub enum Packet {
     },
     /// Where the program was. `None` while the core sleeps.
     Sample(Option<u32>),
+    /// The instruction that uses the memory which a unit observes. The value
+    /// follows.
+    AccessPlace {
+        unit: u8,
+        place: u32,
+    },
+    Access {
+        unit: u8,
+        written: bool,
+        bytes: [u8; 4],
+        length: u8,
+    },
     /// Cycles since the last one of these. Belongs to the packets before it.
     Time {
         cycles: u32,
@@ -183,6 +195,17 @@ fn source(header: u8, bytes: [u8; 4], length: u8) -> Option<Packet> {
                 action,
             })
         }
+        // Bits 1 and 2 are the number of the unit.
+        (0b01000 | 0b01010 | 0b01100 | 0b01110, 4) => Some(Packet::AccessPlace {
+            unit: id >> 1 & 0b11,
+            place: u32::from_le_bytes(bytes),
+        }),
+        (0b10000..=0b10111, _) => Some(Packet::Access {
+            unit: id >> 1 & 0b11,
+            written: id & 1 == 1,
+            bytes,
+            length,
+        }),
         (ID_SAMPLE, 1) => Some(Packet::Sample(None)),
         (ID_SAMPLE, 4) => Some(Packet::Sample(Some(u32::from_le_bytes(bytes)))),
         _ => None,
@@ -258,11 +281,32 @@ mod tests {
     }
 
     #[test]
+    fn reads_accesses_to_memory() {
+        // Unit 1 writes a word, unit 2 reads a byte.
+        let packets = decode(&[0x57, 0x10, 2, 0, 8, 0x9F, 0xE7, 3, 0, 0, 0xA5, 7]);
+        let access = |unit, written, bytes, length| Packet::Access {
+            unit,
+            written,
+            bytes,
+            length,
+        };
+        assert_eq!(
+            packets,
+            [
+                Packet::AccessPlace {
+                    unit: 1,
+                    place: 0x0800_0210
+                },
+                access(1, true, [0xE7, 3, 0, 0], 4),
+                access(2, false, [7, 0, 0, 0], 1),
+            ]
+        );
+    }
+
+    #[test]
     fn skips_what_nobody_asks_for() {
-        // A data trace packet, a global time and an extension.
-        let bytes = [
-            0x47, 1, 2, 3, 4, 0x94, 0x85, 0x01, 0x88, 0x81, 0x02, 0x01, b'a',
-        ];
+        // An address of the data trace, a global time and an extension.
+        let bytes = [0x4E, 1, 2, 0x94, 0x85, 0x01, 0x88, 0x81, 0x02, 0x01, b'a'];
         assert_eq!(decode(&bytes), [data(0, b"a")]);
     }
 

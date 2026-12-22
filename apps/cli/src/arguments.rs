@@ -294,6 +294,21 @@ pub enum Command {
         seconds: f64,
     },
 
+    /// Let the program run and show each access to some variables: when, the
+    /// value and, for writing, which line did it. Needs the SWO pin
+    Accesses {
+        /// Up to four, for example `motor.duty`
+        #[arg(required = true)]
+        expressions: Vec<String>,
+        #[arg(long, default_value = "write")]
+        on: Access,
+        #[arg(long, default_value_t = 1.0)]
+        seconds: f64,
+        /// How many of the last ones to show
+        #[arg(long, default_value_t = 100)]
+        most: u32,
+    },
+
     /// Show the threads of FreeRTOS or Zephyr with their stacks, or look at
     /// another one
     Threads {

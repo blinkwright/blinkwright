@@ -1115,6 +1115,25 @@ impl Session {
                 let timing = self.call(GetTiming {})?;
                 self.show(&timing, output::timing);
             }
+            Command::Accesses {
+                expressions,
+                on,
+                seconds,
+                most,
+            } => {
+                if !(0.0..=3600.0).contains(&seconds) {
+                    return Err("`--seconds` must be between 0 and 3600".into());
+                }
+                self.call(StartAccesses {
+                    expressions,
+                    access: on.into(),
+                })?;
+                self.call(Run {})?;
+                std::thread::sleep(Duration::from_secs_f64(seconds));
+                self.call(StopTiming {})?;
+                let log = self.call(GetAccesses { most })?;
+                self.show(&log, output::accesses);
+            }
             Command::Threads { select } => self.threads(select)?,
             Command::Stack { usage: true, .. } => {
                 let stack = self.call(GetStackUse { quick: false })?;

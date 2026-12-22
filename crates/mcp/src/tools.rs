@@ -1012,6 +1012,33 @@ const TOOLS: &[Tool] = &[
         run: measure_timing,
     },
     Tool {
+        name: "record_accesses",
+        title: "Record accesses to variables",
+        level: Level::Control,
+        description: "Lets the program run and records each access to up to four variables of at \
+                      most 4 bytes: time and value, and for `write` also function and line. \
+                      Misses none unless `lost` is above 0, unlike record_variables. Needs a Cortex-M3, M4 or M7 whose SWO pin \
+                      is connected to the probe.",
+        properties: || {
+            json!({
+                "expressions": { "type": "array", "items": { "type": "string" }, "maxItems": 4 },
+                "access": {
+                    "type": "string",
+                    "enum": ["write", "read", "any"],
+                    "description": "`write` without this",
+                },
+                "seconds": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": LONGEST_WAIT,
+                    "description": "How long, 1 without this",
+                },
+            })
+        },
+        required: &["expressions"],
+        run: record_accesses,
+    },
+    Tool {
         name: "read_threads",
         title: "Read the threads",
         level: Level::Observe,
@@ -2082,6 +2109,35 @@ fn measure_timing(chip: &mut Chip, arguments: Value) -> Result<Value> {
     std::thread::sleep(Duration::from_secs_f64(seconds));
     chip.ask(StopTiming {})?;
     to_json(&chip.ask(GetTiming {})?)
+}
+
+fn record_accesses(chip: &mut Chip, arguments: Value) -> Result<Value> {
+    #[derive(Deserialize)]
+    struct Arguments {
+        expressions: Vec<String>,
+        #[serde(default)]
+        access: Access,
+        seconds: Option<f64>,
+    }
+    let Arguments {
+        expressions,
+        access,
+        seconds,
+    } = read(arguments)?;
+    let seconds = seconds.unwrap_or(1.0);
+    if !(0.0..=LONGEST_WAIT).contains(&seconds) {
+        return Err(format!("`seconds` must be between 0 and {LONGEST_WAIT}"));
+    }
+    chip.ask(StartAccesses {
+        expressions,
+        access,
+    })?;
+    chip.ask(Run {})?;
+    std::thread::sleep(Duration::from_secs_f64(seconds));
+    chip.ask(StopTiming {})?;
+    to_json(&chip.ask(GetAccesses {
+        most: MOST_ENTRIES as u32,
+    })?)
 }
 
 fn read_threads(chip: &mut Chip, arguments: Value) -> Result<Value> {

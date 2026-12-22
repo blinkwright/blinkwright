@@ -29,7 +29,7 @@ type Check = fn(&mut Test) -> Result<Outcome, String>;
 
 /// The names are those in `hardware.toml`. The order matters: later checks use
 /// what earlier ones leave behind.
-const CHECKS: [(&str, Check); 20] = [
+const CHECKS: [(&str, Check); 21] = [
     ("program", program),
     ("verify", verify),
     ("registers", registers),
@@ -44,6 +44,7 @@ const CHECKS: [(&str, Check); 20] = [
     ("threads", threads),
     ("peripherals", peripherals),
     ("swo", swo),
+    ("accesses", accesses),
     ("restart", restart),
     ("fault", fault),
     ("reset", reset),
@@ -631,6 +632,37 @@ fn swo(test: &mut Test) -> Result<Outcome, String> {
         timing.interrupts.len(),
         f64::from(timing.core_clock_hz) / 1e6,
         timing.lost
+    )))
+}
+
+/// Records who writes a variable that changes by itself.
+fn accesses(test: &mut Test) -> Result<Outcome, String> {
+    if !test.connection.as_ref().is_some_and(|one| one.swo) {
+        return Ok(Outcome::Skipped("not with this chip and probe".into()));
+    }
+    let Some(name) = test.changing.as_ref().map(|one| one.name.clone()) else {
+        return Ok(Outcome::Skipped("no variable changes by itself".into()));
+    };
+    test.halted()?;
+    test.session.call(StartAccesses {
+        expressions: vec![name.clone()],
+        access: Access::Write,
+    })?;
+    let ran = test.run_on();
+    test.session.call(StopTiming {})?;
+    ran?;
+    let log = test.session.call(GetAccesses { most: 1000 })?;
+    let Some(last) = log.entries.last() else {
+        return Err(format!("no access to {name} was received"));
+    };
+    if log.entries.iter().all(|entry| entry.function.is_none()) {
+        return Err("the instructions are not in the program".into());
+    }
+    let writes: u32 = log.variables.iter().map(|one| one.writes).sum();
+    let function = last.function.as_deref().unwrap_or("unknown code");
+    Ok(Outcome::Passed(format!(
+        "{writes} writes of {name}, the last one by {function}, {} gaps",
+        log.lost
     )))
 }
 

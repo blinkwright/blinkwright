@@ -253,7 +253,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** See what the firmware did over time, not only where it is now.
 
-1 of 7 functions done, 3 in preview.
+1 of 7 functions done, 4 in preview.
 
 ### Work to do
 
@@ -265,7 +265,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 - [x] Stack use by call path, without running
 - [ ] SWO: messages, interrupts and program counter *(preview)*
-- [ ] Record each access to a variable
+- [ ] Record each access to a variable *(preview)*
 - [ ] One timeline for interrupts, tasks, variables and messages
 - [ ] Where the time goes, by function and interrupt *(preview)*
 - [ ] FreeRTOS: tasks with their stacks and state *(preview)*

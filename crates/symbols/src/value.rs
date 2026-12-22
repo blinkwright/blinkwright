@@ -248,6 +248,17 @@ impl Program {
         }
     }
 
+    /// The value of a variable, from bytes that were read before.
+    pub fn text_of(
+        &self,
+        place: &Place,
+        bytes: &[u8],
+        format: Format,
+        context: &mut dyn Context,
+    ) -> String {
+        self.text(place, bytes, format, context)
+    }
+
     pub(crate) fn text(
         &self,
         place: &Place,

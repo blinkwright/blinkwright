@@ -424,6 +424,8 @@ blinkwright stack
 blinkwright stack --measure | --use         How full the stack is, and its highest use
 blinkwright threads [<name>|<address>|running]    Threads of FreeRTOS or Zephyr. A name looks at that one
 blinkwright timing [--seconds <s>]          Where the time goes: functions, interrupts, sleep. Over the SWO pin
+blinkwright accesses <variable>... [--on write|read|any] [--seconds <s>] [--most <n>]
+                                            Each access to up to four variables, with value and line
 blinkwright locals [--frame <n>] [--format hex|binary]
 blinkwright get <expression>... [--format hex|binary]
 blinkwright set <expression> <value>
@@ -518,6 +520,8 @@ With a J-Link or an ST-LINK, a Cortex-M3 or newer can send text and its timing o
 
 A chip can keep only a few of these messages until the pin has sent them. If several interrupts come at the same moment, some are missing, and their number is too low. `timing` then tells how many gaps there were.
 
+`accesses`, and *Accesses* in the window, record each access to up to four numbers of 1, 2 or 4 bytes. Unlike the Live Watch, which looks at a variable from time to time, this misses no value unless it tells of gaps. For writes it also shows the function and the line. Reads come without them, because the chip could not send so much. It needs a Cortex-M3, M4 or M7, and shares the units of the chip with what stops at a variable. It and `timing` end each other. If the program changes the speed of its core, the record begins anew.
+
 ### Who did what
 
 The window, the command line and assistants share one session. If somebody else halts or steps the program, the title bar of the window says so, for example *Halted by Claude Code*, and `blinkwright status` too. The tab *Build output* tells everything that others do to the chip. `blinkwright actions` and MCP `recent_actions` list the last 200 actions of all: run, halt, step, reset, writing the program, and changes of variables, memory, registers and breakpoints. An assistant has the name that its program gives.
@@ -597,6 +601,7 @@ The assistant works in the same session as the window, so you see each stop and 
 | `open_serial`, `send_serial` | Control | Serial port of the board |
 | `set_breakpoint`, `stop_at_variable`, `remove_breakpoint` | Control | With conditions, counts and messages |
 | `measure_timing` | Control | Share of the time of each function and interrupt, over the SWO pin |
+| `record_accesses` | Control | Each access to up to four variables, with time, value and, for writes, the line that did it |
 | `measure_stack` | Control | Begins to measure the highest use of the stack |
 | `program_chip` | Modify | Write the compiled program, stop at `main` |
 | `write_variable`, `write_memory`, `write_peripheral` | Modify | |

@@ -1025,6 +1025,14 @@ async fn board(
         });
         cx.background_executor().timer(SETTLE * 5).await;
         picture("board-timing", cx).await?;
+        bottom.update(cx, |bottom, cx| {
+            bottom.select(Tab::Accesses, cx);
+            bottom.accesses().update(cx, |accesses, cx| {
+                accesses.record(vec!["wave.level".into(), "ticks_ms".into()], cx);
+            });
+        });
+        cx.background_executor().timer(SETTLE * 5).await;
+        picture("board-accesses", cx).await?;
     }
     let script = folder.join("../common/memory.ld.in").canonicalize()?;
     cx.update(|window, cx| {

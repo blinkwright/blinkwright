@@ -6,12 +6,17 @@ use std::{
     time::{Duration, Instant},
 };
 
-use api::{FunctionTime, InterruptTime, Timing};
+use api::{AccessLog, FunctionTime, InterruptTime, Timing};
 use probe::{Architecture, swo};
 use symbols::Program;
 use trace::{Action, Decoder, Packet};
 
-use crate::{Result, core::Core, error};
+use crate::{
+    Result,
+    accesses::{Log, Variable},
+    core::Core,
+    error,
+};
 
 /// The variable of CMSIS with the speed of the core. Most programs change the
 /// speed when they start.
@@ -55,12 +60,20 @@ pub(crate) struct Receiver {
     chip: String,
     clock: Clock,
     next_check: Instant,
+    /// Records the accesses to these. Without them it measures the timing.
+    recorded: Vec<Variable>,
     pub counts: Counts,
 }
 
 impl Receiver {
     /// `configured` is the speed from the project, or zero.
-    pub fn start(core: &mut Core, program: &Program, chip: &str, configured: u32) -> Result<Self> {
+    pub fn start(
+        core: &mut Core,
+        program: &Program,
+        chip: &str,
+        configured: u32,
+        recorded: Vec<Variable>,
+    ) -> Result<Self> {
         if core.architecture != Architecture::Arm {
             return error("only chips with an Arm core have an SWO pin");
         }
@@ -79,6 +92,7 @@ impl Receiver {
             chip: chip.into(),
             clock,
             next_check: Instant::now(),
+            recorded,
             counts: Counts::default(),
         };
         receiver.begin(core)?;
@@ -100,7 +114,17 @@ impl Receiver {
         self.counts.clock = speed;
         // Before the start of the program, the variable is empty.
         if (100_000..=1_000_000_000).contains(&speed) {
-            self.counts.bits = swo::start(core.probe.as_mut(), &self.chip, speed)?;
+            let timing = self.recorded.is_empty();
+            let probe = core.probe.as_mut();
+            self.counts.bits = swo::start(probe, &self.chip, speed, timing)?;
+            if !timing {
+                let parts: Vec<_> = self.recorded.iter().map(|one| one.part).collect();
+                let units = swo::record(probe, &parts);
+                if units.is_err() {
+                    swo::stop(probe).ok();
+                }
+                self.counts.log = Some(Log::new(self.recorded.clone(), &units?));
+            }
         }
         Ok(())
     }
@@ -140,6 +164,7 @@ pub(crate) struct Counts {
     samples: u32,
     asleep: u32,
     lost: u32,
+    log: Option<Log>,
     /// Bytes of letters that have not arrived completely.
     texts: BTreeMap<u32, Vec<u8>>,
 }
@@ -180,8 +205,26 @@ impl Counts {
                         None => self.asleep += 1,
                     }
                 }
+                Packet::AccessPlace { unit, place } => {
+                    if let Some(log) = &mut self.log {
+                        log.place(unit, place);
+                    }
+                }
+                Packet::Access {
+                    unit,
+                    written,
+                    bytes,
+                    length,
+                } => {
+                    if let Some(log) = &mut self.log {
+                        log.access(unit, written, bytes, length);
+                    }
+                }
                 Packet::Time { cycles, is_exact } => {
                     self.cycles += u64::from(cycles);
+                    if let Some(log) = &mut self.log {
+                        log.time(self.cycles);
+                    }
                     self.is_exact = is_exact;
                     for (number, action) in mem::take(&mut self.waiting) {
                         self.exception(number, action);
@@ -191,6 +234,9 @@ impl Counts {
                     self.lost += 1;
                     // The end of these can be among the lost ones.
                     self.waiting.clear();
+                    if let Some(log) = &mut self.log {
+                        log.gap();
+                    }
                     self.open.clear();
                 }
             }
@@ -253,6 +299,16 @@ impl Counts {
         };
         let mut names = self.names(handler);
         self.summary(program, &mut names, active)
+    }
+
+    /// `None` if the timing was measured instead.
+    pub fn accesses(&self, program: &Program, active: bool, most: usize) -> Option<AccessLog> {
+        Some(AccessLog {
+            active,
+            seconds: self.cycles as f64 / f64::from(self.clock.max(1)),
+            lost: self.lost,
+            ..self.log.as_ref()?.report(program, self.clock, most)
+        })
     }
 
     /// The exceptions of the core have the same names everywhere.

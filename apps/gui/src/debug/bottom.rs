@@ -16,6 +16,7 @@ use gpui_kit::{
 
 use super::{
     ShowLine,
+    accesses::AccessesView,
     assembly::AssemblyView,
     inspector::series_color,
     memory::MemoryView,
@@ -41,13 +42,14 @@ pub enum Tab {
     Peripherals,
     Threads,
     Timing,
+    Accesses,
     Program,
     Serial,
     Output,
     Shell,
 }
 
-const TABS: [(Tab, &str); 11] = [
+const TABS: [(Tab, &str); 12] = [
     (Tab::Plot, "Plot"),
     (Tab::Variables, "Variables"),
     (Tab::Assembly, "Assembly"),
@@ -55,6 +57,7 @@ const TABS: [(Tab, &str); 11] = [
     (Tab::Peripherals, "Peripherals"),
     (Tab::Threads, "Threads"),
     (Tab::Timing, "Timing"),
+    (Tab::Accesses, "Accesses"),
     (Tab::Program, "Program output"),
     (Tab::Serial, "Serial"),
     (Tab::Output, "Build output"),
@@ -70,6 +73,7 @@ pub struct BottomPanel {
     peripherals: Entity<PeripheralsView>,
     threads: Entity<ThreadsView>,
     timing: Entity<TimingView>,
+    accesses: Entity<AccessesView>,
     serial: Entity<SerialView>,
     shell: Entity<ShellView>,
     /// Text for the program.
@@ -106,7 +110,11 @@ impl BottomPanel {
         let timing = cx.new(|cx| TimingView::new(session.clone(), cx));
         cx.subscribe(&timing, |_, _, line: &ShowLine, cx| cx.emit(line.clone()))
             .detach();
+        let accesses = cx.new(|cx| AccessesView::new(session.clone(), window, cx));
+        cx.subscribe(&accesses, |_, _, line: &ShowLine, cx| cx.emit(line.clone()))
+            .detach();
         Self {
+            accesses,
             assembly,
             timing,
             variables: cx.new(|cx| VariablesView::new(session.clone(), window, cx)),
@@ -142,6 +150,9 @@ impl BottomPanel {
         self.timing.update(cx, |timing, cx| {
             timing.set_visible(tab == Tab::Timing, cx);
         });
+        self.accesses.update(cx, |accesses, cx| {
+            accesses.set_visible(tab == Tab::Accesses, cx);
+        });
         if tab == Tab::Serial {
             self.serial.update(cx, SerialView::load_ports);
         }
@@ -169,6 +180,11 @@ impl BottomPanel {
     #[cfg(any(test, feature = "measure"))]
     pub fn threads(&self) -> Entity<ThreadsView> {
         self.threads.clone()
+    }
+
+    #[cfg(feature = "measure")]
+    pub fn accesses(&self) -> Entity<AccessesView> {
+        self.accesses.clone()
     }
 
     #[cfg(feature = "measure")]
@@ -341,6 +357,7 @@ impl Render for BottomPanel {
             Tab::Peripherals => self.peripherals.clone().into_any_element(),
             Tab::Threads => self.threads.clone().into_any_element(),
             Tab::Timing => self.timing.clone().into_any_element(),
+            Tab::Accesses => self.accesses.clone().into_any_element(),
             Tab::Program => self.terminal(cx),
             Tab::Shell => self.shell.clone().into_any_element(),
             Tab::Serial => self.serial.clone().into_any_element(),
@@ -352,7 +369,7 @@ impl Render for BottomPanel {
         let shown = |tab: Tab| match tab {
             _ if tab == self.tab => true,
             Tab::Threads => has(|connection| connection.system.is_some()),
-            Tab::Timing => has(|connection| connection.swo),
+            Tab::Timing | Tab::Accesses => has(|connection| connection.swo),
             _ => true,
         };
         let tabs = TABS.into_iter().filter(|(tab, _)| shown(*tab));

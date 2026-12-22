@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::{
-    Action, Assembly, Breakpoint, Cell, Comparison, Failure, Format, Frame, LineBreakpoint,
+    Access, Action, Assembly, Breakpoint, Cell, Comparison, Failure, Format, Frame, LineBreakpoint,
     Location, Problem, Request, SerialState, StackUse, State, Static, Status, Variable, Watchpoint,
     WatchpointStatus, hex,
 };
@@ -232,6 +232,21 @@ requests! {
     "timing.start" StartTiming {} -> ();
 
     "timing.stop" StopTiming {} -> ();
+
+    /// Records each access to up to four variables of at most 4 bytes, over the
+    /// SWO pin. `timing.stop` ends it, and `timing.start` too.
+    "accesses.start" StartAccesses {
+        expressions: Vec<String>,
+        /// To write another value is recorded like any writing.
+        #[serde(default)]
+        access: Access,
+    } -> ();
+
+    /// The last accesses since the start, the oldest one first. Also possible
+    /// after the end.
+    "accesses" GetAccesses {
+        most: u32,
+    } -> AccessLog;
 
     /// What was received since the start. Also possible after the end.
     "timing" GetTiming {} -> Timing;
@@ -709,6 +724,39 @@ pub struct Timing {
     /// Where the rest of the time goes, the largest part first.
     pub functions: Vec<FunctionTime>,
     pub interrupts: Vec<InterruptTime>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct AccessLog {
+    /// Whether more is being received.
+    pub active: bool,
+    /// How long the core has run meanwhile.
+    pub seconds: f64,
+    /// How often the chip had more to send than the pin can carry.
+    pub lost: u32,
+    pub variables: Vec<LoggedVariable>,
+    pub entries: Vec<AccessEntry>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct LoggedVariable {
+    pub expression: String,
+    pub reads: u32,
+    pub writes: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct AccessEntry {
+    /// Time of the core since the start.
+    pub seconds: f64,
+    pub variable: String,
+    pub written: bool,
+    pub value: String,
+    pub number: Option<f64>,
+    /// Where the program did it. Only known for writing, and if writing alone
+    /// is recorded.
+    pub function: Option<String>,
+    pub location: Option<Location>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
