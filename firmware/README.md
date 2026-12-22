@@ -10,4 +10,6 @@
 | [zephyr](zephyr) | Emulated Arm board, or any board of Zephyr | Threads of Zephyr |
 | [esp-idf](esp-idf) | Emulated ESP32-C3, or any ESP32 | Threads and a crash on an ESP32. Change `chip` for another one, and delete `sdkconfig` and `build` |
 
-All of them work with `blinkwright test-board`.
+[loader](loader) is no program: it describes a simulated external flash for the tests.
+
+All others work with `blinkwright test-board`.

@@ -1328,6 +1328,50 @@ fn cancel_does_not_wait_for_detached_pipe_holders() {
 
 /// All on the emulated chip. Real ones have no function that could write.
 #[test]
+fn writes_an_external_flash_only_with_a_fitting_loader() {
+    let Some(debugger) = Debugger::new() else {
+        return;
+    };
+    let (client, folder) = (&debugger.client, &debugger.folder);
+    // The bytes 1 to 4 at 0x90000000, and one at 0x90020000.
+    let picture =
+        ":0200000490006A\n:0400000001020304F2\n:020000049002 68\n:0100000005FA\n:00000001FF\n";
+    fs::write(folder.join("picture.hex"), picture.replace(' ', "")).unwrap();
+    let loader = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../firmware/loader/SIMULATED_STM32F407.stldr");
+    for name in ["own.stldr", "BOARD_STM32F723E-DISCO.stldr"] {
+        fs::copy(&loader, folder.join(name)).unwrap();
+    }
+    let choose = |loader: &str| {
+        let old = project::Project::load(folder).unwrap();
+        let mut new = old.clone();
+        new.build.extra = vec!["picture.hex".into()];
+        new.target.flash_loader = loader.into();
+        new.save(folder).unwrap();
+        client.call(&Connect { program: true })
+    };
+    let refused = |loader: &str, why: &str| {
+        let error = choose(loader).unwrap_err().message;
+        assert!(error.contains(why), "{error}");
+    };
+    refused("", "5 bytes of the program belong to 0x90000000");
+    refused("NOTHING_STM32F407", "was not found");
+    refused("BOARD_STM32F723E-DISCO.stldr", "another family");
+
+    choose("own.stldr").unwrap();
+    let read = |address: &str| {
+        let request = ReadMemory {
+            address: address.into(),
+            length: 4,
+        };
+        client.call(&request).unwrap().data
+    };
+    assert_eq!(read("0x90000000"), [1, 2, 3, 4]);
+    assert_eq!(read("0x90020000"), [5, 0xFF, 0xFF, 0xFF]);
+    assert_eq!(read("0x90010000"), [0xFF; 4]);
+}
+
+#[test]
 fn changes_option_bytes_only_after_a_confirmed_plan() {
     let Some(debugger) = Debugger::new() else {
         return;

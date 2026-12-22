@@ -11,7 +11,7 @@ use api::{
     Access, AccessLog, Connection, Frame, GetTimeline, Halt, Printed, Reason, StackUse, State,
     Stop, ThreadState, Threads, Timeline, Timing,
 };
-use probe::{Architecture, Register, WatchpointLimits, target};
+use probe::{Architecture, Register, WatchpointLimits, external::is_outside, target};
 use project::Project;
 use symbols::{Program, register};
 
@@ -233,7 +233,10 @@ impl Session {
 
     /// Whether the chip has this program in its flash.
     pub fn has_program(&mut self, program: &Program) -> Result<bool> {
-        for (address, content) in program.sections() {
+        // The chip shows memories outside of it only after the program has
+        // switched them on.
+        let sections = program.sections().iter();
+        for (address, content) in sections.filter(|(address, _)| !is_outside(*address)) {
             let content = &content[..content.len().min(COMPARED)];
             let mut found = vec![0; content.len()];
             self.core.probe.read_memory(*address, &mut found)?;

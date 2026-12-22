@@ -194,6 +194,8 @@ pub enum Command {
         #[arg(long)]
         sources: bool,
     },
+    /// List ST's loaders for a flash memory beside the chip of the project
+    Loaders,
     /// List the boards of Zephyr whose name contains a text
     Boards { text: Option<String> },
     /// List the serial ports

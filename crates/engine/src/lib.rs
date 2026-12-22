@@ -16,6 +16,7 @@ mod core;
 mod discovery;
 mod fault;
 mod identify;
+mod loaders;
 mod memory;
 mod open;
 mod option_plan;

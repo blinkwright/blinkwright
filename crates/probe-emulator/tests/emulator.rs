@@ -13,7 +13,7 @@ fn demo() -> Option<(Emulator, PathBuf)> {
         eprintln!("skipped: QEMU or the demo program is missing");
         return None;
     }
-    let mut emulator = Emulator::open("STM32F407VG").unwrap();
+    let mut emulator = Emulator::open("STM32F407VG", None).unwrap();
     emulator.program(&elf).unwrap();
     Some((emulator, elf))
 }
@@ -81,7 +81,7 @@ fn controls_an_esp32() {
     ) else {
         return eprintln!("skipped: no program for an ESP32");
     };
-    let mut chip = Emulator::open(&chip).unwrap();
+    let mut chip = Emulator::open(&chip, None).unwrap();
     let core = chip.architecture();
     chip.program(elf.as_ref()).unwrap();
     for register in core.registers() {

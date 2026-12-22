@@ -673,6 +673,22 @@ const TOOLS: &[Tool] = &[
         },
     },
     Tool {
+        name: "list_flash_loaders",
+        title: "List loaders for external flash",
+        level: Level::Observe,
+        description: "ST's loaders for a flash memory beside the STM32 of the project, first those \
+                      made for a board with exactly this chip. A loader drives the pins of its \
+                      board, so it fits only the same wiring. Set its name, or a .stldr file, as \
+                      `flash_loader` under `[target]` in blinkwright.toml. Then program_chip also \
+                      writes the parts of the program that belong there.",
+        properties: || json!({}),
+        required: &[],
+        run: |chip, arguments| {
+            let Nothing {} = read(arguments)?;
+            to_json(&chip.ask(ListFlashLoaders {})?)
+        },
+    },
+    Tool {
         name: "list_starters",
         title: "List firmware templates",
         level: Level::Observe,

@@ -1,8 +1,10 @@
 //! The settings of a project: chip, probe, and how to build and start it.
 
+use crate::question::{self, Tone};
 use api::{
     BoardEntry, BuildProfile, ChipEntry, Failure, Interface, ListBoards, ListBuildProfiles,
-    ListChips, ListPorts, ListProbes, PortEntry, ProbeEntry, Request, SelectBuildProfile,
+    ListChips, ListFlashLoaders, ListPorts, ListProbes, LoaderEntry, PortEntry, ProbeEntry,
+    Request, SelectBuildProfile,
 };
 use gpui_kit::{
     component::{
@@ -50,6 +52,7 @@ pub struct ProjectForm {
     /// For Zephyr, which builds for a board.
     boards: Loading<Vec<BoardEntry>>,
     ports: Loading<Vec<PortEntry>>,
+    loaders: Loading<Vec<LoaderEntry>>,
     chips: Loading<Vec<ChipEntry>>,
     profiles: Loading<Vec<BuildProfile>>,
     /// Found in the files of the project.
@@ -247,6 +250,7 @@ impl ProjectForm {
             search,
             boards: Loading::Waiting,
             ports: Loading::Waiting,
+            loaders: Loading::Waiting,
             chips: Loading::Waiting,
             profiles: Loading::Waiting,
             suggestion,
@@ -858,6 +862,139 @@ impl ProjectForm {
             .collect()
     }
 
+    /// ST's tool knows only its own chips.
+    pub fn has_loaders(&self, cx: &App) -> bool {
+        let chip = self.project.read(cx).get().target.chip.to_uppercase();
+        chip.starts_with("STM32")
+    }
+
+    pub fn find_loaders(&mut self, cx: &mut Context<Self>) {
+        self.load(ListFlashLoaders {}, |this| &mut this.loaders, cx);
+    }
+
+    pub fn flash(&self, cx: &mut Context<Self>) -> AnyElement {
+        let project = self.project.read(cx).get();
+        let (chip, chosen) = (
+            project.target.chip.clone(),
+            project.target.flash_loader.clone(),
+        );
+        let (loaders, note) = match &self.loaders {
+            Loading::Done(loaders) => (loaders.as_slice(), None),
+            Loading::Waiting => (&[][..], Some("Looking for loaders…".to_owned())),
+            Loading::Failed(why) => (&[][..], Some(why.clone())),
+        };
+        let (own, others): (Vec<_>, Vec<_>) = loaders.iter().partition(|one| one.for_chip);
+        let is_own_file = !chosen.is_empty() && loaders.iter().all(|one| one.name != chosen);
+        let found = matches!(self.loaders, Loading::Done(_));
+        v_flex()
+            .child(self.loader(
+                "",
+                "None",
+                Some("The whole program lies in the chip".into()),
+                cx,
+            ))
+            .when(is_own_file, |page| {
+                page.child(self.loader(&chosen, chosen.clone(), Some("Chosen".into()), cx))
+            })
+            .when(!chosen.is_empty(), |page| {
+                page.child(div().py_2().child(question::note(
+                    Tone::Warning,
+                    "It must be the memory of your board",
+                    "The loader drives the pins of the board in its name. Check the \
+                         schematic if your board is another one.",
+                    cx,
+                )))
+            })
+            .when(!own.is_empty(), |page| {
+                page.child(section(format!("Boards with the {chip}")))
+                    .children(own.into_iter().map(|one| self.known_loader(one, cx)))
+            })
+            .when(!others.is_empty(), |page| {
+                page.child(section("Other boards of this family"))
+                    .children(others.into_iter().map(|one| self.known_loader(one, cx)))
+            })
+            .when(found && loaders.is_empty(), |page| {
+                page.child(div().py_2().child(question::note(
+                    Tone::Info,
+                    "ST has no loader for this family",
+                    "Choose the .stldr file of your board. ST-LINK needs \
+                     STM32CubeProgrammer to use it.",
+                    cx,
+                )))
+            })
+            .children(note.map(|note| muted(note, cx).py_2()))
+            .child(
+                h_flex()
+                    .pt_3()
+                    .gap_3()
+                    .child(
+                        Button::new("own-loader")
+                            .small()
+                            .label("Choose a file…")
+                            .on_click(
+                                cx.listener(|this, _, window, cx| this.own_loader(window, cx)),
+                            ),
+                    )
+                    .child(muted(
+                        "A J-Link does not need this. It has its own loaders.",
+                        cx,
+                    )),
+            )
+            .into_any_element()
+    }
+
+    fn known_loader(&self, loader: &LoaderEntry, cx: &App) -> Stateful<Div> {
+        let suffix = format!("_{}", loader.board);
+        let memory = loader.name.strip_suffix(&suffix).unwrap_or(&loader.name);
+        let name = format!("{memory} · {}", loader.board);
+        self.loader(&loader.name, name, Some(loader.place().into()), cx)
+    }
+
+    fn loader(
+        &self,
+        id: &str,
+        name: impl Into<SharedString>,
+        about: Option<SharedString>,
+        cx: &App,
+    ) -> Stateful<Div> {
+        let is_chosen = self.project.read(cx).get().target.flash_loader == id;
+        let set = self.set(|project, name: String| project.target.flash_loader = name);
+        let id = id.to_owned();
+        option(
+            SharedString::from(format!("loader-{id}")),
+            name,
+            about,
+            is_chosen,
+            move |window, cx| set(id.clone(), window, cx),
+            cx,
+        )
+    }
+
+    fn own_loader(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let answer = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some("Choose".into()),
+        });
+        let project = self.project.clone();
+        cx.spawn_in(window, async move |_, cx| {
+            let Ok(Ok(Some(paths))) = answer.await else {
+                return;
+            };
+            let Some(path) = paths.first() else { return };
+            project.update(cx, |file, cx| {
+                // Seen from the project, so that it works on other computers too.
+                let inside = file
+                    .folder()
+                    .and_then(|folder| path.strip_prefix(folder).ok());
+                let name = inside.unwrap_or(path).to_string_lossy().into_owned();
+                file.change(|project| project.target.flash_loader = name, cx);
+            });
+        })
+        .detach();
+    }
+
     pub fn build(&self, cx: &mut Context<Self>) -> AnyElement {
         let profiles = self.build_profiles(cx);
         v_flex()
@@ -916,6 +1053,15 @@ impl ProjectForm {
             ))
             .into_any_element()
     }
+}
+
+fn section(text: impl Into<SharedString>) -> Div {
+    div()
+        .pt_4()
+        .pb_1()
+        .text_sm()
+        .font_weight(FontWeight::SEMIBOLD)
+        .child(text.into())
 }
 
 /// Whether a probe can debug the chip of the project, by the start of its name.

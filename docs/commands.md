@@ -389,6 +389,7 @@ blinkwright install --board ID              Install missing managed tools for th
 blinkwright install [tool]...               Download the missing ones: compiler, cmake, ninja, clangd
 blinkwright probes
 blinkwright chips [text] [--sources]
+blinkwright loaders
 blinkwright boards [text]                   Boards of Zephyr, for init --board
 blinkwright ports                           Serial ports
 
@@ -498,6 +499,8 @@ MEPC    : 0x42006bde  RA      : 0x42006c1c
 ```
 
 The port and its speed are `port` and `baud` under `[debug]` in `blinkwright.toml`. A bootloader or a SoftDevice goes into `extra = ["softdevice.hex"]` under `[build]`.
+
+If a part of the program lies in a flash memory beside an STM32, ST's programmer needs a loader for it. Choose it in *Project settings → External flash*, or set `flash_loader = "N25Q128A_STM32F746G-DISCO"` under `[target]`. `blinkwright loaders` lists those of ST for the family of the chip. The name of a `.stldr` file, seen from the project folder, works too. A loader drives the pins of the board in its name, so it fits only the same wiring. Before anything is written, Blinkwright checks the family, the kind of memory, and whether all parts fit. It uses the loader only for files that need it. Each write erases whole sectors, so other data in the same sector is lost. A J-Link ignores this setting and uses SEGGER's loaders.
 
 ### Threads
 
@@ -609,6 +612,7 @@ The assistant works in the same session as the window, so you see each stop and 
 | `read_binary_page` | Observe | Read a binary `file` inside the workspace starting at an optional numeric byte `offset` |
 | `find_binary` | Observe | Find a hexadecimal `pattern` in a binary file with resumable offsets |
 | `compare_binary_pages` | Observe | Compare a page of `before` and `after` binary files inside the workspace |
+| `list_flash_loaders` | Observe | ST's loaders for a flash memory beside the chip of the project |
 | `list_chips` | Observe | Search by optional `text`, returning sources, total count and up to 100 names |
 | `inspect_cubemx` | Observe | Read the chip and proposed build command in the current folder |
 | `import_cubemx` | Modify | Confirm `expected_chip` and create settings for a CubeMX CMake project |

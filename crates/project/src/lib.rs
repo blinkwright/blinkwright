@@ -64,6 +64,9 @@ pub struct Target {
     /// An SVD file that describes the registers, seen from the project folder.
     /// Empty: the one of the manufacturer, if it is installed.
     pub registers: String,
+    /// ST's loader for a flash memory beside the chip, for example
+    /// `MX25L512G_STM32F723E-DISCO`, or a `.stldr` file.
+    pub flash_loader: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -208,6 +211,12 @@ impl Project {
             "registers",
             self.target.registers != old.target.registers,
             text(&self.target.registers),
+        );
+        set(
+            "target",
+            "flash_loader",
+            self.target.flash_loader != old.target.flash_loader,
+            text(&self.target.flash_loader),
         );
         set("debug", "probe", new.probe != from.probe, text(&new.probe));
         let interface = match new.interface {

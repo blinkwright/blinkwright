@@ -4,6 +4,7 @@ pub mod cortex_m;
 mod discovery;
 mod error;
 pub mod esp;
+pub mod external;
 pub mod image;
 pub mod nordic;
 pub mod process;
@@ -40,6 +41,8 @@ pub struct Options {
     /// Holds the reset line while connecting. Needed when the running program
     /// switches the debug pins off.
     pub under_reset: bool,
+    /// Writes the parts of the program that lie outside of the chip.
+    pub loader: Option<external::Loader>,
 }
 
 impl Default for Options {
@@ -49,6 +52,7 @@ impl Default for Options {
             interface: Interface::Swd,
             speed_khz: 4000,
             under_reset: false,
+            loader: None,
         }
     }
 }

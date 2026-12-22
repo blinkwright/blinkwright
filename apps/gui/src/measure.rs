@@ -666,6 +666,7 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
                 (Page::Tools, "settings-tools"),
                 (Page::Chip, "settings-chip"),
                 (Page::Probe, "settings-probe"),
+                (Page::ExternalFlash, "settings-external-flash"),
                 (Page::Build, "settings-build"),
             ] {
                 cx.update(|window, cx| {

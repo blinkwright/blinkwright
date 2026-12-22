@@ -2,7 +2,7 @@
 
 # Features
 
-**65 of 157 done**, 79 in preview. The order of work is in the [roadmap](roadmap.md).
+**66 of 158 done**, 80 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -171,7 +171,7 @@
 
 ## Build and flash
 
-6 of 32 done
+7 of 33 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -180,7 +180,8 @@
 | Download the Arm GNU compiler, CMake and Ninja, with a fixed version | [● Done](../crates/tools/src/install.rs) | Build and projects |
 | Download the LLVM compiler for Arm | ○ Planned | Build and projects |
 | Program, verify and erase flash<br><sub>Writes and verifies ELF files. Waits for a test with real probes</sub> | ◐ Preview | Build and projects |
-| External flash memories | ○ Planned | Build and projects |
+| Write external flash of the emulated STM32F405 and F407<br><sub>Only the debugger sees it. QEMU has no such memory for the program</sub> | [● Done](../crates/engine/tests/session.rs) | Build and projects |
+| Write external flash of an STM32, with ST's loaders<br><sub>Through STM32CubeProgrammer with an ST-LINK. Waits for a test with a real board. J-Link uses SEGGER's own loaders</sub> | ◐ Preview | Build and projects |
 | Read the option bytes and protection of an STM32<br><sub>Never writes. All values of an STM32F401 were the same as in STM32CubeProgrammer. Other chips were not tried</sub> | ◐ Preview | Build and projects |
 | Change option bytes and protection of the emulated STM32F405 and F407 | [● Done](../crates/engine/tests/session.rs) | Build and projects |
 | Change option bytes and protection of real chips<br><sub>Always ask first. Never set protection level 2, which is for ever</sub> | ○ Planned | Build and projects |

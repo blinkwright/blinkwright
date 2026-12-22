@@ -9,6 +9,23 @@ use api::{
     Stop, ThreadState, Threads, Timeline, Timing, Variable, WatchpointStatus,
 };
 
+pub fn loaders(loaders: &[api::LoaderEntry]) -> String {
+    if loaders.is_empty() {
+        return "ST has no loader for this family. Install STM32CubeProgrammer, or name your own \
+                .stldr file as flash_loader in blinkwright.toml"
+            .into();
+    }
+    let line = |loader: &api::LoaderEntry| {
+        let mark = if loader.for_chip { "*" } else { " " };
+        format!("{mark} {:<44} {}", loader.name, loader.place())
+    };
+    let mut lines: Vec<_> = loaders.iter().map(line).collect();
+    if loaders.iter().any(|loader| loader.for_chip) {
+        lines.push("* made for a board with this chip".into());
+    }
+    lines.join("\n")
+}
+
 pub fn place(location: &Location) -> String {
     format!("{}:{}", location.file.display(), location.line)
 }

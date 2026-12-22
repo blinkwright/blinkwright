@@ -96,6 +96,9 @@ requests! {
     /// output of other tools arrives as events, the reply at the end.
     "program" WriteProgram {} -> Done;
 
+    /// ST's loaders for a flash memory beside the chip of the project.
+    "flash.loaders" ListFlashLoaders {} -> Vec<LoaderEntry>;
+
     /// The serial ports of this computer.
     "ports" ListPorts {} -> Vec<PortEntry>;
 
@@ -732,6 +735,32 @@ pub struct BoardEntry {
     /// For the project file.
     pub id: String,
     pub name: String,
+}
+
+/// Writes one kind of external flash on one board.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct LoaderEntry {
+    /// For the project file.
+    pub name: String,
+    /// The board or chip that it was made for.
+    pub board: String,
+    /// Made for a board with exactly this chip.
+    pub for_chip: bool,
+    pub address: u32,
+    pub size: u32,
+    /// So much is erased together.
+    pub sector: u32,
+}
+
+impl LoaderEntry {
+    /// `64 MiB at 0x90000000`.
+    pub fn place(&self) -> String {
+        let (size, unit) = match self.size {
+            size if size >= 1 << 20 => (size >> 20, "MiB"),
+            size => (size >> 10, "KiB"),
+        };
+        format!("{size} {unit} at {:#010x}", self.address)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

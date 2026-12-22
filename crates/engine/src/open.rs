@@ -8,10 +8,10 @@ use probe::{
 use project::Project;
 use std::{
     fs::{self, File, TryLockError},
-    path::Path,
+    path::{Path, PathBuf},
 };
 
-use crate::{Error, Result, error};
+use crate::{Error, Result, error, loaders};
 
 const EMULATOR: &str = "emulator";
 
@@ -65,26 +65,33 @@ fn acquire(folder: &Path, id: &str) -> Result<Lease> {
     }
 }
 
-pub(crate) fn open(project: &Project) -> Result<Opened> {
-    let options = Options {
+/// Opens it so that it can write these files.
+pub(crate) fn open(folder: &Path, project: &Project, files: &[PathBuf]) -> Result<Opened> {
+    let mut options = Options {
         chip: project.target.chip.clone(),
         interface: project.debug.interface,
         speed_khz: project.debug.speed_khz,
         under_reset: project.debug.under_reset,
+        loader: None,
     };
     if project.debug.probe == EMULATOR {
         if options.chip.is_empty() {
             return error("choose the chip in the project settings first");
         }
+        let loader = loaders::needed(folder, project, files)?;
         return Ok(Opened {
             lease: None,
             saved: None,
             id: EMULATOR.into(),
             name: "Emulated chip".into(),
-            probe: Box::new(probe_emulator::Emulator::open(&options.chip)?),
+            probe: Box::new(probe_emulator::Emulator::open(&options.chip, loader)?),
         });
     }
     let info = choose(probe::list()?, &project.debug.probe, &options.chip)?;
+    if info.kind != ProbeKind::JLink {
+        // SEGGER's library brings its own loaders.
+        options.loader = loaders::needed(folder, project, files)?;
+    }
     let folder = settings::folder().ok_or_else(|| {
         Error("set BLINKWRIGHT_CONFIG to a writable folder to reserve the probe".into())
     })?;

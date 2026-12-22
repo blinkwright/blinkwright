@@ -972,6 +972,10 @@ impl Session {
                     lines.collect::<Vec<_>>().join("\n")
                 });
             }
+            Command::Loaders => {
+                let loaders = self.call(ListFlashLoaders {})?;
+                self.show(&loaders, |loaders| output::loaders(loaders));
+            }
             Command::Chips { text, sources } => {
                 self.chips(text.unwrap_or_default().to_uppercase(), sources)?
             }

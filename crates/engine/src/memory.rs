@@ -5,6 +5,8 @@ use std::{fs, path::Path};
 use api::{Comparison, Difference};
 use symbols::Program;
 
+use probe::external::is_outside;
+
 use crate::{Error, Result, core::Core, error};
 
 /// Read and written at once.
@@ -103,7 +105,16 @@ pub(crate) fn compare_program(core: &mut Core, program: &Program) -> Result<Comp
     let checksum = program.symbol("esp_app_desc").map(|start| start + 144);
     let mut result = Comparison::default();
     for (address, wanted) in program.sections() {
-        let mut found = read(core, *address, wanted.len() as u32)?;
+        let mut found = read(core, *address, wanted.len() as u32).map_err(|error| {
+            if is_outside(*address) {
+                Error(format!(
+                    "the external flash at {address:#010x} cannot be read. Run the program until \
+                     it has switched the memory on, then compare again ({error})"
+                ))
+            } else {
+                error
+            }
+        })?;
         let place = checksum.and_then(|start| start.checked_sub(*address));
         let place = place.map(|start| start as usize..start as usize + 32);
         if let Some((wanted, found)) =

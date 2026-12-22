@@ -29,6 +29,7 @@ pub enum Page {
     Tools,
     Chip,
     Probe,
+    ExternalFlash,
     Build,
 }
 
@@ -39,7 +40,7 @@ impl Page {
         Self::Assistance,
         Self::Tools,
     ];
-    pub const PROJECT: [Self; 3] = [Self::Chip, Self::Probe, Self::Build];
+    pub const PROJECT: [Self; 4] = [Self::Chip, Self::Probe, Self::ExternalFlash, Self::Build];
 
     fn name(self) -> &'static str {
         match self {
@@ -49,6 +50,7 @@ impl Page {
             Self::Tools => "Tools",
             Self::Chip => "Chip",
             Self::Probe => "Debug probe",
+            Self::ExternalFlash => "External flash",
             Self::Build => "Build and start",
         }
     }
@@ -61,6 +63,7 @@ impl Page {
             Self::Tools => Icon::new(IconName::HardDrive),
             Self::Chip => Icon::new(IconName::Cpu),
             Self::Probe => Icon::new(IconName::Network),
+            Self::ExternalFlash => Icon::new(IconName::MemoryStick),
             Self::Build => Icon::empty().path(assets::BUILD),
         }
     }
@@ -73,6 +76,9 @@ impl Page {
             Self::Tools => "Programs that Blinkwright works with.",
             Self::Chip => "The microcontroller or the board that runs this program.",
             Self::Probe => "What connects this computer to the chip.",
+            Self::ExternalFlash => {
+                "A second memory on the board, for programs that do not fit into the chip."
+            }
             Self::Build => "How the program is made and where it stops first.",
         }
     }
@@ -100,6 +106,9 @@ pub fn open(page: Page, session: &Entity<Session>, window: &mut Window, cx: &mut
     } else {
         page
     };
+    if let (Page::ExternalFlash, Some((_, form))) = (page, &project) {
+        form.update(cx, ProjectForm::find_loaders);
+    }
     let tools = tools_view::view(cx);
     let view = cx.new(|cx| {
         cx.observe_global::<super::Preferences>(|_, cx| cx.notify())
@@ -124,7 +133,8 @@ impl SettingsView {
         for page in Page::USER {
             list = list.child(self.nav_page(page, cx));
         }
-        if let Some((name, _)) = &self.project {
+        if let Some((name, form)) = &self.project {
+            let has_loaders = form.read(cx).has_loaders(cx);
             list = list.child(
                 div()
                     .px_2()
@@ -137,6 +147,9 @@ impl SettingsView {
                     .child(name.clone()),
             );
             for page in Page::PROJECT {
+                if page == Page::ExternalFlash && !has_loaders {
+                    continue;
+                }
                 list = list.child(self.nav_page(page, cx));
             }
         }
@@ -147,6 +160,10 @@ impl SettingsView {
         nav_item(page.name(), page.icon(), page.name(), page == self.page, cx).on_click(
             cx.listener(move |this, _, _, cx| {
                 this.page = page;
+                if let (Page::ExternalFlash, Some((_, form))) = (page, &this.project) {
+                    // The chip can have changed.
+                    form.update(cx, ProjectForm::find_loaders);
+                }
                 cx.notify();
             }),
         )
@@ -158,6 +175,7 @@ impl SettingsView {
         match (self.page, form) {
             (Page::Chip, Some(form)) => form.update(cx, |form, cx| form.chip(cx)),
             (Page::Probe, Some(form)) => form.update(cx, |form, cx| form.probe(cx)),
+            (Page::ExternalFlash, Some(form)) => form.update(cx, |form, cx| form.flash(cx)),
             (Page::Build, Some(form)) => form.update(cx, |form, cx| form.build(cx)),
             (Page::Editing, _) => editing(&settings, cx).into_any_element(),
             (Page::Assistance, _) => assistance(&settings, cx).into_any_element(),

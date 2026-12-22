@@ -9,6 +9,7 @@ mod esp;
 mod gdb;
 mod monitor;
 mod options;
+mod outside;
 
 use std::{
     collections::BTreeSet,
@@ -20,8 +21,10 @@ use esp::Esp;
 use gdb::Gdb;
 use monitor::Monitor;
 use options::Options;
+use outside::Outside;
 use probe::{
     Architecture, Error, Halt, Probe, Register, Result, Watchpoint, WatchpointLimits,
+    external::Loader,
     image::{self, Part},
     nordic,
     process::Process,
@@ -53,6 +56,8 @@ pub struct Emulator {
     /// Where the program asks the debugger for something. A real core halts
     /// there by itself, the emulated one crashes.
     requests: BTreeSet<u32>,
+    /// A flash memory beside the chip.
+    outside: Option<Outside>,
 }
 
 /// The running program and both connections to it.
@@ -80,7 +85,7 @@ fn find() -> Result<PathBuf> {
 
 impl Emulator {
     /// Starts the emulator with a halted core and no program.
-    pub fn open(chip: &str) -> Result<Self> {
+    pub fn open(chip: &str, loader: Option<Loader>) -> Result<Self> {
         if let Some(esp) = Esp::find(chip) {
             let esp = esp?;
             return Ok(Self {
@@ -89,6 +94,7 @@ impl Emulator {
                 esp: Some(esp),
                 options: None,
                 requests: BTreeSet::new(),
+                outside: None,
             });
         }
         let machine = machine(chip).ok_or_else(|| {
@@ -103,6 +109,7 @@ impl Emulator {
             esp: None,
             options: (machine == "netduinoplus2").then(Options::new),
             requests: BTreeSet::new(),
+            outside: loader.map(Outside::new),
         })
     }
 
@@ -185,6 +192,11 @@ impl Probe for Emulator {
     }
 
     fn read_memory(&mut self, address: u32, data: &mut [u8]) -> Result<()> {
+        if let Some(outside) = &self.outside
+            && outside.read(address, data)
+        {
+            return Ok(());
+        }
         if let Some(options) = &self.options {
             options.allow_read(address, data.len())?;
         }
@@ -201,6 +213,11 @@ impl Probe for Emulator {
 
     /// Stops the program for a moment if it runs.
     fn write_memory(&mut self, address: u32, data: &[u8]) -> Result<()> {
+        if self.outside.as_ref().is_some_and(|o| o.has(address)) {
+            return Err(Error::Unsupported(
+                "external flash changes only when the program is written".into(),
+            ));
+        }
         let running = self.qemu.gdb.is_running()?;
         if running {
             self.qemu.gdb.halt()?;
@@ -330,9 +347,14 @@ impl Probe for Emulator {
             nordic::program(self, elf)?;
             return self.catch_requests(&image::parts(elf)?);
         }
-        let parts = image::parts(elf)?;
+        let (outer, parts): (Vec<_>, Vec<_>) = image::parts(elf)?
+            .into_iter()
+            .partition(|part| self.outside.as_ref().is_some_and(|o| o.has(part.address)));
         if let Some(options) = &self.options {
             options.allow_program(&parts)?;
+        }
+        if let Some(outside) = &mut self.outside {
+            outside.write(&outer)?;
         }
         self.qemu.gdb.halt()?;
         for part in &parts {

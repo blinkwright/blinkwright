@@ -320,6 +320,24 @@ pub fn option_byte_files() -> Vec<PathBuf> {
         .collect()
 }
 
+/// ST's loaders for flash memories beside the chip. They come with
+/// STM32CubeProgrammer.
+pub fn flash_loaders() -> Vec<PathBuf> {
+    let found = find(Tool::StProgrammer, None);
+    let own = found.and_then(|program| program.parent().map(Path::to_owned));
+    let mut files: Vec<PathBuf> = Vec::new();
+    for folder in own.into_iter().chain(programmers()) {
+        for file in children(&folder.join("ExternalLoader"), "") {
+            let is_loader = file.extension().is_some_and(|end| end == "stldr");
+            let is_new = |file: &PathBuf| files.iter().all(|f| f.file_name() != file.file_name());
+            if is_loader && is_new(&file) {
+                files.push(file);
+            }
+        }
+    }
+    files
+}
+
 /// The description for the identifier that a chip gives itself.
 pub fn option_byte_file(device_id: u16) -> Option<PathBuf> {
     let name = format!("STM32_Prog_DB_{device_id:#05x}.xml");

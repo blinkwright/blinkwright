@@ -27,7 +27,7 @@ use crate::{
     breakpoints::{Breakpoints, DataPlan, Plan},
     build::{self, Job},
     core::{changes, from_dwarf},
-    error, identify, memory, open, option_plan, options,
+    error, identify, loaders, memory, open, option_plan, options,
     outbox::Outbox,
     peripheral,
     peripheral::Peripherals,
@@ -735,6 +735,7 @@ impl Worker {
                 self.ends = true;
                 reply(&request, &())
             }
+            Call::ListFlashLoaders(request) => reply(&request, &loaders::list(&self.project()?)),
             Call::ListProbes(request) => reply(&request, &open::list()?),
             Call::ListChips(_) => {
                 if self.chip_queries.len() >= 16 {
@@ -1402,20 +1403,24 @@ impl Worker {
         let mut other = false;
         self.failures = 0;
         self.busy("Connecting");
-        let opened = open::open(&project)?;
+        let files = match (&file, write) {
+            (Some(file), true) => project::images(&self.folder, &project, file),
+            _ => Vec::new(),
+        };
+        let opened = open::open(&self.folder, &project, &files)?;
         let mut session = Session::new(opened, &project, &self.program)?;
         let program = &self.program;
         let wanted = arch::of_program(program.architecture());
         if self.loaded.is_some() && wanted != session.core.architecture {
             return error("the program was built for another kind of chip. Build it again");
         }
-        if let (true, Some(file)) = (write, file) {
+        if write {
             let event = Event::State(State::Busy {
                 action: WRITING.into(),
             });
             self.tell(&event);
             let program = &self.program;
-            session.program(&project::images(&self.folder, &project, &file))?;
+            session.program(&files)?;
             session.catch_faults(program)?;
             session.look(program, Reason::Start)?;
         } else {
