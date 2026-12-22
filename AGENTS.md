@@ -80,6 +80,7 @@ The interface is what makes Blinkwright better than other IDEs, so clarity comes
 - An engine keeps running after its window or command ends. Stop the old one after a new build, or it still answers: `pkill -f "blinkwright engine"` and `pkill -f "blinkwright-ide engine"`.
 - `blinkwright run --wait` waits forever if the program never stops. Scripts need a time limit.
 - `InputState::set_value` tells nobody that the text changed. Tests that search type the text with `simulate_input`.
+- In files that import `gpui_kit::*`, tests with `use super::*` fail with "recursion limit reached". Name what the test needs.
 - Tests of the window need `cx.executor().allow_parking()`. Keys with `secondary-` crash, so use `main_key!`.
 - On Windows, `canonicalize` of the standard library returns `\\?\C:\…`, which Git and clangd do not understand. Use `dunce::canonicalize`. Clippy checks it.
 - The window cannot be compiled for Windows or Linux from a Mac.

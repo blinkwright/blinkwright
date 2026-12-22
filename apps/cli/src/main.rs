@@ -17,7 +17,8 @@ use std::{
 
 use api::*;
 use arguments::{
-    Arguments, Break, Command, MemoryCommand, OptionsCommand, PeripheralCommand, StateAction,
+    Arguments, Break, Command, ConfigCommand, MemoryCommand, OptionsCommand, PeripheralCommand,
+    StateAction,
 };
 use clap::Parser as _;
 use client::Client;
@@ -971,6 +972,38 @@ impl Session {
                     let lines = probes.iter().map(|p| format!("{:<30} {}", p.id, p.name));
                     lines.collect::<Vec<_>>().join("\n")
                 });
+            }
+            Command::Config {
+                words,
+                command: None,
+            } => {
+                let search = words.join(" ");
+                let mut config = self.call(ReadConfig {
+                    changes: Vec::new(),
+                    search: search.clone(),
+                })?;
+                config.entries.retain(|entry| match search.is_empty() {
+                    true => entry.own,
+                    false => entry.matches(&search),
+                });
+                self.show(&config, output::config);
+            }
+            Command::Config {
+                command: Some(ConfigCommand::Set { changes, only_try }),
+                ..
+            } => {
+                let tried = self.call(ReadConfig {
+                    changes: changes.clone(),
+                    search: String::new(),
+                })?;
+                if !only_try {
+                    self.call(SaveConfig { changes })?;
+                }
+                let result = serde_json::json!({
+                    "file": tried.file, "saved": !only_try,
+                    "effects": tried.effects, "problems": tried.problems,
+                });
+                self.show(&result, |_| output::config_change(&tried, !only_try));
             }
             Command::Loaders => {
                 let loaders = self.call(ListFlashLoaders {})?;

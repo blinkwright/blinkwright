@@ -12,6 +12,7 @@ mod assembly;
 mod breakpoints;
 mod build;
 mod catalog;
+mod config;
 mod core;
 mod discovery;
 mod fault;

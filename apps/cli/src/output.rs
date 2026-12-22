@@ -9,6 +9,60 @@ use api::{
     Stop, ThreadState, Threads, Timeline, Timing, Variable, WatchpointStatus,
 };
 
+pub fn config(config: &api::Config) -> String {
+    let mut lines = Vec::new();
+    let mut menu = &Vec::new();
+    for entry in config.entries.iter().chain(&config.unavailable) {
+        if entry.menu != *menu {
+            menu = &entry.menu;
+            lines.push(format!("\n{}", menu.join(" > ")));
+        }
+        let setting = match (entry.name.as_str(), entry.kind) {
+            ("", _) => entry.value.clone(),
+            (name, _) => format!("{name}={}", entry.value),
+        };
+        lines.push(format!("  {setting:<44} {}", entry.prompt));
+        if !entry.needs.is_empty() {
+            lines.push(format!("    needs {}", entry.needs.join(" and ")));
+        }
+        for option in entry.options.iter().filter(|o| o.name != entry.value) {
+            lines.push(format!("    or {:<39} {}", option.name, option.prompt));
+        }
+    }
+    if lines.is_empty() {
+        return "No option found.".into();
+    }
+    lines.join("\n").trim_start().to_owned()
+}
+
+pub fn config_change(config: &api::Config, saved: bool) -> String {
+    let mut lines: Vec<_> = config
+        .problems
+        .iter()
+        .map(|why| format!("! {why}"))
+        .collect();
+    let (new, others): (Vec<_>, Vec<_>) = config.effects.iter().partition(|e| e.is_new);
+    if !others.is_empty() {
+        lines.push("This also changes:".into());
+    }
+    for effect in others {
+        let (name, from, to) = (&effect.name, &effect.from, &effect.to);
+        lines.push(format!("  {name}: {from} -> {to}   {}", effect.prompt));
+    }
+    if !new.is_empty() {
+        lines.push(format!("{} more options are now on by default.", new.len()));
+    }
+    lines.push(match (saved, config.problems.is_empty()) {
+        (true, _) => format!("Saved in {}. Build the project to use it.", config.file),
+        (false, true) => format!(
+            "Nothing is saved. Without --try it goes into {}.",
+            config.file
+        ),
+        (false, false) => "Nothing is saved.".into(),
+    });
+    lines.join("\n")
+}
+
 pub fn loaders(loaders: &[api::LoaderEntry]) -> String {
     if loaders.is_empty() {
         return "ST has no loader for this family. Install STM32CubeProgrammer, or name your own \

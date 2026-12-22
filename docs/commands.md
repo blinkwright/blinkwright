@@ -268,6 +268,8 @@ The bars count the union of execution ranges fully contained in each region. Ove
 
 Heap and stack counts use named sections (`.bw_heap`, `.heap`, `.Heap`, `.bw_stack`, `.stack`, `.Stack`, `.stack_dummy`). A Cube-style `._user_heap_stack` is reported separately as a combined size. A zero count means no matching bytes were found. Runtime usage and symbol-only reservations cannot be inferred from these counts.
 
+To capture the options of a built Zephyr or ESP-IDF project, use `BLINKWRIGHT_CONFIGURE=SHELL` with the name of a switch. This turns the switch on, saves it and builds, so use a copy of the project.
+
 To capture the memory overview, forms, review and linker map with the native renderer, use the capture command above with `BLINKWRIGHT_MEMORY=1` in place of `BLINKWRIGHT_ONBOARDING=1` and the path to a built STM32 starter in place of `--welcome`. The project must contain a supported `memory.ld`, `blinkwright.toml` and `build/firmware.map`. The capture tests Escape navigation without applying a change. It also shows the build options, the build commands, the export and the firmware size, and builds the project once.
 
 ```sh
@@ -390,6 +392,8 @@ blinkwright install [tool]...               Download the missing ones: compiler,
 blinkwright probes
 blinkwright chips [text] [--sources]
 blinkwright loaders
+blinkwright config [words]
+blinkwright config set NAME=VALUE... [--try]
 blinkwright boards [text]                   Boards of Zephyr, for init --board
 blinkwright ports                           Serial ports
 
@@ -499,6 +503,8 @@ MEPC    : 0x42006bde  RA      : 0x42006c1c
 ```
 
 The port and its speed are `port` and `baud` under `[debug]` in `blinkwright.toml`. A bootloader or a SoftDevice goes into `extra = ["softdevice.hex"]` under `[build]`.
+
+The options of a Zephyr or ESP-IDF project are in *Build Options…* of the window. On the command line, `blinkwright config` shows those that the project sets, `blinkwright config shell stack` finds all with these words, and `blinkwright config set MAIN_STACK_SIZE=2048 --try` shows what a change would do. Without `--try` it is saved, in `prj.conf` or `sdkconfig`. A value that the system would not accept is refused with the reason. The project must have been built once.
 
 If a part of the program lies in a flash memory beside an STM32, ST's programmer needs a loader for it. Choose it in *Project settings → External flash*, or set `flash_loader = "N25Q128A_STM32F746G-DISCO"` under `[target]`. `blinkwright loaders` lists those of ST for the family of the chip. The name of a `.stldr` file, seen from the project folder, works too. A loader drives the pins of the board in its name, so it fits only the same wiring. Before anything is written, Blinkwright checks the family, the kind of memory, and whether all parts fit. It uses the loader only for files that need it. Each write erases whole sectors, so other data in the same sector is lost. A J-Link ignores this setting and uses SEGGER's loaders.
 
@@ -612,6 +618,8 @@ The assistant works in the same session as the window, so you see each stop and 
 | `read_binary_page` | Observe | Read a binary `file` inside the workspace starting at an optional numeric byte `offset` |
 | `find_binary` | Observe | Find a hexadecimal `pattern` in a binary file with resumable offsets |
 | `compare_binary_pages` | Observe | Compare a page of `before` and `after` binary files inside the workspace |
+| `find_project_options` | Observe | Kconfig options of a Zephyr or ESP-IDF project by `search`, with value, help and what they need. Without it, those that the project sets |
+| `change_project_options` | Modify | Changes options in `prj.conf` or `sdkconfig` and tells what else changes. `save: false` only tries |
 | `list_flash_loaders` | Observe | ST's loaders for a flash memory beside the chip of the project |
 | `list_chips` | Observe | Search by optional `text`, returning sources, total count and up to 100 names |
 | `inspect_cubemx` | Observe | Read the chip and proposed build command in the current folder |

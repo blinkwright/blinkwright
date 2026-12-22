@@ -677,6 +677,23 @@ impl Workbench {
         v_flex()
             .size_full()
             .children(title)
+            .when(crate::config_view::belongs(&document.path()), |panel| {
+                panel.child(
+                    h_flex()
+                        .px_3()
+                        .py_1()
+                        .bg(cx.theme().sidebar)
+                        .justify_end()
+                        .child(
+                            Button::new("project-options")
+                                .small()
+                                .label("Project options")
+                                .on_click(|_, window, cx| {
+                                    window.dispatch_action(Box::new(crate::ShowBuildOptions), cx);
+                                }),
+                        ),
+                )
+            })
             .when_some(project::preview::title(&document.path()), |panel, title| {
                 panel.child(
                     h_flex()

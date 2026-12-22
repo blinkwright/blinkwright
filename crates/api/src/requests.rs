@@ -96,6 +96,19 @@ requests! {
     /// output of other tools arrives as events, the reply at the end.
     "program" WriteProgram {} -> Done;
 
+    /// The options of a Zephyr or ESP-IDF project, as they would be with these
+    /// changes. Saves nothing.
+    "config.read" ReadConfig {
+        #[serde(default)]
+        changes: Vec<ConfigChange>,
+        /// Also finds options that cannot be used yet, and tells why.
+        #[serde(default)]
+        search: String,
+    } -> Config;
+
+    /// Saves the changes in the file of the project. The next build uses them.
+    "config.save" SaveConfig { changes: Vec<ConfigChange>, } -> Config;
+
     /// ST's loaders for a flash memory beside the chip of the project.
     "flash.loaders" ListFlashLoaders {} -> Vec<LoaderEntry>;
 
@@ -735,6 +748,90 @@ pub struct BoardEntry {
     /// For the project file.
     pub id: String,
     pub name: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ConfigChange {
+    /// Without `CONFIG_`.
+    pub name: String,
+    /// `y`, `n`, a number or a text. To choose one of several, `y` for it.
+    pub value: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Config {
+    /// Where changes are saved, seen from the project folder.
+    pub file: String,
+    /// All that can be set, in the order of the menus.
+    pub entries: Vec<ConfigEntry>,
+    /// What the search found and what needs other options first.
+    pub unavailable: Vec<ConfigEntry>,
+    /// What the changes also do to other options.
+    pub effects: Vec<ConfigEffect>,
+    /// Why some changes are not possible. Then nothing can be saved.
+    pub problems: Vec<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ConfigKind {
+    Switch,
+    Number,
+    Hex,
+    Text,
+    /// One of `options`.
+    Choice,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ConfigEntry {
+    /// Without `CONFIG_`. Most choices have none.
+    pub name: String,
+    pub prompt: String,
+    pub menu: Vec<String>,
+    pub kind: ConfigKind,
+    /// `y` or `n` for a switch, the name of an option for a choice.
+    pub value: String,
+    pub help: String,
+    pub range: Option<(String, String)>,
+    pub options: Vec<ConfigOption>,
+    /// The project sets it itself.
+    pub own: bool,
+    /// Others need this switch, so it cannot change.
+    pub fixed_by: Vec<String>,
+    /// What must be set first.
+    pub needs: Vec<String>,
+}
+
+impl ConfigEntry {
+    /// Whether the name, the text or one of the choices has all these words.
+    pub fn matches(&self, words: &str) -> bool {
+        let mut text = format!("{} {}", self.name, self.prompt).to_lowercase();
+        for option in &self.options {
+            text += &format!(" {} {}", option.name, option.prompt).to_lowercase();
+        }
+        let words = words.to_lowercase();
+        words
+            .split_whitespace()
+            .all(|word| text.contains(word.strip_prefix("config_").unwrap_or(word)))
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ConfigOption {
+    pub name: String,
+    pub prompt: String,
+    pub help: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ConfigEffect {
+    pub name: String,
+    pub prompt: String,
+    pub from: String,
+    pub to: String,
+    /// It could not be set before, and now has its usual value.
+    pub is_new: bool,
 }
 
 /// Writes one kind of external flash on one board.

@@ -386,6 +386,32 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
             cx.update(|_, cx| cx.quit())?;
             return Ok(());
         }
+        if let Ok(name) = env::var("BLINKWRIGHT_CONFIGURE") {
+            // Needs a built project of Zephyr or ESP-IDF, and a switch in it.
+            let system =
+                cx.update(|_, cx| project::system(workbench.read(cx).folder.as_ref().unwrap()))?;
+            let view =
+                cx.update(|window, cx| crate::config_view::open(&workbench, system, window, cx))?;
+            wait(cx, RECORD).await;
+            picture("config", cx).await?;
+            cx.update(|window, cx| {
+                view.update(cx, |view, cx| view.example(&name, window, cx));
+            })?;
+            wait(cx, RECORD).await;
+            picture("config-search", cx).await?;
+            cx.update(|window, cx| Theme::change(ThemeMode::Light, Some(window), cx))?;
+            wait(cx, SETTLE).await;
+            picture("config-light", cx).await?;
+            cx.update(|window, cx| view.update(cx, |view, cx| view.review(window, cx)))?;
+            wait(cx, SETTLE * 2).await;
+            picture("config-review", cx).await?;
+            // Saves and builds, so the project must be a copy.
+            keys("enter", cx)?;
+            wait(cx, RECORD).await;
+            picture("config-saved", cx).await?;
+            cx.update(|_, cx| cx.quit())?;
+            return Ok(());
+        }
         if env::var_os("BLINKWRIGHT_OPTIONS").is_some() {
             // Only for the demo on the emulated chip.
             cx.update(|window, cx| {

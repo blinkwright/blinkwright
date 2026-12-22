@@ -30,6 +30,7 @@ use crate::{
     COMMANDS, OpenFolder,
     assistant::{Assistant, ProblemsChanged},
     breakpoints::Breakpoints,
+    config_view,
     debug::{BottomPanel, Inspector, SerialView, Session, SessionEvent, ShowLine, Tab, rules},
     desk::{Desk, OpenFile},
     dialogs,
@@ -2263,11 +2264,29 @@ impl Workbench {
         );
     }
 
-    /// The options are lines of CMakeLists.txt, so that is what opens.
+    /// Whether a file, seen from the project folder, is open with other text.
+    pub(crate) fn has_unsaved(&self, file: &str) -> bool {
+        let Some(path) = self.folder.as_ref().map(|folder| folder.join(file)) else {
+            return false;
+        };
+        let mut open = self.documents.iter();
+        open.any(|document| document.modified && document.is(&path))
+    }
+
+    /// Zephyr and ESP-IDF describe their options themselves. Those of other
+    /// projects are lines of CMakeLists.txt, so that is what opens.
     pub fn show_build_options(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(folder) = self.folder.clone() else {
             return;
         };
+        let system = project::system(&folder);
+        if system != project::System::Other {
+            let view = cx.entity();
+            window.defer(cx, move |window, cx| {
+                config_view::open(&view, system, window, cx);
+            });
+            return;
+        }
         let path = folder.join("CMakeLists.txt");
         if !path.is_file() {
             let message =

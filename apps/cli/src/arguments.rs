@@ -194,6 +194,14 @@ pub enum Command {
         #[arg(long)]
         sources: bool,
     },
+    /// Show the options of a Zephyr or ESP-IDF project: those that it sets, or
+    /// all that contain the words
+    #[command(args_conflicts_with_subcommands = true)]
+    Config {
+        words: Vec<String>,
+        #[command(subcommand)]
+        command: Option<ConfigCommand>,
+    },
     /// List ST's loaders for a flash memory beside the chip of the project
     Loaders,
     /// List the boards of Zephyr whose name contains a text
@@ -437,6 +445,28 @@ pub enum OptionsCommand {
         #[arg(long, requires = "confirm")]
         erase: bool,
     },
+}
+
+#[derive(Subcommand)]
+pub enum ConfigCommand {
+    /// Change options, and show what else changes with them
+    Set {
+        /// For example `SHELL=y` or `MAIN_STACK_SIZE=2048`
+        #[arg(required = true, value_name = "NAME=VALUE", value_parser = config_change)]
+        changes: Vec<api::ConfigChange>,
+        /// Only show what would change
+        #[arg(long = "try")]
+        only_try: bool,
+    },
+}
+
+fn config_change(text: &str) -> Result<api::ConfigChange, String> {
+    let (name, value) = text.split_once('=').ok_or("write NAME=VALUE")?;
+    let name = name.trim();
+    Ok(api::ConfigChange {
+        name: name.strip_prefix("CONFIG_").unwrap_or(name).to_owned(),
+        value: value.trim().trim_matches('"').to_owned(),
+    })
 }
 
 fn option_change(text: &str) -> Result<api::OptionChange, String> {

@@ -26,6 +26,7 @@ use crate::{
     arch, assembly,
     breakpoints::{Breakpoints, DataPlan, Plan},
     build::{self, Job},
+    config,
     core::{changes, from_dwarf},
     error, identify, loaders, memory, open, option_plan, options,
     outbox::Outbox,
@@ -57,6 +58,8 @@ const IDLE_CONNECTED: Duration = Duration::from_secs(60 * 60);
 const LOST: u32 = 5;
 const WRITING: &str = "Writing the program";
 const LARGEST_READ: u32 = 1 << 20;
+/// Each needs a Python and some hundred megabytes for a second.
+const MOST_CONFIGURING: usize = 4;
 
 pub(crate) struct Worker {
     folder: PathBuf,
@@ -87,6 +90,8 @@ pub(crate) struct Worker {
     building: Option<build::Running>,
     chip_queries: Vec<(ClientId, u64)>,
     listing_boards: bool,
+    /// Requests for the options of the project that still run.
+    configuring: usize,
     last_build_failed: bool,
     profile_changed: bool,
     /// Other tools write the program.
@@ -132,6 +137,7 @@ impl Worker {
             building: None,
             chip_queries: Vec::new(),
             listing_boards: false,
+            configuring: 0,
             last_build_failed: false,
             profile_changed: false,
             writing: false,
@@ -173,6 +179,7 @@ impl Worker {
             if self.clients.is_empty()
                 && self.chip_queries.is_empty()
                 && !self.listing_boards
+                && self.configuring == 0
                 && self.building.is_none()
                 && !self.writing
                 && self.idle_since.elapsed() > limit
@@ -228,6 +235,13 @@ impl Worker {
                 for (client, id) in std::mem::take(&mut self.chip_queries) {
                     self.deliver(client, chips.line(id).into(), false);
                 }
+            }
+            Incoming::Configured(client, id, result) => {
+                self.configuring -= 1;
+                let result = result
+                    .map(|config| serde_json::to_value(config).expect("valid JSON"))
+                    .map_err(|error| Failure::new(error.to_string()));
+                self.send(client, &Message::response(id, result));
             }
             Incoming::Boards(client, id, result) => {
                 self.listing_boards = false;
@@ -734,6 +748,12 @@ impl Worker {
             Call::Shutdown(request) => {
                 self.ends = true;
                 reply(&request, &())
+            }
+            Call::ReadConfig(request) => {
+                self.configure(client, id, request.changes, request.search, false)?
+            }
+            Call::SaveConfig(request) => {
+                self.configure(client, id, request.changes, String::new(), true)?
             }
             Call::ListFlashLoaders(request) => reply(&request, &loaders::list(&self.project()?)),
             Call::ListProbes(request) => reply(&request, &open::list()?),
@@ -1383,6 +1403,38 @@ impl Worker {
             function,
             instructions,
         ))
+    }
+
+    /// The tools of the framework need a second, so they get a thread.
+    fn configure(
+        &mut self,
+        client: ClientId,
+        id: u64,
+        changes: Vec<api::ConfigChange>,
+        search: String,
+        saves: bool,
+    ) -> Result<Reply> {
+        if self.configuring >= MOST_CONFIGURING {
+            return error("the options are being read. Try again in a moment");
+        }
+        if saves && self.building.is_some() {
+            return error("wait for the build to finish before changing its options");
+        }
+        let job = config::Job {
+            folder: self.folder.clone(),
+            project: self.project()?,
+            changes,
+            search,
+            saves,
+        };
+        let sender = self.sender.clone();
+        std::thread::Builder::new().spawn(move || {
+            sender
+                .send(Incoming::Configured(client, id, job.run()))
+                .ok();
+        })?;
+        self.configuring += 1;
+        Ok(None)
     }
 
     fn connect(&mut self, write: bool, stop: bool) -> Result<()> {

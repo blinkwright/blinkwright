@@ -63,6 +63,7 @@ pub(crate) enum Incoming {
     Built(ClientId, u64, api::BuildReport),
     Chips(api::PreparedResult),
     Boards(ClientId, u64, crate::Result<Vec<api::BoardEntry>>),
+    Configured(ClientId, u64, crate::Result<api::Config>),
     /// The tools of the framework have written the program, or failed.
     Written(ClientId, u64, bool),
     /// From the serial port with this number, or why it was lost.

@@ -13,6 +13,7 @@ use crate::{
 };
 
 /// Long lists cost an assistant a lot and help it little.
+const MOST_OPTIONS: usize = 60;
 const MOST_ENTRIES: usize = 100;
 const MOST_MEMBERS: usize = 40;
 const MOST_INSTRUCTIONS: usize = 400;
@@ -405,6 +406,88 @@ const TOOLS: &[Tool] = &[
             let mut result = to_json(&report)?;
             result["total_entries"] = json!(total);
             Ok(result)
+        },
+    },
+    Tool {
+        name: "find_project_options",
+        title: "Find options of Zephyr or ESP-IDF",
+        level: Level::Observe,
+        description: "Finds Kconfig options of a Zephyr or ESP-IDF project by words of their name \
+                      or text, with value, help, range and choices. Without `search`, those that \
+                      the project sets itself. `unavailable` has options that need others first. \
+                      The project must have been built once.",
+        properties: || json!({"search":{"type":"string","description":"For example `shell stack`"}}),
+        required: &[],
+        run: |chip, arguments| {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct Search {
+                #[serde(default)]
+                search: String,
+            }
+            let Search { search } = read(arguments)?;
+            let mut config = chip.ask(ReadConfig {
+                changes: Vec::new(),
+                search: search.clone(),
+            })?;
+            config
+                .entries
+                .retain(|entry| match search.trim().is_empty() {
+                    true => entry.own,
+                    false => entry.matches(&search),
+                });
+            let total = config.entries.len();
+            config.entries.truncate(MOST_OPTIONS);
+            config.unavailable.truncate(MOST_OPTIONS);
+            Ok(json!({
+                "file": config.file, "total": total,
+                "options": to_json(&config.entries)?,
+                "unavailable": to_json(&config.unavailable)?,
+            }))
+        },
+    },
+    Tool {
+        name: "change_project_options",
+        title: "Change options of Zephyr or ESP-IDF",
+        level: Level::Modify,
+        description: "Changes Kconfig options in `prj.conf` or `sdkconfig`, and tells what else \
+                      changes. Refuses values that the system would not accept, with the reason. \
+                      Set `save` to false to only try. Build the project afterwards.",
+        properties: || {
+            json!({
+                "changes": {"type":"array","minItems":1,"items":{"type":"object",
+                    "properties":{"name":{"type":"string","description":"Without CONFIG_"},
+                        "value":{"type":"string","description":"y, n, a number or a text"}},
+                    "required":["name","value"]}},
+                "save": {"type":"boolean","description":"Default true"},
+            })
+        },
+        required: &["changes"],
+        run: |chip, arguments| {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct Arguments {
+                changes: Vec<ConfigChange>,
+                save: Option<bool>,
+            }
+            let Arguments { mut changes, save } = read(arguments)?;
+            for change in &mut changes {
+                if let Some(name) = change.name.strip_prefix("CONFIG_") {
+                    change.name = name.into();
+                }
+            }
+            let tried = chip.ask(ReadConfig {
+                changes: changes.clone(),
+                search: String::new(),
+            })?;
+            let saves = save != Some(false) && tried.problems.is_empty();
+            if saves {
+                chip.ask(SaveConfig { changes })?;
+            }
+            Ok(json!({
+                "saved": saves, "file": tried.file,
+                "effects": to_json(&tried.effects)?, "problems": tried.problems,
+            }))
         },
     },
     Tool {

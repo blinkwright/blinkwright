@@ -999,18 +999,19 @@ impl ProjectForm {
         let profiles = self.build_profiles(cx);
         v_flex()
             .when(!profiles.is_empty(), |view| view.child(heading("CMake profiles", cx)).children(profiles))
+            .when(self.system != System::Other, |page| {
+                page.child(row(
+                    "Options of Zephyr or ESP-IDF",
+                    Some("Stack sizes, drivers, logging and everything else that Kconfig describes."),
+                    build_options("Project options…"),
+                    cx,
+                ))
+            })
             .when(self.has_cmake, |page| {
                 page.child(row(
                     "Compiler, linker, HEX and BIN",
                     Some("Edits CMakeLists.txt of projects made from an STM32 starter."),
-                    Button::new("build-options")
-                        .label("Build options…")
-                        .on_click(|_, window, cx| {
-                            window.close_dialog(cx);
-                            window.defer(cx, |window, cx| {
-                                window.dispatch_action(Box::new(crate::ShowBuildOptions), cx);
-                            });
-                        }),
+                    build_options("Build options…"),
                     cx,
                 ))
             })
@@ -1053,6 +1054,17 @@ impl ProjectForm {
             ))
             .into_any_element()
     }
+}
+
+fn build_options(label: &'static str) -> Button {
+    Button::new("build-options")
+        .label(label)
+        .on_click(|_, window, cx| {
+            window.close_dialog(cx);
+            window.defer(cx, |window, cx| {
+                window.dispatch_action(Box::new(crate::ShowBuildOptions), cx);
+            });
+        })
 }
 
 fn section(text: impl Into<SharedString>) -> Div {
