@@ -12,6 +12,9 @@ pub struct Package {
     pub tool: Tool,
     pub url: &'static str,
     pub sha256: &'static str,
+    /// The user has to accept it before the download.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub licence: Option<&'static str>,
 }
 
 impl Package {
@@ -21,6 +24,7 @@ impl Package {
             tool,
             url: download.url,
             sha256: download.checksum(),
+            licence: tools::licence(tool),
         }
     }
 }
@@ -60,13 +64,16 @@ impl Check {
             (Some(_), Tool::Compiler) => Some("blinkwright install compiler"),
             (Some(_), Tool::Cmake) => Some("blinkwright install cmake"),
             (Some(_), Tool::Ninja) => Some("blinkwright install ninja"),
+            (Some(_), Tool::StProgrammer) => {
+                Some("blinkwright install st-programmer --accept-licence")
+            }
             _ => None,
         };
         Self {
             required_version: None,
             board_ids: Vec::new(),
             detected_version: None,
-            instructions: if found {
+            instructions: if found || package.is_some() {
                 None
             } else {
                 match tool {
@@ -162,6 +169,7 @@ pub fn install_package(
     folder: &Path,
     starter: &Starter,
     id: &str,
+    accepted: bool,
     progress: impl FnMut(u64) -> bool,
 ) -> Result<(), String> {
     let package = check(folder, starter)
@@ -169,7 +177,7 @@ pub fn install_package(
         .filter_map(|c| c.package)
         .find(|p| p.id == id)
         .ok_or("Package unavailable or already installed. Check the starter requirements again.")?;
-    tools::install(package.tool, progress).map_err(|e| format!("{}: {e}", package.id))?;
+    tools::install(package.tool, accepted, progress).map_err(|e| format!("{}: {e}", package.id))?;
     Ok(())
 }
 
@@ -307,8 +315,10 @@ mod tests {
         assert!(!demo[0].found && demo[0].install.is_none());
         assert!(demo[0].instructions.is_some() && demo[0].package.is_none());
         let esp = project::starter("esp32").unwrap();
-        assert!(install_package(&folder, esp, "ninja-1.13.2", |_| panic!()).is_err());
-        assert!(install_package(&folder, esp, "https://invalid.example", |_| panic!()).is_err());
+        assert!(install_package(&folder, esp, "ninja-1.13.2", true, |_| panic!()).is_err());
+        assert!(
+            install_package(&folder, esp, "https://invalid.example", true, |_| panic!()).is_err()
+        );
         assert!(demo.iter().any(|c| c.name == "QEMU"));
         let board = checks("nucleo-f401re");
         assert!(board.iter().any(|c| c.name == "STM32CubeProgrammer"));

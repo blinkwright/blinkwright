@@ -218,11 +218,14 @@ pub enum Command {
     Ports,
 
     /// Download missing tools: the official packages of the compiler, CMake,
-    /// Ninja and clangd, for your user only
+    /// Ninja, clangd and STM32CubeProgrammer, for your user only
     Install {
         /// Install only missing managed build tools for a starter, then check again
         #[arg(long, conflicts_with = "tools")]
         board: Option<String>,
+        /// Accept the licence of STM32CubeProgrammer, which is shown without this
+        #[arg(long, alias = "accept-license")]
+        accept_licence: bool,
         /// All missing ones without this or --board
         tools: Vec<Download>,
     },
@@ -717,6 +720,8 @@ pub enum Download {
     Cmake,
     Ninja,
     Clangd,
+    /// STM32CubeProgrammer. Its licence must be accepted
+    StProgrammer,
 }
 
 impl From<Download> for tools::Tool {
@@ -726,6 +731,7 @@ impl From<Download> for tools::Tool {
             Download::Cmake => Self::Cmake,
             Download::Ninja => Self::Ninja,
             Download::Clangd => Self::Clangd,
+            Download::StProgrammer => Self::StProgrammer,
         }
     }
 }

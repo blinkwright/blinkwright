@@ -124,7 +124,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** From a new folder to a program running on the board, with nothing else installed by hand.
 
-8 of 34 functions done, 23 in preview.
+8 of 34 functions done, 24 in preview.
 
 ### Work to do
 
@@ -146,7 +146,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [ ] Read the option bytes and protection of an STM32 *(preview)*
 - [x] Change option bytes and protection of the emulated STM32F405 and F407
 - [ ] Change option bytes and protection of real chips
-- [ ] Install everything that the chosen board needs with one button
+- [ ] Install everything that the chosen board needs with one button *(preview)*
 - [ ] Install missing build tools for a starter and recheck its SDK *(preview)*
 - [ ] Check local tools before creating a project *(preview)*
 - [ ] Board-independent firmware starters *(preview)*

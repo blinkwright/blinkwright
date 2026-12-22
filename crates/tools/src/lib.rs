@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 
 pub use cube::{cube_available, cube_root};
 pub use frameworks::{Environment, EspIdf, esp_idf, framework_compilers, zephyr, zephyr_workspace};
-pub use install::{Download, download, install};
+pub use install::{Download, download, install, licence, licence_text};
 pub use registers::download_registers;
 pub use sdk::{idf_stable_target, idf_version, read_sdk_metadata, zephyr_version};
 
@@ -302,8 +302,29 @@ fn programmers() -> Vec<PathBuf> {
     };
     [own]
         .into_iter()
+        .chain(install::folder(Tool::StProgrammer))
+        .chain(cube_bundles("programmer"))
         .chain(cube_tools("cubeprogrammer"))
         .collect()
+}
+
+/// Where ST's `cube` command puts its packages, newest version first.
+fn cube_bundles(name: &str) -> Vec<PathBuf> {
+    let own = env::var_os("CUBE_BUNDLE_PATH").map(PathBuf::from);
+    let usual = || {
+        Some(if cfg!(target_os = "macos") {
+            env::home_dir()?.join("Library/Application Support/stm32cube/bundles")
+        } else if cfg!(windows) {
+            PathBuf::from(env::var_os("LOCALAPPDATA")?).join(r"stm32cube\bundles")
+        } else {
+            env::home_dir()?.join(".local/share/stm32cube/bundles")
+        })
+    };
+    let Some(folder) = own.or_else(usual) else {
+        return Vec::new();
+    };
+    let versions = children(&folder.join(name), "").into_iter();
+    versions.map(|version| version.join("bin")).collect()
 }
 
 /// ST's descriptions of the option bytes, one for each kind of chip. They come

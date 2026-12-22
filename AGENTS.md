@@ -52,6 +52,7 @@ blinkwright -C firmware/boards/f446re test-board   # tests a real board
 The interface is what makes Blinkwright better than other IDEs, so clarity comes before everything else.
 
 - The user must understand a dialog without reading all of it. Ask with `Question` in `apps/gui/src/question.rs`: old and new value large, what is lost in red with an icon, then warnings, then the way back.
+- One dialog at a time. If a dialog needs one more answer, it changes its content and has a Back button. Only a short question may appear above a dialog.
 - A headline says enough to decide, and one short sentence below it explains. Never write a paragraph of equal grey text.
 - Warnings and errors use `note` or `notice` from the same file, not only coloured text.
 - What the user looks for has the strongest contrast. Grey is for names and hints that can be skipped.

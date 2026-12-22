@@ -72,9 +72,13 @@ Checks report `detected_version` from local Zephyr and ESP-IDF metadata when ava
 
 The check uses local paths and settings without running SDK scripts. Found tools may still need configuration or compatible versions. Missing tools do not block creation. The JSON report includes vendor links, known download sizes and available install commands.
 
-Use **Install** beside a missing managed tool or run `blinkwright install --board emulator` to install all missing managed packages for that starter. The command prints a fresh check. An empty managed list downloads nothing. The report can still show missing external dependencies. `starters --board ID --json` includes the managed package ID, source URL and SHA-256 digest.
+The last page of a new project lists what the board needs, with sizes. **Install all** brings the compiler, CMake, Ninja and STM32CubeProgrammer in one step, for your user only. STM32CubeProgrammer has a licence of ST. Its text is shown first, and you can also install only the others. The page notices by itself when a program from a website, such as the J-Link software, is there. Then **Create and build** is ready.
 
-Use **Open guide** to follow the [Zephyr setup for your OS](https://docs.zephyrproject.org/latest/develop/getting_started/index.html) or the [Espressif Installation Manager guide](https://docs.espressif.com/projects/idf-im-ui/en/latest/). Choose **Check again** after installation. SDKs, probes and QEMU use external installers. Creating files alone does not download tools, build, flash or attach to a board.
+On the command line, `blinkwright install --board nucleo-f446re` does the same. It leaves out STM32CubeProgrammer. Read its licence with `blinkwright install st-programmer`, and accept it with `blinkwright install st-programmer --accept-licence`. An assistant cannot accept it over MCP.
+
+`blinkwright install --board emulator` installs all missing managed packages for that starter. The command prints a fresh check. An empty managed list downloads nothing. The report can still show missing external dependencies. `starters --board ID --json` includes the managed package ID, source URL and SHA-256 digest.
+
+Use **Open guide** to follow the [Zephyr setup for your OS](https://docs.zephyrproject.org/latest/develop/getting_started/index.html) or the [Espressif Installation Manager guide](https://docs.espressif.com/projects/idf-im-ui/en/latest/). SDKs, the J-Link software and QEMU use external installers. Creating files alone does not download tools, build, flash or attach to a board.
 
 For an ambiguous output, specify `program = "build/app.elf"` under `[build]` in `blinkwright.toml`. A framework build must supply its application metadata. A failed build blocks programming until a successful build in the current engine. A client timeout stops waiting locally. Inspect the running operation before retrying.
 

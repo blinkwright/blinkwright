@@ -1,18 +1,26 @@
 //! A starter uses the same downloads and cancellation controls as Settings.
-use std::path::PathBuf;
+use std::{path::PathBuf, time::Duration};
 
-use client::setup::{Check, inspect};
+use client::setup::{Check, Package, inspect};
 use gpui_kit::{
     component::{
-        ActiveTheme as _, Sizable as _,
+        ActiveTheme as _, Icon, IconName, Sizable as _,
         button::{Button, ButtonVariants as _},
         h_flex, v_flex,
     },
+    prelude::FluentBuilder as _,
     *,
 };
 use project::Starter;
 
-use super::{Preferences, ToolsView, get, progress_line};
+use super::{Preferences, ToolsView, get, megabytes, progress_line};
+use crate::{
+    preferences::controls::muted,
+    question::{Tone, note, notice},
+};
+
+/// How often to look for programs that the user installs outside.
+const LOOK_AGAIN: Duration = Duration::from_secs(3);
 
 pub(crate) struct StarterTools {
     tools: Entity<ToolsView>,
@@ -43,24 +51,54 @@ pub(crate) fn starter_tools(
             scan: None,
         };
         panel.search(cx);
+        panel.keep_looking(cx);
         panel
     })
 }
 
 impl StarterTools {
+    /// As on a new computer, for the pictures.
+    #[cfg(feature = "measure")]
+    pub fn example(&mut self, ask: bool, cx: &mut Context<Self>) {
+        for check in &mut self.checks {
+            let tool = tools::Tool::ALL.into_iter();
+            let tool = tool.into_iter().find(|tool| tool.name() == check.name);
+            let download = tool.and_then(tools::download);
+            check.found = false;
+            check.download_bytes = download.map(|download| download.size);
+            check.package = tool.zip(download).map(|(tool, download)| Package {
+                id: download.id(),
+                tool,
+                url: download.url,
+                sha256: download.checksum(),
+                licence: tools::licence(tool),
+            });
+        }
+        // Keeps this state.
+        self.scan = Some(Task::ready(()));
+        if ask {
+            let chosen = self.missing(cx).iter().map(|p| p.tool).collect();
+            self.tools.update(cx, |tools, cx| tools.install(chosen, cx));
+        }
+        cx.notify();
+    }
+
     pub fn can_build(&self) -> bool {
         self.scan.is_none()
             && self.target_set
             && self.checks.iter().all(|c| c.found || c.purpose != "build")
     }
 
-    fn search(&mut self, cx: &mut Context<Self>) {
+    fn inspect(&self, cx: &App) -> Task<Vec<Check>> {
         let parent = self.parent.clone();
         let entry = self.entry;
         let compiler = get(cx).tools.compiler.clone();
-        let result = cx
-            .background_executor()
-            .spawn(async move { inspect(&parent, entry, compiler.as_deref()) });
+        cx.background_executor()
+            .spawn(async move { inspect(&parent, entry, compiler.as_deref()) })
+    }
+
+    fn search(&mut self, cx: &mut Context<Self>) {
+        let result = self.inspect(cx);
         self.scan = Some(cx.spawn(async move |this, cx| {
             let checks = result.await;
             this.update(cx, |this, cx| {
@@ -72,106 +110,222 @@ impl StarterTools {
         }));
         cx.notify();
     }
+
+    /// Sees programs that came from the website of a vendor, until this page is
+    /// closed.
+    fn keep_looking(&self, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(LOOK_AGAIN).await;
+                let looking = this.update(cx, |this, cx| {
+                    let complete = this.checks.iter().all(|check| check.found);
+                    let busy = this.scan.is_some() || !this.tools.read(cx).downloads.is_empty();
+                    (!complete && !busy).then(|| this.inspect(cx))
+                });
+                let Ok(looking) = looking else {
+                    return;
+                };
+                let Some(looking) = looking else {
+                    continue;
+                };
+                let checks = looking.await;
+                this.update(cx, |this, cx| {
+                    let found = |checks: &[Check]| -> Vec<bool> {
+                        checks.iter().map(|check| check.found).collect()
+                    };
+                    if this.scan.is_none() && found(&checks) != found(&this.checks) {
+                        this.checks = checks;
+                        cx.notify();
+                    }
+                })
+                .ok();
+            }
+        })
+        .detach();
+    }
+}
+
+/// What a program is for, in words for somebody who has never seen it.
+fn reason(purpose: &str) -> &str {
+    match purpose {
+        "build" => "Builds your program",
+        "ST-LINK flash" => "Writes the program with an ST-LINK",
+        "J-Link alternative" | "J-Link debug" => "Only if you use a J-Link",
+        "debug" => "Runs and debugs the program",
+        other => other,
+    }
+}
+
+impl StarterTools {
+    fn row(&self, index: usize, check: &Check, cx: &App) -> Div {
+        let theme = cx.theme();
+        let optional = check.purpose.starts_with("J-Link");
+        let tool = check.package.map(|package| package.tool);
+        let active = tool.and_then(|tool| Some((tool, self.tools.read(cx).downloads.get(&tool)?)));
+        let (icon, color) = match check.found {
+            true => (IconName::CircleCheck, theme.success),
+            false if active.is_some() => (IconName::LoaderCircle, theme.primary),
+            false if optional => (IconName::Minus, theme.muted_foreground),
+            false => (IconName::CircleAlert, theme.warning),
+        };
+        let version = check.detected_version.as_deref().or(check.required_version);
+        let size = check.download_bytes.map(megabytes);
+        let state = match (check.found, size) {
+            (true, _) => version.unwrap_or("Installed").to_owned(),
+            (false, Some(size)) => format!("{size} MB"),
+            (false, None) => version.unwrap_or_default().to_owned(),
+        };
+        let link = check.website;
+        let guide = !check.found && check.package.is_none();
+        let line = h_flex()
+            .gap_3()
+            .child(Icon::new(icon).small().text_color(color))
+            .child(
+                h_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .gap_2()
+                    .child(
+                        div()
+                            .flex_none()
+                            .when(!check.found && !optional, |name| {
+                                name.font_weight(FontWeight::SEMIBOLD)
+                            })
+                            .child(check.name),
+                    )
+                    .child(muted(reason(check.purpose).to_owned(), cx).truncate()),
+            )
+            .child(muted(state, cx).flex_none())
+            .when(guide, |line| {
+                line.child(
+                    Button::new(("guide", index))
+                        .small()
+                        .icon(IconName::ExternalLink)
+                        .label(if check.purpose == "build" {
+                            "Open guide"
+                        } else {
+                            "Website"
+                        })
+                        .on_click(move |_, _, cx| cx.open_url(link)),
+                )
+            });
+        let help = check.instructions.filter(|_| !check.found && !optional);
+        v_flex()
+            .gap_1()
+            .child(line)
+            .children(active.map(|(tool, active)| progress_line(tool, active, cx)))
+            .children(help.map(|help| div().pl(px(28.)).text_xs().child(help)))
+    }
+
+    /// Programs that one click installs.
+    fn missing(&self, cx: &App) -> Vec<Package> {
+        let tools = self.tools.read(cx);
+        let packages = self.checks.iter().filter_map(|check| check.package);
+        packages
+            .filter(|package| !tools.downloads.contains_key(&package.tool))
+            .collect()
+    }
+
+    /// The page then has its own buttons.
+    pub fn asks(&self, cx: &App) -> bool {
+        self.tools.read(cx).licence.is_some()
+    }
+
+    #[cfg(feature = "measure")]
+    pub fn back(&mut self, cx: &mut Context<Self>) {
+        self.tools.update(cx, |tools, _| tools.licence = None);
+        cx.notify();
+    }
+
+    /// The most important button is then the one that installs.
+    pub fn can_install(&self, cx: &App) -> bool {
+        !self.missing(cx).is_empty() || !self.tools.read(cx).downloads.is_empty()
+    }
+
+    fn head(&self, cx: &mut Context<Self>) -> Div {
+        let missing = self.missing(cx);
+        if !missing.is_empty() {
+            let size = missing.iter().filter_map(|p| tools::download(p.tool));
+            let size = megabytes(size.map(|download| download.size).sum());
+            let label = match missing.len() {
+                1 => format!("Install {} ({size} MB)", missing[0].tool.name()),
+                count => format!("Install all {count} programs ({size} MB)"),
+            };
+            let chosen: Vec<_> = missing.iter().map(|package| package.tool).collect();
+            return v_flex()
+                .gap_2()
+                .items_start()
+                .child(
+                    Button::new("install-missing")
+                        .primary()
+                        .label(label)
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.tools
+                                .update(cx, |tools, cx| tools.install(chosen.clone(), cx));
+                        })),
+                )
+                .child(muted(
+                    "The official packages, only for your user. No administrator is needed.",
+                    cx,
+                ));
+        }
+        if !self.tools.read(cx).downloads.is_empty() {
+            return note(
+                Tone::Info,
+                "Installing",
+                "You can create the project now. The installation goes on.",
+                cx,
+            );
+        }
+        if !self.target_set {
+            return note(
+                Tone::Info,
+                "Choose a board in the project settings after the creation",
+                "",
+                cx,
+            );
+        }
+        if self.can_build() {
+            let copied = "HAL and CMSIS will be copied into the project’s Drivers folder.";
+            let detail = self.entry.cube.map_or("", |_| copied);
+            return note(Tone::Good, "Ready for the first build", detail, cx);
+        }
+        note(
+            Tone::Warning,
+            "Something for the build is still missing",
+            "Follow the guide below. This page sees by itself when it is there. You can also \
+             create the project now, and build it later.",
+            cx,
+        )
+    }
 }
 
 impl Render for StarterTools {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let mut rows = v_flex().gap_2().text_sm();
-        let mut guides = std::collections::HashSet::new();
-        for (index, check) in self.checks.iter().enumerate() {
-            let (label, color) = if check.found {
-                ("Found", cx.theme().success)
-            } else if check.purpose == "build" {
-                ("Missing", cx.theme().warning)
-            } else {
-                ("Optional", cx.theme().muted_foreground)
-            };
-            let summary = check.summary();
-            let description = summary
-                .split_once(" · ")
-                .map_or(summary.as_str(), |(_, text)| text)
-                .to_owned();
-            let mut row = h_flex()
-                .justify_between()
-                .gap_2()
-                .child(div().w(px(70.)).text_color(color).child(label))
-                .child(div().flex_1().child(description));
-            let mut progress = None;
-            if let Some(package) = check.package {
-                let tool = package.tool;
-                if let Some(active) = self.tools.read(cx).downloads.get(&tool) {
-                    progress = Some(progress_line(tool, active, cx));
-                } else if self.scan.is_none() {
-                    row = row.child(
-                        Button::new(("install", index))
-                            .small()
-                            .primary()
-                            .label("Install")
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.tools.update(cx, |tools, cx| tools.install(tool, cx));
-                            })),
-                    );
-                }
-            } else if !check.found && guides.insert(check.website) {
-                let link = check.website;
-                row = row.child(
-                    Button::new(("guide", index))
-                        .small()
-                        .label("Open guide")
-                        .on_click(move |_, _, cx| cx.open_url(link)),
-                );
-            }
-            rows = rows.child(row).children(progress);
-            if let Some(help) = check.instructions
-                && check.purpose == "build"
-            {
-                rows = rows.child(
-                    div()
-                        .text_xs()
-                        .text_color(cx.theme().muted_foreground)
-                        .child(help),
-                );
-            }
+        if let Some(licence) = &self.tools.read(cx).licence {
+            return v_flex().child(licence.clone());
         }
-        let mut panel = v_flex().gap_2().child(
-            div()
-                .id("starter-requirements")
-                .max_h(px(305.))
-                .overflow_y_scroll()
-                .child(rows),
-        );
-        if let Some(problem) = &self.tools.read(cx).problem {
-            panel = panel.child(
-                div()
-                    .text_xs()
-                    .text_color(cx.theme().danger)
-                    .child(problem.clone()),
-            );
+        if self.scan.is_some() && self.checks.is_empty() {
+            return v_flex()
+                .text_sm()
+                .child("Looking for the programs that this board needs…");
         }
-        if self.scan.is_some() {
-            panel.child(div().text_xs().child("Looking for tools…"))
-        } else {
-            panel.child(
-                h_flex()
+        let checks = self.checks.iter().enumerate();
+        let rows: Vec<_> = checks.map(|(i, check)| self.row(i, check, cx)).collect();
+        let problem = self.tools.read(cx).problem.clone();
+        v_flex()
+            .gap_3()
+            .child(self.head(cx))
+            .children(problem.map(|text| notice(Tone::Danger, text, cx)))
+            .child(
+                v_flex()
+                    .id("starter-requirements")
+                    .max_h(px(270.))
                     .gap_2()
-                    .justify_between()
-                    .child(div().text_xs().child(if !self.target_set {
-                        "Choose a board in settings after creation."
-                    } else if self.can_build() && self.entry.cube.is_some() {
-                        "HAL and CMSIS will be copied into the project’s Drivers folder."
-                    } else if self.can_build() {
-                        "Build tools found. Creating files alone runs no commands."
-                    } else {
-                        "Install missing build tools or create files offline."
-                    }))
-                    .child(
-                        Button::new("recheck-starter")
-                            .small()
-                            .label("Check again")
-                            .on_click(cx.listener(|this, _, _, cx| this.search(cx))),
-                    ),
+                    .text_sm()
+                    .overflow_y_scroll()
+                    .children(rows),
             )
-        }
     }
 }
 

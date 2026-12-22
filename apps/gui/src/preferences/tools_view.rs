@@ -1,6 +1,7 @@
 //! The programs that Blinkwright works with: which are there, and how to get
 //! the others.
 
+mod licence;
 mod starter;
 pub(crate) use starter::{StarterTools, starter_tools};
 
@@ -28,6 +29,8 @@ use gpui_kit::{
 use settings::Settings;
 use tools::Tool;
 
+use licence::{Answer, Licence};
+
 use super::{Preferences, change, controls::muted, get};
 
 #[derive(Default)]
@@ -40,6 +43,8 @@ pub struct ToolsView {
     found: Vec<(Tool, Option<PathBuf>)>,
     downloads: HashMap<Tool, Arc<Progressing>>,
     problem: Option<String>,
+    /// Waits for the answer of the user, and is shown instead of the list.
+    licence: Option<Entity<Licence>>,
 }
 
 struct Shared(Entity<ToolsView>);
@@ -55,12 +60,17 @@ pub fn view(cx: &mut App) -> Entity<ToolsView> {
                 found: Vec::new(),
                 downloads: HashMap::new(),
                 problem: None,
+                licence: None,
             }
         });
         cx.set_global(Shared(view));
     }
     let view = cx.global::<Shared>().0.clone();
-    view.update(cx, ToolsView::search);
+    view.update(cx, |view, cx| {
+        // A question that was left open is asked again.
+        view.licence = None;
+        view.search(cx);
+    });
     view
 }
 
@@ -97,7 +107,33 @@ impl ToolsView {
         .detach();
     }
 
-    fn install(&mut self, tool: Tool, cx: &mut Context<Self>) {
+    /// Installs these programs. If one has a licence, the user sees it first.
+    fn install(&mut self, tools: Vec<Tool>, cx: &mut Context<Self>) {
+        let (asking, free): (Vec<_>, Vec<_>) = tools
+            .into_iter()
+            .partition(|tool| tools::licence(*tool).is_some());
+        // So far, only one tool has a licence.
+        let Some(&tool) = asking.first() else {
+            return free.iter().for_each(|tool| self.start(*tool, false, cx));
+        };
+        let others = !free.is_empty();
+        let view = cx.new(|cx| Licence::new(tool, tools::licence_text, others, cx));
+        cx.subscribe(&view, move |this, _, answer, cx| {
+            this.licence = None;
+            if *answer != Answer::Back {
+                free.iter().for_each(|tool| this.start(*tool, false, cx));
+            }
+            if *answer == Answer::Accept {
+                this.start(tool, true, cx);
+            }
+            cx.notify();
+        })
+        .detach();
+        self.licence = Some(view);
+        cx.notify();
+    }
+
+    fn start(&mut self, tool: Tool, accepted: bool, cx: &mut Context<Self>) {
         if self.downloads.contains_key(&tool) {
             return;
         }
@@ -111,7 +147,7 @@ impl ToolsView {
                 if let Some(path) = tools::find(tool, configured.as_deref()) {
                     return Ok(path);
                 }
-                tools::install(tool, |bytes| {
+                tools::install(tool, accepted, |bytes| {
                     progress.bytes.store(bytes, Ordering::Relaxed);
                     !progress.cancelled.load(Ordering::Relaxed)
                 })
@@ -220,7 +256,7 @@ impl ToolsView {
             Some(download) => button
                 .primary()
                 .label(format!("Install ({} MB)", megabytes(download.size)))
-                .on_click(cx.listener(move |this, _, _, cx| this.install(tool, cx))),
+                .on_click(cx.listener(move |this, _, _, cx| this.install(vec![tool], cx))),
             None => button
                 .icon(IconName::ExternalLink)
                 .label("Website")
@@ -286,6 +322,9 @@ fn choose(tool: Tool, window: &mut Window, cx: &mut App) {
 
 impl Render for ToolsView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if let Some(licence) = &self.licence {
+            return v_flex().child(licence.clone());
+        }
         let found = self.found.clone();
         let mut rows = v_flex();
         for (tool, path) in &found {
@@ -303,9 +342,8 @@ impl Render for ToolsView {
                 .primary()
                 .label(format!("Install all ({} MB)", megabytes(size)))
                 .on_click(cx.listener(move |this, _, _, cx| {
-                    for (tool, _) in &missing {
-                        this.install(*tool, cx);
-                    }
+                    let tools = missing.iter().map(|(tool, _)| *tool).collect();
+                    this.install(tools, cx);
                 }))
         });
         let danger = cx.theme().danger;

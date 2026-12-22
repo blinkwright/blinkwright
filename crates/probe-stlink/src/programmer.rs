@@ -13,7 +13,7 @@ use tools::Tool;
 pub fn find() -> Result<PathBuf> {
     tools::find(Tool::StProgrammer, None).ok_or_else(|| {
         Error::VendorLibrary(
-            "Install STM32CubeProgrammer from ST and run blinkwright doctor before writing STM32 flash".into(),
+            "STM32CubeProgrammer is missing, which writes the flash of an STM32. Install it in Settings → Tools, or with `blinkwright install st-programmer`".into(),
         )
     })
 }

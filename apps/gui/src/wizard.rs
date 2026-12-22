@@ -180,6 +180,8 @@ pub fn open(
         }
     });
     let dialog_view = view.clone();
+    // One dialog at a time, for example not above the first steps.
+    window.close_all_dialogs(cx);
     window.open_dialog(cx, move |dialog, _, _| {
         dialog
             .w(px(834.))
@@ -207,6 +209,16 @@ impl Wizard {
     pub fn sample(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.name
             .update(cx, |input, cx| input.set_value("sensor", window, cx));
+    }
+
+    #[cfg(feature = "measure")]
+    pub fn tools_example(&mut self, ask: Option<bool>, cx: &mut Context<Self>) {
+        if let Some(tools) = self.tools.clone() {
+            tools.update(cx, |tools, cx| match ask {
+                Some(ask) => tools.example(ask, cx),
+                None => tools.back(cx),
+            });
+        }
     }
 
     fn focus(&self, window: &mut Window, cx: &mut App) {
@@ -767,16 +779,23 @@ impl Render for Wizard {
                     .child(div().truncate().child(self.target_label(s, cx)))
                     .child(muted(s.example().0, cx))
             }));
+        let asks = self.step == Step::Review
+            && self
+                .tools
+                .as_ref()
+                .is_some_and(|tools| tools.read(cx).asks(cx));
         let title = [
             "Choose a target",
             "Choose an application",
             "Configure your project",
             "Check your tools",
         ][pos];
+        let title = if asks { "Accept a licence" } else { title };
         let body = match self.step {
             Step::Target => self.target(cx),
             Step::Application => self.application(self.selected.unwrap(), cx),
             Step::Details => self.details(cx),
+            Step::Review if asks => v_flex().child(self.tools.clone().unwrap()),
             Step::Review => v_flex()
                 .gap_2()
                 .child(div().text_sm().truncate().child(format!(
@@ -831,10 +850,14 @@ impl Render for Wizard {
             })
             .map(|v| {
                 if self.step == Step::Review {
+                    // What brings the user further is the main button.
+                    let ready = self.can_build(cx);
+                    let tools = self.tools.as_ref();
+                    let installs = tools.is_some_and(|tools| tools.read(cx).can_install(cx));
                     v.child(
                         Button::new("create")
                             .label("Create project")
-                            .primary()
+                            .when(!ready && !installs, |button| button.primary())
                             .loading(self.creating)
                             .on_click(
                                 cx.listener(|this, _, window, cx| this.create(false, window, cx)),
@@ -843,6 +866,7 @@ impl Render for Wizard {
                     .child(
                         Button::new("build")
                             .label("Create and build")
+                            .when(ready, |button| button.primary())
                             .disabled(self.creating || !self.can_build(cx))
                             .on_click(
                                 cx.listener(|this, _, window, cx| this.create(true, window, cx)),
@@ -882,7 +906,7 @@ impl Render for Wizard {
                         .clone()
                         .map(|text| notice(Tone::Danger, text, cx).flex_none()),
                 )
-                .child(buttons),
+                .when(!asks, |page| page.child(buttons)),
         )
     }
 }

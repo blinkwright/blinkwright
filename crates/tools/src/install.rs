@@ -16,6 +16,9 @@ use ureq::tls::{RootCerts, TlsConfig};
 
 use crate::Tool;
 
+/// More than any licence has.
+const MOST_LICENCE: u64 = 4 * 1024 * 1024;
+
 /// An official package, known in advance so that a changed one is refused.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Download {
@@ -68,6 +71,12 @@ macro_rules! arm {
             "-arm-none-eabi.",
             $end
         )
+    };
+}
+
+macro_rules! st {
+    ($file:literal) => {
+        concat!("https://developer.st.com/bundles/", $file, ".bundle")
     };
 }
 
@@ -214,6 +223,36 @@ fn package(tool: Tool, os: &str, arch: &str) -> Option<Download> {
             29_690_805,
             "23412a240756a162e7b98a282f36aa2a23a88db5ce16a0cbc4fef7253768c810",
         ),
+        // The same packages that ST's own `cube` command installs. There is none for
+        // Linux on Arm.
+        (Tool::StProgrammer, "macos", "aarch64") => (
+            "stm32-programmer-2.24.0",
+            "bin",
+            st!("p/programmer-2.24.0%2Bst.1-aarch64-darwin"),
+            51_399_047,
+            "6ed480542badd1f52990f776c6e53a730dd5726427d6696be52a76024e27cb71",
+        ),
+        (Tool::StProgrammer, "macos", "x86_64") => (
+            "stm32-programmer-2.24.0",
+            "bin",
+            st!("p/programmer-2.24.0%2Bst.1-x86_64-darwin"),
+            38_620_218,
+            "9291ebac4c3ed71504842fd542ea2b682476c6584bf4c6dea1be26e5347bad27",
+        ),
+        (Tool::StProgrammer, "linux", "x86_64") => (
+            "stm32-programmer-2.24.0",
+            "bin",
+            st!("p/programmer-2.24.0%2Bst.1-x86_64-linux"),
+            63_530_268,
+            "9a70efe16d2b1a89a51b1b20bf92eb3bdf23311d624cb38e801b345b09f47943",
+        ),
+        (Tool::StProgrammer, "windows", _) => (
+            "stm32-programmer-2.24.0",
+            "bin",
+            st!("p/programmer-2.24.0%2Bst.1-x86_64-windows"),
+            34_417_166,
+            "768dd58b45edf33c05f8f16b9f39defbc199e2b70681d3205c60f7bc16e1b38e",
+        ),
         _ => return None,
     };
     Some(Download {
@@ -232,11 +271,60 @@ pub(crate) fn folder(tool: Tool) -> Option<PathBuf> {
     Some(tools.join(download.folder).join(download.programs))
 }
 
+/// The licence that the user must accept before a tool is downloaded. The
+/// others are free software.
+pub fn licence(tool: Tool) -> Option<&'static str> {
+    (tool == Tool::StProgrammer).then_some("STMicroelectronics SLA0048 Rev6")
+}
+
+/// The whole text of this licence, from the vendor.
+pub fn licence_text(tool: Tool) -> io::Result<String> {
+    let download = download(tool).filter(|_| licence(tool).is_some());
+    let download = download.ok_or_else(|| io::Error::other("there is no licence to accept"))?;
+    let url = format!("{}.license", download.url);
+    let response = agent().get(url).call().map_err(io::Error::other)?;
+    let mut data = Vec::new();
+    let reader = response.into_body().into_reader();
+    reader.take(MOST_LICENCE).read_to_end(&mut data)?;
+    read_licence(&data)
+}
+
+fn read_licence(package: &[u8]) -> io::Result<String> {
+    let mut archive = zip::ZipArchive::new(io::Cursor::new(package)).map_err(io::Error::other)?;
+    let mut text = String::new();
+    for name in ["LICENSE", "LICENSE.THIRDPARTY"] {
+        let Ok(file) = archive.by_name(name) else {
+            continue;
+        };
+        let mut data = Vec::new();
+        file.take(MOST_LICENCE).read_to_end(&mut data)?;
+        if !text.is_empty() {
+            text.push_str("\n\n");
+        }
+        text.push_str(&String::from_utf8_lossy(&data));
+    }
+    if text.trim().is_empty() {
+        return Err(io::Error::other("the licence has no text"));
+    }
+    Ok(text)
+}
+
 /// Downloads and unpacks a tool. `progress` gets the number of bytes so far,
-/// and stops the download by returning false.
-pub fn install(tool: Tool, progress: impl FnMut(u64) -> bool) -> io::Result<PathBuf> {
+/// and stops the download by returning false. `accepted` is true if the user
+/// has accepted its [`licence`]. Nobody else can.
+pub fn install(
+    tool: Tool,
+    accepted: bool,
+    progress: impl FnMut(u64) -> bool,
+) -> io::Result<PathBuf> {
     let download =
         download(tool).ok_or_else(|| io::Error::other("there is no package for this computer"))?;
+    if let Some(licence) = licence(tool).filter(|_| !accepted) {
+        return Err(io::Error::other(format!(
+            "its licence ({licence}) was not accepted. Read and accept it in Settings → Tools, or \
+             with `blinkwright install st-programmer --accept-licence`"
+        )));
+    }
     let tools = settings::folder()
         .ok_or_else(|| io::Error::other("there is no settings folder"))?
         .join("tools");
@@ -316,7 +404,7 @@ fn install_into(
     let backup = tools.join(format!("{}.previous", download.folder));
     recover(&folder, &backup)?;
     let end = match download.url.rsplit('.').next() {
-        Some("zip") => "zip",
+        Some("zip" | "bundle") => "zip",
         _ => "tar",
     };
     let package = tools.join(format!("{}.{end}.part", download.folder));
@@ -354,16 +442,19 @@ pub(crate) fn fetch(
     package: &Path,
     progress: impl FnMut(u64) -> bool,
 ) -> io::Result<()> {
-    let agent: ureq::Agent = ureq::Agent::config_builder()
+    let response = agent().get(download.url).call().map_err(io::Error::other)?;
+    let reader = response.into_body().into_reader();
+    copy(reader, download, package, progress)
+}
+
+fn agent() -> ureq::Agent {
+    ureq::Agent::config_builder()
         .https_only(true)
         .tls_config(encryption())
         .timeout_connect(Some(Duration::from_secs(20)))
         .timeout_recv_response(Some(Duration::from_secs(30)))
         .build()
-        .into();
-    let response = agent.get(download.url).call().map_err(io::Error::other)?;
-    let reader = response.into_body().into_reader();
-    copy(reader, download, package, progress)
+        .into()
 }
 
 /// Not the encryption of the system, because macOS does not offer the newest
@@ -482,20 +573,63 @@ mod tests {
         fs::remove_file(path).unwrap();
     }
 
-    const TOOLS: [Tool; 4] = [Tool::Compiler, Tool::Cmake, Tool::Ninja, Tool::Clangd];
+    #[test]
+    fn needs_the_licence_to_be_accepted() {
+        for tool in Tool::ALL {
+            assert_eq!(licence(tool).is_some(), tool == Tool::StProgrammer);
+        }
+        if download(Tool::StProgrammer).is_some() {
+            let error = install(Tool::StProgrammer, false, |_| panic!()).unwrap_err();
+            assert!(error.to_string().contains("--accept-licence"), "{error}");
+        }
+        assert!(licence_text(Tool::Ninja).is_err());
+    }
+
+    #[test]
+    fn reads_all_parts_of_a_licence() {
+        let mut file = io::Cursor::new(Vec::new());
+        let mut archive = zip::ZipWriter::new(&mut file);
+        for (name, text) in [("LICENSE.THIRDPARTY", "others"), ("LICENSE", "own")] {
+            let options = zip::write::SimpleFileOptions::default();
+            archive.start_file(name, options).unwrap();
+            archive.write_all(text.as_bytes()).unwrap();
+        }
+        archive.finish().unwrap();
+        assert_eq!(read_licence(file.get_ref()).unwrap(), "own\n\nothers");
+        assert!(read_licence(b"<Error/>").is_err());
+    }
+
+    #[test]
+    #[ignore = "needs the internet"]
+    fn the_vendor_has_the_licence() {
+        let text = licence_text(Tool::StProgrammer).unwrap();
+        // Another revision must be shown under its own name.
+        assert!(text.contains("SLA0048 Rev6"));
+        assert!(text.len() > 10_000);
+    }
+
+    /// Without those whose licence a user must accept first.
+    const FREE: [Tool; 4] = [Tool::Compiler, Tool::Cmake, Tool::Ninja, Tool::Clangd];
 
     #[test]
     fn has_packages_for_every_supported_system() {
         for os in ["macos", "linux", "windows"] {
             for arch in ["x86_64", "aarch64"] {
-                for tool in TOOLS {
+                for tool in FREE.into_iter().chain([Tool::StProgrammer]) {
                     let found = package(tool, os, arch);
-                    let expected = tool != Tool::Clangd || arch == "x86_64" || os == "macos";
+                    let expected = match tool {
+                        Tool::Clangd => arch == "x86_64" || os == "macos",
+                        Tool::StProgrammer => arch == "x86_64" || os != "linux",
+                        _ => true,
+                    };
                     assert_eq!(found.is_some(), expected, "{tool:?} {os} {arch}");
                     if let Some(found) = found {
                         assert_eq!(found.sha256.len(), 64);
                         // Windows has no program for other archives.
-                        assert!(os != "windows" || found.url.ends_with(".zip"));
+                        let is_zip = [".zip", ".bundle"]
+                            .iter()
+                            .any(|end| found.url.ends_with(end));
+                        assert!(os != "windows" || is_zip);
                     }
                 }
             }
@@ -511,7 +645,7 @@ mod tests {
         for os in ["macos", "linux", "windows"] {
             for arch in ["x86_64", "aarch64"] {
                 let suffix = if os == "windows" { ".exe" } else { "" };
-                for tool in TOOLS {
+                for tool in FREE {
                     let Some(download) = package(tool, os, arch) else {
                         continue;
                     };

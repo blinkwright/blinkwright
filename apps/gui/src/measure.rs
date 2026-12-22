@@ -119,6 +119,19 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
                 cx.update(|_, cx| wizard.read(cx).step() == crate::wizard::Step::Review)?,
                 "expected tools"
             );
+            for (name, ask) in [("tools-missing", false), ("licence", true)] {
+                cx.update(|_, cx| {
+                    wizard.update(cx, |view, cx| view.tools_example(Some(ask), cx));
+                })?;
+                wait(cx, SETTLE * 6).await;
+                picture(name, cx).await?;
+            }
+            cx.update(|window, cx| Theme::change(ThemeMode::Light, Some(window), cx))?;
+            wait(cx, SETTLE).await;
+            picture("licence-light", cx).await?;
+            cx.update(|_, cx| wizard.update(cx, |view, cx| view.tools_example(None, cx)))?;
+            wait(cx, SETTLE * 2).await;
+            picture("tools-light", cx).await?;
             cx.update(|window, cx| {
                 window.close_dialog(cx);
                 let wizard = crate::wizard::open(

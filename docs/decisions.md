@@ -95,3 +95,11 @@ It is the same program on all systems. If it is missing, Blinkwright downloads t
 Keep direct USB debug and ST's installed CLI for STM32 programming with verification. Hold the probe reservation while USB is released to the CLI. This also keeps external loaders and advanced device operations on a vendor path. Internal RAM loaders remain an evaluation item for specific tested devices. Do not silently switch programmers after a failure.
 
 [IAR C-SPY](https://docs.iar.com/ewarm/10.1x/en/c-spy-debugging/flash-loaders/using-flash-loaders.html) describes selecting device-specific flash loaders. [Keil MDK](https://www.keil.com/appnotes/files/apnt_333.pdf) configures algorithms separately from the debug driver. [ST UM2576](https://www.st.com/resource/en/user_manual/um2576-stm32cubeide-stlink-gdb-server-stmicroelectronics.pdf) documents CubeProgrammer for the ST-LINK GDB server.
+
+## 14. STM32CubeProgrammer comes from ST, with one click
+
+ST offers its tools as packages for its `cube` command, at `https://developer.st.com/bundles`, without a login. Blinkwright downloads this package itself instead of running ST's install script, which also changes the shell profile of the user. The version and its SHA-256 are fixed in `crates/tools/src/install.rs`, as for the other tools, and the program stays in the folder of Blinkwright.
+
+Blinkwright does not distribute the package. The user sees the whole licence and accepts it before the download. Without that, `tools::install` refuses, and MCP never passes on an acceptance. If ST changes the licence or removes the version, update the package and the name of the licence together.
+
+A program that was installed with ST's own installer or with `cube` is found and used first.

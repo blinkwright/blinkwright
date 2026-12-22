@@ -349,7 +349,14 @@ fn run(arguments: Arguments) -> Result<bool> {
         dunce::canonicalize(&start).map_err(|error| format!("{}: {error}", start.display()))?;
     let folder = project::find_folder(&start);
     let json = arguments.json;
-    let install_board = matches!(&arguments.command, Command::Install { board: Some(_), .. });
+    let (install_board, accepted) = match &arguments.command {
+        Command::Install {
+            board,
+            accept_licence,
+            ..
+        } => (board.is_some(), *accept_licence),
+        _ => (false, false),
+    };
     match arguments.command {
         Command::Hooks {
             before,
@@ -648,10 +655,14 @@ fn run(arguments: Arguments) -> Result<bool> {
                     .into_iter()
                     .filter_map(|c| c.package)
                 {
+                    if package.licence.is_some() && !accepted {
+                        // The list below tells how to accept it.
+                        continue;
+                    }
                     if !json {
                         eprintln!("Installing {}", package.id);
                     }
-                    client::setup::install_package(&start, entry, package.id, |_| true)?;
+                    client::setup::install_package(&start, entry, package.id, accepted, |_| true)?;
                 }
             }
             let checks = client::setup::check(&start, entry);
@@ -744,8 +755,10 @@ fn run(arguments: Arguments) -> Result<bool> {
             project.target.board = board.unwrap_or(project.target.board);
             init(&folder, project, chip, probe, interface, speed, json)
         }
-        Command::Install { tools, board: None } => {
-            install(tools.into_iter().map(Tool::from).collect(), json)?;
+        Command::Install {
+            tools, board: None, ..
+        } => {
+            install(tools.into_iter().map(Tool::from).collect(), accepted, json)?;
             Ok(true)
         }
         Command::Mcp { allow } => {
@@ -787,7 +800,8 @@ fn find_tools() -> [(Tool, Option<PathBuf>); 7] {
 }
 
 /// Downloads these tools, or all that are missing.
-fn install(mut wanted: Vec<Tool>, json: bool) -> Result<()> {
+fn install(mut wanted: Vec<Tool>, accepted: bool, json: bool) -> Result<()> {
+    let chosen = !wanted.is_empty();
     if wanted.is_empty() {
         let missing = find_tools().into_iter().filter(|(_, path)| path.is_none());
         wanted = missing.map(|(tool, _)| tool).collect();
@@ -799,9 +813,23 @@ fn install(mut wanted: Vec<Tool>, json: bool) -> Result<()> {
     let mut installed = Vec::new();
     for tool in wanted {
         let name = tool.name();
+        if let Some(licence) = tools::licence(tool).filter(|_| !accepted) {
+            if chosen && !json {
+                print_line(&tools::licence_text(tool).map_err(|error| error.to_string())?);
+            }
+            let next = format!(
+                "{name} was not installed. If you accept its licence ({licence}): \
+                 blinkwright install st-programmer --accept-licence"
+            );
+            if chosen {
+                return Err(next);
+            }
+            eprintln!("{next}");
+            continue;
+        }
         let size = tools::download(tool).map_or(0, |download| download.size);
         let mut shown = None;
-        let path = tools::install(tool, |bytes| {
+        let path = tools::install(tool, accepted, |bytes| {
             let percent = bytes * 100 / size.max(1);
             if shown != Some(percent) && std::io::stderr().is_terminal() {
                 eprint!("\r{name}: {percent}% of {} MB", size / 1_000_000);

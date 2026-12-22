@@ -937,7 +937,7 @@ const TOOLS: &[Tool] = &[
         name: "install_starter_tool",
         title: "Install a missing build tool",
         level: Level::Modify,
-        description: "Download and install one missing managed build tool for this user. Use a package.id from check_starter. Does not install vendor SDKs or execute project scripts.",
+        description: "Download and install one missing managed build tool for this user. Use a package.id from check_starter. Does not install vendor SDKs or execute project scripts. A package with a licence is refused, because only the user can accept it: tell the user to do so in the window or on the command line.",
         properties: || json!({"board":{"type":"string","enum":project::STARTERS.iter().map(|s|s.id).collect::<Vec<_>>()},"package":{"type":"string"}}),
         required: &["board", "package"],
         run: |chip, arguments| {
@@ -951,7 +951,8 @@ const TOOLS: &[Tool] = &[
             let folder = chip.path(".");
             let entry = project::starter(&board)?;
             chip.check_cancelled()?;
-            client::setup::install_package(&folder, entry, &package, |_| {
+            // Only the user can accept a licence, not an assistant.
+            client::setup::install_package(&folder, entry, &package, false, |_| {
                 chip.check_cancelled().is_ok()
             })?;
             to_json(&client::setup::check(&folder, entry))
