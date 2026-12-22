@@ -1,4 +1,4 @@
-//! GNU ld map output, including separate execution and load addresses.
+//! Maps of GNU ld and of LLVM's linker, including separate execution and load addresses.
 use serde::Serialize;
 use std::collections::BTreeMap;
 
@@ -6,7 +6,6 @@ const LIMIT: usize = 16 * 1024 * 1024;
 const MAX_REGIONS: usize = 128;
 const MAX_SECTIONS: usize = 1900;
 const ADDRESS_SPACE: u64 = 1 << 32;
-const LLVM: &str = "The linker of LLVM wrote this map, and it cannot be read yet. Regions and files are only shown for programs linked with GNU ld.";
 const UNSUPPORTED: &str =
     "Choose a GNU ld map with its Memory Configuration and Linker script and memory map tables.";
 
@@ -253,8 +252,8 @@ pub fn parse(source: &str) -> Result<LinkMap, String> {
     if source.len() > LIMIT {
         return Err("Choose a map up to 16 MiB.".into());
     }
-    if source.trim_start().starts_with("VMA ") {
-        return Err(LLVM.into());
+    if is_llvm(source) {
+        return parse_llvm(source);
     }
     let mut lines = source.lines();
     lines
@@ -324,6 +323,97 @@ pub fn parse(source: &str) -> Result<LinkMap, String> {
     Ok(LinkMap { regions, sections })
 }
 
+/// What LLVM's linker names as the file of merged strings and of its own parts.
+pub(crate) const INTERNAL: &str = "<internal>";
+
+fn is_llvm(source: &str) -> bool {
+    source.trim_start().starts_with("VMA ")
+}
+
+/// A line in the map of LLVM's linker, whose numbers have no `0x`.
+struct Line<'a> {
+    address: u64,
+    load_address: u64,
+    size: u64,
+    /// 0 for an output section, 1 for an input section, 2 for a symbol.
+    level: usize,
+    text: &'a str,
+}
+
+fn llvm_lines(source: &str) -> impl Iterator<Item = Line<'_>> {
+    source.lines().skip(1).filter_map(|line| {
+        let mut rest = line;
+        let mut number = |radix| {
+            let start = rest.trim_start();
+            let (word, after) = start.split_once(' ')?;
+            rest = after;
+            u64::from_str_radix(word, radix).ok()
+        };
+        let (address, load_address, size) = (number(16)?, number(16)?, number(16)?);
+        // The alignment.
+        number(10)?;
+        let text = rest.trim_start();
+        Some(Line {
+            address,
+            load_address,
+            size,
+            level: (rest.len() - text.len()) / 8,
+            text,
+        })
+    })
+}
+
+/// This map has no regions. They are only in the linker script.
+fn parse_llvm(source: &str) -> Result<LinkMap, String> {
+    let mut sections = Vec::new();
+    for line in llvm_lines(source) {
+        // Assignments of the script stand in the same column.
+        if line.level != 0 || !section_name(line.text) {
+            continue;
+        }
+        range(line.address, line.size)?;
+        range(line.load_address, line.size)?;
+        if sections.len() == MAX_SECTIONS {
+            return Err("Too many output sections. Open the map as source.".into());
+        }
+        sections.push(OutputSection {
+            name: line.text.into(),
+            address: line.address,
+            size: line.size,
+            load_address: (line.load_address != line.address).then_some(line.load_address),
+            run_regions: Vec::new(),
+            load_regions: Vec::new(),
+        });
+    }
+    if sections.is_empty() {
+        return Err("No numeric output sections found in the map.".into());
+    }
+    Ok(LinkMap {
+        regions: Vec::new(),
+        sections,
+    })
+}
+
+fn llvm_inputs(source: &str) -> Vec<Input> {
+    let mut output = "";
+    let mut inputs = Vec::new();
+    for line in llvm_lines(source) {
+        if line.level == 0 && section_name(line.text) {
+            output = line.text;
+        }
+        let file = line.text.rsplit_once(":(").map(|(file, _)| file);
+        if let Some(file) = file.filter(|_| line.level == 1 && line.size > 0 && !metadata(output)) {
+            inputs.push(Input {
+                output: output.into(),
+                address: line.address,
+                size: line.size,
+                file: file.into(),
+            });
+        }
+    }
+    inputs
+}
+
 /// A part of an output section, and the object file that it comes from.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Input {
@@ -335,6 +425,9 @@ pub(crate) struct Input {
 
 /// The input sections with a size. Names of files can have spaces.
 pub(crate) fn inputs(source: &str) -> Vec<Input> {
+    if is_llvm(source) {
+        return llvm_inputs(source);
+    }
     let mut lines = source
         .lines()
         .skip_while(|line| line.trim() != "Linker script and memory map")
@@ -487,12 +580,35 @@ pub fn compare(before: LinkMap, after: LinkMap) -> (Vec<RegionChange>, Vec<Secti
 mod tests {
     use super::*;
 
+    const LLVM_MAP: &str = "     VMA      LMA     Size Align Out     In      Symbol
+       0        0        0     1 _top = ORIGIN(RAM)
+ 8000000  8000000       87     4 .text
+ 8000000  8000000       80     4         my dir/main (1).o:(.text)
+ 8000001  8000001       26     1                 inner
+ 8000080  8000080        7     1         <internal>:(.rodata.str1.1)
+20000000  8000088       44     4 .data
+20000000  8000088        0     1         . = ALIGN ( 4 )
+20000000  8000088       44     4         my dir/main (1).o:(.data)
+       0        0       29     1 .comment
+       0        0       29     1         <internal>:(.comment)
+";
     const MAP: &str = "Memory Configuration\n\nName Origin Length Attributes\nFLASH 0x08000000 0x10000 xr\nRAM 0x20000000 0x1000 xrw\n*default* 0x0 0xffffffff\n\nLinker script and memory map\n\n.text 0x08000000 0x100\n .text.foo 0x08000000 0x100 foo.o\n.long_section_name\n                0x20000000 0x20 load address 0x08000100\n.bss 0x20000020 0x80\n.debug_info 0x0 0x1000\n";
 
     #[test]
-    fn names_the_map_of_another_linker() {
-        let map = "     VMA      LMA     Size Align Out     In      Symbol\n";
-        assert_eq!(parse(map).unwrap_err(), LLVM);
+    fn reads_the_map_of_llvm() {
+        let map = parse(LLVM_MAP).unwrap();
+        assert!(map.regions.is_empty());
+        let names: Vec<_> = map.sections.iter().map(|s| s.name.as_str()).collect();
+        assert_eq!(names, [".text", ".data", ".comment"]);
+        assert_eq!(map.sections[0].load_address, None);
+        assert_eq!(map.sections[1].address, 0x2000_0000);
+        assert_eq!(map.sections[1].load_address, Some(0x0800_0088));
+        let inputs = inputs(LLVM_MAP);
+        assert_eq!(inputs.len(), 3);
+        assert_eq!(inputs[0].file, "my dir/main (1).o");
+        assert_eq!((inputs[0].address, inputs[0].size), (0x0800_0000, 0x80));
+        assert_eq!(inputs[1].file, INTERNAL);
+        assert_eq!(inputs[2].output, ".data");
     }
 
     #[test]

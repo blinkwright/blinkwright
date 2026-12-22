@@ -31,6 +31,7 @@ mod register_hover;
 mod search;
 mod shell;
 mod size_view;
+mod start;
 mod wizard;
 mod workbench;
 
@@ -229,54 +230,54 @@ fn main() {
         }
         return;
     }
-    let arg = env::args_os().nth(1);
-    let restore = arg.is_none();
-    let folder = arg.filter(|a| a != "--welcome").map(PathBuf::from);
-    gpui_kit::application()
-        .with_assets(assets::Assets)
-        .run(move |cx| {
-            gpui_kit::init(cx);
-            files::register_languages();
-            let config = settings::folder();
-            preferences::init(config.as_ref().map(|c| c.join("settings.toml")), cx);
-            load_theme(cx);
-            bind_keys(cx);
-            cx.set_menus(menus());
-            cx.on_window_closed(|cx, _| {
-                if cx.windows().is_empty() {
-                    cx.quit();
-                }
-            })
-            .detach();
+    // `--welcome` is from the time when the last project opened by itself.
+    let folder = env::args_os().nth(1).filter(|a| a != "--welcome");
+    let folder = folder.map(PathBuf::from);
+    let application = gpui_kit::application().with_assets(assets::Assets);
+    let dropped = start::folders_from_the_system(&application);
+    application.run(move |cx| {
+        gpui_kit::init(cx);
+        files::register_languages();
+        let config = settings::folder();
+        preferences::init(config.as_ref().map(|c| c.join("settings.toml")), cx);
+        load_theme(cx);
+        bind_keys(cx);
+        cx.on_window_closed(|cx, _| {
+            if cx.windows().is_empty() {
+                cx.quit();
+            }
+        })
+        .detach();
 
-            let initial_size = size(px(1440.), px(900.));
+        let initial_size = size(px(1440.), px(900.));
+        #[cfg(feature = "measure")]
+        let initial_size = if env::var_os("BLINKWRIGHT_COMPACT").is_some() {
+            size(px(960.), px(600.))
+        } else {
+            initial_size
+        };
+        let bounds = Bounds::centered(None, initial_size, cx);
+        let options = WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            window_min_size: Some(size(px(960.), px(600.))),
+            // Covered windows are not drawn, so a measured one stays on top.
             #[cfg(feature = "measure")]
-            let initial_size = if env::var_os("BLINKWRIGHT_COMPACT").is_some() {
-                size(px(960.), px(600.))
-            } else {
-                initial_size
-            };
-            let bounds = Bounds::centered(None, initial_size, cx);
-            let options = WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(bounds)),
-                window_min_size: Some(size(px(960.), px(600.))),
-                // Covered windows are not drawn, so a measured one stays on top.
-                #[cfg(feature = "measure")]
-                kind: WindowKind::PopUp,
-                ..TitleBar::window_options()
-            };
-            gpui_kit::open_window(options, cx, move |window, cx| {
-                let history = config.map(|c| c.join("history.toml"));
-                let workbench = cx.new(|cx| Workbench::new(folder, history, restore, window, cx));
-                ask_before_closing(&workbench, window, cx);
-                preferences::apply_theme(window, cx);
-                #[cfg(feature = "measure")]
-                measure::start(&workbench, window, cx);
-                workbench
-            })
-            .detach_and_log_err(cx);
-            cx.activate(true);
-        });
+            kind: WindowKind::PopUp,
+            ..TitleBar::window_options()
+        };
+        gpui_kit::open_window(options, cx, move |window, cx| {
+            let history = config.map(|c| c.join("history.toml"));
+            let workbench = cx.new(|cx| Workbench::new(folder, history, window, cx));
+            ask_before_closing(&workbench, window, cx);
+            start::open_from_the_system(dropped, &workbench, window, cx);
+            preferences::apply_theme(window, cx);
+            #[cfg(feature = "measure")]
+            measure::start(&workbench, window, cx);
+            workbench
+        })
+        .detach_and_log_err(cx);
+        cx.activate(true);
+    });
 }
 
 fn ask_before_closing(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
@@ -305,7 +306,8 @@ fn ask_before_closing(workbench: &Entity<Workbench>, window: &mut Window, cx: &m
     });
 }
 
-fn menus() -> Vec<Menu> {
+/// The menus, with the projects that were opened before.
+fn menus(recent: Menu) -> Vec<Menu> {
     let item = MenuItem::separator;
     vec![
         Menu::new("Blinkwright").items([
@@ -318,6 +320,7 @@ fn menus() -> Vec<Menu> {
             MenuItem::action("New Project…", NewProject),
             MenuItem::action("New File…", NewFile),
             MenuItem::action("Open Folder…", OpenFolder),
+            MenuItem::submenu(recent),
             MenuItem::action("Go to File or Command…", QuickOpen),
             item(),
             MenuItem::action("Save", Save),

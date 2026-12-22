@@ -77,6 +77,68 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
         };
         if env::var_os("BLINKWRIGHT_ONBOARDING").is_some() {
             picture("welcome", cx).await?;
+            if env::var_os("BLINKWRIGHT_MENU_BAR").is_some() {
+                // The menu File, and the recent projects in it.
+                for (name, at) in [
+                    ("menu", point(px(185.), px(22.))),
+                    ("recent", point(px(230.), px(142.))),
+                ] {
+                    let event = |down| {
+                        let button = MouseButton::Left;
+                        match down {
+                            true => PlatformInput::MouseDown(MouseDownEvent {
+                                button,
+                                position: at,
+                                click_count: 1,
+                                ..Default::default()
+                            }),
+                            false => PlatformInput::MouseUp(MouseUpEvent {
+                                button,
+                                position: at,
+                                click_count: 1,
+                                ..Default::default()
+                            }),
+                        }
+                    };
+                    cx.update(|window, cx| {
+                        window.dispatch_event(
+                            PlatformInput::MouseMove(MouseMoveEvent {
+                                position: at,
+                                ..Default::default()
+                            }),
+                            cx,
+                        );
+                    })?;
+                    draw(&workbench, cx)?;
+                    if name == "menu" {
+                        for down in [true, false] {
+                            cx.update(|window, cx| {
+                                window.dispatch_event(event(down), cx);
+                            })?;
+                        }
+                    }
+                    picture(name, cx).await?;
+                }
+                cx.update(|_, cx| cx.quit())?;
+                return Ok(());
+            }
+            cx.update(|window, cx| Theme::change(ThemeMode::Light, Some(window), cx))?;
+            picture("welcome-light", cx).await?;
+            let position = point(px(300.), px(300.));
+            let paths = ExternalPaths([folder.clone()].into_iter().collect());
+            for event in [
+                FileDropEvent::Entered { position, paths },
+                FileDropEvent::Pending { position },
+            ] {
+                cx.update(|window, cx| {
+                    window.dispatch_event(PlatformInput::FileDrop(event), cx);
+                })?;
+            }
+            picture("drop", cx).await?;
+            cx.update(|window, cx| {
+                window.dispatch_event(PlatformInput::FileDrop(FileDropEvent::Exited), cx);
+                Theme::change(ThemeMode::Dark, Some(window), cx);
+            })?;
             let wizard = cx.update(|window, cx| {
                 crate::wizard::open(
                     crate::wizard::Start::New,

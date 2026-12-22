@@ -438,6 +438,14 @@ fn builds_a_starter_with_llvm() {
     assert!(place.file.ends_with("src/main.c"));
     assert!(folder.join("build/firmware.bin").metadata().unwrap().len() > 512);
     let report = project::size::read(&folder.join("build/firmware.elf")).unwrap();
-    assert!(report.flash > 512 && report.note.unwrap().contains("LLVM"));
+    assert!(report.flash > 512 && report.note.is_none(), "{report:?}");
+    let names: Vec<_> = report.regions.iter().map(|r| r.name.as_str()).collect();
+    assert_eq!(names, ["FLASH", "RAM"]);
+    assert!(
+        report
+            .files
+            .iter()
+            .any(|file| file.name.ends_with("main.c"))
+    );
     fs::remove_dir_all(root).unwrap();
 }

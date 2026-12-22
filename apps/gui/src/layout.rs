@@ -26,8 +26,8 @@ use language::lsp_types::DiagnosticSeverity;
 use crate::{
     Attach, Build, ClearBreakpoints, CloneRepository, CloseTab, DebugMode, EditBreakpoint,
     EditMode, FileChanges, FileHistory, FindUses, FormatFile, GitFetch, GitPull, GitPush, GoBack,
-    GoToSymbol, NewBranch, NewFile, OpenFolder, OpenGuide, OpenProjectSettings, OpenSettings,
-    OpenState, QuickOpen, RenameSymbol, Restart, RunOrHalt, RunToCursor, Save, SaveAll, SaveState,
+    GoToSymbol, NewBranch, NewFile, OpenGuide, OpenProjectSettings, OpenSettings, OpenState,
+    QuickOpen, RenameSymbol, Restart, RunOrHalt, RunToCursor, Save, SaveAll, SaveState,
     SearchProject, ShowGit, ShowHistory, ShowSerial, SplitEditor, StashChanges, StepInto, StepOut,
     StepOver, StopAtVariable, StopDebugging, SwitchHeader, ToggleBreakpoint, ToggleProblems,
     ToggleTerminal, ToggleTheme, WatchSelection, WhoWrote, WriteProgram, assets, assistant,
@@ -38,6 +38,7 @@ use crate::{
     line_edits::LineCommand,
     preferences::{self, Page},
     problems,
+    start::{ClearRecent, OpenRecent, drop_area},
     workbench::{Lower, Mode, Sheet, Side, Workbench},
 };
 
@@ -115,9 +116,18 @@ impl Workbench {
                 .pr_3()
                 .child(
                     h_flex()
-                        .flex_1()
+                        .map(|left| match self.menu_bar {
+                            // The menus need more than a third of the width.
+                            Some(_) => left.flex_auto(),
+                            None => left.flex_1(),
+                        })
                         .gap_3()
                         .overflow_hidden()
+                        .children(
+                            self.menu_bar
+                                .clone()
+                                .map(|bar| div().flex_none().child(bar)),
+                        )
                         .child(led(9., color, lit))
                         .child(
                             div()
@@ -140,17 +150,20 @@ impl Workbench {
                         })
                         .children(self.branch_button(cx)),
                 )
-                .child(
-                    TabBar::new("mode")
-                        .segmented()
-                        .small()
-                        .selected_index(usize::from(self.mode == Mode::Debug))
-                        .on_click(cx.listener(|this, index: &usize, _, cx| {
-                            this.set_mode([Mode::Edit, Mode::Debug][*index], cx);
-                        }))
-                        .child(Tab::new().label("Edit"))
-                        .child(Tab::new().label("Debug")),
-                )
+                // Without a project there is nothing to edit or to debug.
+                .when(self.folder.is_some(), |bar| {
+                    bar.child(
+                        TabBar::new("mode")
+                            .segmented()
+                            .small()
+                            .selected_index(usize::from(self.mode == Mode::Debug))
+                            .on_click(cx.listener(|this, index: &usize, _, cx| {
+                                this.set_mode([Mode::Edit, Mode::Debug][*index], cx);
+                            }))
+                            .child(Tab::new().label("Edit"))
+                            .child(Tab::new().label("Debug")),
+                    )
+                })
                 .child(
                     h_flex()
                         .flex_1()
@@ -179,7 +192,7 @@ impl Workbench {
                                 )
                             },
                         )
-                        .child(self.run_button(cx)),
+                        .when(self.folder.is_some(), |bar| bar.child(self.run_button(cx))),
                 ),
         )
     }
@@ -755,156 +768,6 @@ impl Workbench {
             )
     }
 
-    fn welcome(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        use crate::wizard::Start;
-        #[derive(Clone, Copy)]
-        enum Go {
-            Start(Start),
-            Open,
-            Clone,
-        }
-        let theme = cx.theme();
-        let fg = theme.muted_foreground;
-        let accent = theme.primary;
-        let hover = theme.sidebar_accent;
-        let border = theme.border;
-        let actions = [
-            (
-                Symbol::FileCode,
-                "New project",
-                "Choose a chip or board and a compatible application.",
-                Go::Start(Start::New),
-            ),
-            (
-                Symbol::FolderOpen,
-                "Open or import",
-                "Open a firmware folder, or a CubeMX, STM32CubeIDE, Keil or IAR project.",
-                Go::Open,
-            ),
-            (
-                Symbol::GitBranch,
-                "Clone a repository",
-                "Copy a project from GitHub, GitLab or another Git server.",
-                Go::Clone,
-            ),
-            (
-                Symbol::CircuitBoard,
-                "Board examples",
-                "Browse examples for development boards.",
-                Go::Start(Start::Examples),
-            ),
-            (
-                Symbol::Play,
-                "Try the emulator",
-                "Debug a motor controller in QEMU without hardware.",
-                Go::Start(Start::Demo),
-            ),
-        ];
-        let actions = actions
-            .into_iter()
-            .enumerate()
-            .map(|(i, (icon, label, hint, start))| {
-                h_flex()
-                    .id(("start", i))
-                    .w_full()
-                    .gap_3()
-                    .p_3()
-                    .rounded_lg()
-                    .border_1()
-                    .border_color(border)
-                    .cursor_pointer()
-                    .hover(move |v| v.bg(hover))
-                    .child(Icon::new(icon).text_color(accent))
-                    .child(
-                        v_flex()
-                            .flex_1()
-                            .gap_1()
-                            .text_sm()
-                            .child(label)
-                            .child(div().text_xs().text_color(fg).child(hint)),
-                    )
-                    .child(Icon::new(IconName::ChevronRight).small().text_color(fg))
-                    .on_click(cx.listener(move |this, _, window, cx| match start {
-                        Go::Start(start) => {
-                            this.start_project(start, window, cx);
-                        }
-                        Go::Open => this.choose_folder(&OpenFolder, window, cx),
-                        Go::Clone => this.clone_repository(window, cx),
-                    }))
-            });
-        let recent = self
-            .history
-            .folders
-            .iter()
-            .filter(|f| Some(*f) != self.folder.as_ref())
-            .take(5)
-            .cloned()
-            .collect::<Vec<_>>();
-        let current = self.folder.is_some();
-        let headline = if current {
-            "Workspace"
-        } else {
-            "Blinkwright IDE"
-        };
-        let hint = if current {
-            "Select a file in the sidebar or start another project."
-        } else {
-            "Build and debug embedded firmware."
-        };
-        v_flex()
-            .size_full()
-            .bg(theme.background)
-            .items_center()
-            .justify_center()
-            .child(
-                v_flex()
-                    .max_h_full()
-                    .id("welcome")
-                    .overflow_y_scroll()
-                    .w(px(530.))
-                    .max_w_full()
-                    .p_5()
-                    .gap_2()
-                    .child(
-                        h_flex()
-                            .gap_3()
-                            .text_2xl()
-                            .when(current, |header| header.child(led(16., accent, true)))
-                            .when(!current, |header| {
-                                header.child(img(assets::BRAND_ICON).size(px(44.)))
-                            })
-                            .child(headline),
-                    )
-                    .child(div().text_sm().pb_3().text_color(fg).child(hint))
-                    .children(actions)
-                    .when(!recent.is_empty(), |v| {
-                        v.child(
-                            div()
-                                .pt_3()
-                                .text_sm()
-                                .text_color(fg)
-                                .child("Recent folders"),
-                        )
-                    })
-                    .children(recent.into_iter().enumerate().map(|(index, folder)| {
-                        div()
-                            .id(("recent", index))
-                            .cursor_pointer()
-                            .truncate()
-                            .text_sm()
-                            .hover(|v| v.text_color(accent))
-                            .child(folder.display().to_string())
-                            .on_click(cx.listener(move |this, _, window, cx| {
-                                if folder.is_dir() {
-                                    this.switch_folder(folder.clone(), window, cx);
-                                } else {
-                                    this.choose_folder(&OpenFolder, window, cx);
-                                }
-                            }))
-                    })),
-            )
-    }
-
     /// Problems or the output of the compiler, while editing.
     fn lower_panel(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let content = if self.lower == Lower::Output {
@@ -1269,6 +1132,10 @@ impl Render for Workbench {
             .on_action(cx.listener(Self::reveal_recovery))
             .on_action(cx.listener(Self::new_project))
             .on_action(cx.listener(Self::choose_folder))
+            .on_action(cx.listener(|this, recent: &OpenRecent, window, cx| {
+                this.open_recent(&recent.0, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &ClearRecent, _, cx| this.clear_recent(cx)))
             .on_action(cx.listener(|this, _: &NewFile, window, cx| {
                 if let Some(folder) = this.folder.clone() {
                     this.new_file(folder, window, cx);
@@ -1442,6 +1309,7 @@ impl Render for Workbench {
             .child(self.title_bar(cx))
             .child(div().flex_1().overflow_hidden().child(self.body(cx)))
             .child(self.status_bar(cx))
+            .child(drop_area(cx))
     }
 }
 

@@ -1,12 +1,16 @@
 //! How much flash and RAM a built program takes, by region, file and symbol.
 //!
-//! The ELF file is the truth for sections and symbols. The GNU ld map next to
-//! it adds the size of each region and the file behind each part.
-use crate::link_map::{self, Input, LinkMap, MemoryRegion};
+//! The ELF file is the truth for sections and symbols. The linker map next
+//! to it adds the size of each region and the file behind each part.
+use crate::{
+    link_map::{self, Input, LinkMap, MemoryRegion},
+    linker,
+};
 use object::{
     LittleEndian, Object, ObjectSection, ObjectSymbol, SectionFlags, SymbolKind, elf,
     read::elf::{ElfFile32, ProgramHeader as _, SectionHeader as _},
 };
+use regex::Regex;
 use serde::Serialize;
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
@@ -14,6 +18,7 @@ use std::{
     io::Read as _,
     ops::Range,
     path::{Path, PathBuf},
+    sync::LazyLock,
 };
 
 const ELF_LIMIT: u64 = 256 * 1024 * 1024;
@@ -210,7 +215,12 @@ pub fn read(program: &Path) -> Result<Report, String> {
             .map(|data| String::from_utf8_lossy(&data).into_owned())
             .and_then(|text| report.add_map(&text));
         match added {
-            Ok(()) => report.map = Some(map),
+            Ok(()) => {
+                report.map = Some(map);
+                if report.regions.is_empty() {
+                    report.add_regions_of_script(program);
+                }
+            }
             Err(why) => report.note = Some(why),
         }
     } else {
@@ -220,6 +230,35 @@ pub fn read(program: &Path) -> Result<Report, String> {
         );
     }
     Ok(report)
+}
+
+static SCRIPT: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#""-T([^"]+)"|-T[ \t]*"([^"]+)"|-T[ \t]*((?:\\.|[^ \t"\\])+)"#).unwrap()
+});
+
+/// The linker script in the Ninja file that built the program, if there is one.
+fn script(program: &Path) -> Option<PathBuf> {
+    let mut folders = program.ancestors().skip(1).take(4);
+    let build = folders.find(|folder| folder.join("build.ninja").is_file())?;
+    let text = load(&build.join("build.ninja"), ELF_LIMIT).ok()?;
+    let text = String::from_utf8_lossy(&text);
+    let mut scripts = HashSet::new();
+    for flags in text.lines().filter(|line| line.contains("LINK_FLAGS")) {
+        // Ninja writes a colon and a space of a path with a `$`.
+        let flags = flags.replace("$:", ":").replace("$ ", " ");
+        for found in SCRIPT.captures_iter(&flags) {
+            let path = found.iter().skip(1).flatten().next()?.as_str();
+            let path = if cfg!(windows) {
+                path.to_owned()
+            } else {
+                path.replace('\\', "")
+            };
+            scripts.insert(build.join(path));
+        }
+    }
+    // With several programs it is not clear which script is the right one.
+    let script = scripts.iter().next().cloned();
+    script.filter(|_| scripts.len() == 1)
 }
 
 fn load(path: &Path, limit: u64) -> Result<Vec<u8>, String> {
@@ -362,6 +401,37 @@ impl Report {
         Ok(())
     }
 
+    /// The map of LLVM's linker has no regions, but the script that made it has.
+    fn add_regions_of_script(&mut self, program: &Path) {
+        let regions = script(program)
+            .and_then(|script| fs::read_to_string(script).ok())
+            .and_then(|text| linker::regions(&text).ok())
+            .unwrap_or_default();
+        let inside = |address: u64, size: u64| {
+            regions
+                .iter()
+                .any(|r| r.origin <= address && address + size <= r.origin + r.length)
+        };
+        // Another script would give wrong numbers without any sign of it.
+        let fits = |s: &Section| {
+            inside(s.address, s.size) && s.load_address.is_none_or(|at| inside(at, s.size))
+        };
+        if regions.is_empty() || !self.sections.iter().all(fits) {
+            self.note = Some(
+                "The linker map does not name the memory regions, and they could not be read from the linker script. Files and symbols are complete."
+                    .into(),
+            );
+            return;
+        }
+        let regions = regions.iter().map(|region| MemoryRegion {
+            name: region.name.clone(),
+            origin: region.origin,
+            length: region.length,
+            attributes: region.attributes.clone(),
+        });
+        self.regions = regions.map(|region| self.region(&region)).collect();
+    }
+
     /// An old map would give wrong numbers without any sign of it.
     fn check(&self, map: &LinkMap) -> Result<(), String> {
         let places: HashSet<_> = map
@@ -483,6 +553,9 @@ fn short_name(path: &str) -> String {
         }
     };
     let file = |path: &str| path.rsplit(['/', '\\']).next().unwrap_or(path).to_owned();
+    if path == link_map::INTERNAL {
+        return "Merged strings and parts made by the linker".into();
+    }
     if path.contains(".ltrans") {
         return "Link-time optimized code".into();
     }
@@ -591,6 +664,30 @@ mod tests {
         );
         assert_eq!(short_name("a/libz.a(kernel.c.obj)"), "libz.a(kernel.c)");
         assert_eq!(short_name("linker stubs"), "linker stubs");
+    }
+
+    #[test]
+    fn finds_the_script_of_the_build() {
+        let folder =
+            std::env::temp_dir().join(format!("blinkwright-script-{}", std::process::id()));
+        fs::create_dir_all(folder.join("out")).unwrap();
+        let program = folder.join("out/firmware.elf");
+        assert_eq!(script(&program), None);
+        for (flags, wanted) in [
+            ("-Os -Tchip.ld -nostdlib", Some("chip.ld")),
+            ("-T \"my$ chip.ld\"", Some("my chip.ld")),
+            ("\"-Tmy$ chip.ld\"", Some("my chip.ld")),
+            ("-Ta.ld\n  LINK_FLAGS = -Tb.ld", None),
+        ] {
+            let text = format!("  FLAGS = -Tno.ld\n  LINK_FLAGS = {flags}\n");
+            fs::write(folder.join("build.ninja"), text).unwrap();
+            assert_eq!(
+                script(&program),
+                wanted.map(|name| folder.join(name)),
+                "{flags}"
+            );
+        }
+        fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]

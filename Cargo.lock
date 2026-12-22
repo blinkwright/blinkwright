@@ -3437,6 +3437,7 @@ dependencies = [
  "terminal",
  "tools",
  "trash",
+ "url",
  "versions",
 ]
 

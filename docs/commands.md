@@ -2,9 +2,15 @@
 
 Both share an engine. See the [hardware log](hardware.md) for the combinations exercised from the command line.
 
+## Opening a project
+
+Click a project on the start page, or choose it in **File → Open Recent**. You can also drop a folder on the window, and on macOS on the icon of the app in the Dock or in the Finder. A file that you drop opens in the editor. If there are unsaved changes, Blinkwright asks before it opens another project. To take a project out of the list, use the **×** beside it. The project stays on the disk.
+
+The icon takes folders only in the app that `cargo xtask app` makes. `open -a "target/Blinkwright IDE.app" FOLDER` does the same.
+
 ## Creating a project
 
-Launch `blinkwright-ide --welcome` to see the start screen without reopening the last project. Choose **Try the emulator** for a board-free project, **Board examples** for a development kit or **Open or import** for an existing folder. **File → New Project** and the command box open the same wizard from any workspace.
+The program starts with a page that has the logo, what you can do first, and the recent projects. No project opens by itself. `blinkwright-ide FOLDER` opens one directly. Choose **Try the emulator** for a board-free project, **Board examples** for a development kit or **Open or import** for an existing folder. **File → New Project** and the command box open the same wizard from any workspace.
 
 1. Search for a part, board, framework or example. The list includes targets with working generators. The full catalog under project settings also contains names with no generator.
 2. Choose a compatible application. Board-specific GPIO examples require the corresponding board.
@@ -20,7 +26,7 @@ out=$(mktemp -d)
 BLINKWRIGHT_CONFIG="$out/config" BLINKWRIGHT_MEASURE="$out" BLINKWRIGHT_ONBOARDING=1 cargo run -p gui --features measure -- --welcome
 ```
 
-For a visual check of Edit and all seven settings pages, replace `BLINKWRIGHT_ONBOARDING=1` with `BLINKWRIGHT_SETTINGS=1` and `--welcome` with the path to a project. This mode exits without editing source files, building firmware or programming the chip.
+For a visual check of Edit and all seven settings pages, replace `BLINKWRIGHT_ONBOARDING=1` with `BLINKWRIGHT_SETTINGS=1` and `--welcome` with the path to a project. With `BLINKWRIGHT_MENU_BAR=1` beside `BLINKWRIGHT_ONBOARDING=1`, a Mac shows the menus of Windows and Linux. This mode exits without editing source files, building firmware or programming the chip.
 
 For a board-free first run with Arm GNU, CMake, Ninja and QEMU for Arm installed, run
 
@@ -547,7 +553,7 @@ set(CMAKE_C_COMPILER_TARGET arm-none-eabi)
 set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
 ```
 
-A warning that `--specs=nosys.specs` is not used does no harm. This option belongs to GCC, so remove it if the project keeps to LLVM. The sizes of functions and variables, the use of the stack and the debugger work as with GCC, but regions and files are missing in the size view, because LLVM writes another kind of map.
+A warning that `--specs=nosys.specs` is not used does no harm. This option belongs to GCC, so remove it if the project keeps to LLVM. The size view, the use of the stack and the debugger work as with GCC. The map of LLVM's linker does not name the memory regions, so Blinkwright reads them from the linker script in `build.ninja`. They are missing if the script calculates its numbers or the build has several scripts.
 
 ### Threads
 

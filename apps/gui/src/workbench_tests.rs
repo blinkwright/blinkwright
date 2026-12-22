@@ -6,7 +6,8 @@ use std::{
 };
 
 use gpui_kit::{
-    Entity, Modifiers, TestAppContext, VisualTestContext,
+    Entity, ExternalPaths, FileDropEvent, Modifiers, OwnedMenuItem, TestAppContext,
+    VisualTestContext,
     component::{WindowExt as _, input::Position},
     point, px,
 };
@@ -53,6 +54,14 @@ pub(crate) fn open(
     project: &Project,
     cx: &mut TestAppContext,
 ) -> (Entity<Workbench>, VisualTestContext) {
+    start(Some(project.0.join("firmware/demo")), None, cx)
+}
+
+fn start(
+    folder: Option<PathBuf>,
+    history: Option<PathBuf>,
+    cx: &mut TestAppContext,
+) -> (Entity<Workbench>, VisualTestContext) {
     // The engine answers from its own threads.
     cx.executor().allow_parking();
     cx.update(|cx| {
@@ -63,11 +72,10 @@ pub(crate) fn open(
         crate::load_theme(cx);
         crate::bind_keys(cx);
     });
-    let folder = project.0.join("firmware/demo");
     let mut workbench = None;
     let window = cx.add_window(|window, cx| {
         use gpui_kit::AppContext as _;
-        let view = cx.new(|cx| Workbench::new(Some(folder), None, false, window, cx));
+        let view = cx.new(|cx| Workbench::new(folder, history, window, cx));
         workbench = Some(view.clone());
         gpui_kit::component::Root::new(view, window, cx)
     });
@@ -718,7 +726,7 @@ fn a_project_opens_as_it_was_left(cx: &mut TestAppContext) {
 
     let second = cx.update(|window, cx| {
         use gpui_kit::AppContext as _;
-        cx.new(|cx| Workbench::new(Some(folder), Some(history), false, window, cx))
+        cx.new(|cx| Workbench::new(Some(folder), Some(history), window, cx))
     });
     second.read_with(&cx, |w, cx| {
         let files: Vec<_> = w.documents.iter().map(|d| d.path()).collect();
@@ -917,7 +925,6 @@ fn recovers_without_replacing_the_source(cx: &mut TestAppContext) {
             Workbench::new(
                 Some(project.0.join("firmware/demo")),
                 Some(history),
-                false,
                 window,
                 cx,
             )
@@ -1434,7 +1441,7 @@ fn starts_with_unsaved_copies(cx: &mut TestAppContext) {
     let mut next = None;
     let window = cx.cx.add_window(|window, cx| {
         use gpui_kit::AppContext as _;
-        let view = cx.new(|cx| Workbench::new(Some(folder), Some(history), false, window, cx));
+        let view = cx.new(|cx| Workbench::new(Some(folder), Some(history), window, cx));
         next = Some(view.clone());
         gpui_kit::component::Root::new(view, window, cx)
     });
@@ -1618,7 +1625,7 @@ fn two_files_stay_side_by_side(cx: &mut TestAppContext) {
     let folder = project.0.join("firmware/demo");
     let next = cx.update(|window, cx| {
         use gpui_kit::AppContext as _;
-        cx.new(|cx| Workbench::new(Some(folder), Some(history), false, window, cx))
+        cx.new(|cx| Workbench::new(Some(folder), Some(history), window, cx))
     });
     cx.run_until_parked();
     next.read_with(&cx, |w, _| {
@@ -1660,4 +1667,96 @@ fn the_terminal_gets_all_keys(cx: &mut TestAppContext) {
     workbench.read_with(&cx, |w, _| assert!(w.lower == super::Lower::Closed));
     cx.simulate_input("x");
     workbench.read_with(&cx, |w, _| assert_eq!(w.modified().len(), 1));
+}
+
+/// Remembers folders of a project as opened before, the last one first.
+fn remember(project: &Project, folders: &[&str]) -> PathBuf {
+    let path = project.0.join("settings/history.toml");
+    let mut history = settings::History::default();
+    for folder in folders.iter().rev() {
+        history.add_folder(project.0.join(folder));
+    }
+    // The guide would cover the window.
+    history.without_guide = history.folders.clone();
+    history.save(&path).unwrap();
+    path
+}
+
+/// What the menu File → Open Recent offers.
+fn recent_menu(cx: &VisualTestContext) -> Vec<String> {
+    let menus = cx.read(|cx| cx.get_menus().unwrap());
+    let file = menus.into_iter().find(|menu| menu.name == "File").unwrap();
+    let mut items = file.items.into_iter();
+    let recent = items.find_map(|item| match item {
+        OwnedMenuItem::Submenu(menu) if menu.name == "Open Recent" => Some(menu),
+        _ => None,
+    });
+    let names = recent.unwrap().items.into_iter().map(|item| match item {
+        OwnedMenuItem::Action { name, .. } => name,
+        _ => "-".into(),
+    });
+    names.collect()
+}
+
+fn drop_on_window(paths: &[PathBuf], cx: &mut VisualTestContext) {
+    let position = point(px(300.), px(300.));
+    let paths = ExternalPaths(paths.iter().cloned().collect());
+    cx.simulate_event(FileDropEvent::Entered { position, paths });
+    cx.simulate_event(FileDropEvent::Submit { position });
+    cx.run_until_parked();
+}
+
+#[gpui_kit::test]
+fn starts_with_the_recent_projects(cx: &mut TestAppContext) {
+    let project = Project::new("start");
+    let other = project.0.join("other");
+    fs::create_dir(&other).unwrap();
+    let history = remember(&project, &["firmware/demo", "gone", "other"]);
+    let (workbench, mut cx) = start(None, Some(history.clone()), cx);
+    // The last project does not open by itself.
+    assert!(workbench.read_with(&cx, |w, _| w.folder.is_none()));
+    let menu = recent_menu(&cx);
+    assert!(menu[0].starts_with("demo — "), "{menu:?}");
+    assert_eq!(menu.len(), 5);
+    assert_eq!(menu[3..], ["-", "Clear This List"]);
+
+    // A folder that is not there changes nothing.
+    let gone = project.0.join("gone");
+    cx.dispatch_action(crate::start::OpenRecent(gone));
+    assert!(workbench.read_with(&cx, |w, _| w.folder.is_none()));
+    cx.dispatch_action(crate::start::OpenRecent(other.clone()));
+    assert_eq!(
+        workbench.read_with(&cx, |w, _| w.folder.clone()),
+        Some(other.clone())
+    );
+    // The open project is not offered.
+    assert!(
+        !recent_menu(&cx)
+            .iter()
+            .any(|name| name.starts_with("other"))
+    );
+
+    cx.dispatch_action(crate::start::ClearRecent);
+    assert!(recent_menu(&cx).is_empty());
+    assert_eq!(settings::History::load(&history).folders, [other]);
+}
+
+#[gpui_kit::test]
+fn opens_a_dropped_folder(cx: &mut TestAppContext) {
+    let project = Project::new("drop");
+    let (workbench, mut cx) = start(None, None, cx);
+    let demo = project.0.join("firmware/demo");
+    drop_on_window(std::slice::from_ref(&demo), &mut cx);
+    let folder = |cx: &VisualTestContext| workbench.read_with(cx, |w, _| w.folder.clone());
+    assert_eq!(folder(&cx), Some(demo.clone()));
+
+    // A file opens in the project, whose unsaved text is kept.
+    drop_on_window(&[project.file("motor.c")], &mut cx);
+    let front = workbench.read_with(&cx, |w, _| w.front().unwrap().path());
+    assert_eq!(front, project.file("motor.c"));
+    assert_eq!(folder(&cx), Some(demo.clone()));
+    focus_editor(&workbench, &mut cx);
+    cx.simulate_input("x");
+    drop_on_window(std::slice::from_ref(&project.0), &mut cx);
+    assert_eq!(folder(&cx), Some(demo));
 }

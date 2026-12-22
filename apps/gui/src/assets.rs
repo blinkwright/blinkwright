@@ -25,7 +25,9 @@ pub const BUILD: &str = "blinkwright/build.svg";
 pub const CHANGE_BAR: &str = "blinkwright/change-bar.svg";
 /// Lines are missing here.
 pub const CHANGE_REMOVED: &str = "blinkwright/change-removed.svg";
-pub const BRAND_ICON: &str = "blinkwright/app-icon.png";
+/// The name of the program, for a dark and for a light background.
+pub const LOGO_DARK: &str = "blinkwright/logo-dark.svg";
+pub const LOGO_LIGHT: &str = "blinkwright/logo-light.svg";
 
 gpui_kit::assets::icon_assets!(
     FileIcons,
@@ -94,8 +96,11 @@ impl AssetSource for Assets {
             BUILD => Ok(Some(Cow::Borrowed(include_bytes!("build.svg")))),
             CHANGE_BAR => Ok(Some(Cow::Borrowed(include_bytes!("change-bar.svg")))),
             CHANGE_REMOVED => Ok(Some(Cow::Borrowed(include_bytes!("change-removed.svg")))),
-            BRAND_ICON => Ok(Some(Cow::Borrowed(include_bytes!(
-                "../../../assets/brand/app-icon-ui.png"
+            LOGO_DARK => Ok(Some(Cow::Borrowed(include_bytes!(
+                "../../../assets/brand/logo-dark.svg"
+            )))),
+            LOGO_LIGHT => Ok(Some(Cow::Borrowed(include_bytes!(
+                "../../../assets/brand/logo-light.svg"
             )))),
             _ => match FileIcons.load(path)? {
                 Some(bytes) => Ok(Some(bytes)),
@@ -112,7 +117,9 @@ impl AssetSource for Assets {
 }
 
 #[test]
-fn brand_icon_is_bundled() {
-    let icon = Assets.load(BRAND_ICON).unwrap().unwrap();
-    assert!(icon.starts_with(b"\x89PNG\r\n\x1a\n"));
+fn the_logo_is_bundled() {
+    for logo in [LOGO_DARK, LOGO_LIGHT] {
+        let logo = Assets.load(logo).unwrap().unwrap();
+        assert!(logo.starts_with(b"<?xml"));
+    }
 }

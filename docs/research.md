@@ -97,7 +97,7 @@ The API was read from ST's own header files. The library itself is not installed
 ### Compilers
 
 - **Arm GNU Toolchain:** Homebrew lists 16.2.rel1. Arm's guide uses 15.3.rel1, which covers Linux x86-64 and AArch64, Windows x86-64, and Apple Silicon only on macOS.
-- **Arm Toolchain for Embedded (LLVM):** 23.1.0. Intel Mac support is deprecated. Its default C library is moving from picolibc to LLVM libc. For macOS there is only a disk image. Its linker writes another kind of map than GNU ld, and its debug information keeps addresses in a table.
+- **Arm Toolchain for Embedded (LLVM):** 23.1.0. Intel Mac support is deprecated. Its default C library is moving from picolibc to LLVM libc. For macOS there is only a disk image. Its linker writes another kind of map than GNU ld, without the memory regions, and its debug information keeps addresses in a table.
 
 ## Not verified
 

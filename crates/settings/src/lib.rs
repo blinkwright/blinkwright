@@ -126,7 +126,7 @@ pub struct History {
 }
 
 impl History {
-    const LENGTH: usize = 8;
+    const LENGTH: usize = 10;
 
     pub fn load(path: &Path) -> Self {
         read(path).unwrap_or_default()

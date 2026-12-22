@@ -8,7 +8,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** Write and navigate firmware without needing another editor.
 
-26 of 29 functions done, 2 in preview.
+28 of 31 functions done, 3 in preview.
 
 ### Work to do
 
@@ -19,6 +19,8 @@ The steps are in the order of work and have no dates. All functions by area are 
 ### Functions
 
 - [x] Open any folder, with a list of recent ones
+- [x] Start page with the logo and the recent projects, also in File → Open Recent
+- [x] Open a folder by dropping it on the window or, on macOS, on the icon of the app
 - [x] File tree: create, rename, delete to the trash
 - [x] Open a file or run a command from one box
 - [x] Search in the whole project
@@ -28,7 +30,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [ ] Recover unsaved text after a crash *(preview)*
 - [x] Replace in the whole project
 - [x] Two files side by side
-- [ ] Application menu on Windows and Linux
+- [ ] Application menu on Windows and Linux *(preview)*
 - [x] Colours for C, C++ and CMake
 - [x] Completion while typing
 - [x] Errors and warnings while typing

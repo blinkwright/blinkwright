@@ -2,7 +2,7 @@
 
 # Features
 
-**71 of 163 done**, 81 in preview. The order of work is in the [roadmap](roadmap.md).
+**73 of 165 done**, 82 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -12,11 +12,13 @@
 
 ## Files and workspace
 
-9 of 12 done
+11 of 14 done
 
 | Function | Status | Step |
 | --- | --- | --- |
 | Open any folder, with a list of recent ones | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
+| Start page with the logo and the recent projects, also in File → Open Recent | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
+| Open a folder by dropping it on the window or, on macOS, on the icon of the app | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
 | File tree: create, rename, delete to the trash | [● Done](../apps/gui/src/files.rs) | Editor |
 | Open a file or run a command from one box | [● Done](../apps/gui/src/palette.rs) | Editor |
 | Search in the whole project | [● Done](../apps/gui/src/search.rs) | Editor |
@@ -26,7 +28,7 @@
 | Recover unsaved text after a crash | ◐ Preview | Editor |
 | Replace in the whole project | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
 | Two files side by side | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
-| Application menu on Windows and Linux | ○ Planned | Editor |
+| Application menu on Windows and Linux<br><sub>Seen only on a Mac, with the same code</sub> | ◐ Preview | Editor |
 | Built-in terminal<br><sub>Tested on macOS. Compiles for Windows and Linux, where it was not tried. Programs do not get mouse clicks yet</sub> | ◐ Preview | Build and projects |
 
 ## Version control

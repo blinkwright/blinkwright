@@ -27,6 +27,7 @@ terminal.workspace = true
 tools.workspace = true
 versions.workspace = true
 trash.workspace = true
+url.workspace = true
 gpui-kit = { version = "=1.0.0", features = ["tree-sitter-c", "tree-sitter-cpp", "tree-sitter-cmake"] }
 
 # Same version as gpui-kit uses. Only for the frame profiler of `measure`.

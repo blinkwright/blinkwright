@@ -15,6 +15,7 @@ use gpui_kit::{
         WindowExt as _,
         dialog::DialogId,
         input::{InputEditsEvent, InputEvent, Position, ShowDocumentHandler},
+        menu::AppMenuBar,
         notification::Notification,
         tree::{TreeItem, TreeState},
     },
@@ -136,7 +137,7 @@ struct FileChange {
 pub struct Workbench {
     pub(crate) folder: Option<PathBuf>,
     pub(crate) history: History,
-    history_path: Option<PathBuf>,
+    pub(crate) history_path: Option<PathBuf>,
     /// Writes down what is open, a moment after the last change.
     remembering: Task<()>,
     pub(crate) files: Entity<TreeState>,
@@ -173,6 +174,8 @@ pub struct Workbench {
     pub(crate) focus: FocusHandle,
     /// Of the last build that worked.
     pub(crate) size: Option<size_view::Sizes>,
+    /// macOS shows the menus at the top of the screen.
+    pub(crate) menu_bar: Option<Entity<AppMenuBar>>,
     /// The user has decided about the unsaved files.
     may_close: bool,
     /// The dialog with a question of Git.
@@ -180,12 +183,21 @@ pub struct Workbench {
     _subscriptions: Vec<Subscription>,
 }
 
+/// The window shows the menus itself where the system does not.
+fn shows_menu_bar() -> bool {
+    // For a look at it on a Mac.
+    #[cfg(feature = "measure")]
+    if std::env::var_os("BLINKWRIGHT_MENU_BAR").is_some() {
+        return true;
+    }
+    !cfg!(target_os = "macos")
+}
+
 impl Workbench {
     /// `history_path` is where the recent folders are kept, if anywhere.
     pub fn new(
         folder: Option<PathBuf>,
         history_path: Option<PathBuf>,
-        restore_last: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -292,7 +304,7 @@ impl Workbench {
             },
         ));
         Self::follow_repository(window, cx);
-        let this = Self {
+        let mut this = Self {
             folder: None,
             history: history_path
                 .as_deref()
@@ -326,6 +338,7 @@ impl Workbench {
             session,
             inspector,
             focus: cx.focus_handle(),
+            menu_bar: shows_menu_bar().then(|| AppMenuBar::new(cx)),
             size: None,
             may_close: false,
             git_question: None,
@@ -338,13 +351,8 @@ impl Workbench {
                 window.push_notification(Notification::warning(problem).autohide(false), cx);
             });
         }
-        if let Some(folder) = folder.or_else(|| {
-            if restore_last {
-                this.last_folder()
-            } else {
-                None
-            }
-        }) {
+        this.show_menus(cx);
+        if let Some(folder) = folder {
             // Opening can bring notices, which also need the complete window.
             cx.defer_in(window, |this, window, cx| {
                 this.set_folder(folder, window, cx);
@@ -358,24 +366,13 @@ impl Workbench {
         self.history_path = Some(path);
     }
 
-    fn last_folder(&self) -> Option<PathBuf> {
-        self.history
-            .folders
-            .first()
-            .filter(|folder| folder.is_dir())
-            .cloned()
-    }
-
     // Project
 
     fn set_folder(&mut self, folder: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         self.remember(cx);
         let folder = dunce::canonicalize(&folder).unwrap_or(folder);
         self.history.add_folder(folder.clone());
-        if let Some(path) = &self.history_path {
-            // Only the list of recent folders would be lost.
-            self.history.save(path).ok();
-        }
+        self.save_history();
         self.documents.clear();
         self.active = 0;
         self.beside = None;
@@ -392,6 +389,7 @@ impl Workbench {
         self.assistant
             .update(cx, |assistant, cx| assistant.start(&folder, cx));
         self.folder = Some(folder.clone());
+        self.show_menus(cx);
         self.shell
             .update(cx, |shell, cx| shell.set_folder(folder.clone(), cx));
         if !self.restore(&folder, window, cx) {
