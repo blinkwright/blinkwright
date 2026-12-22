@@ -253,7 +253,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** See what the firmware did over time, not only where it is now.
 
-1 of 8 functions done, 6 in preview.
+1 of 8 functions done, 7 in preview.
 
 ### Work to do
 
@@ -270,7 +270,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [ ] Where the time goes, by function and interrupt *(preview)*
 - [ ] FreeRTOS: tasks with their stacks and state *(preview)*
 - [ ] Queues, semaphores, mutexes and timers of FreeRTOS and Zephyr *(preview)*
-- [ ] ThreadX: threads, queues, semaphores and timers
+- [ ] ThreadX: threads, queues, semaphores and timers *(preview)*
 
 ## 9. More hardware
 

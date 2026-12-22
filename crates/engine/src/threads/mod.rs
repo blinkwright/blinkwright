@@ -6,6 +6,7 @@
 
 mod freertos;
 mod saved;
+mod threadx;
 mod zephyr;
 
 use std::{
@@ -48,7 +49,7 @@ struct System {
     objects: fn(&mut Reader) -> Vec<Object>,
 }
 
-const SYSTEMS: [System; 2] = [
+const SYSTEMS: [System; 3] = [
     System {
         name: "Zephyr",
         function: "z_cstart",
@@ -64,6 +65,14 @@ const SYSTEMS: [System; 2] = [
         variable: "pxReadyTasksLists",
         threads: freertos::threads,
         objects: freertos::objects,
+    },
+    System {
+        name: "ThreadX",
+        function: "_tx_initialize_kernel_enter",
+        folders: &["."],
+        variable: "_tx_thread_created_ptr",
+        threads: threadx::threads,
+        objects: threadx::objects,
     },
 ];
 
@@ -124,7 +133,13 @@ pub(crate) fn system(program: &Program) -> Option<&'static str> {
 
 /// The variable with the thread that runs, for programs with one core.
 pub(crate) fn current(program: &Program) -> Option<&'static str> {
-    let variables = ["pxCurrentTCB", "_kernel.cpus[0].current"];
+    let variables = [
+        "pxCurrentTCB",
+        "_kernel.cpus[0].current",
+        // The one that shall run. ThreadX writes the current one again and again
+        // while it has nothing to do, which is more than SWO can carry.
+        "_tx_thread_execute_ptr",
+    ];
     system(program)?;
     variables
         .into_iter()
@@ -140,7 +155,7 @@ pub(crate) fn name(program: &Program, core: &mut Core, id: u32) -> String {
 pub(crate) fn objects(program: &Program, core: &mut Core) -> Result<Objects> {
     let mut systems = SYSTEMS.iter();
     let Some(system) = systems.find(|system| system.variable(program)) else {
-        return error("the program has no threads of FreeRTOS or Zephyr");
+        return error("the program has no threads of FreeRTOS, Zephyr or ThreadX");
     };
     let mut objects = (system.objects)(&mut Reader::new(program, core));
     objects.sort_by(|a, b| {
@@ -180,7 +195,7 @@ impl List {
                 ));
             }
         }
-        error("the program has no threads of FreeRTOS or Zephyr")
+        error("the program has no threads of FreeRTOS, Zephyr or ThreadX")
     }
 
     fn new(
@@ -317,11 +332,17 @@ impl<'a> Reader<'a> {
     }
 
     fn thread_name(&mut self, id: u32) -> String {
+        // ThreadX has no thread for the time when there is nothing to do.
+        if id == 0 {
+            return "idle".into();
+        }
         let names = [
             format!("((TCB_t *){id:#x})->pcTaskName"),
             format!("((struct k_thread *){id:#x})->name"),
         ];
         let name = names.iter().find_map(|name| self.text(name));
+        let name =
+            name.or_else(|| self.text_at(&format!("((TX_THREAD *){id:#x})->tx_thread_name")));
         name.unwrap_or_else(|| format!("{id:#010x}"))
     }
 

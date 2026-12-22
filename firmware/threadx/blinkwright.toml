@@ -1,0 +1,9 @@
+[project]
+name = "threads"
+
+[target]
+chip = "STM32F407VG"
+
+[debug]
+# Change this to "auto" if you have a board.
+probe = "emulator"

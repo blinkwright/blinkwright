@@ -169,9 +169,20 @@ impl Core {
 
     /// Whether it is an Arm core with the instructions of Cortex-M33 and newer.
     pub fn is_mainline_v8(&mut self) -> bool {
+        self.part()
+            .is_some_and(|part| matches!(part, 0xD21..=0xD24))
+    }
+
+    /// Whether it is a Cortex-M0, M0+, M1 or M23.
+    pub fn is_baseline(&mut self) -> bool {
+        self.part()
+            .is_some_and(|part| matches!(part, 0xC20 | 0xC21 | 0xC60 | 0xD20))
+    }
+
+    /// The number of an Arm core.
+    fn part(&mut self) -> Option<u32> {
         const CPUID: u32 = 0xE000_ED00;
-        self.word(CPUID)
-            .is_ok_and(|id| matches!(id >> 4 & 0xFFF, 0xD21..=0xD24))
+        self.word(CPUID).ok().map(|id| id >> 4 & 0xFFF)
     }
 
     pub fn pc(&mut self) -> Result<u32> {

@@ -1039,7 +1039,7 @@ const TOOLS: &[Tool] = &[
         name: "record_timeline",
         title: "Record a timeline",
         level: Level::Control,
-        description: "Lets the program run and records interrupts, tasks of FreeRTOS or Zephyr, \
+        description: "Lets the program run and records interrupts, tasks of FreeRTOS, Zephyr or ThreadX, \
                       messages over SWO and what is written to some variables, on one axis of \
                       time. Returns how often and how long each was active, and the events of the \
                       last `detail` seconds. Needs a Cortex-M3 or newer whose SWO pin is \
@@ -1073,8 +1073,8 @@ const TOOLS: &[Tool] = &[
         name: "read_rtos_objects",
         title: "Read queues, semaphores and timers",
         level: Level::Observe,
-        description: "Queues, semaphores, mutexes, events, timers and pools of memory of FreeRTOS \
-                      or Zephyr: what is in them, who has a mutex, and which threads wait. Useful \
+        description: "Queues, semaphores, mutexes, events, timers and pools of memory of \
+                      FreeRTOS, Zephyr or ThreadX: what is in them, who has a mutex, and which threads wait. Useful \
                       to find why a program stands still. The program must be halted. FreeRTOS \
                       keeps no list of them, so one that is only in a local variable is missing \
                       until a task waits for it.",
@@ -1086,7 +1086,7 @@ const TOOLS: &[Tool] = &[
         name: "read_threads",
         title: "Read the threads",
         level: Level::Observe,
-        description: "The threads of FreeRTOS or Zephyr, what each one waits for, and how much of \
+        description: "The threads of FreeRTOS, Zephyr or ThreadX, what each one waits for, and how much of \
                       its stack was used. The program must be halted. With `thread`, also its \
                       functions and their variables.",
         properties: || json!({ "thread": text("The name of one thread") }),

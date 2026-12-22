@@ -1,4 +1,4 @@
-//! The threads of FreeRTOS or Zephyr: what each one does, its stack, and the
+//! The threads of FreeRTOS, Zephyr or ThreadX: what each one does, its stack, and the
 //! queues, semaphores and timers that they share.
 
 use api::{

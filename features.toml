@@ -298,7 +298,7 @@ features = [
   { id = "profiler", step = "trace", name = "Where the time goes, by function and interrupt", status = "preview", note = "Tested on an STM32F4 with J-Link and ST-LINK, and on an nRF52832 with J-Link" },
   { id = "rtos", step = "trace", name = "FreeRTOS: tasks with their stacks and state", status = "preview", note = "Emulated Cortex-M3, M4 and M33, ESP32, ESP32-C3 and S3. Tested on an ESP32-C6" },
   { id = "rtos-objects", step = "trace", name = "Queues, semaphores, mutexes and timers of FreeRTOS and Zephyr", status = "preview", note = "Emulated Cortex-M4. Tested with FreeRTOS on an STM32F446 and with Zephyr on an nRF52832, both with J-Link" },
-  { id = "threadx", step = "trace", name = "ThreadX: threads, queues, semaphores and timers" },
+  { id = "threadx", step = "trace", name = "ThreadX: threads, queues, semaphores and timers", status = "preview", note = "Ports for Arm with one core. Tested on an STM32F401 with ST-LINK. Emulated Cortex-M0 and M4" },
   { id = "power", step = "reach", name = "Power measurement", note = "STLINK-V3PWR first" },
   { id = "etm", step = "reach", name = "Instruction trace and code coverage", note = "Needs a trace probe such as J-Trace" },
 ]

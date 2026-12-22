@@ -387,7 +387,7 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
             return Ok(());
         }
         if env::var_os("BLINKWRIGHT_THREADS").is_some() {
-            // Any project with FreeRTOS or Zephyr, instead of the demo.
+            // Any project with FreeRTOS, Zephyr or ThreadX, instead of the demo.
             let run = |cx: &mut AsyncWindowContext| {
                 cx.update(|window, cx| {
                     workbench.update(cx, |this, cx| this.run_or_halt(window, cx));

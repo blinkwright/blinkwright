@@ -321,7 +321,7 @@ pub enum Command {
         most: usize,
     },
 
-    /// Show the threads of FreeRTOS or Zephyr with their stacks, or look at
+    /// Show the threads of FreeRTOS, Zephyr or ThreadX with their stacks, or look at
     /// another one
     Threads {
         /// Name or address of the thread that `stack`, `locals`, `get` and
@@ -329,7 +329,7 @@ pub enum Command {
         /// first one again
         select: Option<String>,
     },
-    /// Show the queues, semaphores, mutexes and timers of FreeRTOS or Zephyr,
+    /// Show the queues, semaphores, mutexes and timers of FreeRTOS, Zephyr or ThreadX,
     /// and who waits for them
     Objects,
     /// Show the active functions

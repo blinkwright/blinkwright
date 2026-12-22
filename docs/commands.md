@@ -422,7 +422,7 @@ blinkwright break remove <file>:<line>|<variable>... | list | clear
 blinkwright assembly [function|address]     Instructions, mixed with the source
 blinkwright stack
 blinkwright stack --measure | --use         How full the stack is, and its highest use
-blinkwright threads [<name>|<address>|running]    Threads of FreeRTOS or Zephyr. A name looks at that one
+blinkwright threads [<name>|<address>|running]    Threads of FreeRTOS, Zephyr or ThreadX. A name looks at that one
 blinkwright objects                         Queues, semaphores, mutexes and timers, and who waits for them
 blinkwright timing [--seconds <s>]          Where the time goes: functions, interrupts, sleep. Over the SWO pin
 blinkwright timeline [<variable>...] [--seconds <s>] [--most <n>]
@@ -499,7 +499,7 @@ The port and its speed are `port` and `baud` under `[debug]` in `blinkwright.tom
 
 ### Threads
 
-FreeRTOS needs no preparation. A Zephyr program needs these lines in `prj.conf`:
+FreeRTOS and ThreadX need no preparation. A Zephyr program needs these lines in `prj.conf`:
 
 ```text
 CONFIG_DEBUG_THREAD_INFO=y
@@ -527,7 +527,7 @@ A chip can keep only a few of these messages until the pin has sent them. If sev
 
 `accesses`, and *Accesses* in the window, record each access to up to four numbers of 1, 2 or 4 bytes. Unlike the Live Watch, which looks at a variable from time to time, this misses no value unless it tells of gaps. For writes it also shows the function and the line. Reads come without them, because the chip could not send so much. It needs a Cortex-M3, M4 or M7, and shares the units of the chip with what stops at a variable. It and `timing` end each other. If the program changes the speed of its core, the record begins anew.
 
-`timeline`, and *Timeline* in the window, show on one axis when interrupts ran, which task of FreeRTOS or Zephyr had the core, what the program printed over SWO, and what it wrote to some variables. The task needs one of the four units, so three variables are left. In the window, scroll sideways to look at earlier events, and point at one to see its time. After a gap the task is unknown until the next change, so nothing is shown there. The time of an interrupt includes more important ones inside of it.
+`timeline`, and *Timeline* in the window, show on one axis when interrupts ran, which task of FreeRTOS, Zephyr or ThreadX had the core, what the program printed over SWO, and what it wrote to some variables. The task needs one of the four units, so three variables are left. In the window, scroll sideways to look at earlier events, and point at one to see its time. After a gap the task is unknown until the next change, so nothing is shown there. The time of an interrupt includes more important ones inside of it.
 
 ### Who did what
 
@@ -566,7 +566,7 @@ The assistant works in the same session as the window, so you see each stop and 
 | `record_variables` | Observe | Record numeric samples while running. A stream gap or more than 32 MiB of sample data invalidates the recording. |
 | `read_stack` | Observe | Active functions with their local variables |
 | `read_stack_use` | Observe | How full the stack is, and its highest use |
-| `read_threads` | Observe | Threads of FreeRTOS or Zephyr with their state, stack and functions |
+| `read_threads` | Observe | Threads of FreeRTOS, Zephyr or ThreadX with their state, stack and functions |
 | `read_rtos_objects` | Observe | Queues, semaphores, mutexes, events, timers and pools of memory, and which threads wait |
 | `read_assembly` | Observe | Instructions of a function, mixed with the source |
 | `read_registers` | Observe | Registers of the core |

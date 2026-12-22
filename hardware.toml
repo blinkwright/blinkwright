@@ -121,7 +121,7 @@ name = "Run and halt, five times"
 [[check]]
 id = "threads"
 by = "command"
-name = "Threads of FreeRTOS or Zephyr, each with its functions"
+name = "Threads of FreeRTOS, Zephyr or ThreadX, each with its functions"
 
 [[check]]
 id = "peripherals"
@@ -402,3 +402,18 @@ passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoi
 [result.skipped]
 restart = "only for ESP32 so far"
 threads = "the program has no threads"
+
+[[result]]
+setup = "stm32-stlink-onboard"
+board = "NUCLEO-F401RE with ThreadX"
+date = "2026-12-22"
+version = "0.0.1+23"
+computer = "macos aarch64"
+chip = "STM32F401RE"
+probe = "ST-LINK/V2-1, ST-LINK/V2-1, firmware J40"
+speed_khz = 4000
+voltage_mv = 3253
+passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoint", "live", "live-memory", "watchpoint", "halt", "threads", "peripherals", "swo", "accesses", "timeline", "fault", "reset", "swo-left", "attach-memory", "attach"]
+
+[result.skipped]
+restart = "only for ESP32 so far"

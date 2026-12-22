@@ -104,6 +104,33 @@ fn freertos_arm(top: u32, is_m33: bool, reader: &mut Reader) -> Option<Saved> {
     Some(saved)
 }
 
+/// ThreadX puts the return code first, then `s16` to `s31` if the thread has
+/// used them, and `r4` to `r11`. Only its ports for Arm are known here.
+pub(super) fn threadx(top: u32, reader: &mut Reader) -> Option<Saved> {
+    if reader.program.architecture() != symbols::Architecture::Arm {
+        return None;
+    }
+    let mut saved = Saved {
+        stack: top,
+        ..Saved::default()
+    };
+    let code = reader.word(top).filter(|code| is_return_code(*code))?;
+    let has_floats = code & 0x10 == 0;
+    let mut next = top + 4;
+    if has_floats {
+        saved.take((16..32).map(|n| register::S0 + n), next, reader);
+        next += 64;
+    }
+    // The small cores cannot save all of them at once.
+    if reader.core.is_baseline() {
+        saved.take((8..12).chain(4..8), next, reader);
+    } else {
+        saved.take(4..12, next, reader);
+    }
+    saved.take_arm_frame(next + 32, has_floats, reader)?;
+    Some(saved)
+}
+
 /// The structure `RvExcFrame` of ESP-IDF.
 fn esp_riscv(top: u32, reader: &mut Reader) -> Option<Saved> {
     const PC: [u16; 1] = [register::OWN_PC];

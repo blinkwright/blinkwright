@@ -271,10 +271,10 @@ requests! {
     /// What was received since the start. Also possible after the end.
     "timing" GetTiming {} -> Timing;
 
-    /// The threads of FreeRTOS or Zephyr. The core must be halted.
+    /// The threads of FreeRTOS, Zephyr or ThreadX. The core must be halted.
     "threads" GetThreads {} -> Threads;
 
-    /// Queues, semaphores, timers and the like of FreeRTOS or Zephyr. The core
+    /// Queues, semaphores, timers and the like of FreeRTOS, Zephyr or ThreadX. The core
     /// must be halted.
     "objects" GetObjects {} -> Objects;
 
@@ -877,7 +877,7 @@ pub struct InterruptTime {
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Threads {
-    /// `FreeRTOS` or `Zephyr`.
+    /// `FreeRTOS`, `Zephyr` or `ThreadX`.
     pub system: String,
     /// The most important ones first.
     pub threads: Vec<Thread>,
@@ -901,8 +901,8 @@ pub struct Object {
     pub kind: ObjectKind,
     /// The one that the program gave it, or its variable.
     pub name: Option<String>,
-    /// Messages in a queue, what a semaphore has left, used blocks of memory,
-    /// or how often the owner took a mutex.
+    /// Messages in a queue, what a semaphore has left, used blocks or bytes of
+    /// memory, or how often the owner took a mutex.
     pub count: Option<u32>,
     /// The highest possible `count`.
     pub most: Option<u32>,
@@ -1016,7 +1016,7 @@ pub struct Thread {
     /// On which core it runs, if there are several.
     pub core: Option<u32>,
     /// As the system counts them. A high number is important for FreeRTOS, and
-    /// a low one for Zephyr.
+    /// a low one for Zephyr and ThreadX.
     pub priority: i32,
     pub stack: Option<ThreadStack>,
     /// Where `function` is in the active functions of the thread.
