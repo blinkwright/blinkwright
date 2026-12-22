@@ -139,7 +139,7 @@ The command line and assistants never ask. There, a command that needs a passwor
 
 ## What is next
 
-1. Try it with servers on the internet, with a project from CubeMX itself, and on Windows and Linux.
+1. Try it with servers on the internet, with code that CubeMX itself removes, and on Windows and Linux.
 2. Offer a commit before CubeMX generates, once Blinkwright can start it.
 
 ## How it is tested

@@ -283,9 +283,23 @@ impl Workbench {
             Side::Search => self.search.clone().into_any_element(),
             Side::Git => self.git_panel.clone().into_any_element(),
         };
-        let git: SharedString = match self.git.read(cx).snapshot().changes.len() {
-            0 => "Git".into(),
-            n => format!("Git  {n}").into(),
+        let theme = cx.theme();
+        let badge = match self.git.read(cx).snapshot().changes.len() {
+            0 => None,
+            n => Some(
+                h_flex()
+                    .justify_center()
+                    .min_w(px(16.))
+                    .h(px(16.))
+                    .px(px(5.))
+                    .rounded_full()
+                    .bg(theme.primary)
+                    .text_color(theme.primary_foreground)
+                    .text_size(px(10.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    // Thousands of new files must not push the tabs away.
+                    .child(if n > 99 { "99+".into() } else { n.to_string() }),
+            ),
         };
         v_flex()
             .size_full()
@@ -307,7 +321,7 @@ impl Workbench {
                         }))
                         .child(Tab::new().label("Files"))
                         .child(Tab::new().label("Search"))
-                        .child(Tab::new().label(git)),
+                        .child(Tab::new().child(h_flex().gap_1p5().child("Git").children(badge))),
                 ),
             )
             .child(div().flex_1().overflow_hidden().child(content))
