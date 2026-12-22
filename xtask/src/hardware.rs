@@ -44,6 +44,8 @@ struct Registry {
     setup: Vec<Setup>,
     check: Vec<Check>,
     #[serde(default)]
+    waiting: Vec<Waiting>,
+    #[serde(default)]
     result: Vec<Entry>,
 }
 
@@ -62,6 +64,15 @@ struct Check {
     id: String,
     by: By,
     name: String,
+}
+
+/// A board that nobody has tested yet.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Waiting {
+    board: String,
+    setup: String,
+    brings: String,
 }
 
 #[derive(Clone, Copy, Deserialize, PartialEq)]
@@ -125,6 +136,11 @@ impl Registry {
         if setups.len() != registry.setup.len() || checks.len() != registry.check.len() {
             return Err("an id is used twice".into());
         }
+        for one in &registry.waiting {
+            if !setups.contains(&one.setup) {
+                return Err(format!("there is no setup `{}`", one.setup));
+            }
+        }
         for entry in &registry.result {
             if !setups.contains(&entry.setup) {
                 return Err(format!("there is no setup `{}`", entry.setup));
@@ -161,6 +177,16 @@ impl Registry {
                 wiring,
             } = setup;
             writeln!(page, "| `{id}` | {chips} | {probe} | {wiring} | {newest} |").unwrap();
+        }
+        let is_tested = |board: &str| self.result.iter().any(|one| one.board == board);
+        let mut waiting = self.waiting.iter().filter(|one| !is_tested(&one.board));
+        if let Some(first) = waiting.next() {
+            page.push_str("\n## Boards that wait for their first test\n\n");
+            page.push_str("| Board | Name | What it would show |\n| --- | --- | --- |\n");
+            for one in std::iter::once(first).chain(waiting) {
+                let (board, setup, brings) = (&one.board, &one.setup, &one.brings);
+                writeln!(page, "| {board} | `{setup}` | {brings} |").unwrap();
+            }
         }
         for (by, title) in [
             (By::Command, "Checks of `blinkwright test-board`"),

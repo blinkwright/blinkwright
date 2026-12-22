@@ -34,9 +34,21 @@ Without `--record`, the exit code tells whether a check failed, for automated te
 | `stm32-stlink-onboard` | STM32 | ST-LINK/V2-1 or V3 of a Nucleo or Discovery board | Only USB | ● all passed, 2026-12-22 |
 | `nrf52-jlink` | nRF52 | J-Link, also the one of a Nordic DK | Only USB with a DK. Otherwise SWDIO, SWCLK, GND and VTref | ● all passed, 2026-12-22 |
 | `nrf52-stlink` | nRF52 | ST-LINK | SWDIO, SWCLK, GND and VDD | Not tested yet |
+| `nrf54-jlink` | nRF54L | The J-Link of a Nordic DK | Only USB | Not tested yet |
+| `nrf91-jlink` | nRF91 | The J-Link of a Nordic DK | Only USB | Not tested yet |
 | `esp32-usb` | ESP32-C3, C5, C6, C61, H2, P4, S3 | Built into the chip | A USB cable at the port marked USB, not UART or COM | ● all passed, 2026-12-19 |
 | `esp32-jlink` | ESP32, ESP32-S2, ESP32-C2 | J-Link | TCK, TMS, TDI, TDO, GND and VTref. The pins are in docs/commands.md | Not tested yet |
 | `esp32-esp-prog` | ESP32, ESP32-S2, ESP32-C2 | ESP-Prog | TCK, TMS, TDI, TDO and GND. The pins are in docs/commands.md | Not tested yet |
+
+## Boards that wait for their first test
+
+| Board | Name | What it would show |
+| --- | --- | --- |
+| STM32F746G-DISCO | `stm32-stlink-onboard` | Cortex-M7 with caches, and external flash (QSPI) |
+| NUCLEO-C5A3ZG | `stm32-stlink-onboard` | STM32C5 with a Cortex-M33, a new ST-LINK, and projects of STM32CubeMX2 |
+| nRF54L15-DK | `nrf54-jlink` | Cortex-M33, program memory that is not flash (RRAM), and a second core (RISC-V) |
+| nRF9151-DK | `nrf91-jlink` | Programs beside a secure part (TrustZone) |
+| nRF54LM20-DK | `nrf54-jlink` | The larger nRF54L |
 
 ## Checks of `blinkwright test-board`
 
