@@ -85,7 +85,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** See and change every variable, register and byte of a running board.
 
-25 of 27 functions done, 2 in preview.
+26 of 27 functions done, 1 in preview.
 
 ### Work to do
 
@@ -112,7 +112,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [x] Own groups with the registers you use
 - [x] Warn before reading a register that changes when read
 - [x] Memory view with changed bytes marked
-- [ ] Any address: RAM, flash, peripherals, external memory *(preview)*
+- [x] Any address: RAM, flash, peripherals, external memory
 - [x] Edit, fill and search memory
 - [x] Save memory to a file, compare it with a file or the program
 - [x] Memory shown as variables with names and types

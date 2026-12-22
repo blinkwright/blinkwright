@@ -208,6 +208,13 @@ impl Test<'_> {
         }
     }
 
+    /// The number of the exception that an Arm core handles. 0 is none.
+    fn exception(&self) -> Result<Option<u32>, String> {
+        let all = self.session.call(GetRegisters {})?;
+        let status = all.iter().find(|one| one.name == "xpsr");
+        Ok(status.map(|one| one.value & 0x1FF))
+    }
+
     /// The engine knows the speed of some chips by itself. The core must be halted.
     fn knows_clock(&self) -> Result<bool, String> {
         match self.session.call(StartTiming {}) {
@@ -559,6 +566,8 @@ fn watchpoint(test: &mut Test) -> Result<Outcome, String> {
     )))
 }
 
+/// Each halt leaves an interrupt waiting, if the program has a timer. A step must
+/// not enter it.
 fn halt(test: &mut Test) -> Result<Outcome, String> {
     for _ in 0..5 {
         test.run_on()?;
@@ -568,8 +577,18 @@ fn halt(test: &mut Test) -> Result<Outcome, String> {
         if begin.elapsed() > 2 * WHILE {
             return Err(format!("needed {:.1} s", begin.elapsed().as_secs_f64()));
         }
+        // More than the time until the next interrupt.
+        std::thread::sleep(Duration::from_millis(5));
+        let before = test.exception()?;
+        test.session.call(Step {
+            kind: StepKind::Instruction,
+        })?;
+        test.halted()?;
+        if before == Some(0) && test.exception()? != Some(0) {
+            return Err("a step entered an interrupt".into());
+        }
     }
-    Ok(Outcome::Passed("five times".into()))
+    Ok(Outcome::Passed("five times, each with a step".into()))
 }
 
 fn threads(test: &mut Test) -> Result<Outcome, String> {

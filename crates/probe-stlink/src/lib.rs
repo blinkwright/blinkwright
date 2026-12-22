@@ -61,6 +61,7 @@ mod cmd {
 const STATUS_OK: u8 = 0x80;
 /// The target was busy. The same request can succeed a moment later.
 const STATUS_WAIT: [u8; 2] = [0x10, 0x14];
+const LONGEST_PAUSE: Duration = Duration::from_millis(64);
 const MODE_DFU: u8 = 0;
 const MODE_DEBUG: u8 = 2;
 const MODE_SWIM: u8 = 3;
@@ -294,7 +295,13 @@ struct Driver<T: Transport> {
     connected: bool,
     /// Access port of the core.
     port: u8,
+    /// With the speed that is in use.
+    options: Options,
 }
+
+/// While a program reads a slow memory all the time, the chip lets no access
+/// through at 1800 kHz, and all of them at this speed.
+const PATIENT_KHZ: u32 = 950;
 
 /// The core of these is behind access port 1.
 const SECOND_PORT: [&str; 5] = ["STM32C5", "STM32H5", "STM32H7R", "STM32H7S", "STM32N6"];
@@ -309,6 +316,7 @@ impl<T: Transport> Driver<T> {
             },
             connected: false,
             port: 0,
+            options: options.clone(),
         };
         driver.version = driver.read_version()?;
         let Version { hardware, firmware } = driver.version;
@@ -579,7 +587,18 @@ impl<T: Transport> Driver<T> {
             if status[0] == STATUS_OK {
                 return Ok(());
             }
-            if !STATUS_WAIT.contains(&status[0]) || pause > Duration::from_millis(64) {
+            let is_busy = STATUS_WAIT.contains(&status[0]);
+            if is_busy && pause > LONGEST_PAUSE && self.options.speed_khz > PATIENT_KHZ {
+                let options = Options {
+                    speed_khz: PATIENT_KHZ,
+                    ..self.options.clone()
+                };
+                self.set_speed(&options)?;
+                self.options = options;
+                pause = Duration::from_millis(1);
+                continue;
+            }
+            if !is_busy || pause > LONGEST_PAUSE {
                 return Err(Error::Target(format!(
                     "cannot access {:#010x} (status {:#04x})",
                     part.address, status[0]
@@ -942,6 +961,24 @@ mod tests {
         ));
         driver.transport.statuses = VecDeque::from([0x10, 0x14]);
         assert_eq!(driver.read_word(0x2000_0000), Ok(0));
+    }
+
+    #[test]
+    fn slows_down_for_a_chip_that_stays_busy() {
+        let (driver, log) = Fake::new().connect();
+        let mut driver = driver.unwrap();
+        let slower = [cmd::DEBUG, cmd::SET_SWD_DIVIDER, 3];
+        let count = || {
+            let log = log.lock().unwrap();
+            log.iter().filter(|one| one[..3] == slower).count()
+        };
+        driver.transport.statuses = VecDeque::from([0x10; 9]);
+        assert_eq!(driver.read_word(0x2000_0000), Ok(0));
+        assert_eq!(count(), 1);
+        // It stays slow, and gives up in the end.
+        driver.transport.statuses = VecDeque::from([0x10; 40]);
+        assert!(driver.read_word(0x2000_0000).is_err());
+        assert_eq!(count(), 1);
     }
 
     #[test]

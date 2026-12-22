@@ -682,7 +682,7 @@ A rule halts the core for a moment each time. The program runs much slower if th
 
 **Debug → Erase the Chip…** and `blinkwright erase` empty the flash of an STM32. The program is lost, and data that it keeps in the flash. The option bytes and memory beside the chip stay. The command line needs the name of the chip as confirmation, such as `--confirm STM32F446RE`. Afterwards Blinkwright reads the first 1024 bytes to see that they are empty.
 
-Assistants have no tool for this. Other chips are refused: a Nordic chip would lose its settings too, and some of them then lock the debugger out. Tried with a J-Link. With an ST-LINK it goes through STM32CubeProgrammer, which was not tried.
+Assistants have no tool for this. Other chips are refused: a Nordic chip would lose its settings too, and some of them then lock the debugger out. With an ST-LINK it goes through STM32CubeProgrammer. Both were tried.
 
 ## AI assistants
 

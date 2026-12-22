@@ -10,6 +10,7 @@ use std::{
 
 use crate::{Access, Error, Halt, Register, Result, Watchpoint, WatchpointLimits};
 
+const CPUID: u32 = 0xE000_ED00;
 const DFSR: u32 = 0xE000_ED30;
 const AIRCR: u32 = 0xE000_ED0C;
 const DHCSR: u32 = 0xE000_EDF0;
@@ -138,7 +139,78 @@ pub fn run(target: &mut impl Words) -> Result<()> {
     target.write_word(DHCSR, DBGKEY | C_DEBUGEN)
 }
 
+/// Where an exception finds the address to go back to, from its stack pointer.
+const RETURN_ADDRESS: u32 = 6 * 4;
+const EXCEPTION: u32 = 0x1FF;
+/// The first exception that is no fault and no call of the program.
+const PENDSV: u32 = 14;
+
 pub fn step(target: &mut impl Words) -> Result<()> {
+    if !enters_masked_interrupts(target.read_word(CPUID)?) {
+        return step_once(target);
+    }
+    let (pc, before) = place(target)?;
+    step_once(target)?;
+    let (_, now) = place(target)?;
+    // An instruction can also end one exception and go to the next.
+    if now == before || now < PENDSV || return_address(target)? != pc {
+        return Ok(());
+    }
+    if finish_interrupt(target, pc)? && place(target)? == (pc, before) {
+        return step_once(target);
+    }
+    Ok(())
+}
+
+/// The first Cortex-M7 (r0p0 and r0p1, as in an STM32F746) enter an interrupt
+/// that was waiting when they halted, although the debugger masks it. The
+/// program then comes back to the same instruction, and to a breakpoint there
+/// for ever.
+fn enters_masked_interrupts(cpuid: u32) -> bool {
+    let (part, variant, revision) = (cpuid >> 4 & 0xFFF, cpuid >> 20 & 0xF, cpuid & 0xF);
+    part == 0xC27 && variant == 0 && revision < 2
+}
+
+/// The next instruction, and the number of the exception around it.
+fn place(target: &mut impl Words) -> Result<(u32, u32)> {
+    let pc = read_register(target, Register::PC)?;
+    Ok((pc, read_register(target, Register::XPSR)? & EXCEPTION))
+}
+
+/// Only at the start of an exception.
+fn return_address(target: &mut impl Words) -> Result<u32> {
+    let uses_process_stack = read_register(target, Register::LR)? & 4 != 0;
+    let pointer = if uses_process_stack {
+        Register::PSP
+    } else {
+        Register::MSP
+    };
+    let stack = read_register(target, pointer)?;
+    target.read_word(stack.wrapping_add(RETURN_ADDRESS))
+}
+
+/// Runs the interrupt until it goes back to `pc`, and keeps all others out.
+/// Returns false if there is no breakpoint left for this.
+fn finish_interrupt(target: &mut impl Words, pc: u32) -> Result<bool> {
+    if set_breakpoint(target, pc).is_err() {
+        return Ok(false);
+    }
+    let masked = DBGKEY | C_DEBUGEN | C_MASKINTS;
+    let result = clear_reasons(target)
+        .and_then(|()| target.write_word(DHCSR, masked | C_HALT))
+        .and_then(|()| target.write_word(DHCSR, masked));
+    let ended = wait(target, DHCSR, S_HALT, "the interrupt does not end");
+    if ended.is_err() {
+        // It can wait for another one. Then the user sees where it stands.
+        target.write_word(DHCSR, masked | C_HALT)?;
+        wait(target, DHCSR, S_HALT, "the core does not halt")?;
+        target.write_word(DHCSR, DBGKEY | C_DEBUGEN | C_HALT)?;
+    }
+    clear_breakpoint(target, pc)?;
+    result.map(|()| ended.is_ok())
+}
+
+fn step_once(target: &mut impl Words) -> Result<()> {
     clear_reasons(target)?;
     // Interrupts may only be masked while the core is halted.
     let masked = DBGKEY | C_DEBUGEN | C_MASKINTS;
@@ -359,9 +431,28 @@ mod tests {
         words: HashMap<u32, u32>,
         registers: HashMap<u32, u32>,
         log: Vec<(u32, u32)>,
+        /// The handler of an interrupt that the next step enters.
+        waiting: Option<u32>,
     }
 
     impl Core {
+        fn go_on(&mut self, steps: bool) {
+            const STACK: u32 = 0x2000_0F00;
+            let pc = self.registers.get(&15).copied().unwrap_or(0);
+            if let Some(handler) = self.waiting.take_if(|_| steps) {
+                self.words.insert(STACK + RETURN_ADDRESS, pc);
+                self.registers
+                    .extend([(14, 0xFFFF_FFF9), (15, handler), (16, 44), (17, STACK)]);
+            } else if steps {
+                self.registers.insert(15, pc + 2);
+            } else if self.registers.get(&16) == Some(&44) {
+                // The interrupt ends, and the breakpoint halts.
+                let back = self.words[&(STACK + RETURN_ADDRESS)];
+                self.registers.extend([(15, back), (16, 0)]);
+                self.words.insert(DHCSR, S_REGRDY | S_HALT);
+            }
+        }
+
         /// Six comparators on version 1, eight on version 2.
         fn new(version: u32) -> Self {
             let units = if version == 0 { 6 } else { 8 };
@@ -369,6 +460,7 @@ mod tests {
                 words: HashMap::from([(FP_CTRL, version << 28 | units << 4)]),
                 registers: HashMap::new(),
                 log: Vec::new(),
+                waiting: None,
             }
         }
     }
@@ -386,6 +478,9 @@ mod tests {
                     let halt = value & (C_HALT | C_STEP) != 0;
                     let status = S_REGRDY | if halt { S_HALT } else { 0 };
                     self.words.insert(DHCSR, status | value & 0xF);
+                    if value & C_HALT == 0 {
+                        self.go_on(value & C_STEP != 0);
+                    }
                 }
                 DCRSR if value & DCRSR_WRITE != 0 => {
                     self.registers.insert(value & 0x7F, self.words[&DCRDR]);
@@ -408,6 +503,31 @@ mod tests {
             }
             Ok(())
         }
+    }
+
+    #[test]
+    fn a_step_of_an_early_cortex_m7_does_not_end_in_an_interrupt() {
+        const START: u32 = 0x0800_0102;
+        const HANDLER: u32 = 0x0800_0200;
+        let after = |cpuid| {
+            let mut core = Core::new(1);
+            core.words.insert(CPUID, cpuid);
+            core.words.insert(DHCSR, S_REGRDY | S_HALT);
+            core.registers.insert(15, START);
+            core.waiting = Some(HANDLER);
+            step(&mut core).unwrap();
+            assert_eq!(breakpoints(&core), 0, "nothing is left behind");
+            (core.registers[&15], core.registers.get(&16).copied())
+        };
+        assert_eq!(after(0x410F_C271), (START + 2, Some(0)));
+        // Without the loop, to see that the core here has the fault.
+        assert_eq!(after(0x411F_C272), (HANDLER, Some(44)));
+    }
+
+    fn breakpoints(core: &Core) -> usize {
+        let used = (FP_COMP0..FP_COMP0 + 32).step_by(4);
+        used.filter(|at| core.words.get(at).is_some_and(|value| *value != 0))
+            .count()
     }
 
     #[test]

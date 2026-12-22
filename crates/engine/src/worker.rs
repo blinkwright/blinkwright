@@ -1635,6 +1635,7 @@ impl Worker {
             session.look(program, Reason::Start)?;
         } else {
             session.catch_faults(program)?;
+            session.halt_without_program()?;
             session.look(program, Reason::Request)?;
             if self.loaded.is_some() && !session.has_program(program).unwrap_or(true) {
                 other = true;

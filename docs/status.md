@@ -11,7 +11,7 @@ The editor, the build, the debugger, the command line and the MCP server work wi
 | NUCLEO-F446RE | Its ST-LINK, turned into a J-Link | All checks passed, also with the HAL starter and in the window |
 | NUCLEO-F401RE | Its ST-LINK/V2-1 | All checks passed, also with FreeRTOS, ThreadX, LLVM and in the window |
 | NUCLEO-F031K6 | Its ST-LINK/V2-1 | All 17 checks that apply passed, also in the window |
-| STM32F746G-DISCO | Its ST-LINK/V2-1, and the same turned into a J-Link | All checks passed with both |
+| STM32F746G-DISCO | Its ST-LINK/V2-1, and the same turned into a J-Link | All checks passed with both, also in the window with the ST-LINK |
 | nRF52-DK | Its J-Link | All checks passed, also with Zephyr, a SoftDevice, MCUboot and in the window |
 | nRF54L15-DK | Its J-Link | All 17 checks that apply passed, with Zephyr |
 | Adafruit ESP32-C6 Feather | USB of the chip | All 18 checks that apply passed, also in the window |
@@ -20,10 +20,15 @@ The details are in [hardware.md](hardware.md).
 
 ## Current development
 
-- The ST-LINK/V2-1 of the STM32F746G-DISCO refuses the command that opens the access port of the chip (firmware J41), so the board could not be tested again. STM32CubeProgrammer 2.24 fails with it too. The same board had passed all checks before. A reset over USB did not help. The reason is not known.
+- The STM32F746G-DISCO with its ST-LINK/V2-1 passed all 21 checks that apply, the automatic run of the window and a session over MCP. Before, its probe had refused the command that opens the access port of the chip, also from STM32CubeProgrammer 2.24. An update of its firmware from J41 to J48 with ST's program ended that.
+- A step on this chip could end in an interrupt that was waiting, in 6 of 30 steps, although the debugger masks interrupts. At a breakpoint the program then came back to the same line for ever. It is a fault of the first Cortex-M7 (r0p1). The ST-LINK driver now lets the interrupt end and repeats the step: 0 of 30. `test-board` makes a step after each halt, and failed without the fix. With a J-Link this was not tried again.
+- A program that reads the external flash all the time let no access of the ST-LINK through at 1800 and 4000 kHz, and all at 950. The driver now goes down to 950 kHz by itself if the chip stays busy. The window still shows the speed of the project.
+- The external flash of this board (QSPI) was read through the debugger: 1064 bytes were the same as in the ELF file, while the program ran too.
+- An empty chip was shown as running with an ST-LINK. It is now halted, and the window says that there is no program.
+- The run of the window with a real board switched its first breakpoint off if an interrupted run had left it on. It now starts without any. It also measured the samples per second too early, and showed 90 in place of 1000.
 - After such a refusal, or if a debugger was killed before it read an answer, an ST-LINK took no command any more. Blinkwright now clears the refusal, throws away what is left, and says what to do with the probe. Tried with this probe: with an answer left in it on purpose, and with four refused connections in a row.
 - The NUCLEO-F446RE with its J-Link passed all 21 checks that apply again, the automatic run of the window and a session over MCP. Its HAL starter changed the LED pin every 500 ms and passed the same 21 checks. Its plain starter passed 15.
-- **Debug → Erase the Chip…** and `blinkwright erase` empty the whole flash of an STM32, with protocol +36. On the NUCLEO-F446RE the flash was empty at four places, a wrong name was refused, and the program could be written again. Not tried with an ST-LINK. Assistants have no tool for it.
+- **Debug → Erase the Chip…** and `blinkwright erase` empty the whole flash of an STM32, with protocol +36. On the NUCLEO-F446RE the flash was empty at four places, a wrong name was refused, and the program could be written again. The same on the STM32F746G-DISCO with its ST-LINK, where the external flash and the option bytes stayed. Assistants have no tool for it.
 - The use of the stack was unknown for a program without any variables, such as the plain starter. It now takes the end from the linker script. `test-board` skips the checks of SWO in place of failing if nobody knows the speed of the core.
 - The Adafruit ESP32-C6 Feather passed all 18 checks that apply, the automatic run of the window, a session over MCP, and upload and monitor with only its serial port. The monitor named the lines of a crash.
 - Connecting to the ESP32-C6 failed about once in 14 times just after a reset. Its USB port loses data if it is used in the moment when the program changes the clocks, about 0.26 s after the start. Reads are now repeated. The late answer to a command that took too long was also taken for the answer to the next one. Answers now have numbers. Afterwards 40 of 40 connections and 73 starts with constant reads had no error, one of them with the lost data.
@@ -217,7 +222,7 @@ The [community validation plan](delivery.md#community-hardware-validation-and-ai
    1. Adafruit ESP32 Feather (ESP-WROOM-32): J-Link at GPIO 12 to 15, and USB for its power and serial port.
    2. An own board with an ESP32-WROOM-32D: the same, if these pins can be reached.
    3. nRF54LM20-DK and nRF9151-DK, with the programs of Zephyr. Read the protection first, because unlocking erases the chip.
-2. **The window with more boards.** So far only the NUCLEO-F446RE with J-Link, the NUCLEO-F401RE and F031K6 with ST-LINK, and the nRF52-DK were used in it. The checks by hand in [hardware.md](hardware.md) belong to it.
+2. **The window with more boards.** So far only the NUCLEO-F446RE with J-Link, the NUCLEO-F401RE, the F031K6 and the STM32F746G-DISCO with ST-LINK, the nRF52-DK and the ESP32-C6 Feather were used in it. The checks by hand in [hardware.md](hardware.md) belong to it.
 3. **A look at the window together with the owner**: threads, timing, settings. It was built while the monitor was off.
 4. Set what real boards have proven to `done` in `features.toml`.
 5. Then the roadmap: registers of the other core of an ESP32, unlock a Nordic chip, both cores of an nRF5340.
@@ -225,7 +230,7 @@ The [community validation plan](delivery.md#community-hardware-validation-and-ai
 ## Known problems
 
 - An ESP32-C6 whose USB port loses data at the start of the program answers again only after up to 12 seconds. OpenOCD waits so long. No error is shown.
-- Once in about ten runs of the window with the ESP32-C6, the first breakpoint after the start was not reached within 20 seconds. The reason is not known. 67 starts on the command line and five more runs of the window did not show it again.
+- Once in about ten runs of the window with the ESP32-C6, the first breakpoint after the start was not reached within 20 seconds. The reason is not known. 67 starts on the command line and five more runs of the window did not show it again. A breakpoint left by an interrupted run did the same on the STM32F746G-DISCO, so this may have been the reason.
 - Writing with the debugger to a peripheral that a SoftDevice owns, such as the radio or the clocks, stops the program. Only the start of SWO is protected from this.
 - A program of Zephyr can stop at its start in `kernel.h` in place of `main.c`, if `main` begins with a function that the compiler has put into it.
 - QEMU 9.2.4 and 8.2.6 hang at the first data breakpoint, and 9.2.4 loses what the debugger writes to peripherals. Linux distributions may have such versions. QEMU 11.2 works. Blinkwright refuses versions before 10 for Arm chips. Version 10 was not tried.

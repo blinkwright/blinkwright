@@ -2,7 +2,7 @@
 
 # Features
 
-**137 of 167 done**, 22 in preview. The order of work is in the [roadmap](roadmap.md).
+**138 of 167 done**, 21 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -147,7 +147,7 @@
 
 ## Live inspection
 
-22 of 23 done
+23 of 23 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -165,7 +165,7 @@
 | Own groups with the registers you use<br><sub>Tested in the window on a NUCLEO-F401RE and a NUCLEO-F031K6</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Live inspection |
 | Warn before reading a register that changes when read<br><sub>Tested on a NUCLEO-F446RE in the window: the data register of the serial port was read only when asked for by hand</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Live inspection |
 | Memory view with changed bytes marked<br><sub>Tested in the window on a NUCLEO-F401RE and a NUCLEO-F031K6</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Live inspection |
-| Any address: RAM, flash, peripherals, external memory<br><sub>RAM, flash and peripherals of a NUCLEO-F401RE. External memory waits for a comparison</sub> | ◐ Preview | Live inspection |
+| Any address: RAM, flash, peripherals, external memory<br><sub>RAM, flash and peripherals of a NUCLEO-F401RE. The external flash of an STM32F746G-DISCO was the same as in the ELF file</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
 | Edit, fill and search memory<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
 | Save memory to a file, compare it with a file or the program<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
 | Memory shown as variables with names and types<br><sub>Tested on a NUCLEO-F446RE in the window</sub> | [● Done](../crates/symbols/tests/sample.rs) | Live inspection |
@@ -185,7 +185,7 @@
 | Cancel a build and prevent automatic programming<br><sub>Tested on macOS with GUI, CLI and MCP clients</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Build and projects |
 | Download the Arm GNU compiler, CMake and Ninja, with a fixed version | [● Done](../crates/tools/src/install.rs) | Build and projects |
 | Download the LLVM compiler for Arm<br><sub>Optional. A starter and the demo were built and debugged on the emulated chip, and the board program at -O2 passed all checks on a NUCLEO-F401RE. The packages for Windows and Linux were not tried</sub> | ◐ Preview | Build and projects |
-| Program, verify and erase flash<br><sub>Tested on a NUCLEO-F446RE with J-Link. Only an STM32 can be erased as a whole. Erasing with an ST-LINK was not tried</sub> | [● Done](../crates/engine/tests/session.rs) | Build and projects |
+| Program, verify and erase flash<br><sub>Tested on a NUCLEO-F446RE with J-Link. Only an STM32 can be erased as a whole, tested with J-Link and ST-LINK</sub> | [● Done](../crates/engine/tests/session.rs) | Build and projects |
 | Write external flash of the emulated STM32F405 and F407<br><sub>Only the debugger sees it. QEMU has no such memory for the program</sub> | [● Done](../crates/engine/tests/session.rs) | Build and projects |
 | Write external flash of an STM32, with ST's loaders<br><sub>Through STM32CubeProgrammer with an ST-LINK. Tested on an STM32F746G-DISCO. J-Link uses SEGGER's own loaders, which were not tried</sub> | [● Done](../crates/probe-stlink/src/programmer.rs) | Build and projects |
 | Read the option bytes and protection of an STM32<br><sub>Never writes. All values of an STM32F401 and an STM32F031 were the same as in STM32CubeProgrammer. Other chips were not tried</sub> | [● Done](../crates/peripherals/src/options.rs) | Build and projects |

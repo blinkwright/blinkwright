@@ -255,6 +255,15 @@ impl Session {
     }
 
     /// Looks at the state of the chip after connecting to it.
+    /// A core without a program is locked up, but some probes say that it runs.
+    /// Halted, it can tell why nothing happens.
+    pub fn halt_without_program(&mut self) -> Result<()> {
+        if self.core.poll()?.is_none() && fault::is_empty(&mut self.core).unwrap_or(false) {
+            self.core.halt()?;
+        }
+        Ok(())
+    }
+
     pub fn look(&mut self, program: &Program, reason: Reason) -> Result<()> {
         match self.core.poll()? {
             Some(_) => self.stopped(program, reason),

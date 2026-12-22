@@ -1188,6 +1188,8 @@ async fn board(
     cx.update(|window, cx| {
         workbench.update(cx, |this, cx| {
             this.open(main.clone(), window, cx);
+            // One that an interrupted run has left would be removed by this.
+            this.breakpoints.update(cx, |all, _| all.clear());
             this.toggle_breakpoint(row, cx);
             this.run_or_halt(window, cx);
         });
@@ -1283,6 +1285,8 @@ async fn board(
             .is_some_and(|trace| trace.len() > 1000)
     })
     .await?;
+    // Until then the pause before the start counts too.
+    cx.background_executor().timer(Duration::from_secs(1)).await;
     let rate = session.read_with(cx, |session, _| session.rate);
     println!("ok {rate:.0} samples per second");
     picture("board-plot", cx).await?;
