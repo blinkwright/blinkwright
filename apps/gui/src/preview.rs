@@ -1,10 +1,20 @@
 //! Render a snapshot of the editor. Edits to memory regions stay in its undo history.
-use crate::{document::Document, files};
+use crate::{
+    debug::{Session, size_text},
+    document::Document,
+    files,
+};
+use api::{GetHeap, Heap, StackUse};
 use gpui_kit::{
     component::{
-        ActiveTheme as _, Sizable as _, WindowExt as _, button::Button, h_flex, input::EditorState,
-        notification::Notification, v_flex,
+        ActiveTheme as _, Sizable as _, WindowExt as _,
+        button::Button,
+        h_flex,
+        input::{EditorState, Input, InputEvent, InputState, Position},
+        notification::Notification,
+        v_flex,
     },
+    prelude::FluentBuilder as _,
     *,
 };
 use project::{
@@ -15,6 +25,10 @@ use std::{
     cell::RefCell,
     rc::{Rc, Weak},
 };
+const LINES_ABOVE: usize = 6;
+
+/// How much of the stack and the heap the chip has in use.
+type Measured = RefCell<Vec<String>>;
 type Comparison = RefCell<Option<Rc<Vec<Block>>>>;
 pub(crate) mod compiler;
 pub(crate) mod memory;
@@ -109,6 +123,53 @@ impl Snapshot {
             .detach();
     }
 
+    /// Closes the preview and shows a line of the source, counted from 1.
+    fn jump(&self) -> impl Fn(usize, &mut Window, &mut App) + 'static {
+        let (editor, height) = (self.editor.clone(), LINES_ABOVE);
+        move |line, window, cx| {
+            let row = line.saturating_sub(1);
+            window.close_dialog(cx);
+            editor.update(cx, |editor, cx| {
+                editor.set_cursor_position(Position::new(row as u32, 0), window, cx);
+                if let Some(line) = editor.line_height() {
+                    let top = row.saturating_sub(height);
+                    editor.set_scroll_offset(point(px(0.), -line * top as f32), cx);
+                }
+                editor.focus(window, cx);
+            });
+        }
+    }
+
+    /// The way from an address to its record.
+    fn address_line(&self, address: &Entity<InputState>, cx: &App) -> impl IntoElement + use<> {
+        let (snapshot, input) = (self.clone(), address.clone());
+        h_flex()
+            // Room for the frame of the field.
+            .p_1()
+            .gap_2()
+            .child(crate::preferences::controls::muted("Go to address", cx))
+            .child(div().w(px(180.)).child(Input::new(address).small()))
+            .child(
+                Button::new("go-to-address")
+                    .small()
+                    .label("Show record")
+                    .on_click(move |_, window, cx| snapshot.show_address(&input, window, cx)),
+            )
+    }
+
+    pub(crate) fn show_address(
+        &self,
+        input: &Entity<InputState>,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let address = project::bytes::offset(&input.read(cx).value());
+        match address.and_then(|address| project::hex::find(&self.text, address)) {
+            Ok(record) => self.jump()(record.line, window, cx),
+            Err(why) => window.push_notification(Notification::error(why), cx),
+        }
+    }
+
     fn row(&self, block: &Block, cx: &App) -> AnyElement {
         let text = block.label();
         match block {
@@ -148,7 +209,6 @@ impl Snapshot {
                     .into_any_element()
             }
             Block::Code { .. }
-            | Block::Segment { .. }
             | Block::MapSection(_)
             | Block::MapRegionChange(_)
             | Block::MapSectionChange(_) => div()
@@ -159,6 +219,25 @@ impl Snapshot {
                 .font_family(crate::debug::mono(cx))
                 .child(text)
                 .into_any_element(),
+            Block::Segment { line, .. } | Block::Damaged { line, .. } => {
+                let is_damaged = matches!(block, Block::Damaged { .. });
+                let hover = cx.theme().sidebar_accent;
+                let (jump, line) = (self.jump(), *line);
+                div()
+                    .id(("record", line))
+                    .debug_selector(move || format!("record-{line}"))
+                    .cursor_pointer()
+                    .text_xs()
+                    .bg(cx.theme().sidebar)
+                    .hover(move |row| row.bg(hover))
+                    .when(is_damaged, |row| row.text_color(cx.theme().danger))
+                    .p_2()
+                    .rounded_md()
+                    .font_family(crate::debug::mono(cx))
+                    .child(text)
+                    .on_click(move |_, window, cx| jump(line, window, cx))
+                    .into_any_element()
+            }
             Block::Compiler(_) | Block::Region(_) | Block::Placement(_) => {
                 unreachable!("Memory view handles script rows")
             }
@@ -189,6 +268,7 @@ pub fn show(
                     return;
                 };
                 let view = view.read(cx);
+                let session = view.session.clone();
                 let current = view.documents.get(view.active);
                 if !current
                     .is_some_and(|doc| doc.editor == snapshot.editor && doc.is(&snapshot.path))
@@ -206,7 +286,13 @@ pub fn show(
                             compiler::open(snapshot, options, window, cx);
                         }
                     }
-                    Ok(rows) => open_rows(snapshot, title, Rc::new(rows), window, cx),
+                    Ok(rows) => {
+                        let measured = Rc::new(Measured::default());
+                        if is_map(&rows) {
+                            measure(&session, &measured, window, cx);
+                        }
+                        open_rows(snapshot, title, Rc::new(rows), measured, window, cx);
+                    }
                     Err(message) => {
                         window.push_notification(Notification::error(message), cx);
                     }
@@ -217,14 +303,85 @@ pub fn show(
         .detach();
 }
 
+fn is_map(rows: &[Block]) -> bool {
+    matches!(
+        rows.first(),
+        Some(Block::MapRegion(_) | Block::MapSection(_))
+    )
+}
+
+/// Asks the chip only if it is stopped anyway. The answer can come after the
+/// dialog has opened.
+fn measure(session: &Entity<Session>, measured: &Rc<Measured>, window: &mut Window, cx: &mut App) {
+    if !session.read(cx).state().is_halted() {
+        return;
+    }
+    let (measured, handle) = (measured.clone(), window.window_handle());
+    session.update(cx, |session, cx| {
+        session.ask(
+            GetHeap {},
+            move |session, heaps, cx| {
+                let stack = session.stack_use.as_ref().and_then(stack_line);
+                let heaps = heaps.map(|found| found.heaps).unwrap_or_default();
+                *measured.borrow_mut() = stack
+                    .into_iter()
+                    .chain(heaps.iter().map(heap_line))
+                    .collect();
+                cx.defer(move |cx| {
+                    handle.update(cx, |_, window, _| window.refresh()).ok();
+                });
+            },
+            cx,
+        );
+    });
+}
+
+fn stack_line(stack: &StackUse) -> Option<String> {
+    let size = size_text(stack.top.saturating_sub(stack.limit));
+    let whose = stack.thread.as_ref().map(|name| format!(" of {name}"));
+    let most = match stack.highest {
+        Some(highest) => format!("{} at most", size_text(highest)),
+        None => "choose Measure in the debug panel for the highest use".into(),
+    };
+    Some(format!(
+        "Stack{} · {} of {size} · {most}",
+        whose.unwrap_or_default(),
+        size_text(stack.used?),
+    ))
+}
+
+fn heap_line(heap: &Heap) -> String {
+    let (used, size) = (size_text(heap.used), size_text(heap.size));
+    let most = heap.lowest_free.map(|free| {
+        let most = heap.size.saturating_sub(free);
+        format!(" · {} at most", size_text(most))
+    });
+    format!(
+        "Heap {} · {used} of {size}{}",
+        heap.name,
+        most.unwrap_or_default()
+    )
+}
+
 fn open_rows(
     snapshot: Snapshot,
     title: &'static str,
     rows: Rc<Vec<Block>>,
+    measured: Rc<Measured>,
     window: &mut Window,
     cx: &mut App,
 ) {
     let comparison = Rc::new(Comparison::default());
+    let is_hex = matches!(rows.first(), Some(Block::Segment { .. }));
+    let address = cx.new(|cx| InputState::new(window, cx).placeholder("0x08004000"));
+    let base = snapshot.clone();
+    window
+        .subscribe(&address, cx, move |input, event, window, cx| {
+            if matches!(event, InputEvent::PressEnter { .. }) {
+                base.show_address(&input, window, cx);
+            }
+        })
+        .detach();
     window.open_dialog(cx, move |dialog, window, cx| {
         let back = comparison.clone();
         let dialog = dialog.on_cancel(move |_, window, _| {
@@ -239,10 +396,7 @@ fn open_rows(
             .gap_3()
             .max_h(window.viewport_size().height - px(205.))
             .overflow_y_scroll();
-        if matches!(
-            rows.first(),
-            Some(Block::MapRegion(_) | Block::MapSection(_))
-        ) {
+        if is_map(&rows) {
             let base = snapshot.clone();
             let target = Rc::downgrade(&comparison);
             body = body.child(
@@ -262,6 +416,25 @@ fn open_rows(
                             }),
                     ),
             );
+            let lines = measured.borrow();
+            if !lines.is_empty() {
+                let title = "In use while the program is stopped";
+                body = body.child(
+                    v_flex()
+                        .debug_selector(|| "measured".into())
+                        .flex_none()
+                        .gap_1()
+                        .p_2()
+                        .rounded_md()
+                        .border_1()
+                        .border_color(cx.theme().border)
+                        .child(crate::preferences::controls::muted(title, cx))
+                        .children(lines.iter().map(|line| div().text_sm().child(line.clone()))),
+                );
+            }
+        }
+        if is_hex {
+            body = body.child(snapshot.address_line(&address, cx));
         }
         if rows.is_empty() {
             body = body.child("No content to display.");

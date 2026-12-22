@@ -12,7 +12,7 @@ use std::{
 
 use serde_json::Value;
 
-use crate::{Tool, children, find, program, search_path};
+use crate::{Tool, children, find, nordic, program, search_path};
 
 /// What a command needs to find the tools of a framework.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -67,8 +67,7 @@ pub fn zephyr_workspace(folder: &Path) -> Option<PathBuf> {
     let mut places: Vec<_> = chosen.into_iter().collect();
     places.extend(homes(&["zephyrproject", "opt/zephyrproject"]));
     // Where Nordic puts its versions of Zephyr.
-    let mut nordic = homes(&["ncs"]);
-    nordic.extend(["/opt/nordic/ncs", r"C:\ncs"].map(PathBuf::from));
+    let nordic = nordic::places();
     places.extend(nordic.iter().flat_map(|folder| children(folder, "v")));
     places.into_iter().find(|folder| is_workspace(folder))
 }
@@ -91,6 +90,11 @@ pub fn zephyr(folder: &Path, compiler: Option<&Path>) -> io::Result<Environment>
             environment.set("VIRTUAL_ENV", python);
         }
         None => {
+            // It has `west` and a compiler, so nothing else is needed.
+            if let Some(mut bundle) = nordic::environment(&workspace) {
+                bundle.set("ZEPHYR_BASE", workspace.join("zephyr"));
+                return Ok(bundle);
+            }
             let mut everywhere = search_path();
             let there = everywhere.any(|folder| program(&folder, "west").is_file());
             if !there {

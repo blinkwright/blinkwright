@@ -184,6 +184,8 @@ pub struct Workbench {
     pub(crate) menu_bar: Option<Entity<AppMenuBar>>,
     /// The user has decided about the unsaved files.
     may_close: bool,
+    /// CubeMX works on the files.
+    pub(crate) generating: bool,
     /// The dialog with a question of Git.
     pub(crate) git_question: Option<DialogId>,
     _subscriptions: Vec<Subscription>,
@@ -353,6 +355,7 @@ impl Workbench {
             size: None,
             analysis: Analysis::default(),
             may_close: false,
+            generating: false,
             git_question: None,
             _subscriptions: subscriptions,
         };
@@ -1211,29 +1214,6 @@ impl Workbench {
         self.remember_later(cx);
         cx.notify();
         true
-    }
-
-    pub(crate) fn open_external(
-        &mut self,
-        path: PathBuf,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if self.documents.iter().any(|d| d.is(&path) && d.modified) {
-            window.push_notification(
-                Notification::error("Save your changes before opening the file externally."),
-                cx,
-            );
-            return;
-        }
-        if !files::external_project(&path) || !path.is_file() || path.is_symlink() {
-            window.push_notification(
-                Notification::error("Choose the original vendor project file."),
-                cx,
-            );
-            return;
-        }
-        cx.open_with_system(&path);
     }
 
     /// Opens a place and remembers the current one for "Go back".

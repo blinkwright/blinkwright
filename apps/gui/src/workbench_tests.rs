@@ -6,9 +6,12 @@ use std::{
 };
 
 use gpui_kit::{
-    Entity, ExternalPaths, FileDropEvent, Modifiers, MouseButton, OwnedMenuItem, TestAppContext,
-    VisualTestContext,
-    component::{WindowExt as _, input::Position},
+    AppContext as _, Entity, ExternalPaths, FileDropEvent, Modifiers, MouseButton, OwnedMenuItem,
+    TestAppContext, VisualTestContext,
+    component::{
+        WindowExt as _,
+        input::{InputState, Position},
+    },
     point, px,
 };
 
@@ -217,6 +220,64 @@ fn folded_sections_of_the_debug_panel_stay_folded(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_segment_of_a_hex_file_leads_to_its_record(cx: &mut TestAppContext) {
+    let project = Project::new("hex");
+    let file = project.file("program.hex");
+    let mut text = String::from(":020000040800F2\n");
+    text.push_str(":0400100001020304E2\n:0100200007D8\n:00000001FF\n");
+    fs::write(&file, text).unwrap();
+    let (workbench, mut cx) = open(&project, cx);
+    let row = |cx: &VisualTestContext| {
+        workbench.read_with(cx, |w, cx| {
+            w.documents[w.active].editor.read(cx).cursor_position().line
+        })
+    };
+    workbench.update_in(&mut cx, |w, window, cx| {
+        w.open(file.clone(), window, cx);
+        crate::preview::show(&w.documents[w.active], window, cx);
+    });
+    cx.run_until_parked();
+    let place = cx.debug_bounds("record-3").unwrap().center();
+    cx.simulate_click(place, Modifiers::default());
+    cx.run_until_parked();
+    assert_eq!(row(&cx), 2);
+    cx.update(|window, cx| assert!(!window.has_active_dialog(cx)));
+
+    // An address in the middle of a record.
+    workbench.update_in(&mut cx, |w, window, cx| {
+        let input = cx.new(|cx| InputState::new(window, cx).default_value("0x08000012"));
+        let snapshot = crate::preview::Snapshot::new(&w.documents[w.active], cx);
+        cx.defer_in(window, move |_, window, cx| {
+            snapshot.show_address(&input, window, cx);
+        });
+    });
+    cx.run_until_parked();
+    assert_eq!(row(&cx), 1);
+}
+
+#[gpui_kit::test]
+fn the_chosen_application_is_remembered(cx: &mut TestAppContext) {
+    let project = Project::new("application");
+    let history = project.0.join("settings/history.toml");
+    let file = project.file("motor.uvprojx");
+    let program = project.file("uVision.app");
+    fs::write(&file, "").unwrap();
+    fs::write(&program, "").unwrap();
+    let folder = project.0.join("firmware/demo");
+    let (workbench, cx) = start(Some(folder), Some(history.clone()), cx);
+    workbench.read_with(&cx, |w, _| {
+        assert_eq!(w.open_external_label(&file), "Open in its application");
+    });
+    let mut cx = cx;
+    workbench.update(&mut cx, |w, _| {
+        w.remember_application(&file, program.clone());
+        assert_eq!(w.open_external_label(&file), "Open in uVision");
+    });
+    let known = settings::History::load(&history).applications;
+    assert_eq!(known.get("uvprojx"), Some(&program));
+}
+
+#[gpui_kit::test]
 fn files_changed_outside_are_read_again(cx: &mut TestAppContext) {
     let project = Project::new("outside");
     let (workbench, mut cx) = open(&project, cx);
@@ -319,6 +380,48 @@ fn wait(
         cx.executor().advance_clock(Duration::from_millis(5));
         cx.run_until_parked();
     }
+}
+
+#[gpui_kit::test]
+fn a_linker_map_shows_what_the_program_really_uses(cx: &mut TestAppContext) {
+    let Some((project, _)) = debug_project("measured-map") else {
+        return;
+    };
+    let map = project.0.join("firmware/demo/firmware.map");
+    let text = "Memory Configuration\n\n\
+        Name             Origin             Length             Attributes\n\
+        RAM              0x20000000         0x00020000         xrw\n\
+        *default*        0x00000000         0xffffffff\n\n\
+        Linker script and memory map\n\n\
+        .data           0x20000000       0x10\n";
+    fs::write(&map, text).unwrap();
+    let (workbench, mut cx) = open(&project, cx);
+    let shown = |cx: &mut VisualTestContext| {
+        workbench.update_in(cx, |w, window, cx| {
+            assert!(w.open(map.clone(), window, cx));
+            crate::preview::show(&w.documents[w.active], window, cx);
+        });
+        let begin = Instant::now();
+        while begin.elapsed() < Duration::from_secs(2) {
+            std::thread::sleep(Duration::from_millis(5));
+            cx.run_until_parked();
+            if cx.debug_bounds("measured").is_some() {
+                return true;
+            }
+        }
+        false
+    };
+    // Nothing runs, so there is nothing to measure, and no engine starts.
+    assert!(!shown(&mut cx));
+    cx.update(|window, cx| {
+        assert!(window.has_active_dialog(cx));
+        window.close_all_dialogs(cx);
+        workbench.update(cx, |w, cx| w.run_or_halt(window, cx));
+    });
+    wait(&workbench, &mut cx, "the use of the stack", |w, cx| {
+        w.session.read(cx).stack_use.is_some()
+    });
+    assert!(shown(&mut cx));
 }
 
 #[gpui_kit::test]

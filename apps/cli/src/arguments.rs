@@ -40,6 +40,9 @@ pub enum Command {
     /// Preview Markdown, Intel HEX segments or GNU linker regions and maps
     Preview {
         file: PathBuf,
+        /// Show the record of an Intel HEX file with this address
+        #[arg(long,value_parser=project::bytes::offset,conflicts_with_all=["region","reserve","compare","heap_stack","place","split_ram","section","remove_section","compiler"])]
+        address: Option<u64>,
         /// Return the revised linker script without changing the original
         #[arg(long,num_args=3,value_names=["NAME","ORIGIN","LENGTH"])]
         region: Vec<String>,
@@ -118,12 +121,18 @@ pub enum Command {
         #[arg(long)]
         compare: Option<PathBuf>,
     },
-    /// Inspect a CubeMX folder without building or running any scripts
+    /// Inspect a CubeMX folder, import it, or generate its code again
     #[command(name = "cubemx")]
     CubeMx {
         /// Create blinkwright.toml if the detected chip matches this part number
         #[arg(long, value_name = "CHIP")]
         import: Option<String>,
+        /// Let STM32CubeMX write its files again. It removes code outside of USER CODE
+        #[arg(long, conflicts_with_all = ["import", "open"])]
+        generate: bool,
+        /// Open the .ioc file in the window of STM32CubeMX
+        #[arg(long, conflicts_with = "import")]
+        open: bool,
     },
     /// Read a project of STM32CubeIDE, Keil or IAR, and show what an import writes
     Import {

@@ -903,6 +903,21 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
             Ok::<_, Box<dyn std::error::Error>>(())
         };
         if let Some(file) = env::var_os("BLINKWRIGHT_PREVIEW") {
+            // A map also shows what a stopped program uses.
+            if env::var_os("BLINKWRIGHT_MEASURED").is_some() {
+                cx.update(|window, cx| {
+                    workbench.update(cx, |this, cx| this.run_or_halt(window, cx));
+                })?;
+                until(&workbench, "stack", cx, |s| s.stack_use.is_some()).await?;
+                cx.update(|_, cx| {
+                    let session = workbench.read(cx).session.clone();
+                    session.update(cx, |session, cx| session.measure_stack(cx));
+                })?;
+                until(&workbench, "measurement", cx, |s| {
+                    s.stack_use.as_ref().is_some_and(|s| s.highest.is_some())
+                })
+                .await?;
+            }
             for (theme, name) in [
                 (ThemeMode::Light, "preview-light"),
                 (ThemeMode::Dark, "preview"),
@@ -918,6 +933,32 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
                 wait(cx, SETTLE).await;
                 picture(name, cx).await?;
             }
+            cx.update(|_, cx| cx.quit())?;
+            return Ok(());
+        }
+        if let Some(file) = env::var_os("BLINKWRIGHT_CUBEMX") {
+            for (theme, name) in [
+                (ThemeMode::Light, "cubemx-light"),
+                (ThemeMode::Dark, "cubemx"),
+            ] {
+                cx.update(|window, cx| {
+                    Theme::change(theme, Some(window), cx);
+                    window.close_dialog(cx);
+                    workbench.update(cx, |this, cx| {
+                        this.ask_to_generate(PathBuf::from(&file), window, cx);
+                    });
+                })?;
+                wait(cx, SETTLE).await;
+                picture(name, cx).await?;
+            }
+            // The red button.
+            click(MouseButton::Left, point(px(882.), px(360.)), cx)?;
+            wait(cx, SETTLE).await;
+            while cx.update(|_, cx| workbench.read(cx).generating)? {
+                wait(cx, SETTLE).await;
+            }
+            wait(cx, SETTLE * 2).await;
+            picture("cubemx-done", cx).await?;
             cx.update(|_, cx| cx.quit())?;
             return Ok(());
         }

@@ -4,6 +4,7 @@
 mod cube;
 mod frameworks;
 mod install;
+mod nordic;
 mod pico;
 mod registers;
 mod sdk;
@@ -19,7 +20,7 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
-pub use cube::{CUBE_F0, CUBE_F4, TOOLS_VARIABLE, cube_available, cube_root};
+pub use cube::{CUBE_F0, CUBE_F4, TOOLS_VARIABLE, cube_available, cube_mx, cube_root};
 pub use frameworks::{Environment, EspIdf, esp_idf, framework_compilers, zephyr, zephyr_workspace};
 pub use install::{Download, download, install, licence, licence_text};
 pub use pico::{PicoBoard, missing_pico_sdk, pico, pico_boards, pico_sdk, pico_version};
@@ -543,6 +544,35 @@ fn cube_plugins() -> Vec<PathBuf> {
         let found = children(Path::new("/opt/st"), "stm32cubeide");
         found.into_iter().map(|f| f.join("plugins")).collect()
     }
+}
+
+/// Opens a file in a program. On macOS, a program is a folder that ends in
+/// `.app`, and the path can also lead into it.
+pub fn open_with(program: &Path, file: &Path) -> std::io::Result<()> {
+    let is_app = |folder: &&Path| folder.extension().is_some_and(|kind| kind == "app");
+    let app = program.ancestors().find(is_app);
+    let mut command = match app.filter(|_| cfg!(target_os = "macos")) {
+        Some(app) => {
+            let mut command = std::process::Command::new("open");
+            command.arg("-a").arg(app);
+            command
+        }
+        None => std::process::Command::new(program),
+    };
+    let null = std::process::Stdio::null;
+    command
+        .arg(file)
+        .stdin(null())
+        .stdout(null())
+        .stderr(null());
+    let mut child = command.spawn()?;
+    // Nobody waits for the program itself, but `open` ends at once.
+    if app.is_some() && cfg!(target_os = "macos") && !child.wait()?.success() {
+        return Err(std::io::Error::other(
+            "macOS could not open the application",
+        ));
+    }
+    Ok(())
 }
 
 /// Folders whose name starts with `prefix`, newest version first.

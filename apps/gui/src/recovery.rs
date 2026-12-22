@@ -126,7 +126,13 @@ mod tests {
         copy.write("newer").unwrap();
         // As if the program had ended.
         drop(copy);
-        let mut found = lost(&folder);
+        // A program that another test starts in this moment has the lock too,
+        // until it really runs.
+        let mut tries = (0..100).map(|_| {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            lost(&folder)
+        });
+        let mut found = tries.find(|found| !found.is_empty()).unwrap();
         assert_eq!(found.len(), 1);
         assert!(lost(&folder).is_empty(), "it has an owner again");
         let found = found.remove(0);

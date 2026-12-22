@@ -36,6 +36,7 @@ mod search;
 mod shell;
 mod size_view;
 mod start;
+mod vendor_tools;
 mod wizard;
 mod workbench;
 

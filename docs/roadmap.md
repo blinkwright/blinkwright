@@ -86,7 +86,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** See and change every variable, register and byte of a running board.
 
-26 of 27 functions done, 1 in preview.
+27 of 27 functions done, 0 in preview.
 
 ### Work to do
 
@@ -122,13 +122,13 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [x] Save the state of the board and open it later without hardware
 - [x] RTT terminal
 - [x] Semihosting output
-- [ ] Every debug function as a command *(preview)*
+- [x] Every debug function as a command
 
 ## 4. Build and projects
 
 **Goal:** From a new folder to a program running on the board, with nothing else installed by hand.
 
-25 of 35 functions done, 9 in preview.
+29 of 35 functions done, 5 in preview.
 
 ### Work to do
 
@@ -157,7 +157,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [x] Discover MCU names from local vendor catalogs and SDKs
 - [x] Show target provenance, memory regions and separate build, flash and debug capabilities
 - [x] Edit linker memory regions with overlap and address checks
-- [ ] Map sections, stack, heap and reserved ranges with a link map view *(preview)*
+- [x] Map sections, stack, heap and reserved ranges with a link map view
 - [x] Configure pre-build and post-build programs and arguments
 - [x] Show what a build runs, with the compiler and linker calls
 - [x] Edit defines, include paths, optimization, warnings and build profiles
@@ -165,20 +165,20 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [x] Show the version of each tool, and choose the compiler and clangd
 - [x] Show file type icons in the workspace and tabs
 - [x] Browse binary files by offset, hex bytes and ASCII
-- [ ] Inspect Intel HEX addresses, gaps, records and checksums *(preview)*
+- [x] Inspect Intel HEX addresses, gaps, records and checksums
 - [x] Switch between Markdown source and rendered preview
-- [ ] Open CubeMX and other project formats as text or in a registered tool *(preview)*
+- [x] Open CubeMX and other project formats as text or in a registered tool
 - [ ] Run external static analysis with MISRA C and other safety rule profiles *(preview)*
 - [x] New project from a chip or a board
 - [x] STM32 HAL blink starters with pinned CubeF0 and CubeF4 packages
-- [ ] Open STM32CubeMX projects that use CMake *(preview)*
+- [x] Open STM32CubeMX projects that use CMake
 - [x] Flash and RAM use by region, file and symbol
 
 ## 5. Version control
 
 **Goal:** See, commit and exchange changes with Git without leaving the window, and without ever losing work.
 
-17 of 18 functions done, 1 in preview.
+18 of 18 functions done, 0 in preview.
 
 ### Work to do
 
@@ -204,7 +204,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [x] Flash and RAM that the changes cost since the last commit
 - [x] New projects with a repository and a first commit
 - [x] Warn before a commit with private keys or very large files
-- [ ] Review what CubeMX changed when it generated again *(preview)*
+- [x] Review what CubeMX changed when it generated again
 - [x] Get missing submodules and bring others to the expected commit
 - [x] Follow what a terminal does to the repository
 - [x] Changes and commits for assistants, and `blinkwright changes`
@@ -231,7 +231,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** Program and debug an nRF5x or an ESP32 board as easily as an STM32, with or without Zephyr.
 
-11 of 18 functions done, 5 in preview.
+14 of 18 functions done, 2 in preview.
 
 ### Work to do
 
@@ -242,17 +242,17 @@ The steps are in the order of work and have no dates. All functions by area are 
 ### Functions
 
 - [x] Nordic nRF5x: identify and program
-- [ ] Nordic nRF5x: full debugging *(preview)*
+- [x] Nordic nRF5x: full debugging
 - [ ] Nordic nRF5x: unlock a protected chip
 - [x] Nordic nRF5x: program a SoftDevice or a bootloader together with the program
 - [ ] Nordic nRF5x: keep the radio alive at a breakpoint
-- [ ] Zephyr: open, build and program projects *(preview)*
+- [x] Zephyr: open, build and program projects
 - [x] Zephyr: choose the board from a list
 - [x] Zephyr: find, explain and change the options of Kconfig
 - [x] Zephyr: devices, pins and settings of the devicetree
 - [x] Zephyr: connect parts to I2C and SPI and choose pins in the devicetree
 - [x] Zephyr: threads with their stacks and state
-- [ ] ESP32: program through USB or a serial port *(preview)*
+- [x] ESP32: program through USB or a serial port
 - [x] ESP32: open and build ESP-IDF projects
 - [x] ESP32: serial monitor that explains a crash with source lines
 - [x] ESP32: find, explain and change the options of ESP-IDF

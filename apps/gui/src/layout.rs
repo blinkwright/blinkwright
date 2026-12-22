@@ -415,7 +415,14 @@ impl Workbench {
         })
         .context_menu(move |_, entry, menu, _, cx| {
             let path = PathBuf::from(entry.item().id.as_str());
-            let menu = file_menu(menu, path.clone(), entry.is_folder(), &menu_view);
+            let open_label = menu_view.read(cx).open_external_label(&path);
+            let menu = file_menu(
+                menu,
+                path.clone(),
+                entry.is_folder(),
+                open_label.into(),
+                &menu_view,
+            );
             if entry.is_folder() {
                 return menu;
             }
@@ -1176,6 +1183,7 @@ fn file_menu(
     menu: PopupMenu,
     path: PathBuf,
     is_folder: bool,
+    open_label: SharedString,
     view: &Entity<Workbench>,
 ) -> PopupMenu {
     let folder = if is_folder {
@@ -1184,7 +1192,7 @@ fn file_menu(
         path.parent().unwrap_or(Path::new("")).to_owned()
     };
     type Command = fn(&mut Workbench, PathBuf, &mut Window, &mut Context<Workbench>);
-    let item = |label: &'static str, target: &PathBuf, run: Command| {
+    let item = |label: SharedString, target: &PathBuf, run: Command| {
         let (view, target) = (view.clone(), target.clone());
         PopupMenuItem::new(label).on_click(move |_, window, cx| {
             let (view, target) = (view.clone(), target.clone());
@@ -1197,29 +1205,41 @@ fn file_menu(
     let menu = if is_folder {
         menu
     } else {
-        let menu = menu.item(item("Open to the side", &path, Workbench::open_beside));
         let menu = menu.item(item(
-            "View bytes on disk…",
+            "Open to the side".into(),
+            &path,
+            Workbench::open_beside,
+        ));
+        let menu = menu.item(item(
+            "View bytes on disk…".into(),
             &path,
             |_, path, window, cx| crate::byte_view::open(path, window, cx),
         ));
         if crate::files::external_project(&path) {
-            menu.item(item(
-                "Open in associated application…",
-                &path,
-                Workbench::open_external,
-            ))
+            let menu = menu
+                .item(item(open_label, &path, Workbench::open_external))
+                .item(item(
+                    "Open with another application…".into(),
+                    &path,
+                    Workbench::choose_application,
+                ));
+            if crate::vendor_tools::can_generate(&path) {
+                let label = "Generate the code again…".into();
+                menu.item(item(label, &path, Workbench::ask_to_generate))
+            } else {
+                menu
+            }
         } else {
             menu
         }
     };
-    menu.item(item("New file…", &folder, Workbench::new_file))
-        .item(item("New folder…", &folder, Workbench::new_folder))
+    menu.item(item("New file…".into(), &folder, Workbench::new_file))
+        .item(item("New folder…".into(), &folder, Workbench::new_folder))
         .item(PopupMenuItem::separator())
-        .item(item("Rename…", &path, Workbench::rename))
-        .item(item("Move to trash…", &path, Workbench::delete))
+        .item(item("Rename…".into(), &path, Workbench::rename))
+        .item(item("Move to trash…".into(), &path, Workbench::delete))
         .item(PopupMenuItem::separator())
-        .item(item(reveal_label(), &path, |_, path, _, cx| {
+        .item(item(reveal_label().into(), &path, |_, path, _, cx| {
             cx.reveal_path(&path)
         }))
 }

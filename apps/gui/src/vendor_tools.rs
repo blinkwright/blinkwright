@@ -1,0 +1,195 @@
+//! Opens files of CubeMX, Keil and IAR in their own programs, and lets
+//! CubeMX generate its code again.
+
+use std::path::{Path, PathBuf};
+
+use gpui_kit::{
+    component::{WindowExt as _, notification::Notification},
+    *,
+};
+
+use crate::{
+    files, git,
+    question::{Answer, Question, Tone},
+    workbench::{Side, Workbench},
+};
+
+fn kind(path: &Path) -> String {
+    let kind = path.extension().unwrap_or_default();
+    kind.to_string_lossy().to_ascii_lowercase()
+}
+
+/// Only STM32CubeMX before version 2 can work without its window.
+pub(crate) fn can_generate(path: &Path) -> bool {
+    kind(path) == "ioc"
+}
+
+impl Workbench {
+    /// The program that the user chose for such files, or CubeMX for its own.
+    /// `None` leaves the choice to the system.
+    fn application(&self, path: &Path) -> Option<PathBuf> {
+        let chosen = self.history.applications.get(&kind(path)).cloned();
+        let chosen = chosen.filter(|program| program.exists());
+        chosen.or_else(|| can_generate(path).then(tools::cube_mx).flatten())
+    }
+
+    pub(crate) fn open_external_label(&self, path: &Path) -> String {
+        let Some(program) = self.application(path) else {
+            return "Open in its application".into();
+        };
+        let name = program.file_stem().unwrap_or_default().to_string_lossy();
+        format!("Open in {name}")
+    }
+
+    /// A program reads the file from the disk, so it must be as in the editor.
+    fn is_ready_for_others(
+        &self,
+        path: &Path,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let problem = if self.documents.iter().any(|d| d.is(path) && d.modified) {
+            "Save your changes before opening the file externally."
+        } else if !files::external_project(path) || !path.is_file() || path.is_symlink() {
+            "Choose the original vendor project file."
+        } else {
+            return true;
+        };
+        window.push_notification(Notification::error(problem), cx);
+        false
+    }
+
+    pub(crate) fn open_external(
+        &mut self,
+        path: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.is_ready_for_others(&path, window, cx) {
+            return;
+        }
+        let Some(program) = self.application(&path) else {
+            return cx.open_with_system(&path);
+        };
+        if let Err(error) = tools::open_with(&program, &path) {
+            let text = format!("{} does not start: {error}", program.display());
+            window.push_notification(Notification::error(text), cx);
+        }
+    }
+
+    pub(crate) fn choose_application(
+        &mut self,
+        path: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.is_ready_for_others(&path, window, cx) {
+            return;
+        }
+        let answer = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some("Open with".into()),
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            if let Ok(Ok(Some(mut paths))) = answer.await
+                && let Some(program) = paths.pop()
+            {
+                this.update_in(cx, |this, window, cx| {
+                    this.remember_application(&path, program);
+                    this.open_external(path, window, cx);
+                })
+                .ok();
+            }
+        })
+        .detach();
+    }
+
+    pub(crate) fn remember_application(&mut self, path: &Path, program: PathBuf) {
+        self.history.applications.insert(kind(path), program);
+        self.save_history();
+    }
+
+    pub(crate) fn ask_to_generate(
+        &mut self,
+        path: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Err(why) = client::cubemx::program() {
+            return window.push_notification(Notification::error(why), cx);
+        }
+        let folder = path.parent().unwrap_or(Path::new("")).to_owned();
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        let question = Question::new("Generate the code of CubeMX again?")
+            .lead(format!(
+                "STM32CubeMX writes its files as {name} describes them."
+            ))
+            .note(
+                Tone::Danger,
+                "Code outside of USER CODE is lost",
+                "Also the USER CODE places of features that are switched off now.",
+            );
+        let state = self.git.read(cx);
+        let changes = state.snapshot().changes.len();
+        let question = match state.repository() {
+            None => question.note(
+                Tone::Warning,
+                "Nothing can bring it back",
+                "This project has no version control.",
+            ),
+            Some(_) if changes > 0 => question.note(
+                Tone::Warning,
+                format!("{} not committed", git::count(changes, "file")),
+                "Commit first, so that Git can bring back what is lost.",
+            ),
+            Some(_) => question.note(
+                Tone::Safe,
+                "Git can bring everything back",
+                "The Git panel shows what CubeMX has changed.",
+            ),
+        };
+        let view = cx.entity();
+        let answer: Answer = Box::new(move |window, cx| {
+            let folder = folder.clone();
+            view.update(cx, |this, cx| this.generate(folder, window, cx));
+        });
+        question.ask(vec![("Generate the code", answer)], window, cx);
+    }
+
+    fn generate(&mut self, folder: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        if self.generating || !self.save_all(window, cx) {
+            return;
+        }
+        self.generating = true;
+        window.push_notification(Notification::info("CubeMX generates the code…"), cx);
+        let work = cx
+            .background_executor()
+            .spawn(async move { client::cubemx::generate(&folder, &|| false) });
+        cx.spawn_in(window, async move |this, cx| {
+            let result = work.await;
+            this.update_in(cx, |this, window, cx| {
+                this.generating = false;
+                this.refresh(window, cx);
+                let note = match result {
+                    Ok(done) if done.changed.is_empty() => {
+                        Notification::success("CubeMX has changed nothing.")
+                    }
+                    Ok(done) => {
+                        if this.git.read(cx).repository().is_some() {
+                            this.side = Side::Git;
+                        }
+                        let count = git::count(done.changed.len(), "file");
+                        Notification::success(format!("CubeMX has changed {count}."))
+                    }
+                    Err(why) => Notification::error(why).autohide(false),
+                };
+                window.push_notification(note, cx);
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+}

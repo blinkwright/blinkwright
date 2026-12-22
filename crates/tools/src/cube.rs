@@ -7,6 +7,7 @@ use std::{
 
 use crate::{
     Tool,
+    frameworks::homes,
     install::tools_folder,
     sources::{Part, Sources, archive, file},
 };
@@ -159,6 +160,23 @@ pub const CUBE_F4: CubePackage = CubePackage {
         ],
     },
 };
+
+/// The program STM32CubeMX. Its installer sets the variable on Windows.
+pub fn cube_mx() -> Option<PathBuf> {
+    let name = format!("STM32CubeMX{}", env::consts::EXE_SUFFIX);
+    let chosen = env::var_os("STM32CubeMX_PATH").map(PathBuf::from);
+    let mut folders: Vec<_> = chosen.into_iter().collect();
+    for app in ["STMicroelectronics/STM32CubeMX.app", "STM32CubeMX.app"] {
+        folders.push(Path::new("/Applications").join(app).join("Contents/MacOs"));
+    }
+    folders.push(r"C:\Program Files\STMicroelectronics\STM32Cube\STM32CubeMX".into());
+    folders.extend(homes(&[
+        "STM32CubeMX",
+        "STMicroelectronics/STM32Cube/STM32CubeMX",
+    ]));
+    let programs = folders.into_iter().map(|folder| folder.join(&name));
+    programs.into_iter().find(|path| path.is_file())
+}
 
 pub(crate) fn package(tool: Tool) -> Option<CubePackage> {
     match tool {

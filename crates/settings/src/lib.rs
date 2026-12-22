@@ -5,6 +5,7 @@
 
 pub mod hooks;
 use std::{
+    collections::BTreeMap,
     env, fs, io,
     path::{Path, PathBuf},
 };
@@ -125,6 +126,8 @@ pub struct History {
     pub without_guide: Vec<PathBuf>,
     /// Sections of the debug panel that show only their title.
     pub folded_sections: Vec<String>,
+    /// The program for files of other tools, by their ending.
+    pub applications: BTreeMap<String, PathBuf>,
 }
 
 impl History {

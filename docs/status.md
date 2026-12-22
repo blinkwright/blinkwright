@@ -1,6 +1,6 @@
 # Status
 
-Last change: 22 December 2026. Update this page at the end of each piece of work.
+Last change: 23 December 2026. Update this page at the end of each piece of work.
 
 ## Where the work stands
 
@@ -20,6 +20,12 @@ The details are in [hardware.md](hardware.md).
 
 ## Current development
 
+- CubeMX opens from the menu of an `.ioc` file, and generates the code again from the window, with `blinkwright cubemx --generate` and over MCP. `crates/client/src/cubemx.rs` does it. CubeMX always ends without an error, so its answers `OK` and `KO` are read. Tried with CubeMX 6.19 on macOS, in the window, on the command line and over MCP, also with a space in the path. A name with a space made CubeMX show a dialog and wait, so such a project is refused before. A missing package is refused too, because CubeMX might download it. Windows and Linux were not tried.
+- Keil, IAR and CubeMX files can be opened with an application that the user chooses. It is remembered for each kind of file.
+- A segment or an address of an Intel HEX file leads to its record, and damaged records are listed with the reason.
+- The linker map shows how much of the stack and the heap a stopped program has in use. Tried with the emulated chip.
+- The toolchain bundle of the nRF Connect SDK is found by itself. This was tried only with files made by hand, not with an installation.
+- Writing an ESP32 through its serial port has a test with Espressif's emulator: `cargo test -p engine --test esp -- --ignored`.
 - The tabs of open files can be dragged to another place. A right click offers to close this one, the others, those to the right, the saved ones or all, to open the file to the side, and to copy its path. One question asks about all changed files.
 - The sections of the debug panel have titles with a background and an arrow. A click folds a section, and the program remembers which ones are folded.
 - **Settings → Tools** and `blinkwright doctor` show the version of each tool. The compiler and clangd have a list of all copies on the computer to choose from. For the others, the newest one is right. The version of J-Link comes from the name of its folder, because its library was not asked.

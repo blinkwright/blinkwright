@@ -1,8 +1,8 @@
 //! Passive file previews from a text snapshot. No HTML renderer, link navigation or external resources.
-use crate::{link_map, linker};
+use crate::{hex, link_map, linker};
 use markdown::mdast::Node;
 use serde::Serialize;
-use std::{fs, io::Read, path::Path};
+use std::{collections::HashMap, fs, io::Read, path::Path};
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -22,6 +22,13 @@ pub enum Block {
         length: usize,
         gap: u64,
         sample: String,
+        /// Its first record, counted from 1.
+        line: usize,
+    },
+    /// A record of an Intel HEX file that cannot be read.
+    Damaged {
+        line: usize,
+        problem: String,
     },
     Compiler(crate::compiler::Options),
     Region(linker::Region),
@@ -42,7 +49,9 @@ impl Block {
                 length,
                 gap,
                 sample,
+                ..
             } => format!("{address:#010X}   {length} bytes   gap {gap}   {sample}"),
+            Self::Damaged { line, problem } => format!("Line {line}   {problem}"),
             Self::Region(r) => format!(
                 "{} ({})   {:#010X} – {:#010X}   {} bytes\n{}",
                 r.name,
@@ -158,6 +167,20 @@ pub fn blocks(path: &Path, source: &str) -> Result<Vec<Block>, String> {
             if source.len() > 16 * 1024 * 1024 {
                 return Err("Choose a HEX file up to 16 MiB.".into());
             }
+            let records = hex::records(source);
+            let damaged = records.iter().filter_map(|record| {
+                let (line, problem) = (record.line, record.problem.clone()?);
+                Some(Block::Damaged { line, problem })
+            });
+            let damaged: Vec<_> = damaged.take(2048).collect();
+            if !damaged.is_empty() {
+                return Ok(damaged);
+            }
+            let lines: HashMap<_, _> = records
+                .iter()
+                .filter(|record| record.length > 0)
+                .filter_map(|record| Some((record.address?, record.line)))
+                .collect();
             let mut end = None;
             let mut rows = Vec::new();
             let mut parts = probe::image::from_hex(source)?;
@@ -177,6 +200,7 @@ pub fn blocks(path: &Path, source: &str) -> Result<Vec<Block>, String> {
                     length: part.data.len(),
                     gap,
                     sample,
+                    line: lines.get(&part.address).copied().unwrap_or(1),
                 });
                 end = Some(addr + part.data.len() as u64);
             }
@@ -360,8 +384,11 @@ mod tests {
             Block::Segment {
                 address: 0x08000020,
                 gap: 12,
+                line: 3,
                 ..
             }
         ));
+        let damaged = blocks(Path::new("fw.hex"), ":020000040800F3\n:00000001FF").unwrap();
+        assert!(matches!(damaged[..], [Block::Damaged { line: 1, .. }]));
     }
 }

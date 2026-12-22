@@ -101,6 +101,19 @@ blinkwright cubemx --import STM32F401RE
 
 Inspection reads MCU metadata and suggests a build command. Import checks the chip again and creates only `blinkwright.toml`. Neither operation runs the build, launches CubeMX or replaces files. If the part number is ambiguous, review the target in CubeMX. If CMake files are missing, generate them there and reopen the folder. Check the build command and target before building or programming.
 
+### Generating the code again
+
+```sh
+blinkwright cubemx --open
+blinkwright cubemx --generate
+```
+
+The first command opens the `.ioc` file in CubeMX. The second one lets CubeMX write its files again without its window, and lists those that changed. In the window, both are in the menu of the `.ioc` file (right click). Over MCP it is `generate_cubemx`.
+
+**CubeMX removes code outside of `USER CODE BEGIN` and `END`**, and also the `USER CODE` places of features that are switched off. Commit first. The window says how many files are not committed, and `blinkwright changes` shows what is gone.
+
+Blinkwright looks for CubeMX in its usual folders, and in `STM32CubeMX_PATH`. It refuses two projects for which CubeMX would open a dialog or start a download: a CMake project whose name has spaces or special characters, and one whose package of drivers is not installed. CubeMX is stopped after three minutes. Projects of STM32CubeMX2 are generated in STM32CubeMX2.
+
 ### STM32CubeMX2
 
 STM32CubeMX2 writes an `.ioc2` file and one folder for each export. Export for **CMake** there. The window can open the outer folder and then goes to the CMake project by itself. The command line and the MCP server need the folder of the CMake project, and `blinkwright cubemx` in the outer folder names it.
@@ -128,10 +141,11 @@ No file is replaced, and nothing of the other tool is changed or started. The ne
 
 ## Viewing files
 
-Use the preview control above a Markdown, .hex, .ihex, .ld or GNU ld .map source tab. Intel HEX shows addresses, gaps and the first bytes of each segment after validation. Markdown loads no external resources. In a GNU ld MEMORY block select a region to change its origin and length. Use one numeric ORIGIN and LENGTH pair per line. Expressions and includes require manual editing. Review the memory limits in the device documentation before saving. Editor changes support Undo and follow your auto-save setting.
+Use the preview control above a Markdown, .hex, .ihex, .ld or GNU ld .map source tab. Intel HEX shows addresses, gaps and the first bytes of each segment after validation. A click on a segment, or **Go to address**, shows its record in the source. If records are damaged, the view lists them with the reason. Markdown loads no external resources. In a GNU ld MEMORY block select a region to change its origin and length. Use one numeric ORIGIN and LENGTH pair per line. Expressions and includes require manual editing. Review the memory limits in the device documentation before saving. Editor changes support Undo and follow your auto-save setting.
 
 ```sh
 blinkwright preview firmware.hex
+blinkwright preview firmware.hex --address 0x08004000
 blinkwright preview memory.ld --json
 blinkwright preview memory.ld --region FLASH 0x08004000 496K
 blinkwright preview memory.ld --reserve BOOT 0x08000000 16K
@@ -283,6 +297,8 @@ The editor recognizes the original starter sections and intact generated reserva
 ### Reading a linker map
 
 Open a GNU ld .map file and select **Linker map** to inspect the named MEMORY regions and the output sections with their addresses and sizes. The load address is shown when GNU ld records one, for example for initialized data copied from flash to RAM. Region names are matches by address containment. Overlapping regions can have more than one match. Known debug metadata is excluded from that matching. The map describes a previous link. Use **Compare with…** to select a newer map and see the changed regions, section placements and size differences.
+
+While a program is stopped in the debugger, the view also shows how much of the stack and the heap it has in use. The same numbers come from `blinkwright stack` and `blinkwright heap`.
 
 The bars count the union of execution ranges fully contained in each region. Overlays count once and overlapping ranges are flagged. The JSON fields `run_bytes` and `uncovered_bytes` describe this coverage. An uncovered address can still hold a load image or be unavailable because of alignment. GNU ld can report 100% RAM when the stack reaches the highest address even with a gap below it. Use the map to inspect the individual sections.
 
@@ -738,6 +754,7 @@ The assistant works in the same session as the window, so you see each stop and 
 | `list_chips` | Observe | Search by optional `text`, returning sources, total count and up to 100 names |
 | `inspect_cubemx` | Observe | Read the chip and proposed build command in the current folder |
 | `import_cubemx` | Modify | Confirm `expected_chip` and create settings for a CubeMX CMake project |
+| `generate_cubemx` | Modify | Let STM32CubeMX write the files of the `.ioc` project again. Code outside of `USER CODE` is lost |
 | `inspect_project_import` | Observe | Configurations of STM32CubeIDE, Keil and IAR projects in the current folder |
 | `import_project` | Modify | Import one `configuration`. Existing files stay |
 | `check_starter` | Observe | Check tools for a board ID without creating files |

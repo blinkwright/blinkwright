@@ -172,7 +172,7 @@ const TOOLS: &[Tool] = &[
         description: "Preview STM32 starter compiler, linker and export options or custom sections without writing. Inspect Markdown, Intel HEX, GNU ld regions or linker map output sections. Compare two maps, edit a region, split RAM, place STM32 .data and .bss or reserve heap and stack or declare a reserved range in a validated linker draft without writing it.",
         properties: || {
             let region = json!({"type":"object","properties":{"name":{"type":"string"},"origin":{"type":"string"},"length":{"type":"string"}},"required":["name","origin","length"]});
-            json!({"file":{"type":"string"},"compare":{"type":"string","description":"Newer GNU ld map to compare with the first file"},"offset":{"type":"integer","minimum":0,"description":"First preview block"},"limit":{"type":"integer","minimum":1,"maximum":100,"description":"Number of preview blocks"},"region":region,"reserve":region,
+            json!({"file":{"type":"string"},"address":{"type":"string","description":"Show only the Intel HEX record with this address, such as 0x08004000"},"compare":{"type":"string","description":"Newer GNU ld map to compare with the first file"},"offset":{"type":"integer","minimum":0,"description":"First preview block"},"limit":{"type":"integer","minimum":1,"maximum":100,"description":"Number of preview blocks"},"region":region,"reserve":region,
             "place":{"type":"object","properties":{"data":{"type":"string"},"bss":{"type":"string"}},"required":["data","bss"],"additionalProperties":false},
             "section":{"type":"object","properties":{"name":{"type":"string"},"region":{"type":"string","description":"FLASH for constants, RAM banks for uninitialized buffers"}},"required":["name","region"],"additionalProperties":false},
             "remove_section":{"type":"string"},
@@ -235,6 +235,7 @@ const TOOLS: &[Tool] = &[
                 split_ram: Option<SplitRam>,
                 heap_stack: Option<HeapStack>,
                 file: String,
+                address: Option<String>,
                 region: Option<Edit>,
                 reserve: Option<Edit>,
                 compare: Option<String>,
@@ -249,6 +250,7 @@ const TOOLS: &[Tool] = &[
                 split_ram,
                 heap_stack,
                 file,
+                address,
                 region,
                 reserve,
                 compare,
@@ -268,12 +270,17 @@ const TOOLS: &[Tool] = &[
             .into_iter()
             .filter(|v| *v)
             .count();
-            if edits > 1 || edits == 1 && (compare.is_some() || offset.is_some() || limit.is_some())
-            {
+            let pages = offset.is_some() || limit.is_some();
+            let views = usize::from(compare.is_some()) + usize::from(address.is_some());
+            if edits + views > 1 || (edits == 1 || address.is_some()) && pages {
                 return Err("Choose one draft or a paginated preview.".into());
             }
             let path = workspace_file(chip, &file)?;
             let text = project::preview::read(&path)?;
+            if let Some(address) = address {
+                let address = project::bytes::offset(&address)?;
+                return to_json(&project::hex::find(&text, address)?);
+            }
             let draft = if let Some(o) = compiler {
                 Some(project::compiler::patch(&path, &text, o)?)
             } else if let Some(r) = section {
@@ -775,6 +782,19 @@ const TOOLS: &[Tool] = &[
             }
             let Import { expected_chip } = read(arguments)?;
             to_json(&project::cubemx::import(&chip.path("."), &expected_chip)?)
+        },
+    },
+    Tool {
+        name: "generate_cubemx",
+        title: "Generate CubeMX code again",
+        level: Level::Modify,
+        description: "Let STM32CubeMX write the files of the .ioc project in the current folder again, for example after a change of the .ioc file. It REMOVES code outside of USER CODE BEGIN and END, and places of features that are switched off. Commit first, and look at git_changes after it. Returns the changed files. Takes about 15 seconds.",
+        properties: || json!({}),
+        required: &[],
+        run: |chip, arguments| {
+            let Nothing {} = read(arguments)?;
+            let stop = || chip.check_cancelled().is_err();
+            to_json(&client::cubemx::generate(&chip.path("."), &stop)?)
         },
     },
     Tool {

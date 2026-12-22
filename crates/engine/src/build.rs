@@ -261,9 +261,13 @@ pub(crate) fn boards(folder: &Path, compiler: Option<&Path>) -> Result<Vec<Board
     }
     let environment = tools::zephyr(folder, compiler)?;
     let mut west = Command::new(if cfg!(windows) { "west.exe" } else { "west" });
-    // Found in the search path that the next line sets.
-    if let Some(own) = environment.folders.first() {
-        west = Command::new(own.join("west"));
+    // The system looks in the search path of Blinkwright, not in the new one.
+    let own = environment.folders.iter().map(|folder| {
+        let name = format!("west{}", std::env::consts::EXE_SUFFIX);
+        folder.join(name)
+    });
+    if let Some(own) = own.into_iter().find(|path| path.is_file()) {
+        west = Command::new(own);
     }
     environment.apply(&mut west, tools::search_path_for_builds(compiler));
     if let Some(workspace) = tools::zephyr_workspace(folder) {

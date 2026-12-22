@@ -2,6 +2,7 @@
 
 pub mod analysis;
 pub mod build_plan;
+pub mod cubemx;
 pub mod events;
 pub mod setup;
 

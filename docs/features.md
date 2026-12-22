@@ -2,7 +2,7 @@
 
 # Features
 
-**140 of 169 done**, 21 in preview. The order of work is in the [roadmap](roadmap.md).
+**149 of 169 done**, 12 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -35,7 +35,7 @@
 
 ## Version control
 
-17 of 18 done
+18 of 18 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -53,7 +53,7 @@
 | Flash and RAM that the changes cost since the last commit<br><sub>Compared with the last commit that was built on this computer</sub> | [● Done](../crates/versions/tests/builds.rs) | Version control |
 | New projects with a repository and a first commit | [● Done](../crates/versions/tests/builds.rs) | Version control |
 | Warn before a commit with private keys or very large files | [● Done](../apps/gui/src/git/window_tests.rs) | Version control |
-| Review what CubeMX changed when it generated again<br><sub>Generated files apart from own changes, and a warning when code of the user is gone. With CubeMX 6.19 the groups and the warning about lines outside of `USER CODE` were right. The one about lost `USER CODE` places was seen only with files made by hand</sub> | ◐ Preview | Version control |
+| Review what CubeMX changed when it generated again<br><sub>Generated files apart from own changes, and a warning when code of the user is gone. Tried with CubeMX 6.19, also with a `USER CODE` place that it removed. A lost line is not reported if it was committed together with the generated files</sub> | [● Done](../crates/versions/tests/cubemx.rs) | Version control |
 | Get missing submodules and bring others to the expected commit | [● Done](../crates/git/tests/repositories.rs) | Version control |
 | Follow what a terminal does to the repository | [● Done](../apps/gui/src/git/window_tests.rs) | Version control |
 | Changes and commits for assistants, and `blinkwright changes`<br><sub>Never push, pull or discard</sub> | [● Done](../apps/cli/tests/versions.rs) | Version control |
@@ -105,22 +105,22 @@
 
 ## Nordic, ESP32 and Zephyr
 
-11 of 18 done
+14 of 18 done
 
 | Function | Status | Step |
 | --- | --- | --- |
 | Nordic nRF5x: identify and program<br><sub>nRF51 and nRF52 through any probe, nRF53 and nRF54 through J-Link. Tested on an nRF52832 and an nRF54L15 with J-Link. The nRF51 works on the emulated chip. The nRF53 was not tried</sub> | [● Done](../crates/engine/tests/session.rs) | Nordic, ESP32 and Zephyr |
-| Nordic nRF5x: full debugging<br><sub>The nRF51 works on the emulated chip. Tested on an nRF52832 with J-Link. Both cores of the nRF5340 need several cores in one session. Tested on an nRF54L15 with J-Link and Zephyr, in the window too, without SWO</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
+| Nordic nRF5x: full debugging<br><sub>Tested on an nRF52832 and an nRF54L15 with J-Link, the nRF54L15 without SWO. The nRF51 works on the emulated chip. The second core of the nRF5340 belongs to the debugging of several cores</sub> | [● Done](../crates/engine/tests/session.rs) | Nordic, ESP32 and Zephyr |
 | Nordic nRF5x: unlock a protected chip<br><sub>Erases the whole chip. Always ask first</sub> | ○ Planned | Nordic, ESP32 and Zephyr |
 | Nordic nRF5x: program a SoftDevice or a bootloader together with the program<br><sub>`extra` in the project file, and MCUboot of a Zephyr build by itself. Tested on an nRF52832 with J-Link: the SoftDevice S132 7.0.0, enabled by the program, and MCUboot without a signature key. Parts that meet are refused</sub> | [● Done](../crates/engine/tests/session.rs) | Nordic, ESP32 and Zephyr |
 | Nordic nRF5x: keep the radio alive at a breakpoint<br><sub>J-Link monitor mode</sub> | ○ Planned | Nordic, ESP32 and Zephyr |
-| Zephyr: open, build and program projects<br><sub>Through `west`. Builds, programs and debugs on the emulated chip. The toolchain bundle of the nRF Connect SDK is not found by itself yet. Tested on an nRF52-DK</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
+| Zephyr: open, build and program projects<br><sub>Through `west`. Tested on an nRF52-DK and an nRF54L15-DK. The toolchain bundle of the nRF Connect SDK is found by itself, tried only with files made by hand</sub> | [● Done](../crates/engine/tests/session.rs) | Nordic, ESP32 and Zephyr |
 | Zephyr: choose the board from a list | [● Done](../crates/engine/src/build.rs) | Nordic, ESP32 and Zephyr |
 | Zephyr: find, explain and change the options of Kconfig<br><sub>Shows what else changes before it saves. Tried with Zephyr 4.5 on macOS</sub> | [● Done](../crates/engine/src/config/mod.rs) | Nordic, ESP32 and Zephyr |
 | Zephyr: devices, pins and settings of the devicetree<br><sub>Warns if two devices share pins or hardware. Saves in an overlay. Tried with Zephyr 4.5 on macOS</sub> | [● Done](../crates/engine/src/devicetree/mod.rs) | Nordic, ESP32 and Zephyr |
 | Zephyr: connect parts to I2C and SPI and choose pins in the devicetree<br><sub>Also turns on the options of the driver. Pins of STM32 and nRF. Built with Zephyr 4.5 on macOS, not yet tried with a real sensor</sub> | [● Done](../crates/engine/src/devicetree/mod.rs) | Nordic, ESP32 and Zephyr |
 | Zephyr: threads with their stacks and state<br><sub>Emulated Cortex-M0, M3, M4 and M33. Tested on an nRF52-DK and an nRF54L15-DK</sub> | [● Done](../crates/engine/tests/session.rs) | Nordic, ESP32 and Zephyr |
-| ESP32: program through USB or a serial port<br><sub>Through Espressif's own tools. Tested on an ESP32-C6 both ways, by hand. An automated test is missing</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
+| ESP32: program through USB or a serial port<br><sub>Through Espressif's own tools. Tested on an ESP32-C6 both ways, and through the serial port of an emulated ESP32-C3</sub> | [● Done](../crates/engine/tests/esp.rs) | Nordic, ESP32 and Zephyr |
 | ESP32: open and build ESP-IDF projects<br><sub>With the installed ESP-IDF. Built, programmed and debugged on an ESP32-C6</sub> | [● Done](../crates/project/src/system.rs) | Nordic, ESP32 and Zephyr |
 | ESP32: serial monitor that explains a crash with source lines<br><sub>Tested on an ESP32-C6: the lines of a crash were right</sub> | [● Done](../crates/engine/tests/session.rs) | Nordic, ESP32 and Zephyr |
 | ESP32: find, explain and change the options of ESP-IDF<br><sub>Tried with ESP-IDF 6.1 on macOS. Older versions were not tried</sub> | [● Done](../crates/engine/src/config/mod.rs) | Nordic, ESP32 and Zephyr |
@@ -178,7 +178,7 @@
 
 ## Build and flash
 
-25 of 36 done
+29 of 36 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -199,7 +199,7 @@
 | Discover MCU names from local vendor catalogs and SDKs<br><sub>Local CubeMX variants, Nordic Zephyr variants, ESP-IDF headers, starter and J-Link names with source versions when available</sub> | [● Done](../crates/engine/src/catalog.rs) | Build and projects |
 | Show target provenance, memory regions and separate build, flash and debug capabilities<br><sub>Source versions, build declarations, reviewed STM32 ranges, J-Link core device names and separate historical flash/debug checks for exact tested combinations</sub> | [● Done](../crates/engine/src/catalog.rs) | Build and projects |
 | Edit linker memory regions with overlap and address checks<br><sub>Numeric GNU ld regions, undo, stale file checks, reviewed bank limits, unassigned gaps and reserved range drafts with independent linker assertions</sub> | [● Done](../crates/project/src/linker.rs) | Build and projects |
-| Map sections, stack, heap and reserved ranges with a link map view<br><sub>GNU ld map coverage, comparisons and reserved ranges. STM32 starter .data and .bss placement, RAM splits and heap and stack reservations. Map coverage and a review before editing. Exact custom FLASH constants and uninitialized RAM buffers. Runtime measurements pending.</sub> | ◐ Preview | Build and projects |
+| Map sections, stack, heap and reserved ranges with a link map view<br><sub>GNU ld map coverage, comparisons and reserved ranges. STM32 starter .data and .bss placement, RAM splits and heap and stack reservations. Map coverage and a review before editing. Exact custom FLASH constants and uninitialized RAM buffers. The map shows how much of the stack and heap a stopped program uses</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Build and projects |
 | Configure pre-build and post-build programs and arguments<br><sub>Ordered local before and after programs, literal arguments, working directory, timeout and failure policy. MCP reports activation and counts</sub> | [● Done](../crates/engine/src/build.rs) | Build and projects |
 | Show what a build runs, with the compiler and linker calls<br><sub>Compiler and linker calls are those of the last build. The linker call needs Ninja</sub> | [● Done](../apps/cli/tests/starters.rs) | Build and projects |
 | Edit defines, include paths, optimization, warnings and build profiles<br><sub>Choose profile, optimization, defines and probe for new STM32 firmware. Select existing explicit CMake preset pairs and corresponding image paths. Review STM32 starter optimization, debug information, warnings, LTO, definitions, include paths, unused code removal, newlib-nano, C library heap, libraries and linker options</sub> | [● Done](../crates/project/src/compiler.rs) | Build and projects |
@@ -207,13 +207,13 @@
 | Show the version of each tool, and choose the compiler and clangd | [● Done](../crates/tools/src/version.rs) | Build and projects |
 | Show file type icons in the workspace and tabs | [● Done](../apps/gui/src/files.rs) | Build and projects |
 | Browse binary files by offset, hex bytes and ASCII<br><sub>Read-only 256-byte pages, exact resumable hex search and page comparison in GUI, CLI and MCP</sub> | [● Done](../crates/project/src/bytes.rs) | Build and projects |
-| Inspect Intel HEX addresses, gaps, records and checksums<br><sub>Verified segments with gaps and sample bytes. Record navigation pending</sub> | ◐ Preview | Build and projects |
+| Inspect Intel HEX addresses, gaps, records and checksums<br><sub>Verified segments with gaps and sample bytes. A segment or an address leads to its record, and each damaged record is listed with the reason</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Build and projects |
 | Switch between Markdown source and rendered preview<br><sub>Passive text, headings, lists, tables and code. No network or active content</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Build and projects |
-| Open CubeMX and other project formats as text or in a registered tool<br><sub>Workspace command for CubeMX, IAR and Keil via OS associations. Manual application selection remains open</sub> | ◐ Preview | Build and projects |
+| Open CubeMX and other project formats as text or in a registered tool<br><sub>CubeMX is found by itself. For others the system decides, or the user chooses an application for each kind of file</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Build and projects |
 | Run external static analysis with MISRA C and other safety rule profiles<br><sub>clang-tidy for all own files of the last build, with findings in the list of problems, on the command line and over MCP. The GCC analyzer for STM32 starters. MISRA C is pending</sub> | ◐ Preview | Build and projects |
 | New project from a chip or a board<br><sub>Welcome screen, searchable targets, compatible applications, destination validation and optional first build</sub> | [● Done](../apps/cli/tests/starters.rs) | Build and projects |
 | STM32 HAL blink starters with pinned CubeF0 and CubeF4 packages<br><sub>Those for the F031K6, F401RE and F446RE ran on their boards: the LED pin changed every 500 ms</sub> | [● Done](../crates/engine/tests/stm32.rs) | Build and projects |
-| Open STM32CubeMX projects that use CMake<br><sub>Inspect one .ioc file and confirm the chip before import. CubeMX launch and regeneration remain open</sub> | ◐ Preview | Build and projects |
+| Open STM32CubeMX projects that use CMake<br><sub>Confirm the chip before the import, open the .ioc file in CubeMX, and let CubeMX 6 generate the code again without its window. Tried with CubeMX 6.19 on macOS</sub> | [● Done](../crates/client/src/cubemx.rs) | Build and projects |
 | Flash and RAM use by region, file and symbol | [● Done](../apps/cli/tests/starters.rs) | Build and projects |
 | Stack use by call path, without running<br><sub>Arm Cortex-M and 32-bit RISC-V. Compared with GCC for M0, M4, M33 and six kinds of RISC-V. Calls through pointers, recursion and the ROM are named, not counted</sub> | [● Done](../crates/project/src/stack/tests.rs) | Trace and timing |
 | Open projects of STM32CubeMX2<br><sub>The CMake export, with its chip, build, registers and generated files. Tried with one project for the STM32C5A3ZG, also generated again and with Debug and Release. It was built but not run on a chip. With TrustZone, projects for the STM32G564RE were built as secure and as non-secure, but not run. The export for Keil (CMSIS solution) cannot be opened</sub> | ◐ Preview | More hardware |
@@ -221,12 +221,12 @@
 
 ## Command line and assistants
 
-5 of 6 done
+6 of 6 done
 
 | Function | Status | Step |
 | --- | --- | --- |
 | Commands with readable or JSON output | [● Done](../apps/cli/tests/debugging.rs) | Run control |
-| Every debug function as a command<br><sub>Every debug function of the window. Nearly all were tried on a NUCLEO-F401RE</sub> | ◐ Preview | Live inspection |
+| Every debug function as a command<br><sub>Every debug function of the window. Nearly all were tried on a NUCLEO-F401RE</sub> | [● Done](../apps/cli/tests/debugging.rs) | Live inspection |
 | MCP server for AI assistants<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK: breakpoints, steps, variables, registers and a data breakpoint</sub> | [● Done](../apps/cli/tests/assistant.rs) | Automation |
 | Permission levels: observe, control, modify, destroy<br><sub>Erasing a whole chip and changing option bytes are left to the user. No level of an assistant has a tool for them</sub> | [● Done](../crates/mcp/src/lib.rs) | Automation |
 | Show which client halted or changed something<br><sub>Beside the state, in Build output, with `blinkwright actions` and MCP `recent_actions`</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Automation |

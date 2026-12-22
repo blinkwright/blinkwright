@@ -139,8 +139,9 @@ The command line and assistants never ask. There, a command that needs a passwor
 
 ## What is next
 
-1. Try it with servers on the internet, with `USER CODE` places that CubeMX itself removes, and on Windows and Linux.
-2. Offer a commit before CubeMX generates, once Blinkwright can start it.
+Try it with servers on the internet, and on Windows and Linux.
+
+Before CubeMX generates, the window tells how many files are not committed. With CubeMX 6.19 a `USER CODE` place that it removed was reported. A line outside of these places is not reported if it was committed together with the generated files.
 
 ## How it is tested
 

@@ -406,6 +406,7 @@ fn run(arguments: Arguments) -> Result<bool> {
             Ok(true)
         }
         Command::Preview {
+            address,
             file,
             region,
             reserve,
@@ -419,6 +420,19 @@ fn run(arguments: Arguments) -> Result<bool> {
         } => {
             let path = start.join(file);
             let text = project::preview::read(&path)?;
+            if let Some(address) = address {
+                let record = project::hex::find(&text, address)?;
+                if json {
+                    print_json(&record);
+                } else {
+                    let line = text.lines().nth(record.line - 1).unwrap_or_default();
+                    print_line(&format!(
+                        "Line {}   {}\n{line}",
+                        record.line, record.meaning
+                    ));
+                }
+                return Ok(true);
+            }
             let draft = if let Some(json) = compiler {
                 Some(project::compiler::patch(
                     &path,
@@ -626,7 +640,25 @@ fn run(arguments: Arguments) -> Result<bool> {
             }
             Ok(true)
         }
-        Command::CubeMx { import } => {
+        Command::CubeMx { generate: true, .. } => {
+            let done = client::cubemx::generate(&start, &|| false)?;
+            if json {
+                print_json(&done);
+            } else {
+                print_generated(&done);
+            }
+            Ok(true)
+        }
+        Command::CubeMx { open: true, .. } => {
+            let file = client::cubemx::open(&start)?;
+            if json {
+                print_json(&serde_json::json!({ "opened": file }));
+            } else {
+                print_line(&format!("Opened {file} in STM32CubeMX"));
+            }
+            Ok(true)
+        }
+        Command::CubeMx { import, .. } => {
             let info = match import {
                 Some(chip) => project::cubemx::import(&start, &chip)?,
                 None => project::cubemx::inspect(&start)?
@@ -887,6 +919,20 @@ fn install(mut wanted: Vec<Tool>, accepted: bool, json: bool) -> Result<()> {
         print_json(&installed);
     }
     Ok(())
+}
+
+fn print_generated(done: &client::cubemx::Generated) {
+    let count = done.changed.len();
+    print_line(&format!(
+        "CubeMX generated {} again in {:.0} s. Files that changed: {count}",
+        done.file, done.seconds
+    ));
+    for name in &done.changed {
+        print_line(&format!("  {name}"));
+    }
+    if count > 0 {
+        print_line("See `blinkwright changes` for code of yours that is gone.");
+    }
 }
 
 fn print_found(name: &str, version: Option<String>, path: Option<&Path>) {
