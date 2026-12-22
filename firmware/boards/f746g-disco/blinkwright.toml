@@ -1,0 +1,8 @@
+[project]
+name = "stm32f746g-disco"
+
+[target]
+chip = "STM32F746NG"
+
+[debug]
+watch = ["wave.level", "average"]

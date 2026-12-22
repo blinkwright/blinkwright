@@ -2,7 +2,7 @@
 
 # Features
 
-**70 of 162 done**, 80 in preview. The order of work is in the [roadmap](roadmap.md).
+**70 of 163 done**, 80 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -174,7 +174,7 @@
 
 ## Build and flash
 
-7 of 34 done
+7 of 35 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -188,6 +188,7 @@
 | Read the option bytes and protection of an STM32<br><sub>Never writes. All values of an STM32F401 were the same as in STM32CubeProgrammer. Other chips were not tried</sub> | ◐ Preview | Build and projects |
 | Change option bytes and protection of the emulated STM32F405 and F407 | [● Done](../crates/engine/tests/session.rs) | Build and projects |
 | Change option bytes and protection of real chips<br><sub>Always ask first. Never set protection level 2, which is for ever</sub> | ○ Planned | Build and projects |
+| Install everything that the chosen board needs with one button<br><sub>A short list with sizes and licences, which the user accepts. STM32CubeProgrammer through ST's `cube` command. SEGGER's website for J-Link, then found by itself</sub> | ○ Planned | Build and projects |
 | Install missing build tools for a starter and recheck its SDK<br><sub>Versioned host packages in GUI, CLI and MCP. Zephyr and ESP-IDF use vendor guides.</sub> | ◐ Preview | Build and projects |
 | Check local tools before creating a project<br><sub>Check Cube package versions, detect Zephyr and ESP-IDF versions and verify stable ESP-IDF targets offline.</sub> | ◐ Preview | Build and projects |
 | Board-independent firmware starters<br><sub>Six exact STM32 layouts including STM32F407VG with CCMRAM, local Nordic nRF52 suggestions for Zephyr and eleven ESP-IDF chip targets</sub> | ◐ Preview | Build and projects |

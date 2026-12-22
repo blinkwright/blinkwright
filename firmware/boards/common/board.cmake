@@ -4,8 +4,14 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(common ${CMAKE_CURRENT_LIST_DIR})
 
 # START is where the flash begins, and irq the number of the timer interrupt.
+# After RAM can follow where it begins.
 function(board name core family irq START FLASH RAM)
     configure_file(${common}/memory.ld.in ${CMAKE_BINARY_DIR}/memory.ld)
+    if(ARGN)
+        file(READ ${CMAKE_BINARY_DIR}/memory.ld script)
+        string(REPLACE "0x20000000" "${ARGN}" script "${script}")
+        file(WRITE ${CMAKE_BINARY_DIR}/memory.ld "${script}")
+    endif()
     add_executable(${name}
         ${common}/startup.c ${common}/board_${family}.c ${common}/main.c)
     set_target_properties(${name} PROPERTIES

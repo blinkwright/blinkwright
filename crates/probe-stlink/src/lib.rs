@@ -45,6 +45,9 @@ mod cmd {
     pub const TRACE_LENGTH: u8 = 0x42;
     pub const SET_SWD_DIVIDER: u8 = 0x43;
     pub const SET_JTAG_DIVIDER: u8 = 0x44;
+    /// These two stay at one address.
+    pub const WRITE_AGAIN: u8 = 0x50;
+    pub const READ_AGAIN: u8 = 0x54;
     pub const OPEN_ACCESS_PORT: u8 = 0x4B;
     pub const SET_SPEED_V3: u8 = 0x61;
     pub const GET_SPEEDS_V3: u8 = 0x62;
@@ -292,7 +295,11 @@ impl<T: Transport> Driver<T> {
         if options.under_reset {
             driver.checked(&[cmd::DRIVE_RESET, cmd::RESET_LOW])?;
         }
-        let connected = driver.enter(options.interface);
+        let connected = driver.enter(options.interface).and_then(|()| {
+            let bus = probe::sleep::bus_clock(&options.chip);
+            let bus = bus.filter(|_| !options.under_reset);
+            bus.map_or(Ok(()), |bus| bus.wake(&mut driver))
+        });
         if options.under_reset {
             // The core stops as soon as the reset line is released.
             let halted = connected.and_then(|()| driver.catch_reset());
@@ -542,6 +549,37 @@ impl<T: Transport> Words for Driver<T> {
     fn write_word(&mut self, address: u32, value: u32) -> Result<()> {
         self.write_memory(address, &value.to_le_bytes())
     }
+
+    fn read_again(&mut self, address: u32, count: usize) -> Result<Vec<u32>> {
+        let part = Part {
+            address,
+            length: count * 4,
+            words: true,
+        };
+        let mut reply = vec![0; part.length];
+        let result = self.access(cmd::READ_AGAIN, &part, |driver, command| {
+            driver.transfer(command, &[], &mut reply)
+        });
+        if result.is_err() {
+            // Firmware before J32 does not know it.
+            return self.read_word(address).map(|word| vec![word]);
+        }
+        let (words, _) = reply.as_chunks();
+        Ok(words.iter().map(|word| u32::from_le_bytes(*word)).collect())
+    }
+
+    fn write_again(&mut self, address: u32, value: u32, count: usize) -> Result<()> {
+        let part = Part {
+            address,
+            length: count * 4,
+            words: true,
+        };
+        let data = value.to_le_bytes().repeat(count);
+        let result = self.access(cmd::WRITE_AGAIN, &part, |driver, command| {
+            driver.transfer(command, &data, &mut [])
+        });
+        result.or_else(|_| self.write_word(address, value))
+    }
 }
 
 impl<T: Transport> Drop for Driver<T> {
@@ -667,6 +705,17 @@ mod tests {
                     self.memory.extend((address..).zip(data.iter().copied()));
                     Vec::new()
                 }
+                [cmd::DEBUG, cmd::READ_AGAIN] => (address..address + 4)
+                    .map(|a| self.memory.get(&a).copied().unwrap_or(0))
+                    .cycle()
+                    .take(length)
+                    .collect(),
+                [cmd::DEBUG, cmd::WRITE_AGAIN] => {
+                    assert_eq!(data.len(), length);
+                    let last = data[length - 4..].iter().copied();
+                    self.memory.extend((address..).zip(last));
+                    Vec::new()
+                }
                 [cmd::DEBUG, cmd::TRACE_LENGTH] => vec![3, 0],
                 _ => vec![STATUS_OK],
             };
@@ -756,6 +805,18 @@ mod tests {
         let mut back = vec![0; data.len()];
         driver.read_memory(0x2000_0003, &mut back).unwrap();
         assert_eq!(back, data);
+    }
+
+    #[test]
+    fn repeats_an_access_inside_the_probe() {
+        let (driver, log) = Fake::new().connect();
+        let mut driver = driver.unwrap();
+        log.lock().unwrap().clear();
+        driver.write_again(0xE004_2004, 0x21, 512).unwrap();
+        assert_eq!(driver.read_again(0xE004_2004, 512).unwrap(), [0x21; 512]);
+        assert_eq!(driver.read_word(0xE004_2008).unwrap(), 0);
+        // Each with a question for the status.
+        assert_eq!(log.lock().unwrap().len(), 6);
     }
 
     #[test]

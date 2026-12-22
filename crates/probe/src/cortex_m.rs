@@ -55,6 +55,16 @@ const TIMEOUT: Duration = Duration::from_millis(500);
 pub trait Words {
     fn read_word(&mut self, address: u32) -> Result<u32>;
     fn write_word(&mut self, address: u32, value: u32) -> Result<()>;
+
+    /// The same place up to `count` times, as fast as the probe can.
+    fn read_again(&mut self, address: u32, _count: usize) -> Result<Vec<u32>> {
+        self.read_word(address).map(|word| vec![word])
+    }
+
+    /// The same word up to `count` times, as fast as the probe can.
+    fn write_again(&mut self, address: u32, value: u32, count: usize) -> Result<()> {
+        (0..count.min(10)).try_for_each(|_| self.write_word(address, value))
+    }
 }
 
 /// Whether the core has a floating point unit.

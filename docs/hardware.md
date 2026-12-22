@@ -44,7 +44,6 @@ Without `--record`, the exit code tells whether a check failed, for automated te
 
 | Board | Name | What it would show |
 | --- | --- | --- |
-| STM32F746G-DISCO | `stm32-stlink-onboard` | Cortex-M7 with caches, and external flash (QSPI) |
 | NUCLEO-C5A3ZG | `stm32-stlink-onboard` | STM32C5 with a Cortex-M33, a new ST-LINK, and projects of STM32CubeMX2 |
 | nRF54L15-DK | `nrf54-jlink` | Cortex-M33, program memory that is not flash (RRAM), and a second core (RISC-V) |
 | nRF9151-DK | `nrf91-jlink` | Programs beside a secure part (TrustZone) |
@@ -92,6 +91,12 @@ Without `--record`, the exit code tells whether a check failed, for automated te
 ## Results
 
 ● passed, ✗ failed, – not possible with this chip, probe or program
+
+### STM32F746G-DISCO, 2026-12-22
+
+`stm32-stlink-onboard` · STM32F746NG · ST-LINK/V2-1, ST-LINK/V2-1, firmware J41 at 4000 kHz, 3229 mV · version 0.0.1+30 · macos aarch64
+
+● program · ● verify · ● registers · ● memory · ● step · ● stack · ● breakpoint · ● live · ● live-memory · ● watchpoint · ● halt · – threads · ● peripherals · ● options · ● swo · ● accesses · ● timeline · – restart · ● fault · ● reset · ● attach · ● swo-left · ● attach-memory
 
 ### NUCLEO-F401RE, 2026-12-22
 

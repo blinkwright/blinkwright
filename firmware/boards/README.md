@@ -7,6 +7,7 @@ One small program for the [tests on real boards](../../docs/hardware.md): two in
 | `f401re` | NUCLEO-F401RE |
 | `f446re` | NUCLEO-F446RE |
 | `f031k6` | NUCLEO-F031K6 |
+| `f746g-disco` | STM32F746G-DISCO, with both caches on |
 | `nrf52dk` | Nordic nRF52-DK (nRF52832) |
 | `esp32c6-feather` | Adafruit ESP32-C6 Feather. A project of ESP-IDF of its own: a rainbow on the RGB light |
 

@@ -69,6 +69,7 @@ The interface is what makes Blinkwright better than other IDEs, so clarity comes
 
 - The emulator hides what only real chips do. An STM32F4 switches its bus off while it sleeps, and then every read returns old bytes without an error. See `crates/probe/src/sleep.rs`.
 - Even with its bus kept on, about 3 of 10000 words read while an STM32F4 fell asleep or woke up were zero. Only `DBG_SLEEP` prevents that. A check of memory needs thousands of reads to find such errors.
+- In an STM32F7 also the registers of the core are lost while it sleeps, so not even a halt arrives. A single access from the computer nearly never meets it awake. `BusClock::wake` lets the probe repeat it a few hundred times, and trusts only a word that differs from the one before.
 - The STM32F0 keeps its bus on while it sleeps. Other families were not tried.
 - A Cortex-M0 cannot read words from addresses that are not aligned, and does not tell why it crashed. `crates/engine/src/fault.rs` finds the reason from the instruction.
 - A core does not step away from an address with a breakpoint. The J-Link library and QEMU take care of it, the ST-LINK does not. Step only through `Session::step_core`.
