@@ -24,14 +24,30 @@ pub(crate) fn list() -> Result<Vec<PortEntry>> {
     Ok(serial::list()?.into_iter().map(entry).collect())
 }
 
-/// The port that the project wants. Never guesses between several.
-pub(crate) fn choose(project: &Project) -> Result<String> {
+/// The port that the project wants. Never guesses between several, but knows
+/// the one of the board that `probe` is on.
+pub(crate) fn choose(project: &Project, probe: Option<&str>) -> Result<String> {
     if !matches!(project.debug.port.as_str(), "" | "auto") {
         return Ok(project.debug.port.clone());
     }
     let esp = project::esp_target(&project.target.chip).is_some();
     let ports = serial::list()?;
-    pick(&ports, esp)
+    match probe.and_then(|probe| same_device(&ports, probe)) {
+        Some(port) => Ok(port.id.clone()),
+        None => pick(&ports, esp),
+    }
+}
+
+/// The only port of the USB device that is also the probe `kind:serial`.
+fn same_device<'a>(ports: &'a [PortInfo], probe: &str) -> Option<&'a PortInfo> {
+    // A J-Link's port has zeros before its number.
+    let plain = |number: &str| number.trim_start_matches('0').to_uppercase();
+    let wanted = plain(probe.split_once(':')?.1);
+    let mut found = ports.iter().filter(|port| {
+        let number = port.serial_number.as_deref();
+        !wanted.is_empty() && number.is_some_and(|number| plain(number) == wanted)
+    });
+    found.next().filter(|_| found.next().is_none())
 }
 
 fn pick(ports: &[PortInfo], esp: bool) -> Result<String> {
@@ -176,12 +192,33 @@ mod tests {
     }
 
     #[test]
+    fn knows_the_port_of_the_probe() {
+        let port = |id: &str, number: &str| PortInfo {
+            id: id.into(),
+            name: id.into(),
+            usb: true,
+            esp: false,
+            serial_number: Some(number.into()),
+        };
+        let mut ports = vec![port("a", "000682802224"), port("b", "066eff34")];
+        let id = |ports: &[PortInfo], probe| same_device(ports, probe).map(|p| p.id.clone());
+        assert_eq!(id(&ports, "jlink:682802224").as_deref(), Some("a"));
+        assert_eq!(id(&ports, "stlink:066EFF34").as_deref(), Some("b"));
+        assert_eq!(id(&ports, "stlink:0"), None);
+        assert_eq!(id(&ports, "emulator"), None);
+        // Some probes have two ports.
+        ports.push(port("c", "000682802224"));
+        assert_eq!(id(&ports, "jlink:682802224"), None);
+    }
+
+    #[test]
     fn never_guesses_between_ports() {
         let port = |id: &str, usb, esp| PortInfo {
             id: id.into(),
             name: id.into(),
             usb,
             esp,
+            serial_number: None,
         };
         let mut ports = vec![port("bluetooth", false, false), port("a", true, true)];
         assert_eq!(pick(&ports, false).unwrap(), "a");

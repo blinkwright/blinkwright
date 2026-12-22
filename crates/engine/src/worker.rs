@@ -27,7 +27,7 @@ use crate::{
     breakpoints::{Breakpoints, DataPlan, Plan},
     build::{self, Job},
     core::{changes, from_dwarf},
-    error, identify, memory, open,
+    error, identify, memory, open, options,
     outbox::Outbox,
     peripheral,
     peripheral::Peripherals,
@@ -443,6 +443,11 @@ impl Worker {
         self.tell(&Event::Watchpoints(self.plan_data().watchpoints));
     }
 
+    fn probe_id(&self) -> Option<&str> {
+        let session = self.session.as_ref()?;
+        Some(&session.connection.probe)
+    }
+
     fn project(&self) -> Result<Project> {
         let mut project = Project::load(&self.folder).map_err(|error| Error(error.to_string()))?;
         project.target.chip = project.chip(&self.folder);
@@ -532,7 +537,7 @@ impl Worker {
         let open = self.terminal.as_ref().map(|t| t.state.clone());
         let port = match open.as_ref().and_then(|state| state.port.clone()) {
             Some(port) => port,
-            None => terminal::choose(&project)?,
+            None => terminal::choose(&project, self.probe_id())?,
         };
         let Some(command) = project::flash_command(&self.folder, &project, &port) else {
             return error(format!("`{port}` is not the name of a serial port"));
@@ -806,7 +811,7 @@ impl Worker {
                 }
                 let project = self.project()?;
                 let port = match request.port.as_str() {
-                    "" => terminal::choose(&project)?,
+                    "" => terminal::choose(&project, self.probe_id())?,
                     port => port.to_owned(),
                 };
                 let baud = request.baud.unwrap_or(project.debug.baud);
@@ -1041,6 +1046,15 @@ impl Worker {
             Call::GetObjects(request) => {
                 let (session, program) = self.session()?;
                 reply(&request, &session.objects(program)?)
+            }
+            Call::GetOptionBytes(request) => {
+                let Some(session) = &mut self.session else {
+                    return error("no chip is connected");
+                };
+                if session.connection.saved {
+                    return error("a saved state does not contain the option bytes");
+                }
+                reply(&request, &options::read(&mut *session.core.probe)?)
             }
             Call::SelectThread(request) => {
                 let (session, program) = self.session()?;

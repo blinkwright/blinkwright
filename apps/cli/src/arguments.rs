@@ -332,6 +332,8 @@ pub enum Command {
     /// Show the queues, semaphores, mutexes and timers of FreeRTOS, Zephyr or ThreadX,
     /// and who waits for them
     Objects,
+    /// Show the option bytes and the protection of an STM32. This only reads
+    Options,
     /// Show the active functions
     Stack {
         /// Show how many bytes of the stack are in use instead

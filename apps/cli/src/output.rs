@@ -4,9 +4,9 @@ use std::fmt::Write as _;
 
 use api::{
     Access, AccessLog, Action, Assembly, Breakpoint, BreakpointState, Cell, Comparison, Frame,
-    LaneKind, Location, Memory, Objects, PeripheralField, PeripheralRegister, ProgramOrigin,
-    Reason, RegisterMeaning, Rule, StackUse, State, Status, Stop, ThreadState, Threads, Timeline,
-    Timing, Variable, WatchpointStatus,
+    LaneKind, Location, Memory, Objects, OptionBytes, PeripheralField, PeripheralRegister,
+    ProgramOrigin, Reason, RegisterMeaning, Rule, StackUse, State, Status, Stop, ThreadState,
+    Threads, Timeline, Timing, Variable, WatchpointStatus,
 };
 
 pub fn place(location: &Location) -> String {
@@ -331,6 +331,26 @@ pub fn objects(list: &Objects) -> String {
             waiting.collect::<Vec<_>>().join(", ")
         );
         lines.push(line.trim_end().to_owned());
+    }
+    lines.join("\n")
+}
+
+pub fn option_bytes(bytes: &OptionBytes) -> String {
+    let mut lines = vec![bytes.chip.clone()];
+    for group in &bytes.groups {
+        lines.push(format!("\n{}", group.name));
+        for option in &group.options {
+            let line = format!(
+                "  {:<14} {:<10} {}",
+                option.name,
+                option.hex(),
+                option.explained()
+            );
+            lines.push(line.trim_end().to_owned());
+        }
+    }
+    if bytes.incomplete {
+        lines.push(format!("\n{}", OptionBytes::INCOMPLETE));
     }
     lines.join("\n")
 }

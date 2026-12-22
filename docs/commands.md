@@ -424,6 +424,7 @@ blinkwright stack
 blinkwright stack --measure | --use         How full the stack is, and its highest use
 blinkwright threads [<name>|<address>|running]    Threads of FreeRTOS, Zephyr or ThreadX. A name looks at that one
 blinkwright objects                         Queues, semaphores, mutexes and timers, and who waits for them
+blinkwright options                         Option bytes and protection of an STM32. Only reads them
 blinkwright timing [--seconds <s>]          Where the time goes: functions, interrupts, sleep. Over the SWO pin
 blinkwright timeline [<variable>...] [--seconds <s>] [--most <n>]
                                             Interrupts, tasks, messages and variables on one axis of time
@@ -511,6 +512,12 @@ The first one gives the list, the second one the size of each stack, and the las
 
 *Queues, semaphores, timers* in the same tab, and `blinkwright objects`, show who holds a mutex and which threads wait. FreeRTOS keeps no list of its queues and semaphores. They are found if a global or static variable has the handle, if they were named with `vQueueAddToRegistry`, or if a task waits for them.
 
+### Option bytes and protection of an STM32
+
+**Debug → Read the Option Bytes…**, `blinkwright options` and the MCP tool `read_option_bytes` show the read protection, the write protection of the flash, the brown-out level and the settings for watchdog and boot, with what each value means. The program can go on running. The descriptions come from STM32CubeProgrammer or STM32CubeIDE on this computer.
+
+Blinkwright only reads them. It cannot change them yet, because wrong values can lock a chip for ever. To tell some variants of the STM32H7 apart, a register would have to be written first. Blinkwright does not do that, and says that some are missing.
+
 ### The SWO pin
 
 With a J-Link or an ST-LINK, a Cortex-M3 or newer can send text and its timing over one pin, without stopping. Connect SWO of the chip to the probe. The boards of ST have this connection already.
@@ -567,6 +574,7 @@ The assistant works in the same session as the window, so you see each stop and 
 | `read_stack` | Observe | Active functions with their local variables |
 | `read_stack_use` | Observe | How full the stack is, and its highest use |
 | `read_threads` | Observe | Threads of FreeRTOS, Zephyr or ThreadX with their state, stack and functions |
+| `read_option_bytes` | Observe | Option bytes and protection of an STM32, with what they mean |
 | `read_rtos_objects` | Observe | Queues, semaphores, mutexes, events, timers and pools of memory, and which threads wait |
 | `read_assembly` | Observe | Instructions of a function, mixed with the source |
 | `read_registers` | Observe | Registers of the core |

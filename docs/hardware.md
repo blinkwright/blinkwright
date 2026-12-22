@@ -55,6 +55,7 @@ Without `--record`, the exit code tells whether a check failed, for automated te
 | `halt` | Run and halt, five times |
 | `threads` | Threads of FreeRTOS, Zephyr or ThreadX, each with its functions |
 | `peripherals` | Registers of a peripheral |
+| `options` | Read the option bytes of an STM32, without changing them |
 | `swo` | Timing over the SWO pin |
 | `accesses` | Each write to a variable, with the function that did it |
 | `timeline` | A timeline right after another recording, 20 times |
@@ -79,6 +80,12 @@ Without `--record`, the exit code tells whether a check failed, for automated te
 ## Results
 
 ● passed, ✗ failed, – not possible with this chip, probe or program
+
+### NUCLEO-F401RE, 2026-12-22
+
+`stm32-stlink-onboard` · STM32F401RE · ST-LINK/V2-1, ST-LINK/V2-1, firmware J40 at 4000 kHz, 3249 mV · version 0.0.1+24 · macos aarch64
+
+● program · ● verify · ● registers · ● memory · ● step · ● stack · ● breakpoint · ● live · ● live-memory · ● watchpoint · ● halt · – threads · ● peripherals · ● options · ● swo · ● accesses · ● timeline · – restart · ● fault · ● reset · ● attach · ● swo-left · ● attach-memory
 
 ### NUCLEO-F401RE with ThreadX, 2026-12-22
 

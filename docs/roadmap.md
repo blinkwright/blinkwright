@@ -124,7 +124,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** From a new folder to a program running on the board, with nothing else installed by hand.
 
-5 of 30 functions done, 22 in preview.
+5 of 31 functions done, 23 in preview.
 
 ### Work to do
 
@@ -142,7 +142,8 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [ ] Download the LLVM compiler for Arm
 - [ ] Program, verify and erase flash *(preview)*
 - [ ] External flash memories
-- [ ] Option bytes and protection
+- [ ] Read the option bytes and protection of an STM32 *(preview)*
+- [ ] Change option bytes and protection
 - [ ] Install missing build tools for a starter and recheck its SDK *(preview)*
 - [ ] Check local tools before creating a project *(preview)*
 - [ ] Board-independent firmware starters *(preview)*

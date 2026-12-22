@@ -3,6 +3,7 @@
 
 mod chip;
 mod effects;
+mod options;
 mod search;
 mod svd;
 mod values;
@@ -10,6 +11,7 @@ mod values;
 use std::{fmt, path::Path};
 
 pub use chip::best_file;
+pub use options::{OptionByte, Options, read_options};
 pub use search::Meaning;
 pub use values::{ReadBlock, parse_value, read_blocks};
 

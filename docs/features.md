@@ -2,7 +2,7 @@
 
 # Features
 
-**64 of 155 done**, 78 in preview. The order of work is in the [roadmap](roadmap.md).
+**64 of 156 done**, 79 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -171,7 +171,7 @@
 
 ## Build and flash
 
-5 of 30 done
+5 of 31 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -181,7 +181,8 @@
 | Download the LLVM compiler for Arm | ○ Planned | Build and projects |
 | Program, verify and erase flash<br><sub>Writes and verifies ELF files. Waits for a test with real probes</sub> | ◐ Preview | Build and projects |
 | External flash memories | ○ Planned | Build and projects |
-| Option bytes and protection<br><sub>Always ask first</sub> | ○ Planned | Build and projects |
+| Read the option bytes and protection of an STM32<br><sub>Never writes. All values of an STM32F401 were the same as in STM32CubeProgrammer. Other chips were not tried</sub> | ◐ Preview | Build and projects |
+| Change option bytes and protection<br><sub>Always ask first. Never set protection level 2, which is for ever</sub> | ○ Planned | Build and projects |
 | Install missing build tools for a starter and recheck its SDK<br><sub>Versioned host packages in GUI, CLI and MCP. Zephyr and ESP-IDF use vendor guides.</sub> | ◐ Preview | Build and projects |
 | Check local tools before creating a project<br><sub>Check Cube package versions, detect Zephyr and ESP-IDF versions and verify stable ESP-IDF targets offline.</sub> | ◐ Preview | Build and projects |
 | Board-independent firmware starters<br><sub>Six exact STM32 layouts including STM32F407VG with CCMRAM, local Nordic nRF52 suggestions for Zephyr and eleven ESP-IDF chip targets</sub> | ◐ Preview | Build and projects |

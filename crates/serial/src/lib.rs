@@ -23,6 +23,8 @@ pub struct PortInfo {
     pub usb: bool,
     /// Made by a company whose converters are on ESP32 boards.
     pub esp: bool,
+    /// Of the USB device. A probe with a serial port has the same as its port.
+    pub serial_number: Option<String>,
 }
 
 /// Espressif, Silicon Labs, WCH and FTDI.
@@ -36,13 +38,14 @@ pub fn list() -> io::Result<Vec<PortInfo>> {
         // macOS has each port twice. This one waits for a modem.
         .filter(|port| !port.port_name.starts_with("/dev/tty.") || !cfg!(target_os = "macos"))
         .map(|port| {
-            let (usb, esp, product) = match &port.port_type {
+            let (usb, esp, product, serial_number) = match &port.port_type {
                 SerialPortType::UsbPort(usb) => (
                     true,
                     ESP_MAKERS.contains(&usb.vid),
                     usb.product.clone().or_else(|| usb.manufacturer.clone()),
+                    usb.serial_number.clone(),
                 ),
-                _ => (false, false, None),
+                _ => (false, false, None, None),
             };
             let short = port.port_name.rsplit('/').next();
             let short = short.unwrap_or_default().trim_start_matches("cu.");
@@ -54,6 +57,7 @@ pub fn list() -> io::Result<Vec<PortInfo>> {
                 id: port.port_name,
                 usb,
                 esp,
+                serial_number,
             }
         })
         .collect();

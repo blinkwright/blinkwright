@@ -278,6 +278,10 @@ requests! {
     /// must be halted.
     "objects" GetObjects {} -> Objects;
 
+    /// The option bytes and the protection of an STM32, and what they mean. This
+    /// only reads, also while the program runs.
+    "options" GetOptionBytes {} -> OptionBytes;
+
     /// Looks at another thread: its functions, variables and registers. Until
     /// the program runs again, or without an `id`.
     "threads.select" SelectThread {
@@ -883,6 +887,53 @@ pub struct Threads {
     pub threads: Vec<Thread>,
     /// The one that the other requests look at, if not the running one.
     pub selected: Option<u32>,
+}
+
+/// The settings that an STM32 keeps in its flash and loads when it starts.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct OptionBytes {
+    /// The name that ST gives to all chips with these option bytes.
+    pub chip: String,
+    pub groups: Vec<OptionGroup>,
+    /// Some are left out, see `INCOMPLETE`.
+    pub incomplete: bool,
+}
+
+impl OptionBytes {
+    pub const INCOMPLETE: &str = "Some are missing: they could not be read, or reading alone does \
+                                  not tell whether this chip has them.";
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct OptionGroup {
+    pub name: String,
+    pub options: Vec<OptionByte>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct OptionByte {
+    pub name: String,
+    pub description: String,
+    pub address: u32,
+    /// Its lowest bit in the word at `address`.
+    pub bit: u32,
+    /// Number of bits.
+    pub width: u32,
+    pub value: u32,
+    /// What this value does, if ST tells it.
+    pub meaning: Option<String>,
+}
+
+impl OptionByte {
+    /// The value with as many digits as it can have.
+    pub fn hex(&self) -> String {
+        let digits = self.width.div_ceil(4) as usize;
+        format!("0x{:0digits$X}", self.value)
+    }
+
+    pub fn explained(&self) -> &str {
+        self.meaning.as_deref().unwrap_or(&self.description)
+    }
 }
 
 /// What threads use to talk to each other and to wait.

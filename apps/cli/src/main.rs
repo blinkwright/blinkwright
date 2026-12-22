@@ -1158,6 +1158,10 @@ impl Session {
                 let objects = self.call(GetObjects {})?;
                 self.show(&objects, output::objects);
             }
+            Command::Options => {
+                let options = self.call(GetOptionBytes {})?;
+                self.show(&options, output::option_bytes);
+            }
             Command::Stack { usage: true, .. } => {
                 let stack = self.call(GetStackUse { quick: false })?;
                 self.show(&stack, output::stack_use);

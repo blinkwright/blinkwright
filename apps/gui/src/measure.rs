@@ -908,6 +908,12 @@ async fn board(
     })
     .await?;
     picture("board-breakpoint", cx).await?;
+    if !folder.ends_with("nrf52dk") {
+        cx.update(|window, cx| window.dispatch_action(Box::new(crate::ReadOptionBytes), cx))?;
+        cx.background_executor().timer(SETTLE * 6).await;
+        picture("board-options", cx).await?;
+        cx.update(|window, cx| window.close_dialog(cx))?;
+    }
     session.update(cx, |session, cx| session.step(api::StepKind::Into, cx));
     until(workbench, "step into smooth", cx, |s| {
         s.stop().is_some_and(|stop| {

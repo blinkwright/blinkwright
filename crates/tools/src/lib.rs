@@ -301,6 +301,32 @@ fn programmers() -> Vec<PathBuf> {
         .collect()
 }
 
+/// ST's descriptions of the option bytes, one for each kind of chip. They come
+/// with STM32CubeProgrammer.
+pub fn option_byte_files() -> Vec<PathBuf> {
+    let found = find(Tool::StProgrammer, None);
+    let found = found.and_then(|program| program.parent().map(Path::to_owned));
+    found
+        .into_iter()
+        .chain(programmers())
+        .filter_map(|bin| Some(bin.parent()?.to_owned()))
+        .flat_map(|folder| {
+            [
+                folder.join("Data_Base"),
+                folder.join("../Resources/Data_Base"),
+            ]
+        })
+        .flat_map(|folder| children(&folder, "STM32_Prog_DB_"))
+        .collect()
+}
+
+/// The description for the identifier that a chip gives itself.
+pub fn option_byte_file(device_id: u16) -> Option<PathBuf> {
+    let name = format!("STM32_Prog_DB_{device_id:#05x}.xml");
+    let mut files = option_byte_files().into_iter();
+    files.find(|file| file.file_name().is_some_and(|found| found == name.as_str()))
+}
+
 /// Descriptions of the registers of chips, in SVD format. They come with
 /// STM32CubeIDE and STM32CubeCLT, newest version first.
 pub fn register_files() -> Vec<PathBuf> {

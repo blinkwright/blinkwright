@@ -1074,8 +1074,8 @@ const TOOLS: &[Tool] = &[
         title: "Read queues, semaphores and timers",
         level: Level::Observe,
         description: "Queues, semaphores, mutexes, events, timers and pools of memory of \
-                      FreeRTOS, Zephyr or ThreadX: what is in them, who has a mutex, and which threads wait. Useful \
-                      to find why a program stands still. The program must be halted. FreeRTOS \
+                      FreeRTOS, Zephyr or ThreadX: what is in them, who has a mutex, and \
+                      which threads wait. Useful to find why a program stands still. The program must be halted. FreeRTOS \
                       keeps no list of them, so one that is only in a local variable is missing \
                       until a task waits for it.",
         properties: || json!({}),
@@ -1083,11 +1083,23 @@ const TOOLS: &[Tool] = &[
         run: read_objects,
     },
     Tool {
+        name: "read_option_bytes",
+        title: "Read the option bytes",
+        level: Level::Observe,
+        description: "The option bytes of an STM32 with their meaning: read protection, write \
+                      protection of the flash, brown-out level, watchdog and boot settings. \
+                      Useful when the chip does not start, resets or refuses to be programmed. \
+                      This only reads, also while the program runs. No tool can change them.",
+        properties: || json!({}),
+        required: &[],
+        run: read_option_bytes,
+    },
+    Tool {
         name: "read_threads",
         title: "Read the threads",
         level: Level::Observe,
-        description: "The threads of FreeRTOS, Zephyr or ThreadX, what each one waits for, and how much of \
-                      its stack was used. The program must be halted. With `thread`, also its \
+        description: "The threads of FreeRTOS, Zephyr or ThreadX, what each one waits for, \
+                      and how much of its stack was used. The program must be halted. With `thread`, also its \
                       functions and their variables.",
         properties: || json!({ "thread": text("The name of one thread") }),
         required: &[],
@@ -2233,6 +2245,11 @@ fn record_timeline(chip: &mut Chip, arguments: Value) -> Result<Value> {
 fn read_objects(chip: &mut Chip, arguments: Value) -> Result<Value> {
     let Nothing {} = read(arguments)?;
     to_json(&chip.ask(GetObjects {})?)
+}
+
+fn read_option_bytes(chip: &mut Chip, arguments: Value) -> Result<Value> {
+    let Nothing {} = read(arguments)?;
+    to_json(&chip.ask(GetOptionBytes {})?)
 }
 
 fn read_threads(chip: &mut Chip, arguments: Value) -> Result<Value> {

@@ -1381,6 +1381,9 @@ impl Render for Workbench {
             .on_action(cx.listener(|this, _: &crate::IdentifyProgram, window, cx| {
                 this.identify_program(window, cx);
             }))
+            .on_action(cx.listener(|this, _: &crate::ReadOptionBytes, window, cx| {
+                this.read_option_bytes(window, cx);
+            }))
             .on_action(cx.listener(|this, _: &RunOrHalt, window, cx| {
                 this.run_or_halt(window, cx);
             }))

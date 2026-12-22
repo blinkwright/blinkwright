@@ -29,7 +29,7 @@ type Check = fn(&mut Test) -> Result<Outcome, String>;
 
 /// The names are those in `hardware.toml`. The order matters: later checks use
 /// what earlier ones leave behind.
-const CHECKS: [(&str, Check); 22] = [
+const CHECKS: [(&str, Check); 23] = [
     ("program", program),
     ("verify", verify),
     ("registers", registers),
@@ -43,6 +43,7 @@ const CHECKS: [(&str, Check); 22] = [
     ("halt", halt),
     ("threads", threads),
     ("peripherals", peripherals),
+    ("options", options),
     ("swo", swo),
     ("accesses", accesses),
     ("timeline", timeline),
@@ -590,6 +591,30 @@ fn threads(test: &mut Test) -> Result<Outcome, String> {
     Ok(Outcome::Passed(format!(
         "{system}: {}, {objects} queues, semaphores and the like",
         names.join(", ")
+    )))
+}
+
+/// Only reads them. A test must never change the option bytes of a board.
+fn options(test: &mut Test) -> Result<Outcome, String> {
+    let is_stm32 = test.connection.as_ref().is_some_and(|connection| {
+        let device = connection.device.as_deref();
+        device.is_some_and(|name| name.starts_with("STM32"))
+    });
+    if !is_stm32 {
+        return Ok(Outcome::Skipped("only STM32 chips have them".into()));
+    }
+    let first = test.session.call(GetOptionBytes {})?;
+    if first != test.session.call(GetOptionBytes {})? {
+        return Err("they were different when read again".into());
+    }
+    let mut all = first.groups.iter().flat_map(|group| &group.options);
+    let count = all.clone().count();
+    let protection = all.find(|option| option.name == "RDP");
+    let protection = protection.ok_or("the read protection is missing")?;
+    Ok(Outcome::Passed(format!(
+        "{count} read, RDP {} {}",
+        protection.hex(),
+        protection.explained()
     )))
 }
 

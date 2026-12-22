@@ -17,6 +17,7 @@ mod led;
 mod line_edits;
 #[cfg(feature = "measure")]
 mod measure;
+mod option_view;
 mod palette;
 mod plan_view;
 mod preferences;
@@ -86,6 +87,7 @@ actions!(
         SaveState,
         OpenState,
         IdentifyProgram,
+        ReadOptionBytes,
         StopDebugging,
         Restart,
         StepOver,
@@ -169,6 +171,9 @@ const COMMANDS: &[NamedAction] = &[
         Box::new(OpenState)
     }),
     ("Which commit is on the chip?", || Box::new(IdentifyProgram)),
+    ("Read the option bytes and protection", || {
+        Box::new(ReadOptionBytes)
+    }),
     ("Stop debugging", || Box::new(StopDebugging)),
     ("Restart the program", || Box::new(Restart)),
     ("Step over", || Box::new(StepOver)),
@@ -386,6 +391,7 @@ fn menus() -> Vec<Menu> {
             MenuItem::action("Debug, Run or Halt", RunOrHalt),
             MenuItem::action("Attach to the Running Program", Attach),
             MenuItem::action("Which Commit Is on the Chip?", IdentifyProgram),
+            MenuItem::action("Read the Option Bytes…", ReadOptionBytes),
             MenuItem::action("Restart the Program", Restart),
             MenuItem::action("Stop Debugging", StopDebugging),
             item(),
