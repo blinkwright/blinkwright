@@ -11,6 +11,7 @@ use std::{
 };
 
 use git::{Change, Kind, Repository, Snapshot};
+use project::cubemx2::{self, Written};
 use serde::Serialize;
 
 use crate::changes::{text, texts};
@@ -40,14 +41,26 @@ pub struct Generated {
 pub fn generated(repository: &Repository, snapshot: &Snapshot, folder: &Path) -> Generated {
     let mut generated = Generated::default();
     let folder = dunce::canonicalize(folder).unwrap_or_else(|_| folder.to_owned());
-    // CubeMX2 has a list of its files instead of places for the user.
-    let listed = project::cubemx2::generated_files(&folder);
-    if !has_ioc(&folder) && listed.is_empty() {
+    // The outer folder of CubeMX2 has the project in it.
+    let folder = cubemx2::export(&folder).unwrap_or(folder);
+    let written = Written::load(&folder);
+    if !has_ioc(&folder) && written.is_none() {
         return generated;
     }
     let root = repository.root();
     let root = dunce::canonicalize(root).unwrap_or_else(|_| root.to_owned());
     let runs = Runs::new(repository, snapshot, &folder, &root);
+    if let Some(written) = written {
+        let export = Export {
+            folder: &folder,
+            root: &root,
+            before: before(repository, snapshot, &folder.join(cubemx2::LIST), &root),
+            written,
+            runs,
+        };
+        export.judge(repository, snapshot, &mut generated);
+        return generated;
+    }
     for change in &snapshot.changes {
         let path = root.join(&change.path);
         let Ok(inside) = path.strip_prefix(&folder) else {
@@ -56,12 +69,7 @@ pub fn generated(repository: &Repository, snapshot: &Snapshot, folder: &Path) ->
         if change.conflict || change.submodule {
             continue;
         }
-        if !listed.is_empty() {
-            // A new list does not name what is gone.
-            if listed.contains(inside) || inside.starts_with("generated") {
-                generated.files.insert(change.path.clone());
-            }
-        } else if is_always_generated(inside) {
+        if is_always_generated(inside) {
             generated.files.insert(change.path.clone());
         } else if let Some((old_text, new_text)) = texts_with_places(repository, change, &path) {
             let (old, new) = (sections(&old_text), sections(&new_text));
@@ -105,6 +113,7 @@ impl<'a> Runs<'a> {
     ) -> Option<Self> {
         let mut files = vec![folder.join(".mxproject")];
         files.extend(iocs(folder).map(|name| folder.join(name)));
+        files.push(folder.join(cubemx2::LIST));
         let inside = files.iter().filter_map(|path| path.strip_prefix(root).ok());
         let files: Vec<PathBuf> = inside.map(Path::to_owned).collect();
         let has_run = snapshot.changes.iter().any(|c| files.contains(&c.path));
@@ -139,6 +148,87 @@ impl<'a> Runs<'a> {
         let all_gone = !own.is_empty() && own.iter().all(|line| is_gone(line));
         all_gone.then(|| own.join("\n"))
     }
+}
+
+/// The changes in an export of CubeMX2, which has a list of its files instead
+/// of places for the user.
+struct Export<'a> {
+    folder: &'a Path,
+    root: &'a Path,
+    written: Written,
+    /// The list of the last commit, which also names what is gone now.
+    before: Option<Written>,
+    runs: Option<Runs<'a>>,
+}
+
+impl Export<'_> {
+    fn judge(&self, repository: &Repository, snapshot: &Snapshot, generated: &mut Generated) {
+        for change in &snapshot.changes {
+            if change.conflict || change.submodule || !self.is_generated(change) {
+                continue;
+            }
+            generated.files.insert(change.path.clone());
+            if let Some(code) = self.lost(repository, change) {
+                generated.lost.push(Lost {
+                    path: change.path.clone(),
+                    section: None,
+                    code,
+                });
+            }
+        }
+    }
+
+    /// As in the list. Slashes are the same on all systems there.
+    fn name(&self, change: &Change) -> Option<String> {
+        let path = self.root.join(&change.path);
+        let inside = path.strip_prefix(self.folder).ok()?;
+        Some(inside.to_string_lossy().replace('\\', "/"))
+    }
+
+    fn is_generated(&self, change: &Change) -> bool {
+        let path = self.root.join(&change.path);
+        let Some(name) = self.name(change) else {
+            let is_description = path.extension().is_some_and(|kind| kind == "ioc2");
+            return is_description && path.parent() == self.folder.parent();
+        };
+        if name == cubemx2::LIST {
+            return true;
+        }
+        if change.kind() == Kind::Deleted {
+            let was_there = |list: &Written| list.owns(&name);
+            return self.before.as_ref().is_some_and(was_there) && !self.written.owns(&name);
+        }
+        // It can keep the old content under this name.
+        if let Some(original) = name.strip_suffix("_bckp") {
+            return self.written.owns(original);
+        }
+        let digest = self.written.digest(&name);
+        let is_same = |digest| fs::read(&path).is_ok_and(|bytes| crate::digest(&bytes) == digest);
+        self.written.owns(&name) && digest.is_some_and(is_same)
+    }
+
+    /// Lines of the user in a file that CubeMX2 has replaced.
+    fn lost(&self, repository: &Repository, change: &Change) -> Option<String> {
+        // Packages can have hundreds of files, and asking Git is slow.
+        if change.kind() != Kind::Modified || self.written.is_from_pack(&self.name(change)?) {
+            return None;
+        }
+        let runs = self.runs.as_ref()?;
+        let (old, new) = texts(repository, change).ok()?;
+        runs.lost(change, text(&old)?, text(&new)?)
+    }
+}
+
+fn before(
+    repository: &Repository,
+    snapshot: &Snapshot,
+    list: &Path,
+    root: &Path,
+) -> Option<Written> {
+    let path = list.strip_prefix(root).ok()?;
+    let change = snapshot.changes.iter().find(|change| change.path == path)?;
+    let (old, _) = texts(repository, change).ok()?;
+    Written::parse(text(&old)?)
 }
 
 /// The lines with code that are in no place for the user, counted from 0.

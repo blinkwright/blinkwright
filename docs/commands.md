@@ -103,7 +103,9 @@ Inspection reads MCU metadata and suggests a build command. Import checks the ch
 
 STM32CubeMX2 writes an `.ioc2` file and one folder for each export. Export for **CMake** there. The window can open the outer folder and then goes to the CMake project by itself. The command line and the MCP server need the folder of the CMake project, and `blinkwright cubemx` in the outer folder names it.
 
-The build uses the preset of CubeMX2, and the import works as above. Descriptions of the registers come with CubeMX2. CubeMX2 owns the files in its list `.settings/exported-files.json` that are `generated` or from a `pack`, and *Git* shows their changes apart from yours. Your code belongs in `main.c` and in files of your own. The export for IAR can be [imported](#importing-a-project-of-another-tool) to debug what IAR has built. The one for Keil, a CMSIS solution, cannot be opened.
+The build uses the preset of CubeMX2, and the import works as above. Descriptions of the registers come with CubeMX2. A project with several configurations has a build profile for each: choose one in the project settings or with `blinkwright profiles --select NAME`.
+
+CubeMX2 keeps a list of its files with their checksums in `.settings/exported-files.json`. *Git* shows a file as changed by CubeMX2 if it is exactly what CubeMX2 has written, and warns if lines of yours were replaced. Your code belongs in `main.c`, which CubeMX2 writes only once, and in files of your own. If CubeMX2 finds existing files that differ, let it replace the generated ones. With `keep_user`, the default of its command line, they stay old, and a new peripheral is not built. The export for IAR can be [imported](#importing-a-project-of-another-tool) to debug what IAR has built. The one for Keil, a CMSIS solution, cannot be opened.
 
 ## Importing a project of another tool
 

@@ -7,6 +7,7 @@ use std::{
     process::Command,
 };
 
+use sha2::Digest as _;
 use versions::Lost;
 
 fn git(folder: &Path, arguments: &[&str]) {
@@ -116,45 +117,87 @@ fn warns_about_code_outside_of_the_places() {
     fs::remove_dir_all(folder.parent().unwrap()).ok();
 }
 
-/// Its projects have a list of the generated files, and no `USER CODE`.
+/// The list that CubeMX2 keeps of its files, with what it made last.
+fn write_list(folder: &Path, files: &[(&str, &str, &str)]) {
+    let entries = files.iter().map(|(group, file, text)| {
+        let digest = digest_of(text);
+        format!(
+            r#"{{"fileGroup": "{group}", "file": "{file}",
+                 "checksum": {{"algo": "sha256", "digest": "{digest}"}}}}"#
+        )
+    });
+    let entries: Vec<_> = entries.collect();
+    let text = format!(r#"{{"files": [{}]}}"#, entries.join(","));
+    write(folder, ".settings/exported-files.json", &text);
+}
+
+fn digest_of(text: &str) -> String {
+    let digest = sha2::Sha256::digest(text.as_bytes());
+    digest.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+fn write(folder: &Path, name: &str, text: &str) {
+    let path = folder.join(name);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, text).unwrap();
+}
+
+/// Its projects have no `USER CODE`. CubeMX2 1.2.0 did the same with a real one.
 #[test]
 fn knows_the_files_of_cubemx2() {
-    let folder = project("cubemx2");
-    let write = |name: &str, text: &str| {
-        let path = folder.join(name);
-        fs::create_dir_all(path.parent().unwrap()).unwrap();
-        fs::write(path, text).unwrap();
-    };
-    let list = |time: u32| {
-        format!(
-            r#"{{"timestamp": "{time}", "files": [
-                {{"fileGroup": "generated", "file": "cmake/flags.cmake"}},
-                {{"fileGroup": "generated", "file": "generated/hal/mx_rcc.c"}},
-                {{"fileGroup": "user_code", "file": "main.c"}}]}}"#
-        )
-    };
-    let all = [
-        "cmake/flags.cmake",
-        "generated/hal/mx_rcc.c",
-        "generated/hal/mx_spi.c",
-        "main.c",
+    let root = project("cubemx2");
+    let folder = root.join("hello_cmake");
+    let clock = "generated/hal/mx_rcc.c";
+    let (spi, script) = ("generated/hal/mx_spi.c", "user_modifiable/flash.ld");
+    let first = [
+        ("generated", clock, "clock(1);\n"),
+        ("generated", spi, "spi();\n"),
+        ("RTE", script, "FLASH = 1\n"),
+        ("project_file", "cmake/target.cmake", "set(A 1)\n"),
+        ("user_code", "main.c", "int main;\n"),
     ];
-    write(".settings/exported-files.json", &list(1));
-    for name in all {
-        write(name, "int old;\n");
+    write(&root, "hello.ioc2", "1");
+    write(&folder, "CMakeLists.txt", "project(hello)\n");
+    for (_, name, text) in first {
+        write(&folder, name, text);
     }
-    commit(&folder, "CubeMX2");
-    write(".settings/exported-files.json", &list(2));
-    for name in all {
-        write(name, "int new;\n");
+    write_list(&folder, &first);
+    commit(&root, "CubeMX2");
+    write(&folder, clock, "clock(1);\nmine();\n");
+    write(&folder, "main.c", "int main;\nint own;\n");
+    commit(&root, "Own lines");
+
+    // The user lets CubeMX2 replace the clock, but not the linker script.
+    let second = [
+        ("generated", clock, "clock(2);\n"),
+        ("RTE", script, "FLASH = 2\n"),
+        ("project_file", "cmake/target.cmake", "set(A 2)\n"),
+        ("user_code", "main.c", "int main;\n"),
+    ];
+    write(&root, "hello.ioc2", "2");
+    write_list(&folder, &second);
+    write(&folder, clock, second[0].2);
+    write(&folder, &format!("{clock}_bckp"), "clock(1);\nmine();\n");
+    write(&folder, script, "FLASH = 1\nRAM = 3\n");
+    write(&folder, "cmake/target.cmake", second[2].2);
+    write(&folder, "main.c", "int main;\nint own = 2;\n");
+    fs::remove_file(folder.join(spi)).unwrap();
+    // The outer folder tells the same as the project in it.
+    for opened in [&root, &folder] {
+        let changes = versions::changes(opened).unwrap();
+        let own = changes.files.iter().filter(|file| !file.generated);
+        let own: Vec<_> = own.map(|file| file.path.as_str()).collect();
+        assert_eq!(
+            own,
+            ["hello_cmake/main.c", "hello_cmake/user_modifiable/flash.ld"]
+        );
+        assert_eq!(changes.files.len(), 8);
+        let lost = Lost {
+            path: Path::new("hello_cmake").join(clock),
+            section: None,
+            code: "mine();".into(),
+        };
+        assert_eq!(changes.lost, [lost]);
     }
-    // It was in the list before.
-    fs::remove_file(folder.join("generated/hal/mx_spi.c")).unwrap();
-    let changes = versions::changes(&folder).unwrap();
-    let own = changes.files.iter().filter(|file| !file.generated);
-    let own: Vec<_> = own.map(|file| file.path.as_str()).collect();
-    assert_eq!(own, ["main.c"]);
-    assert_eq!(changes.files.len(), 5);
-    assert!(changes.lost.is_empty());
-    fs::remove_dir_all(folder.parent().unwrap()).ok();
+    fs::remove_dir_all(root.parent().unwrap()).ok();
 }

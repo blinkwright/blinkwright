@@ -1096,7 +1096,17 @@ impl Session {
                 self.chips(text.unwrap_or_default().to_uppercase(), sources)?
             }
             Command::Profiles { select, program } => {
-                if let (Some(name), Some(program)) = (select, program) {
+                if let Some(name) = select {
+                    let suggested = |profiles: Vec<api::BuildProfile>| {
+                        let mut profiles = profiles.into_iter();
+                        profiles.find(|one| one.name == name)?.suggested_program
+                    };
+                    let program = match program {
+                        Some(program) => program,
+                        None => suggested(self.call(ListBuildProfiles {})?).ok_or(
+                            "Say what this profile builds, such as --program build/release/firmware.elf",
+                        )?,
+                    };
                     self.call(SelectBuildProfile {
                         name: name.clone(),
                         program: program.clone(),

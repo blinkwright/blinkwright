@@ -214,7 +214,7 @@
 | Open STM32CubeMX projects that use CMake<br><sub>Inspect one .ioc file and confirm the chip before import. CubeMX launch and regeneration remain open</sub> | ◐ Preview | Build and projects |
 | Flash and RAM use by region, file and symbol | [● Done](../apps/cli/tests/starters.rs) | Build and projects |
 | Stack use by call path, without running<br><sub>Arm Cortex-M and 32-bit RISC-V. Compared with GCC for M0, M4, M33 and six kinds of RISC-V. Calls through pointers, recursion and the ROM are named, not counted</sub> | [● Done](../crates/project/src/stack/tests.rs) | Trace and timing |
-| Open projects of STM32CubeMX2<br><sub>The CMake export, with its chip, build, registers and generated files. Tried with one project for the STM32C5A3ZG, which was built but not run on a chip. The export for Keil (CMSIS solution) cannot be opened</sub> | ◐ Preview | More hardware |
+| Open projects of STM32CubeMX2<br><sub>The CMake export, with its chip, build, registers and generated files. Tried with one project for the STM32C5A3ZG, also generated again and with Debug and Release. It was built but not run on a chip. TrustZone was not tried. The export for Keil (CMSIS solution) cannot be opened</sub> | ◐ Preview | More hardware |
 | Import STM32CubeIDE, Keil and IAR projects<br><sub>STM32CubeIDE projects get CMake files. Keil and IAR projects keep their own build, and only the settings to debug come along</sub> | ◐ Preview | More hardware |
 
 ## Command line and assistants

@@ -30,8 +30,10 @@ pub enum Command {
     },
     /// List or select explicitly paired CMake build presets
     Profiles {
-        #[arg(long, requires = "program")]
+        /// The profile to build from now on
+        #[arg(long)]
         select: Option<String>,
+        /// What it builds, if it is not the one that the list shows
         #[arg(long, requires = "select")]
         program: Option<String>,
     },

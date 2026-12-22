@@ -115,6 +115,9 @@ pub fn build_profiles(folder: &Path, project: &Project) -> Result<Vec<BuildProfi
     if configure.len() > 1024 || build.len() > 1024 {
         return Err("Too many CMake presets. Narrow the project configuration.".into());
     }
+    let program = Path::new(&project.build.program).file_name();
+    let program = program.map(|name| name.to_string_lossy().into_owned());
+    let program = program.or_else(|| crate::cubemx2::program_name(folder));
     let mut profiles = Vec::new();
     for pair in build {
         let Some(name) = pair["name"].as_str().filter(|name| plain(name)) else {
@@ -135,18 +138,18 @@ pub fn build_profiles(folder: &Path, project: &Project) -> Result<Vec<BuildProfi
         if matches.next().is_some() || preset["hidden"] == Value::Bool(true) {
             continue;
         }
-        let binary_dir = preset["binaryDir"]
-            .as_str()
+        let binary_dir = inherited(configure, preset, "binaryDir", 8)
+            .and_then(Value::as_str)
             .map(|dir| {
                 dir.strip_prefix("${sourceDir}/")
                     .unwrap_or(dir)
                     .replace("${presetName}", config)
             })
             .filter(|dir| relative(dir));
-        let suggested_program = binary_dir.as_ref().and_then(|dir| {
-            let name = Path::new(&project.build.program).file_name()?.to_str()?;
-            Some(format!("{dir}/{name}"))
-        });
+        let suggested_program = binary_dir
+            .as_ref()
+            .zip(program.as_ref())
+            .map(|(dir, name)| format!("{dir}/{name}"));
         profiles.push(BuildProfile {
             name: name.into(),
             configure: config.into(),
@@ -156,6 +159,26 @@ pub fn build_profiles(folder: &Path, project: &Project) -> Result<Vec<BuildProfi
         });
     }
     Ok(profiles)
+}
+
+/// A value of a preset, or of the presets that it inherits from, which can
+/// also be hidden ones.
+fn inherited<'a>(all: &'a [Value], preset: &'a Value, key: &str, depth: u32) -> Option<&'a Value> {
+    if !preset[key].is_null() {
+        return Some(&preset[key]);
+    }
+    let parents = match &preset["inherits"] {
+        Value::Array(names) => names.as_slice(),
+        name => std::slice::from_ref(name),
+    };
+    let depth = depth.checked_sub(1)?;
+    parents
+        .iter()
+        .filter(|name| name.is_string())
+        .find_map(|name| {
+            let parent = all.iter().find(|preset| preset["name"] == *name)?;
+            inherited(all, parent, key, depth)
+        })
 }
 
 fn read_presets(path: &Path) -> Result<String, String> {

@@ -285,7 +285,7 @@ features = [
   { id = "cubemx", step = "build", status = "preview", name = "Open STM32CubeMX projects that use CMake", note = "Inspect one .ioc file and confirm the chip before import. CubeMX launch and regeneration remain open" },
   { id = "size", step = "build", status = "done", proof = "firmware_size_agrees_between_command_line_and_assistant", name = "Flash and RAM use by region, file and symbol" },
   { id = "stack-static", step = "trace", status = "done", proof = "agrees_with_gcc_for_each_core_and_optimization", name = "Stack use by call path, without running", note = "Arm Cortex-M and 32-bit RISC-V. Compared with GCC for M0, M4, M33 and six kinds of RISC-V. Calls through pointers, recursion and the ROM are named, not counted" },
-  { id = "cubemx2", step = "reach", status = "preview", name = "Open projects of STM32CubeMX2", note = "The CMake export, with its chip, build, registers and generated files. Tried with one project for the STM32C5A3ZG, which was built but not run on a chip. The export for Keil (CMSIS solution) cannot be opened" },
+  { id = "cubemx2", step = "reach", status = "preview", name = "Open projects of STM32CubeMX2", note = "The CMake export, with its chip, build, registers and generated files. Tried with one project for the STM32C5A3ZG, also generated again and with Debug and Release. It was built but not run on a chip. TrustZone was not tried. The export for Keil (CMSIS solution) cannot be opened" },
   { id = "import", step = "reach", status = "preview", name = "Import STM32CubeIDE, Keil and IAR projects", note = "STM32CubeIDE projects get CMake files. Keil and IAR projects keep their own build, and only the settings to debug come along" },
 ]
 

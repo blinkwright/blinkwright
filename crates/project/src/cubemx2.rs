@@ -4,7 +4,7 @@
 //! system in a folder beside it. The one for CMake can be opened as it is.
 
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     fs,
     path::{Path, PathBuf},
 };
@@ -17,7 +17,7 @@ use crate::{
 };
 
 /// In each export, with all files that CubeMX2 has written.
-const LIST: &str = ".settings/exported-files.json";
+pub const LIST: &str = ".settings/exported-files.json";
 const TARGET: &str = "cmake/target.cmake";
 /// Larger ones are nothing that CubeMX2 has made.
 const LARGEST: u64 = 20_000_000;
@@ -33,6 +33,12 @@ struct List {
 struct Listed {
     file_group: String,
     file: String,
+    checksum: Option<Checksum>,
+}
+
+#[derive(Debug, Deserialize)]
+struct Checksum {
+    digest: String,
 }
 
 /// `None` if CubeMX2 has not made this folder.
@@ -96,19 +102,51 @@ pub fn export(folder: &Path) -> Option<PathBuf> {
     exports.next().is_none().then_some(first)
 }
 
-/// Files that CubeMX2 replaces when it generates again. The user owns the
-/// others, such as `main.c`. Empty if this is no export of CubeMX2.
-pub fn generated_files(folder: &Path) -> BTreeSet<PathBuf> {
-    let list = read(&folder.join(LIST)).ok();
-    let list = list.and_then(|text| serde_json::from_str::<List>(&text).ok());
-    let Some(list) = list else {
-        return BTreeSet::new();
-    };
-    let files = list.files.into_iter();
-    let files = files.filter(|one| matches!(one.file_group.as_str(), "generated" | "pack"));
-    let mut files: BTreeSet<PathBuf> = files.map(|one| one.file.into()).collect();
-    files.insert(LIST.into());
-    files
+/// The files that CubeMX2 has written into an export.
+#[derive(Debug, Default)]
+pub struct Written(BTreeMap<String, Listed>);
+
+impl Written {
+    /// `None` if this is no export of CubeMX2.
+    pub fn load(folder: &Path) -> Option<Self> {
+        Self::parse(&read(&folder.join(LIST)).ok()?)
+    }
+
+    pub fn parse(text: &str) -> Option<Self> {
+        let list: List = serde_json::from_str(text).ok()?;
+        let files = list.files.into_iter();
+        Some(Self(files.map(|one| (one.file.clone(), one)).collect()))
+    }
+
+    /// Whether it belongs to CubeMX2. The user owns the others, such as
+    /// `main.c`, which CubeMX2 writes only once.
+    pub fn owns(&self, file: &str) -> bool {
+        self.0
+            .get(file)
+            .is_some_and(|one| one.file_group != "user_code")
+    }
+
+    /// Whether it comes unchanged from a package of ST.
+    pub fn is_from_pack(&self, file: &str) -> bool {
+        self.0.get(file).is_some_and(|one| one.file_group == "pack")
+    }
+
+    /// The SHA-256 of what CubeMX2 made. It leaves a file with other content
+    /// as it is, unless the user lets it replace the file.
+    pub fn digest(&self, file: &str) -> Option<&str> {
+        Some(&self.0.get(file)?.checksum.as_ref()?.digest)
+    }
+}
+
+/// What an export builds, seen from the folder of the build.
+pub(crate) fn program_name(folder: &Path) -> Option<String> {
+    if !is_export(folder) {
+        return None;
+    }
+    let text = read(&folder.join("CMakeLists.txt")).ok()?;
+    let (_, rest) = text.split_once("\nproject(")?;
+    let name = rest.split([')', ' ', '\r', '\n']).next()?;
+    crate::build::plain(name).then(|| format!("{name}.elf"))
 }
 
 fn is_export(folder: &Path) -> bool {
@@ -118,7 +156,7 @@ fn is_export(folder: &Path) -> bool {
 }
 
 /// The `.ioc2` files of a folder.
-fn descriptions(folder: &Path) -> Vec<PathBuf> {
+pub fn descriptions(folder: &Path) -> Vec<PathBuf> {
     let entries = fs::read_dir(folder).into_iter().flatten().flatten();
     let paths = entries.map(|entry| entry.path());
     let is_description = |path: &PathBuf| {
@@ -166,13 +204,14 @@ mod tests {
         - type: NUCLEO-C5A3ZG\n      device: STM32C5A3ZGT6\n\"\"\"";
     const FILES: &str = r#"{"version": "1.0.0", "files": [
         {"fileGroup": "project_file", "file": "CMakeLists.txt"},
-        {"fileGroup": "generated", "file": "generated/hal/mx_rcc.c"},
+        {"fileGroup": "generated", "file": "generated/hal/mx_rcc.c", "checksum": {"algo": "sha256", "digest": "12ab"}},
         {"fileGroup": "pack", "file": "stm32c5xx_dfp/README.md"},
         {"fileGroup": "user_code", "file": "main.c"},
         {"fileGroup": "RTE", "file": "user_modifiable/Device/STM32C5A3ZGT6/stm32c5a3xg_flash.ld"}
     ]}"#;
     const PRESETS: &str = r#"{"version": 3,
-        "configurePresets": [{"name": "default", "hidden": true}, {"name": "debug_GCC_NUCLEO-C5A3ZG"}],
+        "configurePresets": [{"name": "default", "hidden": true, "binaryDir": "${sourceDir}/build/${presetName}"},
+            {"name": "debug_GCC_NUCLEO-C5A3ZG", "inherits": "default"}],
         "buildPresets": [{"name": "debug_GCC_NUCLEO-C5A3ZG", "configurePreset": "debug_GCC_NUCLEO-C5A3ZG"}]}"#;
 
     #[test]
@@ -191,7 +230,10 @@ mod tests {
         };
         write(LIST, FILES);
         write("CMakePresets.json", PRESETS);
-        write("CMakeLists.txt", "project(hello)");
+        write(
+            "CMakeLists.txt",
+            "cmake_minimum_required(VERSION 3.30)\nproject(hello)\n",
+        );
         write(TARGET, "if(A)\n  set(CMSIS_Dname STM32C5A3ZGT6)\nendif()");
         assert_eq!(export(&root), Some(cmake.clone()));
         let info = inspect(&root).unwrap().unwrap();
@@ -211,10 +253,18 @@ mod tests {
         );
         assert!(info.configured && export(&cmake).is_none());
 
-        let files = generated_files(&cmake);
-        let has = |name: &str| files.contains(Path::new(name));
-        assert!(has("generated/hal/mx_rcc.c") && has("stm32c5xx_dfp/README.md") && has(LIST));
-        assert!(!has("main.c") && !has("CMakeLists.txt"));
+        let files = Written::load(&cmake).unwrap();
+        assert!(
+            files.owns("generated/hal/mx_rcc.c") && files.is_from_pack("stm32c5xx_dfp/README.md")
+        );
+        assert!(!files.owns("main.c") && !files.owns("own.c"));
+        assert_eq!(files.digest("generated/hal/mx_rcc.c"), Some("12ab"));
+        assert_eq!(program_name(&cmake).as_deref(), Some("hello.elf"));
+        let profiles = crate::build_profiles(&cmake, &Project::default()).unwrap();
+        assert_eq!(
+            profiles[0].suggested_program.as_deref(),
+            Some("build/debug_GCC_NUCLEO-C5A3ZG/hello.elf")
+        );
         fs::remove_dir_all(root).unwrap();
     }
 }
