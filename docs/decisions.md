@@ -10,11 +10,11 @@ Checked on the same day: no exact or similar mark in [TMview](https://www.tmdn.o
 
 ## 2. Licence
 
-**Open.**
+**Decided, 22 December 2026: MIT OR Apache-2.0**, at the choice of the user. All dependencies had a licence that fits, by what their packages declare.
 
 | Option | Effect |
 | --- | --- |
-| **MIT OR Apache-2.0** (recommended) | Same as probe-rs and most Rust libraries. Simple for contributors and chip vendors. Anyone may make a closed version |
+| **MIT OR Apache-2.0** (chosen) | Same as probe-rs and most Rust libraries. Simple for contributors and chip vendors. Anyone may make a closed version |
 | GPL-3.0 | Distributed modified versions must stay open. Some companies avoid it |
 
 ## 3. Probe access

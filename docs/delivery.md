@@ -125,6 +125,8 @@ Treat the IDE and the agent tools as equal ways to develop firmware. A contribut
 
 ## 5. Public release
 
-- [ ] Decide licensing (MIT OR Apache-2.0 proposed), audit dependencies, firmware and vendor assets, add LICENSE, CONTRIBUTING, SECURITY, system and USB requirements, user guide and component inventory.
+- [x] Choose the licence, MIT OR Apache-2.0, and add its texts, CONTRIBUTING and SECURITY.
+- [ ] Audit firmware and vendor assets. Add system and USB requirements, a user guide and an inventory of components with their licence texts, which the packages must contain.
+- [ ] When the repository becomes public, switch on private vulnerability reporting on GitHub, which SECURITY names.
 - [ ] Package GUI and CLI. Signed and notarized macOS Apple Silicon DMG, signed Windows x64 MSI or EXE, Linux x64 AppImage and deb. Evaluate Intel Mac and ARM64 Linux/Windows separately.
 - [ ] Verify checksums, signing, clean install, first run, upgrade, signed updates, rollback and uninstall on clean native machines. Separate hardware runners. Beta before stable release.

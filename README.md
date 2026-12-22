@@ -226,7 +226,7 @@ The feature registry is generated from `features.toml` and ties completed items 
 
 Contributions in firmware, debugging, build systems, UI, documentation and hardware verification are welcome.
 
-1. Read the [contributor guide](AGENTS.md) and [development status](docs/status.md).
+1. Read [how to contribute](CONTRIBUTING.md) and the [development status](docs/status.md).
 2. Reproduce the problem or choose an item from the [feature registry](docs/features.md).
 3. Run the workspace checks before submitting changes.
 
@@ -248,4 +248,9 @@ Build outputs and caches are local development artifacts. Cargo's `target/` and 
 
 ## License
 
-Blinkwright IDE is being developed as an open-source project. The final license and release requirements are tracked in the [public release checklist](docs/delivery.md#5-public-release).
+Blinkwright IDE is free software under either of these licences, at your option:
+
+- [MIT](LICENSE-MIT)
+- [Apache License, Version 2.0](LICENSE-APACHE)
+
+The [grammar for linker scripts](crates/grammars/linkerscript/README.md) is a copy of another project under the MIT licence. Software of the chip vendors, which Blinkwright IDE uses or downloads, has its own licences.

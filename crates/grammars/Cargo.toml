@@ -3,6 +3,8 @@ name = "grammars"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+# The grammar for linker scripts is MIT, see its folder.
+license = "(MIT OR Apache-2.0) AND MIT"
 publish.workspace = true
 
 [dependencies]

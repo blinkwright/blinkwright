@@ -3,12 +3,19 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      mac:
+        description: Also check on macOS
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
   mac:
+    # Minutes on macOS cost ten times as much in a private repository.
+    if: inputs.mac || (github.event_name != 'workflow_dispatch' && !github.event.repository.private)
     runs-on: macos-latest
     timeout-minutes: 60
     steps:
