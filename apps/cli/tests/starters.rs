@@ -113,6 +113,57 @@ fn installing_for_an_external_sdk_cannot_fall_back_to_installing_every_tool() {
 }
 
 #[test]
+fn offers_the_cube_package_until_it_is_there() {
+    let dir = std::env::temp_dir().join(format!("blinkwright-hal-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let check = |custom: &str| {
+        let output = Command::new(env!("CARGO_BIN_EXE_blinkwright"))
+            .current_dir(&dir)
+            .env("HOME", &dir)
+            .env("USERPROFILE", &dir)
+            .env("BLINKWRIGHT_CONFIG", dir.join("config"))
+            .env("STM32CUBE_F4_ROOT", custom)
+            .args(["starters", "--board", "nucleo-f401re-hal", "--json"])
+            .output()
+            .unwrap();
+        let checks: Vec<Value> = serde_json::from_slice(&output.stdout).unwrap();
+        let mut checks = checks.into_iter();
+        checks.find(|check| check["name"] == "STM32CubeF4").unwrap()
+    };
+    let missing = check("");
+    assert_eq!(missing["found"], false);
+    assert_eq!(missing["install"], "blinkwright install cube-f4");
+    let package = &missing["package"];
+    assert_eq!(package["id"], "stm32cube-f4-1.28.3");
+    assert!(package.get("licence").is_none() && package.get("sha256").is_none());
+    assert_eq!(package["parts"].as_array().unwrap().len(), 5);
+    // The user's own folder wins, so a download would not help.
+    let wrong = check(dir.to_str().unwrap());
+    assert!(wrong["package"].is_null() && wrong["instructions"].is_string());
+
+    let package = dir.join("config/tools/stm32cube-f4-1.28.3");
+    for file in [
+        "CMSIS/Include/core_cm4.h",
+        "CMSIS/Device/ST/STM32F4xx/Include/stm32f401xe.h",
+        "CMSIS/Device/ST/STM32F4xx/Source/Templates/system_stm32f4xx.c",
+        "STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal.h",
+        "STM32F4xx_HAL_Driver/Src/stm32f4xx_hal.c",
+        "STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_cortex.c",
+        "STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_gpio.c",
+    ] {
+        let path = package.join("Drivers").join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, "").unwrap();
+    }
+    let manifest = r#"<PackDescription Release="FW.F4.1.28.0" Patch="FW.F4.1.28.3"/>"#;
+    fs::write(package.join("package.xml"), manifest).unwrap();
+    let found = check("");
+    assert_eq!(found["found"], true);
+    assert!(found["package"].is_null() && found["install"].is_null());
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn cubemx_import_requires_confirmation_and_has_one_writer() {
     let dir = std::env::temp_dir().join(format!("blinkwright-cube-{}", std::process::id()));
     fs::create_dir(&dir).unwrap();

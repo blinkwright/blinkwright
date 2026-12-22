@@ -14,7 +14,7 @@ use std::{
 use sha2::{Digest, Sha256};
 use ureq::tls::{RootCerts, TlsConfig};
 
-use crate::Tool;
+use crate::{Tool, cube};
 
 /// More than any licence has.
 const MOST_LICENCE: u64 = 4 * 1024 * 1024;
@@ -24,7 +24,9 @@ const MOST_LICENCE: u64 = 4 * 1024 * 1024;
 pub struct Download {
     pub url: &'static str,
     pub size: u64,
+    /// Empty if it is put together from several parts, which have their own.
     sha256: &'static str,
+    pub parts: &'static [cube::Part],
     /// The folder that it becomes.
     folder: &'static str,
     /// Where the programs are in it.
@@ -47,6 +49,7 @@ impl Download {
             url,
             size,
             sha256,
+            parts: &[],
             folder: "",
             programs: "",
         }
@@ -102,6 +105,17 @@ macro_rules! atfe {
 }
 
 fn package(tool: Tool, os: &str, arch: &str) -> Option<Download> {
+    // Source code, so the same for every computer.
+    if let Some(cube) = cube::package(tool) {
+        return Some(Download {
+            url: cube.release,
+            size: cube.size(),
+            sha256: "",
+            parts: cube.parts,
+            folder: cube.folder,
+            programs: "",
+        });
+    }
     let (folder, programs, url, size, sha256) = match (tool, os, arch) {
         (Tool::Compiler, "macos", "aarch64") => (
             "arm-gnu-16.2",
@@ -298,16 +312,25 @@ fn package(tool: Tool, os: &str, arch: &str) -> Option<Download> {
         url,
         size,
         sha256,
+        parts: &[],
         folder,
         programs,
     })
 }
 
+/// Where all downloaded tools are.
+pub(crate) fn tools_folder() -> Option<PathBuf> {
+    Some(settings::folder()?.join("tools"))
+}
+
 /// Where the programs of a downloaded tool are, or would be.
 pub(crate) fn folder(tool: Tool) -> Option<PathBuf> {
     let download = download(tool)?;
-    let tools = settings::folder()?.join("tools");
-    Some(tools.join(download.folder).join(download.programs))
+    Some(
+        tools_folder()?
+            .join(download.folder)
+            .join(download.programs),
+    )
 }
 
 /// The licence that the user must accept before a tool is downloaded. The
@@ -364,9 +387,7 @@ pub fn install(
              with `blinkwright install st-programmer --accept-licence`"
         )));
     }
-    let tools = settings::folder()
-        .ok_or_else(|| io::Error::other("there is no settings folder"))?
-        .join("tools");
+    let tools = tools_folder().ok_or_else(|| io::Error::other("there is no settings folder"))?;
     install_into(&tools, tool, &download, env::consts::EXE_SUFFIX, progress)
 }
 
@@ -452,11 +473,18 @@ fn install_into(
     if unpacked.try_exists()? {
         fs::remove_dir_all(&unpacked)?;
     }
+    let cube = cube::package(tool);
     // The tool appears under its name only when it is complete.
-    let result = fetch(download, &package, progress)
-        .and_then(|()| fs::create_dir_all(&unpacked))
-        .and_then(|()| unpack(&package, &unpacked))
+    let result = fs::create_dir_all(&unpacked)
+        .and_then(|()| match cube {
+            Some(cube) => fetch_parts(cube.parts, &package, &unpacked, progress),
+            None => fetch(download, &package, progress).and_then(|()| unpack(&package, &unpacked)),
+        })
         .and_then(|()| {
+            if cube.is_some_and(|cube| !cube.is_complete(&unpacked)) {
+                return Err(io::Error::other("the package is not complete"));
+            }
+            let suffix = if cube.is_some() { "" } else { suffix };
             let name = format!("{}{suffix}", tool.programs()[0]);
             let content = only_folder(&unpacked)?.unwrap_or_else(|| unpacked.clone());
             if !content.join(download.programs).join(&name).is_file() {
@@ -468,6 +496,23 @@ fn install_into(
     fs::remove_file(&package).ok();
     fs::remove_dir_all(&unpacked).ok();
     result
+}
+
+/// Downloads the parts one after the other. `progress` sees them as one file.
+fn fetch_parts(
+    parts: &[cube::Part],
+    file: &Path,
+    folder: &Path,
+    mut progress: impl FnMut(u64) -> bool,
+) -> io::Result<()> {
+    let mut before = 0;
+    for part in parts {
+        let download = Download::file(part.url, part.size, part.sha256);
+        fetch(&download, file, |bytes| progress(before + bytes))?;
+        part.place(file, folder)?;
+        before += part.size;
+    }
+    Ok(())
 }
 
 /// Most packages have everything in one folder with a long name.
@@ -623,6 +668,7 @@ mod tests {
         url: "",
         size: 5,
         sha256: "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
+        parts: &[],
         folder: "",
         programs: "",
     };
@@ -767,6 +813,25 @@ mod tests {
             }
         }
         assert_eq!(package(Tool::JLink, "linux", "x86_64"), None);
+    }
+
+    /// Downloads 45 MB: `cargo test -p tools -- --ignored cube`.
+    #[test]
+    #[ignore = "needs the internet"]
+    fn the_cube_packages_are_complete() {
+        let folder = env::temp_dir().join(format!("blinkwright-cubes-{}", std::process::id()));
+        for tool in [Tool::CubeF0, Tool::CubeF4] {
+            let download = download(tool).unwrap();
+            let mut seen = 0;
+            let manifest = install_into(&folder, tool, &download, ".exe", |bytes| {
+                assert!(bytes >= seen);
+                seen = bytes;
+                true
+            });
+            assert!(manifest.unwrap().ends_with("package.xml"));
+            assert_eq!(seen, download.size);
+        }
+        fs::remove_dir_all(folder).unwrap();
     }
 
     /// Downloads 5 GB: `cargo test -p tools -- --ignored`.

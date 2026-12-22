@@ -11,19 +11,24 @@ pub struct Package {
     pub id: &'static str,
     pub tool: Tool,
     pub url: &'static str,
+    #[serde(skip_serializing_if = "str::is_empty")]
     pub sha256: &'static str,
+    /// The files of a package that is put together from several.
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    pub parts: &'static [tools::Part],
     /// The user has to accept it before the download.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub licence: Option<&'static str>,
 }
 
 impl Package {
-    fn new(tool: Tool, download: tools::Download) -> Self {
+    pub fn new(tool: Tool, download: tools::Download) -> Self {
         Self {
             id: download.id(),
             tool,
             url: download.url,
             sha256: download.checksum(),
+            parts: download.parts,
             licence: tools::licence(tool),
         }
     }
@@ -119,23 +124,32 @@ impl Check {
     }
 
     fn cube(cube: project::Cube) -> Self {
-        let (name, website, help) = if cube.family == "F0" {
+        let (tool, install, variable, correct) = if cube.family == "F0" {
             (
-                "STM32CubeF0",
-                "https://www.st.com/en/embedded-software/stm32cubef0.html",
-                "Install the requested package with CubeMX or set STM32CUBE_F0_ROOT to its directory with package.xml, HAL and CMSIS.",
+                Tool::CubeF0,
+                "blinkwright install cube-f0",
+                "STM32CUBE_F0_ROOT",
+                "STM32CUBE_F0_ROOT does not lead to this version. Correct it, or remove it to let Blinkwright install the package.",
             )
         } else {
             (
-                "STM32CubeF4",
-                "https://www.st.com/en/embedded-software/stm32cubef4.html",
-                "Install the requested package with CubeMX or set STM32CUBE_F4_ROOT to its directory with package.xml, HAL and CMSIS.",
+                Tool::CubeF4,
+                "blinkwright install cube-f4",
+                "STM32CUBE_F4_ROOT",
+                "STM32CUBE_F4_ROOT does not lead to this version. Correct it, or remove it to let Blinkwright install the package.",
             )
         };
         let found = tools::cube_available(cube.family, cube.version, cube.device);
-        let mut check = Self::sdk(name, "build", found, website);
+        let mut check = Self::sdk(tool.name(), "build", found, tool.website());
         check.required_version = Some(cube.version);
-        check.instructions = (!found).then_some(help);
+        // The folder that the user names wins, so another one would not help.
+        if std::env::var_os(variable).is_some_and(|value| !value.is_empty()) {
+            check.instructions = (!found).then_some(correct);
+        } else if let Some(download) = tools::download(tool).filter(|_| !found) {
+            check.package = Some(Package::new(tool, download));
+            check.download_bytes = Some(download.size);
+            check.install = Some(install);
+        }
         check
     }
 

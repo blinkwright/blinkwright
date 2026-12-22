@@ -225,7 +225,7 @@ pub enum Command {
     Ports,
 
     /// Download missing tools: the official packages of the compiler, CMake,
-    /// Ninja, clangd and STM32CubeProgrammer, for your user only
+    /// Ninja, clangd, STM32CubeProgrammer and ST's drivers, for your user only
     Install {
         /// Install only missing managed build tools for a starter, then check again
         #[arg(long, conflicts_with = "tools")]
@@ -734,6 +734,10 @@ pub enum Download {
     Clangd,
     /// STM32CubeProgrammer. Its licence must be accepted
     StProgrammer,
+    /// ST's drivers for the STM32F0. Only installed if it is named here
+    CubeF0,
+    /// ST's drivers for the STM32F4. Only installed if it is named here
+    CubeF4,
 }
 
 impl From<Download> for tools::Tool {
@@ -745,6 +749,8 @@ impl From<Download> for tools::Tool {
             Download::Ninja => Self::Ninja,
             Download::Clangd => Self::Clangd,
             Download::StProgrammer => Self::StProgrammer,
+            Download::CubeF0 => Self::CubeF0,
+            Download::CubeF4 => Self::CubeF4,
         }
     }
 }

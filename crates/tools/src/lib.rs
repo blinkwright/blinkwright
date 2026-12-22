@@ -17,7 +17,7 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
-pub use cube::{cube_available, cube_root};
+pub use cube::{CUBE_F0, CUBE_F4, Part, TOOLS_VARIABLE, cube_available, cube_root};
 pub use frameworks::{Environment, EspIdf, esp_idf, framework_compilers, zephyr, zephyr_workspace};
 pub use install::{Download, download, install, licence, licence_text};
 pub use pico::{PicoBoard, missing_pico_sdk, pico, pico_boards, pico_sdk, pico_version};
@@ -36,10 +36,13 @@ pub enum Tool {
     JLink,
     StProgrammer,
     Emulator,
+    /// ST's drivers for a family of chips, for projects that use them.
+    CubeF0,
+    CubeF4,
 }
 
 impl Tool {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 10] = [
         Self::Compiler,
         Self::Cmake,
         Self::Ninja,
@@ -48,11 +51,13 @@ impl Tool {
         Self::StProgrammer,
         Self::Emulator,
         Self::Llvm,
+        Self::CubeF0,
+        Self::CubeF4,
     ];
 
     /// Only some projects want it, so nothing is wrong without it.
     pub fn is_optional(self) -> bool {
-        self == Self::Llvm
+        matches!(self, Self::Llvm | Self::CubeF0 | Self::CubeF4)
     }
 
     pub fn name(self) -> &'static str {
@@ -65,6 +70,8 @@ impl Tool {
             Self::JLink => "J-Link Software",
             Self::StProgrammer => "STM32CubeProgrammer",
             Self::Emulator => "QEMU",
+            Self::CubeF0 => "STM32CubeF0",
+            Self::CubeF4 => "STM32CubeF4",
         }
     }
 
@@ -78,6 +85,8 @@ impl Tool {
             Self::JLink => "Needed for J-Link probes",
             Self::StProgrammer => "Writes programs through ST-LINK probes",
             Self::Emulator => "Runs programs on an emulated chip, without a board",
+            Self::CubeF0 => "Optional, ST's drivers (HAL) for the STM32F0",
+            Self::CubeF4 => "Optional, ST's drivers (HAL) for the STM32F4",
         }
     }
 
@@ -91,6 +100,8 @@ impl Tool {
             Self::JLink => "https://www.segger.com/downloads/jlink/",
             Self::StProgrammer => "https://www.st.com/en/development-tools/stm32cubeprog.html",
             Self::Emulator => "https://www.qemu.org/download/",
+            Self::CubeF0 => "https://www.st.com/en/embedded-software/stm32cubef0.html",
+            Self::CubeF4 => "https://www.st.com/en/embedded-software/stm32cubef4.html",
         }
     }
 
@@ -104,6 +115,7 @@ impl Tool {
             Self::Clangd => &["clangd"],
             Self::StProgrammer => &["STM32_Programmer_CLI"],
             Self::Emulator => &["qemu-system-arm"],
+            Self::CubeF0 | Self::CubeF4 => &[cube::MANIFEST],
             Self::JLink if cfg!(target_os = "macos") => &["libjlinkarm.dylib"],
             Self::JLink if cfg!(windows) => &["JLink_x64.dll"],
             Self::JLink => &["libjlinkarm.so"],
@@ -123,6 +135,9 @@ impl Tool {
 /// `configured` comes from the settings. It wins over the search, and a wrong
 /// one is reported as missing instead of being replaced.
 pub fn find(tool: Tool, configured: Option<&Path>) -> Option<PathBuf> {
+    if let Some(package) = cube::package(tool) {
+        return package.find();
+    }
     let variable = || env::var_os(tool.variable()?).map(PathBuf::from);
     if let Some(path) = configured.map(Path::to_owned).or_else(variable) {
         return path.is_file().then_some(path);

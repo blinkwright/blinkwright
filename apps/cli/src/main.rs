@@ -822,7 +822,7 @@ fn run(arguments: Arguments) -> Result<bool> {
 }
 
 /// All tools, with the places of those that are there.
-fn find_tools() -> [(Tool, Option<PathBuf>); 8] {
+fn find_tools() -> [(Tool, Option<PathBuf>); 10] {
     let settings = settings::folder().map(|folder| folder.join("settings.toml"));
     let settings = settings.and_then(|path| Settings::load(&path).ok());
     let chosen = settings.unwrap_or_default().tools;
@@ -908,9 +908,14 @@ fn doctor(folder: &Path, json: bool) {
         match path {
             Some(path) => print_line(&format!("{:<20} {}", tool.name(), path.display())),
             None if tool.is_optional() => print_line(&format!(
-                "{:<20} not installed. {}. Get it with `blinkwright install llvm`",
+                "{:<20} not installed. {}. Get it with `blinkwright install {}`",
                 tool.name(),
                 tool.purpose(),
+                match tool {
+                    Tool::CubeF0 => "cube-f0",
+                    Tool::CubeF4 => "cube-f4",
+                    _ => "llvm",
+                },
             )),
             None if tools::download(tool).is_some() => print_line(&format!(
                 "{:<20} not found. {}. Get it with `blinkwright install`",

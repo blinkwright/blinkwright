@@ -1,32 +1,270 @@
 //! Check the same local package and patch level as the generated CMake project.
 use std::{
     env, fs,
-    io::Read as _,
+    io::{self, Read as _},
     path::{Path, PathBuf},
 };
+
+use serde::Serialize;
+
+use crate::{Tool, install::tools_folder};
+
+/// The file that names the version of a package.
+pub(crate) const MANIFEST: &str = "package.xml";
+
+/// Tells a build where the packages are that Blinkwright has downloaded.
+/// `hal.cmake` looks there after the folder of STM32CubeMX.
+pub const TOOLS_VARIABLE: &str = "BLINKWRIGHT_TOOLS";
+
+/// The package of one family of chips that the starters use.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CubePackage {
+    pub family: &'static str,
+    pub version: &'static str,
+    /// Its folder among the downloaded tools.
+    pub(crate) folder: &'static str,
+    /// Where ST publishes this version.
+    pub(crate) release: &'static str,
+    /// Any chip of the family, because a package has the files of all.
+    device: &'static str,
+    pub(crate) parts: &'static [Part],
+}
+
+/// A file from which a package is put together. ST's own package has 1.7 GB,
+/// nearly all of it examples. These are the same drivers, from the
+/// repositories that ST's release names.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+pub struct Part {
+    pub url: &'static str,
+    pub size: u64,
+    pub sha256: &'static str,
+    /// The folder to take out of an archive, or nothing for all of it.
+    #[serde(skip)]
+    pub(crate) from: &'static str,
+    /// Where it belongs in the package.
+    #[serde(skip)]
+    pub(crate) to: &'static str,
+}
+
+macro_rules! archive {
+    ($project:literal, $commit:literal) => {
+        concat!(
+            "https://codeload.github.com/STMicroelectronics/",
+            $project,
+            "/zip/",
+            $commit
+        )
+    };
+}
+
+macro_rules! file {
+    ($project:literal, $commit:literal, $file:literal) => {
+        concat!(
+            "https://raw.githubusercontent.com/STMicroelectronics/",
+            $project,
+            "/",
+            $commit,
+            "/",
+            $file
+        )
+    };
+}
+
+pub const CUBE_F0: CubePackage = CubePackage {
+    family: "F0",
+    version: "1.12.0",
+    folder: "stm32cube-f0-1.12.0",
+    release: "https://github.com/STMicroelectronics/STM32CubeF0/tree/v1.12.0",
+    device: "STM32F031x6",
+    parts: &[
+        Part {
+            url: archive!(
+                "stm32f0xx-hal-driver",
+                "524eba1a193e76e16d5a7c250468c5e0ee719df5"
+            ),
+            size: 916_655,
+            sha256: "4463078ddd14334d34de8c79143ae0e3b80a7ca50cd71b6c25e4960683594acc",
+            from: "",
+            to: "Drivers/STM32F0xx_HAL_Driver",
+        },
+        Part {
+            url: archive!(
+                "cmsis-device-f0",
+                "f6fbbfcdc80797779a7a1eec87f1002516ef0483"
+            ),
+            size: 1_303_716,
+            sha256: "b45e987a19b4024c38f4ef17375cbfcfe25879fcf06d62cef7410f8e1e46ef30",
+            from: "",
+            to: "Drivers/CMSIS/Device/ST/STM32F0xx",
+        },
+        // Version 5.4.0, whose headers are those of the release.
+        Part {
+            url: archive!("cmsis-core", "441e54248dcc50353d18124dfdd8d8fca4900cfd"),
+            size: 16_544_124,
+            sha256: "1377162f14fde918d374438f1468e01ac8c173152112a8681b3f0d72feb61ae8",
+            from: "Include",
+            to: "Drivers/CMSIS/Include",
+        },
+        Part {
+            url: file!(
+                "STM32CubeF0",
+                "693b250128d3505fe0ecf00c6271e2fa1d38f74f",
+                "Drivers/CMSIS/LICENSE.txt"
+            ),
+            size: 11_357,
+            sha256: "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1",
+            from: "",
+            to: "Drivers/CMSIS/LICENSE.txt",
+        },
+        Part {
+            url: file!(
+                "STM32CubeF0",
+                "693b250128d3505fe0ecf00c6271e2fa1d38f74f",
+                "package.xml"
+            ),
+            size: 199,
+            sha256: "6b527e3aaa4380560a77aa33dd3441e729f65e92dd198e25b29d398aa03d7194",
+            from: "",
+            to: MANIFEST,
+        },
+    ],
+};
+
+pub const CUBE_F4: CubePackage = CubePackage {
+    family: "F4",
+    version: "1.28.3",
+    folder: "stm32cube-f4-1.28.3",
+    release: "https://github.com/STMicroelectronics/STM32CubeF4/tree/v1.28.3",
+    device: "STM32F401xE",
+    parts: &[
+        Part {
+            url: archive!(
+                "stm32f4xx-hal-driver",
+                "b6f0ed3829f3829eb358a2e7417d80bba1a42db7"
+            ),
+            size: 1_496_391,
+            sha256: "db48e624fd80cc87d1ac4c2797c3e8dbba87710297c39e99e9b6db6005d4d181",
+            from: "",
+            to: "Drivers/STM32F4xx_HAL_Driver",
+        },
+        Part {
+            url: archive!(
+                "cmsis-device-f4",
+                "3c77349ce04c8af401454cc51f85ea9a50e34fc1"
+            ),
+            size: 3_110_433,
+            sha256: "a6d6001845f236d17dc5aa721a0e8a1bc011739a055095a40f37164e8e71ce79",
+            from: "",
+            to: "Drivers/CMSIS/Device/ST/STM32F4xx",
+        },
+        // Version 5.9.0, whose headers are those of the release.
+        Part {
+            url: archive!("cmsis-core", "1a2f783395dd72778a98ebe7771f36ca1c30a35e"),
+            size: 23_312_752,
+            sha256: "4a5e146a7141891c1d47a19418b9231159fde9f299079851313b23990afda51f",
+            from: "Include",
+            to: "Drivers/CMSIS/Include",
+        },
+        Part {
+            url: file!(
+                "STM32CubeF4",
+                "94cae6e83f00e276a11957e7833c01ac3d0bd7af",
+                "Drivers/CMSIS/LICENSE.txt"
+            ),
+            size: 11_357,
+            sha256: "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1",
+            from: "",
+            to: "Drivers/CMSIS/LICENSE.txt",
+        },
+        Part {
+            url: file!(
+                "STM32CubeF4",
+                "94cae6e83f00e276a11957e7833c01ac3d0bd7af",
+                "package.xml"
+            ),
+            size: 252,
+            sha256: "2ca0b2176def28e82823a90254da021ca0de0e42e3bac6822a3c02480bde36d4",
+            from: "",
+            to: MANIFEST,
+        },
+    ],
+};
+
+pub(crate) fn package(tool: Tool) -> Option<CubePackage> {
+    match tool {
+        Tool::CubeF0 => Some(CUBE_F0),
+        Tool::CubeF4 => Some(CUBE_F4),
+        _ => None,
+    }
+}
+
+impl CubePackage {
+    pub(crate) fn find(self) -> Option<PathBuf> {
+        let root = cube_root(self.family, self.version, self.device)?;
+        Some(root.join(MANIFEST))
+    }
+
+    pub(crate) fn is_complete(self, root: &Path) -> bool {
+        matches_package(root, self.family, self.version, self.device)
+    }
+
+    pub(crate) fn size(self) -> u64 {
+        self.parts.iter().map(|part| part.size).sum()
+    }
+}
+
+impl Part {
+    /// Puts the downloaded file where it belongs in the package.
+    pub(crate) fn place(&self, file: &Path, package: &Path) -> io::Result<()> {
+        let target = package.join(self.to);
+        if !self.url.contains("/zip/") {
+            fs::create_dir_all(target.parent().unwrap_or(package))?;
+            return fs::copy(file, target).map(drop);
+        }
+        let mut archive = zip::ZipArchive::new(fs::File::open(file)?).map_err(io::Error::other)?;
+        for index in 0..archive.len() {
+            let mut entry = archive.by_index(index).map_err(io::Error::other)?;
+            // A name that leads out of the folder has no enclosed name.
+            let Some(name) = entry.enclosed_name().filter(|_| entry.is_file()) else {
+                continue;
+            };
+            // GitHub puts everything in one folder with the commit in its name.
+            let inner: PathBuf = name.components().skip(1).collect();
+            let Ok(inner) = inner.strip_prefix(self.from) else {
+                continue;
+            };
+            let path = target.join(inner);
+            fs::create_dir_all(path.parent().unwrap_or(&target))?;
+            io::copy(&mut entry, &mut fs::File::create(path)?)?;
+        }
+        Ok(())
+    }
+}
 
 pub fn cube_available(family: &str, version: &str, device: &str) -> bool {
     cube_root(family, version, device).is_some()
 }
 
+/// The folder that the user names wins, then that of STM32CubeMX, then the one
+/// that Blinkwright has downloaded.
 pub fn cube_root(family: &str, version: &str, device: &str) -> Option<PathBuf> {
-    let custom = env::var_os(format!("STM32CUBE_{family}_ROOT"))
-        .filter(|value| !value.is_empty())
-        .map(PathBuf::from);
-    let default = || {
-        Some(
-            env::home_dir()?
-                .join("STM32Cube/Repository")
-                .join(format!("STM32Cube_FW_{family}_V{version}")),
-        )
-    };
-    custom
-        .or_else(default)
-        .filter(|root| root.is_absolute() && matches_package(root, family, version, device))
+    let fits =
+        |root: &PathBuf| root.is_absolute() && matches_package(root, family, version, device);
+    let custom = env::var_os(format!("STM32CUBE_{family}_ROOT")).filter(|value| !value.is_empty());
+    if let Some(custom) = custom {
+        return Some(PathBuf::from(custom)).filter(fits);
+    }
+    let installed = env::home_dir().map(|home| {
+        home.join("STM32Cube/Repository")
+            .join(format!("STM32Cube_FW_{family}_V{version}"))
+    });
+    let folder = format!("stm32cube-{}-{version}", family.to_ascii_lowercase());
+    let downloaded = tools_folder().map(|tools| tools.join(folder));
+    installed.into_iter().chain(downloaded).find(fits)
 }
 
 fn matches_package(root: &Path, family: &str, version: &str, device: &str) -> bool {
-    let Ok(file) = fs::File::open(root.join("package.xml")) else {
+    let Ok(file) = fs::File::open(root.join(MANIFEST)) else {
         return false;
     };
     let mut buffer = Vec::new();
@@ -91,5 +329,56 @@ mod tests {
         assert!(!check("1.28.0"));
         assert!(check("1.28.3"));
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn takes_only_the_wanted_folder_of_an_archive() {
+        use std::io::Write as _;
+        let root = env::temp_dir().join(format!("blinkwright-part-{}", std::process::id()));
+        fs::create_dir(&root).unwrap();
+        let file = root.join("core.zip");
+        let mut archive = zip::ZipWriter::new(fs::File::create(&file).unwrap());
+        for name in [
+            "core-1a2f/Include/core_cm4.h",
+            "core-1a2f/DSP/Include/big.h",
+        ] {
+            let options = zip::write::SimpleFileOptions::default();
+            archive.start_file(name, options).unwrap();
+            archive.write_all(name.as_bytes()).unwrap();
+        }
+        archive
+            .start_file(
+                "core-1a2f/Include/../../../out.h",
+                zip::write::SimpleFileOptions::default(),
+            )
+            .unwrap();
+        archive.finish().unwrap();
+        let package = root.join("package");
+        let core = CUBE_F4.parts[2];
+        core.place(&file, &package).unwrap();
+        let include = package.join("Drivers/CMSIS/Include");
+        assert!(include.join("core_cm4.h").is_file());
+        assert_eq!(fs::read_dir(include).unwrap().count(), 1);
+        assert_eq!(
+            fs::read_dir(package.join("Drivers/CMSIS")).unwrap().count(),
+            1
+        );
+        assert!(!root.join("out.h").exists());
+        CUBE_F4.parts[4].place(&file, &package).unwrap();
+        assert!(package.join(MANIFEST).is_file());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn folder_names_agree_with_the_search() {
+        for package in [CUBE_F0, CUBE_F4] {
+            let family = package.family.to_ascii_lowercase();
+            assert_eq!(
+                package.folder,
+                format!("stm32cube-{family}-{}", package.version)
+            );
+            assert!(package.release.ends_with(&format!("v{}", package.version)));
+            assert!(package.parts.iter().all(|part| part.sha256.len() == 64));
+        }
     }
 }

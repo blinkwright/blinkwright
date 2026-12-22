@@ -120,13 +120,13 @@ const fn hal(
     let (family, version, tools) = if m0 {
         (
             "F0",
-            "1.12.0",
+            tools::CUBE_F0.version,
             "Arm GNU, CMake, Ninja, STM32CubeF0. ST-LINK programming needs STM32CubeProgrammer",
         )
     } else {
         (
             "F4",
-            "1.28.3",
+            tools::CUBE_F4.version,
             "Arm GNU, CMake, Ninja, STM32CubeF4. ST-LINK programming needs STM32CubeProgrammer",
         )
     };

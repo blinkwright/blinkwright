@@ -36,6 +36,9 @@ impl Environment {
         {
             command.env(crate::LLVM_VARIABLE, folder);
         }
+        if let Some(folder) = crate::install::tools_folder() {
+            command.env(crate::TOOLS_VARIABLE, folder);
+        }
         command.envs(self.variables.iter().map(|(name, value)| (name, value)));
     }
 }

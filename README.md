@@ -105,7 +105,7 @@ blinkwright new sensor --board stm32f401cc
 blinkwright -C sensor build
 ```
 
-The wizard guides target selection and checks the tools before creation. One button installs the compiler, CMake, Ninja and STM32CubeProgrammer if they are missing, after you accept the licence of ST. STM32Cube packages, Zephyr, ESP-IDF and the J-Link software come from their vendors. Standalone project files remain buildable with the corresponding toolchain outside the IDE.
+The wizard guides target selection and checks the tools before creation. One button installs the compiler, CMake, Ninja, STM32CubeProgrammer and the STM32Cube drivers for the F0 and F4 if they are missing. STM32CubeProgrammer needs you to accept the licence of ST. Zephyr, ESP-IDF and the J-Link software come from their vendors. Standalone project files remain buildable with the corresponding toolchain outside the IDE.
 
 [Project creation and setup guide](docs/commands.md#creating-a-project) · [Firmware examples](firmware/README.md)
 

@@ -66,13 +66,9 @@ impl StarterTools {
             let download = tool.and_then(tools::download);
             check.found = false;
             check.download_bytes = download.map(|download| download.size);
-            check.package = tool.zip(download).map(|(tool, download)| Package {
-                id: download.id(),
-                tool,
-                url: download.url,
-                sha256: download.checksum(),
-                licence: tools::licence(tool),
-            });
+            check.package = tool
+                .zip(download)
+                .map(|(tool, download)| Package::new(tool, download));
         }
         // Keeps this state.
         self.scan = Some(Task::ready(()));
@@ -146,8 +142,9 @@ impl StarterTools {
 }
 
 /// What a program is for, in words for somebody who has never seen it.
-fn reason(purpose: &str) -> &str {
-    match purpose {
+fn reason(check: &Check) -> &str {
+    match check.purpose {
+        "build" if check.name.starts_with("STM32Cube") => "ST’s drivers for your program",
         "build" => "Builds your program",
         "ST-LINK flash" => "Writes the program with an ST-LINK",
         "J-Link alternative" | "J-Link debug" => "Only if you use a J-Link",
@@ -193,7 +190,7 @@ impl StarterTools {
                             })
                             .child(check.name),
                     )
-                    .child(muted(reason(check.purpose).to_owned(), cx).truncate()),
+                    .child(muted(reason(check).to_owned(), cx).truncate()),
             )
             .child(muted(state, cx).flex_none())
             .when(guide, |line| {
@@ -249,7 +246,7 @@ impl StarterTools {
             let size = megabytes(size.map(|download| download.size).sum());
             let label = match missing.len() {
                 1 => format!("Install {} ({size} MB)", missing[0].tool.name()),
-                count => format!("Install all {count} programs ({size} MB)"),
+                count => format!("Install all {count} packages ({size} MB)"),
             };
             let chosen: Vec<_> = missing.iter().map(|package| package.tool).collect();
             return v_flex()

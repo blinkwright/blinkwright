@@ -103,3 +103,9 @@ ST offers its tools as packages for its `cube` command, at `https://developer.st
 Blinkwright does not distribute the package. The user sees the whole licence and accepts it before the download. Without that, `tools::install` refuses, and MCP never passes on an acceptance. If ST changes the licence or removes the version, update the package and the name of the licence together.
 
 A program that was installed with ST's own installer or with `cube` is found and used first.
+
+## 15. STM32CubeF0 and F4 are put together from ST's repositories
+
+ST's package for the F4 has 1.7 GB, nearly all of it examples, and ST offers no download of it at a fixed address without a login that we know of. Its release on GitHub names the exact commits of the HAL and of the headers of the chips. Blinkwright downloads these, the CMSIS headers, the licence and `package.xml`, each with a fixed SHA-256, in `crates/tools/src/cube.rs`. The CMSIS headers come from ST's repository `cmsis-core`, at the version whose folder `Include` has the same Git hash as in the release.
+
+The result goes into the folder of Blinkwright and not into `STM32Cube/Repository`, because STM32CubeMX would take it for a complete package. All parts are under BSD-3-Clause or Apache-2.0, so nothing has to be accepted. The checksums are those of archives that GitHub makes. If GitHub ever packs them differently, the installation refuses them, and the checksums must be renewed.
