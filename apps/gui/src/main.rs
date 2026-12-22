@@ -1,5 +1,6 @@
 //! Blinkwright IDE.
 
+mod analysis;
 mod assets;
 mod assistant;
 mod breakpoints;
@@ -28,6 +29,7 @@ mod preview;
 mod problems;
 mod project_file;
 mod question;
+mod recovery;
 mod register_hover;
 mod search;
 mod shell;
@@ -68,6 +70,9 @@ actions!(
         MoveLinesUp,
         MoveLinesDown,
         DuplicateLines,
+        ToggleFold,
+        FoldAll,
+        UnfoldAll,
         SwitchHeader,
         GoToSymbol,
         FindUses,
@@ -85,6 +90,7 @@ actions!(
         ShowBuildOptions,
         ShowDevices,
         ShowBuildPlan,
+        AnalyzeCode,
         ShowSize,
         WriteProgram,
         ShowSerial,
@@ -155,6 +161,9 @@ const COMMANDS: &[NamedAction] = &[
     ("Move lines up", || Box::new(MoveLinesUp)),
     ("Move lines down", || Box::new(MoveLinesDown)),
     ("Duplicate lines", || Box::new(DuplicateLines)),
+    ("Fold or unfold this block", || Box::new(ToggleFold)),
+    ("Fold all blocks", || Box::new(FoldAll)),
+    ("Unfold all blocks", || Box::new(UnfoldAll)),
     ("Show or hide problems", || Box::new(ToggleProblems)),
     ("Build", || Box::new(Build)),
     ("Cancel build", || Box::new(CancelBuild)),
@@ -166,6 +175,9 @@ const COMMANDS: &[NamedAction] = &[
     }),
     ("Build commands: what runs, compiler and linker", || {
         Box::new(ShowBuildPlan)
+    }),
+    ("Analyze the source: find mistakes with clang-tidy", || {
+        Box::new(AnalyzeCode)
     }),
     ("Firmware size: flash and RAM", || Box::new(ShowSize)),
     ("Export firmware as HEX or BIN", || Box::new(ExportFirmware)),
@@ -359,6 +371,10 @@ fn menus(recent: Menu) -> Vec<Menu> {
             MenuItem::action("Debug Layout", DebugMode),
             MenuItem::action("Two Files Side by Side", SplitEditor),
             item(),
+            MenuItem::action("Fold or Unfold This Block", ToggleFold),
+            MenuItem::action("Fold All Blocks", FoldAll),
+            MenuItem::action("Unfold All Blocks", UnfoldAll),
+            item(),
             MenuItem::action("Problems", ToggleProblems),
             MenuItem::action("Terminal", ToggleTerminal),
             MenuItem::action("Light or Dark Colors", ToggleTheme),
@@ -376,6 +392,7 @@ fn menus(recent: Menu) -> Vec<Menu> {
             MenuItem::action("Write the Program without Debugging", WriteProgram),
             MenuItem::action("Serial Port", ShowSerial),
             item(),
+            MenuItem::action("Analyze the Source", AnalyzeCode),
             MenuItem::action("Firmware Size…", ShowSize),
             MenuItem::action("Export Firmware…", ExportFirmware),
             MenuItem::action("Build Commands…", ShowBuildPlan),
@@ -508,6 +525,7 @@ fn bind_keys(cx: &mut App) {
         // Only for code, not for other fields such as the commit message.
         KeyBinding::new(main_key!("/"), ToggleComment, Some("Code > Input")),
         KeyBinding::new(main_key!("d"), DuplicateLines, Some("Code > Input")),
+        KeyBinding::new(main_key!("alt-["), ToggleFold, Some("Code > Input")),
         KeyBinding::new("alt-up", MoveLinesUp, Some("Code > Input")),
         KeyBinding::new("alt-down", MoveLinesDown, Some("Code > Input")),
         KeyBinding::new(main_key!("w"), CloseTab, None),

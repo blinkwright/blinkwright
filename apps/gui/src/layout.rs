@@ -780,7 +780,7 @@ impl Workbench {
             let view = cx.entity();
             problems::panel(
                 self.assistant.read(cx),
-                self.session.read(cx).last_build(),
+                &self.found_problems(cx),
                 move |path, start, correct, window, cx| {
                     view.update(cx, |this, cx| {
                         this.open_at(path.to_owned(), start, 0, window, cx);
@@ -832,6 +832,9 @@ impl Workbench {
                     .child(Tab::new().label("Terminal"))
                     .suffix(div().pr_3().child(close)),
             )
+            .when(self.lower == Lower::Problems, |panel| {
+                panel.child(self.analysis_line(cx))
+            })
             .child(div().flex_1().min_h_0().child(content))
     }
 
@@ -890,14 +893,14 @@ impl Workbench {
 
     fn problem_count(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let assistant = self.assistant.read(cx);
-        let build = self.session.read(cx).last_build();
+        let found = self.found_problems(cx);
         let content = match assistant.state() {
             assistant::State::Off => return div(),
             assistant::State::Missing => h_flex().child("Code assistance needs clangd"),
             assistant::State::Failed => h_flex().child("Code assistance has stopped"),
             assistant::State::Running => {
                 let kinds = [DiagnosticSeverity::ERROR, DiagnosticSeverity::WARNING];
-                let all = problems::all(assistant, build);
+                let all = problems::all(assistant, &found);
                 h_flex().gap_3().children(kinds.map(|severity| {
                     let same = all.iter().filter(|(_, p)| p.severity == Some(severity));
                     let count = same.count();
@@ -1204,6 +1207,15 @@ impl Render for Workbench {
             .on_action(cx.listener(|this, _: &crate::DuplicateLines, window, cx| {
                 this.edit_lines(LineCommand::Duplicate, window, cx);
             }))
+            .on_action(cx.listener(|this, _: &crate::ToggleFold, window, cx| {
+                this.toggle_fold(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &crate::FoldAll, window, cx| {
+                this.fold_all(true, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &crate::UnfoldAll, window, cx| {
+                this.fold_all(false, window, cx);
+            }))
             .on_action(cx.listener(|this, _: &SwitchHeader, window, cx| {
                 this.switch_header(window, cx);
             }))
@@ -1232,6 +1244,9 @@ impl Render for Workbench {
             .on_action(cx.listener(|this, _: &Build, window, cx| this.build(window, cx)))
             .on_action(cx.listener(|this, _: &crate::ShowSize, window, cx| {
                 this.show_size(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &crate::AnalyzeCode, window, cx| {
+                this.analyze(window, cx);
             }))
             .on_action(cx.listener(|this, _: &crate::ShowBuildPlan, window, cx| {
                 this.show_build_plan(window, cx);

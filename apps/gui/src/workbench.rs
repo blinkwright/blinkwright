@@ -29,6 +29,7 @@ use settings::History;
 
 use crate::{
     COMMANDS, OpenFolder,
+    analysis::Analysis,
     assistant::{Assistant, ProblemsChanged},
     breakpoints::Breakpoints,
     config_view,
@@ -176,6 +177,7 @@ pub struct Workbench {
     pub(crate) focus: FocusHandle,
     /// Of the last build that worked.
     pub(crate) size: Option<size_view::Sizes>,
+    pub(crate) analysis: Analysis,
     /// macOS shows the menus at the top of the screen.
     pub(crate) menu_bar: Option<Entity<AppMenuBar>>,
     /// The user has decided about the unsaved files.
@@ -343,6 +345,7 @@ impl Workbench {
             focus: cx.focus_handle(),
             menu_bar: shows_menu_bar().then(|| AppMenuBar::new(cx)),
             size: None,
+            analysis: Analysis::default(),
             may_close: false,
             git_question: None,
             _subscriptions: subscriptions,
@@ -392,6 +395,7 @@ impl Workbench {
         self.visited.clear();
         self.closed.clear();
         self.size = None;
+        self.analysis.forget();
         self.breakpoints
             .update(cx, |breakpoints, _| breakpoints.reset());
         self.project
@@ -410,7 +414,8 @@ impl Workbench {
         }
         self.read_folder(HashSet::new(), true, cx);
         self.offer_guide(window, cx);
-        if self.recovery_file().is_some() {
+        self.recover(window, cx);
+        if self.has_other_copies() {
             let message =
                 "Unsaved copies are available. Choose File → Show Recovery Copies to review them.";
             window.push_notification(Notification::info(message), cx);
@@ -677,6 +682,67 @@ impl Workbench {
             .flatten()
             .map(|e| e.path())
             .find(|p| p.extension().is_some_and(|ext| ext == "txt") && p.is_file())
+    }
+
+    /// Puts the text that was lost in a crash back into the editor. It is not
+    /// saved, and one undo shows the text of the file.
+    fn recover(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(folder) = self.recovery_folder() else {
+            return;
+        };
+        let mut names = Vec::new();
+        for lost in crate::recovery::lost(&folder) {
+            let on_disk = crate::files::read(&lost.file).unwrap_or_default();
+            if on_disk == lost.text {
+                lost.copy.discard();
+                continue;
+            }
+            // Somebody else changed the file, so the copy stays for the user.
+            if !lost.fits(&on_disk) || !self.open(lost.file.clone(), window, cx) {
+                continue;
+            }
+            let document = &mut self.documents[self.active];
+            if document.recovery.is_none() {
+                document.replace(&lost.text, window, cx);
+                document.recovery = Some(lost.copy);
+                document.modified = true;
+                names.push(document.name());
+            }
+        }
+        if !names.is_empty() {
+            let message = format!(
+                "Unsaved text of {} is back. Save it, or undo to return to the file.",
+                names.join(", ")
+            );
+            window.push_notification(Notification::info(message), cx);
+        }
+    }
+
+    /// Whether there are copies that belong to no open file.
+    fn has_other_copies(&self) -> bool {
+        let Some(folder) = self.recovery_folder() else {
+            return false;
+        };
+        let known = |path: &PathBuf| {
+            let mut copies = self.documents.iter().filter_map(|d| d.recovery.as_ref());
+            copies.any(|copy| copy.path == *path)
+        };
+        let copies = std::fs::read_dir(folder).into_iter().flatten().flatten();
+        let mut copies = copies.map(|entry| entry.path());
+        copies.any(|path| path.extension().is_some_and(|end| end == "txt") && !known(&path))
+    }
+
+    /// Folds or unfolds the block with the cursor.
+    pub(crate) fn toggle_fold(&self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(document) = self.front() {
+            document.toggle_fold(window, cx);
+        }
+    }
+
+    pub(crate) fn fold_all(&self, folded: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(document) = self.front() {
+            document.fold_all(folded, window, cx);
+        }
     }
 
     pub(crate) fn reveal_recovery(
@@ -2306,7 +2372,7 @@ impl Workbench {
             return;
         };
         let system = project::system(&folder);
-        if system != project::System::Other {
+        if system.has_options() {
             let view = cx.entity();
             window.defer(cx, move |window, cx| {
                 config_view::open(&view, system, window, cx);
@@ -2376,7 +2442,10 @@ impl Workbench {
             SessionEvent::Failed(why) => {
                 window.push_notification(Notification::error(why.clone()), cx);
             }
-            SessionEvent::Built(report) if report.success => self.read_size(false, window, cx),
+            SessionEvent::Built(report) if report.success => {
+                self.analysis.leave_out_changed();
+                self.read_size(false, window, cx);
+            }
             SessionEvent::Written => {
                 if self.session.read(cx).is_esp(cx) {
                     self.show_lower(Lower::Serial, cx);

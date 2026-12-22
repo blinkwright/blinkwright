@@ -230,40 +230,91 @@ fn markdown(source: &str) -> Result<Vec<Block>, String> {
             Node::Code(c) => rows.push(Block::Code {
                 text: c.value.clone(),
             }),
-            Node::List(list) => {
-                for (index, item) in list.children.iter().enumerate() {
-                    let mark = if list.ordered {
-                        format!("{}.", list.start.unwrap_or(1) as usize + index)
-                    } else {
-                        "•".into()
-                    };
-                    rows.push(Block::Text {
-                        text: format!("{mark} {}", item.to_string()),
-                    })
-                }
-            }
-            Node::Table(t) => {
-                for row in &t.children {
-                    let cells = row
-                        .children()
-                        .into_iter()
-                        .flatten()
-                        .map(ToString::to_string)
-                        .collect::<Vec<_>>();
-                    rows.push(Block::Code {
-                        text: cells.join("   |   "),
-                    });
-                }
-            }
+            Node::List(items) => list(items, 0, &mut rows),
+            Node::Table(rows_of_table) => rows.push(Block::Code {
+                text: table(&rows_of_table.children),
+            }),
             Node::ThematicBreak(_) => rows.push(Block::Text {
                 text: "────────────".into(),
             }),
-            _ => rows.push(Block::Text {
-                text: node.to_string(),
-            }),
+            _ => rows.push(Block::Text { text: plain(node) }),
         }
     }
     Ok(rows)
+}
+
+/// Lists in lists are indented.
+fn list(list: &markdown::mdast::List, depth: usize, rows: &mut Vec<Block>) {
+    for (index, item) in list.children.iter().enumerate() {
+        let Node::ListItem(item) = item else { continue };
+        let mut mark = match (item.checked, list.ordered) {
+            (Some(true), _) => "☑".into(),
+            (Some(false), _) => "☐".into(),
+            (None, true) => format!("{}.", list.start.unwrap_or(1) as usize + index),
+            (None, false) => "•".into(),
+        };
+        for node in &item.children {
+            match node {
+                Node::List(inner) => self::list(inner, depth + 1, rows),
+                Node::Code(code) => rows.push(Block::Code {
+                    text: code.value.clone(),
+                }),
+                _ => rows.push(Block::Text {
+                    // Further paragraphs of the item have no mark.
+                    text: format!(
+                        "{}{} {}",
+                        "\u{2003}".repeat(depth),
+                        std::mem::replace(&mut mark, "\u{2003}".into()),
+                        plain(node)
+                    ),
+                }),
+            }
+        }
+    }
+}
+
+/// Columns of the same width, for a font whose letters have one width.
+fn table(rows: &[Node]) -> String {
+    let cells = |row: &Node| -> Vec<String> {
+        let cells = row.children().into_iter().flatten();
+        cells.map(plain).collect()
+    };
+    let rows: Vec<_> = rows.iter().map(cells).collect();
+    let width = |column: usize| {
+        let cells = rows.iter().filter_map(|row| row.get(column));
+        cells.map(|cell| cell.chars().count()).max().unwrap_or(0)
+    };
+    let line = |row: &Vec<String>| {
+        let cells = row.iter().enumerate();
+        let cells = cells.map(|(column, cell)| format!("{cell:<0$}", width(column)));
+        cells
+            .collect::<Vec<_>>()
+            .join("  │  ")
+            .trim_end()
+            .to_owned()
+    };
+    rows.iter().map(line).collect::<Vec<_>>().join("\n")
+}
+
+/// The text without marks. A picture is only named, because nothing is loaded.
+fn plain(node: &Node) -> String {
+    match node {
+        Node::Image(image) if image.alt.is_empty() => "[picture]".into(),
+        Node::Image(image) => format!("[picture: {}]", image.alt),
+        Node::Break(_) => "\n".into(),
+        _ => match node.children() {
+            Some(children) => {
+                let is_block = |node: &Node| matches!(node, Node::Paragraph(_) | Node::List(_));
+                let between = if children.iter().any(is_block) {
+                    "\n"
+                } else {
+                    ""
+                };
+                children.iter().map(plain).collect::<Vec<_>>().join(between)
+            }
+            None => node.to_string(),
+        },
+    }
 }
 
 #[cfg(test)]
@@ -279,6 +330,25 @@ mod tests {
         assert_eq!(
             md.iter().map(Block::label).collect::<Vec<_>>(),
             ["Demo", "• Item", "main();"]
+        );
+        let md = blocks(
+            Path::new("notes.md"),
+            "1. Wire **PA5**\n   - [x] LED\n   - [ ] `UART`\n2. Run\n\n\
+             | Pin | Use |\n|---|---|\n| PA5 | LED |\n| B1 | Key |\n\n\
+             > Note\n\n![Board](https://example.com/a.png)\n",
+        )
+        .unwrap();
+        assert_eq!(
+            md.iter().map(Block::label).collect::<Vec<_>>(),
+            [
+                "1. Wire PA5",
+                "\u{2003}☑ LED",
+                "\u{2003}☐ UART",
+                "2. Run",
+                "Pin  │  Use\nPA5  │  LED\nB1   │  Key",
+                "Note",
+                "[picture: Board]"
+            ]
         );
         let hex = blocks(
             Path::new("fw.hex"),

@@ -681,6 +681,40 @@ const TOOLS: &[Tool] = &[
         },
     },
     Tool {
+        name: "analyze_code",
+        title: "Analyze the source",
+        level: Level::Control,
+        description: "Looks for mistakes in the C and C++ files of the last build with clang-tidy, by the rules in .clang-tidy or a selection for firmware. Changes nothing and needs no chip. `unread` names files that could not be checked, so an empty list of findings is no proof for them.",
+        properties: || {
+            json!({"files":{"type":"array","items":{"type":"string"},"description":"Source files in the project. Default: all of the last build, without folders of vendors"},
+            "limit":{"type":"integer","minimum":1,"maximum":100,"description":"Number of findings, errors first. Default 50"}})
+        },
+        required: &[],
+        run: |chip, arguments| {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct Wanted {
+                #[serde(default)]
+                files: Vec<String>,
+                limit: Option<usize>,
+            }
+            let Wanted { files, limit } = read(arguments)?;
+            let limit = limit.unwrap_or(50);
+            if !(1..=MOST_ENTRIES).contains(&limit) {
+                return Err("Use a limit between 1 and 100.".into());
+            }
+            let files = files.iter().map(|file| workspace_file(chip, file));
+            let files = files.collect::<Result<Vec<_>>>()?;
+            let stop = || chip.check_cancelled().is_err();
+            let mut report = client::analysis::run(&chip.path("."), &files, &stop)?;
+            let total = report.findings.len();
+            report.findings.truncate(limit);
+            let mut result = to_json(&report)?;
+            result["total_findings"] = json!(total);
+            Ok(result)
+        },
+    },
+    Tool {
         name: "build_plan",
         title: "Build plan",
         level: Level::Observe,

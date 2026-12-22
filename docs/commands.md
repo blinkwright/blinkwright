@@ -360,7 +360,22 @@ blinkwright build
 
 MCP `list_build_profiles` is read-only. `select_build_profile` requires Modify permission and an explicit program path. Finish active builds and disconnect a debug target before changing profiles. The current engine requires a successful build after a changed selection before programming. Review any extra firmware images. Preset includes, user presets, inherited build pairs and dynamic binary directories still need manual configuration.
 
-## Compiler analysis
+## Static analysis
+
+**Problems → Analyze**, **Project → Analyze the Source**, `blinkwright analyze` and MCP `analyze_code` look for mistakes with clang-tidy, which comes with LLVM (`brew install llvm`). Build the project once before, with CMake, because the analysis reads how the compiler was called. It changes nothing and needs no chip.
+
+```bash
+blinkwright analyze                 # all own files
+blinkwright analyze src/motor.c     # only these
+```
+
+- Without a file `.clang-tidy`, Blinkwright uses the groups `clang-analyzer`, `bugprone` and `cert`, without the rules that complain about normal firmware, such as registers at fixed addresses. With a `.clang-tidy` in the project or above it, only that file counts.
+- Folders of vendors such as `Drivers` and `Middlewares`, and generated files, are left out. Name a file to check it anyway.
+- A file that Clang cannot read is listed as not checked. Clang does not know the Xtensa cores of the ESP32, S2 and S3.
+- The command ends with 1 if it found something or could not check a file.
+- The group `cert` has some rules of CERT C. This is no proof that a program follows CERT C or MISRA C.
+
+### Compiler analysis
 
 For new STM32 projects select a profile with **+ analysis**, pass `new --analyze` or set MCP creation option `analyze` to true. This sets the default for the CMake cache option `BLINKWRIGHT_ANALYZE`. Reconfigure with `cmake --preset debug -DBLINKWRIGHT_ANALYZE=ON` to enable it in an existing build of this template. GCC checks src/main.c with -fanalyzer and additional warnings. Use a compiler with analyzer support. Other translation units, MISRA C and CERT C checks are outside this profile.
 
@@ -379,6 +394,7 @@ On Windows and Linux, use Ctrl where macOS has Cmd. All of these are also in the
 | Comment or uncomment lines | Cmd-/ |
 | Duplicate lines | Cmd-D |
 | Move lines | Alt-Up, Alt-Down |
+| Fold or unfold this block | Cmd-Alt-[ |
 | Correct the problem in this line | Cmd-. or **Fix…** in the list of problems |
 | Search, replace in the project | Cmd-Shift-F, Cmd-Shift-H |
 | Two files side by side, or one | Cmd-\\ or **Open to the side** in the menu of a file |
@@ -394,7 +410,7 @@ The terminal starts your shell in the folder of the project. In it, copy and pas
 
 ## Recovery copies
 
-With history enabled, after a typing pause the editor writes plain text copies beside the local project history. **File → Show Recovery Copies** reveals the folder. After a crash, compare the copy with the source and copy back the edits you want. Older copies stay until you remove them. A normal save or explicit discard removes the current editor's copy. The last keystrokes before a crash may be missing. Treat the recovery folder as private source code.
+With history enabled, after a typing pause the editor writes plain text copies beside the local project history. After a crash, the text is back in the editor when the project opens. It is not saved, and an undo shows the text of the file. A window leaves alone what another open window still has. If the file has changed since then, for example by a checkout, the copy only waits in its folder. **File → Show Recovery Copies** reveals the folder. After a crash, compare the copy with the source and copy back the edits you want. Older copies stay until you remove them. A normal save or explicit discard removes the current editor's copy. The last keystrokes before a crash may be missing. Treat the recovery folder as private source code.
 
 ## Command line
 
@@ -546,6 +562,23 @@ The address is in the datasheet of the part. On SPI it is the number of the sele
 The devices of a Zephyr board are in **Project → Devices and Pins…**. On the command line, `blinkwright devices` shows those that are on, and `blinkwright devices uart` or `blinkwright devices PA5` all with this name or pin. `blinkwright devices set spi1.status=okay uart0.current-speed=9600 --try` shows whether a change is possible and what it conflicts with. Without `--try` it is saved in `app.overlay`, or in the overlay that the project already uses. Values are `okay` or `disabled` for the status, `y` or `n` for a switch, numbers, a text, or references like `"led0.gpios=&gpio0 13 1"`. The project must have been built once.
 
 If a part of the program lies in a flash memory beside an STM32, ST's programmer needs a loader for it. Choose it in *Project settings → External flash*, or set `flash_loader = "N25Q128A_STM32F746G-DISCO"` under `[target]`. `blinkwright loaders` lists those of ST for the family of the chip. The name of a `.stldr` file, seen from the project folder, works too. A loader drives the pins of the board in its name, so it fits only the same wiring. Before anything is written, Blinkwright checks the family, the kind of memory, and whether all parts fit. It uses the loader only for files that need it. Each write erases whole sectors, so other data in the same sector is lost. A J-Link ignores this setting and uses SEGGER's loaders.
+
+### Raspberry Pi Pico
+
+A project belongs to the Pico SDK if its `CMakeLists.txt` includes `pico_sdk_import.cmake`. Blinkwright finds the SDK through `PICO_SDK_PATH`, in the folder of Raspberry Pi's extension for VS Code, and as `pico-sdk` or `pico-sdk-…` in the home folder, `~/pico` and `~/opt`.
+
+```bash
+blinkwright new blink --board pico2     # or pico
+blinkwright boards pimoroni             # all boards of the SDK
+blinkwright flash                       # writes over USB with picotool
+```
+
+- `target.board` in `blinkwright.toml` chooses the board (`PICO_BOARD`), and with it the chip and its registers. If it changes, CMake starts anew. Without it, the project decides itself.
+- *Upload* and `flash` use `picotool` and need no probe. Hold the button BOOTSEL while you connect the board. A program that uses USB for `printf`, such as that of the starter, goes there by itself. If `debug.probe` names a probe, that one writes instead.
+- Debugging needs a J-Link. The Debug Probe of Raspberry Pi is not supported yet.
+- The LED of a Pico W and Pico 2 W hangs on its radio, so the starter only prints there.
+
+**No Pico was connected yet.** Upload and debugging are not tried.
 
 ### Building with LLVM
 
@@ -704,6 +737,7 @@ The assistant works in the same session as the window, so you see each stop and 
 | `identify_program` | Observe | The commit from which the program on the chip was built |
 | `git_stage`, `git_commit`, `git_create_branch` | Modify | Choose files, commit them, create a branch. Nothing is pushed |
 | `cancel_build` | Control | Request cancellation of the project build, even if another client started it. Cancelling an MCP request itself only targets its own build |
+| `analyze_code` | Control | Looks for mistakes in the source with clang-tidy, returns findings with their place and rules. Optional `files`, `limit` |
 | `build_project` | Control | Runs the build command of the project, returns errors with their place |
 | `connect`, `disconnect` | Control | Without disturbing the program |
 | `control_program`, `run_to_line` | Control | Run, halt, step, reset |

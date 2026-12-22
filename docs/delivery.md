@@ -25,7 +25,7 @@ Distribution, native platform campaigns and physical board runs are deferred. Ke
 - [x] Add file type icons in the workspace, tabs and quick open. Inspect binary pages in GUI, CLI and MCP. Open vendor project files via OS associations from the workspace.
 - [ ] Add accessible labels, source/preview switching, Markdown without active content, binary search and comparison, Intel HEX checksums, sparse addresses and overlaps. Preserve originals on save.
 - [ ] Open .ioc and other text-based vendor files as source or in a user-selected application. Pass paths as arguments, check unsaved changes and review generated differences before refreshing CMake and clangd.
-- [ ] Integrate external analysis using compile_commands.json. Start with compiler warnings and clang-tidy, then optional MISRA C and CERT C analyzers. Show rule IDs, tool/version, coverage, deviations and baselines. Do not bundle proprietary rule text or claim certification.
+- [ ] Integrate external analysis using compile_commands.json. clang-tidy is integrated, with rule IDs, version and coverage. Next are optional MISRA C and CERT C analyzers. Show deviations and baselines. Do not bundle proprietary rule text or claim certification.
 
 ## Verified increments
 

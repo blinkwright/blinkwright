@@ -40,7 +40,7 @@ impl Environment {
     }
 }
 
-fn homes(names: &[&str]) -> Vec<PathBuf> {
+pub(crate) fn homes(names: &[&str]) -> Vec<PathBuf> {
     let home = env::home_dir();
     home.map_or_else(Vec::new, |home| {
         names.iter().map(|name| home.join(name)).collect()

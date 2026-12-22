@@ -2,7 +2,7 @@
 
 # Features
 
-**74 of 167 done**, 84 in preview. The order of work is in the [roadmap](roadmap.md).
+**77 of 167 done**, 82 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -12,7 +12,7 @@
 
 ## Files and workspace
 
-12 of 15 done
+13 of 15 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -26,7 +26,7 @@
 | Notice files changed by other programs | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
 | Ask before unsaved text is lost | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
 | Remember open tabs and breakpoints | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
-| Recover unsaved text after a crash | ◐ Preview | Editor |
+| Recover unsaved text after a crash<br><sub>It is back in the editor, unsaved. If somebody changed the file since then, the copy waits in a folder</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
 | Replace in the whole project | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
 | Two files side by side | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
 | Application menu on Windows and Linux<br><sub>Seen only on a Mac, with the same code</sub> | ◐ Preview | Editor |
@@ -59,7 +59,7 @@
 
 ## Code editing
 
-18 of 20 done
+19 of 20 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -80,7 +80,7 @@
 | List the functions and types of a file | [● Done](../apps/gui/src/assistant.rs) | Editor |
 | Apply the corrections that clangd proposes | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
 | Comment, move and duplicate lines | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
-| Fold functions and blocks<br><sub>Arrows beside the line numbers, from the editor component. Without a test or a shortcut</sub> | ◐ Preview | Editor |
+| Fold functions and blocks<br><sub>Arrows beside the line numbers, a shortcut, and commands for all blocks</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
 | Colours for assembly and linker scripts<br><sub>GNU assembly fully, the ones of Keil and IAR in part</sub> | [● Done](../apps/gui/src/files.rs) | Build and projects |
 | Explain a peripheral register in the code, from SVD<br><sub>`TIM2->CR1` and names of bits such as `TIM_CR1_CEN`, with the value while a chip is connected. Tried with the emulated chip</sub> | ◐ Preview | Live inspection |
 
@@ -97,7 +97,7 @@
 | Attach to a running program without reset<br><sub>Waits for a test with real probes</sub> | ◐ Preview | Run control |
 | Window, command line and assistants share one session | [● Done](../apps/cli/tests/debugging.rs) | Run control |
 | Debug on an emulated chip, without a board<br><sub>QEMU, for STM32F4</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Run control |
-| Raspberry Pi Pico: build, program and debug the RP2040 and RP2350<br><sub>Official pico-sdk and picotool. Debugging over the Debug Probe or J-Link</sub> | ○ Planned | More hardware |
+| Raspberry Pi Pico: build, program and debug the RP2040 and RP2350<br><sub>Projects of the pico-sdk and a starter: build, choice of the board, registers, and upload over USB with picotool. Built for pico, pico2 and pico2_w. **No board was connected**: neither the upload nor debugging with J-Link was tried, and the Debug Probe is not supported yet</sub> | ◐ Preview | More hardware |
 | Share an ST-LINK with other ST programs<br><sub>ST-LINK server protocol</sub> | ○ Planned | More hardware |
 | Several cores in one session | ○ Planned | More hardware |
 | RISC-V | ○ Planned | More hardware |
@@ -177,7 +177,7 @@
 
 ## Build and flash
 
-8 of 35 done
+9 of 35 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -206,15 +206,15 @@
 | Show file type icons in the workspace and tabs | [● Done](../apps/gui/src/files.rs) | Build and projects |
 | Browse binary files by offset, hex bytes and ASCII<br><sub>Read-only 256-byte pages, exact resumable hex search and page comparison in GUI, CLI and MCP</sub> | ◐ Preview | Build and projects |
 | Inspect Intel HEX addresses, gaps, records and checksums<br><sub>Verified segments with gaps and sample bytes. Record navigation pending</sub> | ◐ Preview | Build and projects |
-| Switch between Markdown source and rendered preview<br><sub>Passive text, headings, lists, tables and code. No network or active content</sub> | ◐ Preview | Build and projects |
+| Switch between Markdown source and rendered preview<br><sub>Passive text, headings, lists, tables and code. No network or active content</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Build and projects |
 | Open CubeMX and other project formats as text or in a registered tool<br><sub>Workspace command for CubeMX, IAR and Keil via OS associations. Manual application selection remains open</sub> | ◐ Preview | Build and projects |
-| Run external static analysis with MISRA C and other safety rule profiles<br><sub>Opt-in GCC analyzer on STM32 starter main.c only. MISRA C and CERT profiles pending</sub> | ◐ Preview | Build and projects |
+| Run external static analysis with MISRA C and other safety rule profiles<br><sub>clang-tidy for all own files of the last build, with findings in the list of problems, on the command line and over MCP. The GCC analyzer for STM32 starters. MISRA C is pending</sub> | ◐ Preview | Build and projects |
 | New project from a chip or a board<br><sub>Welcome screen, searchable targets, compatible applications, destination validation and optional first build</sub> | ◐ Preview | Build and projects |
 | STM32 HAL blink starters with pinned CubeF0 and CubeF4 packages<br><sub>Standalone builds and vector checks on F031K6, F401RE and F446RE templates. Physical runs pending.</sub> | ◐ Preview | Build and projects |
 | Open STM32CubeMX projects that use CMake<br><sub>Inspect one .ioc file and confirm the chip before import. CubeMX launch and regeneration remain open</sub> | ◐ Preview | Build and projects |
 | Flash and RAM use by region, file and symbol | [● Done](../apps/cli/tests/starters.rs) | Build and projects |
 | Stack use by call path, without running<br><sub>Arm Cortex-M and 32-bit RISC-V. Compared with GCC for M0, M4, M33 and six kinds of RISC-V. Calls through pointers, recursion and the ROM are named, not counted</sub> | [● Done](../crates/project/src/stack/tests.rs) | Trace and timing |
-| Open projects of STM32CubeMX2<br><sub>The CMake export, with its chip, build, registers and generated files. Tried with one project for the STM32C5A3ZG, also generated again and with Debug and Release. It was built but not run on a chip. TrustZone was not tried. The export for Keil (CMSIS solution) cannot be opened</sub> | ◐ Preview | More hardware |
+| Open projects of STM32CubeMX2<br><sub>The CMake export, with its chip, build, registers and generated files. Tried with one project for the STM32C5A3ZG, also generated again and with Debug and Release. It was built but not run on a chip. With TrustZone, projects for the STM32G564RE were built as secure and as non-secure, but not run. The export for Keil (CMSIS solution) cannot be opened</sub> | ◐ Preview | More hardware |
 | Import STM32CubeIDE, Keil and IAR projects<br><sub>STM32CubeIDE projects get CMake files. Keil and IAR projects keep their own build, and only the settings to debug come along</sub> | ◐ Preview | More hardware |
 
 ## Command line and assistants

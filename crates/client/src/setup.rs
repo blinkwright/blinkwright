@@ -240,6 +240,22 @@ pub fn inspect(folder: &Path, starter: &Starter, compiler: Option<&Path>) -> Vec
                 );
             }
         }
+        System::Pico => {
+            const GUIDE: &str = "https://github.com/raspberrypi/pico-sdk";
+            let sdk = tools::pico_sdk();
+            let mut check = Check::sdk("Pico SDK", "build", sdk.is_some(), GUIDE);
+            check.detected_version = sdk.as_deref().and_then(tools::pico_version);
+            if !check.found {
+                check.instructions = Some(
+                    "Clone pico-sdk with its submodules into your home folder, or set PICO_SDK_PATH.",
+                );
+            }
+            list.push(check);
+            list.push(host(Tool::Compiler, "build"));
+            list.push(host(Tool::Cmake, "build"));
+            list.push(host(Tool::Ninja, "build"));
+            list.push(host(Tool::JLink, "J-Link debug"));
+        }
         System::EspIdf => {
             const GUIDE: &str = "https://docs.espressif.com/projects/idf-im-ui/en/latest/";
             let idf = tools::esp_idf();

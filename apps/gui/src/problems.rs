@@ -40,7 +40,7 @@ pub fn icon(severity: Option<DiagnosticSeverity>) -> IconName {
     }
 }
 
-/// An error or warning of the compiler, in the form that clangd uses.
+/// An error or warning of the compiler or the analysis, in the form that clangd uses.
 pub fn from_build(problem: &api::Problem) -> (PathBuf, Diagnostic) {
     let at = Position::new(
         problem.line.saturating_sub(1),
@@ -60,11 +60,10 @@ pub fn from_build(problem: &api::Problem) -> (PathBuf, Diagnostic) {
     (problem.file.clone(), diagnostic)
 }
 
-/// Problems of the last build, then those of clangd for lines that have none
-/// yet. `None` for the build if there was none.
-pub fn all(assistant: &Assistant, build: Option<&api::BuildReport>) -> Vec<(PathBuf, Diagnostic)> {
-    let build = build.into_iter().flat_map(|report| &report.problems);
-    let mut problems: Vec<_> = build.map(from_build).collect();
+/// Problems that were found by a build or the analysis, then those of clangd
+/// for lines that have none yet.
+pub fn all(assistant: &Assistant, found: &[api::Problem]) -> Vec<(PathBuf, Diagnostic)> {
+    let mut problems: Vec<_> = found.iter().map(from_build).collect();
     let built = problems.len();
     for (path, problem) in assistant.problems() {
         let same = |(file, other): &(PathBuf, Diagnostic)| {
@@ -93,11 +92,11 @@ fn correctable(assistant: &Assistant) -> HashSet<(PathBuf, u32)> {
 /// `on_open` is told whether to offer the corrections there.
 pub fn panel(
     assistant: &Assistant,
-    build: Option<&api::BuildReport>,
+    found: &[api::Problem],
     on_open: impl Fn(&Path, Position, bool, &mut Window, &mut App) + 'static,
     cx: &App,
 ) -> impl IntoElement {
-    let mut problems = all(assistant, build);
+    let mut problems = all(assistant, found);
     problems.sort_by_key(|(path, p)| (p.severity, path.clone(), p.range.start));
     let guessing = assistant.state() == State::Running && !assistant.knows_the_build();
     let correctable = correctable(assistant);

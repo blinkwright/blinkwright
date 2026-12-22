@@ -28,11 +28,14 @@ pub fn build_command(folder: &Path, project: &Project) -> Option<String> {
         return Some(project.build.command.clone());
     }
     let system = system(folder);
-    if system != System::Other {
+    if matches!(system, System::Zephyr | System::EspIdf) {
         return system::build_command(folder, project, system);
     }
     if let Some(command) = preset(folder) {
         return Some(command);
+    }
+    if system == System::Pico {
+        return system::build_command(folder, project, system);
     }
     let has = |name: &str| folder.join(name).is_file();
     if has("CMakeLists.txt") {
@@ -100,7 +103,7 @@ fn relative(path: &str) -> bool {
 /// Visible, explicitly paired CMake presets. Resolve only literal workspace paths.
 pub fn build_profiles(folder: &Path, project: &Project) -> Result<Vec<BuildProfile>, String> {
     let path = folder.join("CMakePresets.json");
-    if !path.is_file() || system(folder) != System::Other {
+    if !path.is_file() || matches!(system(folder), System::Zephyr | System::EspIdf) {
         return Ok(Vec::new());
     }
     let text = read_presets(&path)?;
@@ -244,7 +247,7 @@ pub fn resolve_program(folder: &Path, project: &Project) -> Result<Option<PathBu
         return Ok(Some(folder.join(&project.build.program)));
     }
     let kind = system(folder);
-    if kind != System::Other {
+    if matches!(kind, System::Zephyr | System::EspIdf) {
         // An intermediate bootloader can exist before the application does.
         return Ok(system::program(folder, kind));
     }
@@ -281,7 +284,12 @@ fn collect(folder: &Path, depth: u32, programs: &mut Vec<PathBuf>) {
             continue;
         };
         if kind.is_dir() {
-            if depth > 0 && entry.file_name() != "CMakeFiles" {
+            // The SDK of the Pico builds a loader and tools in the others.
+            let name = entry.file_name();
+            let is_part = ["CMakeFiles", "pico-sdk", "_deps"]
+                .iter()
+                .any(|part| name == *part);
+            if depth > 0 && !is_part {
                 collect(&path, depth - 1, programs);
             }
         } else if path.extension().is_some_and(|e| e == "elf" || e == "axf") && kind.is_file() {

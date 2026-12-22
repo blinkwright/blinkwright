@@ -396,7 +396,7 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
             picture("replace", cx).await?;
             cx.update(|window, cx| {
                 workbench.update(cx, |this, cx| {
-                    let problems = crate::problems::all(this.assistant.read(cx), None);
+                    let problems = crate::problems::all(this.assistant.read(cx), &[]);
                     let mut problems = problems.into_iter();
                     let fix = problems.find(|(_, problem)| problem.message.contains("fix"));
                     if let Some((path, problem)) = fix {
@@ -882,6 +882,42 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
             }
             Ok::<_, Box<dyn std::error::Error>>(())
         };
+        if let Some(file) = env::var_os("BLINKWRIGHT_PREVIEW") {
+            for (theme, name) in [
+                (ThemeMode::Light, "preview-light"),
+                (ThemeMode::Dark, "preview"),
+            ] {
+                cx.update(|window, cx| {
+                    Theme::change(theme, Some(window), cx);
+                    window.close_dialog(cx);
+                    workbench.update(cx, |this, cx| {
+                        this.open(PathBuf::from(&file), window, cx);
+                        crate::preview::show(&this.documents[this.active], window, cx);
+                    });
+                })?;
+                wait(cx, SETTLE).await;
+                picture(name, cx).await?;
+            }
+            cx.update(|_, cx| cx.quit())?;
+            return Ok(());
+        }
+        if env::var_os("BLINKWRIGHT_ANALYZE").is_some() {
+            // Needs a project that was built, and clang-tidy.
+            wait(cx, SETTLE * 4).await;
+            action(Box::new(crate::AnalyzeCode), cx)?;
+            while cx.update(|_, cx| workbench.read(cx).analysis.is_running())? {
+                wait(cx, SETTLE).await;
+            }
+            for (theme, name) in [
+                (ThemeMode::Light, "analysis-light"),
+                (ThemeMode::Dark, "analysis"),
+            ] {
+                cx.update(|window, cx| Theme::change(theme, Some(window), cx))?;
+                picture(name, cx).await?;
+            }
+            cx.update(|_, cx| cx.quit())?;
+            return Ok(());
+        }
         if env::var_os("BLINKWRIGHT_SETTINGS").is_some() {
             picture("edit", cx).await?;
             settings(cx).await?;

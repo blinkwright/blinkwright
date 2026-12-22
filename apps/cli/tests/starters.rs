@@ -1038,3 +1038,119 @@ fn firmware_size_agrees_between_command_line_and_assistant() {
     assert_eq!(reply(3)["isError"], true);
     fs::remove_dir_all(dir).unwrap();
 }
+
+/// Needs the SDK of the Pico, a compiler, CMake and Ninja.
+#[test]
+fn builds_a_program_for_the_pico() {
+    let needed = [
+        tools::Tool::Compiler,
+        tools::Tool::Cmake,
+        tools::Tool::Ninja,
+    ];
+    if tools::pico_sdk().is_none() || needed.iter().any(|tool| tools::find(*tool, None).is_none()) {
+        eprintln!("skipped: the Pico SDK or its tools are not installed");
+        return;
+    }
+    let root = std::env::temp_dir().join(format!("blinkwright-pico-{}", std::process::id()));
+    fs::create_dir_all(&root).unwrap();
+    for (board, core) in [("pico", "RP2040_M0_0"), ("pico2", "RP2350A_M33_0")] {
+        let folder = project::create_project(&root, &format!("blink-{board}"), board).unwrap();
+        let run = |arguments: &[&str]| {
+            let mut command = Command::new(env!("CARGO_BIN_EXE_blinkwright"));
+            let output = command.current_dir(&folder).args(arguments).output();
+            let output = output.unwrap();
+            let text = String::from_utf8_lossy(&output.stdout).into_owned();
+            assert!(output.status.success(), "{arguments:?}: {text}");
+            text
+        };
+        run(&["build"]);
+        let program = folder.join(format!("build/blink-{board}"));
+        assert!(program.with_extension("uf2").is_file());
+        let size: Value = serde_json::from_str(&run(&["size", "--json"])).unwrap();
+        assert_eq!(size["regions"][0]["name"], "FLASH");
+        let project = project::Project::load(&folder).unwrap();
+        assert_eq!(project.chip(&folder), core);
+        assert!(run(&["peripheral", "find", "GPIO_OUT"]).contains("SIO.GPIO_OUT"));
+        let boards = run(&["boards", "pico2_w"]);
+        assert!(boards.contains("RP2350A"), "{boards}");
+        let client = client::Client::connect_existing(&folder, |_| {}).unwrap();
+        client.call(&api::Shutdown {}).unwrap();
+    }
+    fs::remove_dir_all(root).ok();
+}
+
+/// Needs clang-tidy, a compiler, CMake and Ninja.
+#[test]
+fn analysis_agrees_between_command_line_and_assistant() {
+    let needed = [
+        tools::Tool::Compiler,
+        tools::Tool::Cmake,
+        tools::Tool::Ninja,
+    ];
+    if tools::clang_tidy(None).is_none()
+        || needed.iter().any(|tool| tools::find(*tool, None).is_none())
+    {
+        eprintln!("skipped: clang-tidy or the tools for a build are not installed");
+        return;
+    }
+    let root = std::env::temp_dir().join(format!("blinkwright-analyze-{}", std::process::id()));
+    fs::create_dir_all(&root).unwrap();
+    let folder = project::create_project(&root, "mistakes", "stm32f401cc").unwrap();
+    let run = |arguments: &[&str]| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_blinkwright"));
+        let output = command.current_dir(&folder).args(arguments).output();
+        let output = output.unwrap();
+        let text = String::from_utf8_lossy(&output.stdout).into_owned();
+        let error = String::from_utf8_lossy(&output.stderr).into_owned();
+        (output.status.success(), text, error)
+    };
+    let (success, _, error) = run(&["analyze"]);
+    assert!(
+        !success && error.contains("Build the project once"),
+        "{error}"
+    );
+
+    let main = folder.join("src/main.c");
+    let source = fs::read_to_string(&main).unwrap();
+    let mistake =
+        "#include <stdint.h>\nint32_t get(const int32_t *p)\n{\n    return p == 0 ? *p : 1;\n}\n";
+    fs::write(&main, format!("{mistake}{source}")).unwrap();
+    assert!(run(&["build"]).0);
+    let (success, text, _) = run(&["analyze", "--json"]);
+    assert!(!success, "there is a finding");
+    let report: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(report["unread"], serde_json::json!([]), "{text}");
+    let [finding] = &report["findings"].as_array().unwrap()[..] else {
+        panic!("{text}");
+    };
+    assert_eq!(finding["file"], "src/main.c");
+    assert_eq!(finding["line"], 4);
+    assert_eq!(finding["rules"][0], "clang-analyzer-core.NullDereference");
+
+    let call = r#"{"id":1,"jsonrpc":"2.0","method":"tools/call","params":{"name":"analyze_code","arguments":{"files":["src/main.c"]}}}"#;
+    let mut server = Command::new(env!("CARGO_BIN_EXE_blinkwright"))
+        .args(["mcp", "--allow", "control"])
+        .current_dir(&folder)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    writeln!(server.stdin.take().unwrap(), "{call}").unwrap();
+    let output = server.wait_with_output().unwrap();
+    let reply: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let content = reply["result"]["content"][0]["text"].as_str().unwrap();
+    let content: Value = serde_json::from_str(content).unwrap();
+    assert_eq!(content["findings"], report["findings"], "{reply}");
+
+    // The rules of the project replace those of Blinkwright.
+    fs::write(
+        folder.join(".clang-tidy"),
+        "Checks: '-*,misc-unused-parameters'\n",
+    )
+    .unwrap();
+    let (success, text, _) = run(&["analyze"]);
+    assert!(success && text.contains("Nothing found"), "{text}");
+    let client = client::Client::connect_existing(&folder, |_| {}).unwrap();
+    client.call(&api::Shutdown {}).unwrap();
+    fs::remove_dir_all(root).ok();
+}

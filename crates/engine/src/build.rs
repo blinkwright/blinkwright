@@ -142,6 +142,9 @@ impl Job {
             stop,
             None,
         );
+        if let Some(hint) = diagnostics.iter().find_map(hint) {
+            worker.send(Incoming::Output(hint)).ok();
+        }
         problems.extend(diagnostics);
         let success =
             built && self.run_hooks("Post-build", &hooks.after, worker, stop, env, &mut problems);
@@ -201,6 +204,19 @@ impl Job {
     }
 }
 
+/// STM32CubeMX2 1.2 leaves out a header of projects with TrustZone.
+fn hint(problem: &Problem) -> Option<String> {
+    let (file, _) = problem.message.split_once(": No such file")?;
+    let file = file.rsplit(' ').next()?;
+    let is_partition = file.starts_with("partition_stm32") && file.ends_with(".h");
+    is_partition.then(|| {
+        format!(
+            "STM32CubeMX2 does not export {file}. Copy it from Include/Templates of the device \
+             pack to generated/hal, and set there what is secure.\n"
+        )
+    })
+}
+
 /// What the framework of the project needs.
 fn environment(
     folder: &Path,
@@ -216,12 +232,33 @@ fn environment(
                  https://docs.espressif.com/projects/esp-idf/",
             )),
         },
+        System::Pico => match tools::pico_sdk() {
+            Some(sdk) => Ok(tools::pico(sdk)),
+            None if brings_sdk(folder) => Ok(Environment::default()),
+            None => Err(tools::missing_pico_sdk()),
+        },
         System::Other => Ok(Environment::default()),
     }
 }
 
-/// Asks Zephyr for its boards.
+/// Whether the project says itself where the SDK of the Pico is.
+fn brings_sdk(folder: &Path) -> bool {
+    let text = std::fs::read_to_string(folder.join("CMakeLists.txt")).unwrap_or_default();
+    text.contains("PICO_SDK_FETCH_FROM_GIT") || text.contains("set(PICO_SDK_PATH")
+}
+
+/// Asks the framework for its boards.
 pub(crate) fn boards(folder: &Path, compiler: Option<&Path>) -> Result<Vec<BoardEntry>> {
+    if project::system(folder) == System::Pico {
+        let sdk = tools::pico_sdk().ok_or_else(tools::missing_pico_sdk)?;
+        let boards = tools::pico_boards(&sdk)
+            .into_iter()
+            .map(|board| BoardEntry {
+                id: board.id,
+                name: board.chip.split('_').next().unwrap_or_default().into(),
+            });
+        return Ok(boards.collect());
+    }
     let environment = tools::zephyr(folder, compiler)?;
     let mut west = Command::new(if cfg!(windows) { "west.exe" } else { "west" });
     // Found in the search path that the next line sets.
@@ -516,6 +553,20 @@ mod tests {
     use super::*;
 
     #[cfg(unix)]
+    #[test]
+    fn explains_the_missing_header_of_trustzone() {
+        let problem = |message: &str| api::Problem {
+            error: true,
+            file: "generated/hal/partition_stm32g5xx.h".into(),
+            line: 55,
+            column: 10,
+            message: message.into(),
+        };
+        let missing = "fatal error: partition_stm32g564xx.h: No such file or directory";
+        assert!(super::hint(&problem(missing)).is_some_and(|hint| hint.contains("g564xx.h")));
+        assert!(super::hint(&problem("main.h: No such file or directory")).is_none());
+    }
+
     #[test]
     fn hooks_are_ordered_and_failure_stops_the_build() {
         let folder = std::env::temp_dir().join(format!("blinkwright-hooks-{}", std::process::id()));

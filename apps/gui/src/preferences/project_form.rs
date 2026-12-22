@@ -123,6 +123,7 @@ impl ProjectForm {
         let example = match system {
             System::Zephyr => "Search, like nrf52840dk",
             System::EspIdf => "Search, like C3",
+            System::Pico => "Search, like pico2_w",
             System::Other => "Search, like F407VG",
         };
         let search = cx.new(|cx| InputState::new(window, cx).placeholder(example));
@@ -264,7 +265,9 @@ impl ProjectForm {
             registers,
         };
         match system {
-            System::Zephyr => this.load(ListBoards {}, |this| &mut this.boards, cx),
+            System::Zephyr | System::Pico => {
+                this.load(ListBoards {}, |this| &mut this.boards, cx);
+            }
             System::EspIdf | System::Other => this.load(ListChips {}, |this| &mut this.chips, cx),
         }
         if system == System::Other {
@@ -348,7 +351,7 @@ impl ProjectForm {
         })
     }
 
-    /// The boards of Zephyr. They also tell the chip.
+    /// The boards of the framework. They also tell the chip.
     fn board(&self, cx: &mut Context<Self>) -> AnyElement {
         let chosen = self.project.read(cx).get().target.board.clone();
         let typed = self.search.read(cx).value().trim().to_lowercase();
@@ -370,7 +373,7 @@ impl ProjectForm {
         };
         let (boards, note) = match &self.boards {
             Loading::Done(boards) => (boards.as_slice(), None),
-            Loading::Waiting => (&[][..], Some("Asking Zephyr for its boards…".to_owned())),
+            Loading::Waiting => (&[][..], Some("Looking for the boards…".to_owned())),
             Loading::Failed(why) => (&[][..], Some(why.clone())),
         };
         let fits = |board: &&BoardEntry| {
@@ -407,7 +410,7 @@ impl ProjectForm {
     }
 
     pub fn chip(&self, cx: &mut Context<Self>) -> AnyElement {
-        if self.system == System::Zephyr {
+        if self.system.has_boards() {
             return self.board(cx);
         }
         let chosen = self.project.read(cx).get().target.chip.clone();
@@ -999,7 +1002,7 @@ impl ProjectForm {
         let profiles = self.build_profiles(cx);
         v_flex()
             .when(!profiles.is_empty(), |view| view.child(heading("CMake profiles", cx)).children(profiles))
-            .when(self.system != System::Other, |page| {
+            .when(self.system.has_options(), |page| {
                 page.child(row(
                     "Options of Zephyr or ESP-IDF",
                     Some("Stack sizes, drivers, logging and everything else that Kconfig describes."),

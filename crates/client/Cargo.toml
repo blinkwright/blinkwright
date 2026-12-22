@@ -12,6 +12,7 @@ api.workspace = true
 engine.workspace = true
 interprocess.workspace = true
 project.workspace = true
+regex.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 settings.workspace = true

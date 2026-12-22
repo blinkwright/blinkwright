@@ -11,6 +11,7 @@ pub mod export;
 pub mod import;
 pub mod link_map;
 pub mod linker;
+mod pico;
 pub mod preview;
 pub mod size;
 pub mod stack;
@@ -35,7 +36,9 @@ pub use build::{
     select_build_profile,
 };
 pub use chip::suggest_chip;
-pub use system::{ESP_CHIPS, System, esp_family_name, esp_target, flash_command, images, system};
+pub use system::{
+    ESP_CHIPS, System, esp_family_name, esp_target, flash_command, images, system, usb_command,
+};
 
 pub const FILE_NAME: &str = "blinkwright.toml";
 pub const SPEEDS_KHZ: [u32; 7] = [100, 480, 1000, 1800, 4000, 8000, 24000];

@@ -32,6 +32,7 @@ enum Recipe {
     Stm32 { layout: Layout, blink: bool },
     Zephyr { blink: bool },
     Esp,
+    Pico,
     Demo,
 }
 
@@ -278,7 +279,21 @@ pub const STARTERS: &[Starter] = &[
         tools: "ESP-IDF and a JTAG adapter for debugging",
         recipe: Recipe::Esp,
     },
+    pico("pico", "Raspberry Pi Pico · Blink", "RP2040_M0_0"),
+    pico("pico2", "Raspberry Pi Pico 2 · Blink", "RP2350A_M33_0"),
 ];
+
+const fn pico(id: &'static str, label: &'static str, chip: &'static str) -> Starter {
+    Starter {
+        id,
+        label,
+        chip,
+        framework: "pico-sdk",
+        cube: None,
+        tools: "Pico SDK, Arm GNU, CMake, Ninja. Upload over USB needs picotool",
+        recipe: Recipe::Pico,
+    }
+}
 
 pub(crate) fn memory_layout(chip: &str) -> Option<StarterMemoryLayout> {
     STARTERS
@@ -330,7 +345,7 @@ impl Starter {
             Recipe::Stm32 { blink: true, .. } => {
                 Some(self.id.strip_suffix("-hal").unwrap_or(self.id))
             }
-            Recipe::Zephyr { blink: true } => Some(self.id),
+            Recipe::Zephyr { blink: true } | Recipe::Pico => Some(self.id),
             Recipe::Esp if self.id.ends_with("-feather") => Some(self.id),
             _ => None,
         }
@@ -366,6 +381,7 @@ impl Starter {
             }
             Recipe::Zephyr { blink: true } => format!("{board}Nordic Semiconductor · Zephyr"),
             Recipe::Esp => format!("{board}Espressif · ESP-IDF"),
+            Recipe::Pico => format!("{board}Raspberry Pi · Pico SDK"),
             Recipe::Demo => "Emulated Cortex-M4 · No hardware required".into(),
         }
     }
@@ -396,6 +412,10 @@ impl Starter {
                 "Hello · ESP-IDF",
                 "Print a greeting on the default console.",
             ),
+            Recipe::Pico => (
+                "Blink · Pico SDK",
+                "Toggle the board LED and print over USB.",
+            ),
             Recipe::Demo => (
                 "Motor control · QEMU",
                 "Step through C code and inspect simulated motor variables.",
@@ -407,6 +427,7 @@ impl Starter {
         match self.recipe {
             Recipe::Zephyr { .. } => crate::System::Zephyr,
             Recipe::Esp => crate::System::EspIdf,
+            Recipe::Pico => crate::System::Pico,
             Recipe::Stm32 { .. } | Recipe::Demo => crate::System::Other,
         }
     }
@@ -688,6 +709,14 @@ fn generate(
             )?;
             files.add("main/main.c","#include <stdio.h>\n\nvoid app_main(void)\n{\n    puts(\"Hello from Blinkwright!\");\n}\n")?;
         }
+        Recipe::Pico => {
+            project.target.board = starter.id.into();
+            files.add(
+                "CMakeLists.txt",
+                &include_str!("../templates/pico.cmake").replace("@NAME@", name),
+            )?;
+            files.add("src/main.c", include_str!("../templates/pico.c"))?;
+        }
         Recipe::Demo => {
             arm(
                 files,
@@ -918,6 +947,7 @@ mod tests {
                     "west build"
                 }
                 Recipe::Zephyr { blink: true } => "west build -p auto -b nrf52dk/nrf52832",
+                Recipe::Pico => "cmake -S . -B build -G Ninja -DPICO_BOARD=pico",
                 _ => "cmake --preset debug",
             };
             assert!(command.starts_with(prefix), "{command}");

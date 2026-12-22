@@ -55,7 +55,7 @@ impl Job {
     /// Reads the options as they are with the changes, and saves these if asked.
     pub fn run(&self) -> Result<Config> {
         let system = project::system(&self.folder);
-        if system == System::Other {
+        if !system.has_options() {
             return error("only projects of Zephyr and ESP-IDF have these options");
         }
         let build = build_folder(&self.folder, &self.project)?;

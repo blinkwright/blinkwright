@@ -139,6 +139,33 @@ fn print_exports(
     }
 }
 
+fn print_analysis(report: &client::analysis::Report) {
+    for finding in &report.findings {
+        print_line(&format!(
+            "{}:{}:{}: {}: {} [{}]",
+            finding.file,
+            finding.line,
+            finding.column,
+            if finding.error { "error" } else { "warning" },
+            finding.message,
+            finding.rules.join(",")
+        ));
+    }
+    for unread in &report.unread {
+        print_line(&format!("Not checked: {}. {}", unread.file, unread.why));
+    }
+    for note in &report.notes {
+        print_line(note);
+    }
+    print_line(&format!("{} · {}", report.summary(), report.tool));
+    if report.skipped > 0 {
+        print_line(&format!(
+            "{} files in folders of vendors were left out. Name a file to check it.",
+            report.skipped
+        ));
+    }
+}
+
 fn print_plan(plan: &client::build_plan::Plan, calls: bool) {
     for step in &plan.steps {
         print_line(&format!(
@@ -521,6 +548,16 @@ fn run(arguments: Arguments) -> Result<bool> {
                 print_exports(&image, &written, &start);
             }
             Ok(true)
+        }
+        Command::Analyze { files } => {
+            let files: Vec<_> = files.iter().map(|file| start.join(file)).collect();
+            let report = client::analysis::run(&folder, &files, &|| false)?;
+            if json {
+                print_json(&report);
+            } else {
+                print_analysis(&report);
+            }
+            Ok(report.findings.is_empty() && report.unread.is_empty())
         }
         Command::BuildPlan { file } => {
             let mut plan = client::build_plan::for_project(&folder)?;
@@ -980,6 +1017,7 @@ impl Session {
             | Command::Size { .. }
             | Command::Changes
             | Command::Export { .. }
+            | Command::Analyze { .. }
             | Command::BuildPlan { .. }
             | Command::CubeMx { .. }
             | Command::Import { .. }

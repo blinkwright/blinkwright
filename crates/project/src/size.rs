@@ -209,7 +209,13 @@ pub fn read(program: &Path) -> Result<Report, String> {
     let data = load(program, ELF_LIMIT)?;
     let mut report = parse(&data).map_err(|e| format!("{}: {e}", program.display()))?;
     report.program = program.to_owned();
-    let map = program.with_extension("map");
+    let mut map = program.with_extension("map");
+    if !map.is_file() {
+        // As the SDK of the Pico names it.
+        map.as_mut_os_string().clear();
+        map.as_mut_os_string().push(program);
+        map.as_mut_os_string().push(".map");
+    }
     if map.is_file() {
         let added = load(&map, MAP_LIMIT)
             .map(|data| String::from_utf8_lossy(&data).into_owned())

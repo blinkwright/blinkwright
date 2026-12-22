@@ -36,7 +36,8 @@ fn score(chip: &str, file: &Path) -> Option<(usize, u32)> {
         "CM4" => 1,
         _ => 2,
     };
-    (exact >= 7).then_some((exact, main_core))
+    let is_enough = exact >= 7 || matches!(pattern, "RP2040" | "RP2350");
+    is_enough.then_some((exact, main_core))
 }
 
 #[cfg(test)]
@@ -57,6 +58,7 @@ mod tests {
             "STM32H745_CM7",
             "STM32WL5x_CM0P",
             "STM32WL5x_CM4",
+            "RP2350",
         ]
         .map(|name| PathBuf::from(format!("/svd/{name}.svd")));
         let find = |chip| {
@@ -71,6 +73,7 @@ mod tests {
             ("STM32L476RG", "STM32L476"),
             ("STM32H745ZI", "STM32H745_CM7"),
             ("STM32WL55JC", "STM32WL5x_CM4"),
+            ("RP2350A_M33_0", "RP2350"),
         ] {
             assert_eq!(find(chip).as_deref(), Some(file), "{chip}");
         }

@@ -46,14 +46,17 @@ pub struct SavedVariable {
     pub watchpoint: Watchpoint,
 }
 
+/// Stays the same in all versions of Rust, unlike its own hashes.
+pub fn fingerprint(text: &str) -> u64 {
+    text.bytes().fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+    })
+}
+
 impl Desk {
     /// The file for a project, beside the history.
     fn file(history: &Path, folder: &Path) -> PathBuf {
-        // Stays the same in all versions of Rust, unlike its own hashes.
-        let text = folder.to_string_lossy();
-        let hash = text.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
-            (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
-        });
+        let hash = fingerprint(&folder.to_string_lossy());
         let name = folder.file_name().unwrap_or_default().to_string_lossy();
         let name = format!("{name}-{hash:016x}.toml");
         history.with_file_name("projects").join(name)

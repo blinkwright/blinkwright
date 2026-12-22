@@ -942,6 +942,7 @@ fn recovers_without_replacing_the_source(cx: &mut TestAppContext) {
             .unwrap()
             .starts_with("// unsaved ")
     );
+    // Another window leaves the text to the one that has it.
     let next = cx.update(|window, cx| {
         use gpui_kit::AppContext as _;
         cx.new(|cx| {
@@ -953,10 +954,10 @@ fn recovers_without_replacing_the_source(cx: &mut TestAppContext) {
             )
         })
     });
-    assert_eq!(
-        next.read_with(&cx, |w, _| w.recovery_file()),
-        Some(copy.clone())
-    );
+    next.read_with(&cx, |w, _| {
+        assert_eq!(w.recovery_file(), Some(copy.clone()));
+        assert!(w.modified().is_empty());
+    });
     cx.update(|window, cx| workbench.update(cx, |w, cx| w.save(window, cx)));
     assert!(!copy.exists());
 }
@@ -1448,6 +1449,128 @@ fn firmware_size_leads_to_the_build_options(cx: &mut TestAppContext) {
     });
 }
 
+/// The first window goes away without a chance to save, as in a crash.
+#[gpui_kit::test]
+fn unsaved_text_is_back_after_a_crash(cx: &mut TestAppContext) {
+    let project = Project::new("crash");
+    let history = project.0.join("settings/history.toml");
+    let (folder, main) = (project.0.join("firmware/demo"), project.file("main.c"));
+    let saved = fs::read_to_string(&main).unwrap();
+    let copies = crate::desk::Desk::recovery(&history, &folder);
+    let copy = |text: &str| {
+        crate::recovery::Copy::new(&copies, &main, &saved, text).unwrap();
+    };
+    let text = |workbench: &Entity<Workbench>, cx: &VisualTestContext| {
+        workbench.read_with(cx, |w, cx| {
+            let document = &w.documents[w.active];
+            assert!(document.is(&main));
+            (
+                document.modified,
+                document.editor.read(cx).value().to_string(),
+            )
+        })
+    };
+    let lost = format!("// unsaved\n{saved}");
+    copy(&lost);
+    let (workbench, mut cx) = start(Some(folder.clone()), Some(history.clone()), cx);
+    assert_eq!(text(&workbench, &cx), (true, lost.clone()));
+    assert_eq!(
+        fs::read_to_string(&main).unwrap(),
+        saved,
+        "nothing is saved"
+    );
+    focus_editor(&workbench, &mut cx);
+    cx.simulate_keystrokes(&shortcut("z"));
+    assert_eq!(text(&workbench, &cx).1, saved);
+    cx.simulate_keystrokes(&shortcut("shift-z"));
+    cx.update(|window, cx| workbench.update(cx, |w, cx| w.save(window, cx)));
+    assert_eq!(fs::read_to_string(&main).unwrap(), lost);
+    assert_eq!(fs::read_dir(&copies).unwrap().count(), 0);
+
+    // A file that somebody changed since then stays as it is.
+    copy("mine");
+    cx.update(|window, cx| workbench.update(cx, |w, cx| w.recover(window, cx)));
+    let (modified, now) = text(&workbench, &cx);
+    assert!(!modified && now == lost);
+    workbench.read_with(&cx, |w, _| assert!(w.has_other_copies()));
+}
+
+#[gpui_kit::test]
+fn folds_blocks_and_opens_them_for_a_jump(cx: &mut TestAppContext) {
+    let project = Project::new("fold");
+    let code = "int a(void)\n{\n    int x = 1;\n    x++;\n    return x;\n}\n\nint b;\n";
+    fs::write(project.file("main.c"), code).unwrap();
+    let (workbench, mut cx) = open(&project, cx);
+    focus_editor(&workbench, &mut cx);
+    wait(&workbench, &mut cx, "the blocks", |w, cx| {
+        !w.documents[0].editor.read(cx).fold_candidates().is_empty()
+    });
+    let line = |cx: &VisualTestContext| {
+        workbench.read_with(cx, |w, cx| {
+            w.documents[0].editor.read(cx).cursor_position().line
+        })
+    };
+    let show = |line: u32, cx: &mut VisualTestContext| {
+        cx.update(|window, cx| {
+            let place = Position::new(line, 0);
+            workbench.update(cx, |w, cx| w.documents[0].show(place, 0, window, cx));
+        });
+    };
+    show(3, &mut cx);
+    let fold = shortcut("alt-[");
+    cx.simulate_keystrokes(&fold);
+    let first = line(&cx);
+    assert!(first <= 1, "the cursor stays visible");
+    // The hidden lines are skipped.
+    cx.simulate_keystrokes("down");
+    let next = if first == 0 { 1 } else { 5 };
+    assert_eq!(line(&cx), next);
+    cx.simulate_keystrokes("down");
+    assert!(line(&cx) >= 5);
+
+    show(3, &mut cx);
+    assert_eq!(line(&cx), 3, "a jump opens the block");
+    cx.simulate_keystrokes("down");
+    assert_eq!(line(&cx), 4);
+
+    cx.update(|window, cx| window.dispatch_action(Box::new(crate::FoldAll), cx));
+    cx.run_until_parked();
+    assert!(line(&cx) <= 1);
+    cx.update(|window, cx| window.dispatch_action(Box::new(crate::UnfoldAll), cx));
+    cx.run_until_parked();
+    show(1, &mut cx);
+    cx.simulate_keystrokes("down");
+    assert_eq!(line(&cx), 2);
+}
+
+#[gpui_kit::test]
+fn switches_between_markdown_and_its_preview(cx: &mut TestAppContext) {
+    let project = Project::new("markdown");
+    let notes = project.file("notes.md");
+    let source = "# Pins\n\n- **PA5** is the LED\n";
+    fs::write(&notes, source).unwrap();
+    let (workbench, mut cx) = open(&project, cx);
+    let shown = |cx: &mut VisualTestContext| cx.update(|window, cx| window.has_active_dialog(cx));
+    for _ in 0..2 {
+        cx.update(|window, cx| {
+            workbench.update(cx, |w, cx| {
+                w.open(notes.clone(), window, cx);
+                crate::preview::show(&w.documents[w.active], window, cx);
+            });
+        });
+        cx.run_until_parked();
+        assert!(shown(&mut cx));
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        assert!(!shown(&mut cx));
+    }
+    workbench.read_with(&cx, |w, cx| {
+        let document = &w.documents[w.active];
+        assert!(document.is(&notes) && !document.modified);
+        assert_eq!(document.editor.read(cx).value(), source);
+    });
+}
+
 /// Notices have no place before the window is complete, and ended the program.
 #[gpui_kit::test]
 fn starts_with_unsaved_copies(cx: &mut TestAppContext) {
@@ -1558,6 +1681,51 @@ fn enter_answers_only_when_nothing_is_lost(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("escape");
     cx.run_until_parked();
     assert!(!cx.update(|window, cx| window.has_active_dialog(cx)));
+}
+
+/// With the real clang-tidy. Skipped on computers without it.
+#[gpui_kit::test]
+fn lists_what_the_analysis_finds(cx: &mut TestAppContext) {
+    if tools::clang_tidy(None).is_none() {
+        eprintln!("skipped: clang-tidy is not installed");
+        return;
+    }
+    let project = Project::new("analysis");
+    let build = project.0.join("firmware/demo/build");
+    let main = project.file("main.c");
+    let source =
+        "int get(int *p)\n{\n    if (p == 0) {\n        return *p;\n    }\n    return 1;\n}\n";
+    fs::write(&main, source).unwrap();
+    fs::create_dir(&build).unwrap();
+    fs::write(build.join("CMakeCache.txt"), "").unwrap();
+    let call = serde_json::json!([{"directory": build, "file": main, "command": "cc -c main.c"}]);
+    fs::write(build.join("compile_commands.json"), call.to_string()).unwrap();
+    let (workbench, mut cx) = open(&project, cx);
+    cx.update(|window, cx| window.dispatch_action(Box::new(crate::AnalyzeCode), cx));
+    wait(&workbench, &mut cx, "the end", |w, _| {
+        !w.analysis.is_running()
+    });
+    let found = workbench.read_with(&cx, |w, cx| {
+        assert!(w.lower == crate::workbench::Lower::Problems);
+        w.found_problems(cx)
+    });
+    let [problem] = &found[..] else {
+        panic!("{found:?}");
+    };
+    assert_eq!((problem.line, problem.error), (4, false));
+    assert!(
+        problem
+            .message
+            .contains("[clang-analyzer-core.NullDereference]")
+    );
+
+    // What was found in an older text is gone after the next build.
+    std::thread::sleep(Duration::from_millis(20));
+    fs::write(&main, source.replace("*p", "0")).unwrap();
+    workbench.update(&mut cx, |w, cx| {
+        w.analysis.leave_out_changed();
+        assert!(w.found_problems(cx).is_empty());
+    });
 }
 
 /// With the real clangd. Skipped on computers without it.

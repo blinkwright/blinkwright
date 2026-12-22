@@ -12,7 +12,6 @@ use gpui_kit::{
     prelude::FluentBuilder as _,
     *,
 };
-use project::System;
 use settings::History;
 use tools::Tool;
 
@@ -153,9 +152,9 @@ impl Guide {
     fn accept_suggestion(&mut self, cx: &mut Context<Self>) {
         let project = self.project.read(cx);
         let chosen = project.get().has_target();
-        // Zephyr builds for a board, which only the user knows.
+        // Some frameworks build for a board, which only the user knows.
         let folder = project.folder();
-        let folder = folder.filter(|folder| project::system(folder) != System::Zephyr);
+        let folder = folder.filter(|folder| !project::system(folder).has_boards());
         // Importing vendor files needs a visible choice in the chip step.
         let folder = folder.filter(|folder| matches!(project::cubemx::inspect(folder), Ok(None)));
         let folder = folder

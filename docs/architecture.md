@@ -220,7 +220,7 @@ Operations belong to four levels. `blinkwright mcp --allow <level>` sets the lev
 This is a complete development environment, not a debugger with a file viewer. [features.md](features.md) lists the functions.
 
 - **Workspace:** a folder with one or more projects. Opening any folder works. A guide asks for the chip, the probe and the build, and writes them to `blinkwright.toml`.
-- **Files:** the editor owns text buffers and undo history. After a pause in typing the editor keeps a separate recovery copy in local history. Review it manually after a crash.
+- **Files:** the editor owns text buffers and undo history. After a pause in typing the editor keeps a separate recovery copy in local history. A note beside it names the file and holds a lock, so after a crash `apps/gui/src/recovery.rs` knows which copies have no owner and puts them back into the editor.
 - **Changes from outside:** files changed by Git, CubeMX or an assistant are reloaded, or compared if there are unsaved edits.
 - **What was open:** tabs, cursors and breakpoints are kept for each project beside the settings of the user, not in the project. Breakpoints that the engine already has come first.
 - **Code intelligence:** `clangd` in a separate process. Before it renames a name, it reads all files that contain the name, and nothing changes if one of them belongs to somebody else or differs from what it has read. Editing stays fast if it is slow or absent. It is started again after a crash, up to three times.

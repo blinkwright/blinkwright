@@ -558,6 +558,20 @@ impl Worker {
         }
         self.end_session();
         let project = self.project()?;
+        if let Some(command) = project::usb_command(&self.folder, &project) {
+            let command = command.map_err(Error)?;
+            // The program itself can own the port, and then it goes away.
+            self.reopen = self
+                .terminal
+                .as_ref()
+                .and_then(|t| Some((t.state.port.clone()?, t.state.baud)));
+            self.close_serial();
+            self.output("Writes over USB. If no board is found, hold its button BOOTSEL while you connect it.\n".into());
+            self.writing = true;
+            self.tell_state();
+            self.job(command, client, id).flash(self.sender.clone());
+            return Ok(true);
+        }
         if project::esp_target(&project.target.chip).is_none() {
             let result = self.connect(true, false).and_then(|()| {
                 let (session, program) = self.session()?;
@@ -842,7 +856,7 @@ impl Worker {
             }
             Call::ListBoards(_) => {
                 if self.listing_boards {
-                    return error("Zephyr board discovery is running. Try again when it finishes.");
+                    return error("The search for boards is running. Try again when it finishes.");
                 }
                 let folder = self.folder.clone();
                 let sender = self.sender.clone();

@@ -30,6 +30,7 @@ use crate::{
     line_edits::{self, LineCommand},
     palette::file_name,
     preferences,
+    recovery::Copy,
 };
 
 /// Lines of context shown above a line that is brought into view.
@@ -51,7 +52,7 @@ pub struct Document {
     pub editor: Entity<EditorState>,
     pub saved_text: SharedString,
     pub modified: bool,
-    pub recovery: Option<PathBuf>,
+    pub recovery: Option<Copy>,
     /// Where the program stands.
     halted: SharedRow,
     /// The line whose margin the pointer is over.
@@ -123,17 +124,16 @@ impl Document {
             return Ok(());
         }
         let text = self.editor.read(cx).value();
-        if let Some(path) = &self.recovery {
-            return storage::replace(path, text.as_bytes());
+        if let Some(copy) = &self.recovery {
+            return copy.write(&text);
         }
-        std::fs::create_dir_all(folder)?;
-        self.recovery = Some(storage::snapshot(folder, &self.name(), &text)?);
+        self.recovery = Some(Copy::new(folder, &self.path(), &self.saved_text, &text)?);
         Ok(())
     }
 
     pub fn discard_snapshot(&mut self) {
-        if let Some(path) = self.recovery.take() {
-            std::fs::remove_file(path).ok();
+        if let Some(copy) = self.recovery.take() {
+            copy.discard();
         }
     }
 
@@ -255,6 +255,7 @@ impl Document {
     /// Puts the cursor at `start`, with `length` characters selected.
     pub fn show(&self, start: Position, length: u32, window: &mut Window, cx: &mut App) {
         self.editor.update(cx, |editor, cx| {
+            editor.unfold_at(start, cx);
             editor.set_cursor_position(start, window, cx);
             if length > 0 {
                 let end = Position::new(start.line, start.character + length);
@@ -270,6 +271,43 @@ impl Document {
                 let top = row.saturating_sub(LINES_ABOVE);
                 editor.set_scroll_offset(point(px(0.), -height * top as f32), cx);
             }
+        });
+    }
+
+    /// Folds the block around the cursor, or unfolds it.
+    pub fn toggle_fold(&self, window: &mut Window, cx: &mut App) {
+        self.editor.update(cx, |editor, cx| {
+            let line = editor.cursor_position().line as usize;
+            let blocks = editor.fold_candidates().iter();
+            let around = blocks.filter(|block| (block.start_line..=block.end_line).contains(&line));
+            let Some(start) = around.map(|block| block.start_line).max() else {
+                return;
+            };
+            let inside = Position::new(start as u32 + 1, 0);
+            if !editor.unfold_at(inside, cx) {
+                editor.set_cursor_position(Position::new(start as u32, 0), window, cx);
+                editor.set_folded(start, true, cx);
+            }
+        });
+    }
+
+    /// Leaves only the first and last lines of the outermost blocks, or shows
+    /// everything again.
+    pub fn fold_all(&self, folded: bool, window: &mut Window, cx: &mut App) {
+        self.editor.update(cx, |editor, cx| {
+            if !folded {
+                editor.unfold_all(cx);
+                return;
+            }
+            let line = editor.cursor_position().line as usize;
+            let mut blocks = editor.fold_candidates().iter();
+            // The cursor would be on a hidden line.
+            let around =
+                blocks.find(|block| (block.start_line + 1..block.end_line).contains(&line));
+            if let Some(start) = around.map(|block| block.start_line) {
+                editor.set_cursor_position(Position::new(start as u32, 0), window, cx);
+            }
+            editor.fold_all(cx);
         });
     }
 

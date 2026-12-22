@@ -1175,6 +1175,7 @@ dependencies = [
  "engine",
  "interprocess",
  "project",
+ "regex",
  "serde",
  "serde_json",
  "settings",

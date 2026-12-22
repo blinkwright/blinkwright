@@ -8,7 +8,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** Write and navigate firmware without needing another editor.
 
-29 of 32 functions done, 3 in preview.
+31 of 32 functions done, 1 in preview.
 
 ### Work to do
 
@@ -28,7 +28,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [x] Notice files changed by other programs
 - [x] Ask before unsaved text is lost
 - [x] Remember open tabs and breakpoints
-- [ ] Recover unsaved text after a crash *(preview)*
+- [x] Recover unsaved text after a crash
 - [x] Replace in the whole project
 - [x] Two files side by side
 - [ ] Application menu on Windows and Linux *(preview)*
@@ -49,7 +49,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [x] List the functions and types of a file
 - [x] Apply the corrections that clangd proposes
 - [x] Comment, move and duplicate lines
-- [ ] Fold functions and blocks *(preview)*
+- [x] Fold functions and blocks
 
 ## 2. Run control
 
@@ -127,7 +127,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** From a new folder to a program running on the board, with nothing else installed by hand.
 
-8 of 34 functions done, 25 in preview.
+9 of 34 functions done, 24 in preview.
 
 ### Work to do
 
@@ -164,7 +164,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [x] Show file type icons in the workspace and tabs
 - [ ] Browse binary files by offset, hex bytes and ASCII *(preview)*
 - [ ] Inspect Intel HEX addresses, gaps, records and checksums *(preview)*
-- [ ] Switch between Markdown source and rendered preview *(preview)*
+- [x] Switch between Markdown source and rendered preview
 - [ ] Open CubeMX and other project formats as text or in a registered tool *(preview)*
 - [ ] Run external static analysis with MISRA C and other safety rule profiles *(preview)*
 - [ ] New project from a chip or a board *(preview)*
@@ -286,7 +286,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** More chips, probes and existing projects.
 
-0 of 8 functions done, 2 in preview.
+0 of 8 functions done, 3 in preview.
 
 ### Work to do
 
@@ -295,7 +295,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 ### Functions
 
-- [ ] Raspberry Pi Pico: build, program and debug the RP2040 and RP2350
+- [ ] Raspberry Pi Pico: build, program and debug the RP2040 and RP2350 *(preview)*
 - [ ] Share an ST-LINK with other ST programs
 - [ ] Several cores in one session
 - [ ] RISC-V

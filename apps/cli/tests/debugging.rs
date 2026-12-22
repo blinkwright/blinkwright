@@ -143,7 +143,7 @@ echo 'testboard|A test board|cpu'
     let duplicate = project.run(&["boards"]);
     fs::write(project.0.join("resume"), "").unwrap();
     let output = listing.wait_with_output().unwrap();
-    assert!(String::from_utf8_lossy(&duplicate.stderr).contains("discovery is running"));
+    assert!(String::from_utf8_lossy(&duplicate.stderr).contains("search for boards is running"));
     assert!(output.status.success());
     assert!(String::from_utf8_lossy(&output.stdout).contains("testboard"));
     assert!(project.text(&["boards"]).contains("testboard"));

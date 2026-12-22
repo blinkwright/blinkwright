@@ -4,6 +4,7 @@
 mod cube;
 mod frameworks;
 mod install;
+mod pico;
 mod registers;
 mod sdk;
 
@@ -19,6 +20,7 @@ use serde::{Deserialize, Serialize};
 pub use cube::{cube_available, cube_root};
 pub use frameworks::{Environment, EspIdf, esp_idf, framework_compilers, zephyr, zephyr_workspace};
 pub use install::{Download, download, install, licence, licence_text};
+pub use pico::{PicoBoard, missing_pico_sdk, pico, pico_boards, pico_sdk, pico_version};
 pub use registers::download_registers;
 pub use sdk::{idf_stable_target, idf_version, read_sdk_metadata, zephyr_version};
 
@@ -150,6 +152,23 @@ fn numbered(tool: Tool) -> Option<PathBuf> {
         .into_iter()
         .filter(|path| version(path).is_some())
         .max_by_key(version)
+}
+
+/// Looks for mistakes in the source. It comes with clangd in LLVM's packages,
+/// but not in all others. `clangd` is the one from the settings.
+pub fn clang_tidy(clangd: Option<&Path>) -> Option<PathBuf> {
+    let beside = clangd.and_then(Path::parent).map(Path::to_owned);
+    let mut folders: Vec<_> = beside.into_iter().chain(folders(Tool::Clangd)).collect();
+    // Homebrew keeps older versions, such as llvm@22, out of the search path.
+    for parent in ["/opt/homebrew/opt", "/usr/local/opt"] {
+        let versions = children(Path::new(parent), "llvm@").into_iter();
+        folders.extend(versions.map(|folder| folder.join("bin")));
+    }
+    // Linux distributions have a folder for each version.
+    let versions = children(Path::new("/usr/lib"), "llvm-").into_iter();
+    folders.extend(versions.map(|folder| folder.join("bin")));
+    let programs = folders.iter().map(|folder| program(folder, "clang-tidy"));
+    programs.into_iter().find(|path| path.is_file())
 }
 
 /// Where to look, best first.
@@ -408,8 +427,8 @@ pub fn option_byte_file(device_id: u16) -> Option<PathBuf> {
 }
 
 /// Descriptions of the registers of chips, in SVD format. They come with
-/// STM32CubeIDE and STM32CubeCLT, newest version first, and with STM32CubeMX2
-/// for the new families.
+/// STM32CubeIDE and STM32CubeCLT, newest version first, with STM32CubeMX2 for
+/// the new families, and with the SDK of the Raspberry Pi Pico.
 pub fn register_files() -> Vec<PathBuf> {
     let from_ide = cube_plugins()
         .into_iter()
@@ -425,11 +444,19 @@ pub fn register_files() -> Vec<PathBuf> {
     let from_tools = ["STM32CubeCLT", "stm32cubeclt"]
         .into_iter()
         .flat_map(|name| children(Path::new(parent), name));
+    let from_pico = pico_sdk().into_iter().flat_map(|sdk| {
+        [
+            "rp2040/hardware_regs/RP2040.svd",
+            "rp2350/hardware_regs/RP2350.svd",
+        ]
+        .map(|file| sdk.join("src").join(file))
+    });
     from_ide
         .chain(from_tools)
         .map(|folder| folder.join("STMicroelectronics_CMSIS_SVD"))
         .chain(device_packs().into_iter().map(|pack| pack.join("SVD")))
         .flat_map(|folder| children(&folder, ""))
+        .chain(from_pico.filter(|file| file.is_file()))
         .filter(|file| file.extension().is_some_and(|end| end == "svd"))
         .collect()
 }

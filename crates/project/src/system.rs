@@ -15,7 +15,21 @@ pub enum System {
     Zephyr,
     /// Espressif's framework, built with `idf.py` for an ESP32.
     EspIdf,
+    /// The SDK of the Raspberry Pi Pico, built with CMake for a board.
+    Pico,
     Other,
+}
+
+impl System {
+    /// Whether the user chooses a board, which tells the chip.
+    pub fn has_boards(self) -> bool {
+        matches!(self, Self::Zephyr | Self::Pico)
+    }
+
+    /// Whether Kconfig describes the options of the project.
+    pub fn has_options(self) -> bool {
+        matches!(self, Self::Zephyr | Self::EspIdf)
+    }
 }
 
 /// What ESP-IDF can build for.
@@ -45,6 +59,13 @@ pub fn system(folder: &Path) -> System {
         if line.starts_with("include(") && line.contains("/tools/cmake/project.cmake") {
             return System::EspIdf;
         }
+        if line.starts_with("include(")
+            && ["pico_sdk_import.cmake", "pico_sdk_init.cmake"]
+                .iter()
+                .any(|file| line.contains(file))
+        {
+            return System::Pico;
+        }
     }
     System::Other
 }
@@ -68,6 +89,7 @@ pub(crate) fn build_command(folder: &Path, project: &Project, system: System) ->
                 _ => Some("idf.py build".into()),
             }
         }
+        System::Pico => crate::pico::build_command(folder, project),
         System::Other => None,
     }
 }
@@ -84,6 +106,27 @@ pub fn flash_command(folder: &Path, project: &Project, port: &str) -> Option<Str
         System::Zephyr => Some(format!("west flash --esp-device {port}")),
         _ => Some(format!("idf.py -p {port} flash")),
     }
+}
+
+/// Writes a Raspberry Pi Pico over USB, which needs no debug probe. `None` if
+/// the project names a probe.
+pub fn usb_command(folder: &Path, project: &Project) -> Option<Result<String, String>> {
+    if system(folder) != System::Pico || project.debug.probe != "auto" {
+        return None;
+    }
+    let program = match crate::resolve_program(folder, project) {
+        Ok(Some(program)) if program.is_file() => program,
+        Ok(_) => {
+            return Some(Err(
+                "No built program found. Build the project first.".into()
+            ));
+        }
+        Err(why) => return Some(Err(why)),
+    };
+    let command = crate::pico::flash_command(folder, &program);
+    Some(command.ok_or_else(|| {
+        "The path of the program has characters that a command cannot have. Rename it.".into()
+    }))
 }
 
 /// Only offer canonical family names in the ESP-IDF picker.
@@ -154,6 +197,7 @@ pub(crate) fn chip(folder: &Path, system: System) -> Option<String> {
                 Some(esp.unwrap_or_else(|| soc.to_uppercase()))
             })
         }
+        System::Pico => crate::pico::chip(folder),
         System::Other => None,
     }
 }
@@ -198,7 +242,7 @@ pub(crate) fn program(folder: &Path, system: System) -> Option<PathBuf> {
             let description: Value = serde_json::from_str(&text).ok()?;
             build.join(description["app_elf"].as_str()?)
         }
-        System::Other => return None,
+        System::Pico | System::Other => return None,
     };
     file.is_file().then_some(file)
 }

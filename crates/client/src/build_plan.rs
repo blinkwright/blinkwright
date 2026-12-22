@@ -164,17 +164,20 @@ impl Plan {
                 ),
                 None => "ESP-IDF was not found. Install it before you build.".into(),
             }),
+            System::Pico => match tools::pico_sdk() {
+                Some(sdk) => {
+                    self.variables =
+                        vec![("PICO_SDK_PATH".into(), sdk.to_string_lossy().into_owned())];
+                }
+                None => self.notes.push(tools::missing_pico_sdk().to_string()),
+            },
             System::Other => {}
         }
     }
 
     fn add_compiler(&mut self, folder: &Path, project: &Project) {
         let program = project::resolve_program(folder, project).ok().flatten();
-        let build = match program.as_deref() {
-            Some(program) => configured(folder, program),
-            None => Some(folder.join("build")).filter(|b| b.join("CMakeCache.txt").is_file()),
-        };
-        let Some(build) = build else {
+        let Some(build) = build_folder(folder, program.as_deref()) else {
             self.notes.push("Build once to see how the compiler and the linker are called. This needs a CMake project.".into());
             return;
         };
@@ -186,6 +189,13 @@ impl Plan {
         if changed_since(folder, &build) {
             self.notes.push("The build files changed after the last build, so these compiler calls may be old. Build to refresh them.".into());
         }
+    }
+}
+
+pub(crate) fn build_folder(folder: &Path, program: Option<&Path>) -> Option<PathBuf> {
+    match program {
+        Some(program) => configured(folder, program),
+        None => Some(folder.join("build")).filter(|b| b.join("CMakeCache.txt").is_file()),
     }
 }
 
@@ -206,7 +216,7 @@ fn changed(path: &Path) -> Option<SystemTime> {
     fs::metadata(path).ok()?.modified().ok()
 }
 
-fn changed_since(folder: &Path, build: &Path) -> bool {
+pub(crate) fn changed_since(folder: &Path, build: &Path) -> bool {
     let made = ["build.ninja", "Makefile", "compile_commands.json"];
     let made = made.iter().filter_map(|n| changed(&build.join(n))).max();
     ["CMakeLists.txt", "CMakePresets.json", "prj.conf"]
@@ -216,24 +226,29 @@ fn changed_since(folder: &Path, build: &Path) -> bool {
 }
 
 #[derive(Deserialize)]
-struct Entry {
-    directory: PathBuf,
-    file: PathBuf,
-    command: Option<String>,
-    arguments: Option<Vec<String>>,
+pub(crate) struct Entry {
+    pub directory: PathBuf,
+    pub file: PathBuf,
+    pub command: Option<String>,
+    pub arguments: Option<Vec<String>>,
 }
 
-fn sources(folder: &Path, database: &Path) -> Result<Vec<Source>, String> {
+/// How the last build called the compiler for each file.
+pub(crate) fn entries(database: &Path) -> Result<Vec<Entry>, String> {
     let missing = || {
         "CMake wrote no compile_commands.json. Add set(CMAKE_EXPORT_COMPILE_COMMANDS ON) to CMakeLists.txt to see the compiler calls.".to_owned()
     };
     let size = fs::metadata(database).map_err(|_| missing())?.len();
     if size > DATABASE_LIMIT {
-        return Err("compile_commands.json is too large to show.".into());
+        return Err("compile_commands.json is too large.".into());
     }
     let text = fs::read_to_string(database).map_err(|_| missing())?;
-    let entries: Vec<Entry> = serde_json::from_str(&text)
-        .map_err(|e| format!("Cannot read compile_commands.json ({e}). Build again."))?;
+    serde_json::from_str(&text)
+        .map_err(|e| format!("Cannot read compile_commands.json ({e}). Build again."))
+}
+
+fn sources(folder: &Path, database: &Path) -> Result<Vec<Source>, String> {
+    let entries = entries(database)?;
     let real = dunce::canonicalize(folder).unwrap_or_else(|_| folder.to_owned());
     let mut sources: Vec<_> = entries
         .into_iter()

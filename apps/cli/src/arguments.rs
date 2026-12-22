@@ -96,6 +96,11 @@ pub enum Command {
         #[arg(long, value_name = "FILE")]
         program: Option<PathBuf>,
     },
+    /// Look for mistakes in the source with clang-tidy, without a chip. Exits with 1 if it finds any
+    Analyze {
+        /// Source files. Default: all of the last build, without folders of vendors
+        files: Vec<PathBuf>,
+    },
     /// Show what `build` runs, and how it calls the compiler and the linker. Builds nothing
     BuildPlan {
         /// Show the compiler call of files whose path contains this text
