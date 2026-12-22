@@ -190,7 +190,11 @@ impl Workbench {
         let breakpoints = cx.new(|_| Breakpoints::default());
         let project = cx.new(|_| ProjectFile::default());
         let session = cx.new(|cx| Session::new(project.clone(), breakpoints.clone(), cx));
-        let assistant = cx.new(|_| Assistant::new());
+        let assistant = cx.new(|_| {
+            let mut assistant = Assistant::new();
+            assistant.explain_registers(&session);
+            assistant
+        });
         let search = cx.new(|cx| SearchPanel::new(window, cx));
         let serial = cx.new(|cx| SerialView::new(session.clone(), window, cx));
         let shell = cx.new(ShellView::new);

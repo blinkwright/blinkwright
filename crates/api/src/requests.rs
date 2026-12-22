@@ -284,6 +284,14 @@ requests! {
     /// The registers of a peripheral, without their values.
     "peripherals.describe" DescribePeripheral { name: String, } -> Vec<PeripheralRegister>;
 
+    /// Registers with this text in their name or description, the best first.
+    /// `TIM2.CR` looks only in TIM2.
+    "peripherals.find" FindRegisters { text: String, } -> Vec<RegisterEntry>;
+
+    /// What code such as `TIM2->CR1` or `TIM_CR1_CEN` means. `None` if it is no
+    /// register, or if the description of the chip is not on this computer.
+    "peripherals.explain" ExplainRegister { code: String, } -> Option<RegisterMeaning>;
+
     /// Reads all registers of `GPIOA`, or the single one of `GPIOA.ODR`.
     /// Registers that change when they are read are read only alone.
     "peripherals.read" ReadPeripheral { path: String, } -> Vec<PeripheralValue>;
@@ -787,6 +795,23 @@ pub struct PeripheralEntry {
     pub name: String,
     pub description: String,
     pub address: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct RegisterEntry {
+    /// For example `TIM2.CR1`.
+    pub path: String,
+    pub description: String,
+    pub address: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct RegisterMeaning {
+    pub peripheral: String,
+    /// The code names this very peripheral, and not a kind of them.
+    pub exact: bool,
+    pub register: PeripheralRegister,
+    pub field: Option<PeripheralField>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

@@ -28,12 +28,14 @@ use super::{
     threads::ThreadsView,
     timing::TimingView,
     traces::WINDOWS,
+    variables::VariablesView,
 };
 use crate::shell::ShellView;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tab {
     Plot,
+    Variables,
     Assembly,
     Memory,
     Peripherals,
@@ -45,8 +47,9 @@ pub enum Tab {
     Shell,
 }
 
-const TABS: [(Tab, &str); 10] = [
+const TABS: [(Tab, &str); 11] = [
     (Tab::Plot, "Plot"),
+    (Tab::Variables, "Variables"),
     (Tab::Assembly, "Assembly"),
     (Tab::Memory, "Memory"),
     (Tab::Peripherals, "Peripherals"),
@@ -61,6 +64,7 @@ const TABS: [(Tab, &str); 10] = [
 pub struct BottomPanel {
     session: Entity<Session>,
     tab: Tab,
+    variables: Entity<VariablesView>,
     assembly: Entity<AssemblyView>,
     memory: Entity<MemoryView>,
     peripherals: Entity<PeripheralsView>,
@@ -105,6 +109,7 @@ impl BottomPanel {
         Self {
             assembly,
             timing,
+            variables: cx.new(|cx| VariablesView::new(session.clone(), window, cx)),
             memory: cx.new(|cx| MemoryView::new(session.clone(), window, cx)),
             peripherals: cx.new(|cx| PeripheralsView::new(session.clone(), window, cx)),
             threads: cx.new(|cx| ThreadsView::new(session.clone(), cx)),
@@ -121,6 +126,9 @@ impl BottomPanel {
         self.tab = tab;
         self.assembly.update(cx, |assembly, cx| {
             assembly.set_visible(tab == Tab::Assembly, cx);
+        });
+        self.variables.update(cx, |variables, cx| {
+            variables.set_visible(tab == Tab::Variables, cx);
         });
         self.memory.update(cx, |memory, cx| {
             memory.set_visible(tab == Tab::Memory, cx);
@@ -146,6 +154,11 @@ impl BottomPanel {
     #[cfg(test)]
     pub fn assembly(&self) -> Entity<AssemblyView> {
         self.assembly.clone()
+    }
+
+    #[cfg(test)]
+    pub fn variables(&self) -> Entity<VariablesView> {
+        self.variables.clone()
     }
 
     #[cfg(test)]
@@ -322,6 +335,7 @@ impl Render for BottomPanel {
         let columns = window.viewport_size().width.as_f32() as usize / 2;
         let content = match self.tab {
             Tab::Plot => self.plot(columns, cx),
+            Tab::Variables => self.variables.clone().into_any_element(),
             Tab::Assembly => self.assembly.clone().into_any_element(),
             Tab::Memory => self.memory.clone().into_any_element(),
             Tab::Peripherals => self.peripherals.clone().into_any_element(),

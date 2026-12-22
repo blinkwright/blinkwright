@@ -34,7 +34,6 @@ name = "Live inspection"
 goal = "See and change every variable, register and byte of a running board."
 work = [
   "Search, fill, compare and save memory.",
-  "Own groups of registers, and a search by register name.",
   "Disassembly, the use of the stack, and memory shown as variables.",
   "Offer each function in the command line at the same time as in the window.",
 ]
@@ -162,7 +161,7 @@ features = [
   { id = "line-commands", step = "editor", status = "done", proof = "shortcuts_change_whole_lines", name = "Comment, move and duplicate lines" },
   { id = "folding", step = "editor", status = "preview", name = "Fold functions and blocks", note = "Arrows beside the line numbers, from the editor component. Without a test or a shortcut" },
   { id = "assembly", step = "build", name = "Colours for assembly and linker scripts" },
-  { id = "register-hover", step = "inspect", name = "Explain a peripheral register in the code, from SVD" },
+  { id = "register-hover", step = "inspect", status = "preview", name = "Explain a peripheral register in the code, from SVD", note = "`TIM2->CR1` and names of bits such as `TIM_CR1_CEN`, with the value while a chip is connected. Tried with the emulated chip" },
 ]
 
 [[area]]
@@ -227,11 +226,11 @@ features = [
   { id = "plot", step = "inspect", status = "preview", name = "Plot variables over time", note = "Works on the emulated chip. Waits for a test with real probes" },
   { id = "record", step = "inspect", status = "preview", name = "Record values to a file", note = "`blinkwright watch` writes CSV" },
   { id = "locals", step = "inspect", status = "preview", name = "Local variables of each function in the call stack", note = "Works on the emulated chip. Waits for a test with real probes" },
-  { id = "statics", step = "inspect", name = "List and filter all static variables" },
+  { id = "statics", step = "inspect", status = "preview", name = "List and filter all static variables", note = "Works on the emulated chip. Waits for a test with real probes" },
   { id = "core-registers", step = "inspect", status = "preview", name = "Core registers", note = "Works on the emulated chip. Waits for a test with real probes" },
   { id = "peripherals", step = "inspect", status = "preview", name = "Peripheral registers with their fields, from SVD", note = "Works on the emulated chip. Waits for a test with real probes" },
-  { id = "peripheral-edit", step = "inspect", status = "preview", name = "Change a field, mark what changed, search by name", note = "Names of registers cannot be searched yet" },
-  { id = "register-groups", step = "inspect", name = "Own groups with the registers you use" },
+  { id = "peripheral-edit", step = "inspect", status = "preview", name = "Change a field, mark what changed, search by name", note = "Works on the emulated chip. Waits for a test with real probes" },
+  { id = "register-groups", step = "inspect", status = "preview", name = "Own groups with the registers you use", note = "Works on the emulated chip. Waits for a test with real probes" },
   { id = "side-effects", step = "inspect", status = "preview", name = "Warn before reading a register that changes when read", note = "Works on the emulated chip. Waits for a test with real probes" },
   { id = "memory", step = "inspect", status = "preview", name = "Memory view with changed bytes marked", note = "Works on the emulated chip. Waits for a test with real probes" },
   { id = "memory-any", step = "inspect", status = "preview", name = "Any address: RAM, flash, peripherals, external memory", note = "Works on the emulated chip. Waits for a test with real probes" },
@@ -277,7 +276,7 @@ features = [
   { id = "cubemx", step = "build", status = "preview", name = "Open STM32CubeMX projects that use CMake", note = "Inspect one .ioc file and confirm the chip before import. CubeMX launch and regeneration remain open" },
   { id = "size", step = "build", status = "done", proof = "firmware_size_agrees_between_command_line_and_assistant", name = "Flash and RAM use by region, file and symbol" },
   { id = "stack-static", step = "trace", status = "done", proof = "agrees_with_gcc_for_each_core_and_optimization", name = "Stack use by call path, without running", note = "Arm Cortex-M only. Compared with GCC for M0, M4 and M33. Calls through pointers and recursion are named, not counted" },
-  { id = "import", step = "reach", name = "Import STM32CubeIDE, Keil and IAR projects" },
+  { id = "import", step = "reach", status = "preview", name = "Import STM32CubeIDE, Keil and IAR projects", note = "STM32CubeIDE projects get CMake files. Keil and IAR projects keep their own build, and only the settings to debug come along" },
 ]
 
 [[area]]

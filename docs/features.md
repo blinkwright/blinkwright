@@ -2,7 +2,7 @@
 
 # Features
 
-**52 of 154 done**, 77 in preview. The order of work is in the [roadmap](roadmap.md).
+**52 of 154 done**, 81 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -79,7 +79,7 @@
 | Comment, move and duplicate lines | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
 | Fold functions and blocks<br><sub>Arrows beside the line numbers, from the editor component. Without a test or a shortcut</sub> | ◐ Preview | Editor |
 | Colours for assembly and linker scripts | ○ Planned | Build and projects |
-| Explain a peripheral register in the code, from SVD | ○ Planned | Live inspection |
+| Explain a peripheral register in the code, from SVD<br><sub>`TIM2->CR1` and names of bits such as `TIM_CR1_CEN`, with the value while a chip is connected. Tried with the emulated chip</sub> | ◐ Preview | Live inspection |
 
 ## Probes and targets
 
@@ -152,11 +152,11 @@
 | Plot variables over time<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
 | Record values to a file<br><sub>`blinkwright watch` writes CSV</sub> | ◐ Preview | Live inspection |
 | Local variables of each function in the call stack<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
-| List and filter all static variables | ○ Planned | Live inspection |
+| List and filter all static variables<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
 | Core registers<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
 | Peripheral registers with their fields, from SVD<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
-| Change a field, mark what changed, search by name<br><sub>Names of registers cannot be searched yet</sub> | ◐ Preview | Live inspection |
-| Own groups with the registers you use | ○ Planned | Live inspection |
+| Change a field, mark what changed, search by name<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
+| Own groups with the registers you use<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
 | Warn before reading a register that changes when read<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
 | Memory view with changed bytes marked<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
 | Any address: RAM, flash, peripherals, external memory<br><sub>Works on the emulated chip. Waits for a test with real probes</sub> | ◐ Preview | Live inspection |
@@ -204,7 +204,7 @@
 | Open STM32CubeMX projects that use CMake<br><sub>Inspect one .ioc file and confirm the chip before import. CubeMX launch and regeneration remain open</sub> | ◐ Preview | Build and projects |
 | Flash and RAM use by region, file and symbol | [● Done](../apps/cli/tests/starters.rs) | Build and projects |
 | Stack use by call path, without running<br><sub>Arm Cortex-M only. Compared with GCC for M0, M4 and M33. Calls through pointers and recursion are named, not counted</sub> | [● Done](../crates/project/src/stack/tests.rs) | Trace and timing |
-| Import STM32CubeIDE, Keil and IAR projects | ○ Planned | More hardware |
+| Import STM32CubeIDE, Keil and IAR projects<br><sub>STM32CubeIDE projects get CMake files. Keil and IAR projects keep their own build, and only the settings to debug come along</sub> | ◐ Preview | More hardware |
 
 ## Command line and assistants
 

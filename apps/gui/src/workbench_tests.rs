@@ -295,6 +295,19 @@ fn debugs_the_demo(cx: &mut TestAppContext) {
         let trace = w.session.read(cx).traces.get("ticks_ms");
         trace.is_some_and(|trace| trace.len() > 20)
     });
+    let variables = workbench.read_with(&cx, |w, cx| w.bottom.read(cx).variables());
+    cx.update(|window, cx| {
+        workbench.update(cx, |w, cx| {
+            let bottom = &w.bottom;
+            bottom.update(cx, |bottom, cx| bottom.select(Tab::Variables, cx));
+        });
+        let search = variables.read(cx).search();
+        search.update(cx, |search, cx| search.set_value("TICKS", window, cx));
+    });
+    wait(&workbench, &mut cx, "static variables", |_, cx| {
+        let view = variables.read(cx);
+        view.names(cx) == ["ticks_ms"] && view.value("ticks_ms").is_some()
+    });
     if !tools::register_files().is_empty() {
         let peripherals = workbench.read_with(&cx, |w, cx| w.bottom.read(cx).peripherals());
         cx.update(|_, cx| {
@@ -306,7 +319,30 @@ fn debugs_the_demo(cx: &mut TestAppContext) {
         });
         wait(&workbench, &mut cx, "registers", |_, cx| {
             let values = peripherals.read(cx).read_values();
-            values.contains_key("SR") && !values.contains_key("DR")
+            values.contains_key("USART2.SR") && !values.contains_key("USART2.DR")
+        });
+        cx.update(|window, cx| {
+            peripherals.update(cx, |view, cx| {
+                let search = view.search();
+                search.update(cx, |search, cx| search.focus(window, cx));
+                view.add_group("Motor", Some("TIM2.CR1".into()), cx);
+                view.toggle_member("Motor", "USART2.SR", cx);
+                view.toggle_member("Motor", "USART2.DR", cx);
+                view.show_group("Motor", cx);
+            });
+        });
+        cx.simulate_input("tim2.cr");
+        wait(&workbench, &mut cx, "a group", |_, cx| {
+            let values = peripherals.read(cx).read_values();
+            let harmless = values.contains_key("USART2.SR") && !values.contains_key("USART2.DR");
+            values.contains_key("TIM2.CR1") && harmless
+        });
+        wait(&workbench, &mut cx, "found registers", |_, cx| {
+            peripherals
+                .read(cx)
+                .found()
+                .iter()
+                .any(|path| path == "TIM2.CR2")
         });
     }
 
@@ -905,6 +941,31 @@ fn cubemx_waits_for_confirmation_and_reloads_the_project(cx: &mut TestAppContext
     file.read_with(&cx, |p, _| {
         assert!(p.exists());
         assert_eq!(p.get().target.chip, "STM32F401RE");
+    });
+}
+
+#[gpui_kit::test]
+fn imports_a_project_after_a_look_at_it(cx: &mut TestAppContext) {
+    let project = Project::new("import");
+    let folder = project.0.join("firmware/demo");
+    let keil = r"<Project><Target><TargetName>Flash</TargetName><Device>STM32F103C8</Device>
+<OutputDirectory>.\out\</OutputDirectory><OutputName>motor</OutputName></Target></Project>";
+    fs::write(folder.join("motor.uvprojx"), keil).unwrap();
+    let (workbench, mut cx) = open(&project, cx);
+    let file = workbench.read_with(&cx, |w, cx| w.session.read(cx).project().clone());
+    let view = cx.update(|window, cx| {
+        let found = project::import::inspect(&folder).unwrap();
+        assert!(crate::import_view::offers(&found, file.read(cx)));
+        crate::import_view::open(file.clone(), found, window, cx)
+    });
+    cx.run_until_parked();
+    assert!(!folder.join("blinkwright.toml").exists());
+    assert!(view.update(&mut cx, |view, cx| view.import(cx)));
+    file.read_with(&cx, |file, _| {
+        assert_eq!(file.get().target.chip, "STM32F103C8");
+        assert_eq!(file.get().build.program, "out/motor.axf");
+        let found = project::import::inspect(&folder).unwrap();
+        assert!(!crate::import_view::offers(&found, file));
     });
 }
 

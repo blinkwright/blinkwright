@@ -66,6 +66,7 @@ blinkwright -C firmware/boards/f446re test-board   # tests a real board
 - SEGGER's functions have nearly the same names: `JLINKARM_GetNumBPs` counts the breakpoints that are set, not the free ones.
 - An engine keeps running after its window or command ends. Stop the old one after a new build, or it still answers: `pkill -f "blinkwright engine"` and `pkill -f "blinkwright-ide engine"`.
 - `blinkwright run --wait` waits forever if the program never stops. Scripts need a time limit.
+- `InputState::set_value` tells nobody that the text changed. Tests that search type the text with `simulate_input`.
 - Tests of the window need `cx.executor().allow_parking()`. Keys with `secondary-` crash, so use `main_key!`.
 - The window cannot be compiled for Windows or Linux from a Mac.
 - QEMU does not emulate the clocks of most Zephyr boards. Use `qemu_cortex_m0`, `mps2/an386` or `mps2/an521/cpu0`.

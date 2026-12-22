@@ -82,18 +82,17 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** See and change every variable, register and byte of a running board.
 
-0 of 27 functions done, 21 in preview.
+0 of 27 functions done, 24 in preview.
 
 ### Work to do
 
 1. Search, fill, compare and save memory.
-2. Own groups of registers, and a search by register name.
-3. Disassembly, the use of the stack, and memory shown as variables.
-4. Offer each function in the command line at the same time as in the window.
+2. Disassembly, the use of the stack, and memory shown as variables.
+3. Offer each function in the command line at the same time as in the window.
 
 ### Functions
 
-- [ ] Explain a peripheral register in the code, from SVD
+- [ ] Explain a peripheral register in the code, from SVD *(preview)*
 - [ ] Stop when a variable changes, is read or written *(preview)*
 - [ ] Disassembly mixed with source *(preview)*
 - [ ] Live Watch: variables while the program runs *(preview)*
@@ -103,11 +102,11 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [ ] Plot variables over time *(preview)*
 - [ ] Record values to a file *(preview)*
 - [ ] Local variables of each function in the call stack *(preview)*
-- [ ] List and filter all static variables
+- [ ] List and filter all static variables *(preview)*
 - [ ] Core registers *(preview)*
 - [ ] Peripheral registers with their fields, from SVD *(preview)*
 - [ ] Change a field, mark what changed, search by name *(preview)*
-- [ ] Own groups with the registers you use
+- [ ] Own groups with the registers you use *(preview)*
 - [ ] Warn before reading a register that changes when read *(preview)*
 - [ ] Memory view with changed bytes marked *(preview)*
 - [ ] Any address: RAM, flash, peripherals, external memory *(preview)*
@@ -277,7 +276,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** More chips, probes and existing projects.
 
-0 of 6 functions done, 0 in preview.
+0 of 6 functions done, 1 in preview.
 
 ### Work to do
 
@@ -289,6 +288,6 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [ ] Share an ST-LINK with other ST programs
 - [ ] Several cores in one session
 - [ ] RISC-V
-- [ ] Import STM32CubeIDE, Keil and IAR projects
+- [ ] Import STM32CubeIDE, Keil and IAR projects *(preview)*
 - [ ] Power measurement
 - [ ] Instruction trace and code coverage

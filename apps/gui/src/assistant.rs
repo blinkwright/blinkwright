@@ -28,10 +28,11 @@ use language::{
         DidChangeConfigurationParams, DidChangeTextDocumentParams, DidCloseTextDocumentParams,
         DidOpenTextDocumentParams, DidSaveTextDocumentParams, DocumentFormattingParams,
         DocumentSymbol, DocumentSymbolParams, DocumentSymbolResponse, FormattingOptions,
-        GotoDefinitionParams, GotoDefinitionResponse, Hover, HoverParams, LocationLink, Position,
-        Range, ReferenceContext, ReferenceParams, RenameParams, TextDocumentContentChangeEvent,
-        TextDocumentIdentifier, TextDocumentItem, TextDocumentPositionParams, TextEdit,
-        VersionedTextDocumentIdentifier, WorkspaceEdit,
+        GotoDefinitionParams, GotoDefinitionResponse, Hover, HoverContents, HoverParams,
+        LocationLink, MarkedString, MarkupContent, MarkupKind, Position, Range, ReferenceContext,
+        ReferenceParams, RenameParams, TextDocumentContentChangeEvent, TextDocumentIdentifier,
+        TextDocumentItem, TextDocumentPositionParams, TextEdit, VersionedTextDocumentIdentifier,
+        WorkspaceEdit,
         notification::{
             DidChangeConfiguration, DidChangeTextDocument, DidCloseTextDocument,
             DidOpenTextDocument, DidSaveTextDocument,
@@ -44,7 +45,7 @@ use language::{
     path_to_uri, uri_to_path,
 };
 
-use crate::{files, preferences};
+use crate::{debug::Session, files, preferences, register_hover};
 
 /// A server that keeps failing is not started again and again.
 const MAX_RESTARTS: usize = 3;
@@ -78,6 +79,8 @@ pub struct Assistant {
     visited: HashSet<PathBuf>,
     problems: BTreeMap<PathBuf, Vec<Diagnostic>>,
     events: Task<()>,
+    /// Knows the registers of the chip.
+    session: Option<WeakEntity<Session>>,
 }
 
 /// The problems of this file changed.
@@ -97,7 +100,13 @@ impl Assistant {
             visited: HashSet::new(),
             problems: BTreeMap::new(),
             events: Task::ready(()),
+            session: None,
         }
+    }
+
+    /// Explains registers too, not only what clangd knows.
+    pub fn explain_registers(&mut self, session: &Entity<Session>) {
+        self.session = Some(session.downgrade());
     }
 
     pub fn state(&self) -> State {
@@ -721,12 +730,50 @@ impl HoverProvider for Provider {
                 work_done_progress_params: Default::default(),
             }))
         });
+        let session = self.assistant.read(cx).session.clone();
+        let register =
+            session.and_then(|session| register_hover::explain(&session, text, offset, cx));
         cx.background_executor().spawn(async move {
-            match request {
-                Some(request) => Ok(request.await?),
+            let register = match register {
+                Some(register) => register.await,
+                None => None,
+            };
+            let known = match request {
+                Some(request) => request.await.map_err(Into::into),
                 None => Ok(None),
-            }
+            };
+            let Some(register) = register else {
+                return known;
+            };
+            // What the register is for matters more than its declaration.
+            let (range, declaration) = match known.ok().flatten() {
+                Some(hover) => (hover.range, markdown(hover.contents)),
+                None => (None, String::new()),
+            };
+            let value = match declaration.is_empty() {
+                true => register,
+                false => format!("{register}\n\n---\n\n{declaration}"),
+            };
+            let contents = HoverContents::Markup(MarkupContent {
+                kind: MarkupKind::Markdown,
+                value,
+            });
+            Ok(Some(Hover { contents, range }))
         })
+    }
+}
+
+fn markdown(contents: HoverContents) -> String {
+    let text = |marked| match marked {
+        MarkedString::String(text) => text,
+        MarkedString::LanguageString(code) => {
+            format!("```{}\n{}\n```", code.language, code.value)
+        }
+    };
+    match contents {
+        HoverContents::Markup(markup) => markup.value,
+        HoverContents::Scalar(marked) => text(marked),
+        HoverContents::Array(all) => all.into_iter().map(text).collect::<Vec<_>>().join("\n\n"),
     }
 }
 

@@ -60,7 +60,7 @@ blinkwright/
     probe-emulator/    Emulated chip, through QEMU
     trace/             Decodes what a Cortex-M sends over its SWO pin
     serial/            Serial ports, and sockets in their place
-    project/           Project file `blinkwright.toml`, build command
+    project/           Project file `blinkwright.toml`, build command, import of other projects
     tools/             Finds compilers, Zephyr, ESP-IDF and other programs, and downloads them
     mcp/               Tools for AI assistants
     language/          Language server client and clangd

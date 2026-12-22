@@ -7,6 +7,7 @@ mod chip;
 pub mod compiler;
 pub mod cubemx;
 pub mod export;
+pub mod import;
 pub mod link_map;
 pub mod linker;
 pub mod preview;
@@ -26,7 +27,7 @@ use std::{
 
 use probe::Interface;
 use serde::{Deserialize, Serialize};
-use toml_edit::{DocumentMut, Item, Table, value};
+use toml_edit::{ArrayOfTables, DocumentMut, Item, Table, value};
 
 pub use build::{
     BuildProfile, build_command, build_profiles, program_file, resolve_program,
@@ -86,6 +87,16 @@ pub struct Debug {
     pub stop_at: String,
     /// Expressions of the Live Watch.
     pub watch: Vec<String>,
+    /// Registers of any peripherals that the user wants to see together.
+    pub groups: Vec<RegisterGroup>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct RegisterGroup {
+    pub name: String,
+    /// For example `TIM2.CR1`.
+    #[serde(default)]
+    pub registers: Vec<String>,
 }
 
 impl Default for Debug {
@@ -101,6 +112,7 @@ impl Default for Debug {
             core_clock_hz: 0,
             stop_at: "main".into(),
             watch: Vec::new(),
+            groups: Vec::new(),
         }
     }
 }
@@ -235,6 +247,16 @@ impl Project {
         );
         let watch: toml_edit::Array = new.watch.iter().collect();
         set("debug", "watch", new.watch != from.watch, value(watch));
+        let mut groups = ArrayOfTables::new();
+        for group in &new.groups {
+            let mut table = Table::new();
+            table.insert("name", text(&group.name));
+            let registers: toml_edit::Array = group.registers.iter().collect();
+            table.insert("registers", value(registers));
+            groups.push(table);
+        }
+        let groups = Item::ArrayOfTables(groups);
+        set("debug", "groups", new.groups != from.groups, groups);
         let (new, from) = (&self.build, &old.build);
         set(
             "build",
@@ -318,6 +340,21 @@ pub(crate) mod tests {
             "# Our board\n[target]\nchip = \"STM32F407VG\" # rev B\ncolour = 3\n\n\
              [debug]\ninterface = \"jtag\"\nspeed_khz = 1800\nwatch = [\"motor.duty\"]\n"
         );
+        assert_eq!(Project::load(&folder).unwrap(), project);
+
+        project.debug.groups = vec![RegisterGroup {
+            name: "Motor".into(),
+            registers: vec!["TIM1.CR1".into(), "GPIOA.ODR".into()],
+        }];
+        project.save(&folder).unwrap();
+        let text = fs::read_to_string(&path).unwrap();
+        let expected = "\n[[debug.groups]]\nname = \"Motor\"\n\
+                        registers = [\"TIM1.CR1\", \"GPIOA.ODR\"]\n";
+        assert!(text.ends_with(expected), "{text}");
+        assert_eq!(Project::load(&folder).unwrap(), project);
+        project.debug.groups.clear();
+        project.build.command = "make".into();
+        project.save(&folder).unwrap();
         assert_eq!(Project::load(&folder).unwrap(), project);
         fs::remove_dir_all(folder).unwrap();
     }

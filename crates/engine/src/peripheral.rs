@@ -6,7 +6,10 @@ use std::{
     time::{Duration, Instant},
 };
 
-use api::{FieldChoice, PeripheralEntry, PeripheralField, PeripheralRegister, PeripheralValue};
+use api::{
+    FieldChoice, PeripheralEntry, PeripheralField, PeripheralRegister, PeripheralValue,
+    RegisterEntry, RegisterMeaning,
+};
 use peripherals::{Device, Peripheral, Register, best_file, parse_value, read_blocks};
 use probe::Probe;
 use project::Project;
@@ -29,9 +32,25 @@ pub(crate) struct Peripherals {
     failed: Option<(Instant, Error)>,
 }
 
+/// More would not help to find one.
+const MOST_FOUND: usize = 100;
 const NEXT_ATTEMPT: Duration = Duration::from_secs(60);
 
 impl Peripherals {
+    /// Never downloads, for questions that come while the user reads code.
+    pub fn local(&mut self, folder: &Path, project: &Project) -> Option<&Device> {
+        let target = &project.target;
+        let known =
+            self.loaded.is_some() && self.chosen == (target.chip.clone(), target.registers.clone());
+        let here = known
+            || !target.registers.is_empty()
+            || best_file(&target.chip, &tools::register_files()).is_some();
+        if !here {
+            return None;
+        }
+        self.device(folder, project).ok()
+    }
+
     pub fn device(&mut self, folder: &Path, project: &Project) -> Result<&Device> {
         let target = &project.target;
         let chosen = (target.chip.clone(), target.registers.clone());
@@ -107,7 +126,32 @@ pub(crate) fn effects(device: &Device) -> Vec<Range<u32>> {
 }
 
 pub(crate) fn describe(device: &Device, name: &str) -> Result<Vec<PeripheralRegister>> {
-    let register = |register: &Register| PeripheralRegister {
+    let peripheral = device.peripheral(name)?;
+    Ok(peripheral.registers.iter().map(register).collect())
+}
+
+pub(crate) fn find(device: &Device, text: &str) -> Vec<RegisterEntry> {
+    let found = device.find(text).into_iter().take(MOST_FOUND);
+    let entry = |(peripheral, register): (&Peripheral, &Register)| RegisterEntry {
+        path: format!("{}.{}", peripheral.name, register.name),
+        description: register.description.clone(),
+        address: register.address,
+    };
+    found.map(entry).collect()
+}
+
+pub(crate) fn explain(device: &Device, code: &str) -> Option<RegisterMeaning> {
+    let meaning = device.explain(code)?;
+    Some(RegisterMeaning {
+        peripheral: meaning.peripheral.name.clone(),
+        exact: meaning.exact,
+        register: register(meaning.register),
+        field: meaning.field.map(field),
+    })
+}
+
+fn register(register: &Register) -> PeripheralRegister {
+    PeripheralRegister {
         name: register.name.clone(),
         description: register.description.clone(),
         address: register.address,
@@ -116,9 +160,7 @@ pub(crate) fn describe(device: &Device, name: &str) -> Result<Vec<PeripheralRegi
         writable: register.writable,
         changes_when_read: register.changes_when_read,
         fields: register.fields.iter().map(field).collect(),
-    };
-    let peripheral = device.peripheral(name)?;
-    Ok(peripheral.registers.iter().map(register).collect())
+    }
 }
 
 fn field(field: &peripherals::Field) -> PeripheralField {

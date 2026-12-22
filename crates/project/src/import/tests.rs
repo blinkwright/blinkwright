@@ -1,0 +1,167 @@
+use std::{fs, path::Path};
+
+use super::*;
+use crate::{build_command, tests::folder};
+
+const CPROJECT: &str = r#"<?xml version="1.0"?><?fileVersion 4.0.0?><cproject>
+<configuration artifactExtension="elf" name="Debug" postbuildStep="copy"
+  parent="com.st.stm32cube.ide.mcu.gnu.managedbuild.config.exe.debug">
+ <folderInfo name="/" resourcePath=""><toolChain>
+  <option superClass="com.st.stm32cube.ide.mcu.gnu.managedbuild.option.target_mcu" value="STM32F446RETx"/>
+  <option superClass="com.st.stm32cube.ide.mcu.gnu.managedbuild.option.fpu" value="x.option.fpu.value.fpv4-sp-d16"/>
+  <option superClass="com.st.stm32cube.ide.mcu.gnu.managedbuild.option.floatabi" value="x.option.floatabi.value.hard"/>
+  <option superClass="com.st.stm32cube.ide.mcu.gnu.managedbuild.option.nanoprintffloat" value="true"/>
+  <option name="Stack report" superClass="com.st.stm32cube.ide.mcu.gnu.managedbuild.option.new" value="true"/>
+  <option superClass="com.st.stm32cube.ide.mcu.gnu.managedbuild.tool.c.compiler.option.optimization.level" value="x.level.value.os"/>
+  <option superClass="com.st.stm32cube.ide.mcu.gnu.managedbuild.tool.c.compiler.option.definedsymbols">
+   <listOptionValue value="STM32F446xx"/><listOptionValue value="NAME=&quot;a;b&quot;"/></option>
+  <option superClass="com.st.stm32cube.ide.mcu.gnu.managedbuild.tool.c.compiler.option.includepaths">
+   <listOptionValue value="../Core/Inc"/><listOptionValue value="&quot;C:\other&quot;"/></option>
+  <option superClass="com.st.stm32cube.ide.mcu.gnu.managedbuild.tool.c.linker.option.script"
+   value="${workspace_loc:/${ProjName}/F446.ld}"/>
+ </toolChain></folderInfo>
+ <fileInfo resourcePath="Core/main.c"/>
+ <sourceEntries><entry excluding="old.c|Tests" kind="sourcePath" name="Core"/>
+  <entry kind="sourcePath" name="Shared"/></sourceEntries>
+</configuration></cproject>"#;
+
+const PROJECT: &str = r"<projectDescription><name>Blink</name><linkedResources>
+<link><name>Shared/led.c</name><type>1</type><locationURI>PARENT-1-PROJECT_LOC/common/led.c</locationURI></link>
+<link><name>Far.c</name><type>1</type><location>C:/far.c</location></link>
+</linkedResources></projectDescription>";
+
+fn write(folder: &Path, files: &[(&str, &str)]) {
+    for (name, text) in files {
+        let path = folder.join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+    }
+}
+
+#[test]
+fn cubeide_becomes_a_cmake_project() {
+    let dir = folder("cubeide");
+    write(
+        &dir,
+        &[
+            ("app/.cproject", CPROJECT),
+            ("app/.project", PROJECT),
+            ("app/Core/main.c", ""),
+            ("app/Core/start.s", ""),
+            ("app/Core/old.c", ""),
+            ("app/Core/Tests/t.c", ""),
+            ("app/Other/x.c", ""),
+            ("common/led.c", ""),
+        ],
+    );
+    let found = inspect(&dir).unwrap();
+    let [one] = &found[..] else {
+        panic!("{found:?}")
+    };
+    assert_eq!(
+        (one.tool, one.configuration.as_str()),
+        (Tool::CubeIde, "Debug")
+    );
+    assert_eq!(one.chip.as_deref(), Some("STM32F446RE"));
+    assert_eq!(
+        one.sources,
+        ["app/Core/main.c", "app/Core/start.s", "common/led.c"]
+    );
+    assert_eq!(one.includes, ["app/Core/Inc"]);
+    assert_eq!(one.linker_script.as_deref(), Some("app/F446.ld"));
+    let notes = one.notes.join("\n");
+    for expected in [
+        "Far.c",
+        "C:/other",
+        "Core/main.c has",
+        "Stack report",
+        "after the build",
+    ] {
+        assert!(notes.contains(expected), "{expected}: {notes}");
+    }
+
+    assert!(plan(&dir, one, Some("STM32XX")).is_err());
+    let made = plan(&dir, one, None).unwrap();
+    assert!(!dir.join("CMakeLists.txt").exists() && !Project::exists(&dir));
+    let cmake = &made.files[0].1;
+    for expected in [
+        "project(firmware C ASM)",
+        "\"${CMAKE_CURRENT_SOURCE_DIR}/common/led.c\"",
+        "\"-mcpu=cortex-m4\"",
+        "\"-mfpu=fpv4-sp-d16\"",
+        "$<$<COMPILE_LANGUAGE:C>:-Os>",
+        "NAME=\\\"a\\;b\\\"",
+        "-u _printf_float",
+        "\"-T${CMAKE_CURRENT_SOURCE_DIR}/app/F446.ld\"",
+    ] {
+        assert!(cmake.contains(expected), "{expected}\n{cmake}");
+    }
+    // Nothing is replaced, and a failed import leaves nothing behind.
+    write(&dir, &[("CMakePresets.json", "mine")]);
+    assert!(
+        plan(&dir, one, None)
+            .unwrap_err()
+            .contains("CMakePresets.json")
+    );
+    assert!(apply(&dir, &made).is_err());
+    assert!(!dir.join("CMakeLists.txt").exists() && !Project::exists(&dir));
+    fs::remove_file(dir.join("CMakePresets.json")).unwrap();
+    apply(&dir, &made).unwrap();
+    let project = Project::load(&dir).unwrap();
+    assert_eq!(project.build.program, "build/firmware.elf");
+    assert_eq!(exact_chip("Default"), None);
+    assert_eq!(project.target.chip, "STM32F446RE");
+    assert!(
+        build_command(&dir, &project)
+            .unwrap()
+            .contains("--preset debug")
+    );
+    assert!(plan(&dir, one, None).is_err());
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn keil_and_iar_keep_their_build() {
+    let dir = folder("vendors");
+    let keil = r"<Project><Targets><Target><TargetName>Flash</TargetName>
+<Device>STM32F103C8</Device><OutputDirectory>Objects\</OutputDirectory><OutputName>motor</OutputName>
+<Cads><VariousControls><Define>USE_HAL, STM32F103xB</Define><IncludePath>..\Inc;.\RTE</IncludePath></VariousControls></Cads>
+<Groups><Group><GroupName>App</GroupName><Files>
+<File><FileName>main.c</FileName><FilePath>..\Src\main.c</FilePath></File>
+<File><FilePath>..\Src\off.c</FilePath><FileOption><IncludeInBuild>0</IncludeInBuild></FileOption></File>
+<File><FilePath>notes.txt</FilePath></File></Files></Group>
+<Group><GroupName>::CMSIS</GroupName></Group></Groups></Target></Targets></Project>";
+    let iar = r"<project><configuration><name>Release</name><toolchain><name>ARM</name></toolchain><settings><data>
+<option><name>ExePath</name><state>$CONFIG_NAME$\Exe</state></option>
+<option><name>OGChipSelectEditMenu</name><state>GD32L235xB	GD GD32L235xB</state></option>
+<option><name>IlinkOutputFile</name><state>###Unitialized###</state></option>
+<option><name>CCDefines</name><state>GD32L235</state><state></state></option>
+<option><name>CCIncludePath2</name><state>$PROJ_DIR$\User</state></option>
+</data></settings></configuration>
+<group><name>App</name><file><name>$PROJ_DIR$\User\main.c</name></file>
+<group><name>Off</name><excluded><configuration>Release</configuration></excluded>
+<file><name>$PROJ_DIR$\User\can.c</name></file></group></group></project>";
+    write(&dir, &[("MDK-ARM/motor.uvprojx", keil), ("fan.ewp", iar)]);
+    let found = inspect(&dir).unwrap();
+    let (iar, keil) = (&found[0], &found[1]);
+    assert_eq!(keil.program.as_deref(), Some("MDK-ARM/Objects/motor.axf"));
+    assert_eq!(keil.sources, ["Src/main.c"]);
+    assert_eq!(keil.includes, ["Inc", "MDK-ARM/RTE"]);
+    assert_eq!(keil.defines, ["USE_HAL", "STM32F103xB"]);
+    assert!(keil.notes.iter().any(|note| note.contains("packs")));
+    assert_eq!(iar.program.as_deref(), Some("Release/Exe/fan.out"));
+    assert_eq!((iar.sources.len(), iar.defines.len()), (1, 1));
+    // A kind of chips is not enough for a debug probe.
+    assert_eq!((iar.device.as_str(), &iar.chip), ("GD32L235xB", &None));
+    assert!(plan(&dir, iar, None).unwrap_err().contains("exact chip"));
+
+    let made = plan(&dir, iar, Some("GD32L235RB")).unwrap();
+    assert!(made.files.is_empty());
+    apply(&dir, &made).unwrap();
+    let project = Project::load(&dir).unwrap();
+    assert_eq!(project.target.chip, "GD32L235RB");
+    assert_eq!(project.build.program, "Release/Exe/fan.out");
+    // The chip of an existing project is the user's decision.
+    assert!(plan(&dir, keil, None).unwrap_err().contains("GD32L235RB"));
+    fs::remove_dir_all(dir).unwrap();
+}

@@ -612,6 +612,15 @@ fn reads_and_changes_peripherals() {
     }
     let list = debugger.call(ListPeripherals {});
     assert!(list.iter().any(|entry| entry.name == "TIM2"));
+    let found = debugger.call(FindRegisters {
+        text: "tim2.arr".into(),
+    });
+    assert_eq!(found[0].path, "TIM2.ARR");
+    let explain = |code: &str| debugger.call(ExplainRegister { code: code.into() });
+    let meaning = explain("TIM_CR1_CEN").unwrap();
+    assert_eq!(meaning.register.name, "CR1");
+    assert_eq!(meaning.field.unwrap().name, "CEN");
+    assert_eq!(explain("motor->speed"), None);
     let name = || "TIM2".to_owned();
     assert!(
         debugger

@@ -532,6 +532,53 @@ const TOOLS: &[Tool] = &[
         },
     },
     Tool {
+        name: "inspect_project_import",
+        title: "Inspect projects of other tools",
+        level: Level::Observe,
+        description: "Read the configurations of STM32CubeIDE, Keil and IAR projects in the \
+                      current folder: chip, sources, definitions, and what does not come along. \
+                      Writes and runs nothing.",
+        properties: || json!({}),
+        required: &[],
+        run: |chip, arguments| {
+            let Nothing {} = read(arguments)?;
+            to_json(&project::import::inspect(&chip.path("."))?)
+        },
+    },
+    Tool {
+        name: "import_project",
+        title: "Import a project of another tool",
+        level: Level::Modify,
+        description: "Import a configuration that inspect_project_import returned. STM32CubeIDE \
+                      projects get CMake files, Keil and IAR projects only settings to debug what \
+                      the vendor tool builds. Replaces no file, builds nothing.",
+        properties: || {
+            json!({
+                "file": text("The project file, if there are several"),
+                "configuration": text("For example Debug"),
+                "chip": text("The exact chip, if the project does not name it"),
+            })
+        },
+        required: &["configuration"],
+        run: |chip, arguments| {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct Import {
+                file: Option<String>,
+                configuration: String,
+                chip: Option<String>,
+            }
+            let wanted: Import = read(arguments)?;
+            let folder = chip.path(".");
+            let found = project::import::inspect(&folder)?;
+            let name = Some(wanted.configuration.as_str());
+            let one = project::import::choose(found, wanted.file.as_deref(), name)?;
+            let plan = project::import::plan(&folder, &one, wanted.chip.as_deref())?;
+            project::import::apply(&folder, &plan)?;
+            to_json(&plan)
+        },
+    },
+    Tool {
         name: "read_binary_page",
         title: "Read a firmware file page",
         level: Level::Observe,
@@ -1101,6 +1148,27 @@ const TOOLS: &[Tool] = &[
         properties: || json!({ "path": text("GPIOA for all registers, GPIOA.ODR for one") }),
         required: &["path"],
         run: read_peripheral,
+    },
+    Tool {
+        name: "find_registers",
+        title: "Find registers",
+        level: Level::Observe,
+        description: "Registers of the chip by a part of their name or description. TIM2.CR looks \
+                      only in TIM2.",
+        properties: || json!({ "text": text("A part of the name or description") }),
+        required: &["text"],
+        run: |chip, arguments| to_json(&chip.ask(read::<FindRegisters>(arguments)?)?),
+    },
+    Tool {
+        name: "explain_register",
+        title: "Explain a register in code",
+        level: Level::Observe,
+        description: "What code such as TIM2->CR1 or TIM_CR1_CEN means: the register, its fields \
+                      and their values. Null if it is no register, or if the description of the \
+                      chip is not on this computer.",
+        properties: || json!({ "code": text("TIM2->CR1, or a name of bits such as TIM_CR1_CEN") }),
+        required: &["code"],
+        run: |chip, arguments| to_json(&chip.ask(read::<ExplainRegister>(arguments)?)?),
     },
     Tool {
         name: "read_log",

@@ -116,6 +116,21 @@ pub enum Command {
         #[arg(long, value_name = "CHIP")]
         import: Option<String>,
     },
+    /// Read a project of STM32CubeIDE, Keil or IAR, and show what an import writes
+    Import {
+        /// The project file, if there are several
+        #[arg(long)]
+        file: Option<String>,
+        /// For example Debug. The first one without it
+        #[arg(long)]
+        configuration: Option<String>,
+        /// The exact chip, if the project does not name it
+        #[arg(long)]
+        chip: Option<String>,
+        /// Write the new files. Files that exist are never replaced
+        #[arg(long)]
+        write: bool,
+    },
     /// List standalone project templates and required tools
     Starters {
         /// Check local tools for this board without installing or running them
@@ -494,6 +509,10 @@ pub enum PeripheralCommand {
     List,
     /// Read `GPIOA`, or one register such as `GPIOA.ODR` with its fields
     Read { path: String },
+    /// Find registers by a part of their name or description
+    Find { text: String },
+    /// Say what code such as `TIM2->CR1` or `TIM_CR1_CEN` means
+    Explain { code: String },
     /// Change a register or a field, for example `GPIOA.ODR.ODR5` to 1
     Write { path: String, value: String },
 }

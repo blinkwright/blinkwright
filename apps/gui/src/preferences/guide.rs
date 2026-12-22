@@ -158,6 +158,8 @@ impl Guide {
         let folder = folder.filter(|folder| project::system(folder) != System::Zephyr);
         // Importing vendor files needs a visible choice in the chip step.
         let folder = folder.filter(|folder| matches!(project::cubemx::inspect(folder), Ok(None)));
+        let folder = folder
+            .filter(|folder| project::import::inspect(folder).is_ok_and(|found| found.is_empty()));
         let chip = folder.and_then(project::suggest_chip);
         let project = self.project.clone();
         if let (false, Some(chip)) = (chosen, chip) {

@@ -15,6 +15,7 @@ mod threads;
 mod timing;
 mod traces;
 mod tree;
+mod variables;
 
 pub use bottom::{BottomPanel, Tab, output_view};
 pub use inspector::{Inspector, ShowLine};

@@ -4,8 +4,8 @@ use std::fmt::Write as _;
 
 use api::{
     Access, Assembly, Breakpoint, BreakpointState, Comparison, Frame, Location, Memory,
-    PeripheralField, PeripheralRegister, ProgramOrigin, Reason, Rule, StackUse, State, Status,
-    Stop, ThreadState, Threads, Timing, Variable, WatchpointStatus,
+    PeripheralField, PeripheralRegister, ProgramOrigin, Reason, RegisterMeaning, Rule, StackUse,
+    State, Status, Stop, ThreadState, Threads, Timing, Variable, WatchpointStatus,
 };
 
 pub fn place(location: &Location) -> String {
@@ -314,11 +314,88 @@ pub fn register(register: &PeripheralRegister, value: Option<u32>) -> String {
     format!("{name:<12} {value:<18} {}", register.description)
 }
 
-pub fn field(field: &PeripheralField, value: u32) -> String {
-    let bits = match field.width {
+/// What a project of another tool has, and what an import writes.
+pub fn import(
+    one: &project::import::Candidate,
+    names: &[String],
+    plan: &Result<project::import::Plan, String>,
+    written: bool,
+) -> String {
+    let mut lines = vec![
+        format!("{} · {} · {}", one.tool.name(), one.file, one.configuration),
+        format!("Device         {}", one.device),
+        format!(
+            "Contents       source files: {}, include folders: {}, definitions: {}",
+            one.sources.len(),
+            one.includes.len(),
+            one.defines.len()
+        ),
+    ];
+    if names.len() > 1 {
+        lines.push(format!("Configurations {}", names.join(", ")));
+    }
+    let notes = match plan {
+        Err(problem) => {
+            lines.push(format!("\nCannot be imported yet: {problem}"));
+            &one.notes
+        }
+        Ok(plan) => {
+            let title = if written {
+                "Written"
+            } else {
+                "An import writes"
+            };
+            lines.push(format!("\n{title}:"));
+            lines.extend(plan.files.iter().map(|(name, _)| format!("  {name}")));
+            let settings = plan.settings.iter();
+            lines.extend(settings.map(|text| format!("  {}: {text}", project::FILE_NAME)));
+            &plan.notes
+        }
+    };
+    if !notes.is_empty() {
+        lines.push("\nPlease check:".into());
+        lines.extend(notes.iter().map(|note| format!("  {note}")));
+    }
+    if plan.is_ok() && !written {
+        lines.push("\nTo import, run it again with --write".into());
+    }
+    lines.join("\n")
+}
+
+/// What a register or field is for, without a value.
+pub fn meaning(meaning: &RegisterMeaning) -> String {
+    let register = &meaning.register;
+    let others = if meaning.exact { "" } else { " and others" };
+    let mut lines = vec![format!(
+        "{}.{}{others}  {:#010x}  {}",
+        meaning.peripheral, register.name, register.address, register.description
+    )];
+    let line = |field: &PeripheralField| {
+        let (bits, name) = (bits(field), &field.name);
+        format!("  {bits:>5}  {name:<12} {}", field.description)
+    };
+    match &meaning.field {
+        Some(field) => {
+            lines.push(line(field));
+            lines.extend(field.choices.iter().map(|choice| {
+                let (value, name) = (choice.value, &choice.name);
+                format!("         {value:#x} {name}  {}", choice.description)
+            }));
+        }
+        None => lines.extend(register.fields.iter().map(line)),
+    }
+    lines.join("\n")
+}
+
+fn bits(field: &PeripheralField) -> String {
+    match field.width {
         1 => field.offset.to_string(),
         width => format!("{}:{}", field.offset + width - 1, field.offset),
-    };
+    }
+}
+
+pub fn field(field: &PeripheralField, value: u32) -> String {
+    let bits = bits(field);
     let choice = field
         .choice(value)
         .map(|choice| format!(" {}", choice.name));

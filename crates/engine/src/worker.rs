@@ -990,6 +990,17 @@ impl Worker {
                 let device = self.peripherals.device(&self.folder, &project)?;
                 reply(&request, &peripheral::describe(device, &request.name)?)
             }
+            Call::FindRegisters(request) => {
+                let project = self.project()?;
+                let device = self.peripherals.device(&self.folder, &project)?;
+                reply(&request, &peripheral::find(device, &request.text))
+            }
+            Call::ExplainRegister(request) => {
+                let project = self.project()?;
+                let device = self.peripherals.local(&self.folder, &project);
+                let meaning = device.and_then(|d| peripheral::explain(d, &request.code));
+                reply(&request, &meaning)
+            }
             Call::ReadPeripheral(request) => {
                 let project = self.project()?;
                 let device = self.peripherals.device(&self.folder, &project)?;

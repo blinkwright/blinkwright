@@ -89,6 +89,23 @@ blinkwright cubemx --import STM32F401RE
 
 Inspection reads MCU metadata and suggests a build command. Import checks the chip again and creates only `blinkwright.toml`. Neither operation runs the build, launches CubeMX or replaces files. If the part number is ambiguous, review the target in CubeMX. If CMake files are missing, generate them there and reopen the folder. Check the build command and target before building or programming.
 
+## Importing a project of another tool
+
+Open the folder of an STM32CubeIDE, Keil µVision (`.uvprojx`) or IAR (`.ewp`) project. The page *Chip* of the project settings offers **Import from…**. The dialog shows the configurations, the files that are added and what to check. On the command line:
+
+```sh
+blinkwright import                                      # shows what an import writes
+blinkwright import --configuration Release --write
+blinkwright import --chip GD32L235RB --write            # if the project names only a kind of chips
+```
+
+| Project | What an import writes |
+| --- | --- |
+| STM32CubeIDE | `CMakeLists.txt`, `CMakePresets.json` and `arm-none-eabi.cmake` with the sources, options and linker script of one configuration, and `blinkwright.toml` |
+| Keil, IAR | `blinkwright.toml` with the chip and the program that the other tool builds, to debug it. Building with GCC needs a startup file and a linker script for GCC |
+
+No file is replaced, and nothing of the other tool is changed or started. The new `CMakeLists.txt` is separate from the old project: a file that you add later goes into both. Options that are not converted are listed under *Please check*.
+
 ## Viewing files
 
 Use the preview control above a Markdown, .hex, .ihex, .ld or GNU ld .map source tab. Intel HEX shows addresses, gaps and the first bytes of each segment after validation. Markdown loads no external resources. In a GNU ld MEMORY block select a region to change its origin and length. Use one numeric ORIGIN and LENGTH pair per line. Expressions and includes require manual editing. Review the memory limits in the device documentation before saving. Editor changes support Undo and follow your auto-save setting.
@@ -417,6 +434,8 @@ blinkwright memory fill <address> <length> [byte]
 blinkwright memory compare [<address> <file>]    The compiled program without an address
 blinkwright peripheral list
 blinkwright peripheral read <peripheral>[.<register>]
+blinkwright peripheral find <text>          Registers by a part of their name or description
+blinkwright peripheral explain <code>       What `TIM2->CR1` or `TIM_CR1_CEN` means
 blinkwright peripheral write <peripheral>.<register>[.<field>] <value>
 blinkwright log [--seconds <s>]             Text from the program over RTT, and from breakpoints that print
 blinkwright serial [--port <p>] [--baud <n>] [--reset] [--seconds <s>]   Text over a serial port, both ways
@@ -535,6 +554,7 @@ The assistant works in the same session as the window, so you see each stop and 
 | `read_memory` | Observe | Bytes of RAM and flash |
 | `find_in_memory`, `compare_flash` | Observe | Search for bytes, and check that the chip has the compiled program |
 | `list_peripherals`, `read_peripheral` | Observe | Registers decoded into fields |
+| `find_registers`, `explain_register` | Observe | Registers by name, and what code such as `TIM_CR1_CEN` means |
 | `read_log` | Observe | Return up to 200 recent RTT, serial and logpoint lines. History holds up to 5000 lines or 2 MiB. Lines over 64 KiB retain a marked tail. `older_lines_left_out` counts omitted complete lines. |
 | `list_breakpoints` | Observe | With the number of hits |
 | `install_starter_tool` | Modify | Download one missing managed package for this user with a board ID and a package ID from `check_starter`, then repeat discovery |
@@ -552,6 +572,8 @@ The assistant works in the same session as the window, so you see each stop and 
 | `list_chips` | Observe | Search by optional `text`, returning sources, total count and up to 100 names |
 | `inspect_cubemx` | Observe | Read the chip and proposed build command in the current folder |
 | `import_cubemx` | Modify | Confirm `expected_chip` and create settings for a CubeMX CMake project |
+| `inspect_project_import` | Observe | Configurations of STM32CubeIDE, Keil and IAR projects in the current folder |
+| `import_project` | Modify | Import one `configuration`. Existing files stay |
 | `check_starter` | Observe | Check tools for a board ID without creating files |
 | `list_starters` | Observe | Offline starter IDs, frameworks and tool requirements |
 | `create_project` | Modify | Create a new child directory using `name` and `board` without changing the active project. `git` also creates a repository |

@@ -3,12 +3,14 @@
 
 mod chip;
 mod effects;
+mod search;
 mod svd;
 mod values;
 
 use std::{fmt, path::Path};
 
 pub use chip::best_file;
+pub use search::Meaning;
 pub use values::{ReadBlock, parse_value, read_blocks};
 
 #[derive(Debug)]

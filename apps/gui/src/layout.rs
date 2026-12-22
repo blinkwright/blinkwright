@@ -765,7 +765,7 @@ impl Workbench {
             (
                 Symbol::FolderOpen,
                 "Open or import",
-                "Open a firmware folder or a CubeMX CMake project.",
+                "Open a firmware folder, or a CubeMX, STM32CubeIDE, Keil or IAR project.",
                 Go::Open,
             ),
             (

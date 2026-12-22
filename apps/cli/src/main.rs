@@ -609,6 +609,33 @@ fn run(arguments: Arguments) -> Result<bool> {
             }
             Ok(true)
         }
+        Command::Import {
+            file,
+            configuration,
+            chip,
+            write,
+        } => {
+            let found = project::import::inspect(&start)?;
+            let names: Vec<_> = found.iter().map(|one| one.configuration.clone()).collect();
+            let (file, configuration) = (file.as_deref(), configuration.as_deref());
+            let one = project::import::choose(found, file, configuration)?;
+            let plan = project::import::plan(&start, &one, chip.as_deref());
+            if write {
+                project::import::apply(&start, plan.as_ref().map_err(String::clone)?)?;
+            }
+            if json {
+                let (plan, problem) = match plan {
+                    Ok(plan) => (Some(plan), None),
+                    Err(problem) => (None, Some(problem)),
+                };
+                print_json(&serde_json::json!({
+                    "project": one, "plan": plan, "problem": problem, "written": write,
+                }));
+            } else {
+                print_line(&output::import(&one, &names, &plan, write));
+            }
+            Ok(true)
+        }
         Command::Starters { board: Some(board) }
         | Command::Install {
             board: Some(board), ..
@@ -919,6 +946,7 @@ impl Session {
             | Command::Export { .. }
             | Command::BuildPlan { .. }
             | Command::CubeMx { .. }
+            | Command::Import { .. }
             | Command::Starters { .. }
             | Command::New { .. }
             | Command::Init { .. }
@@ -1582,6 +1610,26 @@ impl Session {
                         }
                     }
                 }
+            }
+            PeripheralCommand::Find { text } => {
+                let found = self.call(FindRegisters { text })?;
+                self.show(&found, |found| {
+                    let line = |entry: &RegisterEntry| {
+                        let (path, address) = (&entry.path, entry.address);
+                        format!("{path:<20} {address:#010x}  {}", entry.description)
+                    };
+                    found.iter().map(line).collect::<Vec<_>>().join("\n")
+                });
+            }
+            PeripheralCommand::Explain { code } => {
+                let meaning = self.call(ExplainRegister { code: code.clone() })?;
+                let meaning = meaning.ok_or_else(|| {
+                    format!(
+                        "`{code}` is no register of this chip, or its description is not on this \
+                         computer. `blinkwright peripheral list` gets it if it can"
+                    )
+                })?;
+                self.show(&meaning, output::meaning);
             }
             PeripheralCommand::Write { path, value } => {
                 self.call(WritePeripheral { path, value })?;

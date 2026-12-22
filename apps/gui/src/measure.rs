@@ -170,6 +170,70 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
             cx.update(|_, cx| cx.quit())?;
             return Ok(());
         }
+        if let Some(light) = env::var_os("BLINKWRIGHT_REGISTERS") {
+            // Needs a copy of the demo with TIM2->CR1 in the third line of
+            // src/timer.c.
+            if light == "light" {
+                cx.update(|window, cx| Theme::change(ThemeMode::Light, Some(window), cx))?;
+            }
+            action(Box::new(crate::RunOrHalt), cx)?;
+            wait(cx, SETTLE * 20).await;
+            action(Box::new(crate::RunOrHalt), cx)?;
+            wait(cx, SETTLE * 2).await;
+            let bottom = cx.update(|_, cx| workbench.read(cx).bottom.clone())?;
+            bottom.update(cx, |bottom, cx| bottom.select(Tab::Variables, cx));
+            wait(cx, SETTLE * 4).await;
+            picture("variables", cx).await?;
+            bottom.update(cx, |bottom, cx| bottom.select(Tab::Peripherals, cx));
+            wait(cx, SETTLE * 3).await;
+            let view = bottom.read_with(cx, |bottom, _| bottom.peripherals());
+            view.update(cx, |view, cx| {
+                view.add_group("Motor", Some("TIM2.CR1".into()), cx);
+                view.toggle_member("Motor", "GPIOA.ODR", cx);
+                view.toggle_member("Motor", "USART2.DR", cx);
+                view.toggle_member("Motor", "TIM2.OLD", cx);
+                view.show_group("Motor", cx);
+                view.toggle("TIM2.CR1", cx);
+            });
+            wait(cx, SETTLE * 3).await;
+            picture("register-group", cx).await?;
+            cx.update(|window, cx| {
+                let search = view.read(cx).search();
+                search.update(cx, |search, cx| search.focus(window, cx));
+                view.update(cx, |view, cx| view.show_register("TIM2.CR2", cx));
+            })?;
+            keys("t i m 2 . c r", cx)?;
+            wait(cx, SETTLE * 3).await;
+            picture("register-search", cx).await?;
+            for (name, column) in [("register-hover", 10), ("field-hover", 22)] {
+                cx.update(|window, cx| {
+                    workbench.update(cx, |this, cx| {
+                        let file = this.folder.clone().unwrap().join("src/timer.c");
+                        this.open_at(file, input::Position::new(2, column), 0, window, cx);
+                    });
+                })?;
+                wait(cx, SETTLE * 3).await;
+                action(Box::new(component::input::ShowHover), cx)?;
+                wait(cx, SETTLE * 3).await;
+                picture(name, cx).await?;
+            }
+            cx.update(|_, cx| cx.quit())?;
+            return Ok(());
+        }
+        if env::var_os("BLINKWRIGHT_IMPORT").is_some() {
+            // Needs the folder of a project for another tool.
+            let folder = cx.update(|_, cx| workbench.read(cx).folder.clone().unwrap())?;
+            let found = project::import::inspect(&folder)?;
+            cx.update(|window, cx| {
+                window.close_dialog(cx);
+                let project = workbench.read(cx).session.read(cx).project().clone();
+                crate::import_view::open(project, found, window, cx);
+            })?;
+            wait(cx, SETTLE * 2).await;
+            picture("import", cx).await?;
+            cx.update(|_, cx| cx.quit())?;
+            return Ok(());
+        }
         if let Some(light) = env::var_os("BLINKWRIGHT_EVERYDAY") {
             // Needs a project with src/main.c, src/motor.c and an error that
             // clangd can correct.
@@ -702,7 +766,7 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
         wait(cx, SETTLE).await;
         cx.update(|_, cx| {
             let view = workbench.read(cx).bottom.read(cx).peripherals();
-            view.update(cx, |view, cx| view.toggle("SR", cx));
+            view.update(cx, |view, cx| view.toggle("USART2.SR", cx));
         })?;
         picture("debug-peripherals", cx).await?;
         select(Tab::Program, cx)?;

@@ -17,10 +17,10 @@ use gpui_kit::{
     prelude::FluentBuilder as _,
     *,
 };
-use project::{Project, SPEEDS_KHZ, System};
+use project::{Project, SPEEDS_KHZ, System, import::Candidate};
 
 use super::controls::{choice, heading, muted, option, row, switch, text_field, text_input};
-use crate::{debug::Session, project_file::ProjectFile};
+use crate::{debug::Session, import_view, project_file::ProjectFile};
 
 const MOST_CHIPS: usize = 60;
 /// Letters that similar chips share, as in `STM32F4`.
@@ -55,6 +55,8 @@ pub struct ProjectForm {
     /// Found in the files of the project.
     suggestion: Option<String>,
     cube: Result<Option<project::cubemx::CubeMx>, String>,
+    /// Projects of STM32CubeIDE, Keil and IAR.
+    imports: Vec<Candidate>,
     probes: Loading<Vec<ProbeEntry>>,
     command: Entity<InputState>,
     hook_root: Option<std::path::PathBuf>,
@@ -189,6 +191,11 @@ impl ProjectForm {
             (Some(folder), System::Other) => project::cubemx::inspect(folder),
             _ => Ok(None),
         };
+        let imports = match (&folder, system) {
+            // A damaged project of another tool is no reason to stop here.
+            (Some(folder), System::Other) => project::import::inspect(folder).unwrap_or_default(),
+            _ => Vec::new(),
+        };
         let suggestion = match &cube {
             Ok(Some(info)) => Some(info.chip.clone()),
             Ok(None) => folder.as_deref().and_then(project::suggest_chip),
@@ -243,6 +250,7 @@ impl ProjectForm {
             chips: Loading::Waiting,
             profiles: Loading::Waiting,
             suggestion,
+            imports,
             cube,
             probes: Loading::Waiting,
             command,
@@ -473,6 +481,22 @@ impl ProjectForm {
                     .as_ref()
                     .err()
                     .map(|message| muted(message.clone(), cx)),
+            )
+            .when(
+                import_view::offers(&self.imports, self.project.read(cx)),
+                |list| {
+                    let (project, imports) = (self.project.clone(), self.imports.clone());
+                    list.child(option(
+                        "import-project",
+                        format!("Import from {}…", import_view::tools(&imports)),
+                        Some("See first what is added to this folder".into()),
+                        false,
+                        move |window, cx| {
+                            import_view::open(project.clone(), imports.clone(), window, cx);
+                        },
+                        cx,
+                    ))
+                },
             )
             .children(suggestion.map(|chip| {
                 if let Ok(Some(info)) = &self.cube
