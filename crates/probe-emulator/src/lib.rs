@@ -8,6 +8,7 @@ mod address;
 mod esp;
 mod gdb;
 mod monitor;
+mod options;
 
 use std::{
     collections::BTreeSet,
@@ -18,6 +19,7 @@ use address::Address;
 use esp::Esp;
 use gdb::Gdb;
 use monitor::Monitor;
+use options::Options;
 use probe::{
     Architecture, Error, Halt, Probe, Register, Result, Watchpoint, WatchpointLimits,
     image::{self, Part},
@@ -46,6 +48,8 @@ pub struct Emulator {
     machine: &'static str,
     /// What the ESP32 chips need in addition.
     esp: Option<Esp>,
+    /// Those of the STM32F405 and F407.
+    options: Option<Options>,
     /// Where the program asks the debugger for something. A real core halts
     /// there by itself, the emulated one crashes.
     requests: BTreeSet<u32>,
@@ -83,6 +87,7 @@ impl Emulator {
                 qemu: Qemu::start(esp.program(), esp.family.id, &esp.arguments())?,
                 machine: esp.family.id,
                 esp: Some(esp),
+                options: None,
                 requests: BTreeSet::new(),
             });
         }
@@ -96,6 +101,7 @@ impl Emulator {
             qemu: Qemu::start(&find()?, machine, &[])?,
             machine,
             esp: None,
+            options: (machine == "netduinoplus2").then(Options::new),
             requests: BTreeSet::new(),
         })
     }
@@ -179,11 +185,18 @@ impl Probe for Emulator {
     }
 
     fn read_memory(&mut self, address: u32, data: &mut [u8]) -> Result<()> {
-        if self.qemu.gdb.is_running()? {
-            self.qemu.monitor.read_memory(address, data)
-        } else {
-            self.qemu.gdb.read_memory(address, data)
+        if let Some(options) = &self.options {
+            options.allow_read(address, data.len())?;
         }
+        if self.qemu.gdb.is_running()? {
+            self.qemu.monitor.read_memory(address, data)?;
+        } else {
+            self.qemu.gdb.read_memory(address, data)?;
+        }
+        if let Some(options) = &self.options {
+            options.show(address, data);
+        }
+        Ok(())
     }
 
     /// Stops the program for a moment if it runs.
@@ -286,6 +299,25 @@ impl Probe for Emulator {
         Ok(self.qemu.gdb.take_watchpoint_hit())
     }
 
+    fn can_set_options(&self) -> bool {
+        self.options.is_some()
+    }
+
+    fn set_option_word(&mut self, address: u32, value: u32) -> Result<()> {
+        let Some(options) = &mut self.options else {
+            return Err(Error::Unsupported(
+                "this emulated chip has no option bytes".into(),
+            ));
+        };
+        let erases = options.set(address, value)?;
+        self.qemu.gdb.halt()?;
+        if erases {
+            let empty = vec![0xFF; options::FLASH_SIZE as usize];
+            self.qemu.gdb.write_memory(options::FLASH, &empty)?;
+        }
+        self.qemu.monitor.reset()
+    }
+
     fn program(&mut self, elf: &Path) -> Result<()> {
         if let Some(esp) = &self.esp {
             esp.write(elf)?;
@@ -299,6 +331,9 @@ impl Probe for Emulator {
             return self.catch_requests(&image::parts(elf)?);
         }
         let parts = image::parts(elf)?;
+        if let Some(options) = &self.options {
+            options.allow_program(&parts)?;
+        }
         self.qemu.gdb.halt()?;
         for part in &parts {
             self.qemu.gdb.write_memory(part.address, &part.data)?;

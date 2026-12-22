@@ -15,7 +15,9 @@ fn tests_a_board() {
     let json = project.text(&["test-board", "--no-build", "--json"]);
     let result: serde_json::Value = serde_json::from_str(&json).unwrap();
     let passed = result["passed"].as_array().unwrap();
-    assert_eq!(passed.len(), 14, "{json}");
+    // Without ST's files the option bytes are skipped.
+    let options = usize::from(!tools::option_byte_files().is_empty());
+    assert_eq!(passed.len(), 14 + options, "{json}");
     // The emulator does not stop at a crash by itself.
     assert!(passed.contains(&"fault".into()), "{json}");
     assert!(result["failed"].is_null(), "{json}");

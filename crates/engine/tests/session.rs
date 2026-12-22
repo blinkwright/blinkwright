@@ -1325,3 +1325,73 @@ fn cancel_does_not_wait_for_detached_pipe_holders() {
     project.save(&debugger.folder).unwrap();
     assert!(debugger.call(RunBuild {}).success);
 }
+
+/// All on the emulated chip. Real ones have no function that could write.
+#[test]
+fn changes_option_bytes_only_after_a_confirmed_plan() {
+    let Some(debugger) = Debugger::new() else {
+        return;
+    };
+    if tools::option_byte_file(0x413).is_none() {
+        eprintln!("skipped: STM32CubeProgrammer is missing");
+        return;
+    }
+    let client = &debugger.client;
+    client.call(&Connect { program: true }).unwrap();
+    let value = |bytes: &OptionBytes, name: &str| {
+        let mut all = bytes.groups.iter().flat_map(|group| &group.options);
+        all.find(|option| option.name == name).unwrap().value
+    };
+    let change = |name: &str, value| {
+        vec![OptionChange {
+            name: name.into(),
+            value,
+        }]
+    };
+    let set = |changes: &[OptionChange], confirm: &str, erase| {
+        client.call(&SetOptionBytes {
+            changes: changes.to_vec(),
+            confirm: confirm.into(),
+            erase,
+        })
+    };
+    let plan = |changes: &[OptionChange]| {
+        client.call(&PlanOptionBytes {
+            changes: changes.to_vec(),
+        })
+    };
+    let read = || client.call(&GetOptionBytes {}).unwrap();
+    let new = read();
+
+    let level = change("BOR_LEV", 0);
+    let first = plan(&level).unwrap();
+    assert!(set(&level, "", false).is_err());
+    assert!(set(&change("BOR_LEV", 1), &first.confirm, false).is_err());
+    assert!(plan(&change("RDP", 0xCC)).is_err());
+    assert_eq!(read(), new, "a plan and refused changes leave everything");
+
+    assert_eq!(
+        value(&set(&level, &first.confirm, false).unwrap(), "BOR_LEV"),
+        0
+    );
+    let back = plan(&first.back).unwrap();
+    assert_eq!(set(&first.back, &back.confirm, false).unwrap(), new);
+
+    let flash = || {
+        client.call(&ReadMemory {
+            address: "0x08000000".into(),
+            length: 4,
+        })
+    };
+    let program = flash().unwrap();
+    let protect = change("RDP", 0xBB);
+    let confirm = plan(&protect).unwrap().confirm;
+    set(&protect, &confirm, false).unwrap();
+    assert!(flash().is_err());
+    let open = change("RDP", 0xAA);
+    let last = plan(&open).unwrap();
+    assert!(last.erases);
+    assert!(set(&open, &last.confirm, false).is_err());
+    assert_eq!(set(&open, &last.confirm, true).unwrap(), new);
+    assert_ne!(flash().unwrap(), program);
+}

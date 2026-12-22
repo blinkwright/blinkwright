@@ -1,8 +1,9 @@
-//! Shows the option bytes and the protection of an STM32. It only reads them.
-use api::{OptionByte, OptionBytes, OptionGroup};
+//! Shows the option bytes and the protection of an STM32. Those that can be
+//! changed ask for the new value, and then show what would happen.
+use api::{OptionByte, OptionBytes, OptionChange, OptionGroup, OptionPlan, SetOptionBytes};
 use gpui_kit::{
     component::{
-        ActiveTheme as _, WindowExt as _,
+        ActiveTheme as _, Sizable as _, WindowExt as _,
         button::{Button, ButtonVariants as _},
         dialog::DialogFooter,
         h_flex,
@@ -13,7 +14,12 @@ use gpui_kit::{
     *,
 };
 
-use crate::{debug::mono, preferences::controls::muted, workbench::Workbench};
+use crate::{
+    debug::mono,
+    dialogs::{ask_value, choose},
+    preferences::controls::muted,
+    workbench::Workbench,
+};
 
 impl Workbench {
     pub(crate) fn read_option_bytes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -21,26 +27,172 @@ impl Workbench {
         let answer = move |_: &mut Self,
                            result: Result<OptionBytes, api::Failure>,
                            cx: &mut Context<Self>| {
+            let view = cx.entity();
             cx.defer(move |cx| {
                 let shown = handle.update(cx, |_, window, cx| match result {
-                    Ok(bytes) => show(bytes, window, cx),
-                    Err(failure) => {
-                        let text = crate::debug::sentence(&failure.message);
-                        window.push_notification(Notification::error(text), cx);
-                    }
+                    Ok(bytes) => show(view, bytes, window, cx),
+                    Err(failure) => tell(&failure, window, cx),
                 });
                 shown.ok();
             });
         };
         crate::debug::ask(&self.session, api::GetOptionBytes {}, answer, cx);
     }
+
+    /// Asks the engine what the change would do, and then the user.
+    pub(crate) fn plan_option(
+        &mut self,
+        change: OptionChange,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let handle = window.window_handle();
+        let changes = vec![change];
+        let wanted = changes.clone();
+        let answer = move |_: &mut Self,
+                           result: Result<OptionPlan, api::Failure>,
+                           cx: &mut Context<Self>| {
+            let (view, changes) = (cx.entity(), wanted.clone());
+            cx.defer(move |cx| {
+                let shown = handle.update(cx, |_, window, cx| match result {
+                    Ok(plan) => confirm(&view, changes, &plan, window, cx),
+                    Err(failure) => tell(&failure, window, cx),
+                });
+                shown.ok();
+            });
+        };
+        crate::debug::ask(&self.session, api::PlanOptionBytes { changes }, answer, cx);
+    }
+
+    fn set_options(
+        &mut self,
+        request: SetOptionBytes,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let handle = window.window_handle();
+        let answer = move |_: &mut Self,
+                           result: Result<OptionBytes, api::Failure>,
+                           cx: &mut Context<Self>| {
+            let view = cx.entity();
+            cx.defer(move |cx| {
+                let shown = handle.update(cx, |_, window, cx| match result {
+                    Ok(bytes) => {
+                        let text = "The chip has the new option bytes.";
+                        window.push_notification(Notification::success(text), cx);
+                        show(view, bytes, window, cx);
+                    }
+                    Err(failure) => tell(&failure, window, cx),
+                });
+                shown.ok();
+            });
+        };
+        crate::debug::ask(&self.session, request, answer, cx);
+    }
 }
 
-fn show(bytes: OptionBytes, window: &mut Window, cx: &mut App) {
+fn tell(failure: &api::Failure, window: &mut Window, cx: &mut App) {
+    let text = crate::debug::sentence(&failure.message);
+    window.push_notification(Notification::error(text), cx);
+}
+
+fn confirm(
+    view: &Entity<Workbench>,
+    changes: Vec<OptionChange>,
+    plan: &OptionPlan,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let mut lines: Vec<String> = plan.steps.iter().map(|step| step.text()).collect();
+    lines.extend(plan.warnings.iter().cloned());
+    let back = plan.back.iter();
+    let back: Vec<_> = back
+        .map(|one| format!("{} = 0x{:X}", one.name, one.value))
+        .collect();
+    let erases = if plan.back_erases {
+        ". That erases the whole flash"
+    } else {
+        ""
+    };
+    lines.push(format!("To go back: {}{erases}.", back.join(", ")));
+    let label = if plan.erases {
+        "Erase the chip and change"
+    } else {
+        "Change the option bytes"
+    };
+    let request = SetOptionBytes {
+        changes,
+        confirm: plan.confirm.clone(),
+        erase: plan.erases,
+    };
+    let view = view.clone();
+    let answer = Box::new(move |window: &mut Window, cx: &mut App| {
+        let request = request.clone();
+        view.update(cx, |this, cx| this.set_options(request, window, cx));
+    });
+    let title = "Change the option bytes?".to_owned();
+    choose(title, lines.join("\n"), vec![(label, answer)], window, cx);
+}
+
+/// Offers the values that ST names, or asks for a number.
+fn change(view: &Entity<Workbench>, option: &OptionByte, window: &mut Window, cx: &mut App) {
+    if option.choices.is_empty() {
+        return ask_number(view, option, window, cx);
+    }
+    let (view, option) = (view.clone(), option.clone());
+    window.open_dialog(cx, move |dialog, _, _| {
+        let others = option.choices.iter();
+        let others = others.filter(|choice| choice.value != option.value);
+        let buttons = others.map(|choice| {
+            let (view, value, name) = (view.clone(), choice.value, option.name.clone());
+            Button::new(("choice", value))
+                .label(choice.meaning.clone())
+                .on_click(move |_, window, cx| {
+                    let name = name.clone();
+                    let change = OptionChange { name, value };
+                    window.close_dialog(cx);
+                    view.update(cx, |this, cx| this.plan_option(change, window, cx));
+                })
+        });
+        dialog
+            .title(format!("New value of {}", option.name))
+            .child(v_flex().gap_2().children(buttons))
+    });
+}
+
+fn ask_number(view: &Entity<Workbench>, option: &OptionByte, window: &mut Window, cx: &mut App) {
+    let (view, name) = (view.clone(), option.name.clone());
+    let accept = move |text: &str, window: &mut Window, cx: &mut App| {
+        let change = OptionChange {
+            name: name.clone(),
+            value: number(text).ok_or("Write a number, for example 0x1.")?,
+        };
+        view.update(cx, |this, cx| this.plan_option(change, window, cx));
+        Ok(())
+    };
+    let title = format!("New value of {}", option.name);
+    ask_value(title, "Continue", &option.hex(), accept, window, cx);
+}
+
+fn number(text: &str) -> Option<u32> {
+    match text.strip_prefix("0x").or_else(|| text.strip_prefix("0X")) {
+        Some(digits) => u32::from_str_radix(digits, 16).ok(),
+        None => text.parse().ok(),
+    }
+}
+
+fn show(view: Entity<Workbench>, bytes: OptionBytes, window: &mut Window, cx: &mut App) {
+    let mut all = bytes.groups.iter().flat_map(|group| &group.options);
+    let note = if all.any(|option| option.changeable) {
+        "This chip is emulated, so changes are safe to try. A new start brings back the first \
+         values."
+    } else {
+        "Only shown. Blinkwright does not change the option bytes of this chip."
+    };
     window.open_dialog(cx, move |dialog, _, cx| {
-        let note = "Only shown. Blinkwright does not change option bytes.";
         let close = Button::new("options-close").primary().label("Close");
         let close = close.on_click(|_, window, cx| window.close_dialog(cx));
+        let groups = bytes.groups.iter().map(|one| group(&view, one, cx));
         dialog
             .w(px(720.))
             .title(format!("Option bytes of the {}", bytes.chip))
@@ -57,22 +209,23 @@ fn show(bytes: OptionBytes, window: &mut Window, cx: &mut App) {
                             .max_h(px(420.))
                             .gap_4()
                             .overflow_y_scroll()
-                            .children(bytes.groups.iter().map(|one| group(one, cx))),
+                            .children(groups),
                     ),
             )
             .footer(DialogFooter::new().child(close))
     });
 }
 
-fn group(group: &OptionGroup, cx: &App) -> Div {
+fn group(view: &Entity<Workbench>, group: &OptionGroup, cx: &App) -> Div {
+    let rows = group.options.iter().map(|option| row(view, option, cx));
     v_flex()
         .flex_none()
         .gap_1()
         .child(div().text_sm().child(group.name.clone()))
-        .children(group.options.iter().map(|option| row(option, cx)))
+        .children(rows)
 }
 
-fn row(option: &OptionByte, cx: &App) -> Div {
+fn row(view: &Entity<Workbench>, option: &OptionByte, cx: &App) -> Div {
     let code = |width, text: String| {
         div()
             .w(px(width))
@@ -80,6 +233,14 @@ fn row(option: &OptionByte, cx: &App) -> Div {
             .font_family(mono(cx))
             .child(text)
     };
+    let (view, chosen) = (view.clone(), option.clone());
+    let button = Button::new(SharedString::from(format!("change-{}", option.name)))
+        .xsmall()
+        .label("Change…")
+        .on_click(move |_, window, cx| {
+            window.close_dialog(cx);
+            change(&view, &chosen, window, cx);
+        });
     h_flex()
         .items_start()
         .gap_4()
@@ -93,4 +254,29 @@ fn row(option: &OptionByte, cx: &App) -> Div {
                 .text_color(cx.theme().muted_foreground)
                 .child(option.explained().to_owned()),
         )
+        .when(option.changeable, |row| row.child(button))
+}
+
+/// For a picture.
+#[cfg(feature = "measure")]
+pub(crate) fn offer_example(view: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
+    let choice = |value, meaning: &str| api::OptionChoice {
+        value,
+        meaning: meaning.into(),
+    };
+    let option = OptionByte {
+        name: "BOR_LEV".into(),
+        description: String::new(),
+        address: 0x4002_3C14,
+        bit: 2,
+        width: 2,
+        value: 3,
+        meaning: None,
+        choices: vec![
+            choice(0, "BOR Level 3 reset threshold level from 2.70 to 3.60 V"),
+            choice(1, "BOR Level 2 reset threshold level from 2.40 to 2.70 V"),
+        ],
+        changeable: true,
+    };
+    change(view, &option, window, cx);
 }

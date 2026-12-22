@@ -282,6 +282,22 @@ requests! {
     /// only reads, also while the program runs.
     "options" GetOptionBytes {} -> OptionBytes;
 
+    /// What a change of option bytes would do. This changes nothing.
+    "options.plan" PlanOptionBytes {
+        changes: Vec<OptionChange>,
+    } -> OptionPlan;
+
+    /// Changes option bytes, and answers with those that the chip has then.
+    /// `confirm` is the code of the plan for the same changes. So far only for
+    /// the emulated STM32F405 and F407.
+    "options.set" SetOptionBytes {
+        changes: Vec<OptionChange>,
+        confirm: String,
+        /// The user knows that the whole flash is erased.
+        #[serde(default)]
+        erase: bool,
+    } -> OptionBytes;
+
     /// Looks at another thread: its functions, variables and registers. Until
     /// the program runs again, or without an `id`.
     "threads.select" SelectThread {
@@ -922,13 +938,67 @@ pub struct OptionByte {
     pub value: u32,
     /// What this value does, if ST tells it.
     pub meaning: Option<String>,
+    /// Other values that ST names.
+    pub choices: Vec<OptionChoice>,
+    pub changeable: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct OptionChoice {
+    pub value: u32,
+    pub meaning: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct OptionChange {
+    pub name: String,
+    pub value: u32,
+}
+
+/// What a change of option bytes does, for the user to confirm.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct OptionPlan {
+    pub steps: Vec<OptionStep>,
+    pub warnings: Vec<String>,
+    /// The chip erases its whole flash.
+    pub erases: bool,
+    /// The changes that bring back the present values.
+    pub back: Vec<OptionChange>,
+    /// Going back erases the whole flash.
+    pub back_erases: bool,
+    /// What `SetOptionBytes` wants.
+    pub confirm: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct OptionStep {
+    pub name: String,
+    pub width: u32,
+    pub from: u32,
+    pub to: u32,
+    pub from_meaning: Option<String>,
+    pub to_meaning: Option<String>,
+}
+
+impl OptionStep {
+    /// For example `BOR_LEV: 0x3 to 0x0, BOR Level 3`.
+    pub fn text(&self) -> String {
+        let (from, to) = (hex(self.from, self.width), hex(self.to, self.width));
+        let meaning = self.to_meaning.as_ref();
+        let meaning = meaning.map_or_else(String::new, |text| format!(", {text}"));
+        format!("{}: {from} to {to}{meaning}", self.name)
+    }
+}
+
+/// With as many digits as the bits can have.
+fn hex(value: u32, width: u32) -> String {
+    format!("0x{value:0digits$X}", digits = width.div_ceil(4) as usize)
 }
 
 impl OptionByte {
     /// The value with as many digits as it can have.
     pub fn hex(&self) -> String {
-        let digits = self.width.div_ceil(4) as usize;
-        format!("0x{:0digits$X}", self.value)
+        hex(self.value, self.width)
     }
 
     pub fn explained(&self) -> &str {

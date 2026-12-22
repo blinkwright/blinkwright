@@ -168,6 +168,24 @@ pub trait Probe: Send {
     /// a reset when this returns.
     fn program(&mut self, elf: &Path) -> Result<()>;
 
+    /// Whether [`Probe::set_option_word`] works. Only the emulated chip says so:
+    /// wrong option bytes can lock a real one for ever, and no way to write
+    /// them was tested yet.
+    fn can_set_options(&self) -> bool {
+        false
+    }
+
+    /// Changes a word with option bytes. The chip loads it and is halted after
+    /// a reset when this returns.
+    fn set_option_word(&mut self, address: u32, value: u32) -> Result<()> {
+        let _ = (address, value);
+        Err(Error::Unsupported(
+            "the option bytes of a real chip can only be read so far. Use STM32CubeProgrammer to \
+             change them"
+                .into(),
+        ))
+    }
+
     /// Receives what the chip sends over its SWO pin. The signal comes from a
     /// clock of `source_hz`. Returns the divider that the chip must use.
     fn start_trace(&mut self, source_hz: u32) -> Result<u32> {

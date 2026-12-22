@@ -20,7 +20,7 @@ use super::{
     count, state::Selection,
 };
 use crate::{
-    dialogs::{self, Field},
+    dialogs::{self, Answer, Field, choose},
     files,
     palette::file_name,
     workbench::{Mode, Sheet, Side, Workbench},
@@ -1133,41 +1133,6 @@ fn show_origin(
                     .children(has_history.then_some(history))
                     .child(close),
             )
-    });
-}
-
-type Answer = Box<dyn Fn(&mut Window, &mut App)>;
-
-/// A question whose answers say what they do. The last one is the main one.
-fn choose(
-    title: String,
-    text: impl Into<SharedString>,
-    answers: Vec<(&'static str, Answer)>,
-    window: &mut Window,
-    cx: &mut App,
-) {
-    let (text, answers) = (text.into(), std::rc::Rc::new(answers));
-    window.open_alert_dialog(cx, move |dialog, _, _| {
-        let last = answers.len() - 1;
-        let buttons = (0..answers.len()).map(|index| {
-            let all = answers.clone();
-            let button = Button::new(("answer", index)).label(answers[index].0);
-            let button = if index == last {
-                button.primary()
-            } else {
-                button
-            };
-            button.on_click(move |_, window, cx| {
-                window.close_dialog(cx);
-                (all[index].1)(window, cx);
-            })
-        });
-        let cancel = Button::new("cancel").ghost().label("Cancel");
-        let cancel = cancel.on_click(|_, window, cx| window.close_dialog(cx));
-        dialog
-            .title(title.clone())
-            .description(text.clone())
-            .footer(DialogFooter::new().child(cancel).children(buttons))
     });
 }
 

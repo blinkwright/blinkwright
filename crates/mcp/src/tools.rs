@@ -1089,7 +1089,8 @@ const TOOLS: &[Tool] = &[
         description: "The option bytes of an STM32 with their meaning: read protection, write \
                       protection of the flash, brown-out level, watchdog and boot settings. \
                       Useful when the chip does not start, resets or refuses to be programmed. \
-                      This only reads, also while the program runs. No tool can change them.",
+                      This only reads, also while the program runs. No tool can change them: \
+                      the user does that in the window or with `blinkwright options set`.",
         properties: || json!({}),
         required: &[],
         run: read_option_bytes,

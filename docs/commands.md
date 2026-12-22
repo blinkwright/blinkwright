@@ -424,7 +424,8 @@ blinkwright stack
 blinkwright stack --measure | --use         How full the stack is, and its highest use
 blinkwright threads [<name>|<address>|running]    Threads of FreeRTOS, Zephyr or ThreadX. A name looks at that one
 blinkwright objects                         Queues, semaphores, mutexes and timers, and who waits for them
-blinkwright options                         Option bytes and protection of an STM32. Only reads them
+blinkwright options                         Option bytes and protection of an STM32
+blinkwright options set <name>=<value>...   Shows what a change would do. Only for emulated chips
 blinkwright timing [--seconds <s>]          Where the time goes: functions, interrupts, sleep. Over the SWO pin
 blinkwright timeline [<variable>...] [--seconds <s>] [--most <n>]
                                             Interrupts, tasks, messages and variables on one axis of time
@@ -516,7 +517,18 @@ The first one gives the list, the second one the size of each stack, and the las
 
 **Debug → Read the Option Bytes…**, `blinkwright options` and the MCP tool `read_option_bytes` show the read protection, the write protection of the flash, the brown-out level and the settings for watchdog and boot, with what each value means. The program can go on running. The descriptions come from STM32CubeProgrammer or STM32CubeIDE on this computer.
 
-Blinkwright only reads them. It cannot change them yet, because wrong values can lock a chip for ever. To tell some variants of the STM32H7 apart, a register would have to be written first. Blinkwright does not do that, and says that some are missing.
+To tell some variants of the STM32H7 apart, a register would have to be written first. Blinkwright does not do that, and says that some are missing.
+
+**Changes work only on the emulated STM32F405 and F407 so far.** The option bytes of a real chip can only be read, with every probe. The emulated ones are new after each start.
+
+```
+blinkwright options set BOR_LEV=0                      Shows what would happen, and a code
+blinkwright options set BOR_LEV=0 --confirm <code>     Does it, and reads all of them again
+```
+
+The plan shows the old and the new values, what the change does, and how to go back. The code is valid only for this change of these option bytes. If the chip erases its flash, `--erase` is needed too. In the window, **Change…** beside an option leads to the same plan.
+
+Only options that are known to be reversible can be changed: the read protection between level 0 and 1, the write protection, the brown-out level, the watchdog and the resets in Stop and Standby. Protection level 2 locks a chip for ever, so it is always refused. Assistants cannot change option bytes.
 
 ### The SWO pin
 

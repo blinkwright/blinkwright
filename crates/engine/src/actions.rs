@@ -74,7 +74,12 @@ fn short(text: &str) -> String {
 pub(crate) fn moves(call: &Call) -> bool {
     matches!(
         call,
-        Call::Pause(_) | Call::Step(_) | Call::RunTo(_) | Call::Reset(_) | Call::Connect(_)
+        Call::Pause(_)
+            | Call::Step(_)
+            | Call::RunTo(_)
+            | Call::Reset(_)
+            | Call::Connect(_)
+            | Call::SetOptionBytes(_)
     )
 }
 
@@ -110,6 +115,11 @@ pub(crate) fn describe(call: &Call) -> Option<String> {
             format!("ran to {}:{}", short(&file.to_string_lossy()), request.line)
         }
         Call::Reset(_) => "reset the chip".into(),
+        Call::SetOptionBytes(request) => {
+            let changes = request.changes.iter();
+            let changes = changes.map(|one| set(&one.name, &format!("{:#x}", one.value)));
+            changes.collect::<Vec<_>>().join(", ")
+        }
         Call::Assign(request) => set(&request.expression, &request.value),
         Call::WriteRegister(request) => set(&request.name, &format!("{:#x}", request.value)),
         Call::WritePeripheral(request) => set(&request.path, &request.value),

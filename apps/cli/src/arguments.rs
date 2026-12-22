@@ -332,8 +332,11 @@ pub enum Command {
     /// Show the queues, semaphores, mutexes and timers of FreeRTOS, Zephyr or ThreadX,
     /// and who waits for them
     Objects,
-    /// Show the option bytes and the protection of an STM32. This only reads
-    Options,
+    /// Show the option bytes and the protection of an STM32
+    Options {
+        #[command(subcommand)]
+        command: Option<OptionsCommand>,
+    },
     /// Show the active functions
     Stack {
         /// Show how many bytes of the stack are in use instead
@@ -415,6 +418,39 @@ pub enum Command {
         #[arg(long)]
         seconds: Option<f64>,
     },
+}
+
+#[derive(Subcommand)]
+pub enum OptionsCommand {
+    /// Change option bytes. Shows first what would happen. So far only for the
+    /// emulated STM32F405 and F407
+    Set {
+        /// For example `BOR_LEV=0`
+        #[arg(required = true, value_name = "NAME=VALUE", value_parser = option_change)]
+        changes: Vec<api::OptionChange>,
+        /// The code that the same command shows without this
+        #[arg(long, value_name = "CODE")]
+        confirm: Option<String>,
+        /// Needed too if the chip erases its whole flash
+        #[arg(long, requires = "confirm")]
+        erase: bool,
+    },
+}
+
+fn option_change(text: &str) -> Result<api::OptionChange, String> {
+    let (name, value) = text.split_once('=').ok_or("write NAME=VALUE")?;
+    let value = value.trim();
+    let hex = value
+        .strip_prefix("0x")
+        .or_else(|| value.strip_prefix("0X"));
+    let number = match hex {
+        Some(digits) => u32::from_str_radix(digits, 16),
+        None => value.parse(),
+    };
+    Ok(api::OptionChange {
+        name: name.trim().to_owned(),
+        value: number.map_err(|_| format!("`{value}` is not a number"))?,
+    })
 }
 
 #[derive(Subcommand)]

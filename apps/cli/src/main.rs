@@ -16,7 +16,9 @@ use std::{
 };
 
 use api::*;
-use arguments::{Arguments, Break, Command, MemoryCommand, PeripheralCommand, StateAction};
+use arguments::{
+    Arguments, Break, Command, MemoryCommand, OptionsCommand, PeripheralCommand, StateAction,
+};
 use clap::Parser as _;
 use client::Client;
 use project::Project;
@@ -1158,8 +1160,34 @@ impl Session {
                 let objects = self.call(GetObjects {})?;
                 self.show(&objects, output::objects);
             }
-            Command::Options => {
+            Command::Options { command: None } => {
                 let options = self.call(GetOptionBytes {})?;
+                self.show(&options, output::option_bytes);
+            }
+            Command::Options {
+                command:
+                    Some(OptionsCommand::Set {
+                        changes,
+                        confirm: None,
+                        ..
+                    }),
+            } => {
+                let plan = self.call(PlanOptionBytes { changes })?;
+                self.show(&plan, output::option_plan);
+            }
+            Command::Options {
+                command:
+                    Some(OptionsCommand::Set {
+                        changes,
+                        confirm: Some(confirm),
+                        erase,
+                    }),
+            } => {
+                let options = self.call(SetOptionBytes {
+                    changes,
+                    confirm,
+                    erase,
+                })?;
                 self.show(&options, output::option_bytes);
             }
             Command::Stack { usage: true, .. } => {

@@ -27,7 +27,7 @@ use crate::{
     breakpoints::{Breakpoints, DataPlan, Plan},
     build::{self, Job},
     core::{changes, from_dwarf},
-    error, identify, memory, open, options,
+    error, identify, memory, open, option_plan, options,
     outbox::Outbox,
     peripheral,
     peripheral::Peripherals,
@@ -441,6 +441,24 @@ impl Worker {
     fn tell_breakpoints(&mut self) {
         self.tell(&Event::Breakpoints(self.plan().breakpoints));
         self.tell(&Event::Watchpoints(self.plan_data().watchpoints));
+    }
+
+    /// Everything that changes option bytes comes through here, and real chips
+    /// are refused.
+    fn session_with_options(&mut self, to_change: bool) -> Result<&mut Session> {
+        let Some(session) = &mut self.session else {
+            return error("no chip is connected");
+        };
+        if session.connection.saved {
+            return error("a saved state does not contain the option bytes");
+        }
+        if to_change && !session.core.probe.can_set_options() {
+            return error(
+                "Blinkwright changes option bytes only of the emulated STM32F405 and F407 so far. \
+                 Those of a real chip can only be read",
+            );
+        }
+        Ok(session)
     }
 
     fn probe_id(&self) -> Option<&str> {
@@ -1048,13 +1066,36 @@ impl Worker {
                 reply(&request, &session.objects(program)?)
             }
             Call::GetOptionBytes(request) => {
-                let Some(session) = &mut self.session else {
-                    return error("no chip is connected");
-                };
-                if session.connection.saved {
-                    return error("a saved state does not contain the option bytes");
-                }
+                let session = self.session_with_options(false)?;
                 reply(&request, &options::read(&mut *session.core.probe)?)
+            }
+            Call::PlanOptionBytes(request) => {
+                let session = self.session_with_options(true)?;
+                let now = options::read(&mut *session.core.probe)?;
+                reply(&request, &option_plan::plan(&now, &request.changes)?)
+            }
+            Call::SetOptionBytes(request) => {
+                let session = self.session_with_options(true)?;
+                let now = options::read(&mut *session.core.probe)?;
+                let plan = option_plan::plan(&now, &request.changes)?;
+                if plan.confirm != request.confirm {
+                    return error(
+                        "this change was not confirmed, or the option bytes are not those of the \
+                         plan any more. Nothing was changed. Make a new plan",
+                    );
+                }
+                if plan.erases && !request.erase {
+                    return error(
+                        "this erases the whole flash, and that was not confirmed. Nothing was \
+                         changed",
+                    );
+                }
+                let after = options::write(&mut *session.core.probe, &now, &plan);
+                // The chip was reset, even if something went wrong.
+                let state = self.control(Session::reset);
+                let after = after?;
+                state?;
+                reply(&request, &after)
             }
             Call::SelectThread(request) => {
                 let (session, program) = self.session()?;

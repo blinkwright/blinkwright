@@ -386,6 +386,36 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
             cx.update(|_, cx| cx.quit())?;
             return Ok(());
         }
+        if env::var_os("BLINKWRIGHT_OPTIONS").is_some() {
+            // Only for the demo on the emulated chip.
+            cx.update(|window, cx| {
+                workbench.update(cx, |this, cx| this.run_or_halt(window, cx));
+            })?;
+            wait(cx, RECORD * 3).await;
+            action(Box::new(crate::ReadOptionBytes), cx)?;
+            wait(cx, SETTLE * 4).await;
+            picture("options", cx).await?;
+            cx.update(|window, cx| {
+                window.close_dialog(cx);
+                crate::option_view::offer_example(&workbench, window, cx);
+            })?;
+            wait(cx, SETTLE * 4).await;
+            picture("options-choices", cx).await?;
+            for (name, value) in [("WRP0", 0xFFD), ("RDP", 0xBB)] {
+                let change = api::OptionChange {
+                    name: name.into(),
+                    value,
+                };
+                cx.update(|window, cx| {
+                    window.close_dialog(cx);
+                    workbench.update(cx, |this, cx| this.plan_option(change, window, cx));
+                })?;
+                wait(cx, SETTLE * 4).await;
+                picture(&format!("options-{name}"), cx).await?;
+            }
+            cx.update(|_, cx| cx.quit())?;
+            return Ok(());
+        }
         if env::var_os("BLINKWRIGHT_THREADS").is_some() {
             // Any project with FreeRTOS, Zephyr or ThreadX, instead of the demo.
             let run = |cx: &mut AsyncWindowContext| {

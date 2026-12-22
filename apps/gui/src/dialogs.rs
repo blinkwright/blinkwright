@@ -131,6 +131,41 @@ pub fn ask_values(
     });
 }
 
+pub(crate) type Answer = Box<dyn Fn(&mut Window, &mut App)>;
+
+/// A question whose answers say what they do. The last one is the main one.
+pub(crate) fn choose(
+    title: String,
+    text: impl Into<SharedString>,
+    answers: Vec<(&'static str, Answer)>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let (text, answers) = (text.into(), Rc::new(answers));
+    window.open_alert_dialog(cx, move |dialog, _, _| {
+        let last = answers.len() - 1;
+        let buttons = (0..answers.len()).map(|index| {
+            let all = answers.clone();
+            let button = Button::new(("answer", index)).label(answers[index].0);
+            let button = if index == last {
+                button.primary()
+            } else {
+                button
+            };
+            button.on_click(move |_, window, cx| {
+                window.close_dialog(cx);
+                (all[index].1)(window, cx);
+            })
+        });
+        let cancel = Button::new("cancel").ghost().label("Cancel");
+        let cancel = cancel.on_click(|_, window, cx| window.close_dialog(cx));
+        dialog
+            .title(title.clone())
+            .description(text.clone())
+            .footer(DialogFooter::new().child(cancel).children(buttons))
+    });
+}
+
 /// `/` is allowed and makes folders.
 pub(crate) fn valid_name(name: &str) -> Result<(), String> {
     let wrong = |part: &str| {

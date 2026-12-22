@@ -18,6 +18,7 @@ mod fault;
 mod identify;
 mod memory;
 mod open;
+mod option_plan;
 mod options;
 mod outbox;
 mod peripheral;

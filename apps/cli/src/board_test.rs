@@ -603,6 +603,9 @@ fn options(test: &mut Test) -> Result<Outcome, String> {
     if !is_stm32 {
         return Ok(Outcome::Skipped("only STM32 chips have them".into()));
     }
+    if tools::option_byte_files().is_empty() {
+        return Ok(Outcome::Skipped("STM32CubeProgrammer is missing".into()));
+    }
     let first = test.session.call(GetOptionBytes {})?;
     if first != test.session.call(GetOptionBytes {})? {
         return Err("they were different when read again".into());

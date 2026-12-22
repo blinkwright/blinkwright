@@ -4,9 +4,9 @@ use std::fmt::Write as _;
 
 use api::{
     Access, AccessLog, Action, Assembly, Breakpoint, BreakpointState, Cell, Comparison, Frame,
-    LaneKind, Location, Memory, Objects, OptionBytes, PeripheralField, PeripheralRegister,
-    ProgramOrigin, Reason, RegisterMeaning, Rule, StackUse, State, Status, Stop, ThreadState,
-    Threads, Timeline, Timing, Variable, WatchpointStatus,
+    LaneKind, Location, Memory, Objects, OptionBytes, OptionPlan, PeripheralField,
+    PeripheralRegister, ProgramOrigin, Reason, RegisterMeaning, Rule, StackUse, State, Status,
+    Stop, ThreadState, Threads, Timeline, Timing, Variable, WatchpointStatus,
 };
 
 pub fn place(location: &Location) -> String {
@@ -332,6 +332,31 @@ pub fn objects(list: &Objects) -> String {
         );
         lines.push(line.trim_end().to_owned());
     }
+    lines.join("\n")
+}
+
+pub fn option_plan(plan: &OptionPlan) -> String {
+    let mut lines = vec!["This would change:".to_owned()];
+    lines.extend(plan.steps.iter().map(|step| format!("  {}", step.text())));
+    lines.push(String::new());
+    lines.extend(plan.warnings.iter().cloned());
+    let back = plan.back.iter();
+    let back = back.map(|one| format!("{}=0x{:X}", one.name, one.value));
+    let back: Vec<_> = back.collect();
+    let erases = if plan.back_erases {
+        ", which erases the whole flash"
+    } else {
+        ""
+    };
+    lines.push(format!(
+        "\nTo go back: options set {}{erases}",
+        back.join(" ")
+    ));
+    let erase = if plan.erases { " --erase" } else { "" };
+    lines.push(format!(
+        "Nothing was changed. To do it, add: --confirm {}{erase}",
+        plan.confirm
+    ));
     lines.join("\n")
 }
 

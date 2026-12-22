@@ -36,6 +36,8 @@ pub struct OptionByte {
     pub width: u32,
     pub value: u32,
     pub meaning: Option<String>,
+    /// The values that the file names, except for those that count per bit.
+    pub choices: Vec<(u32, String)>,
 }
 
 /// Reads each word once.
@@ -168,7 +170,16 @@ fn option(field: Node, bits: Node, words: &mut Words) -> Option<OptionByte> {
     let value = (words.get(address)? >> bit) & (u32::MAX >> (32 - width));
     let name = text(bits, "Name")?;
     let values = elements(bits, "Values").next();
+    let per_bit = values.is_some_and(|v| v.attribute("ByBit") == Some("true"));
+    let named = values.filter(|_| !per_bit).into_iter();
+    let choices = named
+        .flat_map(|values| elements(values, "Val"))
+        .filter_map(|node| {
+            let value = node.attribute("value").and_then(number)?;
+            Some((value, value_text(node)?))
+        });
     Some(OptionByte {
+        choices: choices.collect(),
         meaning: values.and_then(|values| meaning(&name, values, value, width)),
         description: text(bits, "Description").unwrap_or_default(),
         name,
@@ -183,8 +194,7 @@ fn meaning(name: &str, values: Node, value: u32, width: u32) -> Option<String> {
     let named = |wanted: u32| {
         elements(values, "Val")
             .find(|node| node.attribute("value").and_then(number) == Some(wanted))
-            .and_then(|node| node.text())
-            .map(clean)
+            .and_then(value_text)
     };
     if let Some(equation) = elements(values, "Equation").next() {
         let part = |name| equation.attribute(name).and_then(number);
@@ -235,6 +245,14 @@ fn text(parent: Node, name: &'static str) -> Option<String> {
     (!text.is_empty()).then_some(text)
 }
 
+/// The files name one value for level 1, with a remark for all the others.
+fn value_text(node: Node) -> Option<String> {
+    let text = clean(node.text()?);
+    let remark = text.starts_with("or any value other than");
+    let without = text.split_once(": ").filter(|_| remark);
+    Some(without.map_or(text.clone(), |(_, meaning)| meaning.to_owned()))
+}
+
 /// The files have line breaks and many spaces inside of sentences.
 fn clean(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
@@ -266,7 +284,7 @@ mod tests {
             <Bank interface="JTAG_SWD"><Category><Name>Protection</Name>
             <Field><Parameters address="0x100"/><AssignedBits>
               <Bit><Name>RDP</Name><BitOffset>0x8</BitOffset><BitWidth>0x8</BitWidth><Access>RW</Access>
-                <Values><Val value="0xAA">Level 0,  no protection</Val><Val value="0xCC">Level 2</Val></Values></Bit>
+                <Values><Val value="0xAA">Level 0,  no protection</Val><Val value="0xBB">or any value other than 0xAA and 0xCC: Level 1, x</Val><Val value="0xCC">Level 2</Val></Values></Bit>
               <Bit config="0,2"><Name>WRP</Name><BitOffset>0x10</BitOffset><BitWidth>0x4</BitWidth><Access>RW</Access>
                 <Values ByBit="true"><Val value="0x0">protected</Val><Val value="0x1">open</Val></Values></Bit>
               <Bit config="10"><Name>PCROP</Name><BitOffset>0x10</BitOffset><BitWidth>0x4</BitWidth><Access>RW</Access></Bit>
@@ -322,6 +340,7 @@ mod tests {
             ]
         );
         assert_eq!(list(&read("", 0xCC00))[0].2, "Level 2");
+        assert_eq!(list(&read("", 0xBB00))[0].2, "Level 1, x");
     }
 
     #[test]
