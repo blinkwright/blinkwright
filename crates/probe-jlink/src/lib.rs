@@ -44,6 +44,7 @@ enum Call {
     StopTrace,
     ReadTrace,
     Program(PathBuf),
+    Erase,
 }
 
 fn encode<T: Serialize>(answer: Result<T>) -> io::Result<Vec<u8>> {
@@ -80,6 +81,7 @@ fn dispatch(driver: &mut dyn Probe, call: Call) -> io::Result<Vec<u8>> {
         Call::StopTrace => encode(driver.stop_trace()),
         Call::ReadTrace => encode(driver.read_trace()),
         Call::Program(elf) => encode(driver.program(&elf)),
+        Call::Erase => encode(driver.erase()),
         _ => Err(io::Error::other("invalid J-Link operation")),
     }
 }
@@ -233,6 +235,10 @@ impl Probe for JLink {
     }
     fn program(&mut self, elf: &Path) -> Result<()> {
         self.helper.call(Call::Program(elf.to_owned()))
+    }
+
+    fn erase(&mut self) -> Result<()> {
+        self.helper.call(Call::Erase)
     }
 }
 

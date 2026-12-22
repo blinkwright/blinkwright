@@ -25,6 +25,9 @@ enum Outcome {
     Skipped(String),
 }
 
+/// The speed of SWO depends on that of the core.
+const NO_CLOCK: &str = "the program has no `SystemCoreClock`, and the project no `core_clock_hz`";
+
 type Check = fn(&mut Test) -> Result<Outcome, String>;
 
 /// The names are those in `hardware.toml`. The order matters: later checks use
@@ -202,6 +205,15 @@ impl Test<'_> {
         match self.session.wait_for_stop(Some(STEP_TIME))? {
             State::Halted(stop) => Ok(stop),
             state => Err(format!("the chip is not halted but {state:?}")),
+        }
+    }
+
+    /// The engine knows the speed of some chips by itself. The core must be halted.
+    fn knows_clock(&self) -> Result<bool, String> {
+        match self.session.call(StartTiming {}) {
+            Ok(_) => self.session.call(StopTiming {}).map(|_| true),
+            Err(reason) if reason.contains("speed of the core is not known") => Ok(false),
+            Err(reason) => Err(reason),
         }
     }
 
@@ -661,6 +673,9 @@ fn swo(test: &mut Test) -> Result<Outcome, String> {
         return Ok(Outcome::Skipped("not with this chip and probe".into()));
     }
     test.halted()?;
+    if !test.knows_clock()? {
+        return Ok(Outcome::Skipped(NO_CLOCK.into()));
+    }
     test.session.call(StartTiming {})?;
     let ran = test.run_on();
     test.session.call(StopTiming {})?;
@@ -718,6 +733,9 @@ fn timeline(test: &mut Test) -> Result<Outcome, String> {
         return Ok(Outcome::Skipped("not with this chip and probe".into()));
     }
     test.halted()?;
+    if !test.knows_clock()? {
+        return Ok(Outcome::Skipped(NO_CLOCK.into()));
+    }
     test.session.call(Run {})?;
     let (mut empty, mut events, mut lost) = (0, 0, 0);
     for _ in 0..ROUNDS {
@@ -852,6 +870,9 @@ fn swo_left(test: &mut Test) -> Result<Outcome, String> {
         Ok::<_, String>(test.read(CONTROL, 1)?[0] & 1 != 0)
     };
     test.halted()?;
+    if !test.knows_clock()? {
+        return Ok(Outcome::Skipped(NO_CLOCK.into()));
+    }
     test.session.call(StartTiming {})?;
     let control = test.read(CONTROL, 4)?;
     if connect(test)? {

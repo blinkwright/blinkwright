@@ -87,7 +87,11 @@ pub(crate) fn moves(call: &Call) -> bool {
 pub(crate) fn connects(call: &Call) -> bool {
     matches!(
         call,
-        Call::Connect(_) | Call::Disconnect(_) | Call::OpenState(_) | Call::WriteProgram(_)
+        Call::Connect(_)
+            | Call::Disconnect(_)
+            | Call::OpenState(_)
+            | Call::WriteProgram(_)
+            | Call::EraseChip(_)
     )
 }
 
@@ -102,6 +106,7 @@ pub(crate) fn describe(call: &Call) -> Option<String> {
         Call::Disconnect(_) => "gave the chip back".into(),
         Call::OpenState(_) => "opened a saved state".into(),
         Call::WriteProgram(_) => "wrote the program to the chip".into(),
+        Call::EraseChip(_) => "erased the chip".into(),
         Call::Run(_) => "let the program run".into(),
         Call::Pause(_) => "halted the program".into(),
         Call::Step(request) => match request.kind {

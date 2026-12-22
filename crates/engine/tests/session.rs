@@ -1264,6 +1264,46 @@ fn writes_a_program_without_debugging() {
 }
 
 #[test]
+fn knows_the_stack_of_a_program_without_variables() {
+    let Some(program) = compile("no_variables") else {
+        eprintln!("skipped: the compiler is missing");
+        return;
+    };
+    let path = program.to_str().unwrap();
+    let Some(debugger) = Debugger::open("demo", path, "STM32F407VG") else {
+        return;
+    };
+    debugger.start();
+    let stack = debugger.call(GetStackUse { quick: true });
+    assert_eq!((stack.limit, stack.top), (0x2000_0000, 0x2002_0000));
+    fs::remove_file(program).unwrap();
+}
+
+#[test]
+fn erases_the_chip_only_with_its_name() {
+    let Some(debugger) = Debugger::new() else {
+        return;
+    };
+    let erase = |confirm: &str| EraseChip {
+        confirm: confirm.into(),
+    };
+    debugger.call(Connect { program: true });
+    assert!(debugger.fails(erase("yes")).contains("STM32F407VG"));
+    let connected = debugger.call(GetStatus {}).state;
+    assert_ne!(connected, State::Disconnected, "a refusal changes nothing");
+
+    debugger.call(erase("stm32f407vg"));
+    assert_eq!(debugger.call(GetStatus {}).state, State::Disconnected);
+    debugger.call(Connect { program: true });
+
+    let mut project = project::Project::load(&debugger.folder).unwrap();
+    project.target.chip = "nRF52832_xxAA".into();
+    project.save(&debugger.folder).unwrap();
+    let reason = debugger.fails(erase("nRF52832_xxAA"));
+    assert!(reason.contains("only with an STM32"), "{reason}");
+}
+
+#[test]
 fn cancels_build_descendants_without_programming_an_old_image() {
     let Some(debugger) = Debugger::new() else {
         return;

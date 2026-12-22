@@ -2,7 +2,7 @@
 
 # Features
 
-**133 of 167 done**, 26 in preview. The order of work is in the [roadmap](roadmap.md).
+**137 of 167 done**, 22 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -147,7 +147,7 @@
 
 ## Live inspection
 
-21 of 23 done
+22 of 23 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -163,7 +163,7 @@
 | Peripheral registers with their fields, from SVD<br><sub>Tested on a NUCLEO-F446RE in the window</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
 | Change a field, mark what changed, search by name<br><sub>Tested on a NUCLEO-F401RE. Marks and search also on a NUCLEO-F031K6</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
 | Own groups with the registers you use<br><sub>Tested in the window on a NUCLEO-F401RE and a NUCLEO-F031K6</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Live inspection |
-| Warn before reading a register that changes when read<br><sub>Tested on a NUCLEO-F401RE and a NUCLEO-F031K6: the data register of the serial port is marked and not read by itself. The button that reads it anyway was not pressed there. An automated test in the window covers the rest</sub> | ◐ Preview | Live inspection |
+| Warn before reading a register that changes when read<br><sub>Tested on a NUCLEO-F446RE in the window: the data register of the serial port was read only when asked for by hand</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Live inspection |
 | Memory view with changed bytes marked<br><sub>Tested in the window on a NUCLEO-F401RE and a NUCLEO-F031K6</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Live inspection |
 | Any address: RAM, flash, peripherals, external memory<br><sub>RAM, flash and peripherals of a NUCLEO-F401RE. External memory waits for a comparison</sub> | ◐ Preview | Live inspection |
 | Edit, fill and search memory<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
@@ -177,7 +177,7 @@
 
 ## Build and flash
 
-22 of 35 done
+24 of 35 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -185,7 +185,7 @@
 | Cancel a build and prevent automatic programming<br><sub>Tested on macOS with GUI, CLI and MCP clients</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Build and projects |
 | Download the Arm GNU compiler, CMake and Ninja, with a fixed version | [● Done](../crates/tools/src/install.rs) | Build and projects |
 | Download the LLVM compiler for Arm<br><sub>Optional. A starter and the demo were built and debugged on the emulated chip, and the board program at -O2 passed all checks on a NUCLEO-F401RE. The packages for Windows and Linux were not tried</sub> | ◐ Preview | Build and projects |
-| Program, verify and erase flash<br><sub>Writes and verifies ELF files, tested on a NUCLEO-F401RE. There is no command that only erases</sub> | ◐ Preview | Build and projects |
+| Program, verify and erase flash<br><sub>Tested on a NUCLEO-F446RE with J-Link. Only an STM32 can be erased as a whole. Erasing with an ST-LINK was not tried</sub> | [● Done](../crates/engine/tests/session.rs) | Build and projects |
 | Write external flash of the emulated STM32F405 and F407<br><sub>Only the debugger sees it. QEMU has no such memory for the program</sub> | [● Done](../crates/engine/tests/session.rs) | Build and projects |
 | Write external flash of an STM32, with ST's loaders<br><sub>Through STM32CubeProgrammer with an ST-LINK. Tested on an STM32F746G-DISCO. J-Link uses SEGGER's own loaders, which were not tried</sub> | [● Done](../crates/probe-stlink/src/programmer.rs) | Build and projects |
 | Read the option bytes and protection of an STM32<br><sub>Never writes. All values of an STM32F401 and an STM32F031 were the same as in STM32CubeProgrammer. Other chips were not tried</sub> | [● Done](../crates/peripherals/src/options.rs) | Build and projects |
@@ -210,7 +210,7 @@
 | Open CubeMX and other project formats as text or in a registered tool<br><sub>Workspace command for CubeMX, IAR and Keil via OS associations. Manual application selection remains open</sub> | ◐ Preview | Build and projects |
 | Run external static analysis with MISRA C and other safety rule profiles<br><sub>clang-tidy for all own files of the last build, with findings in the list of problems, on the command line and over MCP. The GCC analyzer for STM32 starters. MISRA C is pending</sub> | ◐ Preview | Build and projects |
 | New project from a chip or a board<br><sub>Welcome screen, searchable targets, compatible applications, destination validation and optional first build</sub> | [● Done](../apps/cli/tests/starters.rs) | Build and projects |
-| STM32 HAL blink starters with pinned CubeF0 and CubeF4 packages<br><sub>Standalone builds and vector checks on F031K6, F401RE and F446RE templates. Those for the F401RE and the F031K6 ran on their boards: the LED pin changed every 500 ms. The one for the F446RE waits for its board</sub> | ◐ Preview | Build and projects |
+| STM32 HAL blink starters with pinned CubeF0 and CubeF4 packages<br><sub>Those for the F031K6, F401RE and F446RE ran on their boards: the LED pin changed every 500 ms</sub> | [● Done](../crates/engine/tests/stm32.rs) | Build and projects |
 | Open STM32CubeMX projects that use CMake<br><sub>Inspect one .ioc file and confirm the chip before import. CubeMX launch and regeneration remain open</sub> | ◐ Preview | Build and projects |
 | Flash and RAM use by region, file and symbol | [● Done](../apps/cli/tests/starters.rs) | Build and projects |
 | Stack use by call path, without running<br><sub>Arm Cortex-M and 32-bit RISC-V. Compared with GCC for M0, M4, M33 and six kinds of RISC-V. Calls through pointers, recursion and the ROM are named, not counted</sub> | [● Done](../crates/project/src/stack/tests.rs) | Trace and timing |
@@ -219,14 +219,14 @@
 
 ## Command line and assistants
 
-4 of 6 done
+5 of 6 done
 
 | Function | Status | Step |
 | --- | --- | --- |
 | Commands with readable or JSON output | [● Done](../apps/cli/tests/debugging.rs) | Run control |
 | Every debug function as a command<br><sub>Every debug function of the window. Nearly all were tried on a NUCLEO-F401RE</sub> | ◐ Preview | Live inspection |
 | MCP server for AI assistants<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK: breakpoints, steps, variables, registers and a data breakpoint</sub> | [● Done](../apps/cli/tests/assistant.rs) | Automation |
-| Permission levels: observe, control, modify, destroy<br><sub>Nothing can erase a whole chip yet, so the last level has no tools</sub> | ◐ Preview | Automation |
+| Permission levels: observe, control, modify, destroy<br><sub>Erasing a whole chip and changing option bytes are left to the user. No level of an assistant has a tool for them</sub> | [● Done](../crates/mcp/src/lib.rs) | Automation |
 | Show which client halted or changed something<br><sub>Beside the state, in Build output, with `blinkwright actions` and MCP `recent_actions`</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Automation |
 | Automated tests on real boards, with exit codes<br><sub>`blinkwright test-board`. Results are in docs/hardware.md</sub> | [● Done](../apps/cli/tests/debugging.rs) | Automation |
 

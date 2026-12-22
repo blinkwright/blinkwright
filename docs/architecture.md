@@ -190,7 +190,7 @@ Debugging can damage data or drive real hardware, so the engine enforces these r
 
 - **Assistants read carefully.** A client can ask the engine to refuse all reads that would change a register. The MCP server always does, also for expressions and raw memory. If the chip has no SVD file, it cannot read any peripheral.
 
-Operations belong to four levels. `blinkwright mcp --allow <level>` sets the level of an assistant; there are no destructive tools yet.
+Operations belong to four levels. `blinkwright mcp --allow <level>` sets the level of an assistant; no level has destructive tools.
 
 | Level | Examples | CLI | MCP default |
 | --- | --- | --- | --- |

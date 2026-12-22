@@ -65,12 +65,19 @@ fn listed_firmware(output: &str, serial: &str) -> Option<String> {
 }
 
 pub fn program(program: &Path, serial: &str, options: &Options, elf: &Path) -> Result<()> {
+    let mut work = loader(options, elf)?;
+    work.extend(["-w".into(), elf.into(), "-v".into()]);
+    run(program, serial, options, &work)
+}
+
+pub fn erase(program: &Path, serial: &str, options: &Options) -> Result<()> {
+    run(program, serial, options, &["-e".into(), "all".into()])
+}
+
+fn run(program: &Path, serial: &str, options: &Options, work: &[OsString]) -> Result<()> {
     let output = Command::new(program)
         .args(arguments(serial, options))
-        .args(loader(options, elf)?)
-        .arg("-w")
-        .arg(elf)
-        .arg("-v")
+        .args(work)
         .stdin(Stdio::null())
         .output()
         .map_err(|e| Error::VendorLibrary(format!("{}: {e}", program.display())))?;

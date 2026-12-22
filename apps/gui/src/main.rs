@@ -12,6 +12,7 @@ mod devices_view;
 mod dialogs;
 mod document;
 mod empty;
+mod erase;
 mod export_view;
 mod files;
 mod git;
@@ -100,6 +101,7 @@ actions!(
         OpenState,
         IdentifyProgram,
         ReadOptionBytes,
+        EraseChip,
         StopDebugging,
         Restart,
         StepOver,
@@ -192,6 +194,9 @@ const COMMANDS: &[NamedAction] = &[
         Box::new(OpenState)
     }),
     ("Which commit is on the chip?", || Box::new(IdentifyProgram)),
+    ("Erase the chip: empty the whole flash", || {
+        Box::new(EraseChip)
+    }),
     ("Read the option bytes and protection", || {
         Box::new(ReadOptionBytes)
     }),
@@ -421,6 +426,7 @@ fn menus(recent: Menu) -> Vec<Menu> {
             MenuItem::action("Attach to the Running Program", Attach),
             MenuItem::action("Which Commit Is on the Chip?", IdentifyProgram),
             MenuItem::action("Read the Option Bytes…", ReadOptionBytes),
+            MenuItem::action("Erase the Chip…", EraseChip),
             MenuItem::action("Restart the Program", Restart),
             MenuItem::action("Stop Debugging", StopDebugging),
             item(),

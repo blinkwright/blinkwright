@@ -1420,7 +1420,50 @@ async fn board(
     })?;
     cx.background_executor().timer(SETTLE).await;
     picture("board-linker-script", cx).await?;
+    if env::var_os("BLINKWRIGHT_ERASE").is_some() {
+        erase(workbench, picture, cx).await?;
+    }
     Ok(())
+}
+
+/// Shows the question, erases the chip, and writes the program again.
+async fn erase(
+    workbench: &Entity<Workbench>,
+    picture: &impl AsyncFn(&str, &mut AsyncWindowContext) -> Outcome,
+    cx: &mut AsyncWindowContext,
+) -> Outcome {
+    let folder = cx.update(|_, cx| workbench.read(cx).folder.clone().unwrap())?;
+    let chip = project::Project::load(&folder)?.chip(&folder);
+    for (theme, name) in [
+        (ThemeMode::Light, "board-erase-light"),
+        (ThemeMode::Dark, "board-erase"),
+    ] {
+        cx.update(|window, cx| {
+            Theme::change(theme, Some(window), cx);
+            window.close_dialog(cx);
+            workbench.update(cx, |this, cx| this.ask_to_erase(window, cx));
+        })?;
+        cx.background_executor().timer(SETTLE * 4).await;
+        picture(name, cx).await?;
+    }
+    cx.update(|window, cx| {
+        window.close_dialog(cx);
+        workbench.update(cx, |this, cx| this.erase_chip(chip, window, cx));
+    })?;
+    until(workbench, "erased", cx, |s| {
+        *s.state() == api::State::Disconnected
+    })
+    .await?;
+    picture("board-erased", cx).await?;
+    cx.update(|window, cx| {
+        workbench.update(cx, |this, cx| this.attach(window, cx));
+    })?;
+    until(workbench, "an empty chip", cx, |s| {
+        s.stop()
+            .is_some_and(|stop| stop.explanation.iter().any(|line| line.contains("empty")))
+    })
+    .await?;
+    picture("board-empty", cx).await
 }
 
 /// Saves the crash, and opens it without the chip.
@@ -1573,6 +1616,17 @@ async fn registers(
     if names.received.iter().any(|name| values.contains_key(*name)) {
         return Err("received data was read without a question".into());
     }
+    view.update(cx, |view, cx| {
+        for register in names.received {
+            view.read_by_hand(register, cx);
+        }
+    });
+    cx.background_executor().timer(SETTLE * 3).await;
+    let values = view.read_with(cx, |view, _| view.read_values().clone());
+    if !names.received.iter().any(|name| values.contains_key(*name)) {
+        return Err("the button Read shows no received data".into());
+    }
+    println!("ok received data only by hand");
     picture("board-register-group", cx).await?;
     cx.update(|window, cx| {
         let search = view.read(cx).search();

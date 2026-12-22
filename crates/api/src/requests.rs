@@ -97,6 +97,13 @@ requests! {
     /// output of other tools arrives as events, the reply at the end.
     "program" WriteProgram {} -> Done;
 
+    /// Erases the whole flash of an STM32 and ends debugging. The option bytes
+    /// stay.
+    "erase" EraseChip {
+        /// The name of the chip, from somebody who knows what is lost.
+        confirm: String,
+    } -> Done;
+
     /// The options of a Zephyr or ESP-IDF project, as they would be with these
     /// changes. Saves nothing.
     "config.read" ReadConfig {

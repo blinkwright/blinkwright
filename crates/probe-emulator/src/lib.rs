@@ -84,6 +84,11 @@ fn find() -> Result<PathBuf> {
 }
 
 impl Emulator {
+    fn empty_flash(&mut self) -> Result<()> {
+        let empty = vec![0xFF; options::FLASH_SIZE as usize];
+        self.qemu.gdb.write_memory(options::FLASH, &empty)
+    }
+
     /// Starts the emulator with a halted core and no program.
     pub fn open(chip: &str, loader: Option<Loader>) -> Result<Self> {
         if let Some(esp) = Esp::find(chip) {
@@ -331,9 +336,19 @@ impl Probe for Emulator {
         let erases = options.set(address, value)?;
         self.qemu.gdb.halt()?;
         if erases {
-            let empty = vec![0xFF; options::FLASH_SIZE as usize];
-            self.qemu.gdb.write_memory(options::FLASH, &empty)?;
+            self.empty_flash()?;
         }
+        self.qemu.monitor.reset()
+    }
+
+    fn erase(&mut self) -> Result<()> {
+        if self.options.is_none() {
+            return Err(Error::Unsupported(
+                "of the emulated chips, only the STM32F405 and F407 can be erased".into(),
+            ));
+        }
+        self.qemu.gdb.halt()?;
+        self.empty_flash()?;
         self.qemu.monitor.reset()
     }
 

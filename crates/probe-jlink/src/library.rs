@@ -131,6 +131,7 @@ pub struct Library {
     set_breakpoint: SetBreakpoint,
     clear_breakpoint: WithInt,
     download_file: DownloadFile,
+    erase_chip: Plain,
     device_info: GetDevice,
     get_hw_status: GetHwStatus,
     configure: Configure,
@@ -195,6 +196,7 @@ impl Library {
             set_breakpoint: symbol!("JLINKARM_SetBPEx"),
             clear_breakpoint: symbol!("JLINKARM_ClrBPEx"),
             download_file: symbol!("JLINK_DownloadFile"),
+            erase_chip: symbol!("JLINK_EraseChip"),
             device_info: symbol!("JLINKARM_DEVICE_GetInfo"),
             get_hw_status: symbol!("JLINKARM_GetHWStatus"),
             configure: symbol!("JLINKARM_CORESIGHT_Configure"),
@@ -420,6 +422,17 @@ impl Library {
             code => Err(Error::Target(format!(
                 "J-Link cannot program {} (code {code})",
                 file.display()
+            ))),
+        }
+    }
+
+    pub fn erase(&self) -> Result<()> {
+        // SAFETY: the connection to the chip is open.
+        match unsafe { (self.erase_chip)() } {
+            0.. => Ok(()),
+            code => Err(Error::Target(format!(
+                "J-Link cannot erase the chip (code {code}). Parts of the flash can be \
+                 write-protected, see the option bytes"
             ))),
         }
     }

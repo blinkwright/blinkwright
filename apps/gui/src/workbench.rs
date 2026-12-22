@@ -2224,7 +2224,7 @@ impl Workbench {
     }
 
     /// Whether there is a project with a chip. If not, helps to get there.
-    fn is_ready(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+    pub(crate) fn is_ready(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let project = self.project.read(cx);
         let ready = project.folder().is_some() && project.get().has_target();
         if !ready {

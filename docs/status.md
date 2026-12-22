@@ -8,7 +8,7 @@ The editor, the build, the debugger, the command line and the MCP server work wi
 
 | Board | Probe | Result |
 | --- | --- | --- |
-| NUCLEO-F446RE | Its ST-LINK, turned into a J-Link | All checks passed |
+| NUCLEO-F446RE | Its ST-LINK, turned into a J-Link | All checks passed, also with the HAL starter and in the window |
 | NUCLEO-F401RE | Its ST-LINK/V2-1 | All checks passed, also with FreeRTOS, ThreadX, LLVM and in the window |
 | NUCLEO-F031K6 | Its ST-LINK/V2-1 | All 17 checks that apply passed, also in the window |
 | STM32F746G-DISCO | Its ST-LINK/V2-1, and the same turned into a J-Link | All checks passed with both |
@@ -20,6 +20,9 @@ The details are in [hardware.md](hardware.md).
 
 ## Current development
 
+- The NUCLEO-F446RE with its J-Link passed all 21 checks that apply again, the automatic run of the window and a session over MCP. Its HAL starter changed the LED pin every 500 ms and passed the same 21 checks. Its plain starter passed 15.
+- **Debug → Erase the Chip…** and `blinkwright erase` empty the whole flash of an STM32, with protocol +36. On the NUCLEO-F446RE the flash was empty at four places, a wrong name was refused, and the program could be written again. Not tried with an ST-LINK. Assistants have no tool for it.
+- The use of the stack was unknown for a program without any variables, such as the plain starter. It now takes the end from the linker script. `test-board` skips the checks of SWO in place of failing if nobody knows the speed of the core.
 - The Adafruit ESP32-C6 Feather passed all 18 checks that apply, the automatic run of the window, a session over MCP, and upload and monitor with only its serial port. The monitor named the lines of a crash.
 - Connecting to the ESP32-C6 failed about once in 14 times just after a reset. Its USB port loses data if it is used in the moment when the program changes the clocks, about 0.26 s after the start. Reads are now repeated. The late answer to a command that took too long was also taken for the answer to the next one. Answers now have numbers. Afterwards 40 of 40 connections and 73 starts with constant reads had no error, one of them with the lost data.
 - If a debugger was killed, nothing reached the ESP32-C6 any more until the cable was pulled. What is left in its USB port is now thrown away before each connection. It worked after four forced ends.
@@ -195,7 +198,7 @@ Follow the [delivery checklist](delivery.md) and [feature registry](features.md)
 
 ## Verification on Apple Silicon
 
-`cargo xtask check` passed. On 2026-12-22 the workspace reported 572 passed. Tests that need the internet are ignored. The Linux and Windows checks cover non-GUI targets only. Earlier checks also passed with the ESP32-C3 emulator fixture and both Cube packages available. The first concurrent probe test exposed a transient release failure. Explicit unlock on drop fixed the failure in 100 consecutive repetitions. These tests access no physical target.
+`cargo xtask check` passed. On 2026-12-22 the workspace reported 587 passed. Tests that need the internet are ignored. The Linux and Windows checks cover non-GUI targets only. Earlier checks also passed with the ESP32-C3 emulator fixture and both Cube packages available. The first concurrent probe test exposed a transient release failure. Explicit unlock on drop fixed the failure in 100 consecutive repetitions. These tests access no physical target.
 
 ## Next
 

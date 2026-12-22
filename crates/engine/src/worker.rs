@@ -619,6 +619,30 @@ impl Worker {
         Ok(true)
     }
 
+    fn erase_chip(&mut self, confirm: &str) -> Result<()> {
+        if self.building.is_some() || self.writing {
+            return error("wait for the build to finish before erasing the chip");
+        }
+        let project = self.project()?;
+        let chip = &project.target.chip;
+        if !project::can_erase(chip) {
+            return error("erasing a whole chip works only with an STM32 so far");
+        }
+        if !confirm.eq_ignore_ascii_case(chip) {
+            return error(format!(
+                "nothing was erased. To erase the whole flash, confirm it with the name of the \
+                 chip, {chip}"
+            ));
+        }
+        self.end_session();
+        self.busy("Erasing the flash");
+        let result = open::open(&self.folder, &project, &[])
+            .and_then(|mut opened| erase(&mut *opened.probe));
+        self.tell_breakpoints();
+        self.tell_state();
+        result
+    }
+
     fn job(&self, command: String, client: ClientId, id: u64) -> Job {
         Job {
             folder: self.folder.clone(),
@@ -913,6 +937,10 @@ impl Worker {
                 if self.write_program(client, id)? {
                     return Ok(None);
                 }
+                reply(&request, &())
+            }
+            Call::EraseChip(request) => {
+                self.erase_chip(&request.confirm)?;
                 reply(&request, &())
             }
             Call::ListPorts(request) => reply(&request, &terminal::list()?),
@@ -1762,6 +1790,22 @@ fn start_of(program: &Program, name: &str) -> Option<u32> {
 fn compiler() -> Option<PathBuf> {
     let path = settings::folder()?.join("settings.toml");
     Settings::load(&path).ok()?.tools.compiler
+}
+
+/// Erases the flash of an STM32, and looks at its start afterwards.
+fn erase(probe: &mut dyn probe::Probe) -> Result<()> {
+    const FLASH: u32 = 0x0800_0000;
+    probe.erase()?;
+    let mut start = [0; 1024];
+    probe.read_memory(FLASH, &mut start)?;
+    // Some families have zeros in an empty flash.
+    if start.iter().all(|byte| *byte == 0xFF) || start.iter().all(|byte| *byte == 0) {
+        return Ok(());
+    }
+    error(
+        "the flash is not empty after erasing it. Parts of it can be write-protected, see the \
+         option bytes",
+    )
 }
 
 #[cfg(test)]

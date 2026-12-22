@@ -252,14 +252,37 @@ impl Probe for StLink {
         if nordic::supports(&self.options.chip) {
             return nordic::program(self, elf);
         }
+        let elf = elf.to_owned();
+        self.with_programmer(|tool, serial, options| {
+            programmer::program(tool, serial, options, &elf)
+        })
+    }
+
+    fn erase(&mut self) -> Result<()> {
+        if nordic::supports(&self.options.chip) {
+            return Err(Error::Unsupported(
+                "erasing a whole chip works only with an STM32 so far".into(),
+            ));
+        }
+        self.with_programmer(programmer::erase)
+    }
+}
+
+impl StLink {
+    /// Gives the probe to ST's programmer. The core is halted after a reset when
+    /// this returns.
+    fn with_programmer(
+        &mut self,
+        work: impl FnOnce(&Path, &str, &Options) -> Result<()>,
+    ) -> Result<()> {
         let program = programmer::find()?;
         let Version { hardware, firmware } = self.driver()?.version;
         // Only one program at a time can use the probe.
         self.driver = None;
         let serial = &self.info.serial;
         let result = programmer::check_probe(&program, serial, hardware, firmware)
-            .and_then(|()| programmer::program(&program, serial, &self.options, elf));
-        // Preserve the programming error even when the probe was unplugged.
+            .and_then(|()| work(&program, serial, &self.options));
+        // Preserve the error even when the probe was unplugged.
         result?;
         cortex_m::reset_and_halt(self.driver()?)
     }

@@ -1212,6 +1212,24 @@ impl Session {
                     "Written and started".into()
                 });
             }
+            Command::Erase { confirm: None } => {
+                let chip = Project::load(&self.folder)
+                    .unwrap_or_default()
+                    .chip(&self.folder);
+                if !project::can_erase(&chip) {
+                    return Err("Erasing a whole chip works only with an STM32 so far".into());
+                }
+                let plan = serde_json::json!({ "erased": false, "confirm": chip });
+                self.show(&plan, |_| output::erase_plan(&chip));
+            }
+            Command::Erase {
+                confirm: Some(confirm),
+            } => {
+                self.long_call(EraseChip { confirm })?;
+                self.show(&serde_json::json!({ "erased": true }), |_| {
+                    "The flash is empty".into()
+                });
+            }
             Command::Debug { no_build } => {
                 if !no_build && !self.build()? {
                     return Ok(false);

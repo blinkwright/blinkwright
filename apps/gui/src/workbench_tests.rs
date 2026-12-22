@@ -388,6 +388,12 @@ fn debugs_the_demo(cx: &mut TestAppContext) {
                 .iter()
                 .any(|path| path == "TIM2.CR2")
         });
+        cx.update(|_, cx| {
+            peripherals.update(cx, |view, cx| view.read_by_hand("USART2.DR", cx));
+        });
+        wait(&workbench, &mut cx, "received data by hand", |_, cx| {
+            peripherals.read(cx).read_values().contains_key("USART2.DR")
+        });
     }
 
     // A breakpoint that is switched off keeps its place in the list only.

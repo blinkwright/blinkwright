@@ -234,6 +234,12 @@ impl Probe for JLink {
         self.library.download(elf)?;
         self.reset_and_halt()
     }
+
+    fn erase(&mut self) -> Result<()> {
+        self.library.reset()?;
+        self.library.erase()?;
+        self.reset_and_halt()
+    }
 }
 
 impl Drop for JLink {

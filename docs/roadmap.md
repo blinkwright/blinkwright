@@ -85,7 +85,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** See and change every variable, register and byte of a running board.
 
-24 of 27 functions done, 3 in preview.
+25 of 27 functions done, 2 in preview.
 
 ### Work to do
 
@@ -110,7 +110,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [x] Peripheral registers with their fields, from SVD
 - [x] Change a field, mark what changed, search by name
 - [x] Own groups with the registers you use
-- [ ] Warn before reading a register that changes when read *(preview)*
+- [x] Warn before reading a register that changes when read
 - [x] Memory view with changed bytes marked
 - [ ] Any address: RAM, flash, peripherals, external memory *(preview)*
 - [x] Edit, fill and search memory
@@ -127,7 +127,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** From a new folder to a program running on the board, with nothing else installed by hand.
 
-22 of 34 functions done, 11 in preview.
+24 of 34 functions done, 9 in preview.
 
 ### Work to do
 
@@ -143,7 +143,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [x] Cancel a build and prevent automatic programming
 - [x] Download the Arm GNU compiler, CMake and Ninja, with a fixed version
 - [ ] Download the LLVM compiler for Arm *(preview)*
-- [ ] Program, verify and erase flash *(preview)*
+- [x] Program, verify and erase flash
 - [x] Write external flash of the emulated STM32F405 and F407
 - [x] Write external flash of an STM32, with ST's loaders
 - [x] Read the option bytes and protection of an STM32
@@ -168,7 +168,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [ ] Open CubeMX and other project formats as text or in a registered tool *(preview)*
 - [ ] Run external static analysis with MISRA C and other safety rule profiles *(preview)*
 - [x] New project from a chip or a board
-- [ ] STM32 HAL blink starters with pinned CubeF0 and CubeF4 packages *(preview)*
+- [x] STM32 HAL blink starters with pinned CubeF0 and CubeF4 packages
 - [ ] Open STM32CubeMX projects that use CMake *(preview)*
 - [x] Flash and RAM use by region, file and symbol
 
@@ -211,7 +211,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** A script or an AI assistant works on the same session as you, within limits you set.
 
-3 of 4 functions done, 1 in preview.
+4 of 4 functions done, 0 in preview.
 
 ### Work to do
 
@@ -221,7 +221,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 ### Functions
 
 - [x] MCP server for AI assistants
-- [ ] Permission levels: observe, control, modify, destroy *(preview)*
+- [x] Permission levels: observe, control, modify, destroy
 - [x] Show which client halted or changed something
 - [x] Automated tests on real boards, with exit codes
 

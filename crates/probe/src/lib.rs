@@ -172,6 +172,14 @@ pub trait Probe: Send {
     /// a reset when this returns.
     fn program(&mut self, elf: &Path) -> Result<()>;
 
+    /// Erases the whole flash in the chip. The core is halted after a reset when
+    /// this returns.
+    fn erase(&mut self) -> Result<()> {
+        Err(Error::Unsupported(
+            "only J-Link and ST-LINK can erase a whole chip".into(),
+        ))
+    }
+
     /// Whether [`Probe::set_option_word`] works. Only the emulated chip says so:
     /// wrong option bytes can lock a real one for ever, and no way to write
     /// them was tested yet.

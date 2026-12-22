@@ -1136,6 +1136,11 @@ impl Render for PeripheralsView {
 
 #[cfg(any(test, feature = "measure"))]
 impl PeripheralsView {
+    /// As the button beside a register that changes when it is read.
+    pub fn read_by_hand(&mut self, path: &str, cx: &mut Context<Self>) {
+        self.read_one(path.to_owned(), cx);
+    }
+
     pub fn read_values(&self) -> &HashMap<String, u32> {
         &self.values
     }

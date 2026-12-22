@@ -560,6 +560,15 @@ pub fn heaps(all: &Heaps) -> String {
     all.heaps.iter().map(one).collect::<Vec<_>>().join("\n\n")
 }
 
+pub fn erase_plan(chip: &str) -> String {
+    format!(
+        "This erases the whole flash of the {chip}: the program, and data that it keeps there.\n\
+         The option bytes and memory beside the chip stay. `blinkwright flash` writes your \
+         program again.\n\n\
+         Nothing was changed. To do it, add: --confirm {chip}"
+    )
+}
+
 pub fn option_plan(plan: &OptionPlan) -> String {
     let mut lines = vec!["This would change:".to_owned()];
     lines.extend(plan.steps.iter().map(|step| format!("  {}", step.text())));

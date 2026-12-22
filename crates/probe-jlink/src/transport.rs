@@ -96,7 +96,7 @@ impl Helper {
 
     pub fn call<T: DeserializeOwned>(&mut self, call: Call) -> Result<T> {
         let seconds = match call {
-            Call::Program(_) => 540,
+            Call::Program(_) | Call::Erase => 540,
             Call::Open(..) | Call::Chips | Call::Info => 30,
             _ => 10,
         };
@@ -124,7 +124,7 @@ impl Helper {
             }
         };
         self.terminate();
-        let next = if matches!(call, Call::Program(_)) {
+        let next = if matches!(call, Call::Program(_) | Call::Erase) {
             "Flash contents are uncertain. Reconnect and verify before retrying"
         } else {
             "Check the connection and reconnect the probe"

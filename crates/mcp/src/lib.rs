@@ -385,6 +385,12 @@ mod tests {
         assert!(names(Level::Modify).contains(&"create_project".into()));
         assert!(!control.contains(&"write_memory".into()));
         assert!(names(Level::Modify).contains(&"write_memory".into()));
+        // The user does this, see the safety rules in docs/architecture.md.
+        assert!(
+            !names(Level::Modify)
+                .iter()
+                .any(|name| name.contains("erase"))
+        );
 
         let call =
             r#"{"id":1,"method":"tools/call","params":{"name":"write_memory","arguments":{}}}"#;

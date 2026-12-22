@@ -37,7 +37,8 @@ pub use build::{
 };
 pub use chip::suggest_chip;
 pub use system::{
-    ESP_CHIPS, System, esp_family_name, esp_target, flash_command, images, system, usb_command,
+    ESP_CHIPS, System, can_erase, esp_family_name, esp_target, flash_command, images, system,
+    usb_command,
 };
 
 pub const FILE_NAME: &str = "blinkwright.toml";

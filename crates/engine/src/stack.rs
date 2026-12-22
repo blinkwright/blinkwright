@@ -20,6 +20,10 @@ const LIMITS: [&str; 5] = [
     "_stack_bottom",
 ];
 
+/// Names for the end of the variables. A program without any has no section that
+/// tells it.
+const ENDS: [&str; 5] = ["_bss_end", "_ebss", "__bss_end__", "__bss_end", "_end"];
+
 /// The part of the stack that was filled.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Painted {
@@ -57,7 +61,8 @@ fn place(program: &Program, core: &mut Core) -> Result<Place> {
     if let Some(limit) = named.filter(fits) {
         return Ok(place(limit, "limit of the linker script", false));
     }
-    let Some(end) = program.data_end(top).filter(fits) else {
+    let named = || ENDS.iter().find_map(|name| program.symbol(name));
+    let Some(end) = program.data_end(top).or_else(named).filter(fits) else {
         return error("the program does not say how large the stack is");
     };
     // The heap grows towards the stack. Its end is in a variable of `_sbrk`.

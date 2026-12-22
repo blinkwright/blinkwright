@@ -91,6 +91,12 @@ Without `--record`, the exit code tells whether a check failed, for automated te
 
 ● passed, ✗ failed, – not possible with this chip, probe or program
 
+### NUCLEO-F446RE, 2026-12-22
+
+`stm32-jlink-onboard` · STM32F446RE · J-Link, SEGGER library 10.14 at 4000 kHz, 3300 mV · version 0.0.1+36 · macos aarch64
+
+● program · ● verify · ● registers · ● memory · ● step · ● stack · ● breakpoint · ● live · ● live-memory · ● watchpoint · ● halt · – threads · ● peripherals · ● options · ● swo · ● accesses · ● timeline · – restart · ● fault · ● reset · ● attach · ● swo-left · ● attach-memory
+
 ### nRF52-DK with MCUboot, 2026-12-22
 
 `nrf52-jlink` · nRF52832_xxAA · J-Link, SEGGER library 10.14 at 4000 kHz, 3300 mV · version 0.0.1+35 · macos aarch64

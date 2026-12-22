@@ -1274,6 +1274,9 @@ impl Render for Workbench {
             .on_action(cx.listener(|this, _: &crate::IdentifyProgram, window, cx| {
                 this.identify_program(window, cx);
             }))
+            .on_action(cx.listener(|this, _: &crate::EraseChip, window, cx| {
+                this.ask_to_erase(window, cx);
+            }))
             .on_action(cx.listener(|this, _: &crate::ReadOptionBytes, window, cx| {
                 this.read_option_bytes(window, cx);
             }))

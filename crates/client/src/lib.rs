@@ -265,7 +265,7 @@ fn time_limit(method: &str) -> Duration {
         | api::CompareMemory::METHOD
         | api::FindMemory::METHOD
         | api::FillMemory::METHOD => 3600,
-        api::WriteProgram::METHOD | api::Connect::METHOD => 600,
+        api::WriteProgram::METHOD | api::EraseChip::METHOD | api::Connect::METHOD => 600,
         _ => 60,
     })
 }
