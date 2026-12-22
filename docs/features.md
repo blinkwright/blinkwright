@@ -2,7 +2,7 @@
 
 # Features
 
-**149 of 169 done**, 12 in preview. The order of work is in the [roadmap](roadmap.md).
+**151 of 169 done**, 10 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -178,7 +178,7 @@
 
 ## Build and flash
 
-29 of 36 done
+31 of 36 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -193,7 +193,7 @@
 | Change option bytes and protection of the emulated STM32F405 and F407 | [● Done](../crates/engine/tests/session.rs) | Build and projects |
 | Change option bytes and protection of real chips<br><sub>Always ask first. Never set protection level 2, which is for ever</sub> | ○ Planned | Build and projects |
 | Install everything that the chosen board needs with one button<br><sub>With sizes, and with ST's licence, which the user accepts. ST's HAL and CMSIS for the F0 and F4 and the Pico SDK too. Waits for a complete installation of STM32CubeProgrammer. J-Link from SEGGER's website, then found by itself</sub> | ◐ Preview | Build and projects |
-| Install missing build tools for a starter and recheck its SDK<br><sub>Versioned host packages, ST's drivers for the F0 and F4 and the Pico SDK in GUI, CLI and MCP. Zephyr and ESP-IDF use vendor guides.</sub> | ◐ Preview | Build and projects |
+| Install missing build tools for a starter and recheck its SDK<br><sub>Versioned host packages, ST's drivers for the F0 and F4, the Pico SDK, Zephyr 4.5.1 and ESP-IDF 6.1.1 in GUI, CLI and MCP. Zephyr and ESP-IDF were installed and built with on macOS only</sub> | [● Done](../crates/tools/src/platforms.rs) | Build and projects |
 | Check local tools before creating a project<br><sub>Check Cube package versions, detect Zephyr and ESP-IDF versions and verify stable ESP-IDF targets offline.</sub> | [● Done](../crates/tools/src/sdk.rs) | Build and projects |
 | Board-independent firmware starters<br><sub>Six exact STM32 layouts including STM32F407VG with CCMRAM, local Nordic nRF52 suggestions for Zephyr and eleven ESP-IDF chip targets</sub> | [● Done](../crates/project/src/templates.rs) | Build and projects |
 | Discover MCU names from local vendor catalogs and SDKs<br><sub>Local CubeMX variants, Nordic Zephyr variants, ESP-IDF headers, starter and J-Link names with source versions when available</sub> | [● Done](../crates/engine/src/catalog.rs) | Build and projects |
@@ -210,7 +210,7 @@
 | Inspect Intel HEX addresses, gaps, records and checksums<br><sub>Verified segments with gaps and sample bytes. A segment or an address leads to its record, and each damaged record is listed with the reason</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Build and projects |
 | Switch between Markdown source and rendered preview<br><sub>Passive text, headings, lists, tables and code. No network or active content</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Build and projects |
 | Open CubeMX and other project formats as text or in a registered tool<br><sub>CubeMX is found by itself. For others the system decides, or the user chooses an application for each kind of file</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Build and projects |
-| Run external static analysis with MISRA C and other safety rule profiles<br><sub>clang-tidy for all own files of the last build, with findings in the list of problems, on the command line and over MCP. The GCC analyzer for STM32 starters. MISRA C is pending</sub> | ◐ Preview | Build and projects |
+| Run external static analysis with MISRA C and other safety rule profiles<br><sub>clang-tidy for all own files of the last build, with findings in the list of problems, on the command line and over MCP. The GCC analyzer for STM32 starters. With Cppcheck, 157 of the 201 rules of MISRA C:2025, or 158 of those of 2012 and 2023, some only in part. The project chooses the edition and the rules. This is no proof that a program follows MISRA C</sub> | [● Done](../apps/cli/tests/starters.rs) | Build and projects |
 | New project from a chip or a board<br><sub>Welcome screen, searchable targets, compatible applications, destination validation and optional first build</sub> | [● Done](../apps/cli/tests/starters.rs) | Build and projects |
 | STM32 HAL blink starters with pinned CubeF0 and CubeF4 packages<br><sub>Those for the F031K6, F401RE and F446RE ran on their boards: the LED pin changed every 500 ms</sub> | [● Done](../crates/engine/tests/stm32.rs) | Build and projects |
 | Open STM32CubeMX projects that use CMake<br><sub>Confirm the chip before the import, open the .ioc file in CubeMX, and let CubeMX 6 generate the code again without its window. Tried with CubeMX 6.19 on macOS</sub> | [● Done](../crates/client/src/cubemx.rs) | Build and projects |

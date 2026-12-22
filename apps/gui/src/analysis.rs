@@ -1,4 +1,4 @@
-//! Looks for mistakes with clang-tidy, and lists them with the other problems.
+//! Looks for mistakes with clang-tidy or Cppcheck, and lists them with the other problems.
 
 use std::{
     fs,
@@ -11,7 +11,7 @@ use std::{
 };
 
 use api::Problem;
-use client::analysis::Report;
+use client::analysis::{Report, Rules};
 use gpui_kit::{
     component::{
         ActiveTheme as _, Disableable as _, IconName, Sizable as _, WindowExt as _,
@@ -90,7 +90,7 @@ impl Analysis {
 
 impl Workbench {
     /// Checks all own files of the last build, or stops that.
-    pub fn analyze(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn analyze(&mut self, rules: Rules, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(stop) = &self.analysis.stop {
             stop.store(true, Ordering::Release);
             return;
@@ -109,7 +109,7 @@ impl Workbench {
         };
         let (root, flag) = (folder.clone(), stop.clone());
         let work = cx.background_executor().spawn(async move {
-            client::analysis::run(&root, &[], &|| flag.load(Ordering::Acquire))
+            client::analysis::run(&root, &[], rules, &|| flag.load(Ordering::Acquire))
         });
         cx.spawn_in(window, async move |this, cx| {
             let result = work.await;
@@ -152,10 +152,26 @@ impl Workbench {
             Some(summary) => summary.clone(),
             None => "The analysis finds mistakes that the compiler does not report.".into(),
         };
-        let button = Button::new("analyze").xsmall().ghost();
-        let button = match is_running {
-            true => button.icon(IconName::Square).label("Stop"),
-            false => button.icon(IconName::Search).label("Analyze"),
+        let has_folder = self.folder.is_some();
+        let button = |name: &'static str, label: &'static str, rules: Rules| {
+            Button::new(name)
+                .xsmall()
+                .ghost()
+                .icon(match is_running {
+                    true => IconName::Square,
+                    false => IconName::Search,
+                })
+                .label(label)
+                .disabled(!has_folder)
+                .on_click(cx.listener(move |this, _, window, cx| this.analyze(rules, window, cx)))
+        };
+        let buttons = match is_running {
+            true => vec![button("analyze", "Stop", Rules::Mistakes)],
+            false => vec![
+                button("analyze", "Analyze", Rules::Mistakes),
+                button("misra", "MISRA C", Rules::Misra)
+                    .tooltip("Checks the rules of MISRA C that Cppcheck knows"),
+            ],
         };
         h_flex()
             .flex_none()
@@ -164,10 +180,17 @@ impl Workbench {
             .text_xs()
             .text_color(cx.theme().muted_foreground)
             .child(div().flex_1().truncate().child(text))
+            .children(buttons)
             .child(
-                button
-                    .disabled(self.folder.is_none())
-                    .on_click(cx.listener(|this, _, window, cx| this.analyze(window, cx))),
+                Button::new("misra-rules")
+                    .xsmall()
+                    .ghost()
+                    .icon(IconName::Settings2)
+                    .tooltip("Choose the rules of MISRA C")
+                    .disabled(!has_folder)
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.choose_misra_rules(window, cx);
+                    })),
             )
     }
 }

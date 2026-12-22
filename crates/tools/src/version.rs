@@ -8,7 +8,10 @@ use std::{
     time::{Duration, Instant},
 };
 
-use crate::{Tool, compilers, cube, folders, pico::pico_version, program, search_path};
+use crate::{
+    Tool, compilers, cube, folders, idf_version, pico::pico_version, program, search_path,
+    zephyr_version,
+};
 
 /// A program that does not answer by then is not asked again.
 const LONGEST: Duration = Duration::from_secs(10);
@@ -20,6 +23,8 @@ pub fn version(tool: Tool, path: &Path) -> Option<String> {
     }
     match tool {
         Tool::PicoSdk => pico_version(path.parent()?),
+        Tool::Zephyr => zephyr_version(path.parent()?.parent()?),
+        Tool::EspIdf => idf_version(path.parent()?.parent()?),
         // A library, which tells its version only by its folder.
         Tool::JLink => segger(&dunce::canonicalize(path).ok()?),
         Tool::Compiler => number(&ask(path, "-dumpfullversion")?),

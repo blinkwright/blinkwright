@@ -86,7 +86,28 @@ On the command line, `blinkwright install --board nucleo-f446re` does the same. 
 
 `blinkwright install --board emulator` installs all missing managed packages for that starter. The command prints a fresh check. An empty managed list downloads nothing. The report can still show missing external dependencies. `starters --board ID --json` includes the managed package ID, source URL and SHA-256 digest.
 
-Use **Open guide** to follow the [Zephyr setup for your OS](https://docs.zephyrproject.org/latest/develop/getting_started/index.html) or the [Espressif Installation Manager guide](https://docs.espressif.com/projects/idf-im-ui/en/latest/). SDKs, the J-Link software and QEMU use external installers. Creating files alone does not download tools, build, flash or attach to a board.
+### Zephyr and ESP-IDF
+
+*Settings → Tools*, the last page of a new project, `blinkwright install zephyr` and `blinkwright install esp-idf` install them, for you and for all projects. An installation that is already there is used first.
+
+| | Zephyr 4.5.1 | ESP-IDF 6.1.1 |
+| --- | --- | --- |
+| Has | `west`, the compiler for Arm chips, and what Nordic's chips need | All compilers for the ESP32 chips, OpenOCD and the Python packages |
+| Downloads | About 0.5 GB | About 1.1 GB |
+| Space on the disk | 3 GB | 6 GB while it installs, then 5 GB |
+| Needs before | Python 3.12, Git and CMake | Python 3.10 |
+
+The drivers of other vendors for Zephyr are left out, because they are large. To add those of ST:
+
+```bash
+cd "<folder of Blinkwright>/tools/zephyr-4.5.1"      # `blinkwright doctor` shows it
+.venv/bin/west config manifest.project-filter -- "$(.venv/bin/west config manifest.project-filter),+hal_stm32"
+.venv/bin/west update --narrow -o=--depth=1 hal_stm32
+```
+
+Installed and built with on macOS with an Apple processor: Zephyr for the nRF52832 and the nRF54L15, ESP-IDF for the ESP32 and the ESP32-C6. Windows and Linux were not tried.
+
+To install them on your own, use **Open guide** to follow the [Zephyr setup for your OS](https://docs.zephyrproject.org/latest/develop/getting_started/index.html) or the [Espressif Installation Manager guide](https://docs.espressif.com/projects/idf-im-ui/en/latest/). The J-Link software and QEMU use external installers. Creating files alone does not download tools, build, flash or attach to a board.
 
 For an ambiguous output, specify `program = "build/app.elf"` under `[build]` in `blinkwright.toml`. A framework build must supply its application metadata. A failed build blocks programming until a successful build in the current engine. A client timeout stops waiting locally. Inspect the running operation before retrying.
 
@@ -391,7 +412,35 @@ blinkwright analyze src/motor.c     # only these
 - Folders of vendors such as `Drivers` and `Middlewares`, and generated files, are left out. Name a file to check it anyway.
 - A file that Clang cannot read is listed as not checked. Clang does not know the Xtensa cores of the ESP32, S2 and S3.
 - The command ends with 1 if it found something or could not check a file.
-- The group `cert` has some rules of CERT C. This is no proof that a program follows CERT C or MISRA C.
+- The group `cert` has some rules of CERT C. This is no proof that a program follows CERT C.
+
+### MISRA C
+
+**Problems → MISRA C**, **Project → Check MISRA C Rules**, `blinkwright analyze --misra` and MCP `analyze_code` with `misra` check rules of MISRA C with [Cppcheck](https://cppcheck.sourceforge.io) (`brew install cppcheck`, 2.23 was tried). It also needs Python. Nothing is checked unless you ask for it.
+
+The button beside it, **Project → Choose MISRA C Rules…**, `blinkwright misra` and MCP `misra_rules` and `choose_misra_rules` show the rules and switch each one on or off:
+
+```bash
+blinkwright misra                       # all rules, on or off
+blinkwright misra --off 8.7 11.4        # these no longer count
+blinkwright misra --on 15.5
+blinkwright misra --edition 2012        # or 2023, 2025
+```
+
+The choice is saved in `blinkwright.toml`, so all who work on the project have the same one:
+
+```toml
+[analysis]
+misra = "2025"
+misra_off = ["8.7", "11.4"]
+```
+
+- Of the 201 rules of MISRA C:2025, 157 are checked, some only in part. Of the 200 rules of 2012 with its amendments and of 2023, it is 158. The directives are not checked. **This is no proof that a program follows MISRA C.** That needs a commercial tool and a person who judges the exceptions.
+- Rule 15.5 is off in the edition of 2025, because this edition leaves it to the project.
+- Cppcheck does not know 8.18 and 8.19, which are new in 2025. Blinkwright checks these two itself, by the structure of the text.
+- One exception is a comment above the line, with the name in brackets behind the finding: `// cppcheck-suppress misra-c2012-11.4`. More of them go into `misra-suppressions.txt` in the project, in the format of Cppcheck. This file does not count for 8.18 and 8.19.
+- The descriptions are our own, because the texts of the rules belong to MISRA. If you have bought them, put them into `misra-rules.txt` in the project, in the format that Cppcheck describes for `--rule-texts`.
+- If the `cppcheck` that is found is Cppcheck Premium, its own MISRA check is asked. This was not tried.
 
 ### Compiler analysis
 
@@ -442,7 +491,7 @@ blinkwright new <name> --board <id>         Create a new child folder
 blinkwright init [--chip <name> | --board <name>] [--probe <id>] [--interface swd|jtag] [--speed <kHz>]
 blinkwright doctor                          Which programs are installed, and their versions
 blinkwright install --board ID              Install missing managed tools for this starter
-blinkwright install [tool]...               Download the missing ones: compiler, cmake, ninja, clangd. `llvm` only by name
+blinkwright install [tool]...               Download the missing ones: compiler, cmake, ninja, clangd. `llvm`, `zephyr`, `esp-idf`, `pico-sdk`, `cube-f0` and `cube-f4` only by name
 blinkwright probes
 blinkwright chips [text] [--sources]
 blinkwright loaders

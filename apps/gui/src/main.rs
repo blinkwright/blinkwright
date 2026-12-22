@@ -22,6 +22,7 @@ mod led;
 mod line_edits;
 #[cfg(feature = "measure")]
 mod measure;
+mod misra_view;
 mod option_view;
 mod palette;
 mod plan_view;
@@ -93,6 +94,8 @@ actions!(
         ShowDevices,
         ShowBuildPlan,
         AnalyzeCode,
+        CheckMisra,
+        ChooseMisraRules,
         ShowSize,
         WriteProgram,
         ShowSerial,
@@ -181,6 +184,12 @@ const COMMANDS: &[NamedAction] = &[
     }),
     ("Analyze the source: find mistakes with clang-tidy", || {
         Box::new(AnalyzeCode)
+    }),
+    ("Check rules of MISRA C with Cppcheck", || {
+        Box::new(CheckMisra)
+    }),
+    ("Rules of MISRA C: choose those that count", || {
+        Box::new(ChooseMisraRules)
     }),
     ("Firmware size: flash and RAM", || Box::new(ShowSize)),
     ("Export firmware as HEX or BIN", || Box::new(ExportFirmware)),
@@ -399,6 +408,8 @@ fn menus(recent: Menu) -> Vec<Menu> {
             MenuItem::action("Serial Port", ShowSerial),
             item(),
             MenuItem::action("Analyze the Source", AnalyzeCode),
+            MenuItem::action("Check MISRA C Rules", CheckMisra),
+            MenuItem::action("Choose MISRA C Rules…", ChooseMisraRules),
             MenuItem::action("Firmware Size…", ShowSize),
             MenuItem::action("Export Firmware…", ExportFirmware),
             MenuItem::action("Build Commands…", ShowBuildPlan),

@@ -1159,6 +1159,104 @@ fn builds_a_program_for_the_pico() {
     fs::remove_dir_all(root).ok();
 }
 
+/// With the real Cppcheck. Skipped on computers without it.
+#[test]
+fn checks_only_the_misra_rules_that_the_project_wants() {
+    if tools::cppcheck().is_none() {
+        eprintln!("skipped: Cppcheck is not installed");
+        return;
+    }
+    let root = std::env::temp_dir().join(format!("blinkwright-misra-{}", std::process::id()));
+    fs::create_dir_all(&root).unwrap();
+    let folder = project::create_project(&root, "rules", "stm32f401cc").unwrap();
+    let (build, main) = (folder.join("build"), folder.join("src/main.c"));
+    fs::create_dir_all(&build).unwrap();
+    fs::write(build.join("CMakeCache.txt"), "").unwrap();
+    // An octal number, a variable without a value, and a reserved name.
+    let text = "#define __FOO 1\nstatic int a = 010;\nint f(void) { int x; return x + a; }\n\
+        void g(void) { __asm volatile(\"dsb\"); }\n";
+    fs::write(&main, text).unwrap();
+    let calls = serde_json::json!([{"directory": build, "file": main, "command": "cc -c main.c"}]);
+    fs::write(build.join("compile_commands.json"), calls.to_string()).unwrap();
+    let run = |arguments: &[&str]| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_blinkwright"));
+        let output = command.current_dir(&folder).args(arguments).output();
+        let output = output.unwrap();
+        let text = String::from_utf8_lossy(&output.stdout).into_owned();
+        (text, String::from_utf8_lossy(&output.stderr).into_owned())
+    };
+    // The numbers of the rules, and the names that allow them in a comment.
+    let found = |report: &Value| {
+        let findings = report["findings"].as_array().unwrap().iter();
+        let found = findings.map(|finding| {
+            let message = finding["message"].as_str().unwrap();
+            let number = message.split(' ').nth(1).unwrap().to_owned();
+            (number, finding["rules"][0].as_str().unwrap().to_owned())
+        });
+        found.collect::<Vec<_>>()
+    };
+    let check = || found(&serde_json::from_str(&run(&["analyze", "--misra", "--json"]).0).unwrap());
+    let has = |found: &[(String, String)], number: &str, name: &str| {
+        found
+            .iter()
+            .any(|(a, b)| (a.as_str(), b.as_str()) == (number, name))
+    };
+    let all = check();
+    assert!(has(&all, "7.1", "misra-c2012-7.1"), "{all:?}");
+    assert!(has(&all, "9.1", "uninitvar"), "{all:?}");
+    assert!(has(&all, "20.15", "misra-c2012-21.1"), "{all:?}");
+    // Assembly is no call of an unknown function.
+    assert!(!all.iter().any(|(number, _)| number == "17.3"), "{all:?}");
+
+    let (text, _) = run(&["misra", "--off", "7.1", "9.1"]);
+    assert!(text.contains("off 7.1 "), "{text}");
+    let some = check();
+    assert_eq!(some.len(), all.len() - 2, "{some:?}");
+    let (_, error) = run(&["misra", "--off", "99.1"]);
+    assert!(error.contains("99.1"), "{error}");
+    let (_, error) = run(&["misra", "--edition", "1998"]);
+    assert!(error.contains("2012, 2023 or 2025"), "{error}");
+    assert_eq!(check(), some);
+
+    // An assistant sees and changes the same choice.
+    let ask = |name: &str, arguments: Value| {
+        let mut server = Command::new(env!("CARGO_BIN_EXE_blinkwright"))
+            .args(["mcp", "--allow", "modify"])
+            .current_dir(&folder)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let call = serde_json::json!({"id": 1, "jsonrpc": "2.0", "method": "tools/call",
+            "params": {"name": name, "arguments": arguments}});
+        writeln!(server.stdin.take().unwrap(), "{call}").unwrap();
+        let output = server.wait_with_output().unwrap();
+        let reply: Value = serde_json::from_slice(&output.stdout).unwrap();
+        let content = reply["result"]["content"][0]["text"].as_str().unwrap();
+        serde_json::from_str::<Value>(content).unwrap_or_else(|_| panic!("{reply}"))
+    };
+    let rules = ask("misra_rules", serde_json::json!({}));
+    let octal = |rules: &Value| {
+        let mut rules = rules["rules"].as_array().unwrap().iter();
+        rules.find(|rule| rule["number"] == "7.1").unwrap()["on"] == true
+    };
+    assert!(!octal(&rules));
+    let change = serde_json::json!({"edition": "2012", "on": ["7.1", "9.1"]});
+    let rules = ask("choose_misra_rules", change);
+    assert!(octal(&rules) && rules["edition"] == "2012");
+    let report = ask(
+        "analyze_code",
+        serde_json::json!({"misra": true, "limit": 100}),
+    );
+    let old = found(&report);
+    assert!(has(&old, "7.1", "misra-c2012-7.1"), "{old:?}");
+    assert!(has(&old, "21.1", "misra-c2012-21.1"), "{old:?}");
+    if let Ok(client) = client::Client::connect_existing(&folder, |_| {}) {
+        client.call(&api::Shutdown {}).unwrap();
+    }
+    fs::remove_dir_all(root).ok();
+}
+
 /// Needs clang-tidy, a compiler, CMake and Ninja.
 #[test]
 fn analysis_agrees_between_command_line_and_assistant() {

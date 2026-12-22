@@ -12,7 +12,7 @@ use std::{
 
 use serde_json::Value;
 
-use crate::{Tool, children, find, nordic, program, search_path};
+use crate::{Tool, children, find, nordic, platforms, program, search_path};
 
 /// What a command needs to find the tools of a framework.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -50,7 +50,7 @@ pub(crate) fn homes(names: &[&str]) -> Vec<PathBuf> {
     })
 }
 
-fn scripts(python: &Path) -> PathBuf {
+pub(crate) fn scripts(python: &Path) -> PathBuf {
     python.join(if cfg!(windows) { "Scripts" } else { "bin" })
 }
 
@@ -69,6 +69,7 @@ pub fn zephyr_workspace(folder: &Path) -> Option<PathBuf> {
     // Where Nordic puts its versions of Zephyr.
     let nordic = nordic::places();
     places.extend(nordic.iter().flat_map(|folder| children(folder, "v")));
+    places.extend(platforms::own(platforms::ZEPHYR));
     places.into_iter().find(|folder| is_workspace(folder))
 }
 
@@ -106,7 +107,9 @@ pub fn zephyr(folder: &Path, compiler: Option<&Path>) -> io::Result<Environment>
     if env::var_os("ZEPHYR_TOOLCHAIN_VARIANT").is_some() {
         return Ok(environment);
     }
-    if let Some(sdk) = zephyr_sdk() {
+    // Blinkwright puts the fitting one beside it.
+    let beside = children(&workspace, "zephyr-sdk-").into_iter().next();
+    if let Some(sdk) = beside.or_else(zephyr_sdk) {
         environment.set("ZEPHYR_SDK_INSTALL_DIR", sdk);
     } else if let Some(root) = arm_compiler(compiler) {
         // Builds for all Arm chips too.
@@ -132,7 +135,10 @@ fn zephyr_sdk() -> Option<PathBuf> {
     let installed = places
         .iter()
         .flat_map(|place| children(place, "zephyr-sdk-"));
+    let own = platforms::own(platforms::ZEPHYR);
+    let own = own.map(|own| children(&own, "zephyr-sdk-"));
     let all = chosen.into_iter().chain(installed);
+    let all = all.chain(own.into_iter().flatten());
     all.into_iter()
         .find(|folder| folder.join("sdk_version").is_file())
 }
@@ -172,7 +178,10 @@ pub fn esp_idf() -> Option<EspIdf> {
     }
     let windows = PathBuf::from(r"C:\Espressif");
     let tools = tools.unwrap_or(if windows.is_dir() { windows } else { usual });
-    let folder = places.into_iter().find(is_idf)?;
+    if let Some(folder) = places.into_iter().find(is_idf) {
+        return Some(EspIdf { folder, tools });
+    }
+    let (folder, tools) = platforms::own_idf()?;
     Some(EspIdf { folder, tools })
 }
 

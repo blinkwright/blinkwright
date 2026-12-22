@@ -23,6 +23,8 @@ use gpui_kit::{
 };
 use language::lsp_types::DiagnosticSeverity;
 
+use client::analysis::Rules;
+
 use crate::{
     Attach, Build, ClearBreakpoints, CloneRepository, CloseTab, DebugMode, EditBreakpoint,
     EditMode, FileChanges, FileHistory, FindUses, FormatFile, GitFetch, GitPull, GitPush, GoBack,
@@ -1381,8 +1383,16 @@ impl Render for Workbench {
                 this.show_size(window, cx);
             }))
             .on_action(cx.listener(|this, _: &crate::AnalyzeCode, window, cx| {
-                this.analyze(window, cx);
+                this.analyze(Rules::Mistakes, window, cx);
             }))
+            .on_action(cx.listener(|this, _: &crate::CheckMisra, window, cx| {
+                this.analyze(Rules::Misra, window, cx);
+            }))
+            .on_action(
+                cx.listener(|this, _: &crate::ChooseMisraRules, window, cx| {
+                    this.choose_misra_rules(window, cx);
+                }),
+            )
             .on_action(cx.listener(|this, _: &crate::ShowBuildPlan, window, cx| {
                 this.show_build_plan(window, cx);
             }))

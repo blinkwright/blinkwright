@@ -1949,6 +1949,87 @@ fn lists_what_the_analysis_finds(cx: &mut TestAppContext) {
     });
 }
 
+/// With the real Cppcheck. Skipped on computers without it.
+#[gpui_kit::test]
+fn lists_the_misra_rules_that_are_not_kept(cx: &mut TestAppContext) {
+    if tools::cppcheck().is_none() {
+        eprintln!("skipped: Cppcheck is not installed");
+        return;
+    }
+    let project = Project::new("misra");
+    let folder = project.0.join("firmware/demo");
+    let build = folder.join("build");
+    fs::create_dir(&build).unwrap();
+    fs::write(build.join("CMakeCache.txt"), "").unwrap();
+    let sources = [
+        ("a.c", "extern int value;\nint value = 010;\n"),
+        (
+            "b.c",
+            "// cppcheck-suppress misra-c2012-7.1\nstatic int other = 010;\n",
+        ),
+    ];
+    let calls = sources.map(|(name, text)| {
+        let file = project.file(name);
+        fs::write(&file, text).unwrap();
+        serde_json::json!({"directory": build, "file": file, "command": "cc -c x.c"})
+    });
+    let calls = serde_json::to_string(&calls).unwrap();
+    fs::write(build.join("compile_commands.json"), calls).unwrap();
+    let (workbench, mut cx) = open(&project, cx);
+    let check = |cx: &mut VisualTestContext| {
+        cx.update(|window, cx| window.dispatch_action(Box::new(crate::CheckMisra), cx));
+        wait(&workbench, cx, "the end", |w, _| !w.analysis.is_running());
+        let found = workbench.read_with(cx, |w, cx| w.found_problems(cx));
+        let found = found.into_iter().map(|problem| {
+            let name = problem.file.file_name().unwrap().to_string_lossy();
+            (name.into_owned(), problem.line, problem.message)
+        });
+        found.collect::<Vec<_>>()
+    };
+    let octal = |(name, line, text): &(String, u32, String)| {
+        (name.as_str(), *line) == ("a.c", 2) && text.contains("7.1 (Required): an octal number")
+    };
+    let found = check(&mut cx);
+    assert!(found.iter().any(octal), "{found:?}");
+    // Cppcheck does not know this new rule yet.
+    let is_new = |(name, line, text): &(String, u32, String)| {
+        (name.as_str(), *line) == ("a.c", 1) && text.contains("MISRA 8.19")
+    };
+    assert!(found.iter().any(is_new), "{found:?}");
+    let in_b = |(name, _, text): &(String, u32, String)| name == "b.c" && text.contains("7.1");
+    assert!(!found.iter().any(in_b), "a comment allows it");
+
+    // An older edition does not have it.
+    let settings = folder.join("blinkwright.toml");
+    let text = fs::read_to_string(&settings).unwrap_or_default();
+    fs::write(&settings, format!("{text}\n[analysis]\nmisra = \"2012\"\n")).unwrap();
+    assert!(!check(&mut cx).iter().any(is_new));
+
+    // The project can switch a rule off.
+    let project_file = workbench.read_with(&cx, |w, _| w.project.clone());
+    let view = cx.update(|window, cx| crate::misra_view::open(project_file, window, cx));
+    cx.run_until_parked();
+    view.update_in(&mut cx, |view, window, cx| {
+        view.switch("7.1", false, window, cx)
+    });
+    let text = fs::read_to_string(&settings).unwrap();
+    assert!(text.contains("misra_off = [\"7.1\"]"), "{text}");
+    assert!(!check(&mut cx).iter().any(octal));
+    let choice = client::analysis::choose_misra(&folder, None, &["7.1".into()], &[]);
+    assert!(choice.unwrap().misra_off.is_empty());
+    assert!(check(&mut cx).iter().any(octal));
+
+    // A project can allow exceptions, and can have the texts of the rules.
+    fs::write(folder.join("misra-suppressions.txt"), "misra-c2012-7.1\n").unwrap();
+    assert!(!check(&mut cx).iter().any(octal));
+    fs::remove_file(folder.join("misra-suppressions.txt")).unwrap();
+    let texts = "Appendix A Summary of guidelines\nRule 7.1 Required\nText of the rule\n";
+    fs::write(folder.join("misra-rules.txt"), texts).unwrap();
+    let found = check(&mut cx);
+    let has_text = |(.., text): &(String, u32, String)| text.contains("Text of the rule");
+    assert!(found.iter().any(has_text), "{found:?}");
+}
+
 /// With the real clangd. Skipped on computers without it.
 #[gpui_kit::test]
 fn applies_a_correction_of_clangd(cx: &mut TestAppContext) {

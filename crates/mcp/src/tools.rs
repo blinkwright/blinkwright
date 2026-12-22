@@ -691,9 +691,10 @@ const TOOLS: &[Tool] = &[
         name: "analyze_code",
         title: "Analyze the source",
         level: Level::Control,
-        description: "Looks for mistakes in the C and C++ files of the last build with clang-tidy, by the rules in .clang-tidy or a selection for firmware. Changes nothing and needs no chip. `unread` names files that could not be checked, so an empty list of findings is no proof for them.",
+        description: "Looks for mistakes in the C and C++ files of the last build with clang-tidy, by the rules in .clang-tidy or a selection for firmware. With `misra` it checks a part of the rules of MISRA C with Cppcheck, in the edition that the project names, 2025 without it. Changes nothing and needs no chip. `unread` names files that could not be checked, so an empty list of findings is no proof for them.",
         properties: || {
             json!({"files":{"type":"array","items":{"type":"string"},"description":"Source files in the project. Default: all of the last build, without folders of vendors"},
+            "misra":{"type":"boolean","description":"Check MISRA C in place of probable mistakes"},
             "limit":{"type":"integer","minimum":1,"maximum":100,"description":"Number of findings, errors first. Default 50"}})
         },
         required: &[],
@@ -703,9 +704,19 @@ const TOOLS: &[Tool] = &[
             struct Wanted {
                 #[serde(default)]
                 files: Vec<String>,
+                #[serde(default)]
+                misra: bool,
                 limit: Option<usize>,
             }
-            let Wanted { files, limit } = read(arguments)?;
+            let Wanted {
+                files,
+                misra,
+                limit,
+            } = read(arguments)?;
+            let rules = match misra {
+                true => client::analysis::Rules::Misra,
+                false => client::analysis::Rules::Mistakes,
+            };
             let limit = limit.unwrap_or(50);
             if !(1..=MOST_ENTRIES).contains(&limit) {
                 return Err("Use a limit between 1 and 100.".into());
@@ -713,12 +724,49 @@ const TOOLS: &[Tool] = &[
             let files = files.iter().map(|file| workspace_file(chip, file));
             let files = files.collect::<Result<Vec<_>>>()?;
             let stop = || chip.check_cancelled().is_err();
-            let mut report = client::analysis::run(&chip.path("."), &files, &stop)?;
+            let mut report = client::analysis::run(&chip.path("."), &files, rules, &stop)?;
             let total = report.findings.len();
             report.findings.truncate(limit);
             let mut result = to_json(&report)?;
             result["total_findings"] = json!(total);
             Ok(result)
+        },
+    },
+    Tool {
+        name: "misra_rules",
+        title: "MISRA C rules",
+        level: Level::Observe,
+        description: "The edition of MISRA C that the project uses, and the rules that analyze_code can check with `misra`, each on or off.",
+        properties: || json!({}),
+        required: &[],
+        run: |chip, arguments| {
+            let Nothing {} = read(arguments)?;
+            misra(chip, None, &[], &[])
+        },
+    },
+    Tool {
+        name: "choose_misra_rules",
+        title: "Choose MISRA C rules",
+        level: Level::Modify,
+        description: "Switches rules of MISRA C on or off for analyze_code, or changes the edition, and saves it in blinkwright.toml. Do not switch rules off only to have fewer findings: ask the user.",
+        properties: || {
+            json!({"edition":{"type":"string","enum":["2012","2023","2025"]},
+            "on":{"type":"array","items":{"type":"string"},"description":"Numbers such as 15.5"},
+            "off":{"type":"array","items":{"type":"string"},"description":"Numbers such as 8.7"}})
+        },
+        required: &[],
+        run: |chip, arguments| {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct Choice {
+                edition: Option<String>,
+                #[serde(default)]
+                on: Vec<String>,
+                #[serde(default)]
+                off: Vec<String>,
+            }
+            let Choice { edition, on, off } = read(arguments)?;
+            misra(chip, edition.as_deref(), &on, &off)
         },
     },
     Tool {
@@ -2582,6 +2630,12 @@ fn read_threads(chip: &mut Chip, arguments: Value) -> Result<Value> {
     let mut result = to_json(thread)?;
     result["functions"] = functions?;
     Ok(result)
+}
+
+fn misra(chip: &Chip, edition: Option<&str>, on: &[String], off: &[String]) -> Result<Value> {
+    let wanted = client::analysis::choose_misra(&chip.path("."), edition, on, off)?;
+    let rules = client::analysis::misra_rules(&wanted);
+    Ok(json!({ "edition": wanted.misra, "rules": rules }))
 }
 
 fn read_stack(chip: &mut Chip, arguments: Value) -> Result<Value> {

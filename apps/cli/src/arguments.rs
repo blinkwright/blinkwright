@@ -101,8 +101,23 @@ pub enum Command {
     },
     /// Look for mistakes in the source with clang-tidy, without a chip. Exits with 1 if it finds any
     Analyze {
+        /// Check rules of MISRA C in place of it, with Cppcheck
+        #[arg(long)]
+        misra: bool,
         /// Source files. Default: all of the last build, without folders of vendors
         files: Vec<PathBuf>,
+    },
+    /// Show and choose the rules of MISRA C that `analyze --misra` checks
+    Misra {
+        /// 2012, 2023 or 2025
+        #[arg(long)]
+        edition: Option<String>,
+        /// Rules that shall count, such as 15.5
+        #[arg(long, value_name = "RULE", num_args = 1..)]
+        on: Vec<String>,
+        /// Rules that shall not count, such as 8.7
+        #[arg(long, value_name = "RULE", num_args = 1..)]
+        off: Vec<String>,
     },
     /// Show what `build` runs, and how it calls the compiler and the linker. Builds nothing
     BuildPlan {
@@ -755,6 +770,10 @@ pub enum Download {
     CubeF4,
     /// The SDK of the Raspberry Pi Pico. Only installed if it is named here
     PicoSdk,
+    /// Zephyr with Nordic's drivers and a compiler. Only installed if it is named here
+    Zephyr,
+    /// ESP-IDF with its compilers. Only installed if it is named here
+    EspIdf,
 }
 
 impl From<Download> for tools::Tool {
@@ -769,6 +788,8 @@ impl From<Download> for tools::Tool {
             Download::CubeF0 => Self::CubeF0,
             Download::CubeF4 => Self::CubeF4,
             Download::PicoSdk => Self::PicoSdk,
+            Download::Zephyr => Self::Zephyr,
+            Download::EspIdf => Self::EspIdf,
         }
     }
 }

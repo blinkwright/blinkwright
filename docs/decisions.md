@@ -126,3 +126,21 @@ The owner allowed the packages of the xPack project, which need no installer. Bo
 Together, 25 of 30 tests of a session failed with 9.2.4. With 8.2.6 only the data breakpoints were tried.
 
 An emulator that hangs is worse than one that must be installed, so `blinkwright install` does not offer it, and versions before 10 are refused. Look again when xPack has QEMU 11 or later: run `cargo test -p engine --test session` with it first in `PATH`. The host tools of the Zephyr SDK were not tried.
+
+## 18. MISRA C comes from Cppcheck
+
+A checker of our own would take years to become as good. Cppcheck is free, reads the calls of the compiler, and its addon knows most rules. The user installs it.
+
+- **The newest edition is the default.** Cppcheck 2.23 can report by the editions of 2012, 2023 and 2025. The numbers of checked rules were counted in its source. Count again when Cppcheck changes: the rules of its addon, those in `idMappingMisraC`, and the lists of the editions.
+- **Two checks are our own.** 8.18 and 8.19 need only the structure of a file, so they are in `crates/client/src/analysis/later.rs`. 11.11 and 19.3, also new in 2025, need the types and the flow of the data. They are not checked, and the list does not show them.
+- **The descriptions are our own.** MISRA sells the texts of the rules and allows no copies.
+- **GitHub's CodeQL queries** for coding standards are free, but the program that runs them is generally not for private code. This was not looked at in detail.
+
+## 19. Zephyr and ESP-IDF are installed by their own programs
+
+Both consist of hundreds of parts that change with each version, and only `west` and `idf_tools.py` know them. So `crates/tools/src/platforms.rs` runs these in place of a list of our own. The versions of both are fixed. The package of ESP-IDF also has a fixed SHA-256, and `idf_tools.py` checks its tools. The Python packages come from PyPI in the version that fits on that day.
+
+- **In the last place at once.** A Python environment has absolute paths and cannot be moved. A file that is written last marks a complete installation, and one that was cut off is removed by the next.
+- **Zephyr with few modules.** All of them would be several GB. The drivers of ST alone took longer than all the rest.
+- **ESP-IDF for all chips.** Only one chip would save about 240 MB, and the next project would need another installation.
+- **Nothing outside of the folder of Blinkwright.** `west sdk install` makes its SDK known to every CMake of the user. It gets another home folder for this step.

@@ -965,7 +965,10 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
         if env::var_os("BLINKWRIGHT_ANALYZE").is_some() {
             // Needs a project that was built, and clang-tidy.
             wait(cx, SETTLE * 4).await;
-            action(Box::new(crate::AnalyzeCode), cx)?;
+            match env::var("BLINKWRIGHT_ANALYZE").as_deref() {
+                Ok("misra") => action(Box::new(crate::CheckMisra), cx)?,
+                _ => action(Box::new(crate::AnalyzeCode), cx)?,
+            }
             while cx.update(|_, cx| workbench.read(cx).analysis.is_running())? {
                 wait(cx, SETTLE).await;
             }
@@ -976,6 +979,11 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
                 cx.update(|window, cx| Theme::change(theme, Some(window), cx))?;
                 picture(name, cx).await?;
             }
+            action(Box::new(crate::ChooseMisraRules), cx)?;
+            wait(cx, SETTLE).await;
+            picture("misra-rules", cx).await?;
+            cx.update(|window, cx| Theme::change(ThemeMode::Light, Some(window), cx))?;
+            picture("misra-rules-light", cx).await?;
             cx.update(|_, cx| cx.quit())?;
             return Ok(());
         }
@@ -997,6 +1005,17 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
             wait(cx, SETTLE * 4).await;
             click(MouseButton::Left, point(px(1066.), px(198.)), cx)?;
             picture("settings-versions", cx).await?;
+            keys("escape", cx)?;
+            cx.update(|window, cx| {
+                let down = ScrollEvent {
+                    position: point(px(900.), px(500.)),
+                    delta: ScrollDelta::Pixels(point(px(0.), px(-2000.))),
+                    ..ScrollEvent::default()
+                };
+                window.dispatch_event(PlatformInput::Scroll(down), cx);
+            })?;
+            wait(cx, SETTLE).await;
+            picture("settings-tools-end", cx).await?;
             cx.update(|_, cx| cx.quit())?;
             return Ok(());
         }

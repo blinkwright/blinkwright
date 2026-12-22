@@ -251,8 +251,10 @@ pub fn inspect(folder: &Path, starter: &Starter, compiler: Option<&Path>) -> Vec
             list.push(host(Tool::Ninja, "build"));
             list.push(host(Tool::JLink, "J-Link debug"));
             if !list[0].found {
+                // It brings the compiler too.
+                list[0].offer(Tool::Zephyr, "blinkwright install zephyr");
                 list[0].instructions = Some(
-                    "Follow the Zephyr guide for your OS. Create the zephyrproject workspace in your home folder with west, then run west update and install the Python dependencies.",
+                    "Install it here, or follow the Zephyr guide for your OS. Create the zephyrproject workspace in your home folder with west, then run west update and install the Python dependencies.",
                 );
             }
             if !list[1].found {
@@ -280,6 +282,9 @@ pub fn inspect(folder: &Path, starter: &Starter, compiler: Option<&Path>) -> Vec
             let idf = tools::esp_idf();
             list.push(Check::sdk("ESP-IDF", "build", idf.is_some(), GUIDE));
             list[0].detected_version = idf.as_ref().and_then(|i| tools::idf_version(&i.folder));
+            if idf.is_none() {
+                list[0].offer(Tool::EspIdf, "blinkwright install esp-idf");
+            }
             let target = project::esp_target(starter.chip).expect("ESP starter target");
             let mut support = Check::sdk(
                 starter.chip,
@@ -322,7 +327,9 @@ pub fn inspect(folder: &Path, starter: &Starter, compiler: Option<&Path>) -> Vec
                 .iter_mut()
                 .find(|c| !c.found && c.instructions.is_none())
             {
-                first.instructions = Some(if compiler == "riscv32-esp-elf-gcc" {
+                first.instructions = Some(if idf.is_none() {
+                    "Install it here, or with Espressif Installation Manager."
+                } else if compiler == "riscv32-esp-elf-gcc" {
                     "Open Espressif Installation Manager. Install or repair ESP-IDF with the selected target, the RISC-V toolchain, Python environment and OpenOCD."
                 } else {
                     "Open Espressif Installation Manager. Install or repair ESP-IDF with the selected target, the Xtensa toolchain, Python environment and OpenOCD."

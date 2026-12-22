@@ -14,7 +14,7 @@ use std::{
 use sha2::{Digest, Sha256};
 use ureq::tls::{RootCerts, TlsConfig};
 
-use crate::{Tool, cube, pico, sources, sources::Part};
+use crate::{Tool, cube, pico, platforms, sources, sources::Part};
 
 /// More than any licence has.
 const MOST_LICENCE: u64 = 4 * 1024 * 1024;
@@ -117,6 +117,21 @@ fn package(tool: Tool, os: &str, arch: &str) -> Option<Download> {
         });
     }
     let (folder, programs, url, size, sha256) = match (tool, os, arch) {
+        // Put together by their own programs. See `platforms`.
+        (Tool::Zephyr, ..) => (
+            platforms::ZEPHYR,
+            "",
+            platforms::ZEPHYR_URL,
+            platforms::ZEPHYR_SIZE,
+            "",
+        ),
+        (Tool::EspIdf, ..) => (
+            platforms::IDF,
+            "",
+            platforms::IDF_URL,
+            platforms::IDF_TOTAL,
+            "",
+        ),
         (Tool::Compiler, "macos", "aarch64") => (
             "arm-gnu-16.2",
             "bin",
@@ -388,11 +403,14 @@ pub fn install(
         )));
     }
     let tools = tools_folder().ok_or_else(|| io::Error::other("there is no settings folder"))?;
+    if matches!(tool, Tool::Zephyr | Tool::EspIdf) {
+        return platforms::set_up(&tools, tool, progress);
+    }
     install_into(&tools, tool, &download, env::consts::EXE_SUFFIX, progress)
 }
 
 // Never unlink the lock file. Competing installers must use the same inode.
-struct Installation(fs::File);
+pub(crate) struct Installation(fs::File);
 
 impl Drop for Installation {
     fn drop(&mut self) {
@@ -400,7 +418,7 @@ impl Drop for Installation {
     }
 }
 
-fn reserve(tools: &Path, id: &str) -> io::Result<Installation> {
+pub(crate) fn reserve(tools: &Path, id: &str) -> io::Result<Installation> {
     let file = fs::File::options()
         .create(true)
         .truncate(false)
@@ -415,7 +433,7 @@ fn reserve(tools: &Path, id: &str) -> io::Result<Installation> {
     }
 }
 
-fn recover(folder: &Path, backup: &Path) -> io::Result<()> {
+pub(crate) fn recover(folder: &Path, backup: &Path) -> io::Result<()> {
     if backup.try_exists()? {
         if folder.try_exists()? {
             return Err(io::Error::other(format!(
@@ -521,7 +539,7 @@ fn fetch_parts(
 }
 
 /// Most packages have everything in one folder with a long name.
-fn only_folder(folder: &Path) -> io::Result<Option<PathBuf>> {
+pub(crate) fn only_folder(folder: &Path) -> io::Result<Option<PathBuf>> {
     let mut entries = fs::read_dir(folder)?.collect::<io::Result<Vec<_>>>()?;
     let single = entries.len() == 1 && entries[0].file_type()?.is_dir();
     Ok(single.then(|| entries.remove(0).path()))
@@ -590,7 +608,7 @@ fn copy(
     Ok(())
 }
 
-fn unpack(package: &Path, folder: &Path) -> io::Result<()> {
+pub(crate) fn unpack(package: &Path, folder: &Path) -> io::Result<()> {
     let name = package.file_name().and_then(OsStr::to_str);
     if name.is_some_and(|name| name.ends_with(".zip.part")) {
         let file = fs::File::open(package)?;

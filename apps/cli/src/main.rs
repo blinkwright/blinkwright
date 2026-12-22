@@ -139,6 +139,16 @@ fn print_exports(
     }
 }
 
+fn print_misra_rules(edition: &str, rules: &[client::analysis::MisraRule]) {
+    for rule in rules {
+        let state = if rule.on { "on " } else { "off" };
+        print_line(&format!("{state} {:<6} {}", rule.number, rule.about));
+    }
+    let on = rules.iter().filter(|rule| rule.on).count();
+    let all = rules.len();
+    print_line(&format!("MISRA C:{edition}: {on} of {all} rules are on"));
+}
+
 fn print_analysis(report: &client::analysis::Report) {
     for finding in &report.findings {
         print_line(&format!(
@@ -563,15 +573,29 @@ fn run(arguments: Arguments) -> Result<bool> {
             }
             Ok(true)
         }
-        Command::Analyze { files } => {
+        Command::Analyze { misra, files } => {
+            let rules = match misra {
+                true => client::analysis::Rules::Misra,
+                false => client::analysis::Rules::Mistakes,
+            };
             let files: Vec<_> = files.iter().map(|file| start.join(file)).collect();
-            let report = client::analysis::run(&folder, &files, &|| false)?;
+            let report = client::analysis::run(&folder, &files, rules, &|| false)?;
             if json {
                 print_json(&report);
             } else {
                 print_analysis(&report);
             }
             Ok(report.findings.is_empty() && report.unread.is_empty())
+        }
+        Command::Misra { edition, on, off } => {
+            let wanted = client::analysis::choose_misra(&folder, edition.as_deref(), &on, &off)?;
+            let rules = client::analysis::misra_rules(&wanted);
+            if json {
+                print_json(&serde_json::json!({ "edition": wanted.misra, "rules": rules }));
+            } else {
+                print_misra_rules(&wanted.misra, &rules);
+            }
+            Ok(true)
         }
         Command::BuildPlan { file } => {
             let mut plan = client::build_plan::for_project(&folder)?;
@@ -854,7 +878,7 @@ fn run(arguments: Arguments) -> Result<bool> {
 }
 
 /// All tools, with the places of those that are there.
-fn find_tools() -> [(Tool, Option<PathBuf>); 11] {
+fn find_tools() -> [(Tool, Option<PathBuf>); 13] {
     let settings = settings::folder().map(|folder| folder.join("settings.toml"));
     let settings = settings.and_then(|path| Settings::load(&path).ok());
     let chosen = settings.unwrap_or_default().tools;
@@ -942,7 +966,10 @@ fn print_found(name: &str, version: Option<String>, path: Option<&Path>) {
 }
 
 fn doctor(folder: &Path, json: bool) {
-    let found = find_tools();
+    // Those below fit this project.
+    let is_framework = |tool: Tool| matches!(tool, Tool::Zephyr | Tool::EspIdf);
+    let found = find_tools().into_iter();
+    let found = found.filter(|(tool, _)| !is_framework(*tool));
     let version = |tool, path: &Option<PathBuf>| tools::version(tool, path.as_deref()?);
     let zephyr = tools::zephyr_workspace(folder);
     let idf = tools::esp_idf().map(|idf| idf.folder);
@@ -953,7 +980,7 @@ fn doctor(folder: &Path, json: bool) {
         ("ESP-IDF", idf, idf_version),
     ];
     if json {
-        let tools = found.into_iter().map(
+        let tools = found.map(
             |(tool, path)| serde_json::json!({ "tool": tool, "name": tool.name(), "version": version(tool, &path), "path": path }),
         );
         let frameworks = frameworks
@@ -995,7 +1022,8 @@ fn doctor(folder: &Path, json: bool) {
         match path {
             Some(_) => print_found(name, version, path.as_deref()),
             None => print_line(&format!(
-                "{name:<20} not found. Only for projects that use it"
+                "{name:<20} not found. Only for projects that use it. Get it with `blinkwright install {}`",
+                name.to_lowercase()
             )),
         }
     }
@@ -1084,6 +1112,7 @@ impl Session {
             | Command::Changes
             | Command::Export { .. }
             | Command::Analyze { .. }
+            | Command::Misra { .. }
             | Command::BuildPlan { .. }
             | Command::CubeMx { .. }
             | Command::Import { .. }

@@ -52,6 +52,28 @@ pub struct Project {
     pub target: Target,
     pub debug: Debug,
     pub build: Build,
+    pub analysis: Analysis,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Analysis {
+    /// Edition of MISRA C whose rules count: `2012`, `2023` or `2025`.
+    pub misra: String,
+    /// Rules that do not count, such as `8.7`.
+    pub misra_off: Vec<String>,
+    /// Rules that count although the edition leaves them to the project.
+    pub misra_on: Vec<String>,
+}
+
+impl Default for Analysis {
+    fn default() -> Self {
+        Self {
+            misra: "2025".into(),
+            misra_off: Vec::new(),
+            misra_on: Vec::new(),
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -287,6 +309,20 @@ impl Project {
         );
         let extra: toml_edit::Array = new.extra.iter().collect();
         set("build", "extra", new.extra != from.extra, value(extra));
+        let (new, from) = (&self.analysis, &old.analysis);
+        set(
+            "analysis",
+            "misra",
+            new.misra != from.misra,
+            text(&new.misra),
+        );
+        for (name, new, from) in [
+            ("misra_off", &new.misra_off, &from.misra_off),
+            ("misra_on", &new.misra_on, &from.misra_on),
+        ] {
+            let list: toml_edit::Array = new.iter().collect();
+            set("analysis", name, new != from, value(list));
+        }
 
         let path = folder.join(FILE_NAME);
         storage::replace(&path, document.to_string())

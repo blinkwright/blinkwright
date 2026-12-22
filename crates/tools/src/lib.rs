@@ -6,6 +6,7 @@ mod frameworks;
 mod install;
 mod nordic;
 mod pico;
+mod platforms;
 mod registers;
 mod sdk;
 mod sources;
@@ -45,10 +46,13 @@ pub enum Tool {
     CubeF0,
     CubeF4,
     PicoSdk,
+    /// With its modules for Nordic's chips and a compiler.
+    Zephyr,
+    EspIdf,
 }
 
 impl Tool {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 13] = [
         Self::Compiler,
         Self::Cmake,
         Self::Ninja,
@@ -60,13 +64,15 @@ impl Tool {
         Self::CubeF0,
         Self::CubeF4,
         Self::PicoSdk,
+        Self::Zephyr,
+        Self::EspIdf,
     ];
 
     /// Only some projects want it, so nothing is wrong without it.
     pub fn is_optional(self) -> bool {
         matches!(
             self,
-            Self::Llvm | Self::CubeF0 | Self::CubeF4 | Self::PicoSdk
+            Self::Llvm | Self::CubeF0 | Self::CubeF4 | Self::PicoSdk | Self::Zephyr | Self::EspIdf
         )
     }
 
@@ -83,6 +89,8 @@ impl Tool {
             Self::CubeF0 => "STM32CubeF0",
             Self::CubeF4 => "STM32CubeF4",
             Self::PicoSdk => "Pico SDK",
+            Self::Zephyr => "Zephyr",
+            Self::EspIdf => "ESP-IDF",
         }
     }
 
@@ -99,6 +107,8 @@ impl Tool {
             Self::CubeF0 => "Optional, ST's drivers (HAL) for the STM32F0",
             Self::CubeF4 => "Optional, ST's drivers (HAL) for the STM32F4",
             Self::PicoSdk => "Optional, for the Raspberry Pi Pico",
+            Self::Zephyr => "Optional, for Nordic's chips, with a compiler. Needs 3 GB",
+            Self::EspIdf => "Optional, for all ESP32 chips, with compilers. Needs 6 GB",
         }
     }
 
@@ -115,6 +125,8 @@ impl Tool {
             Self::CubeF0 => "https://www.st.com/en/embedded-software/stm32cubef0.html",
             Self::CubeF4 => "https://www.st.com/en/embedded-software/stm32cubef4.html",
             Self::PicoSdk => "https://github.com/raspberrypi/pico-sdk",
+            Self::Zephyr => "https://docs.zephyrproject.org/latest/develop/getting_started/",
+            Self::EspIdf => "https://docs.espressif.com/projects/esp-idf/en/stable/",
         }
     }
 
@@ -130,6 +142,8 @@ impl Tool {
             Self::Emulator => &["qemu-system-arm"],
             Self::CubeF0 | Self::CubeF4 => &[cube::MANIFEST],
             Self::PicoSdk => &[pico::START],
+            Self::Zephyr => &["zephyr/VERSION"],
+            Self::EspIdf => &["esp-idf/tools/idf.py"],
             Self::JLink if cfg!(target_os = "macos") => &["libjlinkarm.dylib"],
             Self::JLink if cfg!(windows) => &["JLink_x64.dll"],
             Self::JLink => &["libjlinkarm.so"],
@@ -162,6 +176,15 @@ pub fn find(tool: Tool, configured: Option<&Path>) -> Option<PathBuf> {
     }
     if tool == Tool::PicoSdk {
         return Some(pico_sdk()?.join(pico::START));
+    }
+    match tool {
+        // Not one around a project, which only this project can use.
+        Tool::Zephyr => {
+            let folder = zephyr_workspace(&install::tools_folder()?)?;
+            return Some(folder.join("zephyr/VERSION"));
+        }
+        Tool::EspIdf => return Some(esp_idf()?.folder.join("tools/idf.py")),
+        _ => {}
     }
     let variable = || env::var_os(tool.variable()?).map(PathBuf::from);
     if let Some(path) = configured.map(Path::to_owned).or_else(variable) {
@@ -209,6 +232,18 @@ pub fn clang_tidy(clangd: Option<&Path>) -> Option<PathBuf> {
     folders.extend(versions.map(|folder| folder.join("bin")));
     let programs = folders.iter().map(|folder| program(folder, "clang-tidy"));
     programs.into_iter().find(|path| path.is_file())
+}
+
+/// Cppcheck, which also needs Python for its MISRA addon.
+pub fn cppcheck() -> Option<PathBuf> {
+    let usual = [
+        r"C:\Program Files\Cppcheck",
+        "/opt/homebrew/bin",
+        "/usr/local/bin",
+    ];
+    let folders = search_path().chain(usual.map(PathBuf::from));
+    let mut programs = folders.map(|folder| program(&folder, "cppcheck"));
+    programs.find(|path| path.is_file())
 }
 
 /// Where to look, best first.

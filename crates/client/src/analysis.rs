@@ -5,6 +5,13 @@
 //! a copy of them with only what Clang understands. Nothing in the project
 //! changes.
 
+mod choice;
+mod hints;
+mod later;
+mod misra;
+
+pub use choice::{MisraRule, choose_misra, misra_rules, switch_misra_rule};
+
 use std::{
     collections::{BTreeMap, BTreeSet},
     env, fs,
@@ -100,6 +107,15 @@ impl Report {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Rules {
+    /// Probable mistakes, with clang-tidy.
+    #[default]
+    Mistakes,
+    /// MISRA C in the edition that the project names, with Cppcheck.
+    Misra,
+}
+
 /// A file with the call that Clang understands.
 struct Source {
     path: PathBuf,
@@ -112,15 +128,20 @@ struct Source {
 pub fn run(
     folder: &Path,
     wanted: &[PathBuf],
+    which: Rules,
     stop: &(dyn Fn() -> bool + Sync),
 ) -> Result<Report, String> {
+    let is_misra = which == Rules::Misra;
     let settings = settings::folder().map(|folder| folder.join("settings.toml"));
     let settings = settings.and_then(|path| settings::Settings::load(&path).ok());
     let chosen = settings.map(|settings| settings.tools).unwrap_or_default();
-    let program = tools::clang_tidy(chosen.clangd.as_deref()).ok_or(
-        "clang-tidy was not found. Install LLVM, for example with `brew install llvm`, or put \
-         clang-tidy beside the clangd of the settings.",
-    )?;
+    let program = match which {
+        Rules::Misra => tools::cppcheck().ok_or(misra::MISSING)?,
+        Rules::Mistakes => tools::clang_tidy(chosen.clangd.as_deref()).ok_or(
+            "clang-tidy was not found. Install LLVM, for example with `brew install llvm`, or \
+             put clang-tidy beside the clangd of the settings.",
+        )?,
+    };
     let folder = dunce::canonicalize(folder).unwrap_or_else(|_| folder.to_owned());
     let project = Project::load(&folder).map_err(|e| e.to_string())?;
     let built = project::program_file(&folder, &project);
@@ -128,8 +149,8 @@ pub fn run(
         .ok_or("Build the project once, so that the calls of the compiler are known. This needs a CMake project.")?;
     let all = entries(&build.join("compile_commands.json"))?;
     let mut report = Report {
-        tool: version(&program),
-        rules: rules(&folder),
+        tool: version(&program, is_misra),
+        rules: rules(&folder).filter(|_| !is_misra),
         checked: 0,
         unread: Vec::new(),
         skipped: 0,
@@ -142,9 +163,24 @@ pub fn run(
         let note = "The build files changed after the last build. Build again to check with them.";
         report.notes.push(note.into());
     }
-    let sources = translate(own, chosen.compiler.as_deref(), &mut report);
+    let sources = translate(own, chosen.compiler.as_deref(), is_misra, &mut report);
     let database = Database::new(&sources)?;
-    check(&program, &folder, &database, &sources, stop, &mut report)?;
+    if is_misra {
+        if let Some(text) = macros(&sources, chosen.compiler.as_deref()) {
+            fs::write(database.0.join("compiler.h"), text).map_err(|e| e.to_string())?;
+        }
+        let job = misra::Job {
+            program: &program,
+            folder: &folder,
+            work: &database.0,
+            sources: &sources,
+            wanted: &project.analysis,
+            is_premium: report.tool.contains("Premium"),
+        };
+        job.check(stop, &mut report)?;
+    } else {
+        check(&program, &folder, &database, &sources, stop, &mut report)?;
+    }
     // Headers that others wrote or a program made.
     let build = dunce::canonicalize(&build).unwrap_or(build);
     report.findings.retain(|finding| {
@@ -154,13 +190,44 @@ pub fn run(
     Ok(report)
 }
 
-fn version(program: &Path) -> String {
+/// What the compiler defines by itself, such as `__ARM_ARCH_7EM__`. Headers of
+/// vendors refuse to work without it.
+fn macros(sources: &[Source], compiler: Option<&Path>) -> Option<Vec<u8>> {
+    let call = sources.first()?.entry["arguments"].as_array()?;
+    let mut call = call.iter().filter_map(|part| part.as_str());
+    let program = Path::new(call.next()?);
+    let trusted = tools::compiler_folders(compiler);
+    if !trusted
+        .iter()
+        .any(|folder| Some(&**folder) == program.parent())
+    {
+        return None;
+    }
+    let machine = call.filter(|part| part.starts_with("-m") || part.starts_with("-std="));
+    let output = Command::new(program)
+        .args(machine)
+        .args(["-dM", "-E", "-x", "c", NOTHING])
+        .stdin(Stdio::null())
+        .output()
+        .ok()?;
+    output.status.success().then_some(output.stdout)
+}
+
+fn version(program: &Path, is_misra: bool) -> String {
     let output = Command::new(program).arg("--version").output();
     let text = output.map(|o| String::from_utf8_lossy(&o.stdout).into_owned());
     let text = text.unwrap_or_default();
-    let number = text.split_once("version ").map(|(_, rest)| rest);
-    let number = number.and_then(|rest| rest.split_whitespace().next());
-    format!("clang-tidy {}", number.unwrap_or("of an unknown version"))
+    let (name, before) = match is_misra {
+        true => ("Cppcheck", "Cppcheck "),
+        false => ("clang-tidy", "version "),
+    };
+    let number = text.split_once(before).map(|(_, rest)| rest);
+    let number = number.and_then(|rest| rest.split_whitespace().find(|w| w.contains('.')));
+    let name = match is_misra && text.contains("Premium") {
+        true => "Cppcheck Premium",
+        false => name,
+    };
+    format!("{name} {}", number.unwrap_or("of an unknown version"))
 }
 
 /// clang-tidy takes the first one that it finds on the way up.
@@ -226,6 +293,7 @@ fn is_foreign(path: &Path) -> bool {
 fn translate(
     own: Vec<(PathBuf, String, Entry)>,
     compiler: Option<&Path>,
+    is_misra: bool,
     report: &mut Report,
 ) -> Vec<Source> {
     let trusted = tools::compiler_folders(compiler);
@@ -237,7 +305,19 @@ fn translate(
             (None, command) => split(&command.unwrap_or_default(), cfg!(windows)),
         };
         let arguments = expand(arguments, &entry.directory);
-        match for_clang(&arguments, &path, &mut headers) {
+        let is_c = path.extension().is_some_and(|kind| kind == "c");
+        if is_misra && !is_c {
+            let why = "MISRA C is only for C.".into();
+            report.unread.push(Unread { file: name, why });
+            continue;
+        }
+        let translated = match is_misra {
+            // Cppcheck does not care about the processor, and has its own
+            // knowledge of the C library.
+            true => for_clang(&arguments, &path, None),
+            false => for_clang(&arguments, &path, Some(&mut headers)),
+        };
+        match translated {
             Ok(arguments) => sources.push(Source {
                 entry: json!({
                     "directory": entry.directory,
@@ -327,7 +407,7 @@ const KEPT: [&str; 14] = [
 fn for_clang(
     arguments: &[String],
     path: &Path,
-    headers: &mut Headers,
+    headers: Option<&mut Headers>,
 ) -> Result<Vec<String>, String> {
     let compiler = arguments.first().ok_or("The build has no call for it.")?;
     let mut kept = Vec::new();
@@ -349,7 +429,7 @@ fn for_clang(
         .file_stem()
         .and_then(|name| name.to_str());
     let name = name.unwrap_or_default();
-    if name.starts_with("xtensa") {
+    if name.starts_with("xtensa") && headers.is_some() {
         return Err("clang-tidy does not know the Xtensa cores of this chip.".into());
     }
     let is_32 = kept.iter().any(|option| option.starts_with("-march=rv32"));
@@ -364,7 +444,8 @@ fn for_clang(
     let mut result = vec![compiler.clone()];
     result.extend(target.map(|target| format!("--target={target}")));
     result.extend(kept);
-    for folder in headers.of(arguments, path) {
+    let folders = headers.map(|headers| headers.of(arguments, path));
+    for folder in folders.unwrap_or_default() {
         result.extend(["-isystem".into(), folder]);
     }
     result.extend(["-c".into(), path.display().to_string()]);
@@ -414,10 +495,11 @@ impl Headers {
     }
 }
 
+const NOTHING: &str = if cfg!(windows) { "NUL" } else { "/dev/null" };
+
 fn ask(call: &[String]) -> Vec<String> {
-    let nothing = if cfg!(windows) { "NUL" } else { "/dev/null" };
     let mut command = Command::new(&call[0]);
-    command.args(&call[1..]).arg(nothing).stdin(Stdio::null());
+    command.args(&call[1..]).arg(NOTHING).stdin(Stdio::null());
     let Ok(output) = command.output() else {
         return Vec::new();
     };
@@ -462,6 +544,12 @@ impl Drop for Database {
     }
 }
 
+/// Half of the processor stays free for the editor.
+fn jobs() -> usize {
+    let cores = thread::available_parallelism().map_or(1, |count| count.get() / 2);
+    cores.clamp(1, MOST_JOBS)
+}
+
 fn check(
     program: &Path,
     folder: &Path,
@@ -473,10 +561,8 @@ fn check(
     let next = AtomicUsize::new(0);
     let results = Mutex::new(Vec::new());
     let has_rules = report.rules.is_some();
-    // Half of the processor stays free for the editor.
-    let cores = thread::available_parallelism().map_or(1, |count| count.get() / 2);
     thread::scope(|scope| {
-        for _ in 0..cores.clamp(1, MOST_JOBS) {
+        for _ in 0..jobs() {
             scope.spawn(|| {
                 while !stop() {
                     let index = next.fetch_add(1, Ordering::Relaxed);
@@ -623,7 +709,7 @@ mod tests {
     fn keeps_only_what_clang_understands() {
         let call = |text: &str| {
             let mut headers = Headers::new(Vec::new());
-            let result = for_clang(&split(text, false), Path::new("/p/a.c"), &mut headers);
+            let result = for_clang(&split(text, false), Path::new("/p/a.c"), Some(&mut headers));
             result.map(|arguments| arguments.join(" "))
         };
         assert_eq!(
