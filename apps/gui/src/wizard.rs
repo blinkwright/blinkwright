@@ -8,8 +8,10 @@ use gpui_kit::{
     component::{
         ActiveTheme as _, Disableable as _, Sizable as _, WindowExt as _,
         button::{Button, ButtonVariants as _},
+        checkbox::Checkbox,
         h_flex,
         input::{Input, InputEvent, InputState},
+        notification::Notification,
         v_flex,
     },
     prelude::FluentBuilder as _,
@@ -52,6 +54,12 @@ pub struct Wizard {
     optimization: usize,
     probe: usize,
     parent: Option<PathBuf>,
+    /// The user wants a repository, which is only possible in some places.
+    git: bool,
+    can_have_git: bool,
+    git_look: Option<Task<()>>,
+    /// Being created, which takes a moment with a repository.
+    creating: bool,
     selected: Option<&'static Starter>,
     tools: Option<Entity<StarterTools>>,
     watching: Option<Subscription>,
@@ -154,15 +162,22 @@ pub fn open(
             probe: 0,
             name,
             parent,
+            git: true,
+            can_have_git: false,
+            git_look: None,
+            creating: false,
             tools: None,
             watching: None,
             problem: None,
             open: Rc::new(open),
         }
     });
-    if start != Start::Demo {
-        view.update(cx, |this, cx| this.scan_boards(cx));
-    }
+    view.update(cx, |this, cx| {
+        this.look_for_git(cx);
+        if start != Start::Demo {
+            this.scan_boards(cx);
+        }
+    });
     let dialog_view = view.clone();
     window.open_dialog(cx, move |dialog, _, _| {
         dialog
@@ -309,6 +324,11 @@ impl Wizard {
         &self.boards
     }
 
+    #[cfg(test)]
+    pub(crate) fn without_git(&mut self) {
+        self.git = false;
+    }
+
     fn scan_boards(&mut self, cx: &mut Context<Self>) {
         self.boards.clear();
         self.board_scan = None;
@@ -323,6 +343,25 @@ impl Wizard {
             let boards = scan.await;
             this.update(cx, |this, cx| {
                 this.boards = boards;
+                cx.notify();
+            })
+            .ok();
+        }));
+    }
+
+    /// A project inside a repository belongs to that one.
+    fn look_for_git(&mut self, cx: &mut Context<Self>) {
+        self.can_have_git = false;
+        let Some(parent) = self.parent.clone() else {
+            return;
+        };
+        let look = cx
+            .background_executor()
+            .spawn(async move { versions::can_start(&parent) });
+        self.git_look = Some(cx.spawn(async move |this, cx| {
+            let can = look.await;
+            this.update(cx, |this, cx| {
+                this.can_have_git = can;
                 cx.notify();
             })
             .ok();
@@ -370,7 +409,7 @@ impl Wizard {
     }
 
     pub fn create(&mut self, build: bool, window: &mut Window, cx: &mut Context<Self>) {
-        if self.step != Step::Review || (build && !self.can_build(cx)) {
+        if self.step != Step::Review || self.creating || (build && !self.can_build(cx)) {
             return;
         }
         let result = self.destination(cx).and_then(|_| {
@@ -381,16 +420,42 @@ impl Wizard {
             )
         });
         match result {
-            Ok(path) => {
-                window.close_dialog(cx);
-                let open = self.open.clone();
-                window.defer(cx, move |window, cx| open(path, build, window, cx));
-            }
+            Ok(path) if self.git && self.can_have_git => self.add_git(path, build, window, cx),
+            Ok(path) => self.finish(path, build, window, cx),
             Err(message) => {
                 self.problem = Some(message);
                 cx.notify();
             }
         }
+    }
+
+    /// Without a repository the project is still complete, so problems are only
+    /// told.
+    fn add_git(&mut self, path: PathBuf, build: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.creating = true;
+        cx.notify();
+        let folder = path.clone();
+        let start = cx
+            .background_executor()
+            .spawn(async move { versions::start_project(&folder) });
+        cx.spawn_in(window, async move |this, cx| {
+            let note = start.await;
+            this.update_in(cx, |this, window, cx| {
+                this.creating = false;
+                this.finish(path, build, window, cx);
+                if let Some(note) = note {
+                    window.push_notification(Notification::warning(note), cx);
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    fn finish(&mut self, path: PathBuf, build: bool, window: &mut Window, cx: &mut Context<Self>) {
+        window.close_dialog(cx);
+        let open = self.open.clone();
+        window.defer(cx, move |window, cx| open(path, build, window, cx));
     }
 
     pub fn can_build(&self, cx: &App) -> bool {
@@ -413,6 +478,7 @@ impl Wizard {
                 this.update(cx, |this, cx| {
                     if this.step == Step::Details {
                         this.parent = Some(path);
+                        this.look_for_git(cx);
                         this.scan_boards(cx);
                         this.problem = None;
                         cx.notify();
@@ -522,7 +588,10 @@ impl Wizard {
                 cx.notify();
             });
         });
-        h_flex().justify_between().child(id).child(buttons)
+        h_flex()
+            .gap_3()
+            .child(div().w(px(144.)).flex_none().child(id))
+            .child(buttons)
     }
 
     fn details(&self, cx: &Context<Self>) -> Div {
@@ -542,8 +611,8 @@ impl Wizard {
             )
             .child(
                 h_flex()
-                    .gap_2()
-                    .child(div().w(px(144.)).child("Parent folder"))
+                    .gap_3()
+                    .child(div().w(px(144.)).flex_none().child("Parent folder"))
                     .child(div().flex_1().truncate().child(folder))
                     .child(
                         Button::new("browse")
@@ -555,6 +624,21 @@ impl Wizard {
                 "A new folder will be created. Existing files are preserved.",
                 cx,
             ))
+            .when(self.can_have_git, |v| {
+                let checkbox = Checkbox::new("project-git")
+                    .label("Create a repository with a first commit")
+                    .checked(self.git)
+                    .on_click(cx.listener(|this, chosen: &bool, _, cx| {
+                        this.git = *chosen;
+                        cx.notify();
+                    }));
+                v.child(
+                    h_flex()
+                        .gap_3()
+                        .child(div().w(px(144.)).flex_none().child("Git"))
+                        .child(checkbox),
+                )
+            })
             .when(self.selected.unwrap().id == "zephyr", |v| {
                 let query = self.zephyr.read(cx).value().trim().to_ascii_lowercase();
                 let choices = self
@@ -750,6 +834,7 @@ impl Render for Wizard {
                         Button::new("create")
                             .label("Create project")
                             .primary()
+                            .loading(self.creating)
                             .on_click(
                                 cx.listener(|this, _, window, cx| this.create(false, window, cx)),
                             ),
@@ -757,7 +842,7 @@ impl Render for Wizard {
                     .child(
                         Button::new("build")
                             .label("Create and build")
-                            .disabled(!self.can_build(cx))
+                            .disabled(self.creating || !self.can_build(cx))
                             .on_click(
                                 cx.listener(|this, _, window, cx| this.create(true, window, cx)),
                             ),

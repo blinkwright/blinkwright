@@ -6,6 +6,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use serde::Serialize;
 use serde_json::Value;
 
 use crate::{Project, System, system};
@@ -77,6 +78,137 @@ fn preset(folder: &Path) -> Option<String> {
         _ => "cmake --build build".into(),
     };
     Some(format!("cmake --preset {configure} && {build}"))
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct BuildProfile {
+    pub name: String,
+    pub configure: String,
+    pub command: String,
+    pub binary_dir: Option<String>,
+    pub suggested_program: Option<String>,
+}
+
+fn relative(path: &str) -> bool {
+    !path.is_empty()
+        && !path.contains(['$', '\\', ':', '\0', '\r', '\n'])
+        && Path::new(path)
+            .components()
+            .all(|part| matches!(part, std::path::Component::Normal(_)))
+}
+
+/// Visible, explicitly paired CMake presets. Resolve only literal workspace paths.
+pub fn build_profiles(folder: &Path, project: &Project) -> Result<Vec<BuildProfile>, String> {
+    let path = folder.join("CMakePresets.json");
+    if !path.is_file() || system(folder) != System::Other {
+        return Ok(Vec::new());
+    }
+    let text = read_presets(&path)?;
+    let root: Value =
+        serde_json::from_str(&text).map_err(|e| format!("Check CMakePresets.json ({e})."))?;
+    let Some(configure) = root["configurePresets"].as_array() else {
+        return Ok(Vec::new());
+    };
+    let Some(build) = root["buildPresets"].as_array() else {
+        return Ok(Vec::new());
+    };
+    if configure.len() > 1024 || build.len() > 1024 {
+        return Err("Too many CMake presets. Narrow the project configuration.".into());
+    }
+    let mut profiles = Vec::new();
+    for pair in build {
+        let Some(name) = pair["name"].as_str().filter(|name| plain(name)) else {
+            continue;
+        };
+        let Some(config) = pair["configurePreset"].as_str().filter(|name| plain(name)) else {
+            continue;
+        };
+        if pair["hidden"] == Value::Bool(true)
+            || build.iter().filter(|p| p["name"] == name).count() != 1
+        {
+            continue;
+        }
+        let mut matches = configure.iter().filter(|p| p["name"] == config);
+        let Some(preset) = matches.next() else {
+            continue;
+        };
+        if matches.next().is_some() || preset["hidden"] == Value::Bool(true) {
+            continue;
+        }
+        let binary_dir = preset["binaryDir"]
+            .as_str()
+            .map(|dir| {
+                dir.strip_prefix("${sourceDir}/")
+                    .unwrap_or(dir)
+                    .replace("${presetName}", config)
+            })
+            .filter(|dir| relative(dir));
+        let suggested_program = binary_dir.as_ref().and_then(|dir| {
+            let name = Path::new(&project.build.program).file_name()?.to_str()?;
+            Some(format!("{dir}/{name}"))
+        });
+        profiles.push(BuildProfile {
+            name: name.into(),
+            configure: config.into(),
+            command: format!("cmake --preset {config} && cmake --build --preset {name}"),
+            binary_dir,
+            suggested_program,
+        });
+    }
+    Ok(profiles)
+}
+
+fn read_presets(path: &Path) -> Result<String, String> {
+    use std::io::Read as _;
+    let mut text = String::new();
+    fs::File::open(path)
+        .and_then(|file| file.take(1024 * 1024 + 1).read_to_string(&mut text))
+        .map_err(|e| format!("Cannot read CMakePresets.json ({e})."))?;
+    if text.len() > 1024 * 1024 {
+        return Err("Choose a CMakePresets.json up to 1 MiB.".into());
+    }
+    Ok(text)
+}
+
+pub fn select_build_profile(folder: &Path, name: &str, program: &str) -> Result<bool, String> {
+    let mut project = Project::load(folder).map_err(|e| e.to_string())?;
+    let profiles = build_profiles(folder, &project)?;
+    let profile = profiles
+        .iter()
+        .find(|p| p.name == name)
+        .ok_or("Choose a visible build preset with an explicit configure preset.")?;
+    let program = program.trim();
+    let path = Path::new(program);
+    if !relative(program)
+        || !path
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("elf") || ext.eq_ignore_ascii_case("axf"))
+    {
+        return Err(
+            "Choose an explicit workspace-relative ELF or AXF path for this profile.".into(),
+        );
+    }
+    if let Some(dir) = &profile.binary_dir
+        && (!path.starts_with(dir)
+            || profiles.iter().any(|other| {
+                other.binary_dir.as_ref().is_some_and(|other_dir| {
+                    other_dir != dir
+                        && Path::new(other_dir).starts_with(dir)
+                        && path.starts_with(other_dir)
+                })
+            }))
+    {
+        return Err(format!(
+            "Choose a firmware image inside the {name} build directory ({dir})."
+        ));
+    }
+    if project.build.command == profile.command && project.build.program == program {
+        return Ok(false);
+    }
+    project.build.command = profile.command.clone();
+    project.build.program = program.into();
+    project.save(folder).map_err(|e| e.to_string())?;
+    Ok(true)
 }
 
 /// Only offer a suggestion when the output is unambiguous.
@@ -194,5 +326,33 @@ mod tests {
             Some(folder.join("other.elf"))
         );
         fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn selects_a_preset_and_its_explicit_image_together() {
+        let parent = folder("profiles");
+        let root = crate::create_project(&parent, "test", "stm32f401cc").unwrap();
+        let project = Project::load(&root).unwrap();
+        let profiles = build_profiles(&root, &project).unwrap();
+        assert_eq!(profiles.len(), 2);
+        assert_eq!(
+            profiles[1].suggested_program.as_deref(),
+            Some("build/release/firmware.elf")
+        );
+        assert!(select_build_profile(&root, "release", "build/firmware.elf").is_err());
+        assert!(select_build_profile(&root, "debug", "build/release/firmware.elf").is_err());
+        assert!(select_build_profile(&root, "unsafe; command", "build/firmware.elf").is_err());
+        select_build_profile(&root, "release", "build/release/firmware.elf").unwrap();
+        let project = Project::load(&root).unwrap();
+        assert_eq!(
+            project.build.command,
+            "cmake --preset release && cmake --build --preset release"
+        );
+        assert_eq!(project.build.program, "build/release/firmware.elf");
+        assert_eq!(
+            resolve_program(&root, &project).unwrap(),
+            Some(root.join("build/release/firmware.elf"))
+        );
+        fs::remove_dir_all(parent).unwrap();
     }
 }

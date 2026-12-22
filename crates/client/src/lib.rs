@@ -1,5 +1,6 @@
 //! Talks to the engine of a project, and starts it when there is none.
 
+pub mod build_plan;
 pub mod events;
 pub mod setup;
 

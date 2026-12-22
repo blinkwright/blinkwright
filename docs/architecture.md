@@ -66,6 +66,8 @@ blinkwright/
     language/          Language server client and clangd
     storage/           Atomic file replacement and recovery copies
     settings/          User settings and recent folders
+    versions/          Connects Git with the firmware: journal of builds, commit on the chip, cost of changes, new repositories
+    git/               Starts the `git` of the user: status, history, commits, branches, servers, changed lines
   firmware/            Programs that the tests debug, emulated and on real boards
   docs/
   features.toml        Every function and its state
@@ -82,7 +84,8 @@ CI will enforce these rules:
 1. `api` contains messages and no logic.
 2. `apps/gui`, `apps/cli` and `mcp` reach hardware only through `client`.
 3. Only `probe-*` crates may use a vendor library or USB, and only `serial` may open a serial port. No vendor type appears outside them.
-4. `symbols` and `peripherals` know nothing about probes, so they can be tested from files.
+4. `git` starts no program that a repository names before the user trusts it. See [git.md](git.md). The window calls it directly, because it has nothing to do with the chip.
+5. `symbols` and `peripherals` know nothing about probes, so they can be tested from files.
 
 ## 3. Probes
 

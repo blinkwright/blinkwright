@@ -244,9 +244,10 @@ pub fn library_info() -> Result<(std::path::PathBuf, String)> {
     Ok((library.path().to_owned(), library.version()))
 }
 
-/// Names of all chips that SEGGER's library supports. Needs no probe.
-pub fn chips() -> Result<Vec<String>> {
-    Ok(Library::load()?.chips())
+/// Catalog names and version from the same loaded library. Needs no probe.
+pub fn chips() -> Result<(String, Vec<String>)> {
+    let library = Library::load()?;
+    Ok((library.version(), library.chips()))
 }
 
 pub(crate) fn c_string(text: &str) -> Result<CString> {
@@ -259,7 +260,10 @@ mod tests {
     #[test]
     fn the_library_lists_its_chips() {
         match super::chips() {
-            Ok(chips) => assert!(chips.iter().any(|name| name == "STM32F407VG")),
+            Ok((version, chips)) => {
+                assert!(!version.is_empty());
+                assert!(chips.iter().any(|name| name == "STM32F407VG"));
+            }
             Err(error) => eprintln!("skipped: {error}"),
         }
     }

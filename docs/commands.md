@@ -11,12 +11,16 @@ Launch `blinkwright-ide --welcome` to see the start screen without reopening the
 3. Enter a name and choose the parent with **Browse**. The wizard shows the destination before writing. Use **Back** to revise an earlier choice.
 4. Review the build tools and optional debug tools. **Create project** works offline. **Create and build** also compiles when build prerequisites are detected and a target is set. Neither option flashes a device.
 
+In Edit, **Upload** saves changes, builds the project and starts the program on the chip without a debug session. It uses the same operation as `blinkwright flash`.
+
 To capture the six onboarding screens with the native renderer on macOS, use a fresh output directory. Set `BLINKWRIGHT_COMPACT=1` for the minimum window size. The run checks the wizard steps and exits without creating firmware.
 
 ```sh
 out=$(mktemp -d)
 BLINKWRIGHT_CONFIG="$out/config" BLINKWRIGHT_MEASURE="$out" BLINKWRIGHT_ONBOARDING=1 cargo run -p gui --features measure -- --welcome
 ```
+
+For a visual check of Edit and all seven settings pages, replace `BLINKWRIGHT_ONBOARDING=1` with `BLINKWRIGHT_SETTINGS=1` and `--welcome` with the path to a project. This mode exits without editing source files, building firmware or programming the chip.
 
 For a board-free first run with Arm GNU, CMake, Ninja and QEMU for Arm installed, run
 
@@ -34,7 +38,7 @@ Project names start with an ASCII letter and contain up to 64 ASCII letters, dig
 | ID | Example | Independent build inside the new folder |
 | --- | --- | --- |
 | `emulator` | STM32F407 motor control | `cmake --preset debug && cmake --build --preset debug` |
-| `stm32f031k6`, `stm32f401cc`, `stm32f401ce`, `stm32f401re`, `stm32f446re` | Empty firmware, reset clocks, no GPIO setup | Same CMake commands |
+| `stm32f031k6`, `stm32f401cc`, `stm32f401ce`, `stm32f401re`, `stm32f407vg`, `stm32f446re` | Empty firmware, reset clocks, no GPIO setup | Same CMake commands |
 | `zephyr` | No preset chip or board, no LED required | `west build -b <board>` |
 | `esp32c2`, `esp32c3`, `esp32c5`, `esp32c6`, `esp32c61`, `esp32h2`, `esp32p4`, `esp32s2`, `esp32s3`, `esp32s31` | ESP-IDF greeting, default console | `idf.py set-target <id>` then `idf.py build` |
 | `nucleo-f031k6`, `nucleo-f401re`, `nucleo-f446re` | Bare-metal LED blink with reset clocks | Same CMake commands |
@@ -52,9 +56,15 @@ blinkwright new sensor --board stm32f401cc --release --optimization Os --define 
 blinkwright new radio --board zephyr --zephyr-board nrf52840dk/nrf52840
 ```
 
+Add `--git` to also create a [Git repository](git.md) with a first commit. MCP `create_project` has `git` for it.
+
 MCP `create_project` accepts an optional `options` object with `release`, `analyze`, `optimization`, `defines` (array), `probe` and `zephyr_board`. The latter applies to the generic Zephyr starter only. Choose a board supported by the installed workspace. Name validation does not check SDK availability.
 
-For HAL projects, install the matching firmware package with CubeMX or get [CubeF0 v1.12.0](https://github.com/STMicroelectronics/STM32CubeF0/tree/v1.12.0) or [CubeF4 v1.28.3](https://github.com/STMicroelectronics/STM32CubeF4/tree/v1.28.3) with the HAL and CMSIS device submodules. CMake reads `package.xml` in the matching `STM32Cube/Repository/STM32Cube_FW_F4_V1.28.3` or `STM32Cube/Repository/STM32Cube_FW_F0_V1.12.0` folder under your home directory. For another location set `STM32CUBE_F4_ROOT` or `STM32CUBE_F0_ROOT` to the absolute package directory before starting Blinkwright. Reconfigure after changes. The generated CMake file pins the version. It references the local drivers directly. The templates use reset clocks and contain no pin configuration file for CubeMX.
+For HAL projects, install the matching firmware package with CubeMX or get [CubeF0 v1.12.0](https://github.com/STMicroelectronics/STM32CubeF0/tree/v1.12.0) or [CubeF4 v1.28.3](https://github.com/STMicroelectronics/STM32CubeF4/tree/v1.28.3) with the HAL and CMSIS device submodules. Blinkwright checks `package.xml` in the matching `STM32Cube/Repository/STM32Cube_FW_F4_V1.28.3` or `STM32Cube/Repository/STM32Cube_FW_F0_V1.12.0` folder under your home directory. For another location set `STM32CUBE_F4_ROOT` or `STM32CUBE_F0_ROOT` to the absolute package directory before starting Blinkwright. The templates use reset clocks and contain no pin configuration file for CubeMX.
+
+New HAL starters copy the HAL headers and sources used by the example, CMSIS headers, system source, component licenses and package manifest into `Drivers/`. If the matching SDK is missing at creation, install it before the first CMake configure. That configure populates the folder. CMake checks the pinned version and leaves existing drivers alone. To move a project, keep `Drivers/` under version control and leave out `build/`. The destination needs Arm GNU, CMake and Ninja. Other HAL modules may need additional sources from the same package.
+
+For older HAL starters, create a fresh starter for the same board. Copy its `Drivers/` folder and replace the old Cube lookup in `CMakeLists.txt` with the new HAL block, preserving custom sources and flags. Configure in a clean build directory.
 
 Under All or Boards, search for an installed nRF52 target such as thingy52 and select the empty Zephyr application. The board ID is filled automatically. The generic Zephyr starter also suggests nRF52 board IDs from the selected workspace. Filter by typing in the board field. The list reads literal identifiers under zephyr/boards/nordic without starting west. Choose the exact board and qualifier, including revisions and emulation modes. You can also type a custom ID. CLI `starters --board zephyr --json` and MCP `check_starter` return these suggestions as `board_ids` when available.
 
@@ -81,53 +91,222 @@ Inspection reads MCU metadata and suggests a build command. Import checks the ch
 
 ## Viewing files
 
-Use the preview control above a Markdown, .hex, .ihex or .ld source tab. Intel HEX shows addresses, gaps and the first bytes of each segment after validation. Markdown loads no external resources. In a GNU ld MEMORY block select a region to change its origin and length. Use one numeric ORIGIN and LENGTH pair per line. Expressions and includes require manual editing. Review the memory limits in the device documentation before saving. Editor changes support Undo and follow your auto-save setting.
+Use the preview control above a Markdown, .hex, .ihex, .ld or GNU ld .map source tab. Intel HEX shows addresses, gaps and the first bytes of each segment after validation. Markdown loads no external resources. In a GNU ld MEMORY block select a region to change its origin and length. Use one numeric ORIGIN and LENGTH pair per line. Expressions and includes require manual editing. Review the memory limits in the device documentation before saving. Editor changes support Undo and follow your auto-save setting.
 
 ```sh
 blinkwright preview firmware.hex
 blinkwright preview memory.ld --json
 blinkwright preview memory.ld --region FLASH 0x08004000 496K
+blinkwright preview memory.ld --reserve BOOT 0x08000000 16K
+blinkwright preview memory.ld --heap-stack 1K 2K
+blinkwright preview build/firmware.map --json
 ```
 
-For a memory.ld next to blinkwright.toml, exact STM32F031K6, STM32F401CC, STM32F401CE, STM32F401RE and STM32F446RE targets supply FLASH and RAM limits. Bars show assigned ranges inside each bank. JSON includes the bank origin and size in bytes. Other region names and unknown targets have no device capacity checks. Moving FLASH requires separate bootloader and vector handling. Editing the region alone cannot configure boot behavior. New STM32 templates also enforce bounds and alignment in GNU ld and print memory usage on each link. Older scripts are left unchanged.
+For a memory.ld next to blinkwright.toml, exact STM32F031K6, STM32F401CC, STM32F401CE, STM32F401RE, STM32F407VG and STM32F446RE targets supply FLASH and RAM limits. Additional named regions such as BOOT or CONFIG are mapped when they intersect a reviewed bank. An edit cannot move a mapped region outside all known banks or overlap another region. The preview shows each assigned region, total assigned bytes per bank and exact unassigned gaps. JSON includes the bank origin, size, assigned bytes and gap ranges. A bank with an out-of-range region has no allocation summary until the region is repaired. Regions outside the reviewed ranges and unknown targets have unknown device limits.
 
-The last command prints the complete proposed script and leaves the original intact. MCP accepts an optional `region` object with string fields `name`, `origin` and `length`.
+The allocated ranges describe the MEMORY declarations, and the build log reports actual linked section usage. An explicitly declared BOOT or CONFIG region reserves address space from other MEMORY regions, but the section script determines how the linker uses it. Moving FLASH requires separate bootloader and vector handling. Editing the region alone cannot configure boot behavior. New STM32 templates also enforce FLASH and RAM bounds and alignment in GNU ld and print memory usage on each link. Older scripts are left unchanged.
+
+The edit commands print the complete proposed script and leave the original intact. After applying a change that frees part of a bank, use **Reserve range…** in the memory preview or the `--reserve` command to declare an unassigned range such as BOOT. The draft adds a MEMORY region with `(!a)` attributes and GNU ld assertions for overlap with the existing regions and the bank bounds when known. This disallows automatic allocation of allocatable sections to the new region. An explicit section mapping can still use it, so review the section script and the generated map. MCP accepts either a `region` or `reserve` object with string fields `name`, `origin` and `length`.
+
+### Placing data in RAM
+
+Open `memory.ld` and choose **Memory regions**. Each bar locates a region inside its bank. **Review changes** shows the effect of an edit. Expand **Show script changes** for the changed linker lines. **Back** or Escape returns from the review to the form with its values intact. Back from the form discards that form and returns to the overview. **Apply to editor** updates the overview and the source. **Done** closes the overview.
+
+The STM32F407VG starter uses 1024 KiB of FLASH, 128 KiB of regular RAM and a separate 64 KiB CCMRAM bank at 0x10000000. The layout follows STM32CubeF4 1.28.3, `Projects/STM32F4-Discovery/Templates_LL/STM32CubeIDE/STM32F407VGTX_FLASH.ld`. Keep DMA buffers in regular RAM. CCMRAM is only accessible by the CPU, as described in [ST RM0090, section 2.1](https://www.st.com/resource/en/reference_manual/dm00031020-stm32f10x-microcontrollers-stmicroelectronics.pdf#page=59). The separate QEMU demo retains its original linker script.
+
+**Split RAM** takes a multiple of eight bytes from the end of RAM and gives it a new region name such as RAM2. The total capacity stays the same and the initial stack pointer moves down. **Place sections** chooses a writable destination for each whole section. Startup copies initialized variables (`.data`) from FLASH, then clears zero-initialized variables (`.bss`). The heap and stack stay in the original RAM region. Keep both sections in regular RAM if peripherals need access to those variables. Rebuild and inspect the map after changes.
+
+For example, in a new `stm32f407vg` project, run each command separately and apply the first proposed script before requesting the second.
+
+```sh
+blinkwright preview memory.ld --split-ram RAM2 8K
+blinkwright preview memory.ld --place RAM2 CCMRAM
+```
+
+The first argument to `--place` is the run region for `.data`, the second for `.bss`. Use `--place RAM RAM` to return both to regular RAM. MCP `preview_file` takes one edit per request, for example `"split_ram":{"name":"RAM2","length":"8K"}` or `"place":{"data":"RAM2","bss":"CCMRAM"}`. The placement preview lists the current destinations and allowed targets. These actions require a matching reviewed STM32 project and supported starter sections. Use the source editor for custom mappings.
+
+### Custom sections
+
+In a supported STM32 starter, open **Memory regions → Add section**. Choose a unique name and a destination. Copy the example declaration into the appropriate C file and adapt the type and length. Only the exact section name matches.
+
+```c
+__attribute__((section(".samples"), used)) unsigned samples[32];
+__attribute__((section(".lookup"), used)) const unsigned lookup[] = {12, 34};
+```
+
+Place `.samples` in RAM. The linker marks it NOLOAD. Startup skips these bytes, so fill the buffer before reading it and omit C initializers. Keep DMA buffers out of CCMRAM. Place `.lookup` in FLASH for initialized constants. Rebuild and check the map. **Edit** moves an existing rule between RAM regions or removes it. Remove the matching attribute when deleting a rule. Changing storage type requires removing the rule and reviewing the declaration first.
+
+```sh
+blinkwright preview memory.ld --section .samples RAM
+blinkwright preview memory.ld --section .lookup FLASH
+blinkwright preview memory.ld --remove-section .samples
+```
+
+MCP accepts `"section":{"name":".samples","region":"RAM"}` or `"remove_section":".samples"`. CLI and MCP return drafts and leave files unchanged.
+
+### Build options for existing STM32 starters
+
+Open **CMakeLists.txt → Build options**, or choose **Project → Build Options…**. The dialog has three pages: Compiler, Linker and Output files. Auto uses Og for Debug and O2 for Release. Other optimization choices apply to both profiles. Choose Full debug information for source debugging. Warnings as errors can stop builds on driver warnings. Link-time optimization (LTO) applies at compile and link time. Define macros as space-separated names or assignments. Use comma-separated project-relative header folders in search order.
+
+**Review changes** lists each changed setting with its old and new value. **Show CMake changes** adds the changed lines. If a setting cannot be used, the page with that setting opens. Back or Escape keeps entries. Apply updates the editor with Undo. Save and rebuild to refresh `compile_commands.json`. Previewing never runs CMake. Custom build blocks require direct source editing.
+
+```sh
+blinkwright preview CMakeLists.txt
+blinkwright preview CMakeLists.txt --compiler '{"optimization":"Os","debug":"g1","warnings":"extra","lto":true,"defines":["LED=1"],"includes":["include","lib/sensors"]}'
+blinkwright preview CMakeLists.txt --compiler '{"gc_sections":true,"nano":true,"c_heap":true,"libraries":["m"],"hex":false,"bin_fill":"FF","export_name":"app-1.0"}'
+```
+
+MCP `preview_file` accepts the same object under `compiler`. Omitted fields keep their values. Supplied lists replace previous lists. Use `[]` to clear one. Optimization accepts default, Og, O0, O1, O2, O3 or Os. Debug accepts g0, g1 or g3. Warnings accept basic, extra or strict.
+
+**Linker** settings:
+
+| Setting | Field | What it does |
+| --- | --- | --- |
+| Remove unused code | `gc_sections` | Compiles each function and variable into its own section and drops the unused ones. New HAL starters turn it on |
+| Link-time optimization | `lto` | Optimizes across files |
+| Small C library | `nano` | Uses newlib-nano |
+| Decimals in printf | `float_printf` | Lets newlib-nano print `%f`. Needs `nano` |
+| C library heap | `c_heap` | Defines the symbol `end` after `.bss`, which printf and malloc need to link. New STM32 projects turn it on. In older ones, turn it on here. Nothing stops this heap from growing into the stack, and it ignores the size of a **Heap and stack** reservation. If `.bss` is in another region, the heap is there too |
+| Libraries | `libraries` | Names without `-l`, for example `m` |
+| More linker options | `linker_flags` | Each starts with `-Wl,`. Options with a setting of their own, and those that replace the linker script or the output, are refused |
+
+**Output files** settings:
+
+| Setting | Field | What it does |
+| --- | --- | --- |
+| Intel HEX, Binary (BIN) | `hex`, `bin` | Which files each build writes next to the ELF file |
+| Fill gaps in BIN with | `bin_fill` | `00` or `FF`, for the space between sections |
+| File name | `export_name` | Name of both files without extension. The ELF and map files keep theirs |
+| Linker map | `map` | `off`, `on` or `cross` for a map with cross-references. Firmware size needs a map for regions and files |
+| Memory use in the build output | `memory_usage` | The linker prints how full each region is |
+
+Debugging and Upload use the ELF file and need none of these. Files that a build no longer writes stay in the build folder until you delete them. The review names them. If CMakeLists.txt has its own map or `objcopy` rules, the output settings are locked and the other pages still work.
+
+### Build commands
+
+**Project → Build Commands…** shows what **Build** runs, in order: your programs before the build, the build command, your programs after it, and the variables that Blinkwright sets. **Compiler** shows the call for each source file, beginning with the open one, and **Linker** the last call. **Copy command** copies it as it runs. Nothing is executed.
+
+```sh
+blinkwright build-plan            # steps, files and the linker call
+blinkwright build-plan main.c     # also the compiler call of files with this text in their path
+```
+
+The steps are always current. The compiler and linker calls come from the last build of the selected program, and a note says when the build files are newer. They need CMake with `CMAKE_EXPORT_COMPILE_COMMANDS`, which the starters turn on, and the linker call needs Ninja. MCP `build_plan` returns the same, but names only the program of your own hooks, because their arguments can hold secrets.
+
+### Export firmware
+
+**Project → Export Firmware…** writes the built program as HEX, BIN or both. It works for every project with an ELF file, not only for starters, and does not change the build files.
+
+```sh
+blinkwright export                                # export/<project>.hex
+blinkwright export release/app.hex release/app.bin --fill FF
+blinkwright export app.hex --program build/other.elf
+```
+
+The files hold what **Upload** writes: the program, the images in `extra` and the bootloader of a Zephyr build. HEX keeps the addresses. BIN does not, so note the address that is shown. If parts lie more than 64 MiB apart, such as the settings of an nRF52 and its flash, only HEX is possible. The window says which files it replaces, the command line replaces them, and MCP `export_firmware` refuses unless `replace` is true. Nothing is built, so build first. For an ESP32 use the files of ESP-IDF, or `idf.py merge-bin`.
+
+To export after each build of a project that is not a starter, add the command as a program after the build, with the full path of `blinkwright`.
+
+### Firmware size
+
+After a successful build the status bar shows how full the memory regions are. Click it, or choose **Project → Firmware Size…**, to see each region with its free space and the change since the previous different build in this window. The list shows the largest functions, variables and constants, or the files they come from. Type to filter. From 90% on, a region is shown as a warning.
+
+```sh
+blinkwright size                            # the program of the project
+blinkwright size build/release/firmware.elf --top 20
+blinkwright size --json
+blinkwright changes                         # changed files, and their cost in flash and RAM
+```
+
+After a build of an earlier commit on this computer, `size` also shows the difference to it, in JSON as `since_commit`.
+
+MCP `firmware_size` returns the same report with up to `limit` files and symbols. No request builds the project.
+
+The sizes come from the ELF file. Regions and files come from the GNU ld map next to it with the same name. A map that does not match the sections of the ELF file is refused, and the report says so. Start values of variables count in flash and in RAM. Heap and stack count as RAM only if the linker reserves them, and are shown as reserved. The RAM in use while the program runs is not known. On an ESP32, code that runs from RAM counts in its `iram` region, but not in the RAM total. With link-time optimization the linker no longer knows the source files.
+
+### Heap and stack reservations
+
+In a Blinkwright STM32 starter, open `memory.ld` and choose **Memory regions → Heap and stack…**. Enter the heap first and the stack second. Sizes accept decimal bytes, hexadecimal, K or M. Use multiples of eight bytes and a nonzero stack. A zero heap skips the heap reservation. Reopen the dialog to resize the reservations. Apply updates the editor with Undo and checks for external edits. The CLI prints the draft. MCP `preview_file` accepts `"heap_stack":{"heap":"1K","stack":"2K"}` as an alternative to other edit or pagination options.
+
+The editor recognizes the original starter sections and intact generated reservations. It leaves custom section layouts to the source editor. The linker places `.bw_heap` after static RAM data and `.bw_stack` at the top of RAM. Both use NOLOAD. An assertion catches static data growing into the stack reservation at link time. Rebuild to verify the result. The symbols `__bw_heap_start`, `__bw_heap_end` and `__bw_stack_limit` expose the boundaries. Allocator integration and runtime overflow protection remain the firmware's responsibility.
+
+### Reading a linker map
+
+Open a GNU ld .map file and select **Linker map** to inspect the named MEMORY regions and the output sections with their addresses and sizes. The load address is shown when GNU ld records one, for example for initialized data copied from flash to RAM. Region names are matches by address containment. Overlapping regions can have more than one match. Known debug metadata is excluded from that matching. The map describes a previous link. Use **Compare with…** to select a newer map and see the changed regions, section placements and size differences.
+
+The bars count the union of execution ranges fully contained in each region. Overlays count once and overlapping ranges are flagged. The JSON fields `run_bytes` and `uncovered_bytes` describe this coverage. An uncovered address can still hold a load image or be unavailable because of alignment. GNU ld can report 100% RAM when the stack reaches the highest address even with a gap below it. Use the map to inspect the individual sections.
+
+Heap and stack counts use named sections (`.bw_heap`, `.heap`, `.Heap`, `.bw_stack`, `.stack`, `.Stack`, `.stack_dummy`). A Cube-style `._user_heap_stack` is reported separately as a combined size. A zero count means no matching bytes were found. Runtime usage and symbol-only reservations cannot be inferred from these counts.
+
+To capture the memory overview, forms, review and linker map with the native renderer, use the capture command above with `BLINKWRIGHT_MEMORY=1` in place of `BLINKWRIGHT_ONBOARDING=1` and the path to a built STM32 starter in place of `--welcome`. The project must contain a supported `memory.ld`, `blinkwright.toml` and `build/firmware.map`. The capture tests Escape navigation without applying a change. It also shows the build options, the build commands, the export and the firmware size, and builds the project once.
+
+```sh
+blinkwright preview build/firmware.map --json
+blinkwright preview build/firmware.map --compare build/release/firmware.map
+```
+
+MCP `preview_file` accepts a workspace-relative `compare` path to the second map. Use the returned `next_offset` with `offset` and an optional `limit` (up to 100 blocks) for larger previews. The original source and map files are preserved.
 
 Select a binary image in the workspace or use **View bytes on disk** on any file. The read-only viewer shows offsets, hex and ASCII, 256 bytes at a time. Use Previous, Next, Refresh or Go to offset. Changes in a text editor appear here only after saving. Unknown file types with NUL bytes or invalid UTF-8 also open as bytes.
 
 ```sh
 blinkwright bytes build/firmware.elf --offset 0x100
 blinkwright bytes image.bin --offset 256 --json
+blinkwright bytes image.bin --find 'DE AD BE EF'
+blinkwright bytes image.bin --compare other.bin --offset 0x100
 ```
 
 Offsets are positions in the file. ELF sections and Intel HEX records are not decoded by this command. JSON includes offset, file size and a byte array. The MCP observer accepts workspace-relative paths with forward slashes and these extensions only: .bin, .elf, .axf, .o, .obj, .a, .uf2 and .img.
+
+Enter an exact hex pattern in the binary viewer and select **Find next** to search from the current offset. A search covers up to 16 MiB of start positions with enough lookahead to match across the boundary. Continue with the next offset to find overlapping matches or search larger files. The **Compare…** control compares matching file offsets in 256-byte pages, including bytes present in only one file. Use Previous and Next to inspect further pages. MCP provides `find_binary` and `compare_binary_pages` for the same operations.
 
 Use **Open in associated application** in the file menu for .ioc, .ewp, .eww, .uvprojx and .uvmpw. Save changes first and configure the file association in your operating system. Normal clicks open text in the editor.
 
 ## Finding a target
 
-Use `blinkwright chips 401CC --sources` to see which local catalogs contributed each name. With `--json`, plain queries return strings while `--sources` returns names and their sources. The chip picker shows the same provenance. Discovery uses installed files and does not connect to a board.
+Use `blinkwright chips 401CC --sources` to see which local catalogs contributed each name. With `--json`, plain queries return strings while `--sources` returns names and their sources, including version and build metadata when available. Hover a chip in project settings to read its metadata summary. Discovery uses installed files and does not connect to a board.
 
 Search for a package, reference or core with `blinkwright chips UFQFPN48 --sources --json`, in the chip picker in project settings or with MCP `list_chips`. The catalog returns the parent part number and its available CubeMX variants (up to 32 per part, 8 cores per variant). Ambiguous or missing sizes stay unknown. Neither memory totals nor package matches select a linker script. The New Project wizard uses the smaller starter catalog.
 
-- STM32CubeMX supplies visible STM32 part numbers from `db/mcu/families.xml`. Set `STM32CUBEMX_DB` to the absolute path of this file for a custom installation. Missing, malformed or oversized databases (over 16 MiB) are skipped.
-- Zephyr supplies Nordic SoC variants from the workspace under `zephyr/soc/nordic`. Use the board picker for Zephyr projects. A package name such as `nRF52832_QFAA` may differ from the J-Link device spelling.
-- ESP-IDF headers under `components/soc` identify known families present locally, including possible preview targets. Check the active SDK with `idf.py --list-targets` before building.
-- Built-in names and starter targets are always available. The optional J-Link library adds its device names.
+- STM32CubeMX supplies visible STM32 part numbers from `db/mcu/families.xml` and the database release from `db/package.xml` when available. Set `STM32CUBEMX_DB` to the absolute path of the catalog for a custom installation. Missing, malformed or oversized databases (over 16 MiB) are skipped.
+- Zephyr supplies Nordic SoC variants from the workspace under `zephyr/soc/nordic` and its numeric version from `zephyr/VERSION`. Use the board picker for Zephyr projects. A package name such as `nRF52832_QFAA` may differ from the J-Link device spelling.
+- ESP-IDF headers under `components/soc` identify known families present locally, including possible preview targets. The numeric SDK version comes from `esp_idf_version.h`. A build target is reported when it is also on the local stable target list. Check the active SDK with `idf.py --list-targets` before building.
+- Built-in names and starter targets are always available. The optional J-Link library adds its device names and library version.
+
+The `source_versions` field associates each known version with its source. `build_starters` lists available generators and their required SDK versions where pinned. `sdk_build_targets` lists targets declared by the installed SDK. Check starter requirements and run a build to establish that the local toolchain works. For the six reviewed STM32 parts, `starter_layout` gives the core and exact memory bank ranges used by the templates. Discrepancies preserve the original CubeMX variants and flag differences from the reviewed regions or duplicate reference records.
+
+The `core_targets` field lists exact J-Link device names reported by the installed library, for example `STM32H745ZI_M4` and `STM32H745ZI_M7`. In project settings search for the full core name and select its exact device entry when using J-Link. The same name can be set as `chip` in the project file. This selects the vendor device name for one connection. Simultaneous multicore debugging and physical verification of these core combinations remain open.
+
+The `hardware_evidence` field contains historical results from the reviewed hardware registry bundled with Blinkwright. The exact chip spelling, board, probe, date, tested Blinkwright version and separate flash and debug checks accompany each record. Failed, skipped and missing checks retain their original meaning. See [the hardware registry](hardware.md) for all recorded results.
 
 Results are suggestions. Verify the exact device, memory layout and selected tool support independently. The engine reads its environment at startup.
 
 ## Local build hooks
 
-Under project **Build** settings, enter one JSON array for each program and click **Apply local hooks**. The first element must be an absolute executable path (.exe on Windows). Each following element is one literal argument. For scripts choose an interpreter as the program. Only enable scripts you have reviewed, including after changing branches. Do not put credentials in the fields. Local settings are plain text and the CLI shows the arguments.
+Under project **Build** settings, enter either one argument array or an ordered JSON array of program objects for each stage and click **Apply local hooks**. The first element of each `args` array must be an absolute executable path (.exe on Windows). Each following element is one literal argument. For scripts choose an interpreter as the program. Only enable scripts you have reviewed, including after changing branches. Do not put credentials in the fields. Local settings are plain text and the CLI shows the arguments.
 
 ```sh
 blinkwright hooks --before '["/usr/bin/python3","generate.py"]' --after '["/usr/bin/python3","report.py"]'
+blinkwright hooks --before '[{"args":["/usr/bin/python3","generate.py"],"cwd":"scripts","timeout_seconds":30},{"args":["/usr/bin/python3","validate.py"]}]'
 blinkwright hooks
 blinkwright hooks --clear
 ```
 
-These settings live in the user configuration directory, keyed by canonical project folder. Authorization persists if the folder contents change. Opening a project does not execute hooks. Blinkwright builds run the first program in the project folder, then the build command, then the second program. Each hook inherits the build environment and BLINKWRIGHT_PROJECT and has a 120 second limit. Failure stops the sequence and fails the build. Check for detached processes after cancellation. A separate flash command does not run hooks. Review the normal build command and project files too. Builds execute project code.
+These settings live in the user configuration directory, keyed by canonical project folder. Authorization persists if the folder contents change. Opening a project does not execute hooks. Blinkwright builds run the before programs in order, then the build command, then the after programs in order following a successful build. Each program inherits the build environment and BLINKWRIGHT_PROJECT. The optional working directory `cwd` is relative to the project folder, or an explicitly approved absolute directory. The optional `timeout_seconds` ranges from 1 to 3600 and defaults to 120.
+
+Failure stops the sequence by default. Setting `on_failure` to `"continue-stage"` runs the remaining programs within that stage and still fails the build. Pre-build failure prevents the build command, and any hook failure prevents automatic flashing. Cancellation stops the sequence. Check for detached processes after cancellation. A separate flash command does not run hooks. Review the normal build command and project files too. Builds execute project code. MCP reports activation and counts without exposing commands or arguments.
+
+## Existing CMake build profiles
+
+The **Build** settings list visible build presets with an explicit configure preset in the project's `CMakePresets.json`. Select the desired profile and confirm the workspace-relative ELF or AXF path. The build command and program path are saved together. The suggested path uses the current image name and a literal preset binary directory when known. A profile with a nested output directory cannot reuse the parent profile's image, and the parent profile cannot use an image from that nested directory.
+
+```sh
+blinkwright profiles --json
+blinkwright profiles --select release --program build/release/firmware.elf
+blinkwright build
+```
+
+MCP `list_build_profiles` is read-only. `select_build_profile` requires Modify permission and an explicit program path. Finish active builds and disconnect a debug target before changing profiles. The current engine requires a successful build after a changed selection before programming. Review any extra firmware images. Preset includes, user presets, inherited build pairs and dynamic binary directories still need manual configuration.
 
 ## Compiler analysis
 
@@ -162,6 +341,11 @@ blinkwright boards [text]                   Boards of Zephyr, for init --board
 blinkwright ports                           Serial ports
 
 blinkwright build
+blinkwright build-plan [text]               What a build runs, and the calls of compiler and linker
+blinkwright export [file.hex|file.bin]... [--fill 00|FF] [--program <file>]
+blinkwright size [file.elf] [--top <n>]     Flash and RAM by region, file and symbol
+blinkwright changes                         Files changed since the last commit, with their cost
+blinkwright identify                        The commit of the program on the connected chip
 blinkwright cancel-build                    Request cancellation of this project’s build
 blinkwright debug [--no-build]              Build, write to the chip, stop at main
 blinkwright flash [--no-build]              Build, write to the chip, start without debugging
@@ -318,15 +502,25 @@ The assistant works in the same session as the window, so you see each stop and 
 | `read_log` | Observe | Return up to 200 recent RTT, serial and logpoint lines. History holds up to 5000 lines or 2 MiB. Lines over 64 KiB retain a marked tail. `older_lines_left_out` counts omitted complete lines. |
 | `list_breakpoints` | Observe | With the number of hits |
 | `install_starter_tool` | Modify | Download one missing managed package for this user with a board ID and a package ID from `check_starter`, then repeat discovery |
-| `build_hooks` | Observe | Report whether local before and after programs are enabled |
-| `preview_file` | Observe | Preview Markdown, Intel HEX or a GNU linker script in the workspace, optionally returning a linker draft |
+| `build_hooks` | Observe | Report whether local before and after programs are enabled and their counts |
+| `list_build_profiles` | Observe | Report visible paired CMake presets and their build commands |
+| `select_build_profile` | Modify | Select a listed profile and explicit program path together |
+| `build_plan` | Observe | What a build runs, with the compiler and linker calls of the last build. Optional `file` |
+| `export_firmware` | Modify | Write the built program as HEX or BIN `files` in the workspace. Optional `fill`, `program` and `replace` |
+| `firmware_size` | Observe | Flash and RAM of the built program by region, with the largest files and symbols. Optional `file` and `limit` |
+| `preview_file` | Observe | Preview starter compiler, linker and export options, Markdown, Intel HEX, GNU linker scripts and maps, return a draft or compare two maps in the workspace |
 | `read_binary_page` | Observe | Read a binary `file` inside the workspace starting at an optional numeric byte `offset` |
+| `find_binary` | Observe | Find a hexadecimal `pattern` in a binary file with resumable offsets |
+| `compare_binary_pages` | Observe | Compare a page of `before` and `after` binary files inside the workspace |
 | `list_chips` | Observe | Search by optional `text`, returning sources, total count and up to 100 names |
 | `inspect_cubemx` | Observe | Read the chip and proposed build command in the current folder |
 | `import_cubemx` | Modify | Confirm `expected_chip` and create settings for a CubeMX CMake project |
 | `check_starter` | Observe | Check tools for a board ID without creating files |
 | `list_starters` | Observe | Offline starter IDs, frameworks and tool requirements |
-| `create_project` | Modify | Create a new child directory using `name` and `board` without changing the active project |
+| `create_project` | Modify | Create a new child directory using `name` and `board` without changing the active project. `git` also creates a repository |
+| `git_changes`, `git_diff`, `git_history` | Observe | Changed files with their cost in flash and RAM, the changed lines of one file, and commits |
+| `identify_program` | Observe | The commit from which the program on the chip was built |
+| `git_stage`, `git_commit`, `git_create_branch` | Modify | Choose files, commit them, create a branch. Nothing is pushed |
 | `cancel_build` | Control | Request cancellation of the project build, even if another client started it. Cancelling an MCP request itself only targets its own build |
 | `build_project` | Control | Runs the build command of the project, returns errors with their place |
 | `connect`, `disconnect` | Control | Without disturbing the program |

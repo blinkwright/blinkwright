@@ -1138,6 +1138,7 @@ dependencies = [
  "settings",
  "toml 1.2.3+spec-1.1.0",
  "tools",
+ "versions",
 ]
 
 [[package]]
@@ -1710,12 +1711,15 @@ dependencies = [
  "project",
  "roxmltree",
  "rustix",
+ "serde",
  "serde_json",
  "serial",
  "settings",
  "symbols",
+ "toml 1.2.3+spec-1.1.0",
  "tools",
  "trace",
+ "versions",
 ]
 
 [[package]]
@@ -2285,6 +2289,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2b83c778dfa203a4d6e56e6669997027f9ff599f84068cb77b1384f4f2a6628b"
 dependencies = [
  "stable_deref_trait",
+]
+
+[[package]]
+name = "git"
+version = "0.0.1"
+dependencies = [
+ "rustix",
+ "serde",
+ "sha2",
+ "similar",
 ]
 
 [[package]]
@@ -3362,6 +3376,7 @@ dependencies = [
  "client",
  "engine",
  "futures-channel",
+ "git",
  "gpui",
  "gpui-kit",
  "language",
@@ -3372,6 +3387,7 @@ dependencies = [
  "storage",
  "tools",
  "trash",
+ "versions",
 ]
 
 [[package]]
@@ -4554,11 +4570,13 @@ dependencies = [
  "api",
  "client",
  "engine",
+ "git",
  "project",
  "serde",
  "serde_json",
  "settings",
  "tools",
+ "versions",
 ]
 
 [[package]]
@@ -5964,6 +5982,7 @@ name = "project"
 version = "0.0.1"
 dependencies = [
  "markdown",
+ "object 0.41.1",
  "probe",
  "regex",
  "serde",
@@ -5971,6 +5990,7 @@ dependencies = [
  "storage",
  "toml 1.2.3+spec-1.1.0",
  "toml_edit 0.25.22+spec-1.1.0",
+ "tools",
 ]
 
 [[package]]
@@ -8244,6 +8264,20 @@ name = "version_check"
 version = "0.9.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
+
+[[package]]
+name = "versions"
+version = "0.0.1"
+dependencies = [
+ "api",
+ "git",
+ "project",
+ "serde",
+ "serde_json",
+ "settings",
+ "sha2",
+ "storage",
+]
 
 [[package]]
 name = "vswhom"

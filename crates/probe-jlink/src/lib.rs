@@ -110,9 +110,33 @@ pub fn serve() -> io::Result<()> {
     }
 }
 
-pub fn chips() -> Result<Vec<String>> {
+pub fn chips() -> Result<(String, Vec<String>)> {
     Helper::start()?.call(Call::Chips)
 }
+
+/// Interpret core-qualified names returned by the library. STM32 names can be
+/// joined to an independently known part; Nordic core IDs stand on their own.
+pub fn core_device(device: &str) -> Option<(Option<&str>, &'static str)> {
+    match device {
+        "nRF5340_xxAA_APP" => return Some((None, "Application (Cortex-M33)")),
+        "nRF5340_xxAA_NET" => return Some((None, "Network (Cortex-M33)")),
+        _ => {}
+    }
+    let (parent, suffix) = device.rsplit_once('_')?;
+    if !parent.starts_with("STM32") || parent.len() != 11 {
+        return None;
+    }
+    let core = match suffix {
+        "M0" => "Cortex-M0",
+        "M0P" | "M0+" => "Cortex-M0+",
+        "M4" => "Cortex-M4",
+        "M7" => "Cortex-M7",
+        "M33" => "Cortex-M33",
+        _ => return None,
+    };
+    Some((Some(parent), core))
+}
+
 pub fn library_info() -> Result<(PathBuf, String)> {
     Helper::start()?.call(Call::Info)
 }

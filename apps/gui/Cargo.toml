@@ -14,12 +14,14 @@ serde_json.workspace = true
 storage.workspace = true
 api.workspace = true
 client.workspace = true
+git.workspace = true
 futures-channel.workspace = true
 language.workspace = true
 project.workspace = true
 serde.workspace = true
 settings.workspace = true
 tools.workspace = true
+versions.workspace = true
 trash.workspace = true
 gpui-kit = { version = "=1.0.0", features = ["tree-sitter-c", "tree-sitter-cpp", "tree-sitter-cmake"] }
 

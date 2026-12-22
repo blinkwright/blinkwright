@@ -21,7 +21,7 @@ pub fn create(path: &Path, text: &str) -> io::Result<()> {
 }
 
 /// Each writer owns a unique temporary file on the destination filesystem.
-pub fn replace(path: &Path, text: &str) -> io::Result<()> {
+pub fn replace(path: &Path, content: impl AsRef<[u8]>) -> io::Result<()> {
     let path = match fs::symlink_metadata(path) {
         Ok(meta) if meta.is_symlink() => path.canonicalize()?,
         Ok(_) => path.to_owned(),
@@ -39,7 +39,7 @@ pub fn replace(path: &Path, text: &str) -> io::Result<()> {
         Err(e) if e.kind() == io::ErrorKind::NotFound => {}
         Err(e) => return Err(e),
     }
-    temporary.write_all(text.as_bytes())?;
+    temporary.write_all(content.as_ref())?;
     temporary.as_file().sync_all()?;
     temporary.persist(path).map_err(|e| e.error)?;
     Ok(())
@@ -73,8 +73,9 @@ mod tests {
         fs::write(&other, "unrelated").unwrap();
         let texts = ["a".repeat(4096), "b".repeat(8192)];
         std::thread::scope(|scope| {
+            let file = &file;
             for text in &texts {
-                scope.spawn(|| replace(&file, text).unwrap());
+                scope.spawn(move || replace(file, text).unwrap());
             }
         });
         assert!(texts.contains(&fs::read_to_string(file).unwrap()));

@@ -132,7 +132,7 @@ pub fn ask_values(
 }
 
 /// `/` is allowed and makes folders.
-fn valid_name(name: &str) -> Result<(), String> {
+pub(crate) fn valid_name(name: &str) -> Result<(), String> {
     let wrong = |part: &str| {
         part.is_empty()
             || part == "."

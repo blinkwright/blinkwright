@@ -8,17 +8,21 @@ mod debug;
 mod desk;
 mod dialogs;
 mod document;
+mod export_view;
 mod files;
+mod git;
 mod layout;
 mod led;
 #[cfg(feature = "measure")]
 mod measure;
 mod palette;
+mod plan_view;
 mod preferences;
 mod preview;
 mod problems;
 mod project_file;
 mod search;
+mod size_view;
 mod wizard;
 mod workbench;
 
@@ -60,10 +64,15 @@ actions!(
         DebugMode,
         Build,
         CancelBuild,
+        ExportFirmware,
+        ShowBuildOptions,
+        ShowBuildPlan,
+        ShowSize,
         WriteProgram,
         ShowSerial,
         RunOrHalt,
         Attach,
+        IdentifyProgram,
         StopDebugging,
         Restart,
         StepOver,
@@ -76,6 +85,17 @@ actions!(
         StopAtVariable,
         ClearBreakpoints,
         ToggleTheme,
+        ShowGit,
+        GitPull,
+        GitPush,
+        GitFetch,
+        NewBranch,
+        StashChanges,
+        ShowHistory,
+        FileHistory,
+        FileChanges,
+        WhoWrote,
+        CloneRepository,
         Quit
     ]
 );
@@ -105,12 +125,21 @@ const COMMANDS: &[NamedAction] = &[
     ("Show or hide problems", || Box::new(ToggleProblems)),
     ("Build", || Box::new(Build)),
     ("Cancel build", || Box::new(CancelBuild)),
+    ("Build options: compiler, linker, HEX and BIN", || {
+        Box::new(ShowBuildOptions)
+    }),
+    ("Build commands: what runs, compiler and linker", || {
+        Box::new(ShowBuildPlan)
+    }),
+    ("Firmware size: flash and RAM", || Box::new(ShowSize)),
+    ("Export firmware as HEX or BIN", || Box::new(ExportFirmware)),
     ("Write the program without debugging", || {
         Box::new(WriteProgram)
     }),
     ("Serial port", || Box::new(ShowSerial)),
     ("Debug, run or halt", || Box::new(RunOrHalt)),
     ("Attach to the running program", || Box::new(Attach)),
+    ("Which commit is on the chip?", || Box::new(IdentifyProgram)),
     ("Stop debugging", || Box::new(StopDebugging)),
     ("Restart the program", || Box::new(Restart)),
     ("Step over", || Box::new(StepOver)),
@@ -124,6 +153,17 @@ const COMMANDS: &[NamedAction] = &[
     }),
     ("Stop when a variable changes", || Box::new(StopAtVariable)),
     ("Remove all breakpoints", || Box::new(ClearBreakpoints)),
+    ("Git: changes and commit", || Box::new(ShowGit)),
+    ("Git: pull", || Box::new(GitPull)),
+    ("Git: push", || Box::new(GitPush)),
+    ("Git: look for new commits", || Box::new(GitFetch)),
+    ("Git: new branch", || Box::new(NewBranch)),
+    ("Git: put changes aside (stash)", || Box::new(StashChanges)),
+    ("Git: history of the project", || Box::new(ShowHistory)),
+    ("Git: history of this file", || Box::new(FileHistory)),
+    ("Git: changes in this file", || Box::new(FileChanges)),
+    ("Git: who wrote this line (blame)", || Box::new(WhoWrote)),
+    ("Git: clone a repository", || Box::new(CloneRepository)),
     ("Edit layout", || Box::new(EditMode)),
     ("Debug layout", || Box::new(DebugMode)),
     ("Light or dark colors", || Box::new(ToggleTheme)),
@@ -274,11 +314,32 @@ fn menus() -> Vec<Menu> {
             MenuItem::action("Write the Program without Debugging", WriteProgram),
             MenuItem::action("Serial Port", ShowSerial),
             item(),
+            MenuItem::action("Firmware Size…", ShowSize),
+            MenuItem::action("Export Firmware…", ExportFirmware),
+            MenuItem::action("Build Commands…", ShowBuildPlan),
+            MenuItem::action("Build Options…", ShowBuildOptions),
             MenuItem::action("Chip, Probe and Build Settings…", OpenProjectSettings),
+        ]),
+        Menu::new("Git").items([
+            MenuItem::action("Commit…", ShowGit),
+            MenuItem::action("Pull", GitPull),
+            MenuItem::action("Push", GitPush),
+            MenuItem::action("Look for New Commits", GitFetch),
+            item(),
+            MenuItem::action("New Branch…", NewBranch),
+            MenuItem::action("Put Changes Aside", StashChanges),
+            item(),
+            MenuItem::action("History", ShowHistory),
+            MenuItem::action("History of This File", FileHistory),
+            MenuItem::action("Changes in This File", FileChanges),
+            MenuItem::action("Who Wrote This Line", WhoWrote),
+            item(),
+            MenuItem::action("Clone a Repository…", CloneRepository),
         ]),
         Menu::new("Debug").items([
             MenuItem::action("Debug, Run or Halt", RunOrHalt),
             MenuItem::action("Attach to the Running Program", Attach),
+            MenuItem::action("Which Commit Is on the Chip?", IdentifyProgram),
             MenuItem::action("Restart the Program", Restart),
             MenuItem::action("Stop Debugging", StopDebugging),
             item(),
@@ -365,6 +426,9 @@ fn bind_keys(cx: &mut App) {
         KeyBinding::new("f9", ToggleBreakpoint, None),
         KeyBinding::new("ctrl-f9", EditBreakpoint, None),
         KeyBinding::new(main_key!("shift-l"), ToggleTheme, None),
+        KeyBinding::new(main_key!("k"), ShowGit, None),
+        KeyBinding::new(main_key!("t"), GitPull, None),
+        KeyBinding::new(main_key!("shift-k"), GitPush, None),
         KeyBinding::new(main_key!("q"), Quit, None),
     ]);
 }

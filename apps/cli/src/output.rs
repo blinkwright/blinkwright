@@ -4,8 +4,8 @@ use std::fmt::Write as _;
 
 use api::{
     Access, Assembly, Breakpoint, BreakpointState, Comparison, Frame, Location, Memory,
-    PeripheralField, PeripheralRegister, Reason, Rule, StackUse, State, Status, Stop, ThreadState,
-    Threads, Timing, Variable, WatchpointStatus,
+    PeripheralField, PeripheralRegister, ProgramOrigin, Reason, Rule, StackUse, State, Status,
+    Stop, ThreadState, Threads, Timing, Variable, WatchpointStatus,
 };
 
 pub fn place(location: &Location) -> String {
@@ -261,6 +261,19 @@ pub fn stack_use(stack: &StackUse) -> String {
     }
     if stack.overflow {
         lines.push("the stack is too small and overwrites other memory".into());
+    }
+    lines.join("\n")
+}
+
+pub fn origin(origin: &ProgramOrigin) -> String {
+    let mut lines = vec![versions::describe_chip(origin)];
+    lines.extend(origin.changed.iter().map(|name| format!("  {name}")));
+    if origin.number_changed > origin.changed.len() {
+        lines.push("  …".into());
+    }
+    if let Some(time) = origin.built {
+        let time = versions::ago(time, versions::now()).to_lowercase();
+        lines.push(format!("Compiled {time}"));
     }
     lines.join("\n")
 }

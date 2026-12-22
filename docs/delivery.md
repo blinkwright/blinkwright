@@ -12,13 +12,32 @@ Distribution, native platform campaigns and physical board runs are deferred. Ke
 - [ ] Start with GNU ld MEMORY regions. Show origin, length, end, attributes and utilization. Check overflow, overlap, alignment, bootloader offsets and reserved areas. Preserve comments and unsupported expressions, offer a diff and undo, refuse stale writes. Follow with section placement, heap, stack, multiple banks and map file comparison.
 - [ ] Add GUI build profiles and corresponding CLI and MCP configuration. Support ordered pre/post programs with argument lists, working directory, variable expansion, cancellation, timeout, log and failure policy. Require local trust before running project-supplied scripts. Never run on open. A failed hook must prevent automatic flashing.
 - [x] Generate STM32 projects with preset selection, optimization, defines, debug probe and ELF/BIN/HEX/map outputs. Allow a custom Zephyr board ID.
-- [ ] Edit existing projects with defines, includes, optimization, debug information, warnings, LTO, linker flags, map/size reports and HEX/BIN export. Preview actual commands and update the compilation database. Keep generated builds usable outside the IDE.
+- [x] Place exact custom sections for FLASH constants and uninitialized RAM buffers in STM32 starters. Review, move and remove rules.
+- [x] Edit existing STM32 starter defines, include directories, optimization, debug information, warnings and LTO through GUI, CLI and MCP. Review the CMake commands and rebuild to update the compilation database.
+- [x] Extend existing STM32 starter settings with linker options, map files and HEX/BIN export. Report flash and RAM by region, file and symbol in GUI, CLI and MCP. Generated builds stay usable outside the IDE.
+- [x] Show what a build runs, with the compiler and linker calls of the last build. Export HEX and BIN with bootloader and extra images from any built project except ESP-IDF, in GUI, CLI and MCP.
+- [ ] Show the compiler calls of a project that was never configured. CMake writes them only while it configures, so this needs a separate folder.
+- [x] Connect Git with the firmware: commit on the chip, cost of changes, repositories for new projects, `blinkwright changes` and MCP tools. The chip part ran on the emulator only.
+- [x] Add version control to the window: status, changed lines, commits of files and parts, branches, history, clone, pull, push and conflicts. See [git.md](git.md).
+- [ ] Add the Git functions for firmware, the command line and assistants. Ask for passwords in the window.
 - [x] Add file type icons in the workspace, tabs and quick open. Inspect binary pages in GUI, CLI and MCP. Open vendor project files via OS associations from the workspace.
 - [ ] Add accessible labels, source/preview switching, Markdown without active content, binary search and comparison, Intel HEX checksums, sparse addresses and overlaps. Preserve originals on save.
 - [ ] Open .ioc and other text-based vendor files as source or in a user-selected application. Pass paths as arguments, check unsaved changes and review generated differences before refreshing CMake and clangd.
 - [ ] Integrate external analysis using compile_commands.json. Start with compiler warnings and clang-tidy, then optional MISRA C and CERT C analyzers. Show rule IDs, tool/version, coverage, deviations and baselines. Do not bundle proprietary rule text or claim certification.
 
 ## Verified increments
+
+- [x] Link reported J-Link core device names to catalog entries and show separate historical flash and debug outcomes for exact tested chip/probe combinations. Preserve date, tested version and skipped or failed checks.
+- [x] Run multiple locally authorized hooks in order with per-program directory, timeout and continuation policy. Keep legacy argument arrays. Verify failure of either stage prevents a successful build.
+- [x] Add an STM32F407VG starter with separate CCMRAM. Split RAM, place .data and .bss in writable regions and verify their linked addresses. Review edits before applying them and return to the overview without losing the dialog.
+- [x] Place and resize heap and stack reservations in STM32 starter scripts through GUI, CLI and MCP. Check overlap at link time and show execution range coverage and named heap and stack sections in GNU ld maps.
+- [x] Preview GNU ld map output sections and memory regions with execution and load addresses. Compare two maps including moved sections and byte differences through GUI, CLI and MCP.
+- [x] Search binary files for exact hexadecimal patterns in bounded windows, including overlapping matches and boundary crossings. Compare 256-byte pages including differing file lengths, with observer path checks.
+- [x] Declare reserved ranges in free numeric MEMORY gaps with overlap and reviewed bank bound assertions. A standalone STM32F401CC linker accepted the shifted vector table and rejected an overlapping BOOT region.
+- [x] List and select explicit paired CMake build presets in existing projects. Save the command and explicit image path together, prevent selection during active debug/build/flash, and require a successful build in the current engine before writing after a profile change.
+
+- [x] Record local CubeMX database, Zephyr, ESP-IDF and J-Link versions on catalog results. Expose available generators, stable ESP-IDF build targets, reviewed STM32 core and address ranges. Flag differing reference records and starter memory discrepancies. Compare CLI and MCP results.
+- [x] Identify additional linker regions that intersect the reviewed STM32 banks, validate their edits, and report assigned bytes and unassigned gaps from MEMORY declarations. Test two separated allocations, an entirely unassigned bank, unknown targets and out-of-bank edits.
 
 - [x] Build seven additional ESP-IDF starters with verified stable target metadata. Report local SDK versions and suggest nRF52 identifiers from Nordic board metadata in Zephyr workspaces.
 - [x] Show assigned memory ranges for exact STM32 starter parts. Check them in linker drafts and independently at link time in new templates. Print the GNU ld usage report.
@@ -99,7 +118,7 @@ Treat the IDE and the agent tools as equal ways to develop firmware. A contribut
 
 ## 4. Professional features
 
-- [ ] Complete the open entries and validate previews in [the generated roadmap](roadmap.md). Include editor recovery, split view, Git, terminal, imports, memory analysis, offline snapshots, register groups, live plots, serial recording, trace timeline, RTOS objects, multicore, RISC-V coverage, power and instruction trace. Distinguish ESP RISC-V support from general support.
+- [ ] Complete the open entries and validate previews in [the generated roadmap](roadmap.md). Include editor recovery, split view, [Git](git.md), terminal, imports, memory analysis, offline snapshots, register groups, live plots, serial recording, trace timeline, RTOS objects, multicore, RISC-V coverage, power and instruction trace. Distinguish ESP RISC-V support from general support.
 - [ ] Review threads, timing and settings visually. Exercise MCP with several assistants, permission levels, attribution and concurrent manual debugging.
 
 ## 5. Public release

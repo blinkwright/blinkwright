@@ -126,7 +126,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** From a new folder to a program running on the board, with nothing else installed by hand.
 
-2 of 30 functions done, 19 in preview.
+4 of 30 functions done, 21 in preview.
 
 ### Work to do
 
@@ -137,7 +137,6 @@ The steps are in the order of work and have no dates. All functions by area are 
 ### Functions
 
 - [ ] Built-in terminal
-- [ ] Git: changed lines, compare, commit
 - [ ] Colours for assembly and linker scripts
 - [ ] Build with CMake and Ninja, errors linked to the source *(preview)*
 - [ ] Cancel a build and prevent automatic programming *(preview)*
@@ -150,10 +149,11 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [ ] Check local tools before creating a project *(preview)*
 - [ ] Board-independent firmware starters *(preview)*
 - [ ] Discover MCU names from local vendor catalogs and SDKs *(preview)*
-- [ ] Show target provenance, memory regions and separate build, flash and debug capabilities
+- [ ] Show target provenance, memory regions and separate build, flash and debug capabilities *(preview)*
 - [ ] Edit linker memory regions with overlap and address checks *(preview)*
-- [ ] Map sections, stack, heap and reserved ranges with a link map view
+- [ ] Map sections, stack, heap and reserved ranges with a link map view *(preview)*
 - [ ] Configure pre-build and post-build programs and arguments *(preview)*
+- [x] Show what a build runs, with the compiler and linker calls
 - [ ] Edit defines, include paths, optimization, warnings and build profiles *(preview)*
 - [ ] Configure map files, size reports and HEX and BIN export *(preview)*
 - [x] Show file type icons in the workspace and tabs
@@ -165,9 +165,41 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [ ] New project from a chip or a board *(preview)*
 - [ ] STM32 HAL blink starters with pinned CubeF0 and CubeF4 packages *(preview)*
 - [ ] Open STM32CubeMX projects that use CMake *(preview)*
-- [ ] Flash and RAM use by region, file and symbol
+- [x] Flash and RAM use by region, file and symbol
 
-## 5. Automation
+## 5. Version control
+
+**Goal:** See, commit and exchange changes with Git without leaving the window, and without ever losing work.
+
+13 of 15 functions done, 1 in preview.
+
+### Work to do
+
+1. Read a repository without starting any program that it names. The design is in docs/git.md.
+2. Mark changed lines, compare them and undo one change.
+3. Commit files or parts of them, with the hooks and signatures of the user.
+4. Branches, stash and history. Then clone, fetch, pull, push and conflicts.
+5. Connect it with the firmware: the commit on the chip, and the flash and RAM that a change costs.
+
+### Functions
+
+- [x] Open any repository without running its programs
+- [x] Branch in the title bar, changed files in the tree and tabs
+- [x] Mark changed lines beside the text, show the old text, undo one change
+- [x] Compare a file with the last commit, and a commit with the one before
+- [x] Stage files or parts of them, and commit
+- [x] Create and switch branches, keep unfinished changes
+- [x] History of the project, of a file and of a line
+- [x] Clone, fetch, pull and push
+- [x] Resolve conflicts: choose a side for each place, both, or edit by hand
+- [ ] Tell which commit the program on the chip was built from *(preview)*
+- [x] Flash and RAM that the changes cost since the last commit
+- [x] New projects with a repository and a first commit
+- [x] Warn before a commit with private keys or very large files
+- [ ] Review what CubeMX changed when it generated again
+- [x] Changes and commits for assistants, and `blinkwright changes`
+
+## 6. Automation
 
 **Goal:** A script or an AI assistant works on the same session as you, within limits you set.
 
@@ -186,7 +218,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [ ] Show which client halted or changed something
 - [ ] Automated tests on real boards, with exit codes *(preview)*
 
-## 6. Nordic, ESP32 and Zephyr
+## 7. Nordic, ESP32 and Zephyr
 
 **Goal:** Program and debug an nRF5x or an ESP32 board as easily as an STM32, with or without Zephyr.
 
@@ -217,7 +249,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [ ] ESP32-C, H and P: debugging *(preview)*
 - [ ] ESP32, S2 and S3: debugging *(preview)*
 
-## 7. Trace and timing
+## 8. Trace and timing
 
 **Goal:** See what the firmware did over time, not only where it is now.
 
@@ -239,7 +271,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [ ] FreeRTOS: tasks with their stacks and state *(preview)*
 - [ ] Queues, semaphores and timers of an RTOS, and ThreadX
 
-## 8. More hardware
+## 9. More hardware
 
 **Goal:** More chips, probes and existing projects.
 

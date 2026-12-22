@@ -1,15 +1,17 @@
 //! The settings of a project: chip, probe, and how to build and start it.
 
 use api::{
-    BoardEntry, ChipEntry, Failure, Interface, ListBoards, ListChips, ListPorts, ListProbes,
-    PortEntry, ProbeEntry, Request,
+    BoardEntry, BuildProfile, ChipEntry, Failure, Interface, ListBoards, ListBuildProfiles,
+    ListChips, ListPorts, ListProbes, PortEntry, ProbeEntry, Request, SelectBuildProfile,
 };
 use gpui_kit::{
     component::{
-        Disableable as _, IconName, Sizable as _,
+        Disableable as _, IconName, Sizable as _, WindowExt as _,
         button::{Button, ButtonVariants as _},
         h_flex,
         input::{Input, InputEvent, InputState},
+        notification::Notification,
+        tooltip::Tooltip,
         v_flex,
     },
     prelude::FluentBuilder as _,
@@ -49,12 +51,15 @@ pub struct ProjectForm {
     boards: Loading<Vec<BoardEntry>>,
     ports: Loading<Vec<PortEntry>>,
     chips: Loading<Vec<ChipEntry>>,
+    profiles: Loading<Vec<BuildProfile>>,
     /// Found in the files of the project.
     suggestion: Option<String>,
     cube: Result<Option<project::cubemx::CubeMx>, String>,
     probes: Loading<Vec<ProbeEntry>>,
     command: Entity<InputState>,
     hook_root: Option<std::path::PathBuf>,
+    /// A framework has its own way to set these options.
+    has_cmake: bool,
     before: Entity<InputState>,
     after: Entity<InputState>,
     hook_status: String,
@@ -199,11 +204,11 @@ impl ProjectForm {
                     .ok()
             })
             .unwrap_or_default();
-        let mut input = |args: &[String]| {
-            let value = if args.is_empty() {
+        let mut input = |stage: &settings::hooks::Stage| {
+            let value = if stage.is_empty() {
                 String::new()
             } else {
-                serde_json::to_string(args).unwrap_or_default()
+                serde_json::to_string(stage).unwrap_or_default()
             };
             cx.new(|cx| {
                 InputState::new(window, cx)
@@ -224,6 +229,8 @@ impl ProjectForm {
         }
         let mut this = Self {
             hook_root,
+            has_cmake: system == System::Other
+                && folder.is_some_and(|f| f.join("CMakeLists.txt").is_file()),
             before,
             after,
             hook_status,
@@ -234,6 +241,7 @@ impl ProjectForm {
             boards: Loading::Waiting,
             ports: Loading::Waiting,
             chips: Loading::Waiting,
+            profiles: Loading::Waiting,
             suggestion,
             cube,
             probes: Loading::Waiting,
@@ -246,6 +254,9 @@ impl ProjectForm {
         match system {
             System::Zephyr => this.load(ListBoards {}, |this| &mut this.boards, cx),
             System::EspIdf | System::Other => this.load(ListChips {}, |this| &mut this.chips, cx),
+        }
+        if system == System::Other {
+            this.load(ListBuildProfiles {}, |this| &mut this.profiles, cx);
         }
         this.look_again(cx);
         this
@@ -315,11 +326,14 @@ impl ProjectForm {
         option(
             id,
             name.clone(),
-            description,
+            description.clone(),
             chosen,
             move |window, cx| set(name.clone(), window, cx),
             cx,
         )
+        .when_some(description, |row, description| {
+            row.tooltip(move |window, cx| Tooltip::new(description.clone()).build(window, cx))
+        })
     }
 
     /// The boards of Zephyr. They also tell the chip.
@@ -402,6 +416,9 @@ impl ProjectForm {
             Loading::Done(chips) => matches(chips, &typed, self.system),
             _ => Vec::new(),
         };
+        if typed.is_empty() {
+            found.retain(|chip| !chip.name.eq_ignore_ascii_case(&chosen));
+        }
         let exact = found
             .iter()
             .any(|chip| chip.name.eq_ignore_ascii_case(&typed));
@@ -420,7 +437,7 @@ impl ProjectForm {
             manual = ChipEntry {
                 name: if one_case { name } else { typed.clone() },
                 sources: vec!["Manual entry".into()],
-                cube_variants: vec![],
+                ..Default::default()
             };
             found.push(&manual);
         }
@@ -429,9 +446,17 @@ impl ProjectForm {
             Loading::Failed(_) => {
                 Some("Chip search failed. Enter the exact part number manually.".into())
             }
-            Loading::Done(_) => {
-                Some("Sources identify names only. Check probe and SDK support separately.".into())
-            }
+            Loading::Done(_) => Some(
+                "Hover for catalog and build details. Check flash and debug support separately."
+                    .into(),
+            ),
+        };
+        let chosen_description = match &self.chips {
+            Loading::Done(chips) => chips
+                .iter()
+                .find(|chip| chip.name.eq_ignore_ascii_case(&chosen))
+                .map(|chip| format!("Chosen · {}", chip.description(&chosen))),
+            _ => None,
         };
         v_flex()
             .size_full()
@@ -439,7 +464,7 @@ impl ProjectForm {
                 list.child(self.chip_option(
                     "chosen-chip".into(),
                     &chosen,
-                    Some("Chosen".into()),
+                    Some(chosen_description.unwrap_or_else(|| "Chosen".into()).into()),
                     cx,
                 ))
             })
@@ -722,16 +747,120 @@ impl ProjectForm {
         .map_err(|e| e.to_string())
     }
 
+    fn choose_profile(&self, profile: &BuildProfile, window: &mut Window, cx: &mut App) {
+        let session = self.session.clone();
+        let project = self.project.clone();
+        let root = project.read(cx).folder().map(ToOwned::to_owned);
+        let command = self.command.clone();
+        let program = self.program.clone();
+        let name = profile.name.clone();
+        crate::dialogs::ask_value(
+            format!("ELF or AXF path for {}", profile.name),
+            "Select profile",
+            profile.suggested_program.as_deref().unwrap_or(""),
+            move |value, window, cx| {
+                if project.read(cx).folder() != root.as_deref() {
+                    return Err("Project changed. Reopen Build settings.".into());
+                }
+                let window = window.window_handle();
+                let project = project.clone();
+                let command = command.clone();
+                let program = program.clone();
+                let root = root.clone();
+                session.update(cx, |session, cx| {
+                    session.ask(
+                        SelectBuildProfile {
+                            name: name.clone(),
+                            program: value.into(),
+                        },
+                        move |_, result, cx| {
+                            if project.read(cx).folder() != root.as_deref() {
+                                return;
+                            }
+                            window
+                                .update(cx, |_, window, cx| match result {
+                                    Ok(()) => {
+                                        project.update(cx, |file, cx| file.reload(cx));
+                                        let build = project.read(cx).get().build.clone();
+                                        command.update(cx, |input, cx| {
+                                            input.set_value(build.command, window, cx)
+                                        });
+                                        program.update(cx, |input, cx| {
+                                            input.set_value(build.program, window, cx)
+                                        });
+                                    }
+                                    Err(failure) => window.push_notification(
+                                        Notification::error(failure.message),
+                                        cx,
+                                    ),
+                                })
+                                .ok();
+                        },
+                        cx,
+                    )
+                });
+                Ok(())
+            },
+            window,
+            cx,
+        );
+    }
+
+    fn build_profiles(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let Loading::Done(profiles) = &self.profiles else {
+            return Vec::new();
+        };
+        let active = &self.project.read(cx).get().build.command;
+        profiles
+            .iter()
+            .enumerate()
+            .map(|(index, profile)| {
+                let profile = profile.clone();
+                let chosen = profile.command == *active;
+                let name = profile.name.clone();
+                let view = cx.entity();
+                option(
+                    ("build-profile", index),
+                    name,
+                    Some(profile.command.clone().into()),
+                    chosen,
+                    move |window, cx| {
+                        view.update(cx, |this, cx| this.choose_profile(&profile, window, cx))
+                    },
+                    cx,
+                )
+                .into_any_element()
+            })
+            .collect()
+    }
+
     pub fn build(&self, cx: &mut Context<Self>) -> AnyElement {
+        let profiles = self.build_profiles(cx);
         v_flex()
+            .when(!profiles.is_empty(), |view| view.child(heading("CMake profiles", cx)).children(profiles))
+            .when(self.has_cmake, |page| {
+                page.child(row(
+                    "Compiler, linker, HEX and BIN",
+                    Some("Edits CMakeLists.txt of projects made from an STM32 starter."),
+                    Button::new("build-options")
+                        .label("Build options…")
+                        .on_click(|_, window, cx| {
+                            window.close_dialog(cx);
+                            window.defer(cx, |window, cx| {
+                                window.dispatch_action(Box::new(crate::ShowBuildOptions), cx);
+                            });
+                        }),
+                    cx,
+                ))
+            })
             .child(text_field(
                 "Build command",
                 "Runs in the project folder. Empty for CMake and Make projects.",
                 &self.command,
                 cx,
             ))
-            .child(text_field("Before build",r#"JSON array, e.g. ["/usr/bin/python3","generate.py"]. Runs in the project folder."#,&self.before,cx))
-            .child(text_field("After successful build","Trust the program and script before enabling. Clear both fields to disable.",&self.after,cx))
+            .child(text_field("Before build",r#"Enter a JSON array, for example ["python3", "generate.py"], or a list of hook objects."#,&self.before,cx))
+            .child(text_field("After successful build","Use the same JSON format. Clear both fields and apply to disable local hooks.",&self.after,cx))
             .child(h_flex().gap_3().child(Button::new("save-hooks").label("Apply local hooks").disabled(self.hook_root.is_none()).on_click(cx.listener(|this,_,_,cx|{
                 this.hook_status=this.authorize_hooks(cx).map(|()|"Saved on this computer".to_string()).unwrap_or_else(|e|e);
                 cx.notify();
@@ -783,8 +912,7 @@ mod tests {
         let chips =
             ["STM32F407VG", "STM32F407VE", "LPC407X", "XSTM32F4"].map(|name| api::ChipEntry {
                 name: name.into(),
-                sources: vec![],
-                cube_variants: vec![],
+                ..Default::default()
             });
         let names = |query: &str| {
             matches(&chips, query, project::System::Other)

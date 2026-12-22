@@ -208,7 +208,7 @@ pub fn inspect(folder: &Path, starter: &Starter, compiler: Option<&Path>) -> Vec
                 workspace.is_some(),
                 GUIDE,
             ));
-            list[0].detected_version = workspace.as_deref().and_then(sdk::zephyr);
+            list[0].detected_version = workspace.as_deref().and_then(tools::zephyr_version);
             if starter.id == "zephyr" {
                 list[0].board_ids = workspace.as_deref().map(sdk::nordic).unwrap_or_default();
             }
@@ -236,13 +236,13 @@ pub fn inspect(folder: &Path, starter: &Starter, compiler: Option<&Path>) -> Vec
             const GUIDE: &str = "https://docs.espressif.com/projects/idf-im-ui/en/latest/";
             let idf = tools::esp_idf();
             list.push(Check::sdk("ESP-IDF", "build", idf.is_some(), GUIDE));
-            list[0].detected_version = idf.as_ref().and_then(|i| sdk::idf(&i.folder));
+            list[0].detected_version = idf.as_ref().and_then(|i| tools::idf_version(&i.folder));
             let target = project::esp_target(starter.chip).expect("ESP starter target");
             let mut support = Check::sdk(
                 starter.chip,
                 "build",
                 idf.as_ref()
-                    .is_some_and(|i| sdk::target(&i.folder, &target)),
+                    .is_some_and(|i| tools::idf_stable_target(&i.folder, &target)),
                 GUIDE,
             );
             if idf.is_some() && !support.found {

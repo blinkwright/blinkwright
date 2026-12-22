@@ -9,6 +9,7 @@ Blinkwright IDE is an open-source IDE for microcontroller firmware, written in R
 | What is done, what comes next, known problems | [docs/status.md](docs/status.md) |
 | How it is built, where new code belongs | [docs/architecture.md](docs/architecture.md) |
 | Why something is as it is | [docs/decisions.md](docs/decisions.md) |
+| How version control will work | [docs/git.md](docs/git.md) |
 | Every function and its state | `features.toml`, shown in [docs/features.md](docs/features.md) |
 | What was tested on real boards | `hardware.toml`, shown in [docs/hardware.md](docs/hardware.md) |
 | Commands, project file, MCP tools | [docs/commands.md](docs/commands.md) |
@@ -27,9 +28,11 @@ Blinkwright IDE is an open-source IDE for microcontroller firmware, written in R
 ```bash
 cargo run --release -p gui -- firmware/demo     # the window
 cargo build --release -p cli                    # target/release/blinkwright
+cargo xtask app                                 # local macOS development app with icon
 cargo xtask check                               # before every commit
 cargo xtask features                            # after a change of features.toml
 cargo xtask hardware                            # after a change of hardware.toml
+cargo xtask clean                               # when target/debug takes too much space
 blinkwright -C firmware/boards/f446re test-board   # tests a real board
 ```
 

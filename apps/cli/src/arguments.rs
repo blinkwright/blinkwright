@@ -19,7 +19,7 @@ pub struct Arguments {
 
 #[derive(Subcommand)]
 pub enum Command {
-    /// Read or authorize local build programs as JSON argument arrays
+    /// Read or authorize ordered local build programs as JSON
     Hooks {
         #[arg(long)]
         before: Option<String>,
@@ -28,18 +28,83 @@ pub enum Command {
         #[arg(long,conflicts_with_all=["before","after"])]
         clear: bool,
     },
-    /// Preview Markdown, Intel HEX segments or GNU linker regions
+    /// List or select explicitly paired CMake build presets
+    Profiles {
+        #[arg(long, requires = "program")]
+        select: Option<String>,
+        #[arg(long, requires = "select")]
+        program: Option<String>,
+    },
+    /// Preview Markdown, Intel HEX segments or GNU linker regions and maps
     Preview {
         file: PathBuf,
         /// Return the revised linker script without changing the original
         #[arg(long,num_args=3,value_names=["NAME","ORIGIN","LENGTH"])]
         region: Vec<String>,
+        /// Declare a reserved address range in an unassigned gap
+        #[arg(long,num_args=3,value_names=["NAME","ORIGIN","LENGTH"],conflicts_with_all=["region","compare"])]
+        reserve: Vec<String>,
+        /// Place heap and stack reservations in STM32 starter RAM
+        #[arg(long,num_args=2,value_names=["HEAP","STACK"],conflicts_with_all=["region","reserve","compare"])]
+        heap_stack: Vec<String>,
+        /// Select the run regions of .data and .bss in an STM32 starter
+        #[arg(long,num_args=2,value_names=["DATA","BSS"],conflicts_with_all=["region","reserve","compare","heap_stack"])]
+        place: Vec<String>,
+        /// Split a second writable region off the end of RAM
+        #[arg(long,num_args=2,value_names=["NAME","LENGTH"],conflicts_with_all=["region","reserve","compare","heap_stack","place"])]
+        split_ram: Vec<String>,
+        /// Place an exact custom section in FLASH (constants) or RAM (uninitialized)
+        #[arg(long,num_args=2,value_names=["NAME","REGION"],conflicts_with_all=["region","reserve","compare","heap_stack","place","split_ram"])]
+        section: Vec<String>,
+        /// Remove an existing custom placement rule
+        #[arg(long,conflicts_with_all=["region","reserve","compare","heap_stack","place","split_ram","section"])]
+        remove_section: Option<String>,
+        /// Preview STM32 starter compiler, linker and export settings from a JSON object
+        #[arg(long,value_name="JSON",conflicts_with_all=["region","reserve","compare","heap_stack","place","split_ram","section","remove_section"])]
+        compiler: Option<String>,
+        /// Compare the output sections and memory regions with a newer .map file
+        #[arg(long, conflicts_with = "region")]
+        compare: Option<PathBuf>,
     },
-    /// Read up to 256 bytes at a file offset, without loading the complete image
+    /// Show the flash and RAM of the built program by region, file and symbol
+    Size {
+        /// An ELF file with its linker map next to it. Default: the program of the project
+        file: Option<PathBuf>,
+        /// How many files and symbols to show, the largest first
+        #[arg(long, value_name = "COUNT")]
+        top: Option<usize>,
+    },
+    /// List the files that changed since the last commit, with their cost in flash and RAM
+    Changes,
+    /// Find the commit from which the program on the chip was built
+    Identify,
+    /// Write the built program as HEX or BIN files, with a bootloader if it has one
+    Export {
+        /// Files that end in .hex or .bin. Existing ones are replaced. Default: export/<project>.hex
+        files: Vec<PathBuf>,
+        /// Byte between the parts of a BIN file
+        #[arg(long, default_value = "00", value_parser = ["00", "FF"], ignore_case = true)]
+        fill: String,
+        /// An ELF or HEX file to convert. Default: the program of the project
+        #[arg(long, value_name = "FILE")]
+        program: Option<PathBuf>,
+    },
+    /// Show what `build` runs, and how it calls the compiler and the linker. Builds nothing
+    BuildPlan {
+        /// Show the compiler call of files whose path contains this text
+        file: Option<String>,
+    },
+    /// Read, search or compare binary images at file offsets
     Bytes {
         file: PathBuf,
         #[arg(long,default_value="0",value_parser=project::bytes::offset)]
         offset: u64,
+        /// Find exact hexadecimal bytes from the offset
+        #[arg(long, conflicts_with = "compare")]
+        find: Option<String>,
+        /// Compare the page with another binary file
+        #[arg(long)]
+        compare: Option<PathBuf>,
     },
     /// Inspect a CubeMX folder without building or running any scripts
     #[command(name = "cubemx")]
@@ -78,6 +143,9 @@ pub enum Command {
         /// Add a preprocessor definition to both STM32 profiles
         #[arg(long = "define")]
         defines: Vec<String>,
+        /// Also create a Git repository with a first commit
+        #[arg(long)]
+        git: bool,
     },
     /// Write the project file: which chip, and how to reach it
     Init {

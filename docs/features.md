@@ -2,7 +2,7 @@
 
 # Features
 
-**29 of 136 done**, 71 in preview. The order of work is in the [roadmap](roadmap.md).
+**44 of 151 done**, 74 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -12,7 +12,7 @@
 
 ## Files and workspace
 
-7 of 13 done
+7 of 12 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -28,7 +28,28 @@
 | Two files side by side | ○ Planned | Editor |
 | Application menu on Windows and Linux | ○ Planned | Editor |
 | Built-in terminal | ○ Planned | Build and projects |
-| Git: changed lines, compare, commit | ○ Planned | Build and projects |
+
+## Version control
+
+13 of 15 done
+
+| Function | Status | Step |
+| --- | --- | --- |
+| Open any repository without running its programs<br><sub>Hooks, filters and helpers run only after the user trusts the repository on this computer</sub> | [● Done](../crates/git/tests/repositories.rs) | Version control |
+| Branch in the title bar, changed files in the tree and tabs | [● Done](../apps/gui/src/git/window_tests.rs) | Version control |
+| Mark changed lines beside the text, show the old text, undo one change<br><sub>Compared with the last commit, also before saving</sub> | [● Done](../apps/gui/src/git/window_tests.rs) | Version control |
+| Compare a file with the last commit, and a commit with the one before | [● Done](../apps/gui/src/git/window_tests.rs) | Version control |
+| Stage files or parts of them, and commit | [● Done](../apps/gui/src/git/window_tests.rs) | Version control |
+| Create and switch branches, keep unfinished changes | [● Done](../apps/gui/src/git/window_tests.rs) | Version control |
+| History of the project, of a file and of a line | [● Done](../apps/gui/src/git/window_tests.rs) | Version control |
+| Clone, fetch, pull and push<br><sub>Tested with servers in local folders. A password must be saved by Git or an SSH agent</sub> | [● Done](../crates/git/tests/repositories.rs) | Version control |
+| Resolve conflicts: choose a side for each place, both, or edit by hand | [● Done](../apps/gui/src/git/window_tests.rs) | Version control |
+| Tell which commit the program on the chip was built from<br><sub>Tested on the emulated chip only. Knows builds made on this computer. On an ESP32 only the last build</sub> | ◐ Preview | Version control |
+| Flash and RAM that the changes cost since the last commit<br><sub>Compared with the last commit that was built on this computer</sub> | [● Done](../crates/versions/tests/builds.rs) | Version control |
+| New projects with a repository and a first commit | [● Done](../crates/versions/tests/builds.rs) | Version control |
+| Warn before a commit with private keys or very large files | [● Done](../apps/gui/src/git/window_tests.rs) | Version control |
+| Review what CubeMX changed when it generated again | ○ Planned | Version control |
+| Changes and commits for assistants, and `blinkwright changes`<br><sub>Never push, pull or discard</sub> | [● Done](../apps/cli/tests/versions.rs) | Version control |
 
 ## Code editing
 
@@ -147,7 +168,7 @@
 
 ## Build and flash
 
-2 of 29 done
+4 of 30 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -160,16 +181,17 @@
 | Option bytes and protection<br><sub>Always ask first</sub> | ○ Planned | Build and projects |
 | Install missing build tools for a starter and recheck its SDK<br><sub>Versioned host packages in GUI, CLI and MCP. Zephyr and ESP-IDF use vendor guides.</sub> | ◐ Preview | Build and projects |
 | Check local tools before creating a project<br><sub>Check Cube package versions, detect Zephyr and ESP-IDF versions and verify stable ESP-IDF targets offline.</sub> | ◐ Preview | Build and projects |
-| Board-independent firmware starters<br><sub>Five exact STM32 layouts, local Nordic nRF52 suggestions for Zephyr and eleven ESP-IDF chip targets</sub> | ◐ Preview | Build and projects |
-| Discover MCU names from local vendor catalogs and SDKs<br><sub>Local STM32CubeMX variants, packages, cores and memory totals, Nordic Zephyr variants, ESP-IDF headers, starter names and J-Link</sub> | ◐ Preview | Build and projects |
-| Show target provenance, memory regions and separate build, flash and debug capabilities | ○ Planned | Build and projects |
-| Edit linker memory regions with overlap and address checks<br><sub>Numeric GNU ld regions, undo, stale file checks, bank limits for five STM32 parts and linker usage reports. Section placement pending</sub> | ◐ Preview | Build and projects |
-| Map sections, stack, heap and reserved ranges with a link map view | ○ Planned | Build and projects |
-| Configure pre-build and post-build programs and arguments<br><sub>Local pre and post programs with literal arguments, timeout and cancellation. MCP reports activation only</sub> | ◐ Preview | Build and projects |
-| Edit defines, include paths, optimization, warnings and build profiles<br><sub>Choose profile, optimization, defines and probe when generating STM32 firmware</sub> | ◐ Preview | Build and projects |
-| Configure map files, size reports and HEX and BIN export<br><sub>New STM32 CMake projects emit ELF, BIN, HEX and map files</sub> | ◐ Preview | Build and projects |
+| Board-independent firmware starters<br><sub>Six exact STM32 layouts including STM32F407VG with CCMRAM, local Nordic nRF52 suggestions for Zephyr and eleven ESP-IDF chip targets</sub> | ◐ Preview | Build and projects |
+| Discover MCU names from local vendor catalogs and SDKs<br><sub>Local CubeMX variants, Nordic Zephyr variants, ESP-IDF headers, starter and J-Link names with source versions when available</sub> | ◐ Preview | Build and projects |
+| Show target provenance, memory regions and separate build, flash and debug capabilities<br><sub>Source versions, build declarations, reviewed STM32 ranges, J-Link core device names and separate historical flash/debug checks for exact tested combinations</sub> | ◐ Preview | Build and projects |
+| Edit linker memory regions with overlap and address checks<br><sub>Numeric GNU ld regions, undo, stale file checks, reviewed bank limits, unassigned gaps and reserved range drafts with independent linker assertions</sub> | ◐ Preview | Build and projects |
+| Map sections, stack, heap and reserved ranges with a link map view<br><sub>GNU ld map coverage, comparisons and reserved ranges. STM32 starter .data and .bss placement, RAM splits and heap and stack reservations. Map coverage and a review before editing. Exact custom FLASH constants and uninitialized RAM buffers. Runtime measurements pending.</sub> | ◐ Preview | Build and projects |
+| Configure pre-build and post-build programs and arguments<br><sub>Ordered local before and after programs, literal arguments, working directory, timeout and failure policy. MCP reports activation and counts</sub> | ◐ Preview | Build and projects |
+| Show what a build runs, with the compiler and linker calls<br><sub>Compiler and linker calls are those of the last build. The linker call needs Ninja</sub> | [● Done](../apps/cli/tests/starters.rs) | Build and projects |
+| Edit defines, include paths, optimization, warnings and build profiles<br><sub>Choose profile, optimization, defines and probe for new STM32 firmware. Select existing explicit CMake preset pairs and corresponding image paths. Review STM32 starter optimization, debug information, warnings, LTO, definitions, include paths, unused code removal, newlib-nano, C library heap, libraries and linker options</sub> | ◐ Preview | Build and projects |
+| Configure map files, size reports and HEX and BIN export<br><sub>STM32 starters choose HEX and BIN, their name, the fill byte, the map and the memory report of the linker for each build. Any other project exports its built program with its bootloader on request, except ESP-IDF, whose own tool does it</sub> | ◐ Preview | Build and projects |
 | Show file type icons in the workspace and tabs | [● Done](../apps/gui/src/files.rs) | Build and projects |
-| Browse binary files by offset, hex bytes and ASCII<br><sub>Read-only 256-byte pages in GUI, CLI and MCP. Search and comparison remain open</sub> | ◐ Preview | Build and projects |
+| Browse binary files by offset, hex bytes and ASCII<br><sub>Read-only 256-byte pages, exact resumable hex search and page comparison in GUI, CLI and MCP</sub> | ◐ Preview | Build and projects |
 | Inspect Intel HEX addresses, gaps, records and checksums<br><sub>Verified segments with gaps and sample bytes. Record navigation pending</sub> | ◐ Preview | Build and projects |
 | Switch between Markdown source and rendered preview<br><sub>Passive text, headings, lists, tables and code. No network or active content</sub> | ◐ Preview | Build and projects |
 | Open CubeMX and other project formats as text or in a registered tool<br><sub>Workspace command for CubeMX, IAR and Keil via OS associations. Manual application selection remains open</sub> | ◐ Preview | Build and projects |
@@ -177,7 +199,7 @@
 | New project from a chip or a board<br><sub>Welcome screen, searchable targets, compatible applications, destination validation and optional first build</sub> | ◐ Preview | Build and projects |
 | STM32 HAL blink starters with pinned CubeF0 and CubeF4 packages<br><sub>Standalone builds and vector checks on F031K6, F401RE and F446RE templates. Physical runs pending.</sub> | ◐ Preview | Build and projects |
 | Open STM32CubeMX projects that use CMake<br><sub>Inspect one .ioc file and confirm the chip before import. CubeMX launch and regeneration remain open</sub> | ◐ Preview | Build and projects |
-| Flash and RAM use by region, file and symbol | ○ Planned | Build and projects |
+| Flash and RAM use by region, file and symbol | [● Done](../apps/cli/tests/starters.rs) | Build and projects |
 | Stack use by call path, without running | ○ Planned | Trace and timing |
 | Import STM32CubeIDE, Keil and IAR projects | ○ Planned | More hardware |
 

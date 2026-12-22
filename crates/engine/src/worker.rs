@@ -25,7 +25,7 @@ use crate::{
     breakpoints::{Breakpoints, DataPlan, Plan},
     build::{self, Job},
     core::{changes, from_dwarf},
-    error, memory, open,
+    error, identify, memory, open,
     outbox::Outbox,
     peripheral,
     peripheral::Peripherals,
@@ -78,6 +78,7 @@ pub(crate) struct Worker {
     chip_queries: Vec<(ClientId, u64)>,
     listing_boards: bool,
     last_build_failed: bool,
+    profile_changed: bool,
     /// Other tools write the program.
     writing: bool,
     /// Failed requests in a row.
@@ -119,6 +120,7 @@ impl Worker {
             chip_queries: Vec::new(),
             listing_boards: false,
             last_build_failed: false,
+            profile_changed: false,
             writing: false,
             failures: 0,
             next_poll: now,
@@ -230,6 +232,9 @@ impl Worker {
                     self.output("Build cancelled. Check for detached tools and rebuild before programming.\n".into());
                 }
                 self.last_build_failed = !report.success;
+                if report.success {
+                    self.profile_changed = false;
+                }
                 if report.success && self.session.is_none() {
                     self.load_program();
                     self.tell_breakpoints();
@@ -437,6 +442,9 @@ impl Worker {
     }
 
     fn ready_to_write(&self) -> Result<()> {
+        if self.profile_changed {
+            return error("build the selected profile successfully before writing the program");
+        }
         if self.last_build_failed {
             return error("the last build failed. Build successfully before writing the program");
         }
@@ -612,7 +620,9 @@ impl Worker {
     fn session(&mut self) -> Result<(&mut Session, &Program)> {
         match &mut self.session {
             Some(session) => Ok((session, &self.program)),
-            None => error("no chip is connected"),
+            None => {
+                error("no chip is connected. Start debugging, or attach to the running program")
+            }
         }
     }
 
@@ -655,6 +665,37 @@ impl Worker {
                 }
                 self.chip_queries.push((client, id));
                 None
+            }
+            Call::ListBuildProfiles(request) => {
+                let profiles =
+                    project::build_profiles(&self.folder, &self.project()?).map_err(Error)?;
+                let profiles = profiles
+                    .into_iter()
+                    .map(|p| api::BuildProfile {
+                        name: p.name,
+                        configure: p.configure,
+                        command: p.command,
+                        binary_dir: p.binary_dir,
+                        suggested_program: p.suggested_program,
+                    })
+                    .collect();
+                reply(&request, &profiles)
+            }
+            Call::SelectBuildProfile(request) => {
+                if self.building.is_some() || self.writing || self.session.is_some() {
+                    return error(
+                        "finish the build or flash and disconnect the target before selecting a build profile",
+                    );
+                }
+                if project::select_build_profile(&self.folder, &request.name, &request.program)
+                    .map_err(Error)?
+                {
+                    self.profile_changed = true;
+                    self.load_program();
+                    self.tell_breakpoints();
+                    self.tell_state();
+                }
+                reply(&request, &())
             }
             Call::CancelBuild(request) => {
                 let Some(job) = &self.building else {
@@ -834,6 +875,10 @@ impl Worker {
                     }
                 };
                 reply(&request, &result)
+            }
+            Call::IdentifyProgram(request) => {
+                let origin = self.identify()?;
+                reply(&request, &origin)
             }
             Call::BeCareful(request) => {
                 let places = self.effects();
@@ -1035,6 +1080,48 @@ impl Worker {
         Ok(())
     }
 
+    fn tell_other_program(&mut self) {
+        let mut text = String::from(
+            "The chip has another program than the one in this project. Lines and variables can \
+             be wrong. Start debugging to write the new one.\n",
+        );
+        if let Ok(origin) = self.identify()
+            && origin.known
+        {
+            text.push_str(&format!("{}\n", versions::describe(&origin)));
+        }
+        self.output(text);
+    }
+
+    /// Finds the build that is on the chip, by its bytes.
+    fn identify(&mut self) -> Result<api::ProgramOrigin> {
+        let folder = self.folder.clone();
+        let journal = versions::Journal::load(&folder);
+        // A newer program can be there since the session began.
+        let file = self.loaded.as_ref().filter(|(path, time)| {
+            let now = path.metadata().and_then(|data| data.modified());
+            now.is_ok_and(|now| now == *time)
+        });
+        let file = file.map(|(path, _)| path.clone());
+        let (session, program) = self.session()?;
+        let core = &mut session.core;
+        let is_current = file.is_some()
+            && memory::compare_program(core, program)?
+                .differences
+                .is_empty();
+        let current = file.as_deref().and_then(|file| journal.of_program(file));
+        if let (true, Some(build)) = (is_current, current) {
+            return Ok(versions::origin(&folder, build, true));
+        }
+        Ok(match identify::find(core, &journal.builds)? {
+            Some(build) => versions::origin(&folder, build, is_current),
+            None => api::ProgramOrigin {
+                is_current,
+                ..api::ProgramOrigin::default()
+            },
+        })
+    }
+
     /// The instructions of a function, or where the program stands.
     fn assembly(&mut self, place: &str) -> Result<api::Assembly> {
         let address = if place.is_empty() {
@@ -1101,6 +1188,7 @@ impl Worker {
         if write && file.is_none() {
             return error("there is no compiled program yet. Build the project first");
         }
+        let mut other = false;
         self.failures = 0;
         self.busy("Connecting");
         let opened = open::open(&project)?;
@@ -1123,14 +1211,13 @@ impl Worker {
             session.catch_faults(program)?;
             session.look(program, Reason::Request)?;
             if self.loaded.is_some() && !session.has_program(program).unwrap_or(true) {
-                self.output(
-                    "The chip has another program than the one in this project. Lines and \
-                     variables can be wrong. Start debugging to write the new one.\n"
-                        .into(),
-                );
+                other = true;
             }
         }
         self.session = Some(session);
+        if other {
+            self.tell_other_program();
+        }
         self.apply_breakpoints()?;
         self.apply_watchpoints()?;
         if project.debug.swo {

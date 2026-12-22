@@ -51,6 +51,18 @@ work = [
 ]
 
 [[step]]
+id = "versions"
+name = "Version control"
+goal = "See, commit and exchange changes with Git without leaving the window, and without ever losing work."
+work = [
+  "Read a repository without starting any program that it names. The design is in docs/git.md.",
+  "Mark changed lines, compare them and undo one change.",
+  "Commit files or parts of them, with the hooks and signatures of the user.",
+  "Branches, stash and history. Then clone, fetch, pull, push and conflicts.",
+  "Connect it with the firmware: the commit on the chip, and the flash and RAM that a change costs.",
+]
+
+[[step]]
 id = "automate"
 name = "Automation"
 goal = "A script or an AI assistant works on the same session as you, within limits you set."
@@ -104,7 +116,26 @@ features = [
   { id = "split", step = "editor", name = "Two files side by side" },
   { id = "menus", step = "editor", name = "Application menu on Windows and Linux" },
   { id = "terminal", step = "build", name = "Built-in terminal" },
-  { id = "git", step = "build", name = "Git: changed lines, compare, commit" },
+]
+
+[[area]]
+name = "Version control"
+features = [
+  { id = "git-safe-read", step = "versions", status = "done", proof = "reading_a_hostile_repository_starts_nothing", name = "Open any repository without running its programs", note = "Hooks, filters and helpers run only after the user trusts the repository on this computer" },
+  { id = "git-status", step = "versions", status = "done", proof = "files_and_lines_show_what_has_changed", name = "Branch in the title bar, changed files in the tree and tabs" },
+  { id = "git-lines", step = "versions", status = "done", proof = "commits_only_the_chosen_change", name = "Mark changed lines beside the text, show the old text, undo one change", note = "Compared with the last commit, also before saving" },
+  { id = "git-compare", step = "versions", status = "done", proof = "commits_only_the_chosen_change", name = "Compare a file with the last commit, and a commit with the one before" },
+  { id = "git-commit", step = "versions", status = "done", proof = "commits_only_the_chosen_change", name = "Stage files or parts of them, and commit" },
+  { id = "git-branches", step = "versions", status = "done", proof = "switching_a_branch_changes_the_open_files", name = "Create and switch branches, keep unfinished changes" },
+  { id = "git-history", step = "versions", status = "done", proof = "history_opens_what_a_commit_changed", name = "History of the project, of a file and of a line" },
+  { id = "git-exchange", step = "versions", status = "done", proof = "exchanges_commits_with_a_server", name = "Clone, fetch, pull and push", note = "Tested with servers in local folders. A password must be saved by Git or an SSH agent" },
+  { id = "git-conflicts", step = "versions", status = "done", proof = "a_conflict_is_resolved_and_the_merge_finished", name = "Resolve conflicts: choose a side for each place, both, or edit by hand" },
+  { id = "git-chip", step = "versions", status = "preview", name = "Tell which commit the program on the chip was built from", note = "Tested on the emulated chip only. Knows builds made on this computer. On an ESP32 only the last build" },
+  { id = "git-size", step = "versions", status = "done", proof = "compares_with_the_last_commit_that_was_built", name = "Flash and RAM that the changes cost since the last commit", note = "Compared with the last commit that was built on this computer" },
+  { id = "git-projects", step = "versions", status = "done", proof = "starts_a_repository_for_a_new_project", name = "New projects with a repository and a first commit" },
+  { id = "git-secrets", step = "versions", status = "done", proof = "asks_before_a_private_key_is_committed", name = "Warn before a commit with private keys or very large files" },
+  { id = "git-cubemx", step = "versions", name = "Review what CubeMX changed when it generated again" },
+  { id = "git-assistant", step = "versions", status = "done", proof = "a_project_from_its_first_commit_to_the_next", name = "Changes and commits for assistants, and `blinkwright changes`", note = "Never push, pull or discard" },
 ]
 
 [[area]]
@@ -224,16 +255,17 @@ features = [
   { id = "option-bytes", step = "build", name = "Option bytes and protection", note = "Always ask first" },
   { id = "starter-setup", step = "build", status = "preview", name = "Install missing build tools for a starter and recheck its SDK", note = "Versioned host packages in GUI, CLI and MCP. Zephyr and ESP-IDF use vendor guides." },
   { id = "starter-tools", step = "build", status = "preview", name = "Check local tools before creating a project", note = "Check Cube package versions, detect Zephyr and ESP-IDF versions and verify stable ESP-IDF targets offline." },
-  { id = "generic-starters", step = "build", name = "Board-independent firmware starters", status = "preview", note = "Five exact STM32 layouts, local Nordic nRF52 suggestions for Zephyr and eleven ESP-IDF chip targets" },
-  { id = "target-catalog", status = "preview", note = "Local STM32CubeMX variants, packages, cores and memory totals, Nordic Zephyr variants, ESP-IDF headers, starter names and J-Link", step = "build", name = "Discover MCU names from local vendor catalogs and SDKs" },
-  { id = "target-profiles", step = "build", name = "Show target provenance, memory regions and separate build, flash and debug capabilities" },
-  { id = "linker-regions", status = "preview", note = "Numeric GNU ld regions, undo, stale file checks, bank limits for five STM32 parts and linker usage reports. Section placement pending", step = "build", name = "Edit linker memory regions with overlap and address checks" },
-  { id = "linker-sections", step = "build", name = "Map sections, stack, heap and reserved ranges with a link map view" },
-  { id = "build-hooks", status = "preview", note = "Local pre and post programs with literal arguments, timeout and cancellation. MCP reports activation only", step = "build", name = "Configure pre-build and post-build programs and arguments" },
-  { id = "build-options", status = "preview", note = "Choose profile, optimization, defines and probe when generating STM32 firmware", step = "build", name = "Edit defines, include paths, optimization, warnings and build profiles" },
-  { id = "build-artifacts", status = "preview", note = "New STM32 CMake projects emit ELF, BIN, HEX and map files", step = "build", name = "Configure map files, size reports and HEX and BIN export" },
+  { id = "generic-starters", step = "build", name = "Board-independent firmware starters", status = "preview", note = "Six exact STM32 layouts including STM32F407VG with CCMRAM, local Nordic nRF52 suggestions for Zephyr and eleven ESP-IDF chip targets" },
+  { id = "target-catalog", status = "preview", note = "Local CubeMX variants, Nordic Zephyr variants, ESP-IDF headers, starter and J-Link names with source versions when available", step = "build", name = "Discover MCU names from local vendor catalogs and SDKs" },
+  { id = "target-profiles", status = "preview", note = "Source versions, build declarations, reviewed STM32 ranges, J-Link core device names and separate historical flash/debug checks for exact tested combinations", step = "build", name = "Show target provenance, memory regions and separate build, flash and debug capabilities" },
+  { id = "linker-regions", status = "preview", note = "Numeric GNU ld regions, undo, stale file checks, reviewed bank limits, unassigned gaps and reserved range drafts with independent linker assertions", step = "build", name = "Edit linker memory regions with overlap and address checks" },
+  { id = "linker-sections", status = "preview", step = "build", name = "Map sections, stack, heap and reserved ranges with a link map view", note = "GNU ld map coverage, comparisons and reserved ranges. STM32 starter .data and .bss placement, RAM splits and heap and stack reservations. Map coverage and a review before editing. Exact custom FLASH constants and uninitialized RAM buffers. Runtime measurements pending." },
+  { id = "build-hooks", status = "preview", note = "Ordered local before and after programs, literal arguments, working directory, timeout and failure policy. MCP reports activation and counts", step = "build", name = "Configure pre-build and post-build programs and arguments" },
+  { id = "build-plan", status = "done", proof = "firmware_size_agrees_between_command_line_and_assistant", step = "build", name = "Show what a build runs, with the compiler and linker calls", note = "Compiler and linker calls are those of the last build. The linker call needs Ninja" },
+  { id = "build-options", status = "preview", note = "Choose profile, optimization, defines and probe for new STM32 firmware. Select existing explicit CMake preset pairs and corresponding image paths. Review STM32 starter optimization, debug information, warnings, LTO, definitions, include paths, unused code removal, newlib-nano, C library heap, libraries and linker options", step = "build", name = "Edit defines, include paths, optimization, warnings and build profiles" },
+  { id = "build-artifacts", status = "preview", note = "STM32 starters choose HEX and BIN, their name, the fill byte, the map and the memory report of the linker for each build. Any other project exports its built program with its bootloader on request, except ESP-IDF, whose own tool does it", step = "build", name = "Configure map files, size reports and HEX and BIN export" },
   { id = "file-icons", status = "done", proof = "firmware_icons_are_bundled_and_vendor_open_is_explicit", step = "build", name = "Show file type icons in the workspace and tabs" },
-  { id = "binary-view", status = "preview", note = "Read-only 256-byte pages in GUI, CLI and MCP. Search and comparison remain open", step = "build", name = "Browse binary files by offset, hex bytes and ASCII" },
+  { id = "binary-view", status = "preview", note = "Read-only 256-byte pages, exact resumable hex search and page comparison in GUI, CLI and MCP", step = "build", name = "Browse binary files by offset, hex bytes and ASCII" },
   { id = "hex-view", status = "preview", note = "Verified segments with gaps and sample bytes. Record navigation pending", step = "build", name = "Inspect Intel HEX addresses, gaps, records and checksums" },
   { id = "markdown-view", status = "preview", note = "Passive text, headings, lists, tables and code. No network or active content", step = "build", name = "Switch between Markdown source and rendered preview" },
   { id = "external-editors", status = "preview", note = "Workspace command for CubeMX, IAR and Keil via OS associations. Manual application selection remains open", step = "build", name = "Open CubeMX and other project formats as text or in a registered tool" },
@@ -241,7 +273,7 @@ features = [
   { id = "new-project", step = "build", status = "preview", name = "New project from a chip or a board", note = "Welcome screen, searchable targets, compatible applications, destination validation and optional first build" },
   { id = "stm32-hal-starters", step = "build", status = "preview", name = "STM32 HAL blink starters with pinned CubeF0 and CubeF4 packages", note = "Standalone builds and vector checks on F031K6, F401RE and F446RE templates. Physical runs pending." },
   { id = "cubemx", step = "build", status = "preview", name = "Open STM32CubeMX projects that use CMake", note = "Inspect one .ioc file and confirm the chip before import. CubeMX launch and regeneration remain open" },
-  { id = "size", step = "build", name = "Flash and RAM use by region, file and symbol" },
+  { id = "size", step = "build", status = "done", proof = "firmware_size_agrees_between_command_line_and_assistant", name = "Flash and RAM use by region, file and symbol" },
   { id = "stack-static", step = "trace", name = "Stack use by call path, without running" },
   { id = "import", step = "reach", name = "Import STM32CubeIDE, Keil and IAR projects" },
 ]

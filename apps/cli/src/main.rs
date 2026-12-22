@@ -111,6 +111,181 @@ struct Session {
     events: Receiver<client::events::Pending>,
 }
 
+fn print_exports(
+    image: &project::export::Image,
+    written: &[project::export::Written],
+    start: &Path,
+) {
+    use project::size::bytes;
+    let short = |path: &Path| {
+        path.strip_prefix(start)
+            .unwrap_or(path)
+            .display()
+            .to_string()
+    };
+    for source in &image.sources {
+        print_line(&format!("From {}", short(source)));
+    }
+    for file in written {
+        print_line(&format!(
+            "{}   {}, starts at {:#010X}",
+            short(&file.file),
+            bytes(file.size),
+            file.address
+        ));
+    }
+}
+
+fn print_plan(plan: &client::build_plan::Plan, calls: bool) {
+    for step in &plan.steps {
+        print_line(&format!(
+            "{} in {}",
+            step.kind.label(),
+            step.folder.display()
+        ));
+        print_line(&format!("  {}", step.command));
+        if let Some(seconds) = step.timeout_seconds {
+            let after = if step.may_fail {
+                "the next one runs even if it fails"
+            } else {
+                "the build stops if it fails"
+            };
+            print_line(&format!("  At most {seconds} s, {after}"));
+        }
+    }
+    for folder in &plan.folders {
+        print_line(&format!("First in PATH: {}", folder.display()));
+    }
+    for (name, value) in &plan.variables {
+        print_line(&format!("{name}={value}"));
+    }
+    if !plan.sources.is_empty() {
+        print_line("\nCompiler, from the last build");
+    }
+    for source in &plan.sources {
+        print_line(&format!("  {}", source.file));
+        if calls {
+            print_line(&format!("    {}", source.command));
+        }
+    }
+    if let Some(link) = &plan.link {
+        print_line(&format!("\nLinker, from the last build\n  {link}"));
+    }
+    if !calls && !plan.sources.is_empty() {
+        print_line("\nFor the full compiler call of a file: blinkwright build-plan <file>");
+    }
+    for note in &plan.notes {
+        print_line(&format!("\n{note}"));
+    }
+}
+
+/// Such as `flash +128 B, RAM ±0 since commit 1234abcd, “Add the display”`.
+fn cost_text(cost: &versions::Cost) -> String {
+    use project::size::difference;
+    format!(
+        "flash {}, RAM {} since commit {}, “{}”",
+        difference(cost.flash),
+        difference(cost.ram),
+        cost.short(),
+        cost.subject
+    )
+}
+
+fn print_changes(changes: &versions::Changes) {
+    let branch = changes.branch.as_deref().unwrap_or("no branch");
+    let server = match (changes.ahead, changes.behind) {
+        (Some(ahead), Some(behind)) if ahead + behind > 0 => {
+            format!(" · {ahead} to push, {behind} to pull")
+        }
+        _ => String::new(),
+    };
+    print_line(&format!("On {branch}{server}"));
+    if let Some(operation) = changes.unfinished {
+        print_line(&format!("{operation} is not finished"));
+    }
+    if changes.files.is_empty() {
+        print_line("No changes since the last commit");
+    }
+    for file in &changes.files {
+        let lines = match (file.added, file.removed) {
+            (Some(added), Some(removed)) => format!("+{added} −{removed}"),
+            _ => String::new(),
+        };
+        let from = file.from.as_ref().map(|from| format!("   was {from}"));
+        let from = from.unwrap_or_default();
+        print_line(&format!("{}  {lines:<12} {}{from}", file.letter, file.path));
+    }
+    if let Some(cost) = &changes.cost {
+        print_line(&format!("\nLast build: {}", cost_text(cost)));
+    }
+}
+
+fn print_size(report: &project::size::Report, folder: &Path, cost: Option<&versions::Cost>) {
+    use project::size::bytes;
+    let program = &report.program;
+    let program = program.strip_prefix(folder).unwrap_or(program);
+    print_line(&program.display().to_string());
+    print_line(&format!(
+        "Flash {} · RAM {} before the program runs",
+        bytes(report.flash),
+        bytes(report.ram)
+    ));
+    if let Some(cost) = cost {
+        print_line(&format!("Changed: {}", cost_text(cost)));
+    }
+    if !report.regions.is_empty() {
+        print_line(&format!(
+            "\n{:<18} {:>10} {:>10} {:>10} {:>7}",
+            "Region", "Used", "Free", "Size", "Full"
+        ));
+    }
+    for region in &report.regions {
+        print_line(&format!(
+            "{:<18} {:>10} {:>10} {:>10} {:>7}{}",
+            region.name,
+            bytes(region.used),
+            bytes(region.free),
+            bytes(region.length),
+            region.percent(),
+            if region.reserved > 0 {
+                format!("   {} reserved", bytes(region.reserved))
+            } else {
+                String::new()
+            }
+        ));
+    }
+    if !report.files.is_empty() {
+        print_line(&format!("\n{:>10} {:>10}   Largest files", "Flash", "RAM"));
+    }
+    for file in &report.files {
+        print_line(&format!(
+            "{:>10} {:>10}   {}",
+            bytes(file.flash),
+            bytes(file.ram),
+            file.name
+        ));
+    }
+    if !report.symbols.is_empty() {
+        print_line(&format!(
+            "\n{:>10} {:<10}   Largest symbols",
+            "Size", "Kind"
+        ));
+    }
+    for symbol in &report.symbols {
+        let file = symbol.file.as_deref().map(|f| format!("   {f}"));
+        print_line(&format!(
+            "{:>10} {:<10}   {}{}",
+            bytes(symbol.size),
+            symbol.kind.label(),
+            symbol.name,
+            file.unwrap_or_default()
+        ));
+    }
+    if let Some(note) = &report.note {
+        print_line(&format!("\n{note}"));
+    }
+}
+
 /// Returns false if the command worked but its result is a failure, such as a
 /// build with errors.
 fn run(arguments: Arguments) -> Result<bool> {
@@ -148,20 +323,70 @@ fn run(arguments: Arguments) -> Result<bool> {
             print_json(&hooks);
             Ok(true)
         }
-        Command::Preview { file, region } => {
+        Command::Preview {
+            file,
+            region,
+            reserve,
+            heap_stack,
+            place,
+            split_ram,
+            section,
+            remove_section,
+            compiler,
+            compare,
+        } => {
             let path = start.join(file);
             let text = project::preview::read(&path)?;
-            if let [name, origin, length] = region.as_slice() {
-                let edited = project::preview::linker_draft(&path, &text, name, origin, length)?;
+            let draft = if let Some(json) = compiler {
+                Some(project::compiler::patch(
+                    &path,
+                    &text,
+                    serde_json::from_str(&json)
+                        .map_err(|e| format!("Check the JSON options. {e}"))?,
+                )?)
+            } else if let [name, region] = section.as_slice() {
+                Some(project::linker::custom::draft(
+                    &path,
+                    &text,
+                    name,
+                    Some(region),
+                )?)
+            } else if let Some(name) = remove_section {
+                Some(project::linker::custom::draft(&path, &text, &name, None)?)
+            } else if let [data, bss] = place.as_slice() {
+                Some(project::linker::ram::place(&path, &text, data, bss)?)
+            } else if let [name, length] = split_ram.as_slice() {
+                Some(project::linker::ram::split(&path, &text, name, length)?)
+            } else if let [heap, stack] = heap_stack.as_slice() {
+                Some(project::linker::ram::draft(&path, &text, heap, stack)?)
+            } else if let [name, origin, length] = region.as_slice() {
+                Some(project::preview::linker_draft(
+                    &path, &text, name, origin, length,
+                )?)
+            } else if let [name, origin, length] = reserve.as_slice() {
+                Some(project::preview::reserve_draft(
+                    &path, &text, name, origin, length,
+                )?)
+            } else {
+                None
+            };
+            if let Some(edited) = draft {
                 if json {
                     print_json(&edited)
                 } else {
                     print!("{edited}");
                 }
             } else {
-                let blocks = project::preview::blocks(&path, &text)?;
+                let compared = compare.is_some();
+                let blocks = if let Some(after) = compare {
+                    project::preview::compare_maps(&path, &text, &start.join(after))?
+                } else {
+                    project::preview::blocks(&path, &text)?
+                };
                 if json {
                     print_json(&blocks)
+                } else if compared && blocks.is_empty() {
+                    print_line("No output section or memory region changes.");
                 } else {
                     for block in blocks {
                         print_line(&block.label());
@@ -170,14 +395,122 @@ fn run(arguments: Arguments) -> Result<bool> {
             }
             Ok(true)
         }
-        Command::Bytes { file, offset } => {
-            let page = project::bytes::read(&start.join(file), offset)?;
+        Command::Changes => {
+            let changes = versions::changes(&folder)?;
             if json {
-                print_json(&page);
+                print_json(&changes);
             } else {
-                print_line(&format!("{} bytes", page.size));
-                for line in page.lines() {
-                    print_line(&line);
+                print_changes(&changes);
+            }
+            Ok(true)
+        }
+        Command::Size { file, top } => {
+            let mut report = match file {
+                Some(file) => project::size::read(&start.join(file))?,
+                None => project::size::for_project(&folder)?,
+            };
+            if let Some(count) = top.or((!json).then_some(10)) {
+                report.files.truncate(count);
+                report.symbols.truncate(count);
+            }
+            // Without Git or an earlier build there is nothing to compare.
+            let cost = versions::cost(&folder, &report).ok().flatten();
+            if json {
+                let mut value = serde_json::to_value(&report).expect("valid JSON");
+                value["since_commit"] = serde_json::to_value(cost).expect("valid JSON");
+                print_json(&value);
+            } else {
+                print_size(&report, &folder, cost.as_ref());
+            }
+            Ok(true)
+        }
+        Command::Export {
+            files,
+            fill,
+            program,
+        } => {
+            use project::export::{Image, suggested};
+            let image = match program {
+                Some(program) => Image::read(&[start.join(program)])?,
+                None => Image::for_project(&folder)?,
+            };
+            let files: Vec<_> = if files.is_empty() {
+                vec![suggested(&folder)]
+            } else {
+                files.into_iter().map(|file| start.join(file)).collect()
+            };
+            let fill = if fill == "00" { 0 } else { 0xff };
+            let written = image.write(&files, fill)?;
+            if json {
+                print_json(&written);
+            } else {
+                print_exports(&image, &written, &start);
+            }
+            Ok(true)
+        }
+        Command::BuildPlan { file } => {
+            let mut plan = client::build_plan::for_project(&folder)?;
+            if let Some(file) = &file {
+                plan.sources.retain(|source| source.file.contains(file));
+                if plan.sources.is_empty() {
+                    return Err(format!(
+                        "The last build compiled no file with `{file}` in its path. Run build-plan without it to see all files."
+                    ));
+                }
+            }
+            if json {
+                print_json(&plan);
+            } else {
+                print_plan(&plan, file.is_some());
+            }
+            Ok(true)
+        }
+        Command::Bytes {
+            file,
+            offset,
+            find,
+            compare,
+        } => {
+            let path = start.join(file);
+            if let Some(pattern) = find {
+                let result =
+                    project::bytes::search(&path, offset, &project::bytes::pattern(&pattern)?)?;
+                if json {
+                    print_json(&result);
+                } else {
+                    match result.found {
+                        Some(found) => print_line(&format!("Found at {found:#X}")),
+                        None => print_line("No match in this range."),
+                    }
+                    if let Some(next) = result.next_offset {
+                        print_line(&format!("Continue from {next:#X}"));
+                    }
+                }
+            } else if let Some(other) = compare {
+                let result = project::bytes::compare(&path, &start.join(other), offset)?;
+                if json {
+                    print_json(&result);
+                } else {
+                    print_line(&format!(
+                        "{} differences in this page · {} bytes before, {} after",
+                        result.differences.len(),
+                        result.before.size,
+                        result.after.size
+                    ));
+                    print_line("Offset    Before After");
+                    for difference in result.differences {
+                        print_line(&difference.line());
+                    }
+                }
+            } else {
+                let page = project::bytes::read(&path, offset)?;
+                if json {
+                    print_json(&page);
+                } else {
+                    print_line(&format!("{} bytes", page.size));
+                    for line in page.lines() {
+                        print_line(&line);
+                    }
                 }
             }
             Ok(true)
@@ -266,6 +599,7 @@ fn run(arguments: Arguments) -> Result<bool> {
             analyze,
             optimization,
             defines,
+            git,
         } => {
             let options = project::Creation {
                 zephyr_board,
@@ -277,14 +611,19 @@ fn run(arguments: Arguments) -> Result<bool> {
             };
             let path = options.create(&start, &name, &board)?;
             let entry = project::starter(&board)?;
+            // The project is there, so a problem with Git is only a note.
+            let note = git.then(|| versions::start_project(&path)).flatten();
             if json {
-                print_json(&serde_json::json!({"folder":path,"starter":entry}));
+                print_json(&serde_json::json!({"folder":path,"starter":entry,"git_note":note}));
             } else {
                 print_line(&format!(
                     "Created {}\nRequired tools: {}",
                     path.display(),
                     entry.tools
                 ));
+                if let Some(note) = note {
+                    print_line(&note);
+                }
             }
             Ok(true)
         }
@@ -507,6 +846,10 @@ impl Session {
             Command::Hooks { .. }
             | Command::Preview { .. }
             | Command::Bytes { .. }
+            | Command::Size { .. }
+            | Command::Changes
+            | Command::Export { .. }
+            | Command::BuildPlan { .. }
             | Command::CubeMx { .. }
             | Command::Starters { .. }
             | Command::New { .. }
@@ -515,6 +858,10 @@ impl Session {
             | Command::Install { .. }
             | Command::Mcp { .. } => {
                 unreachable!("work without the engine")
+            }
+            Command::Identify => {
+                let origin = self.call(IdentifyProgram {})?;
+                self.show(&origin, output::origin);
             }
             Command::Probes => {
                 let probes = self.call(ListProbes {})?;
@@ -525,6 +872,36 @@ impl Session {
             }
             Command::Chips { text, sources } => {
                 self.chips(text.unwrap_or_default().to_uppercase(), sources)?
+            }
+            Command::Profiles { select, program } => {
+                if let (Some(name), Some(program)) = (select, program) {
+                    self.call(SelectBuildProfile {
+                        name: name.clone(),
+                        program: program.clone(),
+                    })?;
+                    self.show(
+                        &serde_json::json!({"profile": name, "program": program}),
+                        |_| format!("Selected {name}. Build this profile before programming."),
+                    );
+                } else {
+                    let profiles = self.call(ListBuildProfiles {})?;
+                    self.show(&profiles, |profiles| {
+                        profiles
+                            .iter()
+                            .map(|p| {
+                                format!(
+                                    "{} · {}{}",
+                                    p.name,
+                                    p.command,
+                                    p.suggested_program
+                                        .as_ref()
+                                        .map_or_else(String::new, |path| format!(" · {path}"))
+                                )
+                            })
+                            .collect::<Vec<_>>()
+                            .join("\n")
+                    });
+                }
             }
             Command::Boards { text } => {
                 let text = text.unwrap_or_default().to_lowercase();

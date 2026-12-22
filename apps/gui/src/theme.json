@@ -8,6 +8,7 @@
       "is_default": false,
       "colors": {
         "background": "#101513",
+        "overlay": "#000000B8",
         "foreground": "#DCE4DF",
         "border": "#232E29",
         "muted.background": "#18201D",
@@ -63,6 +64,8 @@
         "chart.1": "#4FC3C0",
         "chart.2": "#A893F0",
         "chart.3": "#EE8B68",
+        "base.blue": "#74ABEF",
+        "base.cyan": "#4FC3C0",
         "base.green": "#45D48A",
         "base.red": "#F26D60",
         "base.yellow": "#E0A93B"
@@ -131,6 +134,7 @@
       "is_default": false,
       "colors": {
         "background": "#FCFDFB",
+        "overlay": "#10191780",
         "foreground": "#18211D",
         "border": "#D5DDD4",
         "muted.background": "#E9EEE8",
@@ -186,6 +190,8 @@
         "chart.1": "#0E8583",
         "chart.2": "#6A4FD0",
         "chart.3": "#C2552B",
+        "base.blue": "#1F62B5",
+        "base.cyan": "#0F7F86",
         "base.green": "#15864F",
         "base.red": "#C93B2E",
         "base.yellow": "#A87408"

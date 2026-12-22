@@ -15,6 +15,7 @@ use std::{
 
 use api::{BoardEntry, BuildReport, Problem};
 use project::System;
+use settings::hooks::{FailurePolicy, Stage};
 use tools::Environment;
 
 use crate::{
@@ -58,7 +59,11 @@ impl Job {
         let stop = job.stop.clone();
         thread::spawn(move || {
             let begin = Instant::now();
+            let recorder = versions::Recorder::start(&self.folder);
             let (success, problems) = self.run(&worker, Some(&stop));
+            if success {
+                self.remember(recorder, &worker);
+            }
             let report = BuildReport {
                 cancelled: false,
                 success,
@@ -70,6 +75,18 @@ impl Job {
                 .ok();
         });
         job
+    }
+
+    /// Notes from which commit the program was built. A failure does not
+    /// change that the build worked.
+    fn remember(&self, recorder: versions::Recorder, worker: &SyncSender<Incoming>) {
+        let project = project::Project::load(&self.folder).ok();
+        let program = project.and_then(|project| project::program_file(&self.folder, &project));
+        let Some(program) = program else { return };
+        if let Err(error) = recorder.finish(&program) {
+            let text = format!("The commit of this build was not noted: {error}\n");
+            worker.send(Incoming::Output(text)).ok();
+        }
     }
 
     /// Writes the program with the tools of the framework.
@@ -110,50 +127,77 @@ impl Job {
         hooks: &settings::hooks::Hooks,
     ) -> (bool, Vec<Problem>) {
         let mut problems = Vec::new();
-        for (stage, args) in [
-            ("Pre-build", Some(&hooks.before)),
-            ("Build", None),
-            ("Post-build", Some(&hooks.after)),
-        ] {
-            let (command, deadline) = if let Some(args) = args {
-                let Some(program) = args.first() else {
-                    continue;
-                };
-                worker
-                    .send(Incoming::Output(format!("{stage}: {program}\n")))
-                    .ok();
-                let mut cmd = Command::new(program);
-                cmd.args(&args[1..])
-                    .env("BLINKWRIGHT_PROJECT", &self.folder);
-                (cmd, Some(Instant::now() + Duration::from_secs(120)))
-            } else {
-                worker
-                    .send(Incoming::Output(format!("$ {}\n", self.command)))
-                    .ok();
-                (shell(&self.command), None)
+        if !self.run_hooks("Pre-build", &hooks.before, worker, stop, env, &mut problems) {
+            return (false, problems);
+        }
+        worker
+            .send(Incoming::Output(format!("$ {}\n", self.command)))
+            .ok();
+        let (built, diagnostics) = run(
+            &self.folder,
+            shell(&self.command),
+            self.compiler.as_deref(),
+            env,
+            worker,
+            stop,
+            None,
+        );
+        problems.extend(diagnostics);
+        let success =
+            built && self.run_hooks("Post-build", &hooks.after, worker, stop, env, &mut problems);
+        (success, problems)
+    }
+
+    fn run_hooks(
+        &self,
+        stage: &str,
+        hooks: &Stage,
+        worker: &SyncSender<Incoming>,
+        stop: Option<&AtomicBool>,
+        env: &Environment,
+        problems: &mut Vec<Problem>,
+    ) -> bool {
+        let cancelled = || stop.is_some_and(|flag| flag.load(Ordering::Acquire));
+        let mut success = true;
+        for (index, hook) in hooks.programs().into_iter().enumerate() {
+            if cancelled() {
+                return false;
+            }
+            let Some((program, args)) = hook.args.split_first() else {
+                return false;
             };
+            worker
+                .send(Incoming::Output(format!(
+                    "{stage} {}: {program}\n",
+                    index + 1
+                )))
+                .ok();
+            let mut command = Command::new(program);
+            command.args(args).env("BLINKWRIGHT_PROJECT", &self.folder);
             let (ok, diagnostics) = run(
-                &self.folder,
+                &hook.directory(&self.folder),
                 command,
                 self.compiler.as_deref(),
                 env,
                 worker,
                 stop,
-                deadline,
+                Some(Instant::now() + Duration::from_secs(u64::from(hook.timeout_seconds))),
             );
             problems.extend(diagnostics);
             if !ok {
-                if args.is_some() {
-                    worker
-                        .send(Incoming::Output(format!(
-                            "{stage} failed. Check the program and arguments in Build settings.\n"
-                        )))
-                        .ok();
+                success = false;
+                worker
+                    .send(Incoming::Output(format!(
+                        "{stage} {} failed. Check the program, working directory and arguments in Build settings.\n",
+                        index + 1
+                    )))
+                    .ok();
+                if hook.on_failure == FailurePolicy::Stop || cancelled() {
+                    return false;
                 }
-                return (false, problems);
             }
         }
-        (true, problems)
+        success && !cancelled()
     }
 }
 
@@ -484,7 +528,7 @@ mod tests {
             id: 1,
         };
         let (worker, _events) = std::sync::mpsc::sync_channel(64);
-        let hook = |s: &str| vec!["/bin/sh".into(), "-c".into(), s.into()];
+        let hook = |s: &str| Stage::Single(vec!["/bin/sh".into(), "-c".into(), s.into()]);
         let mut hooks = settings::hooks::Hooks {
             before: hook("echo before >> order"),
             after: hook("echo after >> order"),
@@ -510,6 +554,65 @@ mod tests {
         assert_eq!(
             std::fs::read_to_string(folder.join("order")).unwrap(),
             "before\nbuild\nafter\nbefore\nbuild\nbefore\n"
+        );
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn ordered_hooks_use_working_directories_and_never_hide_failure() {
+        use settings::hooks::Program;
+        let folder =
+            std::env::temp_dir().join(format!("blinkwright-ordered-hooks-{}", std::process::id()));
+        std::fs::create_dir_all(folder.join("sub dir")).unwrap();
+        std::fs::write(folder.join("sub dir/marker"), "").unwrap();
+        let job = Job {
+            folder: folder.clone(),
+            command: "echo build >> order".into(),
+            compiler: None,
+            client: 1,
+            id: 1,
+        };
+        let (worker, _events) = std::sync::mpsc::sync_channel(64);
+        let hook =
+            |command: &str| Program::new(vec!["/bin/sh".into(), "-c".into(), command.into()]);
+        let mut second = hook(r#"test -f marker && echo second >> "$BLINKWRIGHT_PROJECT/order""#);
+        second.cwd = Some("sub dir".into());
+        let mut hooks = settings::hooks::Hooks {
+            before: Stage::Ordered(vec![hook("echo first >> order"), second]),
+            after: Stage::Ordered(vec![hook("echo last >> order")]),
+        };
+        let build = |hooks: &settings::hooks::Hooks| {
+            job.stages(
+                &worker,
+                Some(&AtomicBool::new(false)),
+                &Environment::default(),
+                hooks,
+            )
+            .0
+        };
+        assert!(build(&hooks));
+        let mut fail = hook("exit 7");
+        fail.on_failure = FailurePolicy::ContinueStage;
+        hooks.before = Stage::Ordered(vec![fail.clone(), hook("echo continued >> order")]);
+        assert!(!build(&hooks));
+        hooks.before = Stage::default();
+        hooks.after = Stage::Ordered(vec![fail, hook("echo reported >> order")]);
+        assert!(!build(&hooks));
+        assert_eq!(
+            std::fs::read_to_string(folder.join("order")).unwrap(),
+            "first\nsecond\nbuild\nlast\ncontinued\nbuild\nreported\n"
+        );
+        let mut timed = hook("sleep 10");
+        timed.timeout_seconds = 1;
+        hooks.before = Stage::Ordered(vec![timed, hook("echo unexpected >> order")]);
+        let start = Instant::now();
+        assert!(!build(&hooks));
+        assert!(start.elapsed() < Duration::from_secs(5));
+        assert!(
+            !std::fs::read_to_string(folder.join("order"))
+                .unwrap()
+                .contains("unexpected")
         );
         std::fs::remove_dir_all(folder).unwrap();
     }

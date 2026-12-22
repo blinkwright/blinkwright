@@ -178,10 +178,19 @@ fn cubemx_import_requires_confirmation_and_has_one_writer() {
 fn chip_sources_are_observable_and_plain_json_stays_compatible() {
     let dir = std::env::temp_dir().join(format!("blinkwright-chips-{}", std::process::id()));
     fs::create_dir(&dir).unwrap();
-    let db = dir.join("families.xml");
+    let db = dir.join("db/mcu/families.xml");
+    fs::create_dir_all(db.parent().unwrap()).unwrap();
+    fs::write(
+        dir.join("db/package.xml"),
+        r#"<Package><PackDescription Release="DB.6.1.2"/></Package>"#,
+    )
+    .unwrap();
     fs::write(
         &db,
-        r#"<Family><Mcu RPN="STM32TEST01" PackageName="QFN"><Ram>32</Ram></Mcu></Family>"#,
+        r#"<Family>
+        <Mcu RPN="STM32TEST01" PackageName="QFN"><Ram>32</Ram></Mcu>
+        <Mcu RPN="STM32F401CC" RefName="STM32F401CCUx" PackageName="UFQFPN48"><Flash>512</Flash><Ram>64</Ram></Mcu>
+        </Family>"#,
     )
     .unwrap();
     let cli = || {
@@ -203,7 +212,51 @@ fn chip_sources_are_observable_and_plain_json_stays_compatible() {
         .unwrap();
     let sources: Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(sources[0]["sources"][0], "STM32CubeMX");
+    assert_eq!(sources[0]["source_versions"]["STM32CubeMX"], "DB.6.1.2");
     assert_eq!(sources[0]["cube_variants"][0]["ram_kib"], 32);
+    assert!(sources[0].get("starter_layout").is_none());
+    assert!(sources[0].get("build_starters").is_none());
+    let output = cli()
+        .args(["chips", "STM32F401CC", "--sources", "--json"])
+        .output()
+        .unwrap();
+    let entries: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let cc = entries
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|chip| chip["name"] == "STM32F401CC")
+        .unwrap();
+    assert_eq!(cc["starter_layout"]["banks"][0]["origin"], 0x0800_0000);
+    assert_eq!(cc["starter_layout"]["banks"][0]["length"], 256 * 1024);
+    assert_eq!(cc["build_starters"][0]["id"], "stm32f401cc");
+    assert!(cc["discrepancies"][0].as_str().unwrap().contains("512 KiB"));
+    let output = cli()
+        .args(["chips", "STM32F401RE", "--sources", "--json"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let recorded: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let tested = recorded
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["name"] == "STM32F401RE")
+        .unwrap();
+    assert!(
+        tested["hardware_evidence"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|evidence| {
+                evidence["board"] == "NUCLEO-F401RE"
+                    && evidence["flash"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .any(|check| check["id"] == "verify" && check["outcome"] == "passed")
+            })
+    );
     let mut observer = cli()
         .args(["mcp", "--allow", "observe"])
         .stdin(Stdio::piped())
@@ -211,14 +264,24 @@ fn chip_sources_are_observable_and_plain_json_stays_compatible() {
         .spawn()
         .unwrap();
     let request = r#"{"id":1,"jsonrpc":"2.0","method":"tools/call","params":{"name":"list_chips","arguments":{"text":"stm32test01"}}}"#;
-    writeln!(observer.stdin.take().unwrap(), "{request}").unwrap();
+    let mut input = observer.stdin.take().unwrap();
+    writeln!(input, "{request}").unwrap();
+    let request = r#"{"id":2,"jsonrpc":"2.0","method":"tools/call","params":{"name":"list_chips","arguments":{"text":"STM32F401RE"}}}"#;
+    writeln!(input, "{request}").unwrap();
+    drop(input);
     let output = observer.wait_with_output().unwrap();
-    let reply: Value = serde_json::from_slice(&output.stdout).unwrap();
-    let content = reply["result"]["content"][0]["text"].as_str().unwrap();
-    assert_eq!(
-        serde_json::from_str::<Value>(content).unwrap()["chips"],
-        sources
-    );
+    let replies: Vec<Value> = String::from_utf8(output.stdout)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    let result = |id| {
+        let reply = replies.iter().find(|r| r["id"] == id).unwrap();
+        serde_json::from_str::<Value>(reply["result"]["content"][0]["text"].as_str().unwrap())
+            .unwrap()
+    };
+    assert_eq!(result(1)["chips"], sources);
+    assert_eq!(result(2)["chips"], recorded);
     if let Ok(client) = client::Client::connect_existing(&dir, |_| {}) {
         client.call(&api::Shutdown {}).unwrap();
     }
@@ -237,6 +300,7 @@ fn bytes_in_cli_and_mcp_are_file_offsets_and_observers_stay_in_the_project() {
         cmd
     };
     fs::write(folder.join("image.bin"), [1, 2, 3, 4]).unwrap();
+    fs::write(folder.join("other.bin"), [1, 9, 3, 4, 5]).unwrap();
     fs::write(dir.join("private.bin"), [5, 6, 7, 8]).unwrap();
     fs::write(folder.join("private.txt"), "text").unwrap();
     let result = cli()
@@ -248,18 +312,24 @@ fn bytes_in_cli_and_mcp_are_file_offsets_and_observers_stay_in_the_project() {
         serde_json::from_slice::<Value>(&result.stdout).unwrap(),
         expected
     );
-    let read = |file: &str| {
+    let ask = |name: &str, arguments: Value| {
         let mut mcp = cli()
             .args(["mcp", "--allow", "observe"])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
             .unwrap();
-        let request = serde_json::json!({"id":1,"jsonrpc":"2.0","method":"tools/call","params":{"name":"read_binary_page","arguments":{"file":file,"offset":2}}});
+        let request = serde_json::json!({"id":1,"jsonrpc":"2.0","method":"tools/call","params":{"name":name,"arguments":arguments}});
         writeln!(mcp.stdin.take().unwrap(), "{request}").unwrap();
         let output = mcp.wait_with_output().unwrap();
         let reply: Value = serde_json::from_slice(&output.stdout).unwrap();
         reply["result"].clone()
+    };
+    let read = |file: &str| {
+        ask(
+            "read_binary_page",
+            serde_json::json!({"file":file,"offset":2}),
+        )
     };
     let reply = read("image.bin");
     assert_eq!(
@@ -268,6 +338,50 @@ fn bytes_in_cli_and_mcp_are_file_offsets_and_observers_stay_in_the_project() {
     );
     assert_eq!(read("../private.bin")["isError"], true);
     assert_eq!(read("private.txt")["isError"], true);
+    let find = cli()
+        .args(["bytes", "image.bin", "--find", "02 03", "--json"])
+        .output()
+        .unwrap();
+    let find: Value = serde_json::from_slice(&find.stdout).unwrap();
+    assert_eq!(find["found"], 1);
+    let compare = cli()
+        .args(["bytes", "image.bin", "--compare", "other.bin", "--json"])
+        .output()
+        .unwrap();
+    let compare: Value = serde_json::from_slice(&compare.stdout).unwrap();
+    assert_eq!(compare["differences"][1]["offset"], 4);
+    assert!(compare["differences"][1]["before"].is_null());
+    let result = |reply: Value| {
+        serde_json::from_str::<Value>(reply["content"][0]["text"].as_str().unwrap()).unwrap()
+    };
+    assert_eq!(
+        result(ask(
+            "find_binary",
+            serde_json::json!({"file":"image.bin","pattern":"02 03"})
+        )),
+        find
+    );
+    assert_eq!(
+        result(ask(
+            "compare_binary_pages",
+            serde_json::json!({"before":"image.bin","after":"other.bin"})
+        )),
+        compare
+    );
+    assert_eq!(
+        ask(
+            "find_binary",
+            serde_json::json!({"file":"../private.bin","pattern":"05"})
+        )["isError"],
+        true
+    );
+    assert_eq!(
+        ask(
+            "compare_binary_pages",
+            serde_json::json!({"before":"image.bin","after":"../private.bin"})
+        )["isError"],
+        true
+    );
     #[cfg(unix)]
     {
         std::os::unix::fs::symlink(dir.join("private.bin"), folder.join("link.bin")).unwrap();
@@ -329,12 +443,101 @@ fn cli_and_mcp_generate_matching_customized_firmware() {
 }
 
 #[test]
+fn selects_existing_cmake_profiles_with_their_firmware_paths() {
+    let root =
+        std::env::temp_dir().join(format!("blinkwright-select-profile-{}", std::process::id()));
+    fs::create_dir_all(&root).unwrap();
+    let folder = project::create_project(&root, "sensor", "stm32f401cc").unwrap();
+    let mut settings = project::Project::load(&folder).unwrap();
+    settings.debug.probe = "emulator".into();
+    settings.save(&folder).unwrap();
+    let cli = || {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_blinkwright"));
+        cmd.current_dir(&folder);
+        cmd
+    };
+    let output = cli().args(["profiles", "--json"]).output().unwrap();
+    assert!(output.status.success());
+    let profiles: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(profiles[1]["name"], "release");
+    assert_eq!(
+        profiles[1]["suggested_program"],
+        "build/release/firmware.elf"
+    );
+    let ask = |allow, name, arguments: Value| {
+        let mut child = cli()
+            .args(["mcp", "--allow", allow])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let req = serde_json::json!({"id":1,"jsonrpc":"2.0","method":"tools/call","params":{"name":name,"arguments":arguments}});
+        writeln!(child.stdin.take().unwrap(), "{req}").unwrap();
+        let output = child.wait_with_output().unwrap();
+        let reply: Value = serde_json::from_slice(&output.stdout).unwrap();
+        reply["result"].clone()
+    };
+    let listed = ask("observe", "list_build_profiles", serde_json::json!({}));
+    assert_eq!(
+        serde_json::from_str::<Value>(listed["content"][0]["text"].as_str().unwrap()).unwrap(),
+        profiles
+    );
+    let selection = serde_json::json!({"name":"release","program":"build/release/firmware.elf"});
+    let denied = ask("observe", "select_build_profile", selection.clone());
+    assert_eq!(denied["isError"], true);
+    assert_eq!(project::Project::load(&folder).unwrap(), settings);
+    let selected = ask("modify", "select_build_profile", selection);
+    assert!(selected["isError"] != true, "{selected}");
+    let active = project::Project::load(&folder).unwrap();
+    assert_eq!(active.build.program, "build/release/firmware.elf");
+    assert!(active.build.command.contains("--preset release"));
+    let flash = cli().args(["flash", "--no-build"]).output().unwrap();
+    assert!(!flash.status.success());
+    assert!(
+        String::from_utf8_lossy(&flash.stderr).contains("build the selected profile"),
+        "{flash:?}"
+    );
+    let invalid = cli()
+        .args([
+            "profiles",
+            "--select",
+            "debug",
+            "--program",
+            "build/release/firmware.elf",
+        ])
+        .output()
+        .unwrap();
+    assert!(!invalid.status.success());
+    assert_eq!(project::Project::load(&folder).unwrap(), active);
+    let chosen = cli()
+        .args([
+            "profiles",
+            "--select",
+            "debug",
+            "--program",
+            "build/firmware.elf",
+        ])
+        .output()
+        .unwrap();
+    assert!(chosen.status.success(), "{chosen:?}");
+    assert_eq!(
+        project::Project::load(&folder).unwrap().build.program,
+        "build/firmware.elf"
+    );
+    if let Ok(client) = client::Client::connect_existing(&folder, |_| {}) {
+        client.call(&api::Shutdown {}).unwrap();
+    }
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn linker_drafts_match_without_writes() {
     let dir = std::env::temp_dir().join(format!("blinkwright-draft-{}", std::process::id()));
     fs::create_dir(&dir).unwrap();
     let path = dir.join("memory.ld");
     let source = "MEMORY\n{\n RAM (rwx) : ORIGIN = 0x20000000, LENGTH = 96K\n}\n";
     fs::write(&path, source).unwrap();
+    fs::write(dir.join("blinkwright.toml"), "[target]\nchip='STM32F401RE'").unwrap();
     let cli = || {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_blinkwright"));
         cmd.current_dir(&dir);
@@ -354,6 +557,74 @@ fn linker_drafts_match_without_writes() {
     assert!(out.status.success(), "{out:?}");
     let draft = String::from_utf8(out.stdout).unwrap();
     assert_eq!(draft, source.replace("96K", "64K"));
+    let output = cli()
+        .args([
+            "preview",
+            "memory.ld",
+            "--reserve",
+            "BOOT",
+            "0x08000000",
+            "8K",
+        ])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let reserved = String::from_utf8(output.stdout).unwrap();
+    assert!(reserved.contains("BOOT (!a)"));
+    assert!(reserved.contains("BOOT exceeds device limits"));
+    let output = cli()
+        .args(["preview", "memory.ld", "--json"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let blocks: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(blocks[1]["kind"], "bank");
+    assert_eq!(blocks[1]["bank"]["name"], "FLASH");
+    assert_eq!(blocks[1]["assigned"], 0);
+    assert_eq!(blocks[1]["gaps"][0]["length"], 512 * 1024);
+    assert_eq!(blocks[2]["assigned"], 96 * 1024);
+    let example = project::create_project(&dir, "example", "stm32f407vg").unwrap();
+    let script = example.join("memory.ld");
+    let original = fs::read_to_string(&script).unwrap();
+    let proposed = cli()
+        .args(["preview", "example/memory.ld", "--heap-stack", "1K", "2K"])
+        .output()
+        .unwrap();
+    assert!(proposed.status.success(), "{proposed:?}");
+    let proposed = String::from_utf8(proposed.stdout).unwrap();
+    assert!(proposed.contains(".bw_stack (_stack_top - 2048)"));
+    let preview = |args: [&str; 3]| {
+        let output = cli()
+            .args(["preview", "example/memory.ld"])
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        String::from_utf8(output.stdout).unwrap()
+    };
+    let placed = preview(["--place", "CCMRAM", "RAM"]);
+    let split = preview(["--split-ram", "RAM2", "8K"]);
+    assert!(placed.contains("> CCMRAM AT > FLASH"));
+    assert!(split.contains("RAM2 (rw)"));
+    let custom = preview(["--section", ".scratch", "CCMRAM"]);
+    assert!(custom.contains("KEEP(*(.scratch)) } > CCMRAM"));
+    let cmake = example.join("CMakeLists.txt");
+    let before = fs::read_to_string(&cmake).unwrap();
+    let options = serde_json::json!({"warnings":"strict","includes":["Headers"],"lto":true,
+        "nano":true,"gc_sections":true,"hex":false,"export_name":"app"});
+    let out = cli()
+        .args([
+            "preview",
+            "example/CMakeLists.txt",
+            "--compiler",
+            &options.to_string(),
+        ])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    let build = String::from_utf8(out.stdout).unwrap();
+    assert!(build.contains("-Werror -flto"));
+    assert!(build.contains("BYPRODUCTS app.bin") && !build.contains("app.hex"));
     let mut mcp = cli()
         .args(["mcp", "--allow", "observe"])
         .stdin(Stdio::piped())
@@ -361,13 +632,151 @@ fn linker_drafts_match_without_writes() {
         .spawn()
         .unwrap();
     let req = serde_json::json!({"id":1,"jsonrpc":"2.0","method":"tools/call","params":{"name":"preview_file","arguments":{"file":"memory.ld","region":{"name":"RAM","origin":"0x20000000","length":"64K"}}}});
-    writeln!(mcp.stdin.take().unwrap(), "{req}").unwrap();
-    let reply: Value = serde_json::from_slice(&mcp.wait_with_output().unwrap().stdout).unwrap();
-    let value: Value =
-        serde_json::from_str(reply["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
-    assert_eq!(value["draft"], draft);
+    let inspect = serde_json::json!({"id":2,"jsonrpc":"2.0","method":"tools/call","params":{"name":"preview_file","arguments":{"file":"memory.ld"}}});
+    let reserve = serde_json::json!({"id":3,"jsonrpc":"2.0","method":"tools/call","params":{"name":"preview_file","arguments":{"file":"memory.ld","reserve":{"name":"BOOT","origin":"0x08000000","length":"8K"}}}});
+    let mut input = mcp.stdin.take().unwrap();
+    writeln!(input, "{req}").unwrap();
+    writeln!(input, "{inspect}").unwrap();
+    writeln!(input, "{reserve}").unwrap();
+    for (id, args) in [
+        (
+            8,
+            serde_json::json!({"file":"example/memory.ld","section":{"name":".scratch","region":"CCMRAM"}}),
+        ),
+        (
+            9,
+            serde_json::json!({"file":"example/CMakeLists.txt","compiler":options}),
+        ),
+        (
+            6,
+            serde_json::json!({"file":"example/memory.ld","place":{"data":"CCMRAM","bss":"RAM"}}),
+        ),
+        (
+            7,
+            serde_json::json!({"file":"example/memory.ld","split_ram":{"name":"RAM2","length":"8K"}}),
+        ),
+        (
+            4,
+            serde_json::json!({"file":"example/memory.ld","heap_stack":{"heap":"1K","stack":"2K"}}),
+        ),
+        (
+            5,
+            serde_json::json!({"file":"example/memory.ld","heap_stack":{"heap":"1K","stack":"2K"},"offset":0}),
+        ),
+    ] {
+        writeln!(input,"{}",serde_json::json!({"id":id,"jsonrpc":"2.0","method":"tools/call","params":{"name":"preview_file","arguments":args}})).unwrap();
+    }
+    drop(input);
+    let output = mcp.wait_with_output().unwrap();
+    let replies: Vec<Value> = String::from_utf8(output.stdout)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    let result = |id| {
+        let reply = replies.iter().find(|r| r["id"] == id).unwrap();
+        serde_json::from_str::<Value>(reply["result"]["content"][0]["text"].as_str().unwrap())
+            .unwrap()
+    };
+    assert_eq!(result(1)["draft"], draft);
+    assert_eq!(result(2)["blocks"], blocks);
+    assert_eq!(result(3)["draft"], reserved);
+    assert_eq!(result(4)["draft"], proposed);
+    assert_eq!(result(6)["draft"], placed);
+    assert_eq!(result(7)["draft"], split);
+    assert_eq!(result(8)["draft"], custom);
+    assert_eq!(result(9)["draft"], build);
+    assert_eq!(fs::read_to_string(cmake).unwrap(), before);
+    assert_eq!(
+        replies.iter().find(|r| r["id"] == 5).unwrap()["result"]["isError"],
+        true
+    );
+    assert_eq!(fs::read_to_string(script).unwrap(), original);
     assert_eq!(fs::read_to_string(path).unwrap(), source);
     fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn linker_maps_have_matching_previews_and_comparisons() {
+    let root = std::env::temp_dir().join(format!("blinkwright-maps-{}", std::process::id()));
+    let dir = root.join("project");
+    fs::create_dir_all(&dir).unwrap();
+    let before = "Memory Configuration\n\nName Origin Length Attributes\nFLASH 0x08000000 0x10000 xr\nRAM 0x20000000 0x1000 xrw\n\nLinker script and memory map\n.text 0x08000000 0x20\n.data 0x20000000 0x10 load address 0x08000020\n.bw_heap 0x20000080 0x80\n.bw_stack 0x20000c00 0x400\n";
+    let after = before.replace("0x20000000 0x10 load", "0x20000000 0x20 load");
+    fs::write(dir.join("before.map"), before).unwrap();
+    fs::write(dir.join("after.map"), &after).unwrap();
+    fs::write(root.join("private.map"), &after).unwrap();
+    let cli = || {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_blinkwright"));
+        cmd.current_dir(&dir);
+        cmd
+    };
+    let preview = |args: &[&str]| {
+        let output = cli().args(args).output().unwrap();
+        assert!(output.status.success(), "{output:?}");
+        serde_json::from_slice::<Value>(&output.stdout).unwrap()
+    };
+    let blocks = preview(&["preview", "before.map", "--json"]);
+    assert_eq!(blocks[0]["run_bytes"], 32);
+    assert_eq!(blocks[1]["heap_bytes"], 128);
+    assert_eq!(blocks[1]["stack_bytes"], 1024);
+    assert_eq!(blocks[1]["run_bytes"], 1168);
+    assert_eq!(blocks[3]["kind"], "map_section");
+    assert_eq!(blocks[3]["run_regions"], serde_json::json!(["RAM"]));
+    assert_eq!(blocks[3]["load_regions"], serde_json::json!(["FLASH"]));
+    let changes = preview(&["preview", "before.map", "--compare", "after.map", "--json"]);
+    assert_eq!(changes[0]["kind"], "map_section_change");
+    assert_eq!(changes[0]["name"], ".data");
+    assert_eq!(changes[0]["size_delta"], 16);
+    let mut mcp = cli()
+        .args(["mcp", "--allow", "observe"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut stdin = mcp.stdin.take().unwrap();
+    for (id, arguments) in [
+        (1, serde_json::json!({"file":"before.map"})),
+        (
+            2,
+            serde_json::json!({"file":"before.map","compare":"after.map"}),
+        ),
+        (
+            3,
+            serde_json::json!({"file":"before.map","compare":"../private.map"}),
+        ),
+        (
+            4,
+            serde_json::json!({"file":"before.map","offset":1,"limit":2}),
+        ),
+        (5, serde_json::json!({"file":"before.map","offset":100})),
+    ] {
+        writeln!(stdin, "{}", serde_json::json!({"id":id,"jsonrpc":"2.0","method":"tools/call","params":{"name":"preview_file","arguments":arguments}})).unwrap();
+    }
+    drop(stdin);
+    let output = mcp.wait_with_output().unwrap();
+    let replies: Vec<Value> = String::from_utf8(output.stdout)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    let reply = |id| replies.iter().find(|r| r["id"] == id).unwrap();
+    let result = |id| {
+        serde_json::from_str::<Value>(reply(id)["result"]["content"][0]["text"].as_str().unwrap())
+            .unwrap()
+    };
+    assert_eq!(result(1)["blocks"], blocks);
+    assert_eq!(result(2)["blocks"], changes);
+    assert_eq!(reply(3)["result"]["isError"], true);
+    let page = result(4);
+    assert_eq!(page["total"], 6);
+    assert_eq!(page["offset"], 1);
+    assert_eq!(page["next_offset"], 3);
+    assert_eq!(page["blocks"], serde_json::json!([blocks[1], blocks[2]]));
+    assert_eq!(reply(5)["result"]["isError"], true);
+    assert_eq!(fs::read_to_string(dir.join("before.map")).unwrap(), before);
+    assert_eq!(fs::read_to_string(dir.join("after.map")).unwrap(), after);
+    fs::remove_dir_all(root).unwrap();
 }
 
 #[test]
@@ -395,6 +804,23 @@ fn hooks_require_local_approval_for_each_root() {
     };
     assert_eq!(read(&dir)["before"], args);
     assert_eq!(read(&other)["before"], serde_json::json!([]));
+    let ordered = serde_json::json!([
+        {"args": [std::env::current_exe().unwrap(), "first"], "cwd": "generated", "timeout_seconds": 3},
+        {"args": [std::env::current_exe().unwrap(), "second"], "on_failure": "continue-stage"}
+    ]);
+    assert!(
+        cli(&dir)
+            .args(["hooks", "--after", &ordered.to_string()])
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
+    let saved = read(&dir);
+    assert_eq!(saved["after"][0]["cwd"], "generated");
+    assert_eq!(saved["after"][0]["timeout_seconds"], 3);
+    assert_eq!(saved["after"][1]["on_failure"], "continue-stage");
+    assert_eq!(read(&other)["after"], serde_json::json!([]));
     let mut mcp = cli(&dir)
         .args(["mcp", "--allow", "observe"])
         .stdin(Stdio::piped())
@@ -406,7 +832,10 @@ fn hooks_require_local_approval_for_each_root() {
     let reply: Value = serde_json::from_slice(&mcp.wait_with_output().unwrap().stdout).unwrap();
     let value: Value =
         serde_json::from_str(reply["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
-    assert_eq!(value, serde_json::json!({"before":true,"after":false}));
+    assert_eq!(
+        value,
+        serde_json::json!({"before":true,"after":true,"before_count":1,"after_count":2})
+    );
     assert!(
         cli(&dir)
             .args(["hooks", "--clear"])
@@ -416,5 +845,157 @@ fn hooks_require_local_approval_for_each_root() {
             .success()
     );
     assert_eq!(read(&dir)["before"], serde_json::json!([]));
+    fs::remove_dir_all(dir).unwrap();
+}
+
+/// Both read what the build left, and neither builds.
+fn plan_and_export(folder: &std::path::Path, cli: &dyn Fn() -> Command) {
+    let run = |args: &[&str]| cli().args(args).output().unwrap();
+    let output = run(&["--json", "build-plan", "main.c"]);
+    let plan: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(plan["steps"][0]["kind"], "build");
+    assert_eq!(plan["sources"].as_array().unwrap().len(), 1);
+    let call = plan["sources"][0]["command"].as_str().unwrap();
+    assert!(call.contains("-mcpu=cortex-m4") && call.contains("main.c"));
+    let link = plan["link"].as_str().unwrap();
+    assert!(link.contains("--defsym=end=_bss_end") && link.contains("memory.ld"));
+    assert!(!link.starts_with(':'));
+    assert_eq!(plan["notes"], serde_json::json!([]));
+    assert!(!run(&["build-plan", "nothing.c"]).status.success());
+
+    assert!(run(&["export"]).status.success());
+    assert!(folder.join("export/size.hex").is_file());
+    let output = run(&["export", "a.txt"]);
+    assert!(String::from_utf8_lossy(&output.stderr).contains(".hex or .bin"));
+
+    let call = |id: u32, name: &str, arguments: Value| serde_json::json!({"id":id,"jsonrpc":"2.0","method":"tools/call","params":{"name":name,"arguments":arguments}});
+    let export = |id, files: &str, replace: bool| {
+        call(
+            id,
+            "export_firmware",
+            serde_json::json!({"files":[files],"replace":replace}),
+        )
+    };
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(std::env::temp_dir(), folder.join("outside")).unwrap();
+    let mut mcp = cli()
+        .args(["mcp", "--allow", "modify"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = mcp.stdin.take().unwrap();
+    for request in [
+        export(1, "export/new/a.bin", false),
+        export(2, "export/size.hex", false),
+        export(3, "export/size.hex", true),
+        export(4, "../a.hex", false),
+        export(5, "outside/a.hex", false),
+        call(6, "build_plan", serde_json::json!({})),
+    ] {
+        writeln!(input, "{request}").unwrap();
+    }
+    drop(input);
+    let output = mcp.wait_with_output().unwrap();
+    let replies: Vec<Value> = String::from_utf8(output.stdout)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    let failed = |id: u32| {
+        let reply = replies.iter().find(|reply| reply["id"] == id).unwrap();
+        reply["result"]["isError"] == true
+    };
+    // One request runs after the other only for one file, so look at each alone.
+    assert!(!failed(1) && folder.join("export/new/a.bin").is_file());
+    assert!(failed(2) && !failed(3) && failed(4) && !failed(6));
+    if cfg!(unix) {
+        assert!(failed(5));
+    }
+}
+
+#[test]
+fn firmware_size_agrees_between_command_line_and_assistant() {
+    let Some(cmake) = tools::find(tools::Tool::Cmake, None) else {
+        return eprintln!("skipped: CMake is missing");
+    };
+    if [tools::Tool::Ninja, tools::Tool::Compiler]
+        .into_iter()
+        .any(|tool| tools::find(tool, None).is_none())
+    {
+        return eprintln!("skipped: Ninja or the Arm compiler is missing");
+    }
+    let dir = std::env::temp_dir().join(format!("blinkwright-size-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let folder = project::create_project(&dir, "size", "stm32f401cc").unwrap();
+    let cli = || {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_blinkwright"));
+        command.current_dir(&folder);
+        command
+    };
+    let missing = cli().arg("size").output().unwrap();
+    assert!(!missing.status.success());
+    assert!(String::from_utf8_lossy(&missing.stderr).contains("Build the project first"));
+    for args in [
+        &["--preset", "debug"][..],
+        &["--build", "--preset", "debug"],
+    ] {
+        let output = Command::new(&cmake)
+            .current_dir(&folder)
+            .env("PATH", tools::search_path_for_builds(None))
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+    }
+    let output = cli()
+        .args(["size", "--json", "--top", "1"])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["regions"][0]["name"], "FLASH");
+    assert_eq!(report["symbols"][0]["name"], "vectors");
+    assert_eq!(report["symbols"].as_array().unwrap().len(), 1);
+    let text = cli().arg("size").output().unwrap();
+    let text = String::from_utf8(text.stdout).unwrap();
+    assert!(
+        text.contains("FLASH") && text.contains("src/startup.c"),
+        "{text}"
+    );
+
+    plan_and_export(&folder, &cli);
+
+    let mut mcp = cli()
+        .args(["mcp", "--allow", "observe"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = mcp.stdin.take().unwrap();
+    for (id, arguments) in [
+        (1, serde_json::json!({"limit":1})),
+        (2, serde_json::json!({"file":"../other.elf"})),
+        (3, serde_json::json!({"limit":0})),
+    ] {
+        let call = serde_json::json!({"id":id,"jsonrpc":"2.0","method":"tools/call","params":{"name":"firmware_size","arguments":arguments}});
+        writeln!(input, "{call}").unwrap();
+    }
+    drop(input);
+    let output = mcp.wait_with_output().unwrap();
+    let replies: Vec<Value> = String::from_utf8(output.stdout)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    let reply = |id| &replies.iter().find(|r| r["id"] == id).unwrap()["result"];
+    let same: Value =
+        serde_json::from_str(reply(1)["content"][0]["text"].as_str().unwrap()).unwrap();
+    for key in ["flash", "ram", "regions", "files", "symbols"] {
+        assert_eq!(same[key], report[key], "{key}");
+    }
+    assert!(same["total_symbols"].as_u64().unwrap() > 1);
+    assert_eq!(reply(2)["isError"], true);
+    assert_eq!(reply(3)["isError"], true);
     fs::remove_dir_all(dir).unwrap();
 }

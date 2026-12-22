@@ -114,6 +114,7 @@ pub fn option(
     let (hover, primary) = (theme.sidebar_accent, theme.primary);
     h_flex()
         .id(id)
+        .flex_none()
         .min_h(px(34.))
         .px_3()
         .py_1()
@@ -227,4 +228,46 @@ pub fn two_columns(nav: impl IntoElement, content: impl IntoElement, cx: &App) -
                 .child(nav),
         )
         .child(div().flex_1().h_full().overflow_hidden().child(content))
+}
+
+#[cfg(all(test, debug_assertions))]
+mod tests {
+    use super::option;
+    use gpui_kit::{
+        Context, InteractiveElement, IntoElement, ParentElement, Render,
+        StatefulInteractiveElement, Styled, TestAppContext, VisualTestContext, Window,
+        component::v_flex, px,
+    };
+    #[gpui_kit::test]
+    fn scrolling_options_keep_both_lines(cx: &mut TestAppContext) {
+        struct List;
+        impl Render for List {
+            fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+                v_flex()
+                    .id("test-list")
+                    .w(px(400.))
+                    .h(px(120.))
+                    .overflow_y_scroll()
+                    .children((0usize..10).map(|i| {
+                        option(
+                            ("chip", i),
+                            "STM32F401RE",
+                            Some("512K flash · 96K RAM".into()),
+                            false,
+                            |_, _| {},
+                            cx,
+                        )
+                        .debug_selector(|| format!("row-{i}"))
+                    }))
+            }
+        }
+        cx.executor().allow_parking();
+        cx.update(gpui_kit::init);
+        let window = cx.add_window(|_, _| List);
+        let mut view = VisualTestContext::from_window(window.into(), cx);
+        view.run_until_parked();
+        let first = view.debug_bounds("row-0").unwrap();
+        let next = view.debug_bounds("row-1").unwrap();
+        assert!(next.origin.y - first.origin.y >= px(40.));
+    }
 }

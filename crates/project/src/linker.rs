@@ -1,10 +1,13 @@
-//! Numeric GNU ld MEMORY regions. Never evaluate expressions or rewrite other sections.
+//! Numeric GNU ld MEMORY regions and bounded edits to starter sections.
+pub mod custom;
+pub mod ram;
 use regex::Regex;
 use serde::Serialize;
 use std::{io::Read, ops::Range, path::Path, sync::LazyLock};
 
 #[derive(Clone, Debug, Serialize)]
 pub struct Bank {
+    pub name: &'static str,
     pub chip: &'static str,
     pub origin: u64,
     pub length: u64,
@@ -16,6 +19,87 @@ impl Bank {
     }
     fn contains(&self, r: &Region) -> bool {
         r.origin >= self.origin && r.last <= self.last()
+    }
+
+    fn intersects(&self, r: &Region) -> bool {
+        r.origin <= self.last() && self.origin <= r.last
+    }
+
+    fn summary(&self, regions: &[Region]) -> Option<BankSummary> {
+        let mut occupied = Vec::new();
+        for region in regions {
+            let belongs = region
+                .bank
+                .as_ref()
+                .is_some_and(|bank| bank.name == self.name);
+            if self.intersects(region) || belongs {
+                if !belongs || !self.contains(region) {
+                    // Report the invalid region separately. The available space is uncertain.
+                    return None;
+                }
+                occupied.push(region);
+            }
+        }
+        occupied.sort_by_key(|region| region.origin);
+        let mut gaps = Vec::new();
+        let mut next = self.origin;
+        for region in occupied {
+            if next < region.origin {
+                gaps.push(Gap {
+                    origin: next,
+                    length: region.origin - next,
+                });
+            }
+            next = region.last + 1;
+        }
+        if next <= self.last() {
+            gaps.push(Gap {
+                origin: next,
+                length: self.last() + 1 - next,
+            });
+        }
+        Some(BankSummary {
+            bank: self.clone(),
+            assigned: self.length - gaps.iter().map(|gap| gap.length).sum::<u64>(),
+            gaps,
+        })
+    }
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct Gap {
+    pub origin: u64,
+    pub length: u64,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct BankSummary {
+    pub bank: Bank,
+    /// Bytes covered by MEMORY regions, independently of linked section sizes.
+    pub assigned: u64,
+    pub gaps: Vec<Gap>,
+}
+
+impl BankSummary {
+    pub fn label(&self) -> String {
+        let bank = &self.bank;
+        let mut text = format!(
+            "{} bank {:#010X}–{:#010X} · {} of {} bytes assigned",
+            bank.name,
+            bank.origin,
+            bank.last(),
+            self.assigned,
+            bank.length
+        );
+        for gap in &self.gaps {
+            text.push_str(&format!(
+                "\nUnassigned {:#010X}–{:#010X} · {} bytes",
+                gap.origin,
+                gap.origin + gap.length - 1,
+                gap.length
+            ));
+        }
+        text
     }
 }
 
@@ -48,13 +132,35 @@ fn configured_chip(path: &Path) -> Result<String, String> {
     Ok(project.target.chip)
 }
 
-pub fn for_file(path: &Path, source: &str) -> Result<Vec<Region>, String> {
-    let chip = configured_chip(path)?;
+fn with_banks(source: &str, banks: &[Bank]) -> Result<Vec<Region>, String> {
     let mut entries = regions(source)?;
     for region in &mut entries {
-        region.bank = crate::templates::bank(&chip, &region.name);
+        region.bank = banks
+            .iter()
+            .find(|bank| bank.name == region.name)
+            .or_else(|| banks.iter().find(|bank| bank.intersects(region)))
+            .cloned();
     }
     Ok(entries)
+}
+
+fn known_banks(path: &Path) -> Result<Vec<Bank>, String> {
+    let chip = configured_chip(path)?;
+    Ok(crate::templates::memory_layout(&chip).map_or_else(Vec::new, |layout| layout.banks()))
+}
+
+pub fn for_file(path: &Path, source: &str) -> Result<Vec<Region>, String> {
+    with_banks(source, &known_banks(path)?)
+}
+
+pub fn memory_map(path: &Path, source: &str) -> Result<(Vec<Region>, Vec<BankSummary>), String> {
+    let banks = known_banks(path)?;
+    let entries = with_banks(source, &banks)?;
+    let summaries = banks
+        .iter()
+        .filter_map(|bank| bank.summary(&entries))
+        .collect();
+    Ok((entries, summaries))
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -148,6 +254,10 @@ fn number(text: &str) -> Result<u64, String> {
 }
 
 pub fn regions(source: &str) -> Result<Vec<Region>, String> {
+    parse_regions(source).map(|(regions, _)| regions)
+}
+
+fn parse_regions(source: &str) -> Result<(Vec<Region>, usize), String> {
     if source.len() > 1024 * 1024 {
         return Err("Open linker scripts larger than 1 MiB as text.".into());
     }
@@ -218,7 +328,97 @@ pub fn regions(source: &str) -> Result<Vec<Region>, String> {
     if regions.is_empty() || !body[end..].trim().is_empty() {
         return Err(UNSUPPORTED.into());
     }
-    Ok(regions)
+    Ok((regions, start + body.len()))
+}
+
+/// Declare a reserved range in an existing gap and add link-time bounds checks.
+pub fn reserve(
+    path: &Path,
+    source: &str,
+    name: &str,
+    origin: &str,
+    length: &str,
+) -> Result<String, String> {
+    declare(path, source, name, origin, length, "!a")
+}
+
+fn declare(
+    path: &Path,
+    source: &str,
+    name: &str,
+    origin: &str,
+    length: &str,
+    attributes: &str,
+) -> Result<String, String> {
+    let name = name.trim();
+    let mut chars = name.bytes();
+    if !chars
+        .next()
+        .is_some_and(|c| c.is_ascii_alphabetic() || c == b'_')
+        || !chars.all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'.')
+        || name.eq_ignore_ascii_case("FLASH")
+        || name.eq_ignore_ascii_case("RAM")
+    {
+        return Err("Choose a distinct region name such as BOOT or CONFIG.".into());
+    }
+    let (origin, length) = (number(origin)?, number(length)?);
+    if !origin.is_multiple_of(4) || !length.is_multiple_of(4) || length == 0 {
+        return Err("Use a word-aligned origin and a nonzero multiple of four bytes.".into());
+    }
+    let (original, close) = parse_regions(source)?;
+    let newline = if source.contains("\r\n") {
+        "\r\n"
+    } else {
+        "\n"
+    };
+    let line = source[..close].rfind('\n').map_or(0, |pos| pos + 1);
+    let start = if source[line..close].trim().is_empty() {
+        line
+    } else {
+        close
+    };
+    let prefix = if start == line { "" } else { newline };
+    let mut draft = source.to_owned();
+    draft.insert_str(
+        start,
+        &format!("{prefix}    {name} ({attributes}) : ORIGIN = {origin:#010X}, LENGTH = {length}{newline}"),
+    );
+    let banks = known_banks(path)?;
+    let entries = with_banks(&draft, &banks)?;
+    for region in &entries {
+        region.check()?;
+    }
+    let reserved = entries
+        .iter()
+        .find(|region| region.name == name)
+        .expect("inserted region");
+    if !banks.is_empty() && reserved.bank.is_none() {
+        return Err("Choose an unassigned range inside a reviewed device bank.".into());
+    }
+    if !draft.ends_with('\n') {
+        draft.push_str(newline);
+    }
+    let kind = if attributes == "rw" {
+        "RAM region"
+    } else {
+        "Reserved range"
+    };
+    draft.push_str(&format!("{newline}/* {kind} {name}. */{newline}"));
+    if let Some(bank) = &reserved.bank {
+        draft.push_str(&format!(
+            "ASSERT(ORIGIN({name}) >= {:#010X} && ORIGIN({name}) + LENGTH({name}) <= {:#010X}, \"{name} exceeds device limits\"){newline}",
+            bank.origin,
+            bank.origin + bank.length
+        ));
+    }
+    for region in original {
+        let other = region.name;
+        draft.push_str(&format!(
+            "ASSERT(ORIGIN({name}) + LENGTH({name}) <= ORIGIN({other}) || ORIGIN({other}) + LENGTH({other}) <= ORIGIN({name}), \"{name} overlaps {other}\"){newline}"
+        ));
+    }
+    regions(&draft)?;
+    Ok(draft)
 }
 
 /// Produce an editable draft. The caller decides when to save it.
@@ -235,6 +435,41 @@ pub fn change(source: &str, name: &str, origin: &str, length: &str) -> Result<St
     draft.replace_range(region.length_span, length);
     draft.replace_range(region.origin_span, origin);
     regions(&draft)?;
+    Ok(draft)
+}
+
+pub fn change_for_file(
+    path: &Path,
+    source: &str,
+    name: &str,
+    origin: &str,
+    length: &str,
+) -> Result<String, String> {
+    let banks = known_banks(path)?;
+    let original = with_banks(source, &banks)?;
+    let previous = original
+        .iter()
+        .find(|r| r.name == name)
+        .and_then(|r| r.bank.clone());
+    let draft = change(source, name, origin, length)?;
+    for mut region in with_banks(&draft, &banks)? {
+        if region.name == name
+            && previous.is_some()
+            && (region.bank.is_none()
+                || region.attributes == "!a"
+                || region.name.starts_with("RAM"))
+        {
+            // Moving a mapped region beyond every known bank must not bypass its limits.
+            region.bank = previous.clone();
+        }
+        region.check()?;
+        if name == "RAM"
+            && region.name == name
+            && let Ok(Some((heap, stack))) = ram::sizes(source)
+        {
+            ram::validate(&region, heap, stack)?;
+        }
+    }
     Ok(draft)
 }
 
@@ -273,6 +508,93 @@ mod tests {
                 .iter()
                 .all(|r| r.bank.is_none())
         );
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn maps_subregions_and_reports_only_unassigned_bank_addresses() {
+        let folder = crate::tests::folder("linker-subregions");
+        let project = crate::create_project(&folder, "test", "stm32f401cc").unwrap();
+        let path = project.join("memory.ld");
+        let text = "MEMORY\n{\n FLASH (rx) : ORIGIN = 0x08004000, LENGTH = 232K\n BOOT (rx) : ORIGIN = 0x08000000, LENGTH = 8K /* keep */\n RAM (rwx) : ORIGIN = 0x20000000, LENGTH = 64K\n}\n";
+        let (regions, banks) = memory_map(&path, text).unwrap();
+        assert_eq!(regions[1].bank.as_ref().unwrap().name, "FLASH");
+        assert_eq!(banks.len(), 2);
+        assert_eq!(banks[0].assigned, 240 * 1024);
+        assert_eq!(banks[0].gaps.len(), 2);
+        assert_eq!(banks[0].gaps[0].origin, 0x08002000);
+        assert_eq!(banks[0].gaps[0].length, 8 * 1024);
+        assert_eq!(banks[0].gaps[1].origin, 0x0803e000);
+        assert_eq!(banks[0].gaps[1].length, 8 * 1024);
+        assert_eq!(banks[1].assigned, 64 * 1024);
+        assert!(banks[1].gaps.is_empty());
+        let draft = |origin, len| crate::preview::linker_draft(&path, text, "BOOT", origin, len);
+        let moved = draft("0x08002000", "8K").unwrap();
+        assert!(moved.contains("0x08002000, LENGTH = 8K /* keep */"));
+        for (addr, len) in [
+            ("0x08002000", "16K"), // overlaps FLASH
+            ("0x0803f000", "8K"),  // crosses bank end
+            ("0x10000000", "8K"),  // outside every reviewed bank
+        ] {
+            assert!(draft(addr, len).is_err());
+        }
+        let bad = text.replace("0x08000000, LENGTH = 8K", "0x0803f000, LENGTH = 8K");
+        let (regions, banks) = memory_map(&path, &bad).unwrap();
+        assert!(regions[1].check().is_err());
+        assert!(banks.iter().all(|summary| summary.bank.name != "FLASH"));
+
+        // A bank can be completely unassigned. Unreviewed device maps stay unknown.
+        let only_ram = "MEMORY\n{\n RAM (rwx) : ORIGIN = 0x20000000, LENGTH = 64K\n}\n";
+        let (_, banks) = memory_map(&path, only_ram).unwrap();
+        assert_eq!(banks[0].assigned, 0);
+        assert_eq!(banks[0].gaps[0].length, 256 * 1024);
+        std::fs::write(project.join(crate::FILE_NAME), "[target]\nchip='STM32F401'").unwrap();
+        let (regions, banks) = memory_map(&path, text).unwrap();
+        assert!(regions.iter().all(|region| region.bank.is_none()));
+        assert!(banks.is_empty());
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn declares_reserved_gaps_with_link_time_bounds_and_overlap_checks() {
+        let folder = crate::tests::folder("linker-reserve");
+        let project = crate::create_project(&folder, "test", "stm32f401cc").unwrap();
+        let path = project.join("memory.ld");
+        let original = std::fs::read_to_string(&path).unwrap();
+        let text = original
+            .replacen(
+                "ORIGIN = 0x08000000, LENGTH = 256K",
+                "ORIGIN = 0x08004000, LENGTH = 240K",
+                1,
+            )
+            .replace('\n', "\r\n");
+        let draft = reserve(&path, &text, "BOOT", "0x08000000", "16K").unwrap();
+        assert!(draft.contains("BOOT (!a) : ORIGIN = 0x08000000, LENGTH = 16384\r\n"));
+        assert!(draft.contains("BOOT exceeds device limits"));
+        assert!(draft.contains("BOOT overlaps FLASH"));
+        assert!(draft.contains("BOOT overlaps RAM"));
+        assert!(draft.contains("FLASH exceeds device limits"));
+        let (regions, banks) = memory_map(&path, &draft).unwrap();
+        assert_eq!(
+            regions
+                .iter()
+                .find(|region| region.name == "BOOT")
+                .unwrap()
+                .attributes,
+            "!a"
+        );
+        assert!(banks[0].gaps.is_empty());
+        assert!(change_for_file(&path, &draft, "BOOT", "0x20000000", "16K").is_err());
+        for (name, origin, length) in [
+            ("BOOT", "0x08002000", "16K"),
+            ("BOOT", "0x10000000", "8K"),
+            ("BOOT", "0x08000002", "8K"),
+            ("bad name", "0x08000000", "8K"),
+        ] {
+            assert!(reserve(&path, &text, name, origin, length).is_err());
+        }
+        assert!(reserve(&path, &draft, "BOOT", "0x08000000", "16K").is_err());
+        assert_eq!(std::fs::read_to_string(path).unwrap(), original);
         std::fs::remove_dir_all(folder).unwrap();
     }
 

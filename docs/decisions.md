@@ -71,6 +71,14 @@ It is the same program on all systems. If it is missing, Blinkwright downloads t
 
 **Decided, 18 December 2026.** `features.toml` is the only place where functions and their state are written. The public pages are generated from it, and a test fails when they are out of date. A function counts as done only with a test or a picture that shows it.
 
+## 11. Version control
+
+**Accepted, 22 December 2026.** Use the `git` program of the user behind a crate of our own. Run no program that a repository names before the user trusts it. The reasons, the trials and the order of work are in [git.md](git.md).
+
+## 12. Heap of new projects
+
+**Decided, 21 December 2026.** New STM32 projects tell the C library where the heap starts, so that printf and malloc link. It costs nothing in a program that does not use them. The heap has no limit: `_sbrk` of the toolchain does not know the stack.
+
 ## Project creation and ST-LINK programming
 
 **Decided, 19 December 2026.** Offer standalone projects through shared templates. Keep init for existing folders. Delegate pin and clock configuration to CubeMX. Generated projects must build with their standard tools outside Blinkwright.

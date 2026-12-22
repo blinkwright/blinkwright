@@ -4,13 +4,14 @@ use std::path::{Path, PathBuf};
 
 use api::{Reason, State, StepKind};
 use gpui_kit::{
+    assets::IconName as Symbol,
     component::{
         ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, TitleBar,
         button::{Button, ButtonVariants as _},
         h_flex,
         input::Editor,
         list::ListItem,
-        menu::{PopupMenu, PopupMenuItem},
+        menu::{DropdownMenu as _, PopupMenu, PopupMenuItem},
         resizable::{h_resizable, resizable_panel, v_resizable},
         tab::{Tab, TabBar},
         tree::tree,
@@ -22,18 +23,20 @@ use gpui_kit::{
 use language::lsp_types::DiagnosticSeverity;
 
 use crate::{
-    Attach, Build, ClearBreakpoints, CloseTab, DebugMode, EditBreakpoint, EditMode, FindUses,
-    FormatFile, GoBack, GoToSymbol, NewFile, OpenFolder, OpenGuide, OpenProjectSettings,
-    OpenSettings, QuickOpen, RenameSymbol, Restart, RunOrHalt, RunToCursor, Save, SaveAll,
-    SearchProject, ShowSerial, StepInto, StepOut, StepOver, StopAtVariable, StopDebugging,
-    SwitchHeader, ToggleBreakpoint, ToggleProblems, ToggleTheme, WatchSelection, WriteProgram,
-    assets, assistant,
+    Attach, Build, ClearBreakpoints, CloneRepository, CloseTab, DebugMode, EditBreakpoint,
+    EditMode, FileChanges, FileHistory, FindUses, FormatFile, GitFetch, GitPull, GitPush, GoBack,
+    GoToSymbol, NewBranch, NewFile, OpenFolder, OpenGuide, OpenProjectSettings, OpenSettings,
+    QuickOpen, RenameSymbol, Restart, RunOrHalt, RunToCursor, Save, SaveAll, SearchProject,
+    ShowGit, ShowHistory, ShowSerial, StashChanges, StepInto, StepOut, StepOver, StopAtVariable,
+    StopDebugging, SwitchHeader, ToggleBreakpoint, ToggleProblems, ToggleTheme, WatchSelection,
+    WhoWrote, WriteProgram, assets, assistant,
     debug::output_view,
     files,
+    git::{Action as GitAction, Subject, branch_menu, color, entry, icon as git_icon, letter},
     led::led,
     preferences::{self, Page},
     problems,
-    workbench::{Lower, Mode, Side, Workbench},
+    workbench::{Lower, Mode, Sheet, Side, Workbench},
 };
 
 pub const TITLE_BAR_HEIGHT: Pixels = px(44.);
@@ -127,7 +130,8 @@ impl Workbench {
                                         this.open_settings(Page::Chip, window, cx);
                                     })),
                             )
-                        }),
+                        })
+                        .children(self.branch_button(cx)),
                 )
                 .child(
                     TabBar::new("mode")
@@ -148,9 +152,59 @@ impl Workbench {
                         .child(div().text_xs().text_color(muted).truncate().child(state))
                         .children(steps)
                         .children(build)
+                        .when(
+                            self.mode == Mode::Edit && !connected && self.folder.is_some(),
+                            |bar| {
+                                bar.child(
+                                    Button::new("upload")
+                                        .small()
+                                        .icon(Icon::empty().path("icons/upload.svg"))
+                                        .label("Upload")
+                                        .tooltip_with_action(
+                                            "Build and upload without debugging",
+                                            &WriteProgram,
+                                            None,
+                                        )
+                                        .disabled(self.session.read(cx).is_busy())
+                                        .on_click(cx.listener(|this, _, window, cx| {
+                                            this.write_program(window, cx)
+                                        })),
+                                )
+                            },
+                        )
                         .child(self.run_button(cx)),
                 ),
         )
+    }
+
+    /// The branch, with the commits to send and to get.
+    fn branch_button(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+        let git = self.git.read(cx);
+        git.repository()?;
+        let (ours, theirs) = git.snapshot().head.distance.unwrap_or_default();
+        let mut label = git.branch_name();
+        for (sign, n) in [("↑", ours), ("↓", theirs)] {
+            if n > 0 {
+                label.push_str(&format!("  {sign}{n}"));
+            }
+        }
+        let waiting = git.snapshot().operation.map(|operation| operation.name());
+        let warning = cx.theme().warning;
+        let view = cx.entity();
+        let button = Button::new("branch")
+            .ghost()
+            .xsmall()
+            .icon(git_icon(Symbol::GitBranch))
+            .label(label)
+            .dropdown_caret(true)
+            .tooltip("Branches, pull and push")
+            .dropdown_menu(move |menu, window, cx| branch_menu(menu, &view, window, cx));
+        Some(h_flex().gap_2().child(button).children(waiting.map(|name| {
+            div()
+                .text_xs()
+                .text_color(warning)
+                .child(format!("{name} in progress"))
+        })))
     }
 
     /// Steps, restart and the end of the session.
@@ -227,6 +281,11 @@ impl Workbench {
         let content = match self.side {
             Side::Files => self.file_panel(cx).into_any_element(),
             Side::Search => self.search.clone().into_any_element(),
+            Side::Git => self.git_panel.clone().into_any_element(),
+        };
+        let git: SharedString = match self.git.read(cx).snapshot().changes.len() {
+            0 => "Git".into(),
+            n => format!("Git  {n}").into(),
         };
         v_flex()
             .size_full()
@@ -238,16 +297,17 @@ impl Workbench {
                         .small()
                         .w_full()
                         .selected_index(self.side as usize)
-                        .on_click(cx.listener(|this, index: &usize, window, cx| {
-                            if *index == 0 {
+                        .on_click(cx.listener(|this, index: &usize, window, cx| match *index {
+                            0 => {
                                 this.side = Side::Files;
                                 cx.notify();
-                            } else {
-                                this.search_project(window, cx);
                             }
+                            1 => this.search_project(window, cx),
+                            _ => this.show_git(cx),
                         }))
                         .child(Tab::new().label("Files"))
-                        .child(Tab::new().label("Search")),
+                        .child(Tab::new().label("Search"))
+                        .child(Tab::new().label(git)),
                 ),
             )
             .child(div().flex_1().overflow_hidden().child(content))
@@ -256,7 +316,8 @@ impl Workbench {
     fn file_panel(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let view = cx.entity();
         let menu_view = view.clone();
-        let active = self.documents.get(self.active).map(|d| d.path());
+        let active = self.front().map(|d| d.path());
+        let git = self.git.clone();
         tree(&self.files, move |index, entry, _, _, cx| {
             let item = entry.item();
             let path = PathBuf::from(item.id.as_str());
@@ -268,7 +329,27 @@ impl Workbench {
                 _ => crate::files::icon(&path),
             };
             let view = view.clone();
+            let mark = git.read(cx).mark(&path);
+            let ignored = mark.is_none() && git.read(cx).is_ignored(&path);
             let theme = cx.theme();
+            let name = match mark {
+                Some(kind) if !is_folder || kind == git::Kind::Conflict => color(kind, cx),
+                _ if ignored => theme.muted_foreground.opacity(0.7),
+                _ => theme.foreground,
+            };
+            // A folder only says that something inside has changed.
+            let mark = mark.map(|kind| {
+                if is_folder {
+                    div()
+                        .size(px(5.))
+                        .mr(px(3.5))
+                        .rounded_full()
+                        .bg(color(kind, cx))
+                        .into_any_element()
+                } else {
+                    letter(kind, cx).into_any_element()
+                }
+            });
             ListItem::new(index)
                 .h(px(27.))
                 .py_0()
@@ -280,7 +361,15 @@ impl Workbench {
                         .gap_2()
                         .text_size(px(13.))
                         .child(Icon::new(icon).xsmall().text_color(theme.muted_foreground))
-                        .child(item.label.clone()),
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .truncate()
+                                .text_color(name)
+                                .child(item.label.clone()),
+                        )
+                        .children(mark),
                 )
                 .on_click(move |_, window, cx| {
                     if !is_folder {
@@ -290,9 +379,13 @@ impl Workbench {
                     }
                 })
         })
-        .context_menu(move |_, entry, menu, _, _| {
+        .context_menu(move |_, entry, menu, _, cx| {
             let path = PathBuf::from(entry.item().id.as_str());
-            file_menu(menu, path, entry.is_folder(), &menu_view)
+            let menu = file_menu(menu, path.clone(), entry.is_folder(), &menu_view);
+            if entry.is_folder() {
+                return menu;
+            }
+            git_menu(menu, path, &menu_view, cx)
         })
         .size_full()
     }
@@ -307,6 +400,12 @@ impl Workbench {
                     .into_any_element()
             })
             .collect();
+        let sheets: Vec<_> = self
+            .sheets
+            .iter()
+            .enumerate()
+            .map(|(index, sheet)| self.sheet_tab(index, sheet, cx).into_any_element())
+            .collect();
         let theme = cx.theme();
         h_flex()
             .id("document-tabs")
@@ -318,7 +417,8 @@ impl Workbench {
             .border_color(theme.border)
             .children(self.documents.iter().zip(marks).enumerate().map(
                 |(index, (document, mark))| {
-                    let active = index == self.active;
+                    let active = index == self.active && self.sheet.is_none();
+                    let kind = self.git.read(cx).mark(&document.path());
                     h_flex()
                         .id(("tab", index))
                         .group("tab")
@@ -335,10 +435,15 @@ impl Workbench {
                             tab.bg(theme.background).text_color(theme.foreground)
                         })
                         .child(Icon::new(crate::files::icon(&document.path())).xsmall())
-                        .child(document.name())
+                        .child(
+                            div()
+                                .when_some(kind, |name, kind| name.text_color(color(kind, cx)))
+                                .child(document.name()),
+                        )
                         .child(mark)
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.active = index;
+                            this.sheet = None;
                             cx.notify();
                         }))
                         .on_mouse_down(
@@ -349,6 +454,52 @@ impl Workbench {
                         )
                 },
             ))
+            .children(sheets)
+    }
+
+    /// The tab of something that is not a file.
+    fn sheet_tab(&self, index: usize, sheet: &Sheet, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.theme();
+        let active = self.sheet == Some(index);
+        let symbol = match sheet {
+            Sheet::Compare(_) => Symbol::GitCompare,
+            Sheet::Conflict(_) => Symbol::GitMergeConflict,
+            Sheet::History(_) => Symbol::GitGraph,
+        };
+        h_flex()
+            .id(("sheet", index))
+            .h_full()
+            .flex_none()
+            .pl_4()
+            .pr_2()
+            .gap_2()
+            .text_size(px(13.))
+            .border_r_1()
+            .border_color(theme.border)
+            .text_color(theme.muted_foreground)
+            .when(active, |tab| {
+                tab.bg(theme.background).text_color(theme.foreground)
+            })
+            .child(git_icon(symbol).xsmall())
+            .child(sheet.title(cx))
+            .child(
+                Button::new(("close-sheet", index))
+                    .ghost()
+                    .xsmall()
+                    .icon(IconName::Close)
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        cx.stop_propagation();
+                        this.close_sheet(index, window, cx);
+                    })),
+            )
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.sheet = Some(index);
+                cx.notify();
+            }))
+            .on_mouse_down(
+                MouseButton::Middle,
+                cx.listener(move |this, _, window, cx| this.close_sheet(index, window, cx)),
+            )
     }
 
     /// A dot for unsaved changes, which becomes the close button on hover.
@@ -388,7 +539,16 @@ impl Workbench {
     }
 
     fn editor_area(&self, cx: &mut Context<Self>) -> AnyElement {
-        let Some(document) = self.documents.get(self.active) else {
+        if let Some(sheet) = self.sheet.and_then(|index| self.sheets.get(index)) {
+            let view = sheet.view();
+            return v_flex()
+                .size_full()
+                .bg(cx.theme().background)
+                .child(self.tabs(cx))
+                .child(div().flex_1().min_h_0().child(view))
+                .into_any_element();
+        }
+        let Some(document) = self.front() else {
             return self.welcome(cx).into_any_element();
         };
         let size = preferences::get(cx).editor.font_size;
@@ -411,7 +571,7 @@ impl Workbench {
                         )
                         .child(Button::new("preview-file").small().label(title).on_click(
                             cx.listener(|this, _, window, cx| {
-                                if let Some(document) = this.documents.get(this.active) {
+                                if let Some(document) = this.front() {
                                     crate::preview::show(document, window, cx);
                                 }
                             }),
@@ -426,7 +586,7 @@ impl Workbench {
                     // Before the editor, which would move the cursor instead.
                     .capture_any_mouse_down(cx.listener(
                         |this, event: &MouseDownEvent, window, cx| {
-                            let Some(document) = this.documents.get(this.active) else {
+                            let Some(document) = this.front() else {
                                 return;
                             };
                             let Some(row) = document.margin_row(event.position, cx) else {
@@ -441,14 +601,13 @@ impl Workbench {
                         },
                     ))
                     .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, _, cx| {
-                        if let Some(document) = this.documents.get(this.active) {
+                        if let Some(document) = this.front() {
                             let row = document.margin_row(event.position, cx);
                             document.set_hovered(row, cx);
                         }
                     }))
                     .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
-                        if let (Some(document), false) = (this.documents.get(this.active), hovered)
-                        {
+                        if let (Some(document), false) = (this.front(), hovered) {
                             document.set_hovered(None, cx);
                         }
                     }))
@@ -466,7 +625,12 @@ impl Workbench {
 
     fn welcome(&self, cx: &mut Context<Self>) -> impl IntoElement {
         use crate::wizard::Start;
-        use gpui_kit::assets::IconName as Symbol;
+        #[derive(Clone, Copy)]
+        enum Go {
+            Start(Start),
+            Open,
+            Clone,
+        }
         let theme = cx.theme();
         let fg = theme.muted_foreground;
         let accent = theme.primary;
@@ -477,25 +641,31 @@ impl Workbench {
                 Symbol::FileCode,
                 "New project",
                 "Choose a chip or board and a compatible application.",
-                Some(Start::New),
+                Go::Start(Start::New),
             ),
             (
                 Symbol::FolderOpen,
                 "Open or import",
                 "Open a firmware folder or a CubeMX CMake project.",
-                None,
+                Go::Open,
+            ),
+            (
+                Symbol::GitBranch,
+                "Clone a repository",
+                "Copy a project from GitHub, GitLab or another Git server.",
+                Go::Clone,
             ),
             (
                 Symbol::CircuitBoard,
                 "Board examples",
                 "Browse examples for development boards.",
-                Some(Start::Examples),
+                Go::Start(Start::Examples),
             ),
             (
                 Symbol::Play,
                 "Try the emulator",
                 "Debug a motor controller in QEMU without hardware.",
-                Some(Start::Demo),
+                Go::Start(Start::Demo),
             ),
         ];
         let actions = actions
@@ -523,10 +693,11 @@ impl Workbench {
                     )
                     .child(Icon::new(IconName::ChevronRight).small().text_color(fg))
                     .on_click(cx.listener(move |this, _, window, cx| match start {
-                        Some(start) => {
+                        Go::Start(start) => {
                             this.start_project(start, window, cx);
                         }
-                        None => this.choose_folder(&OpenFolder, window, cx),
+                        Go::Open => this.choose_folder(&OpenFolder, window, cx),
+                        Go::Clone => this.clone_repository(window, cx),
                     }))
             });
         let recent = self
@@ -538,7 +709,11 @@ impl Workbench {
             .cloned()
             .collect::<Vec<_>>();
         let current = self.folder.is_some();
-        let headline = if current { "Workspace" } else { "Blinkwright" };
+        let headline = if current {
+            "Workspace"
+        } else {
+            "Blinkwright IDE"
+        };
         let hint = if current {
             "Select a file in the sidebar or start another project."
         } else {
@@ -562,7 +737,10 @@ impl Workbench {
                         h_flex()
                             .gap_3()
                             .text_2xl()
-                            .child(led(16., accent, true))
+                            .when(current, |header| header.child(led(16., accent, true)))
+                            .when(!current, |header| {
+                                header.child(img(assets::BRAND_ICON).size(px(44.)))
+                            })
                             .child(headline),
                     )
                     .child(div().text_sm().pb_3().text_color(fg).child(hint))
@@ -755,6 +933,34 @@ impl Workbench {
         self.set_mode(Mode::Edit, cx);
     }
 
+    /// How full the memories are. After a failed build this would be old.
+    fn size_item(&self, cx: &App) -> Option<impl IntoElement + use<>> {
+        let built = self.session.read(cx).last_build()?.success;
+        let report = &self.size.as_ref().filter(|_| built)?.report;
+        let theme = cx.theme();
+        let (hover, warning) = (theme.sidebar_accent, theme.warning);
+        Some(
+            div()
+                .id("firmware-size")
+                .h(px(22.))
+                .px_2()
+                .flex()
+                .items_center()
+                .rounded(px(4.))
+                .cursor_pointer()
+                .hover(|item| item.bg(hover))
+                .when(report.nearly_full(), |item| item.text_color(warning))
+                .child(report.summary())
+                .tooltip(|window, cx| {
+                    gpui_kit::component::tooltip::Tooltip::new("Show firmware size")
+                        .build(window, cx)
+                })
+                .on_click(|_, window, cx| {
+                    window.dispatch_action(Box::new(crate::ShowSize), cx);
+                }),
+        )
+    }
+
     fn status_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let problems = self.problem_count(cx).into_any_element();
         let theme = cx.theme();
@@ -783,6 +989,7 @@ impl Workbench {
                 };
                 format!("{result} in {:.1} s", report.seconds)
             }))
+            .children(self.size_item(cx))
             .child(div().flex_1())
             .children(
                 self.cursor(cx)
@@ -798,6 +1005,30 @@ impl Workbench {
                     .on_click(|_, window, cx| window.dispatch_action(Box::new(OpenSettings), cx)),
             )
     }
+}
+
+/// What Git knows about a file.
+fn git_menu(menu: PopupMenu, path: PathBuf, view: &Entity<Workbench>, cx: &App) -> PopupMenu {
+    let git = view.read(cx).git.read(cx);
+    let Some(inside) = git.inside(&path) else {
+        return menu;
+    };
+    let menu = menu.item(PopupMenuItem::separator());
+    let menu = match git.change(&inside).cloned() {
+        Some(change) => menu.item(entry(
+            "Show changes",
+            Symbol::GitCompare,
+            view,
+            move |this, window, cx| this.show_change(&change, window, cx),
+        )),
+        None => menu,
+    };
+    menu.item(entry(
+        "History of this file",
+        Symbol::GitGraph,
+        view,
+        move |this, window, cx| this.show_history(Some(path.clone()), window, cx),
+    ))
 }
 
 fn file_menu(
@@ -889,8 +1120,38 @@ impl Render for Workbench {
             .on_action(cx.listener(|this, _: &SaveAll, window, cx| {
                 this.save_all(window, cx);
             }))
-            .on_action(cx.listener(|this, _: &CloseTab, window, cx| {
-                this.close_tab(this.active, window, cx);
+            .on_action(
+                cx.listener(|this, _: &CloseTab, window, cx| match this.sheet {
+                    Some(index) => this.close_sheet(index, window, cx),
+                    None => this.close_tab(this.active, window, cx),
+                }),
+            )
+            .on_action(cx.listener(|this, _: &ShowGit, _, cx| this.show_git(cx)))
+            .on_action(cx.listener(|this, _: &GitPull, window, cx| this.pull(window, cx)))
+            .on_action(cx.listener(|this, _: &GitPush, window, cx| this.push(window, cx)))
+            .on_action(cx.listener(|this, _: &GitFetch, _, cx| {
+                this.git_do(GitAction::Fetch, cx);
+            }))
+            .on_action(cx.listener(|this, _: &NewBranch, window, cx| {
+                this.new_branch(None, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &StashChanges, window, cx| this.stash(window, cx)))
+            .on_action(cx.listener(|this, _: &ShowHistory, window, cx| {
+                this.show_history(None, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &FileHistory, window, cx| {
+                let path = this.front().map(|document| document.path());
+                this.show_history(path, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &FileChanges, window, cx| {
+                let path = this.front().map(|document| document.path());
+                if let Some(path) = path.and_then(|path| this.git.read(cx).inside(&path)) {
+                    this.compare(Subject::Working(path), window, cx);
+                }
+            }))
+            .on_action(cx.listener(|this, _: &WhoWrote, window, cx| this.who_wrote(window, cx)))
+            .on_action(cx.listener(|this, _: &CloneRepository, window, cx| {
+                this.clone_repository(window, cx);
             }))
             .on_action(cx.listener(|this, _: &QuickOpen, window, cx| this.open_palette(window, cx)))
             .on_action(cx.listener(|this, _: &SearchProject, window, cx| {
@@ -925,11 +1186,28 @@ impl Render for Workbench {
                     .update(cx, |session, cx| session.cancel_build(cx));
             }))
             .on_action(cx.listener(|this, _: &Build, window, cx| this.build(window, cx)))
+            .on_action(cx.listener(|this, _: &crate::ShowSize, window, cx| {
+                this.show_size(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &crate::ShowBuildPlan, window, cx| {
+                this.show_build_plan(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &crate::ExportFirmware, window, cx| {
+                this.export_firmware(window, cx);
+            }))
+            .on_action(
+                cx.listener(|this, _: &crate::ShowBuildOptions, window, cx| {
+                    this.show_build_options(window, cx);
+                }),
+            )
             .on_action(cx.listener(|this, _: &WriteProgram, window, cx| {
                 this.write_program(window, cx);
             }))
             .on_action(cx.listener(|this, _: &ShowSerial, _, cx| this.show_serial(cx)))
             .on_action(cx.listener(|this, _: &Attach, window, cx| this.attach(window, cx)))
+            .on_action(cx.listener(|this, _: &crate::IdentifyProgram, window, cx| {
+                this.identify_program(window, cx);
+            }))
             .on_action(cx.listener(|this, _: &RunOrHalt, window, cx| {
                 this.run_or_halt(window, cx);
             }))

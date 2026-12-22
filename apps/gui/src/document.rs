@@ -5,9 +5,11 @@ use std::{
     ops::Range,
     path::{Path, PathBuf},
     rc::Rc,
+    sync::Arc,
 };
 
 use api::BreakpointState;
+use git::lines::Hunk;
 use gpui_kit::{
     component::{
         ActiveTheme as _,
@@ -18,7 +20,7 @@ use gpui_kit::{
     },
     *,
 };
-use language::lsp_types::Diagnostic;
+use language::lsp_types::{self, Diagnostic};
 
 use crate::{
     assets,
@@ -33,6 +35,15 @@ use crate::{
 const LINES_ABOVE: usize = 10;
 
 type SharedRow = Rc<Cell<Option<usize>>>;
+type SharedChanges = Rc<RefCell<Vec<Hunk>>>;
+
+/// The text of the last commit, to mark the lines that differ.
+#[derive(Clone)]
+pub struct Committed {
+    pub text: Arc<str>,
+    /// Git stores these lines without the CR of Windows.
+    pub converts: bool,
+}
 
 pub struct Document {
     path: SharedPath,
@@ -44,6 +55,10 @@ pub struct Document {
     halted: SharedRow,
     /// The line whose margin the pointer is over.
     hovered: SharedRow,
+    pub committed: Option<Committed>,
+    changes: SharedChanges,
+    /// Compares with the last commit.
+    pub comparing: Option<Task<()>>,
     /// Sends the text to clangd, or saves it, after a pause in typing.
     pub after_typing: Option<Task<()>>,
 }
@@ -62,11 +77,13 @@ impl Document {
         let language = files::language(&path);
         let path: SharedPath = Rc::new(RefCell::new(path));
         let (halted, hovered) = (SharedRow::default(), SharedRow::default());
+        let changes = SharedChanges::default();
         let marks = Rc::new(Marks {
             path: path.clone(),
             breakpoints,
             halted: halted.clone(),
             hovered: hovered.clone(),
+            changes: changes.clone(),
         });
         let editor = cx.new(|cx| {
             let mut editor = EditorState::new(window, cx)
@@ -89,6 +106,9 @@ impl Document {
             recovery: None,
             halted,
             hovered,
+            committed: None,
+            changes,
+            comparing: None,
             after_typing: None,
         };
         document.apply_settings(window, cx);
@@ -103,7 +123,7 @@ impl Document {
         }
         let text = self.editor.read(cx).value();
         if let Some(path) = &self.recovery {
-            return storage::replace(path, &text);
+            return storage::replace(path, text.as_bytes());
         }
         std::fs::create_dir_all(folder)?;
         self.recovery = Some(storage::snapshot(folder, &self.name(), &text)?);
@@ -175,6 +195,35 @@ impl Document {
         }
     }
 
+    /// Marks the lines that differ from the last commit.
+    pub fn set_changes(&self, changes: Vec<Hunk>, cx: &mut App) {
+        if *self.changes.borrow() != changes {
+            self.changes.replace(changes);
+            self.repaint(cx);
+        }
+    }
+
+    #[cfg(test)]
+    pub fn changes(&self) -> Vec<Hunk> {
+        self.changes.borrow().clone()
+    }
+
+    /// Changes only what differs, so that breakpoints keep their lines and one
+    /// undo brings the old text back.
+    pub fn replace(&self, text: &str, window: &mut Window, cx: &mut App) {
+        self.editor.update(cx, |editor, cx| {
+            let old = editor.value();
+            let (start, old_end, new_end) = difference(&old, text);
+            let rope = editor.text();
+            let range = lsp_types::Range {
+                start: rope.offset_to_position(start),
+                end: rope.offset_to_position(old_end),
+            };
+            let new_text = text[start..new_end].to_owned();
+            editor.apply_lsp_edits(&vec![lsp_types::TextEdit { range, new_text }], window, cx);
+        });
+    }
+
     #[cfg(test)]
     pub fn halted(&self) -> Option<usize> {
         self.halted.get()
@@ -232,6 +281,45 @@ struct Marks {
     breakpoints: Entity<Breakpoints>,
     halted: SharedRow,
     hovered: SharedRow,
+    changes: SharedChanges,
+}
+
+/// The part that differs: where it begins, and its ends in both texts.
+fn difference(old: &str, new: &str) -> (usize, usize, usize) {
+    let same = |(a, b): &(char, char)| a == b;
+    let start: usize = old
+        .chars()
+        .zip(new.chars())
+        .take_while(same)
+        .map(|(c, _)| c.len_utf8())
+        .sum();
+    let ends = old[start..].chars().rev().zip(new[start..].chars().rev());
+    let end: usize = ends.take_while(same).map(|(c, _)| c.len_utf8()).sum();
+    (start, old.len() - end, new.len() - end)
+}
+
+impl Marks {
+    /// A bar beside the lines that differ from the last commit. The icon of a
+    /// breakpoint is more important and has the same place.
+    fn mark_changes(&self, rows: &Range<usize>, result: &mut Vec<LineDecoration>, cx: &App) {
+        let theme = cx.theme();
+        let taken: Vec<usize> = result.iter().map(LineDecoration::row).collect();
+        for hunk in self.changes.borrow().iter() {
+            let (icon, color, lines) = if hunk.new.is_empty() {
+                // At the line before the gap, except at the top of the file.
+                let row = hunk.new.start.saturating_sub(1);
+                (assets::CHANGE_REMOVED, theme.red, row..row + 1)
+            } else if hunk.old.is_empty() {
+                (assets::CHANGE_BAR, theme.green, hunk.new.clone())
+            } else {
+                (assets::CHANGE_BAR, theme.blue, hunk.new.clone())
+            };
+            let visible = lines.start.max(rows.start)..lines.end.min(rows.end);
+            for row in visible.filter(|row| !taken.contains(row)) {
+                result.push(LineDecoration::new(row).with_gutter_icon(icon, color));
+            }
+        }
+    }
 }
 
 impl LineDecorationProvider for Marks {
@@ -284,10 +372,34 @@ impl LineDecorationProvider for Marks {
                     .with_gutter_icon(halted_icon, theme.warning),
             );
         }
+        self.mark_changes(&rows, &mut result, cx);
         result
     }
 
     fn has_gutter_icons(&self) -> bool {
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::difference;
+
+    #[test]
+    fn only_the_different_part_is_replaced() {
+        for (old, new, expected) in [
+            ("abc", "abc", (3, 3, 3)),
+            ("a\nb\nc\n", "a\nX\nc\n", (2, 3, 3)),
+            ("aa", "aaa", (2, 2, 3)),
+            ("è\n", "é\n", (0, 2, 2)),
+            ("", "x", (0, 0, 1)),
+        ] {
+            assert_eq!(difference(old, new), expected, "{old:?} {new:?}");
+            let (start, old_end, new_end) = expected;
+            assert_eq!(
+                [&old[..start], &new[start..new_end], &old[old_end..]].concat(),
+                new
+            );
+        }
     }
 }

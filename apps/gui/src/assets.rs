@@ -21,10 +21,16 @@ pub const STEP_OVER: &str = "blinkwright/step-over.svg";
 pub const STEP_INTO: &str = "blinkwright/step-into.svg";
 pub const STEP_OUT: &str = "blinkwright/step-out.svg";
 pub const BUILD: &str = "blinkwright/build.svg";
+/// A line that differs from the last commit.
+pub const CHANGE_BAR: &str = "blinkwright/change-bar.svg";
+/// Lines are missing here.
+pub const CHANGE_REMOVED: &str = "blinkwright/change-removed.svg";
+pub const BRAND_ICON: &str = "blinkwright/app-icon.png";
 
 gpui_kit::assets::icon_assets!(
     FileIcons,
     [
+        Upload,
         Hammer,
         CircuitBoard,
         FileBox,
@@ -35,7 +41,38 @@ gpui_kit::assets::icon_assets!(
         FileBraces,
         FileCog,
         FileTerminal,
-        Binary
+        Binary,
+        Archive,
+        ArchiveRestore,
+        ArrowDownToLine,
+        ArrowRightLeft,
+        ArrowUpFromLine,
+        CircleCheck,
+        CircleAlert,
+        Cloud,
+        CloudDownload,
+        CloudUpload,
+        Columns2,
+        Copy,
+        Eye,
+        EyeOff,
+        GitBranch,
+        GitBranchPlus,
+        GitCommitHorizontal,
+        GitCompare,
+        GitGraph,
+        GitMerge,
+        GitMergeConflict,
+        GitPullRequestArrow,
+        Info,
+        Pencil,
+        RefreshCw,
+        Rows2,
+        Square,
+        SquareCheck,
+        Tag,
+        Trash,
+        Undo2
     ]
 );
 
@@ -55,6 +92,11 @@ impl AssetSource for Assets {
             STEP_INTO => Ok(Some(Cow::Borrowed(include_bytes!("step-into.svg")))),
             STEP_OUT => Ok(Some(Cow::Borrowed(include_bytes!("step-out.svg")))),
             BUILD => Ok(Some(Cow::Borrowed(include_bytes!("build.svg")))),
+            CHANGE_BAR => Ok(Some(Cow::Borrowed(include_bytes!("change-bar.svg")))),
+            CHANGE_REMOVED => Ok(Some(Cow::Borrowed(include_bytes!("change-removed.svg")))),
+            BRAND_ICON => Ok(Some(Cow::Borrowed(include_bytes!(
+                "../../../assets/brand/app-icon-ui.png"
+            )))),
             _ => match FileIcons.load(path)? {
                 Some(bytes) => Ok(Some(bytes)),
                 None => KitAssets.load(path),
@@ -67,4 +109,10 @@ impl AssetSource for Assets {
         paths.extend(FileIcons.list(path)?);
         Ok(paths)
     }
+}
+
+#[test]
+fn brand_icon_is_bundled() {
+    let icon = Assets.load(BRAND_ICON).unwrap().unwrap();
+    assert!(icon.starts_with(b"\x89PNG\r\n\x1a\n"));
 }

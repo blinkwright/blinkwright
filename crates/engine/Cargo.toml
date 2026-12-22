@@ -16,12 +16,15 @@ probe-jlink.workspace = true
 probe-stlink.workspace = true
 project.workspace = true
 roxmltree.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 serial.workspace = true
 settings.workspace = true
 symbols.workspace = true
 tools.workspace = true
+toml.workspace = true
 trace.workspace = true
+versions.workspace = true
 
 [target.'cfg(unix)'.dependencies]
 rustix = { workspace = true, features = ["net", "fs", "event"] }

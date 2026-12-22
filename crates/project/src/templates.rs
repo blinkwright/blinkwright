@@ -194,6 +194,17 @@ pub const STARTERS: &[Starter] = &[
         false,
     ),
     stm32(
+        "stm32f407vg",
+        "STM32F407VG · Empty",
+        "STM32F407VG",
+        Layout {
+            flash: 1024,
+            ram: 128,
+            m0: false,
+        },
+        false,
+    ),
+    stm32(
         "stm32f446re",
         "STM32F446RE · Empty",
         "STM32F446RE",
@@ -269,26 +280,46 @@ pub const STARTERS: &[Starter] = &[
     },
 ];
 
-pub(crate) fn bank(chip: &str, name: &str) -> Option<crate::linker::Bank> {
-    let s = STARTERS
+pub(crate) fn memory_layout(chip: &str) -> Option<StarterMemoryLayout> {
+    STARTERS
         .iter()
-        .find(|s| s.stm32() && s.chip.eq_ignore_ascii_case(chip))?;
-    let Recipe::Stm32 { layout, .. } = s.recipe else {
-        return None;
-    };
-    let (origin, kib) = match name {
-        "FLASH" => (0x0800_0000, layout.flash),
-        "RAM" => (0x2000_0000, layout.ram),
-        _ => return None,
-    };
-    Some(crate::linker::Bank {
-        chip: s.chip,
-        origin,
-        length: u64::from(kib) * 1024,
-    })
+        .find(|s| s.stm32() && s.chip.eq_ignore_ascii_case(chip))?
+        .memory_layout()
+}
+
+/// Reviewed starter regions. Other device banks may exist outside these regions.
+pub struct StarterMemoryLayout {
+    pub core: &'static str,
+    pub flash: crate::linker::Bank,
+    pub ram: crate::linker::Bank,
+    pub ccm: Option<crate::linker::Bank>,
+}
+
+impl StarterMemoryLayout {
+    pub fn banks(self) -> Vec<crate::linker::Bank> {
+        [self.flash, self.ram].into_iter().chain(self.ccm).collect()
+    }
 }
 
 impl Starter {
+    pub fn memory_layout(self) -> Option<StarterMemoryLayout> {
+        let Recipe::Stm32 { layout, .. } = self.recipe else {
+            return None;
+        };
+        let bank = |name, origin, kib| crate::linker::Bank {
+            name,
+            chip: self.chip,
+            origin,
+            length: u64::from(kib) * 1024,
+        };
+        Some(StarterMemoryLayout {
+            core: if layout.m0 { "Cortex-M0" } else { "Cortex-M4" },
+            flash: bank("FLASH", 0x0800_0000, layout.flash),
+            ram: bank("RAM", 0x2000_0000, layout.ram),
+            ccm: (self.id == "stm32f407vg").then(|| bank("CCMRAM", 0x1000_0000, 64u32)),
+        })
+    }
+
     pub fn stm32(self) -> bool {
         matches!(self.recipe, Recipe::Stm32 { .. })
     }
@@ -321,6 +352,9 @@ impl Starter {
             String::new()
         };
         match self.recipe {
+            Recipe::Stm32 { .. } if self.id == "stm32f407vg" => {
+                "Cortex-M4 · 1024K flash · 128K RAM · 64K CCMRAM".into()
+            }
             Recipe::Stm32 { layout, .. } => format!(
                 "{board}{} · {}K flash · {}K RAM",
                 if layout.m0 { "Cortex-M0" } else { "Cortex-M4" },
@@ -445,27 +479,7 @@ impl Creation {
         if !self.optimization.is_empty() && !OPTIMIZATIONS.contains(&self.optimization.as_str()) {
             return Err("Use an optimization such as Og, O2 or Os.".into());
         }
-        let mut keys = std::collections::BTreeSet::new();
-        if self.defines.len() > 128 {
-            return Err("Use at most 128 preprocessor definitions.".into());
-        }
-        for item in &self.defines {
-            let (key, value) = item.split_once('=').unwrap_or((item, "1"));
-            if item.len() > 256
-                || key.is_empty()
-                || key.as_bytes()[0].is_ascii_digit()
-                || !key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
-                || value.is_empty()
-                || !value
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b"_.-".contains(&b))
-                || matches!(key, "PUBLIC" | "PRIVATE" | "INTERFACE")
-                || !keys.insert(key)
-            {
-                return Err("Use distinct C identifiers with optional simple values, such as LED=1 or USE_UART.".into());
-            }
-        }
-        Ok(())
+        validate_defines(&self.defines)
     }
 
     pub fn create(&self, parent: &Path, name: &str, id: &str) -> Result<PathBuf, String> {
@@ -535,17 +549,82 @@ struct Files<'a> {
 
 impl Files<'_> {
     fn add(&mut self, path: &str, text: &str) -> io::Result<()> {
-        let path = self.folder.join(path);
-        if let Some(dir) = path.parent()
-            && dir != self.folder
-            && !self.created.iter().any(|p| p == dir)
-        {
-            fs::create_dir(dir)?;
-            self.created.push(dir.to_owned());
+        self.write(Path::new(path), text.as_bytes())
+    }
+
+    fn write(&mut self, relative: &Path, bytes: &[u8]) -> io::Result<()> {
+        let path = self.folder.join(relative);
+        let mut dir = self.folder.to_owned();
+        for part in relative.parent().unwrap().components() {
+            dir.push(part);
+            if !self.created.contains(&dir) {
+                fs::create_dir(&dir)?;
+                self.created.push(dir.clone());
+            }
         }
         let mut file = fs::File::create_new(&path)?;
         self.created.push(path);
-        file.write_all(text.as_bytes())
+        file.write_all(bytes)
+    }
+
+    fn copy_driver(&mut self, root: &Path, relative: &Path) -> io::Result<()> {
+        let source = root.join(relative);
+        let kind = source.symlink_metadata()?.file_type();
+        if kind.is_dir() {
+            for entry in fs::read_dir(source)? {
+                self.copy_driver(root, &relative.join(entry?.file_name()))?;
+            }
+        } else if kind.is_file() {
+            self.write(relative, &fs::read(source)?)?;
+        } else {
+            return Err(io::Error::other(format!(
+                "Use a regular file at {}",
+                source.display()
+            )));
+        }
+        Ok(())
+    }
+}
+
+impl Cube {
+    fn drivers(self, files: &mut Files<'_>) -> io::Result<String> {
+        let family = self.family;
+        let lower = family.to_ascii_lowercase();
+        let hal = format!("Drivers/STM32{family}xx_HAL_Driver");
+        let chip = format!("Drivers/CMSIS/Device/ST/STM32{family}xx");
+        let paths = [
+            format!("{hal}/Inc"),
+            format!("{hal}/Src/stm32{lower}xx_hal.c"),
+            format!("{hal}/Src/stm32{lower}xx_hal_gpio.c"),
+            format!("{hal}/Src/stm32{lower}xx_hal_cortex.c"),
+            "Drivers/CMSIS/Include".into(),
+            format!("{chip}/Include/stm32{lower}xx.h"),
+            format!("{chip}/Include/system_stm32{lower}xx.h"),
+            format!("{chip}/Include/{}.h", self.device.to_ascii_lowercase()),
+            format!("{chip}/Source/Templates/system_stm32{lower}xx.c"),
+        ];
+        if let Some(root) = tools::cube_root(family, self.version, self.device) {
+            for path in &paths {
+                files.copy_driver(&root, Path::new(path))?;
+            }
+            for dir in [hal.as_str(), "Drivers/CMSIS", &chip] {
+                for entry in fs::read_dir(root.join(dir))? {
+                    let name = entry?.file_name();
+                    if name
+                        .to_string_lossy()
+                        .to_ascii_lowercase()
+                        .starts_with("license")
+                    {
+                        files.copy_driver(&root, &Path::new(dir).join(name))?;
+                    }
+                }
+            }
+            files.write(
+                Path::new("Drivers/package.xml"),
+                &fs::read(root.join("package.xml"))?,
+            )?;
+        }
+        Ok(paths.join("\n    "))
     }
 }
 
@@ -571,7 +650,7 @@ fn generate(
                 project.build.command =
                     "cmake --preset release && cmake --build --preset release".into();
             }
-            generate_stm32(files, name, layout, starter.cube, blink, options)?;
+            generate_stm32(files, name, layout, starter, blink, options)?;
         }
         Recipe::Zephyr { blink } => {
             files.add(
@@ -638,7 +717,7 @@ fn generate_stm32(
     files: &mut Files<'_>,
     name: &str,
     layout: Layout,
-    cube: Option<Cube>,
+    starter: &Starter,
     blink: bool,
     options: &Creation,
 ) -> io::Result<()> {
@@ -649,7 +728,7 @@ fn generate_stm32(
         ("cortex-m4", "0x40023830u", "0", "0x40020000u", "5")
     };
     let optimization = if options.optimization.is_empty() {
-        "$<$<CONFIG:Debug>:-Og> $<$<CONFIG:Release>:-O2>".into()
+        crate::compiler::PROFILE.into()
     } else {
         format!("-{}", options.optimization)
     };
@@ -659,12 +738,20 @@ fn generate_stm32(
         .replace("@OPTIMIZATION@", &optimization)
         .replace("@ANALYZE@", if options.analyze { "ON" } else { "OFF" })
         .replace("@DEFINES@", &options.defines.join(" "));
+    // Without a heap, a program with printf or malloc does not link.
+    let linker = serde_json::json!({
+        "c_heap": true,
+        "gc_sections": blink && starter.cube.is_some(),
+    });
+    cmake = crate::compiler::patch(Path::new("CMakeLists.txt"), &cmake, linker)
+        .map_err(io::Error::other)?;
     let main = if !blink {
         include_str!("../templates/empty.c").to_owned()
-    } else if let Some(cube) = cube {
+    } else if let Some(cube) = starter.cube {
         let lower = cube.family.to_ascii_lowercase();
         cmake.push_str(
             &include_str!("../templates/hal.cmake")
+                .replace("@DRIVERS@", &cube.drivers(files)?)
                 .replace("@VERSION@", cube.version)
                 .replace("@FAMILY@", cube.family)
                 .replace("@LOWER@", &lower)
@@ -685,18 +772,28 @@ fn generate_stm32(
     };
     files.add("CMakeLists.txt", &cmake)?;
     files.add("src/main.c", &main.replace("@PIN@", pin))?;
-    files.add(
-        "memory.ld",
-        &concat!(
-            include_str!("../../../firmware/boards/common/memory.ld.in"),
-            include_str!("../templates/bounds.ld")
-        )
-        .replace("@FLASH@", &format!("{flash}K"))
-        .replace("@RAM@", &format!("{ram}K"))
-        .replace("${START}", "0x08000000")
-        .replace("${FLASH}", &format!("{flash}K"))
-        .replace("${RAM}", &format!("{ram}K")),
-    )?;
+    let mut script = concat!(
+        include_str!("../../../firmware/boards/common/memory.ld.in"),
+        include_str!("../templates/bounds.ld")
+    )
+    .replace("@FLASH@", &format!("{flash}K"))
+    .replace("@RAM@", &format!("{ram}K"))
+    .replace("${START}", "0x08000000")
+    .replace("${FLASH}", &format!("{flash}K"))
+    .replace("${RAM}", &format!("{ram}K"));
+    if let Some(ccm) = starter.memory_layout().and_then(|l| l.ccm) {
+        script = script.replacen(
+            "    RAM   ",
+            &format!(
+                "    CCMRAM (rw) : ORIGIN = {:#010X}, LENGTH = {}K\n    RAM   ",
+                ccm.origin,
+                ccm.length / 1024
+            ),
+            1,
+        );
+        script.push_str("ASSERT(ORIGIN(CCMRAM) >= 0x10000000 && ORIGIN(CCMRAM) + LENGTH(CCMRAM) <= 0x10010000, \"CCMRAM exceeds device limits\")\n");
+    }
+    files.add("memory.ld", &script)?;
     files.add("src/startup.c", include_str!("../templates/startup.c"))?;
     Ok(())
 }
@@ -707,6 +804,30 @@ fn arm(files: &mut Files<'_>, presets: &str) -> io::Result<()> {
         "arm-none-eabi.cmake",
         include_str!("../../../firmware/demo/arm-none-eabi.cmake"),
     )
+}
+
+pub(crate) fn validate_defines(defines: &[String]) -> Result<(), String> {
+    let mut keys = std::collections::BTreeSet::new();
+    if defines.len() > 128 {
+        return Err("Use at most 128 preprocessor definitions.".into());
+    }
+    for item in defines {
+        let (key, value) = item.split_once('=').unwrap_or((item, "1"));
+        if item.len() > 256
+            || key.is_empty()
+            || key.as_bytes()[0].is_ascii_digit()
+            || !key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+            || value.is_empty()
+            || !value
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"_.-".contains(&b))
+            || matches!(key, "PUBLIC" | "PRIVATE" | "INTERFACE")
+            || !keys.insert(key)
+        {
+            return Err("Use distinct C identifiers with optional simple values, such as LED=1 or USE_UART.".into());
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -779,7 +900,10 @@ mod tests {
                     ))
                     .is_file()
                 );
-                assert!(!path.join("Drivers").exists());
+                assert_eq!(
+                    path.join("Drivers/package.xml").is_file(),
+                    tools::cube_available(cube.family, cube.version, cube.device)
+                );
             }
             let command = crate::build_command(&path, &p).unwrap();
             let prefix = match s.recipe {

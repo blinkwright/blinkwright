@@ -157,6 +157,8 @@ impl Render for StarterTools {
                     .justify_between()
                     .child(div().text_xs().child(if !self.target_set {
                         "Choose a board in settings after creation."
+                    } else if self.can_build() && self.entry.cube.is_some() {
+                        "HAL and CMSIS will be copied into the project’s Drivers folder."
                     } else if self.can_build() {
                         "Build tools found. Creating files alone runs no commands."
                     } else {

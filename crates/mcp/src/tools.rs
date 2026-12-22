@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 use crate::{
     Level,
     chip::{Chip, Result},
+    versions,
 };
 
 /// Long lists cost an assistant a lot and help it little.
@@ -18,6 +19,7 @@ const MOST_INSTRUCTIONS: usize = 400;
 const MOST_FRAMES: usize = 20;
 const MOST_LINES: usize = 200;
 const MOST_BYTES: u32 = 4096;
+const MOST_PATCH: usize = 1000;
 /// Points of a recording, after the statistics of all of them.
 const MOST_POINTS: usize = 40;
 const LONGEST_WAIT: f64 = 60.0;
@@ -81,25 +83,114 @@ fn workspace_file(chip: &Chip, file: &str) -> Result<std::path::PathBuf> {
     Ok(path)
 }
 
+/// A file that may not exist yet, inside the workspace even through links.
+fn new_workspace_file(chip: &Chip, file: &str) -> Result<std::path::PathBuf> {
+    let parts: Vec<_> = std::path::Path::new(file).components().collect();
+    if parts.is_empty()
+        || !parts
+            .iter()
+            .all(|c| matches!(c, std::path::Component::Normal(_)))
+        || file.contains([':', '\\'])
+    {
+        return Err("Use a workspace-relative path with forward slashes.".into());
+    }
+    let root = chip.path(".").canonicalize().map_err(|e| e.to_string())?;
+    let path = root.join(file);
+    // Links count as existing here, also those that lead nowhere.
+    let there = path
+        .ancestors()
+        .find(|part| part.symlink_metadata().is_ok())
+        .and_then(|part| part.canonicalize().ok());
+    if there.is_none_or(|part| !part.starts_with(&root)) {
+        return Err("Choose a place inside this workspace.".into());
+    }
+    Ok(path)
+}
+
+fn workspace_binary(chip: &Chip, file: &str) -> Result<std::path::PathBuf> {
+    let path = workspace_file(chip, file)?;
+    if !project::bytes::binary(&path) {
+        return Err("Choose a binary image inside this workspace.".into());
+    }
+    Ok(path)
+}
+
 const TOOLS: &[Tool] = &[
+    Tool {
+        name: "list_build_profiles",
+        title: "List CMake build profiles",
+        level: Level::Observe,
+        description: "List explicit visible CMake configure/build preset pairs and the commands they would run. Does not execute presets.",
+        properties: || json!({}),
+        required: &[],
+        run: |chip, arguments| {
+            let Nothing {} = read(arguments)?;
+            to_json(&chip.ask(ListBuildProfiles {})?)
+        },
+    },
+    Tool {
+        name: "select_build_profile",
+        title: "Select a CMake build profile",
+        level: Level::Modify,
+        description: "Set an explicit listed build profile and workspace-relative ELF or AXF path together. Disconnect the chip and finish ongoing builds first. Does not build or write flash.",
+        properties: || json!({"name":{"type":"string"},"program":{"type":"string"}}),
+        required: &["name", "program"],
+        run: |chip, arguments| {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct Selection {
+                name: String,
+                program: String,
+            }
+            let Selection { name, program } = read(arguments)?;
+            chip.ask(SelectBuildProfile { name, program })?;
+            Ok(json!({"selected":true}))
+        },
+    },
     Tool {
         name: "build_hooks",
         title: "Local build hooks",
         level: Level::Observe,
-        description: "Report enabled local build stages without disclosing program arguments. Only the local user can authorize programs.",
+        description: "Report enabled local build stages and the number of ordered programs without disclosing their commands or arguments. Only the local user can authorize programs.",
         properties: || json!({}),
         required: &[],
         run: |chip, _| {
             let hooks = settings::hooks::Hooks::load(&chip.path(".")).map_err(|e| e.to_string())?;
-            Ok(json!({"before":!hooks.before.is_empty(),"after":!hooks.after.is_empty()}))
+            Ok(json!({
+                "before": !hooks.before.is_empty(),
+                "after": !hooks.after.is_empty(),
+                "before_count": hooks.before.len(),
+                "after_count": hooks.after.len()
+            }))
         },
     },
     Tool {
         name: "preview_file",
         title: "Preview firmware source",
         level: Level::Observe,
-        description: "Inspect Markdown, Intel HEX segments or GNU ld regions in this workspace. With a region, return a validated linker draft without writing it.",
-        properties: || json!({"file":{"type":"string"},"region":{"type":"object","properties":{"name":{"type":"string"},"origin":{"type":"string"},"length":{"type":"string"}},"required":["name","origin","length"]}}),
+        description: "Preview STM32 starter compiler, linker and export options or custom sections without writing. Inspect Markdown, Intel HEX, GNU ld regions or linker map output sections. Compare two maps, edit a region, split RAM, place STM32 .data and .bss or reserve heap and stack or declare a reserved range in a validated linker draft without writing it.",
+        properties: || {
+            let region = json!({"type":"object","properties":{"name":{"type":"string"},"origin":{"type":"string"},"length":{"type":"string"}},"required":["name","origin","length"]});
+            json!({"file":{"type":"string"},"compare":{"type":"string","description":"Newer GNU ld map to compare with the first file"},"offset":{"type":"integer","minimum":0,"description":"First preview block"},"limit":{"type":"integer","minimum":1,"maximum":100,"description":"Number of preview blocks"},"region":region,"reserve":region,
+            "place":{"type":"object","properties":{"data":{"type":"string"},"bss":{"type":"string"}},"required":["data","bss"],"additionalProperties":false},
+            "section":{"type":"object","properties":{"name":{"type":"string"},"region":{"type":"string","description":"FLASH for constants, RAM banks for uninitialized buffers"}},"required":["name","region"],"additionalProperties":false},
+            "remove_section":{"type":"string"},
+            "compiler":{"type":"object","properties":{
+               "optimization":{"enum":["default","Og","O0","O1","O2","O3","Os"]},
+               "debug":{"enum":["g0","g1","g3"]},"warnings":{"enum":["basic","extra","strict"]},
+               "lto":{"type":"boolean"},"defines":{"type":"array","items":{"type":"string"}},"includes":{"type":"array","items":{"type":"string"}},
+               "gc_sections":{"type":"boolean","description":"Remove unused functions and variables"},
+               "nano":{"type":"boolean","description":"Use newlib-nano"},"float_printf":{"type":"boolean","description":"Print decimals with newlib-nano"},
+               "c_heap":{"type":"boolean","description":"Start the C library heap after .bss, for printf and malloc. No limit check"},
+               "libraries":{"type":"array","items":{"type":"string"},"description":"Names without -l"},
+               "linker_flags":{"type":"array","items":{"type":"string"},"description":"Each starts with -Wl,"},
+               "map":{"enum":["off","on","cross"]},"memory_usage":{"type":"boolean"},
+               "hex":{"type":"boolean"},"bin":{"type":"boolean"},"bin_fill":{"enum":["00","FF"]},
+               "export_name":{"type":"string","description":"Name of the HEX and BIN files without extension"}
+            },"additionalProperties":false},
+            "split_ram":{"type":"object","properties":{"name":{"type":"string"},"length":{"type":"string"}},"required":["name","length"],"additionalProperties":false},
+            "heap_stack":{"type":"object","properties":{"heap":{"type":"string"},"stack":{"type":"string"}},"required":["heap","stack"],"additionalProperties":false}})
+        },
         required: &["file"],
         run: |chip, args| {
             #[derive(Deserialize)]
@@ -111,27 +202,270 @@ const TOOLS: &[Tool] = &[
             }
             #[derive(Deserialize)]
             #[serde(deny_unknown_fields)]
+            struct HeapStack {
+                heap: String,
+                stack: String,
+            }
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct Place {
+                data: String,
+                bss: String,
+            }
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct SplitRam {
+                name: String,
+                length: String,
+            }
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct Section {
+                name: String,
+                region: String,
+            }
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
             struct Preview {
+                section: Option<Section>,
+                remove_section: Option<String>,
+                compiler: Option<serde_json::Value>,
+                place: Option<Place>,
+                split_ram: Option<SplitRam>,
+                heap_stack: Option<HeapStack>,
                 file: String,
                 region: Option<Edit>,
+                reserve: Option<Edit>,
+                compare: Option<String>,
+                offset: Option<usize>,
+                limit: Option<usize>,
             }
-            let Preview { file, region } = read(args)?;
+            let Preview {
+                section,
+                remove_section,
+                compiler,
+                place,
+                split_ram,
+                heap_stack,
+                file,
+                region,
+                reserve,
+                compare,
+                offset,
+                limit,
+            } = read(args)?;
+            let edits = [
+                region.is_some(),
+                reserve.is_some(),
+                heap_stack.is_some(),
+                place.is_some(),
+                split_ram.is_some(),
+                section.is_some(),
+                remove_section.is_some(),
+                compiler.is_some(),
+            ]
+            .into_iter()
+            .filter(|v| *v)
+            .count();
+            if edits > 1 || edits == 1 && (compare.is_some() || offset.is_some() || limit.is_some())
+            {
+                return Err("Choose one draft or a paginated preview.".into());
+            }
             let path = workspace_file(chip, &file)?;
             let text = project::preview::read(&path)?;
-            if let Some(r) = region {
-                let draft =
-                    project::preview::linker_draft(&path, &text, &r.name, &r.origin, &r.length)?;
+            let draft = if let Some(o) = compiler {
+                Some(project::compiler::patch(&path, &text, o)?)
+            } else if let Some(r) = section {
+                Some(project::linker::custom::draft(
+                    &path,
+                    &text,
+                    &r.name,
+                    Some(&r.region),
+                )?)
+            } else if let Some(name) = remove_section {
+                Some(project::linker::custom::draft(&path, &text, &name, None)?)
+            } else if let Some(r) = place {
+                Some(project::linker::ram::place(&path, &text, &r.data, &r.bss)?)
+            } else if let Some(r) = split_ram {
+                Some(project::linker::ram::split(
+                    &path, &text, &r.name, &r.length,
+                )?)
+            } else if let Some(r) = heap_stack {
+                Some(project::linker::ram::draft(
+                    &path, &text, &r.heap, &r.stack,
+                )?)
+            } else if let Some(r) = region {
+                Some(project::preview::linker_draft(
+                    &path, &text, &r.name, &r.origin, &r.length,
+                )?)
+            } else if let Some(r) = reserve {
+                Some(project::preview::reserve_draft(
+                    &path, &text, &r.name, &r.origin, &r.length,
+                )?)
+            } else {
+                None
+            };
+            if let Some(draft) = draft {
                 if draft.len() > 65536 {
                     return Err("Use CLI preview for scripts over 64 KiB.".into());
                 }
                 return Ok(json!({"draft":draft}));
             }
-            let blocks = project::preview::blocks(&path, &text)?;
-            let result =
-                json!({"total":blocks.len(),"blocks":&blocks[..blocks.len().min(MOST_ENTRIES)]});
-            if result.to_string().len() > 65536 {
-                return Err("Use CLI preview for larger reports.".into());
+            let blocks = if let Some(after) = compare {
+                project::preview::compare_maps(&path, &text, &workspace_file(chip, &after)?)?
+            } else {
+                project::preview::blocks(&path, &text)?
+            };
+            let offset = offset.unwrap_or(0);
+            let limit = limit.unwrap_or(MOST_ENTRIES);
+            if offset > blocks.len() || !(1..=MOST_ENTRIES).contains(&limit) {
+                return Err(
+                    "Use an offset within the preview and a limit between 1 and 100.".into(),
+                );
             }
+            let end = (offset + limit).min(blocks.len());
+            let result = json!({
+                "total": blocks.len(),
+                "offset": offset,
+                "blocks": &blocks[offset..end],
+                "next_offset": (end < blocks.len()).then_some(end)
+            });
+            if result.to_string().len() > 65536 {
+                return Err(
+                    "Reduce the preview limit or use CLI preview for larger reports.".into(),
+                );
+            }
+            Ok(result)
+        },
+    },
+    Tool {
+        name: "firmware_size",
+        title: "Firmware size",
+        level: Level::Observe,
+        description: "Flash and RAM of the built program by memory region, with the largest files and symbols. Reads the ELF file and the linker map next to it. Does not build.",
+        properties: || {
+            json!({"file":{"type":"string","description":"ELF file in the project. Default: the program of the project"},
+                "limit":{"type":"integer","minimum":1,"maximum":100,"description":"Number of files and symbols, largest first. Default 20"}})
+        },
+        required: &[],
+        run: |chip, arguments| {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct Size {
+                file: Option<String>,
+                limit: Option<usize>,
+            }
+            let Size { file, limit } = read(arguments)?;
+            let limit = limit.unwrap_or(20);
+            if !(1..=MOST_ENTRIES).contains(&limit) {
+                return Err("Use a limit between 1 and 100.".into());
+            }
+            let mut report = match file {
+                Some(file) => project::size::read(&workspace_file(chip, &file)?)?,
+                None => project::size::for_project(&chip.path("."))?,
+            };
+            let (files, symbols) = (report.files.len(), report.symbols.len());
+            report.files.truncate(limit);
+            report.symbols.truncate(limit);
+            let cost = ::versions::cost(&chip.path("."), &report);
+            let mut result = to_json(&report)?;
+            result["since_commit"] = to_json(&cost.ok().flatten())?;
+            result["total_files"] = json!(files);
+            result["total_symbols"] = json!(symbols);
+            Ok(result)
+        },
+    },
+    Tool {
+        name: "export_firmware",
+        title: "Export firmware",
+        level: Level::Modify,
+        description: "Write the built program as HEX or BIN files into the workspace, with its bootloader and extra images. Does not build. Existing files are refused unless `replace` is true.",
+        properties: || {
+            json!({"files":{"type":"array","minItems":1,"maxItems":8,"items":{"type":"string"},"description":"Workspace-relative paths that end in .hex or .bin"},
+                "fill":{"type":"string","enum":["00","FF"],"description":"Byte between the parts of a BIN file. Default 00"},
+                "program":{"type":"string","description":"ELF or HEX file in the workspace. Default: the program of the project"},
+                "replace":{"type":"boolean","description":"Replace files that exist. Default false"}})
+        },
+        required: &["files"],
+        run: |chip, arguments| {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct Export {
+                files: Vec<String>,
+                fill: Option<String>,
+                program: Option<String>,
+                #[serde(default)]
+                replace: bool,
+            }
+            let Export {
+                files,
+                fill,
+                program,
+                replace,
+            } = read(arguments)?;
+            if files.is_empty() || files.len() > 8 {
+                return Err("Name one to eight files.".into());
+            }
+            let fill = match fill.as_deref() {
+                None | Some("00") => 0,
+                Some("FF") => 0xff,
+                _ => return Err("Fill gaps with 00 or FF.".into()),
+            };
+            let paths = files
+                .iter()
+                .map(|file| new_workspace_file(chip, file))
+                .collect::<Result<Vec<_>>>()?;
+            if let Some(old) = paths
+                .iter()
+                .position(|path| path.exists())
+                .filter(|_| !replace)
+            {
+                return Err(format!(
+                    "{} exists. Choose another name, or set `replace` to true.",
+                    files[old]
+                ));
+            }
+            let image = match program {
+                Some(program) => project::export::Image::read(&[workspace_file(chip, &program)?])?,
+                None => project::export::Image::for_project(&chip.path("."))?,
+            };
+            let written = image.write(&paths, fill)?;
+            Ok(
+                json!({"sources": image.sources, "files": to_json(&written)?, "program_bytes": image.len()}),
+            )
+        },
+    },
+    Tool {
+        name: "build_plan",
+        title: "Build plan",
+        level: Level::Observe,
+        description: "What a build would run: the build command, the hooks by program name, and the compiler and linker calls of the last build. Runs and changes nothing.",
+        properties: || json!({"file":{"type":"string","description":"Return the full compiler call of up to 20 files whose path contains this text. Without it only file names are listed"}}),
+        required: &[],
+        run: |chip, arguments| {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct Wanted {
+                file: Option<String>,
+            }
+            let Wanted { file } = read(arguments)?;
+            let mut plan = client::build_plan::for_project(&chip.path("."))?;
+            plan.hide_hook_arguments();
+            if let Some(file) = &file {
+                plan.sources.retain(|source| source.file.contains(file));
+            }
+            let total = plan.sources.len();
+            plan.sources
+                .truncate(if file.is_some() { 20 } else { MOST_ENTRIES });
+            let mut result = to_json(&plan)?;
+            if file.is_none() {
+                result["sources"] = plan
+                    .sources
+                    .iter()
+                    .map(|source| json!(source.file))
+                    .collect();
+            }
+            result["total_sources"] = json!(total);
             Ok(result)
         },
     },
@@ -180,18 +514,67 @@ const TOOLS: &[Tool] = &[
                 offset: u64,
             }
             let Page { file, offset } = read(arguments)?;
-            let path = workspace_file(chip, &file)?;
-            if !project::bytes::binary(&path) {
-                return Err("Choose a binary image inside this workspace.".into());
-            }
+            let path = workspace_binary(chip, &file)?;
             to_json(&project::bytes::read(&path, offset)?)
+        },
+    },
+    Tool {
+        name: "find_binary",
+        title: "Find bytes in a firmware file",
+        level: Level::Observe,
+        description: "Search exact hexadecimal bytes from a file offset. Each call searches up to 16 MiB of start positions. Continue from next_offset, including overlapping matches.",
+        properties: || json!({"file":{"type":"string"},"pattern":{"type":"string","description":"Hexadecimal byte pattern, e.g. DE AD BE EF"},"offset":{"type":"integer","minimum":0}}),
+        required: &["file", "pattern"],
+        run: |chip, arguments| {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct Search {
+                file: String,
+                pattern: String,
+                #[serde(default)]
+                offset: u64,
+            }
+            let Search {
+                file,
+                pattern,
+                offset,
+            } = read(arguments)?;
+            let path = workspace_binary(chip, &file)?;
+            let pattern = project::bytes::pattern(&pattern)?;
+            to_json(&project::bytes::search(&path, offset, &pattern)?)
+        },
+    },
+    Tool {
+        name: "compare_binary_pages",
+        title: "Compare two firmware file pages",
+        level: Level::Observe,
+        description: "Compare up to 256 bytes at the same file offset in two binary images inside the workspace. Report changed and missing bytes independently of target memory.",
+        properties: || json!({"before":{"type":"string"},"after":{"type":"string"},"offset":{"type":"integer","minimum":0}}),
+        required: &["before", "after"],
+        run: |chip, arguments| {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct Pages {
+                before: String,
+                after: String,
+                #[serde(default)]
+                offset: u64,
+            }
+            let Pages {
+                before,
+                after,
+                offset,
+            } = read(arguments)?;
+            let before = workspace_binary(chip, &before)?;
+            let after = workspace_binary(chip, &after)?;
+            to_json(&project::bytes::compare(&before, &after, offset)?)
         },
     },
     Tool {
         name: "list_chips",
         title: "Search chip catalogs",
         level: Level::Observe,
-        description: "Search chip names, CubeMX package references, packages and cores. Memory totals do not define linker banks. A match does not establish flash or debug support. Returns up to 100 matches.",
+        description: "Search chip names, CubeMX references, packages and cores, exact debugger core device names, and SDK build target IDs. Return local source versions, starter IDs, declared build targets, reviewed memory ranges, discrepancies and historical flash and debug checks for exact chip/probe combinations. Returns up to 100 matches.",
         properties: || json!({"text":{"type":"string"}}),
         required: &[],
         run: |chip, arguments| {
@@ -267,6 +650,128 @@ const TOOLS: &[Tool] = &[
         },
     },
     Tool {
+        name: "git_changes",
+        title: "Changed files",
+        level: Level::Observe,
+        description: "Files that changed since the last commit, with the number of lines, and what the changes cost in flash and RAM if the last commit was built on this computer. Without ignored files.",
+        properties: || json!({}),
+        required: &[],
+        run: |chip, arguments| {
+            let Nothing {} = read(arguments)?;
+            to_json(&::versions::changes(&chip.path("."))?)
+        },
+    },
+    Tool {
+        name: "git_diff",
+        title: "Changed lines",
+        level: Level::Observe,
+        description: "The changed lines of one file since the last commit, as a patch. Only for files that git_changes lists.",
+        properties: || json!({"path":{"type":"string","description":"As in git_changes"}}),
+        required: &["path"],
+        run: |chip, arguments| {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct Diff {
+                path: String,
+            }
+            let Diff { path } = read(arguments)?;
+            let patch = ::versions::patch(&chip.path("."), &path)?;
+            let lines = patch.lines().count();
+            let shown: Vec<_> = patch.lines().take(MOST_PATCH).collect();
+            Ok(
+                json!({"path":path,"patch":shown.join("\n"),"lines":lines,"complete":lines<=MOST_PATCH}),
+            )
+        },
+    },
+    Tool {
+        name: "git_history",
+        title: "Commits",
+        level: Level::Observe,
+        description: "The latest commits of the current branch, newest first, or those that changed one file.",
+        properties: || {
+            json!({"path":{"type":"string","description":"Starts at the root of the repository"},
+                "limit":{"type":"integer","minimum":1,"maximum":50,"description":"Default 10"}})
+        },
+        required: &[],
+        run: |chip, arguments| {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct History {
+                path: Option<String>,
+                limit: Option<usize>,
+            }
+            let History { path, limit } = read(arguments)?;
+            versions::history(&chip.path("."), path, limit.unwrap_or(10))
+        },
+    },
+    Tool {
+        name: "git_stage",
+        title: "Choose files for the next commit",
+        level: Level::Modify,
+        description: "Put named changed files as they are now into the next commit. Refuses private keys and very large files.",
+        properties: || json!({"paths":{"type":"array","minItems":1,"items":{"type":"string"},"description":"As in git_changes"}}),
+        required: &["paths"],
+        run: |chip, arguments| {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct Stage {
+                paths: Vec<String>,
+            }
+            let Stage { paths } = read(arguments)?;
+            versions::stage(&chip.path("."), &paths)
+        },
+    },
+    Tool {
+        name: "git_commit",
+        title: "Commit the chosen files",
+        level: Level::Modify,
+        description: "Commit what is staged, also what the user has staged before. Look at git_changes first. Never pushes.",
+        properties: || json!({"message":{"type":"string"}}),
+        required: &["message"],
+        run: |chip, arguments| {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct Commit {
+                message: String,
+            }
+            let Commit { message } = read(arguments)?;
+            versions::commit(&chip.path("."), &message)
+        },
+    },
+    Tool {
+        name: "git_create_branch",
+        title: "Create a branch",
+        level: Level::Modify,
+        description: "Create a branch at the last commit. Changes that are not committed stay as they are.",
+        properties: || json!({"name":{"type":"string"},"switch":{"type":"boolean","description":"Also switch to it. Default true"}}),
+        required: &["name"],
+        run: |chip, arguments| {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct Branch {
+                name: String,
+                switch: Option<bool>,
+            }
+            let Branch { name, switch } = read(arguments)?;
+            versions::create_branch(&chip.path("."), &name, switch.unwrap_or(true))
+        },
+    },
+    Tool {
+        name: "identify_program",
+        title: "Commit of the program on the chip",
+        level: Level::Observe,
+        description: "Find the commit from which the program on the connected chip was built, by comparing its flash with the builds that this computer remembers.",
+        properties: || json!({}),
+        required: &[],
+        run: |chip, arguments| {
+            let Nothing {} = read(arguments)?;
+            let origin = chip.ask(IdentifyProgram {})?;
+            let mut result = to_json(&origin)?;
+            result["summary"] = json!(::versions::describe_chip(&origin));
+            Ok(result)
+        },
+    },
+    Tool {
         name: "create_project",
         title: "Create firmware project",
         level: Level::Modify,
@@ -276,7 +781,8 @@ const TOOLS: &[Tool] = &[
             "options":{"type":"object","additionalProperties":false,"properties":{
                 "zephyr_board":{"type":"string"},"release":{"type":"boolean"},"probe":{"enum":["auto","jlink","stlink"]},
                 "analyze":{"type":"boolean"},"optimization":{"enum":project::OPTIMIZATIONS},"defines":{"type":"array","items":{"type":"string"}}
-            }}})
+            }},
+            "git":{"type":"boolean","description":"Also create a Git repository with a first commit. Default false"}})
         },
         required: &["name", "board"],
         run: |chip, arguments| {
@@ -287,14 +793,18 @@ const TOOLS: &[Tool] = &[
                 board: String,
                 #[serde(default)]
                 options: project::Creation,
+                #[serde(default)]
+                git: bool,
             }
             let New {
                 name,
                 board,
                 options,
+                git,
             } = read(arguments)?;
             let path = options.create(&chip.path("."), &name, &board)?;
-            Ok(json!({"folder":path,"starter":project::starter(&board)?}))
+            let note = git.then(|| ::versions::start_project(&path)).flatten();
+            Ok(json!({"folder":path,"starter":project::starter(&board)?,"git_note":note}))
         },
     },
     Tool {

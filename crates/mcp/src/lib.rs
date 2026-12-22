@@ -8,6 +8,7 @@
 mod chip;
 mod history;
 mod tools;
+mod versions;
 
 use std::{
     collections::HashSet,
@@ -364,8 +365,13 @@ mod tests {
         assert!(!observe.contains(&"cancel_build".into()));
         assert!(control.contains(&"cancel_build".into()));
         assert!(observe.contains(&"list_chips".into()));
+        assert!(observe.contains(&"list_build_profiles".into()));
+        assert!(!control.contains(&"select_build_profile".into()));
+        assert!(names(Level::Modify).contains(&"select_build_profile".into()));
         assert!(observe.contains(&"list_starters".into()));
         assert!(observe.contains(&"inspect_cubemx".into()));
+        assert!(observe.contains(&"build_plan".into()));
+        assert!(!control.contains(&"export_firmware".into()));
         assert!(!control.contains(&"import_cubemx".into()));
         assert!(names(Level::Modify).contains(&"import_cubemx".into()));
         assert!(observe.contains(&"check_starter".into()));

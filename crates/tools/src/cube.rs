@@ -6,6 +6,10 @@ use std::{
 };
 
 pub fn cube_available(family: &str, version: &str, device: &str) -> bool {
+    cube_root(family, version, device).is_some()
+}
+
+pub fn cube_root(family: &str, version: &str, device: &str) -> Option<PathBuf> {
     let custom = env::var_os(format!("STM32CUBE_{family}_ROOT"))
         .filter(|value| !value.is_empty())
         .map(PathBuf::from);
@@ -18,7 +22,7 @@ pub fn cube_available(family: &str, version: &str, device: &str) -> bool {
     };
     custom
         .or_else(default)
-        .is_some_and(|root| root.is_absolute() && matches_package(&root, family, version, device))
+        .filter(|root| root.is_absolute() && matches_package(root, family, version, device))
 }
 
 fn matches_package(root: &Path, family: &str, version: &str, device: &str) -> bool {

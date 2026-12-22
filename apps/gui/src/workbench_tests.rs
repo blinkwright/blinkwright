@@ -15,10 +15,10 @@ use super::{Mode, Workbench};
 use crate::debug::Tab;
 
 /// A copy of the demo project. The folder goes away with the value.
-struct Project(PathBuf);
+pub(crate) struct Project(pub(crate) PathBuf);
 
 impl Project {
-    fn new(name: &str) -> Self {
+    pub(crate) fn new(name: &str) -> Self {
         let root = std::env::temp_dir().join(format!("blinkwright-{name}-{}", std::process::id()));
         let source = root.join("firmware/demo/src");
         fs::create_dir_all(&source).unwrap();
@@ -38,7 +38,7 @@ impl Project {
         Self(root.canonicalize().unwrap())
     }
 
-    fn file(&self, name: &str) -> PathBuf {
+    pub(crate) fn file(&self, name: &str) -> PathBuf {
         self.0.join("firmware/demo/src").join(name)
     }
 }
@@ -49,7 +49,10 @@ impl Drop for Project {
     }
 }
 
-fn open(project: &Project, cx: &mut TestAppContext) -> (Entity<Workbench>, VisualTestContext) {
+pub(crate) fn open(
+    project: &Project,
+    cx: &mut TestAppContext,
+) -> (Entity<Workbench>, VisualTestContext) {
     // The engine answers from its own threads.
     cx.executor().allow_parking();
     cx.update(|cx| {
@@ -881,6 +884,8 @@ fn reviews_tools_before_creating_a_project(cx: &mut TestAppContext) {
     cx.update(|window, cx| wizard.update(cx, |w, cx| w.create(false, window, cx)));
     cx.run_until_parked();
     assert!(folder.join("src/main.c").is_file());
+    // The box for Git is ticked, because no other repository is around.
+    assert!(folder.join(".git").is_dir() && folder.join(".gitattributes").is_file());
     assert_eq!(
         workbench.read_with(&cx, |w, _| w.folder.clone()),
         Some(folder)
@@ -937,13 +942,24 @@ fn creates_and_builds_the_emulated_starter_without_debugging(cx: &mut TestAppCon
     if !wizard.read_with(&cx, |w, cx| w.can_build(cx)) {
         return eprintln!("skipped: missing build tools");
     }
-    cx.update(|window, cx| wizard.update(cx, |w, cx| w.create(true, window, cx)));
+    cx.update(|window, cx| {
+        wizard.update(cx, |w, cx| {
+            // Builds in a repository are noted in the folder of the user.
+            w.without_git();
+            w.create(true, window, cx);
+        });
+    });
     cx.run_until_parked();
     wait(&workbench, &mut cx, "first build", |w, cx| {
         w.session.read(cx).last_build().is_some()
     });
+    wait(&workbench, &mut cx, "the firmware size", |w, _| {
+        w.size.is_some()
+    });
     workbench.read_with(&cx, |w, cx| {
         let session = w.session.read(cx);
+        let size = &w.size.as_ref().unwrap().report;
+        assert!(size.flash > 0 && size.summary().contains("RAM"), "{size:?}");
         assert!(session.last_build().unwrap().success);
         assert_eq!(*session.state(), api::State::Disconnected);
         assert_eq!(
@@ -960,16 +976,16 @@ fn memory_region_changes_are_undoable_and_reject_a_stale_file(cx: &mut TestAppCo
     let script = include_str!("../../../firmware/demo/stm32f407.ld");
     fs::write(&path, script).unwrap();
     let (workbench, mut cx) = open(&project, cx);
-    let snapshot = cx.update(|window, cx| {
+    let mut snapshot = cx.update(|window, cx| {
         workbench.update(cx, |w, cx| {
             assert!(w.open(path.clone(), window, cx));
             crate::preview::Snapshot::new(&w.documents[w.active], cx)
         })
     });
     cx.update(|window, cx| {
-        snapshot
-            .apply("FLASH", "0x08004000", "1008K", window, cx)
-            .unwrap()
+        let draft =
+            project::preview::linker_draft(&path, script, "FLASH", "0x08004000", "1008K").unwrap();
+        snapshot.replace(draft, window, cx).unwrap()
     });
     cx.run_until_parked();
     cx.update(|window, cx| {
@@ -987,13 +1003,249 @@ fn memory_region_changes_are_undoable_and_reject_a_stale_file(cx: &mut TestAppCo
         &cx,
         |w, cx| w.documents[w.active].editor.read(cx).value().as_ref() == script
     ));
-    fs::write(&path, "external changes").unwrap();
-    cx.update(|window, cx| {
-        assert!(
-            snapshot
-                .apply("RAM", "0x20000000", "64K", window, cx)
-                .is_err()
-        )
+    let mut snapshot = cx.update(|_, cx| {
+        let w = workbench.read(cx);
+        crate::preview::Snapshot::new(&w.documents[w.active], cx)
     });
+    fs::write(&path, "external changes").unwrap();
+    cx.update(|window, cx| assert!(snapshot.replace(script.into(), window, cx).is_err()));
     assert_eq!(fs::read_to_string(path).unwrap(), "external changes");
+}
+
+#[gpui_kit::test]
+fn memory_dialog_returns_to_overview_and_reviews_before_editing(cx: &mut TestAppContext) {
+    use crate::preview::{
+        Snapshot,
+        memory::{self, Page},
+    };
+    let project = Project::new("memory-back");
+    let folder =
+        project::create_project(&project.0.join("firmware/demo"), "device", "stm32f407vg").unwrap();
+    let path = folder.join("memory.ld");
+    let original = fs::read_to_string(&path).unwrap();
+    let (workbench, mut cx) = open(&project, cx);
+    let dialog = cx.update(|window, cx| {
+        workbench.update(cx, |w, cx| {
+            assert!(w.open(path.clone(), window, cx));
+            let snapshot = Snapshot::new(&w.documents[w.active], cx);
+            memory::open(
+                snapshot,
+                project::preview::blocks(&path, &original).unwrap(),
+                window,
+                cx,
+            )
+        })
+    });
+    cx.run_until_parked();
+    cx.update(|window, cx| dialog.update(cx, |v, cx| v.go(Page::Heap, window, cx)));
+    cx.run_until_parked();
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    cx.update(|window, cx| {
+        assert!(window.has_active_dialog(cx));
+        assert!(dialog.read(cx).overview_visible());
+        dialog.update(cx, |v, cx| {
+            v.go(Page::Split, window, cx);
+            v.sample_split(window, cx);
+            v.advance(window, cx).unwrap();
+        });
+        let view = workbench.read(cx);
+        assert_eq!(
+            view.documents[view.active].editor.read(cx).value().as_ref(),
+            original
+        );
+    });
+    cx.run_until_parked();
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    cx.update(|window, cx| {
+        assert!(!dialog.read(cx).overview_visible());
+        dialog.update(cx, |v, cx| {
+            v.advance(window, cx).unwrap();
+            v.advance(window, cx).unwrap();
+            assert!(v.overview_visible());
+        });
+        let view = workbench.read(cx);
+        assert!(
+            view.documents[view.active]
+                .editor
+                .read(cx)
+                .value()
+                .contains("RAM2 (rw)")
+        );
+        assert!(window.has_active_dialog(cx));
+    });
+    assert_eq!(fs::read_to_string(path).unwrap(), original);
+}
+
+#[gpui_kit::test]
+fn build_options_review_returns_to_form_and_applies_once(cx: &mut TestAppContext) {
+    use crate::preview::{Snapshot, compiler};
+    let project = Project::new("build-options");
+    let folder =
+        project::create_project(&project.0.join("firmware/demo"), "device", "stm32f407vg").unwrap();
+    let path = folder.join("CMakeLists.txt");
+    let source = fs::read_to_string(&path).unwrap();
+    let options = project::compiler::read(&path, &source).unwrap();
+    let (workbench, mut cx) = open(&project, cx);
+    let dialog = cx.update(|window, cx| {
+        workbench.update(cx, |w, cx| {
+            assert!(w.open(path.clone(), window, cx));
+            compiler::open(
+                Snapshot::new(&w.documents[w.active], cx),
+                options,
+                window,
+                cx,
+            )
+        })
+    });
+    cx.run_until_parked();
+    cx.update(|window, cx| {
+        dialog.update(cx, |v, cx| {
+            v.sample();
+            v.advance(window, cx).unwrap();
+        })
+    });
+    cx.run_until_parked();
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    cx.update(|window, cx| {
+        assert!(window.has_active_dialog(cx));
+        dialog.update(cx, |v, cx| v.advance(window, cx).unwrap());
+        assert!(window.has_active_dialog(cx));
+        let current = |cx: &gpui_kit::App| {
+            let w = workbench.read(cx);
+            w.documents[w.active].editor.read(cx).value()
+        };
+        assert_eq!(current(cx).as_ref(), source);
+        dialog.update(cx, |v, cx| v.advance(window, cx).unwrap());
+        assert_eq!(current(cx).matches("-flto").count(), 2);
+        assert!(current(cx).contains("-Os"));
+        assert!(!window.has_active_dialog(cx));
+    });
+    assert_eq!(fs::read_to_string(path).unwrap(), source);
+}
+
+#[gpui_kit::test]
+fn build_options_show_the_page_with_the_mistake(cx: &mut TestAppContext) {
+    use crate::preview::{
+        Snapshot,
+        compiler::{self, Tab},
+    };
+    let project = Project::new("build-exports");
+    let folder =
+        project::create_project(&project.0.join("firmware/demo"), "device", "stm32f401cc").unwrap();
+    let path = folder.join("CMakeLists.txt");
+    let options = project::compiler::read(&path, &fs::read_to_string(&path).unwrap()).unwrap();
+    let (workbench, mut cx) = open(&project, cx);
+    let dialog = cx.update(|window, cx| {
+        workbench.update(cx, |w, cx| {
+            assert!(w.open(path.clone(), window, cx));
+            let snapshot = Snapshot::new(&w.documents[w.active], cx);
+            compiler::open(snapshot, options, window, cx)
+        })
+    });
+    cx.run_until_parked();
+    cx.update(|window, cx| {
+        dialog.update(cx, |v, cx| {
+            for (tab, name) in [(Tab::Outputs, "../app"), (Tab::Outputs, "app.hex")] {
+                v.show_tab(Tab::Compiler, cx);
+                v.type_text(tab, name, window, cx);
+                assert!(v.advance(window, cx).is_err());
+                assert_eq!(v.tab(), tab);
+            }
+            v.type_text(Tab::Outputs, "app-1.0", window, cx);
+            v.type_text(Tab::Linker, "--gc-sections", window, cx);
+            assert!(v.advance(window, cx).is_err());
+            assert_eq!(v.tab(), Tab::Linker);
+            v.type_text(Tab::Linker, "-Wl,--no-warn-rwx-segments", window, cx);
+            v.advance(window, cx).unwrap();
+            v.advance(window, cx).unwrap();
+        });
+        let w = workbench.read(cx);
+        let text = w.documents[w.active].editor.read(cx).value();
+        assert!(text.contains("BYPRODUCTS app-1.0.hex app-1.0.bin"));
+        assert!(text.contains("-Wl,--no-warn-rwx-segments"));
+    });
+}
+
+/// Both start in the menu and need no engine.
+#[gpui_kit::test]
+fn build_commands_and_export_open_for_the_built_program(cx: &mut TestAppContext) {
+    let project = Project::new("plan-actions");
+    let folder = project.0.join("firmware/demo");
+    let (workbench, mut cx) = open(&project, cx);
+    let dialog = |cx: &mut VisualTestContext| cx.update(|window, cx| window.has_active_dialog(cx));
+    // Without a build command there is only a message.
+    for ready in [false, true] {
+        if ready {
+            fs::write(folder.join("CMakeLists.txt"), "project(demo C)\n").unwrap();
+        }
+        cx.update(|window, cx| window.dispatch_action(Box::new(crate::ShowBuildPlan), cx));
+        cx.run_until_parked();
+        assert_eq!(dialog(&mut cx), ready);
+    }
+    cx.update(|window, cx| window.close_dialog(cx));
+    cx.run_until_parked();
+    // Nothing is built yet, so there is only a message.
+    cx.update(|window, cx| window.dispatch_action(Box::new(crate::ExportFirmware), cx));
+    cx.run_until_parked();
+    assert!(!dialog(&mut cx));
+
+    let program = folder.join("small.hex");
+    fs::write(&program, ":0400100001020304E2\n:00000001FF\n").unwrap();
+    let image = project::export::Image::read(&[program]).unwrap();
+    let view = cx.update(|window, cx| crate::export_view::open(folder.clone(), image, window, cx));
+    cx.run_until_parked();
+    let files = view.update(&mut cx, |view, cx| {
+        view.choose_bin(cx);
+        view.export(cx).unwrap()
+    });
+    assert_eq!(files.len(), 2);
+    assert_eq!(fs::read(&files[1]).unwrap(), [1, 2, 3, 4]);
+    assert!(files[0].starts_with(folder.join("export")));
+
+    let source = |file: &str| client::build_plan::Source {
+        file: file.into(),
+        folder: folder.clone(),
+        command: format!("gcc -c {file}"),
+    };
+    let plan = client::build_plan::Plan {
+        steps: Vec::new(),
+        folders: Vec::new(),
+        variables: Vec::new(),
+        sources: vec![source("src/board.c"), source("src/main.c")],
+        link: None,
+        notes: Vec::new(),
+    };
+    cx.update(|window, cx| {
+        window.close_dialog(cx);
+        let view = crate::plan_view::open(plan, Some("src/main.c"), window, cx);
+        view.update(cx, |view, cx| {
+            view.show_page(crate::plan_view::Page::Compiler, cx);
+            assert_eq!(view.chosen_file(), Some("src/main.c"));
+        });
+    });
+    cx.run_until_parked();
+    drop(workbench);
+}
+
+#[gpui_kit::test]
+fn firmware_size_leads_to_the_build_options(cx: &mut TestAppContext) {
+    let project = Project::new("size-actions");
+    let folder = project.0.join("firmware/demo");
+    let device = project::create_project(&folder, "device", "stm32f401cc").unwrap();
+    fs::copy(device.join("CMakeLists.txt"), folder.join("CMakeLists.txt")).unwrap();
+    let (workbench, mut cx) = open(&project, cx);
+    // Without a program there is nothing to show but a message.
+    cx.update(|window, cx| window.dispatch_action(Box::new(crate::ShowSize), cx));
+    cx.run_until_parked();
+    assert!(!cx.update(|window, cx| window.has_active_dialog(cx)));
+    assert!(workbench.read_with(&cx, |w, _| w.size.is_none()));
+    cx.update(|window, cx| window.dispatch_action(Box::new(crate::ShowBuildOptions), cx));
+    cx.run_until_parked();
+    assert!(cx.update(|window, cx| window.has_active_dialog(cx)));
+    workbench.read_with(&cx, |w, _| {
+        assert!(w.documents[w.active].is(&folder.join("CMakeLists.txt")));
+    });
 }

@@ -4,13 +4,18 @@
 mod build;
 pub mod bytes;
 mod chip;
+pub mod compiler;
 pub mod cubemx;
+pub mod export;
+pub mod link_map;
 pub mod linker;
 pub mod preview;
+pub mod size;
 mod system;
 mod templates;
 pub use templates::{
-    Creation, Cube, OPTIMIZATIONS, STARTERS, Starter, create_project, starter, validate_name,
+    Creation, Cube, OPTIMIZATIONS, STARTERS, Starter, StarterMemoryLayout, create_project, starter,
+    validate_name,
 };
 
 use std::{
@@ -22,7 +27,10 @@ use probe::Interface;
 use serde::{Deserialize, Serialize};
 use toml_edit::{DocumentMut, Item, Table, value};
 
-pub use build::{build_command, program_file, resolve_program};
+pub use build::{
+    BuildProfile, build_command, build_profiles, program_file, resolve_program,
+    select_build_profile,
+};
 pub use chip::suggest_chip;
 pub use system::{ESP_CHIPS, System, esp_family_name, esp_target, flash_command, images, system};
 
@@ -243,7 +251,7 @@ impl Project {
         set("build", "extra", new.extra != from.extra, value(extra));
 
         let path = folder.join(FILE_NAME);
-        storage::replace(&path, &document.to_string())
+        storage::replace(&path, document.to_string())
     }
 
     /// The name for display.

@@ -15,11 +15,11 @@ use gpui_kit::{
 };
 
 use crate::{
-    GoBack, OpenGuide, QuickOpen, SearchProject, ToggleProblems,
+    GoBack, OpenGuide, QuickOpen, SearchProject, ShowGit, ShowHistory, ToggleProblems,
     debug::Tab,
     files,
     preferences::Page,
-    workbench::{Mode, Side, Workbench},
+    workbench::{Mode, Sheet, Side, Workbench},
 };
 
 const SETTLE: Duration = Duration::from_millis(400);
@@ -136,6 +136,88 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
             cx.update(|_, cx| cx.quit())?;
             return Ok(());
         }
+        if env::var_os("BLINKWRIGHT_COST").is_some() {
+            // Needs a folder with a repository, and builds of two commits.
+            action(Box::new(crate::ShowSize), cx)?;
+            wait(cx, SETTLE * 4).await;
+            picture("git-size", cx).await?;
+            cx.update(|window, cx| window.close_dialog(cx))?;
+            action(Box::new(crate::RunOrHalt), cx)?;
+            wait(cx, SETTLE * 20).await;
+            action(Box::new(crate::IdentifyProgram), cx)?;
+            wait(cx, SETTLE * 4).await;
+            picture("git-chip", cx).await?;
+            cx.update(|_, cx| cx.quit())?;
+            return Ok(());
+        }
+        if let Some(light) = env::var_os("BLINKWRIGHT_GIT") {
+            // Needs a folder with a repository, changes and branches.
+            if light == "light" {
+                cx.update(|window, cx| Theme::change(ThemeMode::Light, Some(window), cx))?;
+            }
+            wait(cx, SETTLE * 4).await;
+            picture("git-files", cx).await?;
+            action(Box::new(ShowGit), cx)?;
+            wait(cx, SETTLE).await;
+            let first = cx.update(|window, cx| {
+                workbench.update(cx, |this, cx| {
+                    let changes = this.git.read(cx).snapshot().changes.clone();
+                    let modified = |c: &&git::Change| c.conflict || c.kind() == git::Kind::Modified;
+                    let first = changes.iter().find(modified).cloned();
+                    if let Some(change) = &first {
+                        this.show_change(change, window, cx);
+                    }
+                    first
+                })
+            })?;
+            wait(cx, SETTLE * 2).await;
+            picture("git-changes", cx).await?;
+            if first.is_some_and(|change| change.conflict) {
+                cx.update(|_, cx| cx.quit())?;
+                return Ok(());
+            }
+            action(Box::new(ShowHistory), cx)?;
+            wait(cx, SETTLE * 2).await;
+            cx.update(|_, cx| {
+                workbench.update(cx, |this, cx| {
+                    if let Some(Sheet::History(view)) = this.sheets.last() {
+                        view.update(cx, |view, cx| view.select_row(1, cx));
+                    }
+                });
+            })?;
+            wait(cx, SETTLE).await;
+            picture("git-history", cx).await?;
+            // The button with the branch is in the title bar.
+            let x = env::var("BLINKWRIGHT_BRANCH_X")
+                .ok()
+                .and_then(|x| x.parse().ok());
+            let position = point(px(x.unwrap_or(330.)), px(20.));
+            for down in [true, false] {
+                cx.update(|window, cx| {
+                    let button = MouseButton::Left;
+                    let event = if down {
+                        PlatformInput::MouseDown(MouseDownEvent {
+                            position,
+                            button,
+                            click_count: 1,
+                            ..Default::default()
+                        })
+                    } else {
+                        PlatformInput::MouseUp(MouseUpEvent {
+                            position,
+                            button,
+                            click_count: 1,
+                            ..Default::default()
+                        })
+                    };
+                    window.dispatch_event(event, cx);
+                })?;
+                draw(&workbench, cx)?;
+            }
+            picture("git-branches", cx).await?;
+            cx.update(|_, cx| cx.quit())?;
+            return Ok(());
+        }
         if env::var_os("BLINKWRIGHT_THREADS").is_some() {
             // Any project with FreeRTOS or Zephyr, instead of the demo.
             let run = |cx: &mut AsyncWindowContext| {
@@ -179,6 +261,192 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
             timing(cx, Some(example()))?;
             picture("timing", cx).await?;
             println!("idle");
+            return Ok(());
+        }
+        if env::var_os("BLINKWRIGHT_MEMORY").is_some() {
+            for (file, picture_name) in [
+                ("memory.ld", "memory-regions"),
+                ("build/firmware.map", "linker-map"),
+            ] {
+                let memory = cx.update(|window, cx| {
+                    workbench.update(cx, |view, cx| {
+                        let path = view.folder.as_ref().unwrap().join(file);
+                        assert!(view.open(path.clone(), window, cx));
+                        let doc = &view.documents[view.active];
+                        if file == "memory.ld" {
+                            let rows =
+                                project::preview::blocks(&path, &doc.editor.read(cx).value())
+                                    .unwrap();
+                            Some(crate::preview::memory::open(
+                                crate::preview::Snapshot::new(doc, cx),
+                                rows,
+                                window,
+                                cx,
+                            ))
+                        } else {
+                            crate::preview::show(doc, window, cx);
+                            None
+                        }
+                    })
+                })?;
+                wait(cx, SETTLE).await;
+                picture(picture_name, cx).await?;
+                assert!(cx.update(|window, cx| window.has_active_dialog(cx))?);
+                if let Some(memory) = memory {
+                    use crate::preview::memory::Page;
+                    for (page, name) in [
+                        (Page::Heap, "heap-stack"),
+                        (Page::Custom(None), "custom-section"),
+                        (Page::Place, "placement"),
+                        (Page::Split, "split"),
+                        (Page::Reserve, "reserve"),
+                    ] {
+                        cx.update(|window, cx| memory.update(cx, |v, cx| v.go(page, window, cx)))?;
+                        picture(name, cx).await?;
+                        if name == "split" {
+                            let reviewed = cx.update(|window, cx| {
+                                memory.update(cx, |v, cx| {
+                                    v.sample_split(window, cx);
+                                    v.advance(window, cx).is_ok()
+                                })
+                            })?;
+                            if reviewed {
+                                picture("review", cx).await?;
+                                keys("escape", cx)?;
+                                wait(cx, SETTLE).await;
+                            }
+                        }
+                        keys("escape", cx)?;
+                        wait(cx, SETTLE).await;
+                        assert!(cx.update(|window, cx| window.has_active_dialog(cx))?);
+                    }
+                    assert!(cx.update(|_, cx| memory.read(cx).overview_visible())?);
+                    picture("memory-back", cx).await?;
+                    cx.update(|window, cx| Theme::change(ThemeMode::Light, Some(window), cx))?;
+                    picture("memory-light", cx).await?;
+                    cx.update(|window, cx| Theme::change(ThemeMode::Dark, Some(window), cx))?;
+                }
+                cx.update(|window, cx| window.close_dialog(cx))?;
+                wait(cx, SETTLE).await;
+            }
+            let build = cx.update(|window, cx| {
+                workbench.update(cx, |view, cx| {
+                    let path = view.folder.as_ref().unwrap().join("CMakeLists.txt");
+                    assert!(view.open(path.clone(), window, cx));
+                    let doc = &view.documents[view.active];
+                    let options =
+                        project::compiler::read(&path, &doc.editor.read(cx).value()).unwrap();
+                    crate::preview::compiler::open(
+                        crate::preview::Snapshot::new(doc, cx),
+                        options,
+                        window,
+                        cx,
+                    )
+                })
+            })?;
+            picture("build-options", cx).await?;
+            use crate::preview::compiler::Tab as BuildTab;
+            for (tab, name) in [
+                (BuildTab::Linker, "build-linker"),
+                (BuildTab::Outputs, "build-outputs"),
+            ] {
+                cx.update(|window, cx| {
+                    build.update(cx, |v, cx| {
+                        v.sample_exports(window, cx);
+                        v.show_tab(tab, cx);
+                    })
+                })?;
+                picture(name, cx).await?;
+            }
+            cx.update(|window, cx| {
+                build.update(cx, |v, cx| {
+                    v.sample();
+                    v.advance(window, cx).unwrap();
+                })
+            })?;
+            picture("build-review", cx).await?;
+            cx.update(|window, cx| window.close_dialog(cx))?;
+            wait(cx, SETTLE).await;
+            action(Box::new(crate::ShowSize), cx)?;
+            wait(cx, SETTLE).await;
+            picture("firmware-size", cx).await?;
+            cx.update(|window, cx| {
+                window.close_dialog(cx);
+                let view = workbench.read(cx);
+                let (sizes, folder) = (view.size.clone().unwrap(), view.folder.clone().unwrap());
+                // Made-up numbers: the same build has not changed since.
+                let mut full = (*sizes.report).clone();
+                full.regions[0].used = full.regions[0].length / 100 * 94;
+                full.regions[0].free = full.regions[0].length - full.regions[0].used;
+                let sizes = crate::size_view::Sizes::after(Some(sizes), full, None);
+                crate::size_view::open(sizes, folder, window, cx)
+                    .update(cx, |view, cx| view.show_files(cx));
+            })?;
+            picture("firmware-size-files", cx).await?;
+            cx.update(|window, cx| Theme::change(ThemeMode::Light, Some(window), cx))?;
+            picture("firmware-size-light", cx).await?;
+            cx.update(|window, cx| Theme::change(ThemeMode::Dark, Some(window), cx))?;
+            let folder = workbench.read_with(cx, |view, _| view.folder.clone().unwrap());
+            use crate::plan_view::Page;
+            let plan = client::build_plan::for_project(&folder)?;
+            for (page, name) in [
+                (Page::Steps, "build-plan"),
+                (Page::Compiler, "build-plan-compiler"),
+                (Page::Linker, "build-plan-linker"),
+            ] {
+                cx.update(|window, cx| {
+                    window.close_dialog(cx);
+                    crate::plan_view::open(plan.clone(), Some("src/main.c"), window, cx)
+                        .update(cx, |view, cx| view.show_page(page, cx));
+                })?;
+                picture(name, cx).await?;
+            }
+            let image = project::export::Image::for_project(&folder)?;
+            cx.update(|window, cx| {
+                window.close_dialog(cx);
+                crate::export_view::open(folder.clone(), image, window, cx)
+                    .update(cx, |view, cx| view.choose_bin(cx));
+            })?;
+            picture("export-firmware", cx).await?;
+            cx.update(|window, cx| {
+                window.close_dialog(cx);
+                workbench.update(cx, |view, cx| view.build(window, cx));
+            })?;
+            for _ in 0..100 {
+                wait(cx, Duration::from_millis(100)).await;
+                if cx.update(|_, cx| workbench.read(cx).session.read(cx).last_build().is_some())? {
+                    break;
+                }
+            }
+            wait(cx, SETTLE).await;
+            picture("size-in-status-bar", cx).await?;
+            cx.update(|_, cx| cx.quit())?;
+            return Ok(());
+        }
+        let settings = async |cx: &mut AsyncWindowContext| {
+            for (page, name) in [
+                (Page::Appearance, "settings"),
+                (Page::Editing, "settings-editing"),
+                (Page::Assistance, "settings-assistance"),
+                (Page::Tools, "settings-tools"),
+                (Page::Chip, "settings-chip"),
+                (Page::Probe, "settings-probe"),
+                (Page::Build, "settings-build"),
+            ] {
+                cx.update(|window, cx| {
+                    workbench.update(cx, |this, cx| this.open_settings(page, window, cx));
+                })?;
+                wait(cx, SETTLE * 2).await;
+                picture(name, cx).await?;
+                cx.update(|window, cx| window.close_dialog(cx))?;
+                wait(cx, SETTLE).await;
+            }
+            Ok::<_, Box<dyn std::error::Error>>(())
+        };
+        if env::var_os("BLINKWRIGHT_SETTINGS").is_some() {
+            picture("edit", cx).await?;
+            settings(cx).await?;
+            cx.update(|_, cx| cx.quit())?;
             return Ok(());
         }
         // Enough for clangd to start and to check the file.
@@ -247,21 +515,7 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
         picture("edit-definition", cx).await?;
         action(Box::new(GoBack), cx)?;
 
-        for (page, name) in [
-            (Page::Appearance, "settings"),
-            (Page::Tools, "settings-tools"),
-            (Page::Chip, "settings-chip"),
-            (Page::Probe, "settings-probe"),
-            (Page::Build, "settings-build"),
-        ] {
-            cx.update(|window, cx| {
-                workbench.update(cx, |this, cx| this.open_settings(page, window, cx));
-            })?;
-            wait(cx, SETTLE * 2).await;
-            picture(name, cx).await?;
-            cx.update(|window, cx| window.close_dialog(cx))?;
-            wait(cx, SETTLE).await;
-        }
+        settings(cx).await?;
         action(Box::new(OpenGuide), cx)?;
         wait(cx, SETTLE * 2).await;
         picture("guide", cx).await?;

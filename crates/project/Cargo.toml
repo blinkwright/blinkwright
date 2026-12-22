@@ -6,8 +6,10 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+tools.workspace = true
 storage.workspace = true
 probe.workspace = true
+object.workspace = true
 regex.workspace = true
 markdown.workspace = true
 serde.workspace = true

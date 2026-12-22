@@ -12,6 +12,7 @@ publish = false
 api = { path = "crates/api" }
 client = { path = "crates/client" }
 engine = { path = "crates/engine" }
+git = { path = "crates/git" }
 language = { path = "crates/language" }
 mcp = { path = "crates/mcp" }
 peripherals = { path = "crates/peripherals" }
@@ -27,6 +28,7 @@ storage = { path = "crates/storage" }
 symbols = { path = "crates/symbols" }
 tools = { path = "crates/tools" }
 trace = { path = "crates/trace" }
+versions = { path = "crates/versions" }
 
 clap = { version = "4.6", features = ["derive"] }
 futures-channel = "0.3"
@@ -46,6 +48,8 @@ serde_json = "1"
 # Without `libudev`, which Linux users would have to install.
 serialport = { version = "4.9", default-features = false }
 sha2 = "0.11"
+# The version that the GUI library uses.
+similar = "2.7"
 toml = "1"
 toml_edit = { version = "0.25", features = ["serde"] }
 trash = "5"
@@ -58,3 +62,8 @@ unsafe_op_in_unsafe_fn = "deny"
 
 [workspace.lints.clippy]
 undocumented_unsafe_blocks = "deny"
+
+# Nobody steps through the libraries here, and their symbols took most of the
+# space in `target`. Panics still show our own lines.
+[profile.dev.package."*"]
+debug = false

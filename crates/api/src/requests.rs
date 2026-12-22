@@ -1,6 +1,6 @@
 //! Everything that a client can ask for.
 
-use std::path::PathBuf;
+use std::{collections::BTreeMap, path::PathBuf};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -67,6 +67,10 @@ requests! {
 
     /// Names of all chips that the installed software knows.
     "chips" ListChips {} -> Vec<ChipEntry>;
+
+    "build.profiles" ListBuildProfiles {} -> Vec<BuildProfile>;
+
+    "build.profile" SelectBuildProfile { name: String, program: String, } -> Done;
 
     /// Builds the project. The output arrives as events, the reply at the end.
     "build" RunBuild {} -> BuildReport;
@@ -197,6 +201,10 @@ requests! {
         file: Option<PathBuf>,
     } -> Comparison;
 
+    /// Finds out from which sources the program on the chip was built. Compares
+    /// the flash with the builds that this computer remembers.
+    "identify" IdentifyProgram {} -> ProgramOrigin;
+
     /// From now on, refuses to read memory for this client where reading would
     /// change something, such as the data register of a UART. A register that
     /// the client names in `ReadPeripheral` is still read.
@@ -301,6 +309,34 @@ requests! {
     "log.send" SendLog { text: String, } -> Done;
 }
 
+/// From which sources the program on the chip was built.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct ProgramOrigin {
+    /// This computer remembers the build.
+    pub known: bool,
+    /// It is the program that the project has built last.
+    pub is_current: bool,
+    /// Seconds since 1970.
+    pub built: Option<i64>,
+    /// The ELF file, below the folder of the project.
+    pub program: String,
+    pub commit: Option<SourceCommit>,
+    /// Files that differed from the commit, not more than 20.
+    pub changed: Vec<String>,
+    pub number_changed: usize,
+    /// Nothing else differed, and nothing changed during the build.
+    pub certain: bool,
+}
+
+/// Only the `id` is known if the commit is gone.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct SourceCommit {
+    pub id: String,
+    pub subject: String,
+    pub author: String,
+    pub time: i64,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum StepKind {
@@ -320,12 +356,110 @@ pub struct ProbeEntry {
     pub name: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct ChipEntry {
     pub name: String,
     pub sources: Vec<String>,
+    /// Versions of the installed catalogs, keyed by source name. Omitted if unknown.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub source_versions: BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cube_variants: Vec<CubeVariant>,
+    /// Available project generators. Tool availability and builds are checked separately.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub build_starters: Vec<BuildStarter>,
+    /// Targets declared for builds by an installed SDK.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sdk_build_targets: Vec<SdkBuildTarget>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub starter_layout: Option<StarterLayout>,
+    /// Exact debugger device names for individual cores when reported by a vendor.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub core_targets: Vec<CoreTarget>,
+    /// Historical test results for the exact chip and probe combinations.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hardware_evidence: Vec<HardwareEvidence>,
+    /// Differences to review before using the starter's memory map.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub discrepancies: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct BuildProfile {
+    pub name: String,
+    pub configure: String,
+    pub command: String,
+    pub binary_dir: Option<String>,
+    pub suggested_program: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct BuildStarter {
+    pub id: String,
+    pub framework: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub required_sdk_version: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SdkBuildTarget {
+    pub sdk: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+    pub target: String,
+}
+
+/// Address ranges used by the reviewed starter, independent of vendor memory totals.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct StarterLayout {
+    pub core: String,
+    pub banks: Vec<MemoryBank>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct MemoryBank {
+    pub name: String,
+    pub origin: u64,
+    pub length: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CoreTarget {
+    pub device: String,
+    pub core: String,
+    pub source: String,
+    pub version: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct HardwareEvidence {
+    pub setup: String,
+    pub board: String,
+    pub date: String,
+    pub version: String,
+    pub computer: String,
+    pub probe: String,
+    pub speed_khz: u32,
+    pub flash: Vec<RecordedCheck>,
+    pub debug: Vec<RecordedCheck>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub other: Vec<RecordedCheck>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct RecordedCheck {
+    pub id: String,
+    pub outcome: CheckOutcome,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CheckOutcome {
+    Passed,
+    Failed,
+    Skipped,
 }
 
 /// CubeMX totals are catalog hints. They don't specify addressable memory banks.
@@ -370,10 +504,31 @@ impl ChipEntry {
         let text = query.trim().to_ascii_uppercase();
         self.name.to_ascii_uppercase().contains(&text)
             || self.cube_variants.iter().any(|v| v.matches(&text))
+            || self
+                .starter_layout
+                .as_ref()
+                .is_some_and(|layout| layout.core.to_ascii_uppercase().contains(&text))
+            || self
+                .sdk_build_targets
+                .iter()
+                .any(|target| target.target.to_ascii_uppercase().contains(&text))
+            || self.core_targets.iter().any(|target| {
+                target.device.to_ascii_uppercase().contains(&text)
+                    || target.core.to_ascii_uppercase().contains(&text)
+            })
     }
 
     pub fn description(&self, query: &str) -> String {
-        let mut text = self.sources.join(", ");
+        let sources = self
+            .sources
+            .iter()
+            .map(|source| match self.source_versions.get(source) {
+                Some(version) => format!("{source} {version}"),
+                None => source.clone(),
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+        let mut text = String::new();
         let upper = query.trim().to_ascii_uppercase();
         let show_all = self.name.to_ascii_uppercase().contains(&upper);
         let mut matches = self
@@ -382,12 +537,103 @@ impl ChipEntry {
             .filter(|v| show_all || v.matches(&upper));
         if let Some(first) = matches.next() {
             let more = matches.count();
-            text.push_str(&format!(" · {}", first.summary()));
+            text.push_str(&first.summary());
             if more > 0 {
                 text.push_str(&format!(" (+{more} more)"));
             }
         }
+        if !text.is_empty() && !sources.is_empty() {
+            text.push_str(" · ");
+        }
+        text.push_str(&sources);
+        for detail in self.details() {
+            text.push_str(" · ");
+            text.push_str(&detail);
+        }
         text
+    }
+
+    fn details(&self) -> Vec<String> {
+        let mut details = Vec::new();
+        if !self.build_starters.is_empty() {
+            details.push(format!(
+                "Starters: {}",
+                self.build_starters
+                    .iter()
+                    .map(|s| match &s.required_sdk_version {
+                        Some(version) => format!("{} (requires SDK {version})", s.id),
+                        None => s.id.clone(),
+                    })
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ));
+        }
+        for target in &self.sdk_build_targets {
+            details.push(format!("{} build target: {}", target.sdk, target.target));
+        }
+        if let Some(layout) = &self.starter_layout {
+            details.push(format!(
+                "Starter layout: {} · {}",
+                layout.core,
+                layout
+                    .banks
+                    .iter()
+                    .map(|bank| format!(
+                        "{} {:#010X} + {} KiB",
+                        bank.name,
+                        bank.origin,
+                        bank.length / 1024
+                    ))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ));
+        }
+        for target in &self.core_targets {
+            details.push(format!(
+                "{} {} device: {} ({})",
+                target.source, target.version, target.device, target.core
+            ));
+        }
+        for evidence in self.hardware_evidence.iter().take(3) {
+            let summary = |checks: &[RecordedCheck]| {
+                let count = |outcome| {
+                    checks
+                        .iter()
+                        .filter(|check| check.outcome == outcome)
+                        .count()
+                };
+                format!(
+                    "{} passed, {} failed, {} skipped",
+                    count(CheckOutcome::Passed),
+                    count(CheckOutcome::Failed),
+                    count(CheckOutcome::Skipped)
+                )
+            };
+            details.push(format!(
+                "Recorded {} on {} ({}, Blinkwright {}) · flash {} · debug {}",
+                evidence.date,
+                evidence.board,
+                evidence.probe,
+                evidence.version,
+                summary(&evidence.flash),
+                summary(&evidence.debug)
+            ));
+        }
+        if self.hardware_evidence.len() > 3 {
+            details.push(format!(
+                "{} more recorded hardware results",
+                self.hardware_evidence.len() - 3
+            ));
+        }
+        const SHOWN_DISCREPANCIES: usize = 3;
+        details.extend(self.discrepancies.iter().take(SHOWN_DISCREPANCIES).cloned());
+        if self.discrepancies.len() > SHOWN_DISCREPANCIES {
+            details.push(format!(
+                "{} more discrepancies",
+                self.discrepancies.len() - SHOWN_DISCREPANCIES
+            ));
+        }
+        details
     }
 }
 

@@ -4,10 +4,11 @@ use std::{
     io::{self, BufRead as _, BufReader, Read as _, Write as _},
     path::Path,
     sync::{
-        Arc,
+        Arc, Condvar, Mutex, PoisonError,
         mpsc::{SyncSender, sync_channel},
     },
     thread,
+    time::Duration,
 };
 
 use api::{Call, Failure, Message};
@@ -16,6 +17,41 @@ use interprocess::local_socket::{Stream, prelude::*};
 use crate::{outbox, socket, worker::Worker};
 
 pub(crate) type ClientId = u64;
+
+/// A client that reads needs far less for its last lines.
+const LAST_LINES: Duration = Duration::from_secs(2);
+
+/// Counts the threads that still have lines for a client. The process must not
+/// end before them, or the reply to its own end gets lost.
+#[derive(Clone, Default)]
+struct Writers(Arc<(Mutex<usize>, Condvar)>);
+
+struct Writing(Writers);
+
+impl Writers {
+    fn begin(&self) -> Writing {
+        *self.0.0.lock().unwrap_or_else(PoisonError::into_inner) += 1;
+        Writing(self.clone())
+    }
+
+    /// Whether all have finished in this time.
+    fn wait(&self, limit: Duration) -> bool {
+        let count = self.0.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let waited = self
+            .0
+            .1
+            .wait_timeout_while(count, limit, |count| *count > 0);
+        !waited.unwrap_or_else(PoisonError::into_inner).1.timed_out()
+    }
+}
+
+impl Drop for Writing {
+    fn drop(&mut self) {
+        let Writers(shared) = &self.0;
+        *shared.0.lock().unwrap_or_else(PoisonError::into_inner) -= 1;
+        shared.1.notify_all();
+    }
+}
 
 /// What reaches the worker.
 pub(crate) enum Incoming {
@@ -39,29 +75,35 @@ pub fn serve(folder: &Path) -> io::Result<()> {
     let listener = socket::listen(folder)?;
     let (sender, receiver) = sync_channel(128);
     let accept = sender.clone();
+    let writers = Writers::default();
+    let all = writers.clone();
     thread::spawn(move || {
         for (id, stream) in listener.incoming().enumerate() {
             match stream {
-                Ok(stream) => welcome(id as ClientId, stream, &accept),
+                Ok(stream) => welcome(id as ClientId, stream, &accept, &all),
                 Err(error) => eprintln!("a client could not connect: {error}"),
             }
         }
     });
+    // This also closes the queues of all clients.
     Worker::new(folder, sender, receiver).run();
+    writers.wait(LAST_LINES);
     Ok(())
 }
 
-fn welcome(id: ClientId, stream: Stream, worker: &SyncSender<Incoming>) {
+fn welcome(id: ClientId, stream: Stream, worker: &SyncSender<Incoming>, writers: &Writers) {
     let stream = Arc::new(stream);
     let (lines, queue) = outbox::channel();
+    let writing = writers.begin();
     if worker.send(Incoming::Joined(id, lines)).is_err() {
         return;
     }
     let writer = stream.clone();
     let failed = worker.clone();
     thread::spawn(move || {
+        let _writing = writing;
         #[cfg(unix)]
-        let _ = writer.set_send_timeout(Some(std::time::Duration::from_secs(10)));
+        let _ = writer.set_send_timeout(Some(Duration::from_secs(10)));
         if send(&writer, queue).is_err() {
             failed.send(Incoming::Left(id)).ok();
         }
@@ -123,6 +165,20 @@ fn receive(client: ClientId, mut reader: impl io::BufRead, worker: &SyncSender<I
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_end_waits_for_the_last_lines_but_not_forever() {
+        let writers = Writers::default();
+        assert!(writers.wait(Duration::ZERO));
+        let writing = writers.begin();
+        assert!(!writers.wait(Duration::from_millis(20)));
+        thread::spawn(move || {
+            thread::sleep(Duration::from_millis(50));
+            drop(writing);
+        });
+        assert!(writers.wait(Duration::from_secs(10)));
+    }
+
     #[test]
     fn refuses_oversized_and_unterminated_requests() {
         let (sender, queue) = sync_channel(2);

@@ -1,6 +1,8 @@
 //! Development tasks. Run them with `cargo xtask <task>`.
 
+mod app;
 mod check;
+mod clean;
 mod features;
 mod hardware;
 
@@ -13,7 +15,9 @@ fn main() -> ExitCode {
         Some("check") => check::run(root),
         Some("features") => features::write(root),
         Some("hardware") => hardware::write(root),
-        _ => Err("usage: cargo xtask check | features | hardware".into()),
+        Some("app") => app::run(root),
+        Some("clean") => clean::run(root),
+        _ => Err("usage: cargo xtask check | features | hardware | app | clean".into()),
     };
     match result {
         Ok(summary) => {

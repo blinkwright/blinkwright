@@ -13,6 +13,7 @@ mod catalog;
 mod core;
 mod discovery;
 mod fault;
+mod identify;
 mod memory;
 mod open;
 mod outbox;

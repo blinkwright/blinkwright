@@ -1,100 +1,251 @@
-# Blinkwright IDE
+<div align="center">
 
-A fast, native, open-source IDE for microcontroller firmware, built around the debugger.
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/logo-dark.svg">
+    <img src="assets/brand/logo-light.svg" alt="Blinkwright IDE" width="430">
+  </picture>
+</h1>
 
-**Status: early development.** The editor can be used, and the debugger works on an emulated STM32F4 and nRF51. The [hardware log](docs/hardware.md) lists the board and probe combinations checked from the command line. Native tests of the Windows and Linux GUI are pending.
+<p><strong>A native, debugger-first IDE for embedded firmware.</strong></p>
+<p>Edit, build, program and inspect microcontrollers with one shared debug engine.</p>
 
-![The program halted at a breakpoint, with live variables, call stack and registers, on the emulated chip.](docs/images/debug-halted.png)
+<a href="docs/architecture.md"><img src="docs/images/readme-rust.svg" alt="Built with Rust and GPUI"></a>
+<a href="docs/status.md"><img src="docs/images/readme-status.svg" alt="Development preview"></a>
+<a href="docs/commands.md"><img src="docs/images/readme-interfaces.svg" alt="GUI, CLI and MCP interfaces"></a>
 
-## Progress
+<p>
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#what-blinkwright-does">Features</a> ·
+  <a href="#hardware-and-toolchains">Hardware</a> ·
+  <a href="#one-engine-three-interfaces">Architecture</a> ·
+  <a href="#development-status">Roadmap</a> ·
+  <a href="#contributing">Contributing</a>
+</p>
 
-<!-- progress: written by `cargo xtask features` -->
-**29 of 136 functions are done** and 71 can be tried as a preview.
+</div>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/progress-dark.svg">
-  <img src="docs/images/progress-light.svg" alt="Functions done in each step: Editor 22 of 29, Run control 3 of 17, Live inspection 0 of 27, Build and projects 2 of 30, Automation 0 of 4, Nordic, ESP32 and Zephyr 2 of 16, Trace and timing 0 of 7, More hardware 0 of 6">
-</picture>
-<!-- /progress -->
+<p align="center">
+  <img src="docs/images/debug-halted.png" alt="Blinkwright debugging a motor controller, halted at a breakpoint with live variables, plots, registers and call stack" width="100%"><br>
+  <sub>Motor control demo running on an emulated STM32F407, with source-level debugging and live signal plots.</sub>
+</p>
 
-[All functions](docs/features.md) · [Roadmap](docs/roadmap.md)
+> [!NOTE]
+> **Early development.** The macOS application and board-free debugging can be tried today. Selected physical board and probe combinations have been tested through the CLI. Native Windows and Linux GUI acceptance, broader hardware validation and release packaging are still in progress. See the [current status](docs/status.md) and [hardware evidence](docs/hardware.md).
 
-## Goals
+## What Blinkwright does
 
-- **Fast.** Native Rust application, no browser engine and no JVM.
-- **A complete IDE.** Workspaces, files, editing, code navigation and builds.
-- **Debug first.** Live variables, memory, peripherals, faults and trace are the centre of the product, not an add-on to a text editor.
-- **One engine, three interfaces.** Everything the GUI can do with a target is also available from a command line and from an MCP server.
-- **Open toolchains.** GCC and LLVM based, with CMake and Ninja.
-- **Easy to extend.** A new microcontroller is mostly data. A new probe is one module.
-- **macOS, Windows and Linux.**
+Blinkwright brings firmware editing, toolchain orchestration and low-level inspection into one native workspace. It is built for the engineer who needs to see what the processor and peripherals are doing while investigating a real system.
 
-The first supported probes are J-Link and ST-LINK. The first targets are Arm Cortex-M, starting with STM32.
+| **Debugging & live data** | **Editing & navigation** |
+| --- | --- |
+| Source breakpoints, watchpoints, stepping, call stacks, disassembly, core registers, memory and SVD peripheral fields. Inspect variables while firmware runs and plot or record samples at the reported acquisition rate. | Native workspace, syntax highlighting, clangd completion and diagnostics, symbol navigation, references and rename. File previews for Markdown, Intel HEX, linker scripts and maps. |
+| **Build & project management** | **Hardware & automation** |
+| Offline starters for bare-metal STM32, STM32 HAL, Zephyr and ESP-IDF. CMake profiles, ordered build hooks, linker memory regions with reserved ranges, map comparisons and binary search. | Native probe backends, serial monitoring, RTT and selected SWO features. A CLI and an MCP server use the same debug session as the desktop application. |
 
-## Non-goals
+<p align="center"><sub>Implemented features range from demonstrated capabilities to development previews. See the <a href="docs/features.md">complete feature registry</a> for individual evidence and limitations.</sub></p>
 
-- A general-purpose editor, or a VS Code clone with an extension marketplace.
-- A replacement for vendor pin and clock configurators such as STM32CubeMX. Blinkwright works with the projects they generate.
-- Proprietary compilers.
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/images/debug-peripherals.png" alt="SVD peripheral registers and bit fields in the debugger"><br>
+      <strong>Inspect the hardware</strong><br>
+      <sub>Peripheral registers expose individual fields and values beside live debug state.</sub>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/images/edit-suggestions.png" alt="C structure member completion in the source editor"><br>
+      <strong>Write firmware with context</strong><br>
+      <sub>Code intelligence uses clangd and the project's compilation database when available.</sub>
+    </td>
+  </tr>
+</table>
 
-## Start a project
+## Quick start
 
-Choose **File → New Project** or run `blinkwright starters` to see the available boards and tools. The [quick start](docs/commands.md#creating-a-project) includes a demo for QEMU and templates for STM32, Nordic and ESP32. Project creation is offline. Install the required SDK before building.
+### 1. Run the desktop IDE
 
-## Try it
-
-Requires [Rust](https://rustup.rs). This opens a small motor control project:
+Install [Rust through rustup](https://rustup.rs) and work from a checkout of this repository. The toolchain version is pinned in [`rust-toolchain.toml`](rust-toolchain.toml).
 
 ```bash
 cargo run --release -p gui -- firmware/demo
 ```
 
-Press F5 to build it and to debug it on an emulated chip, without a board. This needs the [Arm GNU Toolchain](https://developer.arm.com/downloads/-/arm-gnu-toolchain-downloads), CMake, Ninja and [QEMU](https://www.qemu.org/download/). The window *Settings, Tools* shows which of them were found, and downloads the compiler, CMake, Ninja and [clangd](https://clangd.llvm.org/installation) if they are missing. `blinkwright install` does the same without a window. QEMU must be installed by hand.
+This opens the included motor-control demonstration. Press **F5** to build and start debugging using QEMU, without connecting a physical board.
 
-The same from the command line:
+For this demonstration, install **Arm GNU Toolchain**, **CMake**, **Ninja** and **QEMU for Arm**. The IDE's **Settings → Tools** shows what is available and can install managed host tools. [QEMU](https://www.qemu.org/download/) is installed separately.
+
+On macOS, build a local development application with the Blinkwright icon for Finder and the Dock.
 
 ```bash
-cargo install --path apps/cli
-cd firmware/demo
-blinkwright debug
-blinkwright run
-blinkwright watch motor.speed_rpm --seconds 2
-blinkwright peripheral read TIM2
+cargo xtask app
+open "target/Blinkwright IDE.app"
 ```
 
-For a real board, choose the chip and the probe in the project settings. J-Link needs the [J-Link Software](https://www.segger.com/downloads/jlink/), and ST-LINK needs [STM32CubeProgrammer](https://www.st.com/en/development-tools/stm32cubeprog.html) to write programs to an STM32. For an nRF51 or nRF52, it needs nothing else.
+### 2. Try the same workflow from a terminal
 
-![Registers of a serial port with their fields, while the program is halted](docs/images/debug-peripherals.png)
+```bash
+cargo install --locked --path apps/cli
+blinkwright install --board emulator
+blinkwright -C firmware/demo debug
+blinkwright -C firmware/demo run
+blinkwright -C firmware/demo watch motor.speed_rpm --seconds 2
+blinkwright -C firmware/demo detach
+```
 
-![Completion of the members of a structure, with their types](docs/images/edit-suggestions.png)
+The CLI attaches to the same engine as the desktop when they use the same project folder. Use `--json` for machine-readable command results and `blinkwright --help` for all available commands.
 
-### Zephyr and ESP32
+### 3. Start your own project
 
-Open the folder of a project for [Zephyr](https://docs.zephyrproject.org/latest/develop/getting_started/) or [ESP-IDF](https://docs.espressif.com/projects/esp-idf/) and choose the board or the chip. F5 does the rest, with the installed framework. A Zephyr program is debugged like any other. An ESP32-C3, C6 or S3 needs only a USB cable to its own USB port to be debugged, and [the others](docs/commands.md#zephyr-and-esp32) a JTAG adapter. Its text appears below the editor, where a crash is explained with lines of the source. [More](docs/commands.md#zephyr-and-esp32)
+Choose **File → New Project** or create a project from a terminal.
 
-## Documents
+```bash
+blinkwright starters
+blinkwright starters --board stm32f401cc
+blinkwright new sensor --board stm32f401cc
+blinkwright -C sensor build
+```
 
-| Document | Content |
+The wizard guides target selection and checks installed SDKs before creation. Standalone project files remain buildable with the corresponding toolchain outside the IDE.
+
+[Project creation and setup guide](docs/commands.md#creating-a-project) · [Firmware examples](firmware/README.md)
+
+## Hardware and toolchains
+
+Blinkwright integrates vendor software where available, including SEGGER J-Link, STM32CubeProgrammer, Zephyr and ESP-IDF. It uses its own ST-LINK debug driver and vendor programming tools for STM32.
+
+| Family / environment | Development path |
 | --- | --- |
-| [Guide](AGENTS.md) | Rules, commands and lessons, for people and AI assistants |
-| [Delivery plan](docs/delivery.md) | Reliability, onboarding, verification and distribution checklist |
-| [Status](docs/status.md) | Where the work stands, what comes next, known problems |
-| [Architecture](docs/architecture.md) | Processes, crates, extension points, safety rules |
-| [Features](docs/features.md) | Every function and its state, with proof for what is done |
-| [Roadmap](docs/roadmap.md) | Order of work |
-| [Commands](docs/commands.md) | Command line, and tools for AI assistants |
-| [Tests on real boards](docs/hardware.md) | What was tested on which chip and probe, and how to add a test |
-| [Research](docs/research.md) | What existing tools do, what we can build on, and sources |
-| [Decisions](docs/decisions.md) | Choices made and still open |
+| STM32 | Bare-metal or HAL starters, Arm GNU, CMake and Ninja. ST-LINK or J-Link. Import existing CubeMX CMake projects. |
+| Nordic nRF | Zephyr board discovery and Nordic targets. J-Link and supported ST-LINK workflows. |
+| ESP32 | ESP-IDF starters, Espressif OpenOCD and USB or external JTAG as appropriate for the device. |
+| Emulated targets | QEMU-backed firmware development and regression tests without physical hardware. |
+
+### Physical boards tested
+
+The following combinations have recorded CLI hardware tests. Individual checks, firmware, probe versions and limitations are documented in the [hardware log](docs/hardware.md).
+
+| Board | Probe / connection |
+| --- | --- |
+| NUCLEO-F446RE | On-board ST-LINK converted to J-Link |
+| NUCLEO-F401RE | On-board ST-LINK/V2-1 |
+| NUCLEO-F031K6 | On-board ST-LINK/V2-1 |
+| nRF52-DK | On-board J-Link, including Zephyr |
+| Adafruit ESP32-C6 Feather | Native USB debug connection |
+
+Other targets and probe combinations are in development. Select the exact chip and probe in project settings and consult the hardware evidence before working on an unfamiliar device. Vendor SDKs and probe libraries come from the user's installation.
+
+### Development platforms
+
+| Platform | Verification |
+| --- | --- |
+| macOS / Apple Silicon | Desktop and CLI development, automated tests and recorded board tests |
+| Windows | Non-GUI cross-checks, native acceptance pending |
+| Linux | Non-GUI cross-checks, native acceptance pending |
+
+## One engine, three interfaces
+
+The desktop, command line and AI assistants share a background engine that owns the physical or emulated target. Each client receives the same debug events, so the state of a firmware session remains consistent across tools.
+
+```mermaid
+flowchart LR
+    IDE[Desktop IDE] --> Engine[Debug engine]
+    CLI[CLI] --> Engine
+    MCP[MCP server] --> Engine
+    Engine --> Probes[J-Link · ST-LINK · OpenOCD]
+    Engine --> QEMU[QEMU emulator]
+    Engine --> Build[CMake · west · ESP-IDF]
+```
+
+A native Rust workspace separates the UI, engine, symbol processing, projects, probes and language services. Requests and events pass through a versioned local protocol. The engine centralizes access to probes and checks operations that can change the target.
+
+[Explore the architecture](docs/architecture.md) · [Design decisions](docs/decisions.md)
+
+### AI-assisted firmware development
+
+Run Blinkwright as a Model Context Protocol (MCP) server for a project.
+
+```bash
+blinkwright -C /path/to/project mcp --allow observe
+```
+
+An MCP client can inspect the connected session, variables, stack, registers and build information according to its configured permission level.
+
+| Permission | Operations |
+| --- | --- |
+| `observe` | Read target state, memory, variables, logs and project metadata |
+| `control` | Build and control execution, step and manage breakpoints |
+| `modify` | Additionally authorize memory writes, programming and supported project changes |
+
+For an example client configuration and the full tool reference, see [AI assistants](docs/commands.md#ai-assistants). The default level is `observe`.
+
+### A portable project file
+
+Each project can describe its target, probe and build configuration in a small, human-readable `blinkwright.toml` file. This is the configuration of the included emulator demo.
+
+```toml
+[project]
+name = "motor-control"
+
+[target]
+chip = "STM32F407VG"
+
+[debug]
+probe = "emulator"
+watch = ["motor.speed_rpm", "motor.current_ma", "motor.duty"]
+```
+
+## Development status
+
+<!-- progress: written by `cargo xtask features` -->
+**44 of 151 functions are done** and 74 can be tried as a preview.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/progress-dark.svg">
+  <img src="docs/images/progress-light.svg" alt="Functions done in each step: Editor 22 of 29, Run control 3 of 17, Live inspection 0 of 27, Build and projects 4 of 30, Version control 13 of 15, Automation 0 of 4, Nordic, ESP32 and Zephyr 2 of 16, Trace and timing 0 of 7, More hardware 0 of 6">
+</picture>
+<!-- /progress -->
+
+The feature registry is generated from `features.toml` and ties completed items to tests or screenshots. The hardware log keeps physical evidence separate from emulator results.
+
+[All features](docs/features.md) · [Roadmap](docs/roadmap.md) · [Current status](docs/status.md) · [Delivery plan](docs/delivery.md)
+
+## Repository guide
+
+| Directory | Responsibility |
+| --- | --- |
+| [`apps/gui`](apps/gui) | Native desktop application and workspace interface |
+| [`apps/cli`](apps/cli) | Command line, engine entry point and board tests |
+| [`crates/engine`](crates/engine) | Target ownership, build orchestration and debugging sessions |
+| [`crates/api`](crates/api) · [`crates/client`](crates/client) | Versioned local protocol and shared client |
+| [`crates/probe`](crates/probe) · [`crates/probe-jlink`](crates/probe-jlink) · [`crates/probe-stlink`](crates/probe-stlink) | Shared probe interfaces and native debug drivers |
+| [`crates/project`](crates/project) · [`crates/tools`](crates/tools) | Project configuration, starters and SDK/tool discovery |
+| [`crates/mcp`](crates/mcp) | Machine-facing debug and project tools |
+| [`firmware`](firmware) | Reproducible demos and hardware test firmware |
 
 ## Contributing
 
-A test on your own board helps most. [This page](docs/hardware.md) explains how: one command does it and keeps the result.
+Contributions in firmware, debugging, build systems, UI, documentation and hardware verification are welcome.
 
-`features.toml` lists every function. To change the state of one, edit its line and run:
+1. Read the [contributor guide](AGENTS.md) and [development status](docs/status.md).
+2. Reproduce the problem or choose an item from the [feature registry](docs/features.md).
+3. Run the workspace checks before submitting changes.
 
 ```bash
-cargo xtask features
+cargo xtask check
 ```
 
-This updates the pages and the picture above. A function can be marked as done only with the name of a test, or a picture, that shows it.
+Update generated feature pages with `cargo xtask features` after changing `features.toml`. For physical validation, follow the [hardware test procedure](docs/hardware.md), which records the exact board, probe and passed checks. Hardware evidence must be reviewed before promoting a feature to done.
+
+Build outputs and caches are local development artifacts. Cargo's `target/` and firmware build directories are excluded by `.gitignore`. The source and test fixtures belong in version control. To reclaim Rust build space when needed, run `cargo clean` from the workspace. Firmware examples can be rebuilt separately.
+
+### Further reading
+
+- [Architecture and crate boundaries](docs/architecture.md)
+- [CLI and MCP reference](docs/commands.md)
+- [Hardware test matrix](docs/hardware.md)
+- [Research and vendor references](docs/research.md)
+- [Decisions and delivery checklist](docs/decisions.md)
+
+## License
+
+Blinkwright IDE is being developed as an open-source project. The final license and release requirements are tracked in the [public release checklist](docs/delivery.md#5-public-release).

@@ -32,13 +32,20 @@ use crate::{
     debug::{BottomPanel, Inspector, SerialView, Session, SessionEvent, ShowLine, Tab, rules},
     desk::{Desk, OpenFile},
     dialogs,
-    document::Document,
+    document::{Committed, Document},
+    export_view,
     files::{self, Entry},
+    git::{
+        Action, Compare, Conflict, Failure, Finished, Git, GitPanel, History as GitHistory,
+        NeedsApproval, Refreshed,
+    },
     palette::{self, Chosen, Content, file_name},
+    plan_view,
     preferences::{self, GuideCallbacks, Page, Preferences},
     problems,
     project_file::{ProjectFile, ProjectProblem},
     search::{self, OpenHit, SearchPanel},
+    size_view,
 };
 
 const SEND_AFTER: Duration = Duration::from_millis(150);
@@ -58,6 +65,33 @@ pub enum Mode {
 pub enum Side {
     Files,
     Search,
+    Git,
+}
+
+/// A tab that is not a file.
+#[derive(Clone)]
+pub enum Sheet {
+    Compare(Entity<Compare>),
+    Conflict(Entity<Conflict>),
+    History(Entity<GitHistory>),
+}
+
+impl Sheet {
+    pub fn title(&self, cx: &App) -> SharedString {
+        match self {
+            Self::Compare(view) => view.read(cx).title(),
+            Self::Conflict(view) => view.read(cx).title(),
+            Self::History(view) => view.read(cx).title(),
+        }
+    }
+
+    pub fn view(&self) -> AnyView {
+        match self {
+            Self::Compare(view) => view.clone().into(),
+            Self::Conflict(view) => view.clone().into(),
+            Self::History(view) => view.clone().into(),
+        }
+    }
 }
 
 /// What is open below the editor while editing.
@@ -67,6 +101,19 @@ pub enum Lower {
     Problems,
     Output,
     Serial,
+}
+
+/// The last commit of a file, or `None` if its lines cannot be compared.
+fn committed(git: &git::Repository, path: &Path, text: &str) -> Option<Committed> {
+    let old = git.content(&git::Side::Commit("HEAD".into()), path).ok()?;
+    let new = git.working(path, Some(text.to_owned()), &old).ok()?;
+    let (git::Content::Text(old), git::Content::Text(new)) = (old, new) else {
+        return None;
+    };
+    Some(Committed {
+        text: old.into(),
+        converts: new.len() != text.len(),
+    })
 }
 
 pub struct Workbench {
@@ -81,6 +128,10 @@ pub struct Workbench {
     scan: Task<()>,
     pub(crate) documents: Vec<Document>,
     pub(crate) active: usize,
+    /// Tabs after those of the files, with one of each kind.
+    pub(crate) sheets: Vec<Sheet>,
+    /// The one in front, or `None` while a file is.
+    pub(crate) sheet: Option<usize>,
     /// Places left by jumping to another one.
     visited: Vec<(PathBuf, Position)>,
     pub(crate) mode: Mode,
@@ -89,12 +140,16 @@ pub struct Workbench {
     pub(crate) project: Entity<ProjectFile>,
     pub(crate) assistant: Entity<Assistant>,
     pub(crate) search: Entity<SearchPanel>,
+    pub(crate) git: Entity<Git>,
+    pub(crate) git_panel: Entity<GitPanel>,
     pub(crate) breakpoints: Entity<Breakpoints>,
     pub(crate) session: Entity<Session>,
     pub(crate) inspector: Entity<Inspector>,
     pub(crate) bottom: Entity<BottomPanel>,
     pub(crate) serial: Entity<SerialView>,
     pub(crate) focus: FocusHandle,
+    /// Of the last build that worked.
+    pub(crate) size: Option<size_view::Sizes>,
     /// The user has decided about the unsaved files.
     may_close: bool,
     _subscriptions: Vec<Subscription>,
@@ -116,11 +171,34 @@ impl Workbench {
         let search = cx.new(|cx| SearchPanel::new(window, cx));
         let serial = cx.new(|cx| SerialView::new(session.clone(), window, cx));
         let inspector = cx.new(|cx| Inspector::new(session.clone(), window, cx));
+        let approvals = history_path
+            .as_ref()
+            .map(|path| path.with_file_name("repositories.toml"));
+        let git = cx.new(|_| Git::new(approvals));
+        let view = cx.entity().downgrade();
+        let git_panel = cx.new(|cx| GitPanel::new(git.clone(), view, window, cx));
         let mut subscriptions = vec![
             cx.observe(&session, |_, _, cx| cx.notify()),
             cx.subscribe_in(&session, window, |this, _, event, window, cx| {
                 this.session_event(event, window, cx);
             }),
+            cx.observe(&git, |_, _, cx| cx.notify()),
+            cx.subscribe(&git, |this, _, _: &Refreshed, cx| {
+                this.compare_all(true, cx)
+            }),
+            cx.subscribe_in(&git, window, |this, _, event: &Finished, window, cx| {
+                this.git_finished(event, window, cx);
+            }),
+            cx.subscribe_in(&git, window, |this, _, event: &Failure, window, cx| {
+                this.git_failed(event, window, cx);
+            }),
+            cx.subscribe_in(
+                &git,
+                window,
+                |this, _, event: &NeedsApproval, window, cx| {
+                    this.git_approval(event, window, cx);
+                },
+            ),
             cx.observe(&project, |_, _, cx| cx.notify()),
             cx.subscribe_in(
                 &project,
@@ -186,6 +264,8 @@ impl Workbench {
             scan: Task::ready(()),
             documents: Vec::new(),
             active: 0,
+            sheets: Vec::new(),
+            sheet: None,
             visited: Vec::new(),
             mode: Mode::Edit,
             side: Side::Files,
@@ -193,12 +273,15 @@ impl Workbench {
             project,
             assistant,
             search,
+            git,
+            git_panel,
             bottom,
             serial,
             breakpoints,
             session,
             inspector,
             focus: cx.focus_handle(),
+            size: None,
             may_close: false,
             _subscriptions: subscriptions,
         };
@@ -246,7 +329,11 @@ impl Workbench {
         }
         self.documents.clear();
         self.active = 0;
+        self.sheets.clear();
+        self.sheet = None;
+        self.git.update(cx, |git, cx| git.open(&folder, cx));
         self.visited.clear();
+        self.size = None;
         self.breakpoints
             .update(cx, |breakpoints, _| breakpoints.reset());
         self.project
@@ -434,11 +521,12 @@ impl Workbench {
     }
 
     /// Follows changes by other programs, for example Git or CubeMX.
-    fn refresh(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn refresh(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(folder) = self.folder.clone() else {
             return;
         };
         self.read_folder(HashSet::new(), false, cx);
+        self.git.update(cx, |git, cx| git.refresh(cx));
         for document in &mut self.documents {
             let Ok(text) = files::read(&document.path()) else {
                 // Deleted or unreadable: the text here is now the only one.
@@ -602,9 +690,207 @@ impl Workbench {
 
     // Documents
 
+    /// The file in front, unless another kind of tab is.
+    pub(crate) fn front(&self) -> Option<&Document> {
+        self.documents
+            .get(self.active)
+            .filter(|_| self.sheet.is_none())
+    }
+
+    /// Shows a tab, in the place of another one of its kind.
+    pub(crate) fn show_sheet(&mut self, sheet: Sheet, window: &mut Window, cx: &mut Context<Self>) {
+        // Shortcuts get lost if the focus stays in the editor behind it.
+        self.focus.focus(window, cx);
+        let kind = std::mem::discriminant(&sheet);
+        let known = self
+            .sheets
+            .iter()
+            .position(|other| std::mem::discriminant(other) == kind);
+        self.sheet = Some(match known {
+            Some(index) => {
+                self.sheets[index] = sheet;
+                index
+            }
+            None => {
+                self.sheets.push(sheet);
+                self.sheets.len() - 1
+            }
+        });
+        cx.notify();
+    }
+
+    pub(crate) fn close_sheet(
+        &mut self,
+        index: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.focus.focus(window, cx);
+        self.sheets.remove(index);
+        self.sheet = match self.sheet {
+            Some(front) if front == index => None,
+            Some(front) if front > index => Some(front - 1),
+            other => other,
+        };
+        cx.notify();
+    }
+
+    /// Compares the open files with the last commit. `again` reads it anew.
+    fn compare_all(&mut self, again: bool, cx: &mut Context<Self>) {
+        for index in 0..self.documents.len() {
+            self.compare_line_by_line(index, again, cx);
+        }
+    }
+
+    /// Marks the lines of one file that differ from the last commit.
+    fn compare_line_by_line(&mut self, index: usize, again: bool, cx: &mut Context<Self>) {
+        let document = &mut self.documents[index];
+        let git = self.git.read(cx);
+        let place = git.repository().cloned().zip(git.inside(&document.path()));
+        let Some((repository, path)) = place else {
+            document.set_changes(Vec::new(), cx);
+            return;
+        };
+        let text = document.editor.read(cx).value();
+        let known = document.committed.clone().filter(|_| !again);
+        let editor = document.editor.entity_id();
+        let task = cx.background_executor().spawn(async move {
+            let committed = match known {
+                Some(committed) => committed,
+                None => committed(&repository, &path, &text)?,
+            };
+            let text = if committed.converts {
+                text.replace("\r\n", "\n")
+            } else {
+                text.to_string()
+            };
+            let changes = git::lines::changes(&committed.text, &text);
+            Some((committed, changes))
+        });
+        document.comparing = Some(cx.spawn(async move |this, cx| {
+            let result = task.await;
+            this.update(cx, |this, cx| {
+                let mut documents = this.documents.iter_mut();
+                let Some(document) = documents.find(|d| d.editor.entity_id() == editor) else {
+                    return;
+                };
+                let (committed, changes) = result.unzip();
+                document.committed = committed;
+                document.set_changes(changes.unwrap_or_default(), cx);
+            })
+            .ok();
+        }));
+    }
+
+    /// Changes a file in the editor and saves it. `shown` is what the user saw.
+    pub(crate) fn replace_text(
+        &mut self,
+        path: &Path,
+        shown: &str,
+        text: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(root) = self
+            .git
+            .read(cx)
+            .repository()
+            .map(|git| git.root().join(path))
+        else {
+            return;
+        };
+        let front = self.sheet;
+        if !self.open(root, window, cx) {
+            return;
+        }
+        // The comparison stays in front.
+        self.sheet = front;
+        let document = &self.documents[self.active];
+        let present = document.editor.read(cx).value().to_string();
+        let windows = present != shown && present.contains("\r\n");
+        let same = present == shown || (windows && present.replace("\r\n", "\n") == shown);
+        if !same {
+            let message = git::Error::Outdated.to_string();
+            window.push_notification(Notification::warning(message), cx);
+            self.git.update(cx, |git, cx| git.refresh(cx));
+            return;
+        }
+        let text = if windows {
+            text.replace('\n', "\r\n")
+        } else {
+            text
+        };
+        document.replace(&text, window, cx);
+        self.write(self.active, window, cx);
+    }
+
+    /// Writes the text without conflicts, if nobody has changed the file.
+    pub(crate) fn finish_conflict(
+        &mut self,
+        path: PathBuf,
+        before: &str,
+        text: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(file) = self
+            .git
+            .read(cx)
+            .repository()
+            .map(|git| git.root().join(&path))
+        else {
+            return;
+        };
+        let unsaved = self.documents.iter().any(|d| d.is(&file) && d.modified);
+        let problem = if unsaved {
+            Some("Save the file in the editor first.".to_owned())
+        } else if files::read(&file).ok().as_deref() != Some(before) {
+            Some(git::Error::Outdated.to_string())
+        } else {
+            files::write(&file, &text)
+                .err()
+                .map(|error| error.to_string())
+        };
+        if let Some(problem) = problem {
+            window.push_notification(Notification::warning(problem), cx);
+            self.git.update(cx, |git, cx| git.refresh(cx));
+            return;
+        }
+        if let Some(index) = self
+            .sheet
+            .filter(|i| matches!(self.sheets[*i], Sheet::Conflict(_)))
+        {
+            self.close_sheet(index, window, cx);
+        }
+        self.refresh(window, cx);
+        self.git_do(Action::Stage(vec![path]), cx);
+    }
+
+    /// Closes files that another branch does not have.
+    pub(crate) fn forget_deleted(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let gone = self
+            .documents
+            .iter()
+            .filter(|d| !d.modified)
+            .map(Document::path);
+        let gone: Vec<_> = gone.filter(|path| !path.exists()).collect();
+        for path in gone {
+            self.drop_documents(&path, window, cx);
+        }
+    }
+
+    /// The text in the editor is not wanted any more.
+    pub(crate) fn forget_changes(&mut self, path: &Path) {
+        if let Some(document) = self.documents.iter_mut().find(|d| d.is(path)) {
+            document.discard_snapshot();
+            document.modified = false;
+        }
+    }
+
     pub fn open(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if let Some(index) = self.documents.iter().position(|d| d.is(&path)) {
             self.active = index;
+            self.sheet = None;
             cx.notify();
             return true;
         }
@@ -662,6 +948,8 @@ impl Workbench {
         .detach();
         self.documents.push(document);
         self.active = self.documents.len() - 1;
+        self.sheet = None;
+        self.compare_line_by_line(self.active, true, cx);
         self.send_all(cx);
         self.update_halted_line(cx);
         self.remember_later(cx);
@@ -701,7 +989,7 @@ impl Workbench {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some(document) = self.documents.get(self.active) {
+        if let Some(document) = self.front() {
             let position = document.editor.read(cx).cursor_position();
             self.visited.push((document.path(), position));
         }
@@ -747,6 +1035,13 @@ impl Workbench {
             timer(SEND_AFTER).await;
             this.update_in(cx, |this, window, cx| {
                 this.send_all(cx);
+                let edited = this
+                    .documents
+                    .iter()
+                    .position(|d| d.editor.entity_id() == editor);
+                if let Some(index) = edited {
+                    this.compare_line_by_line(index, false, cx);
+                }
                 if let Some(folder) = this.recovery_folder()
                     && let Some(document) = this
                         .documents
@@ -808,7 +1103,7 @@ impl Workbench {
     }
 
     pub(crate) fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(document) = self.documents.get(self.active) else {
+        let Some(document) = self.front() else {
             return;
         };
         if preferences::get(cx).editor.format_on_save && files::has_style(&document.path()) {
@@ -838,13 +1133,14 @@ impl Workbench {
         document.modified = false;
         self.assistant
             .update(cx, |assistant, _| assistant.saved(&path));
+        self.git.update(cx, |git, cx| git.refresh(cx));
         cx.notify();
         true
     }
 
     /// Formats the active file, and then saves it if asked to.
     pub(crate) fn format(&mut self, save: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(document) = self.documents.get(self.active) else {
+        let Some(document) = self.front() else {
             return;
         };
         let path = document.path();
@@ -891,7 +1187,7 @@ impl Workbench {
     }
 
     pub(crate) fn switch_header(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(document) = self.documents.get(self.active) else {
+        let Some(document) = self.front() else {
             return;
         };
         let (path, text) = (document.path(), document.editor.read(cx).text().clone());
@@ -919,14 +1215,14 @@ impl Workbench {
 
     // Unsaved changes
 
-    fn modified(&self) -> Vec<usize> {
+    pub(crate) fn modified(&self) -> Vec<usize> {
         (0..self.documents.len())
             .filter(|&index| self.documents[index].modified)
             .collect()
     }
 
     /// Runs `then` at once, or after the user decided about unsaved files.
-    fn ask_about_changes(
+    pub(crate) fn ask_about_changes(
         &mut self,
         files: Vec<usize>,
         then: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
@@ -1195,7 +1491,7 @@ impl Workbench {
 
     /// Offers the functions, types and variables of the active file.
     pub(crate) fn go_to_symbol(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(document) = self.documents.get(self.active) else {
+        let Some(document) = self.front() else {
             return;
         };
         let (path, text) = (document.path(), document.editor.read(cx).text().clone());
@@ -1233,7 +1529,7 @@ impl Workbench {
 
     /// The name at the cursor of the active file, and where it is.
     fn name_at_cursor(&self, cx: &App) -> Option<(String, usize)> {
-        let editor = self.documents.get(self.active)?.editor.read(cx);
+        let editor = self.front()?.editor.read(cx);
         let (text, offset) = (editor.text().to_string(), editor.selected_range().start);
         let word = word_at(&text, offset);
         Some((text.get(word.clone())?.to_owned(), word.start)).filter(|(name, _)| !name.is_empty())
@@ -1524,13 +1820,129 @@ impl Workbench {
         }
     }
 
+    /// Reads the size of the built program, without holding up the window.
+    fn read_size(&mut self, show: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(folder) = self.folder.clone() else {
+            return;
+        };
+        let root = folder.clone();
+        let report = cx.background_executor().spawn(async move {
+            let report = project::size::for_project(&root)?;
+            // Without Git or an earlier build there is nothing to compare.
+            let cost = versions::cost(&root, &report).ok().flatten();
+            Ok::<_, String>((report, cost))
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let report = report.await;
+            this.update_in(cx, |this, window, cx| {
+                if this.folder.as_ref() != Some(&folder) {
+                    return;
+                }
+                match report {
+                    Ok((report, cost)) => {
+                        let sizes = size_view::Sizes::after(this.size.take(), report, cost);
+                        this.size = Some(sizes.clone());
+                        if show && !window.has_active_dialog(cx) {
+                            size_view::open(sizes, folder, window, cx);
+                        }
+                    }
+                    Err(why) => {
+                        this.size = None;
+                        if show {
+                            window.push_notification(Notification::error(why), cx);
+                        }
+                    }
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    pub fn show_size(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.read_size(true, window, cx);
+    }
+
+    /// Reads something about the project in the background, then opens a dialog
+    /// with it, unless the user did something else in the meantime.
+    fn open_with<T: Send + 'static>(
+        &mut self,
+        read: impl FnOnce(&Path) -> Result<T, String> + Send + 'static,
+        open: impl FnOnce(&mut Self, PathBuf, T, &mut Window, &mut Context<Self>) + 'static,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(folder) = self.folder.clone() else {
+            return;
+        };
+        let root = folder.clone();
+        let result = cx.background_executor().spawn(async move { read(&root) });
+        cx.spawn_in(window, async move |this, cx| {
+            let result = result.await;
+            this.update_in(cx, |this, window, cx| {
+                if this.folder.as_ref() != Some(&folder) || window.has_active_dialog(cx) {
+                    return;
+                }
+                match result {
+                    Ok(value) => open(this, folder, value, window, cx),
+                    Err(why) => window.push_notification(Notification::error(why), cx),
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    pub fn show_build_plan(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_with(
+            client::build_plan::for_project,
+            |this, folder, plan, window, cx| {
+                let path = this.front().map(|d| d.path());
+                let current = path.as_deref().and_then(|p| p.strip_prefix(&folder).ok());
+                let current = current.map(|p| p.display().to_string());
+                plan_view::open(plan, current.as_deref(), window, cx);
+            },
+            window,
+            cx,
+        );
+    }
+
+    pub fn export_firmware(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_with(
+            project::export::Image::for_project,
+            |_, folder, image, window, cx| {
+                export_view::open(folder, image, window, cx);
+            },
+            window,
+            cx,
+        );
+    }
+
+    /// The options are lines of CMakeLists.txt, so that is what opens.
+    pub fn show_build_options(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(folder) = self.folder.clone() else {
+            return;
+        };
+        let path = folder.join("CMakeLists.txt");
+        if !path.is_file() {
+            let message =
+                "This project has no CMakeLists.txt. Change its options in its own build files.";
+            window.push_notification(Notification::info(message), cx);
+        } else if self.open(path, window, cx)
+            && let Some(document) = self.front()
+        {
+            crate::preview::show(document, window, cx);
+        }
+    }
+
     pub fn step(&mut self, kind: StepKind, cx: &mut Context<Self>) {
         self.session
             .update(cx, |session, cx| session.step(kind, cx));
     }
 
     pub fn run_to_cursor(&mut self, cx: &mut Context<Self>) {
-        let Some(document) = self.documents.get(self.active) else {
+        let Some(document) = self.front() else {
             return;
         };
         let line = document.editor.read(cx).cursor_position().line + 1;
@@ -1542,7 +1954,7 @@ impl Workbench {
     /// Follows the selected text, or the word at the cursor.
     /// The selected text, or the variable at the cursor.
     fn selected_expression(&self, cx: &App) -> Option<String> {
-        let document = self.documents.get(self.active)?;
+        let document = self.front()?;
         let editor = document.editor.read(cx);
         let (text, range) = (editor.text().to_string(), editor.selected_range());
         Some(if range.is_empty() {
@@ -1575,7 +1987,7 @@ impl Workbench {
             SessionEvent::Failed(why) => {
                 window.push_notification(Notification::error(why.clone()), cx);
             }
-            SessionEvent::Built(report) if report.success => {}
+            SessionEvent::Built(report) if report.success => self.read_size(false, window, cx),
             SessionEvent::Written => {
                 if self.session.read(cx).is_esp(cx) {
                     self.show_lower(Lower::Serial, cx);
@@ -1634,7 +2046,7 @@ impl Workbench {
     fn show_halted_line(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some((path, row)) = self.halted_place(cx)
             && self.open(path, window, cx)
-            && let Some(document) = self.documents.get(self.active)
+            && let Some(document) = self.front()
         {
             document.show(Position::new(row as u32, 0), 0, window, cx);
         }
@@ -1654,7 +2066,7 @@ impl Workbench {
     }
 
     pub fn toggle_breakpoint(&mut self, row: usize, cx: &mut Context<Self>) {
-        let Some(document) = self.documents.get(self.active) else {
+        let Some(document) = self.front() else {
             return;
         };
         let path = document.path();
@@ -1665,13 +2077,13 @@ impl Workbench {
     }
 
     pub fn edit_breakpoint(&mut self, row: usize, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(document) = self.documents.get(self.active) {
+        if let Some(document) = self.front() {
             rules::edit_line(&self.breakpoints, &document.path(), row, window, cx);
         }
     }
 
     pub(crate) fn cursor(&self, cx: &App) -> Option<Position> {
-        let document = self.documents.get(self.active)?;
+        let document = self.front()?;
         Some(document.editor.read(cx).cursor_position())
     }
 }
@@ -1774,4 +2186,4 @@ fn explain(name: &str, error: &std::io::Error) -> String {
 
 #[cfg(test)]
 #[path = "workbench_tests.rs"]
-mod tests;
+pub(crate) mod tests;

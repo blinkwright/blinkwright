@@ -5,6 +5,7 @@ mod cube;
 mod frameworks;
 mod install;
 mod registers;
+mod sdk;
 
 use std::{
     env,
@@ -15,10 +16,11 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
-pub use cube::cube_available;
+pub use cube::{cube_available, cube_root};
 pub use frameworks::{Environment, EspIdf, esp_idf, framework_compilers, zephyr, zephyr_workspace};
 pub use install::{Download, download, install};
 pub use registers::download_registers;
+pub use sdk::{idf_stable_target, idf_version, read_sdk_metadata, zephyr_version};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
