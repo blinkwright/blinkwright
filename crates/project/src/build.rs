@@ -229,7 +229,7 @@ pub fn resolve_program(folder: &Path, project: &Project) -> Result<Option<PathBu
     let mut seen = BTreeSet::new();
     for name in OUTPUT_FOLDERS {
         let path = folder.join(name);
-        if let Ok(real) = path.canonicalize()
+        if let Ok(real) = dunce::canonicalize(&path)
             && seen.insert(real)
         {
             collect(&path, 4, &mut programs);

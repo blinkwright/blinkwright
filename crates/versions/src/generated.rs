@@ -39,12 +39,12 @@ pub struct Generated {
 /// Empty unless `folder` is a project of CubeMX.
 pub fn generated(repository: &Repository, snapshot: &Snapshot, folder: &Path) -> Generated {
     let mut generated = Generated::default();
-    let folder = folder.canonicalize().unwrap_or_else(|_| folder.to_owned());
+    let folder = dunce::canonicalize(folder).unwrap_or_else(|_| folder.to_owned());
     if !has_ioc(&folder) {
         return generated;
     }
     let root = repository.root();
-    let root = root.canonicalize().unwrap_or_else(|_| root.to_owned());
+    let root = dunce::canonicalize(root).unwrap_or_else(|_| root.to_owned());
     let runs = Runs::new(repository, snapshot, &folder, &root);
     for change in &snapshot.changes {
         let path = root.join(&change.path);

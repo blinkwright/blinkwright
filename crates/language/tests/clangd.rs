@@ -29,7 +29,7 @@ fn completes_explains_and_reports_problems() {
     let folder = env::temp_dir().join(format!("blinkwright-clangd-{}", std::process::id()));
     fs::create_dir_all(&folder).unwrap();
     // clangd reports real paths, and /tmp is a link on macOS.
-    let folder = folder.canonicalize().unwrap();
+    let folder = dunce::canonicalize(folder).unwrap();
     let path = folder.join("main.c");
     fs::write(&path, SOURCE).unwrap();
     // Formatting does nothing in a project without a style.
@@ -131,7 +131,7 @@ fn switches_between_header_and_source() {
     };
     let folder = env::temp_dir().join(format!("blinkwright-switch-{}", std::process::id()));
     fs::create_dir_all(&folder).unwrap();
-    let folder = folder.canonicalize().unwrap();
+    let folder = dunce::canonicalize(folder).unwrap();
     let source = folder.join("motor.c");
     fs::write(&source, "").unwrap();
     fs::write(folder.join("motor.h"), "").unwrap();
@@ -167,7 +167,7 @@ fn finds_the_headers_of_the_arm_compiler() {
     };
     let folder = env::temp_dir().join(format!("blinkwright-arm-{}", std::process::id()));
     fs::create_dir_all(folder.join("build")).unwrap();
-    let folder = folder.canonicalize().unwrap();
+    let folder = dunce::canonicalize(folder).unwrap();
     let path = folder.join("main.c");
     // The libraries of the compiler, which clang does not have.
     let source = "#include <stdio.h>\n#include <math.h>\n\

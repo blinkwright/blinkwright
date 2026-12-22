@@ -50,7 +50,7 @@ impl Client {
     /// The calling program must call [`engine::serve`] when it is started with
     /// [`ENGINE_ARGUMENT`], see [`run_engine`].
     pub fn connect(folder: &Path, on_event: impl Fn(Event) + Send + 'static) -> io::Result<Self> {
-        let folder = folder.canonicalize()?;
+        let folder = dunce::canonicalize(folder)?;
         let stream = match engine::connect_socket(&folder) {
             Ok(stream) => stream,
             Err(_) => start(&folder)?,
@@ -73,7 +73,7 @@ impl Client {
         on_event: impl Fn(Event) + Send + 'static,
     ) -> io::Result<Self> {
         Ok(Self::new(
-            engine::connect_socket(&folder.canonicalize()?)?,
+            engine::connect_socket(&dunce::canonicalize(folder)?)?,
             on_event,
         ))
     }

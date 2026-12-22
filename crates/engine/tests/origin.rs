@@ -40,7 +40,7 @@ fn tells_from_which_commit_the_chip_was_programmed() {
     let folder = format!("blinkwright-origin-{}", std::process::id());
     let folder = std::env::temp_dir().join(folder);
     fs::create_dir_all(folder.join("project")).unwrap();
-    let folder = folder.canonicalize().unwrap();
+    let folder = dunce::canonicalize(folder).unwrap();
     let settings = "[user]\nname=Test\nemail=test@example.com\n";
     fs::write(folder.join("settings"), settings).unwrap();
     let output = Command::new(std::env::current_exe().unwrap())

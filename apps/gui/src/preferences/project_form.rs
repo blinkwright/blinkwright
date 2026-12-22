@@ -201,7 +201,7 @@ impl ProjectForm {
             Ok(None) => folder.as_deref().and_then(project::suggest_chip),
             Err(_) => None,
         };
-        let hook_root = folder.as_deref().and_then(|p| p.canonicalize().ok());
+        let hook_root = folder.as_deref().and_then(|p| dunce::canonicalize(p).ok());
         let mut hook_status = String::new();
         let hooks = hook_root
             .as_deref()
@@ -757,7 +757,7 @@ impl ProjectForm {
             .project
             .read(cx)
             .folder()
-            .and_then(|p| p.canonicalize().ok())
+            .and_then(|p| dunce::canonicalize(p).ok())
             .as_ref()
             != Some(root)
         {

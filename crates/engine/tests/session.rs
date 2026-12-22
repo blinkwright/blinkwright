@@ -41,7 +41,7 @@ impl Debugger {
     fn open(firmware: &str, program: &str, chip: &str) -> Option<Self> {
         static NUMBER: AtomicU32 = AtomicU32::new(0);
         let demo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../firmware");
-        let demo = demo.join(firmware).canonicalize().unwrap();
+        let demo = dunce::canonicalize(demo.join(firmware)).unwrap();
         let elf = demo.join("build").join(program);
         if tools::find(tools::Tool::Emulator, None).is_none() || !elf.is_file() {
             eprintln!("skipped: QEMU or the demo program is missing");
@@ -57,7 +57,7 @@ impl Debugger {
         project.build.program = elf.to_str().unwrap().into();
         project.save(&folder).unwrap();
 
-        let served = folder.canonicalize().unwrap();
+        let served = dunce::canonicalize(&folder).unwrap();
         thread::spawn(move || engine::serve(&served).unwrap());
         let (sender, events) = channel();
         let begin = Instant::now();

@@ -211,7 +211,7 @@ pub fn compiler_folders(configured: Option<&Path>) -> Vec<PathBuf> {
     // A link such as Homebrew's leads to the folder that clangd will see.
     let real: Vec<_> = folders
         .iter()
-        .filter_map(|f| f.canonicalize().ok())
+        .filter_map(|f| dunce::canonicalize(f).ok())
         .collect();
     folders.extend(real);
     folders.extend(frameworks::framework_compilers());

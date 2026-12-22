@@ -23,7 +23,7 @@ pub fn create(path: &Path, text: &str) -> io::Result<()> {
 /// Each writer owns a unique temporary file on the destination filesystem.
 pub fn replace(path: &Path, content: impl AsRef<[u8]>) -> io::Result<()> {
     let path = match fs::symlink_metadata(path) {
-        Ok(meta) if meta.is_symlink() => path.canonicalize()?,
+        Ok(meta) if meta.is_symlink() => dunce::canonicalize(path)?,
         Ok(_) => path.to_owned(),
         Err(e) if e.kind() == io::ErrorKind::NotFound => path.to_owned(),
         Err(e) => return Err(e),

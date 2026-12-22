@@ -368,7 +368,7 @@ impl Workbench {
 
     fn set_folder(&mut self, folder: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         self.remember(cx);
-        let folder = folder.canonicalize().unwrap_or(folder);
+        let folder = dunce::canonicalize(&folder).unwrap_or(folder);
         self.history.add_folder(folder.clone());
         if let Some(path) = &self.history_path {
             // Only the list of recent folders would be lost.
@@ -2370,7 +2370,7 @@ impl Workbench {
     /// computer has other folders, so the end of the path decides then.
     fn find_source(&self, file: &Path) -> Option<PathBuf> {
         if file.is_file() {
-            return Some(file.canonicalize().unwrap_or_else(|_| file.to_owned()));
+            return Some(dunce::canonicalize(file).unwrap_or_else(|_| file.to_owned()));
         }
         let common = |path: &Path| {
             let parts = path.components().rev().zip(file.components().rev());

@@ -9,5 +9,8 @@ publish.workspace = true
 [dependencies]
 alacritty_terminal.workspace = true
 
+[dev-dependencies]
+dunce.workspace = true
+
 [lints]
 workspace = true

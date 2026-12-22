@@ -191,7 +191,7 @@ fn build(
 
 /// The same path from everywhere, without links.
 fn complete(path: &Path) -> PathBuf {
-    path.canonicalize().unwrap_or_else(|_| path.to_owned())
+    dunce::canonicalize(path).unwrap_or_else(|_| path.to_owned())
 }
 
 pub(crate) fn name(folder: &Path, program: &Path) -> String {

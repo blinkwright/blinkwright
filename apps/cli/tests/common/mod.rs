@@ -56,7 +56,7 @@ impl Drop for Project {
 
 pub fn demo() -> PathBuf {
     let demo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../firmware/demo");
-    demo.canonicalize().unwrap()
+    dunce::canonicalize(demo).unwrap()
 }
 
 /// The place of the first line of `main.c` that contains a text.

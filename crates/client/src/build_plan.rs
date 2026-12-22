@@ -234,7 +234,7 @@ fn sources(folder: &Path, database: &Path) -> Result<Vec<Source>, String> {
     let text = fs::read_to_string(database).map_err(|_| missing())?;
     let entries: Vec<Entry> = serde_json::from_str(&text)
         .map_err(|e| format!("Cannot read compile_commands.json ({e}). Build again."))?;
-    let real = folder.canonicalize().unwrap_or_else(|_| folder.to_owned());
+    let real = dunce::canonicalize(folder).unwrap_or_else(|_| folder.to_owned());
     let mut sources: Vec<_> = entries
         .into_iter()
         .map(|entry| {

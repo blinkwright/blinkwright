@@ -14,5 +14,8 @@ serde_json.workspace = true
 tools.workspace = true
 url.workspace = true
 
+[dev-dependencies]
+dunce.workspace = true
+
 [lints]
 workspace = true

@@ -21,7 +21,7 @@ fn isolated(author: bool, test: impl FnOnce(&Path)) {
     let folder = std::env::temp_dir().join(folder);
     fs::remove_dir_all(&folder).ok();
     fs::create_dir_all(folder.join("project/build")).unwrap();
-    let folder = folder.canonicalize().unwrap();
+    let folder = dunce::canonicalize(folder).unwrap();
     let author = if author {
         "[user]\nname=Test\nemail=test@example.com\n"
     } else {

@@ -70,6 +70,7 @@ blinkwright -C firmware/boards/f446re test-board   # tests a real board
 - `blinkwright run --wait` waits forever if the program never stops. Scripts need a time limit.
 - `InputState::set_value` tells nobody that the text changed. Tests that search type the text with `simulate_input`.
 - Tests of the window need `cx.executor().allow_parking()`. Keys with `secondary-` crash, so use `main_key!`.
+- On Windows, `canonicalize` of the standard library returns `\\?\C:\…`, which Git and clangd do not understand. Use `dunce::canonicalize`. Clippy checks it.
 - The window cannot be compiled for Windows or Linux from a Mac.
 - QEMU does not emulate the clocks of most Zephyr boards. Use `qemu_cortex_m0`, `mps2/an386` or `mps2/an521/cpu0`.
 - An emulated ESP32-S3 needs `CONFIG_ESP_CONSOLE_SECONDARY_NONE=y`. After another `chip`, delete `sdkconfig` and `build`.

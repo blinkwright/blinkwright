@@ -12,7 +12,7 @@ use interprocess::local_socket::{
 /// A short name for a folder. The same folder always has the same name, also
 /// when it is reached through a link.
 pub fn socket_name(folder: &Path) -> String {
-    let folder = folder.canonicalize().unwrap_or_else(|_| folder.to_owned());
+    let folder = dunce::canonicalize(folder).unwrap_or_else(|_| folder.to_owned());
     // FNV-1a. Unlike the hashes of the standard library, it never changes.
     let hash = folder
         .to_string_lossy()

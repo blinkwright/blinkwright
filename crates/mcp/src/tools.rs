@@ -65,7 +65,7 @@ pub fn describe(level: Level) -> Vec<Value> {
 }
 
 fn workspace_file(chip: &Chip, file: &str) -> Result<std::path::PathBuf> {
-    let root = chip.path(".").canonicalize().map_err(|e| e.to_string())?;
+    let root = dunce::canonicalize(chip.path(".")).map_err(|e| e.to_string())?;
     let relative = std::path::Path::new(file);
     if !relative
         .components()
@@ -74,10 +74,7 @@ fn workspace_file(chip: &Chip, file: &str) -> Result<std::path::PathBuf> {
     {
         return Err("Use a workspace-relative path with forward slashes.".into());
     }
-    let path = root
-        .join(relative)
-        .canonicalize()
-        .map_err(|e| e.to_string())?;
+    let path = dunce::canonicalize(root.join(relative)).map_err(|e| e.to_string())?;
 
     if !path.starts_with(&root) {
         return Err("Choose a file inside this workspace.".into());
@@ -96,13 +93,13 @@ fn new_workspace_file(chip: &Chip, file: &str) -> Result<std::path::PathBuf> {
     {
         return Err("Use a workspace-relative path with forward slashes.".into());
     }
-    let root = chip.path(".").canonicalize().map_err(|e| e.to_string())?;
+    let root = dunce::canonicalize(chip.path(".")).map_err(|e| e.to_string())?;
     let path = root.join(file);
     // Links count as existing here, also those that lead nowhere.
     let there = path
         .ancestors()
         .find(|part| part.symlink_metadata().is_ok())
-        .and_then(|part| part.canonicalize().ok());
+        .and_then(|part| dunce::canonicalize(part).ok());
     if there.is_none_or(|part| !part.starts_with(&root)) {
         return Err("Choose a place inside this workspace.".into());
     }

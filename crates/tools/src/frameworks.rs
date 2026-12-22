@@ -128,7 +128,7 @@ fn zephyr_sdk() -> Option<PathBuf> {
 fn arm_compiler(configured: Option<&Path>) -> Option<PathBuf> {
     let gcc = find(Tool::Compiler, configured)?;
     // Homebrew has links to it in another folder.
-    let gcc = gcc.canonicalize().unwrap_or(gcc);
+    let gcc = dunce::canonicalize(&gcc).unwrap_or(gcc);
     Some(gcc.parent()?.parent()?.to_owned())
 }
 

@@ -146,7 +146,7 @@ impl Hooks {
     }
 
     pub fn load(folder: &Path) -> io::Result<Self> {
-        let root = folder.canonicalize()?;
+        let root = dunce::canonicalize(folder)?;
         let path = location(&root)?;
         let text = match fs::read_to_string(path) {
             Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Self::default()),
@@ -171,7 +171,7 @@ impl Hooks {
 
     pub fn save(&self, folder: &Path) -> io::Result<()> {
         self.check()?;
-        let root = folder.canonicalize()?;
+        let root = dunce::canonicalize(folder)?;
         let path = location(&root)?;
         write(
             &path,

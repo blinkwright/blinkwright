@@ -34,7 +34,7 @@ fn main() {
     }
     let folder = std::env::temp_dir().join(format!("blinkwright-servers-{}", std::process::id()));
     fs::create_dir_all(&folder).unwrap();
-    let folder = folder.canonicalize().unwrap();
+    let folder = dunce::canonicalize(folder).unwrap();
     fs::write(folder.join("settings"), "[init]\ndefaultBranch=main\n").unwrap();
     // The settings of the user must not matter. SSH ignores `HOME`, so it gets
     // a file of its own.

@@ -866,7 +866,7 @@ async fn board(
     let session = cx.update(|_, cx| workbench.read(cx).session.clone())?;
     let bottom = cx.update(|_, cx| workbench.read(cx).bottom.clone())?;
     let folder = cx.update(|_, cx| workbench.read(cx).folder.clone().unwrap())?;
-    let main = folder.join("../common/main.c").canonicalize()?;
+    let main = dunce::canonicalize(folder.join("../common/main.c"))?;
     let text = files::read(&main)?;
     let row = text
         .lines()
@@ -1034,7 +1034,7 @@ async fn board(
         cx.background_executor().timer(SETTLE * 5).await;
         picture("board-accesses", cx).await?;
     }
-    let script = folder.join("../common/memory.ld.in").canonicalize()?;
+    let script = dunce::canonicalize(folder.join("../common/memory.ld.in"))?;
     cx.update(|window, cx| {
         workbench.update(cx, |this, cx| {
             this.set_mode(Mode::Edit, cx);

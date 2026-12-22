@@ -77,7 +77,7 @@ fn isolated(test: impl FnOnce(&Place)) {
         std::env::temp_dir().join(format!("blinkwright-git-{name}-{}", std::process::id()));
     fs::remove_dir_all(&folder).ok();
     fs::create_dir_all(&folder).unwrap();
-    let folder = folder.canonicalize().unwrap();
+    let folder = dunce::canonicalize(folder).unwrap();
     let settings = "[user]\nname=Test\nemail=test@example.com\n[init]\ndefaultBranch=main\n\
                     [protocol \"file\"]\nallow=always\n";
     fs::write(folder.join("settings"), settings).unwrap();

@@ -342,9 +342,8 @@ fn run(arguments: Arguments) -> Result<bool> {
         Some(folder) => folder,
         None => env::current_dir().map_err(|error| error.to_string())?,
     };
-    let start = start
-        .canonicalize()
-        .map_err(|error| format!("{}: {error}", start.display()))?;
+    let start =
+        dunce::canonicalize(&start).map_err(|error| format!("{}: {error}", start.display()))?;
     let folder = project::find_folder(&start);
     let json = arguments.json;
     let install_board = matches!(&arguments.command, Command::Install { board: Some(_), .. });
@@ -1756,9 +1755,7 @@ fn parse_place(text: &str) -> Result<(PathBuf, u32)> {
     let line = line.parse().ok().filter(|line| *line > 0);
     let line = line.ok_or_else(wrong)?;
     let file = Path::new(file);
-    let path = file
-        .canonicalize()
-        .map_err(|error| format!("{}: {error}", file.display()))?;
+    let path = dunce::canonicalize(file).map_err(|error| format!("{}: {error}", file.display()))?;
     Ok((path, line))
 }
 

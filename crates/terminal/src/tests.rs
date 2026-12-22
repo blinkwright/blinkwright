@@ -60,7 +60,7 @@ mod real_shell {
         let (sender, events) = channel();
         // Without the settings of the user, which could print anything.
         let shell = tty::Shell::new("/bin/sh".into(), Vec::new());
-        let folder = env::temp_dir().canonicalize().unwrap();
+        let folder = dunce::canonicalize(env::temp_dir()).unwrap();
         let terminal = Terminal::start_program(Some(shell), &folder, move |event| {
             sender.send(event).ok();
         });
@@ -91,7 +91,7 @@ mod real_shell {
         terminal.write("echo \"size $(stty size)\"; echo in $PWD; echo $((40+2))è\r".as_bytes());
         let screen = wait(&terminal, "42è");
         assert!(screen.text().contains("size 9 61"), "{}", screen.text());
-        let folder = env::temp_dir().canonicalize().unwrap();
+        let folder = dunce::canonicalize(env::temp_dir()).unwrap();
         let first = format!("in {}", folder.display());
         let first: String = first.chars().take(40).collect();
         assert!(screen.text().contains(&first), "{}", screen.text());

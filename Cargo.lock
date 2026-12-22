@@ -1155,6 +1155,7 @@ dependencies = [
  "api",
  "clap",
  "client",
+ "dunce",
  "mcp",
  "project",
  "serde",
@@ -1170,6 +1171,7 @@ name = "client"
 version = "0.0.1"
 dependencies = [
  "api",
+ "dunce",
  "engine",
  "interprocess",
  "project",
@@ -1731,6 +1733,7 @@ version = "0.0.1"
 dependencies = [
  "api",
  "client",
+ "dunce",
  "interprocess",
  "peripherals",
  "probe",
@@ -2325,6 +2328,7 @@ dependencies = [
 name = "git"
 version = "0.0.1"
 dependencies = [
+ "dunce",
  "getrandom 0.4.4",
  "rustix",
  "serde",
@@ -3415,6 +3419,7 @@ version = "0.0.1"
 dependencies = [
  "api",
  "client",
+ "dunce",
  "engine",
  "futures-channel",
  "git",
@@ -4329,6 +4334,7 @@ dependencies = [
 name = "language"
 version = "0.0.1"
 dependencies = [
+ "dunce",
  "futures-channel",
  "lsp-types",
  "serde",
@@ -4621,6 +4627,7 @@ version = "0.0.1"
 dependencies = [
  "api",
  "client",
+ "dunce",
  "engine",
  "git",
  "project",
@@ -6042,6 +6049,7 @@ dependencies = [
 name = "project"
 version = "0.0.1"
 dependencies = [
+ "dunce",
  "markdown",
  "object 0.41.1",
  "probe",
@@ -7114,6 +7122,7 @@ dependencies = [
 name = "settings"
 version = "0.0.1"
 dependencies = [
+ "dunce",
  "serde",
  "serde_json",
  "storage",
@@ -7357,6 +7366,7 @@ checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
 name = "storage"
 version = "0.0.1"
 dependencies = [
+ "dunce",
  "tempfile",
 ]
 
@@ -7628,6 +7638,7 @@ name = "terminal"
 version = "0.0.1"
 dependencies = [
  "alacritty_terminal",
+ "dunce",
 ]
 
 [[package]]
@@ -7928,6 +7939,7 @@ checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
 name = "tools"
 version = "0.0.1"
 dependencies = [
+ "dunce",
  "serde",
  "serde_json",
  "settings",
@@ -8370,6 +8382,7 @@ name = "versions"
 version = "0.0.1"
 dependencies = [
  "api",
+ "dunce",
  "git",
  "project",
  "serde",

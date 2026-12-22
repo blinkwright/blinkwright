@@ -1,2 +1,7 @@
 [alias]
 xtask = "run --quiet --package xtask --"
+
+# As much stack for the start as on macOS and Linux. The default is 1 MB, and a
+# debug build of `blinkwright` needs more to read its arguments.
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "link-arg=/STACK:8388608"]

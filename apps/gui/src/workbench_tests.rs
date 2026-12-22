@@ -35,7 +35,7 @@ impl Project {
         ] {
             fs::write(source.join(name), text).unwrap();
         }
-        Self(root.canonicalize().unwrap())
+        Self(dunce::canonicalize(root).unwrap())
     }
 
     pub(crate) fn file(&self, name: &str) -> PathBuf {
@@ -192,7 +192,7 @@ fn a_click_beside_the_line_sets_a_breakpoint(cx: &mut TestAppContext) {
 /// without QEMU or without a build of the demo.
 fn debug_project(name: &str) -> Option<(Project, PathBuf)> {
     let demo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../firmware/demo");
-    let demo = demo.canonicalize().unwrap();
+    let demo = dunce::canonicalize(demo).unwrap();
     let program = demo.join("build/motor-control.elf");
     if tools::find(tools::Tool::Emulator, None).is_none() || !program.is_file() {
         eprintln!("skipped: QEMU or the demo program is missing");

@@ -107,7 +107,7 @@ impl Chip {
     /// Files of the project can be given without its folder.
     pub fn path(&self, file: &str) -> PathBuf {
         let path = self.folder.join(file);
-        path.canonicalize().unwrap_or(path)
+        dunce::canonicalize(&path).unwrap_or(path)
     }
 
     fn seen<T>(&self, look: impl FnOnce(&mut Seen) -> T) -> T {

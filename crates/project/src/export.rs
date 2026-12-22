@@ -220,7 +220,7 @@ fn end(part: &Part) -> u64 {
 }
 
 fn same(one: &Path, other: &Path) -> bool {
-    matches!((one.canonicalize(), other.canonicalize()), (Ok(a), Ok(b)) if a == b)
+    matches!((dunce::canonicalize(one), dunce::canonicalize(other)), (Ok(a), Ok(b)) if a == b)
 }
 
 /// In the order of the addresses, with neighbours put together.

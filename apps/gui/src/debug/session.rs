@@ -1077,7 +1077,7 @@ fn connect(folder: &Path, on_event: impl Fn(Event) + Send + 'static) -> std::io:
 /// A test cannot start itself as the engine, so the engine runs inside it.
 #[cfg(test)]
 fn connect(folder: &Path, on_event: impl Fn(Event) + Send + 'static) -> std::io::Result<Client> {
-    let served = folder.canonicalize()?;
+    let served = dunce::canonicalize(folder)?;
     std::thread::spawn(move || engine::serve(&served));
     let begin = Instant::now();
     while engine::connect_socket(folder).is_err() && begin.elapsed() < Duration::from_secs(5) {

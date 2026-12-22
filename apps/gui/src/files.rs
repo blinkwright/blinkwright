@@ -153,7 +153,7 @@ pub fn create(path: &Path) -> io::Result<()> {
 /// Renames a file or folder, but never replaces another one.
 pub fn rename(old: &Path, new: &Path) -> io::Result<()> {
     // On disks that ignore case, "Main.c" and "main.c" are the same file.
-    let same = |a: &Path, b: &Path| a.canonicalize().ok() == b.canonicalize().ok();
+    let same = |a: &Path, b: &Path| dunce::canonicalize(a).ok() == dunce::canonicalize(b).ok();
     if new.exists() && !same(old, new) {
         return Err(io::ErrorKind::AlreadyExists.into());
     }
