@@ -305,3 +305,23 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [ ] Import STM32CubeIDE, Keil and IAR projects *(preview)*
 - [ ] Power measurement
 - [ ] Instruction trace and code coverage
+
+## 10. Automatic updates
+
+**Goal:** Keep the IDE, command line and engine on the same version without interrupting work.
+
+0 of 3 functions done, 0 in preview.
+
+### Work to do
+
+1. Build packages with GitHub Actions on version tags. Publish immutable GitHub Releases and signed metadata with the version, platform, architecture, URL, size and SHA-256 digest of each package.
+2. Check at startup and every 24 hours. Offer a manual check and a switch to disable automatic checks. Use Stable by default and offer Preview by choice.
+3. Show release notes and download in the background. Use The Update Framework (TUF) to verify signatures, expiry, version and package integrity before installation.
+4. Allow postponement. Install on restart only after all clients and engines are idle. Never interrupt a build, flash operation or debug session.
+5. Test upgrades on each supported system, including interrupted downloads, invalid signatures and failed starts. Restore the previous installation as a unit if the new version fails.
+
+### Functions
+
+- [ ] Check GitHub Releases for Stable or Preview updates, automatically or on request
+- [ ] Show release notes, download in the background and verify the signed update
+- [ ] Update the IDE, command line and engine together at a safe restart and recover the previous version on failure

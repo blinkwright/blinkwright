@@ -2,7 +2,7 @@
 
 # Features
 
-**151 of 169 done**, 10 in preview. The order of work is in the [roadmap](roadmap.md).
+**151 of 172 done**, 10 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -248,3 +248,13 @@
 | ThreadX: threads, queues, semaphores and timers<br><sub>Ports for Arm with one core. Tested on a NUCLEO-F401RE with its ST-LINK. Emulated Cortex-M0 and M4</sub> | [● Done](../crates/engine/tests/session.rs) | Trace and timing |
 | Power measurement<br><sub>STLINK-V3PWR first</sub> | ○ Planned | More hardware |
 | Instruction trace and code coverage<br><sub>Needs a trace probe such as J-Trace</sub> | ○ Planned | More hardware |
+
+## Application updates
+
+0 of 3 done
+
+| Function | Status | Step |
+| --- | --- | --- |
+| Check GitHub Releases for Stable or Preview updates, automatically or on request | ○ Planned | Automatic updates |
+| Show release notes, download in the background and verify the signed update | ○ Planned | Automatic updates |
+| Update the IDE, command line and engine together at a safe restart and recover the previous version on failure | ○ Planned | Automatic updates |

@@ -98,6 +98,18 @@ work = [
   "Import projects from STM32CubeIDE, Keil and IAR.",
 ]
 
+[[step]]
+id = "updates"
+name = "Automatic updates"
+goal = "Keep the IDE, command line and engine on the same version without interrupting work."
+work = [
+  "Build packages with GitHub Actions on version tags. Publish immutable GitHub Releases and signed metadata with the version, platform, architecture, URL, size and SHA-256 digest of each package.",
+  "Check at startup and every 24 hours. Offer a manual check and a switch to disable automatic checks. Use Stable by default and offer Preview by choice.",
+  "Show release notes and download in the background. Use The Update Framework (TUF) to verify signatures, expiry, version and package integrity before installation.",
+  "Allow postponement. Install on restart only after all clients and engines are idle. Never interrupt a build, flash operation or debug session.",
+  "Test upgrades on each supported system, including interrupted downloads, invalid signatures and failed starts. Restore the previous installation as a unit if the new version fails.",
+]
+
 [[area]]
 name = "Files and workspace"
 features = [
@@ -315,4 +327,12 @@ features = [
   { id = "threadx", step = "trace", name = "ThreadX: threads, queues, semaphores and timers", status = "done", proof = "shows_threads_and_objects_of_threadx", note = "Ports for Arm with one core. Tested on a NUCLEO-F401RE with its ST-LINK. Emulated Cortex-M0 and M4" },
   { id = "power", step = "reach", name = "Power measurement", note = "STLINK-V3PWR first" },
   { id = "etm", step = "reach", name = "Instruction trace and code coverage", note = "Needs a trace probe such as J-Trace" },
+]
+
+[[area]]
+name = "Application updates"
+features = [
+  { id = "update-check", step = "updates", name = "Check GitHub Releases for Stable or Preview updates, automatically or on request" },
+  { id = "update-download", step = "updates", name = "Show release notes, download in the background and verify the signed update" },
+  { id = "update-install", step = "updates", name = "Update the IDE, command line and engine together at a safe restart and recover the previous version on failure" },
 ]
