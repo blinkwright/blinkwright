@@ -7,6 +7,7 @@ mod install;
 mod pico;
 mod registers;
 mod sdk;
+mod sources;
 
 use std::{
     env,
@@ -17,12 +18,13 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
-pub use cube::{CUBE_F0, CUBE_F4, Part, TOOLS_VARIABLE, cube_available, cube_root};
+pub use cube::{CUBE_F0, CUBE_F4, TOOLS_VARIABLE, cube_available, cube_root};
 pub use frameworks::{Environment, EspIdf, esp_idf, framework_compilers, zephyr, zephyr_workspace};
 pub use install::{Download, download, install, licence, licence_text};
 pub use pico::{PicoBoard, missing_pico_sdk, pico, pico_boards, pico_sdk, pico_version};
 pub use registers::download_registers;
 pub use sdk::{idf_stable_target, idf_version, read_sdk_metadata, zephyr_version};
+pub use sources::Part;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -39,10 +41,11 @@ pub enum Tool {
     /// ST's drivers for a family of chips, for projects that use them.
     CubeF0,
     CubeF4,
+    PicoSdk,
 }
 
 impl Tool {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Compiler,
         Self::Cmake,
         Self::Ninja,
@@ -53,11 +56,15 @@ impl Tool {
         Self::Llvm,
         Self::CubeF0,
         Self::CubeF4,
+        Self::PicoSdk,
     ];
 
     /// Only some projects want it, so nothing is wrong without it.
     pub fn is_optional(self) -> bool {
-        matches!(self, Self::Llvm | Self::CubeF0 | Self::CubeF4)
+        matches!(
+            self,
+            Self::Llvm | Self::CubeF0 | Self::CubeF4 | Self::PicoSdk
+        )
     }
 
     pub fn name(self) -> &'static str {
@@ -72,6 +79,7 @@ impl Tool {
             Self::Emulator => "QEMU",
             Self::CubeF0 => "STM32CubeF0",
             Self::CubeF4 => "STM32CubeF4",
+            Self::PicoSdk => "Pico SDK",
         }
     }
 
@@ -87,6 +95,7 @@ impl Tool {
             Self::Emulator => "Runs programs on an emulated chip, without a board",
             Self::CubeF0 => "Optional, ST's drivers (HAL) for the STM32F0",
             Self::CubeF4 => "Optional, ST's drivers (HAL) for the STM32F4",
+            Self::PicoSdk => "Optional, for the Raspberry Pi Pico",
         }
     }
 
@@ -102,6 +111,7 @@ impl Tool {
             Self::Emulator => "https://www.qemu.org/download/",
             Self::CubeF0 => "https://www.st.com/en/embedded-software/stm32cubef0.html",
             Self::CubeF4 => "https://www.st.com/en/embedded-software/stm32cubef4.html",
+            Self::PicoSdk => "https://github.com/raspberrypi/pico-sdk",
         }
     }
 
@@ -116,6 +126,7 @@ impl Tool {
             Self::StProgrammer => &["STM32_Programmer_CLI"],
             Self::Emulator => &["qemu-system-arm"],
             Self::CubeF0 | Self::CubeF4 => &[cube::MANIFEST],
+            Self::PicoSdk => &[pico::START],
             Self::JLink if cfg!(target_os = "macos") => &["libjlinkarm.dylib"],
             Self::JLink if cfg!(windows) => &["JLink_x64.dll"],
             Self::JLink => &["libjlinkarm.so"],
@@ -132,11 +143,22 @@ impl Tool {
     }
 }
 
+/// What a tool is made of if it is source code.
+pub(crate) fn sources(tool: Tool) -> Option<sources::Sources> {
+    match tool {
+        Tool::PicoSdk => Some(pico::PICO_SDK),
+        _ => Some(cube::package(tool)?.sources),
+    }
+}
+
 /// `configured` comes from the settings. It wins over the search, and a wrong
 /// one is reported as missing instead of being replaced.
 pub fn find(tool: Tool, configured: Option<&Path>) -> Option<PathBuf> {
     if let Some(package) = cube::package(tool) {
         return package.find();
+    }
+    if tool == Tool::PicoSdk {
+        return Some(pico_sdk()?.join(pico::START));
     }
     let variable = || env::var_os(tool.variable()?).map(PathBuf::from);
     if let Some(path) = configured.map(Path::to_owned).or_else(variable) {

@@ -225,7 +225,7 @@ pub enum Command {
     Ports,
 
     /// Download missing tools: the official packages of the compiler, CMake,
-    /// Ninja, clangd, STM32CubeProgrammer and ST's drivers, for your user only
+    /// Ninja, clangd, STM32CubeProgrammer, ST's drivers and the Pico SDK, for your user only
     Install {
         /// Install only missing managed build tools for a starter, then check again
         #[arg(long, conflicts_with = "tools")]
@@ -738,6 +738,8 @@ pub enum Download {
     CubeF0,
     /// ST's drivers for the STM32F4. Only installed if it is named here
     CubeF4,
+    /// The SDK of the Raspberry Pi Pico. Only installed if it is named here
+    PicoSdk,
 }
 
 impl From<Download> for tools::Tool {
@@ -751,6 +753,7 @@ impl From<Download> for tools::Tool {
             Download::StProgrammer => Self::StProgrammer,
             Download::CubeF0 => Self::CubeF0,
             Download::CubeF4 => Self::CubeF4,
+            Download::PicoSdk => Self::PicoSdk,
         }
     }
 }

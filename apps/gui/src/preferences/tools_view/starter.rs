@@ -145,6 +145,7 @@ impl StarterTools {
 fn reason(check: &Check) -> &str {
     match check.purpose {
         "build" if check.name.starts_with("STM32Cube") => "ST’s drivers for your program",
+        "build" if check.name == "Pico SDK" => "The library that your program uses",
         "build" => "Builds your program",
         "ST-LINK flash" => "Writes the program with an ST-LINK",
         "J-Link alternative" | "J-Link debug" => "Only if you use a J-Link",

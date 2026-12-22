@@ -822,7 +822,7 @@ fn run(arguments: Arguments) -> Result<bool> {
 }
 
 /// All tools, with the places of those that are there.
-fn find_tools() -> [(Tool, Option<PathBuf>); 10] {
+fn find_tools() -> [(Tool, Option<PathBuf>); 11] {
     let settings = settings::folder().map(|folder| folder.join("settings.toml"));
     let settings = settings.and_then(|path| Settings::load(&path).ok());
     let chosen = settings.unwrap_or_default().tools;
@@ -914,6 +914,7 @@ fn doctor(folder: &Path, json: bool) {
                 match tool {
                     Tool::CubeF0 => "cube-f0",
                     Tool::CubeF4 => "cube-f4",
+                    Tool::PicoSdk => "pico-sdk",
                     _ => "llvm",
                 },
             )),

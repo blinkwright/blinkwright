@@ -1090,6 +1090,35 @@ fn firmware_size_agrees_between_command_line_and_assistant() {
     fs::remove_dir_all(dir).unwrap();
 }
 
+#[test]
+fn offers_the_pico_sdk() {
+    let dir = std::env::temp_dir().join(format!("blinkwright-sdk-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let check = || {
+        let output = Command::new(env!("CARGO_BIN_EXE_blinkwright"))
+            .current_dir(&dir)
+            .env("HOME", &dir)
+            .env("USERPROFILE", &dir)
+            .env("BLINKWRIGHT_CONFIG", dir.join("config"))
+            .env_remove("PICO_SDK_PATH")
+            .args(["starters", "--board", "pico2", "--json"])
+            .output()
+            .unwrap();
+        let checks: Vec<Value> = serde_json::from_slice(&output.stdout).unwrap();
+        let mut checks = checks.into_iter();
+        checks.find(|check| check["name"] == "Pico SDK").unwrap()
+    };
+    let missing = check();
+    assert_eq!(missing["install"], "blinkwright install pico-sdk");
+    assert_eq!(missing["package"]["id"], "pico-sdk-2.3.1");
+    let sdk = dir.join("config/tools/pico-sdk-2.3.1");
+    fs::create_dir_all(&sdk).unwrap();
+    fs::write(sdk.join("pico_sdk_init.cmake"), "").unwrap();
+    let found = check();
+    assert!(found["found"] == true && found["package"].is_null());
+    fs::remove_dir_all(dir).unwrap();
+}
+
 /// Needs the SDK of the Pico, a compiler, CMake and Ninja.
 #[test]
 fn builds_a_program_for_the_pico() {

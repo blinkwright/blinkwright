@@ -80,7 +80,7 @@ Checks report `detected_version` from local Zephyr and ESP-IDF metadata when ava
 
 The check uses local paths and settings without running SDK scripts. Found tools may still need configuration or compatible versions. Missing tools do not block creation. The JSON report includes vendor links, known download sizes and available install commands.
 
-The last page of a new project lists what the board needs, with sizes. **Install all** brings the compiler, CMake, Ninja, STM32CubeProgrammer and, for a HAL project, ST's drivers in one step, for your user only. STM32CubeProgrammer has a licence of ST. Its text is shown first, and you can also install only the others. The page notices by itself when a program from a website, such as the J-Link software, is there. Then **Create and build** is ready.
+The last page of a new project lists what the board needs, with sizes. **Install all** brings the compiler, CMake, Ninja, STM32CubeProgrammer and, if the project needs them, ST's drivers or the Pico SDK in one step, for your user only. STM32CubeProgrammer has a licence of ST. Its text is shown first, and you can also install only the others. The page notices by itself when a program from a website, such as the J-Link software, is there. Then **Create and build** is ready.
 
 On the command line, `blinkwright install --board nucleo-f446re` does the same. It leaves out STM32CubeProgrammer. Read its licence with `blinkwright install st-programmer`, and accept it with `blinkwright install st-programmer --accept-licence`. An assistant cannot accept it over MCP.
 
@@ -567,7 +567,9 @@ If a part of the program lies in a flash memory beside an STM32, ST's programmer
 
 ### Raspberry Pi Pico
 
-A project belongs to the Pico SDK if its `CMakeLists.txt` includes `pico_sdk_import.cmake`. Blinkwright finds the SDK through `PICO_SDK_PATH`, in the folder of Raspberry Pi's extension for VS Code, and as `pico-sdk` or `pico-sdk-…` in the home folder, `~/pico` and `~/opt`.
+A project belongs to the Pico SDK if its `CMakeLists.txt` includes `pico_sdk_import.cmake`. The last page of a new project installs the SDK, and so do *Settings → Tools* and `blinkwright install pico-sdk`. This gets version 2.3.1 with its libraries, 19 MB, but without BTstack. For Bluetooth, clone the SDK with its submodules instead. The driver for the radio of the W boards has a licence of its own, `lib/cyw43-driver/LICENSE.RP`, which allows its use with chips of Raspberry Pi.
+
+An SDK that is already there is used first. Blinkwright finds it through `PICO_SDK_PATH`, in the folder of Raspberry Pi's extension for VS Code, and as `pico-sdk` or `pico-sdk-…` in the home folder, `~/pico` and `~/opt`.
 
 ```bash
 blinkwright new blink --board pico2     # or pico

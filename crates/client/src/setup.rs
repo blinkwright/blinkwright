@@ -145,12 +145,19 @@ impl Check {
         // The folder that the user names wins, so another one would not help.
         if std::env::var_os(variable).is_some_and(|value| !value.is_empty()) {
             check.instructions = (!found).then_some(correct);
-        } else if let Some(download) = tools::download(tool).filter(|_| !found) {
-            check.package = Some(Package::new(tool, download));
-            check.download_bytes = Some(download.size);
-            check.install = Some(install);
+        } else if !found {
+            check.offer(tool, install);
         }
         check
+    }
+
+    /// Lets the user install what is missing.
+    fn offer(&mut self, tool: Tool, command: &'static str) {
+        if let Some(download) = tools::download(tool) {
+            self.package = Some(Package::new(tool, download));
+            self.download_bytes = Some(download.size);
+            self.install = Some(command);
+        }
     }
 
     pub fn summary(&self) -> String {
@@ -260,9 +267,7 @@ pub fn inspect(folder: &Path, starter: &Starter, compiler: Option<&Path>) -> Vec
             let mut check = Check::sdk("Pico SDK", "build", sdk.is_some(), GUIDE);
             check.detected_version = sdk.as_deref().and_then(tools::pico_version);
             if !check.found {
-                check.instructions = Some(
-                    "Clone pico-sdk with its submodules into your home folder, or set PICO_SDK_PATH.",
-                );
+                check.offer(Tool::PicoSdk, "blinkwright install pico-sdk");
             }
             list.push(check);
             list.push(host(Tool::Compiler, "build"));

@@ -14,7 +14,7 @@ use std::{
 use sha2::{Digest, Sha256};
 use ureq::tls::{RootCerts, TlsConfig};
 
-use crate::{Tool, cube};
+use crate::{Tool, cube, pico, sources, sources::Part};
 
 /// More than any licence has.
 const MOST_LICENCE: u64 = 4 * 1024 * 1024;
@@ -26,7 +26,7 @@ pub struct Download {
     pub size: u64,
     /// Empty if it is put together from several parts, which have their own.
     sha256: &'static str,
-    pub parts: &'static [cube::Part],
+    pub parts: &'static [Part],
     /// The folder that it becomes.
     folder: &'static str,
     /// Where the programs are in it.
@@ -106,13 +106,13 @@ macro_rules! atfe {
 
 fn package(tool: Tool, os: &str, arch: &str) -> Option<Download> {
     // Source code, so the same for every computer.
-    if let Some(cube) = cube::package(tool) {
+    if let Some(sources) = sources(tool) {
         return Some(Download {
-            url: cube.release,
-            size: cube.size(),
+            url: sources.release,
+            size: sources.size(),
             sha256: "",
-            parts: cube.parts,
-            folder: cube.folder,
+            parts: sources.parts,
+            folder: sources.folder,
             programs: "",
         });
     }
@@ -473,18 +473,23 @@ fn install_into(
     if unpacked.try_exists()? {
         fs::remove_dir_all(&unpacked)?;
     }
-    let cube = cube::package(tool);
+    let sources = sources(tool);
     // The tool appears under its name only when it is complete.
     let result = fs::create_dir_all(&unpacked)
-        .and_then(|()| match cube {
-            Some(cube) => fetch_parts(cube.parts, &package, &unpacked, progress),
+        .and_then(|()| match sources {
+            Some(sources) => fetch_parts(sources.parts, &package, &unpacked, progress),
             None => fetch(download, &package, progress).and_then(|()| unpack(&package, &unpacked)),
         })
         .and_then(|()| {
-            if cube.is_some_and(|cube| !cube.is_complete(&unpacked)) {
+            let complete = match (tool, cube::package(tool)) {
+                (Tool::PicoSdk, _) => pico::is_complete(&unpacked),
+                (_, Some(cube)) => cube.is_complete(&unpacked),
+                _ => true,
+            };
+            if !complete {
                 return Err(io::Error::other("the package is not complete"));
             }
-            let suffix = if cube.is_some() { "" } else { suffix };
+            let suffix = if sources.is_some() { "" } else { suffix };
             let name = format!("{}{suffix}", tool.programs()[0]);
             let content = only_folder(&unpacked)?.unwrap_or_else(|| unpacked.clone());
             if !content.join(download.programs).join(&name).is_file() {
@@ -500,7 +505,7 @@ fn install_into(
 
 /// Downloads the parts one after the other. `progress` sees them as one file.
 fn fetch_parts(
-    parts: &[cube::Part],
+    parts: &[Part],
     file: &Path,
     folder: &Path,
     mut progress: impl FnMut(u64) -> bool,
@@ -815,12 +820,12 @@ mod tests {
         assert_eq!(package(Tool::JLink, "linux", "x86_64"), None);
     }
 
-    /// Downloads 45 MB: `cargo test -p tools -- --ignored cube`.
+    /// Downloads 65 MB: `cargo test -p tools -- --ignored source_packages`.
     #[test]
     #[ignore = "needs the internet"]
-    fn the_cube_packages_are_complete() {
-        let folder = env::temp_dir().join(format!("blinkwright-cubes-{}", std::process::id()));
-        for tool in [Tool::CubeF0, Tool::CubeF4] {
+    fn the_source_packages_are_complete() {
+        let folder = env::temp_dir().join(format!("blinkwright-sources-{}", std::process::id()));
+        for tool in [Tool::CubeF0, Tool::CubeF4, Tool::PicoSdk] {
             let download = download(tool).unwrap();
             let mut seen = 0;
             let manifest = install_into(&folder, tool, &download, ".exe", |bytes| {
@@ -828,7 +833,7 @@ mod tests {
                 seen = bytes;
                 true
             });
-            assert!(manifest.unwrap().ends_with("package.xml"));
+            assert!(manifest.unwrap().ends_with(tool.programs()[0]));
             assert_eq!(seen, download.size);
         }
         fs::remove_dir_all(folder).unwrap();

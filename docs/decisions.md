@@ -106,6 +106,14 @@ A program that was installed with ST's own installer or with `cube` is found and
 
 ## 15. STM32CubeF0 and F4 are put together from ST's repositories
 
-ST's package for the F4 has 1.7 GB, nearly all of it examples, and ST offers no download of it at a fixed address without a login that we know of. Its release on GitHub names the exact commits of the HAL and of the headers of the chips. Blinkwright downloads these, the CMSIS headers, the licence and `package.xml`, each with a fixed SHA-256, in `crates/tools/src/cube.rs`. The CMSIS headers come from ST's repository `cmsis-core`, at the version whose folder `Include` has the same Git hash as in the release.
+ST's package for the F4 has 1.7 GB, nearly all of it examples, and ST offers no download of it at a fixed address without a login that we know of. Its release on GitHub names the exact commits of the HAL and of the headers of the chips. Blinkwright downloads these, the CMSIS headers, the licence and `package.xml`, each with a fixed SHA-256, in `crates/tools/src/cube.rs`. `sources.rs` beside it puts such packages together. The CMSIS headers come from ST's repository `cmsis-core`, at the version whose folder `Include` has the same Git hash as in the release.
 
 The result goes into the folder of Blinkwright and not into `STM32Cube/Repository`, because STM32CubeMX would take it for a complete package. All parts are under BSD-3-Clause or Apache-2.0, so nothing has to be accepted. The checksums are those of archives that GitHub makes. If GitHub ever packs them differently, the installation refuses them, and the checksums must be renewed.
+
+## 16. The Pico SDK without BTstack
+
+The Pico SDK is put together in the same way, from Raspberry Pi's release and the submodules that it names, in `crates/tools/src/pico.rs`. BTstack is left out: it has 71 of 90 MB, only Bluetooth needs it, and its licence has terms of its own. Who needs it clones the SDK, which is then found first.
+
+## 17. Where QEMU comes from
+
+**Open.** The emulator needs QEMU, and so far the user installs it. The QEMU project itself publishes only its source, and refers to Homebrew and MacPorts on macOS and to MSYS2 or Stefan Weil's installers on Windows. Two others offer programs that need no installer: the xPack project (9.2.4, 34 to 43 MB, for all our systems) and the host tools of the Zephyr SDK. Neither was run here, and it is not known whether the second contains QEMU for Arm on every system. Both would add a project that we depend on, so the owner decides.
