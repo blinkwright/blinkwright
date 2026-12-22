@@ -84,6 +84,7 @@ The interface is what makes Blinkwright better than other IDEs, so clarity comes
 - ESP-IDF prints no crash on the serial port after a debugger was connected. To test the monitor, let the program crash by itself.
 - A SoftDevice of Nordic stops the program if something writes to its peripherals, also if it was the debugger. It enters its fault handler with 0x1001. See `unwatched` in `crates/probe/src/swo.rs`.
 - The trace unit (ITM) of a Cortex-M stays on after a session and after a reset. If nobody takes its text, a program that prints over SWO waits forever. `swo::stop_left_over` in `crates/probe` switches it off.
+- An ST-LINK takes no command while an answer is left in it, and no answer arrives after a stall until `clear_halt`. But `clear_halt` without a stall loses the next answer. See `crates/probe-stlink/src/usb.rs`.
 - STM32CubeProgrammer 2.14 and 2.24 list one probe with the serial number of the other if an ST-LINK/V2-1 and an STLINK-V3 are connected to a Mac. `sn=` then reaches the wrong board. `check_probe` in `crates/probe-stlink/src/programmer.rs` refuses to write.
 - SEGGER's functions have nearly the same names: `JLINKARM_GetNumBPs` counts the breakpoints that are set, not the free ones.
 - An engine keeps running after its window or command ends. Stop the old one after a new build, or it still answers: `pkill -f "blinkwright engine"` and `pkill -9 -f "blinkwright-ide engine"`. Without `-9` the one of the window stays.

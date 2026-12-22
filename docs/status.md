@@ -20,6 +20,8 @@ The details are in [hardware.md](hardware.md).
 
 ## Current development
 
+- The ST-LINK/V2-1 of the STM32F746G-DISCO refuses the command that opens the access port of the chip (firmware J41), so the board could not be tested again. STM32CubeProgrammer 2.24 fails with it too. The same board had passed all checks before. A reset over USB did not help. The reason is not known.
+- After such a refusal, or if a debugger was killed before it read an answer, an ST-LINK took no command any more. Blinkwright now clears the refusal, throws away what is left, and says what to do with the probe. Tried with this probe: with an answer left in it on purpose, and with four refused connections in a row.
 - The NUCLEO-F446RE with its J-Link passed all 21 checks that apply again, the automatic run of the window and a session over MCP. Its HAL starter changed the LED pin every 500 ms and passed the same 21 checks. Its plain starter passed 15.
 - **Debug → Erase the Chip…** and `blinkwright erase` empty the whole flash of an STM32, with protocol +36. On the NUCLEO-F446RE the flash was empty at four places, a wrong name was refused, and the program could be written again. Not tried with an ST-LINK. Assistants have no tool for it.
 - The use of the stack was unknown for a program without any variables, such as the plain starter. It now takes the end from the linker script. `test-board` skips the checks of SWO in place of failing if nobody knows the speed of the core.
