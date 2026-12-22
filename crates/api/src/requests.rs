@@ -965,7 +965,10 @@ impl Object {
 impl Timer {
     fn state(&self, ticks_per_second: Option<u32>) -> String {
         let time = |ticks: u32| match ticks_per_second {
-            Some(rate) if rate > 0 => format!("{} ms", f64::from(ticks) * 1e3 / f64::from(rate)),
+            Some(rate) if rate > 0 => {
+                let microseconds = (f64::from(ticks) * 1e6 / f64::from(rate)).round();
+                format!("{} ms", microseconds / 1e3)
+            }
             _ => format!("{ticks} ticks"),
         };
         let mut parts = vec![match (self.active, self.left) {
@@ -1154,5 +1157,27 @@ impl Breakpoint {
             file: self.file.clone(),
             line: self.line,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tells_the_times_of_a_timer() {
+        let timer = Timer {
+            active: true,
+            period: Some(1639),
+            left: Some(10),
+            function: Some("tick".into()),
+        };
+        assert_eq!(
+            timer.state(None),
+            "ends in 10 ticks, every 1639 ticks, tick"
+        );
+        // The clock of Nordic does not divide a second into milliseconds.
+        let state = timer.state(Some(32768));
+        assert_eq!(state, "ends in 0.305 ms, every 50.018 ms, tick");
     }
 }

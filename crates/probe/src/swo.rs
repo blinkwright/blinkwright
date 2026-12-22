@@ -3,7 +3,10 @@
 //! The units of the core are the same in all chips. Only the way to the pin
 //! differs between the manufacturers.
 
-use std::{thread, time::Duration};
+use std::{
+    thread,
+    time::{Duration, Instant},
+};
 
 use crate::{Access, Error, Probe, Result, Watchpoint, cortex_m::DWT_COMP0};
 
@@ -34,6 +37,11 @@ const ITM_LOCK: u32 = 0xE000_0FB0;
 const ITM_KEY: u32 = 0xC5AC_CE55;
 /// On, with time, synchronisation and the packets of the DWT, as source 1.
 const ITM_ON: u32 = 1 << 16 | 0b1111;
+
+/// It still has something to send.
+const ITM_BUSY: u32 = 1 << 23;
+/// Longest time to wait for that.
+const SENDING: Duration = Duration::from_millis(50);
 
 const TPIU_WIDTH: u32 = 0xE004_0004;
 const TPIU_DIVIDER: u32 = 0xE004_0010;
@@ -232,21 +240,31 @@ fn stop_record(probe: &mut dyn Probe) -> Result<()> {
 
 /// Ends it. The pin belongs to the program again after the next reset.
 pub fn stop(probe: &mut dyn Probe) -> Result<()> {
+    // First what makes events, then the unit that sends them. What is left in
+    // it would come out at the start of the next record, as part of that one.
     let quiet = write(probe, ITM_PORTS, 0)
-        .and_then(|()| write(probe, ITM_CONTROL, 0))
         .and_then(|()| set(probe, DWT_CONTROL, DWT_SAMPLES | DWT_EXCEPTIONS, 0))
-        .and_then(|()| stop_record(probe));
+        .and_then(|()| stop_record(probe))
+        .and_then(|()| wait_until_sent(probe));
+    let quiet = quiet.and(write(probe, ITM_CONTROL, 0));
     probe.stop_trace()?;
     quiet
+}
+
+/// Gives up after a while, because a pin without a clock never sends.
+fn wait_until_sent(probe: &mut dyn Probe) -> Result<()> {
+    let end = Instant::now() + SENDING;
+    while probe.read_u32(ITM_CONTROL)? & ITM_BUSY != 0 && Instant::now() < end {
+        thread::sleep(Duration::from_millis(1));
+    }
+    Ok(())
 }
 
 /// Ends what a debugger has left on that could not end in order. A program that
 /// writes to the trace would wait forever, and no reset helps. What the program
 /// has switched on by itself stays.
 pub fn stop_left_over(probe: &mut dyn Probe) -> Result<()> {
-    // Without the flag that tells whether it is sending.
-    const SETTINGS: u32 = !(1 << 23);
-    if probe.read_u32(ITM_CONTROL)? & SETTINGS == ITM_ON {
+    if probe.read_u32(ITM_CONTROL)? & !ITM_BUSY == ITM_ON {
         stop(probe)?;
     }
     Ok(())
@@ -274,6 +292,8 @@ pub fn divider(source_hz: u32, fastest: u32, can: impl Fn(u32) -> bool) -> Optio
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashMap;
+
     use super::*;
 
     #[test]
@@ -315,5 +335,107 @@ mod tests {
         assert_eq!(samples_reload(168_000_000), 15);
         assert_eq!(samples_reload(64_000_000), 11);
         assert_eq!(samples_reload(8_000_000), 0);
+    }
+
+    /// A chip whose trace unit sends for a while after its last event.
+    #[derive(Default)]
+    struct Chip {
+        memory: HashMap<u32, u32>,
+        /// How often it still answers that it sends.
+        left: u32,
+        lost: bool,
+    }
+
+    impl Probe for Chip {
+        fn read_memory(&mut self, address: u32, data: &mut [u8]) -> Result<()> {
+            let mut value = self.memory.get(&address).copied().unwrap_or(0);
+            if address == ITM_CONTROL && self.left > 0 {
+                value |= ITM_BUSY;
+                self.left -= 1;
+            }
+            data.copy_from_slice(&value.to_le_bytes()[..data.len()]);
+            Ok(())
+        }
+
+        fn write_memory(&mut self, address: u32, data: &[u8]) -> Result<()> {
+            let value = u32::from_le_bytes(data.try_into().unwrap());
+            if address == ITM_CONTROL && value == 0 {
+                let records = self.memory[&(DWT_COMP0 + 8)] != 0;
+                self.lost = records || self.left > 0;
+            }
+            self.memory.insert(address, value);
+            Ok(())
+        }
+
+        fn stop_trace(&mut self) -> Result<()> {
+            Ok(())
+        }
+
+        fn version(&self) -> String {
+            unimplemented!()
+        }
+        fn target_voltage_mv(&mut self) -> Result<Option<u32>> {
+            unimplemented!()
+        }
+        fn halted(&mut self) -> Result<Option<crate::Halt>> {
+            unimplemented!()
+        }
+        fn halt(&mut self) -> Result<()> {
+            unimplemented!()
+        }
+        fn run(&mut self) -> Result<()> {
+            unimplemented!()
+        }
+        fn step(&mut self) -> Result<()> {
+            unimplemented!()
+        }
+        fn reset_and_halt(&mut self) -> Result<()> {
+            unimplemented!()
+        }
+        fn read_register(&mut self, _: crate::Register) -> Result<u32> {
+            unimplemented!()
+        }
+        fn write_register(&mut self, _: crate::Register, _: u32) -> Result<()> {
+            unimplemented!()
+        }
+        fn breakpoint_limit(&mut self) -> Result<usize> {
+            unimplemented!()
+        }
+        fn set_breakpoint(&mut self, _: u32) -> Result<()> {
+            unimplemented!()
+        }
+        fn clear_breakpoint(&mut self, _: u32) -> Result<()> {
+            unimplemented!()
+        }
+        fn watchpoint_limits(&mut self) -> Result<crate::WatchpointLimits> {
+            unimplemented!()
+        }
+        fn set_watchpoint(&mut self, _: &Watchpoint) -> Result<()> {
+            unimplemented!()
+        }
+        fn clear_watchpoint(&mut self, _: &Watchpoint) -> Result<()> {
+            unimplemented!()
+        }
+        fn watchpoint_hit(&mut self) -> Result<Option<u32>> {
+            unimplemented!()
+        }
+        fn program(&mut self, _: &std::path::Path) -> Result<()> {
+            unimplemented!()
+        }
+    }
+
+    /// Otherwise it comes out at the start of the next record.
+    #[test]
+    fn sends_everything_before_it_stops() {
+        let mut chip = Chip {
+            left: 3,
+            ..Chip::default()
+        };
+        chip.memory.insert(DWT_CONTROL, 4 << DWT_UNITS);
+        chip.memory.insert(ITM_CONTROL, ITM_ON);
+        chip.memory.insert(DWT_COMP0 + 8, 0b1101);
+        stop(&mut chip).unwrap();
+        assert_eq!(chip.memory[&ITM_CONTROL], 0);
+        assert!(!chip.lost);
     }
 }

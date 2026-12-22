@@ -226,11 +226,11 @@
 | Function | Status | Step |
 | --- | --- | --- |
 | SWO: messages, interrupts and program counter<br><sub>Tested on an STM32F4 with J-Link and ST-LINK, and on an nRF52832 with J-Link</sub> | ◐ Preview | Trace and timing |
-| Record each access to a variable<br><sub>Up to four at once on Cortex-M3, M4 and M7, over SWO. Tested on an STM32F446 with J-Link</sub> | ◐ Preview | Trace and timing |
-| One timeline for interrupts, tasks, variables and messages<br><sub>Over SWO. Tested on an STM32F446 with J-Link, also with FreeRTOS. Messages over RTT have no time and are not in it</sub> | ◐ Preview | Trace and timing |
+| Record each access to a variable<br><sub>Up to four at once on Cortex-M3, M4 and M7, over SWO. Tested on an STM32F4 with J-Link and ST-LINK, and on an nRF52832 with J-Link</sub> | ◐ Preview | Trace and timing |
+| One timeline for interrupts, tasks, variables and messages<br><sub>Over SWO. Tested on an STM32F4 with J-Link and ST-LINK, and on an nRF52832 with J-Link, also with FreeRTOS and Zephyr. Messages over RTT have no time and are not in it</sub> | ◐ Preview | Trace and timing |
 | Where the time goes, by function and interrupt<br><sub>Tested on an STM32F4 with J-Link and ST-LINK, and on an nRF52832 with J-Link</sub> | ◐ Preview | Trace and timing |
 | FreeRTOS: tasks with their stacks and state<br><sub>Emulated Cortex-M3, M4 and M33, ESP32, ESP32-C3 and S3. Tested on an ESP32-C6</sub> | ◐ Preview | Trace and timing |
-| Queues, semaphores, mutexes and timers of FreeRTOS and Zephyr<br><sub>Emulated Cortex-M4. FreeRTOS was tested on an STM32F446 with J-Link</sub> | ◐ Preview | Trace and timing |
+| Queues, semaphores, mutexes and timers of FreeRTOS and Zephyr<br><sub>Emulated Cortex-M4. Tested with FreeRTOS on an STM32F446 and with Zephyr on an nRF52832, both with J-Link</sub> | ◐ Preview | Trace and timing |
 | ThreadX: threads, queues, semaphores and timers | ○ Planned | Trace and timing |
 | Power measurement<br><sub>STLINK-V3PWR first</sub> | ○ Planned | More hardware |
 | Instruction trace and code coverage<br><sub>Needs a trace probe such as J-Trace</sub> | ○ Planned | More hardware |
