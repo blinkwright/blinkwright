@@ -493,3 +493,19 @@ passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoi
 [result.skipped]
 restart = "only for ESP32 so far"
 threads = "the program has no threads"
+
+[[result]]
+setup = "stm32-jlink-onboard"
+board = "STM32F746G-DISCO"
+date = "2026-12-22"
+version = "0.0.1+30"
+computer = "macos aarch64"
+chip = "STM32F746NG"
+probe = "J-Link, SEGGER library 10.14"
+speed_khz = 4000
+voltage_mv = 3300
+passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoint", "live", "live-memory", "watchpoint", "halt", "peripherals", "options", "swo", "accesses", "timeline", "fault", "reset", "swo-left", "attach-memory", "attach"]
+
+[result.skipped]
+restart = "only for ESP32 so far"
+threads = "the program has no threads"

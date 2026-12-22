@@ -46,6 +46,17 @@ struct DeviceInfo {
     rest: [u64; 256],
 }
 
+type Configure = unsafe extern "C" fn(*const c_char) -> c_int;
+type ReadPort = unsafe extern "C" fn(u8, u8, *mut u32) -> c_int;
+type WritePort = unsafe extern "C" fn(u8, u8, u32) -> c_int;
+
+/// The two sets of registers behind the wires of a CoreSight chip.
+#[derive(Clone, Copy)]
+pub enum Port {
+    Debug = 0,
+    Access = 1,
+}
+
 type SwoControl = unsafe extern "C" fn(u32, *mut c_void) -> c_int;
 type SwoRead = unsafe extern "C" fn(*mut u8, u32, *mut u32);
 
@@ -94,6 +105,8 @@ const RESET_LINE: c_int = 2;
 /// Breakpoint for Thumb code, in hardware or in flash as the library decides.
 const BREAKPOINT_THUMB: u32 = 0xFFFF_FFF2;
 
+const NO_PORT: &str = "the debug port of the chip does not answer";
+
 pub struct Library {
     path: PathBuf,
     get_version: Plain,
@@ -120,6 +133,9 @@ pub struct Library {
     download_file: DownloadFile,
     device_info: GetDevice,
     get_hw_status: GetHwStatus,
+    configure: Configure,
+    read_port: ReadPort,
+    write_port: WritePort,
     swo_control: SwoControl,
     swo_read: SwoRead,
     // Declared last: the functions above are valid only while it is loaded.
@@ -181,6 +197,9 @@ impl Library {
             download_file: symbol!("JLINK_DownloadFile"),
             device_info: symbol!("JLINKARM_DEVICE_GetInfo"),
             get_hw_status: symbol!("JLINKARM_GetHWStatus"),
+            configure: symbol!("JLINKARM_CORESIGHT_Configure"),
+            read_port: symbol!("JLINKARM_CORESIGHT_ReadAPDPReg"),
+            write_port: symbol!("JLINKARM_CORESIGHT_WriteAPDPReg"),
             swo_control: symbol!("JLINKARM_SWO_Control"),
             swo_read: symbol!("JLINKARM_SWO_Read"),
             _handle: handle,
@@ -242,13 +261,39 @@ impl Library {
         }
     }
 
-    pub fn connect(&self, interface: c_int, speed_khz: u32) -> Result<()> {
+    pub fn select_wires(&self, interface: c_int, speed_khz: u32) {
         // SAFETY: plain integer arguments, on an open connection.
-        let result = unsafe {
+        unsafe {
             (self.tif_select)(interface);
             (self.set_speed)(speed_khz);
-            (self.connect)()
-        };
+        }
+    }
+
+    /// Prepares the wires for [`Self::read_port`], without looking for a core.
+    pub fn start_raw(&self) -> Result<()> {
+        // SAFETY: an empty C string is right for SWD.
+        check(unsafe { (self.configure)(c"".as_ptr()) }, NO_PORT)
+    }
+
+    pub fn read_port(&self, port: Port, register: u8) -> Result<u32> {
+        let mut value = 0;
+        // SAFETY: `value` is written only during the call.
+        let result = unsafe { (self.read_port)(register, port as u8, &mut value) };
+        check(result, NO_PORT).map(|()| value)
+    }
+
+    pub fn write_port(&self, port: Port, register: u8, value: u32) -> Result<()> {
+        // SAFETY: plain integer arguments, on an open connection.
+        check(
+            unsafe { (self.write_port)(register, port as u8, value) },
+            NO_PORT,
+        )
+    }
+
+    /// Resets the chip if the core does not answer at once.
+    pub fn connect(&self) -> Result<()> {
+        // SAFETY: no arguments, on an open connection.
+        let result = unsafe { (self.connect)() };
         if result < 0 {
             return Err(Error::Target(format!(
                 "J-Link cannot connect (code {result}); check power, wiring and device name"

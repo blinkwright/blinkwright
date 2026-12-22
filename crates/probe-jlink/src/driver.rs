@@ -5,7 +5,10 @@
 
 use std::{collections::HashMap, ffi::CString, path::Path};
 
-use crate::library::{HwStatus, Library};
+use crate::{
+    library::{HwStatus, Library},
+    raw::Raw,
+};
 use probe::{
     Error, Halt, Interface, Options, Probe, ProbeInfo, ProbeKind, Register, Result, Watchpoint,
     WatchpointLimits,
@@ -77,7 +80,16 @@ impl JLink {
         if options.under_reset {
             jlink.library.use_reset_line();
         }
-        jlink.library.connect(interface, options.speed_khz)?;
+        jlink.library.select_wires(interface, options.speed_khz);
+        let bus = probe::sleep::bus_clock(device)
+            .filter(|_| options.interface == Interface::Swd && !options.under_reset);
+        if let Some(bus) = bus
+            // Without power or wires, `connect` says what to check.
+            && let Ok(mut raw) = Raw::open(&jlink.library)
+        {
+            bus.wake(&mut raw)?;
+        }
+        jlink.library.connect()?;
         if options.under_reset {
             jlink.library.reset()?;
         }

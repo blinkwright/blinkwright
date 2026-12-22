@@ -94,6 +94,12 @@ Without `--record`, the exit code tells whether a check failed, for automated te
 
 ### STM32F746G-DISCO, 2026-12-22
 
+`stm32-jlink-onboard` · STM32F746NG · J-Link, SEGGER library 10.14 at 4000 kHz, 3300 mV · version 0.0.1+30 · macos aarch64
+
+● program · ● verify · ● registers · ● memory · ● step · ● stack · ● breakpoint · ● live · ● live-memory · ● watchpoint · ● halt · – threads · ● peripherals · ● options · ● swo · ● accesses · ● timeline · – restart · ● fault · ● reset · ● attach · ● swo-left · ● attach-memory
+
+### STM32F746G-DISCO, 2026-12-22
+
 `stm32-stlink-onboard` · STM32F746NG · ST-LINK/V2-1, ST-LINK/V2-1, firmware J41 at 4000 kHz, 3229 mV · version 0.0.1+30 · macos aarch64
 
 ● program · ● verify · ● registers · ● memory · ● step · ● stack · ● breakpoint · ● live · ● live-memory · ● watchpoint · ● halt · – threads · ● peripherals · ● options · ● swo · ● accesses · ● timeline · – restart · ● fault · ● reset · ● attach · ● swo-left · ● attach-memory

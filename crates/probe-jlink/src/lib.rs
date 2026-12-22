@@ -2,6 +2,7 @@
 //! serializes operations through the same Probe interface as other drivers.
 mod driver;
 mod library;
+mod raw;
 mod transport;
 
 use probe::{
