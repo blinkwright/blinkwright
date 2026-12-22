@@ -10,6 +10,7 @@ use git::{
     Branch, Change, Done, Error, Kind, Operation, Programs, Pull, Push, Repository, Snapshot, Stash,
 };
 use gpui_kit::*;
+use versions::Generated;
 
 use super::{
     count,
@@ -101,6 +102,8 @@ pub enum Action {
     Stash(String),
     Unstash(String),
     DropStash(String),
+    /// Brings them to the commits that the project expects.
+    UpdateSubmodules(Vec<PathBuf>),
     Fetch,
     Pull(Pull),
     Push(Push),
@@ -124,6 +127,7 @@ impl Action {
             Self::Merge(_) => "Merging",
             Self::Rebase(_) => "Rebasing",
             Self::Fetch => "Looking for new commits",
+            Self::UpdateSubmodules(_) => "Updating submodules",
             Self::Pull(_) => "Pulling",
             Self::Push(_) | Self::AddRemote { .. } => "Pushing",
             _ => "Working",
@@ -141,6 +145,7 @@ impl Action {
             Self::Merge(name) => format!("Cannot merge {name}"),
             Self::Rebase(name) => format!("Cannot rebase onto {name}"),
             Self::Fetch => "Cannot reach the server".into(),
+            Self::UpdateSubmodules(_) => "Cannot update the submodules".into(),
             Self::Pull(_) => "Cannot pull".into(),
             Self::Push(_) | Self::AddRemote { .. } => "Cannot push".into(),
             _ => "Git refused".into(),
@@ -163,6 +168,7 @@ impl Action {
             Self::Revert(_) => "A new commit takes the old one back.".into(),
             Self::Proceed(operation, _) => format!("{} finished.", operation.name()),
             Self::Abort(operation) => format!("{} cancelled. All is as before.", operation.name()),
+            Self::UpdateSubmodules(_) => "The submodules are as the project expects.".into(),
             Self::Pull(_) => "Up to date with the server.".into(),
             Self::Push(_) | Self::AddRemote { .. } => "Pushed.".into(),
             Self::Tag { name, .. } => format!("Tag {name} created."),
@@ -248,6 +254,7 @@ impl Action {
             Self::Stash(name) => git.stash(name)?,
             Self::Unstash(commit) => return git.unstash(commit),
             Self::DropStash(commit) => git.drop_stash(commit)?,
+            Self::UpdateSubmodules(paths) => git.update_submodules(paths)?,
             Self::Fetch => git.fetch()?,
             Self::Pull(how) => return git.pull(*how),
             Self::Push(how) => git.push(how)?,
@@ -290,6 +297,8 @@ struct Read {
     snapshot: Snapshot,
     branches: Vec<Branch>,
     stashes: Vec<Stash>,
+    generated: Generated,
+    stamp: u64,
 }
 
 pub struct Git {
@@ -301,6 +310,9 @@ pub struct Git {
     snapshot: Arc<Snapshot>,
     branches: Arc<Vec<Branch>>,
     stashes: Arc<Vec<Stash>>,
+    generated: Arc<Generated>,
+    /// Of the repository when it was read.
+    stamp: u64,
     /// Why the repository cannot be read.
     problem: Option<Error>,
     /// Complete paths of changed files, and of the folders around them.
@@ -346,6 +358,8 @@ impl Git {
             snapshot: Arc::default(),
             branches: Arc::default(),
             stashes: Arc::default(),
+            generated: Arc::default(),
+            stamp: 0,
             problem: None,
             marks: HashMap::new(),
             ignored: HashSet::new(),
@@ -371,6 +385,20 @@ impl Git {
 
     pub fn stashes(&self) -> &Arc<Vec<Stash>> {
         &self.stashes
+    }
+
+    /// What CubeMX has changed.
+    pub fn generated(&self) -> &Arc<Generated> {
+        &self.generated
+    }
+
+    /// Whether another program has changed the repository since it was read.
+    /// Nothing is known while an action runs.
+    pub fn is_outdated(&self, cx: &App) -> Task<bool> {
+        let repository = self.repository.clone().filter(|_| self.busy.is_none());
+        let known = self.stamp;
+        cx.background_executor()
+            .spawn(async move { repository.is_some_and(|git| git.stamp() != known) })
     }
 
     pub fn problem(&self) -> Option<&Error> {
@@ -442,6 +470,8 @@ impl Git {
                 self.snapshot = Arc::new(read.snapshot);
                 self.branches = Arc::new(read.branches);
                 self.stashes = Arc::new(read.stashes);
+                self.generated = Arc::new(read.generated);
+                self.stamp = read.stamp;
             }
             Err(error) => {
                 self.problem = Some(error);
@@ -567,8 +597,13 @@ fn read(folder: &Path, approved: &BTreeMap<String, String>) -> git::Result<Read>
         return Ok(Read::default());
     };
     repository.approve(approval(&repository, approved));
+    // Before the rest: a change while reading is noticed the next time.
+    let stamp = repository.stamp();
+    let snapshot = repository.snapshot()?;
     Ok(Read {
-        snapshot: repository.snapshot()?,
+        generated: versions::generated(&repository, &snapshot, folder),
+        stamp,
+        snapshot,
         branches: repository.branches()?,
         stashes: repository.stashes()?,
         repository: Some(repository),
@@ -596,6 +631,8 @@ pub struct Selection {
     pub partly: usize,
     /// Files that Git knows, taken if nothing is chosen.
     pub known: Vec<PathBuf>,
+    /// New files, which are only taken if they are chosen.
+    pub new: usize,
 }
 
 impl Selection {
@@ -607,9 +644,26 @@ impl Selection {
                 selection.partly += usize::from(change.unstaged.is_some());
             } else if !change.is_new() && !change.conflict {
                 selection.known.extend(change.paths());
+            } else if change.is_new() {
+                selection.new += 1;
             }
         }
         selection
+    }
+
+    /// What the button leaves out, if one could overlook it.
+    pub fn hint(&self, amend: bool) -> Option<String> {
+        if self.partly > 0 {
+            let files = count(self.partly, "file");
+            Some(format!("Only a part of {files} is chosen."))
+        } else if self.staged > 0 && !self.known.is_empty() {
+            Some(format!("{} not chosen.", count(self.known.len(), "change")))
+        } else if self.new > 0 && !amend {
+            let files = count(self.new, "new file");
+            Some(format!("{files} not chosen. Tick to include."))
+        } else {
+            None
+        }
     }
 
     pub fn label(&self, amend: bool) -> String {

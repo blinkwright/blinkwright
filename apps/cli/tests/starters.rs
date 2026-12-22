@@ -964,6 +964,14 @@ fn firmware_size_agrees_between_command_line_and_assistant() {
         "{text}"
     );
 
+    let output = cli().args(["size", "--stack", "--json"]).output().unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let stack: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(stack["entries"][0]["kind"], "start");
+    let text = cli().args(["size", "--stack"]).output().unwrap();
+    let text = String::from_utf8(text.stdout).unwrap();
+    assert!(text.contains("start of the program"), "{text}");
+
     plan_and_export(&folder, &cli);
 
     let mut mcp = cli()
@@ -981,6 +989,8 @@ fn firmware_size_agrees_between_command_line_and_assistant() {
         let call = serde_json::json!({"id":id,"jsonrpc":"2.0","method":"tools/call","params":{"name":"firmware_size","arguments":arguments}});
         writeln!(input, "{call}").unwrap();
     }
+    let call = serde_json::json!({"id":4,"jsonrpc":"2.0","method":"tools/call","params":{"name":"stack_by_call_path","arguments":{}}});
+    writeln!(input, "{call}").unwrap();
     drop(input);
     let output = mcp.wait_with_output().unwrap();
     let replies: Vec<Value> = String::from_utf8(output.stdout)
@@ -995,6 +1005,9 @@ fn firmware_size_agrees_between_command_line_and_assistant() {
         assert_eq!(same[key], report[key], "{key}");
     }
     assert!(same["total_symbols"].as_u64().unwrap() > 1);
+    let same: Value =
+        serde_json::from_str(reply(4)["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(same["entries"][0], stack["entries"][0]);
     assert_eq!(reply(2)["isError"], true);
     assert_eq!(reply(3)["isError"], true);
     fs::remove_dir_all(dir).unwrap();

@@ -5,7 +5,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use crate::{Error, Repository, Result, run};
+use crate::{Error, Repository, Result, Submodule, run};
 
 const MAX_TEXT: u64 = 4 * 1024 * 1024;
 
@@ -148,6 +148,8 @@ pub struct Snapshot {
     pub author: Option<(String, String)>,
     /// The message that Git has prepared for a merge.
     pub message: Option<String>,
+    /// Only those that are not as the project expects them.
+    pub submodules: Vec<Submodule>,
 }
 
 impl Snapshot {
@@ -213,6 +215,7 @@ impl Repository {
         let output = self.read(arguments)?;
         let mut snapshot = parse(&output.stdout);
         snapshot.operation = self.operation();
+        snapshot.submodules = self.submodules()?;
         let settings = self.settings()?;
         let last = |key: &str| {
             let found = settings.iter().rfind(|s| s.key == key);

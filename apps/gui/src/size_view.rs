@@ -4,8 +4,9 @@ use crate::{
     preferences::controls::{choice, muted},
 };
 use gpui_kit::{
+    assets::IconName,
     component::{
-        ActiveTheme as _, Sizable as _, WindowExt as _,
+        ActiveTheme as _, Icon, Sizable as _, WindowExt as _,
         button::{Button, ButtonVariants as _},
         h_flex,
         input::{Input, InputEvent, InputState},
@@ -14,7 +15,10 @@ use gpui_kit::{
     prelude::FluentBuilder as _,
     *,
 };
-use project::size::{Region, Report, bytes, difference};
+use project::{
+    size::{Region, Report, bytes, difference},
+    stack,
+};
 use std::{path::PathBuf, rc::Rc};
 
 /// More lines help nobody. The filter finds the rest.
@@ -60,10 +64,31 @@ impl Sizes {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Page {
+    Symbols,
+    Files,
+    Stack,
+}
+
+impl Page {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Symbols => "Functions and variables",
+            Self::Files => "Files",
+            Self::Stack => "Stack",
+        }
+    }
+}
+
 pub(crate) struct SizeView {
     sizes: Sizes,
     program: String,
-    by_file: bool,
+    page: Page,
+    /// Reading a large program takes a moment.
+    stack: Option<Result<stack::Report, String>>,
+    /// Entries of the stack page that show their calls.
+    opened: Vec<String>,
     filter: Entity<InputState>,
 }
 
@@ -84,10 +109,28 @@ pub(crate) fn open(
             }
         })
         .detach();
+        let elf = sizes.report.program.clone();
+        let read = cx
+            .background_executor()
+            .spawn(async move { stack::read(&elf) });
+        cx.spawn(async move |this: WeakEntity<SizeView>, cx| {
+            let stack = read.await;
+            this.update(cx, |this, cx| {
+                // The first one shows what a click does.
+                let first = stack.as_ref().ok().and_then(stack::Report::start);
+                this.opened.extend(first.map(|entry| entry.name.clone()));
+                this.stack = Some(stack);
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
         SizeView {
             sizes,
             program,
-            by_file: false,
+            page: Page::Symbols,
+            stack: None,
+            opened: Vec::new(),
             filter,
         }
     });
@@ -112,8 +155,8 @@ struct Line {
 
 impl SizeView {
     #[cfg(feature = "measure")]
-    pub(crate) fn show_files(&mut self, cx: &mut Context<Self>) {
-        self.by_file = true;
+    pub(crate) fn show(&mut self, page: Page, cx: &mut Context<Self>) {
+        self.page = page;
         cx.notify();
     }
 
@@ -125,7 +168,7 @@ impl SizeView {
                 || line.name.to_lowercase().contains(&query)
                 || line.detail.to_lowercase().contains(&query)
         };
-        if self.by_file {
+        if self.page == Page::Files {
             let lines = report.files.iter().map(|file| Line {
                 name: file.name.clone(),
                 detail: String::new(),
@@ -240,20 +283,164 @@ impl SizeView {
             .children(report.note.clone().map(|note| div().text_sm().child(note)))
     }
 
-    fn heading(&self, cx: &App) -> Div {
-        let columns: &[&str] = if self.by_file {
-            &["Flash", "RAM"]
-        } else {
-            &["Size"]
+    /// The numbers to compare with the size of the stack.
+    fn stack_overview(report: &stack::Report, cx: &App) -> Div {
+        let line = |name: &'static str, size: String, detail: String| {
+            h_flex()
+                .gap_3()
+                .text_sm()
+                .child(div().w(px(150.)).flex_none().child(name))
+                .child(
+                    div()
+                        .w(px(80.))
+                        .flex_none()
+                        .font_weight(FontWeight::MEDIUM)
+                        .child(size),
+                )
+                .child(muted(detail, cx).min_w_0().truncate())
         };
-        h_flex()
-            .px_3()
-            .child(muted(if self.by_file { "File" } else { "Name" }, cx).flex_1())
-            .children(
-                columns
-                    .iter()
-                    .map(|name| muted(*name, cx).w(px(72.)).ml_3().text_right()),
-            )
+        let too_deep = |entry: &stack::Entry| report.reserved.is_some_and(|r| entry.bytes > r);
+        let start = report.start().map(|entry| {
+            let detail = match report.reserved {
+                Some(reserved) => format!("The linker script keeps {}", bytes(reserved)),
+                None => "The linker script does not tell the size of the stack".into(),
+            };
+            line("Main program", entry.size(), detail)
+                .when(too_deep(entry), |line| line.text_color(cx.theme().warning))
+        });
+        let interrupt = report.deepest_interrupt().map(|entry| {
+            let detail = format!(
+                "{}, and {} that the core saves",
+                entry.name,
+                bytes(report.interrupt_frame)
+            );
+            line("Deepest interrupt", entry.size(), detail)
+        });
+        let text = "Read from the machine code, nothing runs. + means at least this much. \
+                    Interrupts come on top, also several at once.";
+        v_flex()
+            .gap_1()
+            .children(start)
+            .children(interrupt)
+            .child(muted(text, cx).text_xs().pt_1())
+    }
+
+    fn stack_list(&self, report: &stack::Report, cx: &mut Context<Self>) -> Stateful<Div> {
+        let query = self.filter.read(cx).value().trim().to_lowercase();
+        let fits = |entry: &&stack::Entry| {
+            let mut names = entry.path.iter().map(|call| &call.function);
+            query.is_empty() || names.any(|name| name.to_lowercase().contains(&query))
+        };
+        let entries: Vec<_> = report.entries.iter().filter(fits).collect();
+        let more = entries.len().saturating_sub(MOST_LINES);
+        let theme = cx.theme();
+        let (hover, sidebar) = (theme.sidebar_accent, theme.sidebar);
+        let rows: Vec<_> = entries
+            .iter()
+            .take(MOST_LINES)
+            .enumerate()
+            .map(|(index, entry)| {
+                let open = self.opened.contains(&entry.name);
+                let name = entry.name.clone();
+                let toggle = cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    if open {
+                        this.opened.retain(|other| *other != name);
+                    } else {
+                        this.opened.push(name.clone());
+                    }
+                    cx.notify();
+                });
+                v_flex()
+                    .flex_none()
+                    .text_xs()
+                    .child(
+                        h_flex()
+                            .id(("stack-entry", index))
+                            .px_3()
+                            .py(px(3.))
+                            .gap_2()
+                            .cursor_pointer()
+                            .hover(move |row| row.bg(hover))
+                            .child(
+                                Icon::new(if open {
+                                    IconName::ChevronDown
+                                } else {
+                                    IconName::ChevronRight
+                                })
+                                .xsmall(),
+                            )
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .truncate()
+                                    .font_family(mono(cx))
+                                    .child(entry.name.clone()),
+                            )
+                            .child(muted(entry.kind.label(), cx).w(px(180.)))
+                            .child(size_cell(entry.size()))
+                            .on_click(toggle),
+                    )
+                    .when(open, |row| row.child(Self::calls(entry, cx)))
+            })
+            .collect();
+        v_flex()
+            .id("stack")
+            .flex_1()
+            .min_h(px(120.))
+            .overflow_y_scroll()
+            .rounded_md()
+            .bg(sidebar)
+            .py_1()
+            .when(rows.is_empty(), |list| {
+                list.child(muted("Nothing found.", cx).p_3())
+            })
+            .children(rows)
+            .when(more > 0, |list| {
+                list.child(muted(format!("{more} more. Type a name to find them."), cx).p_3())
+            })
+    }
+
+    /// The deepest path of one entry, and why it can be more.
+    fn calls(entry: &stack::Entry, cx: &App) -> Div {
+        let calls = entry.path.iter().map(|call| {
+            h_flex()
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .font_family(mono(cx))
+                        .child(call.function.clone()),
+                )
+                .child(size_cell(bytes(call.bytes)))
+        });
+        v_flex()
+            .ml(px(18.))
+            .pl_3()
+            .pr_3()
+            .mb_1()
+            .gap(px(3.))
+            .border_l_1()
+            .border_color(cx.theme().border)
+            .text_color(cx.theme().muted_foreground)
+            .children(calls)
+            .when(!entry.at_least.is_empty(), |list| {
+                list.child(format!("Can be more: {}.", entry.reasons()))
+            })
+    }
+
+    fn heading(&self, cx: &App) -> Div {
+        let (first, columns): (_, &[&str]) = match self.page {
+            Page::Symbols => ("Name", &["Size"]),
+            Page::Files => ("File", &["Flash", "RAM"]),
+            Page::Stack => ("Starts at", &["Stack"]),
+        };
+        h_flex().px_3().child(muted(first, cx).flex_1()).children(
+            columns
+                .iter()
+                .map(|name| muted(*name, cx).w(px(72.)).ml_3().text_right()),
+        )
     }
 
     fn list(&self, cx: &App) -> Stateful<Div> {
@@ -261,7 +448,7 @@ impl SizeView {
         let more = lines.len().saturating_sub(MOST_LINES);
         let theme = cx.theme();
         let list = v_flex()
-            .id(if self.by_file { "files" } else { "symbols" })
+            .id(self.page.label())
             .flex_1()
             .min_h(px(120.))
             .overflow_y_scroll()
@@ -304,6 +491,10 @@ impl SizeView {
     }
 }
 
+fn size_cell(text: String) -> Div {
+    div().w(px(72.)).flex_none().text_right().child(text)
+}
+
 impl Render for SizeView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let report = &self.sizes.report;
@@ -314,13 +505,33 @@ impl Render for SizeView {
             bytes(report.ram)
         );
         let view = cx.entity();
+        let mut pages = vec![Page::Symbols, Page::Files, Page::Stack];
+        // Without a linker map, nobody knows the files.
+        pages.retain(|page| *page != Page::Files || !report.files.is_empty());
+        let chosen = pages.clone();
+        let (overview, list) = match (&self.stack, self.page) {
+            (Some(Ok(stack)), Page::Stack) => (
+                Self::stack_overview(stack, cx),
+                self.stack_list(stack, cx).into_any_element(),
+            ),
+            (Some(Err(why)), Page::Stack) => {
+                (div(), muted(why.clone(), cx).flex_1().into_any_element())
+            }
+            (None, Page::Stack) => (
+                div(),
+                muted("Reading the program…", cx)
+                    .flex_1()
+                    .into_any_element(),
+            ),
+            _ => (self.overview(cx), self.list(cx).into_any_element()),
+        };
         let kinds = choice(
             "size-kinds",
-            ["Functions and variables", "Files"],
-            usize::from(self.by_file),
+            pages.iter().map(|page| page.label()),
+            pages.iter().position(|p| *p == self.page).unwrap_or(0),
             move |index, _, cx| {
                 view.update(cx, |this, cx| {
-                    this.by_file = index == 1;
+                    this.page = chosen[index];
                     cx.notify();
                 });
             },
@@ -347,16 +558,16 @@ impl Render for SizeView {
                     .flex_none()
                     .max_h(px(180.))
                     .overflow_y_scroll()
-                    .child(self.overview(cx)),
+                    .child(overview),
             )
             .child(
                 h_flex()
                     .gap_3()
-                    .when(!report.files.is_empty(), |bar| bar.child(kinds))
+                    .child(kinds)
                     .child(div().flex_1().child(Input::new(&self.filter).small())),
             )
             .child(self.heading(cx))
-            .child(self.list(cx))
+            .child(list)
             .child(
                 h_flex()
                     .border_t_1()

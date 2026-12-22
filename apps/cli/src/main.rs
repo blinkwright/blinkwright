@@ -213,10 +213,55 @@ fn print_changes(changes: &versions::Changes) {
         };
         let from = file.from.as_ref().map(|from| format!("   was {from}"));
         let from = from.unwrap_or_default();
-        print_line(&format!("{}  {lines:<12} {}{from}", file.letter, file.path));
+        let by = if file.generated { "   by CubeMX" } else { "" };
+        print_line(&format!(
+            "{}  {lines:<12} {}{from}{by}",
+            file.letter, file.path
+        ));
+    }
+    for lost in &changes.lost {
+        let (path, section) = (lost.path.display(), &lost.section);
+        print_line(&format!(
+            "Your code in USER CODE {section} is gone from {path}"
+        ));
+    }
+    for submodule in &changes.submodules {
+        let problem = match submodule.problem {
+            "missing" => "is not here yet",
+            _ => "is at another commit than the project expects",
+        };
+        print_line(&format!("Submodule {} {problem}", submodule.path));
     }
     if let Some(cost) = &changes.cost {
         print_line(&format!("\nLast build: {}", cost_text(cost)));
+    }
+}
+
+fn print_stack(report: &project::stack::Report) {
+    use project::size::bytes;
+    for entry in &report.entries {
+        let kind = entry.kind.label().to_lowercase();
+        print_line(&format!("{:>10}  {} ({kind})", entry.size(), entry.name));
+        // The rest is in the window and in the JSON output.
+        if entry.path.len() > 1 {
+            let calls = entry.path.iter();
+            let calls = calls.map(|call| format!("{} {}", call.function, bytes(call.bytes)));
+            print_line(&format!(
+                "{:12}{}",
+                "",
+                calls.collect::<Vec<_>>().join(" → ")
+            ));
+        }
+        if !entry.at_least.is_empty() {
+            print_line(&format!("{:12}at least: {}", "", entry.reasons()));
+        }
+    }
+    print_line(&format!(
+        "\nEach interrupt also needs {} that the core saves.",
+        bytes(report.interrupt_frame)
+    ));
+    if let Some(reserved) = report.reserved {
+        print_line(&format!("The linker script keeps {}.", bytes(reserved)));
     }
 }
 
@@ -404,7 +449,26 @@ fn run(arguments: Arguments) -> Result<bool> {
             }
             Ok(true)
         }
-        Command::Size { file, top } => {
+        Command::Size {
+            file,
+            top,
+            stack: true,
+        } => {
+            let mut report = match file {
+                Some(file) => project::stack::read(&start.join(file))?,
+                None => project::stack::for_project(&folder)?,
+            };
+            report
+                .entries
+                .truncate(top.unwrap_or(if json { usize::MAX } else { 10 }));
+            if json {
+                print_json(&report);
+            } else {
+                print_stack(&report);
+            }
+            Ok(true)
+        }
+        Command::Size { file, top, .. } => {
             let mut report = match file {
                 Some(file) => project::size::read(&start.join(file))?,
                 None => project::size::for_project(&folder)?,

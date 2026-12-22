@@ -224,6 +224,19 @@ MCP `firmware_size` returns the same report with up to `limit` files and symbols
 
 The sizes come from the ELF file. Regions and files come from the GNU ld map next to it with the same name. A map that does not match the sections of the ELF file is refused, and the report says so. Start values of variables count in flash and in RAM. Heap and stack count as RAM only if the linker reserves them, and are shown as reserved. The RAM in use while the program runs is not known. On an ESP32, code that runs from RAM counts in its `iram` region, but not in the RAM total. With link-time optimization the linker no longer knows the source files.
 
+### Stack by call path
+
+**Firmware Size → Stack** shows how much stack the program can need, without running it. Each line is a place where a stack begins: the start of the program, an interrupt, or a function that nothing calls directly, such as a task or a callback. Click it to see the deepest path of calls, with the bytes that each function has in use at its call.
+
+```sh
+blinkwright size --stack                    # the ten deepest, the start first
+blinkwright size --stack --top 30 --json
+```
+
+A **+** means *at least*. The analysis names the reason: a call through a pointer, a function that calls itself, or an array whose size is known only at run time. An interrupt comes on top of what runs, together with the 32 bytes that the core saves, or 104 in a program that uses the floating point unit. Interrupts with a higher priority can come on top of others. To see the real use of one run, use **stack --measure**.
+
+This reads the machine code of the ELF file. It works for Arm Cortex-M programs with function names, also for libraries without debug information. MCP `stack_by_call_path` returns the same.
+
 ### Heap and stack reservations
 
 In a Blinkwright STM32 starter, open `memory.ld` and choose **Memory regions → Heap and stack…**. Enter the heap first and the stack second. Sizes accept decimal bytes, hexadecimal, K or M. Use multiples of eight bytes and a nonzero stack. A zero heap skips the heap reservation. Reopen the dialog to resize the reservations. Apply updates the editor with Undo and checks for external edits. The CLI prints the draft. MCP `preview_file` accepts `"heap_stack":{"heap":"1K","stack":"2K"}` as an alternative to other edit or pagination options.
@@ -344,6 +357,7 @@ blinkwright build
 blinkwright build-plan [text]               What a build runs, and the calls of compiler and linker
 blinkwright export [file.hex|file.bin]... [--fill 00|FF] [--program <file>]
 blinkwright size [file.elf] [--top <n>]     Flash and RAM by region, file and symbol
+blinkwright size --stack [file.elf]         Deepest path of calls and its stack, without running
 blinkwright changes                         Files changed since the last commit, with their cost
 blinkwright identify                        The commit of the program on the connected chip
 blinkwright cancel-build                    Request cancellation of this project’s build
@@ -508,6 +522,7 @@ The assistant works in the same session as the window, so you see each stop and 
 | `build_plan` | Observe | What a build runs, with the compiler and linker calls of the last build. Optional `file` |
 | `export_firmware` | Modify | Write the built program as HEX or BIN `files` in the workspace. Optional `fill`, `program` and `replace` |
 | `firmware_size` | Observe | Flash and RAM of the built program by region, with the largest files and symbols. Optional `file` and `limit` |
+| `stack_by_call_path` | Observe | Deepest path of calls of a Cortex-M program and its stack, for the start, interrupts and tasks. Optional `file` and `limit` |
 | `preview_file` | Observe | Preview starter compiler, linker and export options, Markdown, Intel HEX, GNU linker scripts and maps, return a draft or compare two maps in the workspace |
 | `read_binary_page` | Observe | Read a binary `file` inside the workspace starting at an optional numeric byte `offset` |
 | `find_binary` | Observe | Find a hexadecimal `pattern` in a binary file with resumable offsets |
@@ -518,7 +533,7 @@ The assistant works in the same session as the window, so you see each stop and 
 | `check_starter` | Observe | Check tools for a board ID without creating files |
 | `list_starters` | Observe | Offline starter IDs, frameworks and tool requirements |
 | `create_project` | Modify | Create a new child directory using `name` and `board` without changing the active project. `git` also creates a repository |
-| `git_changes`, `git_diff`, `git_history` | Observe | Changed files with their cost in flash and RAM, the changed lines of one file, and commits |
+| `git_changes`, `git_diff`, `git_history` | Observe | Changed files with their cost in flash and RAM, submodules that need an update and what CubeMX has generated or removed, the changed lines of one file, and commits |
 | `identify_program` | Observe | The commit from which the program on the chip was built |
 | `git_stage`, `git_commit`, `git_create_branch` | Modify | Choose files, commit them, create a branch. Nothing is pushed |
 | `cancel_build` | Control | Request cancellation of the project build, even if another client started it. Cancelling an MCP request itself only targets its own build |

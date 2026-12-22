@@ -51,6 +51,8 @@ use crate::{
 
 const SEND_AFTER: Duration = Duration::from_millis(150);
 const SAVE_AFTER: Duration = Duration::from_secs(1);
+/// How often to look whether a terminal has changed the repository.
+const LOOK_EVERY: Duration = Duration::from_secs(2);
 const REMEMBER_AFTER: Duration = Duration::from_secs(1);
 /// Files opened with a new project, if they exist.
 const FIRST_FILES: [&str; 4] = ["src/main.c", "main/main.c", "Core/Src/main.c", "main.c"];
@@ -256,7 +258,8 @@ impl Workbench {
                 }
             },
         ));
-        let mut this = Self {
+        Self::follow_repository(window, cx);
+        let this = Self {
             folder: None,
             history: history_path
                 .as_deref()
@@ -306,7 +309,10 @@ impl Workbench {
                 None
             }
         }) {
-            this.set_folder(folder, window, cx);
+            // Opening can bring notices, which also need the complete window.
+            cx.defer_in(window, |this, window, cx| {
+                this.set_folder(folder, window, cx);
+            });
         }
         this
     }
@@ -525,6 +531,33 @@ impl Workbench {
             .update(cx, |search, _| search.set_files(folder, all.clone()));
         self.all_files = Rc::new(all);
         cx.notify();
+    }
+
+    /// Looks only while the user can see it. Other files are read again when the
+    /// window gets the focus.
+    fn follow_repository(window: &Window, cx: &mut Context<Self>) {
+        cx.spawn_in(window, async move |this, cx| {
+            loop {
+                cx.background_executor().timer(LOOK_EVERY).await;
+                let look = this.update_in(cx, |this, window, cx| {
+                    let look = window.is_window_active();
+                    look.then(|| this.git.read(cx).is_outdated(cx))
+                });
+                let Ok(look) = look else { return };
+                if let Some(look) = look
+                    && look.await
+                {
+                    this.update_in(cx, |this, window, cx| {
+                        // An action of our own reads everything at its end.
+                        if this.git.read(cx).busy().is_none() {
+                            this.refresh(window, cx);
+                        }
+                    })
+                    .ok();
+                }
+            }
+        })
+        .detach();
     }
 
     /// Follows changes by other programs, for example Git or CubeMX.

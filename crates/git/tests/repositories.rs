@@ -8,7 +8,8 @@ use std::{
 };
 
 use git::{
-    Content, Done, Error, Kind, Operation, Pull, Push, Repository, Scope, Side, Snapshot, lines,
+    Content, Done, Error, Kind, Operation, Problem, Pull, Push, Repository, Scope, Side, Snapshot,
+    lines,
 };
 
 const INSIDE: &str = "BLINKWRIGHT_GIT_TEST";
@@ -696,5 +697,95 @@ fn ten_thousand_new_files_are_no_problem() {
         assert_eq!(repository.snapshot().unwrap().changes.len(), 10_000);
         println!("{:?}", start.elapsed());
         assert!(start.elapsed().as_secs() < 5);
+    });
+}
+
+#[test]
+fn brings_submodules_to_the_expected_commit() {
+    isolated(|place| {
+        place.repository("hal");
+        let work = place.repository("work");
+        let address = place.path("hal").display().to_string();
+        place.git(
+            "work",
+            &["submodule", "--quiet", "add", &address, "drivers/hal"],
+        );
+        place.git("work", &["commit", "-qm", "Add the drivers"]);
+        assert_eq!(work.snapshot().unwrap().submodules, []);
+
+        // A copy without the submodules.
+        place.git("", &["clone", "-q", "work", "copy"]);
+        let copy = Repository::find(&place.path("copy")).unwrap().unwrap();
+        let problems = || -> Vec<_> {
+            let found = copy.snapshot().unwrap().submodules;
+            found.into_iter().map(|s| (s.path, s.problem)).collect()
+        };
+        let hal = || PathBuf::from("drivers/hal");
+        assert_eq!(problems(), [(hal(), Problem::Missing)]);
+        copy.update_submodules(&[hal()]).unwrap();
+        assert_eq!(problems(), []);
+        assert!(place.path("copy/drivers/hal/main.c").exists());
+
+        // The project moves on, but the submodule stays behind.
+        place.write("hal/main.c", "new\n");
+        place.git("hal", &["commit", "-qam", "Second"]);
+        place.git("work/drivers/hal", &["pull", "-q"]);
+        place.git("work", &["commit", "-qam", "Newer drivers"]);
+        assert_eq!(copy.pull(Pull::FastForward).unwrap(), Done::Complete);
+        assert_eq!(problems(), [(hal(), Problem::Moved)]);
+        copy.update_submodules(&[hal()]).unwrap();
+        assert_eq!(place.read("copy/drivers/hal/main.c"), "new\n");
+
+        // A commit that only exists here must not get lost.
+        place.write("copy/drivers/hal/main.c", "ours\n");
+        place.git("copy/drivers/hal", &["commit", "-qam", "Ours"]);
+        assert_eq!(problems(), [(hal(), Problem::Moved)]);
+        let Err(Error::Failed(text)) = copy.update_submodules(&[hal()]) else {
+            panic!("a commit was left behind");
+        };
+        assert!(text.contains("on no branch"), "{text}");
+        place.git("copy/drivers/hal", &["branch", "ours"]);
+        copy.update_submodules(&[hal()]).unwrap();
+        assert_eq!(place.read("copy/drivers/hal/main.c"), "new\n");
+
+        // The approval of the project does not count for the submodule.
+        let mark = place.path("mark").display().to_string();
+        let filter = format!("touch '{mark}'; cat");
+        place.git("copy/drivers/hal", &["config", "filter.x.smudge", &filter]);
+        let Err(Error::Failed(text)) = copy.update_submodules(&[hal()]) else {
+            panic!("a strange program was accepted");
+        };
+        assert!(text.contains("filter x") && !place.path("mark").exists());
+    });
+}
+
+#[test]
+fn notices_what_a_terminal_does() {
+    isolated(|place| {
+        let work = place.repository("work");
+        let mut last = work.stamp();
+        assert_eq!(last, work.stamp());
+        let mut changed = |what: &str| {
+            let now = work.stamp();
+            assert_ne!(last, now, "{what}");
+            last = now;
+        };
+        for arguments in [
+            &["switch", "-qc", "side"][..],
+            &["branch", "other"],
+            &["commit", "-qm", "Empty", "--allow-empty"],
+            &["tag", "v1"],
+            &["pack-refs", "--all"],
+            &["config", "user.name", "Other"],
+        ] {
+            place.git("work", arguments);
+            changed(&arguments.join(" "));
+        }
+        place.write("work/new.c", "x\n");
+        place.git("work", &["add", "new.c"]);
+        changed("add");
+        // Reading must not look like a change, or it would never end.
+        work.snapshot().unwrap();
+        assert_eq!(last, work.stamp());
     });
 }

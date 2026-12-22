@@ -376,6 +376,39 @@ const TOOLS: &[Tool] = &[
         },
     },
     Tool {
+        name: "stack_by_call_path",
+        title: "Stack by call path",
+        level: Level::Observe,
+        description: "Deepest call path of the built program and its stack, for the start, each interrupt, and functions that nothing calls directly such as tasks. Reads the machine code of an Arm Cortex-M ELF file and runs nothing. `at_least` tells why the real use can be higher. Interrupts can nest and each adds `interrupt_frame` bytes.",
+        properties: || {
+            json!({"file":{"type":"string","description":"ELF file in the project. Default: the program of the project"},
+                "limit":{"type":"integer","minimum":1,"maximum":100,"description":"Number of entries. Default 20"}})
+        },
+        required: &[],
+        run: |chip, arguments| {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct Stack {
+                file: Option<String>,
+                limit: Option<usize>,
+            }
+            let Stack { file, limit } = read(arguments)?;
+            let limit = limit.unwrap_or(20);
+            if !(1..=MOST_ENTRIES).contains(&limit) {
+                return Err("Use a limit between 1 and 100.".into());
+            }
+            let mut report = match file {
+                Some(file) => project::stack::read(&workspace_file(chip, &file)?)?,
+                None => project::stack::for_project(&chip.path("."))?,
+            };
+            let total = report.entries.len();
+            report.entries.truncate(limit);
+            let mut result = to_json(&report)?;
+            result["total_entries"] = json!(total);
+            Ok(result)
+        },
+    },
+    Tool {
         name: "export_firmware",
         title: "Export firmware",
         level: Level::Modify,

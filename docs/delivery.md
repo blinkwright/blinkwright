@@ -19,7 +19,9 @@ Distribution, native platform campaigns and physical board runs are deferred. Ke
 - [ ] Show the compiler calls of a project that was never configured. CMake writes them only while it configures, so this needs a separate folder.
 - [x] Connect Git with the firmware: commit on the chip, cost of changes, repositories for new projects, `blinkwright changes` and MCP tools. The chip part ran on the emulator only.
 - [x] Add version control to the window: status, changed lines, commits of files and parts, branches, history, clone, pull, push and conflicts. See [git.md](git.md).
-- [ ] Add the Git functions for firmware, the command line and assistants. Ask for passwords in the window.
+- [x] Add the Git functions for firmware, the command line and assistants. Ask for passwords in the window. Follow a terminal and correct submodules.
+- [ ] Review what CubeMX changed. The window tells generated from own changes and warns about lost code. A run with CubeMX itself is missing.
+- [x] Show the stack by call path of Cortex-M programs in GUI, CLI and MCP without running them.
 - [x] Add file type icons in the workspace, tabs and quick open. Inspect binary pages in GUI, CLI and MCP. Open vendor project files via OS associations from the workspace.
 - [ ] Add accessible labels, source/preview switching, Markdown without active content, binary search and comparison, Intel HEX checksums, sparse addresses and overlaps. Preserve originals on save.
 - [ ] Open .ioc and other text-based vendor files as source or in a user-selected application. Pass paths as arguments, check unsaved changes and review generated differences before refreshing CMake and clangd.

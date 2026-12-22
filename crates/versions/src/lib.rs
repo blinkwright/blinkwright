@@ -3,6 +3,7 @@
 
 mod changes;
 mod cost;
+mod generated;
 mod journal;
 mod origin;
 mod risks;
@@ -16,6 +17,7 @@ use std::{
 
 pub use changes::{ChangedFile, Changes, changes, patch};
 pub use cost::{Cost, cost};
+pub use generated::{Generated, Lost, generated};
 pub use journal::{Build, Journal, Part, Recorder};
 pub use origin::{describe, describe_chip, origin};
 pub use risks::{Risk, risks};

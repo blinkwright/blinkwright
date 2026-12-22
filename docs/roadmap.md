@@ -171,7 +171,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** See, commit and exchange changes with Git without leaving the window, and without ever losing work.
 
-14 of 16 functions done, 1 in preview.
+16 of 18 functions done, 2 in preview.
 
 ### Work to do
 
@@ -197,7 +197,9 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [x] Flash and RAM that the changes cost since the last commit
 - [x] New projects with a repository and a first commit
 - [x] Warn before a commit with private keys or very large files
-- [ ] Review what CubeMX changed when it generated again
+- [ ] Review what CubeMX changed when it generated again *(preview)*
+- [x] Get missing submodules and bring others to the expected commit
+- [x] Follow what a terminal does to the repository
 - [x] Changes and commits for assistants, and `blinkwright changes`
 
 ## 6. Automation
@@ -254,7 +256,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** See what the firmware did over time, not only where it is now.
 
-0 of 7 functions done, 3 in preview.
+1 of 7 functions done, 3 in preview.
 
 ### Work to do
 
@@ -264,7 +266,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 ### Functions
 
-- [ ] Stack use by call path, without running
+- [x] Stack use by call path, without running
 - [ ] SWO: messages, interrupts and program counter *(preview)*
 - [ ] Record each access to a variable
 - [ ] One timeline for interrupts, tasks, variables and messages

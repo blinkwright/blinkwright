@@ -73,6 +73,9 @@ pub enum Command {
         /// How many files and symbols to show, the largest first
         #[arg(long, value_name = "COUNT")]
         top: Option<usize>,
+        /// Show the deepest path of calls and its stack instead. Arm Cortex-M only
+        #[arg(long)]
+        stack: bool,
     },
     /// List the files that changed since the last commit, with their cost in flash and RAM
     Changes,

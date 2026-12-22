@@ -11,6 +11,7 @@ pub mod link_map;
 pub mod linker;
 pub mod preview;
 pub mod size;
+pub mod stack;
 mod system;
 mod templates;
 pub use templates::{

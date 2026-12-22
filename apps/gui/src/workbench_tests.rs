@@ -1249,3 +1249,30 @@ fn firmware_size_leads_to_the_build_options(cx: &mut TestAppContext) {
         assert!(w.documents[w.active].is(&folder.join("CMakeLists.txt")));
     });
 }
+
+/// Notices have no place before the window is complete, and ended the program.
+#[gpui_kit::test]
+fn starts_with_unsaved_copies(cx: &mut TestAppContext) {
+    let project = Project::new("start-recovery");
+    let history = project.0.join("settings/history.toml");
+    let (workbench, mut cx) = open(&project, cx);
+    let copies = workbench.update(&mut cx, |w, _| {
+        w.set_history(history.clone());
+        w.recovery_folder().unwrap()
+    });
+    fs::create_dir_all(&copies).unwrap();
+    fs::write(copies.join("main.c.txt"), "int unsaved;\n").unwrap();
+    let folder = project.0.join("firmware/demo");
+    let mut next = None;
+    let window = cx.cx.add_window(|window, cx| {
+        use gpui_kit::AppContext as _;
+        let view = cx.new(|cx| Workbench::new(Some(folder), Some(history), false, window, cx));
+        next = Some(view.clone());
+        gpui_kit::component::Root::new(view, window, cx)
+    });
+    let cx = VisualTestContext::from_window(window.into(), &cx.cx);
+    cx.run_until_parked();
+    next.unwrap().read_with(&cx, |w, _| {
+        assert!(w.recovery_file().is_some() && !w.documents.is_empty());
+    });
+}

@@ -150,6 +150,22 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
             cx.update(|_, cx| cx.quit())?;
             return Ok(());
         }
+        if env::var_os("BLINKWRIGHT_STACK").is_some() {
+            // Needs a project that was built for a Cortex-M.
+            action(Box::new(crate::ShowSize), cx)?;
+            wait(cx, SETTLE * 4).await;
+            cx.update(|window, cx| {
+                window.close_dialog(cx);
+                let view = workbench.read(cx);
+                let (sizes, folder) = (view.size.clone().unwrap(), view.folder.clone().unwrap());
+                crate::size_view::open(sizes, folder, window, cx)
+                    .update(cx, |view, cx| view.show(crate::size_view::Page::Stack, cx));
+            })?;
+            wait(cx, SETTLE).await;
+            picture("firmware-stack", cx).await?;
+            cx.update(|_, cx| cx.quit())?;
+            return Ok(());
+        }
         if let Ok(answers) = env::var("BLINKWRIGHT_SIGN_IN") {
             // Needs a folder with a server that asks. The keys of each answer
             // are separated by `|`.
@@ -397,7 +413,7 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
                 full.regions[0].free = full.regions[0].length - full.regions[0].used;
                 let sizes = crate::size_view::Sizes::after(Some(sizes), full, None);
                 crate::size_view::open(sizes, folder, window, cx)
-                    .update(cx, |view, cx| view.show_files(cx));
+                    .update(cx, |view, cx| view.show(crate::size_view::Page::Files, cx));
             })?;
             picture("firmware-size-files", cx).await?;
             cx.update(|window, cx| Theme::change(ThemeMode::Light, Some(window), cx))?;

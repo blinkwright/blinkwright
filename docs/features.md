@@ -2,7 +2,7 @@
 
 # Features
 
-**45 of 152 done**, 74 in preview. The order of work is in the [roadmap](roadmap.md).
+**48 of 154 done**, 75 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -31,7 +31,7 @@
 
 ## Version control
 
-14 of 16 done
+16 of 18 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -49,7 +49,9 @@
 | Flash and RAM that the changes cost since the last commit<br><sub>Compared with the last commit that was built on this computer</sub> | [● Done](../crates/versions/tests/builds.rs) | Version control |
 | New projects with a repository and a first commit | [● Done](../crates/versions/tests/builds.rs) | Version control |
 | Warn before a commit with private keys or very large files | [● Done](../apps/gui/src/git/window_tests.rs) | Version control |
-| Review what CubeMX changed when it generated again | ○ Planned | Version control |
+| Review what CubeMX changed when it generated again<br><sub>Generated files apart from own changes, and a warning when code of the user is gone. Tested with files made by hand, not with CubeMX itself</sub> | ◐ Preview | Version control |
+| Get missing submodules and bring others to the expected commit | [● Done](../crates/git/tests/repositories.rs) | Version control |
+| Follow what a terminal does to the repository | [● Done](../apps/gui/src/git/window_tests.rs) | Version control |
 | Changes and commits for assistants, and `blinkwright changes`<br><sub>Never push, pull or discard</sub> | [● Done](../apps/cli/tests/versions.rs) | Version control |
 
 ## Code editing
@@ -169,7 +171,7 @@
 
 ## Build and flash
 
-4 of 30 done
+5 of 30 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -201,7 +203,7 @@
 | STM32 HAL blink starters with pinned CubeF0 and CubeF4 packages<br><sub>Standalone builds and vector checks on F031K6, F401RE and F446RE templates. Physical runs pending.</sub> | ◐ Preview | Build and projects |
 | Open STM32CubeMX projects that use CMake<br><sub>Inspect one .ioc file and confirm the chip before import. CubeMX launch and regeneration remain open</sub> | ◐ Preview | Build and projects |
 | Flash and RAM use by region, file and symbol | [● Done](../apps/cli/tests/starters.rs) | Build and projects |
-| Stack use by call path, without running | ○ Planned | Trace and timing |
+| Stack use by call path, without running<br><sub>Arm Cortex-M only. Compared with GCC for M0, M4 and M33. Calls through pointers and recursion are named, not counted</sub> | [● Done](../crates/project/src/stack/tests.rs) | Trace and timing |
 | Import STM32CubeIDE, Keil and IAR projects | ○ Planned | More hardware |
 
 ## Command line and assistants
