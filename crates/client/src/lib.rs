@@ -294,7 +294,16 @@ fn keep_own_output() {
 
 /// Starts this program again as the engine, independent of this process.
 fn start(folder: &Path) -> io::Result<Stream> {
-    let mut command = Command::new(std::env::current_exe()?);
+    let program = std::env::current_exe()?;
+    let mut command = Command::new(&program);
+    // Windows removes and renames no folder that a program works in, and the
+    // engine stays longer than the one who started it.
+    if let Some(own) = program.parent() {
+        command.current_dir(own);
+    }
+    if let Some(settings) = std::env::var_os("BLINKWRIGHT_CONFIG") {
+        command.env("BLINKWRIGHT_CONFIG", std::path::absolute(settings)?);
+    }
     command
         .arg(ENGINE_ARGUMENT)
         .arg(folder)

@@ -443,21 +443,29 @@ fn cli_and_mcp_generate_matching_customized_firmware() {
 }
 
 /// The engine goes on in the background. Who reads the output of the command
-/// must not wait for it.
+/// must not wait for it, and Windows removes no folder that a program works in.
 #[test]
-fn the_engine_does_not_hold_the_output_of_a_command() {
+fn the_engine_holds_neither_the_output_nor_the_folder() {
     let root = std::env::temp_dir().join(format!("blinkwright-output-{}", std::process::id()));
     fs::create_dir_all(&root).unwrap();
     let folder = project::create_project(&root, "sensor", "stm32f401cc").unwrap();
     let mut command = Command::new(env!("CARGO_BIN_EXE_blinkwright"));
     let begin = std::time::Instant::now();
-    let output = command.current_dir(&folder).arg("state").output().unwrap();
+    let output = command.current_dir(&folder).arg("status").output().unwrap();
     let time = begin.elapsed();
     // Without a client, it ends after 10 seconds.
     assert!(
         time < std::time::Duration::from_secs(8),
         "{time:?}, {output:?}"
     );
+    let client = client::Client::connect_existing(&folder, |_| {}).unwrap();
+    if cfg!(target_os = "macos") {
+        let mut users = Command::new("/usr/sbin/lsof");
+        let users = users.args(["-t", "-a", "-d", "cwd"]).arg(&folder).output();
+        assert_eq!(String::from_utf8_lossy(&users.unwrap().stdout), "");
+    }
+    fs::remove_dir_all(root).unwrap();
+    client.call(&api::Shutdown {}).unwrap();
 }
 
 #[test]
