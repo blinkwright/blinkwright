@@ -1011,6 +1011,7 @@ impl Session {
             } => {
                 let words = words.join(" ");
                 let mut tree = self.call(ReadDevices {
+                    additions: Vec::new(),
                     changes: Vec::new(),
                 })?;
                 tree.devices.retain(|device| match words.is_empty() {
@@ -1020,20 +1021,39 @@ impl Session {
                 self.show(&tree, |tree| output::devices(tree, !words.is_empty()));
             }
             Command::Devices {
-                command: Some(DevicesCommand::Set { changes, only_try }),
+                command: Some(DevicesCommand::Find { words }),
                 ..
             } => {
-                let tried = self.call(ReadDevices {
-                    changes: changes.clone(),
-                })?;
-                if !only_try {
-                    self.call(SaveDevices { changes })?;
-                }
-                let result = serde_json::json!({
-                    "file": tried.file, "saved": !only_try,
-                    "warnings": tried.warnings, "problems": tried.problems,
-                });
-                self.show(&result, |_| output::devices_change(&tried, !only_try));
+                let search = words.join(" ");
+                let parts = self.call(FindParts { search })?;
+                self.show(&parts, |parts| output::parts(parts));
+            }
+            Command::Devices {
+                command: Some(DevicesCommand::Set { changes, only_try }),
+                ..
+            } => self.change_devices(Vec::new(), changes, only_try)?,
+            Command::Devices {
+                command:
+                    Some(DevicesCommand::Add {
+                        part,
+                        on,
+                        at,
+                        select,
+                        name,
+                        properties,
+                        only_try,
+                    }),
+                ..
+            } => {
+                let new = api::NewDevice {
+                    compatible: part,
+                    bus: on,
+                    address: at,
+                    select,
+                    name,
+                    properties,
+                };
+                self.change_devices(vec![new], Vec::new(), only_try)?
             }
             Command::Loaders => {
                 let loaders = self.call(ListFlashLoaders {})?;
@@ -1343,6 +1363,27 @@ impl Session {
     fn status(&self) -> Result<()> {
         let status = self.call(GetStatus {})?;
         self.show(&status, output::status);
+        Ok(())
+    }
+
+    fn change_devices(
+        &self,
+        additions: Vec<api::NewDevice>,
+        changes: Vec<api::DeviceChange>,
+        only_try: bool,
+    ) -> Result<()> {
+        let tried = self.call(ReadDevices {
+            additions: additions.clone(),
+            changes: changes.clone(),
+        })?;
+        if !only_try {
+            self.call(SaveDevices { additions, changes })?;
+        }
+        let result = serde_json::json!({
+            "file": tried.file, "saved": !only_try, "warnings": tried.warnings,
+            "problems": tried.problems, "options": tried.options,
+        });
+        self.show(&result, |_| output::devices_change(&tried, !only_try));
         Ok(())
     }
 

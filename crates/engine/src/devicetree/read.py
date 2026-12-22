@@ -72,6 +72,8 @@ def title(node):
 
 
 def group(node):
+    if node.on_buses and node.on_buses[0] in ("i2c", "spi"):
+        return "Board"
     if not node.path.startswith("/soc"):
         parent = node.parent
         if parent is not None and re.match(r"gpio-(leds|keys)|pwm-leds", parent.matching_compat or ""):
@@ -100,6 +102,15 @@ def functions():
 FUNCTIONS = functions()
 
 
+def nrf_pin(value):
+    """The number of a pin and what it does, from an entry of `psels`."""
+    return value & 0x1FF, value >> 24 & 0xFF
+
+
+def nrf_name(pin):
+    return f"P{pin // 32}.{pin % 32:02}"
+
+
 def gpio_pin(controller, number):
     label = short(controller)
     compat = controller.matching_compat or ""
@@ -111,27 +122,58 @@ def gpio_pin(controller, number):
     return f"{label} {number}"
 
 
+def controllers(edt):
+    """All pins of the chip by name, with their controller and number."""
+    result = {}
+    for node in edt.nodes:
+        if "gpio-controller" not in node._node.props:
+            continue
+        compat = node.matching_compat or ""
+        if not compat.startswith(("nordic,", "st,")) or not node.labels:
+            continue
+        count = node.props["ngpios"].val if "ngpios" in node.props else 32
+        for number in range(count):
+            result[gpio_pin(node, number)] = (node, number)
+    return result
+
+
+def stm_label(node):
+    """`usart2_tx_pa2` is the signal `usart2_tx` at the pin PA2."""
+    found = re.fullmatch(r"(.+)_p([a-z])(\d+)", node.name)
+    if found and "pinmux" in node.props:
+        return found[1], f"P{found[2].upper()}{found[3]}"
+    return None
+
+
+def stm_pins(signal):
+    """Where ST allows a signal. Zephyr drops the unused ones after reading."""
+    found = re.findall(rf"\b{re.escape(signal)}_p([a-z])(\d+)\s*:", TEXT)
+    return sorted({(port.upper(), int(number)) for port, number in found})
+
+
 def pins(node):
     found = []
 
-    def add(name, role, note=""):
+    def add(name, role, note="", options=()):
         if not name or all(pin["name"] != name for pin in found):
-            found.append({"name": name, "role": role, "note": note, "shared": []})
+            one = {"name": name, "role": role, "note": note, "shared": []}
+            found.append({**one, "options": list(options)})
 
     # The first state is the one while the device works.
     for conf in node.pinctrls[0].conf_nodes if node.pinctrls else []:
         nrf = [child for child in conf.children.values() if "psels" in child.props]
         for child in nrf:
             for value in child.props["psels"].val:
-                role = FUNCTIONS.get(value >> 24 & 0xFF, "")
-                pin = value & 0x1FF
+                pin, function = nrf_pin(value)
                 if pin != 0x1FF:
-                    add(f"P{pin // 32}.{pin % 32:02}", role)
+                    role = FUNCTIONS.get(function, "")
+                    add(nrf_name(pin), role, options=PINS if role else ())
         if nrf:
             continue
-        stm = re.fullmatch(r"(.+)_p([a-z])(\d+)", conf.name)
-        if stm and "pinmux" in conf.props:
-            add(f"P{stm[2].upper()}{stm[3]}", stm[1].upper())
+        stm = stm_label(conf)
+        if stm:
+            options = [f"P{port}{number}" for port, number in stm_pins(stm[0])]
+            add(stm[1], stm[0].upper(), options=options)
         else:
             add("", conf.name)
     for name, prop in node.props.items():
@@ -141,8 +183,9 @@ def pins(node):
             if entry is None or "pin" not in entry.data:
                 continue
             low = entry.data.get("flags", 0) & 1
-            role = entry.name or name
-            add(gpio_pin(entry.controller, entry.data["pin"]), role, "active low" if low else "")
+            pin = gpio_pin(entry.controller, entry.data["pin"])
+            can_move = len(prop.val) == 1 and pin in PINS
+            add(pin, name, "active low" if low else "", PINS if can_move else ())
     return found
 
 
@@ -248,6 +291,7 @@ def device(edt, node):
     raw = node._node.props.get("compatible")
     return {
         "path": node.path,
+        "bus": node.buses[0] if node.buses and node.buses[0] in ("i2c", "spi") else "",
         "name": short(node),
         "labels": list(node.labels),
         "title": title(node),
@@ -319,9 +363,13 @@ def statement(node, name, value):
         if value not in ("okay", "disabled"):
             raise ValueError("status can be okay or disabled")
         return f"status = {quoted(value)};"
-    spec = specs(node).get(name)
+    return line_of(specs(node), short(node), name, value)
+
+
+def line_of(all_specs, device, name, value):
+    spec = all_specs.get(name)
     if spec is None:
-        raise ValueError(f"{short(node)} has no property {name}")
+        raise ValueError(f"{device} has no property {name}")
     if not is_shown(name) or KINDS.get(spec.type) is None:
         raise ValueError(f"{name} cannot be changed here. Write it in the overlay")
     if spec.enum and value not in [str(one) for one in spec.enum]:
@@ -352,6 +400,224 @@ def statement(node, name, value):
     if not all(re.fullmatch(rf"{TARGET}(\s+{NUMBER})*", part) for part in parts):
         raise ValueError(f"{name} needs a reference like &gpio0 13 1, not {value or 'nothing'}")
     return f"{name} = {', '.join(f'<{part}>' for part in parts)};"
+
+
+def move(node, role, name):
+    """Puts a signal on another pin. Gives a node, a property and its line for
+    each place to change."""
+    pin = next((one for one in pins(node) if one["role"] == role), None)
+    if pin is None:
+        raise ValueError(f"{short(node)} has no pin for {role}")
+    if name not in pin["options"]:
+        raise ValueError(f"{role} of {short(node)} cannot use {name}")
+    if role in node.props:
+        entry = node.props[role].val[0]
+        controller, number = PINS[name]
+        data = [number if key == "pin" else value for key, value in entry.data.items()]
+        yield node, role, f"{role} = <{reference(controller, data)}>;"
+        return
+    # The state for sleep has the same pins.
+    for state, pinctrl in enumerate(node.pinctrls):
+        labels = [conf.labels[0] for conf in pinctrl.conf_nodes if conf.labels]
+        for conf in pinctrl.conf_nodes:
+            stm = stm_label(conf)
+            if stm and stm[1] == pin["name"] and stm[0] in (role.lower(), "analog"):
+                changed = f"{stm[0]}_{name.lower()}"
+                if not re.search(rf"\b{changed}\s*:", TEXT):
+                    raise ValueError(f"{changed} is not known. Write it in the overlay")
+                labels = [changed if label == conf.name else label for label in labels]
+                targets = " ".join(f"&{label}" for label in labels)
+                yield node, f"pinctrl-{state}", f"pinctrl-{state} = <{targets}>;"
+            for child in conf.children.values():
+                psels = child.props["psels"].val if "psels" in child.props else []
+                parts = [nrf_pin(value) for value in psels]
+                if role not in [FUNCTIONS.get(function) for _, function in parts]:
+                    continue
+                values = (psel(*part, role, name) for part in parts)
+                yield child, "psels", f"psels = {', '.join(f'<{one}>' for one in values)};"
+
+
+def psel(pin, function, role, name):
+    known = FUNCTIONS.get(function)
+    if known == role:
+        controller, number = PINS[name]
+        port, pin = controller.props["port"].val, number
+    else:
+        port, pin = divmod(pin, 32)
+    if known is None or port * 32 + pin == 0x1FF:
+        raise ValueError(f"the pins beside {role} are not known. Write them in the overlay")
+    return f"NRF_PSEL({known}, {port}, {pin})"
+
+
+def without_macros(line):
+    """The tried text comes after the preprocessor."""
+    numbers = {name: number for number, name in FUNCTIONS.items()}
+
+    def value(found):
+        return str(numbers[found[1]] << 24 | int(found[2]) * 32 + int(found[3]))
+
+    return re.sub(r"NRF_PSEL\((\w+), (\d+), (\d+)\)", value, line)
+
+
+def binding_files():
+    for folder in old.bindings_dirs:
+        for place, _, names in os.walk(folder):
+            yield from (os.path.join(place, one) for one in names if one.endswith(".yaml"))
+
+
+def parts(files):
+    """The devices that these files describe and that sit on a bus."""
+    known = {os.path.basename(file): file for file in ALL_BINDINGS}
+    for file in files:
+        try:
+            binding = edtlib.Binding(file, known)
+        except Exception:
+            continue
+        if binding.on_bus in ("i2c", "spi") and binding.compatible:
+            yield binding
+
+
+def is_open(name, spec):
+    """The user has to give a value."""
+    return spec.required and spec.const is None and name not in ("reg", "compatible")
+
+
+def search_parts(words):
+    words = words.lower().split()
+    found = []
+    for file in ALL_BINDINGS:
+        text = Path(file).read_text(encoding="utf-8", errors="replace").lower()
+        if "compatible:" not in text or not all(word in text for word in words):
+            continue
+        # A name says more than a text.
+        name = os.path.basename(file).lower()
+        found.append((not all(word in name for word in words), name, file))
+    result = []
+    for binding in parts(file for _, _, file in sorted(found)[:MOST_PARTS]):
+        text = binding.title or " ".join(sentences(binding.description).split("\n\n")[0].split())
+        needs = [
+            {
+                "name": name,
+                "kind": KINDS.get(spec.type, "other"),
+                "value": "" if spec.default is None else str(spec.default),
+                "is_set": False,
+                "own": True,
+                "required": True,
+                "options": [str(one) for one in spec.enum or []],
+                "help": sentences(spec.description),
+            }
+            for name, spec in binding.prop2specs.items()
+            if is_open(name, spec)
+        ]
+        one = {"compatible": binding.compatible, "title": text, "bus": binding.on_bus}
+        result.append({**one, "help": sentences(binding.description), "needs": needs})
+    return result
+
+
+def add(edt, new):
+    """The text of an overlay for a new device on a bus."""
+    bus = find(edt, new["bus"])
+    if bus is None or not bus.buses:
+        raise ValueError(f"{new['bus']} is not a bus of this board")
+    vendor = new["compatible"].split(",")
+    name = f"{new['compatible']}-{bus.buses[0]}.yaml", f"{new['compatible']}.yaml"
+    files = [file for file in ALL_BINDINGS if os.path.basename(file) in name]
+    files = files or [
+        file
+        for file in ALL_BINDINGS
+        if f'"{new["compatible"]}"' in Path(file).read_text(encoding="utf-8", errors="replace")
+    ]
+    fits = (one for one in parts(files) if one.compatible == new["compatible"])
+    binding = next((one for one in fits if one.on_bus in bus.buses), None)
+    if binding is None:
+        raise ValueError(f"Zephyr has no {new['compatible']} for {bus.buses[0]}")
+    address = new["address"]
+    for child in bus.children.values():
+        if child.regs and child.regs[0].addr == address:
+            raise ValueError(f"{short(child)} already has {address:#x} on {short(bus)}")
+    if bus.buses[0] == "i2c" and not 0x08 <= address <= 0x77:
+        raise ValueError("an I2C address lies between 0x08 and 0x77. The datasheet tells it")
+    label = new["name"] or re.sub(r"\W", "_", vendor[-1]).lower()
+    if not re.fullmatch(r"[a-z_]\w*", label):
+        raise ValueError("a name has letters, digits and _, and begins with a letter")
+    if label in edt.label2node:
+        raise ValueError(f"there is already a device {label}. Choose another name")
+    lines = [f'compatible = "{new["compatible"]}";', f"reg = <{address:#x}>;"]
+    values = {one["name"]: one["value"] for one in new["properties"]}
+    for wanted, spec in binding.prop2specs.items():
+        if spec.const is not None and spec.type == "int":
+            lines.append(f"{wanted} = <{spec.const}>;")
+        elif is_open(wanted, spec) and not values.get(wanted):
+            raise ValueError(f"{label} needs a value for {wanted}")
+    all_specs = binding.prop2specs
+    lines += [line_of(all_specs, label, *one) for one in values.items() if one[1]]
+    inside = "\n".join(f"\t\t{line}" for line in lines)
+    child = f"\t{label}: {label}@{address:x} {{\n{inside}\n\t}};\n"
+    first = select_pin(edt, bus, new) + ("" if is_on(bus) else '\tstatus = "okay";\n')
+    return f"{reference(bus)} {{\n{first}{child}}};\n"
+
+
+def select_pin(edt, bus, new):
+    """A device on SPI listens while its own pin is low."""
+    if bus.buses[0] != "spi":
+        return ""
+    selects = bus.props["cs-gpios"].val if "cs-gpios" in bus.props else []
+    if new["address"] < len(selects):
+        return ""
+    if new["address"] > len(selects):
+        raise ValueError(f"the next free number on {short(bus)} is {len(selects)}")
+    if not new["select"]:
+        raise ValueError(f"{short(bus)} has no select pin for this number. Choose one")
+    if new["select"] not in PINS:
+        raise ValueError(f"the board has no pin {new['select']}")
+    controller, number = PINS[new["select"]]
+    entries = [reference(one.controller, one.data.values()) for one in selects if one]
+    entries.append(f"{reference(controller)} {number} GPIO_ACTIVE_LOW")
+    return f"\tcs-gpios = {', '.join(f'<{one}>' for one in entries)};\n"
+
+
+def missing_options(files):
+    """Options of the kernel that the drivers of new devices need."""
+    try:
+        config = (build / ".config").read_text(encoding="utf-8")
+    except OSError:
+        return []
+    wanted = []
+    for new in ask["additions"]:
+        bus = find(old, new["bus"])
+        if bus is not None and bus.buses:
+            wanted.append(bus.buses[0].upper())
+        for file in files:
+            if f'"{new["compatible"]}"' in Path(file).read_text(encoding="utf-8", errors="replace"):
+                folder = os.path.basename(os.path.dirname(os.path.dirname(file)))
+                folder = folder if folder in DRIVERS else os.path.basename(os.path.dirname(file))
+                wanted.append(DRIVERS.get(folder, ""))
+    result = []
+    for name in wanted:
+        if name and name not in result and f"CONFIG_{name}=y" not in config.splitlines():
+            result.append(name)
+    return result
+
+
+# The option that turns on the drivers of a folder of bindings.
+DRIVERS = {
+    "sensor": "SENSOR",
+    "display": "DISPLAY",
+    "rtc": "RTC",
+    "gpio": "GPIO",
+    "led": "LED",
+    "led_strip": "LED_STRIP",
+    "mtd": "FLASH",
+    "flash_controller": "FLASH",
+    "adc": "ADC",
+    "dac": "DAC",
+    "input": "INPUT",
+    "can": "CAN",
+    "ethernet": "NET_L2_ETHERNET",
+    "eeprom": "EEPROM",
+    "regulator": "REGULATOR",
+}
+MOST_PARTS = 40
 
 
 def find(edt, wanted):
@@ -427,28 +693,62 @@ if ask["outdated"]:
         problems.append(f"The overlay has an error: {error}")
 else:
     text = (build / "zephyr.dts.pre").read_text(encoding="utf-8")
+
+TEXT = "" if problems else text
+PINS = controllers(old)
+ALL_BINDINGS = list(binding_files()) if ask["additions"] or ask["parts"] is not None else []
+if ask["parts"] is not None:
+    json.dump(search_parts(ask["parts"]), sys.stdout)
+    sys.exit()
+
+base, added, tried = old, [], []
+for new in ask["additions"] if not problems else []:
+    try:
+        added.append(add(base, new))
+        tried.append(added[-1].replace("GPIO_ACTIVE_LOW", "1"))
+        base = parse(old, "\n".join([text, *tried]))
+    except ValueError as error:
+        problems.append(str(error))
+        break
 for change in ask["changes"] if not problems else []:
-    node = find(old, change["device"])
+    node = find(base, change["device"])
     if node is None:
         problems.append(f"there is no device {change['device']}")
         continue
+    name, value = change["property"], change["value"]
     try:
-        line = statement(node, change["property"], change["value"])
+        if name.startswith("pin:"):
+            lines = list(move(node, name[4:], value))
+            if not lines:
+                raise ValueError(f"{name[4:]} of {short(node)} cannot be moved here")
+        else:
+            lines = [(node, name, statement(node, name, value))]
     except ValueError as error:
         problems.append(str(error))
         continue
-    file, number = origin(node, change["property"])
-    edits.append(
-        {
-            "path": node.path,
-            "labels": list(node.labels),
-            "property": change["property"],
-            "statement": line,
-            "file": file,
-            "line": number,
-        }
-    )
-    blocks.append(f"&{{{node.path}}} {{ {line} }};")
+    for target, name, line in lines:
+        file, number = origin(target, name)
+        if file and os.path.basename(file) == TRIED:
+            file, number = None, None
+        edits.append(
+            {
+                "path": target.path,
+                "labels": list(target.labels),
+                "property": name,
+                "statement": line,
+                "file": file,
+                "line": number,
+            }
+        )
+        blocks.append(f"&{{{target.path}}} {{ {without_macros(line)} }};")
+    if change["property"].startswith("pin:"):
+        # Pins share a line, so the next one has to know of this.
+        try:
+            base = parse(old, "\n".join([text, *tried, *blocks, ""]))
+        except ValueError as error:
+            problems.append(str(error))
+            break
+
 
 def useless(edt):
     """Devices that were turned on inside of one that is off."""
@@ -459,10 +759,10 @@ def useless(edt):
                 yield f"{short(node)} does nothing while {short(node.parent)} is off."
 
 
-new = old
+new = base
 if blocks and not problems:
     try:
-        new = parse(old, "\n".join([text, *blocks, ""]))
+        new = parse(old, "\n".join([text, *tried, *blocks, ""]))
     except ValueError as error:
         problems.append(str(error))
 
@@ -473,6 +773,13 @@ if new is not old:
     warnings = list(new_conflicts(before, conflicts(new, found)))
     warnings.extend(useless(new))
 model = new.get_node("/")._node.props.get("model")
-json.dump(
-    {"board": model.to_string() if model else "", "devices": found, "warnings": warnings, "problems": problems, "edits": edits}, sys.stdout
-)
+answer = {
+    "board": model.to_string() if model else "",
+    "devices": found,
+    "warnings": warnings,
+    "problems": problems,
+    "blocks": added,
+    "edits": edits,
+    "options": missing_options(ALL_BINDINGS),
+}
+json.dump(answer, sys.stdout)

@@ -1,0 +1,74 @@
+/* A small part of an STM32F401, for the tests. */
+/dts-v1/;
+
+/ {
+	#address-cells = <1>;
+	#size-cells = <1>;
+
+	rcc: clock {
+		compatible = "fixed-clock";
+		clock-frequency = <16000000>;
+		#clock-cells = <0>;
+	};
+
+	rctl: reset-controller {
+		compatible = "st,stm32-rcc-rctl";
+		#reset-cells = <1>;
+	};
+
+	nvic: interrupt-controller {
+		compatible = "arm,v7m-nvic";
+		reg = <0xe000e100 0xc00>;
+		interrupt-controller;
+		#address-cells = <0>;
+		#interrupt-cells = <2>;
+		arm,num-irq-priority-bits = <3>;
+	};
+
+	soc {
+		#address-cells = <1>;
+		#size-cells = <1>;
+		compatible = "simple-bus";
+		ranges;
+
+		usart1: serial@40011000 {
+			compatible = "st,stm32-usart", "st,stm32-uart";
+			reg = <0x40011000 0x400>;
+			interrupt-parent = <&nvic>;
+			interrupts = <2 1>;
+			clocks = <&rcc>;
+			resets = <&rctl 1>;
+			pinctrl-0 = <&usart1_tx_pb6 &usart1_rx_pb7>;
+			pinctrl-names = "default";
+			status = "okay";
+		};
+
+		pinctrl: pin-controller@40020000 {
+			compatible = "st,stm32-pinctrl";
+			#address-cells = <1>;
+			#size-cells = <1>;
+			reg = <0x40020000 0x2000>;
+			ranges;
+
+			gpioa: gpio@40020000 {
+				compatible = "st,stm32-gpio";
+				gpio-controller;
+				#gpio-cells = <2>;
+				reg = <0x40020000 0x400>;
+				clocks = <&rcc>;
+			};
+
+			/omit-if-no-ref/ usart1_tx_pa9: usart1_tx_pa9 {
+				pinmux = <0x127>;
+			};
+
+			/omit-if-no-ref/ usart1_tx_pb6: usart1_tx_pb6 {
+				pinmux = <0x2c7>;
+			};
+
+			/omit-if-no-ref/ usart1_rx_pb7: usart1_rx_pb7 {
+				pinmux = <0x2e7>;
+			};
+		};
+	};
+};

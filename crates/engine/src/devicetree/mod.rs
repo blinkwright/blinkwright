@@ -9,13 +9,13 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use api::{Device, DeviceChange, DeviceTree};
+use api::{Device, DeviceChange, DeviceTree, NewDevice, Part};
 use project::{Project, System};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
 use crate::{
     Error, Result,
-    config::{broken, build_folder, command, is_inside, script, shown},
+    config::{broken, build_folder, command, is_inside, real, script, shown},
     error,
 };
 use overlay::Edit;
@@ -30,7 +30,10 @@ struct Ask<'a> {
     /// Relative paths of the last build begin here.
     source: &'a Path,
     folder: &'a Path,
+    additions: &'a [NewDevice],
     changes: &'a [DeviceChange],
+    /// Only looks for parts with these words.
+    parts: Option<&'a str>,
     /// The files changed after the build, so its result cannot be used.
     outdated: bool,
     overlay: &'a Path,
@@ -43,13 +46,17 @@ struct Answer {
     devices: Vec<Device>,
     warnings: Vec<String>,
     problems: Vec<String>,
+    /// New devices, as text of the overlay.
+    blocks: Vec<String>,
     edits: Vec<Edit>,
+    options: Vec<String>,
 }
 
 /// What to do, on a thread of its own.
 pub(crate) struct Job {
     pub folder: PathBuf,
     pub project: Project,
+    pub additions: Vec<NewDevice>,
     pub changes: Vec<DeviceChange>,
     pub saves: bool,
 }
@@ -57,6 +64,30 @@ pub(crate) struct Job {
 impl Job {
     /// Reads the devices as they are with the changes, and saves these if asked.
     pub fn run(&self) -> Result<DeviceTree> {
+        let (answer, place, outdated): (Answer, _, _) = self.ask(None)?;
+        if self.saves {
+            if let Some(problem) = answer.problems.first() {
+                return error(problem.clone());
+            }
+            self.save(&answer, &place)?;
+        }
+        Ok(DeviceTree {
+            board: answer.board,
+            file: shown(&self.folder, &place),
+            outdated,
+            devices: answer.devices,
+            warnings: answer.warnings,
+            problems: answer.problems,
+            options: answer.options,
+        })
+    }
+
+    pub fn find_parts(&self, words: &str) -> Result<Vec<Part>> {
+        self.ask(Some(words)).map(|(parts, ..)| parts)
+    }
+
+    /// Also gives the overlay, and whether the last build lacks something.
+    fn ask<T: DeserializeOwned>(&self, parts: Option<&str>) -> Result<(T, PathBuf, bool)> {
         if project::system(&self.folder) != System::Zephyr {
             return error("only projects of Zephyr have a devicetree");
         }
@@ -77,31 +108,20 @@ impl Job {
             library,
             source: &self.folder,
             folder: &self.folder,
+            additions: &self.additions,
             changes: &self.changes,
+            parts,
             compiler: compiler(&build),
             build: build.clone(),
             outdated,
             overlay: &place,
         };
-        let answer: Answer = script::run(&menu.python, SCRIPT, &ask, &build)
+        let answer = script::run(&menu.python, SCRIPT, &ask, &build)
             .map_err(|why| Error(format!("the devicetree cannot be read: {why}")))?;
-        if self.saves {
-            if let Some(problem) = answer.problems.first() {
-                return error(problem.clone());
-            }
-            self.save(&answer.edits, &place)?;
-        }
-        Ok(DeviceTree {
-            board: answer.board,
-            file: shown(&self.folder, &place),
-            outdated,
-            devices: answer.devices,
-            warnings: answer.warnings,
-            problems: answer.problems,
-        })
+        Ok((answer, place, outdated))
     }
 
-    fn save(&self, edits: &[Edit], place: &Path) -> Result<()> {
+    fn save(&self, answer: &Answer, place: &Path) -> Result<()> {
         if !is_inside(&self.folder, place) {
             return error(format!(
                 "the overlay {} is outside of the project. Change it there",
@@ -113,7 +133,10 @@ impl Job {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
             Err(error) => return Err(broken(place, &error)),
         };
-        for edit in edits {
+        for block in &answer.blocks {
+            text = overlay::append(&text, block);
+        }
+        for edit in &answer.edits {
             text = overlay::apply(&text, edit, place);
         }
         storage::replace(place, text).map_err(|e| broken(place, &e))
@@ -180,37 +203,46 @@ fn is_outdated(build: &Path, source: &Path) -> bool {
     files.any(|file| time(&source.join(file)).is_none_or(|time| time > built))
 }
 
-/// Zephyr looks for overlays only in a new build folder, and ignores one that
-/// is added later without a word. If its memory has none, it looks again.
+/// Zephyr looks for overlays only in a new build folder. It ignores one that is
+/// added later without a word, and fails if one is removed. If its memory does
+/// not fit the project, it looks again.
 pub(crate) fn notice_overlay(folder: &Path, project: &Project) {
     let Ok(build) = build_folder(folder, project) else {
         return;
     };
-    let of_board = folder
-        .join("boards")
-        .join(board_overlay(&project.target.board));
-    if !folder.join(USUAL).is_file() && !of_board.is_file() {
-        return;
-    }
+    let of_board = board_overlay(&project.target.board);
+    let usual = [folder.join(USUAL), folder.join("boards").join(of_board)];
     let cache = build.join("CMakeCache.txt");
     let Ok(text) = fs::read_to_string(&cache) else {
         return;
     };
-    if let Some(text) = without_empty(&text) {
+    let Some(known) = text.lines().find_map(|line| line.strip_prefix(ENTRY)) else {
+        return;
+    };
+    let known = known.trim();
+    let is_wrong = match known {
+        "" => usual.iter().any(|file| file.is_file()),
+        // Other files were named by the user, who should hear of a mistake.
+        _ => !Path::new(known).exists() && usual.iter().any(|f| real(f) == real(Path::new(known))),
+    };
+    if is_wrong {
         // If this fails, the build is as it would be without us.
-        storage::replace(&cache, text).ok();
+        storage::replace(&cache, without_entry(&text)).ok();
     }
 }
 
+const ENTRY: &str = "DTC_OVERLAY_FILE:STRING=";
+
 /// The comment above goes too. CMake refuses one without an entry.
-fn without_empty(cache: &str) -> Option<String> {
+fn without_entry(cache: &str) -> String {
     let lines: Vec<_> = cache.split_inclusive('\n').collect();
-    let is_empty = |line: &&str| line.trim_end() == "DTC_OVERLAY_FILE:STRING=";
-    let place = lines.iter().position(is_empty)?;
+    let Some(place) = lines.iter().position(|line| line.starts_with(ENTRY)) else {
+        return cache.to_owned();
+    };
     let comments = lines[..place].iter().rev();
     let comments = comments.take_while(|line| line.starts_with("//")).count();
     let (before, after) = (&lines[..place - comments], &lines[place + 1..]);
-    Some([before, after].concat().concat())
+    [before, after].concat().concat()
 }
 
 #[cfg(test)]
@@ -232,6 +264,7 @@ mod tests {
         let job = Job {
             project: Project::load(&folder).unwrap(),
             folder,
+            additions: Vec::new(),
             changes: changes.iter().map(change).collect(),
             saves: false,
         };
@@ -274,6 +307,124 @@ mod tests {
         }
     }
 
+    #[test]
+    fn connects_a_new_device() {
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../firmware/zephyr");
+        let folder = dunce::canonicalize(folder).unwrap();
+        if !folder.join("build/zephyr/edt.pickle").is_file() {
+            eprintln!("skipped: zephyr was not built");
+            return;
+        }
+        let job = |address, bus: &str| Job {
+            project: Project::load(&folder).unwrap(),
+            folder: folder.clone(),
+            additions: vec![NewDevice {
+                compatible: "bosch,bme280".into(),
+                bus: bus.into(),
+                address,
+                select: String::new(),
+                name: String::new(),
+                properties: Vec::new(),
+            }],
+            changes: Vec::new(),
+            saves: false,
+        };
+        let parts = job(0, "").find_parts("bme280").unwrap();
+        let spi = parts.iter().find(|part| part.bus == "spi").unwrap();
+        assert_eq!(spi.compatible, "bosch,bme280");
+        assert_eq!(spi.needs[0].name, "spi-max-frequency");
+
+        let tree = job(0x76, "i2c_shield0").run().unwrap();
+        assert_eq!(tree.problems, [""; 0]);
+        let sensor = find(&tree, "bme280");
+        assert!(sensor.on && find(&tree, "i2c_shield0").on);
+        assert_eq!(
+            (sensor.address, sensor.group.as_str()),
+            (Some(0x76), "Board")
+        );
+        assert!(tree.options.contains(&"SENSOR".to_owned()));
+
+        for (address, bus) in [(0x176, "i2c_shield0"), (0x76, "uart0"), (0x76, "none")] {
+            let tree = job(address, bus).run().unwrap();
+            assert_eq!(tree.problems.len(), 1, "{address:#x} on {bus}");
+        }
+        let mut twice = job(0x76, "i2c_shield0");
+        twice.additions.push(twice.additions[0].clone());
+        let problems = twice.run().unwrap().problems;
+        assert!(problems[0].contains("already"), "{problems:?}");
+    }
+
+    /// The overlay after a change of a small devicetree, as if it had been built.
+    fn moved(text: &str, change: (&str, &str, &str)) -> Option<String> {
+        let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../firmware/zephyr");
+        let source = dunce::canonicalize(source).unwrap();
+        if !source.join("build/zephyr/edt.pickle").is_file() {
+            eprintln!("skipped: zephyr was not built");
+            return None;
+        }
+        let name = format!("blinkwright-pins-{}-{}", change.0, std::process::id());
+        let folder = std::env::temp_dir().join(name);
+        let build = folder.join("build");
+        fs::create_dir_all(build.join("zephyr")).unwrap();
+        for file in ["CMakeLists.txt", "blinkwright.toml", "build/build.ninja"] {
+            fs::copy(source.join(file), folder.join(file)).unwrap();
+        }
+        fs::write(build.join("zephyr/zephyr.dts.pre"), text).unwrap();
+        let menu = command::read(&build).unwrap();
+        let scripts = menu.library.as_deref().and_then(Path::parent).unwrap();
+        let make = r#"
+import json, pickle, sys
+scripts = json.load(sys.stdin)
+sys.path.insert(0, scripts + "/dts/python-devicetree/src")
+from devicetree import edtlib
+edt = edtlib.EDT("zephyr/zephyr.dts.pre", [scripts + "/../dts/bindings"])
+pickle.dump(edt, open("zephyr/edt.pickle", "wb"), protocol=4)
+print("true")
+"#;
+        let _: bool = script::run(&menu.python, make, &scripts, &build).unwrap();
+        let job = Job {
+            project: Project::load(&folder).unwrap(),
+            folder: folder.clone(),
+            additions: Vec::new(),
+            changes: vec![DeviceChange {
+                device: change.0.into(),
+                property: change.1.into(),
+                value: change.2.into(),
+            }],
+            saves: true,
+        };
+        let tree = job.run();
+        let saved = fs::read_to_string(folder.join(USUAL)).unwrap_or_default();
+        fs::remove_dir_all(&folder).unwrap();
+        assert_eq!(tree.unwrap().problems, [""; 0]);
+        Some(saved)
+    }
+
+    #[test]
+    fn moves_a_signal_of_an_stm32() {
+        let text = include_str!("stm32.dts");
+        let change = ("usart1", "pin:USART1_TX", "PA9");
+        let Some(saved) = moved(text, change) else {
+            return;
+        };
+        assert_eq!(
+            saved,
+            "&usart1 {\n\tpinctrl-0 = <&usart1_tx_pa9 &usart1_rx_pb7>;\n};\n"
+        );
+    }
+
+    #[test]
+    fn moves_a_signal_of_an_nrf() {
+        let text = include_str!("nrf.dts");
+        let Some(saved) = moved(text, ("uart0", "pin:UART_TX", "P0.11")) else {
+            return;
+        };
+        // The other signal of the group stays, and sleep follows.
+        let both = "psels = <NRF_PSEL(UART_TX, 0, 11)>, <NRF_PSEL(UART_RX, 0, 8)>;";
+        assert!(saved.contains(both), "{saved}");
+        assert_eq!(saved.matches("NRF_PSEL(UART_TX, 0, 11)").count(), 2);
+    }
+
     /// Without a build between them, which would not know the overlay.
     #[cfg(unix)]
     #[test]
@@ -300,6 +451,7 @@ mod tests {
             let job = Job {
                 project: Project::load(&folder).unwrap(),
                 folder: folder.clone(),
+                additions: Vec::new(),
                 changes: vec![change],
                 saves: true,
             };
@@ -338,7 +490,27 @@ mod tests {
         let cache = "//One\nA:STRING=1\n\n//Files\n// of the user\nDTC_OVERLAY_FILE:STRING=\n\nB:STRING=2\n";
         // CMake cannot read a comment without its entry.
         let wanted = "//One\nA:STRING=1\n\n\nB:STRING=2\n";
-        assert_eq!(without_empty(cache).as_deref(), Some(wanted));
-        assert_eq!(without_empty("DTC_OVERLAY_FILE:STRING=/a.overlay\n"), None);
+        assert_eq!(without_entry(cache), wanted);
+
+        let folder = std::env::temp_dir().join(format!("blinkwright-cache-{}", std::process::id()));
+        let build = folder.join("build");
+        fs::create_dir_all(&build).unwrap();
+        let menu = "  COMMAND = cmake -E env A=1 python menuconfig.py Kconfig\n";
+        fs::write(build.join("build.ninja"), menu).unwrap();
+        let overlay = folder.join(USUAL);
+        let after = |entry: &str| {
+            let cache = build.join("CMakeCache.txt");
+            fs::write(&cache, format!("{ENTRY}{entry}\n")).unwrap();
+            notice_overlay(&folder, &Project::default());
+            fs::read_to_string(&cache).unwrap()
+        };
+        let path = overlay.display().to_string();
+        assert_eq!(after(""), format!("{ENTRY}\n"));
+        assert_eq!(after(&path), "", "a removed overlay");
+        assert_eq!(after("/other"), format!("{ENTRY}/other\n"));
+        fs::write(&overlay, "").unwrap();
+        assert_eq!(after(""), "", "a new overlay");
+        assert_eq!(after(&path), format!("{ENTRY}{path}\n"));
+        fs::remove_dir_all(&folder).unwrap();
     }
 }

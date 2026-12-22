@@ -2,12 +2,17 @@
 //! conflicts of one at the right. Each change is tried at once by Zephyr's own
 //! library, and only saved after the user has seen all of them.
 
+mod add;
 mod detail;
 mod list;
 
 use std::{collections::HashMap, path::Path};
 
-use api::{Device, DeviceChange, DeviceKind, DeviceProperty, DeviceTree, ReadDevices, SaveDevices};
+use add::Adding;
+use api::{
+    ConfigChange, Device, DeviceChange, DeviceKind, DeviceProperty, DeviceTree, NewDevice,
+    ReadDevices, SaveConfig, SaveDevices,
+};
 use gpui_kit::{
     component::{
         ActiveTheme as _, Disableable as _, IconName, WindowExt as _,
@@ -31,6 +36,8 @@ use crate::{
 const HEIGHT: f32 = 620.;
 const MOST_SHOWN: usize = 6;
 const STATUS: &str = "status";
+/// Before the role of a pin, in the name of a property.
+const PIN: &str = "pin:";
 const CONFLICT: &str = "These devices get in each other's way";
 
 #[derive(Clone, Copy, PartialEq)]
@@ -55,6 +62,9 @@ pub(crate) struct DevicesView {
     tree: Option<DeviceTree>,
     /// Their device is a path.
     changes: Vec<DeviceChange>,
+    additions: Vec<NewDevice>,
+    /// The user connects something to a bus.
+    adding: Option<Adding>,
     filter: Filter,
     search: Entity<InputState>,
     /// The path of the device at the right.
@@ -99,6 +109,8 @@ pub(crate) fn open(
             saved: HashMap::new(),
             tree: None,
             changes: Vec::new(),
+            additions: Vec::new(),
+            adding: None,
             filter: Filter::On,
             search: search.clone(),
             chosen: None,
@@ -109,7 +121,7 @@ pub(crate) fn open(
             ticket: 0,
             waits: false,
         };
-        view.ask(Vec::new(), cx);
+        view.ask(Vec::new(), Vec::new(), cx);
         view
     });
     let content = view.clone();
@@ -138,6 +150,9 @@ fn values(tree: &DeviceTree) -> HashMap<Place, String> {
         keep(STATUS, status(device.on));
         for property in &device.properties {
             keep(&property.name, &property.value);
+        }
+        for pin in &device.pins {
+            keep(&format!("{PIN}{}", pin.role), &pin.name);
         }
     }
     values
@@ -177,11 +192,17 @@ impl DevicesView {
     }
 
     /// Tries these changes. They count only if all of them are possible.
-    fn ask(&mut self, changes: Vec<DeviceChange>, cx: &mut Context<Self>) {
+    fn ask(
+        &mut self,
+        additions: Vec<NewDevice>,
+        changes: Vec<DeviceChange>,
+        cx: &mut Context<Self>,
+    ) {
         self.ticket += 1;
         self.waits = true;
         let ticket = self.ticket;
         let request = ReadDevices {
+            additions: additions.clone(),
             changes: changes.clone(),
         };
         let answer = move |this: &mut Self,
@@ -200,8 +221,10 @@ impl DevicesView {
                         this.saved = values(&tree);
                         this.tree = Some(tree);
                     } else if tree.problems.is_empty() {
+                        this.show_new(&tree, &additions);
                         this.tree = Some(tree);
                         this.changes = changes;
+                        this.additions = additions;
                     }
                 }
                 Err(failure) => this.problem = Some(failure.message),
@@ -226,14 +249,15 @@ impl DevicesView {
             property: property.into(),
             value: value.into(),
         };
-        self.ask(merge(&self.changes, new, &self.saved), cx);
+        let changes = merge(&self.changes, new, &self.saved);
+        self.ask(self.additions.clone(), changes, cx);
     }
 
     fn undo(&mut self, device: &str, property: &str, cx: &mut Context<Self>) {
         self.problem = None;
         let mut changes = self.changes.clone();
         changes.retain(|one| one.device != device || one.property != property);
-        self.ask(changes, cx);
+        self.ask(self.additions.clone(), changes, cx);
     }
 
     fn undo_all(&mut self, cx: &mut Context<Self>) {
@@ -241,10 +265,24 @@ impl DevicesView {
         if self.filter == Filter::Changed {
             self.filter = Filter::On;
         }
-        self.ask(Vec::new(), cx);
+        self.adding = None;
+        self.ask(Vec::new(), Vec::new(), cx);
+    }
+
+    fn count(&self) -> usize {
+        self.changes.len() + self.additions.len()
+    }
+
+    /// It is not in the files yet.
+    fn is_new(&self, device: &Device) -> bool {
+        let place = (device.path.clone(), STATUS.to_owned());
+        !self.saved.contains_key(&place)
     }
 
     fn is_changed(&self, device: &Device, property: Option<&str>) -> bool {
+        if property.is_none() && self.is_new(device) {
+            return true;
+        }
         self.changes.iter().any(|change| {
             change.device == device.path && property.is_none_or(|name| change.property == name)
         })
@@ -297,11 +335,11 @@ impl DevicesView {
 
     /// Escape first ends what was begun last.
     fn may_close(&mut self, cx: &mut Context<Self>) -> bool {
-        if self.editing.take().is_some() {
+        if self.editing.take().is_some() || self.adding.take().is_some() {
             cx.notify();
             return false;
         }
-        if self.changes.is_empty() {
+        if self.count() == 0 {
             return true;
         }
         self.problem = Some("Your changes are not saved. Save or discard them first.".into());
@@ -319,9 +357,16 @@ impl DevicesView {
             let name = device.map_or(change.device.as_str(), |one| one.name.as_str());
             match change.property.as_str() {
                 STATUS => name.to_owned(),
+                property if property.starts_with(PIN) => format!("{name} · {}", &property[4..]),
                 property => format!("{name} · {property}"),
             }
         };
+        for new in &self.additions {
+            let device = tree.devices.iter().find(|one| one.name == new.name);
+            let meaning = device.map_or("", |one| one.title.as_str()).to_owned();
+            let place = format!("{} on {}", new.name, new.bus);
+            question = question.change(place, "not there", "connected", meaning);
+        }
         for change in self.changes.iter().take(MOST_SHOWN) {
             let place = (change.device.clone(), change.property.clone());
             let old = self.saved.get(&place).map_or("", String::as_str);
@@ -336,6 +381,10 @@ impl DevicesView {
         }
         if !tree.warnings.is_empty() {
             question = question.note(Tone::Warning, CONFLICT, tree.warnings.join("\n"));
+        }
+        if !tree.options.is_empty() {
+            let title = format!("Also turned on in prj.conf: {}", tree.options.join(", "));
+            question = question.note(Tone::Info, title, "The new drivers need these options.");
         }
         let answer = |builds: bool| -> Answer {
             let view = cx.entity();
@@ -352,7 +401,13 @@ impl DevicesView {
             return;
         };
         let file = tree.file.clone();
-        if workbench.read(cx).has_unsaved(&file) {
+        let options = tree.options.clone();
+        let mut files = vec![file.clone()];
+        if !options.is_empty() {
+            files.push("prj.conf".into());
+        }
+        let is_unsaved = |file: &String| workbench.read(cx).has_unsaved(file);
+        if let Some(file) = files.into_iter().find(is_unsaved) {
             self.problem = Some(format!(
                 "{file} is open and has changes that are not saved. Save it first."
             ));
@@ -371,8 +426,8 @@ impl DevicesView {
                 return;
             }
             this.changes.clear();
-            let workbench = workbench.clone();
-            cx.defer(move |cx| {
+            this.additions.clear();
+            let finish = move |cx: &mut App| {
                 let done = handle.update(cx, |_, window, cx| {
                     window.close_dialog(cx);
                     if builds {
@@ -383,11 +438,52 @@ impl DevicesView {
                     }
                 });
                 done.ok();
-            });
+            };
+            if options.is_empty() {
+                cx.defer(finish);
+            } else {
+                this.save_options(options, finish, cx);
+            }
         };
-        let changes = self.changes.clone();
-        crate::debug::ask(&self.session.clone(), SaveDevices { changes }, answer, cx);
+        let request = SaveDevices {
+            additions: self.additions.clone(),
+            changes: self.changes.clone(),
+        };
+        crate::debug::ask(&self.session.clone(), request, answer, cx);
         cx.notify();
+    }
+
+    /// Drivers are part of the program only with their options.
+    fn save_options(
+        &mut self,
+        options: Vec<String>,
+        finish: impl FnOnce(&mut App) + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        self.waits = true;
+        let changes = options.into_iter().map(|name| ConfigChange {
+            name,
+            value: "y".into(),
+        });
+        let request = SaveConfig {
+            changes: changes.collect(),
+        };
+        let answer = move |this: &mut Self,
+                           result: Result<api::Config, api::Failure>,
+                           cx: &mut Context<Self>| {
+            this.waits = false;
+            cx.notify();
+            match result {
+                Ok(_) => cx.defer(finish),
+                Err(failure) => {
+                    this.problem = Some(format!(
+                        "The devices are saved, but not the options of their drivers: {}",
+                        failure.message
+                    ));
+                }
+            }
+        };
+        crate::debug::ask(&self.session.clone(), request, answer, cx);
     }
 
     /// For the pictures: shows a device and turns it on or off.
@@ -410,7 +506,7 @@ impl DevicesView {
         let labels = [
             "On".to_owned(),
             "All".to_owned(),
-            match self.changes.len() {
+            match self.count() {
                 0 => "Changed".to_owned(),
                 count => format!("Changed ({count})"),
             },
@@ -459,13 +555,13 @@ impl DevicesView {
 
     fn footer(&self, cx: &mut Context<Self>) -> Div {
         let is_outdated = self.tree.as_ref().is_some_and(|tree| tree.outdated);
-        let text = match self.changes.len() {
+        let text = match self.count() {
             0 if is_outdated => "The last build does not have all of this yet.".to_owned(),
             0 => "No changes".to_owned(),
             1 => "1 change".to_owned(),
             count => format!("{count} changes"),
         };
-        let count = self.changes.len();
+        let count = self.count();
         h_flex()
             .px_5()
             .py_3()
@@ -540,9 +636,10 @@ impl Render for DevicesView {
                 .border_t_1()
                 .border_color(cx.theme().border)
                 .child(self.list(&found, chosen, cx))
-                .child(match chosen {
-                    Some(device) => self.detail(device, cx).into_any_element(),
-                    None => div().flex_1().into_any_element(),
+                .child(match (&self.adding, chosen) {
+                    (Some(adding), _) => self.form(adding, tree, cx).into_any_element(),
+                    (None, Some(device)) => self.detail(device, cx).into_any_element(),
+                    (None, None) => div().flex_1().into_any_element(),
                 }),
         )
         .when(!notes.is_empty(), |page| {

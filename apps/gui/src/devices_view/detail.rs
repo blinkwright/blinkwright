@@ -1,5 +1,7 @@
 //! One device: whether it is on, its pins and its settings.
 
+use std::collections::HashMap;
+
 use api::{Device, DeviceKind, DevicePin, DeviceProperty};
 use gpui_kit::{
     component::{
@@ -15,7 +17,7 @@ use gpui_kit::{
     *,
 };
 
-use super::{DevicesView, STATUS, status};
+use super::{DevicesView, PIN, STATUS, status};
 use crate::{
     config_view::{badge, flowing},
     debug::mono,
@@ -37,7 +39,10 @@ impl DevicesView {
             .overflow_y_scroll()
             .child(self.top(device, cx))
             .when(!device.pins.is_empty(), |page| {
-                page.child(pins(&device.pins, cx))
+                page.child(self.pins(device, cx))
+            })
+            .when(!device.bus.is_empty(), |page| {
+                page.child(self.connect(device, cx))
             })
             .child(self.settings(device, cx))
             .when(has_more, |page| {
@@ -54,9 +59,15 @@ impl DevicesView {
     fn top(&self, device: &Device, cx: &mut Context<Self>) -> Div {
         let path = device.path.clone();
         let is_changed = self.is_changed(device, Some(STATUS));
+        let is_new = self.is_new(device);
+        let name = device.name.clone();
         let mut facts = Vec::new();
         if let Some(address) = device.address {
-            facts.push(format!("Address {address:#010x}"));
+            // One on a bus has a short address.
+            facts.push(match address {
+                0..0x1000 => format!("Address {address:#04x}"),
+                _ => format!("Address {address:#010x}"),
+            });
         }
         if let Some(size) = device.size.filter(|_| device.group == "Memory") {
             facts.push(amount(size));
@@ -86,6 +97,13 @@ impl DevicesView {
                     )
                     .when(is_changed, |line| {
                         line.child(badge("changed", cx.theme().primary))
+                    })
+                    .when(is_new, |line| {
+                        line.child(
+                            Button::new("remove-new").small().label("Remove").on_click(
+                                cx.listener(move |this, _, _, cx| this.remove(&name, cx)),
+                            ),
+                        )
                     })
                     .child(
                         div()
@@ -120,6 +138,114 @@ impl DevicesView {
                         .child(facts.join("   ")),
                 )
             })
+    }
+
+    fn pins(&self, device: &Device, cx: &mut Context<Self>) -> Div {
+        let warning = cx.theme().warning;
+        let primary = cx.theme().primary;
+        let mut table = v_flex().flex_none().child(headline("Pins"));
+        for (index, pin) in device.pins.iter().enumerate() {
+            let is_moved = self.is_changed(device, Some(&format!("{PIN}{}", pin.role)));
+            // Only its role is known.
+            let role = if pin.name.is_empty() { "" } else { &pin.role };
+            table = table.child(
+                h_flex()
+                    .min_h(px(34.))
+                    .gap_3()
+                    .text_sm()
+                    .border_b_1()
+                    .border_color(cx.theme().border)
+                    .when(is_moved, |row| row.bg(primary.opacity(0.08)))
+                    .child(
+                        div()
+                            .min_w(px(96.))
+                            .child(self.pin_button(device, pin, index, cx)),
+                    )
+                    .child(div().child(role.to_owned()))
+                    .child(muted(pin.note.clone(), cx).flex_1())
+                    .when(!pin.shared.is_empty(), |row| {
+                        let text = format!("also {}", pin.shared.join(", "));
+                        row.child(div().text_color(warning).child(text))
+                    })
+                    .when(is_moved, |row| row.child(badge("changed", primary))),
+            );
+        }
+        table
+    }
+
+    /// Offers the other pins that the signal can move to.
+    fn pin_button(
+        &self,
+        device: &Device,
+        pin: &DevicePin,
+        index: usize,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let name = match pin.name.as_str() {
+            "" => pin.role.clone(),
+            name => name.to_owned(),
+        };
+        let label = div()
+            .font_family(mono(cx))
+            .font_weight(FontWeight::SEMIBOLD)
+            .child(name);
+        if pin.options.len() < 2 {
+            return label.into_any_element();
+        }
+        let users = self.users();
+        let (view, path, pin) = (cx.weak_entity(), device.path.clone(), pin.clone());
+        Button::new(SharedString::from(format!("pin-{index}")))
+            .outline()
+            .small()
+            .dropdown_caret(true)
+            .child(label)
+            .dropdown_menu(move |menu, _, _| {
+                let mut menu = menu.scrollable(true).max_h(px(320.));
+                for option in &pin.options {
+                    let text = match users.get(option).filter(|_| *option != pin.name) {
+                        Some(names) => format!("{option}   used by {}", names.join(", ")),
+                        None => option.clone(),
+                    };
+                    let (view, path) = (view.clone(), path.clone());
+                    let (role, option) = (format!("{PIN}{}", pin.role), option.clone());
+                    let item = PopupMenuItem::new(text)
+                        .checked(option == pin.name)
+                        .on_click(move |_, _, cx| {
+                            view.update(cx, |this, cx| this.change(&path, &role, &option, cx))
+                                .ok();
+                        });
+                    menu = menu.item(item);
+                }
+                menu
+            })
+            .into_any_element()
+    }
+
+    /// What is on, by pin.
+    pub(super) fn users(&self) -> HashMap<String, Vec<String>> {
+        let mut users: HashMap<String, Vec<String>> = HashMap::new();
+        for device in self.tree.iter().flat_map(|tree| &tree.devices) {
+            for pin in device.pins.iter().filter(|_| device.on) {
+                users
+                    .entry(pin.name.clone())
+                    .or_default()
+                    .push(device.name.clone());
+            }
+        }
+        users
+    }
+
+    fn connect(&self, device: &Device, cx: &mut Context<Self>) -> Div {
+        let (name, bus) = (device.name.clone(), device.bus.clone());
+        let label = format!("Connect a part to {name}…");
+        h_flex().flex_none().child(
+            Button::new("connect-part")
+                .icon(IconName::Plus)
+                .label(label)
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.begin(&name, &bus, window, cx);
+                })),
+        )
     }
 
     fn settings(&self, device: &Device, cx: &mut Context<Self>) -> Div {
@@ -285,45 +411,7 @@ impl DevicesView {
     }
 }
 
-fn pins(pins: &[DevicePin], cx: &App) -> Div {
-    let warning = cx.theme().warning;
-    let rows = pins.iter().map(|pin| {
-        let role = match pin.name.as_str() {
-            "" => String::new(),
-            _ => pin.role.clone(),
-        };
-        let name = if pin.name.is_empty() {
-            &pin.role
-        } else {
-            &pin.name
-        };
-        h_flex()
-            .min_h(px(28.))
-            .gap_3()
-            .text_sm()
-            .border_b_1()
-            .border_color(cx.theme().border)
-            .child(
-                div()
-                    .min_w(px(72.))
-                    .font_family(mono(cx))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(name.clone()),
-            )
-            .child(div().child(role))
-            .child(muted(pin.note.clone(), cx).flex_1())
-            .when(!pin.shared.is_empty(), |row| {
-                let text = format!("also {}", pin.shared.join(", "));
-                row.child(div().text_color(warning).child(text))
-            })
-    });
-    v_flex()
-        .flex_none()
-        .child(headline("Pins"))
-        .children(rows.collect::<Vec<_>>())
-}
-
-fn headline(text: &'static str) -> Div {
+pub(super) fn headline(text: &'static str) -> Div {
     div()
         .pb_1()
         .text_sm()

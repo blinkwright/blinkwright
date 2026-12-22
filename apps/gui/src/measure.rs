@@ -395,6 +395,15 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
             cx.update(|_, cx| view.update(cx, |view, cx| view.example(first, false, cx)))?;
             wait(cx, SETTLE).await;
             picture("devices-one", cx).await?;
+            if let Ok(part) = env::var("BLINKWRIGHT_PART") {
+                for step in 0..3 {
+                    cx.update(|window, cx| {
+                        view.update(cx, |view, cx| view.add_example(step, &part, window, cx));
+                    })?;
+                    wait(cx, SETTLE * 6).await;
+                    picture(&format!("devices-add-{step}"), cx).await?;
+                }
+            }
             cx.update(|_, cx| view.update(cx, |view, cx| view.example(second, true, cx)))?;
             wait(cx, RECORD).await;
             picture("devices-conflict", cx).await?;
@@ -404,6 +413,12 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
             cx.update(|window, cx| view.update(cx, |view, cx| view.review(window, cx)))?;
             wait(cx, SETTLE * 2).await;
             picture("devices-review", cx).await?;
+            if env::var_os("BLINKWRIGHT_PART").is_some() {
+                // Saves and builds, so the project must be a copy.
+                keys("enter", cx)?;
+                wait(cx, RECORD).await;
+                picture("devices-saved", cx).await?;
+            }
             cx.update(|_, cx| cx.quit())?;
             return Ok(());
         }

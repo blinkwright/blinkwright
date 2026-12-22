@@ -470,15 +470,61 @@ pub enum ConfigCommand {
 
 #[derive(Subcommand)]
 pub enum DevicesCommand {
+    /// Find sensors and other parts for I2C and SPI that Zephyr has a driver for
+    Find {
+        #[arg(required = true)]
+        words: Vec<String>,
+    },
+    /// Connect a part to a bus of the board, in the overlay of the project
+    Add {
+        /// For example `bosch,bme280`
+        part: String,
+        /// The bus, for example `i2c0`
+        #[arg(long)]
+        on: String,
+        /// The address on I2C, or the number of the select pin on SPI
+        #[arg(long, value_parser = number)]
+        at: u32,
+        /// A new select pin for SPI, for example `P0.21` or `PA4`
+        #[arg(long, default_value = "")]
+        select: String,
+        /// Its name in the program. Made from the part without this
+        #[arg(long, default_value = "")]
+        name: String,
+        /// What the driver needs, for example `spi-max-frequency=1000000`
+        #[arg(long = "set", value_name = "PROPERTY=VALUE", value_parser = new_property)]
+        properties: Vec<api::NewProperty>,
+        /// Only show whether it is possible
+        #[arg(long = "try")]
+        only_try: bool,
+    },
     /// Change devices in the overlay of the project
     Set {
-        /// For example `spi1.status=okay` or `uart0.current-speed=9600`
+        /// For example `spi1.status=okay`, `uart0.current-speed=9600` or
+        /// `uart0.pin:UART_TX=P0.11`
         #[arg(required = true, value_name = "DEVICE.PROPERTY=VALUE", value_parser = device_change)]
         changes: Vec<api::DeviceChange>,
         /// Only show whether it is possible
         #[arg(long = "try")]
         only_try: bool,
     },
+}
+
+fn number(text: &str) -> Result<u32, String> {
+    let hex = text.strip_prefix("0x").or_else(|| text.strip_prefix("0X"));
+    let number = match hex {
+        Some(digits) => u32::from_str_radix(digits, 16),
+        None => text.parse(),
+    };
+    number.map_err(|_| format!("`{text}` is not a number"))
+}
+
+fn new_property(text: &str) -> Result<api::NewProperty, String> {
+    let (name, value) = text.split_once('=').ok_or("write PROPERTY=VALUE")?;
+    Ok(api::NewProperty {
+        name: name.trim().into(),
+        value: value.trim().trim_matches('"').into(),
+    })
 }
 
 fn device_change(text: &str) -> Result<api::DeviceChange, String> {

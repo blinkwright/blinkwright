@@ -510,6 +510,7 @@ const TOOLS: &[Tool] = &[
             }
             let Search { search } = read(arguments)?;
             let mut tree = chip.ask(ReadDevices {
+                additions: Vec::new(),
                 changes: Vec::new(),
             })?;
             let has_words = !search.trim().is_empty();
@@ -534,6 +535,26 @@ const TOOLS: &[Tool] = &[
         },
     },
     Tool {
+        name: "find_zephyr_parts",
+        title: "Find parts that Zephyr has a driver for",
+        level: Level::Observe,
+        description: "Sensors, displays, memories and others for I2C and SPI, by words such as \
+                      the name on the chip. `needs` tells which properties must be given.",
+        properties: || json!({"search":{"type":"string"}}),
+        required: &["search"],
+        run: |chip, arguments| {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct Search {
+                search: String,
+            }
+            let Search { search } = read(arguments)?;
+            let mut parts = chip.ask(api::FindParts { search })?;
+            parts.truncate(MOST_DEVICES);
+            Ok(json!({"parts": to_json(&parts)?}))
+        },
+    },
+    Tool {
         name: "change_devicetree",
         title: "Change devices of a Zephyr board",
         level: Level::Modify,
@@ -541,37 +562,61 @@ const TOOLS: &[Tool] = &[
                       Zephyr project. Zephyr's own library checks the changes, and refused ones \
                       come back with the reason. Look at `warnings`: two devices can be the same \
                       hardware or use the same pin. Set `save` to false to only try. Build the \
-                      project afterwards.",
+                      project afterwards. `additions` connect parts of `find_zephyr_parts` to a \
+                      bus. Take the address from the datasheet or the user, never guess it. If \
+                      `options` come back, turn them on with `change_project_options`.",
         properties: || {
             json!({
-                "changes": {"type":"array","minItems":1,"items":{"type":"object",
+                "additions": {"type":"array","items":{"type":"object",
+                    "properties":{"compatible":{"type":"string"},
+                        "bus":{"type":"string","description":"Like i2c0"},
+                        "address":{"type":"integer","description":"On I2C, or the number of the select pin on SPI"},
+                        "select":{"type":"string","description":"A new select pin on SPI, like P0.21"},
+                        "name":{"type":"string"},
+                        "properties":{"type":"array","items":{"type":"object",
+                            "properties":{"name":{"type":"string"},"value":{"type":"string"}},
+                            "required":["name","value"]}}},
+                    "required":["compatible","bus","address"]}},
+                "changes": {"type":"array","items":{"type":"object",
                     "properties":{"device":{"type":"string","description":"Like uart0, or a path"},
-                        "property":{"type":"string","description":"Like current-speed, or status"},
+                        "property":{"type":"string","description":"Like current-speed, or status, or pin:UART_TX to move a signal"},
                         "value":{"type":"string","description":"okay or disabled for status, y or n \
                          for a switch, numbers, a text, or references like `&gpio0 13 1`"}},
                     "required":["device","property","value"]}},
                 "save": {"type":"boolean","description":"Default true"},
             })
         },
-        required: &["changes"],
+        required: &[],
         run: |chip, arguments| {
             #[derive(Deserialize)]
             #[serde(deny_unknown_fields)]
             struct Arguments {
+                #[serde(default)]
+                additions: Vec<api::NewDevice>,
+                #[serde(default)]
                 changes: Vec<DeviceChange>,
                 save: Option<bool>,
             }
-            let Arguments { changes, save } = read(arguments)?;
+            let Arguments {
+                additions,
+                changes,
+                save,
+            } = read(arguments)?;
+            if additions.is_empty() && changes.is_empty() {
+                return Err("give `additions` or `changes`".into());
+            }
             let tried = chip.ask(ReadDevices {
+                additions: additions.clone(),
                 changes: changes.clone(),
             })?;
             let saves = save != Some(false) && tried.problems.is_empty();
             if saves {
-                chip.ask(SaveDevices { changes })?;
+                chip.ask(SaveDevices { additions, changes })?;
             }
             Ok(json!({
                 "saved": saves, "file": tried.file,
                 "warnings": tried.warnings, "problems": tried.problems,
+                "options": tried.options,
             }))
         },
     },

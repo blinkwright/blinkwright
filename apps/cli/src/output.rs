@@ -120,6 +120,21 @@ fn device_lines(device: &api::Device, all: bool) -> Vec<String> {
     lines
 }
 
+pub fn parts(parts: &[api::Part]) -> String {
+    if parts.is_empty() {
+        return "No part found. Try one word, such as the name on the chip.".into();
+    }
+    let lines = parts.iter().map(|part| {
+        let mut line = format!("{:<32} {}  {}", part.compatible, part.bus, part.title);
+        if !part.needs.is_empty() {
+            let names: Vec<_> = part.needs.iter().map(|one| one.name.as_str()).collect();
+            line.push_str(&format!("\n    needs {}", names.join(", ")));
+        }
+        line
+    });
+    lines.collect::<Vec<_>>().join("\n")
+}
+
 pub fn devices_change(tree: &api::DeviceTree, saved: bool) -> String {
     let all = tree.problems.iter().chain(&tree.warnings);
     let mut lines: Vec<_> = all.map(|why| format!("! {why}")).collect();
@@ -129,6 +144,13 @@ pub fn devices_change(tree: &api::DeviceTree, saved: bool) -> String {
         (false, true) => format!("Nothing is saved. Without --try it goes into {file}."),
         (false, false) => "Nothing is saved.".into(),
     });
+    if !tree.options.is_empty() {
+        let options: Vec<_> = tree.options.iter().map(|one| format!("{one}=y")).collect();
+        lines.push(format!(
+            "The driver also needs: blinkwright config set {}",
+            options.join(" ")
+        ));
+    }
     lines.join("\n")
 }
 

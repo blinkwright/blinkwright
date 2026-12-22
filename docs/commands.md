@@ -268,7 +268,7 @@ The bars count the union of execution ranges fully contained in each region. Ove
 
 Heap and stack counts use named sections (`.bw_heap`, `.heap`, `.Heap`, `.bw_stack`, `.stack`, `.Stack`, `.stack_dummy`). A Cube-style `._user_heap_stack` is reported separately as a combined size. A zero count means no matching bytes were found. Runtime usage and symbol-only reservations cannot be inferred from these counts.
 
-To capture the devices of a built Zephyr project, use `BLINKWRIGHT_DEVICES="uart0 spi0"` with two devices. The second one is turned on or off, but not saved.
+To capture the devices of a built Zephyr project, use `BLINKWRIGHT_DEVICES="uart0 spi0"` with two devices. The second one is turned on or off, but not saved. With `BLINKWRIGHT_PART="spi1 bme280"` it also connects a part, saves and builds, so use a copy of the project.
 
 To capture the options of a built Zephyr or ESP-IDF project, use `BLINKWRIGHT_CONFIGURE=SHELL` with the name of a switch. This turns the switch on, saves it and builds, so use a copy of the project.
 
@@ -397,6 +397,8 @@ blinkwright loaders
 blinkwright config [words]
 blinkwright devices [words]
 blinkwright devices set DEVICE.PROPERTY=VALUE... [--try]
+blinkwright devices find WORDS              Parts for I2C and SPI that Zephyr has a driver for
+blinkwright devices add PART --on BUS --at ADDRESS [--select PIN] [--name NAME] [--set PROPERTY=VALUE]... [--try]
 blinkwright config set NAME=VALUE... [--try]
 blinkwright boards [text]                   Boards of Zephyr, for init --board
 blinkwright ports                           Serial ports
@@ -509,6 +511,18 @@ MEPC    : 0x42006bde  RA      : 0x42006c1c
 The port and its speed are `port` and `baud` under `[debug]` in `blinkwright.toml`. A bootloader or a SoftDevice goes into `extra = ["softdevice.hex"]` under `[build]`.
 
 The options of a Zephyr or ESP-IDF project are in *Build Options…* of the window. On the command line, `blinkwright config` shows those that the project sets, `blinkwright config shell stack` finds all with these words, and `blinkwright config set MAIN_STACK_SIZE=2048 --try` shows what a change would do. Without `--try` it is saved, in `prj.conf` or `sdkconfig`. A value that the system would not accept is refused with the reason. The project must have been built once.
+
+`blinkwright devices set uart0.pin:UART_TX=P0.11` moves a signal to another pin. For an STM32 only the pins that ST allows are accepted. On chips of Nordic nearly every pin can do everything, but some, like the nRF54L15, have limits that Blinkwright does not check yet. For other vendors, write the pins in the overlay.
+
+A sensor or another part is connected with **Connect a part to i2c0…** at its bus, or on the command line:
+
+```bash
+blinkwright devices find bme280
+blinkwright devices add bosch,bme280 --on i2c0 --at 0x76
+blinkwright devices add bosch,bme280 --on spi2 --at 1 --select P0.21 --set spi-max-frequency=1000000
+```
+
+The address is in the datasheet of the part. On SPI it is the number of the select pin, and `--select` adds a new one. The driver also needs options such as `I2C` and `SENSOR`. The window turns them on when it saves, and the command line prints the command for it.
 
 The devices of a Zephyr board are in **Project → Devices and Pins…**. On the command line, `blinkwright devices` shows those that are on, and `blinkwright devices uart` or `blinkwright devices PA5` all with this name or pin. `blinkwright devices set spi1.status=okay uart0.current-speed=9600 --try` shows whether a change is possible and what it conflicts with. Without `--try` it is saved in `app.overlay`, or in the overlay that the project already uses. Values are `okay` or `disabled` for the status, `y` or `n` for a switch, numbers, a text, or references like `"led0.gpios=&gpio0 13 1"`. The project must have been built once.
 
@@ -625,7 +639,8 @@ The assistant works in the same session as the window, so you see each stop and 
 | `find_binary` | Observe | Find a hexadecimal `pattern` in a binary file with resumable offsets |
 | `compare_binary_pages` | Observe | Compare a page of `before` and `after` binary files inside the workspace |
 | `show_devicetree` | Observe | Devices of a Zephyr board by `search`, with pins, settings and what else uses a pin. Without it, those that are on |
-| `change_devicetree` | Modify | Turns devices on or off and changes their settings in the overlay, and warns about conflicts. `save: false` only tries |
+| `find_zephyr_parts` | Observe | Parts for I2C and SPI that Zephyr has a driver for, with what they need |
+| `change_devicetree` | Modify | Turns devices on or off, changes their settings, moves signals to other pins and connects new parts in the overlay, and warns about conflicts. `save: false` only tries |
 | `find_project_options` | Observe | Kconfig options of a Zephyr or ESP-IDF project by `search`, with value, help and what they need. Without it, those that the project sets |
 | `change_project_options` | Modify | Changes options in `prj.conf` or `sdkconfig` and tells what else changes. `save: false` only tries |
 | `list_flash_loaders` | Observe | ST's loaders for a flash memory beside the chip of the project |

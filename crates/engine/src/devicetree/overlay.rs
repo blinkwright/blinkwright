@@ -73,15 +73,20 @@ pub fn apply(text: &str, edit: &Edit, file: &Path) -> String {
                 Some(label) => label.clone(),
                 None => format!("{{{}}}", edit.path),
             };
-            let gap = match text {
-                "" => "",
-                text if text.ends_with('\n') => line_end,
-                _ => &line_end.repeat(2),
-            };
-            let statement = &edit.statement;
-            format!("{text}{gap}&{target} {{{line_end}\t{statement}{line_end}}};{line_end}")
+            append(text, &format!("&{target} {{\n\t{}\n}};\n", edit.statement))
         }
     }
+}
+
+/// Adds a block after an empty line.
+pub fn append(text: &str, block: &str) -> String {
+    let line_end = if text.contains("\r\n") { "\r\n" } else { "\n" };
+    let gap = match text {
+        "" => "",
+        text if text.ends_with('\n') => line_end,
+        _ => &line_end.repeat(2),
+    };
+    format!("{text}{gap}{}", block.replace('\n', line_end))
 }
 
 fn replaced(text: &str, range: Range<usize>, new: &str) -> String {

@@ -2,7 +2,7 @@
 
 # Features
 
-**69 of 160 done**, 80 in preview. The order of work is in the [roadmap](roadmap.md).
+**70 of 162 done**, 80 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -83,7 +83,7 @@
 
 ## Probes and targets
 
-2 of 10 done
+2 of 11 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -94,13 +94,14 @@
 | Attach to a running program without reset<br><sub>Waits for a test with real probes</sub> | ◐ Preview | Run control |
 | Window, command line and assistants share one session | [● Done](../apps/cli/tests/debugging.rs) | Run control |
 | Debug on an emulated chip, without a board<br><sub>QEMU, for STM32F4</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Run control |
+| Raspberry Pi Pico: build, program and debug the RP2040 and RP2350<br><sub>Official pico-sdk and picotool. Debugging over the Debug Probe or J-Link</sub> | ○ Planned | More hardware |
 | Share an ST-LINK with other ST programs<br><sub>ST-LINK server protocol</sub> | ○ Planned | More hardware |
 | Several cores in one session | ○ Planned | More hardware |
 | RISC-V | ○ Planned | More hardware |
 
 ## Nordic, ESP32 and Zephyr
 
-5 of 18 done
+6 of 18 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -113,7 +114,7 @@
 | Zephyr: choose the board from a list | [● Done](../crates/engine/src/build.rs) | Nordic, ESP32 and Zephyr |
 | Zephyr: find, explain and change the options of Kconfig<br><sub>Shows what else changes before it saves. Tried with Zephyr 4.5 on macOS</sub> | [● Done](../crates/engine/src/config/mod.rs) | Nordic, ESP32 and Zephyr |
 | Zephyr: devices, pins and settings of the devicetree<br><sub>Warns if two devices share pins or hardware. Saves in an overlay. Tried with Zephyr 4.5 on macOS</sub> | [● Done](../crates/engine/src/devicetree/mod.rs) | Nordic, ESP32 and Zephyr |
-| Zephyr: add devices and choose pins in the devicetree | ○ Planned | Nordic, ESP32 and Zephyr |
+| Zephyr: connect parts to I2C and SPI and choose pins in the devicetree<br><sub>Also turns on the options of the driver. Pins of STM32 and nRF. Built with Zephyr 4.5 on macOS, not yet tried with a real sensor</sub> | [● Done](../crates/engine/src/devicetree/mod.rs) | Nordic, ESP32 and Zephyr |
 | Zephyr: threads with their stacks and state<br><sub>Emulated Cortex-M0, M3, M4 and M33. Tested on an nRF52-DK</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
 | ESP32: program through USB or a serial port<br><sub>Through Espressif's own tools. Tested on an ESP32-C6</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
 | ESP32: open and build ESP-IDF projects<br><sub>With the installed ESP-IDF. Tested on an ESP32-C6</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
@@ -173,7 +174,7 @@
 
 ## Build and flash
 
-7 of 33 done
+7 of 34 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -209,6 +210,7 @@
 | Open STM32CubeMX projects that use CMake<br><sub>Inspect one .ioc file and confirm the chip before import. CubeMX launch and regeneration remain open</sub> | ◐ Preview | Build and projects |
 | Flash and RAM use by region, file and symbol | [● Done](../apps/cli/tests/starters.rs) | Build and projects |
 | Stack use by call path, without running<br><sub>Arm Cortex-M only. Compared with GCC for M0, M4 and M33. Calls through pointers and recursion are named, not counted</sub> | [● Done](../crates/project/src/stack/tests.rs) | Trace and timing |
+| Open projects of STM32CubeMX2<br><sub>ST's new tool for new families, beginning with the STM32C5. It has other project files, other folders and a new library (HAL2), and needs no USER CODE places</sub> | ○ Planned | More hardware |
 | Import STM32CubeIDE, Keil and IAR projects<br><sub>STM32CubeIDE projects get CMake files. Keil and IAR projects keep their own build, and only the settings to debug come along</sub> | ◐ Preview | More hardware |
 
 ## Command line and assistants

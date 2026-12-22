@@ -113,11 +113,22 @@ requests! {
     /// Saves nothing.
     "devices.read" ReadDevices {
         #[serde(default)]
+        additions: Vec<NewDevice>,
+        #[serde(default)]
         changes: Vec<DeviceChange>,
     } -> DeviceTree;
 
     /// Saves the changes in an overlay of the project. The next build uses them.
-    "devices.save" SaveDevices { changes: Vec<DeviceChange>, } -> DeviceTree;
+    "devices.save" SaveDevices {
+        #[serde(default)]
+        additions: Vec<NewDevice>,
+        #[serde(default)]
+        changes: Vec<DeviceChange>,
+    } -> DeviceTree;
+
+    /// Sensors, memories and others that Zephyr has a driver for and that sit
+    /// on I2C or SPI, by words.
+    "devices.find" FindParts { search: String, } -> Vec<Part>;
 
     /// ST's loaders for a flash memory beside the chip of the project.
     "flash.loaders" ListFlashLoaders {} -> Vec<LoaderEntry>;
@@ -764,11 +775,49 @@ pub struct BoardEntry {
 pub struct DeviceChange {
     /// A name like `uart0`, or a path.
     pub device: String,
-    /// `status` turns a device on or off.
+    /// `status` turns a device on or off. `pin:UART_TX` moves a signal to the
+    /// pin in the value.
     pub property: String,
     /// `okay` or `disabled` for the status, `y` or `n` for a switch, numbers,
     /// a text, or references like `&gpio0 13 1`.
     pub value: String,
+}
+
+/// A device that the user connects to the board.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct NewDevice {
+    /// For example `bosch,bme280`.
+    pub compatible: String,
+    /// For example `i2c0`.
+    pub bus: String,
+    /// On I2C, or the number of the select pin on SPI.
+    pub address: u32,
+    /// A new select pin on SPI, for example `P0.21`.
+    #[serde(default)]
+    pub select: String,
+    /// Made from `compatible` if empty.
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub properties: Vec<NewProperty>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct NewProperty {
+    pub name: String,
+    pub value: String,
+}
+
+/// Something that Zephyr has a driver for.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Part {
+    pub compatible: String,
+    pub title: String,
+    /// `i2c` or `spi`.
+    pub bus: String,
+    pub help: String,
+    /// What must be set.
+    pub needs: Vec<DeviceProperty>,
 }
 
 /// What Zephyr knows of the hardware: the chip and the board around it.
@@ -785,11 +834,15 @@ pub struct DeviceTree {
     pub warnings: Vec<String>,
     /// Why Zephyr would not accept the changes.
     pub problems: Vec<String>,
+    /// Kconfig options that the drivers of new devices need and that are off.
+    pub options: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Device {
     pub path: String,
+    /// `i2c` or `spi` if others can be connected to it.
+    pub bus: String,
     pub name: String,
     pub labels: Vec<String>,
     pub title: String,
@@ -830,6 +883,8 @@ pub struct DevicePin {
     pub note: String,
     /// Other devices that are on and use the same pin.
     pub shared: Vec<String>,
+    /// Where it can move to. Empty if that is not known.
+    pub options: Vec<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

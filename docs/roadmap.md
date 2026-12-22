@@ -225,7 +225,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** Program and debug an nRF5x or an ESP32 board as easily as an STM32, with or without Zephyr.
 
-5 of 18 functions done, 10 in preview.
+6 of 18 functions done, 10 in preview.
 
 ### Work to do
 
@@ -244,7 +244,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [x] Zephyr: choose the board from a list
 - [x] Zephyr: find, explain and change the options of Kconfig
 - [x] Zephyr: devices, pins and settings of the devicetree
-- [ ] Zephyr: add devices and choose pins in the devicetree
+- [x] Zephyr: connect parts to I2C and SPI and choose pins in the devicetree
 - [ ] Zephyr: threads with their stacks and state *(preview)*
 - [ ] ESP32: program through USB or a serial port *(preview)*
 - [ ] ESP32: open and build ESP-IDF projects *(preview)*
@@ -281,7 +281,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** More chips, probes and existing projects.
 
-0 of 6 functions done, 1 in preview.
+0 of 8 functions done, 1 in preview.
 
 ### Work to do
 
@@ -290,9 +290,11 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 ### Functions
 
+- [ ] Raspberry Pi Pico: build, program and debug the RP2040 and RP2350
 - [ ] Share an ST-LINK with other ST programs
 - [ ] Several cores in one session
 - [ ] RISC-V
+- [ ] Open projects of STM32CubeMX2
 - [ ] Import STM32CubeIDE, Keil and IAR projects *(preview)*
 - [ ] Power measurement
 - [ ] Instruction trace and code coverage

@@ -1,0 +1,61 @@
+/* A small part of an nRF52832, for the tests. */
+/dts-v1/;
+
+/ {
+	#address-cells = <1>;
+	#size-cells = <1>;
+
+	nvic: interrupt-controller {
+		compatible = "arm,v7m-nvic";
+		reg = <0xe000e100 0xc00>;
+		interrupt-controller;
+		#address-cells = <0>;
+		#interrupt-cells = <2>;
+		arm,num-irq-priority-bits = <3>;
+	};
+
+	soc {
+		#address-cells = <1>;
+		#size-cells = <1>;
+		compatible = "simple-bus";
+		ranges;
+
+		gpio0: gpio@50000000 {
+			compatible = "nordic,nrf-gpio";
+			gpio-controller;
+			reg = <0x50000000 0x200 0x50000500 0x300>;
+			#gpio-cells = <2>;
+			port = <0>;
+			status = "okay";
+		};
+
+		uart0: uart@40002000 {
+			compatible = "nordic,nrf-uarte";
+			reg = <0x40002000 0x1000>;
+			interrupt-parent = <&nvic>;
+			interrupts = <2 1>;
+			current-speed = <115200>;
+			pinctrl-0 = <&uart0_default>;
+			pinctrl-1 = <&uart0_sleep>;
+			pinctrl-names = "default", "sleep";
+			status = "okay";
+		};
+	};
+
+	pinctrl: pin-controller {
+		compatible = "nordic,nrf-pinctrl";
+
+		uart0_default: uart0_default {
+			group1 {
+				psels = <6>, <0x1000008>;
+			};
+		};
+
+		uart0_sleep: uart0_sleep {
+			group1 {
+				psels = <6>, <0x1000008>;
+				low-power-enable;
+			};
+		};
+	};
+};

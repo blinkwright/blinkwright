@@ -151,7 +151,7 @@ impl Job {
 }
 
 /// The real path, also of a file that does not exist yet.
-fn real(path: &Path) -> PathBuf {
+pub(crate) fn real(path: &Path) -> PathBuf {
     dunce::canonicalize(path).unwrap_or_else(|_| {
         match (path.parent().map(dunce::canonicalize), path.file_name()) {
             (Some(Ok(folder)), Some(name)) => folder.join(name),

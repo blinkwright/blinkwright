@@ -75,6 +75,11 @@ impl DevicesView {
         let hover = cx.theme().sidebar_accent;
         let (muted, primary) = (cx.theme().muted_foreground, cx.theme().primary);
         let is_changed = self.is_changed(device, None);
+        let mark = if self.is_new(device) {
+            "new"
+        } else {
+            "changed"
+        };
         h_flex()
             .id(SharedString::from(format!("device-{path}")))
             .flex_none()
@@ -107,12 +112,13 @@ impl DevicesView {
                     ),
             )
             .when(is_changed, |item| {
-                item.child(div().text_xs().text_color(primary).child("changed"))
+                item.child(div().text_xs().text_color(primary).child(mark))
             })
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.chosen = Some(path.clone());
                 this.open = None;
                 this.shows_all = false;
+                this.adding = None;
                 cx.notify();
             }))
     }

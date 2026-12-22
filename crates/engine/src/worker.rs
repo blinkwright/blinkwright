@@ -753,8 +753,23 @@ impl Worker {
             Call::SaveConfig(request) => {
                 self.configure(client, id, request.changes, String::new(), true)?
             }
-            Call::ReadDevices(request) => self.devices(client, id, request.changes, false)?,
-            Call::SaveDevices(request) => self.devices(client, id, request.changes, true)?,
+            Call::ReadDevices(request) => {
+                self.devices(client, id, request.additions, request.changes, false)?
+            }
+            Call::SaveDevices(request) => {
+                self.devices(client, id, request.additions, request.changes, true)?
+            }
+            Call::FindParts(request) => {
+                let job = devicetree::Job {
+                    folder: self.folder.clone(),
+                    project: self.project()?,
+                    additions: Vec::new(),
+                    changes: Vec::new(),
+                    saves: false,
+                };
+                let find = move || job.find_parts(&request.search);
+                self.ask_framework(client, id, false, find)?
+            }
             Call::ListFlashLoaders(request) => reply(&request, &loaders::list(&self.project()?)),
             Call::ListProbes(request) => reply(&request, &open::list()?),
             Call::ListChips(_) => {
@@ -1430,12 +1445,14 @@ impl Worker {
         &mut self,
         client: ClientId,
         id: u64,
+        additions: Vec<api::NewDevice>,
         changes: Vec<api::DeviceChange>,
         saves: bool,
     ) -> Result<Reply> {
         let job = devicetree::Job {
             folder: self.folder.clone(),
             project: self.project()?,
+            additions,
             changes,
             saves,
         };
