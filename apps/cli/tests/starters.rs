@@ -442,6 +442,24 @@ fn cli_and_mcp_generate_matching_customized_firmware() {
     fs::remove_dir_all(root).unwrap();
 }
 
+/// The engine goes on in the background. Who reads the output of the command
+/// must not wait for it.
+#[test]
+fn the_engine_does_not_hold_the_output_of_a_command() {
+    let root = std::env::temp_dir().join(format!("blinkwright-output-{}", std::process::id()));
+    fs::create_dir_all(&root).unwrap();
+    let folder = project::create_project(&root, "sensor", "stm32f401cc").unwrap();
+    let mut command = Command::new(env!("CARGO_BIN_EXE_blinkwright"));
+    let begin = std::time::Instant::now();
+    let output = command.current_dir(&folder).arg("state").output().unwrap();
+    let time = begin.elapsed();
+    // Without a client, it ends after 10 seconds.
+    assert!(
+        time < std::time::Duration::from_secs(8),
+        "{time:?}, {output:?}"
+    );
+}
+
 #[test]
 fn selects_existing_cmake_profiles_with_their_firmware_paths() {
     let root =

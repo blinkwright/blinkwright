@@ -136,11 +136,17 @@ fn finds_repositories_also_from_below_and_before_the_first_commit() {
             Some(("Test".into(), "test@example.com".into()))
         );
         assert_eq!(new.log(&Scope::All, "", 0, 10).unwrap(), []);
-        place.write("new/a b\n\u{e8}.c", "x\n");
-        new.stage(&paths(&["a b\n\u{e8}.c"])).unwrap();
-        new.unstage(&paths(&["a b\n\u{e8}.c"])).unwrap();
+        // Windows allows no line break in a name.
+        let odd = if cfg!(windows) {
+            "a b\u{e8}.c"
+        } else {
+            "a b\n\u{e8}.c"
+        };
+        place.write(&format!("new/{odd}"), "x\n");
+        new.stage(&paths(&[odd])).unwrap();
+        new.unstage(&paths(&[odd])).unwrap();
         assert!(new.snapshot().unwrap().changes[0].is_new());
-        new.stage(&paths(&["a b\n\u{e8}.c"])).unwrap();
+        new.stage(&paths(&[odd])).unwrap();
         new.commit("# keeps this line\n", false).unwrap();
         assert_eq!(
             new.log(&Scope::All, "", 0, 10).unwrap()[0].subject,

@@ -274,6 +274,24 @@ fn receive(message: Message, waiting: &Waiting, on_event: &impl Fn(Event)) {
     }
 }
 
+/// On Windows, a new process gets each handle that allows it, also the output of
+/// this one. Who reads that output would then wait until the engine ends.
+#[cfg(windows)]
+fn keep_own_output() {
+    use std::os::windows::io::AsRawHandle as _;
+    use windows_sys::Win32::Foundation::{HANDLE_FLAG_INHERIT, SetHandleInformation};
+    let handles = [
+        std::io::stdin().as_raw_handle(),
+        std::io::stdout().as_raw_handle(),
+        std::io::stderr().as_raw_handle(),
+    ];
+    for handle in handles {
+        // SAFETY: the handles belong to this process and stay open. A program
+        // without a console has none, which the function reports as an error.
+        unsafe { SetHandleInformation(handle.cast(), HANDLE_FLAG_INHERIT, 0) };
+    }
+}
+
 /// Starts this program again as the engine, independent of this process.
 fn start(folder: &Path) -> io::Result<Stream> {
     let mut command = Command::new(std::env::current_exe()?);
@@ -295,6 +313,7 @@ fn start(folder: &Path) -> io::Result<Stream> {
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
         command.creation_flags(CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP);
+        keep_own_output();
     }
     let mut child = command.spawn()?;
     let begin = Instant::now();

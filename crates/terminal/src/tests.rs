@@ -127,14 +127,24 @@ mod real_shell {
     fn closing_ends_the_shell_and_what_runs_in_it() {
         let (terminal, _events) = start();
         terminal.write(&b"echo pid $$ end\r"[..]);
-        let text = wait(&terminal, " end\n").text();
-        let pid = text.lines().find_map(|line| {
-            line.strip_prefix("pid ")?
-                .strip_suffix(" end")?
-                .parse::<u32>()
-                .ok()
-        });
-        let pid = pid.unwrap_or_else(|| panic!("no number: {text}"));
+        // The command itself is on the screen too, and the prompt can come after
+        // it, in front of the answer.
+        let number = |text: &str| {
+            let mut parts = text.split("pid ").skip(1);
+            parts.find_map(|part| part.split_once(" end")?.0.parse::<u32>().ok())
+        };
+        let begin = Instant::now();
+        let pid = loop {
+            let text = terminal.screen().text();
+            if let Some(pid) = number(&text) {
+                break pid;
+            }
+            assert!(
+                begin.elapsed() < Duration::from_secs(10),
+                "no number: {text}"
+            );
+            std::thread::sleep(Duration::from_millis(5));
+        };
         let alive = || {
             let status = std::process::Command::new("kill")
                 .args(["-0", &pid.to_string()])

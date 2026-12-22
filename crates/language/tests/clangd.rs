@@ -1,6 +1,6 @@
 //! Talks to the real clangd. Skipped on computers without it.
 
-use std::{env, fs, sync::mpsc, thread, time::Duration};
+use std::{env, fs, path::Path, sync::mpsc, thread, time::Duration};
 
 use language::{
     Clangd, Event, SwitchSourceHeader,
@@ -19,6 +19,15 @@ const SOURCE: &str = "#include <stdint.h>\n\
     motor_t motor;\n\
     uint32_t f(void) { return motor.sp; }\n\
     int   wrong(void) { return missing; }\n";
+
+/// On Windows, a folder can only go after clangd, which ends a moment later.
+fn remove(folder: &Path) {
+    let removed = (0..100).any(|_| {
+        thread::sleep(Duration::from_millis(20));
+        fs::remove_dir_all(folder).is_ok()
+    });
+    assert!(removed, "{} is still in use", folder.display());
+}
 
 #[test]
 fn completes_explains_and_reports_problems() {
@@ -120,7 +129,7 @@ fn completes_explains_and_reports_problems() {
 
     drop(client);
     assert!(matches!(events.iter().last(), Some(Event::Closed)));
-    fs::remove_dir_all(clangd.folder).unwrap();
+    remove(&clangd.folder);
 }
 
 #[test]
@@ -152,7 +161,7 @@ fn switches_between_header_and_source() {
     assert_eq!(uri_to_path(&header), Some(source.with_extension("h")));
 
     drop(client);
-    fs::remove_dir_all(source.parent().unwrap()).unwrap();
+    remove(source.parent().unwrap());
 }
 
 /// With `compile_commands.json`, clangd asks the compiler for its headers.
@@ -217,7 +226,7 @@ fn finds_the_headers_of_the_arm_compiler() {
     // It writes its index into the build folder until it ends.
     drop(client);
     assert!(matches!(events.iter().last(), Some(Event::Closed)));
-    fs::remove_dir_all(clangd.folder).unwrap();
+    remove(&clangd.folder);
 }
 
 fn block_on<F: Future>(future: F) -> F::Output {

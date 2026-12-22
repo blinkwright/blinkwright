@@ -2,7 +2,7 @@
 
 use std::{
     fs,
-    io::{BufRead as _, BufReader, Write as _},
+    io::{BufRead as _, BufReader, Read as _, Write as _},
     net::{Ipv4Addr, TcpListener, TcpStream},
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
@@ -233,13 +233,24 @@ fn serve_ssh(place: &Path) -> Option<(Server, u16)> {
         .ok()?;
     let server = Server(child);
     let begin = Instant::now();
-    while TcpStream::connect((Ipv4Addr::LOCALHOST, port)).is_err() {
+    while !answers(port) {
         if begin.elapsed() > Duration::from_secs(5) {
             return None;
         }
         thread::sleep(Duration::from_millis(20));
     }
     Some((server, port))
+}
+
+/// Linux can connect a free port with itself, so a connection alone does not
+/// prove that a server is there.
+fn answers(port: u16) -> bool {
+    let Ok(mut stream) = TcpStream::connect((Ipv4Addr::LOCALHOST, port)) else {
+        return false;
+    };
+    let mut greeting = [0; 4];
+    stream.set_read_timeout(Some(Duration::from_secs(1))).ok();
+    stream.read_exact(&mut greeting).is_ok() && &greeting == b"SSH-"
 }
 
 fn asks_about_the_server_and_for_the_passphrase(place: &Place) {

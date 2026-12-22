@@ -43,7 +43,7 @@ blinkwright -C firmware/boards/f446re test-board   # tests a real board
 - The engine owns the chip. The window, the command line and the MCP server only send requests and follow events. Replies and events can arrive in either order.
 - A new request goes into `requests!` in `crates/api`, and is answered in `crates/engine/src/worker.rs`. Raise the number in `VERSION` of `crates/api` when the protocol changes.
 - Code for one vendor stays in its `probe-*` crate. `crates/probe` has what all share.
-- Short functions, clear names, few comments that say why. No warnings. `unsafe` only for vendor libraries, with a reason.
+- Short functions, clear names, few comments that say why. No warnings. `unsafe` only for vendor libraries and where the standard library lacks a system call, with a reason.
 - Error messages tell the user what to do next.
 - A bug gets a test that fails without the fix. If only a real chip shows it, add a check to `apps/cli/src/board_test.rs`.
 
