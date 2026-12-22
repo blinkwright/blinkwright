@@ -17,7 +17,7 @@ use std::{
 
 use futures_channel::oneshot;
 use lsp_types::{
-    Diagnostic, PublishDiagnosticsParams,
+    Diagnostic, NumberOrString, PublishDiagnosticsParams,
     notification::{Notification, PublishDiagnostics},
     request::Request,
 };
@@ -251,7 +251,7 @@ fn receive(
                 on_event(Event::Diagnostics {
                     path,
                     version: params.version,
-                    diagnostics: params.diagnostics,
+                    diagnostics: of_the_source(params.diagnostics),
                 });
             }
         }
@@ -264,6 +264,17 @@ fn receive(
         }
         (None, None) => {}
     }
+}
+
+/// Without what clangd says about options that only GCC has. The program is
+/// right, and nobody can change it in the source.
+fn of_the_source(mut all: Vec<Diagnostic>) -> Vec<Diagnostic> {
+    const OPTIONS: [&str; 2] = ["drv_unknown_argument", "drv_unsupported_opt"];
+    all.retain(|one| match &one.code {
+        Some(NumberOrString::String(code)) => !OPTIONS.iter().any(|name| code.starts_with(name)),
+        _ => true,
+    });
+    all
 }
 
 fn write(output: &mut impl Write, message: &Value) -> io::Result<()> {
@@ -302,6 +313,24 @@ fn read(input: &mut impl BufRead) -> io::Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn options_of_gcc_are_no_errors() {
+        let all = json!([
+            {"code": "drv_unknown_argument", "message": "unknown argument: '-fno-malloc-dce'"},
+            {"code": "undeclared_var_use", "message": "x"},
+            {"message": "without a code"},
+        ]);
+        let place = json!({"line": 0, "character": 0});
+        let all = all.as_array().unwrap().iter().map(|one| {
+            let mut one = one.clone();
+            one["range"] = json!({"start": place, "end": place});
+            serde_json::from_value(one).unwrap()
+        });
+        let left = of_the_source(all.collect());
+        let left: Vec<_> = left.iter().map(|one| one.message.as_str()).collect();
+        assert_eq!(left, ["x", "without a code"]);
+    }
 
     #[test]
     fn messages_survive_framing() {

@@ -280,6 +280,20 @@ impl Program {
         &self.sections
     }
 
+    /// Takes over what is written to the chip in place of the content of the
+    /// ELF file. A signature for a bootloader fills a part that is empty there.
+    pub fn write_over(&mut self, address: u32, data: &[u8]) {
+        for (start, content) in &mut self.sections {
+            let offset = i64::from(address) - i64::from(*start);
+            let from = usize::try_from(offset).unwrap_or(0);
+            let skipped = usize::try_from(-offset).unwrap_or(0);
+            let places = content.iter_mut().skip(from);
+            for (place, byte) in places.zip(data.iter().skip(skipped)) {
+                *place = *byte;
+            }
+        }
+    }
+
     pub fn has_debug_information(&self) -> bool {
         !self.rows.is_empty()
     }
@@ -294,5 +308,29 @@ impl Program {
         let index = self.functions.partition_point(|f| f.range.start <= address);
         let function = self.functions.get(index.checked_sub(1)?)?;
         function.range.contains(&address).then_some(function)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Program;
+
+    #[test]
+    fn takes_over_what_a_signature_adds() {
+        let mut program = Program::empty();
+        program.sections = vec![
+            (0x100, vec![0; 4]),
+            (0x104, vec![5; 2]),
+            (0x200, vec![7; 2]),
+        ];
+        // Begins before the first part, and ends in the second.
+        program.write_over(0xFE, &[1, 2, 3, 4, 5, 6, 9]);
+        program.write_over(0x201, &[8, 8]);
+        let wanted = [
+            (0x100, vec![3, 4, 5, 6]),
+            (0x104, vec![9, 5]),
+            (0x200, vec![7, 8]),
+        ];
+        assert_eq!(program.sections(), wanted);
     }
 }

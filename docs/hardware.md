@@ -36,7 +36,7 @@ Without `--record`, the exit code tells whether a check failed, for automated te
 | `nrf52-stlink` | nRF52 | ST-LINK | SWDIO, SWCLK, GND and VDD | Not tested yet |
 | `nrf54-jlink` | nRF54L | The J-Link of a Nordic DK | Only USB | ● all passed, 2026-12-22 |
 | `nrf91-jlink` | nRF91 | The J-Link of a Nordic DK | Only USB | Not tested yet |
-| `esp32-usb` | ESP32-C3, C5, C6, C61, H2, P4, S3 | Built into the chip | A USB cable at the port marked USB, not UART or COM | ● all passed, 2026-12-19 |
+| `esp32-usb` | ESP32-C3, C5, C6, C61, H2, P4, S3 | Built into the chip | A USB cable at the port marked USB, not UART or COM | ● all passed, 2026-12-22 |
 | `esp32-jlink` | ESP32, ESP32-S2, ESP32-C2 | J-Link | TCK, TMS, TDI, TDO, GND and VTref. The pins are in docs/commands.md | Not tested yet |
 | `esp32-esp-prog` | ESP32, ESP32-S2, ESP32-C2 | ESP-Prog | TCK, TMS, TDI, TDO and GND. The pins are in docs/commands.md | Not tested yet |
 
@@ -90,6 +90,24 @@ Without `--record`, the exit code tells whether a check failed, for automated te
 ## Results
 
 ● passed, ✗ failed, – not possible with this chip, probe or program
+
+### nRF52-DK with MCUboot, 2026-12-22
+
+`nrf52-jlink` · nRF52832_xxAA · J-Link, SEGGER library 10.14 at 4000 kHz, 3300 mV · version 0.0.1+35 · macos aarch64
+
+● program · ● verify · ● registers · ● memory · ● step · ● stack · ● breakpoint · ● live · ● live-memory · ● watchpoint · ● halt · ● threads · ● peripherals · – options · ● swo · ● accesses · ● timeline · – restart · ● fault · ● reset · ● attach · ● swo-left · ● attach-memory
+
+### nRF52-DK with SoftDevice, 2026-12-22
+
+`nrf52-jlink` · nRF52832_xxAA · J-Link, SEGGER library 10.14 at 4000 kHz, 3300 mV · version 0.0.1+35 · macos aarch64
+
+● program · ● verify · ● registers · ● memory · ● step · ● stack · ● breakpoint · ● live · ● live-memory · ● watchpoint · ● halt · – threads · ● peripherals · – options · ● swo · ● accesses · ● timeline · – restart · ● fault · ● reset · ● attach · ● swo-left · ● attach-memory
+
+### Adafruit ESP32-C6 Feather, 2026-12-22
+
+`esp32-usb` · ESP32-C6 · ESP32 USB, OpenOCD v0.12.0-esp32-20260831 at 4000 kHz · version 0.0.1+35 · macos aarch64
+
+● program · ● verify · ● registers · ● memory · ● step · ● stack · ● breakpoint · ● live · ● live-memory · ● watchpoint · ● halt · ● threads · ● peripherals · – options · – swo · – accesses · – timeline · ● restart · ● fault · ● reset · ● attach · – swo-left · ● attach-memory
 
 ### nRF52-DK with Zephyr, 2026-12-22
 

@@ -7,9 +7,8 @@ use api::StackUse;
 use probe::Architecture;
 use symbols::Program;
 
-use crate::{Result, core::Core, error};
+use crate::{Result, core::Core, error, vectors};
 
-const VTOR: u32 = 0xE000_ED08;
 const PATTERN: u32 = 0xA5C3_5A3C;
 const PART: u32 = 4096;
 /// Names that linker scripts give to the lowest address of the stack.
@@ -42,7 +41,7 @@ fn place(program: &Program, core: &mut Core) -> Result<Place> {
     if core.architecture != Architecture::Arm {
         return error("halt the program to see the stack of the task that runs");
     }
-    let vectors = core.word(VTOR).unwrap_or(0);
+    let vectors = vectors::address(program, core);
     let top = core.word(vectors)?;
     if !(0x1000_0000..0x4000_0000).contains(&top) {
         return error("the program on the chip has no valid start of the stack");

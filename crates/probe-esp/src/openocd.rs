@@ -6,7 +6,7 @@
 
 use std::{
     collections::VecDeque,
-    io::{BufRead, BufReader, ErrorKind, Read, Write},
+    io::{self, BufRead, BufReader, ErrorKind, Read, Write},
     net::{TcpListener, TcpStream},
     path::Path,
     process::ChildStderr,
@@ -22,11 +22,16 @@ use probe::{Error, Result, process::Process};
 
 /// Finding the chip takes about a second.
 const START: Duration = Duration::from_secs(15);
-const ANSWER: Duration = Duration::from_secs(10);
+/// It tries for up to 13 seconds to reach a chip that has lost data.
+const ANSWER: Duration = Duration::from_secs(20);
 /// Ends each command and each answer.
 const END: u8 = 0x1A;
 /// So many of the last messages are kept, to explain an error.
 const MESSAGES: usize = 40;
+/// Commands that change nothing.
+const READS: [&str; 3] = ["read_memory", "get_reg", "[target current] arp_poll"];
+/// What it says when the USB port of the chip has lost data.
+const LOST: [&str; 2] = ["libusb_bulk", "missing data from bitq"];
 /// What it says when the chip was reset by something else, for RISC-V and
 /// Xtensa cores.
 const RESETS: [&str; 2] = ["unexpectedly reset", "Core was reset"];
@@ -37,6 +42,8 @@ pub struct OpenOcd {
     stream: TcpStream,
     messages: Messages,
     was_reset: Arc<AtomicBool>,
+    /// Of the last command.
+    number: u32,
     /// Its first line.
     pub version: String,
     process: Process,
@@ -89,6 +96,7 @@ impl OpenOcd {
             stream,
             messages,
             was_reset,
+            number: 0,
             version,
             process,
         })
@@ -103,35 +111,77 @@ impl OpenOcd {
         self.run_for(command, ANSWER)
     }
 
+    /// Reads can be repeated. The USB port of a chip loses data if it is used
+    /// just when the program that starts changes the clocks.
     pub fn run_for(&mut self, command: &str, time: Duration) -> Result<String> {
+        let result = self.run_once(command, time);
+        let is_read = READS.iter().any(|read| command.starts_with(read));
+        if result.is_err() && is_read && self.lost_data() {
+            return self.run_once(command, time);
+        }
+        result
+    }
+
+    fn lost_data(&self) -> bool {
+        let messages = lock(&self.messages);
+        let mut lines = messages.iter();
+        lines.any(|line| LOST.iter().any(|text| line.contains(text)))
+    }
+
+    fn run_once(&mut self, command: &str, time: Duration) -> Result<String> {
         lock(&self.messages).clear();
+        self.number = self.number.wrapping_add(1);
+        let number = self.number;
         // The answer alone does not tell whether it is an error.
-        let text = format!("if {{[catch {{{command}}} r]}} {{concat ! $r}} {{concat = $r}}");
+        let text = format!(
+            "if {{[catch {{{command}}} r]}} {{concat {number} ! $r}} {{concat {number} = $r}}"
+        );
         let mut text = text.into_bytes();
         text.push(END);
         self.stream.write_all(&text).map_err(connection)?;
         self.stream
             .set_read_timeout(Some(time))
             .map_err(connection)?;
-        let mut answer = Vec::new();
-        let mut buffer = [0; 4096];
-        while answer.last() != Some(&END) {
-            match self.stream.read(&mut buffer) {
-                Ok(0) => return Err(failure(&self.messages, "OpenOCD has ended")),
-                Ok(count) => answer.extend_from_slice(&buffer[..count]),
-                Err(error) if error.kind() == ErrorKind::Interrupted => {}
-                Err(_) if !self.process.is_running() => {
-                    return Err(failure(&self.messages, "OpenOCD has ended"));
-                }
-                Err(_) => return Err(failure(&self.messages, "OpenOCD does not answer")),
+        match receive(&mut self.stream, number) {
+            Ok(Ok(result)) => Ok(result),
+            Ok(Err(why)) => Err(failure(&self.messages, &why)),
+            Err(error) if error.kind() == ErrorKind::InvalidData => Err(connection(error)),
+            Err(error) if error.kind() == ErrorKind::UnexpectedEof => {
+                Err(failure(&self.messages, "OpenOCD has ended"))
             }
+            Err(_) if !self.process.is_running() => {
+                Err(failure(&self.messages, "OpenOCD has ended"))
+            }
+            Err(_) => Err(failure(&self.messages, "OpenOCD does not answer")),
         }
-        answer.pop();
-        let answer = String::from_utf8_lossy(&answer);
-        match answer.split_at_checked(1) {
-            Some(("=", result)) => Ok(result.trim().to_owned()),
-            Some((_, why)) => Err(failure(&self.messages, why.trim())),
-            None => Err(connection("an empty answer")),
+    }
+}
+
+/// The result or the error of the command with this number. Answers to earlier
+/// commands, for which nobody waits any more, are left out.
+fn receive(stream: &mut impl Read, number: u32) -> io::Result<std::result::Result<String, String>> {
+    let mut answer = Vec::new();
+    let mut buffer = [0; 4096];
+    loop {
+        while let Some(end) = answer.iter().position(|byte| *byte == END) {
+            let rest = answer.split_off(end + 1);
+            answer.pop();
+            let text = String::from_utf8_lossy(&answer).into_owned();
+            let (found, text) = text.split_once(' ').unwrap_or((&text, ""));
+            if found.parse() == Ok(number) {
+                return match text.split_at_checked(1) {
+                    Some(("=", result)) => Ok(Ok(result.trim().to_owned())),
+                    Some(("!", why)) => Ok(Err(why.trim().to_owned())),
+                    _ => Err(io::Error::new(ErrorKind::InvalidData, "an empty answer")),
+                };
+            }
+            answer = rest;
+        }
+        match stream.read(&mut buffer) {
+            Ok(0) => return Err(ErrorKind::UnexpectedEof.into()),
+            Ok(count) => answer.extend_from_slice(&buffer[..count]),
+            Err(error) if error.kind() == ErrorKind::Interrupted => {}
+            Err(error) => return Err(error),
         }
     }
 }
@@ -239,6 +289,23 @@ fn explain<'a>(messages: impl DoubleEndedIterator<Item = &'a str> + Clone, why: 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn finds_its_answer_among_late_ones() {
+        let answer = |text: &str, number| {
+            let bytes = text.replace('|', "\u{1a}");
+            receive(&mut bytes.as_bytes(), number)
+        };
+        assert_eq!(answer("7 = running|", 7).unwrap().unwrap(), "running");
+        let late = "6 ! Failed to read memory|7 = 0x1 0x2|";
+        assert_eq!(answer(late, 7).unwrap().unwrap(), "0x1 0x2");
+        assert_eq!(
+            answer(late, 6).unwrap().unwrap_err(),
+            "Failed to read memory"
+        );
+        assert_eq!(answer("7 =|", 7).unwrap().unwrap(), "");
+        assert!(answer("6 = late|", 7).is_err());
+    }
 
     #[test]
     fn explains_errors() {

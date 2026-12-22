@@ -120,6 +120,12 @@ impl Session {
         let has_probe = ["jlink:", "stlink:"]
             .iter()
             .any(|kind| opened.id.starts_with(kind));
+        // An ESP32 has only JTAG, and nobody chooses it.
+        let interface = if opened.id.starts_with("esp:") {
+            probe::Interface::Jtag
+        } else {
+            project.debug.interface
+        };
         let connection = Connection {
             swo: has_probe && probe::swo::supports(&project.target.chip),
             probe: opened.id,
@@ -127,7 +133,7 @@ impl Session {
                 version if version.is_empty() => opened.name,
                 version => format!("{}, {version}", opened.name),
             },
-            interface: project.debug.interface,
+            interface,
             speed_khz: project.debug.speed_khz,
             voltage_mv: probe.target_voltage_mv()?,
             core,

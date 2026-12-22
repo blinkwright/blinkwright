@@ -39,6 +39,7 @@ mod terminal;
 mod threads;
 mod timeline;
 mod timing;
+mod vectors;
 mod watch;
 mod worker;
 

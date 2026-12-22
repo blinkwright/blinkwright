@@ -545,7 +545,7 @@ MEPC    : 0x42006bde  RA      : 0x42006c1c
 --- 0x42006c1c: app_main at main/hello_world_main.c:18
 ```
 
-The port and its speed are `port` and `baud` under `[debug]` in `blinkwright.toml`. A bootloader or a SoftDevice goes into `extra = ["softdevice.hex"]` under `[build]`. Nothing is written if a file is missing or two parts use the same address.
+The port and its speed are `port` and `baud` under `[debug]` in `blinkwright.toml`. A bootloader or a SoftDevice goes into `extra = ["softdevice.hex"]` under `[build]`. Nothing is written if a file is missing or two parts use the same address. A Zephyr project that is built with `west build --sysbuild` needs no `extra`: its MCUboot and the program with its header are found by themselves.
 
 The options of a Zephyr or ESP-IDF project are in *Build Options…* of the window. On the command line, `blinkwright config` shows those that the project sets, `blinkwright config shell stack` finds all with these words, and `blinkwright config set MAIN_STACK_SIZE=2048 --try` shows what a change would do. Without `--try` it is saved, in `prj.conf` or `sdkconfig`. A value that the system would not accept is refused with the reason. The project must have been built once.
 

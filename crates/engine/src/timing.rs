@@ -20,6 +20,7 @@ use crate::{
     core::Core,
     error, threads,
     timeline::{Timeline, View},
+    vectors,
 };
 
 /// The variable of CMSIS with the speed of the core. Most programs change the
@@ -27,7 +28,6 @@ use crate::{
 const CLOCK: &str = "SystemCoreClock";
 /// Everything is unreadable from the change until this finds it.
 const CLOCK_CHECK: Duration = Duration::from_millis(20);
-const VTOR: u32 = 0xE000_ED08;
 /// More are not shown.
 const MOST_FUNCTIONS: usize = 40;
 /// Packets that wait for their time. The core sends it after a few.
@@ -363,7 +363,7 @@ impl Counts {
 
     /// `core` is only used to find the names of interrupts.
     pub fn report(&self, program: &Program, core: &mut Core, active: bool) -> Timing {
-        let vectors = core.word(VTOR).unwrap_or(0);
+        let vectors = vectors::address(program, core);
         let handler = |number: u16| {
             let address = core.word(vectors + u32::from(number) * 4).ok()?;
             program.function_name(address & !1).map(str::to_owned)
@@ -391,7 +391,7 @@ impl Counts {
             smallest: length.checked_div(wanted.parts.into()).unwrap_or(0),
         };
         let numbers = timeline.numbers();
-        let vectors = core.word(VTOR).unwrap_or(0);
+        let vectors = vectors::address(program, core);
         let interrupts = numbers.into_iter().map(|number| {
             let name = exception_name(number, |number| {
                 let address = core.word(vectors + u32::from(number) * 4).ok()?;

@@ -12,17 +12,23 @@ The editor, the build, the debugger, the command line and the MCP server work wi
 | NUCLEO-F401RE | Its ST-LINK/V2-1 | All checks passed, also with FreeRTOS, ThreadX, LLVM and in the window |
 | NUCLEO-F031K6 | Its ST-LINK/V2-1 | All 17 checks that apply passed, also in the window |
 | STM32F746G-DISCO | Its ST-LINK/V2-1, and the same turned into a J-Link | All checks passed with both |
-| nRF52-DK | Its J-Link | All checks passed, also with Zephyr and in the window |
+| nRF52-DK | Its J-Link | All checks passed, also with Zephyr, a SoftDevice, MCUboot and in the window |
 | nRF54L15-DK | Its J-Link | All 17 checks that apply passed, with Zephyr |
-| Adafruit ESP32-C6 Feather | USB of the chip | All checks passed |
+| Adafruit ESP32-C6 Feather | USB of the chip | All 18 checks that apply passed, also in the window |
 
 The details are in [hardware.md](hardware.md).
 
 ## Current development
 
+- The Adafruit ESP32-C6 Feather passed all 18 checks that apply, the automatic run of the window, a session over MCP, and upload and monitor with only its serial port. The monitor named the lines of a crash.
+- Connecting to the ESP32-C6 failed about once in 14 times just after a reset. Its USB port loses data if it is used in the moment when the program changes the clocks, about 0.26 s after the start. Reads are now repeated. The late answer to a command that took too long was also taken for the answer to the next one. Answers now have numbers. Afterwards 40 of 40 connections and 73 starts with constant reads had no error, one of them with the lost data.
+- If a debugger was killed, nothing reached the ESP32-C6 any more until the cable was pulled. What is left in its USB port is now thrown away before each connection. It worked after four forced ends.
+- The editor showed 21 errors in an ESP-IDF program that builds. It read how the bootloader is built in place of the program, because that list is newer. It now takes the one of the program, also in a Zephyr build with MCUboot. Espressif's clangd also comes without `stddef.h` and the like, so it gets those of the compiler. Complaints of clangd about options that only GCC has are left out for all projects.
+- The SoftDevice S132 7.0.0 was written with a program through `extra`, and enabled by it. All 20 checks that apply passed. Starting SWO stopped the program at first, because the SoftDevice watches its clocks and cannot tell the debugger from the program. The size of the stack and the names of interrupts were missing, because the core points to the table of the SoftDevice.
+- MCUboot started a Zephyr program that was built with `west build --sysbuild`, without a signature key, and all 21 checks that apply passed. The comparison of the flash named the header that a bootloader needs as a difference. It now compares with what was written. An update with a second image was not tried.
 - The nRF52-DK passed all checks again, with the board program and with Zephyr, the automatic run of the window, and sessions over MCP with both programs. The threads and objects of Zephyr were what the program makes, and there is now a test for them with the emulated chip.
 - Its flash was empty at first. Blinkwright then spoke of a stack overflow and an unknown program. Now it says that there is no program, with protocol +35.
-- A small bootloader in `extra` was written with the program and started it. Two parts at the same address were written over each other before, without a word. Now nothing is written, and the message names the address. A missing file is named too. A SoftDevice of Nordic and MCUboot were not tried.
+- A small bootloader in `extra` was written with the program and started it. Two parts at the same address were written over each other before, without a word. Now nothing is written, and the message names the address. A missing file is named too.
 - On the nRF52-DK the time of the board program stood still without a debugger. The fault was in the program: SysTick of an nRF52 stops while the core sleeps. Its time now comes from the timer. Zephyr was not affected.
 - The NUCLEO-F031K6 with its ST-LINK/V2-1 passed all 17 checks that apply, and the automatic run of the window. Its HAL starter changed the LED pin every 500 ms, its plain starter ran, and the heap of newlib-nano and semihosting gave the right result in 4 KB of RAM.
 - Its option bytes were refused before, because the engine knew the names of only 18 STM32 families. It now knows 70, from the files of STM32CubeProgrammer. The values were the same as those that ST's program shows. Only the families on tested boards were seen on a chip.
@@ -213,6 +219,9 @@ The [community validation plan](delivery.md#community-hardware-validation-and-ai
 
 ## Known problems
 
+- An ESP32-C6 whose USB port loses data at the start of the program answers again only after up to 12 seconds. OpenOCD waits so long. No error is shown.
+- Once in about ten runs of the window with the ESP32-C6, the first breakpoint after the start was not reached within 20 seconds. The reason is not known. 67 starts on the command line and five more runs of the window did not show it again.
+- Writing with the debugger to a peripheral that a SoftDevice owns, such as the radio or the clocks, stops the program. Only the start of SWO is protected from this.
 - A program of Zephyr can stop at its start in `kernel.h` in place of `main.c`, if `main` begins with a function that the compiler has put into it.
 - QEMU 9.2.4 and 8.2.6 hang at the first data breakpoint, and 9.2.4 loses what the debugger writes to peripherals. Linux distributions may have such versions. QEMU 11.2 works. Blinkwright refuses versions before 10 for Arm chips. Version 10 was not tried.
 - If another debugger leaves an ESP32-C6 halted, its watchdog resets it, and the next connection takes 5 seconds.

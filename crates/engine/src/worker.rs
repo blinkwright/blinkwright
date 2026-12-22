@@ -649,7 +649,10 @@ impl Worker {
         (self.program, self.image, self.loaded) = match file {
             None => (Program::empty(), Vec::new(), None),
             Some((path, time)) => match Program::load(&path) {
-                Ok((program, image)) => (program, image, Some((path, time))),
+                Ok((mut program, image)) => {
+                    self.take_signature(&mut program, &path);
+                    (program, image, Some((path, time)))
+                }
                 Err(error) => {
                     self.output(format!("{error}\n"));
                     (Program::empty(), Vec::new(), None)
@@ -658,6 +661,22 @@ impl Worker {
         };
         for watch in self.watches.values_mut() {
             watch.forget_places();
+        }
+    }
+
+    /// With a bootloader, the file for the chip is not quite the ELF file.
+    fn take_signature(&self, program: &mut Program, file: &Path) {
+        let Ok(project) = self.project() else {
+            return;
+        };
+        let files = project::images(&self.folder, &project, file);
+        if files.len() < 2 {
+            return;
+        }
+        // Starting to debug tells what is wrong with them.
+        let image = project::export::Image::read(&files);
+        for part in image.iter().flat_map(project::export::Image::parts) {
+            program.write_over(part.address, &part.data);
         }
     }
 

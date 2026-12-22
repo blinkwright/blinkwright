@@ -2,6 +2,7 @@
 //! ESP-IDF. Most of these chips need only a USB cable.
 
 mod openocd;
+mod usb;
 
 use std::{path::Path, time::Duration};
 
@@ -61,7 +62,11 @@ impl Esp {
                     .into(),
             )
         })?;
-        Self::connect(&program, &arguments(info, family, options)?, family)
+        let arguments = arguments(info, family, options)?;
+        if info.kind == ProbeKind::EspUsb {
+            usb::drain(info);
+        }
+        Self::connect(&program, &arguments, family)
     }
 
     /// With any configuration of OpenOCD.

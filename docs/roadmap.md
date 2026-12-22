@@ -229,7 +229,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** Program and debug an nRF5x or an ESP32 board as easily as an STM32, with or without Zephyr.
 
-9 of 18 functions done, 7 in preview.
+11 of 18 functions done, 5 in preview.
 
 ### Work to do
 
@@ -251,8 +251,8 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [x] Zephyr: connect parts to I2C and SPI and choose pins in the devicetree
 - [x] Zephyr: threads with their stacks and state
 - [ ] ESP32: program through USB or a serial port *(preview)*
-- [ ] ESP32: open and build ESP-IDF projects *(preview)*
-- [ ] ESP32: serial monitor that explains a crash with source lines *(preview)*
+- [x] ESP32: open and build ESP-IDF projects
+- [x] ESP32: serial monitor that explains a crash with source lines
 - [x] ESP32: find, explain and change the options of ESP-IDF
 - [x] Serial port of any board: read and write text
 - [ ] ESP32-C, H and P: debugging *(preview)*

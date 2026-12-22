@@ -2,7 +2,7 @@
 
 # Features
 
-**131 of 167 done**, 28 in preview. The order of work is in the [roadmap](roadmap.md).
+**133 of 167 done**, 26 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -104,14 +104,14 @@
 
 ## Nordic, ESP32 and Zephyr
 
-9 of 18 done
+11 of 18 done
 
 | Function | Status | Step |
 | --- | --- | --- |
 | Nordic nRF5x: identify and program<br><sub>nRF51 and nRF52 through any probe, nRF53 and nRF54 through J-Link. Tested on an nRF52832 and an nRF54L15 with J-Link. The nRF51 works on the emulated chip. The nRF53 was not tried</sub> | [● Done](../crates/engine/tests/session.rs) | Nordic, ESP32 and Zephyr |
 | Nordic nRF5x: full debugging<br><sub>The nRF51 works on the emulated chip. Tested on an nRF52832 with J-Link. Both cores of the nRF5340 need several cores in one session. Tested on an nRF54L15 with J-Link and Zephyr</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
 | Nordic nRF5x: unlock a protected chip<br><sub>Erases the whole chip. Always ask first</sub> | ○ Planned | Nordic, ESP32 and Zephyr |
-| Nordic nRF5x: program a SoftDevice or a bootloader together with the program<br><sub>`extra` in the project file. On an nRF52832 with J-Link a small bootloader started the program written with it. Parts that meet are refused. A SoftDevice of Nordic was not tried</sub> | [● Done](../crates/engine/tests/session.rs) | Nordic, ESP32 and Zephyr |
+| Nordic nRF5x: program a SoftDevice or a bootloader together with the program<br><sub>`extra` in the project file, and MCUboot of a Zephyr build by itself. Tested on an nRF52832 with J-Link: the SoftDevice S132 7.0.0, enabled by the program, and MCUboot without a signature key. Parts that meet are refused</sub> | [● Done](../crates/engine/tests/session.rs) | Nordic, ESP32 and Zephyr |
 | Nordic nRF5x: keep the radio alive at a breakpoint<br><sub>J-Link monitor mode</sub> | ○ Planned | Nordic, ESP32 and Zephyr |
 | Zephyr: open, build and program projects<br><sub>Through `west`. Builds, programs and debugs on the emulated chip. The toolchain bundle of the nRF Connect SDK is not found by itself yet. Tested on an nRF52-DK</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
 | Zephyr: choose the board from a list | [● Done](../crates/engine/src/build.rs) | Nordic, ESP32 and Zephyr |
@@ -119,12 +119,12 @@
 | Zephyr: devices, pins and settings of the devicetree<br><sub>Warns if two devices share pins or hardware. Saves in an overlay. Tried with Zephyr 4.5 on macOS</sub> | [● Done](../crates/engine/src/devicetree/mod.rs) | Nordic, ESP32 and Zephyr |
 | Zephyr: connect parts to I2C and SPI and choose pins in the devicetree<br><sub>Also turns on the options of the driver. Pins of STM32 and nRF. Built with Zephyr 4.5 on macOS, not yet tried with a real sensor</sub> | [● Done](../crates/engine/src/devicetree/mod.rs) | Nordic, ESP32 and Zephyr |
 | Zephyr: threads with their stacks and state<br><sub>Emulated Cortex-M0, M3, M4 and M33. Tested on an nRF52-DK and an nRF54L15-DK</sub> | [● Done](../crates/engine/tests/session.rs) | Nordic, ESP32 and Zephyr |
-| ESP32: program through USB or a serial port<br><sub>Through Espressif's own tools. Tested on an ESP32-C6</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
-| ESP32: open and build ESP-IDF projects<br><sub>With the installed ESP-IDF. Tested on an ESP32-C6</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
-| ESP32: serial monitor that explains a crash with source lines<br><sub>Tested on an ESP32-C6</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
+| ESP32: program through USB or a serial port<br><sub>Through Espressif's own tools. Tested on an ESP32-C6 both ways, by hand. An automated test is missing</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
+| ESP32: open and build ESP-IDF projects<br><sub>With the installed ESP-IDF. Built, programmed and debugged on an ESP32-C6</sub> | [● Done](../crates/project/src/system.rs) | Nordic, ESP32 and Zephyr |
+| ESP32: serial monitor that explains a crash with source lines<br><sub>Tested on an ESP32-C6: the lines of a crash were right</sub> | [● Done](../crates/engine/tests/session.rs) | Nordic, ESP32 and Zephyr |
 | ESP32: find, explain and change the options of ESP-IDF<br><sub>Tried with ESP-IDF 6.1 on macOS. Older versions were not tried</sub> | [● Done](../crates/engine/src/config/mod.rs) | Nordic, ESP32 and Zephyr |
 | Serial port of any board: read and write text | [● Done](../crates/engine/tests/session.rs) | Nordic, ESP32 and Zephyr |
-| ESP32-C, H and P: debugging<br><sub>RISC-V, through the USB port of the chip. Tested on an ESP32-C6</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
+| ESP32-C, H and P: debugging<br><sub>RISC-V, through the USB port of the chip. Tested on an ESP32-C6, also in the window and over MCP. The H and P families were not tried, and the automated test needs the simulator Spike</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
 | ESP32, S2 and S3: debugging<br><sub>Xtensa, through JTAG or the USB port of the S3. Works on the emulated ESP32 and ESP32-S3. Waits for a test with a real board</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
 
 ## Run control

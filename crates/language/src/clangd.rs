@@ -57,6 +57,11 @@ impl Clangd {
             argument.push(file.parent().unwrap_or(&self.folder));
             arguments.push(argument);
         }
+        if let Some(folder) = self.headers_of_compiler() {
+            let mut argument = OsString::from("--resource-dir=");
+            argument.push(folder);
+            arguments.push(argument);
+        }
         // clangd runs the compilers named here to find their headers. A project
         // could name a program of its own, so only installed compilers count.
         let compilers: Vec<String> = tools::compiler_folders(self.compiler.as_deref())
@@ -68,6 +73,29 @@ impl Clangd {
             arguments.push(format!("--query-driver={}", compilers.join(",")).into());
         }
         arguments
+    }
+
+    /// Espressif's clangd comes without `stddef.h` and the like, and leaves out
+    /// those of GCC because it expects its own. So it gets them as its own.
+    fn headers_of_compiler(&self) -> Option<PathBuf> {
+        let folder = self.program.parent()?.parent()?;
+        if !folder.ends_with("esp-clangd") || folder.join("lib/clang").is_dir() {
+            return None;
+        }
+        let commands = fs::read(compile_commands(&self.folder)?).ok()?;
+        let commands: serde_json::Value = serde_json::from_slice(&commands).ok()?;
+        let compiler = commands[0]["command"].as_str()?.split_whitespace().next()?;
+        let root = Path::new(compiler).parent()?.parent()?;
+        let inside = |folder: PathBuf| fs::read_dir(folder).into_iter().flatten().flatten();
+        let chips = inside(root.join("lib/gcc"));
+        let mut versions = chips.flat_map(|chip| inside(chip.path()));
+        versions.find_map(|version| {
+            let version = version.path();
+            version
+                .join("include/stddef.h")
+                .is_file()
+                .then_some(version)
+        })
     }
 
     /// Tells clangd that a header is C. Without a build it takes all headers for
@@ -138,6 +166,10 @@ pub fn compile_commands(folder: &Path) -> Option<PathBuf> {
         if name.is_empty() {
             continue;
         }
+        if let Some(main) = main_part(&build) {
+            candidates.push(main.join("compile_commands.json"));
+            continue;
+        }
         // CMake presets build into build/Debug and build/Release.
         for entry in fs::read_dir(&build).into_iter().flatten().flatten() {
             candidates.push(entry.path().join("compile_commands.json"));
@@ -154,11 +186,55 @@ pub fn compile_commands(folder: &Path) -> Option<PathBuf> {
         .max_by_key(changed)
 }
 
+/// The folder of the program, if CMake builds a bootloader beside it. The one of
+/// the bootloader is often newer, but knows no file of the program.
+fn main_part(build: &Path) -> Option<PathBuf> {
+    // Zephyr with MCUboot.
+    if let Ok(domains) = fs::read_to_string(build.join("domains.yaml")) {
+        let name = domains
+            .lines()
+            .find_map(|line| line.strip_prefix("default:"));
+        return name.map(|name| build.join(name.trim()));
+    }
+    // ESP-IDF. With presets, the build folder itself is no build.
+    let is_build = |file: &str| build.join(file).is_file();
+    (is_build("CMakeCache.txt") && is_build("compile_commands.json")).then(|| build.to_owned())
+}
+
 #[cfg(test)]
 mod tests {
     use std::env;
 
     use super::*;
+
+    #[test]
+    fn gives_the_clangd_of_espressif_the_headers_of_gcc() {
+        let folder = env::temp_dir().join(format!("blinkwright-esp-{}", std::process::id()));
+        let write = |name: &str, text: &str| {
+            let path = folder.join(name);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, text).unwrap();
+        };
+        let compiler = folder.join("gcc/bin/riscv32-esp-elf-gcc");
+        let command = format!("{} -c a.c", compiler.display());
+        let commands = json!([{"command": command, "file": "a.c"}]).to_string();
+        write("app/build/compile_commands.json", &commands);
+        write("gcc/lib/gcc/riscv32-esp-elf/15.2.0/include/stddef.h", "");
+        let clangd = |program: &str| Clangd {
+            program: folder.join(program),
+            folder: folder.join("app"),
+            compiler: None,
+        };
+        let found = clangd("esp-clangd/bin/clangd").headers_of_compiler();
+        let headers = folder.join("gcc/lib/gcc/riscv32-esp-elf/15.2.0");
+        assert_eq!(found, Some(headers));
+        assert_eq!(clangd("llvm/bin/clangd").headers_of_compiler(), None);
+        // A complete one needs no help.
+        write("esp-clangd/lib/clang/21/include/stddef.h", "");
+        let found = clangd("esp-clangd/bin/clangd").headers_of_compiler();
+        assert_eq!(found, None);
+        fs::remove_dir_all(folder).unwrap();
+    }
 
     #[test]
     fn finds_the_newest_build_information() {
@@ -169,6 +245,30 @@ mod tests {
         let file = debug.join("compile_commands.json");
         fs::write(&file, "[]").unwrap();
         assert_eq!(compile_commands(&folder), Some(file));
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn a_bootloader_is_not_the_program() {
+        let folder = env::temp_dir().join(format!("blinkwright-boot-{}", std::process::id()));
+        let write = |name: &str, text: &str| {
+            let path = folder.join(name);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(&path, text).unwrap();
+            path
+        };
+        write("build/CMakeCache.txt", "");
+        let program = write("build/compile_commands.json", "[]");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        write("build/bootloader/compile_commands.json", "[]");
+        assert_eq!(compile_commands(&folder), Some(program.clone()));
+
+        fs::remove_file(program).unwrap();
+        write("build/domains.yaml", "default: app\nbuild_dir: /x\n");
+        let program = write("build/app/compile_commands.json", "[]");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        write("build/mcuboot/compile_commands.json", "[]");
+        assert_eq!(compile_commands(&folder), Some(program));
         fs::remove_dir_all(folder).unwrap();
     }
 }

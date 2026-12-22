@@ -80,10 +80,13 @@ The interface is what makes Blinkwright better than other IDEs, so clarity comes
 - SysTick of an nRF52 stands still while the core sleeps, but not while a debugger is connected. A program that takes its time from it works only with the debugger. Look at the serial port after `detach`.
 - On an nRF54L the program itself keeps the debug port open after a reset, in `SystemInit` of Nordic. A program without that code may lock the debugger out until the whole chip is erased. Test with a program of Zephyr, and look for `nrf54l_handle_approtect` in it before writing.
 - A reset of an ESP32-C6 clears its breakpoints, but OpenOCD and the emulator keep them in their lists. `insert_again` in `crates/probe-esp` sets them again, also when the program restarts the chip.
+- An ESP32-C6 loses data of its USB port if a debugger uses it about 0.26 s after a reset, in the moment when the program changes the clocks. OpenOCD needs up to 12 seconds to notice. Test connections right after a reset, and many of them.
+- ESP-IDF prints no crash on the serial port after a debugger was connected. To test the monitor, let the program crash by itself.
+- A SoftDevice of Nordic stops the program if something writes to its peripherals, also if it was the debugger. It enters its fault handler with 0x1001. See `unwatched` in `crates/probe/src/swo.rs`.
 - The trace unit (ITM) of a Cortex-M stays on after a session and after a reset. If nobody takes its text, a program that prints over SWO waits forever. `swo::stop_left_over` in `crates/probe` switches it off.
 - STM32CubeProgrammer 2.14 and 2.24 list one probe with the serial number of the other if an ST-LINK/V2-1 and an STLINK-V3 are connected to a Mac. `sn=` then reaches the wrong board. `check_probe` in `crates/probe-stlink/src/programmer.rs` refuses to write.
 - SEGGER's functions have nearly the same names: `JLINKARM_GetNumBPs` counts the breakpoints that are set, not the free ones.
-- An engine keeps running after its window or command ends. Stop the old one after a new build, or it still answers: `pkill -f "blinkwright engine"` and `pkill -f "blinkwright-ide engine"`.
+- An engine keeps running after its window or command ends. Stop the old one after a new build, or it still answers: `pkill -f "blinkwright engine"` and `pkill -9 -f "blinkwright-ide engine"`. Without `-9` the one of the window stays.
 - `blinkwright run --wait` waits forever if the program never stops. Scripts need a time limit.
 - `InputState::set_value` tells nobody that the text changed. Tests that search type the text with `simulate_input`.
 - In files that import `gpui_kit::*`, tests with `use super::*` fail with "recursion limit reached". Name what the test needs.

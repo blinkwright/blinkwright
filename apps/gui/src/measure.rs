@@ -1137,48 +1137,48 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
 
 type Outcome = std::result::Result<(), Box<dyn std::error::Error>>;
 
+/// Waits until the session shows something.
+async fn until(
+    workbench: &Entity<Workbench>,
+    what: &str,
+    cx: &mut AsyncWindowContext,
+    done: impl Fn(&crate::debug::Session) -> bool,
+) -> Outcome {
+    let begin = Instant::now();
+    while !cx.update(|_, cx| done(workbench.read(cx).session.read(cx)))? {
+        if begin.elapsed() > Duration::from_secs(20) {
+            let state = cx.update(|_, cx| {
+                let session = workbench.read(cx).session.read(cx);
+                format!(
+                    "{:?}, output: {}",
+                    session.state(),
+                    session.output.to_text()
+                )
+            })?;
+            return Err(format!("{what}: {state}").into());
+        }
+        draw(workbench, cx)?;
+        cx.background_executor()
+            .timer(Duration::from_millis(20))
+            .await;
+    }
+    println!("ok {what} after {:?}", begin.elapsed());
+    Ok(())
+}
+
 /// Goes through the debug view with a real board, and looks at the values.
 async fn board(
     workbench: &Entity<Workbench>,
     picture: &impl AsyncFn(&str, &mut AsyncWindowContext) -> Outcome,
     cx: &mut AsyncWindowContext,
 ) -> Outcome {
-    /// Waits until the session shows something.
-    async fn until(
-        workbench: &Entity<Workbench>,
-        what: &str,
-        cx: &mut AsyncWindowContext,
-        done: impl Fn(&crate::debug::Session) -> bool,
-    ) -> Outcome {
-        let begin = Instant::now();
-        while !cx.update(|_, cx| done(workbench.read(cx).session.read(cx)))? {
-            if begin.elapsed() > Duration::from_secs(20) {
-                let state = cx.update(|_, cx| {
-                    let session = workbench.read(cx).session.read(cx);
-                    format!(
-                        "{:?}, output: {}",
-                        session.state(),
-                        session.output.to_text()
-                    )
-                })?;
-                return Err(format!("{what}: {state}").into());
-            }
-            draw(workbench, cx)?;
-            cx.background_executor()
-                .timer(Duration::from_millis(20))
-                .await;
-        }
-        println!("ok {what} after {:?}", begin.elapsed());
-        Ok(())
-    }
     let session = cx.update(|_, cx| workbench.read(cx).session.clone())?;
     let bottom = cx.update(|_, cx| workbench.read(cx).bottom.clone())?;
     let folder = cx.update(|_, cx| workbench.read(cx).folder.clone().unwrap())?;
-    let main = dunce::canonicalize(folder.join("../common/main.c"))?;
+    let names = Names::of(&folder);
+    let main = dunce::canonicalize(folder.join(names.main))?;
     let text = files::read(&main)?;
-    let row = text
-        .lines()
-        .position(|line| line.contains("average = smooth("));
+    let row = text.lines().position(|line| line.contains(names.line));
     let row = row.ok_or("main.c has no such line")?;
     let stopped = |reason: api::Reason| {
         move |s: &crate::debug::Session| s.stop().is_some_and(|stop| stop.reason == reason)
@@ -1202,27 +1202,27 @@ async fn board(
     )
     .await?;
     until(workbench, "frames, locals and registers", cx, |s| {
-        s.frames.len() == 2 && !s.locals.rows().is_empty() && s.registers.len() > 16
+        s.frames.len() >= 2 && !s.locals.rows().is_empty() && s.registers.len() > 16
     })
     .await?;
     picture("board-breakpoint", cx).await?;
-    if !folder.ends_with("nrf52dk") {
+    if names.options {
         cx.update(|window, cx| window.dispatch_action(Box::new(crate::ReadOptionBytes), cx))?;
         cx.background_executor().timer(SETTLE * 6).await;
         picture("board-options", cx).await?;
         cx.update(|window, cx| window.close_dialog(cx))?;
     }
     session.update(cx, |session, cx| session.step(api::StepKind::Into, cx));
-    until(workbench, "step into smooth", cx, |s| {
+    until(workbench, "step into a function", cx, |s| {
         s.stop().is_some_and(|stop| {
-            stop.reason == api::Reason::Step && stop.function.as_deref() == Some("smooth")
+            stop.reason == api::Reason::Step && stop.function.as_deref() == Some(names.function)
         })
     })
     .await?;
     session.update(cx, |session, cx| session.step(api::StepKind::Out, cx));
     until(workbench, "step out", cx, |s| {
         s.stop()
-            .is_some_and(|stop| stop.function.as_deref() == Some("main"))
+            .is_some_and(|stop| stop.function.as_deref() == Some(names.caller))
     })
     .await?;
     bottom.update(cx, |bottom, cx| bottom.select(Tab::Assembly, cx));
@@ -1232,7 +1232,9 @@ async fn board(
     // What changes until the next stop is marked.
     bottom.update(cx, |bottom, cx| bottom.select(Tab::Memory, cx));
     let memory = bottom.read_with(cx, |bottom, _| bottom.memory());
-    memory.update(cx, |memory, cx| memory.show("&wave".into(), cx));
+    memory.update(cx, |memory, cx| {
+        memory.show(format!("&{}", names.variable), cx)
+    });
     cx.background_executor().timer(SETTLE * 3).await;
     session.update(cx, |session, cx| session.run(cx));
     cx.background_executor().timer(SETTLE).await;
@@ -1270,11 +1272,6 @@ async fn board(
         stopped(api::Reason::Breakpoint),
     )
     .await?;
-    let names = if folder.ends_with("nrf52dk") {
-        &NORDIC
-    } else {
-        &STM32
-    };
     registers(workbench, names, picture, cx).await?;
 
     cx.update(|_, cx| workbench.update(cx, |this, cx| this.toggle_breakpoint(row, cx)))?;
@@ -1282,7 +1279,7 @@ async fn board(
     session.update(cx, |session, cx| session.run(cx));
     until(workbench, "live values", cx, |s| {
         s.traces
-            .get("wave.level")
+            .get(names.value)
             .is_some_and(|trace| trace.len() > 1000)
     })
     .await?;
@@ -1310,17 +1307,17 @@ async fn board(
     memory.update(cx, |memory, cx| memory.show_variables(true, cx));
     cx.background_executor().timer(SETTLE * 3).await;
     let named = memory.read_with(cx, |memory, _| {
-        memory.cells.iter().any(|cell| cell.name == "wave.level")
+        memory.cells.iter().any(|cell| cell.name == names.value)
     });
     if !named {
-        return Err("the memory does not show wave.level".into());
+        return Err(format!("the memory does not show {}", names.value).into());
     }
     picture("board-memory-variables", cx).await?;
 
     bottom.update(cx, |bottom, cx| bottom.select(Tab::Serial, cx));
     session.update(cx, |session, cx| session.open_serial(cx));
     until(workbench, "serial text", cx, |s| {
-        s.serial_text.to_text().contains("second ")
+        s.serial_text.to_text().contains(names.serial)
     })
     .await?;
     session.update(cx, |session, cx| session.send_serial("x".into(), cx));
@@ -1350,30 +1347,15 @@ async fn board(
     })
     .await?;
     picture("board-crash", cx).await?;
-    let crash = session.read_with(cx, |session, _| session.stop().cloned());
-    let file = env::temp_dir().join(format!("blinkwright-board-{}.bwstate", std::process::id()));
-    session.update(cx, |session, cx| {
-        session.save_state(file.clone(), cx);
-        session.disconnect(cx);
-    });
-    until(workbench, "end", cx, |s| {
-        *s.state() == api::State::Disconnected
-    })
-    .await?;
-    session.update(cx, |session, cx| session.open_state(file.clone(), cx));
-    until(workbench, "saved state", cx, |s| {
-        s.connection().is_some_and(|one| one.saved) && s.registers.len() > 16
-    })
-    .await?;
-    let opened = session.read_with(cx, |session, _| session.stop().cloned());
-    let explained = |stop: &Option<api::Stop>| stop.as_ref().map(|one| one.explanation.clone());
-    if explained(&crash) != explained(&opened) {
-        return Err(format!("{crash:?} became {opened:?}").into());
+    if names.saves {
+        saved_state(workbench, picture, cx).await?;
+    } else {
+        session.update(cx, |session, cx| session.disconnect(cx));
+        until(workbench, "end", cx, |s| {
+            *s.state() == api::State::Disconnected
+        })
+        .await?;
     }
-    bottom.update(cx, |bottom, cx| bottom.select(Tab::Peripherals, cx));
-    cx.background_executor().timer(SETTLE * 3).await;
-    picture("board-saved-state", cx).await?;
-    std::fs::remove_file(&file)?;
     session.update(cx, |session, cx| session.connect(true, cx));
     until(workbench, "restart", cx, stopped(api::Reason::Start)).await?;
     if session.read_with(cx, |session, _| session.stop().is_some()) {
@@ -1412,7 +1394,24 @@ async fn board(
             return Err("the timeline received nothing".into());
         }
     }
-    let script = dunce::canonicalize(folder.join("../common/memory.ld.in"))?;
+    // The program was built, so the editor must not find errors in it.
+    let errors = cx.update(|_, cx| {
+        let assistant = workbench.read(cx).assistant.read(cx);
+        let all = assistant.problems();
+        let all = all.filter(|(_, one)| {
+            one.severity == Some(language::lsp_types::DiagnosticSeverity::ERROR)
+        });
+        let all = all.map(|(path, one)| format!("{}: {}", path.display(), one.message));
+        all.collect::<Vec<_>>()
+    })?;
+    if !errors.is_empty() {
+        return Err(format!("the editor shows errors: {errors:#?}").into());
+    }
+    println!("ok no errors in the editor");
+    let Some(script) = names.script else {
+        return Ok(());
+    };
+    let script = dunce::canonicalize(folder.join(script))?;
     cx.update(|window, cx| {
         workbench.update(cx, |this, cx| {
             this.set_mode(Mode::Edit, cx);
@@ -1424,8 +1423,59 @@ async fn board(
     Ok(())
 }
 
-/// The registers of the board program that the window is tried with.
+/// Saves the crash, and opens it without the chip.
+async fn saved_state(
+    workbench: &Entity<Workbench>,
+    picture: &impl AsyncFn(&str, &mut AsyncWindowContext) -> Outcome,
+    cx: &mut AsyncWindowContext,
+) -> Outcome {
+    let session = cx.update(|_, cx| workbench.read(cx).session.clone())?;
+    let bottom = cx.update(|_, cx| workbench.read(cx).bottom.clone())?;
+    let crash = session.read_with(cx, |session, _| session.stop().cloned());
+    let file = env::temp_dir().join(format!("blinkwright-board-{}.bwstate", std::process::id()));
+    session.update(cx, |session, cx| {
+        session.save_state(file.clone(), cx);
+        session.disconnect(cx);
+    });
+    until(workbench, "end", cx, |s| {
+        *s.state() == api::State::Disconnected
+    })
+    .await?;
+    session.update(cx, |session, cx| session.open_state(file.clone(), cx));
+    until(workbench, "saved state", cx, |s| {
+        s.connection().is_some_and(|one| one.saved) && s.registers.len() > 16
+    })
+    .await?;
+    let opened = session.read_with(cx, |session, _| session.stop().cloned());
+    let explained = |stop: &Option<api::Stop>| stop.as_ref().map(|one| one.explanation.clone());
+    if explained(&crash) != explained(&opened) {
+        return Err(format!("{crash:?} became {opened:?}").into());
+    }
+    bottom.update(cx, |bottom, cx| bottom.select(Tab::Peripherals, cx));
+    cx.background_executor().timer(SETTLE * 3).await;
+    picture("board-saved-state", cx).await?;
+    std::fs::remove_file(&file)?;
+    Ok(())
+}
+
+/// What the board programs contain that the window is tried with.
 struct Names {
+    main: &'static str,
+    /// Of the source, where the breakpoint is, and the function that it calls.
+    line: &'static str,
+    function: &'static str,
+    caller: &'static str,
+    /// It has a member that changes.
+    variable: &'static str,
+    value: &'static str,
+    /// What finds only one variable, and its name.
+    filter: (&'static str, &'static str),
+    /// Printed again and again.
+    serial: &'static str,
+    /// The chip has option bytes, and its state can be saved.
+    options: bool,
+    saves: bool,
+    script: Option<&'static str>,
     /// One that is not zero while the timer runs, and others.
     timer: &'static str,
     others: &'static [&'static str],
@@ -1435,7 +1485,30 @@ struct Names {
     code: &'static str,
 }
 
+impl Names {
+    fn of(folder: &std::path::Path) -> &'static Self {
+        if folder.ends_with("nrf52dk") {
+            &NORDIC
+        } else if folder.join("sdkconfig").is_file() {
+            &ESP32
+        } else {
+            &STM32
+        }
+    }
+}
+
 const STM32: Names = Names {
+    main: "../common/main.c",
+    line: "average = smooth(",
+    function: "smooth",
+    caller: "main",
+    variable: "wave",
+    value: "wave.level",
+    filter: ("TICKS", "ticks_ms"),
+    serial: "second ",
+    options: true,
+    saves: true,
+    script: Some("../common/memory.ld.in"),
     timer: "TIM2.CR1",
     others: &["TIM2.CNT", "USART2.CR1"],
     received: &["USART2.DR", "USART1.RDR"],
@@ -1449,6 +1522,27 @@ const NORDIC: Names = Names {
     received: &["UART0.RXD"],
     search: "timer0.pre",
     code: "NRF_TIMER0->INTENSET",
+    options: false,
+    ..STM32
+};
+
+const ESP32: Names = Names {
+    main: "main/main.c",
+    line: "= rainbow(",
+    function: "rainbow",
+    caller: "app_main",
+    variable: "light",
+    value: "light.hue",
+    filter: ("CRASH_NOW", "crash_now"),
+    serial: "turn ",
+    options: false,
+    saves: false,
+    script: None,
+    timer: "GPIO.ENABLE",
+    others: &["GPIO.OUT", "GPIO.STRAP"],
+    received: &["UART0.FIFO"],
+    search: "gpio.ena",
+    code: "GPIO->ENABLE",
 };
 
 /// Own groups, search, marks, and registers that change when they are read.
@@ -1503,12 +1597,12 @@ async fn registers(
             search.update(cx, |search, cx| search.set_value(text, window, cx));
         })
     };
-    filter("TICKS", cx)?;
+    let (text, only) = names.filter;
+    filter(text, cx)?;
     cx.background_executor().timer(SETTLE * 2).await;
-    let (shown, value) = variables.read_with(cx, |view, cx| {
-        (view.names(cx), view.value("ticks_ms").is_some())
-    });
-    if shown != ["ticks_ms"] || !value {
+    let (shown, value) =
+        variables.read_with(cx, |view, cx| (view.names(cx), view.value(only).is_some()));
+    if shown != [only] || !value {
         return Err(format!("the filter shows {shown:?}").into());
     }
     filter("", cx)?;

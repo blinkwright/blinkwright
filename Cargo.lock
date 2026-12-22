@@ -5988,6 +5988,7 @@ dependencies = [
 name = "probe-esp"
 version = "0.0.1"
 dependencies = [
+ "nusb",
  "probe",
  "tools",
 ]

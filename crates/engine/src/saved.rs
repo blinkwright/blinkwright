@@ -17,7 +17,7 @@ use probe::{
 use serde::{Deserialize, Serialize};
 use symbols::Program;
 
-use crate::{Error, Result, core::Core, error, session::Session};
+use crate::{Error, Result, core::Core, error, session::Session, vectors};
 
 /// Begins every file. The number changes with the format.
 const MAGIC: &[u8] = b"Blinkwright saved state 1\n";
@@ -151,7 +151,7 @@ fn wrong(file: &Path, problem: &str) -> Error {
 /// Where the variables and the stack are, with everything between them, such as
 /// the heap and the stacks of threads.
 fn ram(program: &Program, core: &mut Core) -> Result<Vec<Range<u32>>> {
-    let vectors = core.word(VTOR).unwrap_or(0);
+    let vectors = vectors::address(program, core);
     let mut stacks = vec![core.word(vectors).unwrap_or(0)];
     for register in [Register::MSP, Register::PSP] {
         stacks.push(core.read(register)?);

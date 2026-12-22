@@ -58,6 +58,12 @@ const NORDIC_TRACE: u32 = 0x4000_055C;
 const NORDIC_SERIAL: u32 = 1 << 16;
 const NORDIC_CLOCK_HZ: u32 = 32_000_000;
 const NORDIC_CORE_HZ: u32 = 64_000_000;
+/// The unit that watches the memory for a SoftDevice (MWU): which events it
+/// tells the core, and what it has seen the program write.
+const NORDIC_WATCH_ON: u32 = 0x4002_0304;
+const NORDIC_WATCH_OFF: u32 = 0x4002_0308;
+const NORDIC_WATCH_EVENTS: [u32; 2] = [0x4002_0160, 0x4002_0168];
+const NORDIC_WATCH_SEEN: [u32; 2] = [0x4002_0400, 0x4002_0408];
 /// An output with high drive.
 const NORDIC_PIN: u32 = 0x301;
 
@@ -138,7 +144,7 @@ fn send(probe: &mut dyn Probe, way: Way, divider: u32, core_hz: u32, tell: Tell)
     match way {
         Way::Stm32 { register, bits } => set(probe, register, bits, bits)?,
         Way::Nordic { pin } => {
-            write(probe, NORDIC_TRACE, NORDIC_SERIAL)?;
+            unwatched(probe, |probe| write(probe, NORDIC_TRACE, NORDIC_SERIAL))?;
             write(probe, pin, NORDIC_PIN)?;
         }
     }
@@ -161,6 +167,28 @@ fn send(probe: &mut dyn Probe, way: Way, divider: u32, core_hz: u32, tell: Tell)
     write(probe, ITM_PRIVILEGE, 0)?;
     write(probe, ITM_CONTROL, ITM_ON)?;
     write(probe, ITM_PORTS, u32::MAX)
+}
+
+/// A SoftDevice owns the clocks and stops the program if something else writes
+/// to them. It cannot tell the debugger from the program.
+fn unwatched(
+    probe: &mut dyn Probe,
+    action: impl FnOnce(&mut dyn Probe) -> Result<()>,
+) -> Result<()> {
+    let watched = probe.read_u32(NORDIC_WATCH_ON)?;
+    if watched == 0 {
+        return action(probe);
+    }
+    write(probe, NORDIC_WATCH_OFF, watched)?;
+    let result = action(probe);
+    for seen in NORDIC_WATCH_SEEN {
+        write(probe, seen, u32::MAX)?;
+    }
+    for event in NORDIC_WATCH_EVENTS {
+        write(probe, event, 0)?;
+    }
+    write(probe, NORDIC_WATCH_ON, watched)?;
+    result
 }
 
 /// About 5000 samples per second, or as slow as the core can. With
@@ -337,6 +365,24 @@ mod tests {
         assert_eq!(samples_reload(8_000_000), 0);
     }
 
+    #[test]
+    fn a_softdevice_does_not_see_the_debugger_write() {
+        let mut chip = Chip::default();
+        let mut start = |watched| {
+            chip.memory.insert(NORDIC_WATCH_ON, watched);
+            chip.written.clear();
+            unwatched(&mut chip, |probe| write(probe, NORDIC_TRACE, NORDIC_SERIAL)).unwrap();
+            chip.written.clone()
+        };
+        assert_eq!(start(0), [NORDIC_TRACE]);
+        let all = start(0x0100_0001);
+        assert_eq!(all[..2], [NORDIC_WATCH_OFF, NORDIC_TRACE]);
+        // What it has seen is gone before it tells the core again.
+        assert_eq!(all.last(), Some(&NORDIC_WATCH_ON));
+        assert_eq!(chip.memory[&NORDIC_WATCH_ON], 0x0100_0001);
+        assert!(NORDIC_WATCH_EVENTS.iter().all(|event| all.contains(event)));
+    }
+
     /// A chip whose trace unit sends for a while after its last event.
     #[derive(Default)]
     struct Chip {
@@ -344,6 +390,7 @@ mod tests {
         /// How often it still answers that it sends.
         left: u32,
         lost: bool,
+        written: Vec<u32>,
     }
 
     impl Probe for Chip {
@@ -359,6 +406,7 @@ mod tests {
 
         fn write_memory(&mut self, address: u32, data: &[u8]) -> Result<()> {
             let value = u32::from_le_bytes(data.try_into().unwrap());
+            self.written.push(address);
             if address == ITM_CONTROL && value == 0 {
                 let records = self.memory[&(DWT_COMP0 + 8)] != 0;
                 self.lost = records || self.left > 0;
