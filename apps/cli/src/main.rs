@@ -220,10 +220,14 @@ fn print_changes(changes: &versions::Changes) {
         ));
     }
     for lost in &changes.lost {
-        let (path, section) = (lost.path.display(), &lost.section);
-        print_line(&format!(
-            "Your code in USER CODE {section} is gone from {path}"
-        ));
+        let path = lost.path.display();
+        print_line(&match &lost.section {
+            Some(section) => format!("CubeMX removed USER CODE {section} from {path}:"),
+            None => format!("CubeMX removed code outside of USER CODE from {path}:"),
+        });
+        for line in lost.code.lines() {
+            print_line(&format!("    {line}"));
+        }
     }
     for submodule in &changes.submodules {
         let problem = match submodule.problem {

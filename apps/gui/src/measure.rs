@@ -10,12 +10,16 @@ use std::{
 };
 
 use gpui_kit::{
-    component::{Theme, ThemeMode, WindowExt as _, input::Position},
+    component::{
+        Theme, ThemeMode, WindowExt as _,
+        input::{self, Position},
+    },
     *,
 };
 
 use crate::{
     GoBack, OpenGuide, QuickOpen, SearchProject, ShowGit, ShowHistory, ToggleProblems,
+    ToggleTerminal,
     debug::Tab,
     files,
     preferences::Page,
@@ -163,6 +167,51 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
             })?;
             wait(cx, SETTLE).await;
             picture("firmware-stack", cx).await?;
+            cx.update(|_, cx| cx.quit())?;
+            return Ok(());
+        }
+        if let Some(light) = env::var_os("BLINKWRIGHT_EVERYDAY") {
+            // Needs a project with src/main.c, src/motor.c and an error that
+            // clangd can correct.
+            if light == "light" {
+                cx.update(|window, cx| Theme::change(ThemeMode::Light, Some(window), cx))?;
+            }
+            wait(cx, SETTLE * 8).await;
+            cx.update(|window, cx| {
+                workbench.update(cx, |this, cx| {
+                    let source = this.folder.clone().unwrap().join("src");
+                    this.open(source.join("main.c"), window, cx);
+                    this.open_beside(source.join("motor.c"), window, cx);
+                });
+            })?;
+            action(Box::new(ToggleProblems), cx)?;
+            wait(cx, SETTLE * 8).await;
+            picture("split", cx).await?;
+            action(Box::new(ToggleTerminal), cx)?;
+            wait(cx, SETTLE * 6).await;
+            keys("l s space - G space - l a enter", cx)?;
+            wait(cx, SETTLE * 2).await;
+            keys("g i t space s t a t u s enter", cx)?;
+            wait(cx, SETTLE * 2).await;
+            picture("terminal", cx).await?;
+            action(Box::new(crate::ReplaceProject), cx)?;
+            keys("m o t o r tab p u m p", cx)?;
+            wait(cx, SETTLE * 4).await;
+            picture("replace", cx).await?;
+            cx.update(|window, cx| {
+                workbench.update(cx, |this, cx| {
+                    let problems = crate::problems::all(this.assistant.read(cx), None);
+                    let mut problems = problems.into_iter();
+                    let fix = problems.find(|(_, problem)| problem.message.contains("fix"));
+                    if let Some((path, problem)) = fix {
+                        this.open_at(path, problem.range.start, 0, window, cx);
+                    }
+                });
+            })?;
+            wait(cx, SETTLE).await;
+            action(Box::new(input::ToggleCodeActions), cx)?;
+            wait(cx, SETTLE * 3).await;
+            picture("correction", cx).await?;
             cx.update(|_, cx| cx.quit())?;
             return Ok(());
         }
@@ -656,7 +705,7 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
             view.update(cx, |view, cx| view.toggle("SR", cx));
         })?;
         picture("debug-peripherals", cx).await?;
-        select(Tab::Terminal, cx)?;
+        select(Tab::Program, cx)?;
         picture("debug-terminal", cx).await?;
         select(Tab::Plot, cx)?;
 

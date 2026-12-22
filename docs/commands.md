@@ -331,6 +331,28 @@ Use **Project → Cancel Build**, the square button during a local build, or `bl
 
 The engine can stop a compiler process group on Unix or request termination of the Windows process tree. Independently detached tools may survive. The command only targets builds. It never interrupts the IDE's flash operation. Keep flashing outside custom build commands.
 
+## Everyday editing
+
+On Windows and Linux, use Ctrl where macOS has Cmd. All of these are also in the menu or in **Go to File or Command** (Cmd-P).
+
+| Function | Keys |
+| --- | --- |
+| Comment or uncomment lines | Cmd-/ |
+| Duplicate lines | Cmd-D |
+| Move lines | Alt-Up, Alt-Down |
+| Correct the problem in this line | Cmd-. or **Fix…** in the list of problems |
+| Search, replace in the project | Cmd-Shift-F, Cmd-Shift-H |
+| Two files side by side, or one | Cmd-\\ or **Open to the side** in the menu of a file |
+| Terminal, and back to the file | Alt-F12 or Ctrl-` |
+
+**Replace in the project** shows each change before it is made. The cross leaves out a line or a file. Open files are changed in the editor, where Undo works. Files that are not open are changed on disk, and the window asks before.
+
+Corrections come from clangd. Only those that change the open file are offered.
+
+With two files on screen, commands mean the one with the coloured line. A click on the other one changes this.
+
+The terminal starts your shell in the folder of the project. In it, copy and paste are Cmd-C and Cmd-V on macOS, and Ctrl-Shift-C and Ctrl-Shift-V elsewhere. Another project ends the shell and what runs in it.
+
 ## Recovery copies
 
 With history enabled, after a typing pause the editor writes plain text copies beside the local project history. **File → Show Recovery Copies** reveals the folder. After a crash, compare the copy with the source and copy back the edits you want. Older copies stay until you remove them. A normal save or explicit discard removes the current editor's copy. The last keystrokes before a crash may be missing. Treat the recovery folder as private source code.

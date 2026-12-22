@@ -9,17 +9,19 @@ use std::{
 
 use gpui_kit::{
     component::{
-        ActiveTheme as _, IconName, Sizable as _, h_flex,
-        input::{Input, InputEvent, InputState, Position},
+        ActiveTheme as _, Disableable as _, IconName, Selectable as _, Sizable as _,
+        button::{Button, ButtonVariants as _},
+        h_flex,
+        input::{Input, InputEvent, InputState, Position, Rope},
         v_flex,
     },
     prelude::FluentBuilder as _,
     *,
 };
 
-use language::lsp_types::Range;
+use language::lsp_types::{Range, TextEdit};
 
-use crate::{files, palette::file_name};
+use crate::{ReplaceProject, files, git::count, palette::file_name};
 
 const MAX_HITS: usize = 2000;
 /// Longer lines are machine-made and would only slow the list down.
@@ -52,6 +54,11 @@ pub struct SearchPanel {
     /// The name whose uses the list shows, in place of a search.
     uses_of: Option<SharedString>,
     search: Task<()>,
+    /// What to put in place of each result, while this is shown.
+    replacing: bool,
+    replacement: Entity<InputState>,
+    /// The text of open files that differ from the disk.
+    unsaved: HashMap<PathBuf, Rope>,
 }
 
 pub struct OpenHit {
@@ -62,6 +69,11 @@ pub struct OpenHit {
 
 impl EventEmitter<OpenHit> for SearchPanel {}
 
+/// Replace the listed results. Each place comes with the text it should have.
+pub struct ReplaceHits(pub Vec<(PathBuf, Vec<(String, TextEdit)>)>);
+
+impl EventEmitter<ReplaceHits> for SearchPanel {}
+
 impl SearchPanel {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let input = cx.new(|cx| InputState::new(window, cx).placeholder("Search in the project"));
@@ -71,7 +83,17 @@ impl SearchPanel {
             }
         })
         .detach();
+        let replacement = cx.new(|cx| InputState::new(window, cx).placeholder("Replace with"));
+        cx.subscribe(&replacement, |this, _, event, cx| match event {
+            InputEvent::Change => cx.notify(),
+            InputEvent::PressEnter { .. } => this.replace_all(cx),
+            _ => {}
+        })
+        .detach();
         Self {
+            replacing: false,
+            replacement,
+            unsaved: HashMap::new(),
             input,
             folder: PathBuf::new(),
             files: Arc::default(),
@@ -133,6 +155,88 @@ impl SearchPanel {
         cx.notify();
     }
 
+    pub fn set_unsaved(&mut self, texts: HashMap<PathBuf, Rope>) {
+        self.unsaved = texts;
+    }
+
+    /// Shows or hides the second field.
+    pub fn set_replacing(&mut self, replacing: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.replacing = replacing;
+        let has_query = !self.input.read(cx).value().is_empty();
+        let field = if replacing && has_query {
+            &self.replacement
+        } else {
+            &self.input
+        };
+        field.update(cx, |input, cx| input.focus(window, cx));
+        cx.notify();
+    }
+
+    /// Searches again, such as after replacing.
+    pub fn again(&mut self, cx: &mut Context<Self>) {
+        if self.uses_of.is_none() {
+            self.start(cx);
+        }
+    }
+
+    fn can_replace(&self) -> bool {
+        self.replacing && self.uses_of.is_none() && self.hits > 0
+    }
+
+    fn replace_all(&mut self, cx: &mut Context<Self>) {
+        if !self.can_replace() {
+            return;
+        }
+        let new = self.replacement.read(cx).value();
+        let mut places: Vec<(PathBuf, Vec<(String, TextEdit)>)> = Vec::new();
+        for row in self.rows.iter() {
+            match row {
+                Row::File(path, _) => places.push((path.clone(), Vec::new())),
+                Row::Hit(_, hit) => {
+                    let Some((_, edits)) = places.last_mut() else {
+                        continue;
+                    };
+                    let at = |column| Position::new(hit.row, column);
+                    let range = Range::new(at(hit.column), at(hit.column + hit.length));
+                    let edit = TextEdit::new(range, new.to_string());
+                    edits.push((hit.found.to_string(), edit));
+                }
+            }
+        }
+        cx.emit(ReplaceHits(places));
+    }
+
+    /// Takes a result, or all of a file, from the list, so that it stays as it
+    /// is.
+    fn leave_out(&mut self, index: usize, cx: &mut Context<Self>) {
+        let mut rows = (*self.rows).clone();
+        let header = rows[..=index]
+            .iter()
+            .rposition(|row| matches!(row, Row::File(..)));
+        let Some(header) = header else { return };
+        let Row::File(_, count) = &mut rows[header] else {
+            return;
+        };
+        if index == header || *count == 1 {
+            let count = *count;
+            rows.drain(header..=header + count);
+            self.hits -= count;
+        } else {
+            *count -= 1;
+            rows.remove(index);
+            self.hits -= 1;
+        }
+        self.rows = Arc::new(rows);
+        cx.notify();
+    }
+
+    #[cfg(test)]
+    pub fn leave_out_file(&mut self, name: &str, cx: &mut Context<Self>) {
+        let is_file = |row: &Row| matches!(row, Row::File(path, _) if path.ends_with(name));
+        let index = self.rows.iter().position(is_file).unwrap();
+        self.leave_out(index, cx);
+    }
+
     #[cfg(test)]
     pub fn hits(&self) -> usize {
         self.hits
@@ -142,6 +246,7 @@ impl SearchPanel {
         self.uses_of = None;
         let query = self.input.read(cx).value().to_string();
         let files = self.files.clone();
+        let unsaved = self.unsaved.clone();
         if query.is_empty() {
             self.search = Task::ready(());
             self.rows = Arc::default();
@@ -153,7 +258,7 @@ impl SearchPanel {
         self.search = cx.spawn(async move |this, cx| {
             let (rows, hits) = cx
                 .background_executor()
-                .spawn(async move { search(&files, &query) })
+                .spawn(async move { search(&files, &unsaved, &query) })
                 .await;
             this.update(cx, |this, cx| {
                 this.rows = Arc::new(rows);
@@ -224,14 +329,16 @@ fn is_code(path: &Path) -> bool {
     matches!(files::language(path), "c" | "cpp")
 }
 
-fn search(files: &[PathBuf], query: &str) -> (Vec<Row>, usize) {
+fn search(files: &[PathBuf], unsaved: &HashMap<PathBuf, Rope>, query: &str) -> (Vec<Row>, usize) {
     let (mut rows, mut count) = (Vec::new(), 0);
     for path in files {
-        if fs::metadata(path).map_or(0, |m| m.len()) > MAX_FILE {
-            continue;
-        }
-        let Ok(text) = fs::read_to_string(path) else {
-            continue;
+        let text = match unsaved.get(path) {
+            Some(text) => text.to_string(),
+            None if fs::metadata(path).map_or(0, |m| m.len()) > MAX_FILE => continue,
+            None => match fs::read_to_string(path) {
+                Ok(text) => text,
+                Err(_) => continue,
+            },
         };
         let mut hits = find(&text, query);
         hits.truncate(MAX_HITS - count);
@@ -300,20 +407,61 @@ impl Render for SearchPanel {
             MAX_HITS => format!("First {MAX_HITS} results"),
             hits => format!("{hits} results"),
         };
+        let can_replace = self.can_replace();
+        let new = can_replace.then(|| self.replacement.read(cx).value());
+        let files = rows.iter().filter(|row| matches!(row, Row::File(..)));
+        let files = count(files.count(), "file");
+        let toggle = Button::new("replace-mode")
+            .ghost()
+            .small()
+            .icon(IconName::Replace)
+            // Tab goes on to the new text.
+            .tab_stop(false)
+            .selected(self.replacing)
+            .tooltip_with_action("Replace in the project", &ReplaceProject, None)
+            .on_click(cx.listener(|this, _, window, cx| {
+                this.set_replacing(!this.replacing, window, cx);
+            }));
+        let removes = self.replacement.read(cx).value().is_empty();
+        let replace = self.replacing.then(|| {
+            v_flex()
+                .px_3()
+                .gap_2()
+                .child(Input::new(&self.replacement).small().cleanable(true))
+                .child(
+                    Button::new("replace-all")
+                        .primary()
+                        .small()
+                        .w_full()
+                        .label(if can_replace {
+                            let verb = if removes { "Remove" } else { "Replace" };
+                            format!("{verb} {} in {files}", count(self.hits, "result"))
+                        } else {
+                            "Replace".to_owned()
+                        })
+                        .disabled(!can_replace)
+                        .on_click(cx.listener(|this, _, _, cx| this.replace_all(cx))),
+                )
+        });
         v_flex()
             .size_full()
             // Room for the ring around the focused field.
             .pt_1()
             .gap_2()
             .child(
-                div().px_3().child(
-                    Input::new(&self.input).small().cleanable(true).prefix(
-                        component::Icon::new(IconName::Search)
-                            .xsmall()
-                            .text_color(cx.theme().muted_foreground),
-                    ),
-                ),
+                h_flex()
+                    .px_3()
+                    .gap_1()
+                    .child(
+                        Input::new(&self.input).small().cleanable(true).prefix(
+                            component::Icon::new(IconName::Search)
+                                .xsmall()
+                                .text_color(cx.theme().muted_foreground),
+                        ),
+                    )
+                    .child(toggle),
             )
+            .children(replace)
             .child(
                 div()
                     .px_4()
@@ -324,7 +472,9 @@ impl Render for SearchPanel {
             .child(
                 uniform_list("search-results", rows.len(), move |range, _, cx| {
                     range
-                        .map(|index| result_row(index, &rows[index], &folder, &view, cx))
+                        .map(|index| {
+                            result_row(index, &rows[index], new.as_ref(), &folder, &view, cx)
+                        })
                         .collect()
                 })
                 .flex_1(),
@@ -335,6 +485,7 @@ impl Render for SearchPanel {
 fn result_row(
     index: usize,
     row: &Row,
+    new: Option<&SharedString>,
     folder: &Path,
     view: &Entity<SearchPanel>,
     cx: &App,
@@ -342,12 +493,33 @@ fn result_row(
     let theme = cx.theme();
     let base = h_flex()
         .id(index)
+        .group("result")
         .w_full()
         .h(px(24.))
         .px_4()
         .text_size(px(12.5))
         .whitespace_nowrap()
         .overflow_hidden();
+    // Before the results are replaced, some can be left out.
+    let leave_out = new.map(|_| {
+        let view = view.clone();
+        div()
+            .absolute()
+            .right_1()
+            .invisible()
+            .group_hover("result", |button| button.visible())
+            .child(
+                Button::new(("leave-out", index))
+                    .xsmall()
+                    .icon(IconName::Close)
+                    .tooltip("Leave out")
+                    .on_click(move |_, _, cx| {
+                        cx.stop_propagation();
+                        view.update(cx, |this, cx| this.leave_out(index, cx));
+                    }),
+            )
+    });
+    let base = base.relative().children(leave_out);
     match row {
         Row::File(path, count) => {
             let parent = path.parent().and_then(|p| p.strip_prefix(folder).ok());
@@ -383,11 +555,19 @@ fn result_row(
                 )
                 .when(skip > 0, |row| row.child("…"))
                 .child(before)
-                .child(
-                    div()
+                .child(match new {
+                    None => div()
                         .bg(theme.warning.opacity(0.25))
                         .child(hit.found.clone()),
-                )
+                    Some(new) => h_flex()
+                        .child(
+                            div()
+                                .line_through()
+                                .bg(theme.danger.opacity(0.25))
+                                .child(hit.found.clone()),
+                        )
+                        .child(div().bg(theme.success.opacity(0.25)).child(new.clone())),
+                })
                 .child(hit.after.clone())
                 .on_click(move |_, _, cx| {
                     view.update(cx, |_, cx| {

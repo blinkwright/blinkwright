@@ -20,6 +20,7 @@ language.workspace = true
 project.workspace = true
 serde.workspace = true
 settings.workspace = true
+terminal.workspace = true
 tools.workspace = true
 versions.workspace = true
 trash.workspace = true

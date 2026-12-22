@@ -116,6 +116,12 @@ impl Clangd {
                     "hover": {"contentFormat": ["markdown", "plaintext"]},
                     "documentSymbol": {"hierarchicalDocumentSymbolSupport": true},
                     "publishDiagnostics": {"versionSupport": true},
+                    // Otherwise the server wants to change the files itself.
+                    "codeAction": {
+                        "codeActionLiteralSupport": {
+                            "codeActionKind": {"valueSet": ["quickfix"]},
+                        },
+                    },
                 },
             },
             "initializationOptions": {"fallbackFlags": FALLBACK_FLAGS},

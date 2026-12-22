@@ -1,7 +1,11 @@
 //! What a new run of CubeMX does to a repository. The files are made by hand
 //! in the form that CubeMX writes.
 
-use std::{fs, path::Path, process::Command};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    process::Command,
+};
 
 use versions::Lost;
 
@@ -24,22 +28,33 @@ fn source(init: &str, code: &str) -> String {
     )
 }
 
-#[test]
-fn tells_generated_changes_from_own_ones() {
-    let place = std::env::temp_dir().join(format!("blinkwright-cubemx-{}", std::process::id()));
+/// A folder with a repository, and the settings of Git beside it.
+fn project(name: &str) -> PathBuf {
+    let id = std::process::id();
+    let place = std::env::temp_dir().join(format!("blinkwright-cubemx-{name}-{id}"));
     let folder = place.join("motor");
     fs::create_dir_all(folder.join("Core")).unwrap();
     let settings = "[user]\nname=Test\nemail=test@example.com\n[core]\nautocrlf=false\n";
     fs::write(place.join("settings"), settings).unwrap();
+    git(&folder, &["init", "-q"]);
+    folder
+}
+
+fn commit(folder: &Path, message: &str) {
+    git(folder, &["add", "."]);
+    git(folder, &["commit", "-qm", message]);
+}
+
+#[test]
+fn tells_generated_changes_from_own_ones() {
+    let folder = project("groups");
     let write = |name: &str, text: &str| fs::write(folder.join(name), text).unwrap();
     write("motor.ioc", "Mcu.Name=STM32F401R(D-E)Tx\n");
     write("own.c", "int own;\n");
     write("Core/main.c", &source("old();", "#include \"own.h\""));
     write("Core/gpio.c", &source("old();", ""));
     write("Core/usart.c", &source("old();", "int speed;"));
-    git(&folder, &["init", "-q"]);
-    git(&folder, &["add", "."]);
-    git(&folder, &["commit", "-qm", "First"]);
+    commit(&folder, "First");
 
     write("motor.ioc", "Mcu.Name=STM32F401R(D-E)Tx\nMcu.Pin0=PA5\n");
     write("Core/main.c", &source("new();", "#include \"own.h\""));
@@ -57,7 +72,8 @@ fn tells_generated_changes_from_own_ones() {
     assert_eq!(changes.files.len(), 6);
     let lost = Lost {
         path: "Core/usart.c".into(),
-        section: "Includes".into(),
+        section: Some("Includes".into()),
+        code: "int speed;".into(),
     };
     assert_eq!(changes.lost, [lost]);
 
@@ -65,5 +81,37 @@ fn tells_generated_changes_from_own_ones() {
     fs::remove_file(folder.join("motor.ioc")).unwrap();
     let changes = versions::changes(&folder).unwrap();
     assert!(changes.lost.is_empty() && changes.files.iter().all(|file| !file.generated));
-    fs::remove_dir_all(&place).ok();
+    fs::remove_dir_all(folder.parent().unwrap()).ok();
+}
+
+/// This happened with CubeMX 6.19 and a line above `USER CODE BEGIN Includes`.
+#[test]
+fn warns_about_code_outside_of_the_places() {
+    let folder = project("outside");
+    let main = folder.join("Core/main.c");
+    fs::write(folder.join("motor.ioc"), "a=1\n").unwrap();
+    fs::write(folder.join(".mxproject"), "a\n").unwrap();
+    fs::write(&main, source("old();", "")).unwrap();
+    commit(&folder, "CubeMX");
+    let own = format!("uint8_t test;\n{}", source("old();", ""));
+    fs::write(&main, &own).unwrap();
+    commit(&folder, "Own line");
+    let lost = || versions::changes(&folder).unwrap().lost;
+
+    // The user has deleted the line.
+    fs::write(&main, source("old();", "")).unwrap();
+    assert_eq!(lost(), []);
+    // CubeMX did, together with a line of its own.
+    fs::write(folder.join(".mxproject"), "b\n").unwrap();
+    fs::write(&main, source("new();", "")).unwrap();
+    let expected = Lost {
+        path: "Core/main.c".into(),
+        section: None,
+        code: "uint8_t test;".into(),
+    };
+    assert_eq!(lost(), [expected]);
+    // It is in a safe place now.
+    fs::write(&main, source("new();", "uint8_t test;")).unwrap();
+    assert_eq!(lost(), []);
+    fs::remove_dir_all(folder.parent().unwrap()).ok();
 }

@@ -52,8 +52,16 @@ fn offset(text: &str, position: Position) -> Option<usize> {
 /// Replaces `old` at all these places. `None` if one of them has another text,
 /// because then the server knows an older version of the file.
 pub fn replace(text: &str, old: &str, edits: &[TextEdit]) -> Option<String> {
+    replace_each(text, edits.iter().map(|edit| (old, edit)))
+}
+
+/// Like [`replace`], with the text that each place should have.
+pub fn replace_each<'a>(
+    text: &str,
+    edits: impl IntoIterator<Item = (&'a str, &'a TextEdit)>,
+) -> Option<String> {
     let mut places = Vec::new();
-    for edit in edits {
+    for (old, edit) in edits {
         let range = offset(text, edit.range.start)?..offset(text, edit.range.end)?;
         if text.get(range.clone())? != old {
             return None;

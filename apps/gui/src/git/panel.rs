@@ -405,10 +405,14 @@ impl GitPanel {
         let first = git.change(&lost.first()?.path)?.clone();
         let places = lost.iter().map(|lost| {
             let file = lost.path.file_name().unwrap_or_default().to_string_lossy();
-            format!("{} in {file}", lost.section)
+            match &lost.section {
+                Some(section) => format!("{section} in {file}"),
+                None => format!("{} in {file}", brief(&lost.code)),
+            }
         });
         let text = format!(
-            "The place for it is gone: {}. Copy what you still need before you commit.",
+            "Gone: {}. Before you commit, copy what you still need between \
+             USER CODE BEGIN and END.",
             listed(places)
         );
         let button = Button::new("show-lost")
@@ -761,6 +765,14 @@ impl GitPanel {
                     .child(text.into()),
             )
     }
+}
+
+/// The first line of some code, short enough for a notice.
+fn brief(code: &str) -> String {
+    let line = code.lines().next().unwrap_or_default().trim();
+    let short: String = line.chars().take(32).collect();
+    let more = short.len() < line.len() || code.lines().count() > 1;
+    format!("“{short}{}”", if more { "…" } else { "" })
 }
 
 /// The first names, and how many more there are.

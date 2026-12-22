@@ -65,6 +65,7 @@ blinkwright/
     mcp/               Tools for AI assistants
     language/          Language server client and clangd
     storage/           Atomic file replacement and recovery copies
+    terminal/          A shell and what it shows, for the terminal of the window
     settings/          User settings and recent folders
     versions/          Connects Git with the firmware: journal of builds, commit on the chip, cost of changes, new repositories
     git/               Starts the `git` of the user: status, history, commits, branches, servers, changed lines

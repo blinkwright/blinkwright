@@ -1,0 +1,153 @@
+use alacritty_terminal::vte::ansi::{Processor, StdSyncHandler};
+
+use super::*;
+
+fn screen_of(bytes: &[u8]) -> Screen {
+    let size = Size {
+        columns: 20,
+        lines: 3,
+    };
+    let mut term = Term::new(
+        Config::default(),
+        &size,
+        alacritty_terminal::event::VoidListener,
+    );
+    Processor::<StdSyncHandler>::new().advance(&mut term, bytes);
+    Screen::read(&term)
+}
+
+#[test]
+fn colors_and_wide_characters_keep_their_columns() {
+    let screen =
+        screen_of("a\x1b[1;31mred\x1b[0m\x1b[7mx\x1b[0m\r\n日e\u{301}z\x1b[38;5;196m!".as_bytes());
+    let runs = &screen.lines[0];
+    let texts: Vec<_> = runs
+        .iter()
+        .map(|run| (run.column, run.text.as_str()))
+        .collect();
+    assert_eq!(texts, [(0, "a"), (1, "red"), (4, "x")]);
+    assert_eq!(runs[1].style.text, Color::Theme(1));
+    assert!(runs[1].style.bold);
+    assert_eq!(runs[2].style.text, Color::Background);
+    assert_eq!(runs[2].style.background, Color::Text);
+
+    let runs = &screen.lines[1];
+    let places: Vec<_> = runs.iter().map(|run| (run.column, run.columns)).collect();
+    assert_eq!(places, [(0, 2), (2, 1), (3, 1), (4, 1)]);
+    assert_eq!(runs[3].style.text, Color::Rgb(255, 0, 0));
+    assert!(screen.lines[2].is_empty());
+    let cursor = screen.cursor.unwrap();
+    assert_eq!((cursor.line, cursor.column), (1, 5));
+}
+
+#[test]
+fn earlier_lines_stay_in_the_history() {
+    let screen = screen_of(b"1\r\n2\r\n3\r\n4\r\n5");
+    assert_eq!(screen.text(), "3\n4\n5");
+    assert_eq!((screen.history, screen.scrolled), (2, 0));
+}
+
+#[cfg(unix)]
+mod real_shell {
+    use std::{
+        sync::mpsc::{Receiver, channel},
+        time::{Duration, Instant},
+    };
+
+    use super::*;
+
+    fn start() -> (Terminal, Receiver<Event>) {
+        let (sender, events) = channel();
+        // Without the settings of the user, which could print anything.
+        let shell = tty::Shell::new("/bin/sh".into(), Vec::new());
+        let folder = env::temp_dir().canonicalize().unwrap();
+        let terminal = Terminal::start_program(Some(shell), &folder, move |event| {
+            sender.send(event).ok();
+        });
+        (terminal.unwrap(), events)
+    }
+
+    fn wait(terminal: &Terminal, text: &str) -> Screen {
+        let begin = Instant::now();
+        loop {
+            let screen = terminal.screen();
+            if screen.text().contains(text) {
+                return screen;
+            }
+            let late = begin.elapsed() > Duration::from_secs(10);
+            assert!(!late, "waiting for {text}: {}", screen.text());
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    #[test]
+    fn a_real_shell_answers_and_ends() {
+        let (terminal, events) = start();
+        terminal.resize(Size {
+            columns: 61,
+            lines: 9,
+        });
+        // The results differ from the command, which is on the screen too.
+        terminal.write("echo \"size $(stty size)\"; echo in $PWD; echo $((40+2))è\r".as_bytes());
+        let screen = wait(&terminal, "42è");
+        assert!(screen.text().contains("size 9 61"), "{}", screen.text());
+        let folder = env::temp_dir().canonicalize().unwrap();
+        let first = format!("in {}", folder.display());
+        let first: String = first.chars().take(40).collect();
+        assert!(screen.text().contains(&first), "{}", screen.text());
+
+        let line = screen
+            .lines
+            .iter()
+            .position(|runs| runs.first().is_some_and(|run| run.text.starts_with("42")));
+        let place = Place {
+            line: line.unwrap(),
+            column: 1,
+            right: false,
+        };
+        terminal.select(place, Select::Words);
+        assert_eq!(terminal.selected().as_deref(), Some("42è"));
+
+        // Ctrl-C stops a program, not the shell.
+        terminal.write(&b"sleep 60\r"[..]);
+        std::thread::sleep(Duration::from_millis(200));
+        let control = Modifiers {
+            control: true,
+            ..Modifiers::default()
+        };
+        assert!(terminal.key("c", control));
+        terminal.write(&b"echo again $((50+5))\r"[..]);
+        wait(&terminal, "again 55");
+        terminal.write(&b"exit\r"[..]);
+        let end = Instant::now() + Duration::from_secs(10);
+        while events.recv_timeout(end - Instant::now()).unwrap() != Event::Ended {}
+    }
+
+    #[test]
+    fn closing_ends_the_shell_and_what_runs_in_it() {
+        let (terminal, _events) = start();
+        terminal.write(&b"echo pid $$ end\r"[..]);
+        let text = wait(&terminal, " end\n").text();
+        let pid = text.lines().find_map(|line| {
+            line.strip_prefix("pid ")?
+                .strip_suffix(" end")?
+                .parse::<u32>()
+                .ok()
+        });
+        let pid = pid.unwrap_or_else(|| panic!("no number: {text}"));
+        let alive = || {
+            let status = std::process::Command::new("kill")
+                .args(["-0", &pid.to_string()])
+                .stderr(std::process::Stdio::null())
+                .status();
+            status.unwrap().success()
+        };
+        assert!(alive());
+        drop(terminal);
+        let begin = Instant::now();
+        while alive() {
+            assert!(begin.elapsed() < Duration::from_secs(10), "still running");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+}

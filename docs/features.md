@@ -2,7 +2,7 @@
 
 # Features
 
-**48 of 154 done**, 75 in preview. The order of work is in the [roadmap](roadmap.md).
+**52 of 154 done**, 77 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -12,7 +12,7 @@
 
 ## Files and workspace
 
-7 of 12 done
+9 of 12 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -24,10 +24,10 @@
 | Ask before unsaved text is lost | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
 | Remember open tabs and breakpoints | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
 | Recover unsaved text after a crash | ◐ Preview | Editor |
-| Replace in the whole project | ○ Planned | Editor |
-| Two files side by side | ○ Planned | Editor |
+| Replace in the whole project | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
+| Two files side by side | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
 | Application menu on Windows and Linux | ○ Planned | Editor |
-| Built-in terminal | ○ Planned | Build and projects |
+| Built-in terminal<br><sub>Tested on macOS. Compiles for Windows and Linux, where it was not tried. Programs do not get mouse clicks yet</sub> | ◐ Preview | Build and projects |
 
 ## Version control
 
@@ -49,14 +49,14 @@
 | Flash and RAM that the changes cost since the last commit<br><sub>Compared with the last commit that was built on this computer</sub> | [● Done](../crates/versions/tests/builds.rs) | Version control |
 | New projects with a repository and a first commit | [● Done](../crates/versions/tests/builds.rs) | Version control |
 | Warn before a commit with private keys or very large files | [● Done](../apps/gui/src/git/window_tests.rs) | Version control |
-| Review what CubeMX changed when it generated again<br><sub>Generated files apart from own changes, and a warning when code of the user is gone. The groups were seen with CubeMX 6.19, the warning only with files made by hand</sub> | ◐ Preview | Version control |
+| Review what CubeMX changed when it generated again<br><sub>Generated files apart from own changes, and a warning when code of the user is gone. With CubeMX 6.19 the groups and the warning about lines outside of `USER CODE` were right. The one about lost `USER CODE` places was seen only with files made by hand</sub> | ◐ Preview | Version control |
 | Get missing submodules and bring others to the expected commit | [● Done](../crates/git/tests/repositories.rs) | Version control |
 | Follow what a terminal does to the repository | [● Done](../apps/gui/src/git/window_tests.rs) | Version control |
 | Changes and commits for assistants, and `blinkwright changes`<br><sub>Never push, pull or discard</sub> | [● Done](../apps/cli/tests/versions.rs) | Version control |
 
 ## Code editing
 
-15 of 20 done
+17 of 20 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -75,9 +75,9 @@
 | Find all uses of a name | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
 | Rename a symbol in all files | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
 | List the functions and types of a file | [● Done](../apps/gui/src/assistant.rs) | Editor |
-| Apply the corrections that clangd proposes | ○ Planned | Editor |
-| Comment, move and duplicate lines | ○ Planned | Editor |
-| Fold functions and blocks | ○ Planned | Editor |
+| Apply the corrections that clangd proposes | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
+| Comment, move and duplicate lines | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
+| Fold functions and blocks<br><sub>Arrows beside the line numbers, from the editor component. Without a test or a shortcut</sub> | ◐ Preview | Editor |
 | Colours for assembly and linker scripts | ○ Planned | Build and projects |
 | Explain a peripheral register in the code, from SVD | ○ Planned | Live inspection |
 

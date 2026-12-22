@@ -6,10 +6,11 @@ use api::{Reason, State, StepKind};
 use gpui_kit::{
     assets::IconName as Symbol,
     component::{
-        ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, TitleBar,
+        ActiveTheme as _, Disableable as _, Icon, IconName, Selectable as _, Sizable as _,
+        TitleBar,
         button::{Button, ButtonVariants as _},
         h_flex,
-        input::Editor,
+        input::{Editor, ToggleCodeActions},
         list::ListItem,
         menu::{DropdownMenu as _, PopupMenu, PopupMenuItem},
         resizable::{h_resizable, resizable_panel, v_resizable},
@@ -27,13 +28,14 @@ use crate::{
     EditMode, FileChanges, FileHistory, FindUses, FormatFile, GitFetch, GitPull, GitPush, GoBack,
     GoToSymbol, NewBranch, NewFile, OpenFolder, OpenGuide, OpenProjectSettings, OpenSettings,
     QuickOpen, RenameSymbol, Restart, RunOrHalt, RunToCursor, Save, SaveAll, SearchProject,
-    ShowGit, ShowHistory, ShowSerial, StashChanges, StepInto, StepOut, StepOver, StopAtVariable,
-    StopDebugging, SwitchHeader, ToggleBreakpoint, ToggleProblems, ToggleTheme, WatchSelection,
-    WhoWrote, WriteProgram, assets, assistant,
+    ShowGit, ShowHistory, ShowSerial, SplitEditor, StashChanges, StepInto, StepOut, StepOver,
+    StopAtVariable, StopDebugging, SwitchHeader, ToggleBreakpoint, ToggleProblems, ToggleTerminal,
+    ToggleTheme, WatchSelection, WhoWrote, WriteProgram, assets, assistant,
     debug::output_view,
     files,
     git::{Action as GitAction, Subject, branch_menu, color, entry, icon as git_icon, letter},
     led::led,
+    line_edits::LineCommand,
     preferences::{self, Page},
     problems,
     workbench::{Lower, Mode, Sheet, Side, Workbench},
@@ -420,15 +422,28 @@ impl Workbench {
             .enumerate()
             .map(|(index, sheet)| self.sheet_tab(index, sheet, cx).into_any_element())
             .collect();
+        let beside = self.beside();
+        let split = (self.documents.len() > 1 && self.sheet.is_none()).then(|| {
+            let name = if beside.is_some() {
+                "Show one file"
+            } else {
+                "Two files side by side"
+            };
+            Button::new("split")
+                .ghost()
+                .xsmall()
+                .icon(Symbol::Columns2)
+                .selected(beside.is_some())
+                .tooltip_with_action(name, &SplitEditor, None)
+                .on_click(cx.listener(|this, _, window, cx| this.split(window, cx)))
+        });
         let theme = cx.theme();
-        h_flex()
+        let tabs = h_flex()
             .id("document-tabs")
-            .h(px(38.))
-            .flex_none()
+            .h_full()
+            .flex_1()
+            .min_w_0()
             .overflow_x_scroll()
-            .bg(theme.tab_bar)
-            .border_b_1()
-            .border_color(theme.border)
             .children(self.documents.iter().zip(marks).enumerate().map(
                 |(index, (document, mark))| {
                     let active = index == self.active && self.sheet.is_none();
@@ -445,9 +460,10 @@ impl Workbench {
                         .border_r_1()
                         .border_color(theme.border)
                         .text_color(theme.muted_foreground)
-                        .when(active, |tab| {
-                            tab.bg(theme.background).text_color(theme.foreground)
+                        .when(active || beside == Some(index), |tab| {
+                            tab.bg(theme.background)
                         })
+                        .when(active, |tab| tab.text_color(theme.foreground))
                         .child(Icon::new(crate::files::icon(&document.path())).xsmall())
                         .child(
                             div()
@@ -456,9 +472,7 @@ impl Workbench {
                         )
                         .child(mark)
                         .on_click(cx.listener(move |this, _, _, cx| {
-                            this.active = index;
-                            this.sheet = None;
-                            cx.notify();
+                            this.activate(index, cx);
                         }))
                         .on_mouse_down(
                             MouseButton::Middle,
@@ -468,7 +482,15 @@ impl Workbench {
                         )
                 },
             ))
-            .children(sheets)
+            .children(sheets);
+        h_flex()
+            .h(px(38.))
+            .flex_none()
+            .bg(theme.tab_bar)
+            .border_b_1()
+            .border_color(theme.border)
+            .child(tabs)
+            .children(split.map(|button| div().px_2().child(button)))
     }
 
     /// The tab of something that is not a file.
@@ -562,14 +584,94 @@ impl Workbench {
                 .child(div().flex_1().min_h_0().child(view))
                 .into_any_element();
         }
-        let Some(document) = self.front() else {
+        if self.front().is_none() {
             return self.welcome(cx).into_any_element();
+        }
+        let front = self.pane(self.active, cx).into_any_element();
+        let content = match self.beside() {
+            None => front,
+            Some(beside) => {
+                let beside = self.pane(beside, cx).into_any_element();
+                let (left, right) = if self.right {
+                    (beside, front)
+                } else {
+                    (front, beside)
+                };
+                h_resizable("split-editor")
+                    .child(
+                        resizable_panel()
+                            .size_range(px(200.)..Pixels::MAX)
+                            .child(left),
+                    )
+                    .child(
+                        resizable_panel()
+                            .size_range(px(200.)..Pixels::MAX)
+                            .child(right),
+                    )
+                    .into_any_element()
+            }
         };
-        let size = preferences::get(cx).editor.font_size;
         v_flex()
             .size_full()
             .bg(cx.theme().background)
             .child(self.tabs(cx))
+            .child(div().flex_1().min_h_0().child(content))
+            .into_any_element()
+    }
+
+    /// Which file a half of the editor shows. The one with the commands has a
+    /// line in the main color.
+    fn pane_title(&self, index: usize, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let theme = cx.theme();
+        let path = self.documents[index].path();
+        let active = index == self.active;
+        let folder = self.folder.as_deref().unwrap_or(Path::new(""));
+        let shown = path.strip_prefix(folder).unwrap_or(&path);
+        h_flex()
+            .h(px(26.))
+            .flex_none()
+            .px_3()
+            .gap_2()
+            .text_xs()
+            .border_b_1()
+            .border_color(if active { theme.primary } else { theme.border })
+            .text_color(if active {
+                theme.foreground
+            } else {
+                theme.muted_foreground
+            })
+            .child(Icon::new(files::icon(&path)).xsmall())
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .child(shown.display().to_string()),
+            )
+            .child(
+                Button::new(("close-pane", index))
+                    .ghost()
+                    .xsmall()
+                    .icon(IconName::Close)
+                    .tooltip("Show only the other file")
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        if let (true, Some(other)) = (index == this.active, this.beside()) {
+                            this.activate(other, cx);
+                        }
+                        this.split(window, cx);
+                    })),
+            )
+    }
+
+    fn pane(&self, index: usize, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let document = &self.documents[index];
+        let title = self
+            .beside()
+            .map(|_| self.pane_title(index, cx).into_any_element());
+        let size = preferences::get(cx).editor.font_size;
+        v_flex()
+            .size_full()
+            .children(title)
             .when_some(project::preview::title(&document.path()), |panel, title| {
                 panel.child(
                     h_flex()
@@ -584,8 +686,8 @@ impl Workbench {
                                 .child("Source"),
                         )
                         .child(Button::new("preview-file").small().label(title).on_click(
-                            cx.listener(|this, _, window, cx| {
-                                if let Some(document) = this.front() {
+                            cx.listener(move |this, _, window, cx| {
+                                if let Some(document) = this.documents.get(index) {
                                     crate::preview::show(document, window, cx);
                                 }
                             }),
@@ -594,12 +696,16 @@ impl Workbench {
             })
             .child(
                 div()
-                    .id("editor-area")
+                    .id(("editor-area", index))
+                    .key_context("Code")
                     .flex_1()
                     .overflow_hidden()
                     // Before the editor, which would move the cursor instead.
                     .capture_any_mouse_down(cx.listener(
-                        |this, event: &MouseDownEvent, window, cx| {
+                        move |this, event: &MouseDownEvent, window, cx| {
+                            if this.beside() == Some(index) {
+                                this.activate(index, cx);
+                            }
                             let Some(document) = this.front() else {
                                 return;
                             };
@@ -614,14 +720,14 @@ impl Workbench {
                             cx.stop_propagation();
                         },
                     ))
-                    .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, _, cx| {
-                        if let Some(document) = this.front() {
+                    .on_mouse_move(cx.listener(move |this, event: &MouseMoveEvent, _, cx| {
+                        if let Some(document) = this.documents.get(index) {
                             let row = document.margin_row(event.position, cx);
                             document.set_hovered(row, cx);
                         }
                     }))
-                    .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
-                        if let (Some(document), false) = (this.front(), hovered) {
+                    .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
+                        if let (Some(document), false) = (this.documents.get(index), hovered) {
                             document.set_hovered(None, cx);
                         }
                     }))
@@ -634,7 +740,6 @@ impl Workbench {
                             .text_size(px(size as f32)),
                     ),
             )
-            .into_any_element()
     }
 
     fn welcome(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -793,15 +898,23 @@ impl Workbench {
             output_view(self.session.read(cx), cx)
         } else if self.lower == Lower::Serial {
             self.serial.clone().into_any_element()
+        } else if self.lower == Lower::Terminal {
+            self.shell.clone().into_any_element()
         } else {
             let view = cx.entity();
             problems::panel(
                 self.assistant.read(cx),
                 self.session.read(cx).last_build(),
-                move |path, start, window, cx| {
+                move |path, start, correct, window, cx| {
                     view.update(cx, |this, cx| {
                         this.open_at(path.to_owned(), start, 0, window, cx);
                     });
+                    if correct {
+                        // The editor has the focus in the next frame.
+                        window.on_next_frame(|window, cx| {
+                            window.dispatch_action(Box::new(ToggleCodeActions), cx);
+                        });
+                    }
                 },
                 cx,
             )
@@ -815,7 +928,12 @@ impl Workbench {
                 this.lower = Lower::Closed;
                 cx.notify();
             }));
-        const PANELS: [Lower; 3] = [Lower::Problems, Lower::Output, Lower::Serial];
+        const PANELS: [Lower; 4] = [
+            Lower::Problems,
+            Lower::Output,
+            Lower::Serial,
+            Lower::Terminal,
+        ];
         let selected = PANELS.iter().position(|panel| *panel == self.lower);
         v_flex()
             .size_full()
@@ -826,12 +944,16 @@ impl Workbench {
                     .underline()
                     .px_4()
                     .selected_index(selected.unwrap_or(0))
-                    .on_click(cx.listener(|this, index: &usize, _, cx| {
+                    .on_click(cx.listener(|this, index: &usize, window, cx| {
                         this.select_lower(PANELS[*index], cx);
+                        if PANELS[*index] == Lower::Terminal {
+                            this.shell.update(cx, |shell, cx| shell.focus(window, cx));
+                        }
                     }))
                     .child(Tab::new().label("Problems"))
                     .child(Tab::new().label("Build output"))
                     .child(Tab::new().label("Serial"))
+                    .child(Tab::new().label("Terminal"))
                     .suffix(div().pr_3().child(close)),
             )
             .child(div().flex_1().min_h_0().child(content))
@@ -1011,6 +1133,14 @@ impl Workbench {
             )
             .children(language)
             .child(
+                Button::new("terminal")
+                    .ghost()
+                    .xsmall()
+                    .icon(IconName::SquareTerminal)
+                    .tooltip_with_action("Terminal", &ToggleTerminal, None)
+                    .on_click(|_, window, cx| window.dispatch_action(Box::new(ToggleTerminal), cx)),
+            )
+            .child(
                 Button::new("settings")
                     .ghost()
                     .xsmall()
@@ -1075,6 +1205,7 @@ fn file_menu(
     let menu = if is_folder {
         menu
     } else {
+        let menu = menu.item(item("Open to the side", &path, Workbench::open_beside));
         let menu = menu.item(item(
             "View bytes on disk…",
             &path,
@@ -1171,8 +1302,27 @@ impl Render for Workbench {
             .on_action(cx.listener(|this, _: &SearchProject, window, cx| {
                 this.search_project(window, cx);
             }))
+            .on_action(cx.listener(|this, _: &ToggleTerminal, window, cx| {
+                this.toggle_terminal(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &SplitEditor, window, cx| this.split(window, cx)))
+            .on_action(cx.listener(|this, _: &crate::ReplaceProject, window, cx| {
+                this.replace_in_project(window, cx);
+            }))
             .on_action(cx.listener(|this, _: &FormatFile, window, cx| {
                 this.format(false, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &crate::ToggleComment, window, cx| {
+                this.edit_lines(LineCommand::Comment, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &crate::MoveLinesUp, window, cx| {
+                this.edit_lines(LineCommand::MoveUp, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &crate::MoveLinesDown, window, cx| {
+                this.edit_lines(LineCommand::MoveDown, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &crate::DuplicateLines, window, cx| {
+                this.edit_lines(LineCommand::Duplicate, window, cx);
             }))
             .on_action(cx.listener(|this, _: &SwitchHeader, window, cx| {
                 this.switch_header(window, cx);

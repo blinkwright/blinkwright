@@ -79,6 +79,15 @@ It is the same program on all systems. If it is missing, Blinkwright downloads t
 
 **Decided, 21 December 2026.** New STM32 projects tell the C library where the heap starts, so that printf and malloc link. It costs nothing in a program that does not use them. The heap has no limit: `_sbrk` of the toolchain does not know the stack.
 
+## 13. Built-in terminal
+
+**Decided, 22 December 2026.** `crates/terminal` uses `alacritty_terminal`, the library behind the Alacritty terminal. It reads what programs write and starts the shell on macOS, Linux and Windows (Apache-2.0). An interpreter of our own would take long to become as complete. The window draws the characters itself, and only this crate knows the library.
+
+- The shell belongs to the window, not to the engine. An assistant cannot reach it over MCP.
+- Programs in the terminal cannot read or change the clipboard. Text that is pasted cannot end its own mark, so a shell that supports the mark does not run it at once.
+- While the terminal has the cursor, Ctrl with a letter goes to the shell, also on Windows and Linux.
+- In the debug view, the text that the program sends is called *Program output*, so that *Terminal* always means the shell.
+
 ## Project creation and ST-LINK programming
 
 **Decided, 19 December 2026.** Offer standalone projects through shared templates. Keep init for existing folders. Delegate pin and clock configuration to CubeMX. Generated projects must build with their standard tools outside Blinkwright.

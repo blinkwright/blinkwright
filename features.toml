@@ -17,7 +17,6 @@ goal = "Write and navigate firmware without needing another editor."
 work = [
   "Find references, rename a symbol and list the symbols of a file, through clangd.",
   "Remember open tabs and breakpoints, and recover unsaved text after a crash.",
-  "Comment, move and duplicate lines. The editor component has none of these, so they are ours.",
   "Give Windows and Linux an application menu, and try the window on both.",
 ]
 
@@ -112,10 +111,10 @@ features = [
   { id = "ask-before-closing", step = "editor", status = "done", proof = "closing_a_changed_file_asks_first", name = "Ask before unsaved text is lost" },
   { id = "restore-tabs", step = "editor", status = "done", proof = "a_project_opens_as_it_was_left", name = "Remember open tabs and breakpoints" },
   { id = "recovery", step = "editor", status = "preview", name = "Recover unsaved text after a crash" },
-  { id = "project-replace", step = "editor", name = "Replace in the whole project" },
-  { id = "split", step = "editor", name = "Two files side by side" },
+  { id = "project-replace", step = "editor", status = "done", proof = "replaces_in_open_and_closed_files", name = "Replace in the whole project" },
+  { id = "split", step = "editor", status = "done", proof = "two_files_stay_side_by_side", name = "Two files side by side" },
   { id = "menus", step = "editor", name = "Application menu on Windows and Linux" },
-  { id = "terminal", step = "build", name = "Built-in terminal" },
+  { id = "terminal", step = "build", status = "preview", name = "Built-in terminal", note = "Tested on macOS. Compiles for Windows and Linux, where it was not tried. Programs do not get mouse clicks yet" },
 ]
 
 [[area]]
@@ -135,7 +134,7 @@ features = [
   { id = "git-size", step = "versions", status = "done", proof = "compares_with_the_last_commit_that_was_built", name = "Flash and RAM that the changes cost since the last commit", note = "Compared with the last commit that was built on this computer" },
   { id = "git-projects", step = "versions", status = "done", proof = "starts_a_repository_for_a_new_project", name = "New projects with a repository and a first commit" },
   { id = "git-secrets", step = "versions", status = "done", proof = "asks_before_a_private_key_is_committed", name = "Warn before a commit with private keys or very large files" },
-  { id = "git-cubemx", step = "versions", status = "preview", name = "Review what CubeMX changed when it generated again", note = "Generated files apart from own changes, and a warning when code of the user is gone. The groups were seen with CubeMX 6.19, the warning only with files made by hand" },
+  { id = "git-cubemx", step = "versions", status = "preview", name = "Review what CubeMX changed when it generated again", note = "Generated files apart from own changes, and a warning when code of the user is gone. With CubeMX 6.19 the groups and the warning about lines outside of `USER CODE` were right. The one about lost `USER CODE` places was seen only with files made by hand" },
   { id = "git-submodules", step = "versions", status = "done", proof = "brings_submodules_to_the_expected_commit", name = "Get missing submodules and bring others to the expected commit" },
   { id = "git-terminal", step = "versions", status = "done", proof = "a_commit_in_a_terminal_shows_up_by_itself", name = "Follow what a terminal does to the repository" },
   { id = "git-assistant", step = "versions", status = "done", proof = "a_project_from_its_first_commit_to_the_next", name = "Changes and commits for assistants, and `blinkwright changes`", note = "Never push, pull or discard" },
@@ -159,9 +158,9 @@ features = [
   { id = "references", step = "editor", status = "done", proof = "renames_a_name_in_all_files", name = "Find all uses of a name" },
   { id = "rename", step = "editor", status = "done", proof = "renames_a_name_in_all_files", name = "Rename a symbol in all files" },
   { id = "outline", step = "editor", status = "done", proof = "names_show_where_they_belong", name = "List the functions and types of a file" },
-  { id = "quick-fixes", step = "editor", name = "Apply the corrections that clangd proposes" },
-  { id = "line-commands", step = "editor", name = "Comment, move and duplicate lines" },
-  { id = "folding", step = "editor", name = "Fold functions and blocks" },
+  { id = "quick-fixes", step = "editor", status = "done", proof = "applies_a_correction_of_clangd", name = "Apply the corrections that clangd proposes" },
+  { id = "line-commands", step = "editor", status = "done", proof = "shortcuts_change_whole_lines", name = "Comment, move and duplicate lines" },
+  { id = "folding", step = "editor", status = "preview", name = "Fold functions and blocks", note = "Arrows beside the line numbers, from the editor component. Without a test or a shortcut" },
   { id = "assembly", step = "build", name = "Colours for assembly and linker scripts" },
   { id = "register-hover", step = "inspect", name = "Explain a peripheral register in the code, from SVD" },
 ]

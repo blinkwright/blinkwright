@@ -13,6 +13,10 @@ pub struct Desk {
     pub folder: PathBuf,
     /// The file in front.
     pub active: Option<PathBuf>,
+    /// The file beside it, if the editor is divided.
+    pub beside: Option<PathBuf>,
+    /// The file in front is the right one of both.
+    pub right: bool,
     pub files: Vec<OpenFile>,
     pub breakpoints: Vec<SavedBreakpoint>,
     pub variables: Vec<SavedVariable>,

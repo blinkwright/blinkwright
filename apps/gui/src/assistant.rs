@@ -10,14 +10,20 @@ use std::{
 
 use futures_channel::mpsc;
 use gpui_kit::{
-    component::input::{
-        CompletionProvider, DefinitionProvider, EditorState, HoverProvider, Rope, RopeExt as _,
+    component::{
+        WindowExt as _,
+        input::{
+            CodeActionProvider, CompletionProvider, DefinitionProvider, EditorState, HoverProvider,
+            Rope, RopeExt as _,
+        },
+        notification::Notification,
     },
     *,
 };
 use language::{
     Clangd, Client, Event, SwitchSourceHeader, compile_commands,
     lsp_types::{
+        CodeAction, CodeActionContext, CodeActionKind, CodeActionOrCommand, CodeActionParams,
         CompletionContext, CompletionItem, CompletionParams, CompletionResponse, Diagnostic,
         DidChangeConfigurationParams, DidChangeTextDocumentParams, DidCloseTextDocumentParams,
         DidOpenTextDocumentParams, DidSaveTextDocumentParams, DocumentFormattingParams,
@@ -31,8 +37,8 @@ use language::{
             DidOpenTextDocument, DidSaveTextDocument,
         },
         request::{
-            Completion, DocumentSymbolRequest, Formatting, GotoDefinition, HoverRequest,
-            References, Rename,
+            CodeActionRequest, Completion, DocumentSymbolRequest, Formatting, GotoDefinition,
+            HoverRequest, References, Rename,
         },
     },
     path_to_uri, uri_to_path,
@@ -358,6 +364,53 @@ impl Assistant {
         }
     }
 
+    /// What the server proposes for the problems in these lines. Each one comes
+    /// with its edits, the last place first.
+    fn corrections(
+        &mut self,
+        path: &Path,
+        text: &Rope,
+        lines: std::ops::RangeInclusive<u32>,
+    ) -> Option<impl Future<Output = Result<Vec<CodeAction>>> + use<>> {
+        self.sync(path, text);
+        self.open.get(path)?;
+        let uri = path_to_uri(path)?;
+        let here = |problem: &&Diagnostic| {
+            let Range { start, end } = problem.range;
+            start.line <= *lines.end() && end.line >= *lines.start()
+        };
+        let problems = self.problems.get(path).into_iter().flatten();
+        let diagnostics: Vec<_> = problems.filter(here).cloned().collect();
+        let start = Position::new(*lines.start(), 0);
+        let end = Position::new(*lines.end() + 1, 0);
+        let request = self
+            .client
+            .as_ref()?
+            .request::<CodeActionRequest>(CodeActionParams {
+                text_document: TextDocumentIdentifier::new(uri),
+                range: Range::new(start, end),
+                context: CodeActionContext {
+                    diagnostics,
+                    only: Some(vec![CodeActionKind::QUICKFIX]),
+                    ..Default::default()
+                },
+                work_done_progress_params: Default::default(),
+                partial_result_params: Default::default(),
+            });
+        let path = path.to_owned();
+        Some(async move {
+            let all = request.await?.unwrap_or_default().into_iter();
+            let actions = all.filter_map(|action| match action {
+                CodeActionOrCommand::CodeAction(action) => Some(action),
+                CodeActionOrCommand::Command(_) => None,
+            });
+            // Changes of other files would happen out of sight.
+            Ok(actions
+                .filter(|action| edits_of(action, &path).is_some())
+                .collect())
+        })
+    }
+
     /// All places that use the name at `offset`.
     pub fn references(
         &mut self,
@@ -473,6 +526,14 @@ fn collect(all: Vec<DocumentSymbol>, around: &str, symbols: &mut Vec<Symbol>) {
     }
 }
 
+/// The edits of a correction that changes only this file, the last place first.
+fn edits_of(action: &CodeAction, path: &Path) -> Option<Vec<TextEdit>> {
+    let mut files = language::edits_by_file(action.edit.clone()?)?;
+    let mut edits = files.remove(path)?;
+    edits.sort_by_key(|edit| std::cmp::Reverse(edit.range.start));
+    files.is_empty().then_some(edits)
+}
+
 struct Provider {
     path: SharedPath,
     assistant: Entity<Assistant>,
@@ -489,9 +550,60 @@ pub fn install(
     let functions = editor.lsp_mut();
     functions.completion_provider = Some(provider.clone());
     functions.hover_provider = Some(provider.clone());
-    functions.definition_provider = Some(provider);
+    functions.definition_provider = Some(provider.clone());
+    functions.code_action_providers = vec![provider];
     functions.show_document = Some(show_document);
     functions.completion_menu.max_width = px(560.);
+}
+
+impl CodeActionProvider for Provider {
+    fn id(&self) -> SharedString {
+        "clangd".into()
+    }
+
+    fn code_actions(
+        &self,
+        state: Entity<EditorState>,
+        range: std::ops::Range<usize>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Task<Result<Vec<CodeAction>>> {
+        let text = state.read(cx).text().clone();
+        let line = |offset| text.offset_to_position(offset).line;
+        let lines = line(range.start)..=line(range.end);
+        let request = self.assistant.update(cx, |assistant, _| {
+            assistant.corrections(&self.path.borrow(), &text, lines)
+        });
+        window.spawn(cx, async move |cx| {
+            let actions = match request {
+                Some(request) => request.await?,
+                None => Vec::new(),
+            };
+            if actions.is_empty() {
+                // Without a word, the shortcut would seem broken.
+                let message = Notification::info("clangd knows no correction for this line.");
+                cx.update(|window, cx| window.push_notification(message, cx))?;
+            }
+            Ok(actions)
+        })
+    }
+
+    fn perform_code_action(
+        &self,
+        state: Entity<EditorState>,
+        action: CodeAction,
+        _: bool,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Task<Result<()>> {
+        if let Some(edits) = edits_of(&action, &self.path.borrow()) {
+            // The editor is busy with this very call.
+            window.defer(cx, move |window, cx| {
+                state.update(cx, |editor, cx| editor.apply_lsp_edits(&edits, window, cx));
+            });
+        }
+        Task::ready(Ok(()))
+    }
 }
 
 impl CompletionProvider for Provider {

@@ -13,6 +13,7 @@ mod files;
 mod git;
 mod layout;
 mod led;
+mod line_edits;
 #[cfg(feature = "measure")]
 mod measure;
 mod palette;
@@ -22,6 +23,7 @@ mod preview;
 mod problems;
 mod project_file;
 mod search;
+mod shell;
 mod size_view;
 mod wizard;
 mod workbench;
@@ -48,9 +50,16 @@ actions!(
         Save,
         SaveAll,
         CloseTab,
+        SplitEditor,
+        ToggleTerminal,
         QuickOpen,
         SearchProject,
+        ReplaceProject,
         FormatFile,
+        ToggleComment,
+        MoveLinesUp,
+        MoveLinesDown,
+        DuplicateLines,
         SwitchHeader,
         GoToSymbol,
         FindUses,
@@ -109,10 +118,16 @@ const COMMANDS: &[NamedAction] = &[
     ("Save", || Box::new(Save)),
     ("Save all", || Box::new(SaveAll)),
     ("Close tab", || Box::new(CloseTab)),
+    ("Terminal", || Box::new(ToggleTerminal)),
+    ("Two files side by side, or one", || Box::new(SplitEditor)),
     ("Find in this file", || Box::new(input::Search)),
     ("Replace in this file", || Box::new(input::Replace)),
     ("Search in the project", || Box::new(SearchProject)),
+    ("Replace in the project", || Box::new(ReplaceProject)),
     ("Show suggestions", || Box::new(input::ShowCompletions)),
+    ("Correct the problem in this line", || {
+        Box::new(input::ToggleCodeActions)
+    }),
     ("Go to definition", || Box::new(input::GoToDefinition)),
     ("Go to a name in this file", || Box::new(GoToSymbol)),
     ("Find all uses of a name", || Box::new(FindUses)),
@@ -122,6 +137,12 @@ const COMMANDS: &[NamedAction] = &[
         Box::new(SwitchHeader)
     }),
     ("Format file", || Box::new(FormatFile)),
+    ("Comment lines, or remove the comment", || {
+        Box::new(ToggleComment)
+    }),
+    ("Move lines up", || Box::new(MoveLinesUp)),
+    ("Move lines down", || Box::new(MoveLinesDown)),
+    ("Duplicate lines", || Box::new(DuplicateLines)),
     ("Show or hide problems", || Box::new(ToggleProblems)),
     ("Build", || Box::new(Build)),
     ("Cancel build", || Box::new(CancelBuild)),
@@ -294,15 +315,27 @@ fn menus() -> Vec<Menu> {
             item(),
             MenuItem::action("Find", input::Search),
             MenuItem::action("Search in the Project", SearchProject),
+            MenuItem::action("Replace in the Project", ReplaceProject),
             MenuItem::action("Format File", FormatFile),
             item(),
+            MenuItem::action("Comment or Uncomment Lines", ToggleComment),
+            MenuItem::action("Duplicate Lines", DuplicateLines),
+            MenuItem::action("Move Lines Up", MoveLinesUp),
+            MenuItem::action("Move Lines Down", MoveLinesDown),
+            item(),
+            MenuItem::action(
+                "Correct the Problem in This Line…",
+                input::ToggleCodeActions,
+            ),
             MenuItem::action("Rename Everywhere…", RenameSymbol),
         ]),
         Menu::new("View").items([
             MenuItem::action("Edit Layout", EditMode),
             MenuItem::action("Debug Layout", DebugMode),
+            MenuItem::action("Two Files Side by Side", SplitEditor),
             item(),
             MenuItem::action("Problems", ToggleProblems),
+            MenuItem::action("Terminal", ToggleTerminal),
             MenuItem::action("Light or Dark Colors", ToggleTheme),
         ]),
         Menu::new("Go").items([
@@ -391,7 +424,34 @@ macro_rules! main_key {
     };
 }
 
+/// Gives the terminal the keys that otherwise mean the window.
+fn free_keys_for_the_terminal(cx: &mut App) {
+    let terminal = Some(shell::CONTEXT);
+    let mut keys = vec!["tab", "shift-tab"];
+    if !cfg!(target_os = "macos") {
+        // What the window uses itself. Shells need Ctrl with these.
+        keys.extend([
+            "ctrl-b", "ctrl-d", "ctrl-k", "ctrl-n", "ctrl-o", "ctrl-p", "ctrl-q", "ctrl-s",
+            "ctrl-t", "ctrl-w", "ctrl-\\",
+        ]);
+    }
+    cx.bind_keys(
+        keys.into_iter()
+            .map(|key| KeyBinding::new(key, NoAction, terminal)),
+    );
+    let (copy, paste) = if cfg!(target_os = "macos") {
+        ("cmd-c", "cmd-v")
+    } else {
+        ("ctrl-shift-c", "ctrl-shift-v")
+    };
+    cx.bind_keys([
+        KeyBinding::new(copy, input::Copy, terminal),
+        KeyBinding::new(paste, input::Paste, terminal),
+    ]);
+}
+
 fn bind_keys(cx: &mut App) {
+    free_keys_for_the_terminal(cx);
     cx.bind_keys([
         KeyBinding::new(main_key!("o"), OpenFolder, None),
         KeyBinding::new(main_key!("n"), NewFile, None),
@@ -400,6 +460,7 @@ fn bind_keys(cx: &mut App) {
         KeyBinding::new(main_key!("p"), QuickOpen, None),
         KeyBinding::new(main_key!("shift-p"), QuickOpen, None),
         KeyBinding::new(main_key!("shift-f"), SearchProject, None),
+        KeyBinding::new(main_key!("shift-h"), ReplaceProject, None),
         KeyBinding::new(main_key!("shift-m"), ToggleProblems, None),
         KeyBinding::new(main_key!(","), OpenSettings, None),
         KeyBinding::new(main_key!("alt-,"), OpenProjectSettings, None),
@@ -414,7 +475,15 @@ fn bind_keys(cx: &mut App) {
         KeyBinding::new("f2", RenameSymbol, None),
         KeyBinding::new("f4", SwitchHeader, None),
         KeyBinding::new("shift-alt-f", FormatFile, None),
+        // Only for code, not for other fields such as the commit message.
+        KeyBinding::new(main_key!("/"), ToggleComment, Some("Code > Input")),
+        KeyBinding::new(main_key!("d"), DuplicateLines, Some("Code > Input")),
+        KeyBinding::new("alt-up", MoveLinesUp, Some("Code > Input")),
+        KeyBinding::new("alt-down", MoveLinesDown, Some("Code > Input")),
         KeyBinding::new(main_key!("w"), CloseTab, None),
+        KeyBinding::new(main_key!("\\"), SplitEditor, None),
+        KeyBinding::new("ctrl-`", ToggleTerminal, None),
+        KeyBinding::new("alt-f12", ToggleTerminal, None),
         KeyBinding::new(main_key!("1"), EditMode, None),
         KeyBinding::new(main_key!("2"), DebugMode, None),
         KeyBinding::new("f5", RunOrHalt, None),

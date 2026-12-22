@@ -1276,3 +1276,195 @@ fn starts_with_unsaved_copies(cx: &mut TestAppContext) {
         assert!(w.recovery_file().is_some() && !w.documents.is_empty());
     });
 }
+
+#[gpui_kit::test]
+fn shortcuts_change_whole_lines(cx: &mut TestAppContext) {
+    let project = Project::new("line-keys");
+    fs::write(project.file("main.c"), "a;\nb;\nc;\n").unwrap();
+    let (workbench, mut cx) = open(&project, cx);
+    focus_editor(&workbench, &mut cx);
+    let text = |cx: &VisualTestContext| {
+        workbench.read_with(cx, |w, cx| {
+            w.documents[w.active].editor.read(cx).value().to_string()
+        })
+    };
+    cx.simulate_keystrokes(&format!("{} alt-down {}", shortcut("/"), shortcut("d")));
+    assert_eq!(text(&cx), "b;\n// a;\n// a;\nc;\n");
+    cx.simulate_keystrokes("alt-up alt-up");
+    assert_eq!(text(&cx), "// a;\nb;\n// a;\nc;\n");
+    // Each command is one step back.
+    for _ in 0..5 {
+        cx.simulate_keystrokes(&shortcut("z"));
+    }
+    assert_eq!(text(&cx), "a;\nb;\nc;\n");
+}
+
+#[gpui_kit::test]
+fn replaces_in_open_and_closed_files(cx: &mut TestAppContext) {
+    let project = Project::new("replace-all");
+    fs::write(project.file("main.c"), "int velox;\n").unwrap();
+    fs::write(project.file("a.c"), "Velox = velox + 1; // velox\n").unwrap();
+    fs::write(project.file("b.c"), "velox();\n").unwrap();
+    let (workbench, mut cx) = open(&project, cx);
+    focus_editor(&workbench, &mut cx);
+    // The search knows the text that is not saved yet.
+    cx.simulate_input("velox ");
+    cx.simulate_keystrokes(&shortcut("shift-h"));
+    cx.simulate_input("velox");
+    cx.run_until_parked();
+    workbench.update(&mut cx, |w, cx| {
+        w.search.update(cx, |search, cx| {
+            assert_eq!(search.hits(), 6);
+            search.leave_out_file("b.c", cx);
+            assert_eq!(search.hits(), 5);
+        });
+    });
+    cx.simulate_keystrokes("tab");
+    cx.simulate_input("rpm");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    // One file is not open, so there is a question first.
+    let read = |name: &str| fs::read_to_string(project.file(name)).unwrap();
+    assert_eq!(read("a.c"), "Velox = velox + 1; // velox\n");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert_eq!(read("a.c"), "rpm = rpm + 1; // rpm\n");
+    assert_eq!(read("b.c"), "velox();\n");
+    workbench.read_with(&cx, |w, cx| {
+        let text = w.documents[w.active].editor.read(cx).value();
+        assert_eq!(text, "rpm int rpm;\n");
+        assert_eq!(w.search.read(cx).hits(), 1);
+    });
+}
+
+/// With the real clangd. Skipped on computers without it.
+#[gpui_kit::test]
+fn applies_a_correction_of_clangd(cx: &mut TestAppContext) {
+    let Some(clangd) = tools::find(tools::Tool::Clangd, None) else {
+        eprintln!("skipped: clangd is not installed");
+        return;
+    };
+    let project = Project::new("correct");
+    let broken = "int speed_rpm;\nint get(void)\n{\n    return speed_rpn;\n}\n";
+    fs::write(project.file("main.c"), broken).unwrap();
+    let (workbench, mut cx) = open(&project, cx);
+    cx.update(|window, cx| {
+        crate::preferences::use_clangd(&clangd, cx);
+        workbench.update(cx, |w, cx| {
+            let folder = w.folder.clone().unwrap();
+            w.assistant.update(cx, |a, cx| a.start(&folder, cx));
+            w.send_all(cx);
+            // Anywhere in the line.
+            w.documents[w.active].show(Position::new(3, 0), 0, window, cx);
+        });
+    });
+    focus_editor(&workbench, &mut cx);
+    wait(&workbench, &mut cx, "the problem", |w, cx| {
+        w.assistant.read(cx).problems().count() > 0
+    });
+    let text = |cx: &VisualTestContext| {
+        workbench.read_with(cx, |w, cx| {
+            w.documents[w.active].editor.read(cx).value().to_string()
+        })
+    };
+    let corrected = broken.replace("rpn", "rpm");
+    let begin = Instant::now();
+    loop {
+        cx.simulate_keystrokes(&shortcut("."));
+        for _ in 0..10 {
+            std::thread::sleep(Duration::from_millis(10));
+            cx.run_until_parked();
+        }
+        cx.simulate_keystrokes("enter");
+        if text(&cx) == corrected {
+            break;
+        }
+        // The menu was not open yet, so this was only a new line.
+        cx.simulate_keystrokes(&shortcut("z"));
+        assert!(begin.elapsed() < Duration::from_secs(10), "{}", text(&cx));
+    }
+    cx.simulate_keystrokes(&shortcut("z"));
+    assert_eq!(text(&cx), broken);
+}
+
+#[gpui_kit::test]
+fn two_files_stay_side_by_side(cx: &mut TestAppContext) {
+    let project = Project::new("split");
+    let (workbench, mut cx) = open(&project, cx);
+    let history = project.0.join("settings/history.toml");
+    let (main, motor, board) = ("main.c", "motor.c", "motor.h");
+    let shown = |cx: &VisualTestContext| {
+        workbench.read_with(cx, |w, _| {
+            let name = |index: usize| w.documents[index].name().to_string();
+            (name(w.active), w.beside().map(name), w.right)
+        })
+    };
+    let is = |front: &str, beside: &str, right| (front.into(), Some(beside.into()), right);
+    workbench.update_in(&mut cx, |w, window, cx| {
+        w.set_history(history.clone());
+        w.open(project.file(board), window, cx);
+        w.open(project.file(main), window, cx);
+        w.open_beside(project.file(motor), window, cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(shown(&cx), is(motor, main, true));
+    // Commands mean the one with the cursor, and both keep their places.
+    cx.simulate_input("// here\n");
+    let index = workbench.read_with(&cx, |w, _| w.beside().unwrap());
+    workbench.update(&mut cx, |w, cx| w.activate(index, cx));
+    assert_eq!(shown(&cx), is(main, motor, false));
+    assert!(workbench.read_with(&cx, |w, _| w.modified().len()) == 1);
+    // Another file takes the place of the one in front.
+    workbench.update_in(&mut cx, |w, window, cx| {
+        w.open(project.file(board), window, cx);
+    });
+    assert_eq!(shown(&cx), is(board, motor, false));
+    cx.executor().advance_clock(Duration::from_secs(3));
+    cx.run_until_parked();
+
+    let folder = project.0.join("firmware/demo");
+    let next = cx.update(|window, cx| {
+        use gpui_kit::AppContext as _;
+        cx.new(|cx| Workbench::new(Some(folder), Some(history), false, window, cx))
+    });
+    cx.run_until_parked();
+    next.read_with(&cx, |w, _| {
+        assert!(w.documents[w.active].is(&project.file(board)));
+        assert!(w.documents[w.beside().unwrap()].is(&project.file(motor)));
+    });
+    workbench.update_in(&mut cx, |w, window, cx| w.close_tab(w.active, window, cx));
+    cx.run_until_parked();
+    assert_eq!(shown(&cx), (motor.into(), None, false));
+}
+
+#[cfg(unix)]
+#[gpui_kit::test]
+fn the_terminal_gets_all_keys(cx: &mut TestAppContext) {
+    let project = Project::new("terminal");
+    let (workbench, mut cx) = open(&project, cx);
+    focus_editor(&workbench, &mut cx);
+    let text = |w: &Workbench, cx: &gpui_kit::App| w.shell.read(cx).text();
+    cx.simulate_keystrokes("alt-f12");
+    wait(&workbench, &mut cx, "a prompt", |w, cx| {
+        !text(w, cx).is_empty()
+    });
+    // Plain, so that the settings of the user do not matter.
+    cx.simulate_input("exec /bin/sh");
+    cx.simulate_keystrokes("enter");
+    cx.simulate_input("echo $((40+2)) $PWD");
+    cx.simulate_keystrokes("enter");
+    wait(&workbench, &mut cx, "the answer", |w, cx| {
+        text(w, cx).lines().any(|line| line.starts_with("42 /"))
+    });
+    // Both would leave the terminal, if the window took them.
+    cx.simulate_keystrokes("tab shift-tab ctrl-u");
+    cx.update(|window, cx| assert!(workbench.read(cx).shell.read(cx).is_focused(window)));
+    cx.simulate_input("exit");
+    cx.simulate_keystrokes("enter");
+    workbench.read_with(&cx, |w, _| assert!(w.modified().is_empty()));
+
+    cx.simulate_keystrokes("alt-f12");
+    workbench.read_with(&cx, |w, _| assert!(w.lower == super::Lower::Closed));
+    cx.simulate_input("x");
+    workbench.read_with(&cx, |w, _| assert_eq!(w.modified().len(), 1));
+}

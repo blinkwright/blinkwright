@@ -284,6 +284,41 @@ impl Repository {
             .map_err(|_| Error::Failed(format!("Git answered {text:?}.")))
     }
 
+    /// The commit that each line of the last commit of a file comes from.
+    pub fn origins(&self, path: &Path) -> Result<Vec<String>> {
+        let mut all: Vec<std::ffi::OsString> = Vec::new();
+        all.extend(self.without_filters()?.into_iter().map(Into::into));
+        all.extend(["blame", "--no-textconv", "--porcelain", "HEAD", "--"].map(Into::into));
+        all.push(run::joined("", path));
+        let output = self.read(all)?;
+        let text = String::from_utf8_lossy(&output.stdout);
+        let mut commits = Vec::new();
+        let mut is_header = true;
+        // The commit comes first, then details, then the line after a tab.
+        for line in text.split('\n') {
+            if is_header {
+                commits.extend(line.split_once(' ').map(|(commit, _)| commit.to_owned()));
+            }
+            is_header = line.starts_with('\t');
+        }
+        Ok(commits)
+    }
+
+    /// All commits that changed one of these files.
+    pub fn commits_of(&self, paths: &[PathBuf]) -> Result<Vec<String>> {
+        let fixed = [
+            "log",
+            "--no-show-signature",
+            "--format=%H",
+            "--full-history",
+        ];
+        let mut all: Vec<std::ffi::OsString> = fixed.map(Into::into).into();
+        all.extend(["HEAD", "--"].map(Into::into));
+        all.extend(paths.iter().map(|path| run::joined("", path)));
+        let output = self.read(all)?;
+        Ok(output.text().lines().map(str::to_owned).collect())
+    }
+
     /// Who wrote a line, counted from 0, of the text in the editor.
     pub fn origin(&self, path: &Path, text: &str, line: usize) -> Result<Origin> {
         let line = format!("{0},{0}", line + 1);

@@ -21,7 +21,7 @@ use gpui_kit::{
     *,
 };
 use language::{
-    lsp_types::{ShowDocumentParams, WorkspaceEdit},
+    lsp_types::{ShowDocumentParams, TextEdit, WorkspaceEdit},
     uri_to_path,
 };
 use settings::History;
@@ -38,14 +38,16 @@ use crate::{
     files::{self, Entry},
     git::{
         Action, Asked, Compare, Conflict, Failure, Finished, Git, GitPanel, History as GitHistory,
-        NeedsApproval, Refreshed,
+        NeedsApproval, Refreshed, count,
     },
+    line_edits::LineCommand,
     palette::{self, Chosen, Content, file_name},
     plan_view,
     preferences::{self, GuideCallbacks, Page, Preferences},
     problems,
     project_file::{ProjectFile, ProjectProblem},
-    search::{self, OpenHit, SearchPanel},
+    search::{self, OpenHit, ReplaceHits, SearchPanel},
+    shell::ShellView,
     size_view,
 };
 
@@ -104,6 +106,7 @@ pub enum Lower {
     Problems,
     Output,
     Serial,
+    Terminal,
 }
 
 /// The last commit of a file, or `None` if its lines cannot be compared.
@@ -119,6 +122,15 @@ fn committed(git: &git::Repository, path: &Path, text: &str) -> Option<Committed
     })
 }
 
+/// A file with its new text, which has passed all checks.
+struct FileChange {
+    path: PathBuf,
+    /// Of the document, if it is open.
+    index: Option<usize>,
+    edits: Vec<TextEdit>,
+    new: String,
+}
+
 pub struct Workbench {
     pub(crate) folder: Option<PathBuf>,
     pub(crate) history: History,
@@ -131,6 +143,11 @@ pub struct Workbench {
     scan: Task<()>,
     pub(crate) documents: Vec<Document>,
     pub(crate) active: usize,
+    /// The other file on screen, by its editor. All commands mean `active`, so
+    /// a click on this one makes both change their roles, not their places.
+    beside: Option<EntityId>,
+    /// `active` is the right one of both.
+    pub(crate) right: bool,
     /// Tabs after those of the files, with one of each kind.
     pub(crate) sheets: Vec<Sheet>,
     /// The one in front, or `None` while a file is.
@@ -150,6 +167,7 @@ pub struct Workbench {
     pub(crate) inspector: Entity<Inspector>,
     pub(crate) bottom: Entity<BottomPanel>,
     pub(crate) serial: Entity<SerialView>,
+    pub(crate) shell: Entity<ShellView>,
     pub(crate) focus: FocusHandle,
     /// Of the last build that worked.
     pub(crate) size: Option<size_view::Sizes>,
@@ -175,6 +193,7 @@ impl Workbench {
         let assistant = cx.new(|_| Assistant::new());
         let search = cx.new(|cx| SearchPanel::new(window, cx));
         let serial = cx.new(|cx| SerialView::new(session.clone(), window, cx));
+        let shell = cx.new(ShellView::new);
         let inspector = cx.new(|cx| Inspector::new(session.clone(), window, cx));
         let approvals = history_path
             .as_ref()
@@ -230,6 +249,13 @@ impl Workbench {
                 this.open_at(hit.path.clone(), hit.start, hit.length, window, cx);
             }),
             cx.subscribe_in(
+                &search,
+                window,
+                |this, _, hits: &ReplaceHits, window, cx| {
+                    this.ask_to_replace(hits, window, cx);
+                },
+            ),
+            cx.subscribe_in(
                 &inspector,
                 window,
                 |this, _, line: &ShowLine, window, cx| {
@@ -247,7 +273,8 @@ impl Workbench {
                 preferences::apply_theme(window, cx);
             }),
         ];
-        let bottom = cx.new(|cx| BottomPanel::new(session.clone(), serial.clone(), window, cx));
+        let bottom = cx
+            .new(|cx| BottomPanel::new(session.clone(), serial.clone(), shell.clone(), window, cx));
         subscriptions.push(cx.subscribe_in(
             &bottom,
             window,
@@ -273,6 +300,8 @@ impl Workbench {
             scan: Task::ready(()),
             documents: Vec::new(),
             active: 0,
+            beside: None,
+            right: false,
             sheets: Vec::new(),
             sheet: None,
             visited: Vec::new(),
@@ -286,6 +315,7 @@ impl Workbench {
             git_panel,
             bottom,
             serial,
+            shell,
             breakpoints,
             session,
             inspector,
@@ -342,6 +372,8 @@ impl Workbench {
         }
         self.documents.clear();
         self.active = 0;
+        self.beside = None;
+        self.right = false;
         self.sheets.clear();
         self.sheet = None;
         self.git.update(cx, |git, cx| git.open(&folder, cx));
@@ -354,6 +386,8 @@ impl Workbench {
         self.assistant
             .update(cx, |assistant, cx| assistant.start(&folder, cx));
         self.folder = Some(folder.clone());
+        self.shell
+            .update(cx, |shell, cx| shell.set_folder(folder.clone(), cx));
         if !self.restore(&folder, window, cx) {
             let mut first = FIRST_FILES.iter().map(|start| folder.join(start));
             if let Some(path) = first.find(|path| path.is_file()) {
@@ -381,6 +415,9 @@ impl Workbench {
         };
         let active = self.documents.get(self.active);
         desk.active = active.map(|document| desk.shorten(&document.path()));
+        let beside = self.beside().map(|index| &self.documents[index]);
+        desk.beside = beside.map(|document| desk.shorten(&document.path()));
+        desk.right = self.right;
         let files = self.documents.iter().map(|document| {
             let cursor = document.editor.read(cx).cursor_position();
             OpenFile {
@@ -426,6 +463,11 @@ impl Workbench {
         let active = desk.active.as_ref().map(|path| folder.join(path));
         let active = active.and_then(|path| self.documents.iter().position(|d| d.is(&path)));
         self.active = active.unwrap_or(0);
+        let beside = desk.beside.as_ref().map(|path| folder.join(path));
+        let mut documents = self.documents.iter();
+        let beside = beside.and_then(|path| documents.find(|d| d.is(&path)));
+        self.beside = beside.map(|document| document.editor.entity_id());
+        self.right = desk.right && self.beside.is_some();
         true
     }
 
@@ -737,6 +779,77 @@ impl Workbench {
             .filter(|_| self.sheet.is_none())
     }
 
+    /// The other file on screen, if the editor is divided.
+    pub(crate) fn beside(&self) -> Option<usize> {
+        let editor = self.beside?;
+        let mut documents = self.documents.iter();
+        let index = documents.position(|d| d.editor.entity_id() == editor)?;
+        (index != self.active).then_some(index)
+    }
+
+    /// Brings a file to the front. One that is on screen keeps its place.
+    pub(crate) fn activate(&mut self, index: usize, cx: &mut Context<Self>) {
+        if self.beside() == Some(index) {
+            let old = self.documents.get(self.active);
+            self.beside = old.map(|document| document.editor.entity_id());
+            self.right = !self.right;
+        }
+        self.active = index;
+        self.sheet = None;
+        self.remember_later(cx);
+        cx.notify();
+    }
+
+    /// Shows a file to the right of the one in front, which stays.
+    pub(crate) fn open_beside(
+        &mut self,
+        path: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let old = self.front().map(|document| document.editor.entity_id());
+        let Some(old) = old else {
+            self.open(path, window, cx);
+            return;
+        };
+        // The file in front takes the left side.
+        self.beside = None;
+        if !self.open(path, window, cx) {
+            return;
+        }
+        if self.documents[self.active].editor.entity_id() == old {
+            let message = "Open another file, to see both side by side.";
+            return window.push_notification(Notification::info(message), cx);
+        }
+        self.beside = Some(old);
+        self.right = true;
+        self.focus_front(window, cx);
+    }
+
+    /// Divides the editor, or shows only the file in front again.
+    pub(crate) fn split(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.beside().is_some() {
+            self.beside = None;
+            self.right = false;
+            self.remember_later(cx);
+            return cx.notify();
+        }
+        let next = (self.active + 1..self.documents.len()).next();
+        let other = next.or_else(|| self.active.checked_sub(1));
+        let path = other.or(Some(self.active));
+        if let Some(document) = path.and_then(|index| self.documents.get(index)) {
+            self.open_beside(document.path(), window, cx);
+        }
+    }
+
+    fn focus_front(&self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(document) = self.front() {
+            document
+                .editor
+                .update(cx, |editor, cx| editor.focus(window, cx));
+        }
+    }
+
     /// Shows a tab, in the place of another one of its kind.
     pub(crate) fn show_sheet(&mut self, sheet: Sheet, window: &mut Window, cx: &mut Context<Self>) {
         // Shortcuts get lost if the focus stays in the editor behind it.
@@ -929,9 +1042,7 @@ impl Workbench {
 
     pub fn open(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if let Some(index) = self.documents.iter().position(|d| d.is(&path)) {
-            self.active = index;
-            self.sheet = None;
-            cx.notify();
+            self.activate(index, cx);
             return true;
         }
         if project::bytes::binary(&path) {
@@ -1115,6 +1226,7 @@ impl Workbench {
                 .ok();
             }
         }));
+        self.share_unsaved(cx);
         cx.notify();
     }
 
@@ -1174,6 +1286,7 @@ impl Workbench {
         self.assistant
             .update(cx, |assistant, _| assistant.saved(&path));
         self.git.update(cx, |git, cx| git.refresh(cx));
+        self.share_unsaved(cx);
         cx.notify();
         true
     }
@@ -1224,6 +1337,17 @@ impl Workbench {
             .ok();
         })
         .detach();
+    }
+
+    pub(crate) fn edit_lines(
+        &mut self,
+        command: LineCommand,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(document) = self.front() {
+            document.edit_lines(command, window, cx);
+        }
     }
 
     pub(crate) fn switch_header(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -1333,11 +1457,19 @@ impl Workbench {
             self.assistant
                 .update(cx, |assistant, cx| assistant.close(&path, cx));
         }
+        let beside = self.beside();
         self.active = active
             .and_then(|path| self.documents.iter().position(|d| d.is(&path)))
+            // The file beside it is on screen already.
+            .or(beside)
             .unwrap_or_else(|| self.active.min(self.documents.len().saturating_sub(1)));
+        if self.beside().is_none() {
+            self.beside = None;
+            self.right = false;
+        }
         self.focus.focus(window, cx);
         self.remember_later(cx);
+        self.share_unsaved(cx);
         cx.notify();
     }
 
@@ -1714,18 +1846,44 @@ impl Workbench {
                     "{name} uses it and does not belong to this project"
                 ));
             }
-            let index = self.documents.iter().position(|d| d.is(&path));
-            let text = match index {
-                Some(index) => self.documents[index].editor.read(cx).value().to_string(),
-                None => files::read(&path).map_err(|error| format!("{name}: {error}"))?,
-            };
+            let (index, text) = self.current_text(&path, cx)?;
             let new = language::replace(&text, old, &edits)
                 .ok_or_else(|| format!("{name} has changed since clangd has read it. Try again"))?;
             places += edits.len();
-            changes.push((path, index, edits, new));
+            changes.push(FileChange {
+                path,
+                index,
+                edits,
+                new,
+            });
         }
         let count = changes.len();
-        for (path, index, mut edits, new) in changes {
+        self.apply_changes(changes, window, cx)?;
+        let files = if count == 1 {
+            "in 1 file".to_owned()
+        } else {
+            format!("in {count} files")
+        };
+        Ok(match places {
+            1 => format!("Renamed at 1 place {files}"),
+            places => format!("Renamed at {places} places {files}"),
+        })
+    }
+
+    /// Changes open files in their editors, and others on disk.
+    fn apply_changes(
+        &mut self,
+        changes: Vec<FileChange>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<(), String> {
+        for change in changes {
+            let FileChange {
+                path,
+                index,
+                mut edits,
+                new,
+            } = change;
             let Some(index) = index else {
                 files::write(&path, &new)
                     .map_err(|error| format!("{}: {error}", file_name(&path)))?;
@@ -1743,15 +1901,96 @@ impl Workbench {
             }
         }
         self.send_all(cx);
-        let files = if count == 1 {
-            "in 1 file".to_owned()
-        } else {
-            format!("in {count} files")
+        self.git.update(cx, |git, cx| git.refresh(cx));
+        Ok(())
+    }
+
+    /// The text of a file, from its editor if it is open.
+    fn current_text(&self, path: &Path, cx: &App) -> Result<(Option<usize>, String), String> {
+        let index = self.documents.iter().position(|d| d.is(path));
+        let text = match index {
+            Some(index) => self.documents[index].editor.read(cx).value().to_string(),
+            None => files::read(path).map_err(|error| format!("{}: {error}", file_name(path)))?,
         };
-        Ok(match places {
-            1 => format!("Renamed at 1 place {files}"),
-            places => format!("Renamed at {places} places {files}"),
-        })
+        Ok((index, text))
+    }
+
+    /// Replaces results of the search. Checks all of them first.
+    fn replace_hits(
+        &mut self,
+        files: &[(PathBuf, Vec<(String, TextEdit)>)],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<String, String> {
+        let (mut places, mut changes) = (0, Vec::new());
+        for (path, edits) in files {
+            let (index, text) = self.current_text(path, cx)?;
+            let each = edits.iter().map(|(old, edit)| (old.as_str(), edit));
+            let new = language::replace_each(&text, each).ok_or_else(|| {
+                let name = file_name(path);
+                format!("{name} has changed since the search. Search again, then replace")
+            })?;
+            places += edits.len();
+            changes.push(FileChange {
+                path: path.clone(),
+                index,
+                edits: edits.iter().map(|(_, edit)| edit.clone()).collect(),
+                new,
+            });
+        }
+        self.apply_changes(changes, window, cx)?;
+        self.share_unsaved(cx);
+        self.search.update(cx, |search, cx| search.again(cx));
+        let (places, files) = (count(places, "result"), count(files.len(), "file"));
+        Ok(format!("Replaced {places} in {files}"))
+    }
+
+    fn ask_to_replace(&mut self, hits: &ReplaceHits, window: &mut Window, cx: &mut Context<Self>) {
+        let files = hits.0.clone();
+        let is_open = |path: &Path| self.documents.iter().any(|d| d.is(path));
+        let closed = files.iter().filter(|(path, _)| !is_open(path)).count();
+        let view = cx.entity();
+        let replace = move |window: &mut Window, cx: &mut App| {
+            let result = view.update(cx, |this, cx| this.replace_hits(&files, window, cx));
+            let message = match result {
+                Ok(message) => Notification::success(message),
+                Err(why) => Notification::error(format!("Not everything was replaced: {why}.")),
+            };
+            window.push_notification(message, cx);
+        };
+        // Open files have their own Undo.
+        if closed == 0 {
+            return replace(window, cx);
+        }
+        let text = format!(
+            "{} not open and will be changed on disk, without Undo.",
+            match closed {
+                1 => "1 file is".to_owned(),
+                n => format!("{n} files are"),
+            }
+        );
+        let mut edits = hits.0.iter().flat_map(|(_, edits)| edits);
+        let (title, button) = if edits.all(|(_, edit)| edit.new_text.is_empty()) {
+            ("Remove the results?", "Remove")
+        } else {
+            ("Replace the results?", "Replace")
+        };
+        dialogs::confirm(title, text, button, replace, window, cx);
+    }
+
+    /// The search reads other files from the disk.
+    fn share_unsaved(&self, cx: &mut Context<Self>) {
+        let unsaved = self.documents.iter().filter(|document| document.modified);
+        let texts = unsaved.map(|d| (d.path(), d.editor.read(cx).text().clone()));
+        let texts = texts.collect();
+        self.search
+            .update(cx, |search, _| search.set_unsaved(texts));
+    }
+
+    pub(crate) fn replace_in_project(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.search_project(window, cx);
+        self.search
+            .update(cx, |search, cx| search.set_replacing(true, window, cx));
     }
 
     pub(crate) fn search_project(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -1766,6 +2005,7 @@ impl Workbench {
             .unwrap_or_default();
         self.mode = Mode::Edit;
         self.side = Side::Search;
+        self.share_unsaved(cx);
         self.search
             .update(cx, |search, cx| search.focus(selected, window, cx));
         cx.notify();
@@ -1812,10 +2052,10 @@ impl Workbench {
         if self.mode == Mode::Edit {
             self.select_lower(lower, cx);
         } else {
-            let tab = if lower == Lower::Serial {
-                Tab::Serial
-            } else {
-                Tab::Output
+            let tab = match lower {
+                Lower::Serial => Tab::Serial,
+                Lower::Terminal => Tab::Shell,
+                _ => Tab::Output,
             };
             self.bottom.update(cx, |bottom, cx| bottom.select(tab, cx));
         }
@@ -1827,7 +2067,27 @@ impl Workbench {
         if lower == Lower::Serial {
             self.serial.update(cx, SerialView::load_ports);
         }
+        if lower == Lower::Terminal {
+            self.shell.update(cx, ShellView::open);
+        }
         cx.notify();
+    }
+
+    /// Shows the terminal with the cursor in it. From there, back to the file.
+    pub fn toggle_terminal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.folder.is_none() {
+            let message = "Open a project first. The terminal starts in its folder.";
+            return window.push_notification(Notification::info(message), cx);
+        }
+        if self.shell.read(cx).is_focused(window) {
+            if self.mode == Mode::Edit {
+                self.lower = Lower::Closed;
+            }
+            self.focus_front(window, cx);
+            return cx.notify();
+        }
+        self.show_lower(Lower::Terminal, cx);
+        self.shell.update(cx, |shell, cx| shell.focus(window, cx));
     }
 
     pub fn show_serial(&mut self, cx: &mut Context<Self>) {

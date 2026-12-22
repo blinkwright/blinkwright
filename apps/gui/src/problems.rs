@@ -1,12 +1,19 @@
 //! The list of errors and warnings, below the editor.
 
 use std::{
+    collections::HashSet,
     path::{Path, PathBuf},
     rc::Rc,
 };
 
 use gpui_kit::{
-    component::{ActiveTheme as _, Icon, IconName, Sizable as _, h_flex, input::Position, v_flex},
+    component::{
+        ActiveTheme as _, Icon, IconName, Sizable as _,
+        button::Button,
+        h_flex,
+        input::{Position, ToggleCodeActions},
+        v_flex,
+    },
     prelude::FluentBuilder as _,
     *,
 };
@@ -72,15 +79,28 @@ pub fn all(assistant: &Assistant, build: Option<&api::BuildReport>) -> Vec<(Path
     problems
 }
 
+/// Lines for which clangd has a correction. It says so in the message.
+fn correctable(assistant: &Assistant) -> HashSet<(PathBuf, u32)> {
+    let problems = assistant.problems();
+    let known = problems.filter(|(_, problem)| {
+        let text = &problem.message;
+        text.contains("(fix available)") || text.contains("(fixes available)")
+    });
+    let places = known.map(|(path, problem)| (path.to_owned(), problem.range.start.line));
+    places.collect()
+}
+
+/// `on_open` is told whether to offer the corrections there.
 pub fn panel(
     assistant: &Assistant,
     build: Option<&api::BuildReport>,
-    on_open: impl Fn(&Path, Position, &mut Window, &mut App) + 'static,
+    on_open: impl Fn(&Path, Position, bool, &mut Window, &mut App) + 'static,
     cx: &App,
 ) -> impl IntoElement {
     let mut problems = all(assistant, build);
     problems.sort_by_key(|(path, p)| (p.severity, path.clone(), p.range.start));
     let guessing = assistant.state() == State::Running && !assistant.knows_the_build();
+    let correctable = correctable(assistant);
     let empty = problems.is_empty();
     let on_open = Rc::new(on_open);
     let count = problems.len();
@@ -117,6 +137,22 @@ pub fn panel(
                     .map(|index| {
                         let (path, problem) = &problems[index];
                         let start = problem.range.start;
+                        let correct =
+                            correctable.contains(&(path.clone(), start.line)).then(|| {
+                                let (path, on_open) = (path.clone(), on_open.clone());
+                                Button::new(("correct", index))
+                                    .xsmall()
+                                    .label("Fix…")
+                                    .tooltip_with_action(
+                                        "Show the corrections",
+                                        &ToggleCodeActions,
+                                        Some("Input"),
+                                    )
+                                    .on_click(move |_, window, cx| {
+                                        cx.stop_propagation();
+                                        on_open(&path, start, true, window, cx);
+                                    })
+                            });
                         let (path, on_open) = (path.clone(), on_open.clone());
                         let muted = cx.theme().muted_foreground;
                         h_flex()
@@ -139,12 +175,13 @@ pub fn panel(
                                     .truncate()
                                     .child(problem.message.lines().next().unwrap_or("").to_owned()),
                             )
+                            .children(correct)
                             .child(div().flex_none().text_color(muted).child(format!(
                                 "{}:{}",
                                 file_name(&path),
                                 start.line + 1
                             )))
-                            .on_click(move |_, window, cx| on_open(&path, start, window, cx))
+                            .on_click(move |_, window, cx| on_open(&path, start, false, window, cx))
                     })
                     .collect()
             })

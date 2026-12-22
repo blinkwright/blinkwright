@@ -27,6 +27,7 @@ use crate::{
     assistant::{self, Assistant, SharedPath},
     breakpoints::Breakpoints,
     files,
+    line_edits::{self, LineCommand},
     palette::file_name,
     preferences,
 };
@@ -221,6 +222,24 @@ impl Document {
             };
             let new_text = text[start..new_end].to_owned();
             editor.apply_lsp_edits(&vec![lsp_types::TextEdit { range, new_text }], window, cx);
+        });
+    }
+
+    /// Changes the selected lines, or the one with the cursor.
+    pub fn edit_lines(&self, command: LineCommand, window: &mut Window, cx: &mut App) {
+        let comment = line_edits::comment_of(&self.path.borrow());
+        self.editor.update(cx, |editor, cx| {
+            let text = editor.value();
+            let edit = line_edits::edit(&text, editor.selected_range(), command, comment);
+            let Some(edit) = edit else { return };
+            let rope = editor.text();
+            let range = lsp_types::Range {
+                start: rope.offset_to_position(edit.range.start),
+                end: rope.offset_to_position(edit.range.end),
+            };
+            let new_text = edit.text;
+            editor.apply_lsp_edits(&vec![lsp_types::TextEdit { range, new_text }], window, cx);
+            editor.set_selected_range(edit.selection, cx);
         });
     }
 

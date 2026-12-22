@@ -29,6 +29,7 @@ use super::{
     timing::TimingView,
     traces::WINDOWS,
 };
+use crate::shell::ShellView;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tab {
@@ -38,21 +39,23 @@ pub enum Tab {
     Peripherals,
     Threads,
     Timing,
-    Terminal,
+    Program,
     Serial,
     Output,
+    Shell,
 }
 
-const TABS: [(Tab, &str); 9] = [
+const TABS: [(Tab, &str); 10] = [
     (Tab::Plot, "Plot"),
     (Tab::Assembly, "Assembly"),
     (Tab::Memory, "Memory"),
     (Tab::Peripherals, "Peripherals"),
     (Tab::Threads, "Threads"),
     (Tab::Timing, "Timing"),
-    (Tab::Terminal, "Terminal"),
+    (Tab::Program, "Program output"),
     (Tab::Serial, "Serial"),
-    (Tab::Output, "Output"),
+    (Tab::Output, "Build output"),
+    (Tab::Shell, "Terminal"),
 ];
 
 pub struct BottomPanel {
@@ -64,6 +67,7 @@ pub struct BottomPanel {
     threads: Entity<ThreadsView>,
     timing: Entity<TimingView>,
     serial: Entity<SerialView>,
+    shell: Entity<ShellView>,
     /// Text for the program.
     input: Entity<InputState>,
     /// Seconds in the plot.
@@ -76,6 +80,7 @@ impl BottomPanel {
     pub fn new(
         session: Entity<Session>,
         serial: Entity<SerialView>,
+        shell: Entity<ShellView>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -105,6 +110,7 @@ impl BottomPanel {
             threads: cx.new(|cx| ThreadsView::new(session.clone(), cx)),
             session,
             serial,
+            shell,
             tab: Tab::Plot,
             input,
             seconds: WINDOWS[0],
@@ -130,6 +136,9 @@ impl BottomPanel {
         });
         if tab == Tab::Serial {
             self.serial.update(cx, SerialView::load_ports);
+        }
+        if tab == Tab::Shell {
+            self.shell.update(cx, ShellView::open);
         }
         cx.notify();
     }
@@ -257,7 +266,7 @@ impl BottomPanel {
     /// Copies or clears the text of a tab.
     fn text_buttons(&self, cx: &mut Context<Self>) -> Option<impl IntoElement> {
         let text: fn(&mut Session) -> &mut Text = match self.tab {
-            Tab::Terminal => |session| &mut session.log,
+            Tab::Program => |session| &mut session.log,
             Tab::Serial => |session| &mut session.serial_text,
             Tab::Output => |session| &mut session.output,
             _ => return None,
@@ -318,7 +327,8 @@ impl Render for BottomPanel {
             Tab::Peripherals => self.peripherals.clone().into_any_element(),
             Tab::Threads => self.threads.clone().into_any_element(),
             Tab::Timing => self.timing.clone().into_any_element(),
-            Tab::Terminal => self.terminal(cx),
+            Tab::Program => self.terminal(cx),
+            Tab::Shell => self.shell.clone().into_any_element(),
             Tab::Serial => self.serial.clone().into_any_element(),
             Tab::Output => output_view(self.session.read(cx), cx),
         };

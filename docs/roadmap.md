@@ -8,14 +8,13 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** Write and navigate firmware without needing another editor.
 
-22 of 29 functions done, 1 in preview.
+26 of 29 functions done, 2 in preview.
 
 ### Work to do
 
 1. Find references, rename a symbol and list the symbols of a file, through clangd.
 2. Remember open tabs and breakpoints, and recover unsaved text after a crash.
-3. Comment, move and duplicate lines. The editor component has none of these, so they are ours.
-4. Give Windows and Linux an application menu, and try the window on both.
+3. Give Windows and Linux an application menu, and try the window on both.
 
 ### Functions
 
@@ -27,8 +26,8 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [x] Ask before unsaved text is lost
 - [x] Remember open tabs and breakpoints
 - [ ] Recover unsaved text after a crash *(preview)*
-- [ ] Replace in the whole project
-- [ ] Two files side by side
+- [x] Replace in the whole project
+- [x] Two files side by side
 - [ ] Application menu on Windows and Linux
 - [x] Colours for C, C++ and CMake
 - [x] Completion while typing
@@ -45,9 +44,9 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [x] Find all uses of a name
 - [x] Rename a symbol in all files
 - [x] List the functions and types of a file
-- [ ] Apply the corrections that clangd proposes
-- [ ] Comment, move and duplicate lines
-- [ ] Fold functions and blocks
+- [x] Apply the corrections that clangd proposes
+- [x] Comment, move and duplicate lines
+- [ ] Fold functions and blocks *(preview)*
 
 ## 2. Run control
 
@@ -126,7 +125,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** From a new folder to a program running on the board, with nothing else installed by hand.
 
-4 of 30 functions done, 21 in preview.
+4 of 30 functions done, 22 in preview.
 
 ### Work to do
 
@@ -136,7 +135,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 ### Functions
 
-- [ ] Built-in terminal
+- [ ] Built-in terminal *(preview)*
 - [ ] Colours for assembly and linker scripts
 - [ ] Build with CMake and Ninja, errors linked to the source *(preview)*
 - [ ] Cancel a build and prevent automatic programming *(preview)*
