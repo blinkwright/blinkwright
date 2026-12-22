@@ -16,7 +16,7 @@ void Default_Handler(void)
 
 void HardFault_Handler(void) __attribute__((weak, alias("Default_Handler")));
 
-__attribute__((section(".vectors"), used)) static const uintptr_t vectors[16 + 32] = {
+__attribute__((section(".vectors"), used)) static const uintptr_t vectors[16 + (TIMER_IRQ < 32u ? 32 : 64)] = {
     [0] = (uintptr_t)&_stack_top,
     [1] = (uintptr_t)Reset_Handler,
     [2] = (uintptr_t)Default_Handler,

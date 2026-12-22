@@ -1,0 +1,8 @@
+[project]
+name = "nucleo-c5a3zg"
+
+[target]
+chip = "STM32C5A3ZG"
+
+[debug]
+watch = ["wave.level", "average"]

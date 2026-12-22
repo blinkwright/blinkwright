@@ -81,7 +81,7 @@ fn way(chip: &str) -> Option<Way> {
         stm32(0xE004_2004, 1 << 5)
     } else if is(&["STM32L5", "STM32U5"]) {
         stm32(0xE004_4004, 0b11 << 4)
-    } else if is(&["STM32H5"]) {
+    } else if is(&["STM32C5", "STM32H5"]) {
         stm32(0x4402_4004, 0b11 << 4)
     } else if is(&["NRF52832"]) {
         // P0.18
@@ -117,7 +117,7 @@ pub enum Tell {
 pub fn start(probe: &mut dyn Probe, chip: &str, core_hz: u32, tell: Tell) -> Result<u32> {
     let way = way(chip).ok_or_else(|| {
         Error::Unsupported(format!(
-            "the SWO pin of {chip} is not known here. STM32F1 to F4, F7, G4, H5, L1, L4, L5, U5 \
+            "the SWO pin of {chip} is not known here. STM32C5, F1 to F4, F7, G4, H5, L1, L4, L5, U5 \
              and WB, nRF52832, nRF52833 and nRF52840 can be used"
         ))
     })?;
