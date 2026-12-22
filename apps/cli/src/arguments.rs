@@ -329,6 +329,9 @@ pub enum Command {
         /// first one again
         select: Option<String>,
     },
+    /// Show the queues, semaphores, mutexes and timers of FreeRTOS or Zephyr,
+    /// and who waits for them
+    Objects,
     /// Show the active functions
     Stack {
         /// Show how many bytes of the stack are in use instead

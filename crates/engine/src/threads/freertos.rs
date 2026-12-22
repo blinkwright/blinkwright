@@ -1,9 +1,11 @@
 //! FreeRTOS, also the version of Espressif for two cores.
 
-use api::{Thread, ThreadState};
+use std::collections::BTreeMap;
+
+use api::{Object, ObjectKind, Thread, ThreadState, Timer, Waiter};
 use probe::Architecture;
 
-use super::{Found, MOST, Reader, saved, stack};
+use super::{Found, MOST, Reader, object, saved, stack};
 use crate::{Result, error};
 
 /// Fills each new stack.
@@ -163,4 +165,222 @@ fn size(task: &str, start: u32, top: u32, reader: &mut Reader) -> Option<u32> {
     };
     let fits = (16..=1 << 24).contains(&size) && (start..=start + size).contains(&top);
     fits.then_some(size)
+}
+
+const QUEUE: &str = "QueueDefinition";
+const TIMER: &str = "tmrTimerControl";
+const EVENTS: &str = "EventGroupDef_t";
+
+/// FreeRTOS has no list of its objects. They are found in the variables of the
+/// program, in the registry for names, and through the tasks that wait.
+pub(super) fn objects(reader: &mut Reader) -> Vec<Object> {
+    let (mut queues, mut events, mut timers) = <(Handles, Handles, Handles)>::default();
+    for one in reader.program.instances(&[QUEUE, TIMER, EVENTS]) {
+        let id = match one.is_pointer {
+            true => reader.word(one.address).unwrap_or(0),
+            false => one.address,
+        };
+        let handles = match one.structure.as_str() {
+            QUEUE => &mut queues,
+            TIMER => &mut timers,
+            _ => &mut events,
+        };
+        if id != 0 {
+            handles.entry(id).or_insert(Some(one.name));
+        }
+    }
+    let names = registry(reader);
+    for id in names.keys() {
+        queues.entry(*id).or_insert(None);
+    }
+    for list in waited_for(reader) {
+        for member in ["xTasksWaitingToSend", "xTasksWaitingToReceive"] {
+            if let Some(id) = around(list, QUEUE, member, reader)
+                && is_queue(id, reader)
+            {
+                queues.entry(id).or_insert(None);
+            }
+        }
+        if let Some(id) = around(list, EVENTS, "xTasksWaitingForBits", reader)
+            && is_list(list, reader)
+            && !queues.keys().any(|queue| contains(*queue, list, reader))
+        {
+            events.entry(id).or_insert(None);
+        }
+    }
+    for id in active_timers(reader) {
+        timers.entry(id).or_insert(None);
+    }
+    let mut objects = Vec::new();
+    for (id, variable) in queues.into_iter().take(MOST) {
+        let name = names.get(&id).cloned().or(variable);
+        objects.extend(queue(id, name, reader));
+    }
+    for (id, name) in events.into_iter().take(MOST) {
+        objects.extend(event_group(id, name, reader));
+    }
+    for (id, variable) in timers.into_iter().take(MOST) {
+        objects.extend(timer(id, variable, reader));
+    }
+    objects
+}
+
+/// Objects by their address, with their variables.
+type Handles = BTreeMap<u32, Option<String>>;
+
+/// Names given with `vQueueAddToRegistry`.
+fn registry(reader: &mut Reader) -> BTreeMap<u32, String> {
+    let mut names = BTreeMap::new();
+    let one = reader.size("xQueueRegistry[0]").unwrap_or(0).max(1);
+    let count = reader.size("xQueueRegistry").unwrap_or(0) / one;
+    for index in 0..count.min(MOST as u32) {
+        let entry = format!("xQueueRegistry[{index}]");
+        let id = reader.pointer(&format!("{entry}.xHandle")).unwrap_or(0);
+        if let Some(name) = reader.text_at(&format!("{entry}.pcQueueName"))
+            && id != 0
+        {
+            names.insert(id, name);
+        }
+    }
+    names
+}
+
+/// The lists for events in which tasks wait.
+fn waited_for(reader: &mut Reader) -> Vec<u32> {
+    let lists = lists(reader).unwrap_or_default();
+    let mut found = Vec::new();
+    for (list, _) in lists {
+        for task in owners(list, reader) {
+            let item = format!("((TCB_t *){task:#x})->xEventListItem");
+            let list = ["pvContainer", "pxContainer"]
+                .iter()
+                .find_map(|name| reader.pointer(&format!("{item}.{name}")));
+            found.extend(list.filter(|list| *list != 0));
+        }
+    }
+    found.sort_unstable();
+    found.dedup();
+    found
+}
+
+/// The structure that has this list as a member.
+fn around(list: u32, structure: &str, member: &str, reader: &mut Reader) -> Option<u32> {
+    let offset = reader.address(&format!("((struct {structure} *)0)->{member}"))?;
+    list.checked_sub(offset)
+}
+
+fn contains(queue: u32, list: u32, reader: &mut Reader) -> bool {
+    let size = reader.size(&format!("*((struct {QUEUE} *){queue:#x})"));
+    size.is_some_and(|size| (queue..queue + size).contains(&list))
+}
+
+/// The end of each list has the highest possible value.
+fn is_list(list: u32, reader: &mut Reader) -> bool {
+    let end = reader.unsigned(&format!("((List_t *){list:#x})->xListEnd.xItemValue"));
+    matches!(end, Some(0xFFFF_FFFF | 0xFFFF))
+}
+
+/// A handle can still have any content before the program creates the object.
+fn is_queue(id: u32, reader: &mut Reader) -> bool {
+    let queue = format!("((struct {QUEUE} *){id:#x})");
+    let lists = ["xTasksWaitingToSend", "xTasksWaitingToReceive"];
+    let are_lists = lists.iter().all(|name| {
+        let list = reader.address(&format!("{queue}->{name}"));
+        list.is_some_and(|list| is_list(list, reader))
+    });
+    let count = reader.unsigned(&format!("{queue}->uxMessagesWaiting"));
+    let most = reader.unsigned(&format!("{queue}->uxLength"));
+    are_lists && most > Some(0) && count <= most
+}
+
+fn queue(id: u32, name: Option<String>, reader: &mut Reader) -> Option<Object> {
+    if !is_queue(id, reader) {
+        return None;
+    }
+    let queue = format!("((struct {QUEUE} *){id:#x})");
+    let count = reader.unsigned(&format!("{queue}->uxMessagesWaiting"));
+    let most = reader.unsigned(&format!("{queue}->uxLength"));
+    // Semaphores are queues of messages without content, and mutexes are those
+    // without a start.
+    let has_content = reader.number(&format!("{queue}->uxItemSize")) != Some(0);
+    let is_mutex = reader.pointer(&format!("{queue}->pcHead")) == Some(0);
+    let kind = match (has_content, is_mutex) {
+        (true, _) => ObjectKind::Queue,
+        (false, true) => ObjectKind::Mutex,
+        (false, false) => ObjectKind::Semaphore,
+    };
+    let mut object = object(id, kind, name);
+    if kind == ObjectKind::Mutex {
+        let part = format!("{queue}->u.xSemaphore");
+        let owner = reader.pointer(&format!("{part}.xMutexHolder"));
+        let owner = owner.filter(|owner| *owner != 0 && count == Some(0));
+        let calls = reader.unsigned(&format!("{part}.uxRecursiveCallCount"));
+        object.owner = owner.map(|owner| reader.thread_name(owner));
+        // Only recursive ones count.
+        object.count = Some(owner.map_or(0, |_| calls.unwrap_or(1).max(1)));
+    } else {
+        (object.count, object.most) = (count, most);
+    }
+    for (member, sends) in [
+        ("xTasksWaitingToReceive", false),
+        ("xTasksWaitingToSend", true),
+    ] {
+        let list = reader.address(&format!("{queue}->{member}"));
+        object.waiting.extend(waiters(list, sends, reader));
+    }
+    Some(object)
+}
+
+fn waiters(list: Option<u32>, sends: bool, reader: &mut Reader) -> Vec<Waiter> {
+    let tasks = list.map(|list| owners(list, reader)).unwrap_or_default();
+    let waiter = |thread| Waiter {
+        thread,
+        name: reader.thread_name(thread),
+        sends,
+    };
+    tasks.into_iter().map(waiter).collect()
+}
+
+fn event_group(id: u32, name: Option<String>, reader: &mut Reader) -> Option<Object> {
+    let group = format!("((struct {EVENTS} *){id:#x})");
+    let list = reader.address(&format!("{group}->xTasksWaitingForBits"));
+    let list = list.filter(|list| is_list(*list, reader))?;
+    let mut object = object(id, ObjectKind::Events, name);
+    object.bits = reader.unsigned(&format!("{group}->uxEventBits"));
+    object.waiting = waiters(Some(list), false, reader);
+    Some(object)
+}
+
+fn active_timers(reader: &mut Reader) -> Vec<u32> {
+    let lists = ["xActiveTimerList1", "xActiveTimerList2"];
+    let lists = lists.map(|name| reader.address(name));
+    let timers = lists.into_iter().flatten();
+    timers.flat_map(|list| owners(list, reader)).collect()
+}
+
+fn timer(id: u32, variable: Option<String>, reader: &mut Reader) -> Option<Object> {
+    let timer = format!("((struct {TIMER} *){id:#x})");
+    let function = reader.function(&format!("{timer}->pxCallbackFunction"))?;
+    let period = reader.unsigned(&format!("{timer}->xTimerPeriodInTicks"))?;
+    let active = active_timers(reader).contains(&id);
+    let end = reader.unsigned(&format!("{timer}->xTimerListItem.xItemValue"));
+    let now = reader.unsigned("xTickCount");
+    let name = reader.text_at(&format!("{timer}->pcTimerName"));
+    // Before version 10.2 it had a member of its own.
+    let repeats = match reader.number(&format!("{timer}->ucStatus")) {
+        Some(status) => status & 4 != 0,
+        None => reader.number(&format!("{timer}->uxAutoReload")) != Some(0),
+    };
+    let mut object = object(id, ObjectKind::Timer, name.or(variable));
+    object.timer = Some(Timer {
+        active,
+        period: repeats.then_some(period),
+        // A stop in the middle of a tick can be just behind the end.
+        left: end.zip(now).filter(|_| active).map(|(end, now)| {
+            let left = end.wrapping_sub(now);
+            if left > period { 0 } else { left }
+        }),
+        function: Some(function),
+    });
+    Some(object)
 }

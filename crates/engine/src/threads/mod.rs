@@ -13,7 +13,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use api::{StackUse, Thread, ThreadStack, ThreadState, Threads};
+use api::{Object, ObjectKind, Objects, StackUse, Thread, ThreadStack, ThreadState, Threads};
 use symbols::{Context, Program};
 
 use crate::{Result, core::Core, error};
@@ -21,6 +21,8 @@ use saved::Saved;
 
 /// More are the sign of a damaged list.
 const MOST: usize = 256;
+/// Of a name that the program gave to an object.
+const LONGEST: u32 = 64;
 /// The memory is read in blocks of this size. The entries of a system are small
 /// and lie close to each other.
 const BLOCK: u32 = 64;
@@ -43,6 +45,7 @@ struct System {
     /// Only programs with this system have it.
     variable: &'static str,
     threads: fn(&mut Reader) -> Result<Vec<Found>>,
+    objects: fn(&mut Reader) -> Vec<Object>,
 }
 
 const SYSTEMS: [System; 2] = [
@@ -52,6 +55,7 @@ const SYSTEMS: [System; 2] = [
         folders: &[".", "../arch", "../include", "../lib", "../subsys"],
         variable: "_kernel",
         threads: zephyr::threads,
+        objects: zephyr::objects,
     },
     System {
         name: "FreeRTOS",
@@ -59,6 +63,7 @@ const SYSTEMS: [System; 2] = [
         folders: &["."],
         variable: "pxReadyTasksLists",
         threads: freertos::threads,
+        objects: freertos::objects,
     },
 ];
 
@@ -128,13 +133,26 @@ pub(crate) fn current(program: &Program) -> Option<&'static str> {
 
 /// Also possible while the core runs.
 pub(crate) fn name(program: &Program, core: &mut Core, id: u32) -> String {
-    let reader = &mut Reader::new(program, core);
-    let names = [
-        format!("((TCB_t *){id:#x})->pcTaskName"),
-        format!("((struct k_thread *){id:#x})->name"),
-    ];
-    let name = names.iter().find_map(|name| reader.text(name));
-    name.unwrap_or_else(|| format!("{id:#010x}"))
+    Reader::new(program, core).thread_name(id)
+}
+
+/// Queues, semaphores, timers and the like. The core must be halted.
+pub(crate) fn objects(program: &Program, core: &mut Core) -> Result<Objects> {
+    let mut systems = SYSTEMS.iter();
+    let Some(system) = systems.find(|system| system.variable(program)) else {
+        return error("the program has no threads of FreeRTOS or Zephyr");
+    };
+    let mut objects = (system.objects)(&mut Reader::new(program, core));
+    objects.sort_by(|a, b| {
+        let key = |one: &Object| (one.kind, one.name.is_none(), one.name.clone(), one.id);
+        key(a).cmp(&key(b))
+    });
+    Ok(Objects {
+        system: system.name.into(),
+        objects,
+        // Zephyr writes its settings into the table of symbols.
+        ticks_per_second: program.symbol("CONFIG_SYS_CLOCK_TICKS_PER_SEC"),
+    })
 }
 
 impl List {
@@ -294,6 +312,45 @@ impl<'a> Reader<'a> {
         program.integer(&place, None, self).ok()?
     }
 
+    fn unsigned(&mut self, expression: &str) -> Option<u32> {
+        self.number(expression).map(|value| value as u32)
+    }
+
+    fn thread_name(&mut self, id: u32) -> String {
+        let names = [
+            format!("((TCB_t *){id:#x})->pcTaskName"),
+            format!("((struct k_thread *){id:#x})->name"),
+        ];
+        let name = names.iter().find_map(|name| self.text(name));
+        name.unwrap_or_else(|| format!("{id:#010x}"))
+    }
+
+    /// The name of the function that a pointer leads to.
+    fn function(&mut self, expression: &str) -> Option<String> {
+        let address = self.pointer(expression).filter(|address| *address != 0)?;
+        let name = self.program.function_name(address & !1);
+        name.map(str::to_owned)
+    }
+
+    /// The text that a pointer leads to.
+    fn text_at(&mut self, expression: &str) -> Option<String> {
+        let start = self.pointer(expression).filter(|address| *address != 0)?;
+        let mut bytes = Vec::new();
+        for index in 0..LONGEST {
+            let mut byte = [0];
+            if !self.memory(start.checked_add(index)?, &mut byte) {
+                return None;
+            }
+            if byte[0] == 0 {
+                break;
+            }
+            bytes.push(byte[0]);
+        }
+        let text = String::from_utf8(bytes).ok()?;
+        let is_name = !text.is_empty() && !text.contains(char::is_control);
+        is_name.then_some(text)
+    }
+
     fn pointer(&mut self, expression: &str) -> Option<u32> {
         self.number(expression).map(|value| value as u32)
     }
@@ -373,6 +430,21 @@ impl Context for Reader<'_> {
     /// The system has only variables with a fixed place.
     fn register(&mut self, _: u16) -> Option<u32> {
         None
+    }
+}
+
+/// Without any content yet.
+fn object(id: u32, kind: ObjectKind, name: Option<String>) -> Object {
+    Object {
+        id,
+        kind,
+        name,
+        count: None,
+        most: None,
+        bits: None,
+        owner: None,
+        timer: None,
+        waiting: Vec::new(),
     }
 }
 

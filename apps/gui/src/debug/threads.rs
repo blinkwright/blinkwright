@@ -1,7 +1,15 @@
-//! The threads of FreeRTOS or Zephyr: what each one does, and its stack.
+//! The threads of FreeRTOS or Zephyr: what each one does, its stack, and the
+//! queues, semaphores and timers that they share.
 
-use api::{GetThreads, SelectThread, Thread, ThreadStack, ThreadState, Threads};
-use gpui_kit::component::{h_flex, v_flex};
+use api::{
+    GetObjects, GetThreads, Object, Objects, SelectThread, Thread, ThreadStack, ThreadState,
+    Threads,
+};
+use gpui_kit::component::{
+    Selectable as _, Sizable as _,
+    button::{Button, ButtonVariants as _},
+    h_flex, v_flex,
+};
 use gpui_kit::{component::ActiveTheme as _, prelude::FluentBuilder as _, *};
 
 use super::{
@@ -11,6 +19,7 @@ use super::{
 };
 use crate::palette::file_name;
 
+const NAME_WIDTH: f32 = 150.;
 const STATE_WIDTH: f32 = 96.;
 const PRIORITY_WIDTH: f32 = 64.;
 const STACK_WIDTH: f32 = 250.;
@@ -20,6 +29,9 @@ const NARROW: f32 = 0.9;
 pub struct ThreadsView {
     session: Entity<Session>,
     list: Option<Threads>,
+    objects: Option<Objects>,
+    /// Instead of the threads.
+    shows_objects: bool,
     problem: Option<String>,
     visible: bool,
 }
@@ -35,6 +47,8 @@ impl ThreadsView {
         Self {
             session,
             list: None,
+            objects: None,
+            shows_objects: false,
             problem: None,
             visible: false,
         }
@@ -52,9 +66,15 @@ impl ThreadsView {
         self.list.as_ref()
     }
 
+    #[cfg(test)]
+    pub fn objects(&self) -> Option<&Objects> {
+        self.objects.as_ref()
+    }
+
     fn program_moved(&mut self, cx: &mut Context<Self>) {
         if !self.session.read(cx).state().is_halted() {
             self.list = None;
+            self.objects = None;
             self.problem = None;
             return cx.notify();
         }
@@ -69,6 +89,16 @@ impl ThreadsView {
                     Ok(list) => (this.list, this.problem) = (Some(list), None),
                     Err(failure) => (this.list, this.problem) = (None, Some(failure.message)),
                 }
+                cx.notify();
+            },
+            cx,
+        );
+        ask(
+            &self.session,
+            GetObjects {},
+            |this: &mut Self, result, cx| {
+                // The list of threads tells the same problem.
+                this.objects = result.ok();
                 cx.notify();
             },
             cx,
@@ -127,7 +157,7 @@ impl ThreadsView {
             .when(chosen, |row| row.bg(warning.opacity(0.12)))
             .child(
                 div()
-                    .w(px(150.))
+                    .w(px(NAME_WIDTH))
                     .flex_none()
                     .truncate()
                     .child(thread.name.clone()),
@@ -164,17 +194,114 @@ impl ThreadsView {
             .into_any_element()
     }
 
-    fn table(&self, list: &Threads, cx: &mut Context<Self>) -> AnyElement {
+    fn object_row(
+        &self,
+        index: usize,
+        object: &Object,
+        rate: Option<u32>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let muted = cx.theme().muted_foreground;
-        let title = |width: f32, text: &'static str| div().w(px(width)).flex_none().child(text);
-        let head = h_flex()
-            .h(px(26.))
+        let name = object.name.clone();
+        let waiting = object.waiting.iter().enumerate().map(|(place, waiter)| {
+            let id = waiter.thread;
+            let text = match waiter.sends {
+                true => format!("{} to send", waiter.name),
+                false => waiter.name.clone(),
+            };
+            div()
+                .id(("waiter", index * 256 + place))
+                .cursor_pointer()
+                .hover(|name| name.underline())
+                .child(text)
+                .on_click(cx.listener(move |this, _, _, cx| this.choose_id(id, cx)))
+        });
+        let waiting: Vec<_> = waiting.collect();
+        h_flex()
+            .h(px(28.))
             .flex_none()
             .px_4()
             .gap_4()
-            .text_size(px(12.))
-            .text_color(muted)
-            .child(title(150., "Thread"))
+            .child(
+                div()
+                    .w(px(NAME_WIDTH))
+                    .flex_none()
+                    .truncate()
+                    .child(name.unwrap_or_else(|| format!("{:#010x}", object.id))),
+            )
+            .child(
+                div()
+                    .w(px(STATE_WIDTH))
+                    .flex_none()
+                    .text_color(muted)
+                    .child(object.kind.text()),
+            )
+            .child(
+                div()
+                    .w(px(PRIORITY_WIDTH + STACK_WIDTH + 16.))
+                    .flex_none()
+                    .truncate()
+                    .child(object.state(rate)),
+            )
+            .child(h_flex().flex_1().min_w_0().gap_3().children(waiting))
+            .into_any_element()
+    }
+
+    fn choose_id(&mut self, id: u32, cx: &mut Context<Self>) {
+        let threads = self.list.iter().flat_map(|list| &list.threads);
+        if let Some(thread) = threads.into_iter().find(|one| one.id == id).cloned() {
+            self.choose(&thread, cx);
+        }
+    }
+
+    pub fn show_objects(&mut self, shows: bool, cx: &mut Context<Self>) {
+        self.shows_objects = shows;
+        cx.notify();
+    }
+
+    fn choice(&self, threads: usize, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let objects = self.objects.as_ref().map_or(0, |list| list.objects.len());
+        let button = |id: &'static str, text: String, objects: bool| {
+            Button::new(id)
+                .ghost()
+                .xsmall()
+                .label(text)
+                .selected(self.shows_objects == objects)
+                .on_click(cx.listener(move |this, _, _, cx| this.show_objects(objects, cx)))
+        };
+        h_flex()
+            .flex_none()
+            .px_3()
+            .gap_1()
+            .child(button("threads", format!("Threads {threads}"), false))
+            .child(button(
+                "objects",
+                format!("Queues, semaphores, timers {objects}"),
+                true,
+            ))
+    }
+
+    fn object_table(&self, cx: &mut Context<Self>) -> AnyElement {
+        let list = self.objects.as_ref();
+        let Some(list) = list.filter(|list| !list.objects.is_empty()) else {
+            return text_note("The program has made none yet.", cx);
+        };
+        let title = |width: f32, text: &'static str| div().w(px(width)).flex_none().child(text);
+        let head = head(cx)
+            .child(title(NAME_WIDTH, "Object"))
+            .child(title(STATE_WIDTH, "Kind"))
+            .child(title(PRIORITY_WIDTH + STACK_WIDTH + 16., "State"))
+            .child("Waiting");
+        let rows = list.objects.iter().enumerate();
+        let rows = rows.map(|(index, one)| self.object_row(index, one, list.ticks_per_second, cx));
+        let rows = rows.collect();
+        table("object-rows", head, rows, cx)
+    }
+
+    fn table(&self, list: &Threads, cx: &mut Context<Self>) -> AnyElement {
+        let title = |width: f32, text: &'static str| div().w(px(width)).flex_none().child(text);
+        let head = head(cx)
+            .child(title(NAME_WIDTH, "Thread"))
             .child(title(STATE_WIDTH, "State"))
             .child(title(PRIORITY_WIDTH, "Priority"))
             .child(title(STACK_WIDTH, "Stack, now and at most"))
@@ -191,21 +318,37 @@ impl ThreadsView {
             self.row(index, thread, chosen, cx)
         });
         let rows: Vec<_> = rows.collect();
-        v_flex()
-            .size_full()
-            .child(head)
-            .child(
-                v_flex()
-                    .id("threads")
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scroll()
-                    .font_family(mono(cx))
-                    .text_size(px(12.5))
-                    .children(rows),
-            )
-            .into_any_element()
+        table("thread-rows", head, rows, cx)
     }
+}
+
+fn table(id: &'static str, head: Div, rows: Vec<AnyElement>, cx: &App) -> AnyElement {
+    v_flex()
+        .flex_1()
+        .min_h_0()
+        .child(head)
+        .child(
+            v_flex()
+                .id(id)
+                .flex_1()
+                .min_h_0()
+                .overflow_y_scroll()
+                .font_family(mono(cx))
+                .text_size(px(12.5))
+                .children(rows),
+        )
+        .into_any_element()
+}
+
+/// A row for the titles of the columns.
+fn head(cx: &App) -> Div {
+    h_flex()
+        .h(px(26.))
+        .flex_none()
+        .px_4()
+        .gap_4()
+        .text_size(px(12.))
+        .text_color(cx.theme().muted_foreground)
 }
 
 fn state_text(state: ThreadState) -> &'static str {
@@ -263,7 +406,19 @@ fn stack_bar(stack: ThreadStack, cx: &App) -> impl IntoElement + use<> {
 impl Render for ThreadsView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let content = match (&self.list, &self.problem) {
-            (Some(list), _) => self.table(&list.clone(), cx),
+            (Some(list), _) => {
+                let list = list.clone();
+                let table = match self.shows_objects {
+                    true => self.object_table(cx),
+                    false => self.table(&list, cx),
+                };
+                v_flex()
+                    .size_full()
+                    .gap_1()
+                    .child(self.choice(list.threads.len(), cx))
+                    .child(table)
+                    .into_any_element()
+            }
             (None, Some(problem)) => text_note(problem.clone(), cx),
             _ if self.session.read(cx).state().is_halted() => text_note("Reading…", cx),
             _ => text_note("Halt the program to see its threads.", cx),

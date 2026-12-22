@@ -25,7 +25,7 @@ use serde::{Deserialize, Serialize};
 
 pub use arch::{Architecture, RISCV};
 pub use expression::Place;
-pub use layout::Cell;
+pub use layout::{Cell, Instance};
 pub use lines::Resolved;
 pub use types::{Kind, Member, Type, TypeId};
 pub use unwind::Frame;

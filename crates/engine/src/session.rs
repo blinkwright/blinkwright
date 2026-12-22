@@ -598,6 +598,11 @@ impl Session {
         Ok(threads)
     }
 
+    pub fn objects(&mut self, program: &Program) -> Result<api::Objects> {
+        self.need_halt()?;
+        threads::objects(program, &mut self.core)
+    }
+
     /// The highest use of the stacks takes longer to read than all the rest.
     fn list_threads(&mut self, program: &Program, with_highest: bool) -> Result<&List> {
         self.need_halt()?;

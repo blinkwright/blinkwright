@@ -586,7 +586,11 @@ fn threads(test: &mut Test) -> Result<Outcome, String> {
     test.session.call(SelectThread { id: None })?;
     let names = list.threads.iter().map(|one| one.name.as_str());
     let names: Vec<_> = names.collect();
-    Ok(Outcome::Passed(format!("{system}: {}", names.join(", "))))
+    let objects = test.session.call(GetObjects {})?.objects.len();
+    Ok(Outcome::Passed(format!(
+        "{system}: {}, {objects} queues, semaphores and the like",
+        names.join(", ")
+    )))
 }
 
 fn peripherals(test: &mut Test) -> Result<Outcome, String> {

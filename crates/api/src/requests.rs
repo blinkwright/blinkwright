@@ -274,6 +274,10 @@ requests! {
     /// The threads of FreeRTOS or Zephyr. The core must be halted.
     "threads" GetThreads {} -> Threads;
 
+    /// Queues, semaphores, timers and the like of FreeRTOS or Zephyr. The core
+    /// must be halted.
+    "objects" GetObjects {} -> Objects;
+
     /// Looks at another thread: its functions, variables and registers. Until
     /// the program runs again, or without an `id`.
     "threads.select" SelectThread {
@@ -879,6 +883,124 @@ pub struct Threads {
     pub threads: Vec<Thread>,
     /// The one that the other requests look at, if not the running one.
     pub selected: Option<u32>,
+}
+
+/// What threads use to talk to each other and to wait.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Objects {
+    pub system: String,
+    pub objects: Vec<Object>,
+    /// How long the ticks of the timers are, if the program tells it.
+    pub ticks_per_second: Option<u32>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Object {
+    /// The address of its description.
+    pub id: u32,
+    pub kind: ObjectKind,
+    /// The one that the program gave it, or its variable.
+    pub name: Option<String>,
+    /// Messages in a queue, what a semaphore has left, used blocks of memory,
+    /// or how often the owner took a mutex.
+    pub count: Option<u32>,
+    /// The highest possible `count`.
+    pub most: Option<u32>,
+    /// The bits that are set, for events.
+    pub bits: Option<u32>,
+    /// The thread that has the mutex.
+    pub owner: Option<String>,
+    pub timer: Option<Timer>,
+    pub waiting: Vec<Waiter>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ObjectKind {
+    Queue,
+    Semaphore,
+    Mutex,
+    Events,
+    Timer,
+    Memory,
+}
+
+impl ObjectKind {
+    pub fn text(self) -> &'static str {
+        match self {
+            Self::Queue => "queue",
+            Self::Semaphore => "semaphore",
+            Self::Mutex => "mutex",
+            Self::Events => "events",
+            Self::Timer => "timer",
+            Self::Memory => "memory",
+        }
+    }
+}
+
+impl Object {
+    /// The state in words.
+    pub fn state(&self, ticks_per_second: Option<u32>) -> String {
+        if let Some(timer) = &self.timer {
+            return timer.state(ticks_per_second);
+        }
+        if let Some(bits) = self.bits {
+            return format!("bits {bits:#x}");
+        }
+        match (self.kind, self.count, self.most) {
+            (ObjectKind::Mutex, count, _) => match &self.owner {
+                Some(owner) if count > Some(1) => {
+                    format!("taken by {owner}, {} times", count.unwrap_or(0))
+                }
+                Some(owner) => format!("taken by {owner}"),
+                None => "free".into(),
+            },
+            (_, Some(count), Some(most)) => format!("{count} of {most}"),
+            (_, Some(count), None) => count.to_string(),
+            _ => String::new(),
+        }
+    }
+}
+
+impl Timer {
+    fn state(&self, ticks_per_second: Option<u32>) -> String {
+        let time = |ticks: u32| match ticks_per_second {
+            Some(rate) if rate > 0 => format!("{} ms", f64::from(ticks) * 1e3 / f64::from(rate)),
+            _ => format!("{ticks} ticks"),
+        };
+        let mut parts = vec![match (self.active, self.left) {
+            (true, Some(left)) => format!("ends in {}", time(left)),
+            (true, None) => "active".into(),
+            (false, _) => "stopped".into(),
+        }];
+        parts.push(match self.period {
+            Some(period) => format!("every {}", time(period)),
+            None => "once".into(),
+        });
+        parts.extend(self.function.clone());
+        parts.join(", ")
+    }
+}
+
+/// All times are in ticks of the system.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Timer {
+    pub active: bool,
+    /// `None` for a timer that ends once.
+    pub period: Option<u32>,
+    /// Until it ends, if the system knows it exactly.
+    pub left: Option<u32>,
+    /// What it calls.
+    pub function: Option<String>,
+}
+
+/// A thread that an object holds up.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Waiter {
+    pub thread: u32,
+    pub name: String,
+    /// Waits for room in a queue, not for a message.
+    pub sends: bool,
 }
 
 /// A thread, or a task as FreeRTOS calls it.

@@ -834,8 +834,31 @@ fn shows_the_threads(cx: &mut TestAppContext) {
     });
     let view = workbench.read_with(&cx, |w, cx| w.bottom.read(cx).threads());
     wait(&workbench, &mut cx, "threads", |_, cx| {
-        view.read(cx).list().is_some()
+        view.read(cx).list().is_some() && view.read(cx).objects().is_some()
     });
+    let objects = view.read_with(&cx, |view, _| view.objects().unwrap().clone());
+    // Kind, name, state and who waits, as `src/main.c` made them.
+    let seen = |name: Option<&str>| {
+        let object = objects
+            .objects
+            .iter()
+            .find(|one| one.name.as_deref() == name);
+        let object = object.unwrap_or_else(|| panic!("no {name:?} in {objects:?}"));
+        let waiting = object.waiting.iter().map(|one| one.name.as_str());
+        let waiting: Vec<_> = waiting.collect();
+        (object.kind.text(), object.state(None), waiting.join(" "))
+    };
+    let is = |kind, state: &str, waiting: &str| (kind, state.to_owned(), waiting.to_owned());
+    assert_eq!(seen(Some("bus.ready[1]")), is("semaphore", "3 of 5", ""));
+    assert_eq!(
+        seen(Some("bus.lock")),
+        is("mutex", "taken by parked", "waiter")
+    );
+    assert_eq!(seen(Some("once")), is("timer", "stopped, once, tick", ""));
+    assert_eq!(seen(None), is("queue", "0 of 2", "reader"));
+    assert_eq!(seen(Some("numbers")).0, "queue");
+    let beat = seen(Some("beat")).1;
+    assert!(beat.ends_with("every 50 ticks, tick"), "{beat}");
     view.update(&mut cx, |view, cx| view.choose_waiting(cx));
     wait(&workbench, &mut cx, "another thread", |w, cx| {
         let session = w.session.read(cx);

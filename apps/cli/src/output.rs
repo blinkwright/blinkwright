@@ -4,9 +4,9 @@ use std::fmt::Write as _;
 
 use api::{
     Access, AccessLog, Action, Assembly, Breakpoint, BreakpointState, Cell, Comparison, Frame,
-    LaneKind, Location, Memory, PeripheralField, PeripheralRegister, ProgramOrigin, Reason,
-    RegisterMeaning, Rule, StackUse, State, Status, Stop, ThreadState, Threads, Timeline, Timing,
-    Variable, WatchpointStatus,
+    LaneKind, Location, Memory, Objects, PeripheralField, PeripheralRegister, ProgramOrigin,
+    Reason, RegisterMeaning, Rule, StackUse, State, Status, Stop, ThreadState, Threads, Timeline,
+    Timing, Variable, WatchpointStatus,
 };
 
 pub fn place(location: &Location) -> String {
@@ -303,6 +303,32 @@ pub fn threads(list: &Threads) -> String {
             format!("{mark}{}", thread.name),
             thread.priority,
             thread.function.as_deref().unwrap_or(""),
+        );
+        lines.push(line.trim_end().to_owned());
+    }
+    lines.join("\n")
+}
+
+pub fn objects(list: &Objects) -> String {
+    if list.objects.is_empty() {
+        return format!("{} has no queues, semaphores or timers yet", list.system);
+    }
+    let mut lines = vec![format!(
+        "{:<10} {:<28} {:<34} {}",
+        "kind", "name", "state", "waiting"
+    )];
+    for object in &list.objects {
+        let name = object.name.clone();
+        let waiting = object.waiting.iter().map(|one| match one.sends {
+            true => format!("{} to send", one.name),
+            false => one.name.clone(),
+        });
+        let line = format!(
+            "{:<10} {:<28} {:<34} {}",
+            object.kind.text(),
+            name.unwrap_or_else(|| format!("{:#010x}", object.id)),
+            object.state(list.ticks_per_second),
+            waiting.collect::<Vec<_>>().join(", ")
         );
         lines.push(line.trim_end().to_owned());
     }

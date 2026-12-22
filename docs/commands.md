@@ -423,6 +423,7 @@ blinkwright assembly [function|address]     Instructions, mixed with the source
 blinkwright stack
 blinkwright stack --measure | --use         How full the stack is, and its highest use
 blinkwright threads [<name>|<address>|running]    Threads of FreeRTOS or Zephyr. A name looks at that one
+blinkwright objects                         Queues, semaphores, mutexes and timers, and who waits for them
 blinkwright timing [--seconds <s>]          Where the time goes: functions, interrupts, sleep. Over the SWO pin
 blinkwright timeline [<variable>...] [--seconds <s>] [--most <n>]
                                             Interrupts, tasks, messages and variables on one axis of time
@@ -508,6 +509,8 @@ CONFIG_INIT_STACKS=y
 
 The first one gives the list, the second one the size of each stack, and the last one its highest use.
 
+*Queues, semaphores, timers* in the same tab, and `blinkwright objects`, show who holds a mutex and which threads wait. FreeRTOS keeps no list of its queues and semaphores. They are found if a global or static variable has the handle, if they were named with `vQueueAddToRegistry`, or if a task waits for them.
+
 ### The SWO pin
 
 With a J-Link or an ST-LINK, a Cortex-M3 or newer can send text and its timing over one pin, without stopping. Connect SWO of the chip to the probe. The boards of ST have this connection already.
@@ -564,6 +567,7 @@ The assistant works in the same session as the window, so you see each stop and 
 | `read_stack` | Observe | Active functions with their local variables |
 | `read_stack_use` | Observe | How full the stack is, and its highest use |
 | `read_threads` | Observe | Threads of FreeRTOS or Zephyr with their state, stack and functions |
+| `read_rtos_objects` | Observe | Queues, semaphores, mutexes, events, timers and pools of memory, and which threads wait |
 | `read_assembly` | Observe | Instructions of a function, mixed with the source |
 | `read_registers` | Observe | Registers of the core |
 | `read_memory` | Observe | Bytes of RAM and flash |

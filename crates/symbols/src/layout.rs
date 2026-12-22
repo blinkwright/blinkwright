@@ -11,6 +11,8 @@ use crate::{
 };
 
 const MOST_CELLS: usize = 2048;
+/// Of one array, when structures are looked for.
+const MOST_ELEMENTS: u32 = 64;
 /// Bytes shown where no variable is.
 const SHOWN: usize = 8;
 
@@ -141,6 +143,90 @@ impl Program {
                 };
                 search.found.push((name.to_owned(), address, place));
             }
+        }
+    }
+}
+
+/// A variable of a wanted structure, or a pointer to one.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Instance {
+    /// An expression such as `uart.ready`.
+    pub name: String,
+    /// The name of the structure.
+    pub structure: String,
+    pub address: u32,
+    pub is_pointer: bool,
+}
+
+impl Program {
+    /// Variables of these structures and pointers to them, also as parts of
+    /// other variables.
+    pub fn instances(&self, structures: &[&str]) -> Vec<Instance> {
+        let mut found = Vec::new();
+        for variable in &self.statics {
+            if let Storage::Static(address) = variable.storage {
+                let name = variable.name.clone();
+                self.collect(name, variable.ty, address, structures, 0, &mut found);
+            }
+        }
+        found
+    }
+
+    fn collect(
+        &self,
+        name: String,
+        ty: TypeId,
+        address: u32,
+        wanted: &[&str],
+        depth: u32,
+        found: &mut Vec<Instance>,
+    ) {
+        if found.len() >= MOST_CELLS || depth > 8 {
+            return;
+        }
+        let structure = |ty: TypeId| {
+            let name = self.types.resolve(ty).1.name.as_deref();
+            name.filter(|name| wanted.contains(name)).map(str::to_owned)
+        };
+        let is_pointer = matches!(self.types.kind(ty), Kind::Pointer(_));
+        let target = match self.types.kind(ty) {
+            Kind::Pointer(target) => *target,
+            _ => ty,
+        };
+        if let Some(structure) = structure(target) {
+            found.push(Instance {
+                name,
+                structure,
+                address,
+                is_pointer,
+            });
+            return;
+        }
+        match self.types.kind(ty) {
+            Kind::Struct(members) => {
+                for member in members {
+                    let name = match member.name.as_str() {
+                        "" => name.clone(),
+                        member => format!("{name}.{member}"),
+                    };
+                    let at = address.wrapping_add(member.offset);
+                    self.collect(name, member.ty, at, wanted, depth + 1, found);
+                }
+            }
+            Kind::Array { element, count }
+                if matches!(
+                    self.types.kind(*element),
+                    Kind::Struct(_) | Kind::Pointer(_) | Kind::Array { .. }
+                ) =>
+            {
+                let size = self.types.size(*element);
+                for index in 0..(*count).min(MOST_ELEMENTS) {
+                    let at = address.wrapping_add(index * size);
+                    let name = format!("{name}[{index}]");
+                    self.collect(name, *element, at, wanted, depth + 1, found);
+                }
+            }
+            _ => {}
         }
     }
 }

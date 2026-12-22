@@ -406,6 +406,16 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
             })?;
             wait(cx, SETTLE).await;
             picture("threads", cx).await?;
+            for shows in [true, false] {
+                cx.update(|_, cx| {
+                    let view = workbench.read(cx).bottom.read(cx).threads();
+                    view.update(cx, |view, cx| view.show_objects(shows, cx));
+                })?;
+                wait(cx, SETTLE).await;
+                if shows {
+                    picture("objects", cx).await?;
+                }
+            }
             cx.update(|_, cx| {
                 let view = workbench.read(cx).bottom.read(cx).threads();
                 view.update(cx, |view, cx| view.choose_waiting(cx));

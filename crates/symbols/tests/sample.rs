@@ -440,6 +440,26 @@ fn shows_memory_as_variables() {
 }
 
 #[test]
+fn finds_variables_of_a_structure() {
+    let program = program("sample-O0.elf");
+    let mut found = program.instances(&["node"]);
+    found.sort_by(|a, b| a.name.cmp(&b.name));
+    let found: Vec<_> = found
+        .iter()
+        .map(|one| (one.name.as_str(), one.address, one.is_pointer))
+        .collect();
+    let address = |name: &str| program.symbol(name).unwrap();
+    assert_eq!(
+        found,
+        [
+            ("first", address("first"), false),
+            ("second", address("second"), false)
+        ]
+    );
+    assert!(program.instances(&["other"]).is_empty());
+}
+
+#[test]
 fn memory_without_variables_is_one_gap() {
     let mut chip = Chip::new();
     let cells = Program::empty().cells(u32::MAX - 15, &[7; 16], Format::Automatic, &mut chip);

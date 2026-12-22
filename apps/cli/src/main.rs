@@ -1154,6 +1154,10 @@ impl Session {
                 self.show(&timeline, |timeline| output::timeline(timeline, most));
             }
             Command::Threads { select } => self.threads(select)?,
+            Command::Objects => {
+                let objects = self.call(GetObjects {})?;
+                self.show(&objects, output::objects);
+            }
             Command::Stack { usage: true, .. } => {
                 let stack = self.call(GetStackUse { quick: false })?;
                 self.show(&stack, output::stack_use);

@@ -1070,6 +1070,19 @@ const TOOLS: &[Tool] = &[
         run: record_timeline,
     },
     Tool {
+        name: "read_rtos_objects",
+        title: "Read queues, semaphores and timers",
+        level: Level::Observe,
+        description: "Queues, semaphores, mutexes, events, timers and pools of memory of FreeRTOS \
+                      or Zephyr: what is in them, who has a mutex, and which threads wait. Useful \
+                      to find why a program stands still. The program must be halted. FreeRTOS \
+                      keeps no list of them, so one that is only in a local variable is missing \
+                      until a task waits for it.",
+        properties: || json!({}),
+        required: &[],
+        run: read_objects,
+    },
+    Tool {
         name: "read_threads",
         title: "Read the threads",
         level: Level::Observe,
@@ -2215,6 +2228,11 @@ fn record_timeline(chip: &mut Chip, arguments: Value) -> Result<Value> {
         "summary": summary.collect::<Vec<_>>(),
         "last_events": last,
     }))
+}
+
+fn read_objects(chip: &mut Chip, arguments: Value) -> Result<Value> {
+    let Nothing {} = read(arguments)?;
+    to_json(&chip.ask(GetObjects {})?)
 }
 
 fn read_threads(chip: &mut Chip, arguments: Value) -> Result<Value> {

@@ -1,6 +1,6 @@
 //! Zephyr. It has a list of its threads only with some options.
 
-use api::{Thread, ThreadState};
+use api::{Object, ObjectKind, Thread, ThreadState, Timer, Waiter};
 
 use super::{Found, MOST, Reader, saved, stack};
 use crate::{Error, Result};
@@ -80,5 +80,132 @@ fn state(flags: u32) -> ThreadState {
         ThreadState::Sleeping
     } else {
         ThreadState::Ready
+    }
+}
+
+const OBJECTS: [(&str, ObjectKind); 9] = [
+    ("k_msgq", ObjectKind::Queue),
+    ("k_fifo", ObjectKind::Queue),
+    ("k_lifo", ObjectKind::Queue),
+    ("k_queue", ObjectKind::Queue),
+    ("k_sem", ObjectKind::Semaphore),
+    ("k_mutex", ObjectKind::Mutex),
+    ("k_event", ObjectKind::Events),
+    ("k_timer", ObjectKind::Timer),
+    ("k_mem_slab", ObjectKind::Memory),
+];
+
+/// The objects in the variables of the program and of Zephyr itself.
+pub(super) fn objects(reader: &mut Reader) -> Vec<Object> {
+    let waiting = waiting(reader);
+    let mut found: Vec<Object> = Vec::new();
+    for one in reader.program.instances(&OBJECTS.map(|(name, _)| name)) {
+        let id = match one.is_pointer {
+            true => reader.word(one.address).unwrap_or(0),
+            false => one.address,
+        };
+        // Most pointers lead to variables, which have the better name.
+        let known = found.iter_mut().find(|object| object.id == id);
+        if let Some(known) = known {
+            if !one.is_pointer {
+                known.name = Some(one.name);
+            }
+            continue;
+        }
+        if id != 0 && found.len() < MOST {
+            found.extend(describe_object(
+                id,
+                &one.structure,
+                one.name,
+                &waiting,
+                reader,
+            ));
+        }
+    }
+    found
+}
+
+/// Each thread that waits, with the address of what holds it up.
+fn waiting(reader: &mut Reader) -> Vec<(u32, u32)> {
+    let mut found = Vec::new();
+    let mut next = reader.pointer("_kernel.threads").unwrap_or(0);
+    for _ in 0..MOST {
+        if next == 0 {
+            break;
+        }
+        let thread = format!("((struct k_thread *){next:#x})");
+        let queue = reader.pointer(&format!("{thread}->base.pended_on"));
+        found.extend(queue.filter(|queue| *queue != 0).map(|queue| (next, queue)));
+        next = reader
+            .pointer(&format!("{thread}->next_thread"))
+            .unwrap_or(0);
+    }
+    found
+}
+
+fn describe_object(
+    id: u32,
+    structure: &str,
+    name: String,
+    waiting: &[(u32, u32)],
+    reader: &mut Reader,
+) -> Option<Object> {
+    let (_, kind) = OBJECTS.iter().find(|(name, _)| *name == structure)?;
+    let object = format!("((struct {structure} *){id:#x})");
+    let object = match structure {
+        "k_fifo" | "k_lifo" => format!("{object}->_queue."),
+        _ => format!("{object}->"),
+    };
+    let queue = format!("{object}wait_q");
+    // Without a start, the program has not prepared it yet.
+    if reader.pointer(&format!("{queue}.waitq.head")) == Some(0) {
+        return None;
+    }
+    let queue = reader.address(&queue)?;
+    let mut number = |name: &str| reader.unsigned(&format!("{object}{name}"));
+    let mut found = super::object(id, *kind, Some(name));
+    match structure {
+        "k_msgq" => (found.count, found.most) = (number("used_msgs"), number("max_msgs")),
+        "k_sem" => (found.count, found.most) = (number("count"), number("limit")),
+        "k_mem_slab" => {
+            (found.count, found.most) = (number("info.num_used"), number("info.num_blocks"));
+        }
+        "k_mutex" => found.count = number("lock_count"),
+        "k_event" => found.bits = number("events"),
+        "k_timer" => found.timer = Some(timer(&object, reader)),
+        _ => {}
+    }
+    if *kind == ObjectKind::Mutex {
+        let owner = reader.pointer(&format!("{object}owner"));
+        let owner = owner.filter(|owner| *owner != 0);
+        found.owner = owner.map(|owner| reader.thread_name(owner));
+    }
+    let is_full = structure == "k_msgq" && found.count == found.most;
+    let here = waiting.iter().filter(|(_, place)| *place == queue);
+    found.waiting = here
+        .map(|(thread, _)| Waiter {
+            thread: *thread,
+            name: reader.thread_name(*thread),
+            sends: is_full,
+        })
+        .collect();
+    Some(found)
+}
+
+/// The time that is left is not known exactly, because Zephyr counts the ticks
+/// only when something happens.
+fn timer(object: &str, reader: &mut Reader) -> Timer {
+    // It depends on how this Zephyr sorts its timers.
+    let queued = ["node.next", "heap_handle.idx", "height"];
+    let queued = queued
+        .iter()
+        .find_map(|name| reader.number(&format!("{object}timeout.{name}")));
+    let period = reader.number(&format!("{object}period.ticks"));
+    Timer {
+        active: queued.is_some_and(|value| value != 0),
+        // `K_NO_WAIT` and `K_FOREVER`.
+        period: period.filter(|ticks| *ticks > 0).map(|ticks| ticks as u32),
+        left: None,
+        function: reader.function(&format!("{object}expiry_fn")),
     }
 }

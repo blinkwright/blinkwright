@@ -11,6 +11,8 @@
 #define configUSE_TICK_HOOK 0
 #define configUSE_MUTEXES 1
 #define configUSE_TIMERS 1
+#define configUSE_COUNTING_SEMAPHORES 1
+#define configQUEUE_REGISTRY_SIZE 4
 #define configTIMER_TASK_PRIORITY 6
 #define configTIMER_QUEUE_LENGTH 4
 #define configTIMER_TASK_STACK_DEPTH 256

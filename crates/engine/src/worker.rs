@@ -1038,6 +1038,10 @@ impl Worker {
                 let (session, program) = self.session()?;
                 reply(&request, &session.threads(program)?)
             }
+            Call::GetObjects(request) => {
+                let (session, program) = self.session()?;
+                reply(&request, &session.objects(program)?)
+            }
             Call::SelectThread(request) => {
                 let (session, program) = self.session()?;
                 let result = session.select_thread(program, request.id);
