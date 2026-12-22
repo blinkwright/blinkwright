@@ -959,7 +959,7 @@ pub struct OptionChange {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct OptionPlan {
     pub steps: Vec<OptionStep>,
-    pub warnings: Vec<String>,
+    pub effects: Vec<OptionEffect>,
     /// The chip erases its whole flash.
     pub erases: bool,
     /// The changes that bring back the present values.
@@ -968,6 +968,24 @@ pub struct OptionPlan {
     pub back_erases: bool,
     /// What `SetOptionBytes` wants.
     pub confirm: String,
+}
+
+/// Something that the change does besides the new values.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct OptionEffect {
+    pub kind: EffectKind,
+    /// Enough to decide.
+    pub headline: String,
+    pub detail: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EffectKind {
+    /// Something is lost.
+    Loss,
+    Warning,
+    Note,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -981,9 +999,14 @@ pub struct OptionStep {
 }
 
 impl OptionStep {
+    /// The old and the new value.
+    pub fn values(&self) -> (String, String) {
+        (hex(self.from, self.width), hex(self.to, self.width))
+    }
+
     /// For example `BOR_LEV: 0x3 to 0x0, BOR Level 3`.
     pub fn text(&self) -> String {
-        let (from, to) = (hex(self.from, self.width), hex(self.to, self.width));
+        let (from, to) = self.values();
         let meaning = self.to_meaning.as_ref();
         let meaning = meaning.map_or_else(String::new, |text| format!(", {text}"));
         format!("{}: {from} to {to}{meaning}", self.name)

@@ -5,7 +5,7 @@ use std::{cell::Cell, rc::Rc};
 use gpui_kit::{
     component::{
         WindowExt as _,
-        button::{Button, ButtonVariant, ButtonVariants as _},
+        button::{Button, ButtonVariants as _},
         dialog::DialogFooter,
         input::{Input, InputState},
         notification::Notification,
@@ -14,7 +14,10 @@ use gpui_kit::{
     *,
 };
 
-use crate::preferences::controls::text_field;
+use crate::{
+    preferences::controls::text_field,
+    question::{Question, Tone},
+};
 
 /// Asks for the name of a file or folder.
 pub fn ask_name(
@@ -131,41 +134,6 @@ pub fn ask_values(
     });
 }
 
-pub(crate) type Answer = Box<dyn Fn(&mut Window, &mut App)>;
-
-/// A question whose answers say what they do. The last one is the main one.
-pub(crate) fn choose(
-    title: String,
-    text: impl Into<SharedString>,
-    answers: Vec<(&'static str, Answer)>,
-    window: &mut Window,
-    cx: &mut App,
-) {
-    let (text, answers) = (text.into(), Rc::new(answers));
-    window.open_alert_dialog(cx, move |dialog, _, _| {
-        let last = answers.len() - 1;
-        let buttons = (0..answers.len()).map(|index| {
-            let all = answers.clone();
-            let button = Button::new(("answer", index)).label(answers[index].0);
-            let button = if index == last {
-                button.primary()
-            } else {
-                button
-            };
-            button.on_click(move |_, window, cx| {
-                window.close_dialog(cx);
-                (all[index].1)(window, cx);
-            })
-        });
-        let cancel = Button::new("cancel").ghost().label("Cancel");
-        let cancel = cancel.on_click(|_, window, cx| window.close_dialog(cx));
-        dialog
-            .title(title.clone())
-            .description(text.clone())
-            .footer(DialogFooter::new().child(cancel).children(buttons))
-    });
-}
-
 /// `/` is allowed and makes folders.
 pub(crate) fn valid_name(name: &str) -> Result<(), String> {
     let wrong = |part: &str| {
@@ -181,30 +149,6 @@ pub(crate) fn valid_name(name: &str) -> Result<(), String> {
     Ok(())
 }
 
-pub fn confirm(
-    title: &'static str,
-    description: String,
-    button: &'static str,
-    on_yes: impl Fn(&mut Window, &mut App) + 'static,
-    window: &mut Window,
-    cx: &mut App,
-) {
-    let on_yes = Rc::new(on_yes);
-    window.open_alert_dialog(cx, move |dialog, _, _| {
-        let on_yes = on_yes.clone();
-        dialog
-            .confirm()
-            .title(title)
-            .description(description.clone())
-            .ok_text(button)
-            .ok_variant(ButtonVariant::Danger)
-            .on_ok(move |_, window, cx| {
-                on_yes(window, cx);
-                true
-            })
-    });
-}
-
 /// Asks what to do with unsaved changes. The answer is whether to save them.
 pub fn unsaved(
     names: &[SharedString],
@@ -212,18 +156,17 @@ pub fn unsaved(
     window: &mut Window,
     cx: &mut App,
 ) {
-    let (title, description) = match names {
-        [name] => (
-            format!("Save the changes in {name}?"),
-            "Without saving, they are lost.".to_owned(),
-        ),
-        _ => (
-            format!("Save the changes in {} files?", names.len()),
-            names.join(", "),
-        ),
+    let title = match names {
+        [name] => format!("Save the changes in {name}?"),
+        _ => format!("Save the changes in {} files?", names.len()),
     };
+    let mut question = Question::new(title);
+    if names.len() > 1 {
+        question = question.names(names.iter().cloned());
+    }
+    let question = question.note(Tone::Warning, "Without saving, the changes are lost", "");
     let on_answer = Rc::new(on_answer);
-    window.open_alert_dialog(cx, move |dialog, _, _| {
+    window.open_alert_dialog(cx, move |dialog, _, cx| {
         let answer = |save: bool| {
             let on_answer = on_answer.clone();
             move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
@@ -231,29 +174,31 @@ pub fn unsaved(
                 on_answer(save, window, cx);
             }
         };
-        dialog
-            .title(title.clone())
-            .description(description.clone())
-            .footer(
-                DialogFooter::new()
-                    .child(
-                        Button::new("discard")
-                            .ghost()
-                            .label("Do not save")
-                            .on_click(answer(false)),
-                    )
-                    .child(
-                        Button::new("cancel")
-                            .label("Cancel")
-                            .on_click(|_, window, cx| window.close_dialog(cx)),
-                    )
-                    .child(
-                        Button::new("save")
-                            .primary()
-                            .label("Save")
-                            .on_click(answer(true)),
-                    ),
-            )
+        let save = on_answer.clone();
+        let on_enter = move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
+            save(true, window, cx);
+            true
+        };
+        question.show(dialog, cx).on_ok(on_enter).footer(
+            DialogFooter::new()
+                .child(
+                    Button::new("discard")
+                        .ghost()
+                        .label("Do not save")
+                        .on_click(answer(false)),
+                )
+                .child(
+                    Button::new("cancel")
+                        .label("Cancel")
+                        .on_click(|_, window, cx| window.close_dialog(cx)),
+                )
+                .child(
+                    Button::new("save")
+                        .primary()
+                        .label("Save")
+                        .on_click(answer(true)),
+                ),
+        )
     });
 }
 

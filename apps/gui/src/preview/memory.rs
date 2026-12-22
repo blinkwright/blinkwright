@@ -1,6 +1,7 @@
 //! One dialog keeps the overview and its editing pages in the same focus scope.
 use super::{Block, Snapshot, linker, preview};
 use crate::preferences::controls::{muted, text_field};
+use crate::question::{Tone, notice};
 use gpui_kit::{
     component::{
         ActiveTheme as _, Sizable as _, WindowExt as _,
@@ -481,7 +482,7 @@ impl Memory {
             ));
             list = list.child(card);
             if let Err(message) = r.check() {
-                list = list.child(div().text_sm().text_color(cx.theme().danger).child(message));
+                list = list.child(notice(Tone::Danger, message, cx).flex_none());
             }
         }
         for row in &self.rows {
@@ -705,7 +706,7 @@ impl Memory {
         }
         list = list
             .child(summary)
-            .child(div().text_sm().child(explanation))
+            .child(notice(Tone::Info, explanation, cx).flex_none())
             .child(
                 h_flex().child(
                     Button::new("memory-details")
@@ -862,12 +863,11 @@ impl Render for Memory {
                     .child(muted(hint, cx)),
             )
             .child(body)
-            .children(self.error.as_ref().map(|e| {
-                div()
-                    .text_sm()
-                    .text_color(cx.theme().danger)
-                    .child(e.clone())
-            }))
+            .children(
+                self.error
+                    .as_ref()
+                    .map(|e| notice(Tone::Danger, e.clone(), cx).flex_none()),
+            )
             .child(self.footer(cx))
     }
 }

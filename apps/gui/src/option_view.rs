@@ -1,6 +1,8 @@
 //! Shows the option bytes and the protection of an STM32. Those that can be
 //! changed ask for the new value, and then show what would happen.
-use api::{OptionByte, OptionBytes, OptionChange, OptionGroup, OptionPlan, SetOptionBytes};
+use api::{
+    EffectKind, OptionByte, OptionBytes, OptionChange, OptionGroup, OptionPlan, SetOptionBytes,
+};
 use gpui_kit::{
     component::{
         ActiveTheme as _, Sizable as _, WindowExt as _,
@@ -16,8 +18,9 @@ use gpui_kit::{
 
 use crate::{
     debug::mono,
-    dialogs::{ask_value, choose},
+    dialogs::ask_value,
     preferences::controls::muted,
+    question::{self, Answer, Question, Tone},
     workbench::Workbench,
 };
 
@@ -103,18 +106,32 @@ fn confirm(
     window: &mut Window,
     cx: &mut App,
 ) {
-    let mut lines: Vec<String> = plan.steps.iter().map(|step| step.text()).collect();
-    lines.extend(plan.warnings.iter().cloned());
+    let mut question = Question::new("Change the option bytes?");
+    for step in &plan.steps {
+        let (from, to) = step.values();
+        let meaning = step.to_meaning.clone().unwrap_or_default();
+        question = question.change(step.name.clone(), from, to, meaning);
+    }
+    for effect in &plan.effects {
+        let tone = match effect.kind {
+            EffectKind::Loss => Tone::Danger,
+            EffectKind::Warning => Tone::Warning,
+            EffectKind::Note => Tone::Info,
+        };
+        question = question.note(tone, effect.headline.clone(), effect.detail.clone());
+    }
     let back = plan.back.iter();
     let back: Vec<_> = back
-        .map(|one| format!("{} = 0x{:X}", one.name, one.value))
+        .map(|one| format!("{} back to 0x{:X}", one.name, one.value))
         .collect();
-    let erases = if plan.back_erases {
-        ". That erases the whole flash"
-    } else {
-        ""
-    };
-    lines.push(format!("To go back: {}{erases}.", back.join(", ")));
+    // Otherwise the way back is a loss of its own, and is told above.
+    if !plan.back_erases && !plan.erases {
+        question = question.note(
+            Tone::Safe,
+            "This can be undone",
+            format!("Set {}.", back.join(", ")),
+        );
+    }
     let label = if plan.erases {
         "Erase the chip and change"
     } else {
@@ -126,12 +143,11 @@ fn confirm(
         erase: plan.erases,
     };
     let view = view.clone();
-    let answer = Box::new(move |window: &mut Window, cx: &mut App| {
+    let answer: Answer = Box::new(move |window, cx| {
         let request = request.clone();
         view.update(cx, |this, cx| this.set_options(request, window, cx));
     });
-    let title = "Change the option bytes?".to_owned();
-    choose(title, lines.join("\n"), vec![(label, answer)], window, cx);
+    question.ask(vec![(label, answer)], window, cx);
 }
 
 /// Offers the values that ST names, or asks for a number.
@@ -182,8 +198,8 @@ fn number(text: &str) -> Option<u32> {
 }
 
 fn show(view: Entity<Workbench>, bytes: OptionBytes, window: &mut Window, cx: &mut App) {
-    let mut all = bytes.groups.iter().flat_map(|group| &group.options);
-    let note = if all.any(|option| option.changeable) {
+    let changeable = |group: &OptionGroup| group.options.iter().any(|option| option.changeable);
+    let note = if bytes.groups.iter().any(changeable) {
         "This chip is emulated, so changes are safe to try. A new start brings back the first \
          values."
     } else {
@@ -199,9 +215,15 @@ fn show(view: Entity<Workbench>, bytes: OptionBytes, window: &mut Window, cx: &m
             .child(
                 v_flex()
                     .gap_3()
+                    .children(protection(&bytes, cx))
                     .child(muted(note, cx))
                     .when(bytes.incomplete, |view| {
-                        view.child(muted(OptionBytes::INCOMPLETE, cx))
+                        view.child(question::note(
+                            Tone::Warning,
+                            "This list is not complete",
+                            OptionBytes::INCOMPLETE,
+                            cx,
+                        ))
                     })
                     .child(
                         v_flex()
@@ -216,12 +238,32 @@ fn show(view: Entity<Workbench>, bytes: OptionBytes, window: &mut Window, cx: &m
     });
 }
 
+/// The first thing that everybody wants to know.
+fn protection(bytes: &OptionBytes, cx: &App) -> Option<Div> {
+    let mut all = bytes.groups.iter().flat_map(|group| &group.options);
+    let option = all.find(|option| option.name == "RDP")?;
+    let meaning = option.explained().to_owned();
+    // Some families have other values. Their meaning is in the list.
+    let (tone, headline) = match (option.width, option.value) {
+        (8, 0xAA) => (Tone::Good, "The flash is not read-protected"),
+        (8, 0xCC) => (Tone::Danger, "This chip is locked for ever"),
+        (8, 0xBB) => (Tone::Warning, "The flash is read-protected"),
+        _ => return None,
+    };
+    Some(question::note(tone, headline, meaning, cx))
+}
+
 fn group(view: &Entity<Workbench>, group: &OptionGroup, cx: &App) -> Div {
     let rows = group.options.iter().map(|option| row(view, option, cx));
     v_flex()
         .flex_none()
         .gap_1()
-        .child(div().text_sm().child(group.name.clone()))
+        .child(
+            div()
+                .text_sm()
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(group.name.clone()),
+        )
         .children(rows)
 }
 
@@ -244,14 +286,13 @@ fn row(view: &Entity<Workbench>, option: &OptionByte, cx: &App) -> Div {
     h_flex()
         .items_start()
         .gap_4()
-        .text_xs()
-        .child(code(130., option.name.clone()))
-        .child(code(90., option.hex()))
+        .text_sm()
+        .child(code(120., option.name.clone()).text_color(cx.theme().muted_foreground))
+        .child(code(64., option.hex()).text_color(cx.theme().muted_foreground))
         .child(
             div()
                 .flex_1()
                 .min_w_0()
-                .text_color(cx.theme().muted_foreground)
                 .child(option.explained().to_owned()),
         )
         .when(option.changeable, |row| row.child(button))

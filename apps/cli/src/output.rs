@@ -3,8 +3,8 @@
 use std::fmt::Write as _;
 
 use api::{
-    Access, AccessLog, Action, Assembly, Breakpoint, BreakpointState, Cell, Comparison, Frame,
-    LaneKind, Location, Memory, Objects, OptionBytes, OptionPlan, PeripheralField,
+    Access, AccessLog, Action, Assembly, Breakpoint, BreakpointState, Cell, Comparison, EffectKind,
+    Frame, LaneKind, Location, Memory, Objects, OptionBytes, OptionPlan, PeripheralField,
     PeripheralRegister, ProgramOrigin, Reason, RegisterMeaning, Rule, StackUse, State, Status,
     Stop, ThreadState, Threads, Timeline, Timing, Variable, WatchpointStatus,
 };
@@ -339,7 +339,11 @@ pub fn option_plan(plan: &OptionPlan) -> String {
     let mut lines = vec!["This would change:".to_owned()];
     lines.extend(plan.steps.iter().map(|step| format!("  {}", step.text())));
     lines.push(String::new());
-    lines.extend(plan.warnings.iter().cloned());
+    let effects = plan.effects.iter();
+    lines.extend(effects.map(|one| match one.kind {
+        EffectKind::Note => format!("{}. {}", one.headline, one.detail),
+        _ => format!("! {}. {}", one.headline, one.detail),
+    }));
     let back = plan.back.iter();
     let back = back.map(|one| format!("{}=0x{:X}", one.name, one.value));
     let back: Vec<_> = back.collect();

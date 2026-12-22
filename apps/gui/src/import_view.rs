@@ -17,6 +17,7 @@ use project::import::{self, Candidate, Plan, Tool};
 use crate::{
     preferences::controls::{choice, heading, muted, option},
     project_file::ProjectFile,
+    question::{Tone, notice},
 };
 
 /// More do not fit beside each other.
@@ -206,13 +207,20 @@ impl ImportView {
                             view.child(entry(format!("{} ({settings})", project::FILE_NAME)))
                         })
                 }
-                Err(problem) => {
-                    view.child(entry(problem.clone()).pt_3().text_color(cx.theme().warning))
-                }
+                Err(problem) => view.child(div().pt_3().child(notice(
+                    Tone::Warning,
+                    problem.clone(),
+                    cx,
+                ))),
             })
             .when(!notes.is_empty(), |view| {
-                view.child(heading("Please check", cx))
-                    .children(notes.iter().map(|note| entry(note.clone()).pb_1()))
+                view.child(heading("Please check", cx)).child(
+                    v_flex().gap_2().children(
+                        notes
+                            .iter()
+                            .map(|note| notice(Tone::Warning, note.clone(), cx)),
+                    ),
+                )
             })
     }
 }

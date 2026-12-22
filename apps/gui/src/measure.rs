@@ -401,7 +401,8 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
             })?;
             wait(cx, SETTLE * 4).await;
             picture("options-choices", cx).await?;
-            for (name, value) in [("WRP0", 0xFFD), ("RDP", 0xBB)] {
+            // These only ask. Nobody answers them.
+            for (name, value) in [("BOR_LEV", 0), ("RDP", 0xBB)] {
                 let change = api::OptionChange {
                     name: name.into(),
                     value,
@@ -413,6 +414,32 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
                 wait(cx, SETTLE * 4).await;
                 picture(&format!("options-{name}"), cx).await?;
             }
+            for light in [false, true] {
+                let mode = if light {
+                    ThemeMode::Light
+                } else {
+                    ThemeMode::Dark
+                };
+                cx.update(|window, cx| {
+                    window.close_dialog(cx);
+                    Theme::change(mode, Some(window), cx);
+                    workbench.update(cx, |this, cx| {
+                        let (remote, branch) = ("origin".into(), "old-motor".into());
+                        this.delete_remote_branch(remote, branch, window, cx);
+                    });
+                })?;
+                wait(cx, SETTLE * 2).await;
+                picture(&format!("question-branch-{mode:?}"), cx).await?;
+            }
+            cx.update(|window, cx| {
+                window.close_dialog(cx);
+                workbench.update(cx, |this, cx| {
+                    let file = this.folder.clone().unwrap().join("src/main.c");
+                    this.delete(file, window, cx);
+                });
+            })?;
+            wait(cx, SETTLE * 2).await;
+            picture("question-trash", cx).await?;
             cx.update(|_, cx| cx.quit())?;
             return Ok(());
         }

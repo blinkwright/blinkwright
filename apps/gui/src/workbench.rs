@@ -46,6 +46,7 @@ use crate::{
     preferences::{self, GuideCallbacks, Page, Preferences},
     problems,
     project_file::{ProjectFile, ProjectProblem},
+    question::{Answer, Question, Tone},
     search::{self, OpenHit, ReplaceHits, SearchPanel},
     shell::ShellView,
     size_view,
@@ -1612,31 +1613,25 @@ impl Workbench {
             .documents
             .iter()
             .any(|d| d.modified && d.path().starts_with(&path));
-        let description = if unsaved {
-            format!("{name} has unsaved changes, which will be lost.")
-        } else {
-            format!("{name} can be restored from the trash.")
-        };
-        dialogs::confirm(
-            "Move to the trash?",
-            description,
-            "Move to trash",
-            move |window, cx| {
-                if let Err(error) = files::move_to_trash(&path) {
-                    let message = format!("Cannot delete {}: {error}", file_name(&path));
-                    window.push_notification(Notification::error(message), cx);
-                    return;
-                }
-                view.update(cx, |this, cx| {
-                    this.drop_documents(&path, window, cx);
-                    this.breakpoints
-                        .update(cx, |breakpoints, _| breakpoints.removed(&path));
-                    this.read_folder(HashSet::new(), false, cx);
-                });
-            },
-            window,
-            cx,
-        );
+        let mut question = Question::new(format!("Move {name} to the trash?"));
+        if unsaved {
+            question = question.note(Tone::Danger, "Unsaved changes will be lost", "");
+        }
+        let question = question.note(Tone::Safe, "You can restore it from the trash", "");
+        let answer: Answer = Box::new(move |window, cx| {
+            if let Err(error) = files::move_to_trash(&path) {
+                let message = format!("Cannot delete {}: {error}", file_name(&path));
+                window.push_notification(Notification::error(message), cx);
+                return;
+            }
+            view.update(cx, |this, cx| {
+                this.drop_documents(&path, window, cx);
+                this.breakpoints
+                    .update(cx, |breakpoints, _| breakpoints.removed(&path));
+                this.read_folder(HashSet::new(), false, cx);
+            });
+        });
+        question.ask(vec![("Move to trash", answer)], window, cx);
     }
 
     // Finding
@@ -1966,20 +1961,23 @@ impl Workbench {
         if closed == 0 {
             return replace(window, cx);
         }
-        let text = format!(
-            "{} not open and will be changed on disk, without Undo.",
-            match closed {
-                1 => "1 file is".to_owned(),
-                n => format!("{n} files are"),
-            }
-        );
         let mut edits = hits.0.iter().flat_map(|(_, edits)| edits);
         let (title, button) = if edits.all(|(_, edit)| edit.new_text.is_empty()) {
             ("Remove the results?", "Remove")
         } else {
             ("Replace the results?", "Replace")
         };
-        dialogs::confirm(title, text, button, replace, window, cx);
+        let headline = match closed {
+            1 => "1 file changes without Undo".to_owned(),
+            n => format!("{n} files change without Undo"),
+        };
+        Question::new(title)
+            .note(
+                Tone::Warning,
+                headline,
+                "They are not open, so they are changed on the disk.",
+            )
+            .ask(vec![(button, Box::new(replace))], window, cx);
     }
 
     /// The search reads other files from the disk.

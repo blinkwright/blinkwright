@@ -8,7 +8,6 @@ use gpui_kit::{
     component::{
         Sizable as _, WindowExt as _,
         button::{Button, ButtonVariants as _},
-        dialog::DialogFooter,
         input::Position,
         notification::Notification,
     },
@@ -20,9 +19,10 @@ use super::{
     count, state::Selection,
 };
 use crate::{
-    dialogs::{self, Answer, Field, choose},
+    dialogs::{self, Field},
     files,
     palette::file_name,
+    question::{Answer, Question, Tone},
     workbench::{Mode, Sheet, Side, Workbench},
 };
 
@@ -168,19 +168,23 @@ impl Workbench {
             target: target.clone(),
         };
         let view = cx.entity();
-        choose(
-            format!("Switch to {}?", target.name()),
-            "Your changes are in files that differ there. Blinkwright can put them aside, and \
-             offers them again when you come back to this branch.",
-            vec![(
-                "Put aside and switch",
-                Box::new(move |_: &mut Window, cx: &mut App| {
-                    view.update(cx, |this, cx| this.git_do(action.clone(), cx));
-                }),
-            )],
-            window,
-            cx,
-        );
+        Question::new(format!("Switch to {}?", target.name()))
+            .lead("Your changes are in files that differ there.")
+            .note(
+                Tone::Safe,
+                "Your changes are put aside",
+                "Blinkwright offers them again when you come back to this branch.",
+            )
+            .ask(
+                vec![(
+                    "Put aside and switch",
+                    Box::new(move |_: &mut Window, cx: &mut App| {
+                        view.update(cx, |this, cx| this.git_do(action.clone(), cx));
+                    }),
+                )],
+                window,
+                cx,
+            );
     }
 
     fn ask_how_to_pull(
@@ -198,19 +202,27 @@ impl Workbench {
                 });
             })
         };
-        choose(
-            "Combine your commits with the new ones?".into(),
-            format!(
-                "You have {} that the server does not have, and it has {} for you.\n\n\
-                 Merge keeps both histories and joins them with one commit. Rebase puts your \
-                 commits after the new ones, in one line.",
+        Question::new("Combine your commits with the new ones?")
+            .lead(format!(
+                "You have {} that the server does not have, and it has {} for you.",
                 count(ours, "commit"),
                 count(theirs, "new commit")
-            ),
-            vec![("Rebase", run(Pull::Rebase)), ("Merge", run(Pull::Merge))],
-            window,
-            cx,
-        );
+            ))
+            .note(
+                Tone::Info,
+                "Merge",
+                "Keeps both histories and joins them with one commit.",
+            )
+            .note(
+                Tone::Info,
+                "Rebase",
+                "Puts your commits after the new ones, in one line.",
+            )
+            .ask(
+                vec![("Rebase", run(Pull::Rebase)), ("Merge", run(Pull::Merge))],
+                window,
+                cx,
+            );
     }
 
     pub(crate) fn git_approval(
@@ -222,30 +234,18 @@ impl Workbench {
         self.close_git_question(window, cx);
         let (git, programs, retry): (_, Programs, Retry) =
             (self.git.clone(), programs.clone(), retry.clone());
-        let names = programs
-            .names
-            .iter()
-            .take(12)
-            .map(|name| format!("•  {name}"));
-        let names = names.collect::<Vec<_>>().join("\n");
+        let names = programs.names.clone();
         self.git_panel
             .update(cx, |panel, cx| panel.failed(&retry.0, cx));
-        choose(
-            "Trust the programs of this repository?".into(),
-            format!(
-                "Git starts them when you commit, switch or push:\n\n{names}\n\nThey can do \
-                 everything that you can do on this computer. Trust them only if you know where \
-                 this project comes from. Blinkwright asks again when they change."
-            ),
-            vec![(
+        Question::new("Trust the programs of this repository?")
+            .lead("Git starts them when you commit, switch or push:")
+            .names(names)
+            .note(Tone::Warning, "They can do everything that you can do on this computer", "Trust them only if you know where this project comes from. Blinkwright asks again when they change.").ask(vec![(
                 "Trust and continue",
                 Box::new(move |_: &mut Window, cx: &mut App| {
                     git.update(cx, |git, cx| git.approve(&programs, retry.clone(), cx));
                 }),
-            )],
-            window,
-            cx,
-        );
+            )], window, cx);
     }
 
     // Commits
@@ -284,21 +284,25 @@ impl Workbench {
         let shared = snapshot.head.distance.is_some_and(|(ours, _)| ours == 0);
         if amend && shared {
             let view = cx.entity();
-            choose(
-                "Change a commit that others can have?".into(),
-                "The last commit is on the server already. After changing it, you have to \
-                 combine it with the old one again.",
-                vec![(
-                    "Change it",
-                    Box::new(move |window: &mut Window, cx: &mut App| {
-                        view.update(cx, |this, cx| {
-                            this.git_after_saving(action.clone(), window, cx)
-                        });
-                    }),
-                )],
-                window,
-                cx,
-            );
+            Question::new("Change a commit that others can have?")
+                .lead("The last commit is on the server already.")
+                .note(
+                    Tone::Warning,
+                    "The server keeps the old commit",
+                    "After changing yours, you have to combine both again.",
+                )
+                .ask(
+                    vec![(
+                        "Change it",
+                        Box::new(move |window: &mut Window, cx: &mut App| {
+                            view.update(cx, |this, cx| {
+                                this.git_after_saving(action.clone(), window, cx)
+                            });
+                        }),
+                    )],
+                    window,
+                    cx,
+                );
             return;
         }
         self.commit_checked(files, action, window, cx);
@@ -347,29 +351,20 @@ impl Workbench {
         } else {
             "Commit very large files?"
         };
-        let list: Vec<_> = risks.iter().take(5).map(ToString::to_string).collect();
-        let more = if risks.len() > list.len() {
-            format!(", and {} more", risks.len() - list.len())
-        } else {
-            String::new()
-        };
-        let text = format!(
-            "{}{more}. It stays in the history, also if you delete the file later.",
-            list.join(", ")
-        );
         let view = cx.entity();
         let answer: Answer = Box::new(move |window, cx| {
             view.update(cx, |this, cx| {
                 this.git_after_saving(action.clone(), window, cx)
             });
         });
-        choose(
-            title.into(),
-            text,
-            vec![("Commit anyway", answer)],
-            window,
-            cx,
-        );
+        Question::new(title)
+            .names(risks.iter().map(ToString::to_string))
+            .note(
+                Tone::Danger,
+                "It stays in the history for ever",
+                "Also if you delete the file later.",
+            )
+            .ask(vec![("Commit anyway", answer)], window, cx);
     }
 
     /// Finds the commit of the program on the chip.
@@ -446,19 +441,23 @@ impl Workbench {
             all => format!("Discard the changes in {}?", count(all.len(), "file")),
         };
         let view = cx.entity();
-        choose(
-            title,
-            "The files go back to the last commit. The present versions go to the trash, where \
-             you can find them again.",
-            vec![(
-                "Discard",
-                Box::new(move |window: &mut Window, cx: &mut App| {
-                    view.update(cx, |this, cx| this.discard_now(&root, &changes, window, cx));
-                }),
-            )],
-            window,
-            cx,
-        );
+        Question::new(title)
+            .lead("The files go back to the last commit.")
+            .note(
+                Tone::Safe,
+                "You can find them again",
+                "The present versions go to the trash.",
+            )
+            .ask(
+                vec![(
+                    "Discard",
+                    Box::new(move |window: &mut Window, cx: &mut App| {
+                        view.update(cx, |this, cx| this.discard_now(&root, &changes, window, cx));
+                    }),
+                )],
+                window,
+                cx,
+            );
     }
 
     fn discard_now(
@@ -655,26 +654,30 @@ impl Workbench {
         cx.spawn_in(window, async move |this, cx| {
             let lost = task.await;
             this.update_in(cx, |this, window, cx| {
-                let text = match lost {
-                    Ok(0) => "All its commits are also in another branch.".to_owned(),
-                    Ok(n) => format!(
-                        "{} exist only in this branch and will be lost.",
-                        count(n, "commit")
+                let question = Question::new(format!("Delete the branch {name}?"));
+                let question = match lost {
+                    Ok(0) => question.note(
+                        Tone::Good,
+                        "No commit is lost",
+                        "All its commits are also in another branch.",
                     ),
-                    Err(error) => format!("Cannot tell whether commits will be lost. {error}"),
+                    Ok(n) => question.note(
+                        Tone::Danger,
+                        format!("{} will be lost", count(n, "commit")),
+                        "No other branch has them.",
+                    ),
+                    Err(error) => question.note(
+                        Tone::Danger,
+                        "Commits may be lost",
+                        format!("Cannot tell whether another branch has them. {error}"),
+                    ),
                 };
                 let git = this.git.clone();
                 let action = Action::DeleteBranch(name.clone());
                 let delete: Answer = Box::new(move |_, cx| {
                     git.update(cx, |git, cx| git.start(action.clone(), cx));
                 });
-                choose(
-                    format!("Delete the branch {name}?"),
-                    text,
-                    vec![("Delete", delete)],
-                    window,
-                    cx,
-                );
+                question.ask(vec![("Delete", delete)], window, cx);
             })
             .ok();
         })
@@ -694,15 +697,13 @@ impl Workbench {
         let delete: Answer = Box::new(move |_, cx| {
             git.update(cx, |git, cx| git.start(action.clone(), cx));
         });
-        let text =
-            "It disappears for everybody who uses this server. Branches on this computer stay.";
-        choose(
-            title,
-            text,
-            vec![("Delete on the server", delete)],
-            window,
-            cx,
-        );
+        Question::new(title)
+            .note(
+                Tone::Danger,
+                "It disappears for everybody who uses this server",
+                "Branches on this computer stay.",
+            )
+            .ask(vec![("Delete on the server", delete)], window, cx);
     }
 
     pub(crate) fn stash(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -721,14 +722,13 @@ impl Workbench {
             let action = Action::DropStash(commit.clone());
             git.update(cx, |git, cx| git.start(action, cx));
         });
-        let text = "The changes in it are lost.";
-        choose(
-            "Delete these changes?".into(),
-            text,
-            vec![("Delete", delete)],
-            window,
-            cx,
-        );
+        Question::new("Delete these changes?")
+            .note(
+                Tone::Danger,
+                "The changes are lost",
+                "They are in no commit.",
+            )
+            .ask(vec![("Delete", delete)], window, cx);
     }
 
     /// Goes on with a merge or rebase after the conflicts.
@@ -754,9 +754,14 @@ impl Workbench {
             git.update(cx, |git, cx| git.start(Action::Abort(operation), cx));
         });
         let title = format!("Cancel the {}?", operation.name().to_lowercase());
-        let text = "Everything goes back to how it was before. Conflicts that you have resolved \
-                    are forgotten.";
-        choose(title, text, vec![("Go back", stop)], window, cx);
+        Question::new(title)
+            .lead("Everything goes back to how it was before.")
+            .note(
+                Tone::Warning,
+                "Conflicts that you have resolved are forgotten",
+                "",
+            )
+            .ask(vec![("Go back", stop)], window, cx);
     }
 
     // Servers
@@ -852,18 +857,16 @@ impl Workbench {
         let replace: Answer = Box::new(move |_, cx| {
             git.update(cx, |git, cx| git.start(Action::Push(Push::Replace), cx));
         });
-        let text = format!(
-            "{} there will vanish for everybody. Git refuses if somebody has pushed something \
-             that you have not seen yet.",
-            count(theirs, "commit")
-        );
-        choose(
-            format!("Replace {upstream} with your branch?"),
-            text,
-            vec![("Replace", replace)],
-            window,
-            cx,
-        );
+        Question::new(format!("Replace {upstream} with your branch?"))
+            .note(
+                Tone::Danger,
+                format!(
+                    "{} on the server will vanish for everybody",
+                    count(theirs, "commit")
+                ),
+                "Git refuses if somebody has pushed something that you have not seen yet.",
+            )
+            .ask(vec![("Replace", replace)], window, cx);
     }
 
     pub(crate) fn clone_repository(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -1097,43 +1100,47 @@ fn show_origin(
     window: &mut Window,
     cx: &mut App,
 ) {
-    let mut text = versions::describe_chip(origin);
-    if !origin.changed.is_empty() {
-        let names: Vec<_> = origin.changed.iter().take(5).cloned().collect();
-        let more = origin.number_changed - names.len();
-        text.push_str(&format!("\nChanged: {}", names.join(", ")));
-        if more > 0 {
-            text.push_str(&format!(" and {more} more"));
+    let (tone, headline) = match (origin.is_current, origin.known) {
+        (true, _) => (Tone::Good, "The chip has the last build"),
+        (false, true) => (Tone::Warning, "The chip has another build of this project"),
+        (false, false) => (Tone::Warning, "The chip has an unknown program"),
+    };
+    let detail = match (origin.known, origin.is_current) {
+        (true, _) => versions::describe(origin),
+        (false, true) => {
+            "Its commit was not noted. Build again in a Git repository to note it.".into()
         }
-    }
+        (false, false) => "This computer has not built it, or no longer remembers it.".into(),
+    };
+    let mut question = Question::new("Program on the chip")
+        .cancel("Close")
+        .note(tone, headline, detail);
     if let Some(time) = origin.built {
         let time = versions::ago(time, versions::now()).to_lowercase();
-        text.push_str(&format!("\nCompiled {time}."));
+        question = question.lead(format!("Compiled {time}."));
     }
-    let view = view.clone();
+    if !origin.changed.is_empty() {
+        question = question
+            .note(
+                Tone::Info,
+                format!(
+                    "{} changed since that commit",
+                    count(origin.number_changed, "file")
+                ),
+                "",
+            )
+            .names(origin.changed.iter().cloned());
+    }
     let has_history = origin
         .commit
         .as_ref()
         .is_some_and(|c| !c.subject.is_empty());
-    window.open_alert_dialog(cx, move |dialog, _, _| {
-        let view = view.clone();
-        let history = Button::new("origin-history")
-            .label("Show history")
-            .on_click(move |_, window, cx| {
-                window.close_dialog(cx);
-                view.update(cx, |this, cx| this.show_history(None, window, cx));
-            });
-        let close = Button::new("origin-close").primary().label("Close");
-        let close = close.on_click(|_, window, cx| window.close_dialog(cx));
-        dialog
-            .title("Program on the chip")
-            .description(text.clone())
-            .footer(
-                DialogFooter::new()
-                    .children(has_history.then_some(history))
-                    .child(close),
-            )
+    let view = view.clone();
+    let history: Answer = Box::new(move |window, cx| {
+        view.update(cx, |this, cx| this.show_history(None, window, cx));
     });
+    let answers = has_history.then_some(("Show history", history));
+    question.ask(answers.into_iter().collect(), window, cx);
 }
 
 /// The next step for frequent problems. Only for advice: nothing depends on it.

@@ -4,6 +4,7 @@ use crate::preferences::{
     controls::{choice, muted, option},
     starter_tools,
 };
+use crate::question::{Tone, notice};
 use gpui_kit::{
     component::{
         ActiveTheme as _, Disableable as _, Sizable as _, WindowExt as _,
@@ -879,7 +880,7 @@ impl Render for Wizard {
                 .children(
                     self.problem
                         .clone()
-                        .map(|text| div().text_sm().text_color(cx.theme().danger).child(text)),
+                        .map(|text| notice(Tone::Danger, text, cx).flex_none()),
                 )
                 .child(buttons),
         )

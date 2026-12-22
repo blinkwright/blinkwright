@@ -1494,6 +1494,31 @@ fn replaces_in_open_and_closed_files(cx: &mut TestAppContext) {
     });
 }
 
+#[gpui_kit::test]
+fn enter_answers_only_when_nothing_is_lost(cx: &mut TestAppContext) {
+    use crate::question::{Answer, Question, Tone};
+    let project = Project::new("question");
+    fs::write(project.file("main.c"), "int main;\n").unwrap();
+    let (_, mut cx) = open(&project, cx);
+    let answered = std::rc::Rc::new(std::cell::Cell::new(0));
+    for tone in [Tone::Warning, Tone::Danger] {
+        let count = answered.clone();
+        let answer: Answer = Box::new(move |_, _| count.set(count.get() + 1));
+        cx.update(|window, cx| {
+            let question = Question::new("Go on?").note(tone, "Look", "");
+            question.ask(vec![("Go on", answer)], window, cx);
+        });
+        cx.run_until_parked();
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+        assert_eq!(answered.get(), 1, "{tone:?}");
+    }
+    assert!(cx.update(|window, cx| window.has_active_dialog(cx)));
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    assert!(!cx.update(|window, cx| window.has_active_dialog(cx)));
+}
+
 /// With the real clangd. Skipped on computers without it.
 #[gpui_kit::test]
 fn applies_a_correction_of_clangd(cx: &mut TestAppContext) {

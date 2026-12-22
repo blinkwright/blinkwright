@@ -5,7 +5,9 @@
 
 use std::hash::{DefaultHasher, Hash, Hasher};
 
-use api::{OptionByte, OptionBytes, OptionChange, OptionPlan, OptionStep};
+use api::{
+    EffectKind, OptionByte, OptionBytes, OptionChange, OptionEffect, OptionPlan, OptionStep,
+};
 
 use crate::{Result, error};
 
@@ -65,7 +67,7 @@ pub(crate) fn plan(now: &OptionBytes, wanted: &[OptionChange]) -> Result<OptionP
     });
     Ok(OptionPlan {
         confirm: code(now, &steps),
-        warnings: warnings(&steps),
+        effects: effects(&steps),
         erases: target == Some(OPEN),
         // A chip that was protected does not get its program back.
         back: back.collect(),
@@ -152,31 +154,47 @@ fn protected_parts(option: &OptionByte, value: u32) -> Option<String> {
     })
 }
 
-fn warnings(steps: &[OptionStep]) -> Vec<String> {
-    let mut list = vec!["The chip is reset, and the program waits at its start.".to_owned()];
+/// What is lost comes first.
+fn effects(steps: &[OptionStep]) -> Vec<OptionEffect> {
+    use EffectKind::{Loss, Note, Warning};
+    let mut list = Vec::new();
     for step in steps {
-        let text = match (step.name.as_str(), step.to) {
-            (READ_PROTECTION, OPEN) => {
-                "The chip erases its whole flash. The program is lost and must be written again."
-            }
-            (READ_PROTECTION, _) => {
-                "Nobody can read the flash with a debugger any more. Without erasing the whole \
-                 flash there is no way back."
-            }
-            ("WDG_SW", 0) => {
-                "The watchdog runs from the start. A program that does not serve it is reset again \
-                 and again."
-            }
-            (name, to) if WRITE_PROTECTION.contains(&name) && to & step.from != step.from => {
-                "Protected parts of the flash cannot be programmed until the protection is \
-                 removed."
-            }
-            ("BOR_LEV", _) => "Below the new voltage the chip stays in reset.",
+        list.push(match (step.name.as_str(), step.to) {
+            (READ_PROTECTION, OPEN) => (
+                Loss,
+                "The whole flash is erased",
+                "The program is lost and must be written again.",
+            ),
+            (READ_PROTECTION, _) => (
+                Loss,
+                "The only way back erases the whole flash",
+                "Until then, nobody can read the flash with a debugger.",
+            ),
+            ("WDG_SW", 0) => (
+                Warning,
+                "The watchdog runs from the start",
+                "A program that does not serve it is reset again and again.",
+            ),
+            (name, to) if WRITE_PROTECTION.contains(&name) && to & step.from != step.from => (
+                Warning,
+                "Protected sectors cannot be programmed",
+                "Not until the protection is removed again.",
+            ),
+            ("BOR_LEV", _) => (
+                Warning,
+                "Check the supply voltage",
+                "Below the new level the chip stays in reset.",
+            ),
             _ => continue,
-        };
-        list.push(text.to_owned());
+        });
     }
-    list
+    list.push((Note, "The chip is reset", "The program waits at its start."));
+    let effect = |(kind, headline, detail): (EffectKind, &str, &str)| OptionEffect {
+        kind,
+        headline: headline.into(),
+        detail: detail.into(),
+    };
+    list.into_iter().map(effect).collect()
 }
 
 /// Belongs to this change of these option bytes. Another state gives another

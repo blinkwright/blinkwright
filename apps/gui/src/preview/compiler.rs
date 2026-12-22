@@ -2,6 +2,7 @@
 //! the project.
 use super::{Snapshot, memory::changed_lines};
 use crate::preferences::controls::{choice, muted, row, switch, text_field};
+use crate::question::{Tone, note, notice};
 use gpui_kit::{
     component::{
         ActiveTheme as _, Sizable as _, WindowExt as _,
@@ -498,16 +499,18 @@ impl Build {
         let mut body = v_flex()
             .gap_3()
             .child(self.summary(cx))
-            .child(
-                div()
-                    .text_sm()
-                    .child("Rebuild after saving to use the new settings."),
-            )
+            .child(notice(
+                Tone::Info,
+                "Rebuild after saving to use the new settings.",
+                cx,
+            ))
             .when(!old.is_empty(), |body| {
-                body.child(div().text_sm().text_color(cx.theme().warning).child(format!(
-                    "The build no longer writes {}. Copies from earlier builds stay in the build folder until you delete them.",
-                    old.join(", ")
-                )))
+                body.child(note(
+                    Tone::Warning,
+                    format!("The build no longer writes {}", old.join(", ")),
+                    "Copies from earlier builds stay in the build folder until you delete them.",
+                    cx,
+                ))
             })
             .child(
                 h_flex().child(
@@ -621,12 +624,11 @@ impl Render for Build {
                     .overflow_y_scroll()
                     .child(body),
             )
-            .children(self.error.as_ref().map(|e| {
-                div()
-                    .text_sm()
-                    .text_color(cx.theme().danger)
-                    .child(e.clone())
-            }))
+            .children(
+                self.error
+                    .as_ref()
+                    .map(|e| notice(Tone::Danger, e.clone(), cx).flex_none()),
+            )
             .child(
                 h_flex()
                     .border_t_1()

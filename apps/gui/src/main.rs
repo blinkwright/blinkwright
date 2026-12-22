@@ -24,6 +24,7 @@ mod preferences;
 mod preview;
 mod problems;
 mod project_file;
+mod question;
 mod register_hover;
 mod search;
 mod shell;

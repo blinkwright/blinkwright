@@ -47,6 +47,17 @@ blinkwright -C firmware/boards/f446re test-board   # tests a real board
 - Error messages tell the user what to do next.
 - A bug gets a test that fails without the fix. If only a real chip shows it, add a check to `apps/cli/src/board_test.rs`.
 
+## Rules for the window
+
+The interface is what makes Blinkwright better than other IDEs, so clarity comes before everything else.
+
+- The user must understand a dialog without reading all of it. Ask with `Question` in `apps/gui/src/question.rs`: old and new value large, what is lost in red with an icon, then warnings, then the way back.
+- A headline says enough to decide, and one short sentence below it explains. Never write a paragraph of equal grey text.
+- Warnings and errors use `note` or `notice` from the same file, not only coloured text.
+- What the user looks for has the strongest contrast. Grey is for names and hints that can be skipped.
+- A button says what it does. It is red only if something is lost, and then Enter does not choose it.
+- Look at a picture in the dark and in the light theme before it is done.
+
 ## Rules for the documents
 
 - A function is `done` only with a test or a picture as proof. What debugs real chips stays `preview` until it was tested on them.

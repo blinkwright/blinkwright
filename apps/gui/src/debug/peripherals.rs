@@ -31,7 +31,10 @@ use super::{
     session::{Session, ask},
     text_note,
 };
-use crate::dialogs;
+use crate::{
+    dialogs,
+    question::{Answer, Question, Tone},
+};
 
 /// How often visible registers are read while the program runs.
 const REFRESH: Duration = Duration::from_millis(250);
@@ -552,21 +555,16 @@ impl PeripheralsView {
 
     fn delete_group(&mut self, name: String, window: &mut Window, cx: &mut Context<Self>) {
         let view = cx.weak_entity();
-        dialogs::confirm(
-            "Delete this group?",
-            format!(
-                "{name} is removed from the project. The registers themselves stay as they are."
-            ),
-            "Delete",
-            move |_, cx| {
-                view.update(cx, |this, cx| {
-                    this.change_groups(|groups| groups.retain(|group| group.name != name), cx);
-                })
-                .ok();
-            },
-            window,
-            cx,
-        );
+        let title = format!("Delete the group {name}?");
+        let answer: Answer = Box::new(move |_: &mut Window, cx: &mut App| {
+            view.update(cx, |this, cx| {
+                this.change_groups(|groups| groups.retain(|group| group.name != name), cx);
+            })
+            .ok();
+        });
+        Question::new(title)
+            .note(Tone::Info, "The registers themselves stay as they are", "")
+            .ask(vec![("Delete", answer)], window, cx);
     }
 
     pub fn toggle(&mut self, register: &str, cx: &mut Context<Self>) {
