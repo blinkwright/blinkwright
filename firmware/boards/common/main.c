@@ -20,15 +20,34 @@ volatile uint32_t ticks_ms;
 volatile struct wave wave = {.step = 25};
 volatile int32_t average;
 
+#define TIMER_HZ 5000u
+
 void SysTick_Handler(void)
 {
+#ifndef BOARD_nrf52
     ticks_ms++;
+#endif
+}
+
+/* SysTick of an nRF52 stands still while the core sleeps, but not while a
+ * debugger is connected. So its time comes from the timer. */
+static void count_time(void)
+{
+#ifdef BOARD_nrf52
+    static uint32_t calls;
+
+    if (++calls == TIMER_HZ / 1000u) {
+        calls = 0;
+        ticks_ms++;
+    }
+#endif
 }
 
 /* A triangle between -1000 and 1000. */
 void Timer_Handler(void)
 {
     timer_clear();
+    count_time();
     wave.level += wave.step;
     if (wave.level >= 1000 || wave.level <= -1000) {
         wave.step = -wave.step;
@@ -87,7 +106,7 @@ int main(void)
     SYST_RVR = SystemCoreClock / 1000u - 1u;
     SYST_CVR = 0;
     SYST_CSR = 7u;
-    timer_start(5000);
+    timer_start(TIMER_HZ);
     print("started\n");
 
     for (;;) {

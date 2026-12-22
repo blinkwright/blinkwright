@@ -5,6 +5,7 @@ use symbols::{Context, register};
 
 use crate::{Result, core::Core};
 
+const VTOR: u32 = 0xE000_ED08;
 const CFSR: u32 = 0xE000_ED28;
 const HFSR: u32 = 0xE000_ED2C;
 const MMFAR: u32 = 0xE000_ED34;
@@ -23,6 +24,12 @@ pub(crate) fn explain(core: &mut Core, crashed: bool) -> Result<Vec<String>> {
     if !(3..=6).contains(&exception) {
         return Ok(Vec::new());
     }
+    // Such a chip crashes at once, and the reasons of the core mislead.
+    if is_empty(core)? {
+        let text =
+            "There is no program on the chip: its flash is empty. Start debugging to write one";
+        return Ok(vec![text.into()]);
+    }
     let status = core.word(CFSR)?;
     let hard = core.word(HFSR)?;
     let memory = core.word(MMFAR)?;
@@ -34,10 +41,18 @@ pub(crate) fn explain(core: &mut Core, crashed: bool) -> Result<Vec<String>> {
     Ok(reasons)
 }
 
+/// Whether the core would start from erased flash.
+pub(crate) fn is_empty(core: &mut Core) -> Result<bool> {
+    if core.architecture != Architecture::Arm {
+        return Ok(false);
+    }
+    let vectors = core.word(VTOR)?;
+    Ok(core.word(vectors)? == u32::MAX && core.word(vectors + 4)? == u32::MAX)
+}
+
 /// A Cortex-M0, M0+ or M23 has no registers that tell the reason. The
 /// instruction that failed and the registers that it has used still show it.
 fn small_core(core: &mut Core) -> Result<Option<String>> {
-    const VTOR: u32 = 0xE000_ED08;
     let vectors = core.word(VTOR)?;
     let handler = core.word(vectors + 3 * 4)? & !1;
     let back = core.read(Architecture::Arm.general(14))?;

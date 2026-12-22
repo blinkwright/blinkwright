@@ -1103,12 +1103,16 @@ fn show_origin(
     let (tone, headline) = match (origin.is_current, origin.known) {
         (true, _) => (Tone::Good, "The chip has the last build"),
         (false, true) => (Tone::Warning, "The chip has another build of this project"),
+        (false, false) if origin.is_empty => (Tone::Info, "The chip has no program"),
         (false, false) => (Tone::Warning, "The chip has an unknown program"),
     };
     let detail = match (origin.known, origin.is_current) {
         (true, _) => versions::describe(origin),
         (false, true) => {
             "Its commit was not noted. Build again in a Git repository to note it.".into()
+        }
+        (false, false) if origin.is_empty => {
+            "Its flash is empty. Start debugging to write one.".into()
         }
         (false, false) => "This computer has not built it, or no longer remembers it.".into(),
     };

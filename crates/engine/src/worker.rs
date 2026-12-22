@@ -1425,6 +1425,7 @@ impl Worker {
             Some(build) => versions::origin(&folder, build, is_current),
             None => api::ProgramOrigin {
                 is_current,
+                is_empty: !is_current && crate::fault::is_empty(core)?,
                 ..api::ProgramOrigin::default()
             },
         })
@@ -1565,6 +1566,10 @@ impl Worker {
             (Some(file), true) => project::images(&self.folder, &project, file),
             _ => Vec::new(),
         };
+        if files.len() > 1 {
+            // Before anything is erased. The last one would win where two meet.
+            project::export::Image::read(&files).map_err(Error)?;
+        }
         let opened = open::open(&self.folder, &project, &files)?;
         let mut session = Session::new(opened, &project, &self.program)?;
         let program = &self.program;

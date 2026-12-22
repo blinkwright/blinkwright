@@ -55,7 +55,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** Click beside a line in the window, and a real board stops there.
 
-15 of 17 functions done, 2 in preview.
+16 of 17 functions done, 1 in preview.
 
 ### Work to do
 
@@ -65,7 +65,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 - [x] Find connected probes
 - [x] Identify an STM32 without reset or halt
-- [ ] J-Link: full control *(preview)*
+- [x] J-Link: full control
 - [ ] ST-LINK/V2, V2-1, V3: full control *(preview)*
 - [x] Attach to a running program without reset
 - [x] Window, command line and assistants share one session
@@ -229,7 +229,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** Program and debug an nRF5x or an ESP32 board as easily as an STM32, with or without Zephyr.
 
-6 of 18 functions done, 10 in preview.
+9 of 18 functions done, 7 in preview.
 
 ### Work to do
 
@@ -239,17 +239,17 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 ### Functions
 
-- [ ] Nordic nRF5x: identify and program *(preview)*
+- [x] Nordic nRF5x: identify and program
 - [ ] Nordic nRF5x: full debugging *(preview)*
 - [ ] Nordic nRF5x: unlock a protected chip
-- [ ] Nordic nRF5x: program a SoftDevice or a bootloader together with the program *(preview)*
+- [x] Nordic nRF5x: program a SoftDevice or a bootloader together with the program
 - [ ] Nordic nRF5x: keep the radio alive at a breakpoint
 - [ ] Zephyr: open, build and program projects *(preview)*
 - [x] Zephyr: choose the board from a list
 - [x] Zephyr: find, explain and change the options of Kconfig
 - [x] Zephyr: devices, pins and settings of the devicetree
 - [x] Zephyr: connect parts to I2C and SPI and choose pins in the devicetree
-- [ ] Zephyr: threads with their stacks and state *(preview)*
+- [x] Zephyr: threads with their stacks and state
 - [ ] ESP32: program through USB or a serial port *(preview)*
 - [ ] ESP32: open and build ESP-IDF projects *(preview)*
 - [ ] ESP32: serial monitor that explains a crash with source lines *(preview)*

@@ -77,6 +77,7 @@ The interface is what makes Blinkwright better than other IDEs, so clarity comes
 - A core does not step away from an address with a breakpoint. The J-Link library and QEMU take care of it, the ST-LINK does not. Step only through `Session::step_core`.
 - J-Link's library lets a program crash without stopping, and each reset by the library switches off what stops the core. `reset_and_halt` in `crates/probe-jlink` sets it again.
 - An nRF52832 answers the debugger with zeros where no memory is, without an error. The program itself crashes there.
+- SysTick of an nRF52 stands still while the core sleeps, but not while a debugger is connected. A program that takes its time from it works only with the debugger. Look at the serial port after `detach`.
 - On an nRF54L the program itself keeps the debug port open after a reset, in `SystemInit` of Nordic. A program without that code may lock the debugger out until the whole chip is erased. Test with a program of Zephyr, and look for `nrf54l_handle_approtect` in it before writing.
 - A reset of an ESP32-C6 clears its breakpoints, but OpenOCD and the emulator keep them in their lists. `insert_again` in `crates/probe-esp` sets them again, also when the program restarts the chip.
 - The trace unit (ITM) of a Cortex-M stays on after a session and after a reset. If nobody takes its text, a program that prints over SWO waits forever. `swo::stop_left_over` in `crates/probe` switches it off.

@@ -12,7 +12,7 @@ The editor, the build, the debugger, the command line and the MCP server work wi
 | NUCLEO-F401RE | Its ST-LINK/V2-1 | All checks passed, also with FreeRTOS, ThreadX, LLVM and in the window |
 | NUCLEO-F031K6 | Its ST-LINK/V2-1 | All 17 checks that apply passed, also in the window |
 | STM32F746G-DISCO | Its ST-LINK/V2-1, and the same turned into a J-Link | All checks passed with both |
-| nRF52-DK | Its J-Link | All checks passed, also with Zephyr |
+| nRF52-DK | Its J-Link | All checks passed, also with Zephyr and in the window |
 | nRF54L15-DK | Its J-Link | All 17 checks that apply passed, with Zephyr |
 | Adafruit ESP32-C6 Feather | USB of the chip | All checks passed |
 
@@ -20,6 +20,10 @@ The details are in [hardware.md](hardware.md).
 
 ## Current development
 
+- The nRF52-DK passed all checks again, with the board program and with Zephyr, the automatic run of the window, and sessions over MCP with both programs. The threads and objects of Zephyr were what the program makes, and there is now a test for them with the emulated chip.
+- Its flash was empty at first. Blinkwright then spoke of a stack overflow and an unknown program. Now it says that there is no program, with protocol +35.
+- A small bootloader in `extra` was written with the program and started it. Two parts at the same address were written over each other before, without a word. Now nothing is written, and the message names the address. A missing file is named too. A SoftDevice of Nordic and MCUboot were not tried.
+- On the nRF52-DK the time of the board program stood still without a debugger. The fault was in the program: SysTick of an nRF52 stops while the core sleeps. Its time now comes from the timer. Zephyr was not affected.
 - The NUCLEO-F031K6 with its ST-LINK/V2-1 passed all 17 checks that apply, and the automatic run of the window. Its HAL starter changed the LED pin every 500 ms, its plain starter ran, and the heap of newlib-nano and semihosting gave the right result in 4 KB of RAM.
 - Its option bytes were refused before, because the engine knew the names of only 18 STM32 families. It now knows 70, from the files of STM32CubeProgrammer. The values were the same as those that ST's program shows. Only the families on tested boards were seen on a chip.
 - Breakpoints and data breakpoints of an assistant go when its MCP server ends, also if it was killed. Those of the window and the command line stay. Before, they stopped the program of whoever came next.
@@ -202,13 +206,14 @@ The [community validation plan](delivery.md#community-hardware-validation-and-ai
    1. Adafruit ESP32 Feather (ESP-WROOM-32): J-Link at GPIO 12 to 15, and USB for its power and serial port.
    2. An own board with an ESP32-WROOM-32D: the same, if these pins can be reached.
    3. nRF54LM20-DK and nRF9151-DK, with the programs of Zephyr. Read the protection first, because unlocking erases the chip.
-2. **The window with more boards.** So far only the NUCLEO-F446RE with J-Link, and the NUCLEO-F401RE and F031K6 with ST-LINK were used in it. The checks by hand in [hardware.md](hardware.md) belong to it.
+2. **The window with more boards.** So far only the NUCLEO-F446RE with J-Link, the NUCLEO-F401RE and F031K6 with ST-LINK, and the nRF52-DK were used in it. The checks by hand in [hardware.md](hardware.md) belong to it.
 3. **A look at the window together with the owner**: threads, timing, settings. It was built while the monitor was off.
 4. Set what real boards have proven to `done` in `features.toml`.
 5. Then the roadmap: registers of the other core of an ESP32, unlock a Nordic chip, both cores of an nRF5340.
 
 ## Known problems
 
+- A program of Zephyr can stop at its start in `kernel.h` in place of `main.c`, if `main` begins with a function that the compiler has put into it.
 - QEMU 9.2.4 and 8.2.6 hang at the first data breakpoint, and 9.2.4 loses what the debugger writes to peripherals. Linux distributions may have such versions. QEMU 11.2 works. Blinkwright refuses versions before 10 for Arm chips. Version 10 was not tried.
 - If another debugger leaves an ESP32-C6 halted, its watchdog resets it, and the next connection takes 5 seconds.
 - If a program on an ESP32 restarts the chip, breakpoints in its RAM can be lost. Those in the flash are set again.

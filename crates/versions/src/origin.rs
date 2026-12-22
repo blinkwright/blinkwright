@@ -54,6 +54,9 @@ pub fn origin(folder: &Path, build: &Build, is_current: bool) -> ProgramOrigin {
 
 /// What the chip has, and from which commit it is.
 pub fn describe_chip(origin: &ProgramOrigin) -> String {
+    if origin.is_empty {
+        return "The chip has no program: its flash is empty.".into();
+    }
     let text = match (origin.known, origin.is_current) {
         (true, true) => "The chip has the last build.",
         (true, false) => "The chip has another build of this project.",

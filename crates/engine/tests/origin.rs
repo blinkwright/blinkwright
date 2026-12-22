@@ -97,6 +97,16 @@ fn identify(folder: &Path, elf: &Path) {
     let origin = client.call(&IdentifyProgram {}).unwrap();
     assert!(origin.known && origin.is_current);
     assert_eq!(origin.changed, ["ready.bin"]);
+
+    // Erased flash is no unknown program.
+    client
+        .call(&WriteMemory {
+            address: "0x08000000".into(),
+            data: vec![0xFF; 1024],
+        })
+        .unwrap();
+    let origin = client.call(&IdentifyProgram {}).unwrap();
+    assert!(origin.is_empty && !origin.known && !origin.is_current);
     client.call(&Shutdown {}).ok();
 }
 

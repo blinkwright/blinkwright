@@ -71,7 +71,7 @@ impl Image {
         for file in files {
             if !file.is_file() {
                 return Err(format!(
-                    "Cannot find {}. Build the project first.",
+                    "Cannot find {}. Build the project, and check `extra` in blinkwright.toml.",
                     file.display()
                 ));
             }

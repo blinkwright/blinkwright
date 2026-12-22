@@ -452,6 +452,9 @@ pub struct ProgramOrigin {
     pub known: bool,
     /// It is the program that the project has built last.
     pub is_current: bool,
+    /// There is no program: the flash is empty.
+    #[serde(default)]
+    pub is_empty: bool,
     /// Seconds since 1970.
     pub built: Option<i64>,
     /// The ELF file, below the folder of the project.

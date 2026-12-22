@@ -16,7 +16,7 @@ function(board name core family irq START FLASH RAM)
         ${common}/startup.c ${common}/board_${family}.c ${common}/main.c)
     set_target_properties(${name} PROPERTIES
         SUFFIX .elf LINK_DEPENDS ${CMAKE_BINARY_DIR}/memory.ld)
-    target_compile_definitions(${name} PRIVATE TIMER_IRQ=${irq}u)
+    target_compile_definitions(${name} PRIVATE TIMER_IRQ=${irq}u BOARD_${family})
     target_compile_options(${name} PRIVATE
         -mcpu=${core} -mthumb -Og -g3 -Wall -Wextra -ffunction-sections -fdata-sections)
     target_link_options(${name} PRIVATE

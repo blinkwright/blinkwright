@@ -1270,10 +1270,12 @@ async fn board(
         stopped(api::Reason::Breakpoint),
     )
     .await?;
-    // Nordic's chips have other peripherals.
-    if !folder.ends_with("nrf52dk") {
-        registers(workbench, picture, cx).await?;
-    }
+    let names = if folder.ends_with("nrf52dk") {
+        &NORDIC
+    } else {
+        &STM32
+    };
+    registers(workbench, names, picture, cx).await?;
 
     cx.update(|_, cx| workbench.update(cx, |this, cx| this.toggle_breakpoint(row, cx)))?;
     bottom.update(cx, |bottom, cx| bottom.select(Tab::Plot, cx));
@@ -1295,8 +1297,9 @@ async fn board(
         bottom.update(cx, |bottom, cx| bottom.select(tab, cx));
         cx.background_executor().timer(SETTLE * 3).await;
         if tab == Tab::Peripherals {
+            let timer = names.timer.split('.').next().unwrap_or_default();
             let view = bottom.read_with(cx, |bottom, _| bottom.peripherals());
-            view.update(cx, |view, cx| view.show("TIM2", cx));
+            view.update(cx, |view, cx| view.show(timer, cx));
             cx.background_executor().timer(SETTLE * 2).await;
         }
         picture(name, cx).await?;
@@ -1421,9 +1424,37 @@ async fn board(
     Ok(())
 }
 
+/// The registers of the board program that the window is tried with.
+struct Names {
+    /// One that is not zero while the timer runs, and others.
+    timer: &'static str,
+    others: &'static [&'static str],
+    /// Received data, on the chips that have it.
+    received: &'static [&'static str],
+    search: &'static str,
+    code: &'static str,
+}
+
+const STM32: Names = Names {
+    timer: "TIM2.CR1",
+    others: &["TIM2.CNT", "USART2.CR1"],
+    received: &["USART2.DR", "USART1.RDR"],
+    search: "tim2.cr",
+    code: "TIM2->CR1",
+};
+
+const NORDIC: Names = Names {
+    timer: "TIMER0.INTENSET",
+    others: &["TIMER0.CC0", "UART0.BAUDRATE"],
+    received: &["UART0.RXD"],
+    search: "timer0.pre",
+    code: "NRF_TIMER0->INTENSET",
+};
+
 /// Own groups, search, marks, and registers that change when they are read.
 async fn registers(
     workbench: &Entity<Workbench>,
+    names: &Names,
     picture: &impl AsyncFn(&str, &mut AsyncWindowContext) -> Outcome,
     cx: &mut AsyncWindowContext,
 ) -> Outcome {
@@ -1432,8 +1463,8 @@ async fn registers(
     bottom.update(cx, |bottom, cx| bottom.select(Tab::Peripherals, cx));
     let view = bottom.read_with(cx, |bottom, _| bottom.peripherals());
     view.update(cx, |view, cx| {
-        view.add_group("Board", Some("TIM2.CNT".into()), cx);
-        for register in ["TIM2.CR1", "USART2.CR1", "USART2.DR", "USART1.RDR"] {
+        view.add_group("Board", Some(names.timer.into()), cx);
+        for register in names.others.iter().chain(names.received) {
             view.toggle_member("Board", register, cx);
         }
         view.show_group("Board", cx);
@@ -1442,16 +1473,16 @@ async fn registers(
     session.update(cx, |session, cx| session.step(api::StepKind::Over, cx));
     cx.background_executor().timer(SETTLE * 3).await;
     let values = view.read_with(cx, |view, _| view.read_values().clone());
-    if values.get("TIM2.CR1").is_none_or(|value| value & 1 == 0) {
+    if values.get(names.timer).is_none_or(|value| *value == 0) {
         return Err(format!("the timer does not run: {values:?}").into());
     }
-    if values.contains_key("USART2.DR") || values.contains_key("USART1.RDR") {
+    if names.received.iter().any(|name| values.contains_key(*name)) {
         return Err("received data was read without a question".into());
     }
     picture("board-register-group", cx).await?;
     cx.update(|window, cx| {
         let search = view.read(cx).search();
-        search.update(cx, |search, cx| search.set_value("tim2.cr", window, cx));
+        search.update(cx, |search, cx| search.set_value(names.search, window, cx));
     })?;
     cx.background_executor().timer(SETTLE * 3).await;
     picture("board-register-search", cx).await?;
@@ -1474,16 +1505,18 @@ async fn registers(
     };
     filter("TICKS", cx)?;
     cx.background_executor().timer(SETTLE * 2).await;
-    let (names, value) = variables.read_with(cx, |view, cx| {
+    let (shown, value) = variables.read_with(cx, |view, cx| {
         (view.names(cx), view.value("ticks_ms").is_some())
     });
-    if names != ["ticks_ms"] || !value {
-        return Err(format!("the filter shows {names:?}").into());
+    if shown != ["ticks_ms"] || !value {
+        return Err(format!("the filter shows {shown:?}").into());
     }
     filter("", cx)?;
     // The code of the board writes numbers, not names of registers.
-    let code = Rope::from("TIM2->CR1 |= 1;");
-    let hint = cx.update(|_, cx| register_hover::explain(&session.downgrade(), &code, 7, cx))?;
+    let code = Rope::from(names.code);
+    let hint = cx.update(|_, cx| {
+        register_hover::explain(&session.downgrade(), &code, names.code.len() - 1, cx)
+    })?;
     let hint = hint.ok_or("no register at the cursor")?.await;
     if !hint.as_ref().is_some_and(|hint| hint.contains("Now `0x")) {
         return Err(format!("the hint has no value: {hint:?}").into());

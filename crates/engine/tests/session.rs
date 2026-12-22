@@ -1251,6 +1251,16 @@ fn writes_a_program_without_debugging() {
     };
     debugger.call(WriteProgram {});
     assert_eq!(debugger.call(GetStatus {}).state, State::Disconnected);
+
+    // A bootloader that is not there, and one in the place of the program.
+    let mut project = project::Project::load(&debugger.folder).unwrap();
+    project.build.extra = vec!["boot.hex".into()];
+    project.save(&debugger.folder).unwrap();
+    assert!(debugger.fails(WriteProgram {}).contains("Cannot find"));
+    let four_bytes = ":020000040800F2\n:0400000001020304F2\n:00000001FF\n";
+    fs::write(debugger.folder.join("boot.hex"), four_bytes).unwrap();
+    let reason = debugger.fails(WriteProgram {});
+    assert!(reason.contains("Two parts of the program use"), "{reason}");
 }
 
 #[test]
@@ -1612,4 +1622,49 @@ fn shows_threads_and_objects_of_threadx() {
     assert_eq!(waiting("numbers"), ["worker"]);
     assert_eq!(object("blocks").count, Some(1));
     assert!(object("beat").timer.is_some() && object("once").timer.is_some());
+}
+
+/// Built for the emulated board `mps2/an386`, as `firmware/zephyr` says.
+#[test]
+fn shows_threads_and_objects_of_zephyr() {
+    let build = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../firmware/zephyr/build");
+    if !build.join("zephyr/zephyr.elf").is_file() {
+        eprintln!("skipped: firmware/zephyr is not built");
+        return;
+    }
+    let Some(debugger) = Debugger::open("zephyr", "zephyr/zephyr.elf", "AN386") else {
+        return;
+    };
+    debugger.call(Connect { program: true });
+    // The first line of `main` is a function of the system without a call.
+    while debugger.stop().reason != Reason::Start {}
+    debugger.call(Run {});
+    thread::sleep(Duration::from_secs(1));
+    debugger.call(Pause {});
+
+    let threads = debugger.call(GetThreads {});
+    assert_eq!(threads.system, "Zephyr");
+    let thread = |name: &str| {
+        let mut all = threads.threads.iter();
+        all.find(|one| one.name == name).unwrap()
+    };
+    assert_eq!(thread("parked_id").state, ThreadState::Suspended);
+    assert_eq!(thread("blinker_id").state, ThreadState::Sleeping);
+    assert_eq!(thread("worker_id").state, ThreadState::Waiting);
+    assert_eq!(thread("main").priority, 9);
+    let stack = thread("worker_id").stack.unwrap();
+    assert_eq!(stack.size, 768);
+    assert!(stack.highest.is_some_and(|most| most > 0 && most < 768));
+
+    let objects = debugger.call(GetObjects {}).objects;
+    let object = |name: &str| {
+        let mut all = objects.iter();
+        all.find(|one| one.name.as_deref() == Some(name)).unwrap()
+    };
+    assert_eq!(object("ready").count, Some(2));
+    assert_eq!(object("bus.lock").owner.as_deref(), Some("parked_id"));
+    assert_eq!(object("bus.lock").waiting[0].name, "waiter_id");
+    assert_eq!(object("queue").waiting[0].name, "worker_id");
+    assert_eq!(object("signals").bits, Some(5));
+    assert!(object("beat").timer.is_some());
 }
