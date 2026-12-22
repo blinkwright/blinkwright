@@ -26,6 +26,9 @@ pub const ENGINE_ARGUMENT: &str = "engine";
 const REQUEST_QUEUE: usize = 64;
 const MAX_PENDING: usize = 256;
 const START_TIME: Duration = Duration::from_secs(5);
+/// How long a new client waits for an engine that works for another one.
+const BUSY_TIME: Duration = Duration::from_secs(60);
+const TIMED_OUT: &str = "Timed out";
 
 type Answer = Result<serde_json::Value, Failure>;
 type OnAnswer = Box<dyn FnOnce(Answer) + Send>;
@@ -56,8 +59,11 @@ impl Client {
             Err(_) => start(&folder)?,
         };
         let client = Self::new(stream, on_event);
-        match client.call(&api::GetProtocol {}) {
+        match client.wait(&api::GetProtocol {}, BUSY_TIME, || false) {
             Ok(version) if version == api::VERSION => Ok(client),
+            Err(failure) if failure.message.starts_with(TIMED_OUT) => Err(io::Error::other(
+                "the engine of this project is busy, for example with reading much memory. Wait until it has finished, then try again",
+            )),
             Err(failure) if failure.code != Failure::UNKNOWN_METHOD => {
                 Err(io::Error::other(failure.message))
             }
@@ -194,12 +200,7 @@ impl Client {
     where
         R::Reply: Send + 'static,
     {
-        let seconds = match R::METHOD {
-            api::RunBuild::METHOD => 3600,
-            api::WriteProgram::METHOD | api::Connect::METHOD => 600,
-            _ => 60,
-        };
-        self.wait(request, Duration::from_secs(seconds), cancelled)
+        self.wait(request, time_limit(R::METHOD), cancelled)
     }
 
     fn wait<R: Request>(
@@ -229,7 +230,7 @@ impl Client {
             if cancelled() || start.elapsed() >= limit {
                 self.remove(id);
                 let why = if start.elapsed() >= limit {
-                    "Timed out"
+                    TIMED_OUT
                 } else {
                     "Cancelled"
                 };
@@ -240,6 +241,19 @@ impl Client {
             }
         }
     }
+}
+
+fn time_limit(method: &str) -> Duration {
+    Duration::from_secs(match method {
+        // 16 MiB of a slow external flash take many minutes.
+        api::RunBuild::METHOD
+        | api::SaveMemory::METHOD
+        | api::CompareMemory::METHOD
+        | api::FindMemory::METHOD
+        | api::FillMemory::METHOD => 3600,
+        api::WriteProgram::METHOD | api::Connect::METHOD => 600,
+        _ => 60,
+    })
 }
 
 fn write(mut writer: &Stream, queue: std::sync::mpsc::Receiver<String>) {
@@ -376,6 +390,15 @@ mod tests {
         }
         let busy = client.call(&GetStatus {}).unwrap_err();
         assert!(busy.message.contains("pending requests"));
+    }
+
+    #[test]
+    fn waits_longer_for_work_on_much_memory() {
+        let minute = Duration::from_secs(60);
+        assert_eq!(time_limit(GetStatus::METHOD), minute);
+        for method in [api::SaveMemory::METHOD, api::CompareMemory::METHOD] {
+            assert!(time_limit(method) > 10 * minute);
+        }
     }
 
     #[test]

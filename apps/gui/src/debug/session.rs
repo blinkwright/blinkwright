@@ -336,7 +336,7 @@ impl Session {
             }
             Err(error) => {
                 self.building = false;
-                let message = format!("The debug engine does not start: {error}");
+                let message = format!("Cannot reach the debug engine: {error}");
                 cx.emit(SessionEvent::Failed(message));
                 cx.notify();
                 false

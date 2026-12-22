@@ -8,6 +8,7 @@ One small program for the [tests on real boards](../../docs/hardware.md): two in
 | `f446re` | NUCLEO-F446RE |
 | `f031k6` | NUCLEO-F031K6 |
 | `f746g-disco` | STM32F746G-DISCO, with both caches on |
+| `f746g-disco-qspi` | STM32F746G-DISCO. Not the common program: it names the flash memory beside the chip, and runs a function there. Writes one empty sector at `0x90F00000` |
 | `nrf52dk` | Nordic nRF52-DK (nRF52832) |
 | `esp32c6-feather` | Adafruit ESP32-C6 Feather. A project of ESP-IDF of its own: a rainbow on the RGB light |
 

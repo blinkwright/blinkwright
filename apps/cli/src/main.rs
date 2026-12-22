@@ -758,7 +758,7 @@ fn run(arguments: Arguments) -> Result<bool> {
             let (sender, events) = channel();
             let on_event = client::events::buffered(move |event| drop(sender.send(event)));
             let client = Client::connect(&folder, on_event)
-                .map_err(|error| format!("the engine does not start: {error}"))?;
+                .map_err(|error| format!("cannot reach the engine: {error}"))?;
             client.introduce(output::OWN_NAME);
             Session {
                 folder,

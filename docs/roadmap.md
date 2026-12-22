@@ -124,7 +124,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** From a new folder to a program running on the board, with nothing else installed by hand.
 
-7 of 34 functions done, 24 in preview.
+8 of 34 functions done, 23 in preview.
 
 ### Work to do
 
@@ -142,7 +142,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [ ] Download the LLVM compiler for Arm
 - [ ] Program, verify and erase flash *(preview)*
 - [x] Write external flash of the emulated STM32F405 and F407
-- [ ] Write external flash of an STM32, with ST's loaders *(preview)*
+- [x] Write external flash of an STM32, with ST's loaders
 - [ ] Read the option bytes and protection of an STM32 *(preview)*
 - [x] Change option bytes and protection of the emulated STM32F405 and F407
 - [ ] Change option bytes and protection of real chips

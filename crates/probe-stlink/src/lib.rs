@@ -71,6 +71,9 @@ const MIN_FIRMWARE_V3: u8 = 3;
 /// From this firmware on, the access port must be opened first.
 const ACCESS_PORT_FIRMWARE_V2: u8 = 28;
 
+const PORT_CHOICE_FIRMWARE_V2: u8 = 32;
+const CPUID: u32 = 0xE000_ED00;
+
 /// Speed in kHz and the matching divider of V2 and V2-1, fastest first.
 const SWD_DIVIDERS: [(u32, u16); 12] = [
     (4000, 0),
@@ -266,7 +269,12 @@ struct Driver<T: Transport> {
     transport: T,
     version: Version,
     connected: bool,
+    /// Access port of the core.
+    port: u8,
 }
+
+/// The core of these is behind access port 1.
+const SECOND_PORT: [&str; 5] = ["STM32C5", "STM32H5", "STM32H7R", "STM32H7S", "STM32N6"];
 
 impl<T: Transport> Driver<T> {
     fn connect(transport: T, options: &Options) -> Result<Self> {
@@ -277,6 +285,7 @@ impl<T: Transport> Driver<T> {
                 firmware: 0,
             },
             connected: false,
+            port: 0,
         };
         driver.version = driver.read_version()?;
         let Version { hardware, firmware } = driver.version;
@@ -295,7 +304,7 @@ impl<T: Transport> Driver<T> {
         if options.under_reset {
             driver.checked(&[cmd::DRIVE_RESET, cmd::RESET_LOW])?;
         }
-        let connected = driver.enter(options.interface).and_then(|()| {
+        let connected = driver.enter(options).and_then(|()| {
             let bus = probe::sleep::bus_clock(&options.chip);
             let bus = bus.filter(|_| !options.under_reset);
             bus.map_or(Ok(()), |bus| bus.wake(&mut driver))
@@ -437,8 +446,8 @@ impl<T: Transport> Driver<T> {
         Ok(())
     }
 
-    fn enter(&mut self, interface: Interface) -> Result<()> {
-        let mode = match interface {
+    fn enter(&mut self, options: &Options) -> Result<()> {
+        let mode = match options.interface {
             Interface::Swd => cmd::ENTER_SWD,
             Interface::Jtag => cmd::ENTER_JTAG,
         };
@@ -448,7 +457,26 @@ impl<T: Transport> Driver<T> {
         if hardware >= 3 || firmware >= ACCESS_PORT_FIRMWARE_V2 {
             self.checked(&[cmd::OPEN_ACCESS_PORT, 0])?;
         }
-        Ok(())
+        // Before this firmware, the probe reaches only the first port.
+        if hardware < 3 && firmware < PORT_CHOICE_FIRMWARE_V2 {
+            return Ok(());
+        }
+        let chip = options.chip.to_uppercase();
+        let first = u8::from(SECOND_PORT.iter().any(|name| chip.starts_with(name)));
+        let Err(error) = self.use_port(first) else {
+            return Ok(());
+        };
+        // The project may name another chip than the one on the board.
+        self.use_port(1 - first).map_err(|_| error)
+    }
+
+    /// Fails if there is no core.
+    fn use_port(&mut self, port: u8) -> Result<()> {
+        self.port = port;
+        if port != 0 {
+            self.checked(&[cmd::OPEN_ACCESS_PORT, port])?;
+        }
+        self.read_word(CPUID).map(|_| ())
     }
 
     fn voltage_mv(&mut self) -> Result<u32> {
@@ -518,6 +546,7 @@ impl<T: Transport> Driver<T> {
             a[3],
             length[0],
             length[1],
+            self.port,
         ];
         let mut pause = Duration::from_millis(1);
         loop {
@@ -652,6 +681,8 @@ mod tests {
         memory: HashMap<u32, u8>,
         /// Status of the next memory accesses. Empty means success.
         statuses: VecDeque<u8>,
+        /// Access port of the core.
+        port: u8,
         log: Log,
     }
 
@@ -663,6 +694,7 @@ mod tests {
                 enter: STATUS_OK,
                 memory: HashMap::new(),
                 statuses: VecDeque::new(),
+                port: 0,
                 log: Log::default(),
             }
         }
@@ -683,6 +715,17 @@ mod tests {
             self.log.lock().unwrap().push(*command);
             let address = u32::from_le_bytes(command[2..6].try_into().unwrap());
             let length = usize::from(u16::from_le_bytes([command[6], command[7]]));
+            let memory = [
+                cmd::READ_MEM32,
+                cmd::READ_MEM8,
+                cmd::WRITE_MEM32,
+                cmd::WRITE_MEM8,
+                cmd::READ_AGAIN,
+                cmd::WRITE_AGAIN,
+            ];
+            if command[0] == cmd::DEBUG && memory.contains(&command[1]) && command[8] != self.port {
+                self.statuses.push_front(0x18);
+            }
             let mut answer = match command[..2] {
                 [cmd::GET_VERSION, _] => self.version.clone(),
                 [cmd::GET_VERSION_V3, _] => vec![3, 0, 15, 7, 0, 0, 0, 0, 0x83, 0x04, 0x4F, 0x37],
@@ -775,6 +818,28 @@ mod tests {
         let [low, high, ..] = 3300u32.to_le_bytes();
         assert!(sent(&log, &[0xF2, cmd::SET_SPEED_V3, 0, 0, low, high]));
         assert!(sent(&log, &[0xF2, cmd::OPEN_ACCESS_PORT, 0]));
+    }
+
+    #[test]
+    fn finds_the_core_behind_the_other_port() {
+        // The chip of the project is unknown, right or wrong.
+        for (port, chip) in [(0, ""), (1, ""), (1, "STM32C5A3ZG"), (0, "stm32h563zi")] {
+            let mut fake = Fake::new();
+            fake.port = port;
+            let options = Options {
+                chip: chip.into(),
+                ..Options::default()
+            };
+            let mut driver = Driver::connect(fake, &options).unwrap();
+            assert_eq!(driver.port, port, "{chip}");
+            driver.write_word(0x2000_0000, 7).unwrap();
+            assert_eq!(driver.read_word(0x2000_0000).unwrap(), 7);
+        }
+        let mut fake = Fake::new();
+        fake.port = 9;
+        let (driver, _) = fake.connect();
+        let error = driver.err().unwrap().to_string();
+        assert!(error.contains("0xe000ed00"), "{error}");
     }
 
     #[test]

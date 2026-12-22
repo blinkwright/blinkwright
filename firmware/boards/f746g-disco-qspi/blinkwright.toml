@@ -1,0 +1,9 @@
+[project]
+name = "f746g-disco-qspi"
+
+[target]
+chip = "STM32F746NG"
+flash_loader = "N25Q128A_STM32F746G-DISCO"
+
+[debug]
+watch = ["flash_id", "sum", "turns"]

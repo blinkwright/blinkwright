@@ -127,7 +127,7 @@ impl Chip {
             seen.receive(event);
         };
         let client = Client::connect(&self.folder, on_event)
-            .map_err(|error| format!("the debug engine does not start: {error}"))?;
+            .map_err(|error| format!("cannot reach the debug engine: {error}"))?;
         client.introduce(&self.name);
         client
             .call(&BeCareful {})
