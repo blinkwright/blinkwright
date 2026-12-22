@@ -6,3 +6,4 @@
 /firmware/**/sdkconfig
 /firmware/**/sdkconfig.old
 /firmware/**/.cache/
+.claude
