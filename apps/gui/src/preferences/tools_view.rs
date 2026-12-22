@@ -7,11 +7,12 @@ pub(crate) use starter::{StarterTools, starter_tools};
 
 use std::{
     collections::HashMap,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{
         Arc,
         atomic::{AtomicBool, AtomicU64, Ordering},
     },
+    thread,
     time::Duration,
 };
 
@@ -20,6 +21,7 @@ use gpui_kit::{
         ActiveTheme as _, Icon, IconName, Sizable as _,
         button::{Button, ButtonVariants as _},
         h_flex,
+        menu::{DropdownMenu as _, PopupMenuItem},
         progress::Progress,
         v_flex,
     },
@@ -40,11 +42,46 @@ struct Progressing {
 }
 
 pub struct ToolsView {
-    found: Vec<(Tool, Option<PathBuf>)>,
+    found: Vec<Found>,
     downloads: HashMap<Tool, Arc<Progressing>>,
     problem: Option<String>,
     /// Waits for the answer of the user, and is shown instead of the list.
     licence: Option<Entity<Licence>>,
+}
+
+#[derive(Clone)]
+struct Found {
+    tool: Tool,
+    path: Option<PathBuf>,
+    version: Option<String>,
+    /// All copies on the computer with their versions, if one can be chosen.
+    copies: Vec<(PathBuf, Option<String>)>,
+}
+
+impl Found {
+    fn search(tool: Tool, configured: Option<PathBuf>) -> Self {
+        let path = tools::find(tool, configured.as_deref());
+        let copies = match can_choose(tool) {
+            true => tools::installed(tool),
+            false => Vec::new(),
+        };
+        let with_version = |path: PathBuf| {
+            let version = tools::version(tool, &path);
+            (path, version)
+        };
+        Self {
+            version: path.as_ref().and_then(|path| tools::version(tool, path)),
+            copies: copies.into_iter().map(with_version).collect(),
+            tool,
+            path,
+        }
+    }
+}
+
+/// The version of these changes the program or the help while typing. For the
+/// others, the newest one is right.
+fn can_choose(tool: Tool) -> bool {
+    matches!(tool, Tool::Compiler | Tool::Clangd)
 }
 
 struct Shared(Entity<ToolsView>);
@@ -87,14 +124,16 @@ impl ToolsView {
     fn search(&mut self, cx: &mut Context<Self>) {
         let settings = get(cx).clone();
         let searching = cx.background_executor().spawn(async move {
-            Tool::ALL
-                .map(|tool| {
-                    (
-                        tool,
-                        tools::find(tool, configured(tool, &settings).as_deref()),
-                    )
-                })
-                .to_vec()
+            // Each program is started to ask for its version.
+            thread::scope(|scope| {
+                let search = |tool| {
+                    let configured = configured(tool, &settings);
+                    scope.spawn(move || Found::search(tool, configured))
+                };
+                let searches = Tool::ALL.map(search);
+                let found = searches.into_iter().filter_map(|search| search.join().ok());
+                found.collect::<Vec<_>>()
+            })
         });
         cx.spawn(async move |this, cx| {
             let found = searching.await;
@@ -185,7 +224,8 @@ impl ToolsView {
         cx.notify();
     }
 
-    fn row(&self, tool: Tool, path: Option<&PathBuf>, cx: &mut Context<Self>) -> impl IntoElement {
+    fn row(&self, found: &Found, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let (tool, path) = (found.tool, found.path.as_ref());
         let configured = configured(tool, get(cx)).is_some();
         let theme = cx.theme();
         let (success, warning, muted_color) =
@@ -208,24 +248,8 @@ impl ToolsView {
             .when(path.is_none() && downloading.is_none(), |buttons| {
                 buttons.child(self.get_button(tool, cx))
             })
-            .when(configured, |buttons| {
-                buttons.child(
-                    Button::new(("automatic", tool as usize))
-                        .ghost()
-                        .small()
-                        .label("Automatic")
-                        .on_click(move |_, window, cx| set_path(tool, None, window, cx)),
-                )
-            })
-            .when(matches!(tool, Tool::Clangd | Tool::Compiler), |buttons| {
-                buttons.child(
-                    Button::new(("choose", tool as usize))
-                        .ghost()
-                        .small()
-                        .icon(IconName::FolderOpen)
-                        .tooltip("Choose another program")
-                        .on_click(move |_, window, cx| choose(tool, window, cx)),
-                )
+            .when(can_choose(tool), |buttons| {
+                buttons.child(version_button(found, configured))
             });
         v_flex()
             .py(px(6.))
@@ -245,6 +269,12 @@ impl ToolsView {
                                 h_flex()
                                     .gap_2()
                                     .child(div().flex_none().child(tool.name()))
+                                    .children(found.version.clone().map(|version| {
+                                        div()
+                                            .flex_none()
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .child(version)
+                                    }))
                                     .child(muted(tool.purpose(), cx).truncate()),
                             )
                             .child(muted(place, cx).truncate()),
@@ -299,6 +329,37 @@ fn progress_line(tool: Tool, progress: &Arc<Progressing>, cx: &App) -> impl Into
         )
 }
 
+/// Lists the copies on this computer, the chosen one with a mark.
+fn version_button(found: &Found, configured: bool) -> impl IntoElement + use<> {
+    let (tool, path, copies) = (found.tool, found.path.clone(), found.copies.clone());
+    Button::new(("choose", tool as usize))
+        .ghost()
+        .small()
+        .label("Version")
+        .dropdown_caret(true)
+        .dropdown_menu(move |menu, _, _| {
+            let automatic = PopupMenuItem::new("Automatic").checked(!configured);
+            let automatic =
+                automatic.on_click(move |_, window, cx| set_path(tool, None, window, cx));
+            let mut menu = menu.item(automatic).item(PopupMenuItem::separator());
+            for (copy, version) in &copies {
+                let version = version.as_deref().unwrap_or("Unknown version");
+                let folder = copy.parent().unwrap_or(Path::new("")).display();
+                let label = format!("{version}   {folder}");
+                let is_chosen = configured && path.as_ref() == Some(copy);
+                let copy = copy.clone();
+                menu =
+                    menu.item(PopupMenuItem::new(label).checked(is_chosen).on_click(
+                        move |_, window, cx| set_path(tool, Some(copy.clone()), window, cx),
+                    ));
+            }
+            menu.item(PopupMenuItem::separator()).item(
+                PopupMenuItem::new("Choose a file…")
+                    .on_click(move |_, window, cx| choose(tool, window, cx)),
+            )
+        })
+}
+
 fn set_path(tool: Tool, path: Option<PathBuf>, window: &mut Window, cx: &mut App) {
     change(window, cx, |settings| match tool {
         Tool::Clangd => settings.tools.clangd = path,
@@ -331,14 +392,14 @@ impl Render for ToolsView {
         }
         let found = self.found.clone();
         let mut rows = v_flex();
-        for (tool, path) in &found {
-            rows = rows.child(self.row(*tool, path.as_ref(), cx));
+        for one in &found {
+            rows = rows.child(self.row(one, cx));
         }
         let missing: Vec<_> = found
             .iter()
-            .filter(|(tool, _)| !tool.is_optional())
-            .filter(|(tool, path)| path.is_none() && !self.downloads.contains_key(tool))
-            .filter_map(|(tool, _)| Some((*tool, tools::download(*tool)?.size)))
+            .filter(|one| !one.tool.is_optional())
+            .filter(|one| one.path.is_none() && !self.downloads.contains_key(&one.tool))
+            .filter_map(|one| Some((one.tool, tools::download(one.tool)?.size)))
             .collect();
         let size: u64 = missing.iter().map(|(_, size)| size).sum();
         let install_all = (missing.len() > 1).then(|| {

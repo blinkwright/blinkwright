@@ -6,7 +6,7 @@ use std::{
 };
 
 use gpui_kit::{
-    Entity, ExternalPaths, FileDropEvent, Modifiers, OwnedMenuItem, TestAppContext,
+    Entity, ExternalPaths, FileDropEvent, Modifiers, MouseButton, OwnedMenuItem, TestAppContext,
     VisualTestContext,
     component::{WindowExt as _, input::Position},
     point, px,
@@ -131,6 +131,89 @@ fn closing_a_changed_file_asks_first(cx: &mut TestAppContext) {
     let may_close =
         cx.update(|window, cx| workbench.update(cx, |w, cx| w.window_may_close(window, cx)));
     assert!(!may_close);
+}
+
+/// The tabs of three files, and which one is in front.
+fn tabs(workbench: &Entity<Workbench>, cx: &VisualTestContext) -> (Vec<String>, String) {
+    workbench.read_with(cx, |w, _| {
+        let names: Vec<_> = w.documents.iter().map(|d| d.name().to_string()).collect();
+        let active = names[w.active].clone();
+        (names, active)
+    })
+}
+
+#[gpui_kit::test]
+fn a_tab_can_be_dragged_to_another_place(cx: &mut TestAppContext) {
+    let project = Project::new("drag-tab");
+    let (workbench, mut cx) = open(&project, cx);
+    workbench.update_in(&mut cx, |w, window, cx| {
+        w.open(project.file("motor.c"), window, cx);
+        w.open(project.file("motor.h"), window, cx);
+    });
+    cx.run_until_parked();
+    let drag = |from: &'static str, to: &'static str, cx: &mut VisualTestContext| {
+        let from = cx.debug_bounds(from).unwrap().center();
+        let to = cx.debug_bounds(to).unwrap().center();
+        cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::default());
+        for place in [from + point(px(8.), px(0.)), to] {
+            cx.simulate_mouse_move(place, MouseButton::Left, Modifiers::default());
+        }
+        cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::default());
+        cx.run_until_parked();
+    };
+    drag("tab-2", "tab-0", &mut cx);
+    let expected = ["motor.h", "main.c", "motor.c"].map(String::from).to_vec();
+    assert_eq!(tabs(&workbench, &cx), (expected, "motor.h".into()));
+    // The free space behind the tabs is the end.
+    drag("tab-1", "after-tabs", &mut cx);
+    let expected = ["motor.h", "motor.c", "main.c"].map(String::from).to_vec();
+    assert_eq!(tabs(&workbench, &cx).0, expected);
+}
+
+#[gpui_kit::test]
+fn closing_other_tabs_asks_once_and_keeps_this_one(cx: &mut TestAppContext) {
+    let project = Project::new("close-others");
+    let (workbench, mut cx) = open(&project, cx);
+    focus_editor(&workbench, &mut cx);
+    cx.simulate_input("x");
+    let paths = ["main.c", "motor.c"]
+        .map(|name| project.file(name))
+        .to_vec();
+    workbench.update_in(&mut cx, |w, window, cx| {
+        w.open(project.file("motor.c"), window, cx);
+        w.open(project.file("motor.h"), window, cx);
+        w.close_tabs(paths.clone(), window, cx);
+    });
+    assert_eq!(tabs(&workbench, &cx).0.len(), 3);
+    cx.update(|window, cx| assert!(window.has_active_dialog(cx)));
+    cx.simulate_keystrokes(&shortcut("z"));
+    cx.update(|window, cx| window.close_all_dialogs(cx));
+    // Without changes there is nothing to ask.
+    workbench.update_in(&mut cx, |w, window, cx| {
+        w.close_tabs(vec![project.file("motor.c")], window, cx);
+    });
+    let left = ["main.c", "motor.h"].map(String::from).to_vec();
+    assert_eq!(tabs(&workbench, &cx).0, left);
+}
+
+#[gpui_kit::test]
+fn folded_sections_of_the_debug_panel_stay_folded(cx: &mut TestAppContext) {
+    let project = Project::new("folded");
+    let history = project.0.join("settings/history.toml");
+    let folder = project.0.join("firmware/demo");
+    let (workbench, mut cx) = start(Some(folder), Some(history.clone()), cx);
+    // The guide for a new project.
+    cx.update(|window, cx| window.close_all_dialogs(cx));
+    workbench.update(&mut cx, |w, cx| w.set_mode(Mode::Debug, cx));
+    cx.run_until_parked();
+    let watch = |cx: &mut VisualTestContext| {
+        let place = cx.debug_bounds("section-watch").unwrap();
+        cx.simulate_click(place.center(), Modifiers::default());
+        cx.run_until_parked();
+        settings::History::load(&history).folded_sections
+    };
+    assert_eq!(watch(&mut cx), ["watch"]);
+    assert!(watch(&mut cx).is_empty());
 }
 
 #[gpui_kit::test]

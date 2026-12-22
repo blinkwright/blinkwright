@@ -34,6 +34,25 @@ impl Drop for Debugger {
 }
 
 impl Debugger {
+    /// Halts when these threads are in these states. They work for a moment
+    /// from time to time, and a halt can hit it.
+    fn pause_with(&self, states: &[(&str, ThreadState)]) -> <GetThreads as Request>::Reply {
+        for _ in 0..50 {
+            self.call(Pause {});
+            let threads = self.call(GetThreads {});
+            let is_in = |(name, state): &(&str, ThreadState)| {
+                let mut all = threads.threads.iter();
+                all.any(|one| one.name == *name && one.state == *state)
+            };
+            if states.iter().all(is_in) {
+                return threads;
+            }
+            self.call(Run {});
+            thread::sleep(Duration::from_millis(3));
+        }
+        panic!("the threads were never in the states {states:?}");
+    }
+
     fn new() -> Option<Self> {
         Self::open("demo", "motor-control.elf", "STM32F407VG")
     }
@@ -1625,16 +1644,15 @@ fn shows_threads_and_objects_of_threadx() {
     debugger.start();
     debugger.call(Run {});
     thread::sleep(Duration::from_secs(1));
-    debugger.call(Pause {});
-
-    let threads = debugger.call(GetThreads {});
+    let threads = debugger.pause_with(&[
+        ("blinker", ThreadState::Sleeping),
+        ("worker", ThreadState::Waiting),
+    ]);
     assert_eq!(threads.system, "ThreadX");
     let state = |name: &str| {
         let mut all = threads.threads.iter();
         all.find(|one| one.name == name).unwrap().state
     };
-    assert_eq!(state("worker"), ThreadState::Waiting);
-    assert_eq!(state("blinker"), ThreadState::Sleeping);
     assert_eq!(state("parked"), ThreadState::Suspended);
     assert_eq!(state("ended"), ThreadState::Ended);
     let spinner = threads.threads.iter().find(|one| one.name == "spinner");
@@ -1680,17 +1698,16 @@ fn shows_threads_and_objects_of_zephyr() {
     while debugger.stop().reason != Reason::Start {}
     debugger.call(Run {});
     thread::sleep(Duration::from_secs(1));
-    debugger.call(Pause {});
-
-    let threads = debugger.call(GetThreads {});
+    let threads = debugger.pause_with(&[
+        ("blinker_id", ThreadState::Sleeping),
+        ("worker_id", ThreadState::Waiting),
+    ]);
     assert_eq!(threads.system, "Zephyr");
     let thread = |name: &str| {
         let mut all = threads.threads.iter();
         all.find(|one| one.name == name).unwrap()
     };
     assert_eq!(thread("parked_id").state, ThreadState::Suspended);
-    assert_eq!(thread("blinker_id").state, ThreadState::Sleeping);
-    assert_eq!(thread("worker_id").state, ThreadState::Waiting);
     assert_eq!(thread("main").priority, 9);
     let stack = thread("worker_id").stack.unwrap();
     assert_eq!(stack.size, 768);

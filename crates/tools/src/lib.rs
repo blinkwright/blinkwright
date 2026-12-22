@@ -8,6 +8,7 @@ mod pico;
 mod registers;
 mod sdk;
 mod sources;
+mod version;
 
 use std::{
     env,
@@ -25,6 +26,7 @@ pub use pico::{PicoBoard, missing_pico_sdk, pico, pico_boards, pico_sdk, pico_ve
 pub use registers::download_registers;
 pub use sdk::{idf_stable_target, idf_version, read_sdk_metadata, zephyr_version};
 pub use sources::Part;
+pub use version::{installed, version};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]

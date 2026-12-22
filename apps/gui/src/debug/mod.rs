@@ -22,7 +22,7 @@ mod tree;
 mod variables;
 
 pub use bottom::{BottomPanel, Tab, output_view};
-pub use inspector::{Inspector, ShowLine};
+pub use inspector::{Folded, Inspector, ShowLine};
 pub use serial::SerialView;
 pub use session::{Session, SessionEvent, ask, sentence};
 

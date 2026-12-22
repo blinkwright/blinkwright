@@ -123,6 +123,8 @@ pub struct History {
     pub folders: Vec<PathBuf>,
     /// Projects whose user does not want the guide.
     pub without_guide: Vec<PathBuf>,
+    /// Sections of the debug panel that show only their title.
+    pub folded_sections: Vec<String>,
 }
 
 impl History {

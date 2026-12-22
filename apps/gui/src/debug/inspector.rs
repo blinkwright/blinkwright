@@ -64,6 +64,8 @@ pub struct Inspector {
     names: Vec<String>,
     editing: Option<Editing>,
     show_floats: bool,
+    /// Names of the sections that show only their title.
+    pub folded: Vec<String>,
 }
 
 pub fn series_color(slot: usize, cx: &App) -> Hsla {
@@ -71,21 +73,38 @@ pub fn series_color(slot: usize, cx: &App) -> Hsla {
     [theme.chart_1, theme.chart_2, theme.chart_3][slot]
 }
 
-fn section(title: &'static str, cx: &App) -> Div {
-    h_flex()
-        .h(px(40.))
-        .px_4()
-        .pt_2()
-        .justify_between()
-        .text_xs()
-        .font_weight(FontWeight::MEDIUM)
-        .text_color(cx.theme().muted_foreground)
-        .child(title)
+/// The parts of the panel that can be folded.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Section {
+    Watch,
+    Locals,
+    Stack,
+    Breakpoints,
+    Registers,
 }
+
+impl Section {
+    /// How it is remembered.
+    fn name(self) -> &'static str {
+        match self {
+            Self::Watch => "watch",
+            Self::Locals => "locals",
+            Self::Stack => "stack",
+            Self::Breakpoints => "breakpoints",
+            Self::Registers => "registers",
+        }
+    }
+}
+
+/// The user folded or opened a section.
+pub struct Folded;
+
+impl EventEmitter<Folded> for Inspector {}
 
 fn hint(text: &'static str, cx: &App) -> Div {
     div()
         .px_4()
+        .pt_2()
         .text_size(px(12.5))
         .text_color(cx.theme().muted_foreground)
         .child(text)
@@ -125,6 +144,7 @@ impl Inspector {
             names: Vec::new(),
             editing: None,
             show_floats: false,
+            folded: Vec::new(),
         }
     }
 
@@ -687,7 +707,70 @@ impl Inspector {
         )
     }
 
-    fn breakpoints_title(&self, cx: &App) -> impl IntoElement + use<> {
+    pub fn fold(&mut self, section: Section, cx: &mut Context<Self>) {
+        let name = section.name();
+        match self.folded.iter().position(|one| one == name) {
+            Some(index) => drop(self.folded.remove(index)),
+            None => self.folded.push(name.into()),
+        }
+        cx.emit(Folded);
+        cx.notify();
+    }
+
+    /// A title that stands out, with something at its right, and what is below
+    /// it. A click on the title hides that.
+    fn section(
+        &self,
+        section: Section,
+        title: &'static str,
+        beside: Option<AnyElement>,
+        content: impl FnOnce(&Self, &mut Context<Self>) -> Div,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let is_open = !self.folded.iter().any(|name| name == section.name());
+        let theme = cx.theme();
+        let (icon, hover) = match is_open {
+            true => (IconName::ChevronDown, theme.secondary_hover),
+            false => (IconName::ChevronRight, theme.secondary_hover),
+        };
+        let header = h_flex()
+            .id(section.name())
+            .debug_selector(move || format!("section-{}", section.name()))
+            .h(px(32.))
+            .flex_none()
+            .pl_2()
+            .pr_3()
+            .gap_1()
+            .bg(theme.secondary)
+            .border_t_1()
+            .border_color(theme.border)
+            .cursor_pointer()
+            .hover(move |header| header.bg(hover))
+            .child(Icon::new(icon).xsmall().text_color(theme.muted_foreground))
+            .child(
+                div()
+                    .flex_1()
+                    .truncate()
+                    .text_size(px(13.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(theme.foreground)
+                    .child(title),
+            )
+            .children(beside.map(|beside| {
+                // A click there is not for the title.
+                div()
+                    .flex_none()
+                    .text_xs()
+                    .text_color(theme.muted_foreground)
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .child(beside)
+            }))
+            .on_click(cx.listener(move |this, _, _, cx| this.fold(section, cx)));
+        let content = is_open.then(|| content(self, cx).pt_1().pb_3());
+        v_flex().flex_none().child(header).children(content)
+    }
+
+    fn breakpoints_beside(&self, cx: &App) -> AnyElement {
         let slots = self.session.read(cx).slots.map(|slots| {
             let help = format!(
                 "The chip can stop at {} lines and for {} variables at once. Taken: {} and {}",
@@ -698,12 +781,11 @@ impl Inspector {
                 .child(format!("{} of {}", slots.lines_used, slots.lines))
                 .tooltip(move |window, cx| Tooltip::new(help.clone()).build(window, cx))
         });
-        section("Breakpoints", cx).child(
-            h_flex()
-                .gap_2()
-                .children(slots)
-                .child(self.add_variable_button(cx)),
-        )
+        h_flex()
+            .gap_2()
+            .children(slots)
+            .child(self.add_variable_button(cx))
+            .into_any_element()
     }
 
     fn add_variable_button(&self, cx: &App) -> impl IntoElement + use<> {
@@ -963,42 +1045,51 @@ impl Render for Inspector {
         let running = *session.state() == State::Running;
         let stack = session.stack_use.as_ref();
         let thread = stack.and_then(|stack| stack.thread.clone());
+        let thread = thread.map(IntoElement::into_any_element);
         let format = self.format_button(cx).into_any_element();
-        let stopped = halted.then(|| {
-            v_flex()
-                .child(section("Local variables", cx))
-                .child(self.locals(cx))
-                .child(section("Call stack", cx).children(thread))
-                .child(self.call_stack(cx))
-                .children(self.stack_use(cx))
-        });
-        let registers = halted.then(|| {
-            v_flex()
-                .child(section("Core registers", cx))
-                .child(self.registers(cx))
-        });
+        let slots = self.breakpoints_beside(cx);
+        let adding = self.add_line(window, cx).into_any_element();
+        let watch =
+            |this: &Self, cx: &mut Context<Self>| v_flex().child(this.watch(cx)).child(adding);
+        let watch = self.section(Section::Watch, "Live Watch", Some(format), watch, cx);
+        let locals = |this: &Self, cx: &mut Context<Self>| v_flex().child(this.locals(cx));
+        let locals =
+            halted.then(|| self.section(Section::Locals, "Local variables", None, locals, cx));
+        let frames = |this: &Self, cx: &mut Context<Self>| {
+            let frames = v_flex().child(this.call_stack(cx));
+            frames.children(this.stack_use(cx))
+        };
+        let help = |_: &Self, cx: &mut Context<Self>| {
+            hint("Halt the program to see them, and local variables.", cx)
+        };
+        let stack = if halted {
+            Some(self.section(Section::Stack, "Call stack", thread, frames, cx))
+        } else {
+            running
+                .then(|| self.section(Section::Stack, "Call stack and registers", None, help, cx))
+        };
+        let points = |this: &Self, cx: &mut Context<Self>| v_flex().child(this.breakpoints(cx));
+        let points = self.section(Section::Breakpoints, "Breakpoints", Some(slots), points, cx);
+        let registers = |this: &Self, cx: &mut Context<Self>| v_flex().child(this.registers(cx));
+        let registers =
+            halted.then(|| self.section(Section::Registers, "Core registers", None, registers, cx));
         v_flex()
             .id("inspector")
             .size_full()
             .overflow_y_scroll()
             .pb_4()
             .bg(cx.theme().sidebar)
-            .child(self.target(cx))
-            .children(self.explanation(cx))
-            .child(section("Live Watch", cx).child(format))
-            .child(self.watch(cx))
-            .child(self.add_line(window, cx))
-            .children(stopped)
-            .when(running, |panel| {
-                panel
-                    .child(section("Call stack and registers", cx))
-                    .child(hint(
-                        "Halt the program to see them, and local variables.",
-                        cx,
-                    ))
-            })
-            .child(self.breakpoints_title(cx))
-            .child(self.breakpoints(cx))
+            .child(
+                div()
+                    .flex_none()
+                    .pb_3()
+                    .child(self.target(cx))
+                    .children(self.explanation(cx)),
+            )
+            .child(watch)
+            .children(locals)
+            .children(stack)
+            .child(points)
             .children(registers)
     }
 }

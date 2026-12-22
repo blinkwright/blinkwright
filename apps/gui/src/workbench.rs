@@ -33,7 +33,9 @@ use crate::{
     assistant::{Assistant, ProblemsChanged},
     breakpoints::Breakpoints,
     config_view,
-    debug::{BottomPanel, Inspector, SerialView, Session, SessionEvent, ShowLine, Tab, rules},
+    debug::{
+        BottomPanel, Folded, Inspector, SerialView, Session, SessionEvent, ShowLine, Tab, rules,
+    },
     desk::{Desk, OpenFile},
     devices_view, dialogs,
     document::{Committed, Document},
@@ -285,6 +287,10 @@ impl Workbench {
                     this.open_at(line.path.clone(), start, 0, window, cx);
                 },
             ),
+            cx.subscribe(&inspector, |this, inspector, _: &Folded, cx| {
+                this.history.folded_sections = inspector.read(cx).folded.clone();
+                this.save_history();
+            }),
             cx.observe_global_in::<Preferences>(window, Self::settings_changed),
             cx.observe_window_activation(window, |this, window, cx| {
                 if window.is_window_active() {
@@ -350,6 +356,9 @@ impl Workbench {
             git_question: None,
             _subscriptions: subscriptions,
         };
+        let folded = this.history.folded_sections.clone();
+        this.inspector
+            .update(cx, |inspector, _| inspector.folded = folded);
         this.focus.focus(window, cx);
         if let Some(problem) = cx.global_mut::<Preferences>().problem.take() {
             // The notification layer exists only after the window is complete.
@@ -904,6 +913,22 @@ impl Workbench {
         self.beside = Some(old);
         self.right = true;
         self.focus_front(window, cx);
+    }
+
+    /// Shows a file of the tabs to the right. If it is the one in front, another
+    /// one takes the left side.
+    pub(crate) fn show_beside(
+        &mut self,
+        path: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let in_front = self.front().is_some_and(|document| document.is(&path));
+        let other = self.documents.iter().position(|d| !d.is(&path));
+        if let (true, Some(other)) = (in_front, self.beside().or(other)) {
+            self.activate(other, cx);
+        }
+        self.open_beside(path, window, cx);
     }
 
     /// Divides the editor, or shows only the file in front again.
@@ -1519,6 +1544,43 @@ impl Workbench {
             window,
             cx,
         );
+    }
+
+    /// Closes several files, with one question for all that are changed.
+    pub(crate) fn close_tabs(
+        &mut self,
+        paths: Vec<PathBuf>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let documents = self.documents.iter().enumerate();
+        let changed = documents.filter(|(_, d)| d.modified && paths.contains(&d.path()));
+        let files = changed.map(|(index, _)| index).collect();
+        self.ask_about_changes(
+            files,
+            move |this, window, cx| {
+                for path in &paths {
+                    this.drop_documents(path, window, cx);
+                }
+            },
+            window,
+            cx,
+        );
+    }
+
+    /// Puts a file at the place of another one in the row of tabs.
+    pub(crate) fn move_tab(&mut self, path: &Path, to: usize, cx: &mut Context<Self>) {
+        let Some(from) = self.documents.iter().position(|d| d.is(path)) else {
+            return;
+        };
+        let active = self.documents[self.active].path();
+        let document = self.documents.remove(from);
+        let to = to.min(self.documents.len());
+        self.documents.insert(to, document);
+        let active = self.documents.iter().position(|d| d.is(&active));
+        self.active = active.unwrap_or(0);
+        self.remember_later(cx);
+        cx.notify();
     }
 
     /// Closes a file, or all files of a folder, without a question.

@@ -8,7 +8,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** Write and navigate firmware without needing another editor.
 
-31 of 32 functions done, 1 in preview.
+32 of 33 functions done, 1 in preview.
 
 ### Work to do
 
@@ -27,6 +27,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [x] Search in the whole project
 - [x] Notice files changed by other programs
 - [x] Ask before unsaved text is lost
+- [x] Move tabs, and close several at once from their menu
 - [x] Remember open tabs and breakpoints
 - [x] Recover unsaved text after a crash
 - [x] Replace in the whole project
@@ -127,7 +128,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** From a new folder to a program running on the board, with nothing else installed by hand.
 
-24 of 34 functions done, 9 in preview.
+25 of 35 functions done, 9 in preview.
 
 ### Work to do
 
@@ -161,6 +162,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [x] Show what a build runs, with the compiler and linker calls
 - [x] Edit defines, include paths, optimization, warnings and build profiles
 - [x] Configure map files, size reports and HEX and BIN export
+- [x] Show the version of each tool, and choose the compiler and clangd
 - [x] Show file type icons in the workspace and tabs
 - [x] Browse binary files by offset, hex bytes and ASCII
 - [ ] Inspect Intel HEX addresses, gaps, records and checksums *(preview)*

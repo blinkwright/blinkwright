@@ -2,7 +2,7 @@
 
 # Features
 
-**138 of 167 done**, 21 in preview. The order of work is in the [roadmap](roadmap.md).
+**140 of 169 done**, 21 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -12,7 +12,7 @@
 
 ## Files and workspace
 
-13 of 15 done
+14 of 16 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -25,6 +25,7 @@
 | Search in the whole project | [● Done](../apps/gui/src/search.rs) | Editor |
 | Notice files changed by other programs | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
 | Ask before unsaved text is lost | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
+| Move tabs, and close several at once from their menu | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
 | Remember open tabs and breakpoints | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
 | Recover unsaved text after a crash<br><sub>It is back in the editor, unsaved. If somebody changed the file since then, the copy waits in a folder</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
 | Replace in the whole project | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
@@ -177,7 +178,7 @@
 
 ## Build and flash
 
-24 of 35 done
+25 of 36 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -203,6 +204,7 @@
 | Show what a build runs, with the compiler and linker calls<br><sub>Compiler and linker calls are those of the last build. The linker call needs Ninja</sub> | [● Done](../apps/cli/tests/starters.rs) | Build and projects |
 | Edit defines, include paths, optimization, warnings and build profiles<br><sub>Choose profile, optimization, defines and probe for new STM32 firmware. Select existing explicit CMake preset pairs and corresponding image paths. Review STM32 starter optimization, debug information, warnings, LTO, definitions, include paths, unused code removal, newlib-nano, C library heap, libraries and linker options</sub> | [● Done](../crates/project/src/compiler.rs) | Build and projects |
 | Configure map files, size reports and HEX and BIN export<br><sub>STM32 starters choose HEX and BIN, their name, the fill byte, the map and the memory report of the linker for each build. Any other project exports its built program with its bootloader on request, except ESP-IDF, whose own tool does it</sub> | [● Done](../crates/project/src/export.rs) | Build and projects |
+| Show the version of each tool, and choose the compiler and clangd | [● Done](../crates/tools/src/version.rs) | Build and projects |
 | Show file type icons in the workspace and tabs | [● Done](../apps/gui/src/files.rs) | Build and projects |
 | Browse binary files by offset, hex bytes and ASCII<br><sub>Read-only 256-byte pages, exact resumable hex search and page comparison in GUI, CLI and MCP</sub> | [● Done](../crates/project/src/bytes.rs) | Build and projects |
 | Inspect Intel HEX addresses, gaps, records and checksums<br><sub>Verified segments with gaps and sample bytes. Record navigation pending</sub> | ◐ Preview | Build and projects |

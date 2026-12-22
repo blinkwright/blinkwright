@@ -12,7 +12,7 @@ use gpui_kit::{
         h_flex,
         input::{Editor, ToggleCodeActions},
         list::ListItem,
-        menu::{DropdownMenu as _, PopupMenu, PopupMenuItem},
+        menu::{ContextMenuExt as _, DropdownMenu as _, PopupMenu, PopupMenuItem},
         resizable::{h_resizable, resizable_panel, v_resizable},
         tab::{Tab, TabBar},
         tree::tree,
@@ -455,7 +455,9 @@ impl Workbench {
                 .tooltip_with_action(name, &SplitEditor, None)
                 .on_click(cx.listener(|this, _, window, cx| this.split(window, cx)))
         });
+        let view = cx.entity();
         let theme = cx.theme();
+        let target = theme.primary.opacity(0.18);
         let tabs = h_flex()
             .id("document-tabs")
             .h_full()
@@ -466,8 +468,14 @@ impl Workbench {
                 |(index, (document, mark))| {
                     let active = index == self.active && self.sheet.is_none();
                     let kind = self.git.read(cx).mark(&document.path());
+                    let dragged = DraggedTab {
+                        path: document.path(),
+                        name: document.name(),
+                    };
+                    let (menu_view, path) = (view.clone(), document.path());
                     h_flex()
                         .id(("tab", index))
+                        .debug_selector(move || format!("tab-{index}"))
                         .group("tab")
                         .h_full()
                         .flex_none()
@@ -498,9 +506,27 @@ impl Workbench {
                                 this.close_tab(index, window, cx)
                             }),
                         )
+                        .on_drag(dragged, |tab, _, _, cx| cx.new(|_| tab.clone()))
+                        .drag_over::<DraggedTab>(move |tab, _, _, _| tab.bg(target))
+                        .on_drop(cx.listener(move |this, tab: &DraggedTab, _, cx| {
+                            this.move_tab(&tab.path, index, cx);
+                        }))
+                        .context_menu(move |menu, _, cx| tab_menu(menu, &path, &menu_view, cx))
                 },
             ))
-            .children(sheets);
+            .children(sheets)
+            // Behind the last tab.
+            .child(
+                div()
+                    .id("after-tabs")
+                    .debug_selector(|| "after-tabs".into())
+                    .h_full()
+                    .flex_1()
+                    .drag_over::<DraggedTab>(move |space, _, _, _| space.bg(target))
+                    .on_drop(cx.listener(|this, tab: &DraggedTab, _, cx| {
+                        this.move_tab(&tab.path, usize::MAX, cx);
+                    })),
+            );
         h_flex()
             .h(px(38.))
             .flex_none()
@@ -1054,6 +1080,98 @@ fn git_menu(menu: PopupMenu, path: PathBuf, view: &Entity<Workbench>, cx: &App) 
     ))
 }
 
+/// A tab on its way to another place.
+#[derive(Clone)]
+struct DraggedTab {
+    path: PathBuf,
+    name: SharedString,
+}
+
+impl Render for DraggedTab {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.theme();
+        h_flex()
+            .h(px(30.))
+            .px_3()
+            .gap_2()
+            .rounded(px(6.))
+            .border_1()
+            .border_color(theme.border)
+            .bg(theme.background)
+            .text_color(theme.foreground)
+            .text_size(px(13.))
+            .child(Icon::new(files::icon(&self.path)).xsmall())
+            .child(self.name.clone())
+    }
+}
+
+fn reveal_label() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "Show in Finder"
+    } else {
+        "Show in file manager"
+    }
+}
+
+/// What can be done with the tab of a file, and with the others.
+fn tab_menu(menu: PopupMenu, path: &Path, view: &Entity<Workbench>, cx: &App) -> PopupMenu {
+    let workbench = view.read(cx);
+    let all: Vec<_> = workbench.documents.iter().map(|d| d.path()).collect();
+    let Some(index) = all.iter().position(|one| one == path) else {
+        return menu;
+    };
+    let others = all.iter().filter(|one| *one != path).cloned().collect();
+    let right = all[index + 1..].to_vec();
+    let saved = workbench.documents.iter().filter(|d| !d.modified);
+    let saved = saved.map(|d| d.path()).collect();
+    let close = |label: &'static str, paths: Vec<PathBuf>| {
+        let view = view.clone();
+        PopupMenuItem::new(label)
+            .disabled(paths.is_empty())
+            .on_click(move |_, window, cx| {
+                let (view, paths) = (view.clone(), paths.clone());
+                // After the menu has given the focus back.
+                window.defer(cx, move |window, cx| {
+                    view.update(cx, |this, cx| this.close_tabs(paths, window, cx));
+                });
+            })
+    };
+    let copy = |label: &'static str, text: String| {
+        PopupMenuItem::new(label).on_click(move |_, _, cx| {
+            cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
+        })
+    };
+    let inside = workbench.folder.as_deref();
+    let inside = inside.and_then(|folder| path.strip_prefix(folder).ok());
+    let (side_view, side) = (view.clone(), path.to_owned());
+    let shown = path.to_owned();
+    menu.item(close("Close", vec![path.to_owned()]))
+        .item(close("Close others", others))
+        .item(close("Close to the right", right))
+        .item(close("Close saved", saved))
+        .item(close("Close all", all.clone()))
+        .item(PopupMenuItem::separator())
+        .item(
+            PopupMenuItem::new("Open to the side")
+                .disabled(all.len() < 2)
+                .on_click(move |_, window, cx| {
+                    let (view, path) = (side_view.clone(), side.clone());
+                    window.defer(cx, move |window, cx| {
+                        view.update(cx, |this, cx| this.show_beside(path, window, cx));
+                    });
+                }),
+        )
+        .item(PopupMenuItem::separator())
+        .item(copy("Copy path", path.display().to_string()))
+        .when_some(inside, |menu, inside| {
+            menu.item(copy(
+                "Copy path in the project",
+                inside.display().to_string(),
+            ))
+        })
+        .item(PopupMenuItem::new(reveal_label()).on_click(move |_, _, cx| cx.reveal_path(&shown)))
+}
+
 fn file_menu(
     menu: PopupMenu,
     path: PathBuf,
@@ -1075,11 +1193,6 @@ fn file_menu(
                 view.update(cx, |this, cx| run(this, target, window, cx));
             });
         })
-    };
-    let reveal = if cfg!(target_os = "macos") {
-        "Show in Finder"
-    } else {
-        "Show in file manager"
     };
     let menu = if is_folder {
         menu
@@ -1106,7 +1219,9 @@ fn file_menu(
         .item(item("Rename…", &path, Workbench::rename))
         .item(item("Move to trash…", &path, Workbench::delete))
         .item(PopupMenuItem::separator())
-        .item(item(reveal, &path, |_, path, _, cx| cx.reveal_path(&path)))
+        .item(item(reveal_label(), &path, |_, path, _, cx| {
+            cx.reveal_path(&path)
+        }))
 }
 
 impl Focusable for Workbench {

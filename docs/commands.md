@@ -424,7 +424,7 @@ The window and the command line share one session: halt in one, and read a varia
 blinkwright starters [--board ID]           List templates or check local tools
 blinkwright new <name> --board <id>         Create a new child folder
 blinkwright init [--chip <name> | --board <name>] [--probe <id>] [--interface swd|jtag] [--speed <kHz>]
-blinkwright doctor                          Which programs are installed
+blinkwright doctor                          Which programs are installed, and their versions
 blinkwright install --board ID              Install missing managed tools for this starter
 blinkwright install [tool]...               Download the missing ones: compiler, cmake, ninja, clangd. `llvm` only by name
 blinkwright probes

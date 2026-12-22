@@ -72,6 +72,25 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
             }
             Ok::<_, Box<dyn std::error::Error>>(())
         };
+        let click = |button, position, cx: &mut AsyncWindowContext| {
+            draw(&workbench, cx)?;
+            cx.update(|window, cx| {
+                let down = MouseDownEvent {
+                    button,
+                    position,
+                    click_count: 1,
+                    ..MouseDownEvent::default()
+                };
+                let up = MouseUpEvent {
+                    button,
+                    position,
+                    click_count: 1,
+                    ..MouseUpEvent::default()
+                };
+                window.dispatch_event(PlatformInput::MouseDown(down), cx);
+                window.dispatch_event(PlatformInput::MouseUp(up), cx);
+            })
+        };
         let action = |action: Box<dyn Action>, cx: &mut AsyncWindowContext| {
             draw(&workbench, cx)?;
             cx.update(|window, cx| window.dispatch_action(action, cx))
@@ -920,8 +939,23 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
             return Ok(());
         }
         if env::var_os("BLINKWRIGHT_SETTINGS").is_some() {
+            cx.update(|window, cx| {
+                workbench.update(cx, |this, cx| {
+                    let folder = this.folder.clone().unwrap_or_default();
+                    this.open(folder.join("src/motor.c"), window, cx);
+                });
+            })?;
             picture("edit", cx).await?;
+            click(MouseButton::Right, point(px(270.), px(62.)), cx)?;
+            picture("tab-menu", cx).await?;
+            keys("escape", cx)?;
             settings(cx).await?;
+            cx.update(|window, cx| {
+                workbench.update(cx, |this, cx| this.open_settings(Page::Tools, window, cx));
+            })?;
+            wait(cx, SETTLE * 4).await;
+            click(MouseButton::Left, point(px(1066.), px(198.)), cx)?;
+            picture("settings-versions", cx).await?;
             cx.update(|_, cx| cx.quit())?;
             return Ok(());
         }

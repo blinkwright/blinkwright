@@ -889,24 +889,38 @@ fn install(mut wanted: Vec<Tool>, accepted: bool, json: bool) -> Result<()> {
     Ok(())
 }
 
+fn print_found(name: &str, version: Option<String>, path: Option<&Path>) {
+    let version = version.unwrap_or_default();
+    let path = path.unwrap_or(Path::new("")).display();
+    print_line(&format!("{name:<20} {version:<10} {path}"));
+}
+
 fn doctor(folder: &Path, json: bool) {
     let found = find_tools();
+    let version = |tool, path: &Option<PathBuf>| tools::version(tool, path.as_deref()?);
+    let zephyr = tools::zephyr_workspace(folder);
+    let idf = tools::esp_idf().map(|idf| idf.folder);
+    let zephyr_version = zephyr.as_ref().and_then(|z| tools::zephyr_version(z));
+    let idf_version = idf.as_ref().and_then(|idf| tools::idf_version(idf));
     let frameworks = [
-        ("Zephyr", tools::zephyr_workspace(folder)),
-        ("ESP-IDF", tools::esp_idf().map(|idf| idf.folder)),
+        ("Zephyr", zephyr, zephyr_version),
+        ("ESP-IDF", idf, idf_version),
     ];
     if json {
         let tools = found.into_iter().map(
-            |(tool, path)| serde_json::json!({ "tool": tool, "name": tool.name(), "path": path }),
+            |(tool, path)| serde_json::json!({ "tool": tool, "name": tool.name(), "version": version(tool, &path), "path": path }),
         );
         let frameworks = frameworks
             .into_iter()
-            .map(|(name, path)| serde_json::json!({ "name": name, "path": path }));
+            .map(|(name, path, version)| serde_json::json!({ "name": name, "version": version, "path": path }));
         return print_json(&tools.chain(frameworks).collect::<Vec<_>>());
     }
     for (tool, path) in found {
         match path {
-            Some(path) => print_line(&format!("{:<20} {}", tool.name(), path.display())),
+            Some(_) => {
+                let version = version(tool, &path);
+                print_found(tool.name(), version, path.as_deref());
+            }
             None if tool.is_optional() => print_line(&format!(
                 "{:<20} not installed. {}. Get it with `blinkwright install {}`",
                 tool.name(),
@@ -931,9 +945,9 @@ fn doctor(folder: &Path, json: bool) {
             )),
         }
     }
-    for (name, path) in frameworks {
+    for (name, path, version) in frameworks {
         match path {
-            Some(path) => print_line(&format!("{name:<20} {}", path.display())),
+            Some(_) => print_found(name, version, path.as_deref()),
             None => print_line(&format!(
                 "{name:<20} not found. Only for projects that use it"
             )),
