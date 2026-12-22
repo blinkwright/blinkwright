@@ -75,21 +75,6 @@ wiring = "TCK, TMS, TDI, TDO and GND. The pins are in docs/commands.md"
 # Boards that are here and wait for their first test, the most useful first.
 
 [[waiting]]
-board = "STM32F746G-DISCO"
-setup = "stm32-stlink-onboard"
-brings = "Cortex-M7 with caches, and external flash (QSPI)"
-
-[[waiting]]
-board = "NUCLEO-C5A3ZG"
-setup = "stm32-stlink-onboard"
-brings = "STM32C5 with a Cortex-M33, a new ST-LINK, and projects of STM32CubeMX2"
-
-[[waiting]]
-board = "nRF54L15-DK"
-setup = "nrf54-jlink"
-brings = "Cortex-M33, program memory that is not flash (RRAM), and a second core (RISC-V)"
-
-[[waiting]]
 board = "nRF9151-DK"
 setup = "nrf91-jlink"
 brings = "Programs beside a secure part (TrustZone)"
@@ -98,6 +83,11 @@ brings = "Programs beside a secure part (TrustZone)"
 board = "nRF54LM20-DK"
 setup = "nrf54-jlink"
 brings = "The larger nRF54L"
+
+[[waiting]]
+board = "NUCLEO-C5A3ZG"
+setup = "stm32-stlink-onboard"
+brings = "STM32C5 with a Cortex-M33, an STLINK-V3, and projects of STM32CubeMX2. Set aside: the USB connection of this board fails"
 
 # What to look at. `by = "command"` is done by `blinkwright test-board`, and
 # `by = "hand"` needs a person, who adds the name to `passed` or `failed`.
@@ -509,3 +499,23 @@ passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoi
 [result.skipped]
 restart = "only for ESP32 so far"
 threads = "the program has no threads"
+
+[[result]]
+setup = "nrf54-jlink"
+board = "nRF54L15-DK with Zephyr"
+date = "2026-12-22"
+version = "0.0.1+30"
+computer = "macos aarch64"
+chip = "nRF54L15_M33"
+probe = "J-Link, SEGGER library 10.14"
+speed_khz = 4000
+voltage_mv = 3300
+passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoint", "live", "live-memory", "watchpoint", "halt", "threads", "peripherals", "fault", "reset", "attach-memory", "attach"]
+
+[result.skipped]
+accesses = "not with this chip and probe"
+options = "only STM32 chips have them"
+restart = "only for ESP32 so far"
+swo = "not with this chip and probe"
+swo-left = "not with this chip and probe"
+timeline = "not with this chip and probe"

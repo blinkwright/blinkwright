@@ -105,8 +105,8 @@
 
 | Function | Status | Step |
 | --- | --- | --- |
-| Nordic nRF5x: identify and program<br><sub>The nRF51 works on the emulated chip. nRF51 and nRF52 through any probe, nRF53 and nRF54 through J-Link. Tested on an nRF52832 with J-Link</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
-| Nordic nRF5x: full debugging<br><sub>The nRF51 works on the emulated chip. Tested on an nRF52832 with J-Link. Both cores of the nRF5340 need several cores in one session</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
+| Nordic nRF5x: identify and program<br><sub>The nRF51 works on the emulated chip. nRF51 and nRF52 through any probe, nRF53 and nRF54 through J-Link. Tested on an nRF52832 with J-Link. Tested on an nRF54L15 with J-Link and Zephyr</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
+| Nordic nRF5x: full debugging<br><sub>The nRF51 works on the emulated chip. Tested on an nRF52832 with J-Link. Both cores of the nRF5340 need several cores in one session. Tested on an nRF54L15 with J-Link and Zephyr</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
 | Nordic nRF5x: unlock a protected chip<br><sub>Erases the whole chip. Always ask first</sub> | ○ Planned | Nordic, ESP32 and Zephyr |
 | Nordic nRF5x: program a SoftDevice or a bootloader together with the program<br><sub>`extra` in the project file. Waits for a test with real chips</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
 | Nordic nRF5x: keep the radio alive at a breakpoint<br><sub>J-Link monitor mode</sub> | ○ Planned | Nordic, ESP32 and Zephyr |

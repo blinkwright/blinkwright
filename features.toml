@@ -182,8 +182,8 @@ features = [
 [[area]]
 name = "Nordic, ESP32 and Zephyr"
 features = [
-  { id = "nrf-flash", step = "wireless", status = "preview", name = "Nordic nRF5x: identify and program", note = "The nRF51 works on the emulated chip. nRF51 and nRF52 through any probe, nRF53 and nRF54 through J-Link. Tested on an nRF52832 with J-Link" },
-  { id = "nrf-debug", step = "wireless", status = "preview", name = "Nordic nRF5x: full debugging", note = "The nRF51 works on the emulated chip. Tested on an nRF52832 with J-Link. Both cores of the nRF5340 need several cores in one session" },
+  { id = "nrf-flash", step = "wireless", status = "preview", name = "Nordic nRF5x: identify and program", note = "The nRF51 works on the emulated chip. nRF51 and nRF52 through any probe, nRF53 and nRF54 through J-Link. Tested on an nRF52832 with J-Link. Tested on an nRF54L15 with J-Link and Zephyr" },
+  { id = "nrf-debug", step = "wireless", status = "preview", name = "Nordic nRF5x: full debugging", note = "The nRF51 works on the emulated chip. Tested on an nRF52832 with J-Link. Both cores of the nRF5340 need several cores in one session. Tested on an nRF54L15 with J-Link and Zephyr" },
   { id = "nrf-protection", step = "wireless", name = "Nordic nRF5x: unlock a protected chip", note = "Erases the whole chip. Always ask first" },
   { id = "nrf-softdevice", step = "wireless", status = "preview", name = "Nordic nRF5x: program a SoftDevice or a bootloader together with the program", note = "`extra` in the project file. Waits for a test with real chips" },
   { id = "nrf-radio", step = "wireless", name = "Nordic nRF5x: keep the radio alive at a breakpoint", note = "J-Link monitor mode" },

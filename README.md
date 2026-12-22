@@ -105,7 +105,7 @@ blinkwright new sensor --board stm32f401cc
 blinkwright -C sensor build
 ```
 
-The wizard guides target selection and checks installed SDKs before creation. Standalone project files remain buildable with the corresponding toolchain outside the IDE.
+The wizard guides target selection and checks the tools before creation. One button installs the compiler, CMake, Ninja and STM32CubeProgrammer if they are missing, after you accept the licence of ST. STM32Cube packages, Zephyr, ESP-IDF and the J-Link software come from their vendors. Standalone project files remain buildable with the corresponding toolchain outside the IDE.
 
 [Project creation and setup guide](docs/commands.md#creating-a-project) · [Firmware examples](firmware/README.md)
 
@@ -129,7 +129,9 @@ The following combinations have recorded CLI hardware tests. Individual checks, 
 | NUCLEO-F446RE | On-board ST-LINK converted to J-Link |
 | NUCLEO-F401RE | On-board ST-LINK/V2-1 |
 | NUCLEO-F031K6 | On-board ST-LINK/V2-1 |
+| STM32F746G-DISCO | On-board ST-LINK/V2-1, and the same probe converted to J-Link |
 | nRF52-DK | On-board J-Link, including Zephyr |
+| nRF54L15-DK | On-board J-Link, with Zephyr. Application core only, without SWO |
 | Adafruit ESP32-C6 Feather | Native USB debug connection |
 
 Other targets and probe combinations are in development. Select the exact chip and probe in project settings and consult the hardware evidence before working on an unfamiliar device. Vendor SDKs and probe libraries come from the user's installation.
