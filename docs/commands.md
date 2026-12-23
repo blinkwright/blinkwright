@@ -227,9 +227,16 @@ blinkwright import --chip GD32L235RB --write            # if the project names o
 | Project | What an import writes |
 | --- | --- |
 | STM32CubeIDE | `CMakeLists.txt`, `CMakePresets.json` and `arm-none-eabi.cmake` with the sources, options and linker script of one configuration, and `blinkwright.toml` |
-| Keil, IAR | `blinkwright.toml` with the chip and the program that the other tool builds, to debug it. Building with GCC needs a startup file and a linker script for GCC |
+| Keil, IAR | The same, and in the folder `gcc` a startup file and a linker script for the free Arm GNU compiler. They have the interrupts and the memory of the project |
+| Keil, IAR with *Only debug here* | `blinkwright.toml` with the chip and the program that the other tool goes on building |
 
 No file is replaced, and nothing of the other tool is changed or started. The new `CMakeLists.txt` is separate from the old project: a file that you add later goes into both. Options that are not converted are listed under *Please check*.
+
+A project of Keil or IAR changes its compiler with the import, so test it again on the board. What cannot be translated is listed: compiled libraries, files in assembly, variables at fixed addresses. If the import cannot build it at all, it tells the reason, and sets only what debugging needs. If you have a licence and want to keep the other compiler:
+
+```sh
+blinkwright import --debug-only --write
+```
 
 If a folder has projects of several tools, the one that can be built here comes first. Older versions of STM32CubeIDE wrote a `sysmem.c` that newer compilers refuse. The new `CMakeLists.txt` adds the missing header, and the file stays as it is.
 

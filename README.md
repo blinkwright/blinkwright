@@ -94,7 +94,7 @@ blinkwright -C firmware/demo detach
 
 The CLI attaches to the same engine as the desktop when they use the same project folder. Use `--json` for machine-readable command results and `blinkwright --help` for all available commands.
 
-### 3. Start your own project
+### 3. Start or open your own project
 
 Choose **File → New Project** or create a project from a terminal.
 
@@ -107,6 +107,8 @@ blinkwright -C sensor build
 
 The wizard guides target selection and checks the tools before creation. One button installs the compiler, CMake, Ninja, STM32CubeProgrammer, the STM32Cube drivers for the F0 and F4, the Pico SDK, Zephyr and ESP-IDF if they are missing. STM32CubeProgrammer needs you to accept the licence of ST. The J-Link software comes from its vendor. Standalone project files remain buildable with the corresponding toolchain outside the IDE.
 
+A folder that was made with STM32CubeIDE, STM32CubeMX, Keil µVision, IAR, the nRF Connect SDK, Zephyr, ESP-IDF or the Pico SDK opens with **File → Open Folder**. What was tried with real projects, and what does not work yet, is in the [current status](docs/status.md).
+
 [Project creation and setup guide](docs/commands.md#creating-a-project) · [Firmware examples](firmware/README.md)
 
 ## Hardware and toolchains
@@ -115,9 +117,9 @@ Blinkwright integrates vendor software where available, including SEGGER J-Link,
 
 | Family / environment | Development path |
 | --- | --- |
-| STM32 | Bare-metal or HAL starters, Arm GNU, CMake and Ninja. [Arm's LLVM compiler](docs/commands.md#building-with-llvm) is optional. ST-LINK or J-Link. Create projects for other STM32 with CubeMX or CubeMX2, or import existing CMake projects of both. |
+| STM32 | Bare-metal or HAL starters, Arm GNU, CMake and Ninja. [Arm's LLVM compiler](docs/commands.md#building-with-llvm) is optional. ST-LINK or J-Link. Create projects for other STM32 with CubeMX or CubeMX2, or open existing CMake projects of both. [Import projects](docs/commands.md#importing-a-project-of-another-tool) of STM32CubeIDE, Keil µVision and IAR, and build them with Arm GNU. |
 | Raspberry Pi RP2040, RP2350 | Projects of the Pico SDK: build, and upload over USB with picotool. No board was tried yet. |
-| Nordic nRF | Zephyr board discovery and Nordic targets. J-Link and supported ST-LINK workflows. |
+| Nordic nRF | Zephyr boards, your own boards and samples. [Versions of the nRF Connect SDK](docs/commands.md#versions-of-the-nrf-connect-sdk) side by side, one for each project. Projects of its extension for VS Code open as they are. J-Link and supported ST-LINK workflows. |
 | ESP32 | ESP-IDF starters, Espressif OpenOCD and USB or external JTAG as appropriate for the device. |
 | Emulated targets | QEMU-backed firmware development and regression tests without physical hardware. |
 
@@ -200,11 +202,11 @@ watch = ["motor.speed_rpm", "motor.current_ma", "motor.duty"]
 ## Development status
 
 <!-- progress: written by `cargo xtask features` -->
-**164 of 200 functions are done** and 11 can be tried as a preview.
+**164 of 201 functions are done** and 12 can be tried as a preview.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/progress-dark.svg">
-  <img src="docs/images/progress-light.svg" alt="Functions done in each step: Editor 32 of 33, Run control 16 of 17, Live inspection 27 of 27, Build and projects 31 of 35, Version control 18 of 18, Automation 4 of 4, Nordic, ESP32 and Zephyr 14 of 18, Trace and timing 9 of 9, More hardware 0 of 8, Automatic updates 0 of 3, Targets and project settings 6 of 7, Zephyr without a second IDE 7 of 13, Open any project 0 of 8">
+  <img src="docs/images/progress-light.svg" alt="Functions done in each step: Editor 32 of 33, Run control 16 of 17, Live inspection 27 of 27, Build and projects 31 of 35, Version control 18 of 18, Automation 4 of 4, Nordic, ESP32 and Zephyr 14 of 18, Trace and timing 9 of 9, More hardware 0 of 8, Automatic updates 0 of 3, Targets and project settings 6 of 7, Zephyr without a second IDE 7 of 13, Open any project 0 of 9">
 </picture>
 <!-- /progress -->
 

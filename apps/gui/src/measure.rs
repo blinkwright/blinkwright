@@ -408,7 +408,10 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
             cx.update(|_, cx| cx.quit())?;
             return Ok(());
         }
-        if env::var_os("BLINKWRIGHT_IMPORT").is_some() {
+        if let Some(light) = env::var_os("BLINKWRIGHT_IMPORT") {
+            if light == "light" {
+                cx.update(|window, cx| Theme::change(ThemeMode::Light, Some(window), cx))?;
+            }
             // Needs the folder of a project for another tool.
             let folder = cx.update(|_, cx| workbench.read(cx).folder.clone().unwrap())?;
             let found = project::import::inspect(&folder)?;

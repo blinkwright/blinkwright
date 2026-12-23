@@ -40,7 +40,7 @@ The details are in [hardware.md](hardware.md).
   - Versions: `crates/tools/src/workspaces.rs` finds them, `platforms.rs` installs them, `apps/gui/src/preferences/sdks.rs` asks. Version 3.4.3 was installed once on macOS in three minutes and built a blinking light. The other offered versions were not installed by Blinkwright. The button of the window was only looked at.
   - Samples: `crates/client/src/samples.rs`. The peripheral UART of 2.9.1 was built for the nRF54L15-DK, not run. A sample with MCUboot builds too, but writing both programs was not tried.
   - A part of Zephyr that is missing must still be installed with west in a terminal. The build tells the commands.
-- [Open any project](roadmap.md#13-open-any-project) is planned. The first test with 14 projects from GitHub, opened as they are, on macOS and without a board:
+- [Open any project](roadmap.md#13-open-any-project) has begun. The first test with 14 projects from GitHub, opened as they are, on macOS and without a board:
 
   | Project | Result |
   | --- | --- |
@@ -49,12 +49,23 @@ The details are in [hardware.md](hardware.md).
   | CMake: stm32-cube-cmake-vscode, one project | Built |
   | CubeMX with a makefile, two projects | One built, after its old `build` folder was deleted. One names a compiler of another computer, which the build now explains |
   | Keil and IAR beside STM32CubeIDE: stm32f4-prj, and an example of STM32CubeF4 | Built from the part for STM32CubeIDE |
-  | Only Keil or IAR: stm32f4-discovery-keil-freertos-blink, robot_stm32 | Not built. Only the settings to debug come along |
+  | Only IAR: robot_stm32 | Built with GCC after an import |
+  | Only Keil: stm32f4-discovery-keil-freertos-blink | Not built. The part of FreeRTOS for GCC is missing in it, which the import tells |
   | Example applications of Zephyr and of the nRF Connect SDK | Built for their own board, also with 3.4.3 |
   | bthome_temp_sensor (nRF Connect SDK) | Built with Zephyr 4.5.1 after the choice of a board |
   | pico-examples | Has more than 10000 steps, and was stopped. One folder of it cannot be built alone, which the build now explains |
   | esp-idf-template | Built |
   | platformio-esp32s3-blink | Not built: it needs an older ESP-IDF, which the build now explains. PlatformIO itself is not known |
+
+  - Projects of Keil and IAR are built with GCC: `crates/project/src/import/gcc.rs` makes a startup file from the table of interrupts of the project, and a linker script from its memory. Tried by building, with GCC 16:
+
+    | Projects | Built | The others |
+    | --- | --- | --- |
+    | Keil, examples of STM32CubeF4 for four boards | 99 of 112 | 10 need compiled libraries that the import leaves out, 2 have a file that only Keil accepts, 1 has a scatter file with names in place of numbers |
+    | IAR, examples of STM32CubeF4 for two boards | 41 of 45 | 2 need such a library, 1 calls a function of semihosting, 1 has no linker file of its own |
+    | Keil, MaJerle/stm32f429 | 27 of 30 | 2 do not fit into the RAM, 1 names another chip than its drivers need |
+
+  - Two of these programs reached `main` in the emulator with the stack, the variables and the floating-point unit as they should be. No program was run on a board.
 
 - *Project settings → Debug probe* offers any J-Link or any ST-LINK beside the connected ones, and only those that can debug the chip. With an ST-LINK these are the STM32, nRF51 and nRF52.
 - Before it writes, the engine compares the series of the connected chip with the project. A program for an nRF52832 is now refused on an nRF54L15-DK with the reason, where SEGGER's library only said -1. An nRF52 of another size is not noticed. A blinking light of Zephyr was then written to the nRF54L15-DK, with a breakpoint and steps, over the command line.

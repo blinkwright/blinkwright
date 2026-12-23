@@ -1,10 +1,12 @@
-//! Writes the CMake files for a project of STM32CubeIDE, with the same options.
+//! Writes the CMake files for a project of another tool, with the same options.
 
 use super::Candidate;
 
 /// What the compiler and the linker of the project are told.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Flags {
+    /// If the project tells it. Otherwise the family of the chip does.
+    pub core: Option<String>,
     pub fpu: Option<String>,
     pub float_abi: String,
     pub optimization: String,
@@ -28,8 +30,9 @@ pub fn files(
 ) -> Result<Vec<(String, String)>, String> {
     let script = candidate.linker_script.as_ref().ok_or_else(|| {
         format!(
-            "{} names no linker script inside the project. Set one in STM32CubeIDE.",
-            candidate.file
+            "{} names no linker script inside the project. Set one in {}.",
+            candidate.file,
+            candidate.tool.name()
         )
     })?;
     if candidate.sources.is_empty() {
@@ -38,7 +41,8 @@ pub fn files(
             candidate.file
         ));
     }
-    let core = core(chip, flags).ok_or_else(|| {
+    let known = || core(chip, flags.fpu.as_deref()).map(str::to_owned);
+    let core = flags.core.clone().or_else(known).ok_or_else(|| {
         format!("The core of {chip} is not known here. Make a CMake project with CubeMX instead.")
     })?;
     let cpp = candidate.sources.iter().any(|path| is_cpp(path));
@@ -50,7 +54,7 @@ pub fn files(
     Ok(vec![
         (
             "CMakeLists.txt".into(),
-            lists(candidate, flags, core, script, cpp),
+            lists(candidate, flags, &core, script, cpp),
         ),
         ("CMakePresets.json".into(), PRESETS.into()),
         ("arm-none-eabi.cmake".into(), toolchain),
@@ -206,7 +210,7 @@ fn is_cpp(path: &str) -> bool {
 }
 
 /// The core of an STM32 from its family.
-fn core(chip: &str, flags: &Flags) -> Option<&'static str> {
+pub fn core(chip: &str, fpu: Option<&str>) -> Option<&'static str> {
     let family = chip.strip_prefix("STM32")?;
     let core = match family.get(..2)? {
         "F0" => "cortex-m0",
@@ -214,13 +218,7 @@ fn core(chip: &str, flags: &Flags) -> Option<&'static str> {
         "F1" | "F2" | "L1" => "cortex-m3",
         "F3" | "F4" | "G4" | "L4" => "cortex-m4",
         // The second core of the large ones has another floating-point unit.
-        "H7" if flags
-            .fpu
-            .as_ref()
-            .is_some_and(|fpu| fpu.starts_with("fpv4")) =>
-        {
-            "cortex-m4"
-        }
+        "H7" if fpu.is_some_and(|fpu| fpu.starts_with("fpv4")) => "cortex-m4",
         "F7" | "H7" => "cortex-m7",
         "H5" | "L5" | "U3" | "U5" => "cortex-m33",
         "WB" if family.starts_with("WBA") => "cortex-m33",

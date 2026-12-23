@@ -917,14 +917,16 @@ const TOOLS: &[Tool] = &[
         name: "import_project",
         title: "Import a project of another tool",
         level: Level::Modify,
-        description: "Import a configuration that inspect_project_import returned. STM32CubeIDE \
-                      projects get CMake files, Keil and IAR projects only settings to debug what \
+        description: "Import a configuration that inspect_project_import returned. It gets CMake \
+                      files for GCC. A project of Keil or IAR also gets a startup file and a \
+                      linker script, if its own ones can be read, or only settings to debug what \
                       the vendor tool builds. Replaces no file, builds nothing.",
         properties: || {
             json!({
                 "file": text("The project file, if there are several"),
                 "configuration": text("For example Debug"),
                 "chip": text("The exact chip, if the project does not name it"),
+                "debug_only": {"type": "boolean", "description": "Keil and IAR: keep building there, and only debug the program here"},
             })
         },
         required: &["configuration"],
@@ -935,12 +937,17 @@ const TOOLS: &[Tool] = &[
                 file: Option<String>,
                 configuration: String,
                 chip: Option<String>,
+                #[serde(default)]
+                debug_only: bool,
             }
             let wanted: Import = read(arguments)?;
             let folder = chip.path(".");
             let found = project::import::inspect(&folder)?;
             let name = Some(wanted.configuration.as_str());
-            let one = project::import::choose(found, wanted.file.as_deref(), name)?;
+            let mut one = project::import::choose(found, wanted.file.as_deref(), name)?;
+            if wanted.debug_only {
+                one = one.debug_only();
+            }
             let plan = project::import::plan(&folder, &one, wanted.chip.as_deref())?;
             project::import::apply(&folder, &plan)?;
             to_json(&plan)

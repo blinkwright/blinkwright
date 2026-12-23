@@ -142,6 +142,7 @@ A checker of our own would take years to become as good. Cppcheck is free, reads
 Both consist of hundreds of parts that change with each version, and only `west` and `idf_tools.py` know them. So `crates/tools/src/platforms.rs` runs these in place of a list of our own. The versions of both are fixed. The package of ESP-IDF also has a fixed SHA-256, and `idf_tools.py` checks its tools. The Python packages come from PyPI in the version that fits on that day.
 
 - **In the last place at once.** A Python environment has absolute paths and cannot be moved. A file that is written last marks a complete installation, and one that was cut off is removed by the next.
+- **Versions of the nRF Connect SDK side by side.** A project is made for one version, and a newer one often needs changes in it. So each project remembers its version, and the user decides about each download of 3 GB. Before 2.8.0, the SDK was not tried.
 - **Zephyr with few modules.** All of them would be several GB. The drivers of ST alone took longer than all the rest.
 - **ESP-IDF for all chips.** Only one chip would save about 240 MB, and the next project would need another installation.
 - **Nothing outside of the folder of Blinkwright.** `west sdk install` makes its SDK known to every CMake of the user. It gets another home folder for this step.
@@ -155,3 +156,12 @@ Starters exist only for a few chips, because each needs its own memory layout an
 - **Only one at a time.** Two that start together disturb each other in their folder of settings, and one waits for ever.
 - **STM32CubeMX2** is used through ST's command `cube mx`, with packages that are installed, so nothing is downloaded. It starts a program that stays in the background. Blinkwright ends it, but only if none ran before, because it may belong to the window of the user.
 - **Its command line never replaces an existing file**, also not with `--diff overwrite` (1.2.0). So a copy is exported into an empty folder. A file of the user's project is replaced only if it still has the checksum that CubeMX2 wrote down for it.
+
+## 21. Projects of Keil and IAR get another compiler
+
+Their compilers cost money and run only on some systems. The owner asked for a way without them, so the import converts a project for the Arm GNU compiler.
+
+- **The table of interrupts comes from the startup file of the project**, and the memory from its settings or its linker file. So no package of the manufacturer is needed, and a changed table stays changed.
+- **Nothing of the project is changed.** Words that GCC does not know, such as `__weak` or `__irq`, are explained to it in a header of our own.
+- **No guess.** A compiled library, assembly or a structure with `__packed` in front is named in the import. A wrong guess would build, and fail on the board.
+- **Only debugging stays possible**, for those who must keep the same compiler, such as for a certified product. Building with the compiler of Keil or IAR from here is planned.

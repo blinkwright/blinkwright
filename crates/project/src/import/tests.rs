@@ -172,7 +172,7 @@ fn what_can_be_built_comes_first() {
     let keil = "<Project><Targets><Target><TargetName>A</TargetName><Device>STM32F407VG</Device>\
                 </Target></Targets></Project>";
     write(&dir, &[("MDK-ARM/old.uvproj", keil)]);
-    assert!(advice(&dir).unwrap().contains("cannot build yet"));
+    assert!(advice(&dir).unwrap().contains("cannot be built here"));
     write(
         &dir,
         &[
@@ -224,5 +224,130 @@ fn an_old_file_gets_the_header_that_it_misses() {
     );
     assert!(end.contains("-include;sys/types.h"));
     assert!(made.notes.iter().any(|note| note.contains("sysmem.c")));
+    fs::remove_dir_all(dir).unwrap();
+}
+
+/// The start of a startup file of Keil, with the table of interrupts.
+fn startup_of_keil() -> String {
+    format!(
+        "Stack_Size EQU 0x800\nHeap_Size EQU 0x100\n__Vectors DCD __initial_sp\n DCD Reset_Handler\n\
+         {} DCD TIM2_IRQHandler ; Timer\n__Vectors_End\n AREA |.text|, CODE\n IMPORT SystemInit\n",
+        " DCD 0\n".repeat(14)
+    )
+}
+
+#[test]
+fn keil_becomes_a_project_for_gcc() {
+    let dir = folder("keil-gcc");
+    let keil = r#"<Project><Targets><Target><TargetName>Flash</TargetName><Device>STM32F407VG</Device>
+<Cpu>IRAM(0x20000000-0x2001FFFF) IRAM2(0x10000000,0x10000) IROM(0x8000000-0x80FFFFF) CPUTYPE("Cortex-M4") FPU2</Cpu>
+<OutputDirectory>out\</OutputDirectory><OutputName>motor</OutputName><RvdsVP>2</RvdsVP>
+<OCR_RVCT4><StartAddress>0x8004000</StartAddress><Size>0xFC000</Size></OCR_RVCT4>
+<Cads><VariousControls><IncludePath>..\CMSIS\Device\Include</IncludePath></VariousControls></Cads>
+<Groups><Group><Files><File><FilePath>..\Src\main.c</FilePath></File>
+<File><FilePath>..\old.lib</FilePath></File><File><FilePath>startup.s</FilePath></File>
+</Files></Group></Groups></Target></Targets></Project>"#;
+    write(
+        &dir,
+        &[
+            ("MDK/motor.uvprojx", keil),
+            ("MDK/startup.s", &startup_of_keil()),
+            ("CMSIS/Include/core_cm4.h", ""),
+            (
+                "Src/main.c",
+                "__weak void go(void) {}\nint fputc(int c, FILE *f) {\n}",
+            ),
+        ],
+    );
+    let one = inspect(&dir).unwrap().remove(0);
+    assert!(one.builds() && one.changes_compiler(), "{:?}", one.notes);
+    assert_eq!(one.sources, ["gcc/startup.c", "Src/main.c"]);
+    assert_eq!(
+        one.includes,
+        ["CMSIS/Device/Include", "gcc", "CMSIS/Include"]
+    );
+    assert!(one.notes.iter().any(|note| note.contains("old.lib")));
+    let made = plan(&dir, &one, None).unwrap();
+    let file = |name: &str| &made.files.iter().find(|file| file.0 == name).unwrap().1;
+    let script = file("gcc/firmware.ld");
+    // The dialog wins over the chip: a bootloader lies before it.
+    assert!(script.contains("ORIGIN = 0x08004000, LENGTH = 0xFC000"));
+    assert!(script.contains("RAM2 (xrw) : ORIGIN = 0x10000000, LENGTH = 0x10000"));
+    assert!(script.contains("_Min_Stack_Size = 0x800"));
+    let startup = file("gcc/startup.c");
+    assert!(startup.contains("WEAK void TIM2_IRQHandler(void);"));
+    assert!(startup.contains("SystemInit();") && startup.contains("_write"));
+    assert!(!startup.contains('@') && !script.contains('@'));
+    let cmake = file("CMakeLists.txt");
+    assert!(cmake.contains("-mfpu=fpv4-sp-d16") && cmake.contains("blinkwright_words.h"));
+
+    // Whoever has the other compiler can keep it.
+    let made = plan(&dir, &one.clone().debug_only(), None).unwrap();
+    assert!(made.files.is_empty());
+    assert!(made.settings.contains(&"Program: MDK/out/motor.axf".into()));
+
+    apply(&dir, &plan(&dir, &one, None).unwrap()).unwrap();
+    assert!(dir.join("gcc/startup.c").is_file());
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn iar_becomes_a_project_for_gcc() {
+    let dir = folder("iar-gcc");
+    let iar = r"<project><configuration><name>Debug</name><toolchain><name>ARM</name></toolchain><settings><data>
+<option><name>OGChipSelectEditMenu</name><state>STM32F103RB	ST STM32F103RB</state></option>
+<option><name>IlinkIcfOverride</name><state>1</state></option>
+<option><name>IlinkIcfFile</name><state>$PROJ_DIR$\flash.icf</state></option>
+</data></settings></configuration>
+<file><name>$PROJ_DIR$\startup.s</name></file><file><name>$PROJ_DIR$\main.c</name></file></project>";
+    let icf = "define symbol __ICFEDIT_region_ROM_start__ = 0x08000000;\n\
+               define symbol __ICFEDIT_region_ROM_end__   = 0x0801FFFF;\n\
+               define symbol __ICFEDIT_region_RAM_start__ = 0x20000000;\n\
+               define symbol __ICFEDIT_region_RAM_end__   = 0x20004FFF;\n\
+               define symbol __ICFEDIT_size_cstack__ = 0x600;\n";
+    let startup = format!(
+        "__vector_table\n DCD sfe(CSTACK)\n DCD Reset_Handler\n{} THUMB\n",
+        " DCD 0\n".repeat(14)
+    );
+    write(
+        &dir,
+        &[
+            ("fan.ewp", iar),
+            ("flash.icf", icf),
+            ("startup.s", &startup),
+            ("main.c", ""),
+        ],
+    );
+    let one = inspect(&dir).unwrap().remove(0);
+    let made = plan(&dir, &one, None).unwrap();
+    let file = |name: &str| &made.files.iter().find(|file| file.0 == name).unwrap().1;
+    assert!(file("CMakeLists.txt").contains("-mcpu=cortex-m3"));
+    let script = file("gcc/firmware.ld");
+    assert!(script.contains("LENGTH = 0x20000") && script.contains("LENGTH = 0x5000"));
+    assert!(script.contains("_Min_Stack_Size = 0x600"));
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn freertos_needs_its_part_for_gcc() {
+    let dir = folder("rtos-gcc");
+    let keil = r"<Project><Target><TargetName>A</TargetName><Device>STM32F407VG</Device>
+<Cpu>IRAM(0x20000000,0x20000) IROM(0x8000000,0x100000) CPUTYPE(&quot;Cortex-M4&quot;)</Cpu>
+<File><FilePath>startup.s</FilePath></File>
+<File><FilePath>OS/portable/RVDS/ARM_CM4F/port.c</FilePath></File></Target></Project>";
+    let keil = keil.replace("<File><FilePath>s", "<Group><File><FilePath>s");
+    let keil = keil.replace("</File></Target>", "</File></Group></Target>");
+    write(
+        &dir,
+        &[("a.uvprojx", &keil), ("startup.s", &startup_of_keil())],
+    );
+    let one = inspect(&dir).unwrap().remove(0);
+    assert!(!one.builds() && one.notes[0].contains("portable/GCC/ARM_CM4F"));
+    write(&dir, &[("OS/portable/GCC/ARM_CM4F/port.c", "")]);
+    let one = inspect(&dir).unwrap().remove(0);
+    assert_eq!(
+        one.sources,
+        ["gcc/startup.c", "OS/portable/GCC/ARM_CM4F/port.c"]
+    );
     fs::remove_dir_all(dir).unwrap();
 }

@@ -1,8 +1,15 @@
 //! `.ewp` of IAR Embedded Workbench for Arm.
 
+use std::sync::LazyLock;
+
+use regex::Regex;
 use roxmltree::Node;
 
-use super::{Candidate, Place, Tool, child, exact_chip, is_source, keeps_its_build, text};
+use super::{
+    Candidate, Place, Tool, child, cmake, exact_chip,
+    gcc::{self, Machine, Memory},
+    is_library, is_source, left_out, text,
+};
 
 pub fn read(place: &Place, root: Node) -> Vec<Candidate> {
     let configurations = root.children().filter(|n| n.has_tag_name("configuration"));
@@ -49,16 +56,16 @@ fn candidate(place: &Place, root: Node, configuration: Node) -> Candidate {
     };
     let program = place.path(&format!("{}/{output}", resolve(&first("ExePath"))));
     let program = program.filter(|_| !library);
-    let mut notes = keeps_its_build(Tool::Iar, program.as_deref());
+    let mut notes = Vec::new();
     let includes: Vec<_> = option("CCIncludePath2").into_iter().map(resolve).collect();
     let includes = includes.iter().map(String::as_str);
     let includes = place.paths("An include folder", includes, &mut notes);
     let files: Vec<_> = files(root, name).into_iter().map(resolve).collect();
-    let files = files
-        .iter()
-        .map(String::as_str)
-        .filter(|path| is_source(path));
-    let sources = place.paths("A file", files, &mut notes);
+    let files = files.iter().map(String::as_str);
+    let (sources, others): (Vec<_>, Vec<_>) = files.partition(|path| is_source(path));
+    let sources = place.paths("A file", sources, &mut notes);
+    let libraries: Vec<_> = others.into_iter().filter(|path| is_library(path)).collect();
+    left_out(place, &libraries, &mut notes);
     let defines = option("CCDefines")
         .into_iter()
         .filter(|define| !define.is_empty());
@@ -66,7 +73,18 @@ fn candidate(place: &Place, root: Node, configuration: Node) -> Candidate {
     let script = own_script
         .then(|| place.path(&resolve(&first("IlinkIcfFile"))))
         .flatten();
-    Candidate {
+    let memory = match &script {
+        Some(script) => memory(&gcc::read(&place.root.join(script)))
+            .ok_or_else(|| format!("The memory in {script} is not written in plain numbers.")),
+        None => {
+            Err("The project has no linker file (.icf) of its own, which tells the memory.".into())
+        }
+    };
+    let has_fpu = ["FPU", "FPU2"].iter().any(|name| {
+        let value = first(name);
+        !value.is_empty() && value != "0"
+    });
+    let candidate = Candidate {
         tool: Tool::Iar,
         file: place.file.clone(),
         configuration: name.to_owned(),
@@ -79,7 +97,41 @@ fn candidate(place: &Place, root: Node, configuration: Node) -> Candidate {
         program,
         notes,
         flags: None,
-    }
+        files: None,
+    };
+    let core = cmake::core(&candidate.device, None);
+    let machine = Machine {
+        core: core.map(str::to_owned),
+        fpu: core
+            .filter(|_| has_fpu)
+            .and_then(|core| gcc::fpu(core, false)),
+    };
+    candidate.for_gcc(place.root, memory, machine)
+}
+
+static SYMBOL: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?-u)define\s+(?:exported\s+)?symbol\s+__ICFEDIT_(\w+?)__\s*=\s*(\w+)").unwrap()
+});
+
+/// The numbers that the editor of IAR writes into a linker file.
+fn memory(text: &str) -> Option<Memory> {
+    let symbol = |wanted: &str| {
+        let mut all = SYMBOL.captures_iter(text);
+        gcc::number(&all.find(|found| &found[1] == wanted)?[2])
+    };
+    let region = |name: &str| {
+        let start = symbol(&format!("region_{name}_start"))?;
+        let end = symbol(&format!("region_{name}_end"))?;
+        Some((start, end.checked_sub(start)?.checked_add(1)?))
+    };
+    let named = |first: &str, second: &str| region(first).or_else(|| region(second));
+    Some(Memory {
+        flash: named("ROM", "IROM1").filter(|flash| flash.1 > 1)?,
+        ram: named("RAM", "IRAM1").filter(|ram| ram.1 > 1)?,
+        ram2: region("CCMRAM").filter(|ram| ram.1 > 1),
+        stack: symbol("size_cstack"),
+        heap: symbol("size_heap"),
+    })
 }
 
 /// All values of an option such as `CCDefines`.

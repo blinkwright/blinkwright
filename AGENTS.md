@@ -65,7 +65,7 @@ The interface is what makes Blinkwright better than other IDEs, so clarity comes
 
 - A function is `done` only with a test or a picture as proof. What debugs real chips stays `preview` until it was tested on them.
 - Never write that something works on a chip or probe that was not tested.
-- Update `docs/status.md` at the end of each piece of work.
+- Update `docs/status.md` at the end of each piece of work. Then read `README.md` and the page in `docs` about the changed part, and correct what is no longer true.
 - Do not edit `docs/features.md`, `docs/roadmap.md` and `docs/hardware.md`. They are generated.
 
 ## Learned the hard way

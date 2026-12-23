@@ -2,7 +2,7 @@
 
 # Features
 
-**164 of 200 done**, 11 in preview. The order of work is in the [roadmap](roadmap.md).
+**164 of 201 done**, 12 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -193,7 +193,7 @@
 
 ## Build and flash
 
-35 of 49 done
+35 of 50 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -240,12 +240,13 @@
 | Recognise a project of another tool, and list what it needs and what is missing<br><sub>Today for Zephyr, ESP-IDF, the Pico SDK, CMake and STM32CubeMX, each in its own place</sub> | ○ Planned | Open any project |
 | Install everything that an opened project needs with one button<br><sub>Today for new projects from a starter</sub> | ○ Planned | Open any project |
 | One page for all packages and SDKs: install, see their size, keep several versions, remove | ○ Planned | Open any project |
-| Build projects of Keil and IAR, with their program or with the Arm GNU compiler | ○ Planned | Open any project |
+| Build projects of Keil and IAR with the Arm GNU compiler<br><sub>The import writes a startup file and a linker script from those of the project. Two of the built programs were started with the emulated chip, none on a board. Compiled libraries and assembly are left out with a note. Chips other than STM32 only from Keil</sub> | ◐ Preview | Open any project |
+| Build projects of Keil and IAR with their own compiler, for those who have a licence | ○ Planned | Open any project |
 | Open projects with a makefile, such as those of STM32CubeMX, without a build command | ○ Planned | Open any project |
 | Open projects of PlatformIO for these chips | ○ Planned | Open any project |
 | A list of real projects from GitHub that are opened and built as a test | ○ Planned | Open any project |
 | One clear next step for beginners, and all details one click away for professionals<br><sub>Tried with people of both kinds, or at least by walking through each path as one of them</sub> | ○ Planned | Open any project |
-| Import STM32CubeIDE, Keil and IAR projects<br><sub>STM32CubeIDE projects get CMake files: 55 of 56 from GitHub were built, none was run. Keil and IAR projects keep their own build, and only the settings to debug come along</sub> | ◐ Preview | More hardware |
+| Import STM32CubeIDE, Keil and IAR projects<br><sub>STM32CubeIDE projects get CMake files: 55 of 56 from GitHub were built, none was run. Those of Keil and IAR get them too if possible, or only the settings to debug</sub> | ◐ Preview | More hardware |
 
 ## Command line and assistants
 

@@ -190,6 +190,7 @@ fn candidate(place: &Place, shared: &Shared, node: Node) -> Candidate {
         .unwrap_or_default()
         .to_owned();
     let flags = Flags {
+        core: None,
         fpu: options
             .choice("option.fpu")
             .filter(|fpu| *fpu != "none")
@@ -249,6 +250,7 @@ fn candidate(place: &Place, shared: &Shared, node: Node) -> Candidate {
         program: (!library).then(|| place.path(&program)).flatten(),
         notes,
         flags: Some(flags),
+        files: None,
         configuration: name,
     }
 }

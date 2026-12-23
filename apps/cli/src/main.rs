@@ -749,12 +749,16 @@ fn run(arguments: Arguments) -> Result<bool> {
             file,
             configuration,
             chip,
+            debug_only,
             write,
         } => {
             let found = project::import::inspect(&start)?;
             let names: Vec<_> = found.iter().map(|one| one.configuration.clone()).collect();
             let (file, configuration) = (file.as_deref(), configuration.as_deref());
-            let one = project::import::choose(found, file, configuration)?;
+            let mut one = project::import::choose(found, file, configuration)?;
+            if debug_only {
+                one = one.debug_only();
+            }
             let plan = project::import::plan(&start, &one, chip.as_deref());
             if write {
                 project::import::apply(&start, plan.as_ref().map_err(String::clone)?)?;

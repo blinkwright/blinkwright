@@ -1,0 +1,50 @@
+/* Made by Blinkwright for GCC. The table of interrupts is the one of
+   @ORIGIN@. */
+
+#include <stdint.h>
+#include <stdio.h>
+
+typedef void (*Handler)(void);
+
+extern uint32_t _estack, _sidata, _sdata, _edata, _sbss, _ebss;
+
+int main(void);
+void __libc_init_array(void);
+@DECLARE@
+
+void Reset_Handler(void);
+
+/* An interrupt that the program does not handle ends here. */
+void Default_Handler(void) {
+    for (;;) {
+    }
+}
+
+#define WEAK __attribute__((weak, alias("Default_Handler")))
+@WEAK@
+
+__attribute__((section(".isr_vector"), used)) const Handler vector_table[] = {
+    (Handler)&_estack,
+    Reset_Handler,
+@ENTRIES@
+};
+
+__attribute__((noreturn)) void Reset_Handler(void) {
+#ifdef __ARM_FP
+    /* Switches the floating-point unit on before anything uses it. */
+    *(volatile uint32_t *)0xE000ED88 |= 0xFU << 20;
+    __asm volatile("dsb\n isb");
+#endif
+@INIT@
+    uint32_t *from = &_sidata;
+    for (uint32_t *to = &_sdata; to < &_edata;) {
+        *to++ = *from++;
+    }
+    for (uint32_t *to = &_sbss; to < &_ebss;) {
+        *to++ = 0;
+    }
+    __libc_init_array();
+    main();
+    for (;;) {
+    }
+}

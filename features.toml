@@ -145,7 +145,7 @@ work = [
   "Recognise each project by its files: which tool made it, which chip or board, which SDK in which version, which compiler and which packages. Show it in one list with what is there and what is missing.",
   "Install the missing parts from that list, with their size and licence, and never ask the user to open a terminal. Several versions of an SDK can stay side by side, and each project remembers its own.",
   "One place for all packages and SDKs, with what is installed, what it is for, how much space it takes, and a way to remove it.",
-  "Build projects of Keil and IAR: with their own program if it is installed, or with the Arm GNU compiler after showing what cannot be translated, such as startup files, linker files and assembler.",
+  "Build projects of Keil and IAR: with their own program if it is installed, or with the Arm GNU compiler, which begins to work. Still missing: compiled libraries, assembly, linker files with more than the usual regions, and the part of FreeRTOS for GCC.",
   "Design each page for two people. A beginner sees one clear next step and a safe choice. A professional sees versions, paths and commands behind one click, and can change them.",
   "Test with real projects from GitHub, a fixed commit of each: STM32CubeMX with CMake and with a makefile, STM32CubeIDE, Keil, IAR, nRF Connect SDK, Zephyr, Pico SDK, ESP-IDF and PlatformIO. Write down for each what worked without help.",
 ]
@@ -363,12 +363,13 @@ features = [
   { id = "project-needs", step = "any-project", name = "Recognise a project of another tool, and list what it needs and what is missing", note = "Today for Zephyr, ESP-IDF, the Pico SDK, CMake and STM32CubeMX, each in its own place" },
   { id = "project-needs-install", step = "any-project", name = "Install everything that an opened project needs with one button", note = "Today for new projects from a starter" },
   { id = "packages", step = "any-project", name = "One page for all packages and SDKs: install, see their size, keep several versions, remove" },
-  { id = "import-keil-iar-build", step = "any-project", name = "Build projects of Keil and IAR, with their program or with the Arm GNU compiler" },
+  { id = "import-keil-iar-build", step = "any-project", status = "preview", name = "Build projects of Keil and IAR with the Arm GNU compiler", note = "The import writes a startup file and a linker script from those of the project. Two of the built programs were started with the emulated chip, none on a board. Compiled libraries and assembly are left out with a note. Chips other than STM32 only from Keil" },
+  { id = "import-keil-iar-tools", step = "any-project", name = "Build projects of Keil and IAR with their own compiler, for those who have a licence" },
   { id = "import-makefile", step = "any-project", name = "Open projects with a makefile, such as those of STM32CubeMX, without a build command" },
   { id = "import-platformio", step = "any-project", name = "Open projects of PlatformIO for these chips" },
   { id = "import-tested", step = "any-project", name = "A list of real projects from GitHub that are opened and built as a test" },
   { id = "beginner-expert", step = "any-project", name = "One clear next step for beginners, and all details one click away for professionals", note = "Tried with people of both kinds, or at least by walking through each path as one of them" },
-  { id = "import", step = "reach", status = "preview", name = "Import STM32CubeIDE, Keil and IAR projects", note = "STM32CubeIDE projects get CMake files: 55 of 56 from GitHub were built, none was run. Keil and IAR projects keep their own build, and only the settings to debug come along" },
+  { id = "import", step = "reach", status = "preview", name = "Import STM32CubeIDE, Keil and IAR projects", note = "STM32CubeIDE projects get CMake files: 55 of 56 from GitHub were built, none was run. Those of Keil and IAR get them too if possible, or only the settings to debug" },
 ]
 
 [[area]]

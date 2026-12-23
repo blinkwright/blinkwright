@@ -2,6 +2,8 @@
 
 mod common;
 
+use std::fs;
+
 use common::{Project, line_with};
 
 #[test]
@@ -155,4 +157,52 @@ echo 'testboard|A test board|cpu'
     assert!(output.status.success());
     assert!(String::from_utf8_lossy(&output.stdout).contains("testboard"));
     assert!(project.text(&["boards"]).contains("testboard"));
+}
+
+// A project of Keil that GCC builds after an import.
+const MAIN: &str = "int start = 41;\nint empty;\n\
+    void SystemInit(void) {}\n\
+    __weak void done(void) { for (;;) {} }\n\
+    int main(void) {\n    float half = start * 0.5f;\n    empty = (int)(half * 2) + 1;\n    done();\n}\n";
+
+const KEIL: &str = r#"<Project><Targets><Target><TargetName>Flash</TargetName>
+<Device>STM32F407VG</Device><RvdsVP>2</RvdsVP>
+<Cpu>IRAM(0x20000000-0x2001FFFF) IROM(0x8000000-0x80FFFFF) CPUTYPE("Cortex-M4") FPU2</Cpu>
+<Groups><Group><Files><File><FilePath>..\main.c</FilePath></File>
+<File><FilePath>startup.s</FilePath></File></Files></Group></Groups></Target></Targets></Project>"#;
+
+#[test]
+fn a_project_of_keil_is_built_and_runs() {
+    let Some(project) = Project::new("keil") else {
+        return;
+    };
+    let missing = |tool| tools::find(tool, None).is_none();
+    if missing(tools::Tool::Compiler) || missing(tools::Tool::Cmake) || missing(tools::Tool::Ninja)
+    {
+        eprintln!("skipped: the compiler, CMake or Ninja is missing");
+        return;
+    }
+    let vectors = format!(
+        "__Vectors DCD __initial_sp\n DCD Reset_Handler\n{}__Vectors_End\n IMPORT SystemInit\n",
+        " DCD 0\n".repeat(14)
+    );
+    fs::create_dir(project.0.join("MDK")).unwrap();
+    fs::write(project.0.join("MDK/a.uvprojx"), KEIL).unwrap();
+    fs::write(project.0.join("MDK/startup.s"), vectors).unwrap();
+    fs::write(project.0.join("main.c"), MAIN).unwrap();
+    let mut file = project::Project::load(&project.0).unwrap();
+    file.build.program.clear();
+    file.save(&project.0).unwrap();
+
+    let said = project.text(&["import", "--write"]);
+    assert!(said.contains("gcc/startup.c"), "{said}");
+    project.text(&["build"]);
+    let place = format!("{}:8", project.0.join("main.c").display());
+    project.text(&["break", "add", &place]);
+    project.text(&["debug", "--no-build"]);
+    project.text(&["run", "--wait"]);
+    // The variable has its value, the other one was cleared, and the
+    // floating-point unit is on.
+    assert_eq!(project.text(&["get", "start"]), "start = 41\n");
+    assert_eq!(project.text(&["get", "empty"]), "empty = 42\n");
 }

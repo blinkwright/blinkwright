@@ -205,6 +205,9 @@ pub enum Command {
         /// The exact chip, if the project does not name it
         #[arg(long)]
         chip: Option<String>,
+        /// Keil and IAR: keep building there, and only debug the program here
+        #[arg(long)]
+        debug_only: bool,
         /// Write the new files. Files that exist are never replaced
         #[arg(long)]
         write: bool,

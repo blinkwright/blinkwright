@@ -3,6 +3,7 @@
 
 mod cmake;
 mod cubeide;
+mod gcc;
 mod iar;
 mod keil;
 
@@ -60,6 +61,46 @@ pub struct Candidate {
     pub notes: Vec<String>,
     #[serde(skip)]
     flags: Option<cmake::Flags>,
+    /// New files that let GCC build a project of Keil or IAR.
+    #[serde(skip)]
+    files: Option<gcc::Files>,
+}
+
+impl Candidate {
+    /// Whether an import adds files that build it here.
+    pub fn builds(&self) -> bool {
+        self.flags.is_some()
+    }
+
+    /// Whether the import changes the compiler.
+    pub fn changes_compiler(&self) -> bool {
+        self.files.is_some()
+    }
+
+    /// Leaves the build to the other tool. Only its program is debugged here.
+    pub fn debug_only(mut self) -> Self {
+        if self.changes_compiler() {
+            self.flags = None;
+            self.files = None;
+            self.notes = vec![keeps_its_build(self.tool, self.program.as_deref())];
+        }
+        self
+    }
+
+    /// Changes a project of Keil or IAR for GCC, or says why it cannot be.
+    fn for_gcc(
+        mut self,
+        folder: &Path,
+        memory: Result<gcc::Memory, String>,
+        machine: gcc::Machine,
+    ) -> Self {
+        if let Err(why) = gcc::convert(folder, &mut self, memory, machine) {
+            let keeps = keeps_its_build(self.tool, self.program.as_deref());
+            let why = format!("It cannot be built here with GCC. {why}");
+            self.notes.splice(0..0, [why, keeps]);
+        }
+        self
+    }
 }
 
 /// Everything that an import writes.
@@ -100,7 +141,7 @@ pub fn inspect(folder: &Path) -> Result<Vec<Candidate>, String> {
     }
     // One that can be built here helps the most, and a backup the least.
     let is_backup = |one: &Candidate| one.file.to_lowercase().contains("backup");
-    found.sort_by_key(|one| (is_backup(one), one.flags.is_none()));
+    found.sort_by_key(|one| (is_backup(one), !one.builds(), one.changes_compiler()));
     Ok(found)
 }
 
@@ -114,9 +155,9 @@ pub fn advice(folder: &Path) -> Option<String> {
              settings → Target, or `blinkwright import --write`"
         ),
         None => format!(
-            "this is a project of {tool}, which Blinkwright cannot build yet. Build it there, and \
-             import it to debug its program here: Project settings → Target, or `blinkwright \
-             import --write`"
+            "this is a project of {tool}. {} An import sets what debugging needs: Project \
+             settings → Target, or `blinkwright import --write`",
+            found.notes.join(" ")
         ),
     })
 }
@@ -182,6 +223,12 @@ pub fn plan(folder: &Path, candidate: &Candidate, chip: Option<&str>) -> Result<
             );
         } else {
             files = cmake::files(candidate, flags, chip)?;
+            if let Some(new) = &candidate.files {
+                files.push((gcc::STARTUP.into(), new.startup.clone()));
+                files.push((gcc::SCRIPT.into(), new.script.clone()));
+                let headers = new.headers.iter();
+                files.extend(headers.map(|(name, text)| ((*name).into(), (*text).into())));
+            }
             let old = needing_types(folder, &candidate.sources);
             if !old.is_empty() {
                 files[0].1 += &cmake::with_types(&old);
@@ -245,6 +292,9 @@ pub fn apply(folder: &Path, plan: &Plan) -> Result<(), String> {
     let mut written: Vec<PathBuf> = Vec::new();
     let result = plan.files.iter().try_for_each(|(name, text)| {
         let path = folder.join(name);
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).map_err(|error| format!("Cannot create {name}: {error}"))?;
+        }
         storage::create(&path, text).map_err(|error| format!("Cannot create {name}: {error}"))?;
         written.push(path);
         Ok(())
@@ -256,7 +306,11 @@ pub fn apply(folder: &Path, plan: &Plan) -> Result<(), String> {
     if result.is_err() {
         // Half an import would be in the way of the next attempt.
         for path in written {
-            fs::remove_file(path).ok();
+            fs::remove_file(&path).ok();
+            // Only a folder that is empty now goes away.
+            if let Some(parent) = path.parent().filter(|parent| *parent != folder) {
+                fs::remove_dir(parent).ok();
+            }
         }
     }
     result
@@ -422,14 +476,41 @@ fn child<'a, 'i>(node: Node<'a, 'i>, name: &str) -> Option<Node<'a, 'i>> {
     node.children().find(|node| node.has_tag_name(name))
 }
 
-/// Keil and IAR use compilers of their own, so only settings come along.
-fn keeps_its_build(tool: Tool, program: Option<&str>) -> Vec<String> {
+/// Without files for GCC, only settings come along.
+fn keeps_its_build(tool: Tool, program: Option<&str>) -> String {
     let program = program.unwrap_or("its program");
-    vec![format!(
-        "Blinkwright does not build it. Build in {}, then debug {program} here. To build with GCC, \
-         it needs a startup file and a linker script for GCC.",
-        tool.name()
-    )]
+    format!("Build in {}, then debug {program} here.", tool.name())
+}
+
+fn is_library(path: &str) -> bool {
+    let path = path.to_ascii_lowercase();
+    [".lib", ".a", ".o", ".obj"]
+        .iter()
+        .any(|end| path.ends_with(end))
+}
+
+/// Libraries of another compiler may not fit. Often those for GCC are beside them.
+fn left_out(place: &Place, libraries: &[&str], notes: &mut Vec<String>) {
+    let Some(first) = libraries.first() else {
+        return;
+    };
+    let folders = libraries.iter().filter_map(|path| place.path(path));
+    let for_gcc = folders.map(|path| parent(&path)).find(|folder| {
+        let entries = fs::read_dir(place.root.join(folder));
+        let mut names = entries.into_iter().flatten().flatten();
+        names.any(|entry| entry.file_name().to_string_lossy().contains("GCC"))
+    });
+    let advice = match for_gcc {
+        Some(folder) => format!("Versions for GCC are in {folder}: add the one for your chip"),
+        None => "Ask their maker for a version for GCC, and add it".to_owned(),
+    };
+    let more = match libraries.len() {
+        1 => String::new(),
+        count => format!(" and {} more", count - 1),
+    };
+    notes.push(format!(
+        "Compiled libraries are left out: {first}{more}. {advice} to CMakeLists.txt."
+    ));
 }
 
 #[cfg(test)]

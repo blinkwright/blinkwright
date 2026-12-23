@@ -12,7 +12,7 @@ use gpui_kit::{
     prelude::FluentBuilder as _,
     *,
 };
-use project::import::{self, Candidate, Plan, Tool};
+use project::import::{self, Candidate, Plan};
 
 use crate::{
     preferences::controls::{choice, heading, muted, option},
@@ -27,6 +27,8 @@ pub(crate) struct ImportView {
     project: Entity<ProjectFile>,
     candidates: Vec<Candidate>,
     chosen: usize,
+    /// For Keil and IAR: their compiler goes on building.
+    debug_only: bool,
     /// For a project that does not name its chip exactly.
     chip: Entity<InputState>,
     plan: Result<Plan, String>,
@@ -38,7 +40,7 @@ pub(crate) fn offers(candidates: &[Candidate], project: &ProjectFile) -> bool {
         return false;
     };
     let cmake = folder.join("CMakeLists.txt").exists();
-    let builds = |one: &Candidate| one.tool == Tool::CubeIde && !cmake;
+    let builds = |one: &Candidate| one.builds() && !cmake;
     !candidates.is_empty() && (!project.exists() || candidates.iter().any(builds))
 }
 
@@ -67,6 +69,7 @@ pub(crate) fn open(
             project,
             candidates,
             chosen: 0,
+            debug_only: false,
             chip,
             plan: Err(String::new()),
         };
@@ -86,12 +89,56 @@ pub(crate) fn open(
 }
 
 impl ImportView {
-    fn make_plan(&mut self, cx: &mut Context<Self>) {
+    /// The chosen one, with or without a change of the compiler.
+    fn candidate(&self) -> Candidate {
+        let candidate = self.candidates[self.chosen].clone();
+        match self.debug_only {
+            true => candidate.debug_only(),
+            false => candidate,
+        }
+    }
+
+    pub(crate) fn only_debug(&mut self, only: bool, cx: &mut Context<Self>) {
+        self.debug_only = only;
+        self.make_plan(cx);
+    }
+
+    /// Who builds a project of Keil or IAR from now on.
+    fn compiler(&self, cx: &mut Context<Self>) -> Option<Div> {
         let candidate = &self.candidates[self.chosen];
+        if !candidate.changes_compiler() {
+            return None;
+        }
+        let tool = candidate.tool.name();
+        let about = match self.debug_only {
+            true => format!("{tool} builds the program, and you debug it here."),
+            false => format!("Free, and without {tool}. Your source files stay as they are."),
+        };
+        let names = [
+            "Build here with GCC".to_owned(),
+            "Only debug here".to_owned(),
+        ];
+        let view = cx.entity();
+        let tabs = choice(
+            "import-compiler",
+            names,
+            usize::from(self.debug_only),
+            move |index, _, cx| view.update(cx, |this, cx| this.only_debug(index == 1, cx)),
+        );
+        Some(
+            v_flex()
+                .gap_1()
+                .child(h_flex().child(tabs))
+                .child(muted(about, cx)),
+        )
+    }
+
+    fn make_plan(&mut self, cx: &mut Context<Self>) {
+        let candidate = self.candidate();
         let typed = self.chip.read(cx).value().trim().to_owned();
         let typed = candidate.chip.is_none().then_some(typed.as_str());
         self.plan = match self.project.read(cx).folder() {
-            Some(folder) => import::plan(folder, candidate, typed),
+            Some(folder) => import::plan(folder, &candidate, typed),
             None => Err("Open a folder first.".into()),
         };
         cx.notify();
@@ -190,13 +237,23 @@ impl ImportView {
 
     /// What is written, or why nothing can be.
     fn result(&self, cx: &App) -> Div {
-        let one = &self.candidates[self.chosen];
+        let one = &self.candidate();
         let entry = |text: String| div().flex_none().text_sm().child(text);
         let notes = match &self.plan {
             Ok(plan) => &plan.notes,
             Err(_) => &one.notes,
         };
+        // What needs care comes before a list that nobody has to read.
         v_flex()
+            .when(!notes.is_empty(), |view| {
+                view.child(heading("Please check", cx)).child(
+                    v_flex().gap_2().children(
+                        notes
+                            .iter()
+                            .map(|note| notice(Tone::Warning, note.clone(), cx)),
+                    ),
+                )
+            })
             .map(|view| match &self.plan {
                 Ok(plan) => {
                     let files = plan.files.iter().map(|(name, _)| entry(name.clone()));
@@ -212,15 +269,6 @@ impl ImportView {
                     problem.clone(),
                     cx,
                 ))),
-            })
-            .when(!notes.is_empty(), |view| {
-                view.child(heading("Please check", cx)).child(
-                    v_flex().gap_2().children(
-                        notes
-                            .iter()
-                            .map(|note| notice(Tone::Warning, note.clone(), cx)),
-                    ),
-                )
             })
     }
 }
@@ -238,6 +286,7 @@ impl Render for ImportView {
                     .child(muted("The project of the other tool stays as it is.", cx)),
             )
             .children(self.configurations(cx))
+            .children(self.compiler(cx))
             .child(self.facts(cx))
             .child(
                 div()
