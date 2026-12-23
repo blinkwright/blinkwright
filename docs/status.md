@@ -39,7 +39,7 @@ The details are in [hardware.md](hardware.md).
   - Projects from the nRF Connect extension of VS Code open without setup. Tried with one of 2025 for an nRF52810 with its own board: with Zephyr 4.5.1 it needed `full_name` in `board.yml`, no `BT_CTLR`, the complete C library, `_POSIX_C_SOURCE` for `strdup` and one new call of `uart_irq_update`. RTT was left out, because the module of SEGGER was not installed. Then it was built, but not run. With the nRF Connect SDK 2.9.1, which is of its time, it was built without any change.
   - Versions: `crates/tools/src/workspaces.rs` finds them, `platforms.rs` installs them, `apps/gui/src/preferences/sdks.rs` asks. Version 3.4.3 was installed once on macOS in three minutes and built a blinking light. The other offered versions were not installed by Blinkwright. The button of the window was only looked at.
   - Samples: `crates/client/src/samples.rs`. The peripheral UART of 2.9.1 was built for the nRF54L15-DK, not run. A sample with MCUboot builds too, but writing both programs was not tried.
-  - A part of Zephyr that is missing must still be installed with west in a terminal. The build tells the commands.
+  - Modules: `crates/tools/src/modules.rs` finds those that a project needs and lets west install them. On a copy of a workspace, `segger` came in 4 seconds and `mcuboot` with `segger` in 18, and an application with both was built for the nRF52840-DK, not run.
 - [Open any project](roadmap.md#13-open-any-project) has begun. The first test with 14 projects from GitHub, opened as they are, on macOS and without a board:
 
   | Project | Result |
@@ -57,6 +57,8 @@ The details are in [hardware.md](hardware.md).
   | esp-idf-template | Built |
   | platformio-esp32s3-blink | Not built: it needs an older ESP-IDF, which the build now explains. PlatformIO itself is not known |
 
+  - What an opened project needs is one list with one button: `crates/client/src/needs.rs` finds it, `apps/gui/src/preferences/tools_view/starter.rs` shows it, `blinkwright needs` and MCP `list_project_needs` tell the same. The list was compared with the builds of these projects. The button was clicked in the window for `segger`. A whole SDK was not installed this way, and no computer without tools was tried.
+  - Next come one page for all packages, and projects with a makefile or of PlatformIO.
   - Projects of Keil and IAR are built with GCC: `crates/project/src/import/gcc.rs` makes a startup file from the table of interrupts of the project, and a linker script from its memory. Tried by building, with GCC 16:
 
     | Projects | Built | The others |

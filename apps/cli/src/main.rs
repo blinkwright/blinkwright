@@ -998,6 +998,10 @@ fn run(arguments: Arguments) -> Result<bool> {
             sdk(&folder, command, json)?;
             Ok(true)
         }
+        Command::Needs {
+            install,
+            accept_licence,
+        } => needs(&folder, install, accept_licence, json),
         Command::NewBoard {
             name,
             from,
@@ -1089,6 +1093,116 @@ fn find_tools() -> [(Tool, Option<PathBuf>); 16] {
         };
         (tool, tools::find(tool, configured))
     })
+}
+
+/// Shows the parts that the project needs. False if one for the build is missing.
+fn needs(folder: &Path, wants_install: bool, accepted: bool, json: bool) -> Result<bool> {
+    if wants_install {
+        install_needs(folder, accepted)?;
+    }
+    let needs = client::needs::needs(folder);
+    let is_complete = needs.missing().next().is_none();
+    if json {
+        print_json(&needs);
+        return Ok(is_complete);
+    }
+    if needs.made_with.is_empty() {
+        return Err(format!(
+            "{} is no project that Blinkwright knows. Open the folder with its CMakeLists.txt, \
+             makefile or project file.",
+            folder.display()
+        ));
+    }
+    print_line(&format!("Made with {}", needs.made_with));
+    for check in &needs.checks {
+        print_line(&check.summary());
+        if !check.found
+            && let Some(help) = check.instructions
+        {
+            print_line(&format!("  {help}"));
+        }
+        if !check.found && check.package.is_none() && check.setup.is_none() {
+            print_line(&format!("  {}", check.website));
+        }
+    }
+    if let Some(first) = &needs.first {
+        print_line(&format!("\n{first}"));
+        if let Some(command) = needs.first_command {
+            print_line(&format!("  {command}"));
+        }
+    }
+    if needs.can_install() {
+        print_line("\nInstall what is missing with `blinkwright needs --install`");
+    }
+    Ok(is_complete)
+}
+
+/// Some needs are only known after others were installed, such as the modules
+/// of a Zephyr that was not there.
+fn install_needs(folder: &Path, accepted: bool) -> Result<()> {
+    let mut tried = Vec::new();
+    loop {
+        let checks = client::needs::needs(folder).checks;
+        let packages = checks.iter().filter_map(|check| check.package).collect();
+        let mut is_done = true;
+        for package in client::setup::in_order(packages) {
+            if tried.contains(&package.id.to_owned()) {
+                continue;
+            }
+            tried.push(package.id.to_owned());
+            if let Some(licence) = package.licence.filter(|_| !accepted) {
+                eprintln!(
+                    "{} was not installed. If you accept its licence ({licence}): \
+                     blinkwright needs --install --accept-licence",
+                    package.tool.name()
+                );
+                continue;
+            }
+            is_done = false;
+            let size = tools::download(package.tool).map_or(1, |download| download.size.max(1));
+            let result = with_percent(package.tool.name(), |show| {
+                tools::install(package.tool, accepted, |bytes| {
+                    show(Some(bytes * 100 / size));
+                    true
+                })
+            });
+            result.map_err(|why| format!("{}: {why}", package.tool.name()))?;
+        }
+        for setup in checks.into_iter().filter_map(|check| check.setup) {
+            let name = setup.name();
+            if tried.contains(&name) {
+                continue;
+            }
+            is_done = false;
+            with_percent(&name, |show| {
+                setup.install(folder, |percent| {
+                    show(percent);
+                    true
+                })
+            })?;
+            tried.push(name);
+        }
+        if is_done {
+            return Ok(());
+        }
+    }
+}
+
+/// Tells what is installed now, and how far it is if somebody looks.
+fn with_percent<T>(name: &str, work: impl FnOnce(&mut dyn FnMut(Option<u64>)) -> T) -> T {
+    let is_seen = std::io::stderr().is_terminal();
+    eprintln!("Installing {name}");
+    let mut shown = None;
+    let result = work(&mut |percent| {
+        if is_seen && percent.is_some() && percent != shown {
+            eprint!("\r{}%", percent.unwrap_or_default().min(100));
+            shown = percent;
+        }
+    });
+    if shown.is_some() {
+        eprintln!();
+    }
+    result
 }
 
 /// Downloads these tools, or all that are missing.
@@ -1400,6 +1514,7 @@ impl Session {
             | Command::Init { .. }
             | Command::NewBoard { .. }
             | Command::Sdk { .. }
+            | Command::Needs { .. }
             | Command::Doctor
             | Command::Install { .. }
             | Command::Mcp { .. } => {

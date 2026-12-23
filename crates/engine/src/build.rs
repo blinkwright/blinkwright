@@ -147,7 +147,9 @@ impl Job {
         if let Some(hint) = diagnostics.iter().find_map(hint) {
             worker.send(Incoming::Output(hint)).ok();
         }
-        if !built {
+        if built {
+            tools::note_missing_modules(&self.folder, &[]);
+        } else {
             self.explain(&output.text, &mut diagnostics, worker);
         }
         problems.extend(diagnostics);
@@ -168,6 +170,7 @@ impl Job {
                 found.hints.push(hint);
             }
         }
+        tools::note_missing_modules(&self.folder, &found.modules);
         let mut text = String::new();
         for problem in found.problems.iter().filter(|problem| problem.error) {
             let file = problem

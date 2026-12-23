@@ -33,8 +33,49 @@ impl Package {
     }
 }
 
+/// What the programs of a framework install, in place of a package.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Setup {
+    /// This version of the nRF Connect SDK, which the project then uses.
+    Nordic(String),
+    /// This module, into the Zephyr that builds the project.
+    Module(String),
+}
+
+impl Setup {
+    pub fn name(&self) -> String {
+        match self {
+            Self::Nordic(version) => tools::zephyr_name(&format!("ncs-{version}")),
+            Self::Module(name) => format!("the part {name} of Zephyr"),
+        }
+    }
+
+    /// Installs it for this project. `progress` gets a part of 100, or `None`
+    /// while nobody knows it, and answers whether to go on.
+    pub fn install(
+        &self,
+        folder: &Path,
+        mut progress: impl FnMut(Option<u64>) -> bool,
+    ) -> Result<(), String> {
+        let result = match self {
+            Self::Nordic(version) => tools::install_nordic(version, |bytes| {
+                progress(Some((bytes * 100 / tools::NORDIC_SIZE).min(100)))
+            })
+            .map(drop),
+            Self::Module(name) => {
+                tools::install_modules(folder, std::slice::from_ref(name), || progress(None))
+            }
+        };
+        result.map_err(|why| format!("{}: {why}", self.name()))
+    }
+}
+
 #[derive(Debug, Serialize)]
 pub struct Check {
+    /// Installs what is missing, if no package does.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub setup: Option<Setup>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub detected_version: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -50,7 +91,7 @@ pub struct Check {
 }
 
 impl Check {
-    fn host(tool: Tool, purpose: &'static str, compiler: Option<&Path>) -> Self {
+    pub(crate) fn host(tool: Tool, purpose: &'static str, compiler: Option<&Path>) -> Self {
         let custom = if tool == Tool::Compiler {
             compiler
         } else {
@@ -72,6 +113,7 @@ impl Check {
             _ => None,
         };
         Self {
+            setup: None,
             required_version: None,
             detected_version: None,
             instructions: if found || package.is_some() {
@@ -103,8 +145,14 @@ impl Check {
         }
     }
 
-    fn sdk(name: &'static str, purpose: &'static str, found: bool, website: &'static str) -> Self {
+    pub(crate) fn sdk(
+        name: &'static str,
+        purpose: &'static str,
+        found: bool,
+        website: &'static str,
+    ) -> Self {
         Self {
+            setup: None,
             required_version: None,
             detected_version: None,
             package: None,
@@ -118,7 +166,7 @@ impl Check {
         }
     }
 
-    fn cube(cube: project::Cube) -> Self {
+    pub(crate) fn cube(cube: project::Cube) -> Self {
         let (tool, install, variable, correct) = if cube.family == "F0" {
             (
                 Tool::CubeF0,
@@ -155,6 +203,19 @@ impl Check {
         }
     }
 
+    /// For a sentence about it.
+    pub fn full_name(&self) -> String {
+        match &self.setup {
+            Some(setup) => setup.name(),
+            None => self.name.clone(),
+        }
+    }
+
+    /// Whether the project cannot be made or built without it.
+    pub fn is_missing(&self) -> bool {
+        !self.found && ["build", "create"].contains(&self.purpose)
+    }
+
     pub fn summary(&self) -> String {
         let state = if self.found { "Found" } else { "Missing" };
         let mut line = format!("{state} · {} ({})", self.name, self.purpose);
@@ -173,10 +234,19 @@ impl Check {
 }
 
 pub fn check(folder: &Path, starter: &Starter) -> Vec<Check> {
-    let compiler = settings::folder()
-        .and_then(|f| settings::Settings::load(&f.join("settings.toml")).ok())
-        .and_then(|s| s.tools.compiler);
-    inspect(folder, starter, compiler.as_deref())
+    inspect(folder, starter, compiler().as_deref())
+}
+
+/// The one that the user chose in the settings.
+pub(crate) fn compiler() -> Option<std::path::PathBuf> {
+    let settings = settings::folder()?.join("settings.toml");
+    settings::Settings::load(&settings).ok()?.tools.compiler
+}
+
+/// Zephyr is put together with CMake, so everything else comes before it.
+pub fn in_order(mut packages: Vec<Package>) -> Vec<Package> {
+    packages.sort_by_key(|package| package.tool == Tool::Zephyr);
+    packages
 }
 
 /// Accept only a package returned by a fresh check for this starter. A stale
@@ -274,21 +344,33 @@ pub fn inspect_board(folder: &Path, board: &ZephyrBoard, compiler: Option<&Path>
     }
     let workspace = tools::zephyr_workspace(folder);
     let module = workspace.and_then(|zephyr| missing_drivers(&zephyr, &board.manufacturer));
-    list.extend(module.map(|name| Check {
-        detected_version: None,
-        required_version: None,
-        instructions: Some(
-            "Zephyr is installed without these drivers of the manufacturer. Open a terminal in the folder of Zephyr and run `west update` with this name.",
-        ),
-        package: None,
-        name,
-        purpose: "build",
-        found: false,
-        website: "https://docs.zephyrproject.org/latest/develop/modules.html",
-        download_bytes: None,
-        install: None,
-    }));
+    list.extend(module.map(self::module));
     list
+}
+
+/// A module that Zephyr was installed without.
+pub(crate) fn module(name: String) -> Check {
+    let link = "https://docs.zephyrproject.org/latest/develop/modules.html";
+    let mut check = Check::sdk("", "build", false, link);
+    check.setup = Some(Setup::Module(name.clone()));
+    check.name = name;
+    check
+}
+
+/// What an installation of Zephyr or ESP-IDF needs of the computer.
+pub(crate) fn for_installers(is_zephyr: bool) -> Vec<Check> {
+    let python = match is_zephyr {
+        true => "Python 3.12 or newer",
+        false => "Python 3.10 or newer",
+    };
+    let git = Check::sdk("Git", "install", tools::has_git(), "https://git-scm.com");
+    let link = "https://www.python.org/downloads";
+    let python = Check::sdk(python, "install", tools::has_python(is_zephyr), link);
+    let all = [is_zephyr.then_some(git), Some(python)];
+    all.into_iter()
+        .flatten()
+        .filter(|check| !check.found)
+        .collect()
 }
 
 /// Zephyr has the drivers of each manufacturer in a module of its own, and an
@@ -320,129 +402,143 @@ fn missing_drivers(workspace: &Path, manufacturer: &str) -> Option<String> {
 }
 
 pub fn inspect(folder: &Path, starter: &Starter, compiler: Option<&Path>) -> Vec<Check> {
+    match starter.system() {
+        System::Other => bare(starter, compiler),
+        System::Zephyr => zephyr(folder, compiler),
+        System::Pico => pico(compiler),
+        System::EspIdf => esp_idf(starter.chip),
+    }
+}
+
+fn bare(starter: &Starter, compiler: Option<&Path>) -> Vec<Check> {
     let host = |tool, role| Check::host(tool, role, compiler);
     let mut list = Vec::new();
-    match starter.system() {
-        System::Other => {
-            list.push(host(Tool::Compiler, "build"));
-            list.push(host(Tool::Cmake, "build"));
-            list.push(host(Tool::Ninja, "build"));
-            if let Some(cube) = starter.cube {
-                list.push(Check::cube(cube));
-            }
-            if starter.emulated() {
-                list.push(host(Tool::Emulator, "debug"));
-            } else {
-                list.push(host(Tool::StProgrammer, "ST-LINK flash"));
-                list.push(host(Tool::JLink, "J-Link alternative"));
-            }
-        }
-        System::Zephyr => {
-            const GUIDE: &str =
-                "https://docs.zephyrproject.org/latest/develop/getting_started/index.html";
-            let workspace = tools::zephyr_workspace(folder);
-            list.push(Check::sdk(
-                "Zephyr workspace",
-                "build",
-                workspace.is_some(),
-                GUIDE,
-            ));
-            list[0].detected_version = workspace.as_deref().and_then(tools::zephyr_version);
-            list.push(Check::sdk(
-                "west and toolchain",
-                "build",
-                tools::zephyr(folder, compiler).is_ok(),
-                GUIDE,
-            ));
-            list.push(host(Tool::Cmake, "build"));
-            list.push(host(Tool::Ninja, "build"));
-            list.push(host(Tool::JLink, "J-Link debug"));
-            if !list[0].found {
-                // It brings the compiler too.
-                list[0].offer(Tool::Zephyr, "blinkwright install zephyr");
-                list[0].instructions = Some(
-                    "Install it here, or follow the Zephyr guide for your OS. Create the zephyrproject workspace in your home folder with west, then run west update and install the Python dependencies.",
-                );
-            }
-            if !list[1].found {
-                list[1].instructions = Some(
-                    "Use the workspace .venv for west. Follow the SDK installation step and include the toolchain of your chip, such as Arm for Nordic.",
-                );
-            }
-        }
-        System::Pico => {
-            const GUIDE: &str = "https://github.com/raspberrypi/pico-sdk";
-            let sdk = tools::pico_sdk();
-            let mut check = Check::sdk("Pico SDK", "build", sdk.is_some(), GUIDE);
-            check.detected_version = sdk.as_deref().and_then(tools::pico_version);
-            if !check.found {
-                check.offer(Tool::PicoSdk, "blinkwright install pico-sdk");
-            }
-            list.push(check);
-            list.push(host(Tool::Compiler, "build"));
-            list.push(host(Tool::Cmake, "build"));
-            list.push(host(Tool::Ninja, "build"));
-            list.push(host(Tool::JLink, "J-Link debug"));
-        }
-        System::EspIdf => {
-            const GUIDE: &str = "https://docs.espressif.com/projects/idf-im-ui/en/latest/";
-            let idf = tools::esp_idf();
-            list.push(Check::sdk("ESP-IDF", "build", idf.is_some(), GUIDE));
-            list[0].detected_version = idf.as_ref().and_then(|i| tools::idf_version(&i.folder));
-            if idf.is_none() {
-                list[0].offer(Tool::EspIdf, "blinkwright install esp-idf");
-            }
-            let target = project::esp_target(starter.chip).expect("ESP starter target");
-            let mut support = Check::sdk(
-                starter.chip,
-                "build",
-                idf.as_ref()
-                    .is_some_and(|i| tools::idf_stable_target(&i.folder, &target)),
-                GUIDE,
-            );
-            if idf.is_some() && !support.found {
-                support.instructions = Some(
-                    "Cannot verify stable target support. Check idf.py --list-targets and the SoC headers. You can still create the project and build manually.",
-                );
-            }
-            list.push(support);
-            list.push(Check::sdk(
-                "ESP-IDF Python",
-                "build",
-                idf.as_ref().and_then(|idf| idf.python()).is_some(),
-                GUIDE,
-            ));
-            let compiler = starter
-                .esp_compiler()
-                .expect("ESP-IDF starters have a known architecture");
-            let executable = format!("{compiler}{}", std::env::consts::EXE_SUFFIX);
-            let found = idf.as_ref().is_some_and(|idf| {
-                idf.compilers()
-                    .iter()
-                    .any(|folder| folder.join(&executable).is_file())
-            });
-            list.push(Check::sdk(compiler, "build", found, GUIDE));
-            list.push(Check::sdk(
-                "OpenOCD",
-                "debug",
-                idf.as_ref()
-                    .and_then(|idf| idf.program("openocd"))
-                    .is_some(),
-                GUIDE,
-            ));
-            if let Some(first) = list
-                .iter_mut()
-                .find(|c| !c.found && c.instructions.is_none())
-            {
-                first.instructions = Some(if idf.is_none() {
-                    "Install it here, or with Espressif Installation Manager."
-                } else if compiler == "riscv32-esp-elf-gcc" {
-                    "Open Espressif Installation Manager. Install or repair ESP-IDF with the selected target, the RISC-V toolchain, Python environment and OpenOCD."
-                } else {
-                    "Open Espressif Installation Manager. Install or repair ESP-IDF with the selected target, the Xtensa toolchain, Python environment and OpenOCD."
-                });
-            }
-        }
+    list.push(host(Tool::Compiler, "build"));
+    list.push(host(Tool::Cmake, "build"));
+    list.push(host(Tool::Ninja, "build"));
+    if let Some(cube) = starter.cube {
+        list.push(Check::cube(cube));
+    }
+    if starter.emulated() {
+        list.push(host(Tool::Emulator, "debug"));
+    } else {
+        list.push(host(Tool::StProgrammer, "ST-LINK flash"));
+        list.push(host(Tool::JLink, "J-Link alternative"));
+    }
+    list
+}
+
+pub(crate) fn zephyr(folder: &Path, compiler: Option<&Path>) -> Vec<Check> {
+    let host = |tool, role| Check::host(tool, role, compiler);
+    let mut list = Vec::new();
+    const GUIDE: &str = "https://docs.zephyrproject.org/latest/develop/getting_started/index.html";
+    let workspace = tools::zephyr_workspace(folder);
+    list.push(Check::sdk(
+        "Zephyr workspace",
+        "build",
+        workspace.is_some(),
+        GUIDE,
+    ));
+    list[0].detected_version = workspace.as_deref().and_then(tools::zephyr_version);
+    list.push(Check::sdk(
+        "west and toolchain",
+        "build",
+        tools::zephyr(folder, compiler).is_ok(),
+        GUIDE,
+    ));
+    list.push(host(Tool::Cmake, "build"));
+    list.push(host(Tool::Ninja, "build"));
+    list.push(host(Tool::JLink, "J-Link debug"));
+    if !list[0].found {
+        // It brings the compiler too.
+        list[0].offer(Tool::Zephyr, "blinkwright install zephyr");
+        list[0].instructions = Some(
+            "Install it here, or follow the Zephyr guide for your OS. Create the zephyrproject workspace in your home folder with west, then run west update and install the Python dependencies.",
+        );
+    }
+    if !list[1].found {
+        list[1].instructions = Some(
+            "Use the workspace .venv for west. Follow the SDK installation step and include the toolchain of your chip, such as Arm for Nordic.",
+        );
+    }
+    list
+}
+
+pub(crate) fn pico(compiler: Option<&Path>) -> Vec<Check> {
+    let host = |tool, role| Check::host(tool, role, compiler);
+    let mut list = Vec::new();
+    const GUIDE: &str = "https://github.com/raspberrypi/pico-sdk";
+    let sdk = tools::pico_sdk();
+    let mut check = Check::sdk("Pico SDK", "build", sdk.is_some(), GUIDE);
+    check.detected_version = sdk.as_deref().and_then(tools::pico_version);
+    if !check.found {
+        check.offer(Tool::PicoSdk, "blinkwright install pico-sdk");
+    }
+    list.push(check);
+    list.push(host(Tool::Compiler, "build"));
+    list.push(host(Tool::Cmake, "build"));
+    list.push(host(Tool::Ninja, "build"));
+    list.push(host(Tool::JLink, "J-Link debug"));
+    list
+}
+
+/// `chip` is one of those that ESP-IDF knows.
+pub(crate) fn esp_idf(chip: &'static str) -> Vec<Check> {
+    let mut list = Vec::new();
+    const GUIDE: &str = "https://docs.espressif.com/projects/idf-im-ui/en/latest/";
+    let idf = tools::esp_idf();
+    list.push(Check::sdk("ESP-IDF", "build", idf.is_some(), GUIDE));
+    list[0].detected_version = idf.as_ref().and_then(|i| tools::idf_version(&i.folder));
+    if idf.is_none() {
+        list[0].offer(Tool::EspIdf, "blinkwright install esp-idf");
+    }
+    let target = project::esp_target(chip).expect("a chip of ESP-IDF");
+    let mut support = Check::sdk(
+        chip,
+        "build",
+        idf.as_ref()
+            .is_some_and(|i| tools::idf_stable_target(&i.folder, &target)),
+        GUIDE,
+    );
+    if idf.is_some() && !support.found {
+        support.instructions = Some(
+            "Cannot verify stable target support. Check idf.py --list-targets and the SoC headers. You can still create the project and build manually.",
+        );
+    }
+    list.push(support);
+    list.push(Check::sdk(
+        "ESP-IDF Python",
+        "build",
+        idf.as_ref().and_then(|idf| idf.python()).is_some(),
+        GUIDE,
+    ));
+    let compiler = project::esp_compiler(chip).expect("ESP-IDF chips have a known architecture");
+    let executable = format!("{compiler}{}", std::env::consts::EXE_SUFFIX);
+    let found = idf.as_ref().is_some_and(|idf| {
+        idf.compilers()
+            .iter()
+            .any(|folder| folder.join(&executable).is_file())
+    });
+    list.push(Check::sdk(compiler, "build", found, GUIDE));
+    list.push(Check::sdk(
+        "OpenOCD",
+        "debug",
+        idf.as_ref()
+            .and_then(|idf| idf.program("openocd"))
+            .is_some(),
+        GUIDE,
+    ));
+    if let Some(first) = list
+        .iter_mut()
+        .find(|c| !c.found && c.instructions.is_none())
+    {
+        first.instructions = Some(if idf.is_none() {
+            "Install it here, or with Espressif Installation Manager."
+        } else if compiler == "riscv32-esp-elf-gcc" {
+            "Open Espressif Installation Manager. Install or repair ESP-IDF with the selected target, the RISC-V toolchain, Python environment and OpenOCD."
+        } else {
+            "Open Espressif Installation Manager. Install or repair ESP-IDF with the selected target, the Xtensa toolchain, Python environment and OpenOCD."
+        });
     }
     list
 }

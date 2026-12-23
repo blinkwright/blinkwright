@@ -2,7 +2,7 @@
 
 # Features
 
-**164 of 201 done**, 12 in preview. The order of work is in the [roadmap](roadmap.md).
+**166 of 201 done**, 13 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -107,7 +107,7 @@
 
 ## Nordic, ESP32 and Zephyr
 
-21 of 31 done
+22 of 31 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -131,7 +131,7 @@
 | Zephyr: programs for several cores and with MCUboot through sysbuild, and signed images | ○ Planned | Zephyr without a second IDE |
 | Zephyr: explain errors of the devicetree and of Kconfig, and lead to the place<br><sub>Also what is missing in Zephyr, in the C library or in the memory. Nine kinds of errors were made on purpose with Zephyr 4.5 on macOS</sub> | [● Done](../crates/engine/src/explain/tests.rs) | Zephyr without a second IDE |
 | Install and choose versions of the nRF Connect SDK for each project<br><sub>From 2.8.0 on, about 3 GB each. Version 3.4.3 was installed on macOS and built a program, and a project of 2025 was built unchanged with 2.9.1. Not tried on Windows and Linux</sub> | [● Done](../crates/client/src/sdk.rs) | Zephyr without a second IDE |
-| See the modules of a workspace, and install a missing one with a button<br><sub>Today the build tells the commands for west</sub> | ○ Planned | Zephyr without a second IDE |
+| Find the modules of Zephyr that a project needs, and install a missing one with a button<br><sub>Those of its options in prj.conf and those that the last build missed. SEGGER and MCUboot were installed with west on macOS, in the window and on the command line, and then built. Not tried on Windows and Linux</sub> | [● Done](../crates/tools/src/modules.rs) | Zephyr without a second IDE |
 | Start a project from a sample of Zephyr or of the nRF Connect SDK<br><sub>Those for the chosen board first. The Bluetooth UART sample was built for the nRF54L15-DK, not run on it</sub> | [● Done](../crates/client/src/samples.rs) | Zephyr without a second IDE |
 | Zephyr: update a program over a serial port or Bluetooth with MCUmgr | ○ Planned | Zephyr without a second IDE |
 | Zephyr: run tests with Twister, emulated and on a board | ○ Planned | Zephyr without a second IDE |
@@ -193,7 +193,7 @@
 
 ## Build and flash
 
-35 of 50 done
+36 of 50 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -237,8 +237,8 @@
 | Flash and RAM use by region, file and symbol | [● Done](../apps/cli/tests/starters.rs) | Build and projects |
 | Stack use by call path, without running<br><sub>Arm Cortex-M and 32-bit RISC-V. Compared with GCC for M0, M4, M33 and six kinds of RISC-V. Calls through pointers, recursion and the ROM are named, not counted</sub> | [● Done](../crates/project/src/stack/tests.rs) | Trace and timing |
 | Create and open projects of STM32CubeMX2<br><sub>The CMake export, with its chip, build, registers and generated files. Generated again without its window. Tried with one project for the STM32C5A3ZG, also generated again and with Debug and Release. It was built but not run on a chip. With TrustZone, projects for the STM32G564RE were built as secure and as non-secure, but not run. The export for Keil (CMSIS solution) cannot be opened</sub> | ◐ Preview | More hardware |
-| Recognise a project of another tool, and list what it needs and what is missing<br><sub>Today for Zephyr, ESP-IDF, the Pico SDK, CMake and STM32CubeMX, each in its own place</sub> | ○ Planned | Open any project |
-| Install everything that an opened project needs with one button<br><sub>Today for new projects from a starter</sub> | ○ Planned | Open any project |
+| Recognise a project of another tool, and list what it needs and what is missing<br><sub>Zephyr, nRF Connect SDK, ESP-IDF, Pico SDK, STM32CubeMX, STM32CubeIDE, Keil, IAR, CMake and make. Compared with the builds of 14 real projects on macOS. The compiler that a makefile names by a path is not checked</sub> | [● Done](../apps/cli/tests/starters.rs) | Open any project |
+| Install everything that an opened project needs with one button<br><sub>Tried on macOS with missing parts of Zephyr. A whole SDK and several tools at once were not tried from an opened project, nor on Windows and Linux. The J-Link software, make, Git and Python come from their websites</sub> | ◐ Preview | Open any project |
 | One page for all packages and SDKs: install, see their size, keep several versions, remove | ○ Planned | Open any project |
 | Build projects of Keil and IAR with the Arm GNU compiler<br><sub>The import writes a startup file and a linker script from those of the project. Two of the built programs were started with the emulated chip, none on a board. Compiled libraries and assembly are left out with a note. Chips other than STM32 only from Keil</sub> | ◐ Preview | Open any project |
 | Build projects of Keil and IAR with their own compiler, for those who have a licence | ○ Planned | Open any project |

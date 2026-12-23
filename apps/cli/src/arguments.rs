@@ -297,6 +297,16 @@ pub enum Command {
         #[command(subcommand)]
         command: Option<SdkCommand>,
     },
+    /// List what this project needs to be built, whichever tool made it, and
+    /// what of it is missing
+    Needs {
+        /// Install what is missing
+        #[arg(long)]
+        install: bool,
+        /// Accept the licence of STM32CubeProgrammer
+        #[arg(long, alias = "accept-license", requires = "install")]
+        accept_licence: bool,
+    },
     /// Write the project file: which chip, and how to reach it
     Init {
         /// For example STM32F407VG. Found in the project files otherwise

@@ -433,15 +433,20 @@ impl Starter {
     }
 
     pub fn esp_compiler(self) -> Option<&'static str> {
-        match probe::esp::Family::of(self.chip)?.architecture {
-            probe::Architecture::Xtensa => Some("xtensa-esp-elf-gcc"),
-            probe::Architecture::RiscV => Some("riscv32-esp-elf-gcc"),
-            probe::Architecture::Arm => None,
-        }
+        esp_compiler(self.chip)
     }
 
     pub fn emulated(self) -> bool {
         matches!(self.recipe, Recipe::Demo)
+    }
+}
+
+/// The compiler of ESP-IDF for a chip.
+pub fn esp_compiler(chip: &str) -> Option<&'static str> {
+    match probe::esp::Family::of(chip)?.architecture {
+        probe::Architecture::Xtensa => Some("xtensa-esp-elf-gcc"),
+        probe::Architecture::RiscV => Some("riscv32-esp-elf-gcc"),
+        probe::Architecture::Arm => None,
     }
 }
 

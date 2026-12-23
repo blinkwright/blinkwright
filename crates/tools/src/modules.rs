@@ -1,0 +1,263 @@
+//! Zephyr consists of many modules, and an installation can leave some out.
+//! This finds those that a project needs, and lets west get them.
+
+use std::{
+    collections::BTreeSet,
+    env, fs, io,
+    path::{Path, PathBuf},
+    process::{Command, Stdio},
+};
+
+use crate::{frameworks, platforms, program, search_path_for_builds, zephyr_workspace};
+
+/// What the last build of a project missed, one name in a line. Some modules
+/// are needed only by other options, which only Kconfig can tell.
+const NOTED: &str = "blinkwright-modules.txt";
+
+/// Where `zephyr/west.yml` puts a module.
+pub fn module_path(workspace: &Path, name: &str) -> Option<String> {
+    let list = fs::read_to_string(workspace.join("zephyr/west.yml")).ok()?;
+    let mut is_inside = false;
+    for line in list.lines() {
+        if let Some(one) = line.trim().strip_prefix("- name:") {
+            is_inside = one.trim() == name;
+        } else if is_inside && let Some(path) = line.trim().strip_prefix("path:") {
+            return Some(path.trim().to_owned());
+        }
+    }
+    None
+}
+
+/// Whether Zephyr knows this module, and it is not there.
+pub fn is_missing_module(workspace: &Path, name: &str) -> bool {
+    module_path(workspace, name).is_some_and(|path| !workspace.join(path).is_dir())
+}
+
+/// Writes down what a build missed. An empty list removes the note.
+pub fn note_missing_modules(folder: &Path, names: &[String]) {
+    let build = folder.join("build");
+    let note = build.join(NOTED);
+    if names.is_empty() {
+        fs::remove_file(note).ok();
+    } else if build.is_dir() {
+        // Without the note, the messages of the build still tell it.
+        fs::write(note, names.join("\n")).ok();
+    }
+}
+
+/// The modules that this project needs and that are not installed: those whose
+/// options it switches on, and those that its last build missed.
+pub fn missing_modules(folder: &Path, workspace: &Path) -> Vec<String> {
+    let noted = fs::read_to_string(folder.join("build").join(NOTED)).unwrap_or_default();
+    let mut names: BTreeSet<String> = noted.lines().map(str::to_owned).collect();
+    let wanted = switched_on(folder);
+    let modules = fs::read_dir(workspace.join("zephyr/modules"));
+    for module in modules.into_iter().flatten().flatten() {
+        // A folder for each, or for some only a file such as `Kconfig.mcuboot`.
+        let name = module.file_name().to_string_lossy().into_owned();
+        let name = name.strip_prefix("Kconfig.").unwrap_or(&name).to_owned();
+        // Only a few are missing, and reading all of them takes time.
+        if !wanted.is_empty()
+            && is_missing_module(workspace, &name)
+            && defines(&module.path(), &wanted)
+        {
+            names.insert(name);
+        }
+    }
+    names.retain(|name| is_missing_module(workspace, name));
+    names.into_iter().collect()
+}
+
+/// The options that the files of a project set to `y`.
+fn switched_on(folder: &Path) -> BTreeSet<String> {
+    let boards = fs::read_dir(folder.join("boards")).into_iter().flatten();
+    let boards = boards.flatten().map(|entry| entry.path());
+    let boards = boards.filter(|path| path.extension().is_some_and(|end| end == "conf"));
+    let files = [folder.join("prj.conf")].into_iter().chain(boards);
+    let text: Vec<_> = files
+        .filter_map(|path| fs::read_to_string(path).ok())
+        .collect();
+    let lines = text.iter().flat_map(|text| text.lines());
+    lines
+        .filter_map(|line| {
+            let (name, value) = line.trim().strip_prefix("CONFIG_")?.split_once('=')?;
+            (value.trim() == "y").then(|| name.to_owned())
+        })
+        .collect()
+}
+
+/// `module` is a folder with files of Kconfig, or such a file.
+fn defines(module: &Path, wanted: &BTreeSet<String>) -> bool {
+    let is_kconfig = |path: &PathBuf| {
+        let name = path.file_name().unwrap_or_default();
+        name.to_string_lossy().starts_with("Kconfig")
+    };
+    let files = fs::read_dir(module).into_iter().flatten().flatten();
+    let files = files.map(|file| file.path()).chain([module.to_owned()]);
+    let mut files = files.filter(is_kconfig);
+    files.any(|file| {
+        let text = fs::read_to_string(file).unwrap_or_default();
+        text.lines().any(|line| {
+            let line = line.trim_start();
+            let name = line
+                .strip_prefix("config ")
+                .or(line.strip_prefix("menuconfig "));
+            name.is_some_and(|name| wanted.contains(name.trim()))
+        })
+    })
+}
+
+/// Lets west get these modules for the Zephyr that builds this project.
+pub fn install_modules(
+    folder: &Path,
+    names: &[String],
+    mut go_on: impl FnMut() -> bool,
+) -> io::Result<()> {
+    let workspace =
+        zephyr_workspace(folder).ok_or_else(|| io::Error::other("Zephyr was not found"))?;
+    if let Some(name) = names.iter().find(|name| !is_name(name)) {
+        return Err(io::Error::other(format!("{name} is no name of a module")));
+    }
+    let mut new = Vec::new();
+    for name in names {
+        let path = module_path(&workspace, name);
+        let path = path.ok_or_else(|| {
+            io::Error::other(format!("This version of Zephyr has no module {name}"))
+        })?;
+        if !workspace.join(&path).exists() {
+            new.push(workspace.join(path));
+        }
+    }
+    let environment = frameworks::zephyr(folder, None)?;
+    let command = |name: &str| {
+        let own = environment
+            .folders
+            .iter()
+            .map(|folder| program(folder, name));
+        let own = own.into_iter().find(|path| path.is_file());
+        let mut command = Command::new(own.unwrap_or_else(|| PathBuf::from(name)));
+        environment.apply(&mut command, search_path_for_builds(None));
+        command
+            .current_dir(&workspace)
+            .env("GIT_TERMINAL_PROMPT", "0")
+            .env("PIP_DISABLE_PIP_VERSION_CHECK", "1")
+            .stdin(Stdio::null());
+        command
+    };
+    let log = env::temp_dir().join(format!("blinkwright-west-{}.log", std::process::id()));
+    let mut run = |command: &mut Command| platforms::run(command, &log, &mut go_on);
+    let config = workspace.join(".west/config");
+    let before = fs::read_to_string(&config)?;
+    let result = (|| {
+        // Without this, west gets the parts but does not use them.
+        if let Some(filter) = filter(&before, names) {
+            let mut west = command("west");
+            run(west.args(["config", "manifest.project-filter", "--", &filter]))?;
+        }
+        let mut west = command("west");
+        run(west
+            .args(["update", "--narrow", "-o=--depth=1"])
+            .args(names))?;
+        // MCUboot signs programs with a script that needs more of Python.
+        for list in new.iter().map(|path| path.join("scripts/requirements.txt")) {
+            if list.is_file() {
+                let mut python = command("python");
+                run(python.args(["-m", "pip", "install", "-q", "-r"]).arg(list))?;
+            }
+        }
+        Ok(())
+    })();
+    fs::remove_file(&log).ok();
+    if result.is_err() {
+        // Half a module would look like a complete one.
+        fs::write(&config, before).ok();
+        for path in new {
+            fs::remove_dir_all(path).ok();
+        }
+    }
+    result
+}
+
+/// The rule of west that chooses modules, with these added. `None` if there is
+/// no rule, because all are used then.
+fn filter(config: &str, names: &[String]) -> Option<String> {
+    let mut lines = config.lines().filter_map(|line| line.split_once('='));
+    let (_, filter) = lines.find(|(key, _)| key.trim() == "project-filter")?;
+    let names = names.iter().map(|name| format!(",+{name}"));
+    Some(format!("{}{}", filter.trim(), names.collect::<String>()))
+}
+
+/// It becomes part of a command and of a rule of west.
+fn is_name(name: &str) -> bool {
+    let is_letter = |c: u8| c.is_ascii_alphanumeric() || c == b'_' || c == b'-';
+    !name.is_empty() && !name.starts_with('-') && name.bytes().all(is_letter)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn write(root: &Path, name: &str, text: &str) {
+        let path = root.join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, text).unwrap();
+    }
+
+    #[test]
+    fn finds_the_modules_that_a_project_needs() {
+        let root = env::temp_dir().join(format!("blinkwright-modules-{}", std::process::id()));
+        let list = "    - name: segger\n      path: modules/debug/segger\n\
+                    \x20   - name: littlefs\n      path: modules/fs/littlefs\n\
+                    \x20   - name: mbedtls\n      path: modules/crypto/mbedtls\n";
+        write(&root, "zephyr/west.yml", list);
+        write(
+            &root,
+            "zephyr/modules/segger/Kconfig",
+            "config USE_SEGGER_RTT\n\tbool\n",
+        );
+        write(&root, "zephyr/modules/littlefs/Kconfig", "config LFS\n");
+        write(
+            &root,
+            "zephyr/modules/other/Kconfig",
+            "config USE_SEGGER_RTT\n",
+        );
+        let app = root.join("app");
+        write(
+            &app,
+            "prj.conf",
+            "CONFIG_USE_SEGGER_RTT=y\n# CONFIG_LFS=y\nCONFIG_LFS=n\n",
+        );
+        assert_eq!(missing_modules(&app, &root), ["segger"]);
+
+        write(
+            &root,
+            "zephyr/modules/Kconfig.littlefs",
+            "menuconfig FILES\n",
+        );
+        write(&app, "boards/one.conf", "CONFIG_FILES=y\n");
+        assert_eq!(missing_modules(&app, &root), ["littlefs", "segger"]);
+        fs::remove_dir_all(app.join("boards")).unwrap();
+
+        // What only the build could tell.
+        write(&app, "build/CMakeCache.txt", "");
+        note_missing_modules(&app, &["mbedtls".into(), "unknown".into()]);
+        assert_eq!(missing_modules(&app, &root), ["mbedtls", "segger"]);
+        fs::create_dir_all(root.join("modules/debug/segger")).unwrap();
+        assert_eq!(missing_modules(&app, &root), ["mbedtls"]);
+        note_missing_modules(&app, &[]);
+        assert!(missing_modules(&app, &root).is_empty());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn extends_the_rule_of_west() {
+        let names = ["segger".to_owned(), "mcuboot".to_owned()];
+        let config = "[manifest]\npath = zephyr\nproject-filter = -.*,+cmsis\n";
+        assert_eq!(
+            filter(config, &names).as_deref(),
+            Some("-.*,+cmsis,+segger,+mcuboot")
+        );
+        assert_eq!(filter("[manifest]\npath = zephyr\n", &names), None);
+        assert!(is_name("hal_rpi_pico") && !is_name("--all") && !is_name("a;b"));
+    }
+}

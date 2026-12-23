@@ -72,6 +72,35 @@ fn cli_and_mcp_share_offline_starters() {
 }
 
 #[test]
+fn tells_what_a_project_of_another_tool_needs() {
+    let dir = std::env::temp_dir().join(format!("blinkwright-needs-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let needs = || {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_blinkwright"));
+        cmd.current_dir(&dir)
+            .env("BLINKWRIGHT_CONFIG", dir.join("config"));
+        cmd.args(["needs", "--json"]).output().unwrap()
+    };
+    fs::write(dir.join("Makefile"), "CC = arm-none-eabi-gcc\n").unwrap();
+    let output = needs();
+    let json: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(json["made_with"], "a makefile");
+    let checks = json["checks"].as_array().unwrap();
+    let is_missing = |check: &&Value| check["purpose"] == "build" && check["found"] == false;
+    // A script sees from the code whether the project can be built.
+    assert_eq!(
+        output.status.success(),
+        !checks.iter().any(|check| is_missing(&check))
+    );
+
+    fs::remove_file(dir.join("Makefile")).unwrap();
+    fs::write(dir.join("app.ioc"), "Mcu.CPN=STM32F401RET6\n").unwrap();
+    let json: Value = serde_json::from_slice(&needs().stdout).unwrap();
+    assert_eq!(json["made_with"], "STM32CubeMX");
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn installing_for_an_external_sdk_cannot_fall_back_to_installing_every_tool() {
     let dir = std::env::temp_dir().join(format!("blinkwright-plan-{}", std::process::id()));
     fs::create_dir(&dir).unwrap();

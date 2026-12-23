@@ -16,6 +16,7 @@ use std::{
     time::Duration,
 };
 
+use client::setup::Setup;
 use gpui_kit::{
     component::{
         ActiveTheme as _, Icon, IconName, Sizable as _, WindowExt as _,
@@ -51,6 +52,8 @@ pub struct ToolsView {
     /// What STM32CubeMX has installed for itself, such as `F4 1.28.3`.
     packages: Vec<String>,
     downloads: HashMap<Tool, Arc<Progressing>>,
+    /// Parts for one project, which are installed one after the other.
+    setups: Vec<(Setup, Arc<Progressing>)>,
     problem: Option<String>,
     /// Waits for the answer of the user, and is shown instead of the list.
     licence: Option<Entity<Licence>>,
@@ -104,6 +107,7 @@ pub fn view(cx: &mut App) -> Entity<ToolsView> {
                 found: Vec::new(),
                 packages: Vec::new(),
                 downloads: HashMap::new(),
+                setups: Vec::new(),
                 problem: None,
                 licence: None,
             }
@@ -155,21 +159,38 @@ impl ToolsView {
         .detach();
     }
 
+    fn is_busy(&self) -> bool {
+        !self.downloads.is_empty() || !self.setups.is_empty()
+    }
+
     /// Installs these programs. If one has a licence, the user sees it first.
     fn install(&mut self, tools: Vec<Tool>, cx: &mut Context<Self>) {
+        self.install_with(tools, Vec::new(), PathBuf::new(), cx);
+    }
+
+    /// Also installs parts for the project in this folder.
+    fn install_with(
+        &mut self,
+        tools: Vec<Tool>,
+        setups: Vec<Setup>,
+        folder: PathBuf,
+        cx: &mut Context<Self>,
+    ) {
         let (asking, free): (Vec<_>, Vec<_>) = tools
             .into_iter()
             .partition(|tool| tools::licence(*tool).is_some());
         // So far, only one tool has a licence.
         let Some(&tool) = asking.first() else {
-            return free.iter().for_each(|tool| self.start(*tool, false, cx));
+            free.iter().for_each(|tool| self.start(*tool, false, cx));
+            return self.set_up(setups, folder, cx);
         };
-        let others = !free.is_empty();
+        let others = !free.is_empty() || !setups.is_empty();
         let view = cx.new(|cx| Licence::new(tool, tools::licence_text, others, cx));
         cx.subscribe(&view, move |this, _, answer, cx| {
             this.licence = None;
             if *answer != Answer::Back {
                 free.iter().for_each(|tool| this.start(*tool, false, cx));
+                this.set_up(setups.clone(), folder.clone(), cx);
             }
             if *answer == Answer::Accept {
                 this.start(tool, true, cx);
@@ -181,6 +202,74 @@ impl ToolsView {
         cx.notify();
     }
 
+    /// West changes one file for all modules, so only one part at a time.
+    fn set_up(&mut self, setups: Vec<Setup>, folder: PathBuf, cx: &mut Context<Self>) {
+        if setups.is_empty() || !self.setups.is_empty() {
+            return;
+        }
+        let new = |setup| (setup, Arc::new(Progressing::default()));
+        self.setups = setups.into_iter().map(new).collect();
+        self.problem = None;
+        let watching = Self::redraw(cx);
+        cx.spawn(async move |this, cx| {
+            let _watching = watching;
+            Self::wait_for_cmake(&this, cx).await;
+            loop {
+                let next = this.update(cx, |this, _| this.setups.first().cloned());
+                let Ok(Some((setup, progress))) = next else {
+                    return;
+                };
+                let (folder, state) = (folder.clone(), progress.clone());
+                let result = cx
+                    .background_executor()
+                    .spawn(async move {
+                        setup.install(&folder, |percent| {
+                            let percent = percent.unwrap_or_default();
+                            state.bytes.store(percent, Ordering::Relaxed);
+                            !state.cancelled.load(Ordering::Relaxed)
+                        })
+                    })
+                    .await;
+                this.update(cx, |this, cx| {
+                    this.setups.remove(0);
+                    match result {
+                        Ok(()) => cx.update_global::<Preferences, _>(|_, _| {}),
+                        Err(_) if progress.cancelled.load(Ordering::Relaxed) => {}
+                        Err(why) => this.problem = Some(why),
+                    }
+                    cx.notify();
+                })
+                .ok();
+            }
+        })
+        .detach();
+        cx.notify();
+    }
+
+    /// Zephyr is put together with CMake.
+    async fn wait_for_cmake(this: &WeakEntity<Self>, cx: &mut AsyncApp) {
+        let is_coming =
+            |this: &mut Self, _: &mut Context<Self>| this.downloads.contains_key(&Tool::Cmake);
+        while this.update(cx, is_coming).unwrap_or(false) {
+            let timer = cx.background_executor().timer(Duration::from_millis(200));
+            timer.await;
+        }
+    }
+
+    /// Draws the progress until the installation ends.
+    fn redraw(cx: &mut Context<Self>) -> Task<()> {
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_millis(100))
+                    .await;
+                if this.update(cx, |_, cx| cx.notify()).is_err() {
+                    break;
+                }
+            }
+        })
+    }
+
     fn start(&mut self, tool: Tool, accepted: bool, cx: &mut Context<Self>) {
         if self.downloads.contains_key(&tool) {
             return;
@@ -189,7 +278,7 @@ impl ToolsView {
         self.downloads.insert(tool, progress.clone());
         self.problem = None;
         let configured = configured(tool, get(cx));
-        let installing = cx.background_executor().spawn({
+        let installing = {
             let progress = progress.clone();
             async move {
                 if let Some(path) = tools::find(tool, configured.as_deref()) {
@@ -200,20 +289,13 @@ impl ToolsView {
                     !progress.cancelled.load(Ordering::Relaxed)
                 })
             }
-        });
-        // Draws the progress until the installation ends.
-        let watching = cx.spawn(async move |this, cx| {
-            loop {
-                cx.background_executor()
-                    .timer(Duration::from_millis(100))
-                    .await;
-                if this.update(cx, |_, cx| cx.notify()).is_err() {
-                    break;
-                }
-            }
-        });
+        };
+        let watching = Self::redraw(cx);
         cx.spawn(async move |this, cx| {
-            let result = installing.await;
+            if tool == Tool::Zephyr {
+                Self::wait_for_cmake(&this, cx).await;
+            }
+            let result = cx.background_executor().spawn(installing).await;
             drop(watching);
             this.update(cx, |this, cx| {
                 this.downloads.remove(&tool);
@@ -381,6 +463,32 @@ fn progress_line(tool: Tool, progress: &Arc<Progressing>, cx: &App) -> impl Into
         .child(muted(text, cx))
         .child(
             Button::new(("cancel-download", tool as usize))
+                .ghost()
+                .xsmall()
+                .label("Cancel")
+                .on_click(move |_, _, _| cancel.cancelled.store(true, Ordering::Relaxed)),
+        )
+}
+
+/// The same for a part of a project. Nobody knows the size of a module.
+fn setup_line(index: usize, setup: &Setup, progress: &Arc<Progressing>, cx: &App) -> Div {
+    let percent = progress.bytes.load(Ordering::Relaxed);
+    let is_known = matches!(setup, Setup::Nordic(_));
+    let text = match is_known {
+        true => format!("{percent}%, about {} on the disk", tools::NORDIC_ON_DISK),
+        false => "Getting it with west…".to_owned(),
+    };
+    let cancel = progress.clone();
+    h_flex()
+        .pl(px(28.))
+        .gap_3()
+        .when(is_known, |line| {
+            let bar = Progress::new(("setup", index)).value(percent as f32);
+            line.child(div().flex_1().child(bar))
+        })
+        .child(muted(text, cx))
+        .child(
+            Button::new(("cancel-setup", index))
                 .ghost()
                 .xsmall()
                 .label("Cancel")

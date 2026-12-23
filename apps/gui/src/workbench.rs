@@ -12,7 +12,8 @@ use std::{
 use api::{State, StepKind};
 use gpui_kit::{
     component::{
-        WindowExt as _,
+        Sizable as _, WindowExt as _,
+        button::{Button, ButtonVariants as _},
         dialog::DialogId,
         input::{InputEditsEvent, InputEvent, Position, ShowDocumentHandler},
         menu::AppMenuBar,
@@ -202,6 +203,9 @@ fn shows_menu_bar() -> bool {
     }
     !cfg!(target_os = "macos")
 }
+
+/// Marks the message about programs that are not installed.
+struct MissingNeeds;
 
 impl Workbench {
     /// `history_path` is where the recent folders are kept, if anywhere.
@@ -434,6 +438,9 @@ impl Workbench {
         }
         self.read_folder(HashSet::new(), true, cx);
         self.offer_guide(window, cx);
+        if self.project.read(cx).exists() {
+            self.look_for_needs(window, cx);
+        }
         self.recover(window, cx);
         if self.has_other_copies() {
             let message =
@@ -526,6 +533,51 @@ impl Workbench {
         }
     }
 
+    /// Tells what is not installed, with a button that leads to it. The guide
+    /// has a page for that, so this is for projects that were opened before.
+    fn look_for_needs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // Tests keep no history, and depend on no installed program.
+        let Some(folder) = self.folder.clone().filter(|_| self.history_path.is_some()) else {
+            return;
+        };
+        let (root, compiler) = (folder.clone(), preferences::get(cx).tools.compiler.clone());
+        let looking = cx.background_executor().spawn(async move {
+            let needs = client::needs::inspect(&root, compiler.as_deref());
+            let names = needs.missing().map(|check| check.full_name());
+            names.collect::<Vec<_>>()
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let names = looking.await;
+            this.update_in(cx, |this, window, cx| {
+                if this.folder.as_ref() == Some(&folder) && !names.is_empty() {
+                    this.tell_needs(&names, window, cx);
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    fn tell_needs(&self, names: &[String], window: &mut Window, cx: &mut Context<Self>) {
+        let text = format!("Not installed, but needed to build: {}", names.join(", "));
+        let view = cx.entity();
+        let note = Notification::warning(text)
+            .id::<MissingNeeds>()
+            .autohide(false)
+            .action(move |_, _, cx| {
+                let view = view.clone();
+                Button::new("show-needs")
+                    .primary()
+                    .small()
+                    .label("Install…")
+                    .on_click(cx.listener(move |note, _, window, cx| {
+                        note.dismiss(window, cx);
+                        view.update(cx, |this, cx| this.open_settings(Page::Needs, window, cx));
+                    }))
+            });
+        window.push_notification(note, cx);
+    }
+
     pub(crate) fn open_guide(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let view = cx.entity();
         let (choose, open, debug, skip) = (view.clone(), view.clone(), view.clone(), view);
@@ -568,6 +620,8 @@ impl Workbench {
     ) {
         let session = self.session.clone();
         window.defer(cx, move |window, cx| {
+            // It would stay there after the installation.
+            window.remove_notification::<MissingNeeds>(cx);
             preferences::open(page, &session, window, cx);
         });
     }
@@ -2588,6 +2642,7 @@ impl Workbench {
                     Lower::Problems
                 };
                 self.set_mode(Mode::Edit, cx);
+                self.look_for_needs(window, cx);
                 let first = report.problems.iter().find(|problem| problem.error);
                 if let Some(problem) = first {
                     let (path, problem) = problems::from_build(problem);

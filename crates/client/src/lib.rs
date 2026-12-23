@@ -6,6 +6,7 @@ pub mod build_plan;
 pub mod cubemx;
 mod cubemx2;
 pub mod events;
+pub mod needs;
 pub mod samples;
 pub mod sdk;
 pub mod setup;

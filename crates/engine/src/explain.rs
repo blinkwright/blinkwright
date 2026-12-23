@@ -15,6 +15,8 @@ pub(crate) struct Explained {
     pub problems: Vec<Problem>,
     /// What has no place in a file.
     pub hints: Vec<String>,
+    /// Parts of Zephyr that are not installed.
+    pub modules: Vec<String>,
 }
 
 /// `workspace` is the folder with `zephyr` and its modules.
@@ -35,7 +37,14 @@ pub(crate) fn zephyr(folder: &Path, workspace: Option<&Path>, output: &str) -> E
     }
     explained.hints.extend(moved(output));
     explained.hints.extend(reader.unknown_board(output));
-    explained.hints.extend(reader.install(output));
+    explained.modules = reader.missing_modules(output);
+    if !explained.modules.is_empty() {
+        explained.hints.push(format!(
+            "Zephyr is installed without a part that this project needs: {}. Install it in \
+             Project settings → What it needs, or with `blinkwright needs --install`.",
+            explained.modules.join(", ")
+        ));
+    }
     explained.hints.extend(memory(output, true));
     explained.hints.extend(reader.devices(output));
     explained.hints.extend(reader.library(output));
@@ -231,42 +240,19 @@ impl Reader<'_> {
     /// nothing can turn them on.
     fn missing_module(&self, place: &str) -> Option<String> {
         let name = place.strip_prefix("modules/")?.split('/').next()?;
-        let workspace = self.workspace?;
-        let list = fs::read_to_string(workspace.join("zephyr/west.yml")).ok()?;
-        let path = module_path(&list, name)?;
-        if workspace.join(&path).is_dir() {
+        if !tools::is_missing_module(self.workspace?, name) {
             return None;
         }
         Some(name.to_owned())
     }
 
-    /// How to get such a part.
-    fn install(&self, output: &str) -> Vec<String> {
+    /// All parts that the build missed.
+    fn missing_modules(&self, output: &str) -> Vec<String> {
         let places = output.split("(defined at ").skip(1);
         let names: BTreeSet<_> = places
             .filter_map(|place| self.missing_module(place))
             .collect();
-        let Some(workspace) = self.workspace.filter(|_| !names.is_empty()) else {
-            return Vec::new();
-        };
-        let config = fs::read_to_string(workspace.join(".west/config")).unwrap_or_default();
-        let mut lines = config.lines().filter_map(|line| line.split_once('='));
-        let filter = lines.find(|(key, _)| key.trim() == "project-filter");
-        let names: Vec<_> = names.into_iter().collect();
-        let mut text = format!(
-            "To install what is missing, run in {}:",
-            workspace.display()
-        );
-        // Without it, west would get the parts but not use them.
-        if let Some((_, filter)) = filter {
-            let more = names.join(",+");
-            let filter = format!("{},+{more}", filter.trim());
-            text.push_str(&format!(
-                "\n    west config manifest.project-filter -- \"{filter}\""
-            ));
-        }
-        text.push_str(&format!("\n    west update {}", names.join(" ")));
-        vec![text]
+        names.into_iter().collect()
     }
 
     /// `board.yml` has rules that became stricter with time.
@@ -414,19 +400,6 @@ fn needed(text: &str) -> Option<String> {
         false if name.bytes().all(|c| c.is_ascii_digit()) => None,
         false => Some(name.to_owned()),
     }
-}
-
-/// Where the list of west puts a part of Zephyr.
-fn module_path(list: &str, name: &str) -> Option<String> {
-    let mut is_inside = false;
-    for line in list.lines() {
-        if let Some(one) = line.trim().strip_prefix("- name:") {
-            is_inside = one.trim() == name;
-        } else if is_inside && let Some(path) = line.trim().strip_prefix("path:") {
-            return Some(path.trim().to_owned());
-        }
-    }
-    None
 }
 
 /// CMake refuses a build folder that came along with a copied project.

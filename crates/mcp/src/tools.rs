@@ -1169,6 +1169,15 @@ const TOOLS: &[Tool] = &[
         },
     },
     Tool {
+        name: "list_project_needs",
+        title: "List what the project needs",
+        level: Level::Observe,
+        description: "What the open project needs to be built, whichever tool made it: Zephyr, nRF Connect SDK, ESP-IDF, Pico SDK, STM32CubeMX, STM32CubeIDE, Keil, IAR, CMake or make. Each entry of `checks` tells whether it was found. `first` is what to do before that. Call this if a build fails because something is not installed. Only the user installs the parts: in the project settings under What it needs, or with `blinkwright needs --install`.",
+        properties: || json!({}),
+        required: &[],
+        run: |chip, _| to_json(&client::needs::needs(&chip.path("."))),
+    },
+    Tool {
         name: "check_starter",
         title: "Check starter requirements",
         level: Level::Observe,

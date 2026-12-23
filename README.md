@@ -107,7 +107,7 @@ blinkwright -C sensor build
 
 The wizard guides target selection and checks the tools before creation. One button installs the compiler, CMake, Ninja, STM32CubeProgrammer, the STM32Cube drivers for the F0 and F4, the Pico SDK, Zephyr and ESP-IDF if they are missing. STM32CubeProgrammer needs you to accept the licence of ST. The J-Link software comes from its vendor. Standalone project files remain buildable with the corresponding toolchain outside the IDE.
 
-A folder that was made with STM32CubeIDE, STM32CubeMX, Keil µVision, IAR, the nRF Connect SDK, Zephyr, ESP-IDF or the Pico SDK opens with **File → Open Folder**. What was tried with real projects, and what does not work yet, is in the [current status](docs/status.md).
+A folder that was made with STM32CubeIDE, STM32CubeMX, Keil µVision, IAR, the nRF Connect SDK, Zephyr, ESP-IDF or the Pico SDK opens with **File → Open Folder**. Blinkwright lists what the project needs, and one button installs what is missing, such as a compiler, a version of the nRF Connect SDK or a module of Zephyr. In a terminal, `blinkwright needs --install` does the same. What was tried with real projects, and what does not work yet, is in the [current status](docs/status.md).
 
 [Project creation and setup guide](docs/commands.md#creating-a-project) · [Firmware examples](firmware/README.md)
 
@@ -202,11 +202,11 @@ watch = ["motor.speed_rpm", "motor.current_ma", "motor.duty"]
 ## Development status
 
 <!-- progress: written by `cargo xtask features` -->
-**164 of 201 functions are done** and 12 can be tried as a preview.
+**166 of 201 functions are done** and 13 can be tried as a preview.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/progress-dark.svg">
-  <img src="docs/images/progress-light.svg" alt="Functions done in each step: Editor 32 of 33, Run control 16 of 17, Live inspection 27 of 27, Build and projects 31 of 35, Version control 18 of 18, Automation 4 of 4, Nordic, ESP32 and Zephyr 14 of 18, Trace and timing 9 of 9, More hardware 0 of 8, Automatic updates 0 of 3, Targets and project settings 6 of 7, Zephyr without a second IDE 7 of 13, Open any project 0 of 9">
+  <img src="docs/images/progress-light.svg" alt="Functions done in each step: Editor 32 of 33, Run control 16 of 17, Live inspection 27 of 27, Build and projects 31 of 35, Version control 18 of 18, Automation 4 of 4, Nordic, ESP32 and Zephyr 14 of 18, Trace and timing 9 of 9, More hardware 0 of 8, Automatic updates 0 of 3, Targets and project settings 6 of 7, Zephyr without a second IDE 8 of 13, Open any project 1 of 9">
 </picture>
 <!-- /progress -->
 

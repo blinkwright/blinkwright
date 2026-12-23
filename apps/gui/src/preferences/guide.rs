@@ -13,7 +13,6 @@ use gpui_kit::{
     *,
 };
 use settings::History;
-use tools::Tool;
 
 use super::{
     Page,
@@ -88,13 +87,16 @@ pub fn open(
     let project = session.read(cx).project().clone();
     let tools = tools_view::view(cx);
     let has_folder = project.read(cx).folder().is_some();
-    let settings = super::get(cx);
-    let compiler = tools::find(Tool::Compiler, settings.tools.compiler.as_deref());
+    let compiler = super::get(cx).tools.compiler.clone();
+    let misses = project.read(cx).folder().is_some_and(|folder| {
+        let needs = client::needs::inspect(folder, compiler.as_deref());
+        needs.missing().next().is_some()
+    });
     let mut steps = vec![Step::Chip, Step::Probe, Step::Build];
     if !has_folder {
         steps.insert(0, Step::Folder);
     }
-    if !has_folder || compiler.is_none() {
+    if !has_folder || misses {
         steps.insert(0, Step::Tools);
     }
     let recent = history.folders.clone();
@@ -371,7 +373,9 @@ impl Render for Guide {
             (Step::Chip, Some(form)) => form.update(cx, |form, cx| form.target(cx)),
             (Step::Probe, Some(form)) => form.update(cx, |form, cx| form.probe(cx)),
             (Step::Build, Some(form)) => form.update(cx, |form, cx| form.build(cx)),
-            (Step::Tools, _) => self.tools.clone().into_any_element(),
+            // With a project, only what this one needs.
+            (Step::Tools, Some(form)) => form.update(cx, |form, cx| form.needs(cx)),
+            (Step::Tools, None) => self.tools.clone().into_any_element(),
             _ => self.folder(cx),
         };
         let page = v_flex()

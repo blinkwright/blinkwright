@@ -116,6 +116,22 @@ If a build fails, its output ends with *What to do*, and *Problems* leads to the
 
 Open the folder of a project that was made with the nRF Connect extension. Its boards in `boards/` or `boards/<manufacturer>/` are found, also if `CMakeLists.txt` does not name them, and if there is only one, it is chosen. No file of the project is changed for this. A project for an older Zephyr may need changes for the installed version, which the first build explains. Or build it with the version it was made for:
 
+### What a project needs
+
+A folder from any of the supported tools can be opened on a computer where something is missing. *Project settings → What it needs* tells which tool made it, lists the programs and SDKs for it, and installs what is missing with one button. If something for the build is missing, a message with this button appears when the project opens and after a build that failed. The guide of a new folder begins with the same page.
+
+```sh
+blinkwright needs                   # the list. The exit code is 1 if something for the build is missing
+blinkwright needs --install         # installs it. `--accept-licence` for STM32CubeProgrammer
+```
+
+- For Zephyr it also finds modules that the installation has left out, such as `segger` or `mcuboot`: by the options in `prj.conf` and `boards/*.conf`, and by what the last build missed. `west` installs them into the Zephyr that builds the project, and the rule in its `.west/config` is extended.
+- If the project asks for a version of the nRF Connect SDK, it installs that one, from 2.8.0 on.
+- The J-Link software, QEMU, make, Git and Python come from their websites. The page sees by itself when they are there.
+- A makefile can name a compiler by its path. The list does not see that, but the build explains it.
+
+MCP has `list_project_needs`. Only the user installs.
+
 ### Versions of the nRF Connect SDK
 
 Several versions of Zephyr and of the nRF Connect SDK can stay side by side. *Project settings → Target → Version of Zephyr* chooses the one for this project, and installs others from 2.8.0 on. An SDK takes about 3 GB on the disk and some minutes. If `west.yml` or the settings of VS Code in the project name a version, the page offers it.
@@ -166,13 +182,7 @@ On the command line, `blinkwright install --board nucleo-f446re` does the same. 
 | Space on the disk | 3 GB | 6 GB while it installs, then 5 GB |
 | Needs before | Python 3.12, Git and CMake | Python 3.10 |
 
-The drivers of other vendors for Zephyr are left out, because they are large. To add those of ST:
-
-```bash
-cd "<folder of Blinkwright>/tools/zephyr-4.5.1"      # `blinkwright doctor` shows it
-.venv/bin/west config manifest.project-filter -- "$(.venv/bin/west config manifest.project-filter),+hal_stm32"
-.venv/bin/west update --narrow -o=--depth=1 hal_stm32
-```
+The drivers of other vendors for Zephyr are left out, because they are large. A project for one of their boards gets them with one button, see [What a project needs](#what-a-project-needs).
 
 Installed and built with on macOS with an Apple processor: Zephyr for the nRF52832 and the nRF54L15, ESP-IDF for the ESP32 and the ESP32-C6. Windows and Linux were not tried.
 
@@ -602,6 +612,7 @@ blinkwright starters --samples <words> [--for-board ID]   Samples of the install
 blinkwright new <name> --board <id>         Create a new child folder
 blinkwright new <name> --sample <id> --zephyr-board <id>
 blinkwright sdk [use <id> | install <version>]   Versions of Zephyr for this project
+blinkwright needs [--install [--accept-licence]]   What this project needs, and install what is missing
 blinkwright init [--chip <name> | --board <name>] [--probe <id>] [--interface swd|jtag] [--speed <kHz>]
 blinkwright doctor                          Which programs are installed, and their versions
 blinkwright install --board ID              Install missing managed tools for this starter
@@ -924,6 +935,7 @@ The assistant works in the same session as the window, so you see each stop and 
 | `generate_cubemx` | Modify | Let CubeMX write the files of the `.ioc` or `.ioc2` project again. With `.ioc`, code outside of `USER CODE` is lost |
 | `inspect_project_import` | Observe | Configurations of STM32CubeIDE, Keil and IAR projects in the current folder |
 | `import_project` | Modify | Import one `configuration`. Existing files stay |
+| `list_project_needs` | Observe | What the open project needs to be built, whichever tool made it, and what is missing |
 | `check_starter` | Observe | Check tools for a board ID without creating files |
 | `list_starters` | Observe | Offline starter IDs, frameworks and tool requirements |
 | `create_project` | Modify | Create a new child directory using `name` and either `board` or `chip` (with CubeMX) without changing the active project. `git` also creates a repository |

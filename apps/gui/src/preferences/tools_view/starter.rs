@@ -1,7 +1,8 @@
 //! A starter uses the same downloads and cancellation controls as Settings.
 use std::{path::PathBuf, time::Duration};
 
-use client::setup::{Check, Package, inspect, inspect_board, inspect_chip};
+use client::needs::Needs;
+use client::setup::{Check, Package, Setup, inspect, inspect_board, inspect_chip};
 use gpui_kit::{
     component::{
         ActiveTheme as _, Icon, IconName, Sizable as _,
@@ -13,7 +14,7 @@ use gpui_kit::{
 };
 use project::{CubeChip, Starter};
 
-use super::{Preferences, ToolsView, get, megabytes, progress_line};
+use super::{Preferences, ToolsView, get, megabytes, progress_line, setup_line};
 use crate::{
     preferences::controls::muted,
     question::{Tone, note, notice},
@@ -30,6 +31,8 @@ pub(crate) enum Subject {
     Board(tools::ZephyrBoard),
     /// CubeMX creates it.
     Cube(CubeChip),
+    /// The one that is open, in the parent folder.
+    Project,
 }
 
 pub(crate) struct StarterTools {
@@ -39,6 +42,9 @@ pub(crate) struct StarterTools {
     target_set: bool,
     checks: Vec<Check>,
     scan: Option<Task<()>>,
+    /// Only for a project that is open: what made it, and what to do first.
+    made_with: String,
+    first: Option<String>,
 }
 
 pub(crate) fn starter_tools(
@@ -59,6 +65,8 @@ pub(crate) fn starter_tools(
             target_set,
             checks: Vec::new(),
             scan: None,
+            made_with: String::new(),
+            first: None,
         };
         panel.search(cx);
         panel.keep_looking(cx);
@@ -79,6 +87,12 @@ impl StarterTools {
             check.package = tool
                 .zip(download)
                 .map(|(tool, download)| Package::new(tool, download));
+        }
+        // Those that nothing installs would be a lie.
+        if matches!(self.subject, Subject::Project) {
+            for check in &mut self.checks {
+                check.found = check.package.is_none() && check.setup.is_none();
+            }
         }
         // Keeps this state.
         self.scan = Some(Task::ready(()));
@@ -103,15 +117,20 @@ impl StarterTools {
         self.scan.is_none() && self.checks.iter().all(|c| c.found || c.purpose != "create")
     }
 
-    fn inspect(&self, cx: &App) -> Task<Vec<Check>> {
+    fn inspect(&self, cx: &App) -> Task<Needs> {
         let parent = self.parent.clone();
         let subject = self.subject.clone();
         let compiler = get(cx).tools.compiler.clone();
         cx.background_executor().spawn(async move {
-            match subject {
+            let checks = match subject {
                 Subject::Starter(entry) => inspect(&parent, entry, compiler.as_deref()),
                 Subject::Board(board) => inspect_board(&parent, &board, compiler.as_deref()),
                 Subject::Cube(chip) => inspect_chip(&chip, compiler.as_deref()),
+                Subject::Project => return client::needs::inspect(&parent, compiler.as_deref()),
+            };
+            Needs {
+                checks,
+                ..Needs::default()
             }
         })
     }
@@ -119,15 +138,33 @@ impl StarterTools {
     fn search(&mut self, cx: &mut Context<Self>) {
         let result = self.inspect(cx);
         self.scan = Some(cx.spawn(async move |this, cx| {
-            let checks = result.await;
+            let needs = result.await;
             this.update(cx, |this, cx| {
-                this.checks = checks;
+                this.show(needs);
                 this.scan = None;
                 cx.notify();
             })
             .ok();
         }));
         cx.notify();
+    }
+
+    fn show(&mut self, needs: Needs) {
+        self.checks = needs.checks;
+        if matches!(self.subject, Subject::Project) {
+            // What is missing comes first.
+            self.checks.sort_by_key(|check| !check.is_missing());
+        }
+        self.made_with = needs.made_with;
+        self.first = needs.first;
+    }
+
+    pub fn made_with(&self) -> &str {
+        &self.made_with
+    }
+
+    pub fn first(&self) -> Option<&str> {
+        self.first.as_deref()
     }
 
     /// Sees programs that came from the website of a vendor, until this page is
@@ -138,7 +175,7 @@ impl StarterTools {
                 cx.background_executor().timer(LOOK_AGAIN).await;
                 let looking = this.update(cx, |this, cx| {
                     let complete = this.checks.iter().all(|check| check.found);
-                    let busy = this.scan.is_some() || !this.tools.read(cx).downloads.is_empty();
+                    let busy = this.scan.is_some() || this.tools.read(cx).is_busy();
                     (!complete && !busy).then(|| this.inspect(cx))
                 });
                 let Ok(looking) = looking else {
@@ -147,13 +184,13 @@ impl StarterTools {
                 let Some(looking) = looking else {
                     continue;
                 };
-                let checks = looking.await;
+                let needs = looking.await;
                 this.update(cx, |this, cx| {
                     let found = |checks: &[Check]| -> Vec<bool> {
                         checks.iter().map(|check| check.found).collect()
                     };
-                    if this.scan.is_none() && found(&checks) != found(&this.checks) {
-                        this.checks = checks;
+                    if this.scan.is_none() && found(&needs.checks) != found(&this.checks) {
+                        this.show(needs);
                         cx.notify();
                     }
                 })
@@ -167,6 +204,13 @@ impl StarterTools {
 /// What a program is for, in words for somebody who has never seen it.
 fn reason(check: &Check) -> &str {
     match check.purpose {
+        "build" if matches!(check.setup, Some(Setup::Module(_))) => {
+            "A part of Zephyr that this project uses"
+        }
+        "build" if check.name.starts_with("nRF Connect SDK") => {
+            "Nordic’s Zephyr with its tools and compiler"
+        }
+        "install" => "Needed to install the SDK",
         "create" => "Creates the project",
         "build" if check.name.starts_with("STM32Cube") => "ST’s drivers for your program",
         "build" if check.name == "Pico SDK" => "The library that your program uses",
@@ -184,9 +228,13 @@ impl StarterTools {
         let optional = check.purpose.starts_with("J-Link");
         let tool = check.package.map(|package| package.tool);
         let active = tool.and_then(|tool| Some((tool, self.tools.read(cx).downloads.get(&tool)?)));
+        let setups = &self.tools.read(cx).setups;
+        let setup = setups
+            .iter()
+            .position(|(setup, _)| check.setup.as_ref() == Some(setup));
         let (icon, color) = match check.found {
             true => (IconName::CircleCheck, theme.success),
-            false if active.is_some() => (IconName::LoaderCircle, theme.primary),
+            false if active.is_some() || setup.is_some() => (IconName::LoaderCircle, theme.primary),
             false if optional => (IconName::Minus, theme.muted_foreground),
             false => (IconName::CircleAlert, theme.warning),
         };
@@ -200,6 +248,7 @@ impl StarterTools {
         let link = check.website;
         let guide = !check.found
             && check.package.is_none()
+            && check.setup.is_none()
             // CubeMX itself installs its packages.
             && !(check.purpose == "build" && check.website == tools::Tool::CubeMx.website());
         let line = h_flex()
@@ -239,6 +288,7 @@ impl StarterTools {
             .gap_1()
             .child(line)
             .children(active.map(|(tool, active)| progress_line(tool, active, cx)))
+            .children(setup.map(|at| setup_line(at, &setups[at].0, &setups[at].1, cx)))
             .children(help.map(|help| div().pl(px(28.)).text_xs().child(help)))
     }
 
@@ -249,6 +299,23 @@ impl StarterTools {
         packages
             .filter(|package| !tools.downloads.contains_key(&package.tool))
             .collect()
+    }
+
+    /// Parts of a framework, which its own program installs.
+    fn missing_setups(&self, cx: &App) -> Vec<Setup> {
+        if !self.tools.read(cx).setups.is_empty() {
+            return Vec::new();
+        }
+        let setups = self.checks.iter().filter_map(|check| check.setup.clone());
+        setups.collect()
+    }
+
+    fn install_missing(&mut self, cx: &mut Context<Self>) {
+        let tools = self.missing(cx).iter().map(|one| one.tool).collect();
+        let (setups, folder) = (self.missing_setups(cx), self.parent.clone());
+        self.tools.update(cx, |view, cx| {
+            view.install_with(tools, setups, folder, cx);
+        });
     }
 
     /// The page then has its own buttons.
@@ -264,19 +331,23 @@ impl StarterTools {
 
     /// The most important button is then the one that installs.
     pub fn can_install(&self, cx: &App) -> bool {
-        !self.missing(cx).is_empty() || !self.tools.read(cx).downloads.is_empty()
+        !self.missing(cx).is_empty()
+            || !self.missing_setups(cx).is_empty()
+            || self.tools.read(cx).is_busy()
     }
 
     fn head(&self, cx: &mut Context<Self>) -> Div {
         let missing = self.missing(cx);
-        if !missing.is_empty() {
+        let setups = self.missing_setups(cx);
+        if !missing.is_empty() || !setups.is_empty() {
             let size = missing.iter().filter_map(|p| tools::download(p.tool));
             let size = megabytes(size.map(|download| download.size).sum());
-            let label = match missing.len() {
-                1 => format!("Install {} ({size} MB)", missing[0].tool.name()),
-                count => format!("Install all {count} packages ({size} MB)"),
+            let label = match (&missing[..], &setups[..]) {
+                ([one], []) => format!("Install {} ({size} MB)", one.tool.name()),
+                ([], [one]) => format!("Install {}", one.name()),
+                (_, []) => format!("Install all {} packages ({size} MB)", missing.len()),
+                _ => format!("Install all {} parts", missing.len() + setups.len()),
             };
-            let chosen: Vec<_> = missing.iter().map(|package| package.tool).collect();
             return v_flex()
                 .gap_2()
                 .items_start()
@@ -284,23 +355,23 @@ impl StarterTools {
                     Button::new("install-missing")
                         .primary()
                         .label(label)
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.tools
-                                .update(cx, |tools, cx| tools.install(chosen.clone(), cx));
-                        })),
+                        .on_click(cx.listener(|this, _, _, cx| this.install_missing(cx))),
                 )
                 .child(muted(
                     "The official packages, only for your user. No administrator is needed.",
                     cx,
                 ));
         }
-        if !self.tools.read(cx).downloads.is_empty() {
-            return note(
-                Tone::Info,
-                "Installing",
-                "You can create the project now. The installation goes on.",
-                cx,
-            );
+        let is_open = matches!(self.subject, Subject::Project);
+        if self.tools.read(cx).is_busy() {
+            let detail = match is_open {
+                true => "You can close this and go on working. The installation goes on.",
+                false => "You can create the project now. The installation goes on.",
+            };
+            return note(Tone::Info, "Installing", detail, cx);
+        }
+        if is_open {
+            return self.state_of_project(cx);
         }
         if !self.target_set {
             return note(
@@ -314,7 +385,7 @@ impl StarterTools {
             let copied = "HAL and CMSIS will be copied into the project’s Drivers folder.";
             let has_drivers = match &self.subject {
                 Subject::Starter(entry) => entry.cube.is_some(),
-                Subject::Board(_) | Subject::Cube(_) => false,
+                Subject::Board(_) | Subject::Cube(_) | Subject::Project => false,
             };
             let detail = if has_drivers { copied } else { "" };
             return note(Tone::Good, "Ready for the first build", detail, cx);
@@ -337,6 +408,27 @@ impl StarterTools {
     }
 }
 
+impl StarterTools {
+    /// Nothing is left that Blinkwright can install.
+    fn state_of_project(&self, cx: &App) -> Div {
+        if self.checks.is_empty() {
+            let detail = "Open the folder with its CMakeLists.txt, makefile or project file. Or \
+                          write its build command under Build and start.";
+            let headline = "Nothing here tells how this project is built";
+            return note(Tone::Warning, headline, detail, cx);
+        }
+        if !self.checks.iter().any(Check::is_missing) {
+            return note(Tone::Good, "Everything for the build is installed", "", cx);
+        }
+        note(
+            Tone::Warning,
+            "Something for the build is still missing",
+            "Get it from its website. This page sees by itself when it is there.",
+            cx,
+        )
+    }
+}
+
 impl Render for StarterTools {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if let Some(licence) = &self.tools.read(cx).licence {
@@ -345,7 +437,7 @@ impl Render for StarterTools {
         if self.scan.is_some() && self.checks.is_empty() {
             return v_flex()
                 .text_sm()
-                .child("Looking for the programs that this board needs…");
+                .child("Looking for what this project needs…");
         }
         let checks = self.checks.iter().enumerate();
         let rows: Vec<_> = checks.map(|(i, check)| self.row(i, check, cx)).collect();

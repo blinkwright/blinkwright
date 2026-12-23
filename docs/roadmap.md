@@ -354,7 +354,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** Do everything that a Zephyr project needs in Blinkwright: first for Nordic, then for each chip that Zephyr knows.
 
-7 of 13 functions done, 0 in preview.
+8 of 13 functions done, 0 in preview.
 
 ### Work to do
 
@@ -378,7 +378,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [ ] Zephyr: programs for several cores and with MCUboot through sysbuild, and signed images
 - [x] Zephyr: explain errors of the devicetree and of Kconfig, and lead to the place
 - [x] Install and choose versions of the nRF Connect SDK for each project
-- [ ] See the modules of a workspace, and install a missing one with a button
+- [x] Find the modules of Zephyr that a project needs, and install a missing one with a button
 - [x] Start a project from a sample of Zephyr or of the nRF Connect SDK
 - [ ] Zephyr: update a program over a serial port or Bluetooth with MCUmgr
 - [ ] Zephyr: run tests with Twister, emulated and on a board
@@ -387,7 +387,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** Open a folder made with another tool, see what it needs, get that with one button, and build. For STM32, Nordic, Raspberry Pi Pico and ESP32.
 
-0 of 9 functions done, 1 in preview.
+1 of 9 functions done, 2 in preview.
 
 ### Work to do
 
@@ -400,8 +400,8 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 ### Functions
 
-- [ ] Recognise a project of another tool, and list what it needs and what is missing
-- [ ] Install everything that an opened project needs with one button
+- [x] Recognise a project of another tool, and list what it needs and what is missing
+- [ ] Install everything that an opened project needs with one button *(preview)*
 - [ ] One page for all packages and SDKs: install, see their size, keep several versions, remove
 - [ ] Build projects of Keil and IAR with the Arm GNU compiler *(preview)*
 - [ ] Build projects of Keil and IAR with their own compiler, for those who have a licence

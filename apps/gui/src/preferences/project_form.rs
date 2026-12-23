@@ -27,7 +27,7 @@ use super::controls::{choice, heading, muted, option, row, switch, text_field, t
 use crate::{debug::Session, import_view, project_file::ProjectFile, targets::List};
 use parts::{Parts, editor};
 
-use super::Page;
+use super::{Page, StarterTools, Subject, starter_tools};
 
 /// Answers of the engine that can take a moment.
 enum Loading<T> {
@@ -46,6 +46,8 @@ impl<T> From<Result<T, Failure>> for Loading<T> {
 }
 
 pub struct ProjectForm {
+    /// Looked for when its page opens.
+    needs: Option<Entity<StarterTools>>,
     /// Only a project of Zephyr can choose one.
     sdks: Option<Entity<super::sdks::Sdks>>,
     zephyr: String,
@@ -246,6 +248,7 @@ impl ProjectForm {
         let parts = Parts::read(folder.as_deref(), system);
         let sdks = (system == System::Zephyr).then(|| super::sdks::view(&project, cx));
         let mut this = Self {
+            needs: None,
             sdks,
             zephyr: values.build.zephyr.clone(),
             parts,
@@ -819,6 +822,52 @@ impl ProjectForm {
             Page::Devices => self.system == System::Zephyr,
             _ => true,
         }
+    }
+
+    /// What must be installed, with one button for all of it.
+    pub fn needs(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        let Some(folder) = self.project.read(cx).folder().map(ToOwned::to_owned) else {
+            return div().into_any_element();
+        };
+        let needs = self.needs.get_or_insert_with(|| {
+            let needs = starter_tools(folder, Subject::Project, true, cx);
+            cx.observe(&needs, |_, _, cx| cx.notify()).detach();
+            needs
+        });
+        let needs = needs.clone();
+        let (made_with, first) = {
+            let needs = needs.read(cx);
+            (
+                needs.made_with().to_owned(),
+                needs.first().map(str::to_owned),
+            )
+        };
+        let can_import = import_view::offers(&self.imports, self.project.read(cx));
+        let import = can_import.then(|| {
+            let (project, imports) = (self.project.clone(), self.imports.clone());
+            let label = format!("Import from {}…", import_view::tools(&imports));
+            Button::new("import-first")
+                .primary()
+                .label(label)
+                .on_click(move |_, window, cx| {
+                    import_view::open(project.clone(), imports.clone(), window, cx);
+                })
+        });
+        v_flex()
+            .gap_4()
+            .when(!made_with.is_empty(), |page| {
+                page.child(
+                    h_flex()
+                        .gap_1()
+                        .text_sm()
+                        .child(muted("Made with", cx))
+                        .child(div().font_weight(FontWeight::SEMIBOLD).child(made_with)),
+                )
+            })
+            .children(first.map(|first| question::notice(Tone::Info, first, cx)))
+            .children(import.map(|button| h_flex().child(button)))
+            .child(needs)
+            .into_any_element()
     }
 
     pub fn build(&self, cx: &mut Context<Self>) -> AnyElement {

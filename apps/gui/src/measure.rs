@@ -1215,6 +1215,34 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
             cx.update(|_, cx| cx.quit())?;
             return Ok(());
         }
+        // Needs a project where something is missing.
+        if env::var_os("BLINKWRIGHT_NEEDS").is_some() {
+            wait(cx, SETTLE * 6).await;
+            picture("needs-notice", cx).await?;
+            cx.update(|window, cx| {
+                window.close_dialog(cx);
+                workbench.update(cx, |this, cx| this.open_settings(Page::Needs, window, cx));
+            })?;
+            wait(cx, SETTLE * 6).await;
+            for (theme, name) in [
+                (ThemeMode::Dark, "needs"),
+                (ThemeMode::Light, "needs-light"),
+            ] {
+                cx.update(|window, cx| Theme::change(theme, Some(window), cx))?;
+                wait(cx, SETTLE).await;
+                picture(name, cx).await?;
+            }
+            // Really installs it, so only for a copy of a workspace.
+            if env::var_os("BLINKWRIGHT_NEEDS").is_some_and(|value| value == "install") {
+                click(MouseButton::Left, point(px(584.), px(305.)), cx)?;
+                wait(cx, SETTLE).await;
+                picture("needs-installing", cx).await?;
+                wait(cx, Duration::from_secs(12)).await;
+                picture("needs-installed", cx).await?;
+            }
+            cx.update(|_, cx| cx.quit())?;
+            return Ok(());
+        }
         if env::var_os("BLINKWRIGHT_SETTINGS").is_some() {
             cx.update(|window, cx| {
                 workbench.update(cx, |this, cx| {

@@ -6,6 +6,7 @@ mod cube;
 mod frameworks;
 mod install;
 mod makers;
+mod modules;
 mod nordic;
 mod pico;
 mod platforms;
@@ -34,8 +35,13 @@ pub use frameworks::{
 };
 pub use install::{Download, download, install, licence, licence_text};
 pub use makers::{FIRST_MAKERS, GENERIC_MAKER, family, maker, maker_of};
+pub use modules::{
+    install_modules, is_missing_module, missing_modules, module_path, note_missing_modules,
+};
 pub use pico::{PicoBoard, missing_pico_sdk, pico, pico_boards, pico_sdk, pico_version};
-pub use platforms::{NORDIC_ON_DISK, NORDIC_SIZE, NORDIC_VERSIONS, check_nordic, install_nordic};
+pub use platforms::{
+    NORDIC_ON_DISK, NORDIC_SIZE, NORDIC_VERSIONS, check_nordic, has_git, has_python, install_nordic,
+};
 pub use registers::download_registers;
 pub use sdk::{idf_stable_target, idf_version, read_sdk_metadata, zephyr_version};
 pub use sources::Part;
@@ -331,6 +337,11 @@ pub fn cppcheck() -> Option<PathBuf> {
     let folders = search_path().chain(usual.map(PathBuf::from));
     let mut programs = folders.map(|folder| program(&folder, "cppcheck"));
     programs.find(|path| path.is_file())
+}
+
+/// Whether a program without settings of its own can be started, such as `make`.
+pub fn is_in_path(name: &str) -> bool {
+    search_path().any(|folder| program(&folder, name).is_file())
 }
 
 /// Where to look, best first.

@@ -133,8 +133,7 @@ fn complete(
     is_zephyr: bool,
     install: impl FnOnce(&Steps) -> io::Result<()>,
 ) -> io::Result<PathBuf> {
-    // Zephyr is the stricter one.
-    let python = python((3, if is_zephyr { 12 } else { 10 }))?;
+    let python = python(least_python(is_zephyr))?;
     let mut needed = vec![];
     if is_zephyr {
         needed.push(git()?);
@@ -347,7 +346,11 @@ impl Steps<'_> {
 }
 
 /// Runs a command to its end, or stops it with all that it has started.
-fn run(command: &mut Command, log: &Path, mut go_on: impl FnMut() -> bool) -> io::Result<()> {
+pub(crate) fn run(
+    command: &mut Command,
+    log: &Path,
+    mut go_on: impl FnMut() -> bool,
+) -> io::Result<()> {
     let file = fs::File::create(log)?;
     #[cfg(windows)]
     {
@@ -421,6 +424,20 @@ fn path(programs: &[PathBuf]) -> io::Result<OsString> {
     let folders = programs.iter().filter_map(|program| program.parent());
     let folders = folders.map(Path::to_owned).chain(search_path());
     env::join_paths(folders).map_err(io::Error::other)
+}
+
+/// What the installation of Zephyr and ESP-IDF needs of the computer.
+pub fn has_git() -> bool {
+    git().is_ok()
+}
+
+/// Zephyr needs a newer Python than ESP-IDF.
+pub fn has_python(is_zephyr: bool) -> bool {
+    python(least_python(is_zephyr)).is_ok()
+}
+
+fn least_python(is_zephyr: bool) -> (u32, u32) {
+    (3, if is_zephyr { 12 } else { 10 })
 }
 
 fn git() -> io::Result<PathBuf> {

@@ -63,7 +63,8 @@ fn leads_to_the_option_that_cannot_be_set() {
     assert!(found[0].message.contains("the part \"segger\" of Zephyr"));
     let hints = folder.explain(&output).hints;
     assert_eq!(hints.len(), 1);
-    assert!(hints[0].contains("-- \"-.*,+cmsis,+segger\"\n    west update segger"));
+    assert!(hints[0].contains("needs: segger") && hints[0].contains("What it needs"));
+    assert_eq!(folder.explain(&output).modules, ["segger"]);
     assert_eq!(
         found[1].message,
         "CONFIG_LOG_BACKEND_RTT=y needs CONFIG_USE_SEGGER_RTT, which is off"
