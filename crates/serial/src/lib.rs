@@ -7,6 +7,7 @@ use std::{
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
+        mpsc::{Receiver, channel},
     },
     thread,
     time::Duration,
@@ -77,6 +78,8 @@ const WAIT: Duration = Duration::from_millis(50);
 pub struct Port {
     line: Line,
     wanted: Arc<AtomicBool>,
+    /// Disconnected as soon as the thread has given the port back.
+    ended: Receiver<()>,
 }
 
 impl Port {
@@ -102,8 +105,16 @@ impl Port {
         };
         let wanted = Arc::new(AtomicBool::new(true));
         let open = wanted.clone();
-        thread::spawn(move || follow(reader, &open, receive));
-        Ok(Self { line, wanted })
+        let (end, ended) = channel();
+        thread::spawn(move || {
+            follow(reader, &open, receive);
+            drop(end);
+        });
+        Ok(Self {
+            line,
+            wanted,
+            ended,
+        })
     }
 
     pub fn send(&mut self, data: &[u8]) -> io::Result<()> {
@@ -118,9 +129,13 @@ impl Port {
     pub fn reset_esp(&mut self) -> io::Result<()> {
         if let Line::Serial(port) = &mut self.line {
             port.write_data_terminal_ready(false)?;
-            port.write_request_to_send(true)?;
-            thread::sleep(Duration::from_millis(100));
-            port.write_request_to_send(false)?;
+            for reset in [true, false] {
+                port.write_request_to_send(reset)?;
+                // Windows sends the first line of a USB port only together
+                // with the second one.
+                port.write_data_terminal_ready(false)?;
+                thread::sleep(Duration::from_millis(100));
+            }
         }
         Ok(())
     }
@@ -129,6 +144,9 @@ impl Port {
 impl Drop for Port {
     fn drop(&mut self) {
         self.wanted.store(false, Ordering::Relaxed);
+        // On Windows, nobody can open the port again before the thread lets it
+        // go. Not without a limit, because `receive` may wait for the caller.
+        self.ended.recv_timeout(WAIT * 4).ok();
     }
 }
 
@@ -161,9 +179,25 @@ fn follow(
 
 #[cfg(test)]
 mod tests {
-    use std::{net::TcpListener, sync::mpsc::channel};
+    use std::net::TcpListener;
 
     use super::*;
+
+    /// The other end sees that the thread has closed its copy too.
+    #[test]
+    fn a_closed_port_is_free_at_once() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let id = format!("socket://{}", listener.local_addr().unwrap());
+        let held = Arc::new(());
+        let inside = held.clone();
+        let port = Port::open(&id, 115_200, move |_| {
+            let _held = &inside;
+        });
+        let port = port.unwrap();
+        assert_eq!(Arc::strong_count(&held), 2);
+        drop(port);
+        assert_eq!(Arc::strong_count(&held), 1);
+    }
 
     #[test]
     fn talks_to_a_socket() {

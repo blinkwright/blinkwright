@@ -167,8 +167,12 @@ impl Plan {
             }),
             System::Pico => match tools::pico_sdk() {
                 Some(sdk) => {
-                    self.variables =
-                        vec![("PICO_SDK_PATH".into(), sdk.to_string_lossy().into_owned())];
+                    let environment = tools::pico(sdk);
+                    self.folders.splice(0..0, environment.folders);
+                    let text = |(name, value): (String, std::ffi::OsString)| {
+                        (name, value.to_string_lossy().into_owned())
+                    };
+                    self.variables = environment.variables.into_iter().map(text).collect();
                 }
                 None => self.notes.push(tools::missing_pico_sdk().to_string()),
             },

@@ -6,7 +6,7 @@ use std::{
 };
 
 use crate::{
-    Environment, children,
+    Environment, Tool, children, find,
     frameworks::homes,
     install::tools_folder,
     program,
@@ -21,6 +21,7 @@ pub(crate) const START: &str = "pico_sdk_init.cmake";
 pub(crate) const PICO_SDK: Sources = Sources {
     folder: "pico-sdk-2.3.1",
     release: "https://github.com/raspberrypi/pico-sdk/tree/2.3.1",
+    programs: "",
     parts: &[
         Part {
             url: archive!(
@@ -75,6 +76,82 @@ pub(crate) const PICO_SDK: Sources = Sources {
     ],
 };
 
+/// The folder of `picotool` in its package.
+const PICOTOOL: &str = "picotool";
+const TOOLS_VERSION: [u32; 3] = [2, 3, 1];
+
+/// Raspberry Pi's own builds of what the SDK would compile for this computer.
+/// That needs a second compiler, which most users of Windows do not have.
+/// `picotool` makes the UF2 file, and `pioasm` translates programs for the PIO.
+pub(crate) fn pico_tools(os: &str, arch: &str) -> Option<Sources> {
+    macro_rules! tools {
+        ($end:literal, $size:literal, $sum:literal, $pioasm_size:literal, $pioasm_sum:literal) => {
+            &[
+                Part {
+                    url: concat!(
+                        "https://github.com/raspberrypi/pico-sdk-tools/releases/download/",
+                        "v2.3.1-0/picotool-2.3.1-",
+                        $end
+                    ),
+                    size: $size,
+                    sha256: $sum,
+                    from: "",
+                    to: PICOTOOL,
+                },
+                Part {
+                    url: concat!(
+                        "https://github.com/raspberrypi/pico-sdk-tools/releases/download/",
+                        "v2.3.1-0/pico-sdk-tools-2.3.1-",
+                        $end
+                    ),
+                    size: $pioasm_size,
+                    sha256: $pioasm_sum,
+                    from: "",
+                    to: "pioasm",
+                },
+            ]
+        };
+    }
+    let parts: &'static [Part] = match (os, arch) {
+        ("macos", _) => tools!(
+            "mac.zip",
+            1_894_547,
+            "7bb3cea5d9f1b000fc758cf4b54774fda5c16a9899d342ef6b0c30138988793b",
+            214_334,
+            "7d4c8966f8f47b08c7b2aaf513648f321a15753fab6e8f30bd79d1e6c921aa2f"
+        ),
+        // Windows on Arm runs programs for x86.
+        ("windows", _) => tools!(
+            "x64-win.zip",
+            1_733_188,
+            "68730be0813f8f35be2cca147cf7f1572662d5dcf0f5ba468e02a6dd9e85db2b",
+            764_074,
+            "c5d18dae371eb088da61a038ccf56a23fbd19171a319461efebeae1646c06ade"
+        ),
+        ("linux", "x86_64") => tools!(
+            "x86_64-lin.tar.gz",
+            1_027_494,
+            "878a1a1e7d8336b8be60300c7218f366d9790c0d3a211b181d6d172e80b1248e",
+            154_580,
+            "39758f147a8e615f8c77586ce3c85a25c6728910a86612eea184fc86eb606992"
+        ),
+        ("linux", "aarch64") => tools!(
+            "aarch64-lin.tar.gz",
+            970_927,
+            "8cce5579c92e77c0439f34d4f49d37b1dc7d1e7c455233398f2e7b49599f67aa",
+            140_559,
+            "108a3e1d15ea8ace1a7efc8751b36d0a2b5e1d8e1cf230ee2f061e3c8f1c8276"
+        ),
+        _ => return None,
+    };
+    Some(Sources {
+        folder: "pico-tools-2.3.1",
+        release: "https://github.com/raspberrypi/pico-sdk-tools/releases/tag/v2.3.1-0",
+        programs: PICOTOOL,
+        parts,
+    })
+}
+
 /// Whether an installation has all parts that Blinkwright downloads.
 pub(crate) fn is_complete(root: &Path) -> bool {
     [
@@ -123,18 +200,64 @@ pub fn pico_version(sdk: &Path) -> Option<String> {
     Some(all.join("."))
 }
 
-/// What a build needs. `picotool` turns a program into a UF2 file.
+/// Those of Raspberry Pi's extension for VS Code, one for each version.
+pub(crate) fn own_picotools() -> Vec<PathBuf> {
+    let homes = homes(&[".pico-sdk/picotool"]).into_iter();
+    homes
+        .flat_map(|folder| children(&folder, ""))
+        .map(|version| version.join(PICOTOOL))
+        .filter(|folder| program(folder, "picotool").is_file())
+        .collect()
+}
+
+/// The version of the package around `folder`, as CMake reads it.
+pub(crate) fn pico_tools_version(folder: &Path) -> Option<String> {
+    let text = fs::read_to_string(folder.join("picotoolConfigVersion.cmake")).ok()?;
+    let (_, rest) = text.split_once("set(PACKAGE_VERSION \"")?;
+    Some(rest.split('"').next()?.to_owned())
+}
+
+/// Whether Blinkwright's `picotool` is for this SDK, or for the one that it
+/// installs. Versions before 2 use none, and newer ones refuse an older one.
+pub fn wants_pico_tools(sdk: Option<&Path>) -> bool {
+    let Some(sdk) = sdk else { return true };
+    let version = pico_version(sdk).unwrap_or_default();
+    let numbers: Vec<u32> = version.split('.').flat_map(str::parse).collect();
+    numbers.first() == Some(&TOOLS_VERSION[0]) && numbers.as_slice() <= &TOOLS_VERSION[..]
+}
+
+/// What a build needs.
 pub fn pico(sdk: PathBuf) -> Environment {
-    let mut folders = Vec::new();
-    for folder in homes(&[".pico-sdk/picotool"]) {
-        let versions = children(&folder, "").into_iter();
-        let versions = versions.map(|version| version.join("picotool"));
-        folders.extend(versions.filter(|folder| program(folder, "picotool").is_file()));
+    let tools = tools_folder().and_then(|tools| {
+        let own = pico_tools(env::consts::OS, env::consts::ARCH)?;
+        Some(tools.join(own.folder))
+    });
+    environment(sdk, own_picotools(), tools, find(Tool::PicoTools, None))
+}
+
+/// `tools` is Blinkwright's package, and `picotool` the one that is used.
+fn environment(
+    sdk: PathBuf,
+    mut folders: Vec<PathBuf>,
+    tools: Option<PathBuf>,
+    picotool: Option<PathBuf>,
+) -> Environment {
+    let mut variables = Vec::new();
+    if let Some(tools) = tools.filter(|_| wants_pico_tools(Some(&sdk))) {
+        // CMake takes these variables as places of its packages.
+        if picotool.is_some_and(|picotool| picotool.starts_with(&tools)) {
+            let folder = tools.join(PICOTOOL);
+            variables.push(("picotool_DIR".into(), folder.clone().into()));
+            folders.push(folder);
+        }
+        // The SDK compiles its own one if this has another version.
+        let pioasm = tools.join("pioasm");
+        if pioasm.is_dir() {
+            variables.push(("pioasm_DIR".into(), pioasm.into()));
+        }
     }
-    Environment {
-        folders,
-        variables: vec![("PICO_SDK_PATH".into(), sdk.into())],
-    }
+    variables.push(("PICO_SDK_PATH".into(), sdk.into()));
+    Environment { folders, variables }
 }
 
 pub fn missing_pico_sdk() -> io::Error {
@@ -178,6 +301,39 @@ fn chip(header: &str) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn gives_the_build_the_downloaded_tools_that_suit_the_sdk() {
+        let root = env::temp_dir().join(format!("blinkwright-pico-tools-{}", std::process::id()));
+        let tools = root.join("pico-tools-2.3.1");
+        fs::create_dir_all(tools.join("pioasm")).unwrap();
+        let names = |version: &str, picotool: &Path| -> Vec<String> {
+            let [major, minor, revision] = version.split('.').collect::<Vec<_>>()[..] else {
+                panic!("{version}");
+            };
+            let text = format!(
+                "set(PICO_SDK_VERSION_MAJOR {major})\nset(PICO_SDK_VERSION_MINOR {minor})\n\
+                 set(PICO_SDK_VERSION_REVISION {revision})\n"
+            );
+            fs::write(root.join("pico_sdk_version.cmake"), text).unwrap();
+            let picotool = Some(picotool.to_owned());
+            let found = environment(root.clone(), Vec::new(), Some(tools.clone()), picotool);
+            assert_eq!(found.folders.len(), found.variables.len().saturating_sub(2));
+            let names = found.variables.into_iter().map(|(name, _)| name);
+            names.collect()
+        };
+        let own = tools.join("picotool/picotool");
+        let all = ["picotool_DIR", "pioasm_DIR", "PICO_SDK_PATH"];
+        assert_eq!(names("2.3.1", &own), all);
+        assert_eq!(names("2.1.0", &own), all);
+        // The picotool of the user stays the one that is used.
+        assert_eq!(names("2.3.1", Path::new("/usr/bin/picotool")), all[1..]);
+        // An older picotool would end the build with an error.
+        assert_eq!(names("2.4.0", &own), all[2..]);
+        assert_eq!(names("1.5.1", &own), all[2..]);
+        assert!(wants_pico_tools(None));
+        fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn reads_the_boards_of_the_sdk() {

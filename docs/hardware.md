@@ -32,11 +32,11 @@ Without `--record`, the exit code tells whether a check failed, for automated te
 | `stm32-jlink-onboard` | STM32 | The ST-LINK of a Nucleo or Discovery board, turned into a J-Link with SEGGER's tool | Only USB | ● all passed, 2026-12-22 |
 | `stm32-stlink-v2` | STM32 | ST-LINK/V2 | SWDIO, SWCLK, GND and VDD. SWO (PB3) for the timing | Not tested yet |
 | `stm32-stlink-onboard` | STM32 | ST-LINK/V2-1 or V3 of a Nucleo or Discovery board | Only USB | ● all passed, 2026-12-22 |
-| `nrf52-jlink` | nRF52 | J-Link, also the one of a Nordic DK | Only USB with a DK. Otherwise SWDIO, SWCLK, GND and VTref | ● all passed, 2026-12-22 |
+| `nrf52-jlink` | nRF52 | J-Link, also the one of a Nordic DK | Only USB with a DK. Otherwise SWDIO, SWCLK, GND and VTref | ● all passed, 2026-12-23 |
 | `nrf52-stlink` | nRF52 | ST-LINK | SWDIO, SWCLK, GND and VDD | Not tested yet |
 | `nrf54-jlink` | nRF54L | The J-Link of a Nordic DK | Only USB | ● all passed, 2026-12-22 |
 | `nrf91-jlink` | nRF91 | The J-Link of a Nordic DK | Only USB | Not tested yet |
-| `esp32-usb` | ESP32-C3, C5, C6, C61, H2, P4, S3 | Built into the chip | A USB cable at the port marked USB, not UART or COM | ● all passed, 2026-12-22 |
+| `esp32-usb` | ESP32-C3, C5, C6, C61, H2, P4, S3 | Built into the chip | A USB cable at the port marked USB, not UART or COM | ● all passed, 2026-12-23 |
 | `esp32-jlink` | ESP32, ESP32-S2, ESP32-C2 | J-Link | TCK, TMS, TDI, TDO, GND and VTref. The pins are in docs/commands.md | Not tested yet |
 | `esp32-esp-prog` | ESP32, ESP32-S2, ESP32-C2 | ESP-Prog | TCK, TMS, TDI, TDO and GND. The pins are in docs/commands.md | Not tested yet |
 
@@ -75,6 +75,7 @@ Without `--record`, the exit code tells whether a check failed, for automated te
 | `attach` | Detach and attach without disturbing the program |
 | `swo-left` | Trace does not stay on when nobody listens any more, which would block the program |
 | `attach-memory` | Flash has the right bytes just after attaching, also if the program sleeps |
+| `serial-reset` | Reset an ESP32 over its USB port, without a debugger |
 
 ## Checks by hand
 
@@ -90,6 +91,24 @@ Without `--record`, the exit code tells whether a check failed, for automated te
 ## Results
 
 ● passed, ✗ failed, – not possible with this chip, probe or program
+
+### Adafruit ESP32-C6 Feather, 2026-12-23
+
+`esp32-usb` · ESP32-C6 · ESP32 USB, OpenOCD v0.12.0-esp32-20260831 at 4000 kHz · version 0.0.1+38 · windows x86_64
+
+● program · ● verify · ● registers · ● memory · ● step · ● stack · ● breakpoint · ● live · ● live-memory · ● watchpoint · ● halt · ● threads · ● peripherals · – options · – swo · – accesses · – timeline · ● restart · ● fault · ● reset · ● attach · – swo-left · ● attach-memory · ● serial-reset
+
+### nRF52-DK with Zephyr, 2026-12-23
+
+`nrf52-jlink` · nRF52832_xxAA · J-Link, SEGGER library 10.16 at 4000 kHz, 3300 mV · version 0.0.1+38 · windows x86_64
+
+● program · ● verify · ● registers · ● memory · ● step · ● stack · ● breakpoint · ● live · ● live-memory · ● watchpoint · ● halt · ● threads · ● peripherals · – options · ● swo · ● accesses · ● timeline · – restart · ● fault · ● reset · ● attach · ● swo-left · ● attach-memory · – serial-reset
+
+### nRF52-DK, 2026-12-23
+
+`nrf52-jlink` · nRF52832_xxAA · J-Link, SEGGER library 10.16 at 4000 kHz, 3300 mV · version 0.0.1+38 · windows x86_64
+
+● program · ● verify · ● registers · ● memory · ● step · ● stack · ● breakpoint · ● live · ● live-memory · ● watchpoint · ● halt · – threads · ● peripherals · – options · ● swo · ● accesses · ● timeline · – restart · ● fault · ● reset · ● attach · ● swo-left · ● attach-memory
 
 ### nRF54L15-DK, 2026-12-22
 

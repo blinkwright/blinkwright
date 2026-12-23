@@ -228,6 +228,11 @@ by = "hand"
 name = "Write to address 0xFFFFFFF0 in the program. The window explains the fault and shows the line"
 
 [[check]]
+id = "serial-reset"
+by = "command"
+name = "Reset an ESP32 over its USB port, without a debugger"
+
+[[check]]
 id = "serial"
 by = "hand"
 name = "Read and send text in the Serial panel"
@@ -718,6 +723,58 @@ passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoi
 accesses = "not with this chip and probe"
 options = "only STM32 chips have them"
 restart = "only for ESP32 so far"
+swo = "not with this chip and probe"
+swo-left = "not with this chip and probe"
+timeline = "not with this chip and probe"
+
+[[result]]
+setup = "nrf52-jlink"
+board = "nRF52-DK"
+date = "2026-12-23"
+version = "0.0.1+38"
+computer = "windows x86_64"
+chip = "nRF52832_xxAA"
+probe = "J-Link, SEGGER library 10.16"
+speed_khz = 4000
+voltage_mv = 3300
+passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoint", "live", "live-memory", "watchpoint", "halt", "peripherals", "swo", "accesses", "timeline", "fault", "reset", "swo-left", "attach-memory", "attach"]
+
+[result.skipped]
+options = "only STM32 chips have them"
+restart = "only for ESP32 so far"
+threads = "the program has no threads"
+
+[[result]]
+setup = "nrf52-jlink"
+board = "nRF52-DK with Zephyr"
+date = "2026-12-23"
+version = "0.0.1+38"
+computer = "windows x86_64"
+chip = "nRF52832_xxAA"
+probe = "J-Link, SEGGER library 10.16"
+speed_khz = 4000
+voltage_mv = 3300
+passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoint", "live", "live-memory", "watchpoint", "halt", "threads", "peripherals", "swo", "accesses", "timeline", "fault", "reset", "swo-left", "attach-memory", "attach"]
+
+[result.skipped]
+options = "only STM32 chips have them"
+restart = "only for ESP32 so far"
+serial-reset = "only for the USB port of an ESP32"
+
+[[result]]
+setup = "esp32-usb"
+board = "Adafruit ESP32-C6 Feather"
+date = "2026-12-23"
+version = "0.0.1+38"
+computer = "windows x86_64"
+chip = "ESP32-C6"
+probe = "ESP32 USB, OpenOCD v0.12.0-esp32-20260831"
+speed_khz = 4000
+passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoint", "live", "live-memory", "watchpoint", "halt", "threads", "peripherals", "restart", "fault", "reset", "attach-memory", "attach", "serial-reset"]
+
+[result.skipped]
+accesses = "not with this chip and probe"
+options = "only STM32 chips have them"
 swo = "not with this chip and probe"
 swo-left = "not with this chip and probe"
 timeline = "not with this chip and probe"

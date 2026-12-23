@@ -1085,7 +1085,7 @@ fn run(arguments: Arguments) -> Result<bool> {
 }
 
 /// All tools, with the places of those that are there.
-fn find_tools() -> [(Tool, Option<PathBuf>); 16] {
+fn find_tools() -> [(Tool, Option<PathBuf>); Tool::ALL.len()] {
     let settings = settings::folder().map(|folder| folder.join("settings.toml"));
     let settings = settings.and_then(|path| Settings::load(&path).ok());
     let chosen = settings.unwrap_or_default().tools;
@@ -1327,6 +1327,10 @@ fn install(mut wanted: Vec<Tool>, accepted: bool, json: bool) -> Result<()> {
             print_line("nothing to download, see `blinkwright doctor`");
         }
     }
+    let has_tools = || tools::find(Tool::PicoTools, None).is_some();
+    if wanted.contains(&Tool::PicoSdk) && !wanted.contains(&Tool::PicoTools) && !has_tools() {
+        wanted.push(Tool::PicoTools);
+    }
     let mut installed = Vec::new();
     for tool in wanted {
         let name = tool.name();
@@ -1451,6 +1455,7 @@ fn doctor(folder: &Path, json: bool) {
                     Tool::CubeF0 => "cube-f0",
                     Tool::CubeF4 => "cube-f4",
                     Tool::PicoSdk => "pico-sdk",
+                    Tool::PicoTools => "pico-tools",
                     _ => "llvm",
                 },
             )),

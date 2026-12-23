@@ -114,6 +114,7 @@ The interface is what makes Blinkwright better than other IDEs, so clarity comes
 - GCC for Windows finds no file if the way to it has 260 letters or more, also with long paths allowed in Windows. It writes that way with many `..`, so its own folder must be short. See `idf_tools` in `crates/tools/src/platforms.rs`.
 - ESP-IDF refuses to work if it sees `MSYSTEM`, the variable of Git Bash. Programs started from there inherit it.
 - On Windows, a program that was started with Ctrl-C switched off passes this on to all its children. `allow_ctrl_c` in `crates/terminal` switches it on again before the shell starts.
+- On Windows, a serial port on USB sends the line RTS to the chip only when DTR is set after it. Without that, an ESP32 is not reset, and no error tells it. See `reset_esp` in `crates/serial`.
 - On Windows, a child process stays when its parent crashes. Start programs of manufacturers only through `Process` in `crates/probe/src/process.rs`.
 - Tests of the window that let the emulated chip run must not use `run_until_parked`, `simulate_input` or `advance_clock`. Samples can arrive faster than a slow computer draws them, and it never returns. Use `settle` and `press`.
 - `west sdk install` ignores `-d` if it finds the same version of the compiler anywhere, on Windows also through the registry. `HiddenList` in `crates/tools/src/platforms.rs` hides them during an installation.

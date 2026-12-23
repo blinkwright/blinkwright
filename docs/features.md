@@ -100,7 +100,7 @@
 | Attach to a running program without reset<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](../apps/cli/tests/debugging.rs) | Run control |
 | Window, command line and assistants share one session | [● Done](../apps/cli/tests/debugging.rs) | Run control |
 | Debug on an emulated chip, without a board<br><sub>QEMU, for STM32F4</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Run control |
-| Raspberry Pi Pico: build, program and debug the RP2040 and RP2350<br><sub>Projects of the pico-sdk and a starter: build, choice of the board, registers, and upload over USB with picotool. Built for pico, pico2 and pico2_w. **No board was connected**: neither the upload nor debugging with J-Link was tried, and the Debug Probe is not supported yet</sub> | ◐ Preview | More hardware |
+| Raspberry Pi Pico: build, program and debug the RP2040 and RP2350<br><sub>Projects of the pico-sdk and a starter: build, choice of the board, registers, and upload over USB with picotool. Built for pico, pico2 and pico2_w, also on Windows. picotool and pioasm are installed with the SDK. **No board was connected**: neither the upload nor debugging with J-Link was tried, and the Debug Probe is not supported yet</sub> | ◐ Preview | More hardware |
 | Share an ST-LINK with other ST programs<br><sub>ST-LINK server protocol</sub> | ○ Planned | More hardware |
 | Several cores in one session | ○ Planned | More hardware |
 | RISC-V | ○ Planned | More hardware |

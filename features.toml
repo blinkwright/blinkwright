@@ -231,7 +231,7 @@ features = [
   { id = "attach", step = "run", status = "done", proof = "tests_a_board", name = "Attach to a running program without reset", note = "Tested on a NUCLEO-F401RE with its ST-LINK" },
   { id = "engine", step = "run", status = "done", proof = "debugs_from_the_command_line", name = "Window, command line and assistants share one session" },
   { id = "emulated", step = "run", status = "done", proof = "debugs_the_demo", name = "Debug on an emulated chip, without a board", note = "QEMU, for STM32F4" },
-  { id = "pico", step = "reach", status = "preview", name = "Raspberry Pi Pico: build, program and debug the RP2040 and RP2350", note = "Projects of the pico-sdk and a starter: build, choice of the board, registers, and upload over USB with picotool. Built for pico, pico2 and pico2_w. **No board was connected**: neither the upload nor debugging with J-Link was tried, and the Debug Probe is not supported yet" },
+  { id = "pico", step = "reach", status = "preview", name = "Raspberry Pi Pico: build, program and debug the RP2040 and RP2350", note = "Projects of the pico-sdk and a starter: build, choice of the board, registers, and upload over USB with picotool. Built for pico, pico2 and pico2_w, also on Windows. picotool and pioasm are installed with the SDK. **No board was connected**: neither the upload nor debugging with J-Link was tried, and the Debug Probe is not supported yet" },
   { id = "stlink-sharing", step = "reach", name = "Share an ST-LINK with other ST programs", note = "ST-LINK server protocol" },
   { id = "multicore", step = "reach", name = "Several cores in one session" },
   { id = "riscv", step = "reach", name = "RISC-V" },

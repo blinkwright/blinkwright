@@ -9,8 +9,9 @@ use std::{
 };
 
 use crate::{
-    Tool, compilers, cube, folders, idf_version, pico::pico_version, program, search_path,
-    zephyr_version,
+    Tool, compilers, cube, folders, idf_version,
+    pico::{pico_tools_version, pico_version},
+    program, search_path, zephyr_version,
 };
 
 /// A program that does not answer by then is not asked again.
@@ -23,6 +24,7 @@ pub fn version(tool: Tool, path: &Path) -> Option<String> {
     }
     match tool {
         Tool::PicoSdk => pico_version(path.parent()?),
+        Tool::PicoTools => pico_tools_version(path.parent()?),
         Tool::Zephyr => zephyr_version(path.parent()?.parent()?),
         Tool::EspIdf => idf_version(path.parent()?.parent()?),
         // A library, which tells its version only by its folder.

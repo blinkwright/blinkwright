@@ -642,7 +642,7 @@ blinkwright packages [remove <id>]          Installed packages with their size, 
 blinkwright init [--chip <name> | --board <name>] [--probe <id>] [--interface swd|jtag] [--speed <kHz>]
 blinkwright doctor                          Which programs are installed, and their versions
 blinkwright install --board ID              Install missing managed tools for this starter
-blinkwright install [tool]...               Download the missing ones: compiler, cmake, ninja, clangd. `llvm`, `zephyr`, `esp-idf`, `pico-sdk`, `cube-f0` and `cube-f4` only by name
+blinkwright install [tool]...               Download the missing ones: compiler, cmake, ninja, clangd. `llvm`, `zephyr`, `esp-idf`, `pico-sdk`, `pico-tools`, `cube-f0` and `cube-f4` only by name
 blinkwright probes
 blinkwright chips [text] [--sources]
 blinkwright loaders
@@ -788,6 +788,8 @@ If a part of the program lies in a flash memory beside an STM32, ST's programmer
 ### Raspberry Pi Pico
 
 A project belongs to the Pico SDK if its `CMakeLists.txt` includes `pico_sdk_import.cmake`. The last page of a new project installs the SDK, and so do *Settings → Tools* and `blinkwright install pico-sdk`. This gets version 2.3.1 with its libraries, 19 MB, but without BTstack. For Bluetooth, clone the SDK with its submodules instead. The driver for the radio of the W boards has a licence of its own, `lib/cyw43-driver/LICENSE.RP`, which allows its use with chips of Raspberry Pi.
+
+With the SDK come Raspberry Pi's own builds of `picotool` and `pioasm`, about 2 MB. Without them, the SDK compiles both for your computer, which needs a second compiler. `blinkwright install pico-tools` gets them for an SDK that you have already, from version 2.0.0 to 2.3.1. A `picotool` of your own is used first.
 
 An SDK that is already there is used first. Blinkwright finds it through `PICO_SDK_PATH`, in the folder of Raspberry Pi's extension for VS Code, and as `pico-sdk` or `pico-sdk-…` in the home folder, `~/pico` and `~/opt`.
 

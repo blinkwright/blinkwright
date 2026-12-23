@@ -1243,6 +1243,7 @@ fn builds_a_program_for_the_pico() {
         tools::Tool::Compiler,
         tools::Tool::Cmake,
         tools::Tool::Ninja,
+        tools::Tool::PicoTools,
     ];
     if tools::pico_sdk().is_none() || needed.iter().any(|tool| tools::find(*tool, None).is_none()) {
         eprintln!("skipped: the Pico SDK or its tools are not installed");

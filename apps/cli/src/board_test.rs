@@ -32,7 +32,7 @@ type Check = fn(&mut Test) -> Result<Outcome, String>;
 
 /// The names are those in `hardware.toml`. The order matters: later checks use
 /// what earlier ones leave behind.
-const CHECKS: [(&str, Check); 23] = [
+const CHECKS: [(&str, Check); 24] = [
     ("program", program),
     ("verify", verify),
     ("registers", registers),
@@ -56,6 +56,7 @@ const CHECKS: [(&str, Check); 23] = [
     ("swo-left", swo_left),
     ("attach-memory", attach_memory),
     ("attach", attach),
+    ("serial-reset", serial_reset),
 ];
 
 struct Test<'a> {
@@ -873,6 +874,43 @@ fn attach(test: &mut Test) -> Result<Outcome, String> {
     }
     test.session.call(Disconnect {})?;
     Ok(Outcome::Passed("the program was not disturbed".into()))
+}
+
+/// Without a debugger, the control lines of the port reset the chip. Windows
+/// needs more than the others to send them.
+fn serial_reset(test: &mut Test) -> Result<Outcome, String> {
+    let probe = test.connection.as_ref().map(|one| one.probe.as_str());
+    if !probe.is_some_and(|probe| probe.starts_with("esp:")) {
+        return Ok(Outcome::Skipped("only for the USB port of an ESP32".into()));
+    }
+    const ROUNDS: u32 = 5;
+    for round in 1..=ROUNDS {
+        // Right after the last one was closed, which must not be in the way.
+        test.session.call(OpenSerial {
+            port: String::new(),
+            baud: None,
+            reset: false,
+        })?;
+        // The chip keeps some text that nobody has read.
+        sleep(WHILE);
+        test.session.forget_events();
+        test.session.call(ResetSerial {})?;
+        let end = Instant::now() + STEP_TIME;
+        let mut text = String::new();
+        // The first line of the chip after each reset.
+        while !text.contains("rst:") {
+            match test.session.event(Some(end))? {
+                Some(Event::Received(output)) => text.push_str(&output.text),
+                Some(_) => {}
+                None => {
+                    test.session.call(CloseSerial {})?;
+                    return Err(format!("nothing tells of reset {round}"));
+                }
+            }
+        }
+        test.session.call(CloseSerial {})?;
+    }
+    Ok(Outcome::Passed(format!("{ROUNDS} resets were seen")))
 }
 
 /// Trace that stays on without a listener blocks every program that writes to

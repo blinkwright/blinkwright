@@ -107,6 +107,7 @@ impl Check {
             (Some(_), Tool::Compiler) => Some("blinkwright install compiler"),
             (Some(_), Tool::Cmake) => Some("blinkwright install cmake"),
             (Some(_), Tool::Ninja) => Some("blinkwright install ninja"),
+            (Some(_), Tool::PicoTools) => Some("blinkwright install pico-tools"),
             (Some(_), Tool::StProgrammer) => {
                 Some("blinkwright install st-programmer --accept-licence")
             }
@@ -475,6 +476,9 @@ pub(crate) fn pico(compiler: Option<&Path>) -> Vec<Check> {
         check.offer(Tool::PicoSdk, "blinkwright install pico-sdk");
     }
     list.push(check);
+    if tools::wants_pico_tools(sdk.as_deref()) {
+        list.push(host(Tool::PicoTools, "build"));
+    }
     list.push(host(Tool::Compiler, "build"));
     list.push(host(Tool::Cmake, "build"));
     list.push(host(Tool::Ninja, "build"));

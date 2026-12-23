@@ -1,20 +1,25 @@
-//! Puts a package of source code together from the repositories of a vendor,
-//! each at a fixed commit and with a checksum.
+//! Puts a package together from several files of a vendor, each of a fixed
+//! version and with a checksum. Most are source code.
 
 use std::{
     fs, io,
     path::{Path, PathBuf},
+    process::Command,
 };
 
 use serde::Serialize;
 
-/// Such a package, the same for every computer.
+use crate::install::run;
+
+/// Such a package.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Sources {
     /// Its folder among the downloaded tools.
     pub folder: &'static str,
     /// Where the vendor publishes this version.
     pub release: &'static str,
+    /// Where the programs are in it, if it has some.
+    pub programs: &'static str,
     pub parts: &'static [Part],
 }
 
@@ -62,7 +67,16 @@ impl Part {
     /// Puts the downloaded file where it belongs in the package.
     pub(crate) fn place(&self, file: &Path, package: &Path) -> io::Result<()> {
         let target = package.join(self.to);
-        if !self.url.contains("/zip/") {
+        if self.url.ends_with(".tar.gz") {
+            fs::create_dir_all(&target)?;
+            // Only for macOS and Linux, where every system has it.
+            return run(Command::new("tar")
+                .arg("-xzf")
+                .arg(file)
+                .args(["--strip-components=1", "-C"])
+                .arg(&target));
+        }
+        if !self.url.contains("/zip/") && !self.url.ends_with(".zip") {
             fs::create_dir_all(target.parent().unwrap_or(package))?;
             return fs::copy(file, target).map(drop);
         }
@@ -76,7 +90,11 @@ impl Part {
                 continue;
             };
             // GitHub puts everything in one folder with the commit in its name.
+            // What is beside it does not belong to the package.
             let inner: PathBuf = name.components().skip(1).collect();
+            if inner.as_os_str().is_empty() {
+                continue;
+            }
             let Ok(inner) = inner.strip_prefix(self.from) else {
                 continue;
             };
@@ -109,6 +127,7 @@ mod tests {
         let file = root.join("core.zip");
         let mut archive = zip::ZipWriter::new(fs::File::create(&file).unwrap());
         for name in [
+            ".keep",
             "core-1a2f/Include/core_cm4.h",
             "core-1a2f/DSP/Include/big.h",
         ] {

@@ -114,6 +114,8 @@ The result goes into the folder of Blinkwright and not into `STM32Cube/Repositor
 
 The Pico SDK is put together in the same way, from Raspberry Pi's release and the submodules that it names, in `crates/tools/src/pico.rs`. BTstack is left out: it has 71 of 90 MB, only Bluetooth needs it, and its licence has terms of its own. Who needs it clones the SDK, which is then found first.
 
+`picotool` and `pioasm` are a package of their own, with the programs that Raspberry Pi builds for its extension for VS Code. The SDK would compile them, but Windows has no compiler for that, and Visual Studio's has several GB. They are not part of the folder of the SDK, so that they also serve an SDK of the user.
+
 ## 17. Where QEMU comes from
 
 **The user installs it.** The emulator needs QEMU. The QEMU project itself publishes only its source, and refers to Homebrew and MacPorts on macOS and to MSYS2 or Stefan Weil's installers on Windows.

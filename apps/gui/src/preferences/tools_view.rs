@@ -276,6 +276,10 @@ impl ToolsView {
         if self.downloads.contains_key(&tool) {
             return;
         }
+        // Nobody could build with the SDK alone.
+        if tool == Tool::PicoSdk {
+            self.start(Tool::PicoTools, accepted, cx);
+        }
         let progress = Arc::new(Progressing::default());
         self.downloads.insert(tool, progress.clone());
         self.problem = None;

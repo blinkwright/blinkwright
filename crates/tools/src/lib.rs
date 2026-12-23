@@ -40,7 +40,9 @@ pub use modules::{
     install_modules, is_missing_module, missing_modules, module_path, note_missing_modules,
 };
 pub use packages::{Package, measure, packages, remove_package};
-pub use pico::{PicoBoard, missing_pico_sdk, pico, pico_boards, pico_sdk, pico_version};
+pub use pico::{
+    PicoBoard, missing_pico_sdk, pico, pico_boards, pico_sdk, pico_version, wants_pico_tools,
+};
 pub use platforms::{
     NORDIC_ON_DISK, NORDIC_SIZE, NORDIC_VERSIONS, check_nordic, has_git, has_python, install_nordic,
 };
@@ -74,6 +76,8 @@ pub enum Tool {
     CubeF0,
     CubeF4,
     PicoSdk,
+    /// Two programs that the Pico SDK would otherwise compile for this computer.
+    PicoTools,
     /// With its modules for Nordic's chips and a compiler.
     Zephyr,
     EspIdf,
@@ -111,7 +115,7 @@ impl Group {
 
 impl Tool {
     /// In the order of the groups.
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 17] = [
         Self::Compiler,
         Self::Cmake,
         Self::Ninja,
@@ -123,6 +127,7 @@ impl Tool {
         Self::CubeF0,
         Self::CubeF4,
         Self::PicoSdk,
+        Self::PicoTools,
         Self::Zephyr,
         Self::EspIdf,
         Self::Emulator,
@@ -135,7 +140,7 @@ impl Tool {
             Self::Compiler | Self::Cmake | Self::Ninja | Self::Clangd => Group::Basics,
             Self::JLink | Self::StProgrammer => Group::Probes,
             Self::CubeMx | Self::CubeMx2 | Self::CubeF0 | Self::CubeF4 => Group::St,
-            Self::PicoSdk | Self::Zephyr | Self::EspIdf => Group::Frameworks,
+            Self::PicoSdk | Self::PicoTools | Self::Zephyr | Self::EspIdf => Group::Frameworks,
             Self::Emulator | Self::Llvm | Self::Cppcheck => Group::Extras,
         }
     }
@@ -151,6 +156,7 @@ impl Tool {
                 | Self::CubeF0
                 | Self::CubeF4
                 | Self::PicoSdk
+                | Self::PicoTools
                 | Self::Zephyr
                 | Self::EspIdf
         )
@@ -172,6 +178,7 @@ impl Tool {
             Self::CubeF0 => "STM32CubeF0",
             Self::CubeF4 => "STM32CubeF4",
             Self::PicoSdk => "Pico SDK",
+            Self::PicoTools => "Pico tools",
             Self::Zephyr => "Zephyr",
             Self::EspIdf => "ESP-IDF",
         }
@@ -193,6 +200,7 @@ impl Tool {
             Self::CubeF0 => "Optional, ST's drivers for new STM32F0 projects with HAL",
             Self::CubeF4 => "Optional, ST's drivers for new STM32F4 projects with HAL",
             Self::PicoSdk => "Optional, for the Raspberry Pi Pico",
+            Self::PicoTools => "Optional, picotool and pioasm, which the Pico SDK builds with",
             Self::Zephyr => "Optional, for Nordic's chips, with a compiler. Needs 3 GB",
             Self::EspIdf => "Optional, for all ESP32 chips, with compilers. Needs 6 GB",
         }
@@ -214,6 +222,7 @@ impl Tool {
             Self::CubeF0 => "https://www.st.com/en/embedded-software/stm32cubef0.html",
             Self::CubeF4 => "https://www.st.com/en/embedded-software/stm32cubef4.html",
             Self::PicoSdk => "https://github.com/raspberrypi/pico-sdk",
+            Self::PicoTools => "https://github.com/raspberrypi/pico-sdk-tools",
             Self::Zephyr => "https://docs.zephyrproject.org/latest/develop/getting_started/",
             Self::EspIdf => "https://docs.espressif.com/projects/esp-idf/en/stable/",
         }
@@ -234,6 +243,7 @@ impl Tool {
             Self::CubeMx2 => &["cube"],
             Self::CubeF0 | Self::CubeF4 => &[cube::MANIFEST],
             Self::PicoSdk => &[pico::START],
+            Self::PicoTools => &["picotool"],
             Self::Zephyr => &["zephyr/VERSION"],
             Self::EspIdf => &["esp-idf/tools/idf.py"],
             Self::JLink if cfg!(target_os = "macos") => &["libjlinkarm.dylib"],
@@ -252,9 +262,10 @@ impl Tool {
     }
 }
 
-/// What a tool is made of if it is source code.
-pub(crate) fn sources(tool: Tool) -> Option<sources::Sources> {
+/// What a tool is made of if it comes in several parts.
+pub(crate) fn sources(tool: Tool, os: &str, arch: &str) -> Option<sources::Sources> {
     match tool {
+        Tool::PicoTools => pico::pico_tools(os, arch),
         Tool::PicoSdk => Some(pico::PICO_SDK),
         _ => Some(cube::package(tool)?.sources),
     }
@@ -386,6 +397,13 @@ fn folders(tool: Tool) -> Vec<PathBuf> {
                 .collect();
         }
         Tool::JLink => return vec!["/opt/SEGGER/JLink".into()],
+        Tool::PicoTools => {
+            // The user's own ones are used first, as with the SDK.
+            folders.extend(pico::own_picotools());
+            folders.extend(search_path());
+            folders.extend(install::folder(tool));
+            return folders;
+        }
         // Another `clang` in the search path has no libraries for Arm chips.
         Tool::Llvm => return llvm_compilers(),
         _ => {}

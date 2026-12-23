@@ -38,6 +38,7 @@ pub const CUBE_F0: CubePackage = CubePackage {
     sources: Sources {
         folder: "stm32cube-f0-1.12.0",
         release: "https://github.com/STMicroelectronics/STM32CubeF0/tree/v1.12.0",
+        programs: "",
         parts: &[
             Part {
                 url: archive!(
@@ -103,6 +104,7 @@ pub const CUBE_F4: CubePackage = CubePackage {
     sources: Sources {
         folder: "stm32cube-f4-1.28.3",
         release: "https://github.com/STMicroelectronics/STM32CubeF4/tree/v1.28.3",
+        programs: "",
         parts: &[
             Part {
                 url: archive!(

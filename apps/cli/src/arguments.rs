@@ -918,6 +918,8 @@ pub enum Download {
     CubeF4,
     /// The SDK of the Raspberry Pi Pico. Only installed if it is named here
     PicoSdk,
+    /// picotool and pioasm, which the Pico SDK builds with. Only installed if it or the SDK is named here
+    PicoTools,
     /// Zephyr with Nordic's drivers and a compiler. Only installed if it is named here
     Zephyr,
     /// ESP-IDF with its compilers. Only installed if it is named here
@@ -936,6 +938,7 @@ impl From<Download> for tools::Tool {
             Download::CubeF0 => Self::CubeF0,
             Download::CubeF4 => Self::CubeF4,
             Download::PicoSdk => Self::PicoSdk,
+            Download::PicoTools => Self::PicoTools,
             Download::Zephyr => Self::Zephyr,
             Download::EspIdf => Self::EspIdf,
         }

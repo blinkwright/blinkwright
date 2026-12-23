@@ -105,15 +105,14 @@ macro_rules! atfe {
 }
 
 fn package(tool: Tool, os: &str, arch: &str) -> Option<Download> {
-    // Source code, so the same for every computer.
-    if let Some(sources) = sources(tool) {
+    if let Some(sources) = sources(tool, os, arch) {
         return Some(Download {
             url: sources.release,
             size: sources.size(),
             sha256: "",
             parts: sources.parts,
             folder: sources.folder,
-            programs: "",
+            programs: sources.programs,
         });
     }
     let (folder, programs, url, size, sha256) = match (tool, os, arch) {
@@ -495,12 +494,11 @@ fn install_into(
     if unpacked.try_exists()? {
         fs::remove_dir_all(&unpacked)?;
     }
-    let sources = sources(tool);
     // The tool appears under its name only when it is complete.
     let result = fs::create_dir_all(&unpacked)
-        .and_then(|()| match sources {
-            Some(sources) => fetch_parts(sources.parts, &package, &unpacked, progress),
-            None => fetch(download, &package, progress).and_then(|()| unpack(&package, &unpacked)),
+        .and_then(|()| match download.parts {
+            parts @ [_, ..] => fetch_parts(parts, &package, &unpacked, progress),
+            [] => fetch(download, &package, progress).and_then(|()| unpack(&package, &unpacked)),
         })
         .and_then(|()| {
             let complete = match (tool, cube::package(tool)) {
@@ -511,7 +509,9 @@ fn install_into(
             if !complete {
                 return Err(io::Error::other("the package is not complete"));
             }
-            let suffix = if sources.is_some() { "" } else { suffix };
+            // Of source code, a file shows that it is there.
+            let is_program = download.parts.is_empty() || tool == Tool::PicoTools;
+            let suffix = if is_program { suffix } else { "" };
             let name = format!("{}{suffix}", tool.programs()[0]);
             let content = only_folder(&unpacked)?.unwrap_or_else(|| unpacked.clone());
             if !content.join(download.programs).join(&name).is_file() {
@@ -722,7 +722,7 @@ pub(crate) fn unpack(package: &Path, folder: &Path) -> io::Result<()> {
         .arg(folder))
 }
 
-fn run(command: &mut Command) -> io::Result<()> {
+pub(crate) fn run(command: &mut Command) -> io::Result<()> {
     let output = command.stdin(Stdio::null()).output()?;
     if output.status.success() {
         return Ok(());
@@ -931,12 +931,13 @@ mod tests {
     }
 
     /// Without those whose licence a user must accept first.
-    const FREE: [Tool; 5] = [
+    const FREE: [Tool; 6] = [
         Tool::Compiler,
         Tool::Llvm,
         Tool::Cmake,
         Tool::Ninja,
         Tool::Clangd,
+        Tool::PicoTools,
     ];
 
     #[test]
@@ -952,6 +953,11 @@ mod tests {
                     };
                     assert_eq!(found.is_some(), expected, "{tool:?} {os} {arch}");
                     if let Some(found) = found {
+                        if let [first, ..] = found.parts {
+                            assert!(os != "windows" || first.url.ends_with(".zip"));
+                            assert!(found.parts.iter().all(|part| part.sha256.len() == 64));
+                            continue;
+                        }
                         assert_eq!(found.sha256.len(), 64);
                         // Windows has no program for other archives.
                         let is_zip = [".zip", ".bundle"]
@@ -1001,7 +1007,11 @@ mod tests {
                     let program = program.unwrap_or_else(|e| panic!("{}: {e}", download.url));
                     println!("{}", program.display());
                     if (os, arch) == (env::consts::OS, env::consts::ARCH) {
-                        let output = Command::new(program).arg("--version").output();
+                        let question = match tool {
+                            Tool::PicoTools => "version",
+                            _ => "--version",
+                        };
+                        let output = Command::new(program).arg(question).output();
                         assert!(output.unwrap().status.success());
                     }
                 }

@@ -214,6 +214,7 @@ fn reason(check: &Check) -> &str {
         "create" => "Creates the project",
         "build" if check.name.starts_with("STM32Cube") => "ST’s drivers for your program",
         "build" if check.name == "Pico SDK" => "The library that your program uses",
+        "build" if check.name == "Pico tools" => "Raspberry Pi’s programs that finish the build",
         "build" => "Builds your program",
         "ST-LINK flash" => "Writes the program with an ST-LINK",
         "J-Link alternative" | "J-Link debug" => "Only if you use a J-Link",
