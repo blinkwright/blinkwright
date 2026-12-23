@@ -55,6 +55,12 @@ probe = "The J-Link of a Nordic DK"
 wiring = "Only USB"
 
 [[setup]]
+id = "rp2040-jlink"
+chips = "RP2040"
+probe = "J-Link"
+wiring = "SWDIO, SWCLK and GND at the three pins DEBUG, and VTref at 3V3 (pin 36). The board needs USB for its power"
+
+[[setup]]
 id = "esp32-usb"
 chips = "ESP32-C3, C5, C6, C61, H2, P4, S3"
 probe = "Built into the chip"

@@ -12,6 +12,7 @@ One small program for the [tests on real boards](../../docs/hardware.md): two in
 | `c5a3zg` | NUCLEO-C5A3ZG. Built, but not run on the board yet |
 | `nrf52dk` | Nordic nRF52-DK (nRF52832) |
 | `nrf54l15dk` | Nordic nRF54L15-DK. A project of Zephyr that does the same, with threads and without SWO |
+| `pico` | Raspberry Pi Pico with an RP2040. Uses the Pico SDK. The serial port is at GP0 and GP1. Built, but not run on the board yet |
 | `esp32c6-feather` | Adafruit ESP32-C6 Feather. A project of ESP-IDF of its own: a rainbow on the RGB light |
 
 ```bash

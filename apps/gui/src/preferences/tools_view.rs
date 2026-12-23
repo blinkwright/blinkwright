@@ -125,6 +125,13 @@ pub fn view(cx: &mut App) -> Entity<ToolsView> {
     view
 }
 
+/// Whether something is being installed, and what went wrong.
+#[cfg(feature = "measure")]
+pub fn installing(cx: &App) -> (bool, Option<String>) {
+    let view = cx.global::<Shared>().0.read(cx);
+    (view.is_busy(), view.problem.clone())
+}
+
 fn configured(tool: Tool, settings: &Settings) -> Option<PathBuf> {
     match tool {
         Tool::Clangd => settings.tools.clangd.clone(),

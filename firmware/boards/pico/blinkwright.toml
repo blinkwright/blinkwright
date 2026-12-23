@@ -1,0 +1,9 @@
+[project]
+name = "pico"
+
+[target]
+chip = "RP2040_M0_0"
+board = "pico"
+
+[debug]
+watch = ["wave.level", "average"]

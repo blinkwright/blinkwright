@@ -1295,12 +1295,28 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
                 wait(cx, SETTLE).await;
                 picture(name, cx).await?;
             }
-            // Really installs it, so only for a copy of a workspace.
-            if env::var_os("BLINKWRIGHT_NEEDS").is_some_and(|value| value == "install") {
-                click(MouseButton::Left, point(px(584.), px(305.)), cx)?;
-                wait(cx, SETTLE).await;
+            // Really installs it, so only for a copy of a workspace or with
+            // settings of its own. The value is the place of the button.
+            let place = env::var("BLINKWRIGHT_NEEDS").unwrap_or_default();
+            if let Some((x, y)) = place.split_once(',') {
+                let place = point(px(x.parse()?), px(y.parse()?));
+                click(MouseButton::Left, place, cx)?;
+                wait(cx, Duration::from_secs(4)).await;
                 picture("needs-installing", cx).await?;
-                wait(cx, Duration::from_secs(12)).await;
+                let begin = Instant::now();
+                let problem = loop {
+                    let (is_busy, problem) =
+                        cx.update(|_, cx| crate::preferences::installing(cx))?;
+                    if !is_busy {
+                        break problem;
+                    }
+                    if begin.elapsed() > Duration::from_secs(20 * 60) {
+                        break Some("it takes too long".into());
+                    }
+                    wait(cx, SETTLE).await;
+                };
+                println!("installed after {:?}, {problem:?}", begin.elapsed());
+                wait(cx, SETTLE * 6).await;
                 picture("needs-installed", cx).await?;
             }
             cx.update(|_, cx| cx.quit())?;
