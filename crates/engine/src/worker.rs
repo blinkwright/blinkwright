@@ -95,6 +95,9 @@ pub(crate) struct Worker {
     building: Option<build::Running>,
     chip_queries: Vec<(ClientId, u64)>,
     listing_boards: bool,
+    /// Asked while a search ran. Another version of Zephyr can be chosen by
+    /// now, so they get an answer of their own.
+    waiting_for_boards: Vec<(ClientId, u64)>,
     /// Requests for the options of the project that still run.
     configuring: usize,
     last_build_failed: bool,
@@ -144,6 +147,7 @@ impl Worker {
             building: None,
             chip_queries: Vec::new(),
             listing_boards: false,
+            waiting_for_boards: Vec::new(),
             configuring: 0,
             last_build_failed: false,
             profile_changed: false,
@@ -196,6 +200,27 @@ impl Worker {
         }
         // Gives the chip back before the program ends.
         self.session = None;
+    }
+
+    fn list_boards(&mut self, client: ClientId, id: u64) -> std::io::Result<()> {
+        let folder = self.folder.clone();
+        let sender = self.sender.clone();
+        std::thread::Builder::new().spawn(move || {
+            let result = build::boards(&folder, compiler().as_deref());
+            sender.send(Incoming::Boards(client, id, result)).ok();
+        })?;
+        self.listing_boards = true;
+        Ok(())
+    }
+
+    fn list_next_boards(&mut self) {
+        while !self.listing_boards && !self.waiting_for_boards.is_empty() {
+            let (client, id) = self.waiting_for_boards.remove(0);
+            if let Err(why) = self.list_boards(client, id) {
+                let failure = Failure::new(why.to_string());
+                self.send(client, &Message::response(id, Err(failure)));
+            }
+        }
     }
 
     fn next_time(&self) -> Instant {
@@ -254,6 +279,7 @@ impl Worker {
                     .map(|boards| serde_json::to_value(boards).expect("valid JSON"))
                     .map_err(|error| Failure::new(error.to_string()));
                 self.send(client, &Message::response(id, result));
+                self.list_next_boards();
             }
             Incoming::Built(client, id, mut report) => {
                 // A cancellation accepted before this reply must also stop the
@@ -933,15 +959,10 @@ impl Worker {
             }
             Call::ListBoards(_) => {
                 if self.listing_boards {
-                    return error("The search for boards is running. Try again when it finishes.");
+                    self.waiting_for_boards.push((client, id));
+                } else {
+                    self.list_boards(client, id)?;
                 }
-                let folder = self.folder.clone();
-                let sender = self.sender.clone();
-                std::thread::Builder::new().spawn(move || {
-                    let result = build::boards(&folder, compiler().as_deref());
-                    sender.send(Incoming::Boards(client, id, result)).ok();
-                })?;
-                self.listing_boards = true;
                 None
             }
             Call::WriteProgram(request) => {
@@ -1430,17 +1451,23 @@ impl Worker {
             && project.target.board.is_empty()
             && project.build.command.is_empty()
             && !self.folder.join("build/CMakeCache.txt").is_file()
+            && project::zephyr::board::only(&self.folder).is_none()
         {
             return error("Zephyr builds for a board. Choose it in the project settings");
         }
         let Some(command) = project::build_command(&self.folder, &project) else {
-            return error(
-                "it is not clear how to build this project. Set the build command in the \
-                 project settings",
-            );
+            return error(project::import::advice(&self.folder).unwrap_or_else(|| {
+                "it is not clear how to build this project. Set the build command in the project \
+                 settings"
+                    .into()
+            }));
         };
+        let mut command = command;
         if project::system(&self.folder) == System::Zephyr {
             devicetree::notice_overlay(&self.folder, &project);
+            if project.build.command.is_empty() {
+                command = crate::build::for_this_zephyr(&self.folder, command);
+            }
         }
         self.building = Some(self.job(command, client, id).build(self.sender.clone()));
         Ok(())

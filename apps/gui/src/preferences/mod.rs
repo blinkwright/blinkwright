@@ -4,6 +4,7 @@ pub(crate) mod controls;
 mod dialog;
 mod guide;
 mod project_form;
+mod sdks;
 mod tools_view;
 
 use std::{fs, path::PathBuf};

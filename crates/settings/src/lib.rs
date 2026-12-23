@@ -153,6 +153,13 @@ pub fn read<T: DeserializeOwned>(path: &Path) -> Option<T> {
     toml::from_str(&fs::read_to_string(path).ok()?).ok()
 }
 
+/// One text of a section in a project file, for those who need nothing else of it.
+pub fn text_in(file: &str, section: &str, name: &str) -> Option<String> {
+    let file: toml::Table = file.parse().ok()?;
+    let value = file.get(section)?.get(name)?;
+    value.as_str().map(str::to_owned)
+}
+
 pub fn write(path: &Path, value: &impl Serialize) -> io::Result<()> {
     let text = toml::to_string_pretty(value).map_err(io::Error::other)?;
     if let Some(folder) = path.parent() {

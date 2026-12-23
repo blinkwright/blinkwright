@@ -44,7 +44,7 @@ impl ProjectFile {
     pub fn reload(&mut self, cx: &mut Context<Self>) {
         let Some(folder) = &self.folder else { return };
         let exists = Project::exists(folder);
-        match Project::load(folder) {
+        match Project::load(folder).map(|project| with_only_board(folder, project)) {
             Ok(project) if project != self.project || exists != self.exists => {
                 self.project = project;
                 self.exists = exists;
@@ -78,5 +78,40 @@ impl ProjectFile {
             Err(error) => cx.emit(ProjectProblem(error.to_string())),
         }
         cx.notify();
+    }
+}
+
+/// An old project of Zephyr with one board of its own needs no setup. The file
+/// gets the board only when the user changes something.
+fn with_only_board(folder: &Path, mut project: Project) -> Project {
+    if !project.has_target() && project::system(folder) == project::System::Zephyr {
+        project.target.board = project::zephyr::board::only(folder).unwrap_or_default();
+    }
+    project
+}
+
+#[cfg(test)]
+mod tests {
+    use super::with_only_board;
+    use project::Project;
+
+    #[test]
+    fn an_old_zephyr_project_needs_no_setup() {
+        let name = format!("blinkwright-old-zephyr-{}", std::process::id());
+        let folder = std::env::temp_dir().join(name);
+        let board = folder.join("boards/ACME/mine");
+        std::fs::create_dir_all(&board).unwrap();
+        std::fs::write(folder.join("CMakeLists.txt"), "find_package(Zephyr)\n").unwrap();
+        std::fs::write(board.join("board.yml"), "board:\n  name: mine\n").unwrap();
+        std::fs::write(board.join("mine.yml"), "identifier: mine/nrf52810\n").unwrap();
+        let found = with_only_board(&folder, Project::default());
+        assert_eq!(found.target.board, "mine/nrf52810");
+        assert!(!Project::exists(&folder));
+
+        let mut chosen = Project::default();
+        chosen.target.board = "nrf52dk/nrf52832".into();
+        let kept = with_only_board(&folder, chosen.clone());
+        assert_eq!(kept.target.board, chosen.target.board);
+        std::fs::remove_dir_all(folder).unwrap();
     }
 }

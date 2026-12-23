@@ -165,3 +165,64 @@ fn keil_and_iar_keep_their_build() {
     assert!(plan(&dir, keil, None).unwrap_err().contains("GD32L235RB"));
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn what_can_be_built_comes_first() {
+    let dir = folder("first");
+    let keil = "<Project><Targets><Target><TargetName>A</TargetName><Device>STM32F407VG</Device>\
+                </Target></Targets></Project>";
+    write(&dir, &[("MDK-ARM/old.uvproj", keil)]);
+    assert!(advice(&dir).unwrap().contains("cannot build yet"));
+    write(
+        &dir,
+        &[
+            ("MDK-ARM/Backup of a.uvprojx", keil),
+            ("STM32CubeIDE/.cproject", CPROJECT),
+            ("STM32CubeIDE/.project", PROJECT),
+        ],
+    );
+    let files: Vec<_> = inspect(&dir)
+        .unwrap()
+        .into_iter()
+        .map(|one| one.file)
+        .collect();
+    assert_eq!(
+        files,
+        [
+            "STM32CubeIDE/.cproject",
+            "MDK-ARM/old.uvproj",
+            "MDK-ARM/Backup of a.uvprojx"
+        ]
+    );
+    assert!(advice(&dir).unwrap().contains("Import it first"));
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn an_old_file_gets_the_header_that_it_misses() {
+    let dir = folder("caddr");
+    write(
+        &dir,
+        &[
+            ("app/.cproject", CPROJECT),
+            ("app/.project", PROJECT),
+            ("app/F446.ld", ""),
+            ("app/Core/main.c", "#include <sys/types.h>\ncaddr_t a;"),
+            (
+                "app/Core/sysmem.c",
+                "#include <stdio.h>\ncaddr_t _sbrk(int incr);",
+            ),
+        ],
+    );
+    let found = inspect(&dir).unwrap();
+    let made = plan(&dir, &found[0], None).unwrap();
+    let text = &made.files[0].1;
+    let (_, end) = text.split_once("set_source_files_properties(").unwrap();
+    assert!(
+        end.contains("Core/sysmem.c") && !end.contains("main.c"),
+        "{end}"
+    );
+    assert!(end.contains("-include;sys/types.h"));
+    assert!(made.notes.iter().any(|note| note.contains("sysmem.c")));
+    fs::remove_dir_all(dir).unwrap();
+}

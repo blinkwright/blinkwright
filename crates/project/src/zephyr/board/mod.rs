@@ -52,13 +52,54 @@ fn check_title(title: &str) -> Result<(), String> {
     Err("Describe the board in one short line without quotation marks.".into())
 }
 
-/// The folders of the boards that the project brings.
+/// The folders of the boards that the project brings. VS Code puts them into
+/// one more folder, with the name of the manufacturer.
 pub fn own(project: &Path) -> Vec<PathBuf> {
-    let entries = fs::read_dir(project.join(FOLDER)).into_iter().flatten();
-    let folders = entries.flatten().map(|entry| entry.path());
-    let mut folders: Vec<_> = folders.filter(|f| f.join("board.yml").is_file()).collect();
-    folders.sort();
-    folders
+    let children = |folder: &Path| -> Vec<PathBuf> {
+        let entries = fs::read_dir(folder).into_iter().flatten().flatten();
+        let folders = entries.filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()));
+        folders.map(|entry| entry.path()).collect()
+    };
+    let is_board = |folder: &PathBuf| folder.join("board.yml").is_file();
+    let (mut boards, groups): (Vec<_>, Vec<_>) = children(&project.join(FOLDER))
+        .into_iter()
+        .partition(is_board);
+    boards.extend(
+        groups
+            .iter()
+            .flat_map(|group| children(group))
+            .filter(is_board),
+    );
+    boards.sort();
+    boards
+}
+
+/// Whether Zephyr finds the boards of the project only if it is told where they
+/// are. The extension of VS Code does that, so many projects do not.
+pub fn needs_root(project: &Path) -> bool {
+    let lists = fs::read_to_string(project.join("CMakeLists.txt")).unwrap_or_default();
+    !own(project).is_empty() && matches!(with_board_root(&lists), Ok(Some(_)))
+}
+
+/// What `west build -b` takes, if the project has one board with one variant.
+/// Then nobody needs to choose.
+pub fn only(project: &Path) -> Option<String> {
+    let [folder] = &own(project)[..] else {
+        return None;
+    };
+    let entries = fs::read_dir(folder)
+        .ok()?
+        .flatten()
+        .map(|entry| entry.path());
+    let is_yaml = |path: &PathBuf| path.extension().is_some_and(|e| e == "yaml" || e == "yml");
+    let mut names = entries.filter(is_yaml).filter_map(|path| {
+        let text = fs::read_to_string(path).ok()?;
+        let name = text
+            .lines()
+            .find_map(|line| line.strip_prefix("identifier:"))?;
+        Some(name.trim().trim_matches(['"', '\'']).to_owned())
+    });
+    names.next().filter(|_| names.next().is_none())
 }
 
 /// Tells CMake that the project has boards. `None` if it does already.

@@ -30,7 +30,7 @@ pub(crate) fn environment(workspace: &Path) -> Option<Environment> {
 }
 
 /// `nrf` is the name of the SDK's own repository.
-fn version(workspace: &Path) -> Option<String> {
+pub(crate) fn version(workspace: &Path) -> Option<String> {
     let text = fs::read_to_string(workspace.join("nrf/VERSION")).ok()?;
     let text = text.trim();
     // Since 2.8, it has the form of Zephyr's file.

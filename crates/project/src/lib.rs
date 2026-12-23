@@ -190,6 +190,9 @@ pub struct Build {
     /// More ELF or HEX files to write to the chip before the program, for
     /// example a bootloader or a SoftDevice.
     pub extra: Vec<String>,
+    /// The version of Zephyr or of Nordic's SDK, such as `ncs-2.9.1`. Empty:
+    /// the one around the project, or the first that is installed.
+    pub zephyr: String,
 }
 
 impl Project {
@@ -337,6 +340,12 @@ impl Project {
             "program",
             new.program != from.program,
             text(&new.program),
+        );
+        set(
+            "build",
+            "zephyr",
+            new.zephyr != from.zephyr,
+            text(&new.zephyr),
         );
         let extra: toml_edit::Array = new.extra.iter().collect();
         set("build", "extra", new.extra != from.extra, value(extra));

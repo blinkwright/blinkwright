@@ -109,7 +109,41 @@ blinkwright new-board lamp --from nrf52840dk/nrf52840 --keep-board   # only adds
 ```
 
 After the first build, the editor suggests and explains the options in `prj.conf` and the names in `.overlay`, `.dts` and `.dtsi`. *Problems* lists the mistakes when a file is saved. `blinkwright check-zephyr` and MCP `check_zephyr` tell the same in about two seconds, without a build.
- Choose the exact board and qualifier, including revisions and emulation modes. You can also type a custom ID. CLI `starters --board zephyr --json` and MCP `check_starter` return these suggestions as `board_ids` when available.
+
+If a build fails, its output ends with *What to do*, and *Problems* leads to the line: an option that is gone or needs another one, a part of Zephyr that is not installed, a device without a driver, too little memory.
+
+### Projects from VS Code
+
+Open the folder of a project that was made with the nRF Connect extension. Its boards in `boards/` or `boards/<manufacturer>/` are found, also if `CMakeLists.txt` does not name them, and if there is only one, it is chosen. No file of the project is changed for this. A project for an older Zephyr may need changes for the installed version, which the first build explains. Or build it with the version it was made for:
+
+### Versions of the nRF Connect SDK
+
+Several versions of Zephyr and of the nRF Connect SDK can stay side by side. *Project settings → Target → Version of Zephyr* chooses the one for this project, and installs others from 2.8.0 on. An SDK takes about 3 GB on the disk and some minutes. If `west.yml` or the settings of VS Code in the project name a version, the page offers it.
+
+```sh
+blinkwright sdk                     # all versions, `*` builds this project
+blinkwright sdk install 2.9.2       # beside the others
+blinkwright sdk use ncs-2.9.2       # `auto` leaves the choice to Blinkwright
+```
+
+The project file remembers it as `zephyr` in `[build]`. After a change, the next build begins from the beginning. MCP has `list_zephyr_versions` and `choose_zephyr_version`. Only the user installs an SDK.
+
+Versions that Nordic's own tools installed in `~/ncs` or `/opt/nordic/ncs` are found too. Those that Blinkwright installs have the parts for the nRF chips, Bluetooth, MCUboot and RTT, but not Matter, Thread or Wi-Fi.
+
+### Beginning with a sample
+
+After the choice of a board, a new project can also begin with a sample of Zephyr or of the nRF Connect SDK. Those that name the board come first. The project gets a copy, and remembers the version that the sample came from. Samples that need files beside their folder are left out.
+
+```sh
+blinkwright starters --samples "peripheral uart" --for-board nrf54l15dk/nrf54l15/cpuapp
+blinkwright new uart --sample nrf/samples/bluetooth/peripheral_uart --zephyr-board nrf54l15dk/nrf54l15/cpuapp
+```
+
+MCP has `find_zephyr_samples`, and `create_project` takes `sample`.
+
+### Choosing a board
+
+Choose the exact board and qualifier, including revisions and emulation modes. You can also type a custom ID. CLI `starters --board zephyr --json` and MCP `check_starter` return these suggestions as `board_ids` when available.
 
 Checks report `detected_version` from local Zephyr and ESP-IDF metadata when available. ESP-IDF automatic build requires an exact match in the literal SUPPORTED_TARGETS list in tools/idf_py_actions/constants.py and a matching soc_caps.h. Missing metadata or a different SDK format can prevent verification. Check `idf.py --list-targets` manually in that case. No SDK code runs during discovery.
 
@@ -182,7 +216,7 @@ CubeMX2 keeps a list of its files with their checksums in `.settings/exported-fi
 
 ## Importing a project of another tool
 
-Open the folder of an STM32CubeIDE, Keil µVision (`.uvprojx`) or IAR (`.ewp`) project. The page *Target* of the project settings offers **Import from…**. The dialog shows the configurations, the files that are added and what to check. On the command line:
+Open the folder of an STM32CubeIDE, Keil µVision (`.uvprojx`, `.uvproj`) or IAR (`.ewp`) project. The page *Target* of the project settings offers **Import from…**. The dialog shows the configurations, the files that are added and what to check. On the command line:
 
 ```sh
 blinkwright import                                      # shows what an import writes
@@ -196,6 +230,8 @@ blinkwright import --chip GD32L235RB --write            # if the project names o
 | Keil, IAR | `blinkwright.toml` with the chip and the program that the other tool builds, to debug it. Building with GCC needs a startup file and a linker script for GCC |
 
 No file is replaced, and nothing of the other tool is changed or started. The new `CMakeLists.txt` is separate from the old project: a file that you add later goes into both. Options that are not converted are listed under *Please check*.
+
+If a folder has projects of several tools, the one that can be built here comes first. Older versions of STM32CubeIDE wrote a `sysmem.c` that newer compilers refuse. The new `CMakeLists.txt` adds the missing header, and the file stays as it is.
 
 ## Viewing files
 
@@ -555,7 +591,10 @@ The window and the command line share one session: halt in one, and read a varia
 ```text
 blinkwright starters [--board ID]           List templates or check local tools
 blinkwright starters --zephyr <words>       Boards of the installed Zephyr
+blinkwright starters --samples <words> [--for-board ID]   Samples of the installed SDKs
 blinkwright new <name> --board <id>         Create a new child folder
+blinkwright new <name> --sample <id> --zephyr-board <id>
+blinkwright sdk [use <id> | install <version>]   Versions of Zephyr for this project
 blinkwright init [--chip <name> | --board <name>] [--probe <id>] [--interface swd|jtag] [--speed <kHz>]
 blinkwright doctor                          Which programs are installed, and their versions
 blinkwright install --board ID              Install missing managed tools for this starter

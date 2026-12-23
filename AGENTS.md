@@ -51,6 +51,8 @@ blinkwright -C firmware/boards/f446re test-board   # tests a real board
 
 The interface is what makes Blinkwright better than other IDEs, so clarity comes before everything else.
 
+- Two people use each page. A beginner needs one clear next step, a safe default and no unknown word without an explanation. A professional needs versions, paths and commands one click away, and no step that cannot be skipped. Walk through a new page as both.
+- Whatever a project needs, such as a compiler, a package or an SDK, can be installed from the window. Never end with "open a terminal".
 - The user must understand a dialog without reading all of it. Ask with `Question` in `apps/gui/src/question.rs`: old and new value large, what is lost in red with an icon, then warnings, then the way back.
 - One dialog at a time. If a dialog needs one more answer, it changes its content and has a Back button. Only a short question may appear above a dialog.
 - A headline says enough to decide, and one short sentence below it explains. Never write a paragraph of equal grey text.
@@ -100,6 +102,9 @@ The interface is what makes Blinkwright better than other IDEs, so clarity comes
 - The window cannot be compiled for Windows or Linux from a Mac.
 - Zephyr ignores an `app.overlay` that is added after the first build, without a word, and fails if one is deleted. `notice_overlay` in `crates/engine/src/devicetree` makes it look again. CMake refuses a cache with a comment that has no entry.
 - QEMU 9.2.4 and 8.2.6 hang at the first data breakpoint. Blinkwright refuses versions before 10. Use 11 for the tests with the emulated chip.
+- `stdio.h` of newer Arm GNU compilers no longer brings `sys/types.h`. All projects of older versions of STM32CubeIDE then fail in `sysmem.c`. The import adds the header in `CMakeLists.txt`.
+- Zephyr finds the module around a project only in a workspace of west. The build names it in `EXTRA_ZEPHYR_MODULES`, or options and drivers of the module are missing.
+- The pictures of the window need `cargo build -p gui --features measure`. Without it, the window opens and nothing happens.
 - QEMU does not emulate the clocks of most Zephyr boards. Use `qemu_cortex_m0`, `mps2/an386` or `mps2/an521/cpu0`.
 - STM32CubeMX without its window waits forever, without a word, if the path of its script is relative, if a second one starts at the same time, if the package is missing, or if the chip has a Cortex-M7, M33, M55 or two cores. See [decision 20](docs/decisions.md).
 - The command line of STM32CubeMX2 never replaces a file that exists, and leaves a program in the background. Export into an empty folder, close the project, then shut the program down. See `crates/client/src/cubemx2.rs`.

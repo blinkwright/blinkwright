@@ -73,11 +73,19 @@ pub fn system(folder: &Path) -> System {
 pub(crate) fn build_command(folder: &Path, project: &Project, system: System) -> Option<String> {
     let target = &project.target;
     match system {
-        System::Zephyr if target.board.is_empty() => Some("west build".into()),
         System::Zephyr => {
+            let is_built = folder.join("build/CMakeCache.txt").is_file();
+            let board = match target.board.is_empty() {
+                true if is_built => None,
+                true => crate::zephyr::board::only(folder),
+                false => Some(target.board.clone()),
+            };
+            let Some(board) = board else {
+                return Some("west build".into());
+            };
             // A name such as `nrf5340dk/nrf5340/cpuapp`, also with a revision.
-            let name: String = target.board.replace(['/', '@'], "-");
-            plain(&name).then(|| format!("west build -p auto -b {}", target.board))
+            let name: String = board.replace(['/', '@'], "-");
+            plain(&name).then(|| format!("west build -p auto -b {board}"))
         }
         System::EspIdf => {
             let wanted = esp_target(&target.chip);

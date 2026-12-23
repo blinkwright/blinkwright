@@ -458,7 +458,7 @@ pub fn create_project(parent: &Path, name: &str, id: &str) -> Result<PathBuf, St
 
 pub const OPTIMIZATIONS: [&str; 6] = ["Og", "O0", "O1", "O2", "O3", "Os"];
 
-#[derive(Default, Clone, serde::Deserialize, Serialize)]
+#[derive(Default, Clone, PartialEq, serde::Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Creation {
     pub zephyr_board: String,

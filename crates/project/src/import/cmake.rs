@@ -160,6 +160,16 @@ fn lists(candidate: &Candidate, flags: &Flags, core: &str, script: &str, cpp: bo
     text
 }
 
+/// Includes `sys/types.h` in files that use its types without naming it.
+pub fn with_types(files: &[String]) -> String {
+    let files = files.iter().map(|path| here(path));
+    let end = "PROPERTIES COMPILE_OPTIONS \"-include;sys/types.h\"";
+    list(
+        "\nset_source_files_properties(",
+        files.chain([end.to_owned()]),
+    )
+}
+
 /// A command with one entry per line, or nothing without entries.
 fn list(command: &str, entries: impl IntoIterator<Item = String>) -> String {
     let entries: Vec<_> = entries.into_iter().collect();

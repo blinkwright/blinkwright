@@ -32,9 +32,30 @@ The details are in [hardware.md](hardware.md).
   - Build options open for projects of CubeMX too. A copy of such a project was also built with 32 KB kept free for a bootloader. The options are kept in a block of their own in `CMakeLists.txt`, `crates/project/src/compiler/own.rs`. A copy of such a project was built with Debug and Release.
 - A new Zephyr project showed many errors although its build was right, because clangd learned the headers only when the window got the focus again. It now does at the end of each build.
 - After a build, the file tree ends with *Zephyr (read only)*: the files of the board, the final devicetree, `.config` and the generated headers. See `apps/gui/src/built.rs`. The command line and MCP have no request for them, because they are normal files.
-- [Zephyr without a second IDE](roadmap.md#12-zephyr-without-a-second-ide) has its first three parts, tried on macOS with Zephyr 4.5. Next come partitions with MCUboot, several builds, sysbuild, samples, versions of the nRF Connect SDK, MCUmgr and Twister.
+- [Zephyr without a second IDE](roadmap.md#12-zephyr-without-a-second-ide) has its first four parts, versions of the SDK and samples, tried on macOS. Next come partitions with MCUboot, several builds, sysbuild, MCUmgr and Twister.
   - Boards of your own: `crates/project/src/zephyr/board` writes them, `apps/gui/src/own_board.rs` asks. All 1427 installed variants were copied except those of the BeagleBoard BeaglePlay, which are refused with a reason. None was run on a chip.
   - Help in `prj.conf` and the devicetree: `apps/gui/src/zephyr_help` finds the place, and Zephyr's own Kconfig and devicetree libraries know the names, with protocol +38. The first mistake in the devicetree hides the others, because Zephyr's library stops there.
+  - Errors of a build: `crates/engine/src/explain.rs` reads the output again and says what to do, with the line.
+  - Projects from the nRF Connect extension of VS Code open without setup. Tried with one of 2025 for an nRF52810 with its own board: with Zephyr 4.5.1 it needed `full_name` in `board.yml`, no `BT_CTLR`, the complete C library, `_POSIX_C_SOURCE` for `strdup` and one new call of `uart_irq_update`. RTT was left out, because the module of SEGGER was not installed. Then it was built, but not run. With the nRF Connect SDK 2.9.1, which is of its time, it was built without any change.
+  - Versions: `crates/tools/src/workspaces.rs` finds them, `platforms.rs` installs them, `apps/gui/src/preferences/sdks.rs` asks. Version 3.4.3 was installed once on macOS in three minutes and built a blinking light. The other offered versions were not installed by Blinkwright. The button of the window was only looked at.
+  - Samples: `crates/client/src/samples.rs`. The peripheral UART of 2.9.1 was built for the nRF54L15-DK, not run. A sample with MCUboot builds too, but writing both programs was not tried.
+  - A part of Zephyr that is missing must still be installed with west in a terminal. The build tells the commands.
+- [Open any project](roadmap.md#13-open-any-project) is planned. The first test with 14 projects from GitHub, opened as they are, on macOS and without a board:
+
+  | Project | Result |
+  | --- | --- |
+  | STM32CubeIDE: BluePillDemo (55 projects) | 54 built after an import. One is 1616 bytes too large for the flash with GCC 16 |
+  | STM32CubeIDE: stm32_hal_nrf24l01p | Built after an import |
+  | CMake: stm32-cube-cmake-vscode, one project | Built |
+  | CubeMX with a makefile, two projects | One built, after its old `build` folder was deleted. One names a compiler of another computer, which the build now explains |
+  | Keil and IAR beside STM32CubeIDE: stm32f4-prj, and an example of STM32CubeF4 | Built from the part for STM32CubeIDE |
+  | Only Keil or IAR: stm32f4-discovery-keil-freertos-blink, robot_stm32 | Not built. Only the settings to debug come along |
+  | Example applications of Zephyr and of the nRF Connect SDK | Built for their own board, also with 3.4.3 |
+  | bthome_temp_sensor (nRF Connect SDK) | Built with Zephyr 4.5.1 after the choice of a board |
+  | pico-examples | Has more than 10000 steps, and was stopped. One folder of it cannot be built alone, which the build now explains |
+  | esp-idf-template | Built |
+  | platformio-esp32s3-blink | Not built: it needs an older ESP-IDF, which the build now explains. PlatformIO itself is not known |
+
 - *Project settings → Debug probe* offers any J-Link or any ST-LINK beside the connected ones, and only those that can debug the chip. With an ST-LINK these are the STM32, nRF51 and nRF52.
 - Before it writes, the engine compares the series of the connected chip with the project. A program for an nRF52832 is now refused on an nRF54L15-DK with the reason, where SEGGER's library only said -1. An nRF52 of another size is not noticed. A blinking light of Zephyr was then written to the nRF54L15-DK, with a breakpoint and steps, over the command line.
 

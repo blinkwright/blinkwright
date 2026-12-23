@@ -64,6 +64,33 @@ fn kit() -> Folder {
     root
 }
 
+/// As the extension of VS Code makes them.
+#[test]
+fn finds_the_board_of_an_old_project() {
+    let project = Folder::new("old");
+    project.write("CMakeLists.txt", "find_package(Zephyr)\nproject(x)\n");
+    assert!(!needs_root(&project.0));
+    project.write("boards/ACME/mine/board.yml", "board:\n  name: mine\n");
+    project.write("boards/ACME/mine/mine.yml", "identifier: mine/nrf52810\n");
+    assert!(needs_root(&project.0));
+    assert_eq!(only(&project.0).as_deref(), Some("mine/nrf52810"));
+    let command = |board: &str| {
+        let mut settings = crate::Project::default();
+        settings.target.board = board.into();
+        crate::build_command(&project.0, &settings).unwrap()
+    };
+    assert_eq!(command(""), "west build -p auto -b mine/nrf52810");
+    assert_eq!(command("other"), "west build -p auto -b other");
+    project.write("build/CMakeCache.txt", "");
+    assert_eq!(command(""), "west build");
+
+    let lists = "list(APPEND BOARD_ROOT ${CMAKE_CURRENT_LIST_DIR})\nfind_package(Zephyr)\n";
+    project.write("CMakeLists.txt", lists);
+    assert!(!needs_root(&project.0));
+    project.write("boards/second/board.yml", "board:\n  name: second\n");
+    assert_eq!(only(&project.0), None);
+}
+
 #[test]
 fn copies_only_one_chip_of_a_board_and_renames_it() {
     let kit = kit();

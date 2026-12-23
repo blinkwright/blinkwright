@@ -1110,6 +1110,58 @@ const TOOLS: &[Tool] = &[
         },
     },
     Tool {
+        name: "find_zephyr_samples",
+        title: "Find samples of Zephyr",
+        level: Level::Observe,
+        description: "Samples of the installed versions of Zephyr and of the nRF Connect SDK, by words from their name or description. Give `id` to create_project as sample. With `knows_board`, the files of the sample name the board: others may not build for it. Returns up to 50.",
+        properties: || {
+            json!({
+                "search":{"type":"string","description":"Such as bluetooth uart"},
+                "board":{"type":"string","description":"From find_zephyr_boards"}
+            })
+        },
+        required: &["search", "board"],
+        run: |chip, arguments| {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct Find {
+                search: String,
+                board: String,
+            }
+            let Find { search, board } = read(arguments)?;
+            let mut samples = client::samples::find(&chip.path("."), &board, &search);
+            let count = samples.len();
+            samples.truncate(50);
+            Ok(json!({ "count": count, "samples": samples }))
+        },
+    },
+    Tool {
+        name: "list_zephyr_versions",
+        title: "List versions of Zephyr",
+        level: Level::Observe,
+        description: "Installed versions of Zephyr and of Nordic's nRF Connect SDK, the one that builds this project (`used`), the one it asks for (`wanted`), the one that files of VS Code or west name (`named`), and those that the user can install (`available`). An old project often builds only with the version it was made with. Only the user installs one: in the project settings under Target, or with `blinkwright sdk install 2.9.2`.",
+        properties: || json!({}),
+        required: &[],
+        run: |chip, _| to_json(&client::sdk::versions(&chip.path("."))),
+    },
+    Tool {
+        name: "choose_zephyr_version",
+        title: "Choose the version of Zephyr",
+        level: Level::Modify,
+        description: "Build this project with an installed version from now on. The next build begins from the beginning. An empty id leaves the choice to Blinkwright.",
+        properties: || json!({"id":{"type":"string","description":"From list_zephyr_versions, such as ncs-2.9.2"}}),
+        required: &["id"],
+        run: |chip, arguments| {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct Choose {
+                id: String,
+            }
+            let Choose { id } = read(arguments)?;
+            to_json(&client::sdk::choose(&chip.path("."), &id)?)
+        },
+    },
+    Tool {
         name: "check_starter",
         title: "Check starter requirements",
         level: Level::Observe,
@@ -1301,6 +1353,7 @@ const TOOLS: &[Tool] = &[
                 "zephyr_board":{"type":"string","description":"For the starter zephyr. Search it with find_zephyr_boards"},"blink":{"type":"boolean","description":"Let the light of the Zephyr board blink"},"release":{"type":"boolean"},"probe":{"enum":["auto","jlink","stlink"]},
                 "analyze":{"type":"boolean"},"optimization":{"enum":project::OPTIMIZATIONS},"defines":{"type":"array","items":{"type":"string"}}
             }},
+            "sample":{"type":"string","description":"In place of board and chip, from find_zephyr_samples. Needs options.zephyr_board and takes no other option"},
             "git":{"type":"boolean","description":"Also create a Git repository with a first commit. Default false"}})
         },
         required: &["name"],
@@ -1311,6 +1364,7 @@ const TOOLS: &[Tool] = &[
                 name: String,
                 board: Option<String>,
                 chip: Option<String>,
+                sample: Option<String>,
                 options: Option<project::Creation>,
                 #[serde(default)]
                 git: bool,
@@ -1319,9 +1373,26 @@ const TOOLS: &[Tool] = &[
                 name,
                 board,
                 chip: wanted,
+                sample,
                 options,
                 git,
             } = read(arguments)?;
+            if let Some(sample) = sample {
+                let options = options.unwrap_or_default();
+                let zephyr_board = options.zephyr_board.clone();
+                let only_board = project::Creation {
+                    zephyr_board: zephyr_board.clone(),
+                    ..Default::default()
+                };
+                if board.is_some() || wanted.is_some() || options != only_board {
+                    return Err("With sample, give only options.zephyr_board.".into());
+                }
+                let parent = chip.path(".");
+                let sample = client::samples::get(&parent, &zephyr_board, &sample)?;
+                let path = client::samples::create(&parent, &name, &sample, &zephyr_board)?;
+                let note = git.then(|| ::versions::start_project(&path)).flatten();
+                return Ok(json!({"folder":path,"sample":sample,"git_note":note}));
+            }
             let board = match (board, wanted) {
                 (Some(board), None) => board,
                 (None, Some(wanted)) if options.is_none() => {

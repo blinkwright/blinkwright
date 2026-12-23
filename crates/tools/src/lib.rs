@@ -13,6 +13,7 @@ mod registers;
 mod sdk;
 mod sources;
 mod version;
+mod workspaces;
 
 use std::{
     env,
@@ -29,15 +30,20 @@ pub use cube::{
     cube_packages, cube_repository, cube_root,
 };
 pub use frameworks::{
-    Environment, EspIdf, esp_idf, framework_compilers, zephyr, zephyr_builds_for, zephyr_workspace,
+    Environment, EspIdf, esp_idf, framework_compilers, zephyr, zephyr_builds_for,
 };
 pub use install::{Download, download, install, licence, licence_text};
 pub use makers::{FIRST_MAKERS, GENERIC_MAKER, family, maker, maker_of};
 pub use pico::{PicoBoard, missing_pico_sdk, pico, pico_boards, pico_sdk, pico_version};
+pub use platforms::{NORDIC_ON_DISK, NORDIC_SIZE, NORDIC_VERSIONS, check_nordic, install_nordic};
 pub use registers::download_registers;
 pub use sdk::{idf_stable_target, idf_version, read_sdk_metadata, zephyr_version};
 pub use sources::Part;
 pub use version::{installed, version};
+pub use workspaces::{
+    ZephyrInstallation, named_zephyr, wanted_zephyr, zephyr_installations, zephyr_name,
+    zephyr_workspace,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]

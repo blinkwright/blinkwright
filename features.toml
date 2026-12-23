@@ -137,6 +137,19 @@ work = [
   "Try each function with a board of another manufacturer before it is called done.",
 ]
 
+[[step]]
+id = "any-project"
+name = "Open any project"
+goal = "Open a folder made with another tool, see what it needs, get that with one button, and build. For STM32, Nordic, Raspberry Pi Pico and ESP32."
+work = [
+  "Recognise each project by its files: which tool made it, which chip or board, which SDK in which version, which compiler and which packages. Show it in one list with what is there and what is missing.",
+  "Install the missing parts from that list, with their size and licence, and never ask the user to open a terminal. Several versions of an SDK can stay side by side, and each project remembers its own.",
+  "One place for all packages and SDKs, with what is installed, what it is for, how much space it takes, and a way to remove it.",
+  "Build projects of Keil and IAR: with their own program if it is installed, or with the Arm GNU compiler after showing what cannot be translated, such as startup files, linker files and assembler.",
+  "Design each page for two people. A beginner sees one clear next step and a safe choice. A professional sees versions, paths and commands behind one click, and can change them.",
+  "Test with real projects from GitHub, a fixed commit of each: STM32CubeMX with CMake and with a makefile, STM32CubeIDE, Keil, IAR, nRF Connect SDK, Zephyr, Pico SDK, ESP-IDF and PlatformIO. Write down for each what worked without help.",
+]
+
 [[area]]
 name = "Files and workspace"
 features = [
@@ -245,9 +258,10 @@ features = [
   { id = "zephyr-partitions", step = "zephyr", name = "Zephyr: divide the flash in partitions, with MCUboot and settings" },
   { id = "zephyr-builds", step = "zephyr", name = "Zephyr: several builds side by side, with their own board, overlays and options" },
   { id = "zephyr-sysbuild", step = "zephyr", name = "Zephyr: programs for several cores and with MCUboot through sysbuild, and signed images" },
-  { id = "zephyr-errors", step = "zephyr", name = "Zephyr: explain errors of the devicetree and of Kconfig, and lead to the place", note = "The check of prj.conf and of overlays does it already. The messages of a build are still those of Zephyr" },
-  { id = "zephyr-sdk", step = "zephyr", name = "Install and choose versions of the nRF Connect SDK, and see the modules of a workspace", note = "An nRF Connect SDK that is installed already is found today" },
-  { id = "zephyr-samples", step = "zephyr", name = "Start a project from a sample of Zephyr or of the nRF Connect SDK" },
+  { id = "zephyr-errors", step = "zephyr", status = "done", proof = "leads_to_the_option_that_cannot_be_set", name = "Zephyr: explain errors of the devicetree and of Kconfig, and lead to the place", note = "Also what is missing in Zephyr, in the C library or in the memory. Nine kinds of errors were made on purpose with Zephyr 4.5 on macOS" },
+  { id = "zephyr-sdk", step = "zephyr", status = "done", proof = "a_project_keeps_the_version_that_was_chosen", name = "Install and choose versions of the nRF Connect SDK for each project", note = "From 2.8.0 on, about 3 GB each. Version 3.4.3 was installed on macOS and built a program, and a project of 2025 was built unchanged with 2.9.1. Not tried on Windows and Linux" },
+  { id = "zephyr-modules", step = "zephyr", name = "See the modules of a workspace, and install a missing one with a button", note = "Today the build tells the commands for west" },
+  { id = "zephyr-samples", step = "zephyr", status = "done", proof = "a_sample_becomes_a_project", name = "Start a project from a sample of Zephyr or of the nRF Connect SDK", note = "Those for the chosen board first. The Bluetooth UART sample was built for the nRF54L15-DK, not run on it" },
   { id = "zephyr-update", step = "zephyr", name = "Zephyr: update a program over a serial port or Bluetooth with MCUmgr" },
   { id = "zephyr-tests", step = "zephyr", name = "Zephyr: run tests with Twister, emulated and on a board" },
   { id = "esp-flash", step = "wireless", status = "done", proof = "writes_an_esp32_through_its_serial_port", name = "ESP32: program through USB or a serial port", note = "Through Espressif's own tools. Tested on an ESP32-C6 both ways, and through the serial port of an emulated ESP32-C3" },
@@ -346,7 +360,15 @@ features = [
   { id = "size", step = "build", status = "done", proof = "firmware_size_agrees_between_command_line_and_assistant", name = "Flash and RAM use by region, file and symbol" },
   { id = "stack-static", step = "trace", status = "done", proof = "agrees_with_gcc_for_each_core_and_optimization", name = "Stack use by call path, without running", note = "Arm Cortex-M and 32-bit RISC-V. Compared with GCC for M0, M4, M33 and six kinds of RISC-V. Calls through pointers, recursion and the ROM are named, not counted" },
   { id = "cubemx2", step = "reach", status = "preview", name = "Create and open projects of STM32CubeMX2", note = "The CMake export, with its chip, build, registers and generated files. Generated again without its window. Tried with one project for the STM32C5A3ZG, also generated again and with Debug and Release. It was built but not run on a chip. With TrustZone, projects for the STM32G564RE were built as secure and as non-secure, but not run. The export for Keil (CMSIS solution) cannot be opened" },
-  { id = "import", step = "reach", status = "preview", name = "Import STM32CubeIDE, Keil and IAR projects", note = "STM32CubeIDE projects get CMake files. Keil and IAR projects keep their own build, and only the settings to debug come along" },
+  { id = "project-needs", step = "any-project", name = "Recognise a project of another tool, and list what it needs and what is missing", note = "Today for Zephyr, ESP-IDF, the Pico SDK, CMake and STM32CubeMX, each in its own place" },
+  { id = "project-needs-install", step = "any-project", name = "Install everything that an opened project needs with one button", note = "Today for new projects from a starter" },
+  { id = "packages", step = "any-project", name = "One page for all packages and SDKs: install, see their size, keep several versions, remove" },
+  { id = "import-keil-iar-build", step = "any-project", name = "Build projects of Keil and IAR, with their program or with the Arm GNU compiler" },
+  { id = "import-makefile", step = "any-project", name = "Open projects with a makefile, such as those of STM32CubeMX, without a build command" },
+  { id = "import-platformio", step = "any-project", name = "Open projects of PlatformIO for these chips" },
+  { id = "import-tested", step = "any-project", name = "A list of real projects from GitHub that are opened and built as a test" },
+  { id = "beginner-expert", step = "any-project", name = "One clear next step for beginners, and all details one click away for professionals", note = "Tried with people of both kinds, or at least by walking through each path as one of them" },
+  { id = "import", step = "reach", status = "preview", name = "Import STM32CubeIDE, Keil and IAR projects", note = "STM32CubeIDE projects get CMake files: 55 of 56 from GitHub were built, none was run. Keil and IAR projects keep their own build, and only the settings to debug come along" },
 ]
 
 [[area]]

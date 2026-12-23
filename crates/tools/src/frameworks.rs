@@ -12,7 +12,10 @@ use std::{
 
 use serde_json::Value;
 
-use crate::{Tool, children, find, nordic, platforms, program, search_path};
+use crate::{
+    Tool, children, find, nordic, platforms, program, search_path, wanted_zephyr, zephyr_name,
+    zephyr_workspace,
+};
 
 /// What a command needs to find the tools of a framework.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -54,32 +57,20 @@ pub(crate) fn scripts(python: &Path) -> PathBuf {
     python.join(if cfg!(windows) { "Scripts" } else { "bin" })
 }
 
-/// The workspace with Zephyr: the one around the project, or an installed one.
-pub fn zephyr_workspace(folder: &Path) -> Option<PathBuf> {
-    let is_workspace = |folder: &Path| {
-        folder.join(".west/config").is_file() && folder.join("zephyr/VERSION").is_file()
-    };
-    if let Some(found) = folder.ancestors().find(|folder| is_workspace(folder)) {
-        return Some(found.to_owned());
-    }
-    let chosen = env::var_os("ZEPHYR_BASE").map(PathBuf::from);
-    let chosen = chosen.and_then(|base| base.parent().map(Path::to_owned));
-    let mut places: Vec<_> = chosen.into_iter().collect();
-    places.extend(homes(&["zephyrproject", "opt/zephyrproject"]));
-    // Where Nordic puts its versions of Zephyr.
-    let nordic = nordic::places();
-    places.extend(nordic.iter().flat_map(|folder| children(folder, "v")));
-    places.extend(platforms::own(platforms::ZEPHYR));
-    places.into_iter().find(|folder| is_workspace(folder))
-}
-
 /// `west` and the compiler for a Zephyr project.
 pub fn zephyr(folder: &Path, compiler: Option<&Path>) -> io::Result<Environment> {
     let missing = |what: &str| {
         let guide = "https://docs.zephyrproject.org/latest/develop/getting_started/";
         io::Error::other(format!("{what}. Install Zephyr first, see {guide}"))
     };
-    let workspace = zephyr_workspace(folder).ok_or_else(|| missing("Zephyr was not found"))?;
+    let workspace = zephyr_workspace(folder).ok_or_else(|| match wanted_zephyr(folder) {
+        Some(id) => io::Error::other(format!(
+            "This project wants {}, which is not installed. Install it, or choose another version \
+             in Project settings → Target",
+            zephyr_name(&id)
+        )),
+        None => missing("Zephyr was not found"),
+    })?;
     let python = [workspace.join(".venv"), workspace.join("zephyr/.venv")];
     let own = python
         .into_iter()
@@ -110,6 +101,8 @@ pub fn zephyr(folder: &Path, compiler: Option<&Path>) -> io::Result<Environment>
     // Blinkwright puts the fitting one beside it.
     let beside = children(&workspace, "zephyr-sdk-").into_iter().next();
     if let Some(sdk) = beside.or_else(zephyr_sdk) {
+        // Zephyr 3.7 fails without the name of the compiler.
+        environment.set("ZEPHYR_TOOLCHAIN_VARIANT", "zephyr");
         environment.set("ZEPHYR_SDK_INSTALL_DIR", sdk);
     } else if let Some(root) = arm_compiler(compiler) {
         // Builds for all Arm chips too.

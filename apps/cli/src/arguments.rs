@@ -217,6 +217,13 @@ pub enum Command {
         /// Find boards for `new --zephyr-board`, by words such as nrf54l15 or Adafruit
         #[arg(long, value_name = "WORDS", conflicts_with_all = ["board", "chips"])]
         zephyr: Option<String>,
+        /// Find samples of Zephyr and the nRF Connect SDK for `new --sample`, by
+        /// words such as "bluetooth uart". Name your board with --for-board
+        #[arg(long, value_name = "WORDS", conflicts_with_all = ["board", "chips", "zephyr"])]
+        samples: Option<String>,
+        /// Samples that name this board come first
+        #[arg(long, value_name = "ID", default_value = "", requires = "samples")]
+        for_board: String,
         /// Check local tools for this board without installing or running them
         #[arg(long)]
         board: Option<String>,
@@ -225,8 +232,13 @@ pub enum Command {
     New {
         name: String,
         /// Board ID from starters, or emulator
-        #[arg(long, required_unless_present = "chip")]
+        #[arg(long, required_unless_present_any = ["chip", "sample"])]
         board: Option<String>,
+        /// Copy a sample from `starters --samples`, for the board in --zephyr-board
+        #[arg(long, value_name = "ID", requires = "zephyr_board", conflicts_with_all = [
+            "board", "chip", "blink", "probe", "release", "analyze", "optimization", "defines",
+        ])]
+        sample: Option<String>,
         /// Let STM32CubeMX or STM32CubeMX2 create it for a chip, such as STM32G071RB
         #[arg(long, conflicts_with_all = [
             "board", "zephyr_board", "blink", "probe", "release", "analyze", "optimization", "defines",
@@ -275,6 +287,12 @@ pub enum Command {
         keep_board: bool,
         #[command(flatten)]
         wiring: BoardWiring,
+    },
+    /// Show the versions of Zephyr and of the nRF Connect SDK, and which one
+    /// builds this project
+    Sdk {
+        #[command(subcommand)]
+        command: Option<SdkCommand>,
     },
     /// Write the project file: which chip, and how to reach it
     Init {
@@ -840,6 +858,20 @@ fn switch(text: &str) -> Result<bool, String> {
         "off" => Ok(false),
         _ => Err("write on or off".into()),
     }
+}
+
+#[derive(Subcommand)]
+pub enum SdkCommand {
+    /// Build this project with a version from now on
+    Use {
+        /// Such as ncs-2.9.2 or zephyr-4.5.1, or `auto` for any
+        version: String,
+    },
+    /// Install a version of the nRF Connect SDK beside the others
+    Install {
+        /// Such as 2.9.2
+        version: String,
+    },
 }
 
 #[derive(Clone, Copy, ValueEnum)]

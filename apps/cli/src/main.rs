@@ -18,7 +18,7 @@ use std::{
 use api::*;
 use arguments::{
     Arguments, Break, Command, ConfigCommand, DevicesCommand, MemoryCommand, OptionsCommand,
-    PeripheralCommand, StateAction,
+    PeripheralCommand, SdkCommand, StateAction,
 };
 use clap::Parser as _;
 use client::Client;
@@ -825,6 +825,25 @@ fn run(arguments: Arguments) -> Result<bool> {
             Ok(true)
         }
         Command::Starters {
+            samples: Some(words),
+            for_board,
+            ..
+        } => {
+            let samples = client::samples::find(&start, &for_board, &words);
+            if json {
+                print_json(&samples);
+                return Ok(true);
+            }
+            for sample in &samples {
+                let mark = if sample.knows_board { "*" } else { " " };
+                print_line(&format!("{mark} {:<56} {}", sample.id, sample.name));
+            }
+            if samples.is_empty() {
+                return Err(format!("No sample fits {words}. Try fewer letters."));
+            }
+            Ok(true)
+        }
+        Command::Starters {
             board: Some(board), ..
         }
         | Command::Install {
@@ -878,6 +897,32 @@ fn run(arguments: Arguments) -> Result<bool> {
         }
         Command::New {
             name,
+            sample: Some(sample),
+            zephyr_board,
+            git,
+            ..
+        } => {
+            let sample = client::samples::get(&start, &zephyr_board, &sample)?;
+            let folder = client::samples::create(&start, &name, &sample, &zephyr_board)?;
+            let note = git.then(|| versions::start_project(&folder)).flatten();
+            if json {
+                print_json(
+                    &serde_json::json!({"folder": folder, "sample": sample, "git_note": note}),
+                );
+            } else {
+                print_line(&format!(
+                    "Created {}\nBuilds with {}",
+                    folder.display(),
+                    tools::zephyr_name(&sample.version)
+                ));
+                if let Some(note) = note {
+                    print_line(&note);
+                }
+            }
+            Ok(true)
+        }
+        Command::New {
+            name,
             chip: Some(chip),
             git,
             ..
@@ -907,6 +952,7 @@ fn run(arguments: Arguments) -> Result<bool> {
             name,
             board,
             chip: None,
+            sample: None,
             zephyr_board,
             blink,
             probe,
@@ -942,6 +988,10 @@ fn run(arguments: Arguments) -> Result<bool> {
                     print_line(&note);
                 }
             }
+            Ok(true)
+        }
+        Command::Sdk { command } => {
+            sdk(&folder, command, json)?;
             Ok(true)
         }
         Command::NewBoard {
@@ -1038,6 +1088,61 @@ fn find_tools() -> [(Tool, Option<PathBuf>); 16] {
 }
 
 /// Downloads these tools, or all that are missing.
+fn sdk(folder: &Path, command: Option<SdkCommand>, json: bool) -> Result<()> {
+    let versions = match command {
+        None => client::sdk::versions(folder),
+        Some(SdkCommand::Use { version }) => {
+            let id = if version == "auto" { "" } else { &version };
+            client::sdk::choose(folder, id)?
+        }
+        Some(SdkCommand::Install { version }) => {
+            let version = version.trim_start_matches("ncs-").trim_start_matches('v');
+            let mut shown = None;
+            let place = tools::install_nordic(version, |bytes| {
+                let percent = (bytes * 100 / tools::NORDIC_SIZE).min(100);
+                if shown != Some(percent) && std::io::stderr().is_terminal() {
+                    eprint!("\rnRF Connect SDK {version}: {percent}%");
+                    shown = Some(percent);
+                }
+                true
+            });
+            if shown.is_some() {
+                eprintln!();
+            }
+            let place = place.map_err(|why| format!("nRF Connect SDK {version}: {why}"))?;
+            if json {
+                print_json(&serde_json::json!({"id": format!("ncs-{version}"), "folder": place}));
+            } else {
+                print_line(&format!("Installed in {}", place.display()));
+                print_line(&format!("Use it with `blinkwright sdk use ncs-{version}`"));
+            }
+            return Ok(());
+        }
+    };
+    if json {
+        print_json(&versions);
+        return Ok(());
+    }
+    for one in &versions.installed {
+        let is_used = versions.used.as_ref() == Some(one);
+        let mark = if is_used { "*" } else { " " };
+        print_line(&format!("{mark} {:<16} {}", one.id, one.folder.display()));
+    }
+    for id in &versions.available {
+        print_line(&format!("  {id:<16} not installed"));
+    }
+    if let (Some(wanted), None) = (&versions.wanted, &versions.used) {
+        let name = tools::zephyr_name(wanted);
+        print_line(&format!(
+            "This project wants {name}, which is not installed."
+        ));
+    } else if let (None, Some(named)) = (&versions.wanted, &versions.named) {
+        let name = tools::zephyr_name(named);
+        print_line(&format!("The files of this project name {name}."));
+    }
+    Ok(())
+}
+
 fn install(mut wanted: Vec<Tool>, accepted: bool, json: bool) -> Result<()> {
     let chosen = !wanted.is_empty();
     if wanted.is_empty() {
@@ -1290,6 +1395,7 @@ impl Session {
             | Command::New { .. }
             | Command::Init { .. }
             | Command::NewBoard { .. }
+            | Command::Sdk { .. }
             | Command::Doctor
             | Command::Install { .. }
             | Command::Mcp { .. } => {

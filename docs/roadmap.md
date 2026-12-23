@@ -354,7 +354,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** Do everything that a Zephyr project needs in Blinkwright: first for Nordic, then for each chip that Zephyr knows.
 
-4 of 12 functions done, 0 in preview.
+7 of 13 functions done, 0 in preview.
 
 ### Work to do
 
@@ -376,8 +376,35 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [ ] Zephyr: divide the flash in partitions, with MCUboot and settings
 - [ ] Zephyr: several builds side by side, with their own board, overlays and options
 - [ ] Zephyr: programs for several cores and with MCUboot through sysbuild, and signed images
-- [ ] Zephyr: explain errors of the devicetree and of Kconfig, and lead to the place
-- [ ] Install and choose versions of the nRF Connect SDK, and see the modules of a workspace
-- [ ] Start a project from a sample of Zephyr or of the nRF Connect SDK
+- [x] Zephyr: explain errors of the devicetree and of Kconfig, and lead to the place
+- [x] Install and choose versions of the nRF Connect SDK for each project
+- [ ] See the modules of a workspace, and install a missing one with a button
+- [x] Start a project from a sample of Zephyr or of the nRF Connect SDK
 - [ ] Zephyr: update a program over a serial port or Bluetooth with MCUmgr
 - [ ] Zephyr: run tests with Twister, emulated and on a board
+
+## 13. Open any project
+
+**Goal:** Open a folder made with another tool, see what it needs, get that with one button, and build. For STM32, Nordic, Raspberry Pi Pico and ESP32.
+
+0 of 8 functions done, 0 in preview.
+
+### Work to do
+
+1. Recognise each project by its files: which tool made it, which chip or board, which SDK in which version, which compiler and which packages. Show it in one list with what is there and what is missing.
+2. Install the missing parts from that list, with their size and licence, and never ask the user to open a terminal. Several versions of an SDK can stay side by side, and each project remembers its own.
+3. One place for all packages and SDKs, with what is installed, what it is for, how much space it takes, and a way to remove it.
+4. Build projects of Keil and IAR: with their own program if it is installed, or with the Arm GNU compiler after showing what cannot be translated, such as startup files, linker files and assembler.
+5. Design each page for two people. A beginner sees one clear next step and a safe choice. A professional sees versions, paths and commands behind one click, and can change them.
+6. Test with real projects from GitHub, a fixed commit of each: STM32CubeMX with CMake and with a makefile, STM32CubeIDE, Keil, IAR, nRF Connect SDK, Zephyr, Pico SDK, ESP-IDF and PlatformIO. Write down for each what worked without help.
+
+### Functions
+
+- [ ] Recognise a project of another tool, and list what it needs and what is missing
+- [ ] Install everything that an opened project needs with one button
+- [ ] One page for all packages and SDKs: install, see their size, keep several versions, remove
+- [ ] Build projects of Keil and IAR, with their program or with the Arm GNU compiler
+- [ ] Open projects with a makefile, such as those of STM32CubeMX, without a build command
+- [ ] Open projects of PlatformIO for these chips
+- [ ] A list of real projects from GitHub that are opened and built as a test
+- [ ] One clear next step for beginners, and all details one click away for professionals

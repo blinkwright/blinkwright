@@ -90,8 +90,12 @@ pub fn zephyr_boards(workspace: &Path) -> Vec<ZephyrBoard> {
 
 /// The boards that a project brings itself, in `boards/`.
 pub fn own_boards(project: &Path, workspace: &Path) -> Vec<ZephyrBoard> {
-    let folders = children(&project.join("boards"));
-    if folders.iter().all(|f| !f.join("board.yml").is_file()) {
+    let mut folders = children(&project.join("boards"));
+    // VS Code sorts them by manufacturer.
+    let inner: Vec<_> = folders.iter().flat_map(|folder| children(folder)).collect();
+    folders.extend(inner);
+    folders.retain(|folder| folder.join("board.yml").is_file());
+    if folders.is_empty() {
         return Vec::new();
     }
     let makers = chip_makers(workspace);
@@ -120,7 +124,7 @@ fn in_folder(folder: &Path, makers: &HashMap<String, String>) -> Vec<ZephyrBoard
     };
     let mut boards: Vec<_> = files
         .iter()
-        .filter(|file| has(file, &["yaml"]))
+        .filter(|file| has(file, &["yaml", "yml"]))
         .filter_map(|file| board(&read_sdk_metadata(file)?, &described, makers))
         .collect();
     if !boards.is_empty() {

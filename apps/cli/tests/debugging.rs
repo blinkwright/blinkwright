@@ -140,10 +140,18 @@ echo 'testboard|A test board|cpu'
         std::thread::sleep(Duration::from_millis(20));
     }
     project.text(&["status"]);
-    let duplicate = project.run(&["boards"]);
+    let second = project
+        .command()
+        .env("ZEPHYR_TOOLCHAIN_VARIANT", "gnuarmemb")
+        .arg("boards")
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
     fs::write(project.0.join("resume"), "").unwrap();
     let output = listing.wait_with_output().unwrap();
-    assert!(String::from_utf8_lossy(&duplicate.stderr).contains("search for boards is running"));
+    // The second request waits for a search of its own.
+    let second = second.wait_with_output().unwrap();
+    assert!(String::from_utf8_lossy(&second.stdout).contains("testboard"));
     assert!(output.status.success());
     assert!(String::from_utf8_lossy(&output.stdout).contains("testboard"));
     assert!(project.text(&["boards"]).contains("testboard"));

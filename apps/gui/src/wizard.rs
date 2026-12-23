@@ -1,4 +1,5 @@
 //! One draft shared across target selection, examples, location and tool review.
+mod samples;
 mod target;
 
 use crate::preferences::{
@@ -9,6 +10,7 @@ use crate::preferences::{
 use crate::question::{Tone, note, notice};
 use crate::targets::List;
 use api::ChipEntry;
+use client::samples::{self as sdk_samples, Sample};
 use gpui_kit::{
     component::{
         ActiveTheme as _, Disableable as _, WindowExt as _,
@@ -73,6 +75,12 @@ pub struct Wizard {
     /// The board of Zephyr, and whether its light shall blink.
     board: Option<ZephyrBoard>,
     blink: bool,
+    /// Copied in place of the empty program and the light.
+    sample: Option<Sample>,
+    /// Those for the board, or `None` while they are searched.
+    samples: Option<Vec<Sample>>,
+    sample_search: Option<Task<()>>,
+    sample_query: Entity<InputState>,
     /// A chip without a project of its own.
     chip: Option<ChipEntry>,
     /// All chips that an installed CubeMX knows.
@@ -106,8 +114,10 @@ pub fn open(
     });
     let zephyr = cx.new(|cx| InputState::new(window, cx).placeholder("nrf52840dk/nrf52840"));
     let defines = cx.new(|cx| InputState::new(window, cx).placeholder("USE_UART DEBUG_LEVEL=2"));
+    let sample_query =
+        cx.new(|cx| InputState::new(window, cx).placeholder("Search, like bluetooth uart"));
     let view = cx.new(|cx| {
-        for input in [&query, &name, &zephyr, &defines] {
+        for input in [&query, &name, &zephyr, &defines, &sample_query] {
             cx.subscribe_in(
                 input,
                 window,
@@ -140,6 +150,10 @@ pub fn open(
             scan: None,
             board: None,
             blink: false,
+            sample: None,
+            samples: None,
+            sample_search: None,
+            sample_query,
             chip: None,
             defines,
             profile: 0,
@@ -276,6 +290,8 @@ impl Wizard {
         self.selected = project::starter("zephyr").ok();
         self.blink = board.has_led;
         self.board = Some(board.clone());
+        self.sample = None;
+        self.find_samples(board.id.clone(), cx);
         cx.notify();
     }
 
@@ -504,6 +520,9 @@ impl Wizard {
         if let Some(chip) = self.cube.clone() {
             return self.create_with_cube(chip, build, window, cx);
         }
+        if let (Some(sample), Some(board)) = (self.sample.clone(), self.board.clone()) {
+            return self.create_from_sample(sample, board.id, build, window, cx);
+        }
         let Some(entry) = self.selected else { return };
         let result = self.destination(cx).and_then(|_| {
             self.options(cx).create(
@@ -513,6 +532,29 @@ impl Wizard {
             )
         });
         match result {
+            Ok(path) if self.git && self.can_have_git => self.add_git(path, build, window, cx),
+            Ok(path) => self.finish(path, build, window, cx),
+            Err(message) => {
+                self.problem = Some(message);
+                cx.notify();
+            }
+        }
+    }
+
+    fn create_from_sample(
+        &mut self,
+        sample: Sample,
+        board: String,
+        build: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let created = self.destination(cx).and_then(|_| {
+            let name = self.name.read(cx).value();
+            let parent = self.parent.as_ref().unwrap();
+            sdk_samples::create(parent, name.trim(), &sample, &board)
+        });
+        match created {
             Ok(path) if self.git && self.can_have_git => self.add_git(path, build, window, cx),
             Ok(path) => self.finish(path, build, window, cx),
             Err(message) => {
@@ -709,10 +751,11 @@ impl Wizard {
                 title,
                 title,
                 Some(about.into()),
-                self.blink == blink,
+                self.blink == blink && self.sample.is_none(),
                 move |_, cx| {
                     view.update(cx, |this, cx| {
                         this.blink = blink;
+                        this.sample = None;
                         cx.notify();
                     });
                 },
@@ -730,6 +773,7 @@ impl Wizard {
                 "Empty · Zephyr",
                 "A main function, and nothing that needs the board.",
             ))
+            .child(self.sample_list(cx))
     }
 
     /// Nothing creates a project for only the chip, but there are other ways.
@@ -1075,12 +1119,14 @@ impl Render for Wizard {
             .when(self.has_target(), |nav| {
                 let about = match (&self.cube, self.selected) {
                     (Some(chip), _) => chip.tool.name(),
-                    (None, Some(_)) if self.board.is_some() => match self.blink {
-                        true => "Blink · Zephyr",
-                        false => "Empty · Zephyr",
+                    (None, Some(_)) if self.board.is_some() => match (&self.sample, self.blink) {
+                        (Some(sample), _) => sample.name.as_str(),
+                        (None, true) => "Blink · Zephyr",
+                        (None, false) => "Empty · Zephyr",
                     },
                     (None, entry) => entry.map_or("", |entry| entry.example().0),
                 };
+                let about = about.to_owned();
                 let label = v_flex()
                     .gap_1()
                     .text_xs()

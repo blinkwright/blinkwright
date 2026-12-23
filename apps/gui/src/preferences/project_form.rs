@@ -46,6 +46,9 @@ impl<T> From<Result<T, Failure>> for Loading<T> {
 }
 
 pub struct ProjectForm {
+    /// Only a project of Zephyr can choose one.
+    sdks: Option<Entity<super::sdks::Sdks>>,
+    zephyr: String,
     session: Entity<Session>,
     project: Entity<ProjectFile>,
     system: System,
@@ -105,7 +108,16 @@ fn speed_name(khz: u32) -> String {
 impl ProjectForm {
     pub fn new(session: Entity<Session>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let project = session.read(cx).project().clone();
-        cx.observe(&project, |_, _, cx| cx.notify()).detach();
+        cx.observe(&project, |this: &mut Self, project, cx| {
+            let zephyr = project.read(cx).get().build.zephyr.clone();
+            if this.system == System::Zephyr && this.zephyr != zephyr {
+                // Each version has other boards.
+                this.zephyr = zephyr;
+                this.load(ListBoards {}, |this| &mut this.boards, cx);
+            }
+            cx.notify();
+        })
+        .detach();
         let (folder, values) = {
             let file = project.read(cx);
             (file.folder().map(ToOwned::to_owned), file.get().clone())
@@ -193,6 +205,8 @@ impl ProjectForm {
         };
         let suggestion = match &cube {
             Ok(Some(info)) => Some(info.chip.clone()),
+            // These build for a board, which a chip does not name.
+            Ok(None) if system.has_boards() => None,
             Ok(None) => folder.as_deref().and_then(project::suggest_chip),
             Err(_) => None,
         };
@@ -230,7 +244,10 @@ impl ProjectForm {
             .detach();
         }
         let parts = Parts::read(folder.as_deref(), system);
+        let sdks = (system == System::Zephyr).then(|| super::sdks::view(&project, cx));
         let mut this = Self {
+            sdks,
+            zephyr: values.build.zephyr.clone(),
             parts,
             list: List::default(),
             sorting: None,

@@ -94,11 +94,31 @@ pub fn inspect(folder: &Path) -> Result<Vec<Candidate>, String> {
         let root = document.root_element();
         found.extend(match extension(&path).as_str() {
             "cproject" => cubeide::read(&place, root),
-            "uvprojx" => keil::read(&place, root),
+            "uvprojx" | "uvproj" => keil::read(&place, root),
             _ => iar::read(&place, root),
         });
     }
+    // One that can be built here helps the most, and a backup the least.
+    let is_backup = |one: &Candidate| one.file.to_lowercase().contains("backup");
+    found.sort_by_key(|one| (is_backup(one), one.flags.is_none()));
     Ok(found)
+}
+
+/// What to do about a folder that nothing here can build yet.
+pub fn advice(folder: &Path) -> Option<String> {
+    let found = inspect(folder).ok()?.into_iter().next()?;
+    let tool = found.tool.name();
+    Some(match found.flags {
+        Some(_) => format!(
+            "this is a project of {tool}. Import it first, which adds files for CMake: Project \
+             settings → Target, or `blinkwright import --write`"
+        ),
+        None => format!(
+            "this is a project of {tool}, which Blinkwright cannot build yet. Build it there, and \
+             import it to debug its program here: Project settings → Target, or `blinkwright \
+             import --write`"
+        ),
+    })
 }
 
 /// The one with this name, or the first. `file` tells projects apart.
@@ -162,6 +182,15 @@ pub fn plan(folder: &Path, candidate: &Candidate, chip: Option<&str>) -> Result<
             );
         } else {
             files = cmake::files(candidate, flags, chip)?;
+            let old = needing_types(folder, &candidate.sources);
+            if !old.is_empty() {
+                files[0].1 += &cmake::with_types(&old);
+                notes.push(format!(
+                    "Newer compilers need one more header for {}. CMakeLists.txt adds it, and the \
+                     file stays as it is.",
+                    old.join(", ")
+                ));
+            }
             if project.build.program.is_empty() {
                 // The one of STM32CubeIDE is often here too.
                 project.build.program = "build/firmware.elf".into();
@@ -190,6 +219,25 @@ pub fn plan(folder: &Path, candidate: &Candidate, chip: Option<&str>) -> Result<
         notes,
         project,
     })
+}
+
+/// Files that use `caddr_t` without its header, such as `sysmem.c` of older
+/// versions of STM32CubeIDE. Older compilers brought it along with `stdio.h`.
+fn needing_types(folder: &Path, sources: &[String]) -> Vec<String> {
+    let needs = |path: &&String| {
+        let is_small = |size: u64| size < 100_000;
+        let path = folder.join(path);
+        let text = fs::metadata(&path)
+            .is_ok_and(|data| is_small(data.len()))
+            .then(|| fs::read(&path).ok())
+            .flatten();
+        text.is_some_and(|text| {
+            let text = String::from_utf8_lossy(&text);
+            text.contains("caddr_t") && !text.contains("sys/types.h")
+        })
+    };
+    let c = sources.iter().filter(|path| path.ends_with(".c"));
+    c.filter(needs).cloned().collect()
 }
 
 /// Writes a plan. Files that appeared in the meantime stay.
@@ -314,7 +362,10 @@ fn project_files(folder: &Path) -> Result<Vec<PathBuf>, String> {
         .collect();
     let all = here.into_iter().chain(inside);
     let known = |path: &PathBuf| {
-        matches!(extension(path).as_str(), "cproject" | "uvprojx" | "ewp") && path.is_file()
+        matches!(
+            extension(path).as_str(),
+            "cproject" | "uvprojx" | "uvproj" | "ewp"
+        ) && path.is_file()
     };
     Ok(all.filter(known).collect())
 }

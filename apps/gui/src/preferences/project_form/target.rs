@@ -135,6 +135,11 @@ impl ProjectForm {
         )
     }
 
+    fn misses_version(&self, cx: &App) -> bool {
+        let sdks = self.sdks.as_ref();
+        sdks.is_some_and(|sdks| sdks.read(cx).misses_version())
+    }
+
     fn chosen(&self, cx: &App) -> String {
         let target = &self.project.read(cx).get().target;
         let is_board = self.system.has_boards();
@@ -233,6 +238,7 @@ impl ProjectForm {
         v_flex()
             .size_full()
             .gap_2()
+            .children(self.sdks.clone())
             .children(self.suggestions(cx))
             .children(self.cube.as_ref().err().map(|why| muted(why.clone(), cx)))
             .child(
@@ -257,6 +263,8 @@ impl ProjectForm {
                 self.target_option("own-name", &name, about, cx)
             }))
             .map(|page| match (failure, is_waiting) {
+                // The version above already tells what to do.
+                (Some(_), _) if self.misses_version(cx) => page,
                 (Some(why), _) => page.child(question::note(
                     Tone::Warning,
                     "The list cannot be read. Type the exact name instead",

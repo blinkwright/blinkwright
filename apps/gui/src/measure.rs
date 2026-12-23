@@ -990,6 +990,28 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
             cx.update(|_, cx| cx.quit())?;
             return Ok(());
         }
+        if env::var_os("BLINKWRIGHT_BUILD_ERRORS").is_some() {
+            // Needs a project of Zephyr that cannot be built.
+            cx.update(|window, cx| {
+                workbench.update(cx, |this, cx| {
+                    let folder = this.folder.clone().unwrap_or_default();
+                    this.open(folder.join("prj.conf"), window, cx);
+                    this.build(window, cx);
+                })
+            })?;
+            wait(cx, SETTLE * 60).await;
+            // The window shows the problems by itself.
+            for (theme, name) in [
+                (ThemeMode::Dark, "build-errors"),
+                (ThemeMode::Light, "build-errors-light"),
+            ] {
+                cx.update(|window, cx| Theme::change(theme, Some(window), cx))?;
+                wait(cx, SETTLE).await;
+                picture(name, cx).await?;
+            }
+            cx.update(|_, cx| cx.quit())?;
+            return Ok(());
+        }
         if env::var_os("BLINKWRIGHT_ZEPHYR_HELP").is_some() {
             // Needs a project of Zephyr that was built, with mistakes in its files.
             for (file, typed, name) in [
@@ -1149,6 +1171,44 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
             picture("misra-rules", cx).await?;
             cx.update(|window, cx| Theme::change(ThemeMode::Light, Some(window), cx))?;
             picture("misra-rules-light", cx).await?;
+            cx.update(|_, cx| cx.quit())?;
+            return Ok(());
+        }
+        if env::var_os("BLINKWRIGHT_SAMPLES").is_some() {
+            let wizard = cx.update(|window, cx| {
+                let folder = env::temp_dir();
+                let start = crate::wizard::Start::New;
+                crate::wizard::open(start, Some(folder), |_, _, _, _| {}, window, cx)
+            })?;
+            wait(cx, SETTLE * 10).await;
+            cx.update(|window, cx| {
+                wizard.update(cx, |view, cx| {
+                    view.search("nrf54l15dk/nrf54l15/cpuapp", window, cx);
+                    view.show_samples("bluetooth", window, cx);
+                });
+            })?;
+            wait(cx, SETTLE * 20).await;
+            for (theme, name) in [
+                (ThemeMode::Dark, "samples"),
+                (ThemeMode::Light, "samples-light"),
+            ] {
+                cx.update(|window, cx| Theme::change(theme, Some(window), cx))?;
+                wait(cx, SETTLE).await;
+                picture(name, cx).await?;
+            }
+            cx.update(|_, cx| cx.quit())?;
+            return Ok(());
+        }
+        if env::var_os("BLINKWRIGHT_SDK").is_some() {
+            cx.update(|window, cx| {
+                workbench.update(cx, |this, cx| this.open_settings(Page::Target, window, cx));
+            })?;
+            wait(cx, SETTLE * 6).await;
+            for (theme, name) in [(ThemeMode::Dark, "sdk"), (ThemeMode::Light, "sdk-light")] {
+                cx.update(|window, cx| Theme::change(theme, Some(window), cx))?;
+                wait(cx, SETTLE).await;
+                picture(name, cx).await?;
+            }
             cx.update(|_, cx| cx.quit())?;
             return Ok(());
         }

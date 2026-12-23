@@ -20,7 +20,7 @@ use settings::hooks::{FailurePolicy, Stage};
 use tools::Environment;
 
 use crate::{
-    Result, error,
+    Result, error, explain,
     server::{ClientId, Incoming},
 };
 
@@ -134,7 +134,7 @@ impl Job {
         worker
             .send(Incoming::Output(format!("$ {}\n", self.command)))
             .ok();
-        let (built, diagnostics) = run(
+        let (built, output) = run(
             &self.folder,
             shell(&self.command),
             self.compiler.as_deref(),
@@ -143,13 +143,51 @@ impl Job {
             stop,
             None,
         );
+        let mut diagnostics = output.problems;
         if let Some(hint) = diagnostics.iter().find_map(hint) {
             worker.send(Incoming::Output(hint)).ok();
+        }
+        if !built {
+            self.explain(&output.text, &mut diagnostics, worker);
         }
         problems.extend(diagnostics);
         let success =
             built && self.run_hooks("Post-build", &hooks.after, worker, stop, env, &mut problems);
         (success, problems)
+    }
+
+    /// Adds what to do to the messages of the build.
+    fn explain(&self, output: &str, problems: &mut Vec<Problem>, worker: &SyncSender<Incoming>) {
+        let workspace = tools::zephyr_workspace(&self.folder);
+        let mut found = match project::system(&self.folder) {
+            System::Zephyr => explain::zephyr(&self.folder, workspace.as_deref(), output),
+            _ => explain::Explained::default(),
+        };
+        for hint in explain::other(&self.folder, output) {
+            if !found.hints.contains(&hint) {
+                found.hints.push(hint);
+            }
+        }
+        let mut text = String::new();
+        for problem in found.problems.iter().filter(|problem| problem.error) {
+            let file = problem
+                .file
+                .strip_prefix(&self.folder)
+                .unwrap_or(&problem.file);
+            let (file, message) = (file.display(), &problem.message);
+            text.push_str(&format!("  {file}:{}: {message}\n", problem.line));
+        }
+        for hint in &found.hints {
+            text.push_str(&format!("  {hint}\n"));
+        }
+        if !text.is_empty() {
+            let text = format!("\nWhat to do:\n{text}\n");
+            worker.send(Incoming::Output(text)).ok();
+        }
+        // They say the same about the same line, but better.
+        let is_same = |a: &Problem, b: &Problem| a.file == b.file && a.line == b.line;
+        problems.retain(|old| !found.problems.iter().any(|new| is_same(old, new)));
+        problems.splice(0..0, found.problems);
     }
 
     fn run_hooks(
@@ -178,7 +216,7 @@ impl Job {
                 .ok();
             let mut command = Command::new(program);
             command.args(args).env("BLINKWRIGHT_PROJECT", &self.folder);
-            let (ok, diagnostics) = run(
+            let (ok, output) = run(
                 &hook.directory(&self.folder),
                 command,
                 self.compiler.as_deref(),
@@ -187,7 +225,7 @@ impl Job {
                 stop,
                 Some(Instant::now() + Duration::from_secs(u64::from(hook.timeout_seconds))),
             );
-            problems.extend(diagnostics);
+            problems.extend(output.problems);
             if !ok {
                 success = false;
                 worker
@@ -225,7 +263,20 @@ fn environment(
     stop: Option<&AtomicBool>,
 ) -> io::Result<Environment> {
     match project::system(folder) {
-        System::Zephyr => tools::zephyr(folder, compiler),
+        System::Zephyr => {
+            let mut zephyr = tools::zephyr(folder, compiler)?;
+            if project::zephyr::board::needs_root(folder) {
+                // In the form of CMake, which takes the slashes of Windows for signs.
+                let root = folder.to_string_lossy().replace('\\', "/");
+                zephyr.variables.push(("BOARD_ROOT".into(), root.into()));
+            }
+            if let Some(module) = project::zephyr::module_around(folder) {
+                let module = module.to_string_lossy().replace('\\', "/");
+                let name = "EXTRA_ZEPHYR_MODULES";
+                zephyr.variables.push((name.into(), module.into()));
+            }
+            Ok(zephyr)
+        }
         System::EspIdf => match tools::esp_idf() {
             Some(idf) => idf.environment(|command| crate::discovery::query(command, stop)),
             None => Err(io::Error::other(
@@ -239,6 +290,31 @@ fn environment(
             None => Err(tools::missing_pico_sdk()),
         },
         System::Other => Ok(Environment::default()),
+    }
+}
+
+/// CMake keeps the paths of the version of Zephyr that built last. Another one
+/// must begin again, for the same board.
+pub(crate) fn for_this_zephyr(folder: &Path, command: String) -> String {
+    let cache = std::fs::read_to_string(folder.join("build/CMakeCache.txt")).unwrap_or_default();
+    let entry = |name: &str| {
+        let mut lines = cache.lines().filter_map(|line| line.split_once('='));
+        let is_it = |key: &str| key.split_once(':').is_some_and(|(key, _)| key == name);
+        lines.find_map(|(key, value)| is_it(key).then(|| value.to_owned()))
+    };
+    let real = |path: &Path| dunce::canonicalize(path).ok();
+    let used = entry("ZEPHYR_BASE").and_then(|used| real(Path::new(&used)));
+    let now = tools::zephyr_workspace(folder).and_then(|now| real(&now.join("zephyr")));
+    if entry("ZEPHYR_BASE").is_none() || now.is_none() || used == now {
+        return command;
+    }
+    let is_plain = |board: &String| {
+        let known = |c: char| c.is_ascii_alphanumeric() || "_-./@".contains(c);
+        !board.is_empty() && !board.starts_with('-') && board.chars().all(known)
+    };
+    match entry("CACHED_BOARD").filter(is_plain) {
+        Some(board) if command == "west build" => format!("west build -p always -b {board}"),
+        _ => command.replace("west build -p auto", "west build -p always"),
     }
 }
 
@@ -263,33 +339,51 @@ pub(crate) fn boards(folder: &Path, compiler: Option<&Path>) -> Result<Vec<Board
         return Ok(boards.collect());
     }
     let environment = tools::zephyr(folder, compiler)?;
-    let mut west = Command::new(if cfg!(windows) { "west.exe" } else { "west" });
     // The system looks in the search path of Blinkwright, not in the new one.
     let own = environment.folders.iter().map(|folder| {
         let name = format!("west{}", std::env::consts::EXE_SUFFIX);
         folder.join(name)
     });
-    if let Some(own) = own.into_iter().find(|path| path.is_file()) {
-        west = Command::new(own);
-    }
-    environment.apply(&mut west, tools::search_path_for_builds(compiler));
-    if let Some(workspace) = tools::zephyr_workspace(folder) {
-        west.current_dir(workspace);
-    }
-    west.args(["boards", "-f", "{name}|{full_name}|{qualifiers}"]);
+    let program = own.into_iter().find(|path| path.is_file());
+    let program = program.unwrap_or_else(|| if cfg!(windows) { "west.exe" } else { "west" }.into());
+    let workspace = tools::zephyr_workspace(folder);
+    let ask = |with_own: bool| {
+        let mut west = Command::new(&program);
+        environment.apply(&mut west, tools::search_path_for_builds(compiler));
+        if let Some(workspace) = &workspace {
+            west.current_dir(workspace);
+        }
+        west.args(["boards", "-f", "{name}|{full_name}|{qualifiers}"]);
+        if with_own {
+            west.arg("--board-root").arg(folder);
+        }
+        crate::discovery::query(&mut west, None)
+    };
     let has_own = !project::zephyr::board::own(folder).is_empty();
-    if has_own {
-        west.arg("--board-root").arg(folder);
+    let mut output = ask(has_own)?;
+    // One bad board of the project must not hide all of Zephyr.
+    let is_bad = has_own && !output.status.success();
+    if is_bad {
+        output = ask(false)?;
     }
-    let output = crate::discovery::query(&mut west, None)?;
     if !output.status.success() {
         let why = String::from_utf8_lossy(&output.stderr);
         return error(format!("west: {}", why.trim()));
     }
     let mut boards = read_boards(&String::from_utf8_lossy(&output.stdout))?;
-    if let Some(workspace) = tools::zephyr_workspace(folder) {
+    if let Some(workspace) = workspace {
         let mut described = tools::zephyr_boards(&workspace);
-        described.extend(tools::own_boards(folder, &workspace));
+        let own = tools::own_boards(folder, &workspace);
+        if is_bad {
+            // The build tells what is wrong with it.
+            boards.extend(own.iter().map(|board| BoardEntry {
+                id: board.id.clone(),
+                name: board.name.clone(),
+                manufacturer: String::new(),
+                family: String::new(),
+            }));
+        }
+        described.extend(own);
         add_makers(&mut boards, &described);
     }
     Ok(boards)
@@ -365,9 +459,9 @@ fn run(
     worker: &SyncSender<Incoming>,
     stop: Option<&AtomicBool>,
     deadline: Option<Instant>,
-) -> (bool, Vec<Problem>) {
+) -> (bool, Output) {
     if stop.is_some_and(|s| s.load(Ordering::Acquire)) {
-        return (false, Vec::new());
+        return (false, Output::default());
     }
     #[cfg(windows)]
     {
@@ -394,7 +488,7 @@ fn run(
         Err(error) => {
             let text = format!("cannot start the build: {error}\n");
             worker.send(Incoming::Output(text)).ok();
-            return (false, Vec::new());
+            return (false, Output::default());
         }
     };
     let output = child.stdout.take().expect("piped");
@@ -435,9 +529,12 @@ fn run(
             }
         }
         let success = child.wait().is_ok_and(|status| status.success()) && !interrupted;
-        let mut problems = out.join().unwrap_or_default();
-        problems.extend(err.join().unwrap_or_default());
-        (success, problems)
+        let mut output = out.join().unwrap_or_default();
+        let errors = err.join().unwrap_or_default();
+        output.problems.extend(errors.problems);
+        output.text.push('\n');
+        output.text.push_str(&errors.text);
+        (success, output)
     })
 }
 
@@ -503,9 +600,37 @@ pub(super) fn stop_tree(child: &mut Child) -> io::Result<()> {
 const LINE_BYTES: usize = 64 * 1024;
 const MAX_PROBLEMS: usize = 2048;
 const PROBLEM_BYTES: usize = 2 * 1024 * 1024;
+const TEXT_BYTES: usize = 1024 * 1024;
 
-fn follow(folder: &Path, stream: impl Read, worker: &SyncSender<Incoming>) -> Vec<Problem> {
-    let mut problems = Vec::new();
+/// What a command wrote.
+#[derive(Default)]
+struct Output {
+    problems: Vec<Problem>,
+    text: String,
+}
+
+/// Lines without the commands of the compiler, and only the end if it is long.
+#[derive(Default)]
+struct Text(String);
+
+impl Text {
+    fn keep(&mut self, line: &str) {
+        const LONGEST: usize = 2000;
+        if line.len() > LONGEST || line.starts_with('[') {
+            return;
+        }
+        if self.0.len() + line.len() > TEXT_BYTES {
+            let half = self.0.len() / 2;
+            let ends = self.0.match_indices('\n').map(|(index, _)| index);
+            let end = ends.filter(|end| *end >= half).min();
+            self.0.drain(..end.map_or(0, |end| end + 1));
+        }
+        self.0.push_str(line);
+    }
+}
+
+fn follow(folder: &Path, stream: impl Read, worker: &SyncSender<Incoming>) -> Output {
+    let (mut problems, mut kept) = (Vec::new(), Text::default());
     let mut budget = Some(PROBLEM_BYTES);
     let mut reader = BufReader::new(stream);
     let mut line = Vec::new();
@@ -539,6 +664,7 @@ fn follow(folder: &Path, stream: impl Read, worker: &SyncSender<Incoming>) -> Ve
                 problems.push(problem);
             }
         }
+        kept.keep(&text);
         if worker.send(Incoming::Output(text)).is_err() {
             break;
         }
@@ -546,7 +672,10 @@ fn follow(folder: &Path, stream: impl Read, worker: &SyncSender<Incoming>) -> Ve
             break;
         }
     }
-    problems
+    Output {
+        problems,
+        text: kept.0,
+    }
 }
 
 /// Reads `src/main.c:12:5: error: 'x' undeclared`, as GCC and Clang write it.
@@ -595,6 +724,45 @@ mod tests {
         let missing = "fatal error: partition_stm32g564xx.h: No such file or directory";
         assert!(super::hint(&problem(missing)).is_some_and(|hint| hint.contains("g564xx.h")));
         assert!(super::hint(&problem("main.h: No such file or directory")).is_none());
+    }
+
+    #[test]
+    fn another_version_of_zephyr_builds_from_the_beginning() {
+        let name = format!("blinkwright-other-zephyr-{}", std::process::id());
+        let root = std::env::temp_dir().join(name);
+        let app = root.join("app");
+        for (path, text) in [
+            (".west/config", ""),
+            (
+                "zephyr/VERSION",
+                "VERSION_MAJOR = 3\nVERSION_MINOR = 7\nPATCHLEVEL = 0\n",
+            ),
+            ("app/build/CMakeCache.txt", ""),
+        ] {
+            let path = root.join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        }
+        let with = |base: &str, command: &str| {
+            let cache = format!("ZEPHYR_BASE:PATH={base}\nCACHED_BOARD:STRING=a/nrf52810\n");
+            std::fs::write(app.join("build/CMakeCache.txt"), cache).unwrap();
+            for_this_zephyr(&app, command.into())
+        };
+        let same = root.join("zephyr").display().to_string();
+        assert_eq!(with(&same, "west build"), "west build");
+        assert_eq!(
+            with(&same, "west build -p auto -b x"),
+            "west build -p auto -b x"
+        );
+        assert_eq!(
+            with("/gone", "west build"),
+            "west build -p always -b a/nrf52810"
+        );
+        assert_eq!(
+            with("/gone", "west build -p auto -b x"),
+            "west build -p always -b x"
+        );
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
@@ -727,7 +895,7 @@ mod tests {
             "{}\nsrc/main.c:7:2: error: missing\n",
             "x".repeat(LINE_BYTES * 8)
         );
-        let problems = follow(Path::new("."), text.as_bytes(), &sender);
+        let problems = follow(Path::new("."), text.as_bytes(), &sender).problems;
         assert_eq!(problems.len(), 1);
         assert_eq!(problems[0].line, 7);
         let Incoming::Output(first) = events.try_recv().unwrap() else {
@@ -742,7 +910,7 @@ mod tests {
         let text: String = (1..=MAX_PROBLEMS + 3)
             .map(|i| format!("main.c:{i}:2: error: missing\n"))
             .collect();
-        let problems = follow(Path::new("."), text.as_bytes(), &sender);
+        let problems = follow(Path::new("."), text.as_bytes(), &sender).problems;
         assert_eq!(problems.len(), MAX_PROBLEMS);
         let output: Vec<_> = events.try_iter().collect();
         assert_eq!(output.len(), MAX_PROBLEMS + 4);
