@@ -1,9 +1,11 @@
 //! Finds the programs that firmware development needs, and says how to get the
 //! missing ones.
 
+mod boards;
 mod cube;
 mod frameworks;
 mod install;
+mod makers;
 mod nordic;
 mod pico;
 mod platforms;
@@ -21,12 +23,16 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
+pub use boards::{ZephyrBoard, zephyr_boards};
 pub use cube::{
     CUBE_F0, CUBE_F4, TOOLS_VARIABLE, cube_available, cube_database, cube_mx, cube_mx2,
     cube_packages, cube_repository, cube_root,
 };
-pub use frameworks::{Environment, EspIdf, esp_idf, framework_compilers, zephyr, zephyr_workspace};
+pub use frameworks::{
+    Environment, EspIdf, esp_idf, framework_compilers, zephyr, zephyr_builds_for, zephyr_workspace,
+};
 pub use install::{Download, download, install, licence, licence_text};
+pub use makers::{FIRST_MAKERS, GENERIC_MAKER, family, maker, maker_of};
 pub use pico::{PicoBoard, missing_pico_sdk, pico, pico_boards, pico_sdk, pico_version};
 pub use registers::download_registers;
 pub use sdk::{idf_stable_target, idf_version, read_sdk_metadata, zephyr_version};

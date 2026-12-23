@@ -462,6 +462,8 @@ pub const OPTIMIZATIONS: [&str; 6] = ["Og", "O0", "O1", "O2", "O3", "Os"];
 #[serde(default, deny_unknown_fields)]
 pub struct Creation {
     pub zephyr_board: String,
+    /// Let the light of the Zephyr board blink, in place of an empty program.
+    pub blink: bool,
     pub probe: String,
     pub release: bool,
     pub analyze: bool,
@@ -482,6 +484,11 @@ impl Creation {
             {
                 return Err("Choose the generic Zephyr starter and enter a board ID such as nrf52840dk/nrf52840.".into());
             }
+        }
+        if self.blink && self.zephyr_board.is_empty() {
+            return Err(
+                "Name a Zephyr board that has a light, or leave out the blink example.".into(),
+            );
         }
         if !s.stm32()
             && (self.release
@@ -674,17 +681,21 @@ fn generate(
             generate_stm32(files, name, layout, starter, blink, options)?;
         }
         Recipe::Zephyr { blink } => {
+            let has_blink = blink || options.blink;
             files.add(
                 "CMakeLists.txt",
                 &include_str!("../../../firmware/zephyr/CMakeLists.txt")
                     .replace("project(threads)", &format!("project({name})")),
             )?;
-            if blink {
-                project.target.board = starter.id.into();
+            project.target.board = if blink {
+                starter.id.into()
+            } else {
+                options.zephyr_board.clone()
+            };
+            if has_blink {
                 files.add("prj.conf", "CONFIG_GPIO=y\nCONFIG_DEBUG_OPTIMIZATIONS=y\n")?;
                 files.add("src/main.c", include_str!("../templates/zephyr.c"))?;
             } else {
-                project.target.board = options.zephyr_board.clone();
                 files.add("prj.conf", "CONFIG_DEBUG_OPTIMIZATIONS=y\n")?;
                 files.add("src/main.c", "#include <zephyr/kernel.h>\n\nint main(void)\n{\n    k_sleep(K_FOREVER);\n    return 0;\n}\n")?;
             }

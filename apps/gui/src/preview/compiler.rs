@@ -14,7 +14,7 @@ use gpui_kit::{
     prelude::FluentBuilder as _,
     *,
 };
-use project::compiler::{self, Options};
+use project::compiler::{self, Already, Kind, Options};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Tab {
@@ -31,6 +31,9 @@ pub(crate) struct Build {
     original: Options,
     /// Own rules in the file write the map or the exports.
     own_outputs: bool,
+    kind: Kind,
+    /// What the other files of the project switch on themselves.
+    already: Already,
     tab: Tab,
     defines: Entity<InputState>,
     includes: Entity<InputState>,
@@ -55,8 +58,15 @@ pub(crate) fn open(
     let linker_flags = input(options.linker_flags.join(" "));
     let export_name = input(options.export_name.clone());
     let own_outputs = !compiler::outputs_editable(&snapshot.path, &snapshot.text);
+    let kind = compiler::kind(&snapshot.text);
+    let already = match kind {
+        Kind::Starter => Already::default(),
+        Kind::Own => compiler::already(&snapshot.path, &snapshot.text),
+    };
     let view = cx.new(|_| Build {
         snapshot,
+        kind,
+        already,
         original: options.clone(),
         options,
         own_outputs,
@@ -240,7 +250,52 @@ impl Build {
         })
     }
 
+    /// A switch, or the word that the project has it on already.
+    fn toggle_unless(
+        &self,
+        already: bool,
+        id: &'static str,
+        on: bool,
+        set: fn(&mut Options, bool),
+        cx: &Context<Self>,
+    ) -> AnyElement {
+        if already && !on {
+            let text = "Already on in the project";
+            return div().text_sm().child(text).into_any_element();
+        }
+        self.toggle(id, on, set, cx).into_any_element()
+    }
+
+    /// For projects of other tools: what is not chosen stays as it is.
+    fn own_compiler_fields(&self, cx: &Context<Self>) -> Div {
+        let optimization = self.group(
+            "optimization",
+            &["Keep", "Og", "O0", "O1", "O2", "O3", "Os"],
+            &["default", "Og", "O0", "O1", "O2", "O3", "Os"],
+            |o| &mut o.optimization,
+            cx,
+        );
+        let debug = self.group(
+            "debug-info",
+            &["Keep", "Off", "Minimal", "Full"],
+            &["default", "g0", "g1", "g3"],
+            |o| &mut o.debug,
+            cx,
+        );
+        let warnings = self.group(
+            "warnings",
+            &["Keep", "Basic", "Extra", "As errors"],
+            &["default", "basic", "extra", "strict"],
+            |o| &mut o.warnings,
+            cx,
+        );
+        self.compiler_rows(optimization, debug, warnings, cx)
+    }
+
     fn compiler_fields(&self, cx: &Context<Self>) -> Div {
+        if self.kind == Kind::Own {
+            return self.own_compiler_fields(cx);
+        }
         let optimization = self.group(
             "optimization",
             &["Auto", "Og", "O0", "O1", "O2", "O3", "Os"],
@@ -262,7 +317,19 @@ impl Build {
             |o| &mut o.warnings,
             cx,
         );
+        self.compiler_rows(optimization, debug, warnings, cx)
+    }
+
+    fn compiler_rows(
+        &self,
+        optimization: impl IntoElement,
+        debug: impl IntoElement,
+        warnings: impl IntoElement,
+        cx: &Context<Self>,
+    ) -> Div {
+        let is_own = self.kind == Kind::Own;
         let opt_hint = match self.options.optimization.as_str() {
+            "default" if is_own => "Debug and Release stay as the project sets them.",
             "default" => "Auto uses Og in Debug and O2 in Release.",
             "Os" => "Favor smaller firmware in both profiles.",
             "Og" => "Keep source stepping practical in both profiles.",
@@ -270,11 +337,13 @@ impl Build {
             _ => "Optimize for speed. Stepping may skip source lines.",
         };
         let debug_hint = match self.options.debug.as_str() {
+            "default" => "Stays as the project sets it.",
             "g0" => "Source breakpoints and variables will be unavailable.",
             "g1" => "Line numbers only. Local variables may be unavailable.",
             _ => "Include source lines, variables and macros in the ELF.",
         };
         let warning_hint = match self.options.warnings.as_str() {
+            "default" => "Stay as the project sets them.",
             "strict" => "Any warning stops the build, including driver warnings.",
             "extra" => "Enable common and additional checks (-Wall -Wextra).",
             _ => "Enable common checks (-Wall).",
@@ -299,7 +368,10 @@ impl Build {
 
     fn linker_fields(&self, cx: &Context<Self>) -> Div {
         let options = &self.options;
-        let gc = self.toggle(
+        let already = self.already;
+        let has_nano = options.nano || already.nano;
+        let gc = self.toggle_unless(
+            already.gc_sections,
             "gc-sections",
             options.gc_sections,
             |o, on| o.gc_sections = on,
@@ -313,7 +385,8 @@ impl Build {
             |o, on| o.float_printf = on,
             cx,
         );
-        let nano = self.toggle(
+        let nano = self.toggle_unless(
+            already.nano,
             "nano",
             options.nano,
             |o, on| {
@@ -341,7 +414,7 @@ impl Build {
                 nano,
                 cx,
             ))
-            .when(options.nano, |page| {
+            .when(has_nano, |page| {
                 page.child(row(
                     "Decimals in printf",
                     Some("The small library prints %f only with this. Takes several KiB."),
@@ -349,12 +422,10 @@ impl Build {
                     cx,
                 ))
             })
-            .child(row(
-                "C library heap",
-                Some("printf and malloc need it. It grows after .bss without a limit check, so leave room for the stack."),
-                heap,
-                cx,
-            ))
+            .when(self.kind == Kind::Starter, |page| {
+                let about = "printf and malloc need it. It grows after .bss without a limit check, so leave room for the stack.";
+                page.child(row("C library heap", Some(about), heap, cx))
+            })
             .child(text_field(
                 "Libraries",
                 "Names without -l, separated by commas. For example, m adds sin and sqrt.",
@@ -372,7 +443,7 @@ impl Build {
     fn output_fields(&self, cx: &Context<Self>) -> Div {
         if self.own_outputs {
             return v_flex().gap_2().py_4().text_sm().child(
-                "This CMakeLists.txt has its own map or export rules, so they are not changed here.",
+                "This CMakeLists.txt has its own rules for output files, so they are not changed here.",
             ).child(muted("Go back to the source to edit them. The other two pages still work.", cx));
         }
         let options = &self.options;
@@ -383,12 +454,21 @@ impl Build {
             |o| &mut o.map,
             cx,
         );
+        let has_map = self.already.map && options.map == "off";
+        let map = if has_map {
+            let text = "Already on in the project";
+            div().text_sm().child(text).into_any_element()
+        } else {
+            map.into_any_element()
+        };
         let map_hint = match options.map.as_str() {
+            _ if has_map => "Firmware size reads regions and files from it.",
             "off" => "Firmware size will not show regions and files.",
             "cross" => "Also lists which files use each symbol. The map gets longer.",
             _ => "Writes firmware.map. Firmware size reads regions and files from it.",
         };
-        let usage = self.toggle(
+        let usage = self.toggle_unless(
+            self.already.memory_usage,
             "memory-usage",
             options.memory_usage,
             |o, on| o.memory_usage = on,
@@ -597,9 +677,15 @@ impl Render for Build {
                 "Apply to editor",
             )
         } else {
+            let hint = match self.kind {
+                Kind::Starter => "CMakeLists.txt   ·   Settings apply to both Debug and Release.",
+                Kind::Own => {
+                    "They are added to what the project sets itself, for both Debug and Release."
+                }
+            };
             (
                 "Build options",
-                "CMakeLists.txt   ·   Settings apply to both Debug and Release.",
+                hint,
                 self.fields(cx),
                 "Cancel",
                 "Review changes",

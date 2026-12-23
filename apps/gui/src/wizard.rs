@@ -1,13 +1,17 @@
 //! One draft shared across target selection, examples, location and tool review.
+mod target;
+
 use crate::preferences::{
     StarterTools, Subject,
     controls::{choice, muted, option},
     starter_tools,
 };
 use crate::question::{Tone, note, notice};
+use crate::targets::List;
+use api::ChipEntry;
 use gpui_kit::{
     component::{
-        ActiveTheme as _, Disableable as _, Sizable as _, WindowExt as _,
+        ActiveTheme as _, Disableable as _, WindowExt as _,
         button::{Button, ButtonVariants as _},
         checkbox::Checkbox,
         h_flex,
@@ -20,6 +24,8 @@ use gpui_kit::{
 };
 use project::{CubeChip, STARTERS, Starter};
 use std::{path::PathBuf, rc::Rc};
+use target::{Found, KINDS, Target};
+use tools::ZephyrBoard;
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Start {
@@ -40,9 +46,6 @@ const STEPS: [(Step, &str); 4] = [
     (Step::Details, "Project"),
     (Step::Review, "Tools"),
 ];
-/// More rows only make the search slower.
-const MOST_ROWS: usize = 100;
-
 type Open = Rc<dyn Fn(PathBuf, bool, &mut Window, &mut App)>;
 
 pub struct Wizard {
@@ -51,8 +54,10 @@ pub struct Wizard {
     query: Entity<InputState>,
     name: Entity<InputState>,
     zephyr: Entity<InputState>,
-    boards: Vec<String>,
-    board_scan: Option<Task<()>>,
+    /// All that can be chosen, and the key of what is.
+    list: List<Target>,
+    chosen: String,
+    scan: Option<Task<()>>,
     defines: Entity<InputState>,
     profile: usize,
     optimization: usize,
@@ -65,6 +70,11 @@ pub struct Wizard {
     /// Being created, which takes a moment with a repository.
     creating: bool,
     selected: Option<&'static Starter>,
+    /// The board of Zephyr, and whether its light shall blink.
+    board: Option<ZephyrBoard>,
+    blink: bool,
+    /// A chip without a project of its own.
+    chip: Option<ChipEntry>,
     /// All chips that an installed CubeMX knows.
     catalog: Rc<Vec<CubeChip>>,
     /// CubeMX creates the project for this chip, in place of a starter.
@@ -73,70 +83,6 @@ pub struct Wizard {
     watching: Option<Subscription>,
     problem: Option<String>,
     open: Open,
-}
-
-enum Target {
-    Starter(&'static Starter),
-    /// For Zephyr.
-    Board(String),
-    /// Only CubeMX has something for it. The first of its packages.
-    Cube(CubeChip),
-}
-
-/// The chips without a starter, each only once.
-fn cube_targets<'a>(catalog: &'a [CubeChip], query: &str) -> Vec<&'a CubeChip> {
-    let has_starter = |part: &str| STARTERS.iter().any(|s| s.target_name() == part);
-    let mut chips: Vec<&CubeChip> = catalog
-        .iter()
-        .filter(|chip| {
-            let text = format!(
-                "{} {} {}",
-                chip.reference,
-                chip.hardware(),
-                chip.tool.name()
-            );
-            let text = text.to_lowercase();
-            query.split_whitespace().all(|word| text.contains(word))
-        })
-        .collect();
-    chips.dedup_by(|a, b| a.part == b.part);
-    chips.retain(|chip| !has_starter(&chip.part));
-    chips
-}
-
-fn targets(filter: usize, query: &str) -> Vec<&'static Starter> {
-    let query = query.to_lowercase();
-    let mut names = std::collections::HashSet::new();
-    let mut results: Vec<_> = STARTERS
-        .iter()
-        .filter(|s| match filter {
-            1 => s.board().is_none() && !s.emulated() && !s.chip.is_empty(),
-            2 => s.board().is_some(),
-            3 => s.emulated(),
-            _ => true,
-        })
-        .filter(|s| {
-            let text = format!(
-                "{} {} {} {} {} {}",
-                s.target_name(),
-                s.label,
-                s.id,
-                s.framework,
-                s.hardware(),
-                s.example().0
-            )
-            .to_lowercase();
-            query.split_whitespace().all(|word| text.contains(word))
-        })
-        .filter(|s| names.insert(s.target_name()))
-        .collect();
-    if !query.trim().is_empty() {
-        results.sort_by_key(|s| {
-            !s.id.eq_ignore_ascii_case(query.trim())
-                && !s.target_name().eq_ignore_ascii_case(query.trim())
-        });
-    }
-    results
 }
 
 pub fn open(
@@ -168,6 +114,7 @@ pub fn open(
                 |this: &mut Wizard, _, event, window, cx| match event {
                     InputEvent::Change => {
                         this.problem = None;
+                        this.refresh(cx);
                         cx.notify();
                     }
                     InputEvent::PressEnter { .. } => this.next(window, cx),
@@ -188,8 +135,12 @@ pub fn open(
             cube: None,
             query,
             zephyr,
-            boards: Vec::new(),
-            board_scan: None,
+            list: List::default(),
+            chosen: String::new(),
+            scan: None,
+            board: None,
+            blink: false,
+            chip: None,
             defines,
             profile: 0,
             optimization: 0,
@@ -209,8 +160,9 @@ pub fn open(
     view.update(cx, |this, cx| {
         this.look_for_git(cx);
         if start != Start::Demo {
-            this.scan_boards(cx);
-            this.read_catalog(cx);
+            this.list.set(target::entries(&Found::default()));
+            this.refresh(cx);
+            this.look(cx);
         }
     });
     let dialog_view = view.clone();
@@ -218,7 +170,7 @@ pub fn open(
     window.close_all_dialogs(cx);
     window.open_dialog(cx, move |dialog, _, _| {
         dialog
-            .w(px(834.))
+            .w(px(940.))
             .p_0()
             .centered()
             .on_ok(|_, _, _| false)
@@ -243,7 +195,15 @@ impl Wizard {
     pub fn choose_cube(&mut self, chip: CubeChip, window: &mut Window, cx: &mut Context<Self>) {
         self.query
             .update(cx, |input, cx| input.set_value(&chip.part[..9], window, cx));
+        self.chosen = chip.part.to_lowercase();
         self.choose(&Target::Cube(chip), window, cx);
+    }
+
+    #[cfg(feature = "measure")]
+    pub fn search(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.query
+            .update(cx, |input, cx| input.set_value(text.to_owned(), window, cx));
+        self.refresh(cx);
     }
 
     #[cfg(feature = "measure")]
@@ -273,65 +233,50 @@ impl Wizard {
 
     pub fn select(&mut self, entry: &'static Starter, cx: &mut Context<Self>) {
         self.selected = Some(entry);
+        self.chosen = entry.target_name().to_lowercase();
         self.cube = None;
+        self.board = None;
+        self.chip = None;
         self.problem = None;
         cx.notify();
     }
 
-    fn choices(&self, cx: &App) -> Vec<Target> {
-        let query = self.query.read(cx).value().trim().to_ascii_lowercase();
-        let starters = targets(self.filter, &query).into_iter();
-        let mut choices: Vec<_> = starters.map(Target::Starter).collect();
-        if matches!(self.filter, 0 | 2) {
-            let boards = self.boards.iter().filter(|id| {
-                let text = format!("{id} nordic zephyr empty");
-                query.split_whitespace().all(|word| text.contains(word))
-            });
-            choices.extend(boards.cloned().map(Target::Board));
-        }
-        if matches!(self.filter, 0 | 1) {
-            let chips = cube_targets(&self.catalog, &query).into_iter();
-            choices.extend(chips.cloned().map(Target::Cube));
-        }
-        choices
-    }
-
-    fn chosen(&self, target: &Target, cx: &App) -> bool {
-        let id = self.zephyr.read(cx).value();
-        let is_zephyr = self.selected.is_some_and(|entry| entry.id == "zephyr");
-        match target {
-            Target::Starter(entry) if entry.id == "zephyr" => {
-                is_zephyr && !self.boards.iter().any(|board| board == id.as_ref())
-            }
-            Target::Starter(entry) => self
-                .selected
-                .is_some_and(|own| own.target_name() == entry.target_name()),
-            Target::Board(board) => is_zephyr && board == id.as_ref(),
-            Target::Cube(chip) => {
-                let own = self.cube.as_ref().filter(|_| self.selected.is_none());
-                own.is_some_and(|own| own.part == chip.part)
-            }
-        }
+    /// Shows what fits the search and the tab.
+    fn refresh(&mut self, cx: &mut Context<Self>) {
+        let query = self.query.read(cx).value();
+        let kind = self.filter;
+        self.list.filter(&query, |target| target.is_kind(kind));
+        cx.notify();
     }
 
     fn choose(&mut self, target: &Target, window: &mut Window, cx: &mut Context<Self>) {
-        let entry = match target {
-            Target::Starter(entry) => entry,
-            Target::Board(_) => project::starter("zephyr").unwrap(),
-            Target::Cube(chip) => {
-                self.selected = None;
-                return self.select_cube(chip.clone(), cx);
+        self.selected = None;
+        self.cube = None;
+        self.board = None;
+        self.chip = None;
+        match target {
+            Target::Starter(entry) => {
+                if entry.id == "zephyr" {
+                    self.zephyr
+                        .update(cx, |input, cx| input.set_value("", window, cx));
+                }
+                self.select(entry, cx);
             }
-        };
-        if entry.id == "zephyr" {
-            let id = match target {
-                Target::Board(id) => id.clone(),
-                _ => String::new(),
-            };
-            self.zephyr
-                .update(cx, |input, cx| input.set_value(id, window, cx));
+            Target::Board(board) => self.select_board(board, window, cx),
+            Target::Cube(chip) => self.select_cube(chip.clone(), cx),
+            Target::Chip(chip) => self.chip = Some(chip.clone()),
         }
-        self.select(entry, cx);
+        self.problem = None;
+        cx.notify();
+    }
+
+    fn select_board(&mut self, board: &ZephyrBoard, window: &mut Window, cx: &mut Context<Self>) {
+        self.zephyr
+            .update(cx, |input, cx| input.set_value(&board.id, window, cx));
+        self.selected = project::starter("zephyr").ok();
+        self.blink = board.has_led;
+        self.board = Some(board.clone());
+        cx.notify();
     }
 
     /// Lets CubeMX create the project, also for the chip of a starter.
@@ -347,14 +292,20 @@ impl Wizard {
     }
 
     fn has_target(&self) -> bool {
+        self.has_start() || self.chip.is_some()
+    }
+
+    /// Something creates a project for the target.
+    fn has_start(&self) -> bool {
         self.selected.is_some() || self.cube.is_some()
     }
 
     fn label(&self, cx: &App) -> String {
-        match (self.selected, &self.cube) {
-            (Some(entry), _) => self.target_label(entry, cx),
-            (None, Some(chip)) => chip.part.clone(),
-            (None, None) => String::new(),
+        match (self.selected, &self.cube, &self.chip) {
+            (Some(entry), ..) => self.target_label(entry, cx),
+            (None, Some(chip), _) => chip.part.clone(),
+            (None, None, Some(chip)) => chip.name.clone(),
+            (None, None, None) => String::new(),
         }
     }
 
@@ -369,29 +320,9 @@ impl Wizard {
         chips.cloned().collect()
     }
 
-    fn read_catalog(&mut self, cx: &mut Context<Self>) {
-        let read = cx
-            .background_executor()
-            .spawn(async { project::cube_chips() });
-        cx.spawn(async move |this, cx| {
-            let chips = read.await;
-            this.update(cx, |this, cx| {
-                this.catalog = Rc::new(chips);
-                cx.notify();
-            })
-            .ok();
-        })
-        .detach();
-    }
-
     #[cfg(test)]
-    pub fn target_names(&self, cx: &App) -> Vec<String> {
-        let names = self.choices(cx).into_iter().map(|target| match target {
-            Target::Starter(entry) => entry.target_name(),
-            Target::Board(id) => id,
-            Target::Cube(chip) => chip.part,
-        });
-        names.collect()
+    pub fn target_names(&self) -> Vec<String> {
+        self.list.shown().map(|one| one.name.to_string()).collect()
     }
 
     #[cfg(any(test, feature = "measure"))]
@@ -401,11 +332,20 @@ impl Wizard {
 
     #[cfg(any(test, feature = "measure"))]
     pub fn set_catalog(&mut self, chips: Vec<CubeChip>, cx: &mut Context<Self>) {
-        self.catalog = Rc::new(chips);
-        cx.notify();
+        self.scan = None;
+        let found = Found {
+            cubes: chips,
+            ..Found::default()
+        };
+        self.list.set(target::entries(&found));
+        self.catalog = Rc::new(found.cubes);
+        self.refresh(cx);
     }
 
     fn target_label(&self, entry: &Starter, cx: &App) -> String {
+        if let Some(board) = &self.board {
+            return board.name.clone();
+        }
         if entry.id == "zephyr" {
             let value = self.zephyr.read(cx).value();
             if !value.trim().is_empty() {
@@ -422,6 +362,7 @@ impl Wizard {
         };
         if entry.id == "zephyr" {
             options.zephyr_board = self.zephyr.read(cx).value().trim().to_owned();
+            options.blink = self.blink && self.board.is_some();
         } else if entry.stm32() {
             options.probe = ["auto", "stlink", "jlink"][self.probe].into();
             options.release = self.profile % 2 == 1;
@@ -459,30 +400,24 @@ impl Wizard {
     }
 
     #[cfg(test)]
-    pub(crate) fn board_ids(&self) -> &[String] {
-        &self.boards
-    }
-
-    #[cfg(test)]
     pub(crate) fn without_git(&mut self) {
         self.git = false;
     }
 
-    fn scan_boards(&mut self, cx: &mut Context<Self>) {
-        self.boards.clear();
-        self.board_scan = None;
-        let Some(parent) = self.parent.clone() else {
-            return;
-        };
-
-        let scan = cx
-            .background_executor()
-            .spawn(async move { client::setup::nordic_boards(&parent) });
-        self.board_scan = Some(cx.spawn(async move |this, cx| {
-            let boards = scan.await;
+    /// Reads the lists of all programs that know chips or boards.
+    fn look(&mut self, cx: &mut Context<Self>) {
+        let folder = self.parent.clone().unwrap_or_default();
+        let look = cx.background_executor().spawn(async move {
+            let found = target::look(&folder);
+            (target::entries(&found), found.cubes)
+        });
+        self.scan = Some(cx.spawn(async move |this, cx| {
+            let (entries, cubes) = look.await;
             this.update(cx, |this, cx| {
-                this.boards = boards;
-                cx.notify();
+                this.scan = None;
+                this.list.set(entries);
+                this.catalog = Rc::new(cubes);
+                this.refresh(cx);
             })
             .ok();
         }));
@@ -518,16 +453,16 @@ impl Wizard {
     pub fn next(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let step = match self.step {
             Step::Target => {
-                let list = self.choices(cx);
-                if !list.iter().any(|e| self.chosen(e, cx)) {
-                    if list.len() != 1 {
+                if !self.is_shown() {
+                    let Some(only) = self.list.only().cloned() else {
                         return;
-                    }
-                    self.choose(&list[0], window, cx);
+                    };
+                    self.chosen = only.key;
+                    self.choose(&only.item, window, cx);
                 }
                 Step::Application
             }
-            Step::Application if self.asks_itself() => return,
+            Step::Application if self.asks_itself() || !self.has_start() => return,
             Step::Application => Step::Details,
             Step::Details => {
                 if let Err(message) = self.destination(cx) {
@@ -537,6 +472,9 @@ impl Wizard {
                 }
                 let (subject, target_set) = match (&self.cube, self.selected) {
                     (Some(chip), _) => (Subject::Cube(chip.clone()), true),
+                    (None, Some(_)) if self.board.is_some() => {
+                        (Subject::Board(self.board.clone().unwrap()), true)
+                    }
                     (None, Some(entry)) => {
                         let board = self.options(cx).zephyr_board;
                         let is_set = !entry.chip.is_empty() || !board.is_empty();
@@ -552,6 +490,11 @@ impl Wizard {
             Step::Review => return,
         };
         self.go(step, window, cx);
+    }
+
+    /// The chosen target is one of those that the list shows.
+    fn is_shown(&self) -> bool {
+        self.has_target() && self.list.shown().any(|entry| entry.key == self.chosen)
     }
 
     pub fn create(&mut self, build: bool, window: &mut Window, cx: &mut Context<Self>) {
@@ -687,7 +630,7 @@ impl Wizard {
                     if this.step == Step::Details {
                         this.parent = Some(path);
                         this.look_for_git(cx);
-                        this.scan_boards(cx);
+                        this.look(cx);
                         this.problem = None;
                         cx.notify();
                     }
@@ -699,64 +642,36 @@ impl Wizard {
     }
 
     fn target(&self, cx: &Context<Self>) -> Div {
-        let list = self.choices(cx);
         let view = cx.entity();
-        let tabs = choice(
-            "target-types",
-            ["All", "Chips", "Boards", "Emulator"],
-            self.filter,
-            move |filter, _, cx| {
+        let tabs = choice("target-types", KINDS, self.filter, move |filter, _, cx| {
+            view.update(cx, |this, cx| {
+                this.filter = filter;
+                this.refresh(cx);
+            });
+        });
+        let count = match self.scan.is_some() {
+            true => "Reading the lists of chips and boards…".to_owned(),
+            false if self.list.len() == 1 => "1 target".to_owned(),
+            false => format!("{} targets", self.list.len()),
+        };
+        let (view, other) = (cx.entity(), cx.entity());
+        let list = self.list.view(
+            &self.chosen,
+            move |maker, _, cx| {
                 view.update(cx, |this, cx| {
-                    this.filter = filter;
-                    cx.notify();
+                    this.list.choose_maker(maker);
+                    this.refresh(cx);
                 });
             },
+            move |entry, window, cx| {
+                other.update(cx, |this, cx| {
+                    this.choose(&entry.item, window, cx);
+                    this.chosen.clone_from(&entry.key);
+                });
+            },
+            cx,
         );
-        let count = list.len();
-        let rows = list
-            .into_iter()
-            .take(MOST_ROWS)
-            .enumerate()
-            .map(|(index, target)| {
-                let view = cx.entity();
-                let (name, description) = match &target {
-                    Target::Board(id) => (
-                        id.clone(),
-                        "Nordic · Zephyr · Empty application".to_string(),
-                    ),
-                    Target::Starter(entry) => (entry.target_name(), entry.hardware()),
-                    Target::Cube(chip) => (
-                        chip.part.clone(),
-                        format!("{} · {}", chip.hardware(), chip.tool.name()),
-                    ),
-                };
-                option(
-                    ("project-target", index),
-                    name,
-                    Some(description.into()),
-                    self.chosen(&target, cx),
-                    move |window, cx| view.update(cx, |this, cx| this.choose(&target, window, cx)),
-                    cx,
-                )
-                .flex_none()
-            });
-        let empty = "No matching starter. Try a shorter search or open an existing project.";
-        let results = v_flex()
-            .id("targets")
-            .flex_1()
-            .min_h_0()
-            .overflow_y_scroll()
-            .gap_1()
-            .when(count == 0, |rows| rows.child(muted(empty, cx)))
-            .children(rows)
-            .when(count > MOST_ROWS, |rows| {
-                let more = format!("{} more. Type a part of the name.", count - MOST_ROWS);
-                rows.child(muted(more, cx).py_2())
-            })
-            .when(self.catalog.is_empty() && self.filter < 2, |rows| {
-                let more = "Install STM32CubeMX to choose from nearly all STM32 chips here.";
-                rows.child(muted(more, cx).py_2())
-            });
+        let without_cube = self.scan.is_none() && self.catalog.is_empty() && self.filter < 2;
         v_flex()
             .flex_1()
             .min_h_0()
@@ -766,17 +681,146 @@ impl Wizard {
                 h_flex()
                     .justify_between()
                     .child(tabs)
-                    .child(muted(format!("{count} targets"), cx)),
+                    .child(muted(count, cx)),
             )
-            .child(results)
+            .child(list)
+            .when(without_cube, |page| {
+                let more =
+                    "With STM32CubeMX, new projects are possible for nearly all STM32 chips.";
+                page.child(muted(more, cx))
+            })
+    }
+
+    fn hardware(&self) -> String {
+        match (&self.board, self.selected, &self.cube, &self.chip) {
+            (Some(board), ..) => format!("{} · {}", board.id, board.manufacturer),
+            (_, Some(entry), ..) => entry.hardware(),
+            (_, _, Some(chip), _) => chip.hardware(),
+            (.., Some(chip)) => chip.manufacturer.clone(),
+            _ => String::new(),
+        }
+    }
+
+    /// The empty program or the light, for a board of Zephyr.
+    fn zephyr_examples(&self, board: &ZephyrBoard, cx: &Context<Self>) -> Div {
+        let example = |blink: bool, title: &'static str, about: &'static str| {
+            let view = cx.entity();
+            option(
+                title,
+                title,
+                Some(about.into()),
+                self.blink == blink,
+                move |_, cx| {
+                    view.update(cx, |this, cx| {
+                        this.blink = blink;
+                        cx.notify();
+                    });
+                },
+                cx,
+            )
+        };
+        v_flex()
+            .gap_1()
+            .when(board.has_led, |list| {
+                let about = "Toggle the LED that the board describes.";
+                list.child(example(true, "Blink · Zephyr", about))
+            })
+            .child(example(
+                false,
+                "Empty · Zephyr",
+                "A main function, and nothing that needs the board.",
+            ))
+    }
+
+    /// Nothing creates a project for only the chip, but there are other ways.
+    fn ways(&self, chip: &ChipEntry, cx: &Context<Self>) -> Div {
+        let boards = self.list.all().filter_map(|entry| match &entry.item {
+            Target::Board(board) if board.has_chip(&chip.name) => Some((entry, board)),
+            _ => None,
+        });
+        let boards = boards.enumerate().map(|(index, (entry, board))| {
+            let view = cx.entity();
+            let is_chosen = self.board.as_ref() == Some(board);
+            let board = board.clone();
+            option(
+                ("start-board", index),
+                entry.name.clone(),
+                Some(entry.about.clone()),
+                is_chosen,
+                move |window, cx| {
+                    view.update(cx, |this, cx| this.select_board(&board, window, cx));
+                },
+                cx,
+            )
+        });
+        let boards: Vec<_> = boards.collect();
+        let name = chip.name.clone();
+        let existing = Button::new("existing-project")
+            .label("Open an existing project…")
+            .on_click(cx.listener(move |this, _, _, cx| this.open_existing(name.clone(), cx)));
+        v_flex()
+            .gap_2()
+            .when(chip.probes.is_empty(), |page| {
+                page.child(note(
+                    Tone::Warning,
+                    "Blinkwright cannot debug this core yet",
+                    "It can edit and build the project. Debugging needs a Cortex-M, or a chip of \
+                     Espressif.",
+                    cx,
+                ))
+            })
+            .child(match boards.is_empty() {
+                true => note(
+                    Tone::Info,
+                    "No new project for this chip yet",
+                    "Open one that exists, for example from the tools of the manufacturer. \
+                     Blinkwright builds and debugs it.",
+                    cx,
+                ),
+                false => v_flex()
+                    .child("Start from a board with this chip")
+                    .child(muted(
+                        "For your own board, choose the closest one. Its pins can be changed later.",
+                        cx,
+                    )),
+            })
+            .child(h_flex().child(existing))
+            .children(boards)
+    }
+
+    fn open_existing(&mut self, chip: String, cx: &mut Context<Self>) {
+        let answer = cx.prompt_for_paths(PathPromptOptions {
+            files: false,
+            directories: true,
+            multiple: false,
+            prompt: Some("Open project".into()),
+        });
+        let window = cx.active_window();
+        cx.spawn(async move |this, cx| {
+            let Ok(Ok(Some(mut paths))) = answer.await else {
+                return;
+            };
+            let (Some(path), Some(window)) = (paths.pop(), window) else {
+                return;
+            };
+            window
+                .update(cx, |_, window, cx| {
+                    this.update(cx, |this, cx| match target::use_chip(&path, &chip) {
+                        Ok(()) => this.finish(path, false, window, cx),
+                        Err(message) => {
+                            this.problem = Some(message);
+                            cx.notify();
+                        }
+                    })
+                    .ok();
+                })
+                .ok();
+        })
+        .detach();
     }
 
     fn application(&self, cx: &Context<Self>) -> Div {
-        let entry = self.selected;
-        let hardware = match (entry, &self.cube) {
-            (Some(entry), _) => entry.hardware(),
-            (None, chip) => chip.as_ref().map(CubeChip::hardware).unwrap_or_default(),
-        };
+        let entry = self.selected.filter(|_| self.board.is_none());
         let name = entry.map(|entry| entry.target_name());
         let starters = STARTERS.iter().filter(|s| Some(s.target_name()) == name);
         let starters = starters.map(|s| {
@@ -791,47 +835,53 @@ impl Wizard {
                 cx,
             )
         });
-        let packages = self
-            .packages()
-            .into_iter()
-            .enumerate()
-            .map(|(index, chip)| {
-                let view = cx.entity();
-                let is_chosen = self.cube.as_ref() == Some(&chip);
-                let title = match chip.package.as_str() {
-                    "" => chip.reference.clone(),
-                    package => format!("{package} · {}", chip.reference),
-                };
-                option(
-                    ("cube-package", index),
-                    title,
-                    None,
-                    is_chosen,
-                    move |_, cx| view.update(cx, |this, cx| this.select_cube(chip.clone(), cx)),
-                    cx,
-                )
-                .flex_none()
-            });
-        let packages: Vec<_> = packages.collect();
-        let first = self.packages().into_iter().next();
-        let cube = first.map(|chip| {
-            let about = "Creates the project with a file for pins and clocks. Choose the \
-                package of your chip.";
-            v_flex()
-                .gap_1()
-                .pt_2()
-                .child(format!("Set up with {}", chip.tool.name()))
-                .child(muted(about, cx))
-                .children(packages)
-        });
         v_flex()
             .gap_3()
             .child(self.label(cx))
-            .child(muted(hardware, cx))
+            .child(muted(self.hardware(), cx))
             .children(starters)
-            .children(cube)
+            .children(self.board.as_ref().map(|b| self.zephyr_examples(b, cx)))
+            .children(self.chip.as_ref().map(|chip| self.ways(chip, cx)))
+            .children(self.cube_packages(cx))
             .when(self.asks_itself(), |page| page.child(self.needs_window(cx)))
-            .children(self.starter().map(|entry| muted(entry.tools, cx)))
+            .children(
+                entry
+                    .filter(|_| self.cube.is_none())
+                    .map(|entry| muted(entry.tools, cx)),
+            )
+    }
+
+    /// Lets CubeMX create the project, which has to know the package.
+    fn cube_packages(&self, cx: &Context<Self>) -> Option<Div> {
+        let packages = self.packages();
+        let program = packages.first()?.tool.name();
+        let packages = packages.into_iter().enumerate().map(|(index, chip)| {
+            let view = cx.entity();
+            let is_chosen = self.cube.as_ref() == Some(&chip);
+            let title = match chip.package.as_str() {
+                "" => chip.reference.clone(),
+                package => format!("{package} · {}", chip.reference),
+            };
+            option(
+                ("cube-package", index),
+                title,
+                None,
+                is_chosen,
+                move |_, cx| view.update(cx, |this, cx| this.select_cube(chip.clone(), cx)),
+                cx,
+            )
+            .flex_none()
+        });
+        let about = "Creates the project with a file for pins and clocks. Choose the package of \
+                     your chip.";
+        Some(
+            v_flex()
+                .gap_1()
+                .pt_2()
+                .child(format!("Set up with {program}"))
+                .child(muted(about, cx))
+                .children(packages),
+        )
     }
 
     /// CubeMX would wait for an answer that nobody can see.
@@ -880,6 +930,11 @@ impl Wizard {
             .child(buttons)
     }
 
+    /// The user writes the name of a board that no list has.
+    fn names_board(&self) -> bool {
+        self.board.is_none() && self.starter().is_some_and(|s| s.id == "zephyr")
+    }
+
     fn details(&self, cx: &Context<Self>) -> Div {
         let folder = self
             .parent
@@ -925,49 +980,21 @@ impl Wizard {
                         .child(checkbox),
                 )
             })
-            .when(self.starter().is_some_and(|s| s.id == "zephyr"), |v| {
-                let query = self.zephyr.read(cx).value().trim().to_ascii_lowercase();
-                let choices = self
-                    .boards
-                    .iter()
-                    .filter(|s| s.contains(&query))
-                    .enumerate()
-                    .map(|(i, id)| {
-                        let board = id.clone();
-                        let input = self.zephyr.clone();
-                        Button::new(("zephyr-id", i))
-                            .small()
-                            .label(id.clone())
-                            .on_click(move |_, window, cx| {
-                                input.update(cx, |input, cx| {
-                                    input.set_value(board.clone(), window, cx)
-                                });
-                            })
-                    });
-                v.gap_2()
-                    .child(
-                        h_flex()
-                            .gap_3()
-                            .child(div().w(px(144.)).child("Zephyr board ID"))
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .child(Input::new(&self.zephyr).cleanable(true)),
-                            ),
-                    )
-                    .when(!self.boards.is_empty(), |v| {
-                        v.child(muted(
-                            "Local nRF52 targets · type to filter, enter another ID or leave blank",
-                            cx,
-                        ))
-                        .child(h_flex().flex_wrap().gap_1().children(choices))
-                    })
-                    .when(self.boards.is_empty(), |v| {
-                        v.child(muted(
-                            "Optional. Leave blank to choose a board in project settings later.",
-                            cx,
-                        ))
-                    })
+            .when(self.names_board(), |v| {
+                v.child(
+                    h_flex()
+                        .gap_3()
+                        .child(div().w(px(144.)).child("Zephyr board ID"))
+                        .child(
+                            div()
+                                .flex_1()
+                                .child(Input::new(&self.zephyr).cleanable(true)),
+                        ),
+                )
+                .child(muted(
+                    "Leave it empty to choose a board in the project settings later.",
+                    cx,
+                ))
             })
             .when(self.starter().is_some_and(|s| s.stm32()), |v| {
                 v.child(self.setting(
@@ -1048,6 +1075,10 @@ impl Render for Wizard {
             .when(self.has_target(), |nav| {
                 let about = match (&self.cube, self.selected) {
                     (Some(chip), _) => chip.tool.name(),
+                    (None, Some(_)) if self.board.is_some() => match self.blink {
+                        true => "Blink · Zephyr",
+                        false => "Empty · Zephyr",
+                    },
                     (None, entry) => entry.map_or("", |entry| entry.example().0),
                 };
                 let label = v_flex()
@@ -1106,12 +1137,9 @@ impl Render for Wizard {
                 .child(self.tools.clone().unwrap()),
         };
         let enabled = match self.step {
-            Step::Target => {
-                let list = self.choices(cx);
-                list.len() == 1 || list.iter().any(|s| self.chosen(s, cx))
-            }
+            Step::Target => self.list.only().is_some() || self.is_shown(),
             Step::Details => self.destination(cx).is_ok(),
-            Step::Application => !self.asks_itself(),
+            Step::Application => self.has_start() && !self.asks_itself(),
             _ => true,
         };
         let buttons = h_flex()
@@ -1192,21 +1220,5 @@ impl Render for Wizard {
                 )
                 .when(!asks, |page| page.child(buttons)),
         )
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::targets;
-    #[test]
-    fn search_distinguishes_custom_pcbs_boards_and_emulated_targets() {
-        assert_eq!(targets(1, "esp32c6")[0].id, "esp32c6");
-        assert_eq!(targets(1, "ESP32-S3")[0].id, "esp32s3");
-        assert_eq!(targets(2, "401re").len(), 1);
-        assert_eq!(targets(2, "401re hal")[0].id, "nucleo-f401re-hal");
-        assert_eq!(targets(1, "401re")[0].id, "stm32f401re");
-        assert!(targets(1, "blink").is_empty());
-        assert_eq!(targets(3, "")[0].id, "emulator");
-        assert!(targets(0, "no-such-part").is_empty());
     }
 }

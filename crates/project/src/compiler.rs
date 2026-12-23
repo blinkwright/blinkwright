@@ -1,10 +1,15 @@
 //! Review only the exact Arm starter settings: compiler, linker and output files.
-//! Leave project sources and SDK rules alone.
+//! Leave project sources and SDK rules alone. For all other projects, `own`
+//! adds marked blocks.
+mod own;
+
+pub use own::{Already, already};
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeSet, path::Path};
 
 pub(crate) const PROFILE: &str = "$<$<CONFIG:Debug>:-Og> $<$<CONFIG:Release>:-O2>";
-const UNSUPPORTED: &str = "Open a Blinkwright STM32 starter CMakeLists.txt. For custom build rules, edit the source directly.";
+const UNSUPPORTED: &str = "The build lines of this starter were changed by hand, so this window would overwrite them. Edit CMakeLists.txt directly.";
+const NOT_CMAKE: &str = "Open the CMakeLists.txt in the folder of the project.";
 const OWN_OUTPUTS: &str = "This CMakeLists.txt has its own map or export rules. Edit them in the source to avoid writing the same files twice.";
 const START: &str = "target_compile_options(firmware PRIVATE -mcpu=";
 const DEFINES: &str = "target_compile_definitions(firmware PRIVATE ";
@@ -12,7 +17,8 @@ const INCLUDE: &str = "target_include_directories(firmware PRIVATE \"${CMAKE_CUR
 const LINK: &str = "target_link_options(firmware PRIVATE -Wl,";
 const LIBRARIES: &str = "target_link_libraries(firmware PRIVATE -l";
 const REPORTS: &str = "target_link_options(firmware PRIVATE \"-Wl,";
-const EXPORTS: &str = "add_custom_command(TARGET firmware POST_BUILD\n";
+const EXPORT: &str = "add_custom_command(TARGET ";
+const EXPORTS: &str = " POST_BUILD\n";
 const EXPORTS_END: &str = "\n  VERBATIM)\n";
 const GC: &str = "-Wl,--gc-sections";
 const FLOAT: &str = "-Wl,-u,_printf_float";
@@ -41,6 +47,23 @@ const MANAGED: [&str; 18] = [
     "plugin",
     "format",
 ];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    /// Made by Blinkwright, which knows all of its build lines.
+    Starter,
+    /// Everything else, such as projects of STM32CubeMX. A setting that is not
+    /// chosen stays as the files of the project have it.
+    Own,
+}
+
+pub fn kind(text: &str) -> Kind {
+    if text.contains(START) {
+        Kind::Starter
+    } else {
+        Kind::Own
+    }
+}
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
@@ -109,16 +132,22 @@ impl Options {
     /// What differs from `before`, as setting, old and new value for a person.
     pub fn changes(&self, before: &Self) -> Vec<(&'static str, String, String)> {
         let on = |v: bool| if v { "On" } else { "Off" }.to_owned();
+        const UNSET: &str = "As the project sets it";
+        // Only a starter has no such value for the debug information.
+        let is_own = |o: &Self| o.debug == "default" || before.debug == "default";
         let level = |o: &Self| match o.optimization.as_str() {
+            "default" if is_own(o) => UNSET.into(),
             "default" => "Auto".into(),
             o => o.to_owned(),
         };
         let debug = |o: &Self| match o.debug.as_str() {
+            "default" => UNSET.into(),
             "g0" => "Off".into(),
             "g1" => "Minimal".into(),
             _ => "Full".to_owned(),
         };
         let warnings = |o: &Self| match o.warnings.as_str() {
+            "default" => UNSET.into(),
             "strict" => "As errors".into(),
             "extra" => "Extra".into(),
             _ => "Basic".to_owned(),
@@ -208,24 +237,12 @@ impl Options {
     }
 
     fn include_lines(&self) -> Result<String, String> {
-        let mut seen = BTreeSet::new();
-        let mut dirs = String::new();
-        for dir in &self.includes {
-            if dir.len() > 256
-                || self.includes.len() > 64
-                || !seen.insert(dir)
-                || !dir
-                    .bytes()
-                    .all(|c| c.is_ascii_alphanumeric() || b"_./- ".contains(&c))
-                || dir
-                    .split('/')
-                    .any(|p| p.trim() != p || matches!(p, "" | "." | ".."))
-            {
-                return Err("Use distinct project folders such as include or lib/sensors, separated by commas. Use forward slashes and omit ../.".into());
-            }
-            dirs.push_str(&format!("{INCLUDE}{dir}\")\n"));
-        }
-        Ok(dirs)
+        check_folders(&self.includes)?;
+        let lines = self
+            .includes
+            .iter()
+            .map(|dir| format!("{INCLUDE}{dir}\")\n"));
+        Ok(lines.collect())
     }
 
     fn linker_lines(&self) -> Result<String, String> {
@@ -277,6 +294,11 @@ impl Options {
         if !reports.is_empty() {
             lines = format!("{REPORTS}{}\")\n", reports.join(","));
         }
+        Ok(lines + &self.export_lines("firmware")?)
+    }
+
+    /// The rule that writes HEX and BIN after `program` was linked.
+    fn export_lines(&self, program: &str) -> Result<String, String> {
         let fill = match self.bin_fill.as_str() {
             "00" => "",
             "FF" => " --gap-fill 0xFF",
@@ -308,11 +330,11 @@ impl Options {
         .filter(|(on, ..)| *on)
         .collect();
         if files.is_empty() {
-            return Ok(lines);
+            return Ok(String::new());
         }
-        lines.push_str(EXPORTS);
+        let mut lines = format!("{EXPORT}{program}{EXPORTS}");
         for (_, format, fill, extension) in &files {
-            lines.push_str(&format!("  COMMAND \"${{CMAKE_OBJCOPY}}\" -O {format}{fill} \"$<TARGET_FILE:firmware>\" {name}.{extension}\n"));
+            lines.push_str(&format!("  COMMAND \"${{CMAKE_OBJCOPY}}\" -O {format}{fill} \"$<TARGET_FILE:{program}>\" {name}.{extension}\n"));
         }
         let names: Vec<_> = files.iter().map(|f| format!("{name}.{}", f.3)).collect();
         lines.push_str(&format!("  BYPRODUCTS {}{EXPORTS_END}", names.join(" ")));
@@ -347,6 +369,24 @@ impl Options {
             + &self.linker_lines()?
             + &self.output_lines()?)
     }
+}
+
+fn check_folders(folders: &[String]) -> Result<(), String> {
+    let mut seen = BTreeSet::new();
+    let all_differ = folders.iter().all(|dir| seen.insert(dir));
+    let is_wrong = |dir: &String| {
+        dir.len() > 256
+            || !dir
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || b"_./- ".contains(&c))
+            || dir
+                .split('/')
+                .any(|p| p.trim() != p || matches!(p, "" | "." | ".."))
+    };
+    if folders.len() > 64 || !all_differ || folders.iter().any(is_wrong) {
+        return Err("Use distinct project folders such as include or lib/sensors, separated by commas. Use forward slashes and omit ../.".into());
+    }
+    Ok(())
 }
 
 fn check_linker_flags(flags: &[String]) -> Result<(), String> {
@@ -419,10 +459,7 @@ fn words(text: &str) -> Vec<String> {
     text.split_whitespace().map(String::from).collect()
 }
 
-fn parse<'a>(path: &Path, text: &'a str) -> Result<Block<'a>, String> {
-    if !path.file_name().is_some_and(|s| s == "CMakeLists.txt") {
-        return Err(UNSUPPORTED.into());
-    }
+fn parse(text: &str) -> Result<Block<'_>, String> {
     let mut starts = text.match_indices(START);
     let (Some((start, _)), None) = (starts.next(), starts.next()) else {
         return Err(UNSUPPORTED.into());
@@ -536,12 +573,15 @@ impl Options {
             }
             .into();
         }
-        let Some((exports, _)) = rest
-            .strip_prefix(EXPORTS)
-            .and_then(|text| text.split_once(EXPORTS_END))
-        else {
-            return;
-        };
+        let exports = rest
+            .strip_prefix(EXPORT)
+            .and_then(|text| text.split_once(EXPORTS_END));
+        if let Some((exports, _)) = exports {
+            self.read_exports(exports);
+        }
+    }
+
+    fn read_exports(&mut self, exports: &str) {
         self.hex = exports.contains(" -O ihex ");
         self.bin = exports.contains(" -O binary ");
         if exports.contains("--gap-fill 0xFF") {
@@ -561,6 +601,10 @@ impl Options {
         self.export_name = "firmware".into();
     }
 
+    fn exports_differ(&self, other: &Self) -> bool {
+        self.export_lines("") != other.export_lines("")
+    }
+
     fn same_outputs(&self, other: &Self) -> bool {
         self.output_lines() == other.output_lines()
     }
@@ -574,9 +618,20 @@ fn own_outputs(tail: &str) -> bool {
         .any(|line| line.contains("-Map=") || line.to_ascii_lowercase().contains("objcopy"))
 }
 
+fn check_name(path: &Path) -> Result<(), String> {
+    let is_cmake = path
+        .file_name()
+        .is_some_and(|name| name == "CMakeLists.txt");
+    is_cmake.then_some(()).ok_or_else(|| NOT_CMAKE.into())
+}
+
 pub fn read(path: &Path, text: &str) -> Result<Options, String> {
+    check_name(path)?;
     let text = text.replace("\r\n", "\n");
-    let block = parse(path, &text)?;
+    if kind(&text) == Kind::Own {
+        return own::read(&text);
+    }
+    let block = parse(&text)?;
     let mut options = block.options;
     options.gc_sections |= text[block.span.end..].contains(HAL_GC);
     Ok(options)
@@ -585,13 +640,31 @@ pub fn read(path: &Path, text: &str) -> Result<Options, String> {
 /// Whether the map and the exports follow the settings here, and no own rules.
 pub fn outputs_editable(path: &Path, text: &str) -> bool {
     let text = text.replace("\r\n", "\n");
-    parse(path, &text).is_ok_and(|block| !own_outputs(&text[block.span.end..]))
+    if kind(&text) == Kind::Own {
+        return check_name(path).is_ok() && own::outputs_editable(&text);
+    }
+    parse(&text).is_ok_and(|block| !own_outputs(&text[block.span.end..]))
 }
 
 pub fn draft(path: &Path, text: &str, options: &Options) -> Result<String, String> {
+    check_name(path)?;
     let normalized = text.replace("\r\n", "\n");
-    let block = parse(path, &normalized)?;
-    let tail = &normalized[block.span.end..];
+    let mut result = match kind(&normalized) {
+        Kind::Own => own::draft(path, &normalized, options)?,
+        Kind::Starter => draft_starter(&normalized, options)?,
+    };
+    if text.contains("\r\n") {
+        if normalized.contains('\r') || normalized.replace('\n', "\r\n") != text {
+            return Err("Normalize line endings before changing build options.".into());
+        }
+        result = result.replace('\n', "\r\n");
+    }
+    Ok(result)
+}
+
+fn draft_starter(text: &str, options: &Options) -> Result<String, String> {
+    let block = parse(text)?;
+    let tail = &text[block.span.end..];
     if own_outputs(tail) && !options.same_outputs(&block.options) {
         return Err(OWN_OUTPUTS.into());
     }
@@ -605,16 +678,8 @@ pub fn draft(path: &Path, text: &str, options: &Options) -> Result<String, Strin
             tail = tail.replace(&format!("{HAL_GC}\n"), "").replace(HAL_GC, "");
         }
     }
-    let mut result = normalized[..block.span.start].to_owned();
-    result.push_str(&options.render(block.core, block.analyze)?);
-    result.push_str(&tail);
-    if text.contains("\r\n") {
-        if normalized.contains('\r') || normalized.replace('\n', "\r\n") != text {
-            return Err("Normalize line endings before changing build options.".into());
-        }
-        result = result.replace('\n', "\r\n");
-    }
-    Ok(result)
+    let start = &text[..block.span.start];
+    Ok(start.to_owned() + &options.render(block.core, block.analyze)? + &tail)
 }
 
 pub fn patch(path: &Path, text: &str, patch: serde_json::Value) -> Result<String, String> {

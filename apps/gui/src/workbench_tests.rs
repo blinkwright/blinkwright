@@ -910,7 +910,7 @@ fn a_zephyr_project_needs_a_board(cx: &mut TestAppContext) {
             w.project.update(cx, |file, cx| {
                 file.change(|project| project.target.board = "bbc_microbit".into(), cx);
             });
-            w.open_settings(crate::preferences::Page::Chip, window, cx);
+            w.open_settings(crate::preferences::Page::Target, window, cx);
         });
     });
     cx.run_until_parked();
@@ -1231,7 +1231,12 @@ fn wizard_suggests_only_board_ids_from_the_selected_workspace(cx: &mut TestAppCo
         )
     });
     cx.run_until_parked();
-    wizard.read_with(&cx, |w, _| assert_eq!(w.board_ids(), ["dk/nrf52840"]));
+    wizard.read_with(&cx, |w, _| {
+        let names = w.target_names();
+        for board in ["dk", "other"] {
+            assert!(names.iter().any(|name| name == board), "{names:?}");
+        }
+    });
     cx.simulate_input("nrf52840");
     cx.simulate_keystrokes("enter");
     cx.update(|window, cx| wizard.update(cx, |w, cx| w.next(window, cx)));
@@ -1304,7 +1309,7 @@ fn offers_the_chips_of_cubemx(cx: &mut TestAppContext) {
     assert!(next(&mut cx) == crate::wizard::Step::Details);
     // A starter stays the first choice for its chip.
     search("stm32f401re", &mut cx);
-    let names = wizard.read_with(&cx, |w, cx| w.target_names(cx));
+    let names = wizard.read_with(&cx, |w, _| w.target_names());
     assert_eq!(
         names.iter().filter(|name| *name == "STM32F401RE").count(),
         1
@@ -1496,7 +1501,7 @@ fn memory_region_changes_are_undoable_and_reject_a_stale_file(cx: &mut TestAppCo
 }
 
 #[gpui_kit::test]
-fn memory_dialog_returns_to_overview_and_reviews_before_editing(cx: &mut TestAppContext) {
+fn memory_dialog_returns_to_overview_and_edits_only_when_told(cx: &mut TestAppContext) {
     use crate::preview::{
         Snapshot,
         memory::{self, Page},
@@ -1510,13 +1515,7 @@ fn memory_dialog_returns_to_overview_and_reviews_before_editing(cx: &mut TestApp
     let dialog = cx.update(|window, cx| {
         workbench.update(cx, |w, cx| {
             assert!(w.open(path.clone(), window, cx));
-            let snapshot = Snapshot::new(&w.documents[w.active], cx);
-            memory::open(
-                snapshot,
-                project::preview::blocks(&path, &original).unwrap(),
-                window,
-                cx,
-            )
+            memory::open(Snapshot::new(&w.documents[w.active], cx), window, cx)
         })
     });
     cx.run_until_parked();
@@ -1529,9 +1528,9 @@ fn memory_dialog_returns_to_overview_and_reviews_before_editing(cx: &mut TestApp
         assert!(dialog.read(cx).overview_visible());
         dialog.update(cx, |v, cx| {
             v.go(Page::Split, window, cx);
-            v.sample_split(window, cx);
-            v.advance(window, cx).unwrap();
+            v.type_size(1024, window, cx);
         });
+        // The picture shows it, and the file is still as it was.
         let view = workbench.read(cx);
         assert_eq!(
             view.documents[view.active].editor.read(cx).value().as_ref(),
@@ -1539,13 +1538,9 @@ fn memory_dialog_returns_to_overview_and_reviews_before_editing(cx: &mut TestApp
         );
     });
     cx.run_until_parked();
-    cx.simulate_keystrokes("escape");
-    cx.run_until_parked();
     cx.update(|window, cx| {
-        assert!(!dialog.read(cx).overview_visible());
         dialog.update(cx, |v, cx| {
-            v.advance(window, cx).unwrap();
-            v.advance(window, cx).unwrap();
+            v.apply(window, cx).unwrap();
             assert!(v.overview_visible());
         });
         let view = workbench.read(cx);
@@ -1650,6 +1645,126 @@ fn build_options_show_the_page_with_the_mistake(cx: &mut TestAppContext) {
         assert!(text.contains("BYPRODUCTS app-1.0.hex app-1.0.bin"));
         assert!(text.contains("-Wl,--no-warn-rwx-segments"));
     });
+}
+
+#[gpui_kit::test]
+fn files_of_a_zephyr_build_are_only_to_look_at(cx: &mut TestAppContext) {
+    let project = Project::new("built-files");
+    let folder = project.0.join("firmware/demo");
+    let result = folder.join("build/zephyr/zephyr.dts");
+    fs::create_dir_all(result.parent().unwrap()).unwrap();
+    fs::write(folder.join("build/compile_commands.json"), "[]").unwrap();
+    fs::write(&result, "/ { };\n").unwrap();
+    let (workbench, mut cx) = open(&project, cx);
+    let shown = workbench.read_with(&cx, |w, _| {
+        let last = w.tree_items.last().unwrap();
+        (last.label.to_string(), w.all_files.contains(&result))
+    });
+    assert_eq!(shown, ("Zephyr (read only)".into(), false));
+    cx.update(|window, cx| {
+        workbench.update(cx, |w, cx| assert!(w.open(result.clone(), window, cx)));
+    });
+    cx.run_until_parked();
+    cx.simulate_input("wrong");
+    cx.update(|window, cx| {
+        workbench.update(cx, |w, cx| {
+            w.edit_lines(crate::line_edits::LineCommand::Duplicate, window, cx);
+        });
+    });
+    let text = workbench.read_with(&cx, |w, cx| {
+        let document = w.front().unwrap();
+        assert!(!document.modified);
+        document.editor.read(cx).value().to_string()
+    });
+    assert_eq!(text, "/ { };\n");
+}
+
+/// The headers were not found until the window lost the focus once.
+#[gpui_kit::test]
+fn a_build_tells_clangd_where_the_headers_are(cx: &mut TestAppContext) {
+    let Some(clangd) = tools::find(tools::Tool::Clangd, None) else {
+        eprintln!("skipped: clangd is not installed");
+        return;
+    };
+    let project = Project::new("first-build");
+    let folder = project.0.join("firmware/demo");
+    let (workbench, mut cx) = open(&project, cx);
+    let knows = |cx: &VisualTestContext| {
+        workbench.read_with(cx, |w, cx| w.assistant.read(cx).knows_the_build())
+    };
+    cx.update(|_, cx| {
+        crate::preferences::use_clangd(&clangd, cx);
+        workbench.update(cx, |w, cx| {
+            w.assistant.update(cx, |a, cx| a.start(&folder, cx));
+        });
+    });
+    assert!(!knows(&cx));
+    fs::create_dir_all(folder.join("build")).unwrap();
+    fs::write(folder.join("build/compile_commands.json"), "[]").unwrap();
+    cx.update(|_, cx| {
+        let session = workbench.read(cx).session.clone();
+        let report = api::BuildReport {
+            success: true,
+            cancelled: false,
+            seconds: 1.,
+            problems: Vec::new(),
+        };
+        session.update(cx, |_, cx| {
+            cx.emit(crate::debug::SessionEvent::Built(report))
+        });
+    });
+    cx.run_until_parked();
+    assert!(knows(&cx));
+}
+
+/// The settings lead to the editor of the memory, and are back afterwards.
+#[gpui_kit::test]
+fn project_settings_return_after_the_memory_editor(cx: &mut TestAppContext) {
+    use crate::preferences::Page;
+    let project = Project::new("settings-memory");
+    let folder = project.0.join("firmware/demo");
+    let device = project::create_project(&folder, "device", "stm32f407vg").unwrap();
+    fs::copy(device.join("memory.ld"), folder.join("memory.ld")).unwrap();
+    let (workbench, mut cx) = open(&project, cx);
+    let look = |cx: &mut VisualTestContext| {
+        for _ in 0..3 {
+            cx.executor()
+                .advance_clock(std::time::Duration::from_millis(150));
+            cx.run_until_parked();
+        }
+        cx.update(|window, cx| window.has_active_dialog(cx))
+    };
+    cx.update(|window, cx| {
+        workbench.update(cx, |w, cx| w.open_settings(Page::Memory, window, cx));
+    });
+    cx.run_until_parked();
+    let button = cx
+        .debug_bounds("open-editor")
+        .expect("the page of the memory");
+    cx.simulate_click(button.center(), gpui_kit::Modifiers::default());
+    assert!(look(&mut cx));
+    assert!(cx.debug_bounds("open-editor").is_none());
+    workbench.read_with(&cx, |w, _| {
+        assert!(w.documents[w.active].is(&folder.join("memory.ld")));
+    });
+    cx.update(|window, cx| window.close_dialog(cx));
+    assert!(look(&mut cx));
+    assert!(cx.debug_bounds("open-editor").is_some());
+    cx.update(|window, cx| window.close_dialog(cx));
+    assert!(!look(&mut cx));
+}
+
+/// CubeMX writes this file, and the button once refused it.
+#[gpui_kit::test]
+fn build_options_open_for_a_cubemx_project(cx: &mut TestAppContext) {
+    let project = Project::new("cubemx-build-options");
+    let folder = project.0.join("firmware/demo");
+    let source = "project(sensor C ASM)\n\n# The program\nadd_executable(sensor)\nadd_subdirectory(cmake/stm32cubemx)\n";
+    fs::write(folder.join("CMakeLists.txt"), source).unwrap();
+    let (_workbench, mut cx) = open(&project, cx);
+    cx.update(|window, cx| window.dispatch_action(Box::new(crate::ShowBuildOptions), cx));
+    cx.run_until_parked();
+    assert!(cx.update(|window, cx| window.has_active_dialog(cx)));
 }
 
 /// Both start in the menu and need no engine.

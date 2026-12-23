@@ -12,6 +12,7 @@ use gpui_kit::component::{
     tree::TreeItem,
 };
 
+/// `build` has its own entry for Zephyr, see `built.rs`.
 const IGNORED: &[&str] = &["target", "build", "node_modules"];
 /// Protects against very large folders such as a home folder.
 const MAX_DEPTH: usize = 16;

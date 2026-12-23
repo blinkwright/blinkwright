@@ -144,9 +144,9 @@ impl Workbench {
                                     .xsmall()
                                     .icon(IconName::Cpu)
                                     .label(chip)
-                                    .tooltip("Chip, probe and speed")
+                                    .tooltip("Project settings: target, probe, memory and build")
                                     .on_click(cx.listener(|this, _, window, cx| {
-                                        this.open_settings(Page::Chip, window, cx);
+                                        this.open_settings(Page::Target, window, cx);
                                     })),
                             )
                         })
@@ -349,6 +349,14 @@ impl Workbench {
             .child(div().flex_1().overflow_hidden().child(content))
     }
 
+    /// Whether the file tree shows it only to look at.
+    fn is_made(&self, path: &Path) -> bool {
+        let folder = self.folder.as_deref();
+        folder.is_some_and(|folder| {
+            path.starts_with(folder.join("build")) || crate::built::origin(folder, path).is_some()
+        })
+    }
+
     fn file_panel(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let view = cx.entity();
         let menu_view = view.clone();
@@ -417,6 +425,11 @@ impl Workbench {
         })
         .context_menu(move |_, entry, menu, _, cx| {
             let path = PathBuf::from(entry.item().id.as_str());
+            if menu_view.read(cx).is_made(&path) {
+                let shown = path.clone();
+                let reveal = PopupMenuItem::new(reveal_label());
+                return menu.item(reveal.on_click(move |_, _, cx| cx.reveal_path(&shown)));
+            }
             let open_label = menu_view.read(cx).open_external_label(&path);
             let menu = file_menu(
                 menu,
@@ -716,6 +729,14 @@ impl Workbench {
             )
     }
 
+    /// The build options belong to the whole project, so only its first
+    /// CMakeLists.txt has a button for them.
+    fn preview_title(&self, path: &Path) -> Option<&'static str> {
+        let first = self.folder.as_ref().map(|f| f.join("CMakeLists.txt"));
+        let is_other = path.ends_with("CMakeLists.txt") && first.is_none_or(|own| own != path);
+        project::preview::title(path).filter(|_| !is_other)
+    }
+
     fn pane(&self, index: usize, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let document = &self.documents[index];
         let title = self
@@ -725,6 +746,11 @@ impl Workbench {
         v_flex()
             .size_full()
             .children(title)
+            .children(document.read_only.map(|origin| {
+                let reason =
+                    crate::question::notice(crate::question::Tone::Info, origin.reason(), cx);
+                div().px_3().py_1().child(reason)
+            }))
             .when(crate::config_view::belongs(&document.path()), |panel| {
                 let button = Button::new("project-options").label("Project options");
                 panel.child(file_bar(button, || Box::new(crate::ShowBuildOptions), cx))
@@ -733,7 +759,7 @@ impl Workbench {
                 let button = Button::new("devices").label("Devices and pins");
                 panel.child(file_bar(button, || Box::new(crate::ShowDevices), cx))
             })
-            .when_some(project::preview::title(&document.path()), |panel, title| {
+            .when_some(self.preview_title(&document.path()), |panel, title| {
                 panel.child(
                     h_flex()
                         .px_3()
@@ -748,7 +774,12 @@ impl Workbench {
                         )
                         .child(Button::new("preview-file").small().label(title).on_click(
                             cx.listener(move |this, _, window, cx| {
-                                if let Some(document) = this.documents.get(index) {
+                                let Some(document) = this.documents.get(index) else {
+                                    return;
+                                };
+                                if document.path().ends_with("CMakeLists.txt") {
+                                    this.show_build_options(window, cx);
+                                } else {
                                     crate::preview::show(document, window, cx);
                                 }
                             }),
@@ -794,6 +825,7 @@ impl Workbench {
                     }))
                     .child(
                         Editor::new(&document.editor)
+                            .readonly(document.read_only.is_some())
                             .bordered(false)
                             .p_0()
                             .h(relative(1.))
@@ -1369,7 +1401,7 @@ impl Render for Workbench {
                 this.open_settings(Page::Appearance, window, cx);
             }))
             .on_action(cx.listener(|this, _: &OpenProjectSettings, window, cx| {
-                this.open_settings(Page::Chip, window, cx);
+                this.open_settings(Page::Target, window, cx);
             }))
             .on_action(cx.listener(|this, _: &OpenGuide, window, cx| this.open_guide(window, cx)))
             .on_action(cx.listener(|this, _: &EditMode, _, cx| this.set_mode(Mode::Edit, cx)))
@@ -1399,6 +1431,9 @@ impl Render for Workbench {
             }))
             .on_action(cx.listener(|this, _: &crate::ExportFirmware, window, cx| {
                 this.export_firmware(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &crate::ShowMemory, window, cx| {
+                this.show_memory(window, cx);
             }))
             .on_action(cx.listener(|this, _: &crate::ShowDevices, window, cx| {
                 this.show_devices(window, cx);

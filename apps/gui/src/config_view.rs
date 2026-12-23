@@ -74,7 +74,7 @@ pub(crate) struct ConfigView {
 /// Whether this file keeps such options.
 pub(crate) fn belongs(path: &Path) -> bool {
     path.file_name()
-        .is_some_and(|name| name == "prj.conf" || name == "sdkconfig")
+        .is_some_and(|name| name == "prj.conf" || name == "sdkconfig" || name == ".config")
 }
 
 pub(crate) fn open(

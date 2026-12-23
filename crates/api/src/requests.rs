@@ -505,6 +505,15 @@ pub struct ProbeEntry {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct ChipEntry {
     pub name: String,
+    #[serde(default)]
+    pub manufacturer: String,
+    /// Similar chips, such as `STM32F4`.
+    #[serde(default)]
+    pub family: String,
+    /// What Blinkwright can debug it with. Empty for cores that it does not
+    /// know.
+    #[serde(default)]
+    pub probes: Vec<String>,
     pub sources: Vec<String>,
     /// Versions of the installed catalogs, keyed by source name. Omitted if unknown.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -649,6 +658,7 @@ impl ChipEntry {
     pub fn matches_catalog(&self, query: &str) -> bool {
         let text = query.trim().to_ascii_uppercase();
         self.name.to_ascii_uppercase().contains(&text)
+            || self.manufacturer.to_ascii_uppercase().contains(&text)
             || self.cube_variants.iter().any(|v| v.matches(&text))
             || self
                 .starter_layout
@@ -788,6 +798,12 @@ pub struct BoardEntry {
     /// For the project file.
     pub id: String,
     pub name: String,
+    /// Who makes the chip on it.
+    #[serde(default)]
+    pub manufacturer: String,
+    /// Similar chips, such as `nRF52`.
+    #[serde(default)]
+    pub family: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

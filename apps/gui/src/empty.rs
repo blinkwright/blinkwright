@@ -115,7 +115,7 @@ impl Workbench {
                 cx,
             )
             .on_click(cx.listener(|this, _, window, cx| {
-                this.open_settings(Page::Chip, window, cx);
+                this.open_settings(Page::Target, window, cx);
             })),
         ];
         v_flex()
@@ -266,7 +266,7 @@ impl Workbench {
     ) -> Stateful<Div> {
         card("debug-settings", Symbol::Settings2, label, hint, None, cx).on_click(cx.listener(
             |this, _, window, cx| {
-                this.open_settings(Page::Chip, window, cx);
+                this.open_settings(Page::Target, window, cx);
             },
         ))
     }

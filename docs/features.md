@@ -2,7 +2,7 @@
 
 # Features
 
-**151 of 172 done**, 10 in preview. The order of work is in the [roadmap](roadmap.md).
+**158 of 191 done**, 11 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -60,7 +60,7 @@
 
 ## Code editing
 
-20 of 20 done
+22 of 22 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -75,6 +75,8 @@
 | Settings in one window, applied at once | [● Done](../crates/settings/src/lib.rs) | Editor |
 | Guide for the first start: tools, chip, probe, build | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
 | Settings of the project: chip, probe, interface, speed, build | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
+| Settings of the IDE and of the project in separate windows | [● Done](../apps/gui/src/workbench_tests.rs) | Targets and project settings |
+| Everything about the project in one window: target, probe, memory, build, options, devices and analysis<br><sub>Large editors open from their page and lead back to it</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Targets and project settings |
 | Download clangd for macOS, Windows and Linux<br><sub>Official package, checked before use</sub> | [● Done](../crates/tools/src/install.rs) | Editor |
 | Find all uses of a name | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
 | Rename a symbol in all files | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
@@ -105,7 +107,7 @@
 
 ## Nordic, ESP32 and Zephyr
 
-14 of 18 done
+15 of 30 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -120,6 +122,18 @@
 | Zephyr: devices, pins and settings of the devicetree<br><sub>Warns if two devices share pins or hardware. Saves in an overlay. Tried with Zephyr 4.5 on macOS</sub> | [● Done](../crates/engine/src/devicetree/mod.rs) | Nordic, ESP32 and Zephyr |
 | Zephyr: connect parts to I2C and SPI and choose pins in the devicetree<br><sub>Also turns on the options of the driver. Pins of STM32 and nRF. Built with Zephyr 4.5 on macOS, not yet tried with a real sensor</sub> | [● Done](../crates/engine/src/devicetree/mod.rs) | Nordic, ESP32 and Zephyr |
 | Zephyr: threads with their stacks and state<br><sub>Emulated Cortex-M0, M3, M4 and M33. Tested on an nRF52-DK and an nRF54L15-DK</sub> | [● Done](../crates/engine/tests/session.rs) | Nordic, ESP32 and Zephyr |
+| Zephyr: look at the files of the board, the final devicetree and all options<br><sub>At the end of the file tree after the first build. Only to look at, because a build replaces them</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Zephyr without a second IDE |
+| Zephyr: a board of your own in the project, from a chip or from another board<br><sub>Name, pins, clocks, memory and partitions</sub> | ○ Planned | Zephyr without a second IDE |
+| Zephyr: colours, completion, explanations and errors in devicetree files<br><sub>From the bindings of the installed Zephyr</sub> | ○ Planned | Zephyr without a second IDE |
+| Zephyr: completion, explanations and errors in prj.conf<br><sub>From the Kconfig of the project. Today the list of options does this in its own window</sub> | ○ Planned | Zephyr without a second IDE |
+| Zephyr: divide the flash in partitions, with MCUboot and settings | ○ Planned | Zephyr without a second IDE |
+| Zephyr: several builds side by side, with their own board, overlays and options | ○ Planned | Zephyr without a second IDE |
+| Zephyr: programs for several cores and with MCUboot through sysbuild, and signed images | ○ Planned | Zephyr without a second IDE |
+| Zephyr: explain errors of the devicetree and of Kconfig, and lead to the place | ○ Planned | Zephyr without a second IDE |
+| Install and choose versions of the nRF Connect SDK, and see the modules of a workspace<br><sub>An nRF Connect SDK that is installed already is found today</sub> | ○ Planned | Zephyr without a second IDE |
+| Start a project from a sample of Zephyr or of the nRF Connect SDK | ○ Planned | Zephyr without a second IDE |
+| Zephyr: update a program over a serial port or Bluetooth with MCUmgr | ○ Planned | Zephyr without a second IDE |
+| Zephyr: run tests with Twister, emulated and on a board | ○ Planned | Zephyr without a second IDE |
 | ESP32: program through USB or a serial port<br><sub>Through Espressif's own tools. Tested on an ESP32-C6 both ways, and through the serial port of an emulated ESP32-C3</sub> | [● Done](../crates/engine/tests/esp.rs) | Nordic, ESP32 and Zephyr |
 | ESP32: open and build ESP-IDF projects<br><sub>With the installed ESP-IDF. Built, programmed and debugged on an ESP32-C6</sub> | [● Done](../crates/project/src/system.rs) | Nordic, ESP32 and Zephyr |
 | ESP32: serial monitor that explains a crash with source lines<br><sub>Tested on an ESP32-C6: the lines of a crash were right</sub> | [● Done](../crates/engine/tests/session.rs) | Nordic, ESP32 and Zephyr |
@@ -178,7 +192,7 @@
 
 ## Build and flash
 
-31 of 36 done
+35 of 41 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -198,7 +212,10 @@
 | Board-independent firmware starters<br><sub>Six exact STM32 layouts including STM32F407VG with CCMRAM, local Nordic nRF52 suggestions for Zephyr and eleven ESP-IDF chip targets</sub> | [● Done](../crates/project/src/templates.rs) | Build and projects |
 | Discover MCU names from local vendor catalogs and SDKs<br><sub>Local CubeMX variants, Nordic Zephyr variants, ESP-IDF headers, starter and J-Link names with source versions when available</sub> | [● Done](../crates/engine/src/catalog.rs) | Build and projects |
 | Show target provenance, memory regions and separate build, flash and debug capabilities<br><sub>Source versions, build declarations, reviewed STM32 ranges, J-Link core device names and separate historical flash/debug checks for exact tested combinations</sub> | [● Done](../crates/engine/src/catalog.rs) | Build and projects |
+| Chips and boards grouped by manufacturer and family, in a new project and in the project settings | [● Done](../apps/gui/src/targets.rs) | Targets and project settings |
+| Choose any target that J-Link, ST-LINK or an installed SDK knows, and see what works with it<br><sub>One catalog for the window, the command line and MCP. A chip without a generator is for a project that exists. A name in the list does not promise that the chip can be programmed</sub> | [● Done](../apps/gui/src/wizard/target.rs) | Targets and project settings |
 | Edit linker memory regions with overlap and address checks<br><sub>Numeric GNU ld regions, undo, stale file checks, reviewed bank limits, unassigned gaps and reserved range drafts with independent linker assertions</sub> | [● Done](../crates/project/src/linker.rs) | Build and projects |
+| Divide flash and RAM without calculating: space for a bootloader or for settings, sizes, heap and stack<br><sub>Neighbours move along, with a picture of the result and a warning if two parts are erased together. Exact values can still be typed. Also for the scripts of CubeMX</sub> | [● Done](../crates/project/src/linker/arrange.rs) | Targets and project settings |
 | Map sections, stack, heap and reserved ranges with a link map view<br><sub>GNU ld map coverage, comparisons and reserved ranges. STM32 starter .data and .bss placement, RAM splits and heap and stack reservations. Map coverage and a review before editing. Exact custom FLASH constants and uninitialized RAM buffers. The map shows how much of the stack and heap a stopped program uses</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Build and projects |
 | Configure pre-build and post-build programs and arguments<br><sub>Ordered local before and after programs, literal arguments, working directory, timeout and failure policy. MCP reports activation and counts</sub> | [● Done](../crates/engine/src/build.rs) | Build and projects |
 | Show what a build runs, with the compiler and linker calls<br><sub>Compiler and linker calls are those of the last build. The linker call needs Ninja</sub> | [● Done](../apps/cli/tests/starters.rs) | Build and projects |
@@ -212,6 +229,8 @@
 | Open CubeMX and other project formats as text or in a registered tool<br><sub>CubeMX is found by itself. For others the system decides, or the user chooses an application for each kind of file</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Build and projects |
 | Run external static analysis with MISRA C and other safety rule profiles<br><sub>clang-tidy for all own files of the last build, with findings in the list of problems, on the command line and over MCP. The GCC analyzer for STM32 starters. With Cppcheck, 157 of the 201 rules of MISRA C:2025, or 158 of those of 2012 and 2023, some only in part. Off until the project switches it on. The project chooses the edition and the rules. This is no proof that a program follows MISRA C</sub> | [● Done](../apps/cli/tests/starters.rs) | Build and projects |
 | New project from a chip or a board<br><sub>Welcome screen, searchable targets, compatible applications, destination validation and optional first build. For all other STM32, CubeMX or CubeMX2 creates it, tried for the STM32F411RE and the STM32C5A3ZG on macOS</sub> | [● Done](../apps/cli/tests/starters.rs) | Build and projects |
+| New Zephyr project for any Nordic board of the installed Zephyr<br><sub>An empty program or a blinking light. Built with Zephyr 4.5 on macOS for boards with an nRF51, nRF52, nRF53, nRF54L, nRF54H and nRF91, not run on them. A chip without a board needs one of its own, which is planned</sub> | [● Done](../crates/tools/src/boards.rs) | Targets and project settings |
+| New Zephyr projects for the boards of other manufacturers<br><sub>The same list and generator as for Nordic. Built only for the NUCLEO-F401RE, not run on it. The last page names drivers that the installed Zephyr lacks</sub> | ◐ Preview | Targets and project settings |
 | STM32 HAL blink starters with pinned CubeF0 and CubeF4 packages<br><sub>Those for the F031K6, F401RE and F446RE ran on their boards: the LED pin changed every 500 ms</sub> | [● Done](../crates/engine/tests/stm32.rs) | Build and projects |
 | Open STM32CubeMX projects that use CMake<br><sub>Confirm the chip before the import, open the .ioc file in CubeMX, and let CubeMX 6 generate the code again without its window. Tried with CubeMX 6.19 on macOS</sub> | [● Done](../crates/client/src/cubemx.rs) | Build and projects |
 | Flash and RAM use by region, file and symbol | [● Done](../apps/cli/tests/starters.rs) | Build and projects |

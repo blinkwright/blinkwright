@@ -188,7 +188,7 @@ fn finds_the_headers_of_the_arm_compiler() {
         "file": path,
         "arguments": [
             compilers.join("arm-none-eabi-gcc"), "-mcpu=cortex-m4", "-mthumb",
-            "-DBOARD=7", "-c", path,
+            "-DBOARD=7", "-mfp16-format=ieee", "-fno-reorder-functions", "-c", path,
         ],
     }]);
     let database = folder.join("build/compile_commands.json");
@@ -216,6 +216,7 @@ fn finds_the_headers_of_the_arm_compiler() {
                 diagnostics,
                 ..
             } if p == path => {
+                // Clang does not know two of the options, which Zephyr gives.
                 assert!(diagnostics.is_empty(), "{diagnostics:?}");
                 break;
             }

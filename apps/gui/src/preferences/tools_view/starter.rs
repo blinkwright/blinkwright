@@ -1,7 +1,7 @@
 //! A starter uses the same downloads and cancellation controls as Settings.
 use std::{path::PathBuf, time::Duration};
 
-use client::setup::{Check, Package, inspect, inspect_chip};
+use client::setup::{Check, Package, inspect, inspect_board, inspect_chip};
 use gpui_kit::{
     component::{
         ActiveTheme as _, Icon, IconName, Sizable as _,
@@ -26,6 +26,8 @@ const LOOK_AGAIN: Duration = Duration::from_secs(3);
 #[derive(Clone)]
 pub(crate) enum Subject {
     Starter(&'static Starter),
+    /// An application of Zephyr for it.
+    Board(tools::ZephyrBoard),
     /// CubeMX creates it.
     Cube(CubeChip),
 }
@@ -108,6 +110,7 @@ impl StarterTools {
         cx.background_executor().spawn(async move {
             match subject {
                 Subject::Starter(entry) => inspect(&parent, entry, compiler.as_deref()),
+                Subject::Board(board) => inspect_board(&parent, &board, compiler.as_deref()),
                 Subject::Cube(chip) => inspect_chip(&chip, compiler.as_deref()),
             }
         })
@@ -311,7 +314,7 @@ impl StarterTools {
             let copied = "HAL and CMSIS will be copied into the project’s Drivers folder.";
             let has_drivers = match &self.subject {
                 Subject::Starter(entry) => entry.cube.is_some(),
-                Subject::Cube(_) => false,
+                Subject::Board(_) | Subject::Cube(_) => false,
             };
             let detail = if has_drivers { copied } else { "" };
             return note(Tone::Good, "Ready for the first build", detail, cx);

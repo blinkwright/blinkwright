@@ -4,6 +4,7 @@ mod analysis;
 mod assets;
 mod assistant;
 mod breakpoints;
+mod built;
 mod byte_view;
 mod config_view;
 mod debug;
@@ -37,6 +38,7 @@ mod search;
 mod shell;
 mod size_view;
 mod start;
+mod targets;
 mod vendor_tools;
 mod wizard;
 mod workbench;
@@ -92,6 +94,7 @@ actions!(
         ExportFirmware,
         ShowBuildOptions,
         ShowDevices,
+        ShowMemory,
         ShowBuildPlan,
         AnalyzeCode,
         CheckMisra,
@@ -190,6 +193,7 @@ const COMMANDS: &[NamedAction] = &[
     ("Build options: compiler, linker, HEX and BIN", || {
         Box::new(ShowBuildOptions)
     }),
+    ("Memory regions, stack and heap", || Box::new(ShowMemory)),
     ("Devices and pins of a Zephyr board (devicetree)", || {
         Box::new(ShowDevices)
     }),
@@ -246,7 +250,7 @@ const COMMANDS: &[NamedAction] = &[
     ("Debug layout", || Box::new(DebugMode)),
     ("Light or dark colors", || Box::new(ToggleTheme)),
     ("Settings", || Box::new(OpenSettings)),
-    ("Project settings: chip, probe, build", || {
+    ("Project settings: target, probe, memory, build", || {
         Box::new(OpenProjectSettings)
     }),
     ("Set up step by step", || Box::new(OpenGuide)),
@@ -433,7 +437,8 @@ fn menus(recent: Menu, misra: bool) -> Vec<Menu> {
                 MenuItem::action("Build Commands…", ShowBuildPlan),
                 MenuItem::action("Build Options…", ShowBuildOptions),
                 MenuItem::action("Devices and Pins…", ShowDevices),
-                MenuItem::action("Chip, Probe and Build Settings…", OpenProjectSettings),
+                MenuItem::action("Memory…", ShowMemory),
+                MenuItem::action("Project Settings…", OpenProjectSettings),
             ]),
         ),
         Menu::new("Git").items([

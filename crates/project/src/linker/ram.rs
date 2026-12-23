@@ -1,9 +1,11 @@
 //! Reserve space in the starter's RAM without changing startup or the allocator.
 use super::{custom, for_file, number, parse_regions};
-use std::path::Path;
+use regex::Regex;
+use std::{ops::Range, path::Path, sync::LazyLock};
 
 const STARTER: &str = include_str!("../../../../firmware/boards/common/memory.ld.in");
-const LAYOUT: &str = "Use an STM32 starter with its original SECTIONS and _stack_top definitions. Edit custom layouts in the source editor.";
+const LAYOUT: &str =
+    "This script has no sizes for heap and stack that Blinkwright knows. Edit it as text.";
 
 fn block(heap: u64, stack: u64) -> String {
     format!(
@@ -152,7 +154,29 @@ pub(super) fn custom_span(text: &str) -> Result<std::ops::Range<usize>, String> 
     Ok(l.sections.end..l.reservations.start)
 }
 
+/// STM32CubeMX gives both sizes a name in its scripts.
+static CUBE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?m)^[ \t]*_Min_(Heap|Stack)_Size[ \t]*=[ \t]*([0-9A-Za-z]+)[ \t]*;").unwrap()
+});
+
+/// Where the sizes of the heap and the stack stand in a script of CubeMX.
+fn cube_sizes(source: &str) -> Option<[(u64, Range<usize>); 2]> {
+    let find = |name: &str| {
+        let mut all = CUBE.captures_iter(source).filter(|found| &found[1] == name);
+        let value = all.next()?.get(2)?;
+        // Twice is not what CubeMX writes.
+        all.next()
+            .is_none()
+            .then_some((number(value.as_str()).ok()?, value.range()))
+    };
+    Some([find("Heap")?, find("Stack")?])
+}
+
+/// Bytes for the heap and the stack. `None` if the script reserves nothing.
 pub fn sizes(source: &str) -> Result<Option<(u64, u64)>, String> {
+    if let Some([heap, stack]) = cube_sizes(source) {
+        return Ok(Some((heap.0, stack.0)));
+    }
     layout(&source.replace("\r\n", "\n")).map(|l| l.sizes)
 }
 
@@ -278,9 +302,6 @@ pub(super) fn validate(ram: &super::Region, heap: u64, stack: u64) -> Result<(),
 }
 
 pub fn draft(path: &Path, source: &str, heap: &str, stack: &str) -> Result<String, String> {
-    if path.file_name().and_then(|n| n.to_str()) != Some("memory.ld") {
-        return Err("Choose the STM32 starter's memory.ld file.".into());
-    }
     let entries = for_file(path, source)?;
     for region in &entries {
         region.check()?;
@@ -291,6 +312,21 @@ pub fn draft(path: &Path, source: &str, heap: &str, stack: &str) -> Result<Strin
         .ok_or("Define a writable RAM region first.")?;
     let (heap, stack) = (number(heap)?, number(stack)?);
     validate(ram, heap, stack)?;
+    if let Some(places) = cube_sizes(source) {
+        let mut text = source.to_owned();
+        let mut changes = places
+            .map(|(_, place)| place)
+            .into_iter()
+            .zip([heap, stack]);
+        let (first, second) = (changes.next().unwrap(), changes.next().unwrap());
+        let mut changes = [first, second];
+        // From the end, so that the other place stays right.
+        changes.sort_by_key(|(place, _)| std::cmp::Reverse(place.start));
+        for (place, size) in changes {
+            text.replace_range(place, &format!("{size:#x}"));
+        }
+        return Ok(text);
+    }
     let mut text = source.replace("\r\n", "\n");
     let span = layout(&text)?.reservations;
     text.replace_range(span, &block(heap, stack));
@@ -310,6 +346,17 @@ pub(super) fn restore_endings(source: &str, mut text: String) -> Result<String, 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn changes_heap_and_stack_of_cubemx() {
+        let path = Path::new("STM32F401XX_FLASH.ld");
+        let source = "MEMORY\n{\nRAM (xrw) : ORIGIN = 0x20000000, LENGTH = 96K\n}\n_Min_Heap_Size = 0x200;      /* heap  */\n_Min_Stack_Size = 0x400; /* stack */\n";
+        assert_eq!(sizes(source).unwrap(), Some((512, 1024)));
+        let text = draft(path, source, "0", "4K").unwrap();
+        assert!(text.contains("_Min_Heap_Size = 0x0;      /* heap  */"));
+        assert_eq!(sizes(&text).unwrap(), Some((0, 4096)));
+        assert!(draft(path, source, "90K", "8K").is_err());
+        assert!(draft(path, source, "1K", "0").is_err());
+    }
     #[test]
     fn places_only_into_reviewed_writable_regions() {
         let root = crate::tests::folder("section-placement");

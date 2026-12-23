@@ -26,6 +26,7 @@ use crate::{
     assets,
     assistant::{self, Assistant, SharedPath},
     breakpoints::Breakpoints,
+    built::Origin,
     files,
     line_edits::{self, LineCommand},
     palette::file_name,
@@ -52,6 +53,8 @@ pub struct Document {
     pub editor: Entity<EditorState>,
     pub saved_text: SharedString,
     pub modified: bool,
+    /// Why it is only to look at.
+    pub read_only: Option<Origin>,
     pub recovery: Option<Copy>,
     /// Where the program stands.
     halted: SharedRow,
@@ -105,6 +108,7 @@ impl Document {
             editor,
             saved_text: text,
             modified: false,
+            read_only: None,
             recovery: None,
             halted,
             hovered,

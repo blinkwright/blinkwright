@@ -683,6 +683,17 @@ fn linker_drafts_match_without_writes() {
     let split = preview(["--split-ram", "RAM2", "8K"]);
     assert!(placed.contains("> CCMRAM AT > FLASH"));
     assert!(split.contains("RAM2 (rw)"));
+    let boot = cli()
+        .args(["preview", "example/memory.ld"])
+        .args(["--set-aside", "FLASH", "BOOT", "32 KB", "start"])
+        .output()
+        .unwrap();
+    assert!(boot.status.success(), "{boot:?}");
+    let boot = String::from_utf8(boot.stdout).unwrap();
+    assert!(
+        boot.contains("ORIGIN = 0x08008000, LENGTH = 992K"),
+        "{boot}"
+    );
     let custom = preview(["--section", ".scratch", "CCMRAM"]);
     assert!(custom.contains("KEEP(*(.scratch)) } > CCMRAM"));
     let cmake = example.join("CMakeLists.txt");
@@ -733,6 +744,10 @@ fn linker_drafts_match_without_writes() {
             serde_json::json!({"file":"example/memory.ld","split_ram":{"name":"RAM2","length":"8K"}}),
         ),
         (
+            10,
+            serde_json::json!({"file":"example/memory.ld","set_aside":{"region":"FLASH","name":"BOOT","size":"32 KB","side":"start"}}),
+        ),
+        (
             4,
             serde_json::json!({"file":"example/memory.ld","heap_stack":{"heap":"1K","stack":"2K"}}),
         ),
@@ -763,6 +778,7 @@ fn linker_drafts_match_without_writes() {
     assert_eq!(result(7)["draft"], split);
     assert_eq!(result(8)["draft"], custom);
     assert_eq!(result(9)["draft"], build);
+    assert_eq!(result(10)["draft"], boot);
     assert_eq!(fs::read_to_string(cmake).unwrap(), before);
     assert_eq!(
         replies.iter().find(|r| r["id"] == 5).unwrap()["result"]["isError"],

@@ -12,7 +12,7 @@ The icon takes folders only in the app that `cargo xtask app` makes. `open -a "t
 
 The program starts with a page that has the logo, what you can do first, and the recent projects. No project opens by itself. `blinkwright-ide FOLDER` opens one directly. Choose **Try the emulator** for a board-free project, **Board examples** for a development kit or **Open or import** for an existing folder. **File → New Project** and the command box open the same wizard from any workspace.
 
-1. Search for a part, board, framework or example. The list includes targets with working generators. The full catalog under project settings also contains names with no generator.
+1. Search for a part, board, framework or example. The list is grouped by manufacturer. Each line says whether a new project can start from it, or whether it is for a project that exists, and which probes work.
 2. Choose a compatible application. Board-specific GPIO examples require the corresponding board.
 3. Enter a name and choose the parent with **Browse**. The wizard shows the destination before writing. Use **Back** to revise an earlier choice.
 4. Review the build tools and optional debug tools. **Create project** works offline. **Create and build** also compiles when build prerequisites are detected and a target is set. Neither option flashes a device.
@@ -92,7 +92,15 @@ New HAL starters copy the HAL headers and sources used by the example, CMSIS hea
 
 For older HAL starters, create a fresh starter for the same board. Copy its `Drivers/` folder and replace the old Cube lookup in `CMakeLists.txt` with the new HAL block, preserving custom sources and flags. Configure in a clean build directory.
 
-Under All or Boards, search for an installed nRF52 target such as thingy52 and select the empty Zephyr application. The board ID is filled automatically. The generic Zephyr starter also suggests nRF52 board IDs from the selected workspace. Filter by typing in the board field. The list reads literal identifiers under zephyr/boards/nordic without starting west. Choose the exact board and qualifier, including revisions and emulation modes. You can also type a custom ID. CLI `starters --board zephyr --json` and MCP `check_starter` return these suggestions as `board_ids` when available.
+Every board of the installed Zephyr is in the list, grouped by the manufacturer of its chip. Choose one, then an empty program or a blinking light. Boards without a light offer only the empty one. The list is read from the files of Zephyr and of the nRF Connect SDK, without starting west.
+
+```sh
+blinkwright starters --zephyr nrf54                 # boards with this word in name, chip or manufacturer
+blinkwright new blinky --board zephyr --zephyr-board nrf52840dk/nrf52840 --blink
+```
+
+MCP has `find_zephyr_boards`, and `create_project` takes `zephyr_board` and `blink`.
+ Choose the exact board and qualifier, including revisions and emulation modes. You can also type a custom ID. CLI `starters --board zephyr --json` and MCP `check_starter` return these suggestions as `board_ids` when available.
 
 Checks report `detected_version` from local Zephyr and ESP-IDF metadata when available. ESP-IDF automatic build requires an exact match in the literal SUPPORTED_TARGETS list in tools/idf_py_actions/constants.py and a matching soc_caps.h. Missing metadata or a different SDK format can prevent verification. Check `idf.py --list-targets` manually in that case. No SDK code runs during discovery.
 
@@ -165,7 +173,7 @@ CubeMX2 keeps a list of its files with their checksums in `.settings/exported-fi
 
 ## Importing a project of another tool
 
-Open the folder of an STM32CubeIDE, Keil µVision (`.uvprojx`) or IAR (`.ewp`) project. The page *Chip* of the project settings offers **Import from…**. The dialog shows the configurations, the files that are added and what to check. On the command line:
+Open the folder of an STM32CubeIDE, Keil µVision (`.uvprojx`) or IAR (`.ewp`) project. The page *Target* of the project settings offers **Import from…**. The dialog shows the configurations, the files that are added and what to check. On the command line:
 
 ```sh
 blinkwright import                                      # shows what an import writes
@@ -182,31 +190,53 @@ No file is replaced, and nothing of the other tool is changed or started. The ne
 
 ## Viewing files
 
-Use the preview control above a Markdown, .hex, .ihex, .ld or GNU ld .map source tab. Intel HEX shows addresses, gaps and the first bytes of each segment after validation. A click on a segment, or **Go to address**, shows its record in the source. If records are damaged, the view lists them with the reason. Markdown loads no external resources. In a GNU ld MEMORY block select a region to change its origin and length. Use one numeric ORIGIN and LENGTH pair per line. Expressions and includes require manual editing. Review the memory limits in the device documentation before saving. Editor changes support Undo and follow your auto-save setting.
+Use the preview control above a Markdown, .hex, .ihex, .ld or GNU ld .map source tab. Intel HEX shows addresses, gaps and the first bytes of each segment after validation. A click on a segment, or **Go to address**, shows its record in the source. If records are damaged, the view lists them with the reason. Markdown loads no external resources. The memory of a linker script has [its own editor](#memory-of-a-linker-script). Editor changes support Undo and follow your auto-save setting.
 
 ```sh
 blinkwright preview firmware.hex
 blinkwright preview firmware.hex --address 0x08004000
 blinkwright preview memory.ld --json
+blinkwright preview memory.ld --set-aside FLASH BOOT 32K start    # room for a bootloader, the program moves up
+blinkwright preview memory.ld --set-aside FLASH CONFIG 16K end     # room for settings
+blinkwright preview memory.ld --resize BOOT 64K                    # the neighbour gives or gets the difference
+blinkwright preview memory.ld --give-back BOOT
 blinkwright preview memory.ld --region FLASH 0x08004000 496K
 blinkwright preview memory.ld --reserve BOOT 0x08000000 16K
 blinkwright preview memory.ld --heap-stack 1K 2K
 blinkwright preview build/firmware.map --json
 ```
 
-For a memory.ld next to blinkwright.toml, exact STM32F031K6, STM32F401CC, STM32F401CE, STM32F401RE, STM32F407VG and STM32F446RE targets supply FLASH and RAM limits. Additional named regions such as BOOT or CONFIG are mapped when they intersect a reviewed bank. An edit cannot move a mapped region outside all known banks or overlap another region. The preview shows each assigned region, total assigned bytes per bank and exact unassigned gaps. JSON includes the bank origin, size, assigned bytes and gap ranges. A bank with an out-of-range region has no allocation summary until the region is repaired. Regions outside the reviewed ranges and unknown targets have unknown device limits.
+### Memory of a linker script
+
+Open it with *Project settings → Memory*, **Project → Memory…** or the button **Memory regions** above the script. One bar shows each memory of the chip, and a click on a part changes its size.
+
+| Button | What it does |
+| --- | --- |
+| **Space for a bootloader…** | Keeps the start of the flash free. The program moves up |
+| **Space for settings…** | Keeps the end of the flash free |
+| **Keep a part free…** | The same at the end of the RAM |
+| **Change size…** | The neighbour gives or gets the difference |
+| **Give back** | Removes a space, and its neighbour grows again |
+| **Heap and stack…** | Sizes of both, also in the scripts of CubeMX |
+| **Exact values…** | Address and size as you type them. Nothing else moves |
+
+Type a size such as `16 KB`, move the slider or choose a usual size. **Afterwards** shows the result before anything changes. A warning appears if the program starts at another address, so that something has to start it there, and if the space would be erased together with a part of the program. The size of these blocks is known only for the STM32F2 and F4 and three small F0. The change goes into the open editor, where Undo works.
+
+MCP `preview_file` takes the same as `"set_aside":{"region":"FLASH","name":"BOOT","size":"32K","side":"start"}`, `"resize":{"name":"BOOT","size":"64K"}` and `"give_back":"BOOT"`. Each line of `MEMORY` needs one number for ORIGIN and one for LENGTH. Change calculated values in the source.
+
+For a script in a project with blinkwright.toml, exact STM32F031K6, STM32F401CC, STM32F401CE, STM32F401RE, STM32F407VG and STM32F446RE targets supply FLASH and RAM limits. Additional named regions such as BOOT or CONFIG are mapped when they intersect a reviewed bank. An edit cannot move a mapped region outside all known banks or overlap another region. The preview shows each assigned region, total assigned bytes per bank and exact unassigned gaps. JSON includes the bank origin, size, assigned bytes and gap ranges. A bank with an out-of-range region has no allocation summary until the region is repaired. Regions outside the reviewed ranges and unknown targets have unknown device limits.
 
 The allocated ranges describe the MEMORY declarations, and the build log reports actual linked section usage. An explicitly declared BOOT or CONFIG region reserves address space from other MEMORY regions, but the section script determines how the linker uses it. Moving FLASH requires separate bootloader and vector handling. Editing the region alone cannot configure boot behavior. New STM32 templates also enforce FLASH and RAM bounds and alignment in GNU ld and print memory usage on each link. Older scripts are left unchanged.
 
-The edit commands print the complete proposed script and leave the original intact. After applying a change that frees part of a bank, use **Reserve range…** in the memory preview or the `--reserve` command to declare an unassigned range such as BOOT. The draft adds a MEMORY region with `(!a)` attributes and GNU ld assertions for overlap with the existing regions and the bank bounds when known. This disallows automatic allocation of allocatable sections to the new region. An explicit section mapping can still use it, so review the section script and the generated map. MCP accepts either a `region` or `reserve` object with string fields `name`, `origin` and `length`.
+The edit commands print the complete proposed script and leave the original intact. After applying a change that frees part of a bank, use **Keep an exact range free…** in the memory editor or the `--reserve` command to declare an unassigned range such as BOOT. The draft adds a MEMORY region with `(!a)` attributes and GNU ld assertions for overlap with the existing regions and the bank bounds when known. This disallows automatic allocation of allocatable sections to the new region. An explicit section mapping can still use it, so review the section script and the generated map. MCP accepts either a `region` or `reserve` object with string fields `name`, `origin` and `length`.
 
 ### Placing data in RAM
 
-Open `memory.ld` and choose **Memory regions**. Each bar locates a region inside its bank. **Review changes** shows the effect of an edit. Expand **Show script changes** for the changed linker lines. **Back** or Escape returns from the review to the form with its values intact. Back from the form discards that form and returns to the overview. **Apply to editor** updates the overview and the source. **Done** closes the overview.
+Open the [memory editor](#memory-of-a-linker-script). **Back** or Escape returns to the overview, **Show the script** has the changed lines, and **Done** closes it.
 
 The STM32F407VG starter uses 1024 KiB of FLASH, 128 KiB of regular RAM and a separate 64 KiB CCMRAM bank at 0x10000000. The layout follows STM32CubeF4 1.28.3, `Projects/STM32F4-Discovery/Templates_LL/STM32CubeIDE/STM32F407VGTX_FLASH.ld`. Keep DMA buffers in regular RAM. CCMRAM is only accessible by the CPU, as described in [ST RM0090, section 2.1](https://www.st.com/resource/en/reference_manual/dm00031020-stm32f10x-microcontrollers-stmicroelectronics.pdf#page=59). The separate QEMU demo retains its original linker script.
 
-**Split RAM** takes a multiple of eight bytes from the end of RAM and gives it a new region name such as RAM2. The total capacity stays the same and the initial stack pointer moves down. **Place sections** chooses a writable destination for each whole section. Startup copies initialized variables (`.data`) from FLASH, then clears zero-initialized variables (`.bss`). The heap and stack stay in the original RAM region. Keep both sections in regular RAM if peripherals need access to those variables. Rebuild and inspect the map after changes.
+**Split…** takes a multiple of eight bytes from the end of RAM and gives it a new region name such as RAM2. The total capacity stays the same and the initial stack pointer moves down. **Place sections** chooses a writable destination for each whole section. Startup copies initialized variables (`.data`) from FLASH, then clears zero-initialized variables (`.bss`). The heap and stack stay in the original RAM region. Keep both sections in regular RAM if peripherals need access to those variables. Rebuild and inspect the map after changes.
 
 For example, in a new `stm32f407vg` project, run each command separately and apply the first proposed script before requesting the second.
 
@@ -331,7 +361,7 @@ This reads the machine code of the ELF file. It works for programs with function
 
 ### Heap and stack reservations
 
-In a Blinkwright STM32 starter, open `memory.ld` and choose **Memory regions → Heap and stack…**. Enter the heap first and the stack second. Sizes accept decimal bytes, hexadecimal, K or M. Use multiples of eight bytes and a nonzero stack. A zero heap skips the heap reservation. Reopen the dialog to resize the reservations. Apply updates the editor with Undo and checks for external edits. The CLI prints the draft. MCP `preview_file` accepts `"heap_stack":{"heap":"1K","stack":"2K"}` as an alternative to other edit or pagination options.
+In a Blinkwright STM32 starter, or with a script of CubeMX, open the [memory editor](#memory-of-a-linker-script) and choose **Heap and stack…**. Enter the heap first and the stack second. Sizes accept decimal bytes, hexadecimal, K or M. Use multiples of eight bytes and a nonzero stack. A zero heap skips the heap reservation. Reopen the dialog to resize the reservations. Apply updates the editor with Undo and checks for external edits. The CLI prints the draft. MCP `preview_file` accepts `"heap_stack":{"heap":"1K","stack":"2K"}` as an alternative to other edit or pagination options.
 
 The editor recognizes the original starter sections and intact generated reservations. It leaves custom section layouts to the source editor. The linker places `.bw_heap` after static RAM data and `.bw_stack` at the top of RAM. Both use NOLOAD. An assertion catches static data growing into the stack reservation at link time. Rebuild to verify the result. The symbols `__bw_heap_start`, `__bw_heap_end` and `__bw_stack_limit` expose the boundaries. Allocator integration and runtime overflow protection remain the firmware's responsibility.
 
@@ -377,7 +407,7 @@ Use **Open in associated application** in the file menu for .ioc, .ewp, .eww, .u
 
 Use `blinkwright chips 401CC --sources` to see which local catalogs contributed each name. With `--json`, plain queries return strings while `--sources` returns names and their sources, including version and build metadata when available. Hover a chip in project settings to read its metadata summary. Discovery uses installed files and does not connect to a board.
 
-Search for a package, reference or core with `blinkwright chips UFQFPN48 --sources --json`, in the chip picker in project settings or with MCP `list_chips`. The catalog returns the parent part number and its available CubeMX variants (up to 32 per part, 8 cores per variant). Ambiguous or missing sizes stay unknown. Neither memory totals nor package matches select a linker script. The New Project wizard uses the smaller starter catalog.
+Search for a package, reference or core with `blinkwright chips UFQFPN48 --sources --json`, in the chip picker in project settings or with MCP `list_chips`. The catalog returns the parent part number and its available CubeMX variants (up to 32 per part, 8 cores per variant). Ambiguous or missing sizes stay unknown. Neither memory totals nor package matches select a linker script. A new project shows the same names. A chip without a generator is for a project that exists: open its folder, and the chip is written into its settings.
 
 - STM32CubeMX supplies visible STM32 part numbers from `db/mcu/families.xml` and the database release from `db/package.xml` when available. Set `STM32CUBEMX_DB` to the absolute path of the catalog for a custom installation. Missing, malformed or oversized databases (over 16 MiB) are skipped.
 - Zephyr supplies Nordic SoC variants from the workspace under `zephyr/soc/nordic` and its numeric version from `zephyr/VERSION`. Use the board picker for Zephyr projects. A package name such as `nRF52832_QFAA` may differ from the J-Link device spelling.
@@ -515,6 +545,7 @@ The window and the command line share one session: halt in one, and read a varia
 
 ```text
 blinkwright starters [--board ID]           List templates or check local tools
+blinkwright starters --zephyr <words>       Boards of the installed Zephyr
 blinkwright new <name> --board <id>         Create a new child folder
 blinkwright init [--chip <name> | --board <name>] [--probe <id>] [--interface swd|jtag] [--speed <kHz>]
 blinkwright doctor                          Which programs are installed, and their versions

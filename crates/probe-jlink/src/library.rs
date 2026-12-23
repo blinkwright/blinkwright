@@ -38,12 +38,37 @@ type DownloadFile = unsafe extern "C" fn(*const c_char, u32) -> c_int;
 type GetDevice = unsafe extern "C" fn(c_int, *mut DeviceInfo) -> c_int;
 type GetHwStatus = unsafe extern "C" fn(*mut HwStatus) -> c_int;
 
-/// What the library knows about a chip. Only the name is used here.
+/// What the library knows about a chip.
 #[repr(C)]
 struct DeviceInfo {
     size: u32,
     name: *const c_char,
-    rest: [u64; 256],
+    core_id: u32,
+    flash: u32,
+    ram: u32,
+    endian: c_char,
+    flash_size: u32,
+    ram_size: u32,
+    maker: *const c_char,
+    flash_areas: [u32; 64],
+    ram_areas: [u32; 64],
+    core: u32,
+    /// Newer libraries may have more.
+    rest: [u64; 128],
+}
+
+/// A chip that the library can reach.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Chip {
+    pub name: String,
+    pub maker: String,
+    /// The debugger knows its core: a Cortex-M.
+    pub is_supported: bool,
+}
+
+/// SEGGER's numbers for M1, M3, M0, M23, and for M4 to M85.
+fn is_cortex_m(core: u32) -> bool {
+    matches!(core >> 24, 0x01 | 0x03 | 0x06 | 0x0E)
 }
 
 type Configure = unsafe extern "C" fn(*const c_char) -> c_int;
@@ -437,27 +462,36 @@ impl Library {
         }
     }
 
-    /// Names of all chips that the library knows. Needs no probe.
-    pub fn chips(&self) -> Vec<String> {
+    /// All chips that the library knows. Needs no probe.
+    pub fn chips(&self) -> Vec<Chip> {
         // SAFETY: an index of -1 asks for the number of chips.
         let count = unsafe { (self.device_info)(-1, ptr::null_mut()) };
-        let mut names = Vec::new();
+        let mut chips = Vec::new();
         for index in 0..count {
-            let mut info = DeviceInfo {
-                size: size_of::<DeviceInfo>() as u32,
-                name: ptr::null(),
-                rest: [0; 256],
-            };
+            // SAFETY: zeros are valid for all fields, also for the pointers.
+            let mut info: DeviceInfo = unsafe { std::mem::zeroed() };
+            info.size = size_of::<DeviceInfo>() as u32;
             // SAFETY: the library fills at most `size` bytes. The struct is
             // larger than the one it uses.
             unsafe { (self.device_info)(index, &mut info) };
-            if !info.name.is_null() {
-                // SAFETY: the name is a static C string of the library.
-                let name = unsafe { CStr::from_ptr(info.name) };
-                names.push(name.to_string_lossy().into_owned());
+            let text = |text: *const c_char| {
+                if text.is_null() {
+                    return String::new();
+                }
+                // SAFETY: the texts are static C strings of the library.
+                let text = unsafe { CStr::from_ptr(text) };
+                text.to_string_lossy().into_owned()
+            };
+            let name = text(info.name);
+            if !name.is_empty() {
+                chips.push(Chip {
+                    name,
+                    maker: text(info.maker),
+                    is_supported: is_cortex_m(info.core),
+                });
             }
         }
-        names
+        chips
     }
 
     pub fn swo_speeds(&self) -> Result<SwoSpeeds> {

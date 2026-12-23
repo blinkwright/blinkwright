@@ -1,9 +1,15 @@
 //! Numeric GNU ld MEMORY regions and bounded edits to starter sections.
+pub mod arrange;
 pub mod custom;
 pub mod ram;
 use regex::Regex;
 use serde::Serialize;
-use std::{io::Read, ops::Range, path::Path, sync::LazyLock};
+use std::{
+    io::Read,
+    ops::Range,
+    path::{Path, PathBuf},
+    sync::LazyLock,
+};
 
 #[derive(Clone, Debug, Serialize)]
 pub struct Bank {
@@ -104,10 +110,12 @@ impl BankSummary {
 }
 
 fn configured_chip(path: &Path) -> Result<String, String> {
-    if path.file_name().and_then(|n| n.to_str()) != Some("memory.ld") {
+    // Scripts of some tools lie in a folder of their own.
+    let folders = path.ancestors().skip(1).take(3);
+    let mut configs = folders.map(|folder| folder.join(crate::FILE_NAME));
+    let Some(config) = configs.find(|config| config.symlink_metadata().is_ok()) else {
         return Ok(String::new());
-    }
-    let config = path.with_file_name(crate::FILE_NAME);
+    };
     let meta = match config.symlink_metadata() {
         Ok(meta) => meta,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(String::new()),
@@ -419,6 +427,37 @@ fn declare(
     }
     regions(&draft)?;
     Ok(draft)
+}
+
+/// The linker script of a project: the one that its CMake files name, or the
+/// only one with memory regions.
+pub fn script(folder: &Path) -> Option<PathBuf> {
+    let files = |folder: &Path, ending: &str| -> Vec<PathBuf> {
+        let entries = std::fs::read_dir(folder).into_iter().flatten().flatten();
+        let mut files: Vec<_> = entries.map(|entry| entry.path()).collect();
+        files.retain(|path| {
+            path.extension()
+                .is_some_and(|own| own.eq_ignore_ascii_case(ending))
+        });
+        files.sort();
+        files
+    };
+    let mut scripts = files(folder, "ld");
+    for inner in ["linker", "ld", "cmake", "Core"] {
+        scripts.extend(files(&folder.join(inner), "ld"));
+    }
+    scripts.retain(|path| crate::preview::read(path).is_ok_and(|text| regions(&text).is_ok()));
+    let mut rules = vec![folder.join("CMakeLists.txt"), folder.join("Makefile")];
+    rules.extend(files(&folder.join("cmake"), "cmake"));
+    let rules: String = rules
+        .iter()
+        .filter_map(|path| std::fs::read_to_string(path).ok())
+        .collect();
+    let is_named = |path: &&PathBuf| {
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        rules.contains(&*name)
+    };
+    scripts.iter().find(is_named).or(scripts.first()).cloned()
 }
 
 /// Produce an editable draft. The caller decides when to save it.

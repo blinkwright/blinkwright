@@ -305,6 +305,31 @@ fn read_exports(text: &str) -> Environment {
 
 /// All compilers that only these frameworks have. Their programs are named by
 /// the projects that they build.
+/// Whether one of the compilers that Zephyr would use knows this kind of core.
+/// `architecture` is as in the files of Zephyr's boards.
+pub fn zephyr_builds_for(environment: &Environment, architecture: &str) -> bool {
+    let value = |name: &str| {
+        let mut all = environment.variables.iter();
+        all.find(|(own, _)| own == name).map(|(_, value)| value)
+    };
+    if value("ZEPHYR_TOOLCHAIN_VARIANT").is_some_and(|variant| variant == "gnuarmemb") {
+        return matches!(architecture, "arm" | "");
+    }
+    let Some(sdk) = value("ZEPHYR_SDK_INSTALL_DIR") else {
+        // The user chose another compiler. Only the build can tell.
+        return true;
+    };
+    let start = match architecture {
+        "riscv" => "riscv64-",
+        "" => "arm-",
+        other => other,
+    };
+    let places = [PathBuf::from(sdk).join("gnu"), PathBuf::from(sdk)];
+    places
+        .iter()
+        .any(|place| !children(place, start).is_empty())
+}
+
 pub fn framework_compilers() -> Vec<PathBuf> {
     let mut folders = esp_idf().map_or_else(Vec::new, |idf| idf.compilers());
     if let Some(sdk) = zephyr_sdk() {

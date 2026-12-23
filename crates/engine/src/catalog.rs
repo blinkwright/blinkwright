@@ -179,11 +179,16 @@ impl Catalog {
         }
     }
 
-    fn jlink(&mut self, version: &str, chips: &[String]) {
-        for name in chips {
+    fn jlink(&mut self, version: &str, chips: &[probe_jlink::Chip]) {
+        for one in chips {
+            let name = &one.name;
             let Some(chip) = self.add(name, "J-Link", Some(version)) else {
                 continue;
             };
+            chip.manufacturer = tools::maker(&one.maker);
+            if one.is_supported {
+                chip.probes.push("J-Link".into());
+            }
             let Some((parent, core)) = probe_jlink::core_device(name) else {
                 continue;
             };
@@ -228,9 +233,32 @@ impl Catalog {
             .into_values()
             .map(|mut chip| {
                 chip.discrepancies = discrepancies(&chip);
+                complete(&mut chip);
                 chip
             })
             .collect()
+    }
+}
+
+/// What the name of a chip tells.
+fn complete(chip: &mut ChipEntry) {
+    if let Some(maker) = tools::maker_of(&chip.name) {
+        chip.manufacturer = maker.into();
+    } else if chip.manufacturer.is_empty() {
+        chip.manufacturer = "Other".into();
+    }
+    chip.family = tools::family(&chip.name);
+    if chip.name.starts_with("STM32") && !chip.name.starts_with("STM32MP")
+        || probe::nordic::supports(&chip.name)
+    {
+        chip.probes.push("ST-LINK".into());
+    }
+    if let Some(family) = probe::esp::Family::of(&chip.name) {
+        chip.probes.clear();
+        if family.has_usb_probe {
+            chip.probes.push("USB port of the chip".into());
+        }
+        chip.probes.push("ESP-Prog".into());
     }
 }
 
@@ -378,7 +406,12 @@ mod tests {
             "STM32F401CC_M4",
             "nRF5340_xxAA_NET",
         ];
-        catalog.jlink("10.14", &devices.map(String::from));
+        let chip = |name: &str| probe_jlink::Chip {
+            name: name.into(),
+            maker: "ST".into(),
+            is_supported: true,
+        };
+        catalog.jlink("10.14", &devices.map(chip));
         catalog.hardware(
             r#"
 [[result]]
@@ -396,6 +429,17 @@ passed = ["program", "verify", "step"]
         let zi = &catalog.0["STM32H745ZI"];
         assert_eq!(zi.core_targets.len(), 2);
         assert!(zi.matches_catalog("Cortex-M7"));
+        assert_eq!(
+            catalog.0["STM32H745ZI_M4"].manufacturer,
+            "STMicroelectronics"
+        );
+        let known = catalog.0["STM32H745ZI"].clone();
+        let known = Catalog(BTreeMap::from([(known.name.clone(), known)])).finish();
+        assert_eq!(known[0].manufacturer, "STMicroelectronics");
+        assert_eq!(
+            (&*known[0].family, &*known[0].probes[0]),
+            ("STM32H7", "ST-LINK")
+        );
         let net = &catalog.0["NRF5340_XXAA_NET"];
         assert!(net.matches_catalog("Network"));
         assert!(catalog.0["STM32H745ZG"].core_targets.is_empty());

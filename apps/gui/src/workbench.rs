@@ -32,7 +32,7 @@ use crate::{
     analysis::Analysis,
     assistant::{Assistant, ProblemsChanged},
     breakpoints::Breakpoints,
-    config_view,
+    built, config_view,
     debug::{
         BottomPanel, Folded, Inspector, SerialView, Session, SessionEvent, ShowLine, Tab, rules,
     },
@@ -579,12 +579,12 @@ impl Workbench {
         };
         let scanned = cx.background_executor().spawn({
             let folder = folder.clone();
-            async move { files::scan(&folder) }
+            async move { (files::scan(&folder), built::entry(&folder)) }
         });
         self.scan = cx.spawn(async move |this, cx| {
-            let entries = scanned.await;
+            let (entries, made) = scanned.await;
             this.update(cx, |this, cx| {
-                this.show_files(folder, &entries, expanded, first, cx);
+                this.show_files(folder, &entries, made, expanded, first, cx);
             })
             .ok();
         });
@@ -594,6 +594,7 @@ impl Workbench {
         &mut self,
         folder: PathBuf,
         entries: &[Entry],
+        made: Option<Entry>,
         mut expanded: HashSet<PathBuf>,
         first: bool,
         cx: &mut Context<Self>,
@@ -605,6 +606,9 @@ impl Workbench {
             expanded.extend(files::expanded(&self.tree_items));
         }
         self.tree_items = files::tree_items(entries, &expanded);
+        // Search and replace leave these out.
+        self.tree_items
+            .extend(files::tree_items(made.as_slice(), &expanded));
         let items = self.tree_items.clone();
         self.files.update(cx, |tree, cx| tree.set_items(items, cx));
         let all = files::flatten(entries);
@@ -612,6 +616,11 @@ impl Workbench {
             .update(cx, |search, _| search.set_files(folder, all.clone()));
         self.all_files = Rc::new(all);
         cx.notify();
+    }
+
+    #[cfg(feature = "measure")]
+    pub(crate) fn expand(&mut self, folder: PathBuf, cx: &mut Context<Self>) {
+        self.read_folder(HashSet::from([folder]), false, cx);
     }
 
     /// Looks only while the user can see it. Other files are read again when the
@@ -1177,7 +1186,9 @@ impl Workbench {
                 return false;
             }
         };
-        let document = Document::new(
+        let folder = self.folder.as_deref();
+        let read_only = folder.and_then(|folder| built::origin(folder, &path));
+        let mut document = Document::new(
             path,
             text,
             self.breakpoints.clone(),
@@ -1186,6 +1197,7 @@ impl Workbench {
             window,
             cx,
         );
+        document.read_only = read_only;
         cx.subscribe_in(
             &document.editor,
             window,
@@ -1390,6 +1402,9 @@ impl Workbench {
             return;
         };
         let path = document.path();
+        if document.read_only.is_some() {
+            return;
+        }
         if !files::has_style(&path) {
             let message = "Formatting needs a .clang-format file in the project.";
             window.push_notification(Notification::info(message), cx);
@@ -1438,7 +1453,7 @@ impl Workbench {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some(document) = self.front() {
+        if let Some(document) = self.front().filter(|one| one.read_only.is_none()) {
             document.edit_lines(command, window, cx);
         }
     }
@@ -2419,6 +2434,35 @@ impl Workbench {
         });
     }
 
+    /// The editor for the memory regions of the linker script.
+    pub fn show_memory(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(folder) = self.folder.clone() else {
+            return;
+        };
+        let system = project::system(&folder);
+        let script = project::linker::script(&folder).filter(|_| system == project::System::Other);
+        let Some(path) = script else {
+            let message = match system {
+                project::System::Zephyr => {
+                    "Zephyr takes the memory from the devicetree of the board. Look at the \
+                     memory and the partitions in its overlay file."
+                }
+                project::System::EspIdf => {
+                    "ESP-IDF arranges the memory itself. The flash is divided in the partition \
+                     table, which Project settings → Options chooses."
+                }
+                _ => "No linker script with memory regions was found in this project.",
+            };
+            window.push_notification(Notification::info(message), cx);
+            return;
+        };
+        if self.open(path, window, cx)
+            && let Some(document) = self.front()
+        {
+            crate::preview::show(document, window, cx);
+        }
+    }
+
     /// Zephyr and ESP-IDF describe their options themselves. Those of other
     /// projects are lines of CMakeLists.txt, so that is what opens.
     pub fn show_build_options(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -2492,6 +2536,10 @@ impl Workbench {
     }
 
     fn session_event(&mut self, event: &SessionEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if let SessionEvent::Built(_) = event {
+            // Only now clangd can know the headers, also if the build failed.
+            self.refresh(window, cx);
+        }
         match event {
             SessionEvent::Failed(why) => {
                 window.push_notification(Notification::error(why.clone()), cx);

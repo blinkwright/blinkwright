@@ -325,3 +325,59 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [ ] Check GitHub Releases for Stable or Preview updates, automatically or on request
 - [ ] Show release notes, download in the background and verify the signed update
 - [ ] Update the IDE, command line and engine together at a safe restart and recover the previous version on failure
+
+## 11. Targets and project settings
+
+**Goal:** Choose any chip or board by its manufacturer, and find everything about a project in one place.
+
+6 of 7 functions done, 1 in preview.
+
+### Work to do
+
+1. Nordic with Zephyr first: a new project offers every Nordic board and chip of the installed Zephyr, not only the nRF52, and works like the one for STM32. Then the same for other manufacturers.
+2. Make one catalog of targets for a new project, the project settings, the command line and MCP. It joins the chips of J-Link, ST-LINK, CubeMX, Zephyr, ESP-IDF and the Pico SDK, without doubles, and groups them by manufacturer and family.
+3. Let the user choose every target of the catalog. Show for each what is possible: create a project, build, write and debug, with which probe, and whether it was tested on a real board. If something is missing, say what to install or connect.
+4. Separate the settings of the IDE from those of the project, each with its own window and its own entry in the menu.
+5. Bring what belongs to the project into its window: target, probe, memory and linker, build, options of Kconfig, devices and pins, and code analysis. The other places only lead there.
+
+### Functions
+
+- [x] Settings of the IDE and of the project in separate windows
+- [x] Everything about the project in one window: target, probe, memory, build, options, devices and analysis
+- [x] Chips and boards grouped by manufacturer and family, in a new project and in the project settings
+- [x] Choose any target that J-Link, ST-LINK or an installed SDK knows, and see what works with it
+- [x] Divide flash and RAM without calculating: space for a bootloader or for settings, sizes, heap and stack
+- [x] New Zephyr project for any Nordic board of the installed Zephyr
+- [ ] New Zephyr projects for the boards of other manufacturers *(preview)*
+
+## 12. Zephyr without a second IDE
+
+**Goal:** Do everything that a Zephyr project needs in Blinkwright: first for Nordic, then for each chip that Zephyr knows.
+
+1 of 12 functions done, 0 in preview.
+
+### Work to do
+
+1. Boards of your own first. Copy a board that exists or begin with a chip, then choose name, pins, clocks, memory and partitions. The board lies in the project, so Git keeps it and nobody edits the files of Zephyr.
+2. Help while typing in devicetree and `prj.conf`: names, values and explanations from the bindings and Kconfig of the installed Zephyr, and mistakes before the build.
+3. Draw the partitions of the flash like the memory of an STM32, with MCUboot, its two slots and the settings.
+4. Keep several builds side by side: other boards, debug and release, with their own overlays and options. Then images for several cores through sysbuild.
+5. Tell in plain words why a build failed: a missing node in the devicetree, an option without its dependency, or a board that is not known.
+6. Install the nRF Connect SDK in the version that a project needs, and start projects from the samples of the installed SDK.
+7. Update over a serial port or Bluetooth through MCUmgr, and run the tests of a project with Twister, emulated and on the board.
+8. Try each function with a board of another manufacturer before it is called done.
+
+### Functions
+
+- [x] Zephyr: look at the files of the board, the final devicetree and all options
+- [ ] Zephyr: a board of your own in the project, from a chip or from another board
+- [ ] Zephyr: colours, completion, explanations and errors in devicetree files
+- [ ] Zephyr: completion, explanations and errors in prj.conf
+- [ ] Zephyr: divide the flash in partitions, with MCUboot and settings
+- [ ] Zephyr: several builds side by side, with their own board, overlays and options
+- [ ] Zephyr: programs for several cores and with MCUboot through sysbuild, and signed images
+- [ ] Zephyr: explain errors of the devicetree and of Kconfig, and lead to the place
+- [ ] Install and choose versions of the nRF Connect SDK, and see the modules of a workspace
+- [ ] Start a project from a sample of Zephyr or of the nRF Connect SDK
+- [ ] Zephyr: update a program over a serial port or Bluetooth with MCUmgr
+- [ ] Zephyr: run tests with Twister, emulated and on a board

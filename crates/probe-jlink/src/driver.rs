@@ -6,7 +6,7 @@
 use std::{collections::HashMap, ffi::CString, path::Path};
 
 use crate::{
-    library::{HwStatus, Library},
+    library::{Chip, HwStatus, Library},
     raw::Raw,
 };
 use probe::{
@@ -263,7 +263,7 @@ pub fn library_info() -> Result<(std::path::PathBuf, String)> {
 }
 
 /// Catalog names and version from the same loaded library. Needs no probe.
-pub fn chips() -> Result<(String, Vec<String>)> {
+pub fn chips() -> Result<(String, Vec<Chip>)> {
     let library = Library::load()?;
     Ok((library.version(), library.chips()))
 }
@@ -280,7 +280,12 @@ mod tests {
         match super::chips() {
             Ok((version, chips)) => {
                 assert!(!version.is_empty());
-                assert!(chips.iter().any(|name| name == "STM32F407VG"));
+                let find = |name: &str| chips.iter().find(|chip| chip.name == name);
+                // The struct of the library has the layout that is expected.
+                assert_eq!(find("STM32F407VG").unwrap().maker, "ST");
+                assert_eq!(find("nRF52840_xxAA").unwrap().maker, "Nordic Semi");
+                assert!(find("nRF52840_xxAA").unwrap().is_supported);
+                assert!(!find("Cortex-A9").unwrap().is_supported);
             }
             Err(error) => eprintln!("skipped: {error}"),
         }

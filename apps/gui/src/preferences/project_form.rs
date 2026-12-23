@@ -1,5 +1,8 @@
 //! The settings of a project: chip, probe, and how to build and start it.
 
+mod parts;
+mod target;
+
 use crate::question::{self, Tone};
 use api::{
     BoardEntry, BuildProfile, ChipEntry, Failure, Interface, ListBoards, ListBuildProfiles,
@@ -8,12 +11,11 @@ use api::{
 };
 use gpui_kit::{
     component::{
-        Disableable as _, IconName, Sizable as _, WindowExt as _,
+        ActiveTheme as _, Disableable as _, IconName, Sizable as _, WindowExt as _,
         button::{Button, ButtonVariants as _},
         h_flex,
         input::{Input, InputEvent, InputState},
         notification::Notification,
-        tooltip::Tooltip,
         v_flex,
     },
     prelude::FluentBuilder as _,
@@ -22,11 +24,10 @@ use gpui_kit::{
 use project::{Project, SPEEDS_KHZ, System, import::Candidate};
 
 use super::controls::{choice, heading, muted, option, row, switch, text_field, text_input};
-use crate::{debug::Session, import_view, project_file::ProjectFile};
+use crate::{debug::Session, import_view, project_file::ProjectFile, targets::List};
+use parts::{Parts, editor};
 
-const MOST_CHIPS: usize = 60;
-/// Letters that similar chips share, as in `STM32F4`.
-const FAMILY: usize = 7;
+use super::Page;
 
 /// Answers of the engine that can take a moment.
 enum Loading<T> {
@@ -51,6 +52,10 @@ pub struct ProjectForm {
     search: Entity<InputState>,
     /// For Zephyr, which builds for a board.
     boards: Loading<Vec<BoardEntry>>,
+    /// The chips or the boards, by manufacturer.
+    list: List<()>,
+    sorting: Option<Task<()>>,
+    parts: Parts,
     ports: Loading<Vec<PortEntry>>,
     loaders: Loading<Vec<LoaderEntry>>,
     chips: Loading<Vec<ChipEntry>>,
@@ -97,20 +102,6 @@ fn speed_name(khz: u32) -> String {
     }
 }
 
-/// Chips that fit the typed text, those that start with it first.
-fn matches<'a>(chips: &'a [ChipEntry], typed: &str, system: System) -> Vec<&'a ChipEntry> {
-    let typed = typed.trim().to_uppercase();
-    let mut found: Vec<_> = chips
-        .iter()
-        .filter(|chip| system != System::EspIdf || project::esp_family_name(&chip.name))
-        .filter(|chip| chip.matches_catalog(&typed))
-        .map(|chip| (!chip.name.to_uppercase().starts_with(&typed), chip))
-        .collect();
-    found.sort_by_key(|(inside, _)| *inside);
-    let chips = found.into_iter().map(|(_, chip)| chip);
-    chips.take(MOST_CHIPS).collect()
-}
-
 impl ProjectForm {
     pub fn new(session: Entity<Session>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let project = session.read(cx).project().clone();
@@ -127,9 +118,9 @@ impl ProjectForm {
             System::Other => "Search, like F407VG",
         };
         let search = cx.new(|cx| InputState::new(window, cx).placeholder(example));
-        cx.subscribe(&search, |_, _, event, cx| {
+        cx.subscribe(&search, |this, _, event, cx| {
             if matches!(event, InputEvent::Change) {
-                cx.notify();
+                this.filter(cx);
             }
         })
         .detach();
@@ -238,7 +229,11 @@ impl ProjectForm {
             })
             .detach();
         }
+        let parts = Parts::read(folder.as_deref(), system);
         let mut this = Self {
+            parts,
+            list: List::default(),
+            sorting: None,
             hook_root,
             has_cmake: system == System::Other
                 && folder.is_some_and(|f| f.join("CMakeLists.txt").is_file()),
@@ -294,6 +289,7 @@ impl ProjectForm {
                              cx: &mut Context<Session>| {
                 view.update(cx, |this, cx| {
                     *list(this) = result.into();
+                    this.arrange(cx);
                     cx.notify();
                 })
                 .ok();
@@ -320,234 +316,6 @@ impl ProjectForm {
                 file.change(|project| change(project, value), cx);
             });
         }
-    }
-
-    fn chip_option(
-        &self,
-        id: ElementId,
-        chip: &str,
-        description: Option<SharedString>,
-        cx: &App,
-    ) -> Stateful<Div> {
-        let chosen = self
-            .project
-            .read(cx)
-            .get()
-            .target
-            .chip
-            .eq_ignore_ascii_case(chip);
-        let set = self.set(|project, chip: String| project.target.chip = chip);
-        let name = chip.to_owned();
-        option(
-            id,
-            name.clone(),
-            description.clone(),
-            chosen,
-            move |window, cx| set(name.clone(), window, cx),
-            cx,
-        )
-        .when_some(description, |row, description| {
-            row.tooltip(move |window, cx| Tooltip::new(description.clone()).build(window, cx))
-        })
-    }
-
-    /// The boards of the framework. They also tell the chip.
-    fn board(&self, cx: &mut Context<Self>) -> AnyElement {
-        let chosen = self.project.read(cx).get().target.board.clone();
-        let typed = self.search.read(cx).value().trim().to_lowercase();
-        let entry = |index: usize, id: &str, name: SharedString, cx: &App| {
-            let set = self.set(|project, board: String| {
-                project.target.board = board;
-                // A chip that was chosen before can be another one.
-                project.target.chip.clear();
-            });
-            let board = id.to_owned();
-            option(
-                ("board", index),
-                id.to_owned(),
-                Some(name),
-                id == chosen,
-                move |window, cx| set(board.clone(), window, cx),
-                cx,
-            )
-        };
-        let (boards, note) = match &self.boards {
-            Loading::Done(boards) => (boards.as_slice(), None),
-            Loading::Waiting => (&[][..], Some("Looking for the boards…".to_owned())),
-            Loading::Failed(why) => (&[][..], Some(why.clone())),
-        };
-        let fits = |board: &&BoardEntry| {
-            let name = format!("{} {}", board.id, board.name).to_lowercase();
-            name.contains(&typed) && board.id != chosen
-        };
-        let found = boards.iter().filter(fits).take(MOST_CHIPS);
-        let mut list = Vec::new();
-        if !chosen.is_empty() {
-            let known = boards.iter().find(|board| board.id == chosen);
-            let name = known.map_or("Chosen".into(), |board| board.name.clone().into());
-            list.push(entry(0, &chosen, name, cx));
-        }
-        for (index, board) in found.enumerate() {
-            list.push(entry(index + 1, &board.id, board.name.clone().into(), cx));
-        }
-        if list.is_empty() && !typed.is_empty() {
-            // Projects can have boards of their own.
-            list.push(entry(0, &typed, "A board of this project".into(), cx));
-        }
-        v_flex()
-            .size_full()
-            .child(div().pb_3().child(Input::new(&self.search).cleanable(true)))
-            .children(note.map(|note| muted(note, cx).pb_2()))
-            .child(
-                v_flex()
-                    .id("boards")
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scroll()
-                    .children(list),
-            )
-            .into_any_element()
-    }
-
-    pub fn chip(&self, cx: &mut Context<Self>) -> AnyElement {
-        if self.system.has_boards() {
-            return self.board(cx);
-        }
-        let chosen = self.project.read(cx).get().target.chip.clone();
-        let typed = self.search.read(cx).value().trim().to_owned();
-        // The chosen name is often the same with more detail.
-        let suggestion = self.suggestion.clone().filter(|suggestion| {
-            chosen.len() <= suggestion.len() || !chosen.starts_with(suggestion.as_str())
-        });
-        let suggested = suggestion
-            .as_deref()
-            .is_some_and(|s| s.eq_ignore_ascii_case(&chosen));
-        let mut found = match &self.chips {
-            Loading::Done(chips) if typed.is_empty() => {
-                let near = self.suggestion.as_deref().unwrap_or(&chosen);
-                let family: String = near.chars().take(FAMILY).collect();
-                matches(chips, &family, self.system)
-            }
-            Loading::Done(chips) => matches(chips, &typed, self.system),
-            _ => Vec::new(),
-        };
-        if typed.is_empty() {
-            found.retain(|chip| !chip.name.eq_ignore_ascii_case(&chosen));
-        }
-        let exact = found
-            .iter()
-            .any(|chip| chip.name.eq_ignore_ascii_case(&typed));
-        let manual;
-        if !typed.is_empty()
-            && !exact
-            && (found.is_empty()
-                || found
-                    .iter()
-                    .any(|c| c.name.to_uppercase().contains(&typed.to_uppercase())))
-        {
-            // Names that nobody knows can still be right.
-            // Other manufacturers also use small letters: nRF52840_xxAA.
-            let name = typed.to_uppercase();
-            let one_case = name.starts_with("STM32") || name.starts_with("ESP32");
-            manual = ChipEntry {
-                name: if one_case { name } else { typed.clone() },
-                sources: vec!["Manual entry".into()],
-                ..Default::default()
-            };
-            found.push(&manual);
-        }
-        let note = match &self.chips {
-            Loading::Waiting => Some("Reading the list of chips…".to_owned()),
-            Loading::Failed(_) => {
-                Some("Chip search failed. Enter the exact part number manually.".into())
-            }
-            Loading::Done(_) => Some(
-                "Hover for catalog and build details. Check flash and debug support separately."
-                    .into(),
-            ),
-        };
-        let chosen_description = match &self.chips {
-            Loading::Done(chips) => chips
-                .iter()
-                .find(|chip| chip.name.eq_ignore_ascii_case(&chosen))
-                .map(|chip| format!("Chosen · {}", chip.description(&chosen))),
-            _ => None,
-        };
-        v_flex()
-            .size_full()
-            .when(!chosen.is_empty() && !suggested, |list| {
-                list.child(self.chip_option(
-                    "chosen-chip".into(),
-                    &chosen,
-                    Some(chosen_description.unwrap_or_else(|| "Chosen".into()).into()),
-                    cx,
-                ))
-            })
-            .children(
-                self.cube
-                    .as_ref()
-                    .err()
-                    .map(|message| muted(message.clone(), cx)),
-            )
-            .when(
-                import_view::offers(&self.imports, self.project.read(cx)),
-                |list| {
-                    let (project, imports) = (self.project.clone(), self.imports.clone());
-                    list.child(option(
-                        "import-project",
-                        format!("Import from {}…", import_view::tools(&imports)),
-                        Some("See first what is added to this folder".into()),
-                        false,
-                        move |window, cx| {
-                            import_view::open(project.clone(), imports.clone(), window, cx);
-                        },
-                        cx,
-                    ))
-                },
-            )
-            .children(suggestion.map(|chip| {
-                if let Ok(Some(info)) = &self.cube
-                    && !self.project.read(cx).exists()
-                {
-                    if info.build_command.is_none() {
-                        return self.chip_option(
-                            "suggested-chip".into(),
-                            &chip,
-                            Some("Generate CMake files in CubeMX to enable import.".into()),
-                            cx,
-                        );
-                    }
-                    let project = self.project.clone();
-                    return option(
-                        "import-cube",
-                        format!("Import {chip}"),
-                        Some(info.file.clone().into()),
-                        false,
-                        move |_, cx| project.update(cx, |file, cx| file.import_cube(&chip, cx)),
-                        cx,
-                    );
-                }
-                let from = Some("Found in the files of this project".into());
-                self.chip_option("suggested-chip".into(), &chip, from, cx)
-            }))
-            .child(div().py_3().child(Input::new(&self.search).cleanable(true)))
-            .children(note.map(|note| muted(note, cx).pb_2()))
-            .child(
-                v_flex()
-                    .id("chips")
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scroll()
-                    .children(found.iter().enumerate().map(|(index, chip)| {
-                        self.chip_option(
-                            ("chip", index).into(),
-                            &chip.name,
-                            Some(chip.description(&typed).into()),
-                            cx,
-                        )
-                    })),
-            )
-            .into_any_element()
     }
 
     /// An ESP32 can get its program through a serial port too.
@@ -866,7 +634,7 @@ impl ProjectForm {
     }
 
     /// ST's tool knows only its own chips.
-    pub fn has_loaders(&self, cx: &App) -> bool {
+    fn has_loaders(&self, cx: &App) -> bool {
         let chip = self.project.read(cx).get().target.chip.to_uppercase();
         chip.starts_with("STM32")
     }
@@ -1017,10 +785,15 @@ impl ProjectForm {
                 page.child(row(
                     "Rules",
                     Some("Which ones count, and which edition."),
-                    h_flex()
-                        .gap_3()
-                        .child(div().text_sm().child(count))
-                        .child(misra_rules_button()),
+                    h_flex().gap_3().child(div().text_sm().child(count)).child(
+                        editor(
+                            "Choose rules…",
+                            Page::Analysis,
+                            || Box::new(crate::ChooseMisraRules),
+                            &self.session,
+                        )
+                        .small(),
+                    ),
                     cx,
                 ))
             })
@@ -1035,31 +808,26 @@ impl ProjectForm {
             .into_any_element()
     }
 
+    /// Whether a page makes sense for this project.
+    pub fn has(&self, page: Page, cx: &App) -> bool {
+        match page {
+            Page::Memory => self.parts.has_script(),
+            Page::ExternalFlash => self.has_loaders(cx),
+            Page::Options => self.system.has_options(),
+            Page::Devices => self.system == System::Zephyr,
+            _ => true,
+        }
+    }
+
     pub fn build(&self, cx: &mut Context<Self>) -> AnyElement {
         let profiles = self.build_profiles(cx);
         v_flex()
             .when(!profiles.is_empty(), |view| view.child(heading("CMake profiles", cx)).children(profiles))
-            .when(self.system.has_options(), |page| {
-                page.child(row(
-                    "Options of Zephyr or ESP-IDF",
-                    Some("Stack sizes, drivers, logging and everything else that Kconfig describes."),
-                    build_options("Project options…"),
-                    cx,
-                ))
-            })
-            .when(self.system == System::Zephyr, |page| {
-                page.child(row(
-                    "Devices of the board",
-                    Some("What is on, which pins it uses, and settings such as the baud rate."),
-                    devices(),
-                    cx,
-                ))
-            })
             .when(self.has_cmake, |page| {
                 page.child(row(
                     "Compiler, linker, HEX and BIN",
-                    Some("Edits CMakeLists.txt of projects made from an STM32 starter."),
-                    build_options("Build options…"),
+                    Some("Optimization, warnings, libraries and the files for production."),
+                    editor("Build options…", Page::Build, || Box::new(crate::ShowBuildOptions), &self.session).small(),
                     cx,
                 ))
             })
@@ -1104,40 +872,6 @@ impl ProjectForm {
     }
 }
 
-fn devices() -> Button {
-    Button::new("devices")
-        .label("Devices and pins…")
-        .on_click(|_, window, cx| {
-            window.close_dialog(cx);
-            window.defer(cx, |window, cx| {
-                window.dispatch_action(Box::new(crate::ShowDevices), cx);
-            });
-        })
-}
-
-fn misra_rules_button() -> Button {
-    Button::new("choose-misra")
-        .small()
-        .label("Choose rules…")
-        .on_click(|_, window, cx| {
-            window.close_dialog(cx);
-            window.defer(cx, |window, cx| {
-                window.dispatch_action(Box::new(crate::ChooseMisraRules), cx);
-            });
-        })
-}
-
-fn build_options(label: &'static str) -> Button {
-    Button::new("build-options")
-        .label(label)
-        .on_click(|_, window, cx| {
-            window.close_dialog(cx);
-            window.defer(cx, |window, cx| {
-                window.dispatch_action(Box::new(crate::ShowBuildOptions), cx);
-            });
-        })
-}
-
 fn section(text: impl Into<SharedString>) -> Div {
     div()
         .pt_4()
@@ -1158,26 +892,7 @@ fn fits(probe: &str, is_esp: bool) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{fits, matches, probe_name, speed_name};
-
-    #[test]
-    fn finds_chips_by_any_part() {
-        let chips =
-            ["STM32F407VG", "STM32F407VE", "LPC407X", "XSTM32F4"].map(|name| api::ChipEntry {
-                name: name.into(),
-                ..Default::default()
-            });
-        let names = |query: &str| {
-            matches(&chips, query, project::System::Other)
-                .into_iter()
-                .map(|c| c.name.as_str())
-                .collect::<Vec<_>>()
-        };
-        assert_eq!(names("407v"), ["STM32F407VG", "STM32F407VE"]);
-        assert_eq!(names("stm32f4"), ["STM32F407VG", "STM32F407VE", "XSTM32F4"]);
-        assert_eq!(names("").len(), 4);
-        assert!(matches(&chips, "", project::System::EspIdf).is_empty());
-    }
+    use super::{fits, probe_name, speed_name};
 
     #[test]
     fn offers_only_probes_that_fit() {

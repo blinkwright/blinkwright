@@ -1,10 +1,9 @@
 //! Offline checks and explicit, versioned installs for the three project pickers.
 //! Discovery never runs SDK scripts, including those in an unfamiliar workspace.
-mod sdk;
 use project::{CubeChip, CubeTool, Starter, System};
 use serde::Serialize;
 use std::path::Path;
-use tools::Tool;
+use tools::{Tool, ZephyrBoard};
 
 #[derive(Clone, Copy, Debug, Serialize)]
 pub struct Package {
@@ -36,8 +35,6 @@ impl Package {
 
 #[derive(Debug, Serialize)]
 pub struct Check {
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub board_ids: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub detected_version: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -76,7 +73,6 @@ impl Check {
         };
         Self {
             required_version: None,
-            board_ids: Vec::new(),
             detected_version: None,
             instructions: if found || package.is_some() {
                 None
@@ -110,7 +106,6 @@ impl Check {
     fn sdk(name: &'static str, purpose: &'static str, found: bool, website: &'static str) -> Self {
         Self {
             required_version: None,
-            board_ids: Vec::new(),
             detected_version: None,
             package: None,
             instructions: None,
@@ -238,11 +233,86 @@ fn drivers(family: &str, installed: &[String]) -> Check {
     check
 }
 
-pub fn nordic_boards(folder: &Path) -> Vec<String> {
-    tools::zephyr_workspace(folder)
-        .as_deref()
-        .map(sdk::nordic)
-        .unwrap_or_default()
+/// All chips that a probe, a framework or a starter knows. Needs no engine.
+pub fn chips(folder: &Path) -> Vec<api::ChipEntry> {
+    engine::chips(folder)
+}
+
+/// The boards for which the installed Zephyr can build.
+pub fn zephyr_boards(folder: &Path) -> Vec<ZephyrBoard> {
+    let workspace = tools::zephyr_workspace(folder);
+    workspace.map_or_else(Vec::new, |workspace| tools::zephyr_boards(&workspace))
+}
+
+/// Those that have all the words in their name, chip or manufacturer.
+pub fn find_zephyr_boards(folder: &Path, words: &str) -> Vec<ZephyrBoard> {
+    let words = words.to_lowercase();
+    let mut boards = zephyr_boards(folder);
+    boards.retain(|board| {
+        let text = format!("{} {} {}", board.id, board.name, board.manufacturer).to_lowercase();
+        words.split_whitespace().all(|word| text.contains(word))
+    });
+    boards
+}
+
+/// As [`inspect`], for one board of Zephyr. Its core can need a compiler that is
+/// not there.
+pub fn inspect_board(folder: &Path, board: &ZephyrBoard, compiler: Option<&Path>) -> Vec<Check> {
+    let starter = project::starter("zephyr").expect("a starter for Zephyr");
+    let mut list = inspect(folder, starter, compiler);
+    let can_build = tools::zephyr(folder, compiler)
+        .is_ok_and(|zephyr| tools::zephyr_builds_for(&zephyr, &board.architecture));
+    if let Some(check) = list.get_mut(1).filter(|check| check.found && !can_build) {
+        check.found = false;
+        check.instructions = Some(
+            "The compiler here only builds for Arm. This core needs the Zephyr SDK with the toolchain for RISC-V or Xtensa.",
+        );
+    }
+    let workspace = tools::zephyr_workspace(folder);
+    let module = workspace.and_then(|zephyr| missing_drivers(&zephyr, &board.manufacturer));
+    list.extend(module.map(|name| Check {
+        detected_version: None,
+        required_version: None,
+        instructions: Some(
+            "Zephyr is installed without these drivers of the manufacturer. Open a terminal in the folder of Zephyr and run `west update` with this name.",
+        ),
+        package: None,
+        name,
+        purpose: "build",
+        found: false,
+        website: "https://docs.zephyrproject.org/latest/develop/modules.html",
+        download_bytes: None,
+        install: None,
+    }));
+    list
+}
+
+/// Zephyr has the drivers of each manufacturer in a module of its own, and an
+/// installation can leave some out. The build then fails without naming it.
+fn missing_drivers(workspace: &Path, manufacturer: &str) -> Option<String> {
+    const MODULES: [(&str, &str); 14] = [
+        ("Ambiq", "ambiq"),
+        ("Analog Devices", "adi"),
+        ("Espressif", "espressif"),
+        ("GigaDevice", "gigadevice"),
+        ("Infineon", "infineon"),
+        ("NXP", "nxp"),
+        ("Nordic Semiconductor", "nordic"),
+        ("Nuvoton", "nuvoton"),
+        ("Raspberry Pi", "rpi_pico"),
+        ("Renesas", "renesas"),
+        ("STMicroelectronics", "stm32"),
+        ("Silicon Labs", "silabs"),
+        ("Texas Instruments", "ti"),
+        ("WCH", "wch"),
+    ];
+    let (_, name) = MODULES.iter().find(|(maker, _)| *maker == manufacturer)?;
+    let place = format!("modules/hal/{name}");
+    let known = std::fs::read_to_string(workspace.join("zephyr/west.yml")).ok()?;
+    let is_known = known
+        .lines()
+        .any(|line| line.trim().strip_prefix("path: ") == Some(&place));
+    (is_known && !workspace.join(place).is_dir()).then(|| format!("hal_{name}"))
 }
 
 pub fn inspect(folder: &Path, starter: &Starter, compiler: Option<&Path>) -> Vec<Check> {
@@ -274,9 +344,6 @@ pub fn inspect(folder: &Path, starter: &Starter, compiler: Option<&Path>) -> Vec
                 GUIDE,
             ));
             list[0].detected_version = workspace.as_deref().and_then(tools::zephyr_version);
-            if starter.id == "zephyr" {
-                list[0].board_ids = workspace.as_deref().map(sdk::nordic).unwrap_or_default();
-            }
             list.push(Check::sdk(
                 "west and toolchain",
                 "build",
@@ -295,7 +362,7 @@ pub fn inspect(folder: &Path, starter: &Starter, compiler: Option<&Path>) -> Vec
             }
             if !list[1].found {
                 list[1].instructions = Some(
-                    "Use the workspace .venv for west. Follow the SDK installation step and include the Arm toolchain for nRF52.",
+                    "Use the workspace .venv for west. Follow the SDK installation step and include the toolchain of your chip, such as Arm for Nordic.",
                 );
             }
         }
@@ -379,6 +446,23 @@ pub fn inspect(folder: &Path, starter: &Starter, compiler: Option<&Path>) -> Vec
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn names_the_drivers_that_zephyr_lacks() {
+        let folder = std::env::temp_dir().join(format!("blinkwright-hal-{}", std::process::id()));
+        std::fs::create_dir_all(folder.join("zephyr")).unwrap();
+        std::fs::create_dir_all(folder.join("modules/hal/nordic")).unwrap();
+        let list = "      path: modules/hal/nordic\n      path: modules/hal/rpi_pico\n";
+        std::fs::write(folder.join("zephyr/west.yml"), list).unwrap();
+        let missing = |maker| missing_drivers(&folder, maker);
+        assert_eq!(missing("Raspberry Pi").as_deref(), Some("hal_rpi_pico"));
+        assert_eq!(missing("Nordic Semiconductor"), None);
+        // This Zephyr does not know the module, or it has another name.
+        assert_eq!(missing("NXP"), None);
+        assert_eq!(missing("Holtek"), None);
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
     #[test]
     fn finds_the_drivers_of_a_family() {
         let installed = ["F4 1.28.3", "F4 1.27.1", "WBA 1.6.0"].map(String::from);

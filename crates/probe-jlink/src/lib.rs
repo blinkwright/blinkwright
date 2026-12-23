@@ -5,6 +5,7 @@ mod library;
 mod raw;
 mod transport;
 
+pub use library::Chip;
 use probe::{
     Error, Halt, Options, Probe, ProbeInfo, Register, Result, Watchpoint, WatchpointLimits,
 };
@@ -113,7 +114,7 @@ pub fn serve() -> io::Result<()> {
     }
 }
 
-pub fn chips() -> Result<(String, Vec<String>)> {
+pub fn chips() -> Result<(String, Vec<Chip>)> {
     Helper::start()?.call(Call::Chips)
 }
 

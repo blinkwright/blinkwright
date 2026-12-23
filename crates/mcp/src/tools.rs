@@ -169,10 +169,13 @@ const TOOLS: &[Tool] = &[
         name: "preview_file",
         title: "Preview firmware source",
         level: Level::Observe,
-        description: "Preview STM32 starter compiler, linker and export options or custom sections without writing. Inspect Markdown, Intel HEX, GNU ld regions or linker map output sections. Compare two maps, edit a region, split RAM, place STM32 .data and .bss or reserve heap and stack or declare a reserved range in a validated linker draft without writing it.",
+        description: "Preview compiler, linker and export options of an STM32 starter or a CubeMX project, or custom sections without writing. Inspect Markdown, Intel HEX, GNU ld regions or linker map output sections. Compare two maps, keep room for a bootloader or settings (set_aside), edit a region, split RAM, place STM32 .data and .bss or reserve heap and stack or declare a reserved range in a validated linker draft without writing it.",
         properties: || {
             let region = json!({"type":"object","properties":{"name":{"type":"string"},"origin":{"type":"string"},"length":{"type":"string"}},"required":["name","origin","length"]});
             json!({"file":{"type":"string"},"address":{"type":"string","description":"Show only the Intel HEX record with this address, such as 0x08004000"},"compare":{"type":"string","description":"Newer GNU ld map to compare with the first file"},"offset":{"type":"integer","minimum":0,"description":"First preview block"},"limit":{"type":"integer","minimum":1,"maximum":100,"description":"Number of preview blocks"},"region":region,"reserve":region,
+            "set_aside":{"type":"object","description":"Keep a part of a region free, for a bootloader or settings. The addresses follow","properties":{"region":{"type":"string","description":"Such as FLASH"},"name":{"type":"string","description":"Such as BOOT"},"size":{"type":"string","description":"Such as 32 KB"},"side":{"enum":["start","end"]}},"required":["region","name","size","side"],"additionalProperties":false},
+            "resize":{"type":"object","description":"Another size for a region. What is kept free takes from the region beside it","properties":{"name":{"type":"string"},"size":{"type":"string"}},"required":["name","size"],"additionalProperties":false},
+            "give_back":{"type":"string","description":"Name of a region that was kept free. Its space goes to the region beside it"},
             "place":{"type":"object","properties":{"data":{"type":"string"},"bss":{"type":"string"}},"required":["data","bss"],"additionalProperties":false},
             "section":{"type":"object","properties":{"name":{"type":"string"},"region":{"type":"string","description":"FLASH for constants, RAM banks for uninitialized buffers"}},"required":["name","region"],"additionalProperties":false},
             "remove_section":{"type":"string"},
@@ -194,6 +197,7 @@ const TOOLS: &[Tool] = &[
         },
         required: &["file"],
         run: |chip, args| {
+            use project::linker::arrange;
             #[derive(Deserialize)]
             #[serde(deny_unknown_fields)]
             struct Edit {
@@ -227,7 +231,24 @@ const TOOLS: &[Tool] = &[
             }
             #[derive(Deserialize)]
             #[serde(deny_unknown_fields)]
+            struct SetAside {
+                region: String,
+                name: String,
+                size: String,
+                side: String,
+            }
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct Resize {
+                name: String,
+                size: String,
+            }
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
             struct Preview {
+                set_aside: Option<SetAside>,
+                resize: Option<Resize>,
+                give_back: Option<String>,
                 section: Option<Section>,
                 remove_section: Option<String>,
                 compiler: Option<serde_json::Value>,
@@ -243,6 +264,9 @@ const TOOLS: &[Tool] = &[
                 limit: Option<usize>,
             }
             let Preview {
+                set_aside,
+                resize,
+                give_back,
                 section,
                 remove_section,
                 compiler,
@@ -258,6 +282,9 @@ const TOOLS: &[Tool] = &[
                 limit,
             } = read(args)?;
             let edits = [
+                set_aside.is_some(),
+                resize.is_some(),
+                give_back.is_some(),
                 region.is_some(),
                 reserve.is_some(),
                 heap_stack.is_some(),
@@ -283,6 +310,16 @@ const TOOLS: &[Tool] = &[
             }
             let draft = if let Some(o) = compiler {
                 Some(project::compiler::patch(&path, &text, o)?)
+            } else if let Some(r) = set_aside {
+                let (size, side) = (arrange::size(&r.size)?, arrange::Side::parse(&r.side)?);
+                Some(arrange::set_aside(
+                    &path, &text, &r.region, &r.name, size, side,
+                )?)
+            } else if let Some(r) = resize {
+                let size = arrange::size(&r.size)?;
+                Some(arrange::resize(&path, &text, &r.name, size)?)
+            } else if let Some(name) = give_back {
+                Some(arrange::give_back(&path, &text, &name)?)
             } else if let Some(r) = section {
                 Some(project::linker::custom::draft(
                     &path,
@@ -985,7 +1022,7 @@ const TOOLS: &[Tool] = &[
         name: "list_chips",
         title: "Search chip catalogs",
         level: Level::Observe,
-        description: "Search chip names, CubeMX references, packages and cores, exact debugger core device names, and SDK build target IDs. Return local source versions, starter IDs, declared build targets, reviewed memory ranges, discrepancies and historical flash and debug checks for exact chip/probe combinations. Returns up to 100 matches.",
+        description: "Search chip names, manufacturers, CubeMX references, packages and cores, exact debugger core device names, and SDK build target IDs. Return local source versions, starter IDs, declared build targets, reviewed memory ranges, discrepancies and historical flash and debug checks for exact chip/probe combinations. Returns up to 100 matches.",
         properties: || json!({"text":{"type":"string"}}),
         required: &[],
         run: |chip, arguments| {
@@ -1050,6 +1087,26 @@ const TOOLS: &[Tool] = &[
             let count = chips.len();
             chips.truncate(50);
             Ok(json!({ "count": count, "chips": chips }))
+        },
+    },
+    Tool {
+        name: "find_zephyr_boards",
+        title: "Find boards of Zephyr",
+        level: Level::Observe,
+        description: "Boards for which the installed Zephyr can build, by words from their name, chip or manufacturer. Give `id` to create_project as zephyr_board, with the starter zephyr. With `has_led`, the blink example works. Returns up to 50.",
+        properties: || json!({"search":{"type":"string","description":"Such as nrf54l15 or Adafruit"}}),
+        required: &["search"],
+        run: |chip, arguments| {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct Find {
+                search: String,
+            }
+            let Find { search } = read(arguments)?;
+            let mut boards = client::setup::find_zephyr_boards(&chip.path("."), &search);
+            let count = boards.len();
+            boards.truncate(50);
+            Ok(json!({ "count": count, "boards": boards }))
         },
     },
     Tool {
@@ -1235,13 +1292,13 @@ const TOOLS: &[Tool] = &[
         name: "create_project",
         title: "Create firmware project",
         level: Level::Modify,
-        description: "Create a new child folder of the current workspace, either from a starter with `board`, or with `chip` by STM32CubeMX or STM32CubeMX2, which then writes a file for pins and clocks. Search the names of chips with find_cube_chips. Does not install tools, switch projects or program a chip.",
+        description: "Create a new child folder of the current workspace, either from a starter with `board`, or with `chip` by STM32CubeMX or STM32CubeMX2, which then writes a file for pins and clocks. Search the names of chips with find_cube_chips and boards of Zephyr with find_zephyr_boards. Does not install tools, switch projects or program a chip.",
         properties: || {
             json!({"name":{"type":"string"},
             "chip":{"type":"string","description":"In place of board, such as STM32G071RB or STM32G071RBTx. Without options"},
             "board":{"type":"string","enum":project::STARTERS.iter().map(|s|s.id).collect::<Vec<_>>()},
             "options":{"type":"object","additionalProperties":false,"properties":{
-                "zephyr_board":{"type":"string"},"release":{"type":"boolean"},"probe":{"enum":["auto","jlink","stlink"]},
+                "zephyr_board":{"type":"string","description":"For the starter zephyr. Search it with find_zephyr_boards"},"blink":{"type":"boolean","description":"Let the light of the Zephyr board blink"},"release":{"type":"boolean"},"probe":{"enum":["auto","jlink","stlink"]},
                 "analyze":{"type":"boolean"},"optimization":{"enum":project::OPTIMIZATIONS},"defines":{"type":"array","items":{"type":"string"}}
             }},
             "git":{"type":"boolean","description":"Also create a Git repository with a first commit. Default false"}})

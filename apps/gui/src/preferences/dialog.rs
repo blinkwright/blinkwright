@@ -1,11 +1,13 @@
-//! The settings dialog. The list at the left separates what belongs to the
-//! user from what belongs to the project.
+//! Two dialogs of the same shape: the settings of Blinkwright, which belong to
+//! the user, and those of the project, which lie in its folder.
 
 use gpui_kit::{
     component::{
-        ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, WindowExt as _,
+        Disableable as _, Icon, IconName, Sizable as _, WindowExt as _,
         button::{Button, ButtonVariants as _},
-        h_flex, v_flex,
+        h_flex,
+        notification::Notification,
+        v_flex,
     },
     prelude::FluentBuilder as _,
     *,
@@ -14,7 +16,7 @@ use settings::{FONT_SIZES, Settings, TAB_WIDTHS, Theme as ThemeChoice};
 
 use super::{
     change,
-    controls::{choice, heading, nav_item, row, setting, title, two_columns},
+    controls::{choice, muted, nav_item, row, setting, title, two_columns},
     get,
     project_form::ProjectForm,
     tools_view::{self, ToolsView},
@@ -27,10 +29,13 @@ pub enum Page {
     Editing,
     Assistance,
     Tools,
-    Chip,
+    Target,
     Probe,
+    Memory,
     ExternalFlash,
     Build,
+    Options,
+    Devices,
     Analysis,
 }
 
@@ -41,11 +46,14 @@ impl Page {
         Self::Assistance,
         Self::Tools,
     ];
-    pub const PROJECT: [Self; 5] = [
-        Self::Chip,
+    pub const PROJECT: [Self; 8] = [
+        Self::Target,
         Self::Probe,
+        Self::Memory,
         Self::ExternalFlash,
         Self::Build,
+        Self::Options,
+        Self::Devices,
         Self::Analysis,
     ];
 
@@ -55,7 +63,10 @@ impl Page {
             Self::Editing => "Editing",
             Self::Assistance => "Code assistance",
             Self::Tools => "Tools",
-            Self::Chip => "Chip",
+            Self::Target => "Target",
+            Self::Memory => "Memory",
+            Self::Options => "Options",
+            Self::Devices => "Devices and pins",
             Self::Probe => "Debug probe",
             Self::ExternalFlash => "External flash",
             Self::Build => "Build and start",
@@ -69,7 +80,10 @@ impl Page {
             Self::Editing => Icon::new(IconName::FileText),
             Self::Assistance => Icon::new(IconName::BookOpen),
             Self::Tools => Icon::new(IconName::HardDrive),
-            Self::Chip => Icon::new(IconName::Cpu),
+            Self::Target => Icon::new(IconName::Cpu),
+            Self::Memory => Icon::new(IconName::LayoutDashboard),
+            Self::Options => Icon::new(IconName::Settings2),
+            Self::Devices => Icon::new(IconName::Settings),
             Self::Probe => Icon::new(IconName::Network),
             Self::ExternalFlash => Icon::new(IconName::MemoryStick),
             Self::Build => Icon::empty().path(assets::BUILD),
@@ -83,7 +97,10 @@ impl Page {
             Self::Editing => "How the editor behaves while you write.",
             Self::Assistance => "Suggestions and errors while you write C and C++.",
             Self::Tools => "Programs that Blinkwright works with.",
-            Self::Chip => "The microcontroller or the board that runs this program.",
+            Self::Memory => "Who gets how much of the flash and the RAM.",
+            Self::Options => "What Kconfig describes: stacks, drivers, logging and more.",
+            Self::Devices => "What is on, which pins it uses, and settings such as the baud rate.",
+            Self::Target => "The microcontroller or the board that runs this program.",
             Self::Probe => "What connects this computer to the chip.",
             Self::ExternalFlash => {
                 "A second memory on the board, for programs that do not fit into the chip."
@@ -96,74 +113,106 @@ impl Page {
 
 struct SettingsView {
     page: Page,
-    /// `None` without an open folder.
+    session: Entity<Session>,
+    /// `None` for the settings of Blinkwright.
     project: Option<(SharedString, Entity<ProjectForm>)>,
     tools: Entity<ToolsView>,
 }
 
 pub fn open(page: Page, session: &Entity<Session>, window: &mut Window, cx: &mut App) {
-    let folder = session.read(cx).project().read(cx).folder();
-    let name = folder.map(|folder| {
-        let project = session.read(cx).project().read(cx).get();
-        SharedString::from(project.display_name(folder))
-    });
-    let project = name.map(|name| {
+    let is_project = Page::PROJECT.contains(&page);
+    let file = session.read(cx).project().read(cx);
+    let name = file
+        .folder()
+        .map(|folder| SharedString::from(file.get().display_name(folder)));
+    if is_project && name.is_none() {
+        let message = "Open a project first. Its settings lie in its folder.";
+        window.push_notification(Notification::info(message), cx);
+        return;
+    }
+    let project = name.filter(|_| is_project).map(|name| {
         let form = cx.new(|cx| ProjectForm::new(session.clone(), window, cx));
         (name, form)
     });
-    let page = if project.is_none() && Page::PROJECT.contains(&page) {
-        Page::Appearance
-    } else {
-        page
+    let page = match &project {
+        Some((_, form)) if !form.read(cx).has(page, cx) => Page::Target,
+        _ => page,
     };
     if let (Page::ExternalFlash, Some((_, form))) = (page, &project) {
         form.update(cx, ProjectForm::find_loaders);
     }
     let tools = tools_view::view(cx);
+    let session = session.clone();
     let view = cx.new(|cx| {
         cx.observe_global::<super::Preferences>(|_, cx| cx.notify())
             .detach();
         SettingsView {
             page,
+            session,
             project,
             tools,
         }
     });
+    // Two columns of names need more room.
+    let width = if is_project { px(940.) } else { px(820.) };
     window.open_dialog(cx, move |dialog, _, _| {
-        dialog.w(px(820.)).p_0().child(view.clone())
+        dialog.w(width).p_0().child(view.clone())
     });
 }
 
 impl SettingsView {
     fn nav(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let mut list = v_flex()
+        let (title, name) = match &self.project {
+            Some((name, _)) => ("Project settings", name.clone()),
+            None => ("Settings", "For all projects".into()),
+        };
+        let pages: Vec<_> = match &self.project {
+            Some((_, form)) => {
+                let form = form.read(cx);
+                let pages = Page::PROJECT.into_iter();
+                pages.filter(|page| form.has(*page, cx)).collect()
+            }
+            None => Page::USER.to_vec(),
+        };
+        v_flex()
             .size_full()
             .gap(px(2.))
-            .child(heading("Blinkwright", cx).px_2().pt_1());
-        for page in Page::USER {
-            list = list.child(self.nav_page(page, cx));
-        }
-        if let Some((name, form)) = &self.project {
-            let has_loaders = form.read(cx).has_loaders(cx);
-            list = list.child(
-                div()
+            .child(
+                v_flex()
                     .px_2()
-                    .pt_5()
-                    .pb_1()
-                    .text_xs()
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(cx.theme().muted_foreground)
-                    .truncate()
-                    .child(name.clone()),
-            );
-            for page in Page::PROJECT {
-                if page == Page::ExternalFlash && !has_loaders {
-                    continue;
-                }
-                list = list.child(self.nav_page(page, cx));
-            }
-        }
-        list
+                    .pt_1()
+                    .pb_3()
+                    .child(
+                        div()
+                            .text_sm()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(title),
+                    )
+                    .child(muted(name, cx).truncate()),
+            )
+            .children(pages.into_iter().map(|page| self.nav_page(page, cx)))
+            .child(div().flex_1())
+            .children(self.other(cx))
+    }
+
+    /// The way to the other dialog.
+    fn other(&self, cx: &mut Context<Self>) -> Option<Button> {
+        let has_folder = self.session.read(cx).project().read(cx).folder().is_some();
+        let (label, page) = match self.project {
+            Some(_) => ("Blinkwright settings…", Page::Appearance),
+            None => ("Project settings…", Page::Target),
+        };
+        let session = self.session.clone();
+        let button = Button::new("other-settings").ghost().small().label(label);
+        // Otherwise it has the focus at first, and Enter leaves the dialog.
+        let button = button.tab_stop(false);
+        (has_folder || self.project.is_some()).then(|| {
+            button.on_click(move |_, window, cx| {
+                window.close_dialog(cx);
+                let session = session.clone();
+                window.defer(cx, move |window, cx| open(page, &session, window, cx));
+            })
+        })
     }
 
     fn nav_page(&self, page: Page, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -183,7 +232,10 @@ impl SettingsView {
         let settings = get(cx).clone();
         let form = self.project.as_ref().map(|(_, form)| form.clone());
         match (self.page, form) {
-            (Page::Chip, Some(form)) => form.update(cx, |form, cx| form.chip(cx)),
+            (Page::Target, Some(form)) => form.update(cx, |form, cx| form.target(cx)),
+            (Page::Memory, Some(form)) => form.update(cx, |form, cx| form.memory(cx)),
+            (Page::Options, Some(form)) => form.update(cx, |form, cx| form.options(cx)),
+            (Page::Devices, Some(form)) => form.update(cx, |form, cx| form.devices(cx)),
             (Page::Probe, Some(form)) => form.update(cx, |form, cx| form.probe(cx)),
             (Page::ExternalFlash, Some(form)) => form.update(cx, |form, cx| form.flash(cx)),
             (Page::Build, Some(form)) => form.update(cx, |form, cx| form.build(cx)),
@@ -202,7 +254,7 @@ impl Render for SettingsView {
         let own = Page::USER.contains(&self.page) && self.page != Page::Tools;
         let changed = *get(cx) != defaults(get(cx));
         // The list of chips scrolls by itself.
-        let scrolls = self.page != Page::Chip;
+        let scrolls = self.page != Page::Target;
         let page = v_flex()
             .id(self.page.name())
             .size_full()

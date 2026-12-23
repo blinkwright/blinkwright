@@ -110,6 +110,33 @@ work = [
   "Test upgrades on each supported system, including interrupted downloads, invalid signatures and failed starts. Restore the previous installation as a unit if the new version fails.",
 ]
 
+[[step]]
+id = "targets"
+name = "Targets and project settings"
+goal = "Choose any chip or board by its manufacturer, and find everything about a project in one place."
+work = [
+  "Nordic with Zephyr first: a new project offers every Nordic board and chip of the installed Zephyr, not only the nRF52, and works like the one for STM32. Then the same for other manufacturers.",
+  "Make one catalog of targets for a new project, the project settings, the command line and MCP. It joins the chips of J-Link, ST-LINK, CubeMX, Zephyr, ESP-IDF and the Pico SDK, without doubles, and groups them by manufacturer and family.",
+  "Let the user choose every target of the catalog. Show for each what is possible: create a project, build, write and debug, with which probe, and whether it was tested on a real board. If something is missing, say what to install or connect.",
+  "Separate the settings of the IDE from those of the project, each with its own window and its own entry in the menu.",
+  "Bring what belongs to the project into its window: target, probe, memory and linker, build, options of Kconfig, devices and pins, and code analysis. The other places only lead there.",
+]
+
+[[step]]
+id = "zephyr"
+name = "Zephyr without a second IDE"
+goal = "Do everything that a Zephyr project needs in Blinkwright: first for Nordic, then for each chip that Zephyr knows."
+work = [
+  "Boards of your own first. Copy a board that exists or begin with a chip, then choose name, pins, clocks, memory and partitions. The board lies in the project, so Git keeps it and nobody edits the files of Zephyr.",
+  "Help while typing in devicetree and `prj.conf`: names, values and explanations from the bindings and Kconfig of the installed Zephyr, and mistakes before the build.",
+  "Draw the partitions of the flash like the memory of an STM32, with MCUboot, its two slots and the settings.",
+  "Keep several builds side by side: other boards, debug and release, with their own overlays and options. Then images for several cores through sysbuild.",
+  "Tell in plain words why a build failed: a missing node in the devicetree, an option without its dependency, or a board that is not known.",
+  "Install the nRF Connect SDK in the version that a project needs, and start projects from the samples of the installed SDK.",
+  "Update over a serial port or Bluetooth through MCUmgr, and run the tests of a project with Twister, emulated and on the board.",
+  "Try each function with a board of another manufacturer before it is called done.",
+]
+
 [[area]]
 name = "Files and workspace"
 features = [
@@ -168,6 +195,8 @@ features = [
   { id = "settings", step = "editor", status = "done", proof = "settings_survive_saving", name = "Settings in one window, applied at once" },
   { id = "guide", step = "editor", status = "done", proof = "debugging_needs_a_chip", name = "Guide for the first start: tools, chip, probe, build" },
   { id = "project-settings", step = "editor", status = "done", proof = "every_settings_page_opens", name = "Settings of the project: chip, probe, interface, speed, build" },
+  { id = "separate-settings", step = "targets", status = "done", proof = "every_settings_page_opens", name = "Settings of the IDE and of the project in separate windows" },
+  { id = "project-center", step = "targets", status = "done", proof = "project_settings_return_after_the_memory_editor", name = "Everything about the project in one window: target, probe, memory, build, options, devices and analysis", note = "Large editors open from their page and lead back to it" },
   { id = "clangd-download", step = "editor", status = "done", proof = "the_official_packages_contain_the_tools", name = "Download clangd for macOS, Windows and Linux", note = "Official package, checked before use" },
   { id = "references", step = "editor", status = "done", proof = "renames_a_name_in_all_files", name = "Find all uses of a name" },
   { id = "rename", step = "editor", status = "done", proof = "renames_a_name_in_all_files", name = "Rename a symbol in all files" },
@@ -209,6 +238,18 @@ features = [
   { id = "zephyr-devicetree", step = "wireless", status = "done", proof = "saves_changes_one_after_the_other", name = "Zephyr: devices, pins and settings of the devicetree", note = "Warns if two devices share pins or hardware. Saves in an overlay. Tried with Zephyr 4.5 on macOS" },
   { id = "zephyr-devicetree-new", step = "wireless", status = "done", proof = "connects_a_new_device", name = "Zephyr: connect parts to I2C and SPI and choose pins in the devicetree", note = "Also turns on the options of the driver. Pins of STM32 and nRF. Built with Zephyr 4.5 on macOS, not yet tried with a real sensor" },
   { id = "zephyr-threads", step = "wireless", name = "Zephyr: threads with their stacks and state", status = "done", proof = "shows_threads_and_objects_of_zephyr", note = "Emulated Cortex-M0, M3, M4 and M33. Tested on an nRF52-DK and an nRF54L15-DK" },
+  { id = "zephyr-files", step = "zephyr", status = "done", proof = "files_of_a_zephyr_build_are_only_to_look_at", name = "Zephyr: look at the files of the board, the final devicetree and all options", note = "At the end of the file tree after the first build. Only to look at, because a build replaces them" },
+  { id = "zephyr-own-board", step = "zephyr", name = "Zephyr: a board of your own in the project, from a chip or from another board", note = "Name, pins, clocks, memory and partitions" },
+  { id = "zephyr-devicetree-help", step = "zephyr", name = "Zephyr: colours, completion, explanations and errors in devicetree files", note = "From the bindings of the installed Zephyr" },
+  { id = "zephyr-config-help", step = "zephyr", name = "Zephyr: completion, explanations and errors in prj.conf", note = "From the Kconfig of the project. Today the list of options does this in its own window" },
+  { id = "zephyr-partitions", step = "zephyr", name = "Zephyr: divide the flash in partitions, with MCUboot and settings" },
+  { id = "zephyr-builds", step = "zephyr", name = "Zephyr: several builds side by side, with their own board, overlays and options" },
+  { id = "zephyr-sysbuild", step = "zephyr", name = "Zephyr: programs for several cores and with MCUboot through sysbuild, and signed images" },
+  { id = "zephyr-errors", step = "zephyr", name = "Zephyr: explain errors of the devicetree and of Kconfig, and lead to the place" },
+  { id = "zephyr-sdk", step = "zephyr", name = "Install and choose versions of the nRF Connect SDK, and see the modules of a workspace", note = "An nRF Connect SDK that is installed already is found today" },
+  { id = "zephyr-samples", step = "zephyr", name = "Start a project from a sample of Zephyr or of the nRF Connect SDK" },
+  { id = "zephyr-update", step = "zephyr", name = "Zephyr: update a program over a serial port or Bluetooth with MCUmgr" },
+  { id = "zephyr-tests", step = "zephyr", name = "Zephyr: run tests with Twister, emulated and on a board" },
   { id = "esp-flash", step = "wireless", status = "done", proof = "writes_an_esp32_through_its_serial_port", name = "ESP32: program through USB or a serial port", note = "Through Espressif's own tools. Tested on an ESP32-C6 both ways, and through the serial port of an emulated ESP32-C3" },
   { id = "esp-idf", step = "wireless", status = "done", proof = "builds_for_an_esp32", name = "ESP32: open and build ESP-IDF projects", note = "With the installed ESP-IDF. Built, programmed and debugged on an ESP32-C6" },
   { id = "esp-monitor", step = "wireless", status = "done", proof = "explains_addresses_in_serial_text", name = "ESP32: serial monitor that explains a crash with source lines", note = "Tested on an ESP32-C6: the lines of a crash were right" },
@@ -281,7 +322,10 @@ features = [
   { id = "generic-starters", step = "build", name = "Board-independent firmware starters", status = "done", proof = "all_starters_are_standalone", note = "Six exact STM32 layouts including STM32F407VG with CCMRAM, local Nordic nRF52 suggestions for Zephyr and eleven ESP-IDF chip targets" },
   { id = "target-catalog", status = "done", proof = "catalogs_merge_local_metadata_without_a_probe", note = "Local CubeMX variants, Nordic Zephyr variants, ESP-IDF headers, starter and J-Link names with source versions when available", step = "build", name = "Discover MCU names from local vendor catalogs and SDKs" },
   { id = "target-profiles", status = "done", proof = "links_only_reported_core_devices_and_exact_hardware_records", note = "Source versions, build declarations, reviewed STM32 ranges, J-Link core device names and separate historical flash/debug checks for exact tested combinations", step = "build", name = "Show target provenance, memory regions and separate build, flash and debug capabilities" },
+  { id = "target-manufacturers", step = "targets", status = "done", proof = "puts_manufacturers_and_families_in_order", name = "Chips and boards grouped by manufacturer and family, in a new project and in the project settings" },
+  { id = "target-any", step = "targets", status = "done", proof = "a_chip_tells_how_to_start", name = "Choose any target that J-Link, ST-LINK or an installed SDK knows, and see what works with it", note = "One catalog for the window, the command line and MCP. A chip without a generator is for a project that exists. A name in the list does not promise that the chip can be programmed" },
   { id = "linker-regions", status = "done", proof = "declares_reserved_gaps_with_link_time_bounds_and_overlap_checks", note = "Numeric GNU ld regions, undo, stale file checks, reviewed bank limits, unassigned gaps and reserved range drafts with independent linker assertions", step = "build", name = "Edit linker memory regions with overlap and address checks" },
+  { id = "memory-editor", step = "targets", status = "done", proof = "makes_room_for_a_bootloader_and_gives_it_back", name = "Divide flash and RAM without calculating: space for a bootloader or for settings, sizes, heap and stack", note = "Neighbours move along, with a picture of the result and a warning if two parts are erased together. Exact values can still be typed. Also for the scripts of CubeMX" },
   { id = "linker-sections", status = "done", proof = "a_linker_map_shows_what_the_program_really_uses", step = "build", name = "Map sections, stack, heap and reserved ranges with a link map view", note = "GNU ld map coverage, comparisons and reserved ranges. STM32 starter .data and .bss placement, RAM splits and heap and stack reservations. Map coverage and a review before editing. Exact custom FLASH constants and uninitialized RAM buffers. The map shows how much of the stack and heap a stopped program uses" },
   { id = "build-hooks", status = "done", proof = "hooks_are_ordered_and_failure_stops_the_build", note = "Ordered local before and after programs, literal arguments, working directory, timeout and failure policy. MCP reports activation and counts", step = "build", name = "Configure pre-build and post-build programs and arguments" },
   { id = "build-plan", status = "done", proof = "firmware_size_agrees_between_command_line_and_assistant", step = "build", name = "Show what a build runs, with the compiler and linker calls", note = "Compiler and linker calls are those of the last build. The linker call needs Ninja" },
@@ -295,6 +339,8 @@ features = [
   { id = "external-editors", status = "done", proof = "the_chosen_application_is_remembered", note = "CubeMX is found by itself. For others the system decides, or the user chooses an application for each kind of file", step = "build", name = "Open CubeMX and other project formats as text or in a registered tool" },
   { id = "safety-analysis", status = "done", proof = "checks_only_the_misra_rules_that_the_project_wants", note = "clang-tidy for all own files of the last build, with findings in the list of problems, on the command line and over MCP. The GCC analyzer for STM32 starters. With Cppcheck, 157 of the 201 rules of MISRA C:2025, or 158 of those of 2012 and 2023, some only in part. Off until the project switches it on. The project chooses the edition and the rules. This is no proof that a program follows MISRA C", step = "build", name = "Run external static analysis with MISRA C and other safety rule profiles" },
   { id = "new-project", step = "build", status = "done", proof = "cli_and_mcp_generate_matching_customized_firmware", name = "New project from a chip or a board", note = "Welcome screen, searchable targets, compatible applications, destination validation and optional first build. For all other STM32, CubeMX or CubeMX2 creates it, tried for the STM32F411RE and the STM32C5A3ZG on macOS" },
+  { id = "new-project-nordic", step = "targets", status = "done", proof = "reads_boards_with_their_chip_and_its_manufacturer", name = "New Zephyr project for any Nordic board of the installed Zephyr", note = "An empty program or a blinking light. Built with Zephyr 4.5 on macOS for boards with an nRF51, nRF52, nRF53, nRF54L, nRF54H and nRF91, not run on them. A chip without a board needs one of its own, which is planned" },
+  { id = "new-project-vendors", step = "targets", status = "preview", name = "New Zephyr projects for the boards of other manufacturers", note = "The same list and generator as for Nordic. Built only for the NUCLEO-F401RE, not run on it. The last page names drivers that the installed Zephyr lacks" },
   { id = "stm32-hal-starters", step = "build", status = "done", proof = "nucleo_vectors_and_sdk_versions", name = "STM32 HAL blink starters with pinned CubeF0 and CubeF4 packages", note = "Those for the F031K6, F401RE and F446RE ran on their boards: the LED pin changed every 500 ms" },
   { id = "cubemx", step = "build", status = "done", proof = "generates_a_project_again", name = "Open STM32CubeMX projects that use CMake", note = "Confirm the chip before the import, open the .ioc file in CubeMX, and let CubeMX 6 generate the code again without its window. Tried with CubeMX 6.19 on macOS" },
   { id = "size", step = "build", status = "done", proof = "firmware_size_agrees_between_command_line_and_assistant", name = "Flash and RAM use by region, file and symbol" },

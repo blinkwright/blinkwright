@@ -1,6 +1,7 @@
 //! Runs the build command of a project and understands the compiler's output.
 
 use std::{
+    collections::HashMap,
     io::{self, BufRead as _, BufReader, Read},
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
@@ -256,6 +257,8 @@ pub(crate) fn boards(folder: &Path, compiler: Option<&Path>) -> Result<Vec<Board
             .map(|board| BoardEntry {
                 id: board.id,
                 name: board.chip.split('_').next().unwrap_or_default().into(),
+                manufacturer: tools::maker_of(board.chip).unwrap_or("Other").into(),
+                family: tools::family(board.chip),
             });
         return Ok(boards.collect());
     }
@@ -279,7 +282,22 @@ pub(crate) fn boards(folder: &Path, compiler: Option<&Path>) -> Result<Vec<Board
         let why = String::from_utf8_lossy(&output.stderr);
         return error(format!("west: {}", why.trim()));
     }
-    read_boards(&String::from_utf8_lossy(&output.stdout))
+    let mut boards = read_boards(&String::from_utf8_lossy(&output.stdout))?;
+    if let Some(workspace) = tools::zephyr_workspace(folder) {
+        add_makers(&mut boards, &tools::zephyr_boards(&workspace));
+    }
+    Ok(boards)
+}
+
+/// West does not tell who makes the chip of a board.
+fn add_makers(boards: &mut [BoardEntry], described: &[tools::ZephyrBoard]) {
+    let short = |id: &str| id.split(['/', '@']).next().unwrap_or_default().to_owned();
+    let known: HashMap<_, _> = described.iter().map(|one| (short(&one.id), one)).collect();
+    for board in boards {
+        let one = known.get(&short(&board.id));
+        board.manufacturer = one.map_or("Other", |one| &one.manufacturer).into();
+        board.family = one.map_or(String::new(), |one| one.family.clone());
+    }
 }
 
 /// A board with several chips or cores has several names.
@@ -304,6 +322,8 @@ fn read_boards(text: &str) -> Result<Vec<BoardEntry>> {
             boards.push(BoardEntry {
                 id,
                 name: name.to_owned(),
+                manufacturer: String::new(),
+                family: String::new(),
             });
             Ok(())
         };

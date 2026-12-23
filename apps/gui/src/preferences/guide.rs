@@ -47,7 +47,7 @@ impl Step {
         match self {
             Self::Tools => "Most of it is found by itself. You can add the rest later.",
             Self::Folder => "Choose the folder that contains your firmware.",
-            Self::Chip => Page::Chip.description(),
+            Self::Chip => Page::Target.description(),
             Self::Probe => Page::Probe.description(),
             Self::Build => "Leave the fields empty if the automatic choice is right.",
         }
@@ -368,7 +368,7 @@ impl Render for Guide {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let step = self.step();
         let content = match (step, self.form.clone()) {
-            (Step::Chip, Some(form)) => form.update(cx, |form, cx| form.chip(cx)),
+            (Step::Chip, Some(form)) => form.update(cx, |form, cx| form.target(cx)),
             (Step::Probe, Some(form)) => form.update(cx, |form, cx| form.probe(cx)),
             (Step::Build, Some(form)) => form.update(cx, |form, cx| form.build(cx)),
             (Step::Tools, _) => self.tools.clone().into_any_element(),

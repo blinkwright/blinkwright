@@ -279,7 +279,7 @@ pub fn show(
                 }
                 match result {
                     Ok(rows) if matches!(rows.first(), Some(Block::Region(_))) => {
-                        memory::open(snapshot, rows, window, cx);
+                        memory::open(snapshot, window, cx);
                     }
                     Ok(rows) if matches!(rows.first(), Some(Block::Compiler(_))) => {
                         if let Some(Block::Compiler(options)) = rows.into_iter().next() {

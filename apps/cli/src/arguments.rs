@@ -49,7 +49,7 @@ pub enum Command {
         /// Declare a reserved address range in an unassigned gap
         #[arg(long,num_args=3,value_names=["NAME","ORIGIN","LENGTH"],conflicts_with_all=["region","compare"])]
         reserve: Vec<String>,
-        /// Place heap and stack reservations in STM32 starter RAM
+        /// Set the room for heap and stack, in an STM32 starter or a script of CubeMX
         #[arg(long,num_args=2,value_names=["HEAP","STACK"],conflicts_with_all=["region","reserve","compare"])]
         heap_stack: Vec<String>,
         /// Select the run regions of .data and .bss in an STM32 starter
@@ -64,9 +64,18 @@ pub enum Command {
         /// Remove an existing custom placement rule
         #[arg(long,conflicts_with_all=["region","reserve","compare","heap_stack","place","split_ram","section"])]
         remove_section: Option<String>,
-        /// Preview STM32 starter compiler, linker and export settings from a JSON object
+        /// Preview compiler, linker and export settings of a starter or a CubeMX project from a JSON object
         #[arg(long,value_name="JSON",conflicts_with_all=["region","reserve","compare","heap_stack","place","split_ram","section","remove_section"])]
         compiler: Option<String>,
+        /// Keep a part of a region free, for a bootloader or settings. Its addresses follow
+        #[arg(long,num_args=4,value_names=["REGION","NAME","SIZE","start|end"],conflicts_with_all=["address","region","reserve","compare","heap_stack","place","split_ram","section","remove_section","compiler"])]
+        set_aside: Vec<String>,
+        /// Give a region another size. What is kept free takes from the region beside it
+        #[arg(long,num_args=2,value_names=["NAME","SIZE"],conflicts_with_all=["address","region","reserve","compare","heap_stack","place","split_ram","section","remove_section","compiler","set_aside"])]
+        resize: Vec<String>,
+        /// Remove a region that was kept free, and give its space to the region beside it
+        #[arg(long,value_name="NAME",conflicts_with_all=["address","region","reserve","compare","heap_stack","place","split_ram","section","remove_section","compiler","set_aside","resize"])]
+        give_back: Option<String>,
         /// Compare the output sections and memory regions with a newer .map file
         #[arg(long, conflicts_with = "region")]
         compare: Option<PathBuf>,
@@ -176,6 +185,9 @@ pub enum Command {
         /// Find chips for `new --chip`, by a part of the name such as G071
         #[arg(long, value_name = "NAME", conflicts_with = "board")]
         chips: Option<String>,
+        /// Find boards for `new --zephyr-board`, by words such as nrf54l15 or Adafruit
+        #[arg(long, value_name = "WORDS", conflicts_with_all = ["board", "chips"])]
+        zephyr: Option<String>,
         /// Check local tools for this board without installing or running them
         #[arg(long)]
         board: Option<String>,
@@ -188,12 +200,15 @@ pub enum Command {
         board: Option<String>,
         /// Let STM32CubeMX or STM32CubeMX2 create it for a chip, such as STM32G071RB
         #[arg(long, conflicts_with_all = [
-            "board", "zephyr_board", "probe", "release", "analyze", "optimization", "defines",
+            "board", "zephyr_board", "blink", "probe", "release", "analyze", "optimization", "defines",
         ])]
         chip: Option<String>,
         /// Board ID for the generic Zephyr starter
         #[arg(long, default_value = "")]
         zephyr_board: String,
+        /// Let the light of the Zephyr board blink. Without it the program is empty
+        #[arg(long)]
+        blink: bool,
         /// STM32 debug probe (auto, stlink, jlink)
         #[arg(long, default_value = "")]
         probe: String,

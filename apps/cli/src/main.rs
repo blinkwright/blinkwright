@@ -432,8 +432,12 @@ fn run(arguments: Arguments) -> Result<bool> {
             section,
             remove_section,
             compiler,
+            set_aside,
+            resize,
+            give_back,
             compare,
         } => {
+            use project::linker::arrange;
             let path = start.join(file);
             let text = project::preview::read(&path)?;
             if let Some(address) = address {
@@ -456,6 +460,14 @@ fn run(arguments: Arguments) -> Result<bool> {
                     serde_json::from_str(&json)
                         .map_err(|e| format!("Check the JSON options. {e}"))?,
                 )?)
+            } else if let [region, name, size, side] = set_aside.as_slice() {
+                let size = arrange::size(size)?;
+                let side = arrange::Side::parse(side)?;
+                Some(arrange::set_aside(&path, &text, region, name, size, side)?)
+            } else if let [name, size] = resize.as_slice() {
+                Some(arrange::resize(&path, &text, name, arrange::size(size)?)?)
+            } else if let Some(name) = give_back {
+                Some(arrange::give_back(&path, &text, &name)?)
             } else if let [name, region] = section.as_slice() {
                 Some(project::linker::custom::draft(
                     &path,
@@ -792,6 +804,27 @@ fn run(arguments: Arguments) -> Result<bool> {
             Ok(true)
         }
         Command::Starters {
+            zephyr: Some(words),
+            ..
+        } => {
+            let boards = client::setup::find_zephyr_boards(&start, &words);
+            if json {
+                print_json(&boards);
+                return Ok(true);
+            }
+            for board in &boards {
+                let blink = if board.has_led { " · --blink" } else { "" };
+                print_line(&format!("{:<44} {}{blink}", board.id, board.hardware()));
+            }
+            if boards.is_empty() {
+                return Err(format!(
+                    "No board of an installed Zephyr fits {words}. Try fewer letters, or \
+                     install it with `blinkwright install zephyr`."
+                ));
+            }
+            Ok(true)
+        }
+        Command::Starters {
             board: Some(board), ..
         }
         | Command::Install {
@@ -820,9 +853,6 @@ fn run(arguments: Arguments) -> Result<bool> {
                 print_line(entry.label);
                 for check in checks {
                     print_line(&check.summary());
-                    for id in &check.board_ids {
-                        print_line(&format!("  --zephyr-board {id}"));
-                    }
                     if let Some(help) = check.instructions {
                         print_line(&format!("  {help}"));
                     }
@@ -878,6 +908,7 @@ fn run(arguments: Arguments) -> Result<bool> {
             board,
             chip: None,
             zephyr_board,
+            blink,
             probe,
             release,
             analyze,
@@ -887,6 +918,7 @@ fn run(arguments: Arguments) -> Result<bool> {
         } => {
             let options = project::Creation {
                 zephyr_board,
+                blink,
                 probe,
                 release,
                 analyze,

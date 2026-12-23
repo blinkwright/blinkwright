@@ -168,7 +168,21 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
                     cx,
                 )
             })?;
+            // The boards of Zephyr and the chips of all probes are read meanwhile.
+            wait(cx, SETTLE * 10).await;
             picture("targets", cx).await?;
+            for (theme, text, name) in [
+                (ThemeMode::Dark, "nordic", "targets-nordic"),
+                (ThemeMode::Light, "nordic", "targets-nordic-light"),
+                (ThemeMode::Dark, "LPC1768", "targets-other"),
+                (ThemeMode::Dark, "", "targets"),
+            ] {
+                cx.update(|window, cx| {
+                    Theme::change(theme, Some(window), cx);
+                    wizard.update(cx, |view, cx| view.search(text, window, cx));
+                })?;
+                picture(name, cx).await?;
+            }
             assert!(
                 cx.update(|_, cx| wizard.read(cx).step() == crate::wizard::Step::Target)?,
                 "expected targets"
@@ -754,12 +768,8 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
                         assert!(view.open(path.clone(), window, cx));
                         let doc = &view.documents[view.active];
                         if file == "memory.ld" {
-                            let rows =
-                                project::preview::blocks(&path, &doc.editor.read(cx).value())
-                                    .unwrap();
                             Some(crate::preview::memory::open(
                                 crate::preview::Snapshot::new(doc, cx),
-                                rows,
                                 window,
                                 cx,
                             ))
@@ -774,27 +784,46 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
                 assert!(cx.update(|window, cx| window.has_active_dialog(cx))?);
                 if let Some(memory) = memory {
                     use crate::preview::memory::Page;
-                    for (page, name) in [
-                        (Page::Heap, "heap-stack"),
-                        (Page::Custom(None), "custom-section"),
-                        (Page::Place, "placement"),
-                        (Page::Split, "split"),
-                        (Page::Reserve, "reserve"),
+                    use project::linker::arrange::Side;
+                    let region = |name: &str| name.to_owned();
+                    for (page, size, name) in [
+                        (Page::Heap, None, "heap-stack"),
+                        (Page::Custom(None), None, "custom-section"),
+                        (Page::Place, None, "placement"),
+                        (Page::Split, None, "split"),
+                        (Page::Exact(Some(region("FLASH"))), None, "exact"),
+                        (Page::Resize(region("FLASH")), Some(200 * 1024), "resize"),
+                        (
+                            Page::Aside(region("FLASH"), Side::End),
+                            Some(20 * 1024),
+                            "space-end",
+                        ),
+                        (
+                            Page::Aside(region("FLASH"), Side::Start),
+                            Some(32 * 1024),
+                            "space-start",
+                        ),
                     ] {
-                        cx.update(|window, cx| memory.update(cx, |v, cx| v.go(page, window, cx)))?;
+                        cx.update(|window, cx| {
+                            memory.update(cx, |v, cx| {
+                                v.go(page, window, cx);
+                                if let Some(size) = size {
+                                    v.type_size(size, window, cx);
+                                }
+                            });
+                        })?;
+                        wait(cx, SETTLE).await;
                         picture(name, cx).await?;
-                        if name == "split" {
-                            let reviewed = cx.update(|window, cx| {
-                                memory.update(cx, |v, cx| {
-                                    v.sample_split(window, cx);
-                                    v.advance(window, cx).is_ok()
-                                })
+                        if name == "space-start" {
+                            cx.update(|window, cx| {
+                                Theme::change(ThemeMode::Light, Some(window), cx)
                             })?;
-                            if reviewed {
-                                picture("review", cx).await?;
-                                keys("escape", cx)?;
-                                wait(cx, SETTLE).await;
-                            }
+                            picture("space-start-light", cx).await?;
+                            cx.update(|window, cx| {
+                                Theme::change(ThemeMode::Dark, Some(window), cx);
+                                memory.update(cx, |v, cx| v.apply(window, cx))
+                            })??;
+                            continue;
                         }
                         keys("escape", cx)?;
                         wait(cx, SETTLE).await;
@@ -909,7 +938,10 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
                 (Page::Editing, "settings-editing"),
                 (Page::Assistance, "settings-assistance"),
                 (Page::Tools, "settings-tools"),
-                (Page::Chip, "settings-chip"),
+                (Page::Target, "settings-target"),
+                (Page::Memory, "settings-memory"),
+                (Page::Options, "settings-options"),
+                (Page::Devices, "settings-devices"),
                 (Page::Probe, "settings-probe"),
                 (Page::ExternalFlash, "settings-external-flash"),
                 (Page::Build, "settings-build"),
@@ -953,6 +985,26 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
                     });
                 })?;
                 wait(cx, SETTLE).await;
+                picture(name, cx).await?;
+            }
+            cx.update(|_, cx| cx.quit())?;
+            return Ok(());
+        }
+        if env::var_os("BLINKWRIGHT_BUILT").is_some() {
+            // Needs a project of Zephyr that was built.
+            for (theme, name) in [
+                (ThemeMode::Light, "built-light"),
+                (ThemeMode::Dark, "built"),
+            ] {
+                cx.update(|window, cx| {
+                    Theme::change(theme, Some(window), cx);
+                    workbench.update(cx, |this, cx| {
+                        let folder = this.folder.clone().unwrap_or_default();
+                        this.open(folder.join("build/zephyr/zephyr.dts"), window, cx);
+                        this.expand(folder.join("build"), cx);
+                    });
+                })?;
+                wait(cx, SETTLE * 2).await;
                 picture(name, cx).await?;
             }
             cx.update(|_, cx| cx.quit())?;
