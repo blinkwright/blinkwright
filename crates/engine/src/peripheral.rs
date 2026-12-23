@@ -101,7 +101,7 @@ fn file(folder: &Path, project: &Project) -> Result<PathBuf> {
         )),
         None => error(format!(
             "there is no description of the registers of {}. For an STM32, it comes with \
-             STM32CubeIDE. For others, name an SVD file in the project settings",
+             STM32CubeProgrammer and with STM32CubeIDE. For others, name an SVD file in the project settings",
             target.chip
         )),
     }

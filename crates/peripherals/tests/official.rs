@@ -1,4 +1,4 @@
-//! Reads the files that come with STM32CubeIDE. Skipped without them.
+//! Reads the files that come with STM32CubeProgrammer or STM32CubeIDE. Skipped without them.
 
 use std::time::Instant;
 
@@ -10,7 +10,7 @@ fn reads_the_official_files_of_st() {
     let begin = Instant::now();
     // Other packages, such as the Pico SDK, bring files of their own chips.
     let Some(path) = best_file("STM32F407VG", &files) else {
-        eprintln!("skipped: STM32CubeIDE is not installed");
+        eprintln!("skipped: neither STM32CubeProgrammer nor STM32CubeIDE is installed");
         return;
     };
     let chip = Device::load(&path).unwrap();

@@ -128,7 +128,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** From a new folder to a program running on the board, with nothing else installed by hand.
 
-31 of 35 functions done, 3 in preview.
+31 of 36 functions done, 3 in preview.
 
 ### Work to do
 
@@ -171,6 +171,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [x] Run external static analysis with MISRA C and other safety rule profiles
 - [x] New project from a chip or a board
 - [x] STM32 HAL blink starters with pinned CubeF0 and CubeF4 packages
+- [ ] STM32 HAL projects for all families, without STM32CubeMX
 - [x] Open STM32CubeMX projects that use CMake
 - [x] Flash and RAM use by region, file and symbol
 

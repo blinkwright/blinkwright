@@ -291,7 +291,7 @@ Follow the [delivery checklist](delivery.md) and [feature registry](features.md)
 
 ## Tried on Windows
 
-On 23 December 2026, for the first time on a real computer: Windows 11 in Italian, without administrator rights and without long paths. First without a board, then with three.
+On 23 December 2026, for the first time on a real computer: Windows 11 in Italian, without administrator rights and without long paths. First without a board, then with four.
 
 | What | Result |
 | --- | --- |
@@ -300,8 +300,8 @@ On 23 December 2026, for the first time on a real computer: Windows 11 in Italia
 | Debugging | The demo on the emulated chip, on the command line and in the window with a plot |
 | Installed by Blinkwright | Arm GNU compiler, CMake, Ninja, clangd, LLVM, STM32CubeF0 and F4, Pico SDK with its tools, ESP-IDF, Zephyr 4.5.1 and nRF Connect SDK 3.4.3 |
 | Built | New projects for the emulator, NUCLEO-F401RE, F446RE and F031K6, one with LLVM, one for the ESP32-C6 Feather, and one for the nRF52-DK with Zephyr and with the nRF Connect SDK |
-| Real boards | nRF52-DK, also with Zephyr, the ESP32-C6 Feather, and the NUCLEO-F401RE with its ST-LINK, also with a HAL project, passed all checks of `test-board` that suit them, see [hardware.md](hardware.md). Also tried: uploading, the serial ports of all three, the timing on the two with SWO, and 40 resets in a row of the ESP32-C6 and of the F401 |
-| STM32CubeMX 6.19 | Creates the `.ioc` file for an STM32F401RE. Code was not generated, because ST's package for the F4 is not installed in it. STM32CubeMX2 1.2.0 is found, but has no family installed |
+| Real boards | nRF52-DK, also with Zephyr, the ESP32-C6 Feather, the NUCLEO-F401RE with its ST-LINK, also with a HAL project, and the NUCLEO-F446RE with its J-Link passed all checks of `test-board` that suit them, see [hardware.md](hardware.md). Also tried: uploading, the serial ports of all, the timing on those with SWO, and 40 resets in a row of the ESP32-C6, the F401 and the F446. In the window, the automatic run with the NUCLEO-F446RE passed, from the first breakpoint to the timeline. It took 237 samples per second |
+| STM32CubeMX 6.19 | Created a project for the STM32F446RE with code, which was built and passed `test-board` on the board. Generated again, it kept the code between `USER CODE`. For an STM32G474RE it wrote the `.ioc` file and named the missing package. STM32CubeMX2 1.2.0 is found, but has no family installed |
 | Raspberry Pi Pico | The starter was built for `pico` and `pico2`, and one with a program for the PIO. No board was connected |
 | Import | 19 projects of Keil for the GD32L233 and L235 were built with GCC, after the headers of CMSIS were added. A makefile was imported for CMake |
 
@@ -323,6 +323,7 @@ This run changed the following:
 - `picotool` and `pioasm` are downloaded ready to use. The Pico SDK found no compiler to make them, so no project for the Pico could be built.
 - `serial --reset` resets an ESP32 over its USB port. Before, Windows did not send the signal, and no error was shown. `test-board` has the new check `serial-reset`.
 - A serial port can be opened again right after it was closed.
+- The registers of an STM32 are shown also without STM32CubeIDE, with the descriptions that come with STM32CubeProgrammer. All 249 of version 2.24 can be read.
 - STM32CubeMX is found where its installer puts it for one user, `AppData\Local\Programs`. It is started through its own Java, because its launcher waited for ever without its window.
 - The braces of the logo are in the title bar on all systems. *Edit* and *Debug* are always in the middle of the window. Below 1620 pixels, all menus are in one button with the name of the program, so they need no second row, see [decision 25](decisions.md#25-one-row-at-the-top-of-the-window). This was seen on Windows only.
 - The program has its icon on Windows, and the system lists the window with the name of the project.
@@ -333,7 +334,7 @@ This run changed the following:
 
 ## Next
 
-1. Install STM32CubeProgrammer once with the guided installation on a clean computer (`guided-setup`), and also on Windows and Linux. On Windows, the other packages were installed on the command line, and not yet with the buttons of the window. Generate code there with STM32CubeMX and STM32CubeMX2, after their packages are installed. The NUCLEO-C5A3ZG is set aside, because its USB connection fails.
+1. Install STM32CubeProgrammer once with the guided installation on a clean computer (`guided-setup`), and also on Windows and Linux. On Windows, the other packages were installed on the command line, and not yet with the buttons of the window. Generate code there with STM32CubeMX2, after a family is installed in it. The NUCLEO-C5A3ZG is set aside, because its USB connection fails.
 2. Extend device metadata and connection capabilities with additional reviewed bank layouts and session-level core selection. Validate additional exact device, tool and probe combinations during the hardware phase.
 3. Try Git with servers on the internet, and the password dialogs on Windows and Linux. Try the terminal on Linux too. Try the warning about lost `USER CODE` places with real files. Try `blinkwright install llvm` from the download to the first build on Linux. Continue with file associations and analysis integrations in the [feature plan](delivery.md#feature-work-before-platform-acceptance). Continue SDK pins.
 4. Defer distribution, native platform acceptance, detached Windows process tests and real board runs until the feature phase is complete.
@@ -367,7 +368,7 @@ The [community validation plan](delivery.md#community-hardware-validation-and-ai
 - The first installation of Zephyr on Windows ended with `PermissionError`, while other programs used the computer and looked into its folder. The second one worked. The reason is not proven.
 - Messages of the Windows shell with accents have wrong letters in the output of a build.
 - `blinkwright doctor` tells no version of STM32CubeMX on Windows.
-- Never tried: boards in the window on Windows, the window on Linux, an STLINK-V3 for more than a moment, ST-LINK/V2 as an own probe, an external J-Link with an STM32, an ESP32 with J-Link or ESP-Prog, the reset button of an ESP32 while debugging.
+- Never tried: the window on Linux, an STLINK-V3 for more than a moment, ST-LINK/V2 as an own probe, an external J-Link with an STM32, an ESP32 with J-Link or ESP-Prog, the reset button of an ESP32 while debugging.
 
 ## The development computer
 

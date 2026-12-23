@@ -2,7 +2,7 @@
 
 # Features
 
-**168 of 200 done**, 13 in preview. The order of work is in the [roadmap](roadmap.md).
+**168 of 201 done**, 13 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -193,7 +193,7 @@
 
 ## Build and flash
 
-38 of 49 done
+38 of 50 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -233,7 +233,8 @@
 | New Zephyr project for any Nordic board of the installed Zephyr<br><sub>An empty program or a blinking light. Built with Zephyr 4.5 on macOS for boards with an nRF51, nRF52, nRF53, nRF54L, nRF54H and nRF91, not run on them. A chip without a board needs one of its own, which is planned</sub> | [● Done](../crates/tools/src/boards.rs) | Targets and project settings |
 | New Zephyr projects for the boards of other manufacturers<br><sub>The same list and generator as for Nordic. Built only for the NUCLEO-F401RE, not run on it. The last page names drivers that the installed Zephyr lacks</sub> | ◐ Preview | Targets and project settings |
 | STM32 HAL blink starters with pinned CubeF0 and CubeF4 packages<br><sub>Those for the F031K6, F401RE and F446RE ran on their boards: the LED pin changed every 500 ms</sub> | [● Done](../crates/engine/tests/stm32.rs) | Build and projects |
-| Open STM32CubeMX projects that use CMake<br><sub>Confirm the chip before the import, open the .ioc file in CubeMX, and let CubeMX 6 generate the code again without its window. Tried with CubeMX 6.19 on macOS</sub> | [● Done](../crates/client/src/cubemx.rs) | Build and projects |
+| STM32 HAL projects for all families, without STM32CubeMX<br><sub>Choose any STM32, and Blinkwright downloads HAL and CMSIS of its family from ST's repositories on GitHub, at a fixed version, and writes a project with startup code, memory layout and clock. ST has these repositories for 16 families from the F0 to the WL, and newer ones. Its examples there can be offered as a start. First G0, G4, L4, F1, F3 and F7. Chips with two cores, TrustZone or without flash come last. The window says nothing about which chips were tried: hardware.md has that list</sub> | ○ Planned | Build and projects |
+| Open STM32CubeMX projects that use CMake<br><sub>Confirm the chip before the import, open the .ioc file in CubeMX, and let CubeMX 6 generate the code again without its window. Tried with CubeMX 6.19 on macOS and Windows</sub> | [● Done](../crates/client/src/cubemx.rs) | Build and projects |
 | Flash and RAM use by region, file and symbol | [● Done](../apps/cli/tests/starters.rs) | Build and projects |
 | Stack use by call path, without running<br><sub>Arm Cortex-M and 32-bit RISC-V. Compared with GCC for M0, M4, M33 and six kinds of RISC-V. Calls through pointers, recursion and the ROM are named, not counted</sub> | [● Done](../crates/project/src/stack/tests.rs) | Trace and timing |
 | Create and open projects of STM32CubeMX2<br><sub>The CMake export, with its chip, build, registers and generated files. Generated again without its window. Tried with one project for the STM32C5A3ZG, also generated again and with Debug and Release. It was built but not run on a chip. With TrustZone, projects for the STM32G564RE were built as secure and as non-secure, but not run. The export for Keil (CMSIS solution) cannot be opened</sub> | ◐ Preview | More hardware |

@@ -796,3 +796,20 @@ peripherals = "there is no description of the registers of STM32F401RE. For an S
 restart = "only for ESP32 so far"
 serial-reset = "only for the USB port of an ESP32"
 threads = "the program has no threads"
+
+[[result]]
+setup = "stm32-jlink-onboard"
+board = "NUCLEO-F446RE"
+date = "2026-12-23"
+version = "0.0.1+38"
+computer = "windows x86_64"
+chip = "STM32F446RE"
+probe = "J-Link, SEGGER library 10.16"
+speed_khz = 4000
+voltage_mv = 3300
+passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoint", "live", "live-memory", "watchpoint", "halt", "peripherals", "options", "swo", "accesses", "timeline", "fault", "reset", "swo-left", "attach-memory", "attach"]
+
+[result.skipped]
+restart = "only for ESP32 so far"
+serial-reset = "only for the USB port of an ESP32"
+threads = "the program has no threads"

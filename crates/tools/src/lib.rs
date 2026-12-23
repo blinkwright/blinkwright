@@ -614,19 +614,26 @@ fn segger_folders(parent: &Path) -> Vec<PathBuf> {
 /// ST's descriptions of the option bytes, one for each kind of chip. They come
 /// with STM32CubeProgrammer.
 pub fn option_byte_files() -> Vec<PathBuf> {
+    let folders = beside_programmer("Data_Base").into_iter();
+    folders
+        .flat_map(|folder| children(&folder, "STM32_Prog_DB_"))
+        .collect()
+}
+
+/// The places where STM32CubeProgrammer can have a folder with data.
+fn beside_programmer(name: &str) -> Vec<PathBuf> {
     let found = find(Tool::StProgrammer, None);
     let found = found.and_then(|program| program.parent().map(Path::to_owned));
-    found
-        .into_iter()
-        .chain(programmers())
-        .filter_map(|bin| Some(bin.parent()?.to_owned()))
-        .flat_map(|folder| {
-            [
-                folder.join("Data_Base"),
-                folder.join("../Resources/Data_Base"),
-            ]
-        })
-        .flat_map(|folder| children(&folder, "STM32_Prog_DB_"))
+    // The one that is used is mostly also one of the usual ones.
+    let mut programs: Vec<_> = found.into_iter().collect();
+    for bin in programmers() {
+        if !programs.contains(&bin) {
+            programs.push(bin);
+        }
+    }
+    let folders = programs.iter().filter_map(|bin| bin.parent());
+    folders
+        .flat_map(|folder| [folder.join(name), folder.join("../Resources").join(name)])
         .collect()
 }
 
@@ -657,7 +664,8 @@ pub fn option_byte_file(device_id: u16) -> Option<PathBuf> {
 
 /// Descriptions of the registers of chips, in SVD format. They come with
 /// STM32CubeIDE and STM32CubeCLT, newest version first, with STM32CubeMX2 for
-/// the new families, and with the SDK of the Raspberry Pi Pico.
+/// the new families, with STM32CubeProgrammer, and with the SDK of the
+/// Raspberry Pi Pico.
 pub fn register_files() -> Vec<PathBuf> {
     let from_ide = cube_plugins()
         .into_iter()
@@ -684,6 +692,7 @@ pub fn register_files() -> Vec<PathBuf> {
         .chain(from_tools)
         .map(|folder| folder.join("STMicroelectronics_CMSIS_SVD"))
         .chain(device_packs().into_iter().map(|pack| pack.join("SVD")))
+        .chain(beside_programmer("SVD"))
         .flat_map(|folder| children(&folder, ""))
         .chain(from_pico.filter(|file| file.is_file()))
         .filter(|file| file.extension().is_some_and(|end| end == "svd"))
@@ -808,6 +817,16 @@ mod tests {
             [family.join("2.2.0"), family.join("2.1.0")]
         );
         std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn names_each_file_of_the_programmer_once() {
+        let mut folders = beside_programmer("SVD");
+        assert!(!folders.is_empty());
+        let count = folders.len();
+        folders.sort();
+        folders.dedup();
+        assert_eq!(folders.len(), count);
     }
 
     #[test]
