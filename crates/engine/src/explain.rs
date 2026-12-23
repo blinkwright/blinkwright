@@ -117,14 +117,18 @@ fn missing_compiler(output: &str) -> Option<String> {
     ))
 }
 
-/// The words of the shells of Windows and of others.
 fn no_make(output: &str) -> Option<String> {
-    let is_missing = output.contains("'make' is not recognized")
-        || output.contains("make: not found")
-        || output.contains("make: command not found");
-    is_missing.then(|| {
+    is_make_missing(output).then(|| {
         "This computer has no `make`. Project settings → What it needs tells how to go on.".into()
     })
+}
+
+/// Windows says it in the language of the user, always with the name in quotes.
+pub(crate) fn is_make_missing(output: &str) -> bool {
+    let says = |text| output.contains(text);
+    let in_quotes = says("'make'") || says("\"make\"");
+    let runs = output.lines().any(|line| line.starts_with("make"));
+    says("make: not found") || says("make: command not found") || (in_quotes && !runs)
 }
 
 /// GCC 14 made errors of what were warnings for thirty years.

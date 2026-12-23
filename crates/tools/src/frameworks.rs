@@ -17,6 +17,10 @@ use crate::{
     zephyr_workspace,
 };
 
+/// Git Bash sets it. ESP-IDF then refuses to work, although its programs for
+/// Windows run there like everywhere else.
+pub(crate) const GIT_BASH: &str = "MSYSTEM";
+
 /// What a command needs to find the tools of a framework.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Environment {
@@ -41,6 +45,9 @@ impl Environment {
         }
         if let Some(folder) = crate::install::tools_folder() {
             command.env(crate::TOOLS_VARIABLE, folder);
+        }
+        if self.variables.iter().any(|(name, _)| name == "IDF_PATH") {
+            command.env_remove(GIT_BASH);
         }
         command.envs(self.variables.iter().map(|(name, value)| (name, value)));
     }
@@ -222,11 +229,12 @@ impl EspIdf {
             ))
         })?;
         let output = query(
-            Command::new(&python)
+            crate::background(&python)
                 .arg(self.folder.join("tools/idf_tools.py"))
                 .args(["export", "--format", "key-value"])
                 .env("IDF_PATH", &self.folder)
                 .env("IDF_TOOLS_PATH", &self.tools)
+                .env_remove(GIT_BASH)
                 .env("PATH", env::join_paths(search_path()).unwrap_or_default()),
         )?;
         if !output.status.success() {
@@ -345,6 +353,21 @@ mod tests {
         let found = read_exports("PATH=/a/bin:/b/bin:$PATH\nOPENOCD_SCRIPTS=/s\nnonsense\n");
         assert_eq!(found.folders, ["/a/bin", "/b/bin"].map(PathBuf::from));
         assert_eq!(found.variables, [("OPENOCD_SCRIPTS".into(), "/s".into())]);
+    }
+
+    #[test]
+    fn esp_idf_does_not_notice_git_bash() {
+        let mut environment = Environment::default();
+        let removes = |environment: &Environment| {
+            let mut command = Command::new("cmake");
+            environment.apply(&mut command, "".into());
+            command
+                .get_envs()
+                .any(|change| change == (GIT_BASH.as_ref(), None))
+        };
+        assert!(!removes(&environment));
+        environment.set("IDF_PATH", Path::new("/idf"));
+        assert!(removes(&environment));
     }
 
     #[test]

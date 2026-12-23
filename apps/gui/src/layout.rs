@@ -45,6 +45,9 @@ use crate::{
 };
 
 pub const TITLE_BAR_HEIGHT: Pixels = px(44.);
+/// From here on there is room for all menus beside the project.
+pub(crate) const ALL_MENUS: Pixels = px(1620.);
+const END_OF_TITLE_BAR: Pixels = px(12.);
 
 impl Workbench {
     /// Color and text for what the program does.
@@ -73,7 +76,22 @@ impl Workbench {
         }
     }
 
-    fn title_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    /// The window draws its own title bar, but the system lists it by this name.
+    fn update_window_title(&mut self, window: &mut Window, cx: &App) {
+        let title = match &self.folder {
+            Some(folder) => {
+                let name = self.project.read(cx).get().display_name(folder);
+                format!("{name} – Blinkwright")
+            }
+            None => "Blinkwright".into(),
+        };
+        if self.window_title != title {
+            window.set_window_title(&title);
+            self.window_title = title;
+        }
+    }
+
+    fn title_bar(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         let (color, state) = self.state_text(cx);
         let session = self.session.read(cx);
         let connected = session.state().is_connected();
@@ -92,6 +110,7 @@ impl Workbench {
         };
         let theme = cx.theme();
         let muted = theme.muted_foreground;
+        let braces = Icon::empty().path(assets::BRACES).text_color(theme.primary);
         let steps = connected.then(|| self.debug_buttons(cx).into_any_element());
         let build = (!connected && self.folder.is_some()).then(|| {
             if self.session.read(cx).is_building() {
@@ -112,29 +131,40 @@ impl Workbench {
                 .on_click(cx.listener(|this, _, window, cx| this.build(window, cx)))
         });
 
+        let (before, after) = beside_title_bar(window);
+        // Without a project nothing stands in the middle.
+        let all_menus = self.folder.is_none() || window.viewport_size().width >= ALL_MENUS;
+
         TitleBar::new().h(TITLE_BAR_HEIGHT).child(
             h_flex()
                 .flex_1()
-                .pr_3()
+                .min_w_0()
+                .pr(END_OF_TITLE_BAR)
                 .child(
                     h_flex()
-                        .map(|left| match self.menu_bar {
-                            // The menus need more than a third of the width.
-                            Some(_) => left.flex_auto(),
-                            None => left.flex_1(),
-                        })
+                        .flex_1()
+                        // Both sides end at the same distance from the middle
+                        // of the window.
+                        .flex_basis((after - before).max(px(0.)))
                         .gap_3()
                         .overflow_hidden()
-                        .children(
-                            self.menu_bar
-                                .clone()
-                                .map(|bar| div().flex_none().child(bar)),
-                        )
+                        .map(|left| match self.menu_bar.clone() {
+                            Some(bar) if all_menus => left.child(
+                                h_flex()
+                                    .flex_none()
+                                    .gap_1()
+                                    .child(braces.small())
+                                    .child(bar),
+                            ),
+                            Some(_) => left.child(menu_button(braces)),
+                            None => left.child(braces.small()),
+                        })
                         .child(led(9., color, lit))
                         .child(
                             div()
                                 .text_sm()
                                 .font_weight(FontWeight::MEDIUM)
+                                .truncate()
                                 .child(project),
                         )
                         .when(self.folder.is_some(), |bar| {
@@ -155,20 +185,23 @@ impl Workbench {
                 // Without a project there is nothing to edit or to debug.
                 .when(self.folder.is_some(), |bar| {
                     bar.child(
-                        TabBar::new("mode")
-                            .segmented()
-                            .small()
-                            .selected_index(usize::from(self.mode == Mode::Debug))
-                            .on_click(cx.listener(|this, index: &usize, _, cx| {
-                                this.set_mode([Mode::Edit, Mode::Debug][*index], cx);
-                            }))
-                            .child(Tab::new().label("Edit"))
-                            .child(Tab::new().label("Debug")),
+                        div().flex_none().debug_selector(|| "mode".into()).child(
+                            TabBar::new("mode")
+                                .segmented()
+                                .small()
+                                .selected_index(usize::from(self.mode == Mode::Debug))
+                                .on_click(cx.listener(|this, index: &usize, _, cx| {
+                                    this.set_mode([Mode::Edit, Mode::Debug][*index], cx);
+                                }))
+                                .child(Tab::new().label("Edit"))
+                                .child(Tab::new().label("Debug")),
+                        ),
                     )
                 })
                 .child(
                     h_flex()
                         .flex_1()
+                        .flex_basis((before - after).max(px(0.)))
                         .justify_end()
                         .gap_2()
                         .child(div().text_xs().text_color(muted).truncate().child(state))
@@ -1286,6 +1319,7 @@ impl Focusable for Workbench {
 
 impl Render for Workbench {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.update_window_title(window, cx);
         // Frames are requested only while live data is visible, so an idle
         // window uses no processor time.
         let moves = self.mode == Mode::Debug && self.bottom.read(cx).is_moving();
@@ -1508,11 +1542,78 @@ impl Render for Workbench {
                     };
                 });
             }))
-            .child(self.title_bar(cx))
+            .child(self.title_bar(window, cx))
             .child(div().flex_1().overflow_hidden().child(self.body(cx)))
             .child(self.status_bar(cx))
             .child(drop_area(cx))
     }
+}
+
+/// What the title bar keeps free on its left and on its right: for the buttons
+/// of the window and as a margin.
+fn beside_title_bar(window: &Window) -> (Pixels, Pixels) {
+    if cfg!(target_os = "macos") {
+        return (px(80.), END_OF_TITLE_BAR);
+    }
+    let own = cfg!(windows) || matches!(window.window_decorations(), Decorations::Client { .. });
+    // Minimize, maximize and close.
+    let buttons = if own { px(3. * 34.) } else { px(0.) };
+    (px(12.), END_OF_TITLE_BAR + buttons)
+}
+
+/// All menus in one, where a whole menu bar would push the middle away.
+fn menu_button(braces: Icon) -> impl IntoElement {
+    Button::new("menus")
+        .ghost()
+        .small()
+        .icon(braces)
+        .label("Blinkwright")
+        .dropdown_caret(true)
+        .tooltip("All menus")
+        .dropdown_menu(|menu, window, cx| {
+            let mut menus = cx.get_menus().unwrap_or_default().into_iter();
+            // The first one is the menu of the program itself.
+            let own = menus.next();
+            let menu = menus.fold(menu, |menu, one| {
+                menu.submenu(one.name, window, cx, move |menu, window, cx| {
+                    add_items(menu, one.items.clone(), window, cx)
+                })
+            });
+            let own = own.map(|own| own.items).unwrap_or_default();
+            add_items(menu.separator(), own, window, cx)
+        })
+}
+
+fn add_items(
+    menu: PopupMenu,
+    items: Vec<OwnedMenuItem>,
+    window: &mut Window,
+    cx: &mut Context<PopupMenu>,
+) -> PopupMenu {
+    items.into_iter().fold(menu, |menu, item| match item {
+        OwnedMenuItem::Separator => menu.separator(),
+        OwnedMenuItem::Action {
+            name,
+            action,
+            checked,
+            disabled,
+            ..
+        } => menu.item(
+            PopupMenuItem::new(name)
+                .action(action)
+                .checked(checked)
+                .disabled(disabled),
+        ),
+        OwnedMenuItem::Submenu(one) if one.disabled => {
+            menu.item(PopupMenuItem::new(one.name).disabled(true))
+        }
+        OwnedMenuItem::Submenu(one) => {
+            menu.submenu(one.name, window, cx, move |menu, window, cx| {
+                add_items(menu, one.items.clone(), window, cx)
+            })
+        }
+        OwnedMenuItem::SystemMenu(_) => menu,
+    })
 }
 
 /// Above a file that a dialog of ours can also change.

@@ -183,6 +183,8 @@ pub struct Workbench {
     pub(crate) analysis: Analysis,
     /// macOS shows the menus at the top of the screen.
     pub(crate) menu_bar: Option<Entity<AppMenuBar>>,
+    /// What the system shows for this window, such as in the list of windows.
+    pub(crate) window_title: String,
     /// The user has decided about the unsaved files.
     may_close: bool,
     /// What the menus show now.
@@ -363,6 +365,7 @@ impl Workbench {
             inspector,
             focus: cx.focus_handle(),
             menu_bar: shows_menu_bar().then(|| AppMenuBar::new(cx)),
+            window_title: String::new(),
             size: None,
             analysis: Analysis::default(),
             may_close: false,

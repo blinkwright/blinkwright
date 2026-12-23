@@ -161,3 +161,86 @@ mod real_shell {
         }
     }
 }
+
+#[cfg(windows)]
+mod shell_of_windows {
+    use std::{
+        fs,
+        path::PathBuf,
+        sync::mpsc::{Receiver, channel},
+        time::{Duration, Instant},
+    };
+
+    use super::*;
+
+    const LONG: Duration = Duration::from_secs(20);
+
+    fn folder() -> PathBuf {
+        dunce::canonicalize(env::temp_dir()).unwrap()
+    }
+
+    fn start() -> (Terminal, Receiver<Event>) {
+        let (sender, events) = channel();
+        // Without commands that the user lets every shell run.
+        let shell = tty::Shell::new("cmd.exe".into(), vec!["/D".into(), "/Q".into()]);
+        let terminal = Terminal::start_program(Some(shell), &folder(), move |event| {
+            sender.send(event).ok();
+        });
+        (terminal.unwrap(), events)
+    }
+
+    fn until(what: &str, terminal: &Terminal, done: impl Fn() -> bool) {
+        let begin = Instant::now();
+        while !done() {
+            let late = begin.elapsed() > LONG;
+            assert!(!late, "waiting for {what}: {}", terminal.screen().text());
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    #[test]
+    fn a_real_shell_answers_and_ends() {
+        let (terminal, events) = start();
+        terminal.resize(Size {
+            columns: 100,
+            lines: 12,
+        });
+        let has = |text: &str| terminal.screen().text().contains(text);
+        // The result differs from the command, which is on the screen too.
+        terminal.write("set /a 40+2 & echo è in %CD%\r".as_bytes());
+        let answer = format!("42è in {}", folder().display());
+        until("the answer", &terminal, || has(&answer));
+
+        // Ctrl-C stops a program, not the shell.
+        terminal.write(&b"ping -n 60 127.0.0.1\r"[..]);
+        until("the program", &terminal, || has("127.0.0.1:"));
+        let control = Modifiers {
+            control: true,
+            ..Modifiers::default()
+        };
+        assert!(terminal.key("c", control));
+        terminal.write(&b"set /a 50+5 & echo again\r"[..]);
+        until("the shell", &terminal, || has("55again"));
+        terminal.write(&b"exit\r"[..]);
+        let end = Instant::now() + LONG;
+        while events.recv_timeout(end - Instant::now()).unwrap() != Event::Ended {}
+    }
+
+    #[test]
+    fn closing_ends_the_shell_and_what_runs_in_it() {
+        let name = format!("blinkwright-terminal-{}.txt", std::process::id());
+        let output = folder().join(&name);
+        let (terminal, _events) = start();
+        terminal.write(format!("ping -n 60 127.0.0.1 > {name}\r").into_bytes());
+        let has_text = || fs::metadata(&output).is_ok_and(|data| data.len() > 0);
+        until("the program", &terminal, has_text);
+        // Windows removes no file that a program writes to.
+        assert!(fs::remove_file(&output).is_err());
+        drop(terminal);
+        let begin = Instant::now();
+        while fs::remove_file(&output).is_err() {
+            assert!(begin.elapsed() < LONG, "still running");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+}

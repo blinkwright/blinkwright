@@ -195,7 +195,9 @@ On the command line, `blinkwright install --board nucleo-f446re` does the same. 
 
 The drivers of other vendors for Zephyr are left out, because they are large. A project for one of their boards gets them with one button, see [What a project needs](#what-a-project-needs).
 
-Installed and built with on macOS with an Apple processor: Zephyr for the nRF52832 and the nRF54L15, ESP-IDF for the ESP32 and the ESP32-C6. Windows and Linux were not tried.
+Installed and built with on macOS with an Apple processor: Zephyr for the nRF52832 and the nRF54L15, ESP-IDF for the ESP32 and the ESP32-C6. On Windows 11 both were installed, see the [status](status.md#tried-on-windows). Linux was not tried.
+
+On Windows, the tools are in `.blinkwright` in your folder, and the compilers of ESP-IDF in `C:\bw-idf`, because longer paths do not work there. [Decision 24](decisions.md#24-short-folders-for-the-tools-on-windows) has the reason. Zephyr also needs 7-Zip to unpack its compiler. If it is not installed, Blinkwright takes the small official program for that moment.
 
 To install them on your own, use **Open guide** to follow the [Zephyr setup for your OS](https://docs.zephyrproject.org/latest/develop/getting_started/index.html) or the [Espressif Installation Manager guide](https://docs.espressif.com/projects/idf-im-ui/en/latest/). The J-Link software and QEMU use external installers. Creating files alone does not download tools, build, flash or attach to a board.
 
@@ -271,7 +273,7 @@ Open the folder that has the makefile, and build. No build command is needed.
 - The program is searched in `build`, `_build`, `bin`, `out`, `output`, `Debug`, `Release` and beside the makefile. If there are several, choose one under *Project settings → Build and start*.
 - If the first target only lists the others, set the build command there too, for example `make all`.
 - Makefiles of Nordic's nRF5 SDK lie in a folder such as `pca10056/blank/armgcc`. Open that one. The SDK must be where the makefile expects it. Not tried yet with a complete SDK.
-- Windows has no `make`. There, import a makefile of STM32CubeMX for CMake, or install `make`, for example with MSYS2.
+- Windows has no `make`, and a build then says so. There, import a makefile of STM32CubeMX for CMake, or install `make`, for example with MSYS2.
 
 ## Viewing files
 
@@ -812,7 +814,7 @@ Each build gets its folder in the variable `ARM_LLVM_BIN`, unless you have set t
 # arm-llvm.cmake
 set(CMAKE_SYSTEM_NAME Generic)
 set(CMAKE_SYSTEM_PROCESSOR arm)
-set(CMAKE_C_COMPILER "$ENV{ARM_LLVM_BIN}/clang")
+find_program(CMAKE_C_COMPILER clang PATHS "$ENV{ARM_LLVM_BIN}" NO_DEFAULT_PATH REQUIRED)
 set(CMAKE_C_COMPILER_TARGET arm-none-eabi)
 set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
 ```

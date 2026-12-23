@@ -7,12 +7,12 @@ use peripherals::{Device, best_file};
 #[test]
 fn reads_the_official_files_of_st() {
     let files = tools::register_files();
-    if files.is_empty() {
+    let begin = Instant::now();
+    // Other packages, such as the Pico SDK, bring files of their own chips.
+    let Some(path) = best_file("STM32F407VG", &files) else {
         eprintln!("skipped: STM32CubeIDE is not installed");
         return;
-    }
-    let begin = Instant::now();
-    let path = best_file("STM32F407VG", &files).unwrap();
+    };
     let chip = Device::load(&path).unwrap();
     eprintln!("{} in {:?}", path.display(), begin.elapsed());
     let port = chip.peripheral("GPIOD").unwrap();

@@ -19,7 +19,7 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     env, fs,
     path::{Component, Path, PathBuf},
-    process::{Command, Stdio},
+    process::Stdio,
     sync::{
         LazyLock, Mutex,
         atomic::{AtomicU32, AtomicUsize, Ordering},
@@ -228,7 +228,7 @@ fn macros(sources: &[Source], compiler: Option<&Path>) -> Option<Vec<u8>> {
         return None;
     }
     let machine = call.filter(|part| part.starts_with("-m") || part.starts_with("-std="));
-    let output = Command::new(program)
+    let output = tools::background(program)
         .args(machine)
         .args(["-dM", "-E", "-x", "c", NOTHING])
         .stdin(Stdio::null())
@@ -238,7 +238,7 @@ fn macros(sources: &[Source], compiler: Option<&Path>) -> Option<Vec<u8>> {
 }
 
 fn version(program: &Path, is_misra: bool) -> String {
-    let output = Command::new(program).arg("--version").output();
+    let output = tools::background(program).arg("--version").output();
     let text = output.map(|o| String::from_utf8_lossy(&o.stdout).into_owned());
     let text = text.unwrap_or_default();
     let (name, before) = match is_misra {
@@ -522,7 +522,7 @@ impl Headers {
 const NOTHING: &str = if cfg!(windows) { "NUL" } else { "/dev/null" };
 
 fn ask(call: &[String]) -> Vec<String> {
-    let mut command = Command::new(&call[0]);
+    let mut command = tools::background(&call[0]);
     command.args(&call[1..]).arg(NOTHING).stdin(Stdio::null());
     let Ok(output) = command.output() else {
         return Vec::new();
@@ -630,7 +630,7 @@ fn one(
     stop: &(dyn Fn() -> bool + Sync),
 ) -> Result<String, String> {
     let file = fs::File::create(output).map_err(|error| error.to_string())?;
-    let mut command = Command::new(program);
+    let mut command = tools::background(program);
     command.arg("--quiet").arg("-p").arg(&database.0);
     if !has_rules {
         let own = regex::escape(&folder.display().to_string());

@@ -145,7 +145,7 @@ Both consist of hundreds of parts that change with each version, and only `west`
 - **Versions of the nRF Connect SDK side by side.** A project is made for one version, and a newer one often needs changes in it. So each project remembers its version, and the user decides about each download of 3 GB. Before 2.8.0, the SDK was not tried.
 - **Zephyr with few modules.** All of them would be several GB. The drivers of ST alone took longer than all the rest.
 - **ESP-IDF for all chips.** Only one chip would save about 240 MB, and the next project would need another installation.
-- **Nothing outside of the folder of Blinkwright.** `west sdk install` makes its SDK known to every CMake of the user. It gets another home folder for this step.
+- **Nothing outside of the folder of Blinkwright.** `west sdk install` makes its SDK known to every CMake of the user. It gets another home folder for this step. On Windows it writes to the registry, and Blinkwright removes that entry.
 
 ## 20. CubeMX creates projects for all other STM32
 
@@ -176,3 +176,19 @@ PlatformIO is a framework of its own, with its own compilers, packages and board
 - **Paths of another computer are replaced in the command**, such as `make GCC_PATH=`, and only if the compiler is not there. The makefile is not changed, and the command is visible in the output.
 - **What `make -n` prints tells how each file is compiled.** After a build, it is asked once more with `-n -B`, which compiles nothing. This needs no other program such as Bear. It is done only if the command is a single call of make.
 - **Only the makefile of STM32CubeMX can be imported for CMake**, because it lists its files by name. This helps on Windows, which has no make, while Blinkwright installs CMake and Ninja itself.
+
+## 24. Short folders for the tools on Windows
+
+Most programs for Windows take no path with 260 letters or more. Long paths can be allowed, but only by an administrator, and GCC for Windows does not take them then either.
+
+- **Tools are in `.blinkwright` in the folder of the user**, like those of Rust or Espressif. In `AppData\Roaming` the packages of ESP-IDF cannot be unpacked. The settings stay in `AppData`.
+- **The compilers of ESP-IDF are in `C:\bw-idf`.** GCC writes the way to its C++ headers with many detours. In our measurement 33 letters were left for this folder with an ESP32-C6, and names of the ESP32-P4 are 18 letters longer. No folder of a user is that short. Espressif's own installer uses `C:\Espressif`.
+- **Only the user, administrators and the system can change this folder**, because normally everybody can change a new folder at the top of a drive. Removing ESP-IDF removes it too.
+
+## 25. One row at the top of the window
+
+On Windows and Linux the menus are in the window. Beside the name of the project, the chip and the branch, they pushed *Edit* and *Debug* away from the middle. A second row would solve it, but takes height from the code on every screen.
+
+- **Where there is room, from 1620 pixels on, all menus stand in the bar.** Below that, they are in one button with the braces and the name of the program, one level deeper. Without a project they always stand in the bar, because a beginner looks for them there.
+- **The middle is the middle of the window**, not of the place that the buttons of the system leave. A test checks it at four widths.
+- **The braces are cut out of the wordmark** as a vector, and take the colour of the theme. The menu bar at the top of a Mac belongs to the system and shows only text, so there the braces stand in the window.

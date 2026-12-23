@@ -458,7 +458,7 @@ pub fn open_from_the_system(
 
 #[cfg(test)]
 mod tests {
-    use super::{name_and_place, paths};
+    use super::name_and_place;
     use std::path::Path;
 
     #[test]
@@ -474,6 +474,6 @@ mod tests {
     #[test]
     fn reads_the_addresses_of_the_system() {
         let urls = ["file:///tmp/my%20motor/", "https://example.com/x"].map(String::from);
-        assert_eq!(paths(&urls), [Path::new("/tmp/my motor")]);
+        assert_eq!(super::paths(&urls), [Path::new("/tmp/my motor")]);
     }
 }

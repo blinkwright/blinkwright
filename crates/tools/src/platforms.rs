@@ -41,6 +41,11 @@ const COMPLETE: &str = "blinkwright-complete";
 const CHECK: Duration = Duration::from_millis(100);
 const MB: u64 = 1_000_000;
 
+const UNPACKER: &str = "unpacker";
+const UNPACKER_URL: &str = "https://github.com/ip7z/7zip/releases/download/26.06/7zr.exe";
+const UNPACKER_SIZE: u64 = 600_064;
+const UNPACKER_SHA256: &str = "e80db2dad715a6c5adabe292d31ed54e11f4e9b99ca349827b50573b175891bc";
+
 /// Gets the bytes so far, and answers whether to go on.
 type Progress<'a> = &'a mut dyn FnMut(u64) -> bool;
 
@@ -74,7 +79,7 @@ pub(crate) fn nordic() -> Vec<PathBuf> {
 
 pub(crate) fn own_idf() -> Option<(PathBuf, PathBuf)> {
     let folder = own(IDF)?;
-    Some((folder.join("esp-idf"), folder.join("tools")))
+    Some((folder.join("esp-idf"), idf_tools(&folder)))
 }
 
 pub(crate) fn set_up(
@@ -174,6 +179,133 @@ fn complete(
     result.map(|()| folder)
 }
 
+/// Where the compilers of ESP-IDF go. Espressif's installer puts one more folder
+/// with the name `tools` into this.
+///
+/// GCC for Windows takes no path with 260 letters, and writes the way to its C++
+/// headers with many detours. For the ESP32-P4 only 15 letters are left for this
+/// folder, less than any folder of a user has. Espressif uses `C:\Espressif`.
+fn idf_tools(folder: &Path) -> PathBuf {
+    if cfg!(not(windows)) {
+        return folder.join("tools");
+    }
+    match env::var_os("BLINKWRIGHT_CONFIG") {
+        Some(_) => folder.to_owned(),
+        None => {
+            let drive = env::var("SystemDrive").unwrap_or_else(|_| "C:".into());
+            format!(r"{drive}\bw-idf").into()
+        }
+    }
+}
+
+/// The folder of ESP-IDF's compilers, if it is not inside of `folder`.
+pub(crate) fn separate_idf_tools(folder: &Path) -> Option<PathBuf> {
+    let is_idf = folder.file_name().is_some_and(|name| name == IDF);
+    let tools = idf_tools(folder);
+    (is_idf && !tools.starts_with(folder) && tools.join(NOTE).is_file()).then_some(tools)
+}
+
+const NOTE: &str = "blinkwright.txt";
+
+/// Everybody can change a new folder at the top of a drive, so this one gets
+/// other rights before a program is in it.
+fn prepare_idf_tools(folder: &Path) -> io::Result<()> {
+    if folder.join(NOTE).is_file() {
+        return Ok(());
+    }
+    fs::create_dir(folder).map_err(|why| {
+        io::Error::other(format!(
+            "The folder {} for the compilers of ESP-IDF cannot be created: {why}. If it is \
+             there already, move it aside. Or set BLINKWRIGHT_CONFIG to another short folder",
+            folder.display()
+        ))
+    })?;
+    let user = |name| env::var(name).unwrap_or_default();
+    let user = format!(r"{}\{}", user("USERDOMAIN"), user("USERNAME"));
+    let system = ["*S-1-5-18", "*S-1-5-32-544"].map(String::from);
+    let mut rights = crate::background("icacls");
+    rights.arg(folder).args(["/inheritance:r", "/grant:r"]);
+    rights.args(
+        [user]
+            .iter()
+            .chain(&system)
+            .map(|who| format!("{who}:(OI)(CI)F")),
+    );
+    let output = rights.output()?;
+    if !output.status.success() {
+        fs::remove_dir(folder).ok();
+        return Err(io::Error::other(format!(
+            "Windows does not protect the folder {} from other users: {}",
+            folder.display(),
+            String::from_utf8_lossy(&output.stderr).trim()
+        )));
+    }
+    let note = "The compilers of ESP-IDF, installed by Blinkwright. Windows needs a short path \
+                here.\r\nRemove them in Blinkwright under Settings, Packages.\r\n";
+    fs::write(folder.join(NOTE), note)
+}
+
+/// Whether GCC finds its own headers for all chips below this folder.
+fn fits(folder: &Path) -> bool {
+    folder.as_os_str().len() <= 15
+}
+
+/// Whether the user has allowed longer paths in Windows.
+fn has_long_paths() -> bool {
+    let key = r"HKLM\SYSTEM\CurrentControlSet\Control\FileSystem";
+    let mut ask = crate::background("reg");
+    ask.args(["query", key, "/v", "LongPathsEnabled"]);
+    let answer = ask.output().map(|output| output.stdout);
+    answer.is_ok_and(|text| String::from_utf8_lossy(&text).contains("0x1"))
+}
+
+/// The script of Zephyr that lists the installed compilers, empty for a while.
+/// Zephyr's program takes any it finds there, of the user or of another version
+/// of Zephyr, and then does not install one in the folder it was given.
+struct HiddenList(Option<(PathBuf, Vec<u8>)>);
+
+impl HiddenList {
+    fn new(folder: &Path) -> io::Result<Self> {
+        let script = folder.join("zephyr/scripts/west_commands/sdk/listsdk.cmake");
+        // Older versions of Zephyr may not have it.
+        let Ok(text) = fs::read(&script) else {
+            return Ok(Self(None));
+        };
+        fs::write(&script, "")?;
+        Ok(Self(Some((script, text))))
+    }
+
+    fn show(self) -> io::Result<()> {
+        self.0
+            .map_or(Ok(()), |(script, text)| fs::write(script, text))
+    }
+}
+
+/// Removes what Zephyr's program told every CMake of the user about this SDK.
+/// Other installations of the user stay known.
+fn forget_cmake_package(sdk: &Path) {
+    if cfg!(not(windows)) {
+        return;
+    }
+    let key = r"HKCU\Software\Kitware\CMake\Packages\Zephyr-sdk";
+    let Ok(list) = crate::background("reg").args(["query", key]).output() else {
+        return;
+    };
+    for name in names_of_entries(&String::from_utf8_lossy(&list.stdout), sdk) {
+        let mut remove = crate::background("reg");
+        remove.args(["delete", key, "/v", name, "/f"]).output().ok();
+    }
+}
+
+/// The names in a list of `reg query` whose value is a folder in `sdk`.
+fn names_of_entries<'a>(list: &'a str, sdk: &Path) -> Vec<&'a str> {
+    let same = |text: &str| text.replace('\\', "/").to_lowercase();
+    let sdk = format!("{}/", same(&sdk.to_string_lossy()));
+    let entries = list.lines().filter_map(|line| line.split_once("REG_SZ"));
+    let ours = entries.filter(|(_, value)| same(value.trim()).starts_with(&sdk));
+    ours.map(|(name, _)| name.trim()).collect()
+}
+
 struct Steps<'a> {
     folder: &'a Path,
     python: &'a Path,
@@ -230,8 +362,11 @@ impl Steps<'_> {
             west.args(["-m", "west"]);
             west
         };
+        // Before the long part, because the compiler comes at the end.
+        let unpacker = self.unpacker()?;
         // West makes the SDK known to every CMake of the user, by a file in the
-        // home folder. Blinkwright names the SDK itself.
+        // home folder. Blinkwright names the SDK itself. On Windows it is an
+        // entry in the registry, which goes away after this.
         let home = folder.join("home");
         fs::create_dir(&home)?;
         let shallow = "-o=--depth=1";
@@ -266,7 +401,17 @@ impl Steps<'_> {
             .args(["sdk", "install", "-t", "arm-zephyr-eabi", "-H", "-d"])
             .arg(&sdk)
             .env("HOME", &home);
-        self.run_all([(compiler, 100)], 400 * MB, progress)?;
+        if let Some(unpacker) = &unpacker {
+            let folders = unpacker.parent().map(Path::to_owned).into_iter();
+            let folders = folders.chain(env::split_paths(&self.path));
+            compiler.env("PATH", env::join_paths(folders).map_err(io::Error::other)?);
+        }
+        let hidden = HiddenList::new(folder)?;
+        let result = self.run_all([(compiler, 100)], 400 * MB, progress);
+        forget_cmake_package(&sdk);
+        result?;
+        hidden.show()?;
+        fs::remove_dir_all(folder.join(UNPACKER)).ok();
         fs::remove_dir_all(home).ok();
         let is_there = sdk.join("sdk_version").is_file();
         is_there.then_some(()).ok_or_else(|| {
@@ -274,7 +419,38 @@ impl Steps<'_> {
         })
     }
 
+    /// On Windows, the compiler of Zephyr installs itself only with a program
+    /// named `7z`. The small official one takes its place if 7-Zip is missing.
+    fn unpacker(&self) -> io::Result<Option<PathBuf>> {
+        if cfg!(not(windows)) {
+            return Ok(None);
+        }
+        let usual = [r"C:\Program Files\7-Zip", r"C:\Program Files (x86)\7-Zip"];
+        let folders = search_path().chain(usual.map(PathBuf::from));
+        let mut installed = folders.map(|folder| program(&folder, "7z"));
+        if let Some(found) = installed.find(|path| path.is_file()) {
+            return Ok(Some(found));
+        }
+        let own = self.folder.join(UNPACKER);
+        fs::create_dir_all(&own)?;
+        let own = program(&own, "7z");
+        let source = install::Download::file(UNPACKER_URL, UNPACKER_SIZE, UNPACKER_SHA256);
+        install::fetch(&source, &own, |_| true)?;
+        Ok(Some(own))
+    }
+
     fn idf(&self, progress: Progress<'_>) -> io::Result<()> {
+        let tools = idf_tools(self.folder);
+        if tools == self.folder && !fits(&tools) && !has_long_paths() {
+            return Err(io::Error::other(format!(
+                "The path {} is too long for the compilers of ESP-IDF. Leave BLINKWRIGHT_CONFIG \
+                 empty, or turn on long paths in Windows, and try again",
+                tools.display()
+            )));
+        }
+        if !tools.starts_with(self.folder) {
+            prepare_idf_tools(&tools)?;
+        }
         let source = install::Download::file(IDF_URL, IDF_SIZE, IDF_SHA256);
         let package = self.folder.join("esp-idf.zip.part");
         let unpacked = self.folder.join("unpacked");
@@ -288,7 +464,6 @@ impl Steps<'_> {
         fs::rename(content, &idf)?;
         fs::remove_dir(&unpacked)?;
 
-        let tools = self.folder.join("tools");
         let program = |action: &[&str]| {
             let mut command = self.command(self.python);
             command
@@ -310,7 +485,7 @@ impl Steps<'_> {
     }
 
     fn command(&self, program: &Path) -> Command {
-        let mut command = Command::new(program);
+        let mut command = crate::background(program);
         command
             .current_dir(self.folder)
             .env("PATH", &self.path)
@@ -325,6 +500,7 @@ impl Steps<'_> {
             "ZEPHYR_BASE",
             "ZEPHYR_SDK_INSTALL_DIR",
             "IDF_PYTHON_ENV_PATH",
+            crate::frameworks::GIT_BASH,
         ] {
             command.env_remove(name);
         }
@@ -396,7 +572,7 @@ pub(crate) fn run(
 /// Blinkwright, so that Ctrl-C in a terminal reaches them too.
 fn stop(id: u32) {
     let mut command = if cfg!(windows) {
-        let mut command = Command::new("taskkill");
+        let mut command = crate::background("taskkill");
         command.args(["/T", "/F", "/PID", &id.to_string()]);
         command
     } else {
@@ -463,8 +639,9 @@ fn python(least: (u32, u32)) -> io::Result<PathBuf> {
     let mut programs = names
         .iter()
         .flat_map(|name| folders.iter().map(|folder| program(folder, name)));
-    let found = programs.find(|path| {
-        path.is_file() && python_version(path).is_some_and(|version| version >= least)
+    let found = programs.find_map(|path| {
+        let (version, real) = path.is_file().then(|| python_version(&path))??;
+        (version >= least).then(|| if real.is_file() { real } else { path })
     });
     found.ok_or_else(|| {
         let (major, minor) = least;
@@ -475,18 +652,44 @@ fn python(least: (u32, u32)) -> io::Result<PathBuf> {
     })
 }
 
-fn python_version(python: &Path) -> Option<(u32, u32)> {
+/// The version, and the program itself. In the search path of Windows is often
+/// only a stand-in from the Microsoft Store, which sees some folders differently.
+fn python_version(python: &Path) -> Option<((u32, u32), PathBuf)> {
     // Also tells whether it can make an environment, which Debian leaves out.
-    let ask = "import sys, venv, ensurepip; print(*sys.version_info[:2])";
-    let output = Command::new(python).args(["-c", ask]).output().ok()?;
+    let ask = "import sys, venv, ensurepip; print(*sys.version_info[:2], sys.executable)";
+    let output = crate::background(python)
+        .args(["-c", ask])
+        // Otherwise a name with accents arrives in the letters of Windows.
+        .env("PYTHONIOENCODING", "utf-8")
+        .output()
+        .ok()?;
     let text = String::from_utf8(output.stdout).ok()?;
-    let mut numbers = text.split_whitespace().map(|number| number.parse().ok());
-    Some((numbers.next()??, numbers.next()??))
+    let mut parts = text.trim().splitn(3, ' ');
+    let mut number = || parts.next()?.parse().ok();
+    let version = (number()?, number()?);
+    Some((version, parts.next()?.into()))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[cfg(windows)]
+    fn the_folder_for_esp_idf_is_short_and_belongs_to_the_user() {
+        assert!(fits(Path::new(r"C:\bw-idf")));
+        assert!(!fits(Path::new(r"C:\Users\me\.blinkwright\esp-idf-6.1.1")));
+        let folder = env::temp_dir().join(format!("blinkwright-rights-{}", std::process::id()));
+        prepare_idf_tools(&folder).unwrap();
+        prepare_idf_tools(&folder).unwrap();
+        let rights = Command::new("icacls").arg(&folder).output().unwrap();
+        let rights = String::from_utf8_lossy(&rights.stdout).into_owned();
+        assert_eq!(rights.matches("(OI)(CI)(F)").count(), 3, "{rights}");
+        fs::remove_file(folder.join(NOTE)).unwrap();
+        // Without the note it belongs to somebody else.
+        assert!(prepare_idf_tools(&folder).is_err());
+        fs::remove_dir(folder).unwrap();
+    }
 
     #[test]
     #[cfg(unix)]
@@ -556,5 +759,31 @@ mod tests {
             // Together they need too much space.
             fs::remove_dir_all(&tools).unwrap();
         }
+    }
+
+    #[test]
+    fn other_compilers_are_hidden_only_for_the_installation() {
+        let name = format!("blinkwright-hidden-list-{}", std::process::id());
+        let folder = env::temp_dir().join(name);
+        assert!(HiddenList::new(&folder).unwrap().0.is_none());
+        let scripts = folder.join("zephyr/scripts/west_commands/sdk");
+        fs::create_dir_all(&scripts).unwrap();
+        let script = scripts.join("listsdk.cmake");
+        fs::write(&script, "find_package(Zephyr-sdk COMPONENTS LIST)\r\n").unwrap();
+        let hidden = HiddenList::new(&folder).unwrap();
+        assert_eq!(fs::read(&script).unwrap(), b"");
+        hidden.show().unwrap();
+        assert!(fs::read_to_string(&script).unwrap().ends_with("LIST)\r\n"));
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn only_our_own_sdk_is_forgotten() {
+        let list = "\r\nHKEY_CURRENT_USER\\Software\\Kitware\\CMake\\Packages\\Zephyr-sdk\r\n\
+            \x20   141a77    REG_SZ    C:/Users/me/.blinkwright/zephyr-4.5.1/zephyr-sdk-1.0.1/cmake\r\n\
+            \x20   99ffee    REG_SZ    C:/zephyr-sdk-1.0.1/cmake\r\n\
+            \x20   77aabb    REG_SZ    C:/Users/me/.blinkwright/zephyr-4.5.1/zephyr-sdk-1.0.10/cmake\r\n";
+        let sdk = Path::new(r"C:\Users\Me\.blinkwright\zephyr-4.5.1\zephyr-sdk-1.0.1");
+        assert_eq!(names_of_entries(list, sdk), ["141a77"]);
     }
 }

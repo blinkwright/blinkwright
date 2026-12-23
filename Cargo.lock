@@ -3427,6 +3427,7 @@ dependencies = [
  "api",
  "client",
  "dunce",
+ "embed-resource",
  "engine",
  "futures-channel",
  "git",
@@ -5977,6 +5978,7 @@ dependencies = [
  "object 0.41.1",
  "serde",
  "serde_json",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -7648,6 +7650,7 @@ version = "0.0.1"
 dependencies = [
  "alacritty_terminal",
  "dunce",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

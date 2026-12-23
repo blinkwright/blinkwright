@@ -163,7 +163,10 @@ fn others(tools: Option<&Path>) -> Vec<Package> {
 pub fn measure(list: &mut [Package]) {
     thread::scope(|scope| {
         for package in list {
-            scope.spawn(|| package.size = Some(size(&package.folder)));
+            scope.spawn(|| {
+                let more = platforms::separate_idf_tools(&package.folder);
+                package.size = Some(size(&package.folder) + more.map_or(0, |more| size(&more)));
+            });
         }
     });
 }
@@ -216,6 +219,7 @@ fn remove_from(tools: &Path, id: &str) -> io::Result<()> {
             "{base} was only put aside, and is back now. Remove it with its own name"
         )));
     }
+    let compilers = platforms::separate_idf_tools(&package.folder);
     // Half a package would look like a complete one.
     let away = tools.join(format!("{base}{REMOVING}"));
     if away.exists() {
@@ -226,6 +230,7 @@ fn remove_from(tools: &Path, id: &str) -> io::Result<()> {
             "{why}. Close the programs that use {id}, and try again"
         ))
     })?;
+    compilers.map_or(Ok(()), fs::remove_dir_all)?;
     fs::remove_dir_all(away)
 }
 

@@ -3,7 +3,7 @@
 use std::{
     io::Read as _,
     path::{Path, PathBuf},
-    process::{Command, Stdio},
+    process::Stdio,
     thread,
     time::{Duration, Instant},
 };
@@ -59,14 +59,7 @@ pub fn installed(tool: Tool) -> Vec<PathBuf> {
 }
 
 pub(crate) fn ask(path: &Path, argument: &str) -> Option<String> {
-    let mut command = Command::new(path);
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt as _;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        command.creation_flags(CREATE_NO_WINDOW);
-    }
-    let mut child = command
+    let mut child = crate::background(path)
         .arg(argument)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())

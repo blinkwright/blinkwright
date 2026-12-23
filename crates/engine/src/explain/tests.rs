@@ -178,3 +178,12 @@ fn explains_what_newer_compilers_and_other_computers_refuse() {
     let windows = "'make' is not recognized as an internal or external command,\n";
     assert!(one(windows).contains("What it needs"));
 }
+
+#[test]
+fn windows_misses_make_in_every_language() {
+    let italian = "\"make\" non \u{fffd} riconosciuto come comando interno o esterno,\n";
+    let german = "Der Befehl \"make\" ist entweder falsch geschrieben oder\n";
+    assert!([italian, german].iter().all(|text| is_make_missing(text)));
+    let running = "make: *** No rule to make target 'make'.  Stop.\n";
+    assert!(!is_make_missing(running));
+}

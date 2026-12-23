@@ -2,6 +2,7 @@ use std::{
     fs,
     io::{Read as _, Write as _},
     path::{Path, PathBuf},
+    sync::{Mutex, MutexGuard, PoisonError},
     time::{Duration, Instant},
 };
 
@@ -18,8 +19,9 @@ use gpui_kit::{
 use super::{Mode, Workbench};
 use crate::debug::Tab;
 
-/// A copy of the demo project. The folder goes away with the value.
-pub(crate) struct Project(pub(crate) PathBuf);
+/// A copy of the demo project. The folder goes away with the value, and so does
+/// the turn to use the emulated chip.
+pub(crate) struct Project(pub(crate) PathBuf, Option<MutexGuard<'static, ()>>);
 
 impl Project {
     pub(crate) fn new(name: &str) -> Self {
@@ -39,7 +41,7 @@ impl Project {
         ] {
             fs::write(source.join(name), text).unwrap();
         }
-        Self(dunce::canonicalize(root).unwrap())
+        Self(dunce::canonicalize(root).unwrap(), None)
     }
 
     pub(crate) fn file(&self, name: &str) -> PathBuf {
@@ -49,6 +51,13 @@ impl Project {
 
 impl Drop for Project {
     fn drop(&mut self) {
+        if self.1.is_some() {
+            // The test only ends when nothing arrives any more.
+            let folder = self.0.join("firmware/demo");
+            if let Ok(client) = client::Client::connect_existing(&folder, |_| {}) {
+                client.call(&api::Disconnect {}).ok();
+            }
+        }
         fs::remove_dir_all(&self.0).ok();
     }
 }
@@ -350,7 +359,11 @@ fn debug_project(name: &str) -> Option<(Project, PathBuf)> {
         eprintln!("skipped: QEMU or the demo program is missing");
         return None;
     }
-    let project = Project::new(name);
+    let mut project = Project::new(name);
+    // Several emulated chips at once keep all cores of a small computer busy,
+    // and then the tests wait too long.
+    static TURN: Mutex<()> = Mutex::new(());
+    project.1 = Some(TURN.lock().unwrap_or_else(PoisonError::into_inner));
     let mut file = project::Project::default();
     file.target.chip = "STM32F407VG".into();
     file.debug.probe = "emulator".into();
@@ -372,14 +385,31 @@ fn wait(
     let begin = Instant::now();
     while !workbench.read_with(cx, |w, cx| done(w, cx)) {
         assert!(
-            begin.elapsed() < Duration::from_secs(10),
+            begin.elapsed() < Duration::from_secs(60),
             "waiting for {what}, {}",
             workbench.read_with(cx, |w, cx| format!("{:?}", w.session.read(cx).state()))
         );
         std::thread::sleep(Duration::from_millis(5));
-        cx.executor().advance_clock(Duration::from_millis(5));
-        cx.run_until_parked();
+        // `advance_clock` would run until nothing arrives any more.
+        let clock = cx.dispatcher.scheduler().clock();
+        clock.advance(Duration::from_millis(5));
+        settle(cx);
     }
+}
+
+/// Like `run_until_parked`, but it ends also while a program runs. Its samples
+/// can arrive faster than a slow computer draws them.
+fn settle(cx: &VisualTestContext) {
+    let begin = Instant::now();
+    while begin.elapsed() < Duration::from_millis(200) && cx.executor().tick() {}
+}
+
+/// Presses a key while the emulated chip can be running.
+fn press(cx: &mut VisualTestContext, key: &'static str) {
+    let key = gpui_kit::Keystroke::parse(key);
+    let key = key.unwrap();
+    cx.update(|window, cx| window.dispatch_keystroke(key, cx));
+    settle(cx);
 }
 
 #[gpui_kit::test]
@@ -404,7 +434,7 @@ fn a_linker_map_shows_what_the_program_really_uses(cx: &mut TestAppContext) {
         let begin = Instant::now();
         while begin.elapsed() < Duration::from_secs(2) {
             std::thread::sleep(Duration::from_millis(5));
-            cx.run_until_parked();
+            settle(cx);
             if cx.debug_bounds("measured").is_some() {
                 return true;
             }
@@ -449,11 +479,11 @@ fn tells_who_else_halted_the_program(cx: &mut TestAppContext) {
     });
 
     // Its own halt needs no name.
-    cx.simulate_keystrokes("f5");
+    press(&mut cx, "f5");
     wait(&workbench, &mut cx, "running", |w, cx| {
         *w.session.read(cx).state() == api::State::Running
     });
-    cx.simulate_keystrokes("f5");
+    press(&mut cx, "f5");
     wait(&workbench, &mut cx, "its own halt", |w, cx| {
         let session = w.session.read(cx);
         session.stop().is_some_and(|stop| stop.by.is_some()) && session.stopped_by().is_none()
@@ -489,12 +519,13 @@ fn debugs_the_demo(cx: &mut TestAppContext) {
     );
     assert!(workbench.read_with(&cx, |w, _| w.mode == Mode::Debug));
 
-    cx.simulate_keystrokes("f5");
+    press(&mut cx, "f5");
     wait(&workbench, &mut cx, "breakpoint", halted(stop));
     wait(&workbench, &mut cx, "values", |w, cx| {
         let session = w.session.read(cx);
         let watched = session.watch.rows()[0].variable().is_some();
-        watched && session.frames.len() == 2 && session.registers.len() > 16
+        let has_locals = !session.locals.rows().is_empty();
+        watched && has_locals && session.frames.len() == 2 && session.registers.len() > 16
     });
     workbench.read_with(&cx, |w, cx| {
         assert_eq!(w.cursor(cx), Some(Position::new(stop as u32, 0)));
@@ -502,7 +533,7 @@ fn debugs_the_demo(cx: &mut TestAppContext) {
         assert!(locals.iter().any(|row| row.name == "now"));
     });
 
-    cx.simulate_keystrokes("f10");
+    press(&mut cx, "f10");
     let next = halted(row("pwm_set_duty(motor.duty)"));
     wait(&workbench, &mut cx, "step", next);
 
@@ -520,7 +551,7 @@ fn debugs_the_demo(cx: &mut TestAppContext) {
         rows[0].variable().is_some_and(|v| v.text == "777")
     });
 
-    cx.simulate_keystrokes("f5");
+    press(&mut cx, "f5");
     wait(&workbench, &mut cx, "samples", |w, cx| {
         let trace = w.session.read(cx).traces.get("ticks_ms");
         trace.is_some_and(|trace| trace.len() > 20)
@@ -538,7 +569,12 @@ fn debugs_the_demo(cx: &mut TestAppContext) {
         let view = variables.read(cx);
         view.names(cx) == ["ticks_ms"] && view.value("ticks_ms").is_some()
     });
-    if !tools::register_files().is_empty() {
+    // Other packages, such as the Pico SDK, bring files of their own chips.
+    let is_st = |file: &std::path::PathBuf| {
+        let name = file.file_name().unwrap_or_default().to_string_lossy();
+        name.to_uppercase().starts_with("STM32F4")
+    };
+    if tools::register_files().iter().any(is_st) {
         let peripherals = workbench.read_with(&cx, |w, cx| w.bottom.read(cx).peripherals());
         cx.update(|_, cx| {
             workbench.update(cx, |w, cx| {
@@ -561,7 +597,9 @@ fn debugs_the_demo(cx: &mut TestAppContext) {
                 view.show_group("Motor", cx);
             });
         });
-        cx.simulate_input("tim2.cr");
+        for key in ["t", "i", "m", "2", ".", "c", "r"] {
+            press(&mut cx, key);
+        }
         wait(&workbench, &mut cx, "a group", |_, cx| {
             let values = peripherals.read(cx).read_values();
             let harmless = values.contains_key("USART2.SR") && !values.contains_key("USART2.DR");
@@ -611,7 +649,7 @@ fn debugs_the_demo(cx: &mut TestAppContext) {
     enable(true, &mut cx);
     wait(&workbench, &mut cx, "a taken place", taken(1));
 
-    cx.simulate_keystrokes("shift-f5");
+    press(&mut cx, "shift-f5");
     wait(&workbench, &mut cx, "the end", |w, cx| {
         *w.session.read(cx).state() == api::State::Disconnected
     });
@@ -660,7 +698,7 @@ fn stops_by_rules_and_variables(cx: &mut TestAppContext) {
         }
     };
     wait(&workbench, &mut cx, "main", stopped(api::Reason::Start));
-    cx.simulate_keystrokes("f5");
+    press(&mut cx, "f5");
     wait(
         &workbench,
         &mut cx,
@@ -681,13 +719,13 @@ fn stops_by_rules_and_variables(cx: &mut TestAppContext) {
             w.edit_breakpoint(row, window, cx);
         });
     });
-    cx.run_until_parked();
+    settle(&cx);
     cx.update(|window, cx| {
         assert!(window.has_active_dialog(cx));
         window.close_dialog(cx);
         workbench.update(cx, |w, cx| w.stop_at_variable(window, cx));
     });
-    cx.run_until_parked();
+    settle(&cx);
     assert!(cx.update(|window, cx| window.has_active_dialog(cx)));
 }
 
@@ -1021,7 +1059,7 @@ fn renames_a_name_in_all_files(cx: &mut TestAppContext) {
     cx.update(|window, cx| workbench.update(cx, |w, cx| w.go_to_symbol(window, cx)));
     let begin = Instant::now();
     while !cx.update(|window, cx| window.has_active_dialog(cx)) {
-        assert!(begin.elapsed() < Duration::from_secs(10), "no outline");
+        assert!(begin.elapsed() < Duration::from_secs(60), "no outline");
         std::thread::sleep(Duration::from_millis(5));
         cx.run_until_parked();
     }
@@ -1853,7 +1891,9 @@ fn firmware_size_leads_to_the_build_options(cx: &mut TestAppContext) {
 fn unsaved_text_is_back_after_a_crash(cx: &mut TestAppContext) {
     let project = Project::new("crash");
     let history = project.0.join("settings/history.toml");
-    let (folder, main) = (project.0.join("firmware/demo"), project.file("main.c"));
+    // The window looks for the copies below the full path of the folder.
+    let folder = dunce::canonicalize(project.0.join("firmware/demo")).unwrap();
+    let main = project.file("main.c");
     let saved = fs::read_to_string(&main).unwrap();
     let copies = crate::desk::Desk::recovery(&history, &folder);
     let copy = |text: &str| {
@@ -1881,7 +1921,12 @@ fn unsaved_text_is_back_after_a_crash(cx: &mut TestAppContext) {
     focus_editor(&workbench, &mut cx);
     cx.simulate_keystrokes(&shortcut("z"));
     assert_eq!(text(&workbench, &cx).1, saved);
-    cx.simulate_keystrokes(&shortcut("shift-z"));
+    let redo = if cfg!(target_os = "macos") {
+        "cmd-shift-z"
+    } else {
+        "ctrl-y"
+    };
+    cx.simulate_keystrokes(redo);
     cx.update(|window, cx| workbench.update(cx, |w, cx| w.save(window, cx)));
     assert_eq!(fs::read_to_string(&main).unwrap(), lost);
     assert_eq!(fs::read_dir(&copies).unwrap().count(), 0);
@@ -2279,7 +2324,7 @@ fn applies_a_correction_of_clangd(cx: &mut TestAppContext) {
         }
         // The menu was not open yet, so this was only a new line.
         cx.simulate_keystrokes(&shortcut("z"));
-        assert!(begin.elapsed() < Duration::from_secs(10), "{}", text(&cx));
+        assert!(begin.elapsed() < Duration::from_secs(60), "{}", text(&cx));
     }
     cx.simulate_keystrokes(&shortcut("z"));
     assert_eq!(text(&cx), broken);
@@ -2335,7 +2380,6 @@ fn two_files_stay_side_by_side(cx: &mut TestAppContext) {
     assert_eq!(shown(&cx), (motor.into(), None, false));
 }
 
-#[cfg(unix)]
 #[gpui_kit::test]
 fn the_terminal_gets_all_keys(cx: &mut TestAppContext) {
     let project = Project::new("terminal");
@@ -2347,18 +2391,30 @@ fn the_terminal_gets_all_keys(cx: &mut TestAppContext) {
         !text(w, cx).is_empty()
     });
     // Plain, so that the settings of the user do not matter.
-    cx.simulate_input("exec /bin/sh");
+    let (shell, sum, exits) = if cfg!(windows) {
+        ("cmd /d /q /k echo on %OS%", "set /a 40+2 & echo in %CD%", 2)
+    } else {
+        ("exec /bin/sh", "echo $((40+2))in $PWD", 1)
+    };
+    cx.simulate_input(shell);
     cx.simulate_keystrokes("enter");
-    cx.simulate_input("echo $((40+2)) $PWD");
+    // PowerShell would take the first letters that belong to the next shell.
+    wait(&workbench, &mut cx, "the plain shell", |w, cx| {
+        !cfg!(windows) || text(w, cx).contains("on Windows_NT")
+    });
+    cx.simulate_input(sum);
     cx.simulate_keystrokes("enter");
     wait(&workbench, &mut cx, "the answer", |w, cx| {
-        text(w, cx).lines().any(|line| line.starts_with("42 /"))
+        text(w, cx).lines().any(|line| line.contains("42in "))
     });
     // Both would leave the terminal, if the window took them.
-    cx.simulate_keystrokes("tab shift-tab ctrl-u");
+    let erase = if cfg!(windows) { "escape" } else { "ctrl-u" };
+    cx.simulate_keystrokes(&format!("tab shift-tab {erase}"));
     cx.update(|window, cx| assert!(workbench.read(cx).shell.read(cx).is_focused(window)));
-    cx.simulate_input("exit");
-    cx.simulate_keystrokes("enter");
+    for _ in 0..exits {
+        cx.simulate_input("exit");
+        cx.simulate_keystrokes("enter");
+    }
     workbench.read_with(&cx, |w, _| assert!(w.modified().is_empty()));
 
     cx.simulate_keystrokes("alt-f12");
@@ -2550,4 +2606,18 @@ fn a_board_from_a_chip_is_added_to_the_project(cx: &mut TestAppContext) {
             .unwrap()
             .contains("BOARD_ROOT")
     );
+}
+
+#[gpui_kit::test]
+fn edit_and_debug_stay_in_the_middle_of_the_window(cx: &mut TestAppContext) {
+    let project = Project::new("middle");
+    let (_workbench, mut cx) = open(&project, cx);
+    for width in [px(1100.), px(1440.), crate::layout::ALL_MENUS, px(2200.)] {
+        cx.simulate_resize(gpui_kit::size(width, px(800.)));
+        cx.run_until_parked();
+        let mode = cx.debug_bounds("mode").expect("a project is open");
+        let off = (mode.center().x - width / 2.).abs();
+        assert!(off <= px(1.), "{off:?} beside the middle of {width:?}");
+    }
+    assert_eq!(cx.window_title().as_deref(), Some("demo – Blinkwright"));
 }

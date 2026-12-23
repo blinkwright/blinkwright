@@ -14,7 +14,10 @@ impl Process {
         let mut command = command(program);
         command.args(arguments);
         command.stdout(Stdio::null()).stderr(Stdio::piped());
-        Ok(Self(command.spawn()?))
+        let process = Self(command.spawn()?);
+        #[cfg(windows)]
+        job::end_with_us(&process.0)?;
+        Ok(process)
     }
 
     /// What it reports. Someone must read it, or it stops at some time. Only
@@ -66,6 +69,130 @@ fn command(program: &Path) -> Command {
     let mut command = Command::new(program);
     command.stdin(Stdio::null());
     command
+}
+
+/// Windows ends the programs of a job when its last handle closes. This happens
+/// also when the engine crashes, so no program keeps a probe for itself.
+#[cfg(windows)]
+mod job {
+    use std::{
+        io, mem,
+        os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle},
+        process::Child,
+        ptr,
+        sync::OnceLock,
+    };
+
+    use windows_sys::Win32::System::JobObjects::{
+        AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+        JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation,
+        SetInformationJobObject,
+    };
+
+    pub fn end_with_us(child: &Child) -> io::Result<()> {
+        static JOB: OnceLock<OwnedHandle> = OnceLock::new();
+        let job = match JOB.get() {
+            Some(job) => job,
+            None => {
+                let new = create()?;
+                JOB.get_or_init(|| new)
+            }
+        };
+        // SAFETY: Both handles are open as long as their owners live.
+        succeeded(unsafe { AssignProcessToJobObject(job.as_raw_handle(), child.as_raw_handle()) })
+    }
+
+    fn create() -> io::Result<OwnedHandle> {
+        // SAFETY: Without a name and attributes, it only returns a new handle,
+        // which no other process inherits.
+        let job = unsafe { CreateJobObjectW(ptr::null(), ptr::null()) };
+        if job.is_null() {
+            return Err(io::Error::last_os_error());
+        }
+        // SAFETY: The handle is valid, and nothing else owns it.
+        let job = unsafe { OwnedHandle::from_raw_handle(job) };
+        let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+        limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        let size = mem::size_of_val(&limits) as u32;
+        // SAFETY: The structure belongs to this class, and `size` is its size.
+        succeeded(unsafe {
+            SetInformationJobObject(
+                job.as_raw_handle(),
+                JobObjectExtendedLimitInformation,
+                (&raw const limits).cast(),
+                size,
+            )
+        })?;
+        Ok(job)
+    }
+
+    fn succeeded(result: i32) -> io::Result<()> {
+        if result == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(())
+    }
+}
+
+#[cfg(all(test, windows))]
+mod tests_of_windows {
+    use std::{
+        env, fs, process, thread,
+        time::{Duration, Instant},
+    };
+
+    use super::*;
+
+    const FILE: &str = "BLINKWRIGHT_TEST_CRASH";
+
+    fn ping() -> Process {
+        let root = env::var("SystemRoot").unwrap();
+        let ping = Path::new(&root).join("System32/ping.exe");
+        Process::start(&ping, &["-n".into(), "60".into(), "127.0.0.1".into()]).unwrap()
+    }
+
+    #[test]
+    fn ends_the_program() {
+        let mut process = ping();
+        assert!(process.is_running());
+        let start = Instant::now();
+        drop(process);
+        assert!(start.elapsed() < Duration::from_secs(5));
+    }
+
+    /// The other half of the next test: a program that crashes.
+    #[test]
+    fn crashes_if_asked() {
+        if let Some(file) = env::var_os(FILE) {
+            let process = ping();
+            fs::write(file, process.0.id().to_string()).unwrap();
+            process::abort();
+        }
+    }
+
+    #[test]
+    fn a_crash_ends_the_program_too() {
+        let file = env::temp_dir().join(format!("blinkwright-crash-{}", process::id()));
+        let crashed = Command::new(env::current_exe().unwrap())
+            .args(["--exact", "process::tests_of_windows::crashes_if_asked"])
+            .env(FILE, &file)
+            .output()
+            .unwrap();
+        assert!(!crashed.status.success());
+        let id = fs::read_to_string(&file).unwrap();
+        fs::remove_file(&file).unwrap();
+        let runs = || {
+            let filter = format!("PID eq {id}");
+            let mut list = Command::new("tasklist");
+            let list = list.args(["/NH", "/FI", &filter]).output().unwrap();
+            String::from_utf8_lossy(&list.stdout).contains("PING.EXE")
+        };
+        let start = Instant::now();
+        while runs() {
+            assert!(start.elapsed() < Duration::from_secs(10), "{id} still runs");
+            thread::sleep(Duration::from_millis(50));
+        }
+    }
 }
 
 #[cfg(all(test, unix))]

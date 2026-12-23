@@ -100,8 +100,8 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
             if env::var_os("BLINKWRIGHT_MENU_BAR").is_some() {
                 // The menu File, and the recent projects in it.
                 for (name, at) in [
-                    ("menu", point(px(185.), px(22.))),
-                    ("recent", point(px(230.), px(142.))),
+                    ("menu", point(px(205.), px(22.))),
+                    ("recent", point(px(250.), px(142.))),
                 ] {
                     let event = |down| {
                         let button = MouseButton::Left;
@@ -422,6 +422,40 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
             })?;
             wait(cx, SETTLE * 2).await;
             picture("import", cx).await?;
+            cx.update(|_, cx| cx.quit())?;
+            return Ok(());
+        }
+        if let Some(light) = env::var_os("BLINKWRIGHT_MENUS") {
+            // The button with all menus, in a window without room for them.
+            if light == "light" {
+                cx.update(|window, cx| Theme::change(ThemeMode::Light, Some(window), cx))?;
+            }
+            wait(cx, SETTLE * 4).await;
+            picture("title-bar", cx).await?;
+            let position = point(px(70.), px(22.));
+            let button = MouseButton::Left;
+            for down in [true, false] {
+                let event = if down {
+                    PlatformInput::MouseDown(MouseDownEvent {
+                        button,
+                        position,
+                        click_count: 1,
+                        ..Default::default()
+                    })
+                } else {
+                    PlatformInput::MouseUp(MouseUpEvent {
+                        button,
+                        position,
+                        click_count: 1,
+                        ..Default::default()
+                    })
+                };
+                cx.update(|window, cx| window.dispatch_event(event, cx))?;
+            }
+            wait(cx, SETTLE).await;
+            keys("down right", cx)?;
+            wait(cx, SETTLE).await;
+            picture("menus", cx).await?;
             cx.update(|_, cx| cx.quit())?;
             return Ok(());
         }

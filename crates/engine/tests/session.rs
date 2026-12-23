@@ -808,7 +808,8 @@ fn reads_and_changes_peripherals() {
     let Some(debugger) = Debugger::new() else {
         return;
     };
-    if tools::register_files().is_empty() {
+    // Other packages, such as the Pico SDK, bring files of their own chips.
+    if peripherals::best_file("STM32F407VG", &tools::register_files()).is_none() {
         eprintln!("skipped: STM32CubeIDE is not installed");
         return;
     }

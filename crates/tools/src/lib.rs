@@ -34,7 +34,7 @@ pub use cube::{
 pub use frameworks::{
     Environment, EspIdf, esp_idf, framework_compilers, zephyr, zephyr_builds_for,
 };
-pub use install::{Download, download, install, licence, licence_text};
+pub use install::{Download, download, install, licence, licence_text, tools_folder};
 pub use makers::{FIRST_MAKERS, GENERIC_MAKER, family, maker, maker_of};
 pub use modules::{
     install_modules, is_missing_module, missing_modules, module_path, note_missing_modules,
@@ -341,6 +341,20 @@ pub fn cppcheck() -> Option<PathBuf> {
     programs.find(|path| path.is_file())
 }
 
+/// A program that works in the background. Without this, Windows opens a black
+/// console for each one that the window starts.
+pub fn background(program: impl AsRef<std::ffi::OsStr>) -> std::process::Command {
+    #[cfg_attr(not(windows), expect(unused_mut))]
+    let mut command = std::process::Command::new(program);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt as _;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    command
+}
+
 /// Whether a program without settings of its own can be started, such as `make`.
 pub fn is_in_path(name: &str) -> bool {
     search_path().any(|folder| program(&folder, name).is_file())
@@ -364,7 +378,13 @@ fn folders(tool: Tool) -> Vec<PathBuf> {
         Tool::JLink if cfg!(target_os = "macos") => {
             return vec!["/Applications/SEGGER/JLink".into()];
         }
-        Tool::JLink if cfg!(windows) => return vec![r"C:\Program Files\SEGGER\JLink".into()],
+        Tool::JLink if cfg!(windows) => {
+            let parents = [r"C:\Program Files\SEGGER", r"C:\Program Files (x86)\SEGGER"];
+            return parents
+                .iter()
+                .flat_map(|parent| segger_folders(Path::new(parent)))
+                .collect();
+        }
         Tool::JLink => return vec!["/opt/SEGGER/JLink".into()],
         // Another `clang` in the search path has no libraries for Arm chips.
         Tool::Llvm => return llvm_compilers(),
@@ -555,6 +575,22 @@ fn cube_bundles(name: &str) -> Vec<PathBuf> {
     };
     let versions = children(&folder.join(name), "").into_iter();
     versions.map(|version| version.join("bin")).collect()
+}
+
+/// SEGGER's installer for Windows makes a folder for each version, such as
+/// `JLink_V898`. The one without a version comes first, then the newest.
+fn segger_folders(parent: &Path) -> Vec<PathBuf> {
+    // By number, because `V1014` is newer than `V898`.
+    let version = |folder: &PathBuf| {
+        let name = folder.file_name()?.to_str()?.strip_prefix("JLink_V")?;
+        let end = name.find(|c: char| !c.is_ascii_digit());
+        let (digits, letter) = name.split_at(end.unwrap_or(name.len()));
+        Some((digits.parse::<u32>().ok()?, letter.to_owned()))
+    };
+    let mut versions = children(parent, "JLink_V");
+    versions.retain(|folder| version(folder).is_some());
+    versions.sort_by_cached_key(|folder| std::cmp::Reverse(version(folder)));
+    [parent.join("JLink")].into_iter().chain(versions).collect()
 }
 
 /// ST's descriptions of the option bytes, one for each kind of chip. They come
@@ -754,6 +790,19 @@ mod tests {
             [family.join("2.2.0"), family.join("2.1.0")]
         );
         std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn finds_the_newest_version_of_segger_on_windows() {
+        let parent = env::temp_dir().join(format!("blinkwright-segger-{}", std::process::id()));
+        for name in ["JLink_V898", "JLink_V1014", "JLink_V898a", "JLink_Viewer"] {
+            std::fs::create_dir_all(parent.join(name)).unwrap();
+        }
+        assert_eq!(
+            segger_folders(&parent),
+            ["JLink", "JLink_V1014", "JLink_V898a", "JLink_V898"].map(|name| parent.join(name))
+        );
+        std::fs::remove_dir_all(parent).unwrap();
     }
 
     #[test]

@@ -295,7 +295,7 @@ fn run(program: &Path, script: &str, is_cancelled: &dyn Fn() -> bool) -> Result<
     let _alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
     let input = temporary("txt");
     fs::write(&input, script).map_err(|error| error.to_string())?;
-    let mut command = Command::new(program);
+    let mut command = tools::background(program);
     // With a relative path, it waits for ever.
     command.arg("-q").arg(&input);
     let result = finish(command, is_cancelled);

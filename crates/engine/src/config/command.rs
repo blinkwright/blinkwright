@@ -107,10 +107,12 @@ mod tests {
 
     #[test]
     fn reads_the_command_of_zephyr() {
-        let menu = parse(
-            "  COMMAND = cd /b && /usr/bin/cmake -E env A=1 EMPTY= LIST='' \"BASE=/my$ files\" \
-             /venv/python3 /z/scripts/kconfig/menuconfig.py /z/Kconfig",
-        )
+        // CMake writes for the shell of the computer.
+        let nothing = if cfg!(windows) { "\"\"" } else { "''" };
+        let menu = parse(&format!(
+            "  COMMAND = cd /b && /usr/bin/cmake -E env A=1 EMPTY= LIST={nothing} \
+             \"BASE=/my$ files\" /venv/python3 /z/scripts/kconfig/menuconfig.py /z/Kconfig"
+        ))
         .unwrap();
         assert_eq!(menu.python, Path::new("/venv/python3"));
         assert_eq!(menu.root, "/z/Kconfig");

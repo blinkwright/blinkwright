@@ -71,7 +71,7 @@ The details are in [hardware.md](hardware.md).
     | heystack-nrf5x, raccoon, stm32f1-template-project, stm32f1-baremetal-peripheral-drivers | Not built: they need an SDK that is not in the folder, or the name of a target. The build tells it if a command compiles nothing |
 
     Seven makefiles of STM32CubeMX were also imported, and five of these built with CMake. The other two are the ones with a mistake in the program, L053 and bluepill-starter. With the noted calls, clangd found no error in `main.c` of the F446 project, and many without them.
-  - Not tried on Windows yet, for the next session there: a project with a makefile when `make` is missing (*What it needs* should offer the import), and with a `make` in the search path.
+  - On Windows without `make`, *What it needs* offers the import, and the imported project was built. A build with a `make` in the search path was not tried there.
   - Projects of Keil and IAR are built with GCC: `crates/project/src/import/gcc.rs` makes a startup file from the table of interrupts of the project, and a linker script from its memory. Tried by building, with GCC 16:
 
     | Projects | Built | The others |
@@ -289,15 +289,46 @@ Follow the [delivery checklist](delivery.md) and [feature registry](features.md)
 - Editor, project and settings writers share atomic replacement. Recovery copies are local plain text.
 - The macOS CI job builds four SDK-free Arm projects with CMake after removing blinkwright.toml. The exact build step passed locally. Missing QEMU, FreeRTOS test configuration or clangd fails the test step. Optional SEGGER, STM32CubeIDE and ESP emulator skips remain in the log. It has not run on hosted runners. Windows and Linux jobs require manual dispatch. Local cross-checks omit the GUI.
 
+## Tried on Windows
+
+On 23 December 2026, for the first time on a real computer: Windows 11 in Italian, without administrator rights and without long paths, and no board connected.
+
+| What | Result |
+| --- | --- |
+| Tests of the workspace | 693 passed, 1 failed: the program for the Pico, see [known problems](#known-problems). Those that need `sshd` or a real chip were skipped |
+| The window | Start page, menus in the title bar, settings, two files, Git, terminal and code assistance were seen in pictures. Two files and the terminal also in the light theme |
+| Debugging | The demo on the emulated chip, on the command line and in the window with a plot |
+| Installed by Blinkwright | Arm GNU compiler, CMake, Ninja, clangd, LLVM, STM32CubeF0 and F4, Pico SDK, ESP-IDF, Zephyr 4.5.1 and nRF Connect SDK 3.4.3 |
+| Built | New projects for the emulator, NUCLEO-F401RE, F446RE and F031K6, one with LLVM, one for the ESP32-C6 Feather, and one for the nRF52-DK with Zephyr and with the nRF Connect SDK |
+| Import | 19 projects of Keil for the GD32L233 and L235 were built with GCC, after the headers of CMSIS were added. A makefile was imported for CMake |
+
+Some tests need the Arm GNU compiler, CMake and Ninja in the search path, also on Windows. Without them, `cargo xtask check` reports failures there. Once, four tests of `crates/versions/tests/builds.rs` failed while large folders were deleted, and their processes ended without a word. They passed in all 12 runs after that, and now tell how the process ended.
+
+This run changed the following:
+
+- Tools go to `.blinkwright` in the folder of the user, and the compilers of ESP-IDF to `C:\bw-idf`, see [decision 24](decisions.md#24-short-folders-for-the-tools-on-windows).
+- Packages with links are unpacked with copies, because Windows lets only administrators make links. ESP-IDF needs that.
+- ESP-IDF works also if Blinkwright was started from Git Bash. Zephyr's setup gets a `7z` if there is none.
+- Programs that Blinkwright starts open no black windows, and the release build of the window has none either.
+- Quotes in build commands arrive as they were written.
+- Ctrl-C stops programs in the terminal also if the program that started Blinkwright had switched it off.
+- J-Link software is found in folders with a version, such as `JLink_V1016`, the newest first.
+- A missing `make` is explained in every language of Windows.
+- QEMU and OpenOCD end also when the engine crashes. Before, they stayed, and OpenOCD would have kept the probe for itself.
+- The record of a build notices files that were saved while it began.
+- Zephyr's compiler is installed also if the user has one already. Before, Zephyr's program took that one, and a second version of the SDK could not be installed. Its entry in the registry is removed.
+- The braces of the logo are in the title bar on all systems. *Edit* and *Debug* are always in the middle of the window. Below 1620 pixels, all menus are in one button with the name of the program, so they need no second row, see [decision 25](decisions.md#25-one-row-at-the-top-of-the-window). This was seen on Windows only.
+- The program has its icon on Windows, and the system lists the window with the name of the project.
+
 ## Verification on Apple Silicon
 
 `cargo xtask check` passed. On 2026-12-22 the workspace reported 587 passed. Tests that need the internet are ignored. The Linux and Windows checks cover non-GUI targets only. Earlier checks also passed with the ESP32-C3 emulator fixture and both Cube packages available. The first concurrent probe test exposed a transient release failure. Explicit unlock on drop fixed the failure in 100 consecutive repetitions. These tests access no physical target.
 
 ## Next
 
-1. Install STM32CubeProgrammer once with the guided installation on a clean computer (`guided-setup`), and also on Windows and Linux. Try the button for STM32CubeF0, F4, the Pico SDK, Zephyr and ESP-IDF there too. The NUCLEO-C5A3ZG is set aside, because its USB connection fails.
+1. Install STM32CubeProgrammer once with the guided installation on a clean computer (`guided-setup`), and also on Windows and Linux. On Windows, the other packages were installed on the command line, and not yet with the buttons of the window. Try a real board there. The NUCLEO-C5A3ZG is set aside, because its USB connection fails.
 2. Extend device metadata and connection capabilities with additional reviewed bank layouts and session-level core selection. Validate additional exact device, tool and probe combinations during the hardware phase.
-3. Try Git with servers on the internet, and the password dialogs on Windows and Linux. Try the terminal there too. Try the warning about lost `USER CODE` places with real files. Try `blinkwright install llvm` from the download to the first build, also on Windows and Linux. Continue with file associations and analysis integrations in the [feature plan](delivery.md#feature-work-before-platform-acceptance). Continue SDK pins.
+3. Try Git with servers on the internet, and the password dialogs on Windows and Linux. Try the terminal on Linux too. Try the warning about lost `USER CODE` places with real files. Try `blinkwright install llvm` from the download to the first build on Linux. Continue with file associations and analysis integrations in the [feature plan](delivery.md#feature-work-before-platform-acceptance). Continue SDK pins.
 4. Defer distribution, native platform acceptance, detached Windows process tests and real board runs until the feature phase is complete.
 
 ## Deferred hardware and native acceptance
@@ -324,7 +355,11 @@ The [community validation plan](delivery.md#community-hardware-validation-and-ai
 - The first 250 ms of text over SWO are lost if the program changes the speed of its core at the start.
 - If several interrupts come at the same moment, SWO loses some of them. The chip has too little memory for more, and `timing` tells the number of gaps.
 - The engine of the window ignores a normal request to end (SIGTERM). It ends by itself after the last client has left.
-- Never tried: the window on Windows and Linux, an STLINK-V3 for more than a moment, ST-LINK/V2 as an own probe, an external J-Link with an STM32, an ESP32 with J-Link or ESP-Prog, the reset button of an ESP32 while debugging.
+- On Windows, a project for the Raspberry Pi Pico is not built. The Pico SDK compiles its own `picotool` for the computer first, and finds no compiler for that. Raspberry Pi offers it ready to use, which Blinkwright could download with the SDK.
+- Projects of IAR that use a linker file or a chip name of IAR's own installation cannot be imported for GCC.
+- The first installation of Zephyr on Windows ended with `PermissionError`, while other programs used the computer and looked into its folder. The second one worked. The reason is not proven.
+- Messages of the Windows shell with accents have wrong letters in the output of a build.
+- Never tried: a real board on Windows, the window on Linux, an STLINK-V3 for more than a moment, ST-LINK/V2 as an own probe, an external J-Link with an STM32, an ESP32 with J-Link or ESP-Prog, the reset button of an ESP32 while debugging.
 
 ## The development computer
 

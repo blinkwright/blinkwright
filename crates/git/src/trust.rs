@@ -144,15 +144,18 @@ impl Repository {
 }
 
 fn is_hook(path: &Path) -> bool {
-    if path.extension().is_some_and(|e| e == "sample") || !path.is_file() {
-        return false;
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt as _;
-        fs::metadata(path).is_ok_and(|data| data.permissions().mode() & 0o111 != 0)
-    }
-    #[cfg(not(unix))]
+    let is_sample = path.extension().is_some_and(|e| e == "sample");
+    !is_sample && path.is_file() && can_run(path)
+}
+
+#[cfg(unix)]
+fn can_run(path: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt as _;
+    fs::metadata(path).is_ok_and(|data| data.permissions().mode() & 0o111 != 0)
+}
+
+#[cfg(not(unix))]
+fn can_run(_: &Path) -> bool {
     true
 }
 

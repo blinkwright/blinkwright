@@ -61,7 +61,7 @@ pub fn demo() -> PathBuf {
 
 /// The place of the first line of `main.c` that contains a text.
 pub fn line_with(text: &str) -> (PathBuf, usize) {
-    let source = demo().join("src/main.c");
+    let source = demo().join("src").join("main.c");
     let code = fs::read_to_string(&source).unwrap();
     let line = code.lines().position(|line| line.contains(text)).unwrap();
     (source, line + 1)

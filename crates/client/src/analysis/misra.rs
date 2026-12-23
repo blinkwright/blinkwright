@@ -6,7 +6,7 @@
 use std::{
     fs,
     path::Path,
-    process::{Command, Stdio},
+    process::Stdio,
     thread,
     time::{Duration, Instant},
 };
@@ -93,7 +93,7 @@ impl Job<'_> {
         fs::create_dir(&known).map_err(cannot)?;
         let log = work.join("found.txt");
         let file = fs::File::create(&log).map_err(cannot)?;
-        let mut command = Command::new(self.program);
+        let mut command = tools::background(self.program);
         let calls = work.join("compile_commands.json");
         command
             .arg(format!("--project={}", calls.display()))

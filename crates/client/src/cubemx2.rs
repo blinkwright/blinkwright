@@ -3,7 +3,6 @@
 use std::{
     fs, io,
     path::{Path, PathBuf},
-    process::Command,
     time::Instant,
 };
 
@@ -35,7 +34,7 @@ impl Cube<'_> {
     }
 
     fn ask(&self, arguments: &[&str], is_cancelled: &dyn Fn() -> bool) -> Result<Value, String> {
-        let mut command = Command::new(&self.program);
+        let mut command = tools::background(&self.program);
         command.arg("mx").args(arguments);
         answer(&finish(command, is_cancelled)?)
     }

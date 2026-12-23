@@ -42,7 +42,8 @@ fn isolated(author: bool, test: impl FnOnce(&Path)) {
     let ran = String::from_utf8_lossy(&output.stdout).contains("1 passed");
     assert!(
         output.status.success() && ran,
-        "{}{}",
+        "{}\n{}{}",
+        output.status,
         String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr)
     );

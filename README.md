@@ -31,7 +31,7 @@
 </p>
 
 > [!NOTE]
-> **Early development.** The macOS application and board-free debugging can be tried today. Selected physical board and probe combinations have been tested through the CLI. Native Windows and Linux GUI acceptance, broader hardware validation and release packaging are still in progress. See the [current status](docs/status.md) and [hardware evidence](docs/hardware.md).
+> **Early development.** The application and board-free debugging can be tried on macOS and Windows today. Selected physical board and probe combinations have been tested through the CLI. Boards on Windows, the application on Linux, broader hardware validation and release packaging are still in progress. See the [current status](docs/status.md) and [hardware evidence](docs/hardware.md).
 
 ## What Blinkwright does
 
@@ -144,7 +144,7 @@ Other targets and probe combinations are in development. Select the exact chip a
 | Platform | Verification |
 | --- | --- |
 | macOS / Apple Silicon | Desktop and CLI development, automated tests and recorded board tests |
-| Windows | Non-GUI cross-checks, native acceptance pending |
+| Windows 11 | Desktop and CLI built and used with the emulated chip, automated tests. No board connected yet |
 | Linux | Non-GUI cross-checks, native acceptance pending |
 
 ## One engine, three interfaces

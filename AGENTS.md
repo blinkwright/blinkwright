@@ -111,3 +111,9 @@ The interface is what makes Blinkwright better than other IDEs, so clarity comes
 - An emulated ESP32-S3 needs `CONFIG_ESP_CONSOLE_SECONDARY_NONE=y`. After another `chip`, delete `sdkconfig` and `build`.
 - Clang describes `s1` as the second half of `d0`, and keeps the addresses of variables in a table. GCC does neither, so test changes of `crates/symbols` also with `sample-clang-O2.elf`. Without a linker script, LLVM's linker fills the gap between flash and RAM, and the ELF file has 134 MB.
 - The tests with Arm's LLVM compiler are skipped if it is not installed: `blinkwright install llvm`.
+- GCC for Windows finds no file if the way to it has 260 letters or more, also with long paths allowed in Windows. It writes that way with many `..`, so its own folder must be short. See `idf_tools` in `crates/tools/src/platforms.rs`.
+- ESP-IDF refuses to work if it sees `MSYSTEM`, the variable of Git Bash. Programs started from there inherit it.
+- On Windows, a program that was started with Ctrl-C switched off passes this on to all its children. `allow_ctrl_c` in `crates/terminal` switches it on again before the shell starts.
+- On Windows, a child process stays when its parent crashes. Start programs of manufacturers only through `Process` in `crates/probe/src/process.rs`.
+- Tests of the window that let the emulated chip run must not use `run_until_parked`, `simulate_input` or `advance_clock`. Samples can arrive faster than a slow computer draws them, and it never returns. Use `settle` and `press`.
+- `west sdk install` ignores `-d` if it finds the same version of the compiler anywhere, on Windows also through the registry. `HiddenList` in `crates/tools/src/platforms.rs` hides them during an installation.

@@ -6,6 +6,7 @@ use std::{
     ops::Range,
     path::{Path, PathBuf},
     thread::{self, JoinHandle},
+    time::SystemTime,
 };
 
 use git::{Repository, Sources};
@@ -111,6 +112,7 @@ impl Journal {
 /// Notes the sources while a build runs.
 pub struct Recorder {
     folder: PathBuf,
+    started: SystemTime,
     before: JoinHandle<Option<Sources>>,
 }
 
@@ -126,6 +128,7 @@ impl Recorder {
         let place = folder.to_owned();
         Self {
             folder: folder.to_owned(),
+            started: SystemTime::now(),
             before: thread::spawn(move || sources(&place)),
         }
     }
@@ -140,7 +143,8 @@ impl Recorder {
             return Ok(());
         };
         // Nobody knows which version of a file the compiler has seen.
-        if (&before.commit, &before.changed) != (&after.commit, &after.changed) {
+        let is_same = (&before.commit, &before.changed) == (&after.commit, &after.changed);
+        if !is_same || saved_since(&self.folder, &after, self.started) {
             after.complete = false;
         }
         let report = project::size::read(program)?;
@@ -149,6 +153,21 @@ impl Recorder {
         journal.add(build);
         journal.save().map_err(|error| error.to_string())
     }
+}
+
+/// Whether a changed file was saved after this moment. Git can need a second on
+/// Windows, and the list from before the build then already has such a file.
+fn saved_since(folder: &Path, sources: &Sources, begin: SystemTime) -> bool {
+    let Ok(Some(repository)) = crate::repository(folder) else {
+        return false;
+    };
+    // A file from the future, of a computer with another time, tells nothing.
+    let during = begin..=SystemTime::now();
+    sources.changed.keys().any(|name| {
+        let file = fs::metadata(repository.root().join(name));
+        let time = file.and_then(|file| file.modified());
+        time.is_ok_and(|time| time > begin && during.contains(&time))
+    })
 }
 
 fn build(

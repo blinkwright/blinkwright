@@ -333,8 +333,12 @@ fn package(tool: Tool, os: &str, arch: &str) -> Option<Download> {
     })
 }
 
-/// Where all downloaded tools are.
-pub(crate) fn tools_folder() -> Option<PathBuf> {
+/// Where all downloaded tools are. Most programs for Windows take no path with
+/// 260 letters or more, and those of ESP-IDF alone have up to 202.
+pub fn tools_folder() -> Option<PathBuf> {
+    if cfg!(windows) && env::var_os("BLINKWRIGHT_CONFIG").is_none() {
+        return Some(env::home_dir()?.join(".blinkwright"));
+    }
     Some(settings::folder()?.join("tools"))
 }
 
@@ -608,12 +612,104 @@ fn copy(
     Ok(())
 }
 
+/// Windows lets only administrators and developers create links, and the
+/// package of ESP-IDF has some. A copy takes the place of each one.
+fn unzip_without_links<R: Read + io::Seek>(
+    archive: &mut zip::ZipArchive<R>,
+    folder: &Path,
+) -> io::Result<()> {
+    let mut links = Vec::new();
+    for index in 0..archive.len() {
+        let mut file = archive.by_index(index).map_err(io::Error::other)?;
+        let name = file.enclosed_name();
+        let name = name.ok_or_else(|| io::Error::other("the package has a file outside of it"))?;
+        let path = folder.join(name);
+        if file.is_dir() {
+            fs::create_dir_all(path)?;
+            continue;
+        }
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        if file.is_symlink() {
+            let mut target = String::new();
+            file.read_to_string(&mut target)?;
+            links.push((path, target));
+        } else {
+            io::copy(&mut file, &mut fs::File::create(path)?)?;
+        }
+    }
+    // A link can lead to another one, which must become a copy first.
+    while !links.is_empty() {
+        let before = links.len();
+        let waiting: Vec<_> = links.iter().map(|(path, _)| path.clone()).collect();
+        let mut left = Vec::new();
+        for (path, target) in links {
+            match link_target(folder, &path, &target) {
+                Some(real) if waiting.iter().any(|one| one.starts_with(&real)) => {
+                    left.push((path, target));
+                }
+                Some(real) if real.is_dir() && !path.starts_with(&real) => copy_all(&real, &path)?,
+                Some(real) if real.is_file() => {
+                    fs::copy(real, path)?;
+                }
+                // Leads nowhere. Git for Windows writes the same.
+                _ => fs::write(path, target)?,
+            }
+        }
+        links = left;
+        if links.len() == before {
+            // They lead to each other or to a folder around them.
+            for (path, target) in links {
+                fs::write(path, target)?;
+            }
+            break;
+        }
+    }
+    Ok(())
+}
+
+/// Where a link leads, if it stays in the folder.
+fn link_target(folder: &Path, link: &Path, target: &str) -> Option<PathBuf> {
+    use std::path::Component;
+    let mut real = link.parent()?.to_owned();
+    for part in Path::new(target).components() {
+        match part {
+            Component::Normal(name) => real.push(name),
+            Component::CurDir => {}
+            Component::ParentDir if real != folder => {
+                real.pop();
+            }
+            _ => return None,
+        }
+    }
+    Some(real)
+}
+
+fn copy_all(from: &Path, to: &Path) -> io::Result<()> {
+    fs::create_dir_all(to)?;
+    for entry in fs::read_dir(from)? {
+        let entry = entry?;
+        let to = to.join(entry.file_name());
+        match entry.file_type()?.is_dir() {
+            true => copy_all(&entry.path(), &to)?,
+            false => {
+                fs::copy(entry.path(), to)?;
+            }
+        }
+    }
+    Ok(())
+}
+
 pub(crate) fn unpack(package: &Path, folder: &Path) -> io::Result<()> {
     let name = package.file_name().and_then(OsStr::to_str);
     if name.is_some_and(|name| name.ends_with(".zip.part")) {
         let file = fs::File::open(package)?;
         let mut archive = zip::ZipArchive::new(file).map_err(io::Error::other)?;
-        return archive.extract(folder).map_err(io::Error::other);
+        return match cfg!(windows) {
+            true => unzip_without_links(&mut archive, folder),
+            false => archive.extract(folder).map_err(io::Error::other),
+        };
     }
     if name.is_some_and(|name| name.ends_with(".dmg.part")) {
         return copy_image(package, folder);
@@ -759,6 +855,37 @@ mod tests {
         archive.finish().unwrap();
         assert_eq!(read_licence(file.get_ref()).unwrap(), "own\n\nothers");
         assert!(read_licence(b"<Error/>").is_err());
+    }
+
+    #[test]
+    fn copies_take_the_place_of_links_in_a_package() {
+        let folder = env::temp_dir().join(format!("blinkwright-links-{}", std::process::id()));
+        let mut file = io::Cursor::new(Vec::new());
+        let mut archive = zip::ZipWriter::new(&mut file);
+        let options = zip::write::SimpleFileOptions::default();
+        for (name, target) in [
+            ("idf/first", "second"),
+            ("idf/second", "real/a.txt"),
+            ("idf/folder", "./real"),
+            ("idf/outside", "../../secret"),
+            ("idf/nowhere", "missing"),
+            ("idf/around", "."),
+        ] {
+            archive.add_symlink(name, target, options).unwrap();
+        }
+        archive.start_file("idf/real/a.txt", options).unwrap();
+        archive.write_all(b"text").unwrap();
+        archive.finish().unwrap();
+        let mut archive = zip::ZipArchive::new(file).unwrap();
+        unzip_without_links(&mut archive, &folder).unwrap();
+        let read = |name: &str| fs::read_to_string(folder.join("idf").join(name)).unwrap();
+        for name in ["first", "second", "folder/a.txt"] {
+            assert_eq!(read(name), "text", "{name}");
+        }
+        assert_eq!(read("outside"), "../../secret");
+        assert_eq!(read("nowhere"), "missing");
+        assert_eq!(read("around"), ".");
+        fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]

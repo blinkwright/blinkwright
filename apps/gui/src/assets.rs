@@ -28,6 +28,8 @@ pub const CHANGE_REMOVED: &str = "blinkwright/change-removed.svg";
 /// The name of the program, for a dark and for a light background.
 pub const LOGO_DARK: &str = "blinkwright/logo-dark.svg";
 pub const LOGO_LIGHT: &str = "blinkwright/logo-light.svg";
+/// The braces of the logo, for small places.
+pub const BRACES: &str = "blinkwright/braces.svg";
 
 gpui_kit::assets::icon_assets!(
     FileIcons,
@@ -102,6 +104,9 @@ impl AssetSource for Assets {
             )))),
             LOGO_LIGHT => Ok(Some(Cow::Borrowed(include_bytes!(
                 "../../../assets/brand/logo-light.svg"
+            )))),
+            BRACES => Ok(Some(Cow::Borrowed(include_bytes!(
+                "../../../assets/brand/braces.svg"
             )))),
             _ => match FileIcons.load(path)? {
                 Some(bytes) => Ok(Some(bytes)),

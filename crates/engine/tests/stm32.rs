@@ -60,7 +60,7 @@ fn nucleo_vectors_and_sdk_versions() {
                 continue;
             }
             // As in a build by Blinkwright, which finds its own download.
-            let own = settings::folder().unwrap().join("tools");
+            let own = tools::tools_folder().unwrap();
             let bootstrap = command()
                 .env(tools::TOOLS_VARIABLE, own)
                 .args(["--preset", "debug"])

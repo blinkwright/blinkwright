@@ -172,6 +172,16 @@ fn installing_for_an_external_sdk_cannot_fall_back_to_installing_every_tool() {
             .env("BLINKWRIGHT_CONFIG", dir.join("config"));
         cmd
     };
+    let needs = cli()
+        .args(["starters", "--board", "esp32", "--json"])
+        .output()
+        .unwrap();
+    let needs: Vec<Value> = serde_json::from_slice(&needs.stdout).unwrap();
+    if needs.iter().any(|check| !check["package"].is_null()) {
+        // The next command would download all of it.
+        eprintln!("skipped: ESP-IDF is not installed by another program");
+        return fs::remove_dir_all(dir).unwrap();
+    }
     let report = cli()
         .args(["install", "--board", "esp32", "--json"])
         .output()

@@ -1,5 +1,9 @@
 //! Blinkwright IDE.
 
+// Otherwise Windows opens a black console beside the window. A debug build
+// keeps it for its messages.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 mod analysis;
 mod assets;
 mod assistant;

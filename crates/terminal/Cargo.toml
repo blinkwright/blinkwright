@@ -12,5 +12,8 @@ alacritty_terminal.workspace = true
 [dev-dependencies]
 dunce.workspace = true
 
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_System_Console"] }
+
 [lints]
 workspace = true

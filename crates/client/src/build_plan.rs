@@ -8,7 +8,7 @@ use settings::hooks::{FailurePolicy, Hooks, Program, Stage};
 use std::{
     fs,
     path::{Path, PathBuf},
-    process::{Command, Stdio},
+    process::Stdio,
     time::SystemTime,
 };
 use tools::Tool;
@@ -299,7 +299,7 @@ fn link(build: &Path, program: &Path) -> Option<String> {
         return None;
     }
     let target = program.strip_prefix(build).ok()?;
-    let output = Command::new(tools::find(Tool::Ninja, None)?)
+    let output = tools::background(tools::find(Tool::Ninja, None)?)
         .current_dir(build)
         .args(["-t", "commands", "-s"])
         .arg(target)
@@ -307,13 +307,24 @@ fn link(build: &Path, program: &Path) -> Option<String> {
         .output()
         .ok()?;
     let text = String::from_utf8_lossy(&output.stdout);
-    // CMake begins and ends with a command that does nothing.
-    let text = text
+    let text = without_frame(&text);
+    (output.status.success() && !text.is_empty()).then(|| text.to_owned())
+}
+
+/// CMake begins and ends with a command that does nothing. On Windows it also
+/// starts the shell: `C:\WINDOWS\system32\cmd.exe /C "cd . && … && cd ."`.
+fn without_frame(text: &str) -> &str {
+    let text = text.trim();
+    let windows = text
+        .split_once(r#"cmd.exe /C "cd . && "#)
+        .and_then(|(_, rest)| {
+            let rest = rest.strip_suffix('"')?.trim_end();
+            rest.strip_suffix("&& cd .")
+        });
+    let text = windows.unwrap_or(text);
+    text.trim_start_matches(": && ")
+        .trim_end_matches("&& :")
         .trim()
-        .trim_start_matches(": && ")
-        .trim_end_matches("&& :");
-    let text = text.trim().to_owned();
-    (output.status.success() && !text.is_empty()).then_some(text)
 }
 
 #[cfg(test)]
@@ -325,6 +336,17 @@ mod tests {
         let folder = std::env::temp_dir().join(name);
         fs::create_dir_all(&folder).unwrap();
         folder
+    }
+
+    #[test]
+    fn leaves_out_what_cmake_puts_around_the_linker() {
+        for text in [
+            ": && gcc a.o -o a.elf && :\n",
+            "C:\\WINDOWS\\system32\\cmd.exe /C \"cd . && gcc a.o -o a.elf   && cd .\"\r\n",
+            "gcc a.o -o a.elf",
+        ] {
+            assert_eq!(without_frame(text), "gcc a.o -o a.elf");
+        }
     }
 
     #[test]

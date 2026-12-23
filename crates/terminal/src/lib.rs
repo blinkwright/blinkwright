@@ -71,6 +71,15 @@ impl Size {
     }
 }
 
+/// Some programs start others with Ctrl-C switched off, and each new process
+/// takes that over. It would then stop nothing in the terminal.
+#[cfg(windows)]
+fn allow_ctrl_c() {
+    use windows_sys::Win32::System::Console::SetConsoleCtrlHandler;
+    // SAFETY: Without a function, this only changes a mark of this process.
+    unsafe { SetConsoleCtrlHandler(None, 0) };
+}
+
 impl Dimensions for Size {
     fn total_lines(&self) -> usize {
         self.screen_lines()
@@ -145,6 +154,8 @@ impl Terminal {
             #[cfg(windows)]
             escape_args: true,
         };
+        #[cfg(windows)]
+        allow_ctrl_c();
         let pty = tty::new(&options, size.window(), 0)?;
         let events = EventLoop::new(term.clone(), listener.clone(), pty, true, false)?;
         let sender = events.channel();

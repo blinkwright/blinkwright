@@ -143,7 +143,9 @@ impl Job {
             stop,
             None,
         );
-        self.note_calls(stop, env, worker);
+        if !crate::explain::is_make_missing(&output.text) {
+            self.note_calls(stop, env, worker);
+        }
         let mut diagnostics = output.problems;
         if let Some(hint) = diagnostics.iter().find_map(hint) {
             worker.send(Incoming::Output(hint)).ok();
@@ -511,16 +513,22 @@ fn read_boards(text: &str) -> Result<Vec<BoardEntry>> {
     Ok(boards)
 }
 
+#[cfg(windows)]
 fn shell(command: &str) -> Command {
-    if cfg!(windows) {
-        let mut shell = Command::new("cmd");
-        shell.args(["/S", "/C", command]);
-        shell
-    } else {
-        let mut shell = Command::new("/bin/sh");
-        shell.args(["-c", command]);
-        shell
-    }
+    use std::os::windows::process::CommandExt as _;
+    let mut shell = Command::new("cmd");
+    // With /S, `cmd` removes the outer quotes and changes nothing between them.
+    // The standard library would write `\"` for quotes, which `cmd` keeps.
+    shell.args(["/S", "/C"]);
+    shell.raw_arg(format!("\"{command}\""));
+    shell
+}
+
+#[cfg(not(windows))]
+fn shell(command: &str) -> Command {
+    let mut shell = Command::new("/bin/sh");
+    shell.args(["-c", command]);
+    shell
 }
 
 fn run(
@@ -798,6 +806,16 @@ mod tests {
         assert!(super::hint(&problem("main.h: No such file or directory")).is_none());
     }
 
+    /// `picotool load "build\my program.elf"` found no file.
+    #[cfg(windows)]
+    #[test]
+    fn the_shell_of_windows_gets_quotes_as_they_are() {
+        let output = shell(r#"echo "a b" && echo "c""#).output().unwrap();
+        let text = String::from_utf8(output.stdout).unwrap();
+        let lines: Vec<_> = text.lines().map(str::trim).collect();
+        assert_eq!(lines, [r#""a b""#, r#""c""#]);
+    }
+
     #[test]
     fn another_version_of_zephyr_builds_from_the_beginning() {
         let name = format!("blinkwright-other-zephyr-{}", std::process::id());
@@ -849,7 +867,11 @@ mod tests {
             id: 1,
         };
         let (worker, _events) = std::sync::mpsc::sync_channel(64);
-        let hook = |s: &str| Stage::Single(vec!["/bin/sh".into(), "-c".into(), s.into()]);
+        let shell = match cfg!(windows) {
+            true => ["C:\\Windows\\System32\\cmd.exe", "/C"],
+            false => ["/bin/sh", "-c"],
+        };
+        let hook = |s: &str| Stage::Single([shell[0], shell[1], s].map(str::to_owned).into());
         let mut hooks = settings::hooks::Hooks {
             before: hook("echo before >> order"),
             after: hook("echo after >> order"),
@@ -872,9 +894,12 @@ mod tests {
         hooks.before = hook("exit 1");
         job.command = "echo unexpected >> order".into();
         assert!(!build(&job, &hooks));
+        // The shell of Windows also writes the space before `>>`.
+        let order = std::fs::read_to_string(folder.join("order")).unwrap();
+        let order: Vec<_> = order.split_whitespace().collect();
         assert_eq!(
-            std::fs::read_to_string(folder.join("order")).unwrap(),
-            "before\nbuild\nafter\nbefore\nbuild\nbefore\n"
+            order,
+            ["before", "build", "after", "before", "build", "before"]
         );
         std::fs::remove_dir_all(folder).unwrap();
     }
