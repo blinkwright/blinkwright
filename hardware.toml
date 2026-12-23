@@ -778,3 +778,21 @@ options = "only STM32 chips have them"
 swo = "not with this chip and probe"
 swo-left = "not with this chip and probe"
 timeline = "not with this chip and probe"
+
+[[result]]
+setup = "stm32-stlink-onboard"
+board = "NUCLEO-F401RE"
+date = "2026-12-23"
+version = "0.0.1+38"
+computer = "windows x86_64"
+chip = "STM32F401RE"
+probe = "ST-LINK/V2-1, ST-LINK/V2-1, firmware J40"
+speed_khz = 4000
+voltage_mv = 3249
+passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoint", "live", "live-memory", "watchpoint", "halt", "options", "swo", "accesses", "timeline", "fault", "reset", "swo-left", "attach-memory", "attach"]
+
+[result.skipped]
+peripherals = "there is no description of the registers of STM32F401RE. For an STM32, it comes with STM32CubeIDE. For others, name an SVD file in the project settings"
+restart = "only for ESP32 so far"
+serial-reset = "only for the USB port of an ESP32"
+threads = "the program has no threads"

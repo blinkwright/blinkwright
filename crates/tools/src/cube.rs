@@ -217,9 +217,11 @@ pub fn cube_database() -> Option<PathBuf> {
         PathBuf::from("/opt/st/stm32cubemx"),
         PathBuf::from("/usr/local/STMicroelectronics/STM32Cube/STM32CubeMX"),
     ];
-    if let Some(home) = env::home_dir() {
-        roots.push(home.join("STM32CubeMX"));
-    }
+    // First beside the program that is used, so that both have one version.
+    let program = cube_mx();
+    let beside = program.as_deref().and_then(Path::parent);
+    roots.splice(0..0, beside.map(Path::to_owned));
+    roots.extend(homes(&CUBE_MX_HOMES));
     for var in ["ProgramFiles", "ProgramFiles(x86)"] {
         if let Some(root) = env::var_os(var) {
             roots.push(PathBuf::from(root).join("STMicroelectronics/STM32Cube/STM32CubeMX"));
@@ -248,7 +250,16 @@ pub(crate) fn cube_mx2_version(cube: &Path) -> Option<String> {
     Some(rest.split_whitespace().next()?.to_owned())
 }
 
-/// The program STM32CubeMX. Its installer sets the variable on Windows.
+/// Where STM32CubeMX is if it was installed for one user only. The last one is
+/// on Windows, and does not need administrator rights.
+const CUBE_MX_HOMES: [&str; 3] = [
+    "STM32CubeMX",
+    "STMicroelectronics/STM32Cube/STM32CubeMX",
+    "AppData/Local/Programs/STM32CubeMX",
+];
+
+/// The program STM32CubeMX. Its installer sets the variable on Windows, but
+/// programs that run already do not see it.
 pub fn cube_mx() -> Option<PathBuf> {
     let name = format!("STM32CubeMX{}", env::consts::EXE_SUFFIX);
     let chosen = env::var_os("STM32CubeMX_PATH").map(PathBuf::from);
@@ -257,10 +268,7 @@ pub fn cube_mx() -> Option<PathBuf> {
         folders.push(Path::new("/Applications").join(app).join("Contents/MacOs"));
     }
     folders.push(r"C:\Program Files\STMicroelectronics\STM32Cube\STM32CubeMX".into());
-    folders.extend(homes(&[
-        "STM32CubeMX",
-        "STMicroelectronics/STM32Cube/STM32CubeMX",
-    ]));
+    folders.extend(homes(&CUBE_MX_HOMES));
     let programs = folders.into_iter().map(|folder| folder.join(&name));
     programs.into_iter().find(|path| path.is_file())
 }

@@ -295,12 +295,29 @@ fn run(program: &Path, script: &str, is_cancelled: &dyn Fn() -> bool) -> Result<
     let _alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
     let input = temporary("txt");
     fs::write(&input, script).map_err(|error| error.to_string())?;
-    let mut command = tools::background(program);
+    let mut command = without_launcher(program);
     // With a relative path, it waits for ever.
     command.arg("-q").arg(&input);
     let result = finish(command, is_cancelled);
     fs::remove_file(input).ok();
     result
+}
+
+/// On Windows, the program only starts the Java beside it, as a program without
+/// a console. That one waits for ever instead of reading the script, and nobody
+/// gets its answers. So Java is started directly, in the way of ST's manual.
+fn without_launcher(program: &Path) -> Command {
+    let java = program.with_file_name(r"jre\bin\java.exe");
+    if !cfg!(windows) || !java.is_file() {
+        return tools::background(program);
+    }
+    let options = fs::read_to_string(program.with_extension("l4j.ini")).unwrap_or_default();
+    let mut command = tools::background(java);
+    command
+        .args(options.split_whitespace())
+        .arg("-jar")
+        .arg(program);
+    command
 }
 
 pub(crate) fn temporary(kind: &str) -> PathBuf {
@@ -408,6 +425,34 @@ mod tests {
         let quoted = script(Path::new("/my projects/a.ioc")).unwrap();
         assert!(quoted.starts_with("config load \"/my projects/a.ioc\"\n"));
         assert!(script(Path::new("/a\"b.ioc")).is_err());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn starts_java_without_the_launcher() {
+        let folder = temporary("java");
+        let program = folder.join("STM32CubeMX.exe");
+        let words = |program: &Path| {
+            let command = without_launcher(program);
+            let words = command.get_args().map(|word| word.to_os_string());
+            (
+                PathBuf::from(command.get_program()),
+                words.collect::<Vec<_>>(),
+            )
+        };
+        assert_eq!(words(&program), (program.clone(), Vec::new()));
+        let java = folder.join(r"jre\bin\java.exe");
+        fs::create_dir_all(java.parent().unwrap()).unwrap();
+        fs::write(&java, "").unwrap();
+        fs::write(
+            folder.join("STM32CubeMX.l4j.ini"),
+            "-Da=b\r\n--add-opens x/y=ALL\r\n",
+        )
+        .unwrap();
+        let wanted = ["-Da=b", "--add-opens", "x/y=ALL", "-jar"].map(Into::into);
+        let wanted = wanted.into_iter().chain([program.clone().into()]).collect();
+        assert_eq!(words(&program), (java, wanted));
+        fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]
