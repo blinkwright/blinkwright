@@ -89,6 +89,11 @@ impl Analysis {
 }
 
 impl Workbench {
+    /// MISRA C is only for those who need it, so nothing shows it otherwise.
+    pub(crate) fn wants_misra(&self, cx: &App) -> bool {
+        self.folder.is_some() && self.project.read(cx).get().analysis.wants_misra()
+    }
+
     /// Checks all own files of the last build, or stops that.
     pub fn analyze(&mut self, rules: Rules, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(stop) = &self.analysis.stop {
@@ -167,12 +172,21 @@ impl Workbench {
         };
         let buttons = match is_running {
             true => vec![button("analyze", "Stop", Rules::Mistakes)],
-            false => vec![
-                button("analyze", "Analyze", Rules::Mistakes),
-                button("misra", "MISRA C", Rules::Misra)
-                    .tooltip("Checks the rules of MISRA C that Cppcheck knows"),
-            ],
+            false => vec![button("analyze", "Analyze", Rules::Mistakes)],
         };
+        let misra = self.wants_misra(cx).then(|| {
+            let check = button("misra", "MISRA C", Rules::Misra)
+                .tooltip("Checks the rules of MISRA C that Cppcheck knows");
+            let choose = Button::new("misra-rules")
+                .xsmall()
+                .ghost()
+                .icon(IconName::Settings2)
+                .tooltip("Choose the rules of MISRA C")
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.choose_misra_rules(window, cx);
+                }));
+            (!is_running).then_some(check).into_iter().chain([choose])
+        });
         h_flex()
             .flex_none()
             .px_4()
@@ -181,16 +195,6 @@ impl Workbench {
             .text_color(cx.theme().muted_foreground)
             .child(div().flex_1().truncate().child(text))
             .children(buttons)
-            .child(
-                Button::new("misra-rules")
-                    .xsmall()
-                    .ghost()
-                    .icon(IconName::Settings2)
-                    .tooltip("Choose the rules of MISRA C")
-                    .disabled(!has_folder)
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        this.choose_misra_rules(window, cx);
-                    })),
-            )
+            .children(misra.into_iter().flatten())
     }
 }

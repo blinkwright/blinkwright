@@ -998,6 +998,43 @@ impl ProjectForm {
         .detach();
     }
 
+    pub fn analysis(&self, cx: &mut Context<Self>) -> AnyElement {
+        let wanted = self.project.read(cx).get().analysis.clone();
+        let is_on = wanted.wants_misra();
+        let set = self.set(|project, on: bool| project.analysis.switch_misra(on));
+        let rules = client::analysis::misra_rules(&wanted);
+        let on = rules.iter().filter(|rule| rule.on).count();
+        let count = format!("{on} of {} on", rules.len());
+        let is_missing = is_on && tools::cppcheck().is_none();
+        v_flex()
+            .child(row(
+                "MISRA C",
+                Some("Rules for safety-critical code. Most projects do not need them."),
+                switch("misra-check", is_on, set),
+                cx,
+            ))
+            .when(is_on, |page| {
+                page.child(row(
+                    "Rules",
+                    Some("Which ones count, and which edition."),
+                    h_flex()
+                        .gap_3()
+                        .child(div().text_sm().child(count))
+                        .child(misra_rules_button()),
+                    cx,
+                ))
+            })
+            .when(is_missing, |page| {
+                page.child(div().pt_3().child(question::note(
+                    Tone::Warning,
+                    "Cppcheck is not installed",
+                    "It checks the rules. Settings → Tools leads to it.",
+                    cx,
+                )))
+            })
+            .into_any_element()
+    }
+
     pub fn build(&self, cx: &mut Context<Self>) -> AnyElement {
         let profiles = self.build_profiles(cx);
         v_flex()
@@ -1074,6 +1111,18 @@ fn devices() -> Button {
             window.close_dialog(cx);
             window.defer(cx, |window, cx| {
                 window.dispatch_action(Box::new(crate::ShowDevices), cx);
+            });
+        })
+}
+
+fn misra_rules_button() -> Button {
+    Button::new("choose-misra")
+        .small()
+        .label("Choose rules…")
+        .on_click(|_, window, cx| {
+            window.close_dialog(cx);
+            window.defer(cx, |window, cx| {
+                window.dispatch_action(Box::new(crate::ChooseMisraRules), cx);
             });
         })
 }

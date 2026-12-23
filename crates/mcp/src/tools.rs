@@ -691,7 +691,7 @@ const TOOLS: &[Tool] = &[
         name: "analyze_code",
         title: "Analyze the source",
         level: Level::Control,
-        description: "Looks for mistakes in the C and C++ files of the last build with clang-tidy, by the rules in .clang-tidy or a selection for firmware. With `misra` it checks a part of the rules of MISRA C with Cppcheck, in the edition that the project names, 2025 without it. Changes nothing and needs no chip. `unread` names files that could not be checked, so an empty list of findings is no proof for them.",
+        description: "Looks for mistakes in the C and C++ files of the last build with clang-tidy, by the rules in .clang-tidy or a selection for firmware. With `misra` it checks a part of the rules of MISRA C with Cppcheck, only in projects that switched it on. Changes nothing and needs no chip. `unread` names files that could not be checked, so an empty list of findings is no proof for them.",
         properties: || {
             json!({"files":{"type":"array","items":{"type":"string"},"description":"Source files in the project. Default: all of the last build, without folders of vendors"},
             "misra":{"type":"boolean","description":"Check MISRA C in place of probable mistakes"},
@@ -736,21 +736,23 @@ const TOOLS: &[Tool] = &[
         name: "misra_rules",
         title: "MISRA C rules",
         level: Level::Observe,
-        description: "The edition of MISRA C that the project uses, and the rules that analyze_code can check with `misra`, each on or off.",
+        description: "Whether the project checks MISRA C, which most do not want, in which edition, and the rules that analyze_code can check with `misra`, each on or off.",
         properties: || json!({}),
         required: &[],
         run: |chip, arguments| {
             let Nothing {} = read(arguments)?;
-            misra(chip, None, &[], &[])
+            misra(chip, &Default::default())
         },
     },
     Tool {
         name: "choose_misra_rules",
         title: "Choose MISRA C rules",
         level: Level::Modify,
-        description: "Switches rules of MISRA C on or off for analyze_code, or changes the edition, and saves it in blinkwright.toml. Do not switch rules off only to have fewer findings: ask the user.",
+        description: "Switches MISRA C on or off for this project, chooses its rules or the edition, and saves it in blinkwright.toml. Switch it on only if the user asks for MISRA C. Do not switch rules off only to have fewer findings: ask the user.",
         properties: || {
-            json!({"edition":{"type":"string","enum":["2012","2023","2025"]},
+            json!({"check":{"type":"boolean","description":"Whether the project wants MISRA C at all"},
+            "profile":{"type":"string","enum":client::analysis::PROFILES,"description":"Begin again with the rules that find mistakes, or with all"},
+            "edition":{"type":"string","enum":["2012","2023","2025"]},
             "on":{"type":"array","items":{"type":"string"},"description":"Numbers such as 15.5"},
             "off":{"type":"array","items":{"type":"string"},"description":"Numbers such as 8.7"}})
         },
@@ -759,14 +761,29 @@ const TOOLS: &[Tool] = &[
             #[derive(Deserialize)]
             #[serde(deny_unknown_fields)]
             struct Choice {
+                check: Option<bool>,
+                profile: Option<String>,
                 edition: Option<String>,
                 #[serde(default)]
                 on: Vec<String>,
                 #[serde(default)]
                 off: Vec<String>,
             }
-            let Choice { edition, on, off } = read(arguments)?;
-            misra(chip, edition.as_deref(), &on, &off)
+            let Choice {
+                check,
+                profile,
+                edition,
+                on,
+                off,
+            } = read(arguments)?;
+            let change = client::analysis::MisraChange {
+                check,
+                profile,
+                edition,
+                on,
+                off,
+            };
+            misra(chip, &change)
         },
     },
     Tool {
@@ -836,7 +853,7 @@ const TOOLS: &[Tool] = &[
         name: "generate_cubemx",
         title: "Generate CubeMX code again",
         level: Level::Modify,
-        description: "Let STM32CubeMX write the files of the .ioc project in the current folder again, for example after a change of the .ioc file. It REMOVES code outside of USER CODE BEGIN and END, and places of features that are switched off. Commit first, and look at git_changes after it. Returns the changed files. Takes about 15 seconds.",
+        description: "Let STM32CubeMX write the files of the .ioc project in the current folder again, for example after a change of the .ioc file. It REMOVES code outside of USER CODE BEGIN and END, and places of features that are switched off. Commit first, and look at git_changes after it. Returns the changed files. Takes about 15 seconds. For an .ioc2 project, STM32CubeMX2 does it, and leaves files that the user changed as they are.",
         properties: || json!({}),
         required: &[],
         run: |chip, arguments| {
@@ -1013,6 +1030,26 @@ const TOOLS: &[Tool] = &[
         run: |_, arguments| {
             let Nothing {} = read(arguments)?;
             to_json(&project::STARTERS)
+        },
+    },
+    Tool {
+        name: "find_cube_chips",
+        title: "Find chips for CubeMX",
+        level: Level::Observe,
+        description: "STM32 chips for which the installed STM32CubeMX or STM32CubeMX2 can create a project, by a part of the name. With `asks`, CubeMX needs its window, and create_project refuses. Returns up to 50.",
+        properties: || json!({"search":{"type":"string","description":"Such as G071"}}),
+        required: &["search"],
+        run: |_, arguments| {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct Find {
+                search: String,
+            }
+            let Find { search } = read(arguments)?;
+            let mut chips = project::find_cube_chips(&search);
+            let count = chips.len();
+            chips.truncate(50);
+            Ok(json!({ "count": count, "chips": chips }))
         },
     },
     Tool {
@@ -1198,34 +1235,46 @@ const TOOLS: &[Tool] = &[
         name: "create_project",
         title: "Create firmware project",
         level: Level::Modify,
-        description: "Create a new child folder of the current workspace from a starter. Does not install tools, switch projects or program a chip.",
+        description: "Create a new child folder of the current workspace, either from a starter with `board`, or with `chip` by STM32CubeMX or STM32CubeMX2, which then writes a file for pins and clocks. Search the names of chips with find_cube_chips. Does not install tools, switch projects or program a chip.",
         properties: || {
-            json!({"name":{"type":"string"},"board":{"type":"string","enum":project::STARTERS.iter().map(|s|s.id).collect::<Vec<_>>()},
+            json!({"name":{"type":"string"},
+            "chip":{"type":"string","description":"In place of board, such as STM32G071RB or STM32G071RBTx. Without options"},
+            "board":{"type":"string","enum":project::STARTERS.iter().map(|s|s.id).collect::<Vec<_>>()},
             "options":{"type":"object","additionalProperties":false,"properties":{
                 "zephyr_board":{"type":"string"},"release":{"type":"boolean"},"probe":{"enum":["auto","jlink","stlink"]},
                 "analyze":{"type":"boolean"},"optimization":{"enum":project::OPTIMIZATIONS},"defines":{"type":"array","items":{"type":"string"}}
             }},
             "git":{"type":"boolean","description":"Also create a Git repository with a first commit. Default false"}})
         },
-        required: &["name", "board"],
+        required: &["name"],
         run: |chip, arguments| {
             #[derive(Deserialize)]
             #[serde(deny_unknown_fields)]
             struct New {
                 name: String,
-                board: String,
-                #[serde(default)]
-                options: project::Creation,
+                board: Option<String>,
+                chip: Option<String>,
+                options: Option<project::Creation>,
                 #[serde(default)]
                 git: bool,
             }
             let New {
                 name,
                 board,
+                chip: wanted,
                 options,
                 git,
             } = read(arguments)?;
-            let path = options.create(&chip.path("."), &name, &board)?;
+            let board = match (board, wanted) {
+                (Some(board), None) => board,
+                (None, Some(wanted)) if options.is_none() => {
+                    return create_with_cube(chip, &name, &wanted, git);
+                }
+                _ => return Err("Give either board, or chip without options.".into()),
+            };
+            let path = options
+                .unwrap_or_default()
+                .create(&chip.path("."), &name, &board)?;
             let note = git.then(|| ::versions::start_project(&path)).flatten();
             Ok(json!({"folder":path,"starter":project::starter(&board)?,"git_note":note}))
         },
@@ -2632,10 +2681,25 @@ fn read_threads(chip: &mut Chip, arguments: Value) -> Result<Value> {
     Ok(result)
 }
 
-fn misra(chip: &Chip, edition: Option<&str>, on: &[String], off: &[String]) -> Result<Value> {
-    let wanted = client::analysis::choose_misra(&chip.path("."), edition, on, off)?;
+fn create_with_cube(chip: &Chip, name: &str, wanted: &str, git: bool) -> Result<Value> {
+    let wanted = project::cube_chip(wanted)?;
+    let stop = || chip.check_cancelled().is_err();
+    let created = client::cubemx::create(&chip.path("."), name, &wanted, &stop)?;
+    let start = || ::versions::start_project(&created.folder);
+    let git_note = git.then(start).flatten();
+    Ok(
+        json!({ "folder": created.folder, "project": created.project, "chip": wanted,
+        "note": created.note, "git_note": git_note }),
+    )
+}
+
+fn misra(chip: &Chip, change: &client::analysis::MisraChange) -> Result<Value> {
+    let wanted = client::analysis::choose_misra(&chip.path("."), change)?;
     let rules = client::analysis::misra_rules(&wanted);
-    Ok(json!({ "edition": wanted.misra, "rules": rules }))
+    Ok(
+        json!({ "check": wanted.wants_misra(), "profile": wanted.misra_profile,
+        "edition": wanted.misra, "rules": rules }),
+    )
 }
 
 fn read_stack(chip: &mut Chip, arguments: Value) -> Result<Value> {

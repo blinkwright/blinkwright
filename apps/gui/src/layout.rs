@@ -1388,6 +1388,7 @@ impl Render for Workbench {
             .on_action(cx.listener(|this, _: &crate::CheckMisra, window, cx| {
                 this.analyze(Rules::Misra, window, cx);
             }))
+            .on_action(cx.listener(Self::generate_cube))
             .on_action(
                 cx.listener(|this, _: &crate::ChooseMisraRules, window, cx| {
                     this.choose_misra_rules(window, cx);

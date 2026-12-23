@@ -69,12 +69,18 @@ pub(super) fn part_number(value: &str) -> Option<String> {
     if !value.starts_with("STM32") || !value.bytes().all(|b| b.is_ascii_alphanumeric()) {
         return None;
     }
-    let chip = value.get(..11)?;
+    // The families WB, WL and WBA have longer names.
+    let series = match value.get(5..8)? {
+        "WBA" => 3,
+        name if name.starts_with("WB") || name.starts_with("WL") => 2,
+        _ => 1,
+    };
+    let chip = value.get(..11.max(9 + series))?;
     let code = &chip.as_bytes()[5..];
     let is_precise = code[0].is_ascii_alphabetic()
-        && code[1].is_ascii_digit()
+        && code[series].is_ascii_digit()
         && !code.contains(&b'X')
-        && code[4].is_ascii_alphabetic();
+        && code[code.len() - 2].is_ascii_alphabetic();
     is_precise.then(|| chip.to_owned())
 }
 
@@ -131,19 +137,40 @@ pub fn import(folder: &Path, expected: &str) -> Result<CubeMx, String> {
     if info.build_command.is_none() {
         return Err("Generate the CMake project in CubeMX, then import this folder again.".into());
     }
-    let mut project = Project::default();
-    project.target.chip.clone_from(&info.chip);
-    let text = toml::to_string_pretty(&project).map_err(|e| e.to_string())?;
-    storage::create(&folder.join(FILE_NAME), &text)
-        .map_err(|e| format!("Cannot create {FILE_NAME}: {e}"))?;
+    configure(folder, &info.chip)?;
     info.configured = true;
     Ok(info)
+}
+
+/// Writes which chip the project is for.
+pub fn configure(folder: &Path, chip: &str) -> Result<(), String> {
+    let mut project = Project::default();
+    project.target.chip = chip.to_owned();
+    let text = toml::to_string_pretty(&project).map_err(|e| e.to_string())?;
+    storage::create(&folder.join(FILE_NAME), &text)
+        .map_err(|e| format!("Cannot create {FILE_NAME}: {e}"))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::{suggest_chip, tests::folder};
+
+    #[test]
+    fn reads_the_part_from_an_order_number() {
+        let part = |name: &str| part_number(name);
+        for (name, chip) in [
+            ("STM32F401RET6", "STM32F401RE"),
+            ("STM32WB55RGV6", "STM32WB55RG"),
+            ("STM32WL55JCIx", "STM32WL55JC"),
+            ("STM32WBA55CGU6", "STM32WBA55CG"),
+        ] {
+            assert_eq!(part(name).as_deref(), Some(chip));
+        }
+        for name in ["STM32F401R(D-E)Tx", "STM32F4", "STM32F401xE", "STM32WBA"] {
+            assert_eq!(part(name), None, "{name}");
+        }
+    }
 
     #[test]
     fn imports_only_unambiguous_metadata_and_preserves_every_existing_file() {

@@ -62,6 +62,24 @@ blinkwright new sensor --board stm32f401cc --release --optimization Os --define 
 blinkwright new radio --board zephyr --zephyr-board nrf52840dk/nrf52840
 ```
 
+### Any STM32 with CubeMX
+
+With STM32CubeMX or STM32CubeMX2 installed, the first page of a new project also lists all their chips. For a chip or board with a starter, the second page offers CubeMX beside the starters. The project then has a file for pins and clocks (`.ioc` or `.ioc2`), which CubeMX can open and change later.
+
+```sh
+blinkwright starters --chips G071                    # the names, with their packages
+blinkwright new sensor --chip STM32G071RBTx --git
+```
+
+MCP has `find_cube_chips`, and `chip` in `create_project`.
+
+- STM32CubeMX needs ST's package for the family. Blinkwright neither downloads nor accepts it for you: install it in CubeMX under *Help → Manage embedded software packages*. Without it, the project has only the `.ioc` file, and the code is [generated later](#generating-the-code-again).
+- STM32CubeMX2 offers the chips of the families that are installed in it.
+- For chips with a Cortex-M7, M33 or M55 or with two cores, STM32CubeMX asks something in its window. Create the project there with the toolchain CMake, and open its folder. Blinkwright says so before it starts.
+- That a chip is in this list does not mean that it was tested. [hardware.md](hardware.md) has those that were.
+
+### Options and packages
+
 Add `--git` to also create a [Git repository](git.md) with a first commit. MCP `create_project` has `git` for it.
 
 MCP `create_project` accepts an optional `options` object with `release`, `analyze`, `optimization`, `defines` (array), `probe` and `zephyr_board`. The latter applies to the generic Zephyr starter only. Choose a board supported by the installed workspace. Name validation does not check SDK availability.
@@ -133,7 +151,9 @@ The first command opens the `.ioc` file in CubeMX. The second one lets CubeMX wr
 
 **CubeMX removes code outside of `USER CODE BEGIN` and `END`**, and also the `USER CODE` places of features that are switched off. Commit first. The window says how many files are not committed, and `blinkwright changes` shows what is gone.
 
-Blinkwright looks for CubeMX in its usual folders, and in `STM32CubeMX_PATH`. It refuses two projects for which CubeMX would open a dialog or start a download: a CMake project whose name has spaces or special characters, and one whose package of drivers is not installed. CubeMX is stopped after three minutes. Projects of STM32CubeMX2 are generated in STM32CubeMX2.
+Blinkwright looks for CubeMX in its usual folders, and in `STM32CubeMX_PATH`. It refuses two projects for which CubeMX would open a dialog or start a download: a CMake project whose name has spaces or special characters, and one whose package of drivers is not installed. CubeMX is stopped after three minutes.
+
+For an `.ioc2` project, the same command, *STM32CubeMX: generate the code again* in the command palette and `generate_cubemx` use STM32CubeMX2 through ST's command `cube`. This works in the folder of the `.ioc2` file and in that of the CMake project. Files that you changed stay as they are, and Blinkwright names the generated ones among them, because they can be too old. Save the project in CubeMX2 first.
 
 ### STM32CubeMX2
 
@@ -141,7 +161,7 @@ STM32CubeMX2 writes an `.ioc2` file and one folder for each export. Export for *
 
 The build uses the preset of CubeMX2, and the import works as above. Descriptions of the registers come with CubeMX2. A project with several configurations has a build profile for each: choose one in the project settings or with `blinkwright profiles --select NAME`.
 
-CubeMX2 keeps a list of its files with their checksums in `.settings/exported-files.json`. *Git* shows a file as changed by CubeMX2 if it is exactly what CubeMX2 has written, and warns if lines of yours were replaced. Your code belongs in `main.c`, which CubeMX2 writes only once, and in files of your own. If CubeMX2 finds existing files that differ, let it replace the generated ones. With `keep_user`, the default of its command line, they stay old, and a new peripheral is not built. The export for IAR can be [imported](#importing-a-project-of-another-tool) to debug what IAR has built. The one for Keil, a CMSIS solution, cannot be opened.
+CubeMX2 keeps a list of its files with their checksums in `.settings/exported-files.json`. *Git* shows a file as changed by CubeMX2 if it is exactly what CubeMX2 has written, and warns if lines of yours were replaced. Your code belongs in `main.c`, which CubeMX2 writes only once, and in files of your own. If you generate in CubeMX2 itself and it finds existing files that differ, let it replace the generated ones. Its command line never replaces them, whatever `--diff` says, and then a new peripheral is not built. Blinkwright therefore exports into an empty folder and brings the result together itself. The export for IAR can be [imported](#importing-a-project-of-another-tool) to debug what IAR has built. The one for Keil, a CMSIS solution, cannot be opened.
 
 ## Importing a project of another tool
 
@@ -416,11 +436,15 @@ blinkwright analyze src/motor.c     # only these
 
 ### MISRA C
 
-**Problems → MISRA C**, **Project → Check MISRA C Rules**, `blinkwright analyze --misra` and MCP `analyze_code` with `misra` check rules of MISRA C with [Cppcheck](https://cppcheck.sourceforge.io) (`brew install cppcheck`, 2.23 was tried). It also needs Python. Nothing is checked unless you ask for it.
+**Problems → MISRA C**, **Project → Check MISRA C Rules**, `blinkwright analyze --misra` and MCP `analyze_code` with `misra` check rules of MISRA C with [Cppcheck](https://cppcheck.sourceforge.io) (`brew install cppcheck`, 2.23 was tried). It also needs Python.
+
+**It is off at first**, because most projects do not need it. Switch it on for a project in *Settings → Code analysis* or with `blinkwright misra --check on`. Only then do the window and its menus show it. It begins with the *essential* rules, 38 whose violations are nearly always mistakes. This selection is our own and not from MISRA. *All* adds the rules about style.
 
 The button beside it, **Project → Choose MISRA C Rules…**, `blinkwright misra` and MCP `misra_rules` and `choose_misra_rules` show the rules and switch each one on or off:
 
 ```bash
+blinkwright misra --check on            # or off
+blinkwright misra --profile all         # or essential
 blinkwright misra                       # all rules, on or off
 blinkwright misra --off 8.7 11.4        # these no longer count
 blinkwright misra --on 15.5
@@ -431,11 +455,15 @@ The choice is saved in `blinkwright.toml`, so all who work on the project have t
 
 ```toml
 [analysis]
+misra_check = true
+misra_profile = "all"
 misra = "2025"
 misra_off = ["8.7", "11.4"]
 ```
 
 - Of the 201 rules of MISRA C:2025, 157 are checked, some only in part. Of the 200 rules of 2012 with its amendments and of 2023, it is 158. The directives are not checked. **This is no proof that a program follows MISRA C.** That needs a commercial tool and a person who judges the exceptions.
+- Findings in generated files are left out, and their number is shown: what CubeMX writes without places for your code, and the startup file and the HAL configuration of our starters. Name such a file to see them.
+- A project that chose rules or an edition before the switch existed keeps checking them.
 - Rule 15.5 is off in the edition of 2025, because this edition leaves it to the project.
 - Cppcheck does not know 8.18 and 8.19, which are new in 2025. Blinkwright checks these two itself, by the structure of the text.
 - One exception is a comment above the line, with the name in brackets behind the finding: `// cppcheck-suppress misra-c2012-11.4`. More of them go into `misra-suppressions.txt` in the project, in the format of Cppcheck. This file does not count for 8.18 and 8.19.
@@ -801,14 +829,15 @@ The assistant works in the same session as the window, so you see each stop and 
 | `change_project_options` | Modify | Changes options in `prj.conf` or `sdkconfig` and tells what else changes. `save: false` only tries |
 | `list_flash_loaders` | Observe | ST's loaders for a flash memory beside the chip of the project |
 | `list_chips` | Observe | Search by optional `text`, returning sources, total count and up to 100 names |
+| `find_cube_chips` | Observe | Chips for which the installed CubeMX or CubeMX2 can create a project |
 | `inspect_cubemx` | Observe | Read the chip and proposed build command in the current folder |
 | `import_cubemx` | Modify | Confirm `expected_chip` and create settings for a CubeMX CMake project |
-| `generate_cubemx` | Modify | Let STM32CubeMX write the files of the `.ioc` project again. Code outside of `USER CODE` is lost |
+| `generate_cubemx` | Modify | Let CubeMX write the files of the `.ioc` or `.ioc2` project again. With `.ioc`, code outside of `USER CODE` is lost |
 | `inspect_project_import` | Observe | Configurations of STM32CubeIDE, Keil and IAR projects in the current folder |
 | `import_project` | Modify | Import one `configuration`. Existing files stay |
 | `check_starter` | Observe | Check tools for a board ID without creating files |
 | `list_starters` | Observe | Offline starter IDs, frameworks and tool requirements |
-| `create_project` | Modify | Create a new child directory using `name` and `board` without changing the active project. `git` also creates a repository |
+| `create_project` | Modify | Create a new child directory using `name` and either `board` or `chip` (with CubeMX) without changing the active project. `git` also creates a repository |
 | `git_changes`, `git_diff`, `git_history` | Observe | Changed files with their cost in flash and RAM, submodules that need an update and what CubeMX has generated or removed, the changed lines of one file, and commits |
 | `recent_actions` | Observe | Who did what to the chip lately: the window, the command line or an assistant |
 | `identify_program` | Observe | The commit from which the program on the chip was built |

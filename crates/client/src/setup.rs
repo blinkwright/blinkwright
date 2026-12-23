@@ -1,7 +1,7 @@
 //! Offline checks and explicit, versioned installs for the three project pickers.
 //! Discovery never runs SDK scripts, including those in an unfamiliar workspace.
 mod sdk;
-use project::{Starter, System};
+use project::{CubeChip, CubeTool, Starter, System};
 use serde::Serialize;
 use std::path::Path;
 use tools::Tool;
@@ -44,7 +44,7 @@ pub struct Check {
     pub required_version: Option<&'static str>,
     pub instructions: Option<&'static str>,
     pub package: Option<Package>,
-    pub name: &'static str,
+    pub name: String,
     pub purpose: &'static str,
     pub found: bool,
     pub website: &'static str,
@@ -98,7 +98,7 @@ impl Check {
                 }
             },
             package: package.map(|download| Package::new(tool, download)),
-            name: tool.name(),
+            name: tool.name().into(),
             purpose,
             found,
             website: tool.website(),
@@ -114,7 +114,7 @@ impl Check {
             detected_version: None,
             package: None,
             instructions: None,
-            name,
+            name: name.into(),
             purpose,
             found,
             website,
@@ -200,6 +200,42 @@ pub fn install_package(
         .ok_or("Package unavailable or already installed. Check the starter requirements again.")?;
     tools::install(package.tool, accepted, progress).map_err(|e| format!("{}: {e}", package.id))?;
     Ok(())
+}
+
+/// What a project needs that CubeMX creates.
+pub fn inspect_chip(chip: &CubeChip, compiler: Option<&Path>) -> Vec<Check> {
+    let host = |tool, role| Check::host(tool, role, compiler);
+    let mut list = match chip.tool {
+        CubeTool::CubeMx => vec![
+            host(Tool::CubeMx, "create"),
+            drivers(chip.family(), &tools::cube_packages()),
+        ],
+        // Only chips of installed families are offered.
+        CubeTool::CubeMx2 => vec![host(Tool::CubeMx2, "create")],
+    };
+    list.push(host(Tool::Compiler, "build"));
+    list.push(host(Tool::Cmake, "build"));
+    list.push(host(Tool::Ninja, "build"));
+    list.push(host(Tool::StProgrammer, "ST-LINK flash"));
+    list.push(host(Tool::JLink, "J-Link alternative"));
+    list
+}
+
+/// Only STM32CubeMX itself installs the packages that it uses.
+fn drivers(family: &str, installed: &[String]) -> Check {
+    let mut versions = installed
+        .iter()
+        .filter_map(|package| package.split_once(' '));
+    let version = versions.find(|(name, _)| *name == family);
+    let mut check = Check::sdk("", "build", version.is_some(), Tool::CubeMx.website());
+    check.name = format!("STM32Cube{family}");
+    check.detected_version = version.map(|(_, version)| version.to_owned());
+    if version.is_none() {
+        check.instructions = Some(
+            "Open STM32CubeMX, choose Help → Manage embedded software packages, and install the newest version for this family.",
+        );
+    }
+    check
 }
 
 pub fn nordic_boards(folder: &Path) -> Vec<String> {
@@ -343,6 +379,16 @@ pub fn inspect(folder: &Path, starter: &Starter, compiler: Option<&Path>) -> Vec
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn finds_the_drivers_of_a_family() {
+        let installed = ["F4 1.28.3", "F4 1.27.1", "WBA 1.6.0"].map(String::from);
+        let found = drivers("F4", &installed);
+        assert!(found.found && found.detected_version.as_deref() == Some("1.28.3"));
+        let missing = drivers("WB", &installed);
+        assert!(!missing.found && missing.name == "STM32CubeWB");
+        assert!(missing.instructions.unwrap().contains("Manage embedded"));
+    }
+
     #[test]
     fn distinguishes_compilers_and_respects_an_explicit_path() {
         let folder = std::env::temp_dir();

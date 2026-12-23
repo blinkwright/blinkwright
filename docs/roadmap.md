@@ -301,7 +301,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [ ] Share an ST-LINK with other ST programs
 - [ ] Several cores in one session
 - [ ] RISC-V
-- [ ] Open projects of STM32CubeMX2 *(preview)*
+- [ ] Create and open projects of STM32CubeMX2 *(preview)*
 - [ ] Import STM32CubeIDE, Keil and IAR projects *(preview)*
 - [ ] Power measurement
 - [ ] Instruction trace and code coverage

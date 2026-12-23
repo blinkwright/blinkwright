@@ -27,6 +27,9 @@ pub fn version(tool: Tool, path: &Path) -> Option<String> {
         Tool::EspIdf => idf_version(path.parent()?.parent()?),
         // A library, which tells its version only by its folder.
         Tool::JLink => segger(&dunce::canonicalize(path).ok()?),
+        // Would open its window.
+        Tool::CubeMx => cube_mx(path),
+        Tool::CubeMx2 => cube::cube_mx2_version(path),
         Tool::Compiler => number(&ask(path, "-dumpfullversion")?),
         _ => number(&ask(path, "--version")?),
     }
@@ -55,7 +58,7 @@ pub fn installed(tool: Tool) -> Vec<PathBuf> {
     found
 }
 
-fn ask(path: &Path, argument: &str) -> Option<String> {
+pub(crate) fn ask(path: &Path, argument: &str) -> Option<String> {
     let mut command = Command::new(path);
     #[cfg(windows)]
     {
@@ -93,6 +96,13 @@ fn number(text: &str) -> Option<String> {
         let is_version = digits.contains('.') && digits.starts_with(|c: char| c.is_ascii_digit());
         is_version.then(|| digits.to_owned())
     })
+}
+
+/// macOS knows the version of an application.
+fn cube_mx(path: &Path) -> Option<String> {
+    let text = std::fs::read_to_string(path.parent()?.parent()?.join("Info.plist")).ok()?;
+    let (_, rest) = text.split_once("<key>CFBundleShortVersionString</key>")?;
+    number(rest.split_once("<string>")?.1.split('<').next()?)
 }
 
 /// SEGGER's folders have names such as `JLink_V1014` and `JLink_Linux_V810a_x86_64`.

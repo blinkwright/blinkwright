@@ -28,7 +28,7 @@ use language::{
 use settings::History;
 
 use crate::{
-    COMMANDS, OpenFolder,
+    COMMANDS, MISRA_COMMANDS, OpenFolder,
     analysis::Analysis,
     assistant::{Assistant, ProblemsChanged},
     breakpoints::Breakpoints,
@@ -184,6 +184,8 @@ pub struct Workbench {
     pub(crate) menu_bar: Option<Entity<AppMenuBar>>,
     /// The user has decided about the unsaved files.
     may_close: bool,
+    /// What the menus show now.
+    pub(crate) menus_have_misra: bool,
     /// CubeMX works on the files.
     pub(crate) generating: bool,
     /// The dialog with a question of Git.
@@ -252,7 +254,12 @@ impl Workbench {
                     this.git_approval(event, window, cx);
                 },
             ),
-            cx.observe(&project, |_, _, cx| cx.notify()),
+            cx.observe(&project, |this: &mut Self, _, cx| {
+                if this.menus_have_misra != this.wants_misra(cx) {
+                    this.show_menus(cx);
+                }
+                cx.notify();
+            }),
             cx.subscribe_in(
                 &project,
                 window,
@@ -356,6 +363,7 @@ impl Workbench {
             analysis: Analysis::default(),
             may_close: false,
             generating: false,
+            menus_have_misra: false,
             git_question: None,
             _subscriptions: subscriptions,
         };
@@ -1757,12 +1765,16 @@ impl Workbench {
 
     pub(crate) fn open_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let view = cx.entity();
+        let mut commands = COMMANDS.to_vec();
+        if self.wants_misra(cx) {
+            commands.extend(MISRA_COMMANDS);
+        }
         palette::open(
             "Go to a file or find a command",
             Content {
                 folder: self.folder.clone().unwrap_or_default(),
                 files: self.all_files.clone(),
-                commands: COMMANDS,
+                commands,
                 symbols: Vec::new(),
             },
             move |chosen, window, cx| {

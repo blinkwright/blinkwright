@@ -59,7 +59,13 @@ fn nucleo_vectors_and_sdk_versions() {
                 );
                 continue;
             }
-            let bootstrap = command().args(["--preset", "debug"]).output().unwrap();
+            // As in a build by Blinkwright, which finds its own download.
+            let own = settings::folder().unwrap().join("tools");
+            let bootstrap = command()
+                .env(tools::TOOLS_VARIABLE, own)
+                .args(["--preset", "debug"])
+                .output()
+                .unwrap();
             assert!(bootstrap.status.success(), "{bootstrap:?}");
             assert_eq!(
                 fs::read(local.join("package.xml")).unwrap(),

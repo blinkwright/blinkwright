@@ -1,6 +1,6 @@
 //! Which rules of MISRA C count in this project.
 
-use client::analysis::{MisraRule, misra_rules, switch_misra_rule};
+use client::analysis::{MisraRule, PROFILES, choose_misra_profile, misra_rules, switch_misra_rule};
 use gpui_kit::{
     component::{
         ActiveTheme as _, Disableable as _, IconName, Sizable as _, WindowExt as _,
@@ -57,7 +57,7 @@ pub(crate) struct MisraView {
 
 impl Workbench {
     pub(crate) fn choose_misra_rules(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.folder.is_some() {
+        if self.wants_misra(cx) {
             let project = self.project.clone();
             window.defer(cx, move |window, cx| {
                 open(project, window, cx);
@@ -153,6 +153,29 @@ impl MisraView {
                 });
             },
         );
+        let view = cx.entity();
+        let is_custom = !self.wanted.misra_on.is_empty() || !self.wanted.misra_off.is_empty();
+        let profile = PROFILES
+            .iter()
+            .position(|one| *one == self.wanted.misra_profile);
+        let mut names = vec!["Essential", "All"];
+        if is_custom {
+            names.push("Custom");
+        }
+        let chosen = if is_custom { 2 } else { profile.unwrap_or(1) };
+        let profile = choice("misra-profile", names, chosen, move |index, _, cx| {
+            view.update(cx, |this, cx| {
+                if let Some(profile) = PROFILES.get(index) {
+                    choose_misra_profile(&mut this.wanted, profile);
+                    cx.notify();
+                }
+            });
+        });
+        let about = match chosen {
+            0 => "Rules whose violations are nearly always mistakes.",
+            1 => "Every rule that can be checked, also those about style.",
+            _ => "Your own choice. Essential or All begins again.",
+        };
         let title = div()
             .text_lg()
             .font_weight(FontWeight::SEMIBOLD)
@@ -173,6 +196,12 @@ impl MisraView {
             .pb_3()
             .gap_3()
             .child(h_flex().justify_between().child(title).child(edition))
+            .child(
+                h_flex()
+                    .gap_3()
+                    .child(profile)
+                    .child(muted(about, cx).flex_1()),
+            )
             .child(
                 h_flex()
                     .gap_2()

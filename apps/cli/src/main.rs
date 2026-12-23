@@ -139,7 +139,13 @@ fn print_exports(
     }
 }
 
-fn print_misra_rules(edition: &str, rules: &[client::analysis::MisraRule]) {
+fn print_misra_rules(wanted: &project::Analysis, rules: &[client::analysis::MisraRule]) {
+    if !wanted.wants_misra() {
+        return print_line(
+            "MISRA C is off in this project. Switch it on with `blinkwright misra --check on`.",
+        );
+    }
+    let edition = &wanted.misra;
     for rule in rules {
         let state = if rule.on { "on " } else { "off" };
         print_line(&format!("{state} {:<6} {}", rule.number, rule.about));
@@ -587,13 +593,29 @@ fn run(arguments: Arguments) -> Result<bool> {
             }
             Ok(report.findings.is_empty() && report.unread.is_empty())
         }
-        Command::Misra { edition, on, off } => {
-            let wanted = client::analysis::choose_misra(&folder, edition.as_deref(), &on, &off)?;
+        Command::Misra {
+            check,
+            profile,
+            edition,
+            on,
+            off,
+        } => {
+            let change = client::analysis::MisraChange {
+                check,
+                profile,
+                edition,
+                on,
+                off,
+            };
+            let wanted = client::analysis::choose_misra(&folder, &change)?;
             let rules = client::analysis::misra_rules(&wanted);
             if json {
-                print_json(&serde_json::json!({ "edition": wanted.misra, "rules": rules }));
+                print_json(&serde_json::json!({
+                    "check": wanted.wants_misra(), "profile": wanted.misra_profile,
+                    "edition": wanted.misra, "rules": rules,
+                }));
             } else {
-                print_misra_rules(&wanted.misra, &rules);
+                print_misra_rules(&wanted, &rules);
             }
             Ok(true)
         }
@@ -738,7 +760,40 @@ fn run(arguments: Arguments) -> Result<bool> {
             }
             Ok(true)
         }
-        Command::Starters { board: Some(board) }
+        Command::Starters {
+            chips: Some(search),
+            ..
+        } => {
+            let chips = project::find_cube_chips(&search);
+            if json {
+                print_json(&chips);
+                return Ok(true);
+            }
+            for chip in &chips {
+                let asks = if chip.asks {
+                    " · only in its window"
+                } else {
+                    ""
+                };
+                print_line(&format!(
+                    "{:<20} {:<10} {} · {}{asks}",
+                    chip.reference,
+                    chip.package,
+                    chip.hardware(),
+                    chip.tool.name()
+                ));
+            }
+            if chips.is_empty() {
+                return Err(format!(
+                    "No chip of an installed STM32CubeMX has {search} in its name. See \
+                     `blinkwright doctor`."
+                ));
+            }
+            Ok(true)
+        }
+        Command::Starters {
+            board: Some(board), ..
+        }
         | Command::Install {
             board: Some(board), ..
         } => {
@@ -778,7 +833,7 @@ fn run(arguments: Arguments) -> Result<bool> {
             }
             Ok(true)
         }
-        Command::Starters { board: None } => {
+        Command::Starters { board: None, .. } => {
             if json {
                 print_json(&project::STARTERS);
             } else {
@@ -793,7 +848,35 @@ fn run(arguments: Arguments) -> Result<bool> {
         }
         Command::New {
             name,
+            chip: Some(chip),
+            git,
+            ..
+        } => {
+            let chip = project::cube_chip(&chip)?;
+            if !json && !chip.asks {
+                eprintln!("{} creates the project…", chip.tool.name());
+            }
+            let created = client::cubemx::create(&start, &name, &chip, &|| false)?;
+            let note = git
+                .then(|| versions::start_project(&created.folder))
+                .flatten();
+            if json {
+                print_json(&serde_json::json!({
+                    "folder": created.folder, "project": created.project, "chip": chip,
+                    "note": created.note, "git_note": note,
+                }));
+            } else {
+                print_line(&format!("Created {}", created.project.display()));
+                for note in created.note.into_iter().chain(note) {
+                    print_line(&note);
+                }
+            }
+            Ok(true)
+        }
+        Command::New {
+            name,
             board,
+            chip: None,
             zephyr_board,
             probe,
             release,
@@ -810,6 +893,7 @@ fn run(arguments: Arguments) -> Result<bool> {
                 optimization,
                 defines,
             };
+            let board = board.ok_or("Name a board with --board or a chip with --chip.")?;
             let path = options.create(&start, &name, &board)?;
             let entry = project::starter(&board)?;
             // The project is there, so a problem with Git is only a note.
@@ -878,7 +962,7 @@ fn run(arguments: Arguments) -> Result<bool> {
 }
 
 /// All tools, with the places of those that are there.
-fn find_tools() -> [(Tool, Option<PathBuf>); 13] {
+fn find_tools() -> [(Tool, Option<PathBuf>); 16] {
     let settings = settings::folder().map(|folder| folder.join("settings.toml"));
     let settings = settings.and_then(|path| Settings::load(&path).ok());
     let chosen = settings.unwrap_or_default().tools;
@@ -954,6 +1038,11 @@ fn print_generated(done: &client::cubemx::Generated) {
     for name in &done.changed {
         print_line(&format!("  {name}"));
     }
+    for name in &done.kept {
+        print_line(&format!(
+            "  {name} stayed as you changed it, and may be too old"
+        ));
+    }
     if count > 0 {
         print_line("See `blinkwright changes` for code of yours that is gone.");
     }
@@ -994,6 +1083,12 @@ fn doctor(folder: &Path, json: bool) {
                 let version = version(tool, &path);
                 print_found(tool.name(), version, path.as_deref());
             }
+            None if tool.is_optional() && tools::download(tool).is_none() => print_line(&format!(
+                "{:<20} not installed. {}. {}",
+                tool.name(),
+                tool.purpose(),
+                tool.website()
+            )),
             None if tool.is_optional() => print_line(&format!(
                 "{:<20} not installed. {}. Get it with `blinkwright install {}`",
                 tool.name(),

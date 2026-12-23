@@ -3,7 +3,7 @@
 
 mod licence;
 mod starter;
-pub(crate) use starter::{StarterTools, starter_tools};
+pub(crate) use starter::{StarterTools, Subject, starter_tools};
 
 use std::{
     collections::HashMap,
@@ -18,10 +18,11 @@ use std::{
 
 use gpui_kit::{
     component::{
-        ActiveTheme as _, Icon, IconName, Sizable as _,
+        ActiveTheme as _, Icon, IconName, Sizable as _, WindowExt as _,
         button::{Button, ButtonVariants as _},
         h_flex,
         menu::{DropdownMenu as _, PopupMenuItem},
+        notification::Notification,
         progress::Progress,
         v_flex,
     },
@@ -29,11 +30,15 @@ use gpui_kit::{
     *,
 };
 use settings::Settings;
-use tools::Tool;
+use tools::{Group, Tool};
 
 use licence::{Answer, Licence};
 
-use super::{Preferences, change, controls::muted, get};
+use super::{
+    Preferences, change,
+    controls::{heading, muted},
+    get,
+};
 
 #[derive(Default)]
 struct Progressing {
@@ -43,6 +48,8 @@ struct Progressing {
 
 pub struct ToolsView {
     found: Vec<Found>,
+    /// What STM32CubeMX has installed for itself, such as `F4 1.28.3`.
+    packages: Vec<String>,
     downloads: HashMap<Tool, Arc<Progressing>>,
     problem: Option<String>,
     /// Waits for the answer of the user, and is shown instead of the list.
@@ -95,6 +102,7 @@ pub fn view(cx: &mut App) -> Entity<ToolsView> {
             cx.observe_global::<Preferences>(ToolsView::search).detach();
             ToolsView {
                 found: Vec::new(),
+                packages: Vec::new(),
                 downloads: HashMap::new(),
                 problem: None,
                 licence: None,
@@ -132,13 +140,14 @@ impl ToolsView {
                 };
                 let searches = Tool::ALL.map(search);
                 let found = searches.into_iter().filter_map(|search| search.join().ok());
-                found.collect::<Vec<_>>()
+                (found.collect::<Vec<_>>(), tools::cube_packages())
             })
         });
         cx.spawn(async move |this, cx| {
-            let found = searching.await;
+            let (found, packages) = searching.await;
             this.update(cx, |this, cx| {
                 this.found = found;
+                this.packages = packages;
                 cx.notify();
             })
             .ok();
@@ -275,13 +284,54 @@ impl ToolsView {
                                             .font_weight(FontWeight::SEMIBOLD)
                                             .child(version)
                                     }))
-                                    .child(muted(tool.purpose(), cx).truncate()),
+                                    .child(muted(purpose(tool), cx).truncate()),
                             )
                             .child(muted(place, cx).truncate()),
                     )
                     .child(buttons),
             )
             .children(downloading.map(|progress| progress_line(tool, progress, cx)))
+    }
+
+    /// Only STM32CubeMX can add or remove them.
+    fn cube_packages(&self, cx: &App) -> Div {
+        let packages = match self.packages.is_empty() {
+            true => "None yet. Each family needs one before CubeMX generates code.".to_owned(),
+            false => self.packages.join(" · "),
+        };
+        let open = |_: &ClickEvent, window: &mut Window, cx: &mut App| {
+            let program = client::cubemx::find_program(false);
+            let started =
+                program.and_then(|program| tools::start(&program).map_err(|e| e.to_string()));
+            let note = match started {
+                Ok(()) => Notification::info(
+                    "In STM32CubeMX, choose Help → Manage embedded software packages.",
+                ),
+                Err(why) => Notification::error(why),
+            };
+            window.push_notification(note, cx);
+        };
+        h_flex()
+            .py(px(6.))
+            .pl(px(28.))
+            .gap_3()
+            .border_b_1()
+            .border_color(cx.theme().border)
+            .child(
+                v_flex()
+                    .flex_1()
+                    .overflow_hidden()
+                    .text_sm()
+                    .child("Packages of STM32CubeMX")
+                    .child(muted(packages, cx)),
+            )
+            .child(
+                Button::new("cube-packages")
+                    .small()
+                    .icon(IconName::ExternalLink)
+                    .label("Open STM32CubeMX")
+                    .on_click(open),
+            )
     }
 
     fn get_button(&self, tool: Tool, cx: &mut Context<Self>) -> Button {
@@ -297,6 +347,15 @@ impl ToolsView {
                 .on_click(move |_, _, cx| cx.open_url(tool.website())),
         }
     }
+}
+
+/// The page shows by itself what is optional.
+fn purpose(tool: Tool) -> String {
+    let text = tool.purpose();
+    let text = text.strip_prefix("Optional, ").unwrap_or(text);
+    let mut letters = text.chars();
+    let first = letters.next().map(|first| first.to_ascii_uppercase());
+    first.into_iter().chain(letters).collect()
 }
 
 /// Rounded up, so that no package seems to be empty.
@@ -392,8 +451,24 @@ impl Render for ToolsView {
         }
         let found = self.found.clone();
         let mut rows = v_flex();
-        for one in &found {
-            rows = rows.child(self.row(one, cx));
+        for group in Group::ALL {
+            let mut own = found
+                .iter()
+                .filter(|one| one.tool.group() == group)
+                .peekable();
+            if own.peek().is_none() {
+                continue;
+            }
+            rows = rows.child(heading(group.name(), cx));
+            for one in own {
+                rows = rows.child(self.row(one, cx));
+            }
+            let has_cube = found
+                .iter()
+                .any(|one| one.tool == Tool::CubeMx && one.path.is_some());
+            if group == Group::St && has_cube {
+                rows = rows.child(self.cube_packages(cx));
+            }
         }
         let missing: Vec<_> = found
             .iter()
@@ -413,19 +488,23 @@ impl Render for ToolsView {
                 }))
         });
         let danger = cx.theme().danger;
-        rows.children(
-            self.problem
-                .clone()
-                .map(|problem| div().pt_2().text_xs().text_color(danger).child(problem)),
-        )
-        .child(
-            h_flex().pt_3().gap_2().children(install_all).child(
-                Button::new("search-tools")
-                    .small()
-                    .icon(IconName::RefreshCw)
-                    .label("Look again")
-                    .on_click(cx.listener(|this, _, _, cx| this.search(cx))),
-            ),
-        )
+        let problem = self
+            .problem
+            .clone()
+            .map(|problem| div().text_xs().text_color(danger).child(problem));
+        // What is missing comes first, because the list is long.
+        v_flex()
+            .children(install_all.map(|button| h_flex().child(button)))
+            .children(problem)
+            .child(rows)
+            .child(
+                h_flex().pt_3().child(
+                    Button::new("search-tools")
+                        .small()
+                        .icon(IconName::RefreshCw)
+                        .label("Look again")
+                        .on_click(cx.listener(|this, _, _, cx| this.search(cx))),
+                ),
+            )
     }
 }

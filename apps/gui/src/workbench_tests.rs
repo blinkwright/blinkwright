@@ -1249,6 +1249,69 @@ fn wizard_suggests_only_board_ids_from_the_selected_workspace(cx: &mut TestAppCo
 }
 
 #[gpui_kit::test]
+fn offers_the_chips_of_cubemx(cx: &mut TestAppContext) {
+    let project = Project::new("cube-wizard");
+    let (_workbench, mut cx) = open(&project, cx);
+    let wizard = cx.update(|window, cx| {
+        crate::wizard::open(
+            crate::wizard::Start::New,
+            Some(project.0.clone()),
+            |_, _, _, _| {},
+            window,
+            cx,
+        )
+    });
+    cx.run_until_parked();
+    let chip = |part: &str, package: &str, asks| project::CubeChip {
+        part: part.into(),
+        reference: format!("{part}{package}x"),
+        package: package.into(),
+        core: "Cortex-M0+".into(),
+        flash_kib: 128,
+        ram_kib: 36,
+        tool: project::CubeTool::CubeMx,
+        asks,
+    };
+    let chips = vec![
+        chip("STM32F401RE", "T", false),
+        chip("STM32G071RB", "I", false),
+        chip("STM32G071RB", "T", false),
+        chip("STM32H745ZI", "T", true),
+    ];
+    wizard.update(&mut cx, |w, cx| w.set_catalog(chips, cx));
+    let next = |cx: &mut VisualTestContext| {
+        cx.update(|window, cx| wizard.update(cx, |w, cx| w.next(window, cx)));
+        wizard.read_with(cx, |w, _| w.step())
+    };
+    let search = |text: &str, cx: &mut VisualTestContext| {
+        cx.update(|window, cx| wizard.update(cx, |w, cx| w.go_back(window, cx)));
+        cx.simulate_keystrokes(if cfg!(target_os = "macos") {
+            "cmd-a"
+        } else {
+            "ctrl-a"
+        });
+        cx.simulate_input(text);
+        cx.run_until_parked();
+    };
+    // CubeMX has to ask, so there is no way on.
+    search("h745", &mut cx);
+    assert!(next(&mut cx) == crate::wizard::Step::Application);
+    assert!(next(&mut cx) == crate::wizard::Step::Application);
+    // Two packages of one chip are one target.
+    search("g071", &mut cx);
+    assert!(next(&mut cx) == crate::wizard::Step::Application);
+    assert_eq!(wizard.read_with(&cx, |w, _| w.packages().len()), 2);
+    assert!(next(&mut cx) == crate::wizard::Step::Details);
+    // A starter stays the first choice for its chip.
+    search("stm32f401re", &mut cx);
+    let names = wizard.read_with(&cx, |w, cx| w.target_names(cx));
+    assert_eq!(
+        names.iter().filter(|name| *name == "STM32F401RE").count(),
+        1
+    );
+}
+
+#[gpui_kit::test]
 fn reviews_tools_before_creating_a_project(cx: &mut TestAppContext) {
     let project = Project::new("review-starter");
     let (workbench, mut cx) = open(&project, cx);
@@ -1976,6 +2039,25 @@ fn lists_the_misra_rules_that_are_not_kept(cx: &mut TestAppContext) {
     let calls = serde_json::to_string(&calls).unwrap();
     fs::write(build.join("compile_commands.json"), calls).unwrap();
     let (workbench, mut cx) = open(&project, cx);
+    // Without a wish for it, no menu names it. The settings switch it on.
+    let has_menu = |cx: &VisualTestContext| {
+        let menus = cx.read(|cx| cx.get_menus().unwrap());
+        let menu = menus.into_iter().find(|menu| menu.name == "Project");
+        menu.unwrap().items.iter().any(
+            |item| matches!(item, OwnedMenuItem::Action { name, .. } if name.contains("MISRA")),
+        )
+    };
+    assert!(!has_menu(&cx));
+    let file = workbench.read_with(&cx, |w, _| w.project.clone());
+    file.update(&mut cx, |file, cx| {
+        file.change(|project| project.analysis.switch_misra(true), cx);
+    });
+    cx.run_until_parked();
+    assert!(has_menu(&cx));
+    file.update(&mut cx, |file, cx| {
+        let all = |project: &mut project::Project| project.analysis.misra_profile = "all".into();
+        file.change(all, cx);
+    });
     let check = |cx: &mut VisualTestContext| {
         cx.update(|window, cx| window.dispatch_action(Box::new(crate::CheckMisra), cx));
         wait(&workbench, cx, "the end", |w, _| !w.analysis.is_running());
@@ -2001,8 +2083,10 @@ fn lists_the_misra_rules_that_are_not_kept(cx: &mut TestAppContext) {
 
     // An older edition does not have it.
     let settings = folder.join("blinkwright.toml");
-    let text = fs::read_to_string(&settings).unwrap_or_default();
-    fs::write(&settings, format!("{text}\n[analysis]\nmisra = \"2012\"\n")).unwrap();
+    let text = fs::read_to_string(&settings).unwrap();
+    let older = text.replace("[analysis]\n", "[analysis]\nmisra = \"2012\"\n");
+    assert_ne!(older, text);
+    fs::write(&settings, older).unwrap();
     assert!(!check(&mut cx).iter().any(is_new));
 
     // The project can switch a rule off.
@@ -2015,7 +2099,13 @@ fn lists_the_misra_rules_that_are_not_kept(cx: &mut TestAppContext) {
     let text = fs::read_to_string(&settings).unwrap();
     assert!(text.contains("misra_off = [\"7.1\"]"), "{text}");
     assert!(!check(&mut cx).iter().any(octal));
-    let choice = client::analysis::choose_misra(&folder, None, &["7.1".into()], &[]);
+    let choice = client::analysis::choose_misra(
+        &folder,
+        &client::analysis::MisraChange {
+            on: vec!["7.1".into()],
+            ..Default::default()
+        },
+    );
     assert!(choice.unwrap().misra_off.is_empty());
     assert!(check(&mut cx).iter().any(octal));
 

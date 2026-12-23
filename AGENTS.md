@@ -100,6 +100,8 @@ The interface is what makes Blinkwright better than other IDEs, so clarity comes
 - Zephyr ignores an `app.overlay` that is added after the first build, without a word, and fails if one is deleted. `notice_overlay` in `crates/engine/src/devicetree` makes it look again. CMake refuses a cache with a comment that has no entry.
 - QEMU 9.2.4 and 8.2.6 hang at the first data breakpoint. Blinkwright refuses versions before 10. Use 11 for the tests with the emulated chip.
 - QEMU does not emulate the clocks of most Zephyr boards. Use `qemu_cortex_m0`, `mps2/an386` or `mps2/an521/cpu0`.
+- STM32CubeMX without its window waits forever, without a word, if the path of its script is relative, if a second one starts at the same time, if the package is missing, or if the chip has a Cortex-M7, M33, M55 or two cores. See [decision 20](docs/decisions.md).
+- The command line of STM32CubeMX2 never replaces a file that exists, and leaves a program in the background. Export into an empty folder, close the project, then shut the program down. See `crates/client/src/cubemx2.rs`.
 - An emulated ESP32-S3 needs `CONFIG_ESP_CONSOLE_SECONDARY_NONE=y`. After another `chip`, delete `sdkconfig` and `build`.
 - Clang describes `s1` as the second half of `d0`, and keeps the addresses of variables in a table. GCC does neither, so test changes of `crates/symbols` also with `sample-clang-O2.elf`. Without a linker script, LLVM's linker fills the gap between flash and RAM, and the ELF file has 134 MB.
 - The tests with Arm's LLVM compiler are skipped if it is not installed: `blinkwright install llvm`.

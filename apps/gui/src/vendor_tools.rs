@@ -19,9 +19,8 @@ fn kind(path: &Path) -> String {
     kind.to_string_lossy().to_ascii_lowercase()
 }
 
-/// Only STM32CubeMX before version 2 can work without its window.
 pub(crate) fn can_generate(path: &Path) -> bool {
-    kind(path) == "ioc"
+    ["ioc", "ioc2"].contains(&kind(path).as_str())
 }
 
 impl Workbench {
@@ -30,7 +29,7 @@ impl Workbench {
     fn application(&self, path: &Path) -> Option<PathBuf> {
         let chosen = self.history.applications.get(&kind(path)).cloned();
         let chosen = chosen.filter(|program| program.exists());
-        chosen.or_else(|| can_generate(path).then(tools::cube_mx).flatten())
+        chosen.or_else(|| (kind(path) == "ioc").then(tools::cube_mx).flatten())
     }
 
     pub(crate) fn open_external_label(&self, path: &Path) -> String {
@@ -111,26 +110,59 @@ impl Workbench {
         self.save_history();
     }
 
+    /// The file of CubeMX can lie beside the open folder.
+    pub(crate) fn generate_cube(
+        &mut self,
+        _: &crate::GenerateCube,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let folder = self.folder.clone();
+        let file = folder.and_then(|folder| {
+            let info = project::cubemx::inspect(&folder).ok()??;
+            Some(folder.join(info.file)).filter(|file| can_generate(file))
+        });
+        match file.and_then(|file| dunce::canonicalize(file).ok()) {
+            Some(file) => self.ask_to_generate(file, window, cx),
+            None => {
+                let why = "This project has no .ioc or .ioc2 file of CubeMX.";
+                window.push_notification(Notification::error(why), cx);
+            }
+        }
+    }
+
     pub(crate) fn ask_to_generate(
         &mut self,
         path: PathBuf,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Err(why) = client::cubemx::program() {
+        let is_second = kind(&path) == "ioc2";
+        if let Err(why) = client::cubemx::find_program(is_second) {
             return window.push_notification(Notification::error(why), cx);
         }
+        let program = if is_second {
+            "STM32CubeMX2"
+        } else {
+            "STM32CubeMX"
+        };
         let folder = path.parent().unwrap_or(Path::new("")).to_owned();
         let name = path.file_name().unwrap_or_default().to_string_lossy();
-        let question = Question::new("Generate the code of CubeMX again?")
-            .lead(format!(
-                "STM32CubeMX writes its files as {name} describes them."
-            ))
-            .note(
+        let question = Question::new("Generate the code of CubeMX again?").lead(format!(
+            "{program} writes its files as {name} describes them."
+        ));
+        let question = match is_second {
+            true => question.note(
+                Tone::Safe,
+                "Files that you changed stay as they are",
+                "They then miss what is new in the project of CubeMX.",
+            ),
+            false => question.note(
                 Tone::Danger,
                 "Code outside of USER CODE is lost",
                 "Also the USER CODE places of features that are switched off now.",
-            );
+            ),
+        };
         let state = self.git.read(cx);
         let changes = state.snapshot().changes.len();
         let question = match state.repository() {
@@ -172,6 +204,7 @@ impl Workbench {
             this.update_in(cx, |this, window, cx| {
                 this.generating = false;
                 this.refresh(window, cx);
+                let kept = result.as_ref().map_or(Vec::new(), |done| done.kept.clone());
                 let note = match result {
                     Ok(done) if done.changed.is_empty() => {
                         Notification::success("CubeMX has changed nothing.")
@@ -186,6 +219,13 @@ impl Workbench {
                     Err(why) => Notification::error(why).autohide(false),
                 };
                 window.push_notification(note, cx);
+                if !kept.is_empty() {
+                    let text = format!(
+                        "These stayed as you changed them, and may be too old: {}",
+                        kept.join(", ")
+                    );
+                    window.push_notification(Notification::warning(text).autohide(false), cx);
+                }
                 cx.notify();
             })
             .ok();

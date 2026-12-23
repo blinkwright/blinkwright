@@ -21,7 +21,10 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
-pub use cube::{CUBE_F0, CUBE_F4, TOOLS_VARIABLE, cube_available, cube_mx, cube_root};
+pub use cube::{
+    CUBE_F0, CUBE_F4, TOOLS_VARIABLE, cube_available, cube_database, cube_mx, cube_mx2,
+    cube_packages, cube_repository, cube_root,
+};
 pub use frameworks::{Environment, EspIdf, esp_idf, framework_compilers, zephyr, zephyr_workspace};
 pub use install::{Download, download, install, licence, licence_text};
 pub use pico::{PicoBoard, missing_pico_sdk, pico, pico_boards, pico_sdk, pico_version};
@@ -42,6 +45,11 @@ pub enum Tool {
     JLink,
     StProgrammer,
     Emulator,
+    /// Finds what the compiler does not, and checks MISRA C.
+    Cppcheck,
+    CubeMx,
+    /// Found by ST's command `cube`.
+    CubeMx2,
     /// ST's drivers for a family of chips, for projects that use them.
     CubeF0,
     CubeF4,
@@ -51,28 +59,80 @@ pub enum Tool {
     EspIdf,
 }
 
+/// Where the user looks for a tool.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Group {
+    Basics,
+    Probes,
+    St,
+    Frameworks,
+    Extras,
+}
+
+impl Group {
+    pub const ALL: [Self; 5] = [
+        Self::Basics,
+        Self::Probes,
+        Self::St,
+        Self::Frameworks,
+        Self::Extras,
+    ];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Basics => "Build and write code",
+            Self::Probes => "Debug probes",
+            Self::St => "STM32",
+            Self::Frameworks => "Other chips",
+            Self::Extras => "Extras",
+        }
+    }
+}
+
 impl Tool {
-    pub const ALL: [Self; 13] = [
+    /// In the order of the groups.
+    pub const ALL: [Self; 16] = [
         Self::Compiler,
         Self::Cmake,
         Self::Ninja,
         Self::Clangd,
         Self::JLink,
         Self::StProgrammer,
-        Self::Emulator,
-        Self::Llvm,
+        Self::CubeMx,
+        Self::CubeMx2,
         Self::CubeF0,
         Self::CubeF4,
         Self::PicoSdk,
         Self::Zephyr,
         Self::EspIdf,
+        Self::Emulator,
+        Self::Llvm,
+        Self::Cppcheck,
     ];
+
+    pub fn group(self) -> Group {
+        match self {
+            Self::Compiler | Self::Cmake | Self::Ninja | Self::Clangd => Group::Basics,
+            Self::JLink | Self::StProgrammer => Group::Probes,
+            Self::CubeMx | Self::CubeMx2 | Self::CubeF0 | Self::CubeF4 => Group::St,
+            Self::PicoSdk | Self::Zephyr | Self::EspIdf => Group::Frameworks,
+            Self::Emulator | Self::Llvm | Self::Cppcheck => Group::Extras,
+        }
+    }
 
     /// Only some projects want it, so nothing is wrong without it.
     pub fn is_optional(self) -> bool {
         matches!(
             self,
-            Self::Llvm | Self::CubeF0 | Self::CubeF4 | Self::PicoSdk | Self::Zephyr | Self::EspIdf
+            Self::Llvm
+                | Self::Cppcheck
+                | Self::CubeMx
+                | Self::CubeMx2
+                | Self::CubeF0
+                | Self::CubeF4
+                | Self::PicoSdk
+                | Self::Zephyr
+                | Self::EspIdf
         )
     }
 
@@ -86,6 +146,9 @@ impl Tool {
             Self::JLink => "J-Link Software",
             Self::StProgrammer => "STM32CubeProgrammer",
             Self::Emulator => "QEMU",
+            Self::Cppcheck => "Cppcheck",
+            Self::CubeMx => "STM32CubeMX",
+            Self::CubeMx2 => "STM32CubeMX2",
             Self::CubeF0 => "STM32CubeF0",
             Self::CubeF4 => "STM32CubeF4",
             Self::PicoSdk => "Pico SDK",
@@ -104,8 +167,11 @@ impl Tool {
             Self::JLink => "Needed for J-Link probes",
             Self::StProgrammer => "Writes programs through ST-LINK probes",
             Self::Emulator => "Runs programs on an emulated chip, without a board",
-            Self::CubeF0 => "Optional, ST's drivers (HAL) for the STM32F0",
-            Self::CubeF4 => "Optional, ST's drivers (HAL) for the STM32F4",
+            Self::Cppcheck => "Optional, checks the rules of MISRA C",
+            Self::CubeMx => "Optional, sets up pins and clocks, for nearly all STM32",
+            Self::CubeMx2 => "Optional, the same for the newest families, such as the STM32C5",
+            Self::CubeF0 => "Optional, ST's drivers for new STM32F0 projects with HAL",
+            Self::CubeF4 => "Optional, ST's drivers for new STM32F4 projects with HAL",
             Self::PicoSdk => "Optional, for the Raspberry Pi Pico",
             Self::Zephyr => "Optional, for Nordic's chips, with a compiler. Needs 3 GB",
             Self::EspIdf => "Optional, for all ESP32 chips, with compilers. Needs 6 GB",
@@ -122,6 +188,9 @@ impl Tool {
             Self::JLink => "https://www.segger.com/downloads/jlink/",
             Self::StProgrammer => "https://www.st.com/en/development-tools/stm32cubeprog.html",
             Self::Emulator => "https://www.qemu.org/download/",
+            Self::Cppcheck => "https://cppcheck.sourceforge.io",
+            Self::CubeMx => "https://www.st.com/en/development-tools/stm32cubemx.html",
+            Self::CubeMx2 => "https://www.st.com/en/development-tools/stm32cubemx2.html",
             Self::CubeF0 => "https://www.st.com/en/embedded-software/stm32cubef0.html",
             Self::CubeF4 => "https://www.st.com/en/embedded-software/stm32cubef4.html",
             Self::PicoSdk => "https://github.com/raspberrypi/pico-sdk",
@@ -140,6 +209,9 @@ impl Tool {
             Self::Clangd => &["clangd"],
             Self::StProgrammer => &["STM32_Programmer_CLI"],
             Self::Emulator => &["qemu-system-arm"],
+            Self::Cppcheck => &["cppcheck"],
+            Self::CubeMx => &["STM32CubeMX"],
+            Self::CubeMx2 => &["cube"],
             Self::CubeF0 | Self::CubeF4 => &[cube::MANIFEST],
             Self::PicoSdk => &[pico::START],
             Self::Zephyr => &["zephyr/VERSION"],
@@ -184,6 +256,9 @@ pub fn find(tool: Tool, configured: Option<&Path>) -> Option<PathBuf> {
             return Some(folder.join("zephyr/VERSION"));
         }
         Tool::EspIdf => return Some(esp_idf()?.folder.join("tools/idf.py")),
+        Tool::CubeMx => return cube_mx(),
+        Tool::CubeMx2 => return cube_mx2(),
+        Tool::Cppcheck => return cppcheck(),
         _ => {}
     }
     let variable = || env::var_os(tool.variable()?).map(PathBuf::from);
@@ -537,7 +612,7 @@ pub fn register_files() -> Vec<PathBuf> {
 }
 
 /// What STM32CubeMX2 has installed for each family, newest version first.
-fn device_packs() -> Vec<PathBuf> {
+pub fn device_packs() -> Vec<PathBuf> {
     let variable = |name| std::env::var_os(name).map(PathBuf::from);
     let data = if cfg!(target_os = "macos") {
         variable("HOME").map(|home| home.join("Library/Application Support"))
@@ -581,9 +656,18 @@ fn cube_plugins() -> Vec<PathBuf> {
     }
 }
 
+/// Opens a program without a file.
+pub fn start(program: &Path) -> std::io::Result<()> {
+    open_with_all(program, None)
+}
+
 /// Opens a file in a program. On macOS, a program is a folder that ends in
 /// `.app`, and the path can also lead into it.
 pub fn open_with(program: &Path, file: &Path) -> std::io::Result<()> {
+    open_with_all(program, Some(file))
+}
+
+fn open_with_all(program: &Path, file: Option<&Path>) -> std::io::Result<()> {
     let is_app = |folder: &&Path| folder.extension().is_some_and(|kind| kind == "app");
     let app = program.ancestors().find(is_app);
     let mut command = match app.filter(|_| cfg!(target_os = "macos")) {
@@ -596,7 +680,7 @@ pub fn open_with(program: &Path, file: &Path) -> std::io::Result<()> {
     };
     let null = std::process::Stdio::null;
     command
-        .arg(file)
+        .args(file)
         .stdin(null())
         .stdout(null())
         .stderr(null());

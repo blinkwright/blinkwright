@@ -131,6 +131,7 @@ An emulator that hangs is worse than one that must be installed, so `blinkwright
 
 A checker of our own would take years to become as good. Cppcheck is free, reads the calls of the compiler, and its addon knows most rules. The user installs it.
 
+- **Off until the project wants it.** The owner decided this: most users do not need MISRA C, and 156 rules at once hide the few findings that matter. So nothing shows it before it is switched on, and it begins with a small profile.
 - **The newest edition is the default.** Cppcheck 2.23 can report by the editions of 2012, 2023 and 2025. The numbers of checked rules were counted in its source. Count again when Cppcheck changes: the rules of its addon, those in `idMappingMisraC`, and the lists of the editions.
 - **Two checks are our own.** 8.18 and 8.19 need only the structure of a file, so they are in `crates/client/src/analysis/later.rs`. 11.11 and 19.3, also new in 2025, need the types and the flow of the data. They are not checked, and the list does not show them.
 - **The descriptions are our own.** MISRA sells the texts of the rules and allows no copies.
@@ -144,3 +145,13 @@ Both consist of hundreds of parts that change with each version, and only `west`
 - **Zephyr with few modules.** All of them would be several GB. The drivers of ST alone took longer than all the rest.
 - **ESP-IDF for all chips.** Only one chip would save about 240 MB, and the next project would need another installation.
 - **Nothing outside of the folder of Blinkwright.** `west sdk install` makes its SDK known to every CMake of the user. It gets another home folder for this step.
+
+## 20. CubeMX creates projects for all other STM32
+
+Starters exist only for a few chips, because each needs its own memory layout and a test. For the others, ST's own programs create the project, and Blinkwright only drives them.
+
+- **STM32CubeMX** gets a script. First it writes only the `.ioc` file, which names the package that it needs, because generating without that package waits for ever. Only the exact version counts: CubeMX 6.19 ignored an older one.
+- **It never ends for some chips.** Tried without its window: H503, H563, U385, U575, WBA55, L552, WL55, H743, H745, N657, F746 and F723 waited for ever. G071, F411, WB55, WB05, WL33, C031 and L152 worked. So chips with a Cortex-M7, M33, M55 or two cores are refused before.
+- **Only one at a time.** Two that start together disturb each other in their folder of settings, and one waits for ever.
+- **STM32CubeMX2** is used through ST's command `cube mx`, with packages that are installed, so nothing is downloaded. It starts a program that stays in the background. Blinkwright ends it, but only if none ran before, because it may belong to the window of the user.
+- **Its command line never replaces an existing file**, also not with `--diff overwrite` (1.2.0). So a copy is exported into an empty folder. A file of the user's project is replaced only if it still has the checksum that CubeMX2 wrote down for it.

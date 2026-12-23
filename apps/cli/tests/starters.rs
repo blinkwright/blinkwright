@@ -1201,6 +1201,17 @@ fn checks_only_the_misra_rules_that_the_project_wants() {
             .iter()
             .any(|(a, b)| (a.as_str(), b.as_str()) == (number, name))
     };
+    // Nobody gets MISRA C without asking for it.
+    assert!(run(&["analyze", "--misra"]).1.contains("misra --check on"));
+    assert!(
+        run(&["misra", "--off", "7.1"])
+            .1
+            .contains("off in this project")
+    );
+    assert!(run(&["misra", "--check", "on"]).0.contains("38 of 157"));
+    let few = check();
+    assert!(has(&few, "7.1", "misra-c2012-7.1") && !has(&few, "20.15", "misra-c2012-21.1"));
+    run(&["misra", "--profile", "all"]);
     let all = check();
     assert!(has(&all, "7.1", "misra-c2012-7.1"), "{all:?}");
     assert!(has(&all, "9.1", "uninitvar"), "{all:?}");

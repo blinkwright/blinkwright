@@ -96,6 +96,7 @@ actions!(
         AnalyzeCode,
         CheckMisra,
         ChooseMisraRules,
+        GenerateCube,
         ShowSize,
         WriteProgram,
         ShowSerial,
@@ -134,9 +135,22 @@ actions!(
 );
 
 /// Everything the command box offers, by name.
+/// Only in projects that check MISRA C.
+const MISRA_COMMANDS: &[NamedAction] = &[
+    ("Check rules of MISRA C with Cppcheck", || {
+        Box::new(CheckMisra)
+    }),
+    ("Rules of MISRA C: choose those that count", || {
+        Box::new(ChooseMisraRules)
+    }),
+];
+
 const COMMANDS: &[NamedAction] = &[
     ("Show recovery copies", || Box::new(RevealRecovery)),
     ("New project", || Box::new(NewProject)),
+    ("STM32CubeMX: generate the code again", || {
+        Box::new(GenerateCube)
+    }),
     ("Open folder", || Box::new(OpenFolder)),
     ("New file", || Box::new(NewFile)),
     ("Save", || Box::new(Save)),
@@ -184,12 +198,6 @@ const COMMANDS: &[NamedAction] = &[
     }),
     ("Analyze the source: find mistakes with clang-tidy", || {
         Box::new(AnalyzeCode)
-    }),
-    ("Check rules of MISRA C with Cppcheck", || {
-        Box::new(CheckMisra)
-    }),
-    ("Rules of MISRA C: choose those that count", || {
-        Box::new(ChooseMisraRules)
     }),
     ("Firmware size: flash and RAM", || Box::new(ShowSize)),
     ("Export firmware as HEX or BIN", || Box::new(ExportFirmware)),
@@ -335,8 +343,15 @@ fn ask_before_closing(workbench: &Entity<Workbench>, window: &mut Window, cx: &m
 }
 
 /// The menus, with the projects that were opened before.
-fn menus(recent: Menu) -> Vec<Menu> {
+fn menus(recent: Menu, misra: bool) -> Vec<Menu> {
     let item = MenuItem::separator;
+    // Only for projects that want it.
+    let misra = misra.then(|| {
+        [
+            MenuItem::action("Check MISRA C Rules", CheckMisra),
+            MenuItem::action("Choose MISRA C Rules…", ChooseMisraRules),
+        ]
+    });
     vec![
         Menu::new("Blinkwright").items([
             MenuItem::action("Settings…", OpenSettings),
@@ -401,22 +416,26 @@ fn menus(recent: Menu) -> Vec<Menu> {
             MenuItem::action("Name in This File…", GoToSymbol),
             MenuItem::action("All Uses of a Name", FindUses),
         ]),
-        Menu::new("Project").items([
-            MenuItem::action("Build", Build),
-            MenuItem::action("Cancel Build", CancelBuild),
-            MenuItem::action("Write the Program without Debugging", WriteProgram),
-            MenuItem::action("Serial Port", ShowSerial),
-            item(),
-            MenuItem::action("Analyze the Source", AnalyzeCode),
-            MenuItem::action("Check MISRA C Rules", CheckMisra),
-            MenuItem::action("Choose MISRA C Rules…", ChooseMisraRules),
-            MenuItem::action("Firmware Size…", ShowSize),
-            MenuItem::action("Export Firmware…", ExportFirmware),
-            MenuItem::action("Build Commands…", ShowBuildPlan),
-            MenuItem::action("Build Options…", ShowBuildOptions),
-            MenuItem::action("Devices and Pins…", ShowDevices),
-            MenuItem::action("Chip, Probe and Build Settings…", OpenProjectSettings),
-        ]),
+        Menu::new("Project").items(
+            [
+                MenuItem::action("Build", Build),
+                MenuItem::action("Cancel Build", CancelBuild),
+                MenuItem::action("Write the Program without Debugging", WriteProgram),
+                MenuItem::action("Serial Port", ShowSerial),
+                item(),
+                MenuItem::action("Analyze the Source", AnalyzeCode),
+            ]
+            .into_iter()
+            .chain(misra.into_iter().flatten())
+            .chain([
+                MenuItem::action("Firmware Size…", ShowSize),
+                MenuItem::action("Export Firmware…", ExportFirmware),
+                MenuItem::action("Build Commands…", ShowBuildPlan),
+                MenuItem::action("Build Options…", ShowBuildOptions),
+                MenuItem::action("Devices and Pins…", ShowDevices),
+                MenuItem::action("Chip, Probe and Build Settings…", OpenProjectSettings),
+            ]),
+        ),
         Menu::new("Git").items([
             MenuItem::action("Commit…", ShowGit),
             MenuItem::action("Pull", GitPull),

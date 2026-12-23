@@ -5,9 +5,11 @@ mod build;
 pub mod bytes;
 mod chip;
 pub mod compiler;
+mod cube_chips;
 pub mod cubemx;
 pub mod cubemx2;
 pub mod export;
+mod generated;
 pub mod hex;
 pub mod import;
 pub mod link_map;
@@ -37,6 +39,8 @@ pub use build::{
     select_build_profile,
 };
 pub use chip::suggest_chip;
+pub use cube_chips::{CubeChip, CubeTool, cube_chip, cube_chips, find_cube_chips};
+pub use generated::Generated;
 pub use system::{
     ESP_CHIPS, System, can_erase, esp_family_name, esp_target, flash_command, images, system,
     usb_command,
@@ -58,6 +62,12 @@ pub struct Project {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Analysis {
+    /// Whether the project wants MISRA C at all. Without this line only a
+    /// project counts that has chosen something below.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub misra_check: Option<bool>,
+    /// The rules that count at first: `essential` or `all`.
+    pub misra_profile: String,
     /// Edition of MISRA C whose rules count: `2012`, `2023` or `2025`.
     pub misra: String,
     /// Rules that do not count, such as `8.7`.
@@ -69,10 +79,29 @@ pub struct Analysis {
 impl Default for Analysis {
     fn default() -> Self {
         Self {
+            misra_check: None,
+            misra_profile: "all".into(),
             misra: "2025".into(),
             misra_off: Vec::new(),
             misra_on: Vec::new(),
         }
+    }
+}
+
+impl Analysis {
+    pub fn wants_misra(&self) -> bool {
+        self.misra_check.unwrap_or(*self != Self::default())
+    }
+
+    /// Who switches it on for the first time begins with the essential rules.
+    pub fn switch_misra(&mut self, on: bool) {
+        if on == self.wants_misra() {
+            return;
+        }
+        if self.misra_check.is_none() && on {
+            self.misra_profile = "essential".into();
+        }
+        self.misra_check = Some(on);
     }
 }
 
@@ -310,6 +339,18 @@ impl Project {
         let extra: toml_edit::Array = new.extra.iter().collect();
         set("build", "extra", new.extra != from.extra, value(extra));
         let (new, from) = (&self.analysis, &old.analysis);
+        set(
+            "analysis",
+            "misra_check",
+            new.misra_check != from.misra_check,
+            value(new.wants_misra()),
+        );
+        set(
+            "analysis",
+            "misra_profile",
+            new.misra_profile != from.misra_profile,
+            text(&new.misra_profile),
+        );
         set(
             "analysis",
             "misra",

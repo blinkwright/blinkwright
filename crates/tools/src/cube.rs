@@ -161,6 +161,91 @@ pub const CUBE_F4: CubePackage = CubePackage {
     },
 };
 
+/// Where STM32CubeMX keeps the packages with ST's drivers.
+pub fn cube_repository() -> PathBuf {
+    let home = env::home_dir().unwrap_or_default();
+    let settings = home.join(".stm32cubemx/plugins/updater/updater.ini");
+    let settings = fs::read_to_string(settings).unwrap_or_default();
+    let mut lines = settings.lines().filter_map(|line| line.split_once('='));
+    match lines.find(|(name, _)| *name == "RepositoryPath") {
+        // As in a Java file, where a backslash needs another one.
+        Some((_, folder)) => folder
+            .trim()
+            .replace(r"\\", r"\")
+            .replace(r"\:", ":")
+            .into(),
+        None => home.join("STM32Cube/Repository"),
+    }
+}
+
+/// The packages in it, such as `F4 1.28.3`, newest version first.
+pub fn cube_packages() -> Vec<String> {
+    packages_in(&cube_repository())
+}
+
+fn packages_in(repository: &Path) -> Vec<String> {
+    let folders = crate::children(repository, "STM32Cube_FW_").into_iter();
+    let folders = folders.filter(|folder| folder.join(MANIFEST).is_file());
+    let mut names: Vec<_> = folders
+        .filter_map(|folder| {
+            let name = folder.file_name()?.to_str()?;
+            let (family, version) = name.strip_prefix("STM32Cube_FW_")?.rsplit_once("_V")?;
+            let parts: Vec<u32> = version.split('.').filter_map(|n| n.parse().ok()).collect();
+            Some((
+                family.to_owned(),
+                std::cmp::Reverse(parts),
+                version.to_owned(),
+            ))
+        })
+        .collect();
+    names.sort();
+    let names = names.into_iter();
+    names
+        .map(|(family, _, version)| format!("{family} {version}"))
+        .collect()
+}
+
+/// The list of all chips that STM32CubeMX knows.
+pub fn cube_database() -> Option<PathBuf> {
+    if let Some(path) = env::var_os("STM32CUBEMX_DB") {
+        return Some(path.into());
+    }
+    let mut roots = vec![
+        PathBuf::from("/Applications/STMicroelectronics/STM32CubeMX.app/Contents/Resources"),
+        PathBuf::from("/opt/st/stm32cubemx"),
+        PathBuf::from("/usr/local/STMicroelectronics/STM32Cube/STM32CubeMX"),
+    ];
+    if let Some(home) = env::home_dir() {
+        roots.push(home.join("STM32CubeMX"));
+    }
+    for var in ["ProgramFiles", "ProgramFiles(x86)"] {
+        if let Some(root) = env::var_os(var) {
+            roots.push(PathBuf::from(root).join("STMicroelectronics/STM32Cube/STM32CubeMX"));
+        }
+    }
+    roots
+        .into_iter()
+        .map(|root| root.join("db/mcu/families.xml"))
+        .find(|p| p.is_file())
+}
+
+/// ST's command `cube`, which leads to STM32CubeMX2 if that is installed too.
+pub fn cube_mx2() -> Option<PathBuf> {
+    let name = format!("cube{}", env::consts::EXE_SUFFIX);
+    let folders = homes(&[".local/stm32cube/bin"]).into_iter();
+    let mut programs = folders
+        .chain(crate::search_path())
+        .map(|folder| folder.join(&name));
+    programs.find(|path| path.is_file() && cube_mx2_version(path).is_some())
+}
+
+/// `cube` lists what it can start, as in `mx  stm32cubemx-application@1.2.0`.
+pub(crate) fn cube_mx2_version(cube: &Path) -> Option<String> {
+    let text = crate::version::ask(cube, "--list")?;
+    let (_, rest) = text.split_once("stm32cubemx-application@")?;
+    Some(rest.split_whitespace().next()?.to_owned())
+}
+
 /// The program STM32CubeMX. Its installer sets the variable on Windows.
 pub fn cube_mx() -> Option<PathBuf> {
     let name = format!("STM32CubeMX{}", env::consts::EXE_SUFFIX);
@@ -284,6 +369,20 @@ mod tests {
         }
         assert!(!check("1.28.0"));
         assert!(check("1.28.3"));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn lists_the_packages_of_cubemx() {
+        let root = env::temp_dir().join(format!("blinkwright-repository-{}", std::process::id()));
+        for name in ["F4_V1.9.0", "F4_V1.28.3", "G0_V1.6.3", "L4_V1.0.0"] {
+            let folder = root.join(format!("STM32Cube_FW_{name}"));
+            fs::create_dir_all(&folder).unwrap();
+            if name != "L4_V1.0.0" {
+                fs::write(folder.join(MANIFEST), "").unwrap();
+            }
+        }
+        assert_eq!(packages_in(&root), ["F4 1.28.3", "F4 1.9.0", "G0 1.6.3"]);
         fs::remove_dir_all(root).unwrap();
     }
 

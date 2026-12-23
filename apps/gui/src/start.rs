@@ -290,7 +290,8 @@ impl Workbench {
             items.push(MenuItem::action("Clear This List", ClearRecent));
         }
         let recent = Menu::new("Open Recent").items(items).disabled(empty);
-        cx.set_menus(crate::menus(recent));
+        self.menus_have_misra = self.wants_misra(cx);
+        cx.set_menus(crate::menus(recent, self.menus_have_misra));
         if let Some(bar) = &self.menu_bar {
             let menus = cx.get_menus().unwrap_or_default();
             component::GlobalState::global_mut(cx).set_app_menus(menus);

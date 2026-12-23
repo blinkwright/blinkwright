@@ -1,10 +1,5 @@
 //! A name is a search suggestion. It grants no programming or debug capability.
-use std::{
-    collections::BTreeMap,
-    env, fs,
-    io::Read,
-    path::{Path, PathBuf},
-};
+use std::{collections::BTreeMap, env, fs, io::Read, path::Path};
 
 use api::{
     BuildStarter, ChipEntry, CoreTarget, CubeVariant, MemoryBank, SdkBuildTarget, StarterLayout,
@@ -304,29 +299,6 @@ fn discrepancies(chip: &ChipEntry) -> Vec<String> {
     notes
 }
 
-fn cube_database() -> Option<PathBuf> {
-    if let Some(path) = env::var_os("STM32CUBEMX_DB") {
-        return Some(path.into());
-    }
-    let mut roots = vec![
-        PathBuf::from("/Applications/STMicroelectronics/STM32CubeMX.app/Contents/Resources"),
-        PathBuf::from("/opt/st/stm32cubemx"),
-        PathBuf::from("/usr/local/STMicroelectronics/STM32Cube/STM32CubeMX"),
-    ];
-    if let Some(home) = env::home_dir() {
-        roots.push(home.join("STM32CubeMX"));
-    }
-    for var in ["ProgramFiles", "ProgramFiles(x86)"] {
-        if let Some(root) = env::var_os(var) {
-            roots.push(PathBuf::from(root).join("STMicroelectronics/STM32Cube/STM32CubeMX"));
-        }
-    }
-    roots
-        .into_iter()
-        .map(|root| root.join("db/mcu/families.xml"))
-        .find(|p| p.is_file())
-}
-
 fn read(path: &Path, limit: u64) -> Option<String> {
     if !path.is_file() {
         return None;
@@ -367,7 +339,7 @@ pub fn chips(folder: &Path) -> Vec<ChipEntry> {
     for chip in project::ESP_CHIPS {
         catalog.add(chip, "Blinkwright", Some(BLINKWRIGHT_VERSION));
     }
-    if let Some(path) = cube_database()
+    if let Some(path) = tools::cube_database()
         && let Some(xml) = read(&path, 16 * 1024 * 1024)
     {
         catalog.cube(&xml, cube_version(&path).as_deref());

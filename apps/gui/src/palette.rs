@@ -35,7 +35,7 @@ pub enum Choice {
 pub struct Content {
     pub folder: PathBuf,
     pub files: Rc<Vec<PathBuf>>,
-    pub commands: &'static [NamedAction],
+    pub commands: Vec<NamedAction>,
     /// The names in the active file.
     pub symbols: Vec<Symbol>,
 }

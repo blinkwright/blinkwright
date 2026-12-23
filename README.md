@@ -115,7 +115,7 @@ Blinkwright integrates vendor software where available, including SEGGER J-Link,
 
 | Family / environment | Development path |
 | --- | --- |
-| STM32 | Bare-metal or HAL starters, Arm GNU, CMake and Ninja. [Arm's LLVM compiler](docs/commands.md#building-with-llvm) is optional. ST-LINK or J-Link. Import existing CMake projects of CubeMX and CubeMX2. |
+| STM32 | Bare-metal or HAL starters, Arm GNU, CMake and Ninja. [Arm's LLVM compiler](docs/commands.md#building-with-llvm) is optional. ST-LINK or J-Link. Create projects for other STM32 with CubeMX or CubeMX2, or import existing CMake projects of both. |
 | Raspberry Pi RP2040, RP2350 | Projects of the Pico SDK: build, and upload over USB with picotool. No board was tried yet. |
 | Nordic nRF | Zephyr board discovery and Nordic targets. J-Link and supported ST-LINK workflows. |
 | ESP32 | ESP-IDF starters, Espressif OpenOCD and USB or external JTAG as appropriate for the device. |

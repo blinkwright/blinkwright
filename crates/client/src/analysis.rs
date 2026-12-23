@@ -10,7 +10,10 @@ mod hints;
 mod later;
 mod misra;
 
-pub use choice::{MisraRule, choose_misra, misra_rules, switch_misra_rule};
+pub use choice::{
+    MisraChange, MisraRule, PROFILES, choose_misra, choose_misra_profile, misra_rules,
+    switch_misra_rule,
+};
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -132,6 +135,11 @@ pub fn run(
     stop: &(dyn Fn() -> bool + Sync),
 ) -> Result<Report, String> {
     let is_misra = which == Rules::Misra;
+    let folder = dunce::canonicalize(folder).unwrap_or_else(|_| folder.to_owned());
+    let project = Project::load(&folder).map_err(|e| e.to_string())?;
+    if is_misra && !project.analysis.wants_misra() {
+        return Err(choice::OFF.into());
+    }
     let settings = settings::folder().map(|folder| folder.join("settings.toml"));
     let settings = settings.and_then(|path| settings::Settings::load(&path).ok());
     let chosen = settings.map(|settings| settings.tools).unwrap_or_default();
@@ -142,8 +150,6 @@ pub fn run(
              put clang-tidy beside the clangd of the settings.",
         )?,
     };
-    let folder = dunce::canonicalize(folder).unwrap_or_else(|_| folder.to_owned());
-    let project = Project::load(&folder).map_err(|e| e.to_string())?;
     let built = project::program_file(&folder, &project);
     let build = build_folder(&folder, built.as_deref())
         .ok_or("Build the project once, so that the calls of the compiler are known. This needs a CMake project.")?;
@@ -187,7 +193,25 @@ pub fn run(
         let path = folder.join(&finding.file);
         named.contains(&path) || !(is_foreign(Path::new(&finding.file)) || path.starts_with(&build))
     });
+    if is_misra && wanted.is_empty() {
+        leave_out_generated(&folder, &mut report);
+    }
     Ok(report)
+}
+
+/// Nobody corrects a file that a program writes again. The files were read all
+/// the same, because some rules compare them with those of the user.
+fn leave_out_generated(folder: &Path, report: &mut Report) {
+    let generated = project::Generated::of(folder);
+    let before = report.findings.len();
+    report.findings.retain(|one| !generated.has(&one.file));
+    let left_out = before - report.findings.len();
+    if left_out > 0 {
+        let word = if left_out == 1 { "finding" } else { "findings" };
+        report.notes.push(format!(
+            "{left_out} {word} in generated files left out. Name such a file to see them."
+        ));
+    }
 }
 
 /// What the compiler defines by itself, such as `__ARM_ARCH_7EM__`. Headers of

@@ -101,7 +101,7 @@ pub enum Command {
     },
     /// Look for mistakes in the source with clang-tidy, without a chip. Exits with 1 if it finds any
     Analyze {
-        /// Check rules of MISRA C in place of it, with Cppcheck
+        /// Check rules of MISRA C in place of it, with Cppcheck. Needs `misra --check on` once
         #[arg(long)]
         misra: bool,
         /// Source files. Default: all of the last build, without folders of vendors
@@ -109,6 +109,12 @@ pub enum Command {
     },
     /// Show and choose the rules of MISRA C that `analyze --misra` checks
     Misra {
+        /// Whether this project checks MISRA C at all. Off at first
+        #[arg(long, value_name = "on|off", value_parser = switch)]
+        check: Option<bool>,
+        /// Begin again with the rules that find mistakes, or with all: essential or all
+        #[arg(long)]
+        profile: Option<String>,
         /// 2012, 2023 or 2025
         #[arg(long)]
         edition: Option<String>,
@@ -142,7 +148,8 @@ pub enum Command {
         /// Create blinkwright.toml if the detected chip matches this part number
         #[arg(long, value_name = "CHIP")]
         import: Option<String>,
-        /// Let STM32CubeMX write its files again. It removes code outside of USER CODE
+        /// Let CubeMX write its files again. STM32CubeMX removes code outside of
+        /// USER CODE, STM32CubeMX2 leaves files that you changed
         #[arg(long, conflicts_with_all = ["import", "open"])]
         generate: bool,
         /// Open the .ioc file in the window of STM32CubeMX
@@ -166,6 +173,9 @@ pub enum Command {
     },
     /// List standalone project templates and required tools
     Starters {
+        /// Find chips for `new --chip`, by a part of the name such as G071
+        #[arg(long, value_name = "NAME", conflicts_with = "board")]
+        chips: Option<String>,
         /// Check local tools for this board without installing or running them
         #[arg(long)]
         board: Option<String>,
@@ -174,8 +184,13 @@ pub enum Command {
     New {
         name: String,
         /// Board ID from starters, or emulator
-        #[arg(long)]
-        board: String,
+        #[arg(long, required_unless_present = "chip")]
+        board: Option<String>,
+        /// Let STM32CubeMX or STM32CubeMX2 create it for a chip, such as STM32G071RB
+        #[arg(long, conflicts_with_all = [
+            "board", "zephyr_board", "probe", "release", "analyze", "optimization", "defines",
+        ])]
+        chip: Option<String>,
         /// Board ID for the generic Zephyr starter
         #[arg(long, default_value = "")]
         zephyr_board: String,
@@ -751,6 +766,14 @@ pub enum PeripheralCommand {
     Explain { code: String },
     /// Change a register or a field, for example `GPIOA.ODR.ODR5` to 1
     Write { path: String, value: String },
+}
+
+fn switch(text: &str) -> Result<bool, String> {
+    match text {
+        "on" => Ok(true),
+        "off" => Ok(false),
+        _ => Err("write on or off".into()),
+    }
 }
 
 #[derive(Clone, Copy, ValueEnum)]

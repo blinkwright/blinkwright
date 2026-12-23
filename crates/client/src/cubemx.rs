@@ -1,4 +1,5 @@
-//! Lets STM32CubeMX generate the code of a project again, without its window.
+//! Lets STM32CubeMX create a project or generate its code again, without its
+//! window. STM32CubeMX2 is different, see `cubemx2`.
 
 use std::{
     collections::BTreeMap,
@@ -6,12 +7,18 @@ use std::{
     hash::{DefaultHasher, Hash as _, Hasher as _},
     path::{Path, PathBuf},
     process::{Command, Stdio},
-    sync::atomic::{AtomicU32, Ordering},
+    sync::{
+        Mutex, PoisonError,
+        atomic::{AtomicU32, Ordering},
+    },
     thread,
     time::{Duration, Instant},
 };
 
+use project::{CubeChip, CubeTool};
 use serde::Serialize;
+
+use crate::cubemx2;
 
 /// Enough for a slow computer. CubeMX can also wait for ever, for example for
 /// a package that it does not have.
@@ -29,39 +36,144 @@ pub struct Generated {
     pub seconds: f32,
     /// New, changed and removed files, relative to the folder.
     pub changed: Vec<String>,
+    /// Generated files that the user has changed. They are older than the rest.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub kept: Vec<String>,
 }
 
-/// The program must exist, because looking for it needs no time.
-pub fn program() -> Result<PathBuf, String> {
+/// A project that was just created.
+#[derive(Clone, Debug, Serialize)]
+pub struct Created {
+    /// All of it, for version control.
+    pub folder: PathBuf,
+    /// The part of it that Blinkwright opens.
+    pub project: PathBuf,
+    /// Why there is no code yet, and what to do.
+    pub note: Option<String>,
+}
+
+pub(crate) fn program() -> Result<PathBuf, String> {
     tools::cube_mx().ok_or_else(|| MISSING.to_owned())
+}
+
+/// Whether the program for such a file is there. Looking for it needs no time.
+pub fn find_program(is_second: bool) -> Result<PathBuf, String> {
+    match is_second {
+        true => cubemx2::program(),
+        false => program(),
+    }
+}
+
+/// Creates the folder `name` with a project for this chip.
+pub fn create(
+    parent: &Path,
+    name: &str,
+    chip: &CubeChip,
+    is_cancelled: &dyn Fn() -> bool,
+) -> Result<Created, String> {
+    project::validate_name(name)?;
+    if chip.asks {
+        return Err(format!(
+            "STM32CubeMX asks something about the {} in its window. Create the \
+             project there with the toolchain CMake, then open its folder.",
+            chip.part
+        ));
+    }
+    let parent = dunce::canonicalize(parent)
+        .map_err(|error| format!("Choose an existing project location: {error}"))?;
+    let folder = parent.join(name);
+    if folder.exists() {
+        return Err("This folder already exists. Choose a different name or location.".into());
+    }
+    let program = find_program(chip.tool == CubeTool::CubeMx2)?;
+    fs::create_dir(&folder).map_err(|error| format!("Cannot create the folder: {error}"))?;
+    let created = match chip.tool {
+        CubeTool::CubeMx => create_first(&program, &folder, name, chip, is_cancelled),
+        CubeTool::CubeMx2 => cubemx2::create(program, &folder, name, chip, is_cancelled),
+    };
+    if created.is_err() {
+        // Nobody else has written into it.
+        fs::remove_dir_all(&folder).ok();
+    }
+    created
+}
+
+/// First only the `.ioc` file, because generating without the package would
+/// wait for ever.
+fn create_first(
+    program: &Path,
+    folder: &Path,
+    name: &str,
+    chip: &CubeChip,
+    is_cancelled: &dyn Fn() -> bool,
+) -> Result<Created, String> {
+    let file = folder.join(format!("{name}.ioc"));
+    let parent = quoted(folder.parent().unwrap_or(folder))?;
+    let script = format!(
+        "load {}\nproject name {name}\nproject toolchain CMake\nproject path {parent}\n\
+         config saveas {}\nexit\n",
+        chip.reference,
+        quoted(&file)?
+    );
+    let output = run(program, &script, is_cancelled)?;
+    let settings = fs::read_to_string(&file).map_err(|_| {
+        let why = complaint(&output);
+        format!(
+            "STM32CubeMX could not create a project for {}.{why}",
+            chip.reference
+        )
+    })?;
+    // CubeMX writes the newest version that it knows, and accepts no other.
+    let exact = settings.replace("ProjectManager.LastFirmware=true", "");
+    let note = check_package(&exact, &tools::cube_repository()).err();
+    if note.is_none() {
+        generate(folder, is_cancelled)?;
+    }
+    project::cubemx::configure(folder, &chip.part)?;
+    Ok(Created {
+        folder: folder.to_owned(),
+        project: folder.to_owned(),
+        note: note.map(|why| format!("There is no code yet. {why} Then generate the code.")),
+    })
 }
 
 /// Opens the project in the window of CubeMX.
 pub fn open(folder: &Path) -> Result<String, String> {
     let info = inspect(folder)?;
+    if is_second(&info.file) {
+        return Err(format!("Open {} in STM32CubeMX2 itself.", info.file));
+    }
     tools::open_with(&program()?, &folder.join(&info.file))
         .map_err(|error| format!("STM32CubeMX does not start: {error}"))?;
     Ok(info.file)
 }
 
+/// Whether it belongs to STM32CubeMX2.
+pub fn is_second(file: &str) -> bool {
+    file.to_ascii_lowercase().ends_with(".ioc2")
+}
+
 fn inspect(folder: &Path) -> Result<project::cubemx::CubeMx, String> {
     let info = project::cubemx::inspect(folder)?;
     let info = info.ok_or("Open the folder containing the CubeMX .ioc file.")?;
-    if info.file.to_ascii_lowercase().ends_with(".ioc") {
+    if info.file.to_ascii_lowercase().ends_with(".ioc") || is_second(&info.file) {
         return Ok(info);
     }
-    Err("A project of STM32CubeMX2 can only be generated in STM32CubeMX2 itself.".into())
+    Err("The .ioc2 file is not beside this folder. Generate the project in STM32CubeMX2.".into())
 }
 
 pub fn generate(folder: &Path, is_cancelled: &dyn Fn() -> bool) -> Result<Generated, String> {
-    let program = program()?;
     let info = inspect(folder)?;
     let folder = dunce::canonicalize(folder).map_err(|error| error.to_string())?;
+    if is_second(&info.file) {
+        return cubemx2::generate(&folder, info.file, is_cancelled);
+    }
+    let program = program()?;
     let file = folder.join(&info.file);
     let settings = fs::read(&file).map_err(|error| error.to_string())?;
     let settings = String::from_utf8_lossy(&settings);
     check_name(&file, &settings)?;
-    check_package(&settings, &repository())?;
+    check_package(&settings, &tools::cube_repository())?;
     let script = script(&file)?;
     let before = contents(&folder);
     let begin = Instant::now();
@@ -72,6 +184,7 @@ pub fn generate(folder: &Path, is_cancelled: &dyn Fn() -> bool) -> Result<Genera
         file: info.file,
         seconds: begin.elapsed().as_secs_f32(),
         changed: differences(&before, &after),
+        kept: Vec::new(),
     })
 }
 
@@ -80,18 +193,6 @@ fn value<'a>(settings: &'a str, name: &str) -> Option<&'a str> {
     let mut lines = settings.lines().filter_map(|line| line.split_once('='));
     let (_, value) = lines.find(|(key, _)| *key == name)?;
     Some(value.trim())
-}
-
-/// Where CubeMX keeps the packages with ST's drivers.
-fn repository() -> PathBuf {
-    let home = env::home_dir().unwrap_or_default();
-    let settings = home.join(".stm32cubemx/plugins/updater/updater.ini");
-    let settings = fs::read_to_string(settings).unwrap_or_default();
-    match value(&settings, "RepositoryPath") {
-        // As in a Java file, where a backslash needs another one.
-        Some(folder) => folder.replace(r"\\", r"\").replace(r"\:", ":").into(),
-        None => home.join("STM32Cube/Repository"),
-    }
 }
 
 /// Without the package, CubeMX would ask or download it.
@@ -150,12 +251,17 @@ fn check_name(file: &Path, settings: &str) -> Result<(), String> {
 }
 
 /// CubeMX splits a path at its spaces, unless it is in quotes.
-fn script(file: &Path) -> Result<String, String> {
-    let path = file.display().to_string();
+fn quoted(path: &Path) -> Result<String, String> {
+    let path = path.display().to_string();
     if path.contains(['"', '\n', '\r']) {
         return Err("CubeMX cannot read a path with quotes. Rename the folder.".into());
     }
-    Ok(format!("config load \"{path}\"\nproject generate\nexit\n"))
+    Ok(format!("\"{path}\""))
+}
+
+fn script(file: &Path) -> Result<String, String> {
+    let path = quoted(file)?;
+    Ok(format!("config load {path}\nproject generate\nexit\n"))
 }
 
 /// CubeMX always ends without an error. It says `OK` or `KO` for each command.
@@ -167,45 +273,61 @@ fn judge(output: &str) -> Result<(), String> {
         ["KO", ..] => return Err("CubeMX could not read the .ioc file. Open it in CubeMX.".into()),
         _ => {}
     }
-    let mut lines = output.lines().rev();
-    let why = lines.find(|line| line.contains("[ERROR") || line.contains("Exception"));
-    let why = why.map(|line| format!(" It said: {}", line.trim()));
     Err(format!(
         "CubeMX could not generate the code. Open the .ioc file in CubeMX, where it asks for \
          what is missing.{}",
-        why.unwrap_or_default()
+        complaint(output)
     ))
 }
 
+/// The last problem that CubeMX tells of.
+fn complaint(output: &str) -> String {
+    let mut lines = output.lines().rev();
+    let why = lines.find(|line| line.contains("[ERROR") || line.contains("Exception"));
+    why.map(|line| format!(" It said: {}", line.trim()))
+        .unwrap_or_default()
+}
+
 fn run(program: &Path, script: &str, is_cancelled: &dyn Fn() -> bool) -> Result<String, String> {
+    // Two that start at the same time disturb each other in the folder with
+    // their settings, and then one waits for ever.
+    static ALONE: Mutex<()> = Mutex::new(());
+    let _alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
+    let input = temporary("txt");
+    fs::write(&input, script).map_err(|error| error.to_string())?;
+    let mut command = Command::new(program);
+    // With a relative path, it waits for ever.
+    command.arg("-q").arg(&input);
+    let result = finish(command, is_cancelled);
+    fs::remove_file(input).ok();
+    result
+}
+
+pub(crate) fn temporary(kind: &str) -> PathBuf {
     static NUMBER: AtomicU32 = AtomicU32::new(0);
     let number = NUMBER.fetch_add(1, Ordering::Relaxed);
-    let name = format!("blinkwright-cubemx-{}-{number}", std::process::id());
-    let (input, log) = (
-        env::temp_dir().join(format!("{name}.txt")),
-        env::temp_dir().join(format!("{name}.log")),
-    );
-    let result = run_script(program, script, &input, &log, is_cancelled);
-    fs::remove_file(input).ok();
+    let name = format!("blinkwright-cubemx-{}-{number}.{kind}", std::process::id());
+    env::temp_dir().join(name)
+}
+
+/// Runs it to its end, and returns what it wrote.
+pub(crate) fn finish(command: Command, is_cancelled: &dyn Fn() -> bool) -> Result<String, String> {
+    let log = temporary("log");
+    let result = finish_with(command, &log, is_cancelled);
     fs::remove_file(log).ok();
     result
 }
 
-fn run_script(
-    program: &Path,
-    script: &str,
-    input: &Path,
+fn finish_with(
+    mut command: Command,
     log: &Path,
     is_cancelled: &dyn Fn() -> bool,
 ) -> Result<String, String> {
     let fails = |error: std::io::Error| format!("STM32CubeMX does not start: {error}");
-    fs::write(input, script).map_err(fails)?;
     // It writes more than fits into a pipe.
     let output = fs::File::create(log).map_err(fails)?;
     let errors = output.try_clone().map_err(fails)?;
-    let mut child = Command::new(program)
-        .arg("-q")
-        .arg(input)
+    let mut child = command
         .stdin(Stdio::null())
         .stdout(output)
         .stderr(errors)
@@ -214,7 +336,7 @@ fn run_script(
     let begin = Instant::now();
     while child.try_wait().map_err(fails)?.is_none() {
         let why = match begin.elapsed() > TIME_LIMIT {
-            true => "CubeMX took more than three minutes. Open the .ioc file in CubeMX to see why.",
+            true => "CubeMX took more than three minutes. Open the project in CubeMX to see why.",
             false if is_cancelled() => "Cancelled. Some files may have been written.",
             false => {
                 thread::sleep(CHECK);
@@ -229,10 +351,10 @@ fn run_script(
     Ok(String::from_utf8_lossy(&text).into_owned())
 }
 
-type Contents = BTreeMap<PathBuf, u64>;
+pub(crate) type Contents = BTreeMap<PathBuf, u64>;
 
 /// CubeMX writes all files again, so only their content tells what changed.
-fn contents(folder: &Path) -> Contents {
+pub(crate) fn contents(folder: &Path) -> Contents {
     let mut contents = Contents::new();
     let mut waiting = vec![folder.to_owned()];
     while let Some(next) = waiting.pop() {
@@ -255,7 +377,7 @@ fn contents(folder: &Path) -> Contents {
     contents
 }
 
-fn differences(before: &Contents, after: &Contents) -> Vec<String> {
+pub(crate) fn differences(before: &Contents, after: &Contents) -> Vec<String> {
     let new = after
         .iter()
         .filter(|(path, hash)| before.get(*path) != Some(hash));
@@ -319,6 +441,66 @@ mod tests {
         assert!(missing.contains("needs STM32Cube FW_F4 V1.25.0"));
         assert!(check("STM32Cube FW_G0 V1.6.0", true).is_err());
         fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn creates_nothing_beside_a_mistake() {
+        let parent = env::temp_dir().join(format!("blinkwright-create-{}", std::process::id()));
+        fs::create_dir_all(parent.join("old")).unwrap();
+        let mut chip = CubeChip {
+            part: "STM32H745ZI".into(),
+            reference: "STM32H745ZITx".into(),
+            package: "LQFP144".into(),
+            core: "Cortex-M7 + Cortex-M4".into(),
+            flash_kib: 2048,
+            ram_kib: 1024,
+            tool: CubeTool::CubeMx,
+            asks: true,
+        };
+        let why = |name: &str, chip: &CubeChip| create(&parent, name, chip, &|| false).unwrap_err();
+        assert!(why("new", &chip).contains("in its window"));
+        chip.asks = false;
+        assert!(why("old", &chip).contains("already exists"));
+        assert!(why("a b", &chip).contains("portable name"));
+        assert!(!parent.join("new").exists());
+        fs::remove_dir_all(parent).unwrap();
+    }
+
+    /// `BLINKWRIGHT_CHIP=STM32F411RETx cargo test -p client creates_a_project -- --ignored`
+    #[test]
+    #[ignore = "needs STM32CubeMX or STM32CubeMX2 with the family of the chip"]
+    fn creates_a_project_for_a_chip() {
+        let chip = env::var("BLINKWRIGHT_CHIP").expect("BLINKWRIGHT_CHIP");
+        let chip = project::cube_chip(&chip).unwrap();
+        let parent = env::temp_dir().join(format!("blinkwright new {}", std::process::id()));
+        fs::create_dir_all(&parent).unwrap();
+        let created = create(&parent, "motor", &chip, &|| false).unwrap();
+        assert_eq!(created.note, None);
+        let info = project::cubemx::inspect(&created.project).unwrap().unwrap();
+        assert!(info.configured && info.build_command.is_some());
+        assert_eq!(info.chip, chip.part);
+
+        // What the user writes stays, and nothing else changes.
+        let names = ["Core/Src/main.c", "Src/main.c", "main.c"];
+        let main = names.map(|name| created.project.join(name));
+        let main = main.into_iter().find(|path| path.is_file()).unwrap();
+        let text = fs::read_to_string(&main).unwrap();
+        let mine = match text.contains("/* USER CODE BEGIN 2 */") {
+            true => text.replacen(
+                "/* USER CODE BEGIN 2 */",
+                "/* USER CODE BEGIN 2 */\n  mine();",
+                1,
+            ),
+            false => format!("{text}\n/* mine */\n"),
+        };
+        fs::write(&main, &mine).unwrap();
+        let again = generate(&created.folder, &|| false).unwrap();
+        assert_eq!(fs::read_to_string(&main).unwrap(), mine);
+        let mut changed = again.changed;
+        // Where CubeMX notes what it did last.
+        changed.retain(|name| name != ".mxproject");
+        assert!(changed.is_empty(), "{changed:?}");
+        fs::remove_dir_all(parent).unwrap();
     }
 
     /// `BLINKWRIGHT_IOC=/folder/with/ioc cargo test -p client cubemx -- --ignored`

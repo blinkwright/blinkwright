@@ -214,6 +214,28 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
             cx.update(|_, cx| wizard.update(cx, |view, cx| view.tools_example(None, cx)))?;
             wait(cx, SETTLE * 2).await;
             picture("tools-light", cx).await?;
+            // Chips from CubeMX: one that needs its window, and one that does not.
+            for (chip, name) in [("STM32H745ZI", "cube-window"), ("STM32G071RB", "cube")] {
+                cx.update(|window, cx| {
+                    let chips = project::cube_chips();
+                    let chosen = chips.iter().find(|one| one.part == chip).cloned();
+                    wizard.update(cx, |view, cx| {
+                        view.go_back(window, cx);
+                        view.set_catalog(chips, cx);
+                        view.choose_cube(chosen.expect("STM32CubeMX"), window, cx);
+                    });
+                })?;
+                picture(&format!("{name}-targets"), cx).await?;
+                for step in ["application", "project", "tools"] {
+                    cx.update(|window, cx| wizard.update(cx, |view, cx| view.next(window, cx)))?;
+                    wait(cx, SETTLE * 4).await;
+                    picture(&format!("{name}-{step}"), cx).await?;
+                    if name == "cube-window" {
+                        break;
+                    }
+                }
+                cx.update(|window, cx| Theme::change(ThemeMode::Dark, Some(window), cx))?;
+            }
             cx.update(|window, cx| {
                 window.close_dialog(cx);
                 let wizard = crate::wizard::open(
@@ -1003,7 +1025,7 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
                 workbench.update(cx, |this, cx| this.open_settings(Page::Tools, window, cx));
             })?;
             wait(cx, SETTLE * 4).await;
-            click(MouseButton::Left, point(px(1066.), px(198.)), cx)?;
+            click(MouseButton::Left, point(px(1066.), px(238.)), cx)?;
             picture("settings-versions", cx).await?;
             keys("escape", cx)?;
             cx.update(|window, cx| {
@@ -1016,6 +1038,39 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
             })?;
             wait(cx, SETTLE).await;
             picture("settings-tools-end", cx).await?;
+            for (is_on, theme, name) in [
+                (false, ThemeMode::Dark, "settings-analysis"),
+                (true, ThemeMode::Dark, "settings-analysis-on"),
+                (true, ThemeMode::Light, "settings-analysis-light"),
+            ] {
+                cx.update(|window, cx| {
+                    window.close_all_dialogs(cx);
+                    Theme::change(theme, Some(window), cx);
+                    workbench.update(cx, |this, cx| {
+                        this.project.update(cx, |file, cx| {
+                            file.change(|project| project.analysis.switch_misra(is_on), cx);
+                        });
+                        this.open_settings(Page::Analysis, window, cx);
+                    });
+                })?;
+                wait(cx, SETTLE * 2).await;
+                picture(name, cx).await?;
+            }
+            cx.update(|window, cx| {
+                window.close_all_dialogs(cx);
+                workbench.update(cx, |this, cx| this.open_settings(Page::Tools, window, cx));
+            })?;
+            wait(cx, SETTLE * 4).await;
+            cx.update(|window, cx| {
+                let down = ScrollEvent {
+                    position: point(px(900.), px(500.)),
+                    delta: ScrollDelta::Pixels(point(px(0.), px(-320.))),
+                    ..ScrollEvent::default()
+                };
+                window.dispatch_event(PlatformInput::Scroll(down), cx);
+            })?;
+            wait(cx, SETTLE).await;
+            picture("settings-tools-light", cx).await?;
             cx.update(|_, cx| cx.quit())?;
             return Ok(());
         }

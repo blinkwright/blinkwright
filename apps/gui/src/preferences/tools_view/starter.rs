@@ -1,7 +1,7 @@
 //! A starter uses the same downloads and cancellation controls as Settings.
 use std::{path::PathBuf, time::Duration};
 
-use client::setup::{Check, Package, inspect};
+use client::setup::{Check, Package, inspect, inspect_chip};
 use gpui_kit::{
     component::{
         ActiveTheme as _, Icon, IconName, Sizable as _,
@@ -11,7 +11,7 @@ use gpui_kit::{
     prelude::FluentBuilder as _,
     *,
 };
-use project::Starter;
+use project::{CubeChip, Starter};
 
 use super::{Preferences, ToolsView, get, megabytes, progress_line};
 use crate::{
@@ -22,10 +22,18 @@ use crate::{
 /// How often to look for programs that the user installs outside.
 const LOOK_AGAIN: Duration = Duration::from_secs(3);
 
+/// What the project is made from.
+#[derive(Clone)]
+pub(crate) enum Subject {
+    Starter(&'static Starter),
+    /// CubeMX creates it.
+    Cube(CubeChip),
+}
+
 pub(crate) struct StarterTools {
     tools: Entity<ToolsView>,
     parent: PathBuf,
-    entry: &'static Starter,
+    subject: Subject,
     target_set: bool,
     checks: Vec<Check>,
     scan: Option<Task<()>>,
@@ -33,7 +41,7 @@ pub(crate) struct StarterTools {
 
 pub(crate) fn starter_tools(
     parent: PathBuf,
-    entry: &'static Starter,
+    subject: Subject,
     target_set: bool,
     cx: &mut App,
 ) -> Entity<StarterTools> {
@@ -45,7 +53,7 @@ pub(crate) fn starter_tools(
         let mut panel = StarterTools {
             tools,
             parent,
-            entry,
+            subject,
             target_set,
             checks: Vec::new(),
             scan: None,
@@ -82,15 +90,27 @@ impl StarterTools {
     pub fn can_build(&self) -> bool {
         self.scan.is_none()
             && self.target_set
-            && self.checks.iter().all(|c| c.found || c.purpose != "build")
+            && self
+                .checks
+                .iter()
+                .all(|c| c.found || !["build", "create"].contains(&c.purpose))
+    }
+
+    /// Whether the program that creates the project is there.
+    pub fn can_create(&self) -> bool {
+        self.scan.is_none() && self.checks.iter().all(|c| c.found || c.purpose != "create")
     }
 
     fn inspect(&self, cx: &App) -> Task<Vec<Check>> {
         let parent = self.parent.clone();
-        let entry = self.entry;
+        let subject = self.subject.clone();
         let compiler = get(cx).tools.compiler.clone();
-        cx.background_executor()
-            .spawn(async move { inspect(&parent, entry, compiler.as_deref()) })
+        cx.background_executor().spawn(async move {
+            match subject {
+                Subject::Starter(entry) => inspect(&parent, entry, compiler.as_deref()),
+                Subject::Cube(chip) => inspect_chip(&chip, compiler.as_deref()),
+            }
+        })
     }
 
     fn search(&mut self, cx: &mut Context<Self>) {
@@ -144,6 +164,7 @@ impl StarterTools {
 /// What a program is for, in words for somebody who has never seen it.
 fn reason(check: &Check) -> &str {
     match check.purpose {
+        "create" => "Creates the project",
         "build" if check.name.starts_with("STM32Cube") => "ST’s drivers for your program",
         "build" if check.name == "Pico SDK" => "The library that your program uses",
         "build" => "Builds your program",
@@ -174,7 +195,10 @@ impl StarterTools {
             (false, None) => version.unwrap_or_default().to_owned(),
         };
         let link = check.website;
-        let guide = !check.found && check.package.is_none();
+        let guide = !check.found
+            && check.package.is_none()
+            // CubeMX itself installs its packages.
+            && !(check.purpose == "build" && check.website == tools::Tool::CubeMx.website());
         let line = h_flex()
             .gap_3()
             .child(Icon::new(icon).small().text_color(color))
@@ -189,7 +213,7 @@ impl StarterTools {
                             .when(!check.found && !optional, |name| {
                                 name.font_weight(FontWeight::SEMIBOLD)
                             })
-                            .child(check.name),
+                            .child(check.name.clone()),
                     )
                     .child(muted(reason(check).to_owned(), cx).truncate()),
             )
@@ -285,8 +309,20 @@ impl StarterTools {
         }
         if self.can_build() {
             let copied = "HAL and CMSIS will be copied into the project’s Drivers folder.";
-            let detail = self.entry.cube.map_or("", |_| copied);
+            let has_drivers = match &self.subject {
+                Subject::Starter(entry) => entry.cube.is_some(),
+                Subject::Cube(_) => false,
+            };
+            let detail = if has_drivers { copied } else { "" };
             return note(Tone::Good, "Ready for the first build", detail, cx);
+        }
+        if !self.can_create() {
+            return note(
+                Tone::Warning,
+                "The program that creates this project is missing",
+                "Install it from its website. This page sees by itself when it is there.",
+                cx,
+            );
         }
         note(
             Tone::Warning,
@@ -342,7 +378,7 @@ mod tests {
                 Some(folder.join("missing-gcc"));
             starter_tools(
                 folder.clone(),
-                project::starter("emulator").unwrap(),
+                super::Subject::Starter(project::starter("emulator").unwrap()),
                 true,
                 cx,
             )

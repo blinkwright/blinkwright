@@ -31,6 +31,7 @@ pub enum Page {
     Probe,
     ExternalFlash,
     Build,
+    Analysis,
 }
 
 impl Page {
@@ -40,7 +41,13 @@ impl Page {
         Self::Assistance,
         Self::Tools,
     ];
-    pub const PROJECT: [Self; 4] = [Self::Chip, Self::Probe, Self::ExternalFlash, Self::Build];
+    pub const PROJECT: [Self; 5] = [
+        Self::Chip,
+        Self::Probe,
+        Self::ExternalFlash,
+        Self::Build,
+        Self::Analysis,
+    ];
 
     fn name(self) -> &'static str {
         match self {
@@ -52,6 +59,7 @@ impl Page {
             Self::Probe => "Debug probe",
             Self::ExternalFlash => "External flash",
             Self::Build => "Build and start",
+            Self::Analysis => "Code analysis",
         }
     }
 
@@ -65,6 +73,7 @@ impl Page {
             Self::Probe => Icon::new(IconName::Network),
             Self::ExternalFlash => Icon::new(IconName::MemoryStick),
             Self::Build => Icon::empty().path(assets::BUILD),
+            Self::Analysis => Icon::new(IconName::Search),
         }
     }
 
@@ -80,6 +89,7 @@ impl Page {
                 "A second memory on the board, for programs that do not fit into the chip."
             }
             Self::Build => "How the program is made and where it stops first.",
+            Self::Analysis => "What is checked beyond the messages of the compiler.",
         }
     }
 }
@@ -177,6 +187,7 @@ impl SettingsView {
             (Page::Probe, Some(form)) => form.update(cx, |form, cx| form.probe(cx)),
             (Page::ExternalFlash, Some(form)) => form.update(cx, |form, cx| form.flash(cx)),
             (Page::Build, Some(form)) => form.update(cx, |form, cx| form.build(cx)),
+            (Page::Analysis, Some(form)) => form.update(cx, |form, cx| form.analysis(cx)),
             (Page::Editing, _) => editing(&settings, cx).into_any_element(),
             (Page::Assistance, _) => assistance(&settings, cx).into_any_element(),
             (Page::Tools, _) => self.tools.clone().into_any_element(),

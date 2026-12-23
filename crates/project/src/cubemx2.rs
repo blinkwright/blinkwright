@@ -118,6 +118,10 @@ impl Written {
         Some(Self(files.map(|one| (one.file.clone(), one)).collect()))
     }
 
+    pub fn files(&self) -> impl Iterator<Item = &str> {
+        self.0.keys().map(String::as_str)
+    }
+
     /// Whether it belongs to CubeMX2. The user owns the others, such as
     /// `main.c`, which CubeMX2 writes only once.
     pub fn owns(&self, file: &str) -> bool {
