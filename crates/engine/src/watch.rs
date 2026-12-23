@@ -17,6 +17,8 @@ const TEXT_EVERY: Duration = Duration::from_millis(100);
 /// Reading a gap is faster than a second request to the probe.
 const GAP: u32 = 64;
 const HIGHEST_RATE: u32 = 10_000;
+/// A computer wakes up a little late each time, and catches up on that.
+const LATE: Duration = Duration::from_millis(3);
 
 pub(crate) struct Watch {
     expressions: Vec<String>,
@@ -30,6 +32,11 @@ pub(crate) struct Watch {
     moments: VecDeque<Instant>,
     /// Where the variables are, as long as the program stays the same.
     places: Option<Vec<Option<Place>>>,
+}
+
+/// When the next sample is due. A slow probe must not collect a debt of samples.
+fn following(due: Instant, period: Duration, now: Instant) -> Instant {
+    (due + period).max(now.checked_sub(LATE).unwrap_or(now))
 }
 
 impl Watch {
@@ -63,8 +70,7 @@ impl Watch {
         if now < self.next {
             return None;
         }
-        // A slow probe must not collect a debt of samples.
-        self.next = (self.next + self.period).max(now);
+        self.next = following(self.next, self.period, now);
         let values = self.numbers(program, core);
         self.points.push(Sample {
             time: start.elapsed().as_secs_f64(),
@@ -208,6 +214,15 @@ fn merge(mut ranges: Vec<(u32, u32)>) -> Vec<(u32, u32)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn catches_up_on_small_delays_only() {
+        let due = Instant::now() + Duration::from_secs(1);
+        let ms = Duration::from_millis;
+        assert_eq!(following(due, ms(1), due + ms(2)), due + ms(1));
+        let late = due + ms(500);
+        assert_eq!(following(due, ms(1), late), late - LATE);
+    }
 
     #[test]
     fn reads_neighbours_together() {

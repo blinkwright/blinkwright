@@ -291,7 +291,7 @@ Follow the [delivery checklist](delivery.md) and [feature registry](features.md)
 
 ## Tried on Windows
 
-On 23 December 2026, for the first time on a real computer: Windows 11 in Italian, without administrator rights and without long paths. First without a board, then with four.
+On 23 December 2026, for the first time on a real computer: Windows 11 in Italian, without administrator rights and without long paths. First without a board, then with six.
 
 | What | Result |
 | --- | --- |
@@ -300,7 +300,7 @@ On 23 December 2026, for the first time on a real computer: Windows 11 in Italia
 | Debugging | The demo on the emulated chip, on the command line and in the window with a plot |
 | Installed by Blinkwright | Arm GNU compiler, CMake, Ninja, clangd, LLVM, STM32CubeF0 and F4, Pico SDK with its tools, ESP-IDF, Zephyr 4.5.1 and nRF Connect SDK 3.4.3 |
 | Built | New projects for the emulator, NUCLEO-F401RE, F446RE and F031K6, one with LLVM, one for the ESP32-C6 Feather, and one for the nRF52-DK with Zephyr and with the nRF Connect SDK |
-| Real boards | nRF52-DK, also with Zephyr, the ESP32-C6 Feather, the NUCLEO-F401RE with its ST-LINK, also with a HAL project, and the NUCLEO-F446RE with its J-Link passed all checks of `test-board` that suit them, see [hardware.md](hardware.md). Also tried: uploading, the serial ports of all, the timing on those with SWO, and 40 resets in a row of the ESP32-C6, the F401 and the F446. In the window, the automatic run with the NUCLEO-F446RE passed, from the first breakpoint to the timeline. It took 237 samples per second |
+| Real boards | nRF52-DK, also with Zephyr, the ESP32-C6 Feather, the NUCLEO-F401RE with its ST-LINK, also with a HAL project, the NUCLEO-F446RE with its J-Link, and the NUCLEO-F031K6 and the STM32F746G-DISCO with their ST-LINK passed all checks of `test-board` that suit them, see [hardware.md](hardware.md). Also tried: uploading, the serial ports of all, the timing on those with SWO, and 40 resets in a row of the ESP32-C6 and of all four STM32. In the window, the automatic run passed with the F446, the F031 and the F746, from the first breakpoint to the crash and, with SWO, the timeline. The program with a part in the external flash of the F746 was written, ran and stopped at a breakpoint there |
 | STM32CubeMX 6.19 | Created a project for the STM32F446RE with code, which was built and passed `test-board` on the board. Generated again, it kept the code between `USER CODE`. For an STM32G474RE it wrote the `.ioc` file and named the missing package. STM32CubeMX2 1.2.0 is found, but has no family installed |
 | Raspberry Pi Pico | The starter was built for `pico` and `pico2`, and one with a program for the PIO. No board was connected |
 | Import | 19 projects of Keil for the GD32L233 and L235 were built with GCC, after the headers of CMSIS were added. A makefile was imported for CMake |
@@ -323,6 +323,7 @@ This run changed the following:
 - `picotool` and `pioasm` are downloaded ready to use. The Pico SDK found no compiler to make them, so no project for the Pico could be built.
 - `serial --reset` resets an ESP32 over its USB port. Before, Windows did not send the signal, and no error was shown. `test-board` has the new check `serial-reset`.
 - A serial port can be opened again right after it was closed.
+- Live values arrived only about 250 times per second in place of 1000, because Windows wakes a waiting channel about every 15 ms. `receive_within` in `crates/engine/src/worker.rs` waits exactly. Measured before and after with the F031 and the F746.
 - The registers of an STM32 are shown also without STM32CubeIDE, with the descriptions that come with STM32CubeProgrammer. All 249 of version 2.24 can be read.
 - STM32CubeMX is found where its installer puts it for one user, `AppData\Local\Programs`. It is started through its own Java, because its launcher waited for ever without its window.
 - The braces of the logo are in the title bar on all systems. *Edit* and *Debug* are always in the middle of the window. Below 1620 pixels, all menus are in one button with the name of the program, so they need no second row, see [decision 25](decisions.md#25-one-row-at-the-top-of-the-window). This was seen on Windows only.

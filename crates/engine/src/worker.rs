@@ -7,7 +7,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         Arc,
-        mpsc::{Receiver, RecvTimeoutError, SyncSender},
+        mpsc::{Receiver, RecvTimeoutError, SyncSender, TryRecvError},
     },
     time::{Duration, Instant, SystemTime},
 };
@@ -121,6 +121,33 @@ fn reply<R: Request>(_: &R, value: &R::Reply) -> Reply {
     Some(serde_json::to_value(value).expect("replies are valid JSON"))
 }
 
+/// Waits for a message. Windows wakes a waiting channel only about every 15 ms,
+/// which is too late for samples and for the SWO pin. It is exact when it sleeps,
+/// so it looks for messages between short sleeps.
+fn receive_within<T>(
+    receiver: &Receiver<T>,
+    wait: Duration,
+) -> std::result::Result<T, RecvTimeoutError> {
+    const COARSE: Duration = Duration::from_millis(20);
+    const NAP: Duration = Duration::from_micros(500);
+    if !cfg!(windows) || wait > COARSE {
+        return receiver.recv_timeout(wait);
+    }
+    let end = Instant::now() + wait;
+    loop {
+        match receiver.try_recv() {
+            Ok(message) => return Ok(message),
+            Err(TryRecvError::Disconnected) => return Err(RecvTimeoutError::Disconnected),
+            Err(TryRecvError::Empty) => {}
+        }
+        let left = end.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return Err(RecvTimeoutError::Timeout);
+        }
+        std::thread::sleep(left.min(NAP));
+    }
+}
+
 impl Worker {
     pub fn new(folder: &Path, sender: SyncSender<Incoming>, receiver: Receiver<Incoming>) -> Self {
         let now = Instant::now();
@@ -164,7 +191,7 @@ impl Worker {
     pub fn run(mut self) {
         while !self.ends {
             let wait = self.next_time().saturating_duration_since(Instant::now());
-            match self.receiver.recv_timeout(wait) {
+            match receive_within(&self.receiver, wait) {
                 Ok(incoming) => self.receive(incoming),
                 Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => break,
@@ -1886,6 +1913,29 @@ fn check_chip(found: Option<&str>, wanted: &str) -> Result<()> {
 mod tests {
     use super::*;
     use crate::outbox;
+
+    #[test]
+    fn short_waits_are_short() {
+        let (sender, receiver) = std::sync::mpsc::sync_channel(1);
+        let wait = Duration::from_millis(1);
+        let mut times: Vec<_> = (0..51)
+            .map(|_| {
+                let begin = Instant::now();
+                assert!(receive_within::<u8>(&receiver, wait).is_err());
+                begin.elapsed()
+            })
+            .collect();
+        times.sort();
+        assert!(times[0] >= wait);
+        // Windows needed 15 ms. The middle one, because a busy computer is late.
+        assert!(times[25] < Duration::from_millis(8), "{:?}", times[25]);
+
+        sender.send(7).unwrap();
+        assert_eq!(receive_within(&receiver, wait), Ok(7));
+        drop(sender);
+        let gone = receive_within(&receiver, wait);
+        assert_eq!(gone, Err(RecvTimeoutError::Disconnected));
+    }
 
     #[test]
     fn retired_client_cannot_execute_pending_calls() {
