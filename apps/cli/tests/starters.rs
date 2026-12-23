@@ -100,6 +100,68 @@ fn tells_what_a_project_of_another_tool_needs() {
     fs::remove_dir_all(dir).unwrap();
 }
 
+/// With a script in place of the compiler, so that only make is needed.
+#[cfg(unix)]
+#[test]
+fn builds_a_makefile_and_knows_its_calls() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let make = Command::new("make").arg("--version").output();
+    if make.is_err() {
+        eprintln!("skipped: make is not installed");
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("blinkwright-make-{}", std::process::id()));
+    fs::create_dir_all(dir.join("tools")).unwrap();
+    let dir = dunce::canonicalize(dir).unwrap();
+    let compiler = dir.join("tools/arm-none-eabi-gcc");
+    // Writes the file behind `-o`, which comes last.
+    fs::write(
+        &compiler,
+        "#!/bin/sh\nfor last; do :; done\n: > \"$last\"\n",
+    )
+    .unwrap();
+    fs::set_permissions(&compiler, fs::Permissions::from_mode(0o755)).unwrap();
+    let makefile = "CC = /nowhere/bin/arm-none-eabi-gcc\nall: build/app.elf\n\
+                    build/app.elf: build/main.o\n\t@$(CC) $^ -o $@\n\
+                    build/%.o: %.c\n\t@mkdir -p build\n\t@$(CC) -c -DSPEED=3 $< -o $@\n\
+                    help:\n\t@echo targets\n";
+    fs::write(dir.join("Makefile"), makefile).unwrap();
+    fs::write(dir.join("main.c"), "").unwrap();
+    let config = dir.join("config");
+    fs::create_dir(&config).unwrap();
+    fs::write(
+        config.join("settings.toml"),
+        format!("[tools]\ncompiler = {compiler:?}\n"),
+    )
+    .unwrap();
+    let run = |arguments: &[&str]| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_blinkwright"));
+        command.current_dir(&dir).env("BLINKWRIGHT_CONFIG", &config);
+        let output = command.args(arguments).output().unwrap();
+        String::from_utf8_lossy(&output.stdout).into_owned()
+            + &String::from_utf8_lossy(&output.stderr)
+    };
+    let text = run(&["build"]);
+    assert!(text.contains("$ make CC=arm-none-eabi-gcc"), "{text}");
+    assert!(dir.join("build/app.elf").is_file(), "{text}");
+    let calls = fs::read_to_string(dir.join("build/compile_commands.json")).unwrap();
+    let calls: Value = serde_json::from_str(&calls).unwrap();
+    assert_eq!(calls.as_array().unwrap().len(), 1);
+    assert_eq!(calls[0]["file"], "main.c");
+    assert_eq!(calls[0]["arguments"][2], "-DSPEED=3");
+    assert!(run(&["build-plan", "main.c"]).contains("-DSPEED=3"));
+
+    // A makefile that first only lists its targets.
+    fs::remove_dir_all(dir.join("build")).unwrap();
+    fs::write(dir.join("Makefile"), format!("first: help\n{makefile}")).unwrap();
+    let text = run(&["build"]);
+    assert!(text.contains("compiles nothing"), "{text}");
+    if let Ok(client) = client::Client::connect_existing(&dir, |_| {}) {
+        client.call(&api::Shutdown {}).unwrap();
+    }
+    fs::remove_dir_all(dir).unwrap();
+}
+
 #[test]
 fn installing_for_an_external_sdk_cannot_fall_back_to_installing_every_tool() {
     let dir = std::env::temp_dir().join(format!("blinkwright-plan-{}", std::process::id()));

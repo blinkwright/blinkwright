@@ -2,7 +2,7 @@
 
 # Features
 
-**167 of 201 done**, 13 in preview. The order of work is in the [roadmap](roadmap.md).
+**168 of 200 done**, 13 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -193,7 +193,7 @@
 
 ## Build and flash
 
-37 of 50 done
+38 of 49 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -237,13 +237,12 @@
 | Flash and RAM use by region, file and symbol | [● Done](../apps/cli/tests/starters.rs) | Build and projects |
 | Stack use by call path, without running<br><sub>Arm Cortex-M and 32-bit RISC-V. Compared with GCC for M0, M4, M33 and six kinds of RISC-V. Calls through pointers, recursion and the ROM are named, not counted</sub> | [● Done](../crates/project/src/stack/tests.rs) | Trace and timing |
 | Create and open projects of STM32CubeMX2<br><sub>The CMake export, with its chip, build, registers and generated files. Generated again without its window. Tried with one project for the STM32C5A3ZG, also generated again and with Debug and Release. It was built but not run on a chip. With TrustZone, projects for the STM32G564RE were built as secure and as non-secure, but not run. The export for Keil (CMSIS solution) cannot be opened</sub> | ◐ Preview | More hardware |
-| Recognise a project of another tool, and list what it needs and what is missing<br><sub>Zephyr, nRF Connect SDK, ESP-IDF, Pico SDK, STM32CubeMX, STM32CubeIDE, Keil, IAR, CMake and make. Compared with the builds of 14 real projects on macOS. The compiler that a makefile names by a path is not checked</sub> | [● Done](../apps/cli/tests/starters.rs) | Open any project |
+| Recognise a project of another tool, and list what it needs and what is missing<br><sub>Zephyr, nRF Connect SDK, ESP-IDF, Pico SDK, STM32CubeMX, STM32CubeIDE, Keil, IAR, CMake and make. Compared with the builds of 14 real projects on macOS. A compiler that a makefile names by a path of another computer is replaced for the build</sub> | [● Done](../apps/cli/tests/starters.rs) | Open any project |
 | Install everything that an opened project needs with one button<br><sub>Tried on macOS with missing parts of Zephyr. A whole SDK and several tools at once were not tried from an opened project, nor on Windows and Linux. The J-Link software, make, Git and Python come from their websites</sub> | ◐ Preview | Open any project |
 | One page for all packages and SDKs: install, see their size, keep several versions, remove<br><sub>Only the nRF Connect SDK can be installed in a version of choice. SDKs of other programs are shown, not removed. Tried on macOS with small packages made for the test, not on Windows and Linux</sub> | [● Done](../crates/tools/src/packages.rs) | Open any project |
 | Build projects of Keil and IAR with the Arm GNU compiler<br><sub>The import writes a startup file and a linker script from those of the project. Two of the built programs were started with the emulated chip, none on a board. Compiled libraries and assembly are left out with a note. Chips other than STM32 only from Keil</sub> | ◐ Preview | Open any project |
 | Build projects of Keil and IAR with their own compiler, for those who have a licence | ○ Planned | Open any project |
-| Open projects with a makefile, such as those of STM32CubeMX, without a build command | ○ Planned | Open any project |
-| Open projects of PlatformIO for these chips | ○ Planned | Open any project |
+| Open projects with a makefile, such as those of STM32CubeMX, without a build command<br><sub>Tried by building real projects on macOS, none was run on a board. Windows has no make, so there the makefile of STM32CubeMX is imported for CMake, which was not tried on Windows. Projects of the nRF5 SDK were not built, because none was here with its SDK</sub> | [● Done](../apps/cli/tests/starters.rs) | Open any project |
 | A list of real projects from GitHub that are opened and built as a test | ○ Planned | Open any project |
 | One clear next step for beginners, and all details one click away for professionals<br><sub>Tried with people of both kinds, or at least by walking through each path as one of them</sub> | ○ Planned | Open any project |
 | Import STM32CubeIDE, Keil and IAR projects<br><sub>STM32CubeIDE projects get CMake files: 55 of 56 from GitHub were built, none was run. Those of Keil and IAR get them too if possible, or only the settings to debug</sub> | ◐ Preview | More hardware |

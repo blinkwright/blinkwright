@@ -387,7 +387,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** Open a folder made with another tool, see what it needs, get that with one button, and build. For STM32, Nordic, Raspberry Pi Pico and ESP32.
 
-2 of 9 functions done, 2 in preview.
+3 of 8 functions done, 2 in preview.
 
 ### Work to do
 
@@ -396,7 +396,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 3. One place for all packages and SDKs, with what is installed, what it is for, how much space it takes, and a way to remove it.
 4. Build projects of Keil and IAR: with their own program if it is installed, or with the Arm GNU compiler, which begins to work. Still missing: compiled libraries, assembly, linker files with more than the usual regions, and the part of FreeRTOS for GCC.
 5. Design each page for two people. A beginner sees one clear next step and a safe choice. A professional sees versions, paths and commands behind one click, and can change them.
-6. Test with real projects from GitHub, a fixed commit of each: STM32CubeMX with CMake and with a makefile, STM32CubeIDE, Keil, IAR, nRF Connect SDK, Zephyr, Pico SDK, ESP-IDF and PlatformIO. Write down for each what worked without help.
+6. Test with real projects from GitHub, a fixed commit of each: STM32CubeMX with CMake and with a makefile, STM32CubeIDE, Keil, IAR, nRF Connect SDK, Zephyr, Pico SDK and ESP-IDF. Write down for each what worked without help.
 
 ### Functions
 
@@ -405,7 +405,6 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [x] One page for all packages and SDKs: install, see their size, keep several versions, remove
 - [ ] Build projects of Keil and IAR with the Arm GNU compiler *(preview)*
 - [ ] Build projects of Keil and IAR with their own compiler, for those who have a licence
-- [ ] Open projects with a makefile, such as those of STM32CubeMX, without a build command
-- [ ] Open projects of PlatformIO for these chips
+- [x] Open projects with a makefile, such as those of STM32CubeMX, without a build command
 - [ ] A list of real projects from GitHub that are opened and built as a test
 - [ ] One clear next step for beginners, and all details one click away for professionals

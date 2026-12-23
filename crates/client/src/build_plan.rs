@@ -13,6 +13,7 @@ use std::{
 };
 use tools::Tool;
 
+const CALLS: &str = "compile_commands.json";
 const DATABASE_LIMIT: u64 = 64 * 1024 * 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -178,7 +179,7 @@ impl Plan {
     fn add_compiler(&mut self, folder: &Path, project: &Project) {
         let program = project::resolve_program(folder, project).ok().flatten();
         let Some(build) = build_folder(folder, program.as_deref()) else {
-            self.notes.push("Build once to see how the compiler and the linker are called. This needs a CMake project.".into());
+            self.notes.push("Build once to see how the compiler and the linker are called. This needs a project with CMake or a makefile.".into());
             return;
         };
         match sources(folder, &build.join("compile_commands.json")) {
@@ -195,7 +196,7 @@ impl Plan {
 pub(crate) fn build_folder(folder: &Path, program: Option<&Path>) -> Option<PathBuf> {
     match program {
         Some(program) => configured(folder, program),
-        None => Some(folder.join("build")).filter(|b| b.join("CMakeCache.txt").is_file()),
+        None => Some(folder.join("build")).filter(|build| is_build(build)),
     }
 }
 
@@ -208,8 +209,24 @@ fn configured(folder: &Path, program: &Path) -> Option<PathBuf> {
         .take_while(|parent| parent.starts_with(folder) && *parent != folder)
         // The folder of a profile that was never built is not there yet.
         .take_while(|parent| parent.is_dir())
-        .find(|parent| parent.join("CMakeCache.txt").is_file())
+        .find(|parent| is_build(parent))
         .map(Path::to_owned)
+        // A makefile can put the program beside its files.
+        .or_else(|| {
+            let is_make = project::makefile::file(folder).is_some();
+            let build = folder.join("build");
+            if !is_make || folder.join("CMakeLists.txt").is_file() {
+                return None;
+            }
+            build.join(CALLS).is_file().then_some(build)
+        })
+}
+
+/// Made by CMake, or by the engine for a makefile.
+fn is_build(folder: &Path) -> bool {
+    ["CMakeCache.txt", CALLS]
+        .iter()
+        .any(|name| folder.join(name).is_file())
 }
 
 fn changed(path: &Path) -> Option<SystemTime> {
@@ -219,10 +236,15 @@ fn changed(path: &Path) -> Option<SystemTime> {
 pub(crate) fn changed_since(folder: &Path, build: &Path) -> bool {
     let made = ["build.ninja", "Makefile", "compile_commands.json"];
     let made = made.iter().filter_map(|n| changed(&build.join(n))).max();
-    ["CMakeLists.txt", "CMakePresets.json", "prj.conf"]
-        .iter()
-        .filter_map(|name| changed(&folder.join(name)))
-        .any(|time| made.is_some_and(|made| time > made))
+    [
+        "CMakeLists.txt",
+        "CMakePresets.json",
+        "prj.conf",
+        "Makefile",
+    ]
+    .iter()
+    .filter_map(|name| changed(&folder.join(name)))
+    .any(|time| made.is_some_and(|made| time > made))
 }
 
 #[derive(Deserialize)]

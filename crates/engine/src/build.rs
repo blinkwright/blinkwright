@@ -143,6 +143,7 @@ impl Job {
             stop,
             None,
         );
+        self.note_calls(stop, env, worker);
         let mut diagnostics = output.problems;
         if let Some(hint) = diagnostics.iter().find_map(hint) {
             worker.send(Incoming::Output(hint)).ok();
@@ -156,6 +157,74 @@ impl Job {
         let success =
             built && self.run_hooks("Post-build", &hooks.after, worker, stop, env, &mut problems);
         (success, problems)
+    }
+
+    /// Makefiles tell nobody how they call the compiler. Code assistance and the
+    /// checks need it, also if the build failed.
+    fn note_calls(
+        &self,
+        stop: Option<&AtomicBool>,
+        env: &Environment,
+        worker: &SyncSender<Incoming>,
+    ) {
+        if stop.is_some_and(|stop| stop.load(Ordering::Acquire))
+            || project::makefile::file(&self.folder).is_none()
+        {
+            return;
+        }
+        let Some(command) = project::makefile::dry_run(&self.command) else {
+            return;
+        };
+        let mut shell = shell(&command);
+        env.apply(
+            &mut shell,
+            tools::search_path_for_builds(self.compiler.as_deref()),
+        );
+        shell.current_dir(&self.folder).env("LC_ALL", "C");
+        let noted = crate::discovery::query(&mut shell, stop)
+            .and_then(|output| self.write_calls(&String::from_utf8_lossy(&output.stdout)));
+        let text = match noted {
+            Ok(true) => return,
+            Ok(false) => {
+                "This command compiles nothing. If the makefile lists targets above, name \
+                          one in the build command, for example `make all`: Project settings → \
+                          Build and start.\n"
+                    .to_owned()
+            }
+            Err(error) => {
+                format!("Code assistance does not know the calls of this build: {error}\n")
+            }
+        };
+        worker.send(Incoming::Output(text)).ok();
+    }
+
+    /// Whether make builds something at all.
+    fn write_calls(&self, output: &str) -> io::Result<bool> {
+        let calls = project::makefile::calls(&self.folder, output);
+        let project = project::Project::load(&self.folder).unwrap_or_default();
+        let program = project::program_file(&self.folder, &project);
+        if calls.is_empty() {
+            return Ok(program.is_some());
+        }
+        let entry = |call: &project::makefile::Call| {
+            serde_json::json!({
+                "directory": call.folder,
+                "file": call.file,
+                "arguments": call.arguments,
+            })
+        };
+        let entries: Vec<_> = calls.iter().map(entry).collect();
+        let beside = program.as_deref().and_then(Path::parent);
+        let beside = beside.filter(|parent| *parent != self.folder);
+        let build = beside.map_or_else(|| self.folder.join("build"), Path::to_owned);
+        let path = build.join("compile_commands.json");
+        let text = serde_json::to_string_pretty(&entries)?;
+        // clangd reads everything again if the file is newer.
+        if std::fs::read_to_string(&path).is_ok_and(|old| old == text) {
+            return Ok(true);
+        }
+        std::fs::create_dir_all(&build)?;
+        std::fs::write(path, text).map(|()| true)
     }
 
     /// Adds what to do to the messages of the build.

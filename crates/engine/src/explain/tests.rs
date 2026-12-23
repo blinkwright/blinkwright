@@ -161,3 +161,20 @@ fn tells_why_a_project_of_another_tool_fails() {
     assert!(other(&folder.0, full)[0].contains("1616 bytes more than fit into FLASH. Optimize"));
     assert!(other(&folder.0, "make: *** [all] Error 2\n").is_empty());
 }
+
+#[test]
+fn explains_what_newer_compilers_and_other_computers_refuse() {
+    let folder = std::path::Path::new("/nowhere");
+    let one = |output: &str| {
+        let hints = other(folder, output);
+        assert_eq!(hints.len(), 1, "{hints:?}");
+        hints[0].clone()
+    };
+    let old = "main.c:9:3: error: implicit declaration of function 'printf' \
+               [-Wimplicit-function-declaration]\n";
+    assert!(one(old).contains("<stdio.h>"));
+    let kill = "signalr.c:(.text._kill_r+0xe): undefined reference to `_kill'\n";
+    assert!(one(kill).contains("nosys.specs"));
+    let windows = "'make' is not recognized as an internal or external command,\n";
+    assert!(one(windows).contains("What it needs"));
+}

@@ -9,7 +9,7 @@ use std::{
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::{Project, System, system};
+use crate::{Project, System, makefile, system};
 
 /// Folders that common tools build into.
 const OUTPUT_FOLDERS: &[&str] = &[
@@ -19,7 +19,9 @@ const OUTPUT_FOLDERS: &[&str] = &[
     "Debug",
     "Release",
     "cmake-build-debug",
-    ".pio/build",
+    "_build",
+    "bin",
+    "output",
 ];
 
 /// The command for a shell, or `None` if the project gives no hint.
@@ -41,10 +43,7 @@ pub fn build_command(folder: &Path, project: &Project) -> Option<String> {
     if has("CMakeLists.txt") {
         return Some("cmake -S . -B build && cmake --build build".into());
     }
-    if has("platformio.ini") {
-        return Some("pio run".into());
-    }
-    (has("Makefile") || has("makefile")).then(|| "make".into())
+    makefile::command(folder)
 }
 
 /// Whether a name can stand in a shell command.
@@ -261,6 +260,10 @@ pub fn resolve_program(folder: &Path, project: &Project) -> Result<Option<PathBu
             collect(&path, 4, &mut programs);
         }
     }
+    if programs.is_empty() && makefile::file(folder).is_some() {
+        // Small ones build beside their files.
+        collect(folder, 0, &mut programs);
+    }
     if programs.len() > 1 {
         programs.sort();
         let names = programs
@@ -292,10 +295,20 @@ fn collect(folder: &Path, depth: u32, programs: &mut Vec<PathBuf>) {
             if depth > 0 && !is_part {
                 collect(&path, depth - 1, programs);
             }
-        } else if path.extension().is_some_and(|e| e == "elf" || e == "axf") && kind.is_file() {
+        } else if kind.is_file() && is_program(&path) {
             programs.push(path);
         }
     }
+}
+
+fn is_program(path: &Path) -> bool {
+    let ending = path.extension().unwrap_or_default();
+    // The nRF5 SDK calls its programs `_build/nrf52832_xxaa.out`.
+    let is_nordic = || {
+        path.parent()
+            .is_some_and(|parent| parent.ends_with("_build"))
+    };
+    ending == "elf" || ending == "axf" || (ending == "out" && is_nordic())
 }
 
 #[cfg(test)]

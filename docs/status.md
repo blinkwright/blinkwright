@@ -55,11 +55,23 @@ The details are in [hardware.md](hardware.md).
   | bthome_temp_sensor (nRF Connect SDK) | Built with Zephyr 4.5.1 after the choice of a board |
   | pico-examples | Has more than 10000 steps, and was stopped. One folder of it cannot be built alone, which the build now explains |
   | esp-idf-template | Built |
-  | platformio-esp32s3-blink | Not built: it needs an older ESP-IDF, which the build now explains. PlatformIO itself is not known |
+  | platformio-esp32s3-blink | Not built: it needs an older ESP-IDF, which the build now explains. PlatformIO itself is [not supported](decisions.md#22-no-platformio) |
 
   - What an opened project needs is one list with one button: `crates/client/src/needs.rs` finds it, `apps/gui/src/preferences/tools_view/starter.rs` shows it, `blinkwright needs` and MCP `list_project_needs` tell the same. The list was compared with the builds of these projects. The button was clicked in the window for `segger`. A whole SDK was not installed this way, and no computer without tools was tried.
   - All packages are on one page: `crates/tools/src/packages.rs` finds and removes them, `crates/client/src/packages.rs` adds the projects, `apps/gui/src/preferences/tools_view/packages.rs` shows them. Removing was tried in the window and by tests, with small packages made for that, and not with a real SDK. Sizes of 15 GB were read in 6 seconds.
-  - Next come projects with a makefile or of PlatformIO.
+  - Projects with a makefile are built as they are: `crates/project/src/makefile.rs` chooses the command, `makefile/calls.rs` reads what `make -n` would run, and the engine writes that as `compile_commands.json` beside the program for code assistance, the build plan and the checks. `crates/project/src/import/makefile.rs` imports the makefile of STM32CubeMX for computers without make. Tried on macOS with GNU Make 3.81 and 15 projects from GitHub, by building and not on a board:
+
+    | Projects | Result |
+    | --- | --- |
+    | stm32cubemx-makefile (F446), stm32h7-nucleo-h743zi-ethernet-lwip, stm32make_cpp (F407), Blink_CubeMX_STM32F429I, bare_metal_stm32f401xe | Built |
+    | stm32cube_makefile_example, bare-metal-stm32h7, stm32f103c8t6-template: name a compiler of another computer | Built, with the compiler of this one |
+    | stm32cubemx-cpp-makefile-template (F411) | The options for the linker lack `nosys.specs`, which the build explains. Built after an import |
+    | stm32_with_vscode_example (L053) | A missing `#include`, which GCC refuses since version 14 and the build explains |
+    | bluepill-starter | The makefile itself is damaged, and the program is incomplete |
+    | heystack-nrf5x, raccoon, stm32f1-template-project, stm32f1-baremetal-peripheral-drivers | Not built: they need an SDK that is not in the folder, or the name of a target. The build tells it if a command compiles nothing |
+
+    Seven makefiles of STM32CubeMX were also imported, and five of these built with CMake. The other two are the ones with a mistake in the program, L053 and bluepill-starter. With the noted calls, clangd found no error in `main.c` of the F446 project, and many without them.
+  - Not tried on Windows yet, for the next session there: a project with a makefile when `make` is missing (*What it needs* should offer the import), and with a `make` in the search path.
   - Projects of Keil and IAR are built with GCC: `crates/project/src/import/gcc.rs` makes a startup file from the table of interrupts of the project, and a linker script from its memory. Tried by building, with GCC 16:
 
     | Projects | Built | The others |

@@ -842,8 +842,9 @@ impl ProjectForm {
                 needs.first().map(str::to_owned),
             )
         };
+        // A makefile can be imported, but is also built as it is.
         let can_import = import_view::offers(&self.imports, self.project.read(cx));
-        let import = can_import.then(|| {
+        let import = (can_import && first.is_some()).then(|| {
             let (project, imports) = (self.project.clone(), self.imports.clone());
             let label = format!("Import from {}…", import_view::tools(&imports));
             Button::new("import-first")

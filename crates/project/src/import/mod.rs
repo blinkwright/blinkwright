@@ -1,4 +1,5 @@
-//! Projects of STM32CubeIDE, Keil µVision and IAR Embedded Workbench. They are
+//! Projects of STM32CubeIDE, Keil µVision, IAR Embedded Workbench, and with a
+//! makefile of STM32CubeMX. They are
 //! only read: a plan says what would be written, and nothing is replaced.
 
 mod cmake;
@@ -6,6 +7,7 @@ mod cubeide;
 mod gcc;
 mod iar;
 mod keil;
+mod makefile;
 
 use std::{
     fs,
@@ -28,6 +30,8 @@ pub enum Tool {
     Keil,
     #[serde(rename = "IAR Embedded Workbench")]
     Iar,
+    #[serde(rename = "Makefile")]
+    Make,
 }
 
 impl Tool {
@@ -36,6 +40,7 @@ impl Tool {
             Self::CubeIde => "STM32CubeIDE",
             Self::Keil => "Keil µVision",
             Self::Iar => "IAR Embedded Workbench",
+            Self::Make => "STM32CubeMX (makefile)",
         }
     }
 }
@@ -139,6 +144,7 @@ pub fn inspect(folder: &Path) -> Result<Vec<Candidate>, String> {
             _ => iar::read(&place, root),
         });
     }
+    found.extend(makefile::read(folder));
     // One that can be built here helps the most, and a backup the least.
     let is_backup = |one: &Candidate| one.file.to_lowercase().contains("backup");
     found.sort_by_key(|one| (is_backup(one), !one.builds(), one.changes_compiler()));
@@ -177,7 +183,7 @@ pub fn choose(
             && configuration.is_none_or(|name| one.configuration == name)
     });
     fitting.next().ok_or_else(|| match names.is_empty() {
-        true => "This folder has no project of STM32CubeIDE, Keil or IAR.".into(),
+        true => "This folder has no project of STM32CubeIDE, Keil or IAR, and no makefile of STM32CubeMX.".into(),
         false => format!(
             "There is no such configuration. Choose one of: {}",
             names.join(", ")

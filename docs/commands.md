@@ -128,7 +128,7 @@ blinkwright needs --install         # installs it. `--accept-licence` for STM32C
 - For Zephyr it also finds modules that the installation has left out, such as `segger` or `mcuboot`: by the options in `prj.conf` and `boards/*.conf`, and by what the last build missed. `west` installs them into the Zephyr that builds the project, and the rule in its `.west/config` is extended.
 - If the project asks for a version of the nRF Connect SDK, it installs that one, from 2.8.0 on.
 - The J-Link software, QEMU, make, Git and Python come from their websites. The page sees by itself when they are there.
-- A makefile can name a compiler by its path. The list does not see that, but the build explains it.
+- If a computer has no `make`, the list offers to import the makefile of STM32CubeMX. See [Projects with a makefile](#projects-with-a-makefile).
 
 MCP has `list_project_needs`. Only the user installs.
 
@@ -237,7 +237,7 @@ CubeMX2 keeps a list of its files with their checksums in `.settings/exported-fi
 
 ## Importing a project of another tool
 
-Open the folder of an STM32CubeIDE, Keil µVision (`.uvprojx`, `.uvproj`) or IAR (`.ewp`) project. The page *Target* of the project settings offers **Import from…**. The dialog shows the configurations, the files that are added and what to check. On the command line:
+Open the folder of an STM32CubeIDE, STM32CubeMX (makefile), Keil µVision (`.uvprojx`, `.uvproj`) or IAR (`.ewp`) project. The page *Target* of the project settings offers **Import from…**. The dialog shows the configurations, the files that are added and what to check. On the command line:
 
 ```sh
 blinkwright import                                      # shows what an import writes
@@ -248,6 +248,7 @@ blinkwright import --chip GD32L235RB --write            # if the project names o
 | Project | What an import writes |
 | --- | --- |
 | STM32CubeIDE | `CMakeLists.txt`, `CMakePresets.json` and `arm-none-eabi.cmake` with the sources, options and linker script of one configuration, and `blinkwright.toml` |
+| STM32CubeMX with a makefile | The same. Only needed without `make`, or if you prefer CMake |
 | Keil, IAR | The same, and in the folder `gcc` a startup file and a linker script for the free Arm GNU compiler. They have the interrupts and the memory of the project |
 | Keil, IAR with *Only debug here* | `blinkwright.toml` with the chip and the program that the other tool goes on building |
 
@@ -260,6 +261,17 @@ blinkwright import --debug-only --write
 ```
 
 If a folder has projects of several tools, the one that can be built here comes first. Older versions of STM32CubeIDE wrote a `sysmem.c` that newer compilers refuse. The new `CMakeLists.txt` adds the missing header, and the file stays as it is.
+
+## Projects with a makefile
+
+Open the folder that has the makefile, and build. No build command is needed.
+
+- If the makefile names a compiler in a folder that is not on this computer, the build uses the one of Blinkwright, for example with `make GCC_PATH=`. The makefile stays as it is. A makefile of STM32CubeMX compiles several files at once.
+- After the build, code assistance, `blinkwright build-plan` and the [code analysis](#misra-c) know how each file is compiled. For that, Blinkwright writes `compile_commands.json` beside the program, or into `build`.
+- The program is searched in `build`, `_build`, `bin`, `out`, `output`, `Debug`, `Release` and beside the makefile. If there are several, choose one under *Project settings → Build and start*.
+- If the first target only lists the others, set the build command there too, for example `make all`.
+- Makefiles of Nordic's nRF5 SDK lie in a folder such as `pca10056/blank/armgcc`. Open that one. The SDK must be where the makefile expects it. Not tried yet with a complete SDK.
+- Windows has no `make`. There, import a makefile of STM32CubeMX for CMake, or install `make`, for example with MSYS2.
 
 ## Viewing files
 

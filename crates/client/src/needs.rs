@@ -56,12 +56,7 @@ pub fn inspect(folder: &Path, compiler: Option<&Path>) -> Needs {
             Needs {
                 made_with: "ESP-IDF".into(),
                 checks: setup::esp_idf(known.next().unwrap_or("ESP32")),
-                first: folder.join("platformio.ini").is_file().then(|| {
-                    "This is also a project of PlatformIO. Blinkwright builds it with ESP-IDF, \
-                     without the libraries that platformio.ini names."
-                        .into()
-                }),
-                first_command: None,
+                ..Needs::default()
             }
         }
         System::Pico => Needs {
@@ -181,25 +176,22 @@ fn other(folder: &Path, project: &Project, compiler: Option<&Path>) -> Needs {
         }
         checks.extend([host(Tool::Cmake, "build"), host(Tool::Ninja, "build")]);
         checks.extend(cube(&text));
-    } else if has("platformio.ini") {
-        needs.made_with = "PlatformIO".into();
-        let link = "https://docs.platformio.org/en/latest/core/installation/index.html";
-        let mut check = Check::sdk("PlatformIO", "build", tools::is_in_path("pio"), link);
-        check.instructions = Some(
-            "PlatformIO brings its own compilers. Blinkwright only starts its command `pio run`.",
-        );
-        checks.push(check);
-    } else if has("Makefile") || has("makefile") {
+    } else if project::makefile::file(folder).is_some()
+        && !(needs_import(&imports) && !tools::is_in_path("make"))
+    {
         needs.made_with = "a makefile".into();
-        checks.push(host(Tool::Compiler, "build"));
-        let link = "https://www.gnu.org/software/make/";
-        checks.push(Check::sdk("make", "build", tools::is_in_path("make"), link));
+        checks.extend([host(Tool::Compiler, "build"), make()]);
     } else if let Some(one) = imports.first() {
         let tool = one.tool.name();
         needs.made_with = tool.into();
         checks.extend([Tool::Compiler, Tool::Cmake, Tool::Ninja].map(|tool| host(tool, "build")));
         needs.first_command = one.builds().then_some("blinkwright import --write");
         needs.first = Some(match one.builds() {
+            true if one.tool == project::import::Tool::Make => {
+                "This computer has no `make`. Import the makefile first. That adds files for \
+                 CMake, with which the project is built here."
+                    .into()
+            }
             true => format!(
                 "Import the project of {tool} first. That adds files with which it is built here."
             ),
@@ -219,10 +211,27 @@ fn other(folder: &Path, project: &Project, compiler: Option<&Path>) -> Needs {
     } else {
         return needs;
     }
-    if needs.made_with != "PlatformIO" {
-        needs.checks.extend(debuggers(folder, project));
-    }
+    needs.checks.extend(debuggers(folder, project));
     needs
+}
+
+/// Whether CMake, which Blinkwright installs, can take the place of make.
+fn needs_import(imports: &[project::import::Candidate]) -> bool {
+    imports.first().is_some_and(|one| one.builds())
+}
+
+fn make() -> Check {
+    let link = "https://www.gnu.org/software/make/";
+    let mut check = Check::sdk("make", "build", tools::is_in_path("make"), link);
+    check.instructions = Some(match std::env::consts::OS {
+        "macos" => "It comes with the Command Line Tools of Apple, which macOS offers to install.",
+        "windows" => {
+            "Windows has no make. Install one, for example with MSYS2, and add its folder to the \
+             search path of Windows."
+        }
+        _ => "Install the package `make` of your Linux distribution.",
+    });
+    check
 }
 
 /// What writes and debugs the program, by the chosen probe and the chip.

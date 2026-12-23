@@ -38,6 +38,88 @@ fn write(folder: &Path, files: &[(&str, &str)]) {
     }
 }
 
+const MAKEFILE: &str = "# tool: [projectgenerator]
+TARGET = blink
+DEBUG = 1
+OPT = -Og
+BUILD_DIR = build
+C_SOURCES = \\
+Core/Src/main.c \\
+Core/Src/system.c
+CXX_SOURCES = $(wildcard App/*.cpp)
+ASM_SOURCES = startup.s
+CPU = -mcpu=cortex-m4
+FPU = -mfpu=fpv4-sp-d16
+MCU = $(CPU) -mthumb $(FPU) -mfloat-abi=hard
+C_DEFS = -DUSE_HAL_DRIVER -D STM32F446xx '-D__weak=__attribute__((weak))'
+C_INCLUDES = -ICore/Inc -I /far/away
+CFLAGS += $(MCU) $(C_DEFS) $(C_INCLUDES) $(OPT) -Wall -fdata-sections -fstack-usage
+ifeq ($(DEBUG), 1)
+CFLAGS += -g -gdwarf-2
+endif
+CFLAGS += -MMD -MP -MF\"$(@:%.o=%.d)\"
+CXXFLAGS = $(CFLAGS) -std=c++20
+LDSCRIPT = STM32F446RETx_FLASH.ld
+LIBS = -lc -lm -lnosys -ldsp
+LDFLAGS = $(MCU) -specs=nano.specs -T$(LDSCRIPT) $(LIBS) -u _printf_float -Wl,-Map=$(BUILD_DIR)/$(TARGET).map,--cref -Wl,--gc-sections
+all: x
+\t$(CC) $(CFLAGS)
+";
+
+#[test]
+fn a_makefile_of_cubemx_becomes_a_cmake_project() {
+    let dir = folder("import-make");
+    write(
+        &dir,
+        &[
+            ("Makefile", MAKEFILE),
+            ("STM32F446RETx_FLASH.ld", ""),
+            ("App/b.cpp", ""),
+            ("App/b.h", ""),
+        ],
+    );
+    // It is built as it is, so that nobody has to import it.
+    assert!(build_command(&dir, &Project::default()).is_some_and(|it| it.starts_with("make")));
+    let found = inspect(&dir).unwrap();
+    let [one] = &found[..] else {
+        panic!("{found:?}")
+    };
+    assert_eq!((one.tool, one.file.as_str()), (Tool::Make, "Makefile"));
+    assert_eq!(one.chip.as_deref(), Some("STM32F446RE"));
+    assert_eq!(one.device, "STM32F446xx");
+    let sources = [
+        "Core/Src/main.c",
+        "Core/Src/system.c",
+        "App/b.cpp",
+        "startup.s",
+    ];
+    assert_eq!(one.sources, sources);
+    assert_eq!(one.includes, ["Core/Inc"]);
+    assert_eq!(one.defines.len(), 3);
+    assert_eq!(one.program.as_deref(), Some("build/blink.elf"));
+    assert!(one.notes[0].contains("/far/away"));
+
+    apply(&dir, &plan(&dir, one, None).unwrap()).unwrap();
+    let lists = fs::read_to_string(dir.join("CMakeLists.txt")).unwrap();
+    for part in [
+        "-mcpu=cortex-m4",
+        "-mfloat-abi=hard",
+        "-Og",
+        "-fstack-usage",
+        "__weak=__attribute__((weak))",
+        "-u _printf_float",
+        "--specs=nano.specs",
+        "-ldsp",
+        "-std=c++20",
+    ] {
+        assert!(lists.contains(part), "{part}: {lists}");
+    }
+    assert!(!lists.contains("-MF") && !lists.contains("--cref"));
+    assert!(build_command(&dir, &Project::default()).is_some_and(|it| it.starts_with("cmake")));
+    assert_eq!(fs::read_to_string(dir.join("Makefile")).unwrap(), MAKEFILE);
+    fs::remove_dir_all(dir).unwrap();
+}
+
 #[test]
 fn cubeide_becomes_a_cmake_project() {
     let dir = folder("cubeide");

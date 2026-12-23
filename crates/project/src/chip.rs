@@ -38,8 +38,10 @@ pub fn suggest_chip(folder: &Path) -> Option<String> {
     let sources: [fn(&str) -> bool; 2] = [
         |name| name == ".cproject",
         |name| {
-            matches!(name, "CMakeLists.txt" | "Makefile" | "platformio.ini")
-                || name.ends_with(".cmake")
+            matches!(
+                name,
+                "CMakeLists.txt" | "Makefile" | "makefile" | "GNUmakefile"
+            ) || name.ends_with(".cmake")
         },
     ];
     let name = |path: &PathBuf| {

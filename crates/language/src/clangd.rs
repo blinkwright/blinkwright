@@ -13,7 +13,16 @@ use serde_json::json;
 use crate::{Client, Event, path_to_uri};
 
 /// Folders that CMake projects, CubeMX and common editors build into.
-const BUILD_FOLDERS: &[&str] = &["", "build", "Build", "out", "cmake-build-debug"];
+const BUILD_FOLDERS: &[&str] = &[
+    "",
+    "build",
+    "Build",
+    "out",
+    "cmake-build-debug",
+    "_build",
+    "bin",
+    "output",
+];
 /// Used for files without build information. Cortex-M4 understands the code of
 /// smaller cores too.
 const FALLBACK_FLAGS: &[&str] = &["--target=arm-none-eabi", "-mcpu=cortex-m4", "-Wall"];

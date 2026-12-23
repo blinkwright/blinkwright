@@ -152,7 +152,7 @@ pub fn run(
     };
     let built = project::program_file(&folder, &project);
     let build = build_folder(&folder, built.as_deref())
-        .ok_or("Build the project once, so that the calls of the compiler are known. This needs a CMake project.")?;
+        .ok_or("Build the project once, so that the calls of the compiler are known. This needs a project with CMake or a makefile.")?;
     let all = entries(&build.join("compile_commands.json"))?;
     let mut report = Report {
         tool: version(&program, is_misra),

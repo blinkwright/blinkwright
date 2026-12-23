@@ -56,6 +56,9 @@ pub(crate) fn other(folder: &Path, output: &str) -> Vec<String> {
     let mut hints: Vec<_> = moved(output).into_iter().collect();
     hints.extend(part_of_another(folder, output));
     hints.extend(missing_compiler(output));
+    hints.extend(no_make(output));
+    hints.extend(undeclared(output));
+    hints.extend(system_calls(output));
     hints.extend(old_types(output));
     hints.extend(old_driver(folder, output));
     if project::system(folder) != project::System::Zephyr {
@@ -99,7 +102,8 @@ fn part_of_another(folder: &Path, output: &str) -> Option<String> {
     })
 }
 
-/// STM32CubeMX can write the path of a compiler into its makefile.
+/// The build command replaces most paths of another computer, but not those in
+/// files that the makefile includes.
 fn missing_compiler(output: &str) -> Option<String> {
     let path = output.lines().find_map(|line| {
         let line = line.strip_prefix("make: ")?;
@@ -111,6 +115,39 @@ fn missing_compiler(output: &str) -> Option<String> {
         "The Makefile names a compiler in {folder}, which is not on this computer. Remove that \
          path from the Makefile, and `make` uses the compiler of Blinkwright."
     ))
+}
+
+/// The words of the shells of Windows and of others.
+fn no_make(output: &str) -> Option<String> {
+    let is_missing = output.contains("'make' is not recognized")
+        || output.contains("make: not found")
+        || output.contains("make: command not found");
+    is_missing.then(|| {
+        "This computer has no `make`. Project settings → What it needs tells how to go on.".into()
+    })
+}
+
+/// GCC 14 made errors of what were warnings for thirty years.
+fn undeclared(output: &str) -> Option<String> {
+    output
+        .contains("[-Wimplicit-function-declaration]")
+        .then(|| {
+            "Newer compilers refuse a function that is used before it was declared. Include its \
+         header, such as `<stdio.h>` for `printf`."
+                .into()
+        })
+}
+
+/// The C library asks for an operating system.
+fn system_calls(output: &str) -> Option<String> {
+    let is_missing = ["_kill", "_getpid", "_sbrk", "_exit"]
+        .iter()
+        .any(|name| output.contains(&format!("undefined reference to `{name}'")));
+    is_missing.then(|| {
+        "The C library looks for functions of an operating system. Add `-specs=nosys.specs` to the \
+         options of the linker, which brings empty ones."
+            .into()
+    })
 }
 
 fn old_types(output: &str) -> Option<String> {

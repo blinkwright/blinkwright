@@ -160,7 +160,15 @@ impl Guide {
         // Importing vendor files needs a visible choice in the chip step.
         let folder = folder.filter(|folder| matches!(project::cubemx::inspect(folder), Ok(None)));
         let folder = folder
-            .filter(|folder| project::import::inspect(folder).is_ok_and(|found| found.is_empty()));
+            // A makefile can also be used as it is.
+            .filter(|folder| {
+                let found = project::import::inspect(folder);
+                found.is_ok_and(|found| {
+                    found
+                        .iter()
+                        .all(|one| one.tool == project::import::Tool::Make)
+                })
+            });
         let chip = folder.and_then(project::suggest_chip);
         let project = self.project.clone();
         if let (false, Some(chip)) = (chosen, chip) {

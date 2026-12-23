@@ -168,9 +168,9 @@ impl ProjectForm {
             };
             lines.push(self.target_option("chosen", &chosen, about, cx));
         }
-        if import_view::offers(&self.imports, self.project.read(cx)) {
+        let import = import_view::offers(&self.imports, self.project.read(cx)).then(|| {
             let (project, imports) = (self.project.clone(), self.imports.clone());
-            lines.push(option(
+            option(
                 "import-project",
                 format!("Import from {}…", import_view::tools(&imports)),
                 Some("See first what is added to this folder".into()),
@@ -179,9 +179,15 @@ impl ProjectForm {
                     import_view::open(project.clone(), imports.clone(), window, cx);
                 },
                 cx,
-            ));
+            )
+        });
+        let suggested = suggestion.map(|chip| self.suggested(chip, cx));
+        // A makefile is built as it is, so its import can wait.
+        let is_make = |one: &project::import::Candidate| one.tool == project::import::Tool::Make;
+        match self.imports.iter().all(is_make) {
+            true => lines.extend(suggested.into_iter().chain(import)),
+            false => lines.extend(import.into_iter().chain(suggested)),
         }
-        lines.extend(suggestion.map(|chip| self.suggested(chip, cx)));
         lines
             .into_iter()
             .map(IntoElement::into_any_element)
@@ -202,7 +208,11 @@ impl ProjectForm {
                         cx,
                     );
                 }
-                "Generate CMake files in CubeMX to enable import."
+                match self.imports.is_empty() {
+                    true => "Generate CMake files in CubeMX to enable import.",
+                    // Such as a makefile, which is built as it is.
+                    false => "Found in the files of this project",
+                }
             }
             _ => "Found in the files of this project",
         };

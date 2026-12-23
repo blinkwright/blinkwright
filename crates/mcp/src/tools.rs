@@ -903,8 +903,8 @@ const TOOLS: &[Tool] = &[
         name: "inspect_project_import",
         title: "Inspect projects of other tools",
         level: Level::Observe,
-        description: "Read the configurations of STM32CubeIDE, Keil and IAR projects in the \
-                      current folder: chip, sources, definitions, and what does not come along. \
+        description: "Read the configurations of STM32CubeIDE, Keil and IAR projects and of a \
+                      makefile of STM32CubeMX in the current folder: chip, sources, definitions, and what does not come along. \
                       Writes and runs nothing.",
         properties: || json!({}),
         required: &[],

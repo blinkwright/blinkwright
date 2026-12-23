@@ -165,3 +165,14 @@ Their compilers cost money and run only on some systems. The owner asked for a w
 - **Nothing of the project is changed.** Words that GCC does not know, such as `__weak` or `__irq`, are explained to it in a header of our own.
 - **No guess.** A compiled library, assembly or a structure with `__packed` in front is named in the import. A wrong guess would build, and fail on the board.
 - **Only debugging stays possible**, for those who must keep the same compiler, such as for a certified product. Building with the compiler of Keil or IAR from here is planned.
+
+## 22. No PlatformIO
+
+PlatformIO is a framework of its own, with its own compilers, packages and boards. The owner decided not to support it: Blinkwright works with the software of the manufacturers. A folder with only a `platformio.ini` has no build command here. If it is also a project of ESP-IDF, it is opened as one.
+
+## 23. Makefiles are built as they are
+
+- **`make` stays the build**, because many makefiles do more than compile. An import would lose that.
+- **Paths of another computer are replaced in the command**, such as `make GCC_PATH=`, and only if the compiler is not there. The makefile is not changed, and the command is visible in the output.
+- **What `make -n` prints tells how each file is compiled.** After a build, it is asked once more with `-n -B`, which compiles nothing. This needs no other program such as Bear. It is done only if the command is a single call of make.
+- **Only the makefile of STM32CubeMX can be imported for CMake**, because it lists its files by name. This helps on Windows, which has no make, while Blinkwright installs CMake and Ninja itself.
