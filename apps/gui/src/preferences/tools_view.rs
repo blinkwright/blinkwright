@@ -2,7 +2,9 @@
 //! the others.
 
 mod licence;
+mod packages;
 mod starter;
+pub(crate) use packages::{PackagesView, packages_view};
 pub(crate) use starter::{StarterTools, Subject, starter_tools};
 
 use std::{

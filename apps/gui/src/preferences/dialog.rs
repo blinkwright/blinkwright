@@ -19,7 +19,7 @@ use super::{
     controls::{choice, muted, nav_item, row, setting, title, two_columns},
     get,
     project_form::ProjectForm,
-    tools_view::{self, ToolsView},
+    tools_view::{self, PackagesView, ToolsView, packages_view},
 };
 use crate::{assets, debug::Session};
 
@@ -29,6 +29,7 @@ pub enum Page {
     Editing,
     Assistance,
     Tools,
+    Packages,
     Target,
     Needs,
     Probe,
@@ -41,11 +42,12 @@ pub enum Page {
 }
 
 impl Page {
-    pub const USER: [Self; 4] = [
+    pub const USER: [Self; 5] = [
         Self::Appearance,
         Self::Editing,
         Self::Assistance,
         Self::Tools,
+        Self::Packages,
     ];
     pub const PROJECT: [Self; 9] = [
         Self::Target,
@@ -65,6 +67,7 @@ impl Page {
             Self::Editing => "Editing",
             Self::Assistance => "Code assistance",
             Self::Tools => "Tools",
+            Self::Packages => "Packages",
             Self::Target => "Target",
             Self::Needs => "What it needs",
             Self::Memory => "Memory",
@@ -82,7 +85,8 @@ impl Page {
             Self::Appearance => Icon::new(IconName::Palette),
             Self::Editing => Icon::new(IconName::FileText),
             Self::Assistance => Icon::new(IconName::BookOpen),
-            Self::Tools => Icon::new(IconName::HardDrive),
+            Self::Tools => Icon::new(IconName::Settings2),
+            Self::Packages => Icon::new(IconName::HardDrive),
             Self::Target => Icon::new(IconName::Cpu),
             Self::Needs => Icon::new(IconName::HardDrive),
             Self::Memory => Icon::new(IconName::LayoutDashboard),
@@ -101,6 +105,7 @@ impl Page {
             Self::Editing => "How the editor behaves while you write.",
             Self::Assistance => "Suggestions and errors while you write C and C++.",
             Self::Tools => "Programs that Blinkwright works with.",
+            Self::Packages => "Compilers and SDKs on this computer, and the room they take.",
             Self::Memory => "Who gets how much of the flash and the RAM.",
             Self::Options => "What Kconfig describes: stacks, drivers, logging and more.",
             Self::Devices => "What is on, which pins it uses, and settings such as the baud rate.",
@@ -122,6 +127,8 @@ struct SettingsView {
     /// `None` for the settings of Blinkwright.
     project: Option<(SharedString, Entity<ProjectForm>)>,
     tools: Entity<ToolsView>,
+    /// Made when its page opens, because it reads many files.
+    packages: Option<Entity<PackagesView>>,
 }
 
 pub fn open(page: Page, session: &Entity<Session>, window: &mut Window, cx: &mut App) {
@@ -156,6 +163,7 @@ pub fn open(page: Page, session: &Entity<Session>, window: &mut Window, cx: &mut
             session,
             project,
             tools,
+            packages: None,
         }
     });
     // Two columns of names need more room.
@@ -233,7 +241,7 @@ impl SettingsView {
         )
     }
 
-    fn content(&self, cx: &mut Context<Self>) -> AnyElement {
+    fn content(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let settings = get(cx).clone();
         let form = self.project.as_ref().map(|(_, form)| form.clone());
         match (self.page, form) {
@@ -249,6 +257,10 @@ impl SettingsView {
             (Page::Editing, _) => editing(&settings, cx).into_any_element(),
             (Page::Assistance, _) => assistance(&settings, cx).into_any_element(),
             (Page::Tools, _) => self.tools.clone().into_any_element(),
+            (Page::Packages, _) => {
+                let view = self.packages.get_or_insert_with(|| packages_view(cx));
+                view.clone().into_any_element()
+            }
             _ => appearance(&settings, cx).into_any_element(),
         }
     }
@@ -257,7 +269,8 @@ impl SettingsView {
 impl Render for SettingsView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let content = self.content(cx);
-        let own = Page::USER.contains(&self.page) && self.page != Page::Tools;
+        let own =
+            Page::USER.contains(&self.page) && !matches!(self.page, Page::Tools | Page::Packages);
         let changed = *get(cx) != defaults(get(cx));
         // The list of chips scrolls by itself.
         let scrolls = self.page != Page::Target;

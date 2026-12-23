@@ -2,7 +2,7 @@
 
 # Features
 
-**166 of 201 done**, 13 in preview. The order of work is in the [roadmap](roadmap.md).
+**167 of 201 done**, 13 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -193,7 +193,7 @@
 
 ## Build and flash
 
-36 of 50 done
+37 of 50 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -239,7 +239,7 @@
 | Create and open projects of STM32CubeMX2<br><sub>The CMake export, with its chip, build, registers and generated files. Generated again without its window. Tried with one project for the STM32C5A3ZG, also generated again and with Debug and Release. It was built but not run on a chip. With TrustZone, projects for the STM32G564RE were built as secure and as non-secure, but not run. The export for Keil (CMSIS solution) cannot be opened</sub> | ◐ Preview | More hardware |
 | Recognise a project of another tool, and list what it needs and what is missing<br><sub>Zephyr, nRF Connect SDK, ESP-IDF, Pico SDK, STM32CubeMX, STM32CubeIDE, Keil, IAR, CMake and make. Compared with the builds of 14 real projects on macOS. The compiler that a makefile names by a path is not checked</sub> | [● Done](../apps/cli/tests/starters.rs) | Open any project |
 | Install everything that an opened project needs with one button<br><sub>Tried on macOS with missing parts of Zephyr. A whole SDK and several tools at once were not tried from an opened project, nor on Windows and Linux. The J-Link software, make, Git and Python come from their websites</sub> | ◐ Preview | Open any project |
-| One page for all packages and SDKs: install, see their size, keep several versions, remove | ○ Planned | Open any project |
+| One page for all packages and SDKs: install, see their size, keep several versions, remove<br><sub>Only the nRF Connect SDK can be installed in a version of choice. SDKs of other programs are shown, not removed. Tried on macOS with small packages made for the test, not on Windows and Linux</sub> | [● Done](../crates/tools/src/packages.rs) | Open any project |
 | Build projects of Keil and IAR with the Arm GNU compiler<br><sub>The import writes a startup file and a linker script from those of the project. Two of the built programs were started with the emulated chip, none on a board. Compiled libraries and assembly are left out with a note. Chips other than STM32 only from Keil</sub> | ◐ Preview | Open any project |
 | Build projects of Keil and IAR with their own compiler, for those who have a licence | ○ Planned | Open any project |
 | Open projects with a makefile, such as those of STM32CubeMX, without a build command | ○ Planned | Open any project |

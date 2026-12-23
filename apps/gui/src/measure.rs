@@ -1215,6 +1215,35 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
             cx.update(|_, cx| cx.quit())?;
             return Ok(());
         }
+        if env::var_os("BLINKWRIGHT_PACKAGES").is_some() {
+            cx.update(|window, cx| {
+                window.close_dialog(cx);
+                workbench.update(cx, |this, cx| {
+                    this.open_settings(Page::Packages, window, cx)
+                });
+            })?;
+            wait(cx, Duration::from_secs(12)).await;
+            for (theme, name) in [
+                (ThemeMode::Light, "packages-light"),
+                (ThemeMode::Dark, "packages"),
+            ] {
+                cx.update(|window, cx| Theme::change(theme, Some(window), cx))?;
+                wait(cx, SETTLE).await;
+                picture(name, cx).await?;
+            }
+            // The first button that removes something. It asks, and with `remove`
+            // it does it, so only with settings of its own.
+            click(MouseButton::Left, point(px(1072.), px(262.)), cx)?;
+            wait(cx, SETTLE).await;
+            picture("packages-remove", cx).await?;
+            if env::var_os("BLINKWRIGHT_PACKAGES").is_some_and(|value| value == "remove") {
+                click(MouseButton::Left, point(px(916.), px(280.)), cx)?;
+                wait(cx, Duration::from_secs(8)).await;
+                picture("packages-removed", cx).await?;
+            }
+            cx.update(|_, cx| cx.quit())?;
+            return Ok(());
+        }
         // Needs a project where something is missing.
         if env::var_os("BLINKWRIGHT_NEEDS").is_some() {
             wait(cx, SETTLE * 6).await;

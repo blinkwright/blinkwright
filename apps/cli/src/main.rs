@@ -18,7 +18,7 @@ use std::{
 use api::*;
 use arguments::{
     Arguments, Break, Command, ConfigCommand, DevicesCommand, MemoryCommand, OptionsCommand,
-    PeripheralCommand, SdkCommand, StateAction,
+    PackagesCommand, PeripheralCommand, SdkCommand, StateAction,
 };
 use clap::Parser as _;
 use client::Client;
@@ -998,6 +998,10 @@ fn run(arguments: Arguments) -> Result<bool> {
             sdk(&folder, command, json)?;
             Ok(true)
         }
+        Command::Packages { command } => {
+            packages(command, json)?;
+            Ok(true)
+        }
         Command::Needs {
             install,
             accept_licence,
@@ -1093,6 +1097,58 @@ fn find_tools() -> [(Tool, Option<PathBuf>); 16] {
         };
         (tool, tools::find(tool, configured))
     })
+}
+
+fn packages(command: Option<PackagesCommand>, json: bool) -> Result<()> {
+    use client::packages::{list, size_name};
+    if let Some(PackagesCommand::Remove { id }) = command {
+        let found = list(false).into_iter().find(|one| one.package.id == id);
+        tools::remove_package(&id).map_err(|why| why.to_string())?;
+        if json {
+            print_json(&serde_json::json!({ "removed": id }));
+            return Ok(());
+        }
+        print_line(&format!("Removed {id}"));
+        for project in found.map(|one| one.projects).unwrap_or_default() {
+            print_line(&format!("  {} asks for it", project.display()));
+        }
+        return Ok(());
+    }
+    let list = list(true);
+    if json {
+        print_json(&list);
+        return Ok(());
+    }
+    let (own, others): (Vec<_>, Vec<_>) = list.iter().partition(|one| one.package.managed);
+    let total = own.iter().filter_map(|one| one.package.size).sum();
+    print_line(&format!("Installed by Blinkwright: {}", size_name(total)));
+    for one in own {
+        let (package, size) = (&one.package, one.package.size.unwrap_or_default());
+        let mark = if package.used { "*" } else { " " };
+        let title = package.title();
+        print_line(&format!(
+            "{mark} {:<24} {:>8}  {title}",
+            package.id,
+            size_name(size)
+        ));
+        for project in &one.projects {
+            print_line(&format!("    {} asks for it", project.display()));
+        }
+    }
+    if !others.is_empty() {
+        print_line("From other programs, which also remove them:");
+    }
+    for one in others {
+        let (package, size) = (&one.package, one.package.size.unwrap_or_default());
+        let mark = if package.used { "*" } else { " " };
+        let (title, folder) = (package.title(), package.folder.display());
+        print_line(&format!(
+            "{mark} {title:<24} {:>8}  {folder}",
+            size_name(size)
+        ));
+    }
+    print_line("\n* is in use. Delete one with `blinkwright packages remove <id>`");
+    Ok(())
 }
 
 /// Shows the parts that the project needs. False if one for the build is missing.
@@ -1515,6 +1571,7 @@ impl Session {
             | Command::NewBoard { .. }
             | Command::Sdk { .. }
             | Command::Needs { .. }
+            | Command::Packages { .. }
             | Command::Doctor
             | Command::Install { .. }
             | Command::Mcp { .. } => {

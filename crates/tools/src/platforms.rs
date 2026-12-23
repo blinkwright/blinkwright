@@ -55,6 +55,11 @@ pub(crate) fn own(id: &str) -> Option<PathBuf> {
     folder.join(COMPLETE).is_file().then_some(folder)
 }
 
+/// Whether nothing of a package is missing. Others are put in place at once.
+pub(crate) fn is_finished(folder: &Path, kind: &str) -> bool {
+    !["ncs", "zephyr", "esp-idf"].contains(&kind) || folder.join(COMPLETE).is_file()
+}
+
 /// The versions of Nordic's SDK that Blinkwright installed, the newest first.
 pub(crate) fn nordic() -> Vec<PathBuf> {
     let tools = install::tools_folder();

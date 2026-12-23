@@ -8,6 +8,7 @@ mod install;
 mod makers;
 mod modules;
 mod nordic;
+mod packages;
 mod pico;
 mod platforms;
 mod registers;
@@ -38,6 +39,7 @@ pub use makers::{FIRST_MAKERS, GENERIC_MAKER, family, maker, maker_of};
 pub use modules::{
     install_modules, is_missing_module, missing_modules, module_path, note_missing_modules,
 };
+pub use packages::{Package, measure, packages, remove_package};
 pub use pico::{PicoBoard, missing_pico_sdk, pico, pico_boards, pico_sdk, pico_version};
 pub use platforms::{
     NORDIC_ON_DISK, NORDIC_SIZE, NORDIC_VERSIONS, check_nordic, has_git, has_python, install_nordic,

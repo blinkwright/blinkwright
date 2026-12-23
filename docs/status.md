@@ -58,7 +58,8 @@ The details are in [hardware.md](hardware.md).
   | platformio-esp32s3-blink | Not built: it needs an older ESP-IDF, which the build now explains. PlatformIO itself is not known |
 
   - What an opened project needs is one list with one button: `crates/client/src/needs.rs` finds it, `apps/gui/src/preferences/tools_view/starter.rs` shows it, `blinkwright needs` and MCP `list_project_needs` tell the same. The list was compared with the builds of these projects. The button was clicked in the window for `segger`. A whole SDK was not installed this way, and no computer without tools was tried.
-  - Next come one page for all packages, and projects with a makefile or of PlatformIO.
+  - All packages are on one page: `crates/tools/src/packages.rs` finds and removes them, `crates/client/src/packages.rs` adds the projects, `apps/gui/src/preferences/tools_view/packages.rs` shows them. Removing was tried in the window and by tests, with small packages made for that, and not with a real SDK. Sizes of 15 GB were read in 6 seconds.
+  - Next come projects with a makefile or of PlatformIO.
   - Projects of Keil and IAR are built with GCC: `crates/project/src/import/gcc.rs` makes a startup file from the table of interrupts of the project, and a linker script from its memory. Tried by building, with GCC 16:
 
     | Projects | Built | The others |

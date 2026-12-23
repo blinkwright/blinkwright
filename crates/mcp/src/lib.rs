@@ -380,6 +380,7 @@ mod tests {
         assert!(names(Level::Modify).contains(&"import_cubemx".into()));
         assert!(observe.contains(&"check_starter".into()));
         assert!(observe.contains(&"list_project_needs".into()));
+        assert!(observe.contains(&"list_packages".into()));
         assert!(!control.contains(&"install_starter_tool".into()));
         assert!(names(Level::Modify).contains(&"install_starter_tool".into()));
         assert!(!control.contains(&"create_project".into()));

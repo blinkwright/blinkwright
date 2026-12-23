@@ -387,7 +387,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** Open a folder made with another tool, see what it needs, get that with one button, and build. For STM32, Nordic, Raspberry Pi Pico and ESP32.
 
-1 of 9 functions done, 2 in preview.
+2 of 9 functions done, 2 in preview.
 
 ### Work to do
 
@@ -402,7 +402,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 - [x] Recognise a project of another tool, and list what it needs and what is missing
 - [ ] Install everything that an opened project needs with one button *(preview)*
-- [ ] One page for all packages and SDKs: install, see their size, keep several versions, remove
+- [x] One page for all packages and SDKs: install, see their size, keep several versions, remove
 - [ ] Build projects of Keil and IAR with the Arm GNU compiler *(preview)*
 - [ ] Build projects of Keil and IAR with their own compiler, for those who have a licence
 - [ ] Open projects with a makefile, such as those of STM32CubeMX, without a build command

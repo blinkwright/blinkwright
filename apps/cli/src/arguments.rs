@@ -307,6 +307,11 @@ pub enum Command {
         #[arg(long, alias = "accept-license", requires = "install")]
         accept_licence: bool,
     },
+    /// Show installed packages and SDKs with their size on the disk
+    Packages {
+        #[command(subcommand)]
+        command: Option<PackagesCommand>,
+    },
     /// Write the project file: which chip, and how to reach it
     Init {
         /// For example STM32F407VG. Found in the project files otherwise
@@ -884,6 +889,15 @@ pub enum SdkCommand {
     Install {
         /// Such as 2.9.2
         version: String,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum PackagesCommand {
+    /// Delete one that Blinkwright has installed
+    Remove {
+        /// The first column of `packages`, such as ncs-2.9.2
+        id: String,
     },
 }
 

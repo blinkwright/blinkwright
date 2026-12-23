@@ -132,6 +132,17 @@ blinkwright needs --install         # installs it. `--accept-licence` for STM32C
 
 MCP has `list_project_needs`. Only the user installs.
 
+### Installed packages
+
+*Settings → Packages* lists the compilers and SDKs on this computer with the room they take. It installs others, also several versions of the nRF Connect SDK, and removes what Blinkwright has installed. Before that it tells how much is freed, which of the projects opened lately ask for this version, and whether it can be installed again. Packages of other programs, such as those in `~/ncs` or of STM32CubeMX, are only shown.
+
+```sh
+blinkwright packages                    # `*` is in use
+blinkwright packages remove ncs-2.9.2   # deletes it at once, without a question
+```
+
+What an installation has left that was cut off is listed too, as *Rest of …*. MCP has `list_packages`. Only the user removes one.
+
 ### Versions of the nRF Connect SDK
 
 Several versions of Zephyr and of the nRF Connect SDK can stay side by side. *Project settings → Target → Version of Zephyr* chooses the one for this project, and installs others from 2.8.0 on. An SDK takes about 3 GB on the disk and some minutes. If `west.yml` or the settings of VS Code in the project name a version, the page offers it.
@@ -613,6 +624,7 @@ blinkwright new <name> --board <id>         Create a new child folder
 blinkwright new <name> --sample <id> --zephyr-board <id>
 blinkwright sdk [use <id> | install <version>]   Versions of Zephyr for this project
 blinkwright needs [--install [--accept-licence]]   What this project needs, and install what is missing
+blinkwright packages [remove <id>]          Installed packages with their size, and delete one
 blinkwright init [--chip <name> | --board <name>] [--probe <id>] [--interface swd|jtag] [--speed <kHz>]
 blinkwright doctor                          Which programs are installed, and their versions
 blinkwright install --board ID              Install missing managed tools for this starter
@@ -936,6 +948,7 @@ The assistant works in the same session as the window, so you see each stop and 
 | `inspect_project_import` | Observe | Configurations of STM32CubeIDE, Keil and IAR projects in the current folder |
 | `import_project` | Modify | Import one `configuration`. Existing files stay |
 | `list_project_needs` | Observe | What the open project needs to be built, whichever tool made it, and what is missing |
+| `list_packages` | Observe | Installed packages and SDKs with their size, and the projects that ask for them |
 | `check_starter` | Observe | Check tools for a board ID without creating files |
 | `list_starters` | Observe | Offline starter IDs, frameworks and tool requirements |
 | `create_project` | Modify | Create a new child directory using `name` and either `board` or `chip` (with CubeMX) without changing the active project. `git` also creates a repository |

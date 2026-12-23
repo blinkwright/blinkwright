@@ -1178,6 +1178,15 @@ const TOOLS: &[Tool] = &[
         run: |chip, _| to_json(&client::needs::needs(&chip.path("."))),
     },
     Tool {
+        name: "list_packages",
+        title: "List installed packages",
+        level: Level::Observe,
+        description: "Packages and SDKs on this computer with their size in bytes, whether Blinkwright installed and uses them, and which projects opened lately ask for them. Only the user removes one: in Settings → Packages, or with `blinkwright packages remove <id>`.",
+        properties: || json!({}),
+        required: &[],
+        run: |_, _| to_json(&client::packages::list(true)),
+    },
+    Tool {
         name: "check_starter",
         title: "Check starter requirements",
         level: Level::Observe,
