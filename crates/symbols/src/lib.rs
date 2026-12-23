@@ -100,10 +100,14 @@ pub struct Program {
     symbols: HashMap<String, u32>,
     /// Symbols that are only numbers, not places in the program.
     constants: HashSet<String>,
+    /// Symbols of sections without code, such as the end of a stack.
+    names_no_code: HashSet<String>,
     /// Address and length of all parts in flash, with their content.
     sections: Vec<(u32, Vec<u8>)>,
     /// Where the variables are, without places kept free for stack and heap.
     data: Vec<Range<u32>>,
+    /// The part of `data` that also has functions.
+    functions_in_data: Vec<Range<u32>>,
 }
 
 #[derive(Debug)]
@@ -221,10 +225,11 @@ impl Program {
     /// The function around an address and all of its code, with the constants
     /// behind it. Also for assembly, which has only a name.
     pub fn code_around(&self, address: u32) -> Option<(&str, Range<u32>)> {
-        let section = self.sections.iter().find_map(|(start, content)| {
-            let range = *start..*start + content.len() as u32;
-            range.contains(&address).then_some(range)
-        })?;
+        let sections = self.sections.iter();
+        let section = sections
+            .map(|(start, content)| *start..*start + content.len() as u32)
+            .chain(self.functions_in_data.iter().cloned())
+            .find(|range| range.contains(&address))?;
         let after = |start: &u32| *start > address && *start < section.end;
         let next = self.labels().map(|(_, start)| *start).filter(after).min();
         let end = next.unwrap_or(section.end);

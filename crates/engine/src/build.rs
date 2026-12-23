@@ -90,14 +90,71 @@ impl Job {
         }
     }
 
-    /// Writes the program with the tools of the framework.
-    pub fn flash(self, worker: SyncSender<Incoming>) {
+    /// Writes the program with the tools of the framework. `port` was open, and
+    /// will be again.
+    pub fn flash(self, worker: SyncSender<Incoming>, port: Option<String>) {
         thread::spawn(move || {
             let (success, _) = self.run(&worker, None);
+            #[cfg(windows)]
+            let success = success || self.copy_to_drive(&worker);
+            if let Some(port) = port.filter(|_| success) {
+                wait_for_port(&port);
+            }
             worker
                 .send(Incoming::Written(self.client, self.id, success))
                 .ok();
         });
+    }
+
+    /// Writes a Pico without `picotool`, which has no driver here for the RP2040.
+    #[cfg(windows)]
+    fn copy_to_drive(&self, worker: &SyncSender<Incoming>) -> bool {
+        if project::system(&self.folder) != System::Pico {
+            return false;
+        }
+        let tell = |text: String| worker.send(Incoming::Output(text)).ok();
+        let written = (|| {
+            let Some(drive) = crate::uf2::find()? else {
+                return Ok(false);
+            };
+            tell(format!(
+                "Windows has no driver for picotool here, and none is needed: the program is \
+                 copied to the drive {} of the board.\n",
+                drive.display()
+            ));
+            let project = project::Project::load(&self.folder).unwrap_or_default();
+            let program = project::resolve_program(&self.folder, &project).map_err(crate::Error)?;
+            let Some(program) = program else {
+                return error("No built program found. Build the project first.");
+            };
+            let name = format!("blinkwright-{}.uf2", std::process::id());
+            let file = std::env::temp_dir().join(name);
+            let env = environment(&self.folder, self.compiler.as_deref(), None)
+                .map_err(|problem| crate::Error(problem.to_string()))?;
+            let mut convert = Command::new("picotool");
+            convert
+                .args(["uf2", "convert", "--quiet"])
+                .args([&program, &file]);
+            let compiler = self.compiler.as_deref();
+            let (converted, _) = run(&self.folder, convert, compiler, &env, worker, None, None);
+            let copied = match converted {
+                true => crate::uf2::copy(&file, &drive),
+                false => error("picotool could not convert the program for the drive"),
+            };
+            std::fs::remove_file(&file).ok();
+            copied.map(|()| true)
+        })();
+        match written {
+            Ok(true) => {
+                tell("Written. The board has started the program.\n".into());
+                true
+            }
+            Ok(false) => false,
+            Err(problem) => {
+                tell(format!("{problem}\n"));
+                false
+            }
+        }
     }
 
     fn run(
@@ -314,6 +371,15 @@ impl Job {
             }
         }
         success && !cancelled()
+    }
+}
+
+/// A program that has its own USB port brings it back a moment after its start.
+fn wait_for_port(id: &str) {
+    let end = Instant::now() + Duration::from_secs(5);
+    let is_there = || serial::list().is_ok_and(|ports| ports.iter().any(|port| port.id == id));
+    while !id.starts_with("socket://") && !is_there() && Instant::now() < end {
+        thread::sleep(Duration::from_millis(100));
     }
 }
 

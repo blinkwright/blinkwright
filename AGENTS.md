@@ -115,6 +115,7 @@ The interface is what makes Blinkwright better than other IDEs, so clarity comes
 - ESP-IDF refuses to work if it sees `MSYSTEM`, the variable of Git Bash. Programs started from there inherit it.
 - On Windows, a program that was started with Ctrl-C switched off passes this on to all its children. `allow_ctrl_c` in `crates/terminal` switches it on again before the shell starts.
 - On Windows, a serial port on USB sends the line RTS to the chip only when DTR is set after it. Without that, an ESP32 is not reset, and no error tells it. See `reset_esp` in `crates/serial`.
+- A chip with USB of its own, such as the RP2040, prints nothing before the line DTR is set. macOS and Linux set it when a port opens, Windows does not. See `wants_ready` in `crates/serial`. On ESP32 boards the same line holds the boot pin.
 - On Windows, `recv_timeout` of a channel waits about 15 ms, also if asked for one. `thread::sleep` is exact. See `receive_within` in `crates/engine/src/worker.rs`.
 - On Windows, a child process stays when its parent crashes. Start programs of manufacturers only through `Process` in `crates/probe/src/process.rs`.
 - Tests of the window that let the emulated chip run must not use `run_until_parked`, `simulate_input` or `advance_clock`. Samples can arrive faster than a slow computer draws them, and it never returns. Use `settle` and `press`.

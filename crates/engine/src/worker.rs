@@ -275,8 +275,13 @@ impl Worker {
             Incoming::Written(client, id, success) => {
                 self.writing = false;
                 self.tell_state();
+                // The reset shows the start of an ESP32. A Pico would take it
+                // for the end of the listener, and send nothing.
+                let is_esp = self
+                    .project()
+                    .is_ok_and(|project| project::esp_target(&project.target.chip).is_some());
                 if let Some((port, baud)) = self.reopen.take()
-                    && let Err(error) = self.open_serial(port, baud, success)
+                    && let Err(error) = self.open_serial(port, baud, success && is_esp)
                 {
                     self.output(format!("{error}\n"));
                 }
@@ -581,6 +586,10 @@ impl Worker {
         Ok(state)
     }
 
+    fn port_to_reopen(&self) -> Option<String> {
+        self.reopen.as_ref().map(|(port, _)| port.clone())
+    }
+
     fn close_serial(&mut self) {
         if self.terminal.take().is_some() {
             self.tell(&Event::Serial(SerialState::default()));
@@ -642,7 +651,8 @@ impl Worker {
             self.output("Writes over USB. If no board is found, hold its button BOOTSEL while you connect it.\n".into());
             self.writing = true;
             self.tell_state();
-            self.job(command, client, id).flash(self.sender.clone());
+            self.job(command, client, id)
+                .flash(self.sender.clone(), self.port_to_reopen());
             return Ok(true);
         }
         if project::esp_target(&project.target.chip).is_none() {
@@ -668,7 +678,8 @@ impl Worker {
         self.close_serial();
         self.writing = true;
         self.tell_state();
-        self.job(command, client, id).flash(self.sender.clone());
+        self.job(command, client, id)
+            .flash(self.sender.clone(), self.port_to_reopen());
         Ok(true)
     }
 

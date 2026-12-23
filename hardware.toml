@@ -58,7 +58,7 @@ wiring = "Only USB"
 id = "rp2040-jlink"
 chips = "RP2040"
 probe = "J-Link"
-wiring = "SWDIO, SWCLK and GND at the three pins DEBUG, and VTref at 3V3 (pin 36). The board needs USB for its power"
+wiring = "SWDIO, SWCLK and GND at the three pins DEBUG, and VTref at 3V3 (pin 36). The board needs USB for its power. For the serial port, pin 17 of the J-Link at GP0 and pin 5 at GP1"
 
 [[setup]]
 id = "esp32-usb"
@@ -857,3 +857,25 @@ passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoi
 restart = "only for ESP32 so far"
 serial-reset = "only for the USB port of an ESP32"
 threads = "the program has no threads"
+
+[[result]]
+setup = "rp2040-jlink"
+board = "Raspberry Pi Pico"
+date = "2026-12-23"
+version = "0.0.1+38"
+computer = "windows x86_64"
+chip = "RP2040_M0_0"
+probe = "J-Link, SEGGER library 10.16"
+speed_khz = 4000
+voltage_mv = 3253
+passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoint", "live", "live-memory", "watchpoint", "halt", "peripherals", "fault", "reset", "attach-memory", "attach"]
+
+[result.skipped]
+accesses = "not with this chip and probe"
+options = "only STM32 chips have them"
+restart = "only for ESP32 so far"
+serial-reset = "only for the USB port of an ESP32"
+swo = "not with this chip and probe"
+swo-left = "not with this chip and probe"
+threads = "the program has no threads"
+timeline = "not with this chip and probe"

@@ -322,7 +322,7 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
         }
         if env::var_os("BLINKWRIGHT_BOARD").is_some() {
             // Needs firmware/boards/<board> and that board. Fails if a panel
-            // does not show what it should.
+            // does not show what it should. `no-serial` leaves out the serial port.
             let result = board(&workbench, &picture, cx).await;
             println!(
                 "{}",
@@ -1780,18 +1780,23 @@ async fn board(
     }
     picture("board-memory-variables", cx).await?;
 
-    bottom.update(cx, |bottom, cx| bottom.select(Tab::Serial, cx));
-    session.update(cx, |session, cx| session.open_serial(cx));
-    until(workbench, "serial text", cx, |s| {
-        s.serial_text.to_text().contains(names.serial)
-    })
-    .await?;
-    session.update(cx, |session, cx| session.send_serial("x".into(), cx));
-    until(workbench, "serial answer", cx, |s| {
-        s.serial_text.to_text().contains("got x")
-    })
-    .await?;
-    picture("board-serial", cx).await?;
+    // Not every probe is connected to the serial port of its board.
+    if env::var("BLINKWRIGHT_BOARD").is_ok_and(|value| value == "no-serial") {
+        println!("skipped the serial port");
+    } else {
+        bottom.update(cx, |bottom, cx| bottom.select(Tab::Serial, cx));
+        session.update(cx, |session, cx| session.open_serial(cx));
+        until(workbench, "serial text", cx, |s| {
+            s.serial_text.to_text().contains(names.serial)
+        })
+        .await?;
+        session.update(cx, |session, cx| session.send_serial("x".into(), cx));
+        until(workbench, "serial answer", cx, |s| {
+            s.serial_text.to_text().contains("got x")
+        })
+        .await?;
+        picture("board-serial", cx).await?;
+    }
 
     let other = client::Client::connect_existing(&folder, |_| {})?;
     other.introduce("Helper");
@@ -1998,6 +2003,8 @@ impl Names {
     fn of(folder: &std::path::Path) -> &'static Self {
         if folder.ends_with("nrf52dk") {
             &NORDIC
+        } else if folder.ends_with("pico") {
+            &PICO
         } else if folder.join("prj.conf").is_file() {
             &ZEPHYR
         } else if folder.join("sdkconfig").is_file() {
@@ -2033,6 +2040,18 @@ const NORDIC: Names = Names {
     received: &["UART0.RXD"],
     search: "timer0.pre",
     code: "NRF_TIMER0->INTENSET",
+    options: false,
+    ..STM32
+};
+
+const PICO: Names = Names {
+    filter: ("TICKS_MS", "ticks_ms"),
+    script: None,
+    timer: "PWM.CH7_CSR",
+    others: &["PWM.CH7_CTR", "UART0.UARTIBRD"],
+    received: &["UART0.UARTDR"],
+    search: "ch7_c",
+    code: "PWM->CH7_CSR",
     options: false,
     ..STM32
 };

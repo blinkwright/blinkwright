@@ -44,6 +44,7 @@ mod shell;
 mod size_view;
 mod start;
 mod targets;
+mod turns;
 mod vendor_tools;
 mod wizard;
 mod workbench;

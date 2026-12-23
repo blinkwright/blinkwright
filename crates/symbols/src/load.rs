@@ -6,7 +6,10 @@ use gimli::{
     AttributeValue, DebugInfoOffset, DebuggingInformationEntry, DwAt, EndianSlice, EntriesTreeNode,
     LittleEndian, Operation, Reader as _, UnitOffset, UnitSectionOffset, constants as dw,
 };
-use object::{Object, ObjectSection, ObjectSymbol, SectionFlags, SymbolKind, SymbolSection};
+use object::{
+    Object, ObjectSection, ObjectSymbol, SectionFlags, SymbolKind, SymbolSection,
+    read::elf::ProgramHeader as _,
+};
 
 use crate::{
     Architecture, Error, Function, Inlined, Local, Location, Program, Result, Storage, Variable,
@@ -55,31 +58,42 @@ impl Program {
                 if symbol.section() == SymbolSection::Absolute {
                     program.constants.insert(name.to_owned());
                 }
+                let section = symbol.section_index();
+                let section = section.and_then(|index| elf.section_by_index(index).ok());
+                if section.is_some_and(|section| !has_code(&section)) {
+                    program.names_no_code.insert(name.to_owned());
+                }
                 program
                     .symbols
                     .insert(name.to_owned(), symbol.address() as u32 & mask);
             }
         }
+        let copied = copied_variables(&elf);
         for section in elf.sections() {
             let SectionFlags::Elf { sh_flags, .. } = section.flags() else {
                 continue;
             };
-            let writable = sh_flags.0 & object::elf::SHF_WRITE.0 != 0;
+            let start = section.address() as u32;
+            // The Pico SDK puts functions among the variables, and the linker
+            // then calls all of them code.
+            let mixed = copied.iter().any(|range| range.contains(&start));
+            let writable = mixed || sh_flags.0 & object::elf::SHF_WRITE.0 != 0;
             let loaded = sh_flags.0 & object::elf::SHF_ALLOC.0 != 0;
             let name = section.name().unwrap_or_default();
             let reserved = name.contains("stack") || name.contains("heap");
             if loaded && writable && !reserved && section.size() > 0 {
-                let start = section.address() as u32;
-                program.data.push(start..start + section.size() as u32);
+                let range = start..start + section.size() as u32;
+                if sh_flags.0 & object::elf::SHF_EXECINSTR.0 != 0 {
+                    program.functions_in_data.push(range.clone());
+                }
+                program.data.push(range);
             }
             if loaded
                 && !writable
                 && let Ok(content) = section.data()
                 && !content.is_empty()
             {
-                program
-                    .sections
-                    .push((section.address() as u32, content.to_vec()));
+                program.sections.push((start, content.to_vec()));
             }
         }
 
@@ -122,6 +136,34 @@ impl Program {
                 .or_insert(index);
         }
     }
+}
+
+fn has_code<'d>(section: &impl ObjectSection<'d>) -> bool {
+    match section.flags() {
+        SectionFlags::Elf { sh_flags, .. } => {
+            section.size() > 0 && sh_flags.0 & object::elf::SHF_EXECINSTR.0 != 0
+        }
+        _ => true,
+    }
+}
+
+/// The memory that the start of the program fills from the flash, and that the
+/// program changes later.
+fn copied_variables(elf: &object::File<'_>) -> Vec<Range<u32>> {
+    let object::File::Elf32(elf) = elf else {
+        return Vec::new();
+    };
+    let endian = elf.endian();
+    let headers = elf.elf_program_headers().iter();
+    let copied = headers.filter(|header| {
+        header.p_type(endian) == object::elf::PT_LOAD
+            && header.p_flags(endian).0 & object::elf::PF_W.0 != 0
+            && header.p_vaddr(endian) != header.p_paddr(endian)
+    });
+    let range = |start: u32, length: u32| start..start.saturating_add(length);
+    copied
+        .map(|header| range(header.p_vaddr(endian), header.p_memsz(endian)))
+        .collect()
 }
 
 struct Loader<'a, 'p> {

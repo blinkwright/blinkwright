@@ -1,6 +1,7 @@
 //! STM32CubeMX2 without its window, through ST's command `cube`.
 
 use std::{
+    ffi::OsString,
     fs, io,
     path::{Path, PathBuf},
     time::Instant,
@@ -36,6 +37,11 @@ impl Cube<'_> {
     fn ask(&self, arguments: &[&str], is_cancelled: &dyn Fn() -> bool) -> Result<Value, String> {
         let mut command = tools::background(&self.program);
         command.arg("mx").args(arguments);
+        // It starts `cube` again by its name alone. A program that ran before
+        // the installation does not see its folder yet.
+        if let Some(path) = with_folder_of(&self.program, std::env::var_os("PATH")) {
+            command.env("PATH", path);
+        }
         answer(&finish(command, is_cancelled)?)
     }
 
@@ -95,6 +101,14 @@ impl Cube<'_> {
         self.call(&arguments)?;
         Ok(())
     }
+}
+
+/// The search path, with the folder of a program first.
+fn with_folder_of(program: &Path, path: Option<OsString>) -> Option<OsString> {
+    let folder = program.parent()?.to_owned();
+    let others = path.unwrap_or_default();
+    let others = std::env::split_paths(&others).filter(|other| *other != folder);
+    std::env::join_paths(std::iter::once(folder.clone()).chain(others)).ok()
 }
 
 /// `cube` writes hints around its answer.
@@ -305,6 +319,15 @@ mod tests {
         });
         let list = serde_json::json!({ "files": list.collect::<Vec<_>>() });
         write(&folder.join(LIST), list.to_string().as_bytes()).unwrap();
+    }
+
+    #[test]
+    fn cubemx2_finds_cube_by_its_name() {
+        let (own, other) = (PathBuf::from("own"), PathBuf::from("other"));
+        let path = std::env::join_paths([&other, &own]).unwrap();
+        let path = with_folder_of(&own.join("cube"), Some(path)).unwrap();
+        let found: Vec<_> = std::env::split_paths(&path).collect();
+        assert_eq!(found, [own, other]);
     }
 
     #[test]

@@ -1,0 +1,8 @@
+[project]
+name = "rainbow"
+
+[target]
+chip = "ESP32"
+
+[debug]
+watch = ["light.hue", "light.brightness", "light.speed"]

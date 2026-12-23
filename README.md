@@ -31,7 +31,7 @@
 </p>
 
 > [!NOTE]
-> **Early development.** The application and board-free debugging can be tried on macOS and Windows today. Selected physical board and probe combinations have been tested through the CLI. Boards on Windows, the application on Linux, broader hardware validation and release packaging are still in progress. See the [current status](docs/status.md) and [hardware evidence](docs/hardware.md).
+> **Early development.** The application and board-free debugging can be tried on macOS and Windows today. Selected physical board and probe combinations have been tested through the CLI. The application on Linux, broader hardware validation and release packaging are still in progress. See the [current status](docs/status.md) and [hardware evidence](docs/hardware.md).
 
 ## What Blinkwright does
 
@@ -118,7 +118,7 @@ Blinkwright integrates vendor software where available, including SEGGER J-Link,
 | Family / environment | Development path |
 | --- | --- |
 | STM32 | Bare-metal or HAL starters, Arm GNU, CMake and Ninja. [Arm's LLVM compiler](docs/commands.md#building-with-llvm) is optional. ST-LINK or J-Link. Create projects for other STM32 with CubeMX or CubeMX2, or open existing CMake projects of both, and makefiles. [Import projects](docs/commands.md#importing-a-project-of-another-tool) of STM32CubeIDE, Keil µVision and IAR, and build them with Arm GNU. |
-| Raspberry Pi RP2040, RP2350 | Projects of the Pico SDK: build, and upload over USB with picotool. No board was tried yet. |
+| Raspberry Pi RP2040, RP2350 | Projects of the Pico SDK: build, upload over USB with picotool, and debug with a J-Link. Both were tried on a Pico with an RP2040. The RP2350 was not tried yet. |
 | Nordic nRF | Zephyr boards, your own boards and samples. [Versions of the nRF Connect SDK](docs/commands.md#versions-of-the-nrf-connect-sdk) side by side, one for each project. Projects of its extension for VS Code open as they are. J-Link and supported ST-LINK workflows. |
 | ESP32 | ESP-IDF starters, Espressif OpenOCD and USB or external JTAG as appropriate for the device. |
 | Emulated targets | QEMU-backed firmware development and regression tests without physical hardware. |
@@ -144,7 +144,7 @@ Other targets and probe combinations are in development. Select the exact chip a
 | Platform | Verification |
 | --- | --- |
 | macOS / Apple Silicon | Desktop and CLI development, automated tests and recorded board tests |
-| Windows 11 | Desktop and CLI built and used with the emulated chip, automated tests. No board connected yet |
+| Windows 11 | Desktop and CLI built and used with the emulated chip, automated tests. Seven boards passed the checks that suit them, see the [status](docs/status.md) |
 | Linux | Non-GUI cross-checks, native acceptance pending |
 
 ## One engine, three interfaces

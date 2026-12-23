@@ -125,6 +125,7 @@ impl ShellView {
                 if known.is_err() {
                     return;
                 }
+                crate::turns::others_first().await;
             }
         });
     }

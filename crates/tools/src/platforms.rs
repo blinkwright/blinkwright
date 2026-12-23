@@ -216,7 +216,7 @@ fn prepare_idf_tools(folder: &Path) -> io::Result<()> {
     fs::create_dir(folder).map_err(|why| {
         io::Error::other(format!(
             "The folder {} for the compilers of ESP-IDF cannot be created: {why}. If it is \
-             there already, move it aside. Or set BLINKWRIGHT_CONFIG to another short folder",
+             there already, move it aside and try again",
             folder.display()
         ))
     })?;

@@ -40,6 +40,8 @@ mod terminal;
 mod threads;
 mod timeline;
 mod timing;
+#[cfg(windows)]
+mod uf2;
 mod vectors;
 mod watch;
 mod worker;

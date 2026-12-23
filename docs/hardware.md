@@ -36,7 +36,7 @@ Without `--record`, the exit code tells whether a check failed, for automated te
 | `nrf52-stlink` | nRF52 | ST-LINK | SWDIO, SWCLK, GND and VDD | Not tested yet |
 | `nrf54-jlink` | nRF54L | The J-Link of a Nordic DK | Only USB | ● all passed, 2026-12-22 |
 | `nrf91-jlink` | nRF91 | The J-Link of a Nordic DK | Only USB | Not tested yet |
-| `rp2040-jlink` | RP2040 | J-Link | SWDIO, SWCLK and GND at the three pins DEBUG, and VTref at 3V3 (pin 36). The board needs USB for its power | Not tested yet |
+| `rp2040-jlink` | RP2040 | J-Link | SWDIO, SWCLK and GND at the three pins DEBUG, and VTref at 3V3 (pin 36). The board needs USB for its power. For the serial port, pin 17 of the J-Link at GP0 and pin 5 at GP1 | ● all passed, 2026-12-23 |
 | `esp32-usb` | ESP32-C3, C5, C6, C61, H2, P4, S3 | Built into the chip | A USB cable at the port marked USB, not UART or COM | ● all passed, 2026-12-23 |
 | `esp32-jlink` | ESP32, ESP32-S2, ESP32-C2 | J-Link | TCK, TMS, TDI, TDO, GND and VTref. The pins are in docs/commands.md | Not tested yet |
 | `esp32-esp-prog` | ESP32, ESP32-S2, ESP32-C2 | ESP-Prog | TCK, TMS, TDI, TDO and GND. The pins are in docs/commands.md | Not tested yet |
@@ -92,6 +92,12 @@ Without `--record`, the exit code tells whether a check failed, for automated te
 ## Results
 
 ● passed, ✗ failed, – not possible with this chip, probe or program
+
+### Raspberry Pi Pico, 2026-12-23
+
+`rp2040-jlink` · RP2040_M0_0 · J-Link, SEGGER library 10.16 at 4000 kHz, 3253 mV · version 0.0.1+38 · windows x86_64
+
+● program · ● verify · ● registers · ● memory · ● step · ● stack · ● breakpoint · ● live · ● live-memory · ● watchpoint · ● halt · – threads · ● peripherals · – options · – swo · – accesses · – timeline · – restart · ● fault · ● reset · ● attach · – swo-left · ● attach-memory · – serial-reset
 
 ### STM32F746G-DISCO, 2026-12-23
 

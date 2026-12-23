@@ -66,6 +66,15 @@ pub fn list() -> io::Result<Vec<PortInfo>> {
     Ok(ports)
 }
 
+/// Whether to say that somebody listens. Chips with USB of their own, such as
+/// the RP2040, send nothing before. macOS and Linux always say it, Windows only
+/// if asked. On the boards of an ESP32, the same line holds its boot pin.
+fn wants_ready(ports: &[PortInfo], id: &str) -> bool {
+    ports
+        .iter()
+        .any(|port| port.id == id && port.usb && !port.esp)
+}
+
 enum Line {
     Serial(Box<dyn SerialPort>),
     Socket(TcpStream),
@@ -98,7 +107,11 @@ impl Port {
                 (Line::Socket(stream), Box::new(reader))
             }
             None => {
-                let port = serialport::new(id, baud).timeout(WAIT).open()?;
+                let mut port = serialport::new(id, baud).timeout(WAIT).open()?;
+                if cfg!(windows) && wants_ready(&list().unwrap_or_default(), id) {
+                    // Not every driver has this line.
+                    port.write_data_terminal_ready(true).ok();
+                }
                 let reader = port.try_clone()?;
                 (Line::Serial(port), Box::new(reader))
             }
@@ -182,6 +195,26 @@ mod tests {
     use std::net::TcpListener;
 
     use super::*;
+
+    #[test]
+    fn tells_only_chips_with_usb_that_somebody_listens() {
+        let port = |id: &str, usb, esp| PortInfo {
+            id: id.into(),
+            name: id.into(),
+            usb,
+            esp,
+            serial_number: None,
+        };
+        let ports = [
+            port("COM1", false, false),
+            port("COM11", true, false),
+            port("COM12", true, true),
+        ];
+        assert!(wants_ready(&ports, "COM11"));
+        for other in ["COM1", "COM12", "COM2"] {
+            assert!(!wants_ready(&ports, other), "{other}");
+        }
+    }
 
     /// The other end sees that the thread has closed its copy too.
     #[test]

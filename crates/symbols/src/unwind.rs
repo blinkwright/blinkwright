@@ -208,6 +208,7 @@ impl Program {
     /// Assembly functions have only a name in the symbol table.
     fn symbol_before(&self, address: u32) -> Option<String> {
         self.labels()
+            .filter(|(name, _)| !self.names_no_code.contains(*name))
             .filter(|(_, start)| address >= **start && address - **start < 0x1000)
             .max_by_key(|(_, start)| **start)
             .map(|(name, _)| name.clone())

@@ -42,6 +42,8 @@ pub(crate) struct StarterTools {
     target_set: bool,
     checks: Vec<Check>,
     scan: Option<Task<()>>,
+    /// What the page shows is older than the last installation or setting.
+    is_old: bool,
     /// Only for a project that is open: what made it, and what to do first.
     made_with: String,
     first: Option<String>,
@@ -65,6 +67,7 @@ pub(crate) fn starter_tools(
             target_set,
             checks: Vec::new(),
             scan: None,
+            is_old: false,
             made_with: String::new(),
             first: None,
         };
@@ -95,6 +98,7 @@ impl StarterTools {
             }
         }
         // Keeps this state.
+        self.is_old = false;
         self.scan = Some(Task::ready(()));
         if ask {
             let chosen = self.missing(cx).iter().map(|p| p.tool).collect();
@@ -137,11 +141,13 @@ impl StarterTools {
 
     fn search(&mut self, cx: &mut Context<Self>) {
         let result = self.inspect(cx);
+        self.is_old = !self.checks.is_empty();
         self.scan = Some(cx.spawn(async move |this, cx| {
             let needs = result.await;
             this.update(cx, |this, cx| {
                 this.show(needs);
                 this.scan = None;
+                this.is_old = false;
                 cx.notify();
             })
             .ok();
@@ -337,7 +343,16 @@ impl StarterTools {
             || self.tools.read(cx).is_busy()
     }
 
+    /// Zephyr lists all its boards the first time, which can take a while.
+    fn looks_again(&self, cx: &App) -> bool {
+        self.is_old && !self.tools.read(cx).is_busy()
+    }
+
     fn head(&self, cx: &mut Context<Self>) -> Div {
+        if self.looks_again(cx) {
+            let detail = "This page then shows what is installed now.";
+            return note(Tone::Info, "Looking again", detail, cx);
+        }
         let missing = self.missing(cx);
         let setups = self.missing_setups(cx);
         if !missing.is_empty() || !setups.is_empty() {
@@ -489,8 +504,16 @@ mod tests {
                 prefs.settings.tools.compiler = Some(std::env::current_exe().unwrap());
             });
         });
+        // The old list has no button to install in the meantime.
+        panel.update(cx, |panel, cx| {
+            panel.search(cx);
+            assert!(panel.looks_again(cx));
+        });
         cx.run_until_parked();
-        cx.update(|cx| assert!(panel.read(cx).checks[0].found));
+        cx.update(|cx| {
+            assert!(panel.read(cx).checks[0].found);
+            assert!(!panel.read(cx).looks_again(cx));
+        });
         assert!(!folder.exists());
     }
 }

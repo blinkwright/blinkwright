@@ -1,5 +1,6 @@
 /* A rainbow on the RGB light of the Adafruit ESP32-C6 Feather. Two tasks, a
- * queue, text over USB, and variables to change while it runs. */
+ * queue, text over USB, and variables to change while it runs. The ESP32
+ * Feather has no such light, and only shows the signal at GPIO27. */
 #include <stdint.h>
 #include <stdio.h>
 
@@ -9,9 +10,17 @@
 #include "freertos/queue.h"
 #include "freertos/task.h"
 
+#if CONFIG_IDF_TARGET_ESP32
+/* The debugger needs GPIO12 to GPIO15. */
+#define LIGHT_PIN GPIO_NUM_27
+#define POWER_PIN GPIO_NUM_33
+#define SYMBOLS 64
+#else
 #define LIGHT_PIN GPIO_NUM_9
 /* The light has power only while this pin is high. */
 #define POWER_PIN GPIO_NUM_20
+#define SYMBOLS 48
+#endif
 
 struct color {
     uint8_t red;
@@ -55,7 +64,7 @@ static void show(void *argument)
         .gpio_num = LIGHT_PIN,
         .clk_src = RMT_CLK_SRC_DEFAULT,
         .resolution_hz = 10000000,
-        .mem_block_symbols = 48,
+        .mem_block_symbols = SYMBOLS,
         .trans_queue_depth = 1,
     };
     const rmt_bytes_encoder_config_t encoder_config = {

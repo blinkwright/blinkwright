@@ -265,6 +265,7 @@ impl Session {
                 if result.is_err() || closed {
                     break;
                 }
+                crate::turns::others_first().await;
             }
         });
     }

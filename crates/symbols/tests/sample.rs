@@ -586,3 +586,37 @@ fn finds_variables_of_clang() {
     assert_eq!(place("callback"), place("total") + 4);
     assert_eq!(place("channels"), place("second") + 20);
 }
+
+/// The Pico SDK keeps functions among the variables, so the linker marks all of
+/// them as code that nothing changes.
+#[test]
+fn knows_variables_that_are_marked_as_code() {
+    let mut elf = std::fs::read(data("sample-O0.elf")).unwrap();
+    let word = |elf: &[u8], at: usize| u32::from_le_bytes(elf[at..at + 4].try_into().unwrap());
+    let half = |elf: &[u8], at: usize| usize::from(u16::from_le_bytes([elf[at], elf[at + 1]]));
+    let mut set = |at: usize, value: u32| elf[at..at + 4].copy_from_slice(&value.to_le_bytes());
+    const VARIABLES: u32 = 0x2000_0000;
+    let original = std::fs::read(data("sample-O0.elf")).unwrap();
+    // Loaded into the flash, and copied from there: readable, writable, code.
+    let segments = word(&original, 28) as usize;
+    for header in (0..half(&original, 44)).map(|index| segments + index * 32) {
+        if word(&original, header + 8) == VARIABLES {
+            set(header + 12, 0x0800_1000);
+            set(header + 24, 7);
+        }
+    }
+    // The section `.data` has the flags of code, without the one for writing.
+    let sections = word(&original, 32) as usize;
+    for header in (0..half(&original, 48)).map(|index| sections + index * 40) {
+        if word(&original, header + 12) == VARIABLES && word(&original, header + 4) == 1 {
+            set(header + 8, 6);
+        }
+    }
+    let program = Program::parse(&elf).unwrap();
+    let fixed = program.sections();
+    assert!(!fixed.is_empty() && fixed.iter().all(|(start, _)| *start < VARIABLES));
+    let ranges = program.data_ranges();
+    assert!(ranges.iter().any(|range| range.contains(&VARIABLES)));
+    // The functions among them can still be found.
+    assert!(program.code_around(VARIABLES).is_some());
+}

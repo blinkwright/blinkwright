@@ -239,8 +239,21 @@ fn failure(messages: &Messages, why: &str) -> Error {
     explain(messages.iter().map(String::as_str), why)
 }
 
+/// Only the driver for J-Links writes "Failed to open device".
+const JLINK_DRIVER: &str = "Windows uses SEGGER's own driver for this J-Link, and OpenOCD needs \
+    WinUSB. In SEGGER's J-Link Configurator, right-click the J-Link, choose Configure and set USB \
+    Driver (Windows) to WinUSB. Then connect the J-Link again";
+
 /// Messages that stand for a common mistake, and what to do about it.
-const HINTS: [(&str, &str); 5] = [
+const HINTS: [(&str, &str); 7] = [
+    (
+        "Failed to open device: LIBUSB_ERROR_NOT_FOUND",
+        JLINK_DRIVER,
+    ),
+    (
+        "Failed to open device: LIBUSB_ERROR_NOT_SUPPORTED",
+        JLINK_DRIVER,
+    ),
     (
         "No J-Link device found",
         "OpenOCD cannot open the J-Link. Close other programs that use it",
@@ -289,6 +302,22 @@ fn explain<'a>(messages: impl DoubleEndedIterator<Item = &'a str> + Clone, why: 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn names_the_driver_that_a_jlink_needs() {
+        let messages = [
+            "Warn : Failed to open device: LIBUSB_ERROR_NOT_FOUND",
+            "Error: No J-Link device found",
+        ];
+        let Error::Target(text) = explain(messages.into_iter(), "") else {
+            panic!("another kind of error");
+        };
+        assert!(text.contains("WinUSB"), "{text}");
+        let Error::Target(text) = explain(messages[1..].iter().copied(), "") else {
+            panic!("another kind of error");
+        };
+        assert!(text.contains("other programs"), "{text}");
+    }
 
     #[test]
     fn finds_its_answer_among_late_ones() {

@@ -753,6 +753,10 @@ To debug an ESP32:
 | ESP32-S2 | GPIO39 | GPIO42 | GPIO41 | GPIO40 |
 | ESP32-C2 | GPIO6 | GPIO4 | GPIO5 | GPIO7 |
 
+On Windows, OpenOCD reaches a J-Link only with the driver WinUSB. Many J-Links use SEGGER's own driver there. In SEGGER's J-Link Configurator, right-click the J-Link, choose *Configure*, and set *USB Driver (Windows)* to *WinUSB*.
+
+GPIO12 of an ESP32 also chooses the voltage of its flash when the chip starts. If a probe holds it high in that moment, a board with 3.3 V flash starts again and again, and its serial port shows `boot:0x33` in place of `boot:0x13`. Disconnect the wire of TDI, reset the board, and connect the wire again while the program runs.
+
 A program that uses these pins, or the USB pins of the chip, ends the connection. Live values of an ESP32, S2 or S3 stop the program for a moment each time, because only the core itself can read its memory there.
 
 Without a board, `probe = "emulator"` runs a program for the ESP32, ESP32-C3 or ESP32-S3 on this computer. An S3 needs `CONFIG_ESP_CONSOLE_SECONDARY_NONE=y` for this, because the emulator has no USB port.
@@ -801,10 +805,11 @@ blinkwright flash                       # writes over USB with picotool
 
 - `target.board` in `blinkwright.toml` chooses the board (`PICO_BOARD`), and with it the chip and its registers. If it changes, CMake starts anew. Without it, the project decides itself.
 - *Upload* and `flash` use `picotool` and need no probe. Hold the button BOOTSEL while you connect the board. A program that uses USB for `printf`, such as that of the starter, goes there by itself. If `debug.probe` names a probe, that one writes instead.
+- Windows has no driver for `picotool` and the RP2040. Blinkwright then copies the program to the drive `RPI-RP2` of the board, so you need neither a driver nor Zadig. `picotool` still mentions them in the output.
 - Debugging needs a J-Link. The Debug Probe of Raspberry Pi is not supported yet.
 - The LED of a Pico W and Pico 2 W hangs on its radio, so the starter only prints there.
 
-**No Pico was connected yet.** Upload and debugging are not tried.
+Debugging and writing through a J-Link and the upload over USB were tried with a Raspberry Pi Pico on Windows. The RP2350 was not.
 
 ### Building with LLVM
 
