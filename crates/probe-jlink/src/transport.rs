@@ -90,6 +90,23 @@ impl Helper {
         Ok(helper)
     }
 
+    /// macOS kills a program whose file changed. Nobody else sends this signal
+    /// before the helper was ended on purpose.
+    #[cfg(target_os = "macos")]
+    fn was_killed(&mut self) -> bool {
+        use std::os::unix::process::ExitStatusExt as _;
+        const SIGKILL: i32 = 9;
+        // The pipe closes a moment before the end is known.
+        thread::sleep(Duration::from_millis(50));
+        let status = self.child.try_wait().ok().flatten();
+        status.is_some_and(|status| status.signal() == Some(SIGKILL))
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    fn was_killed(&mut self) -> bool {
+        false
+    }
+
     pub fn active(&self) -> bool {
         self.commands.is_some()
     }
@@ -123,7 +140,15 @@ impl Helper {
                 Err(mpsc::RecvTimeoutError::Timeout) => "timeout".into(),
             }
         };
+        let was_killed = self.was_killed();
         self.terminate();
+        if was_killed && matches!(call, Call::Open(..) | Call::Chips | Call::Info) {
+            return Err(Error::VendorLibrary(
+                "macOS stopped the J-Link helper, because Blinkwright was replaced while it ran. \
+                 Quit Blinkwright, build or install it again, then open it"
+                    .into(),
+            ));
+        }
         let next = if matches!(call, Call::Program(_) | Call::Erase) {
             "Flash contents are uncertain. Reconnect and verify before retrying"
         } else {
@@ -206,6 +231,14 @@ mod tests {
             assert!(helper.child.try_wait().unwrap().is_some());
             assert!(helper.call::<()>(Call::Run).is_err());
         }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn tells_that_the_program_was_replaced() {
+        let mut helper = script("kill -9 $$");
+        let failure = helper.call::<()>(Call::Chips).unwrap_err().to_string();
+        assert!(failure.contains("replaced while it ran"), "{failure}");
     }
 
     #[cfg(unix)]

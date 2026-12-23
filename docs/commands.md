@@ -100,6 +100,15 @@ blinkwright new blinky --board zephyr --zephyr-board nrf52840dk/nrf52840 --blink
 ```
 
 MCP has `find_zephyr_boards`, and `create_project` takes `zephyr_board` and `blink`.
+
+A Zephyr project can have boards of its own in `boards/`. *Project settings → Target → Create your own board…*, `blinkwright new-board` and MCP `create_board` write one, name it in `CMakeLists.txt` and build for it from then on:
+
+```bash
+blinkwright new-board sensor --chip nRF52832_xxAA --console-tx P0.06 --led P0.17
+blinkwright new-board lamp --from nrf52840dk/nrf52840 --keep-board   # only adds it
+```
+
+After the first build, the editor suggests and explains the options in `prj.conf` and the names in `.overlay`, `.dts` and `.dtsi`. *Problems* lists the mistakes when a file is saved. `blinkwright check-zephyr` and MCP `check_zephyr` tell the same in about two seconds, without a build.
  Choose the exact board and qualifier, including revisions and emulation modes. You can also type a custom ID. CLI `starters --board zephyr --json` and MCP `check_starter` return these suggestions as `board_ids` when available.
 
 Checks report `detected_version` from local Zephyr and ESP-IDF metadata when available. ESP-IDF automatic build requires an exact match in the literal SUPPORTED_TARGETS list in tools/idf_py_actions/constants.py and a matching soc_caps.h. Missing metadata or a different SDK format can prevent verification. Check `idf.py --list-targets` manually in that case. No SDK code runs during discovery.
@@ -560,6 +569,9 @@ blinkwright devices set DEVICE.PROPERTY=VALUE... [--try]
 blinkwright devices find WORDS              Parts for I2C and SPI that Zephyr has a driver for
 blinkwright devices add PART --on BUS --at ADDRESS [--select PIN] [--name NAME] [--set PROPERTY=VALUE]... [--try]
 blinkwright config set NAME=VALUE... [--try]
+blinkwright check-zephyr                    Mistakes in prj.conf and overlays, without a build
+blinkwright new-board NAME --from ID        A board of your own, as a copy of another one
+blinkwright new-board NAME --chip CHIP      The same from a Nordic chip, with --console-tx, --led and others
 blinkwright boards [text]                   Boards of Zephyr, for init --board
 blinkwright ports                           Serial ports
 

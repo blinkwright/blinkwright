@@ -20,6 +20,7 @@ pub mod size;
 pub mod stack;
 mod system;
 mod templates;
+pub mod zephyr;
 pub use templates::{
     Creation, Cube, OPTIMIZATIONS, STARTERS, Starter, StarterMemoryLayout, create_project, starter,
     validate_name,
@@ -41,6 +42,7 @@ pub use build::{
 pub use chip::suggest_chip;
 pub use cube_chips::{CubeChip, CubeTool, cube_chip, cube_chips, find_cube_chips};
 pub use generated::Generated;
+pub use probe::fits as probe_fits;
 pub use system::{
     ESP_CHIPS, System, can_erase, esp_family_name, esp_target, flash_command, images, system,
     usb_command,

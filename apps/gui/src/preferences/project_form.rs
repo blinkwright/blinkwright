@@ -383,43 +383,20 @@ impl ProjectForm {
 
     pub fn probe(&self, cx: &mut Context<Self>) -> AnyElement {
         let is_esp = self.session.read(cx).is_esp(cx);
-        let debug = self.project.read(cx).get().debug.clone();
-        let mut entries = vec![(
-            "auto".to_owned(),
-            SharedString::from("Automatic"),
-            Some(SharedString::from(if is_esp {
-                "The USB port of the chip itself, an ESP-Prog or a J-Link"
-            } else {
-                "The J-Link or ST-LINK that is connected"
-            })),
-        )];
-        match &self.probes {
-            Loading::Done(probes) => entries.extend(
-                probes
-                    .iter()
-                    .filter(|probe| fits(&probe.id, is_esp))
-                    .map(|probe| {
-                        let about = (probe.id == "emulator")
-                            .then(|| "Runs the program on this computer, to try things out".into());
-                        let name = if probe.id == "emulator" {
-                            "Emulated chip".into()
-                        } else {
-                            probe.name.clone().into()
-                        };
-                        (probe.id.clone(), name, about)
-                    }),
-            ),
-            Loading::Waiting | Loading::Failed(_) => {}
-        }
-        let known = |id: &str| entries.iter().any(|(known, ..)| known == id);
-        if !debug.probe.is_empty() && !known(&debug.probe) {
-            let about = match debug.probe.as_str() {
-                "jlink" | "stlink" => None,
-                _ if matches!(self.probes, Loading::Waiting) => None,
-                _ => Some("Not connected now".into()),
-            };
-            entries.push((debug.probe.clone(), probe_name(&debug.probe).into(), about));
-        }
+        let project = self.project.read(cx).get();
+        let debug = project.debug.clone();
+        let folder = self
+            .project
+            .read(cx)
+            .folder()
+            .map(std::path::Path::to_owned);
+        let chip = folder.map_or_else(String::new, |folder| project.chip(&folder));
+        let connected = match &self.probes {
+            Loading::Done(probes) => Some(probes.as_slice()),
+            Loading::Waiting | Loading::Failed(_) => None,
+        };
+        let entries = probe_choices(connected, &debug.probe, &chip);
+        let wrong = !project::probe_fits(&debug.probe, &chip);
         let boards = entries.iter().filter(|(id, ..)| id.contains(':')).count();
         let note = match &self.probes {
             Loading::Waiting => Some("Looking for probes…".to_owned()),
@@ -451,6 +428,14 @@ impl ProjectForm {
         v_flex()
             .children(list)
             .child(self.again_button(note, cx))
+            .when(wrong, |page| {
+                page.child(question::note(
+                    Tone::Danger,
+                    format!("The chosen probe cannot debug {chip}"),
+                    "Choose another one in this list.",
+                    cx,
+                ))
+            })
             .when(debug.probe != "emulator", |page| {
                 page.child(heading("Connection", cx))
                     .child(self.connection(&debug, is_esp, cx))
@@ -881,24 +866,99 @@ fn section(text: impl Into<SharedString>) -> Div {
         .child(text.into())
 }
 
-/// Whether a probe can debug the chip of the project, by the start of its name.
-fn fits(probe: &str, is_esp: bool) -> bool {
-    match probe.split_once(':') {
-        Some(("esp", _)) => is_esp,
-        Some(("stlink", _)) => !is_esp,
-        _ => true,
+type ProbeChoice = (String, SharedString, Option<SharedString>);
+
+/// The probes that can debug a chip: automatic, any of a kind, then each one that
+/// is connected. `connected` is `None` while nobody knows.
+fn probe_choices(connected: Option<&[ProbeEntry]>, chosen: &str, chip: &str) -> Vec<ProbeChoice> {
+    let fits = |id: &str| project::probe_fits(id, chip);
+    let kinds: Vec<_> = [("jlink", "J-Link"), ("stlink", "ST-LINK")]
+        .into_iter()
+        .filter(|(id, _)| fits(id))
+        .collect();
+    let about = match (fits("esp"), kinds.as_slice()) {
+        // Without a chip nothing is known about it.
+        (true, _) if !chip.is_empty() => {
+            "The USB port of the chip itself, an ESP-Prog or a J-Link".to_owned()
+        }
+        (_, kinds) => {
+            let names: Vec<_> = kinds.iter().map(|(_, name)| *name).collect();
+            format!("The {} that is connected", names.join(" or "))
+        }
+    };
+    let mut choices: Vec<ProbeChoice> =
+        vec![("auto".into(), "Automatic".into(), Some(about.into()))];
+    let mut probes: Vec<_> = connected.unwrap_or_default().iter().collect();
+    // Real chips first.
+    probes.sort_by_key(|probe| probe.id == "emulator");
+    probes.retain(|probe| fits(&probe.id));
+    for (id, name) in kinds {
+        let own = |probe: &&&ProbeEntry| probe.id.split(':').next() == Some(id);
+        let about = match probes.iter().filter(own).count() {
+            _ if connected.is_none() => None,
+            0 => Some("None is connected now".into()),
+            1 => Some("Also another one that is connected later".into()),
+            _ => Some("Several are connected. Choose one of them below".into()),
+        };
+        choices.push((id.into(), format!("Any {name}").into(), about));
     }
+    choices.extend(probes.into_iter().map(|probe| match &*probe.id {
+        "emulator" => (
+            probe.id.clone(),
+            "Emulated chip".into(),
+            Some("Runs the program on this computer, to try things out".into()),
+        ),
+        _ => (
+            probe.id.clone(),
+            probe.name.clone().into(),
+            Some("Only this one".into()),
+        ),
+    }));
+    if !chosen.is_empty() && choices.iter().all(|(id, ..)| id != chosen) {
+        let about = match () {
+            () if !fits(chosen) => Some(format!("Cannot debug {chip}").into()),
+            () if connected.is_none() => None,
+            () => Some("Not connected now".into()),
+        };
+        choices.push((chosen.into(), probe_name(chosen).into(), about));
+    }
+    choices
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{fits, probe_name, speed_name};
+    use api::ProbeEntry;
+
+    use super::{probe_choices, probe_name, speed_name};
 
     #[test]
     fn offers_only_probes_that_fit() {
-        assert!(fits("esp:7C:DF", true) && !fits("esp:7C:DF", false));
-        assert!(fits("stlink:1", false) && !fits("stlink:1", true));
-        assert!(fits("jlink:1", true) && fits("emulator", true));
+        let probe = |id: &str| ProbeEntry {
+            id: id.into(),
+            name: id.into(),
+        };
+        let all = ["emulator", "jlink:1", "stlink:2", "esp:3"].map(probe);
+        let ids = |chosen: &str, chip: &str| -> Vec<String> {
+            let choices = probe_choices(Some(&all), chosen, chip);
+            choices.into_iter().map(|(id, ..)| id).collect()
+        };
+        let both = ["auto", "jlink", "stlink", "jlink:1", "stlink:2", "emulator"];
+        assert_eq!(ids("", "STM32F407VG"), both);
+        assert_eq!(ids("auto", "nRF52832_xxAA"), both);
+        let only = ["auto", "jlink", "jlink:1", "emulator"];
+        assert_eq!(ids("auto", "nRF5340_xxAA_APP"), only);
+        assert_eq!(ids("jlink", "RP2040_M0_0"), only);
+        let esp = ["auto", "jlink", "jlink:1", "esp:3", "emulator"];
+        assert_eq!(ids("auto", "ESP32-C6"), esp);
+
+        let last = |chosen: &str, chip: &str| {
+            let (id, _, about) = probe_choices(Some(&all), chosen, chip).pop().unwrap();
+            (id, about.unwrap().to_string())
+        };
+        let wrong = ("stlink:2".to_owned(), "Cannot debug RP2040".to_owned());
+        assert_eq!(last("stlink:2", "RP2040"), wrong);
+        assert_eq!(last("jlink:9", "RP2040").1, "Not connected now");
+        assert_eq!(probe_choices(None, "", "RP2040").len(), 2);
     }
 
     #[test]

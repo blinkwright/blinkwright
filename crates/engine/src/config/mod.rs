@@ -29,6 +29,8 @@ struct Ask<'a> {
     changes: &'a [ConfigChange],
     search: &'a str,
     output: Option<&'a Path>,
+    /// `known` or `check`, in place of an [`Answer`].
+    wants: &'a str,
 }
 
 #[derive(Deserialize)]
@@ -94,8 +96,38 @@ impl Job {
             changes: &self.changes,
             search: &self.search,
             output,
+            wants: "",
         };
         script::run(&menu.python, SCRIPT, &ask, build)
+            .map_err(|why| Error(format!("the options cannot be read: {why}")))
+    }
+
+    /// All options that can be set.
+    pub fn known(&self) -> Result<Vec<api::KnownOption>> {
+        self.ask_for("known")
+    }
+
+    /// Lines of the files of a Zephyr project that do not do what they say.
+    pub fn check(&self) -> Result<Vec<api::Problem>> {
+        self.ask_for("check")
+    }
+
+    fn ask_for<T: serde::de::DeserializeOwned>(&self, wants: &str) -> Result<T> {
+        if project::system(&self.folder) != System::Zephyr {
+            return error("only projects of Zephyr have files with such options");
+        }
+        let build = build_folder(&self.folder, &self.project)?;
+        let menu = command::read(&build)?;
+        let info = build.join("build_info.yml");
+        let ask = Ask {
+            menu: &menu,
+            build_info: info.is_file().then_some(info),
+            changes: &[],
+            search: "",
+            output: None,
+            wants,
+        };
+        script::run(&menu.python, SCRIPT, &ask, &build)
             .map_err(|why| Error(format!("the options cannot be read: {why}")))
     }
 

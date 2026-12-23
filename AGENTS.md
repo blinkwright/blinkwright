@@ -89,6 +89,7 @@ The interface is what makes Blinkwright better than other IDEs, so clarity comes
 - An ST-LINK takes no command while an answer is left in it, and no answer arrives after a stall until `clear_halt`. But `clear_halt` without a stall loses the next answer. See `crates/probe-stlink/src/usb.rs`.
 - STM32CubeProgrammer 2.14 and 2.24 list one probe with the serial number of the other if an ST-LINK/V2-1 and an STLINK-V3 are connected to a Mac. `sn=` then reaches the wrong board. `check_probe` in `crates/probe-stlink/src/programmer.rs` refuses to write.
 - SEGGER's `JLinkExe` updates the firmware of a probe without asking, and stopping it in between leaves the probe unusable until the update runs again to its end. Do not start it for tests. Use Blinkwright's driver, which sends `DisableAutoUpdateFW` before it opens a probe.
+- macOS kills every new process of a program that was overwritten in place while it ran, also after it ended. The J-Link helper then dies at once. Replace a program with a new file and a rename, as `assemble` in `xtask/src/app.rs` does.
 - SEGGER's functions have nearly the same names: `JLINKARM_GetNumBPs` counts the breakpoints that are set, not the free ones.
 - An engine keeps running after its window or command ends. Stop the old one after a new build, or it still answers: `pkill -f "blinkwright engine"` and `pkill -9 -f "blinkwright-ide engine"`. Without `-9` the one of the window stays.
 - `blinkwright run --wait` waits forever if the program never stops. Scripts need a time limit.

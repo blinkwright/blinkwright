@@ -1,6 +1,7 @@
 # Reads the devicetree of the last build with Zephyr's own library, tries
 # changes and tells what they mean. Runs in the Python of Zephyr. Gets a
 # question as JSON on the input and answers with JSON.
+import difflib
 import json
 import logging
 import os
@@ -680,6 +681,189 @@ def preprocess():
     return done.stdout
 
 
+def described(all_specs):
+    return [
+        {
+            "name": name,
+            "kind": KINDS.get(spec.type, "other"),
+            "value": "" if spec.default is None else str(spec.default),
+            "is_set": False,
+            "own": False,
+            "required": spec.required,
+            "options": [str(one) for one in spec.enum or []],
+            "help": sentences(spec.description),
+        }
+        for name, spec in all_specs.items()
+        if name != "compatible"
+    ]
+
+
+def first_line(text):
+    """What a binding says about itself, without reading all of it."""
+    found = re.search(r"^(?:title|description):\s*[|>]?[-+]?\s*(\S.*)$", text, re.MULTILINE)
+    line = found[1].strip().strip("\"'") if found else ""
+    return line if len(line) <= 120 else line[:119].rstrip() + "…"
+
+
+def known(edt):
+    wanted = set(ask["compatible"])
+    nodes = []
+    for node in edt.nodes:
+        compat = node.matching_compat or ""
+        wanted.add(compat)
+        if node.labels or node.path in ("/chosen", "/aliases", "/"):
+            nodes.append(
+                {
+                    "labels": list(node.labels),
+                    "path": node.path,
+                    "compatible": compat,
+                    "on": is_on(node),
+                    "title": title(node),
+                }
+            )
+    names, files = {}, []
+    for file in ALL_BINDINGS:
+        text = Path(file).read_text(encoding="utf-8", errors="replace")
+        found = re.search(r"^compatible:\s*[\"']?([^\s\"'#]+)", text, re.MULTILINE)
+        if found:
+            names.setdefault(found[1], first_line(text))
+            if found[1] in wanted:
+                files.append(file)
+    paths = {os.path.basename(file): file for file in ALL_BINDINGS}
+    kinds = {}
+    for file in files:
+        try:
+            binding = edtlib.Binding(file, paths)
+        except Exception:
+            continue
+        # The same chip on I2C and on SPI: what one of them allows is right.
+        one = kinds.setdefault(binding.compatible, {"properties": {}, "inner": {}, "help": ""})
+        one["help"] = one["help"] or sentences(binding.description)
+        for place, specs_ in (("properties", binding), ("inner", binding.child_binding)):
+            for about in described(specs_.prop2specs) if specs_ else []:
+                one[place].setdefault(about["name"], about)
+    return {
+        "nodes": nodes,
+        "names": [{"compatible": name, "title": text} for name, text in sorted(names.items())],
+        "kinds": [
+            {
+                "compatible": name,
+                "help": one["help"],
+                "properties": list(one["properties"].values()),
+                "inner": list(one["inner"].values()),
+            }
+            for name, one in kinds.items()
+        ],
+    }
+
+
+def place_of(message, text):
+    """Where the mistake is. Of a wrong value only the device is told."""
+    found = re.search(r"([^\s:'\"]+):(\d+)(?::(\d+)| \(column (\d+)\))?", message)
+    if found and TRIED not in found[1] and not found[1].endswith((".yaml", ".py")):
+        return found[1], int(found[2]), int(found[3] or found[4] or 1)
+    node = re.search(r"(/[\w@,./+-]+)", message)
+    wanted = re.search(r"'([\w,#.+-]+)'", message)
+    if not node:
+        return None
+    from devicetree import dtlib
+
+    with tempfile.TemporaryDirectory() as folder:
+        file = os.path.join(folder, TRIED)
+        Path(file).write_text(text, encoding="utf-8")
+        try:
+            raw = dtlib.DT(file).get_node(node[1].rstrip(".,:"))
+        except Exception:
+            return None
+    # The property itself, else the last line about this device.
+    own = [raw.props[wanted[1]]] if wanted and wanted[1] in raw.props else raw.props.values()
+    places = [(one.filename, one.lineno) for one in own if getattr(one, "filename", None)]
+    mine = [one for one in places if is_own(os.path.join(ask["source"], one[0]))]
+    return (*(mine or places)[-1], 1) if places else None
+
+
+def plain(message):
+    """What Zephyr's library says, in words for people who do not know it."""
+    message = re.sub(r"^\S+?:\d+(:\d+| \(column \d+\))?:\s*", "", " ".join(message.split()))
+    message = re.sub(r"^(fatal error|parse error|error):\s*", "", message)
+
+    def device(path):
+        node = find(old, path)
+        return short(node) if node else path.rsplit("/", 1)[-1]
+
+    label = re.search(r"undefined node label '([^']+)'", message, re.IGNORECASE)
+    if label:
+        close = difflib.get_close_matches(label[1], old.label2node, 1, 0.7)
+        hint = f" Did you mean &{close[0]}?" if close else ""
+        return f"This board has no device &{label[1]}.{hint}"
+    header = re.match(r"(\S+): No such file or directory", message)
+    if header:
+        return f"The file {header[1]} was not found."
+    unknown = re.match(r"'(\S+)' appears in (\S+) .*not declared", message)
+    if unknown:
+        return f"{device(unknown[2])} has no property {unknown[1]}."
+    needed = re.match(r"'(\S+)' is marked as required .*<Node (\S+) in", message)
+    if needed:
+        return f"{device(needed[2])} needs a value for {needed[1]}."
+    limited = re.match(
+        r"value of property '(\S+)' on (\S+) in .*?\((.*)\) is not in 'enum' list.*\(\[(.*)\]\)",
+        message,
+    )
+    if limited:
+        choices = limited[4].replace("'", "")
+        return f"{limited[1]} of {device(limited[2])} can be {choices}, not {limited[3]}."
+    form = re.match(
+        r"expected property '(\S+)' (?:on|at) (\S+) in .* to be assigned with '(.*)', not '(.*)'",
+        message,
+    )
+    if form:
+        return f"Write {form[3]} in {device(form[2])}, not {form[4]}"
+    if re.match(r"expected ';' or ','", message, re.IGNORECASE):
+        return "A ; is missing, often at the end of the line before."
+    message = re.sub(r"\S*" + TRIED + r"(:\d+(:\d+)?)?:?\s*", "", message)
+    message = re.sub(r"/\S+/(\S+?\.yaml)", r"\1", message)
+    return message[:1].upper() + message[1:]
+
+
+def check_files(problems):
+    try:
+        text = preprocess()
+    except ValueError as error:
+        message, text = str(error), ""
+    else:
+        with tempfile.TemporaryDirectory() as folder:
+            file = os.path.join(folder, TRIED)
+            Path(file).write_text(text, encoding="utf-8")
+            try:
+                edtlib.EDT(
+                    file,
+                    old.bindings_dirs,
+                    workspace_dir=folder,
+                    default_prop_types=True,
+                    infer_binding_for_paths=["/zephyr,user"],
+                )
+                return []
+            except Exception as error:
+                message = str(error)
+    place = place_of(message, text)
+    if place is None or place[0].endswith("misc/empty_file.c"):
+        # The text ended too early, which is seen only after the last file.
+        lines = Path(ask["overlay"]).read_text(encoding="utf-8") if place else ""
+        place = (ask["overlay"], max(1, len(lines.splitlines())), 1)
+        if lines:
+            message = "The end of a block is missing. Close each { with };"
+    message = plain(message)
+    return [
+        {
+            "file": os.path.normpath(os.path.join(ask["source"], place[0])),
+            "line": place[1],
+            "column": place[2],
+            "error": True,
+            "message": message,
+        }
+    ]
+
+
 build = Path(ask["build"])
 with open(build / "edt.pickle", "rb") as file:
     old = pickle.load(file)
@@ -694,9 +878,16 @@ if ask["outdated"]:
 else:
     text = (build / "zephyr.dts.pre").read_text(encoding="utf-8")
 
+if ask["wants"] == "check":
+    json.dump(check_files(problems), sys.stdout)
+    sys.exit()
 TEXT = "" if problems else text
 PINS = controllers(old)
-ALL_BINDINGS = list(binding_files()) if ask["additions"] or ask["parts"] is not None else []
+needs_bindings = ask["additions"] or ask["parts"] is not None or ask["wants"]
+ALL_BINDINGS = list(binding_files()) if needs_bindings else []
+if ask["wants"] == "known":
+    json.dump(known(old), sys.stdout)
+    sys.exit()
 if ask["parts"] is not None:
     json.dump(search_parts(ask["parts"]), sys.stdout)
     sys.exit()

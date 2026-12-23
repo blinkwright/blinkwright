@@ -34,7 +34,11 @@ fn assemble(app: &Path, executable: &Path, icon: &Path) -> std::io::Result<()> {
     let resources = contents.join("Resources");
     fs::create_dir_all(&macos)?;
     fs::create_dir_all(&resources)?;
-    fs::copy(executable, macos.join(EXECUTABLE))?;
+    // macOS kills all that starts from a program that was overwritten while it
+    // ran. A new file beside it, which then takes its name, is safe.
+    let new = macos.join(format!("{EXECUTABLE}.new"));
+    fs::copy(executable, &new)?;
+    fs::rename(&new, macos.join(EXECUTABLE))?;
     fs::copy(icon, resources.join("app-icon.icns"))?;
     fs::write(contents.join("Info.plist"), plist())?;
     Ok(())
@@ -85,6 +89,19 @@ mod tests {
         fs::write(&icon, "icon").unwrap();
         let app = root.join("Blinkwright IDE.app");
         assemble(&app, &executable, &icon).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt as _;
+            let program = app.join("Contents/MacOS").join(EXECUTABLE);
+            let running = fs::File::open(&program).unwrap();
+            assemble(&app, &executable, &icon).unwrap();
+            let new = fs::metadata(&program).unwrap().ino();
+            assert_ne!(
+                running.metadata().unwrap().ino(),
+                new,
+                "a running app stays whole"
+            );
+        }
         assert_eq!(
             fs::read(app.join("Contents/MacOS").join(EXECUTABLE)).unwrap(),
             b"executable"

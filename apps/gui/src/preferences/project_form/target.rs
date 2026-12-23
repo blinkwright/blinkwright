@@ -235,7 +235,23 @@ impl ProjectForm {
             .gap_2()
             .children(self.suggestions(cx))
             .children(self.cube.as_ref().err().map(|why| muted(why.clone(), cx)))
-            .child(Input::new(&self.search).cleanable(true))
+            .child(
+                h_flex()
+                    .gap_2()
+                    .child(
+                        div()
+                            .flex_1()
+                            .child(Input::new(&self.search).cleanable(true)),
+                    )
+                    .when(self.system == System::Zephyr, |line| {
+                        line.child(editor(
+                            "Create your own board…",
+                            Page::Target,
+                            || Box::new(crate::CreateBoard),
+                            &self.session,
+                        ))
+                    }),
+            )
             .children(own.map(|name| {
                 let about = "Use this name, although no list has it";
                 self.target_option("own-name", &name, about, cx)

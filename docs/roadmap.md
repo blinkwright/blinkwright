@@ -354,7 +354,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** Do everything that a Zephyr project needs in Blinkwright: first for Nordic, then for each chip that Zephyr knows.
 
-1 of 12 functions done, 0 in preview.
+4 of 12 functions done, 0 in preview.
 
 ### Work to do
 
@@ -370,9 +370,9 @@ The steps are in the order of work and have no dates. All functions by area are 
 ### Functions
 
 - [x] Zephyr: look at the files of the board, the final devicetree and all options
-- [ ] Zephyr: a board of your own in the project, from a chip or from another board
-- [ ] Zephyr: colours, completion, explanations and errors in devicetree files
-- [ ] Zephyr: completion, explanations and errors in prj.conf
+- [x] Zephyr: a board of your own in the project, from a chip or from another board
+- [x] Zephyr: colours, completion, explanations and errors in devicetree files
+- [x] Zephyr: completion, explanations and errors in prj.conf
 - [ ] Zephyr: divide the flash in partitions, with MCUboot and settings
 - [ ] Zephyr: several builds side by side, with their own board, overlays and options
 - [ ] Zephyr: programs for several cores and with MCUboot through sysbuild, and signed images

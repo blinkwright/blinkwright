@@ -104,7 +104,10 @@ pub(crate) fn open(folder: &Path, project: &Project, files: &[PathBuf]) -> Resul
         ProbeKind::JLink => Box::new(probe_jlink::JLink::open(&info, &options)?),
         kind if !kind.fits(&options.chip) => {
             let name = kind.name();
-            return Err(Error(format!("{name} can debug only ESP32 chips")));
+            let chip = &options.chip;
+            return Err(Error(format!(
+                "{name} cannot debug {chip}. Choose another probe in the project settings"
+            )));
         }
         _ => Box::new(probe_stlink::StLink::open(&info, &options)?),
     };
@@ -119,6 +122,7 @@ pub(crate) fn open(folder: &Path, project: &Project, files: &[PathBuf]) -> Resul
 
 /// Never guesses when several probes are connected.
 fn choose(mut probes: Vec<ProbeInfo>, wanted: &str, chip: &str) -> Result<ProbeInfo> {
+    let connected = probes.first().map(|probe| probe.kind.name());
     match wanted {
         "" | "auto" => probes.retain(|p| p.kind.fits(chip)),
         "jlink" => probes.retain(|p| p.kind == ProbeKind::JLink),
@@ -128,6 +132,11 @@ fn choose(mut probes: Vec<ProbeInfo>, wanted: &str, chip: &str) -> Result<ProbeI
     match (probes.len(), wanted) {
         (1, _) => Ok(probes.remove(0)),
         (0, "" | "auto") if esp::is_esp(chip) => Err(Error(missing_for_esp(chip))),
+        (0, "" | "auto") if connected.is_some() && !chip.is_empty() => Err(Error(format!(
+            "the connected {} cannot debug {chip}. Connect a J-Link, or choose the emulated chip \
+             in the project settings",
+            connected.unwrap_or_default()
+        ))),
         (0, "" | "auto") => error(
             "no debug probe is connected. Connect one, or choose the emulated chip in the \
              project settings",
@@ -246,5 +255,9 @@ mod tests {
         let none = choose(Vec::new(), "auto", "ESP32-C3").unwrap_err().0;
         assert!(none.contains("marked USB"));
         assert!(choose(Vec::new(), "auto", "").is_err());
+        let only = probes().drain(1..2).collect();
+        let wrong = choose(only, "auto", "nRF5340_xxAA_APP").unwrap_err().0;
+        assert!(wrong.contains("ST-LINK/V2 cannot debug nRF5340_xxAA_APP"));
+        assert_eq!(choose(probes(), "auto", "RP2040").unwrap().id, "jlink:1");
     }
 }

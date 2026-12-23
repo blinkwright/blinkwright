@@ -45,7 +45,11 @@ use language::{
     path_to_uri, uri_to_path,
 };
 
-use crate::{debug::Session, files, preferences, register_hover};
+use crate::{
+    debug::Session,
+    files, preferences, register_hover,
+    zephyr_help::{self, ZephyrHelp},
+};
 
 /// A server that keeps failing is not started again and again.
 const MAX_RESTARTS: usize = 3;
@@ -81,6 +85,9 @@ pub struct Assistant {
     events: Task<()>,
     /// Knows the registers of the chip.
     session: Option<WeakEntity<Session>>,
+    /// Knows the options and the devicetree of Zephyr.
+    zephyr: Option<Entity<ZephyrHelp>>,
+    zephyr_problems: BTreeMap<PathBuf, Vec<Diagnostic>>,
 }
 
 /// The problems of this file changed.
@@ -101,12 +108,39 @@ impl Assistant {
             problems: BTreeMap::new(),
             events: Task::ready(()),
             session: None,
+            zephyr: None,
+            zephyr_problems: BTreeMap::new(),
         }
     }
 
-    /// Explains registers too, not only what clangd knows.
-    pub fn explain_registers(&mut self, session: &Entity<Session>) {
+    /// Explains what the engine knows too: registers and the files of Zephyr.
+    pub fn ask_engine(&mut self, session: &Entity<Session>, cx: &mut Context<Self>) {
         self.session = Some(session.downgrade());
+        let zephyr = cx.new(|_| ZephyrHelp::new(session));
+        cx.subscribe(&zephyr, |this, zephyr, zephyr_help::Changed(files), cx| {
+            this.zephyr_problems = zephyr.read(cx).problems().clone();
+            for file in files {
+                cx.emit(ProblemsChanged(file.clone()));
+            }
+            cx.notify();
+        })
+        .detach();
+        self.zephyr = Some(zephyr);
+    }
+
+    fn zephyr(
+        &self,
+        cx: &mut Context<Self>,
+        act: impl FnOnce(&mut ZephyrHelp, &mut Context<ZephyrHelp>),
+    ) {
+        if let Some(zephyr) = self.zephyr.clone() {
+            zephyr.update(cx, act);
+        }
+    }
+
+    /// The names of Zephyr come from the build.
+    pub fn built(&self, cx: &mut Context<Self>) {
+        self.zephyr(cx, |zephyr, cx| zephyr.built(cx));
     }
 
     pub fn state(&self) -> State {
@@ -121,7 +155,14 @@ impl Assistant {
     pub fn problems(&self) -> impl Iterator<Item = (&Path, &Diagnostic)> {
         self.problems
             .iter()
+            .chain(&self.zephyr_problems)
             .flat_map(|(path, problems)| problems.iter().map(|p| (path.as_path(), p)))
+    }
+
+    /// Another folder is open.
+    pub fn open_folder(&mut self, folder: &Path, cx: &mut Context<Self>) {
+        self.zephyr(cx, |zephyr, cx| zephyr.open(folder, cx));
+        self.start(folder, cx);
     }
 
     /// Starts clangd for a folder, if it is not already running for it.
@@ -226,6 +267,14 @@ impl Assistant {
         }
     }
 
+    /// Gives all who help the text of a file on screen.
+    pub fn look_at(&mut self, path: &Path, text: &Rope, cx: &mut Context<Self>) {
+        self.sync(path, text);
+        self.zephyr(cx, |zephyr, cx| {
+            zephyr.look_at(path, || text.to_string(), cx)
+        });
+    }
+
     /// Gives the server the current text. Does nothing if it has it already.
     pub fn sync(&mut self, path: &Path, text: &Rope) {
         self.visited.remove(path);
@@ -277,7 +326,8 @@ impl Assistant {
         }
     }
 
-    pub fn saved(&self, path: &Path) {
+    pub fn saved(&self, path: &Path, cx: &mut Context<Self>) {
+        self.zephyr(cx, |zephyr, cx| zephyr.saved(path, cx));
         if let (Some(client), Some(_), Some(uri)) =
             (&self.client, self.open.get(path), path_to_uri(path))
         {
@@ -548,6 +598,14 @@ struct Provider {
     assistant: Entity<Assistant>,
 }
 
+impl Provider {
+    /// Who helps instead of clangd.
+    fn zephyr(&self, cx: &App) -> Option<Entity<ZephyrHelp>> {
+        zephyr_help::kind(&self.path.borrow())?;
+        self.assistant.read(cx).zephyr.clone()
+    }
+}
+
 /// Adds the language functions to an editor.
 pub fn install(
     editor: &mut EditorState,
@@ -624,6 +682,12 @@ impl CompletionProvider for Provider {
         _: &mut Window,
         cx: &mut App,
     ) -> Task<Result<CompletionResponse>> {
+        if let Some(zephyr) = self.zephyr(cx) {
+            let items = zephyr
+                .read(cx)
+                .suggest(&self.path.borrow(), &text.to_string(), offset);
+            return Task::ready(Ok(CompletionResponse::Array(items)));
+        }
         let request = self.assistant.update(cx, |assistant, _| {
             let (client, position) = assistant.position(&self.path.borrow(), text, offset)?;
             Some(client.request::<Completion>(CompletionParams {
@@ -649,6 +713,9 @@ impl CompletionProvider for Provider {
     fn is_completion_trigger(&self, offset: usize, new_text: &str, cx: &mut App) -> bool {
         if !preferences::get(cx).assistance.suggest_while_typing {
             return false;
+        }
+        if let Some(kind) = zephyr_help::kind(&self.path.borrow()) {
+            return zephyr_help::starts_suggestions(kind, new_text);
         }
         let assistant = self.assistant.read(cx);
         // The text just before the new character tells "->" from "-" and a
@@ -722,6 +789,17 @@ impl HoverProvider for Provider {
     ) -> Task<Result<Option<Hover>>> {
         if !preferences::get(cx).assistance.show_documentation {
             return Task::ready(Ok(None));
+        }
+        if let Some(zephyr) = self.zephyr(cx) {
+            let text = text.to_string();
+            let about = zephyr.read(cx).explain(&self.path.borrow(), &text, offset);
+            return Task::ready(Ok(about.map(|value| Hover {
+                contents: HoverContents::Markup(MarkupContent {
+                    kind: MarkupKind::Markdown,
+                    value,
+                }),
+                range: None,
+            })));
         }
         let request = self.assistant.update(cx, |assistant, _| {
             let (client, position) = assistant.position(&self.path.borrow(), text, offset)?;

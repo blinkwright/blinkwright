@@ -32,6 +32,9 @@ pub struct ZephyrBoard {
     pub architecture: String,
     /// The board names a light, so a program can let it blink.
     pub has_led: bool,
+    /// Where its files lie.
+    #[serde(skip)]
+    pub folder: PathBuf,
 }
 
 impl ZephyrBoard {
@@ -85,6 +88,19 @@ pub fn zephyr_boards(workspace: &Path) -> Vec<ZephyrBoard> {
     boards
 }
 
+/// The boards that a project brings itself, in `boards/`.
+pub fn own_boards(project: &Path, workspace: &Path) -> Vec<ZephyrBoard> {
+    let folders = children(&project.join("boards"));
+    if folders.iter().all(|f| !f.join("board.yml").is_file()) {
+        return Vec::new();
+    }
+    let makers = chip_makers(workspace);
+    let boards = folders.iter().flat_map(|folder| in_folder(folder, &makers));
+    let mut boards: Vec<_> = boards.collect();
+    boards.sort_by(|a, b| a.id.cmp(&b.id));
+    boards
+}
+
 fn children(folder: &Path) -> Vec<PathBuf> {
     let entries = fs::read_dir(folder).into_iter().flatten().flatten();
     let folders = entries.filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()));
@@ -113,6 +129,7 @@ fn in_folder(folder: &Path, makers: &HashMap<String, String>) -> Vec<ZephyrBoard
             .any(|file| read_sdk_metadata(file).is_some_and(|text| text.contains("led0 = ")));
         for board in &mut boards {
             board.has_led = has_led;
+            board.folder = folder.to_owned();
         }
     }
     boards
@@ -165,6 +182,7 @@ fn board(
         architecture: architecture.into(),
         has_led: false,
         vendor: String::new(),
+        folder: PathBuf::new(),
     })
 }
 

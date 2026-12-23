@@ -17,6 +17,35 @@ pub struct Arguments {
     pub command: Command,
 }
 
+/// What is connected to the chip of a new board.
+#[derive(Args)]
+#[group(id = "wiring", multiple = true, conflicts_with = "from")]
+pub struct BoardWiring {
+    /// Pin of the chip that sends messages, such as P0.06
+    #[arg(long, value_name = "PIN")]
+    pub console_tx: Option<String>,
+    /// Pin of the chip that receives, such as P0.08
+    #[arg(long, value_name = "PIN", requires = "console_tx")]
+    pub console_rx: Option<String>,
+    #[arg(long, value_name = "PIN")]
+    pub led: Option<String>,
+    /// The light shines if its pin is high
+    #[arg(long, requires = "led")]
+    pub led_high: bool,
+    /// A button to ground
+    #[arg(long, value_name = "PIN")]
+    pub button: Option<String>,
+    /// The board has a crystal of 32.768 kHz
+    #[arg(long)]
+    pub crystal: bool,
+    /// The board has the coil for the DC/DC converter
+    #[arg(long)]
+    pub converter: bool,
+    /// Divide the flash for MCUboot and two versions of the program
+    #[arg(long)]
+    pub bootloader: bool,
+}
+
 #[derive(Subcommand)]
 pub enum Command {
     /// Read or authorize ordered local build programs as JSON
@@ -228,6 +257,25 @@ pub enum Command {
         #[arg(long)]
         git: bool,
     },
+    /// Add a board of your own to a Zephyr project, and build for it from now on
+    NewBoard {
+        /// Small letters, digits and underscores, such as my_sensor
+        name: String,
+        /// Begin as a copy of a board, such as nrf52840dk/nrf52840
+        #[arg(long, value_name = "ID", required_unless_present = "chip")]
+        from: Option<String>,
+        /// Begin with only a chip of Nordic, such as nRF52832_xxAA
+        #[arg(long, conflicts_with = "from")]
+        chip: Option<String>,
+        /// One line that describes the board
+        #[arg(long, default_value = "")]
+        title: String,
+        /// Only add it, and still build for the board of before
+        #[arg(long)]
+        keep_board: bool,
+        #[command(flatten)]
+        wiring: BoardWiring,
+    },
     /// Write the project file: which chip, and how to reach it
     Init {
         /// For example STM32F407VG. Found in the project files otherwise
@@ -244,6 +292,9 @@ pub enum Command {
         #[arg(long, value_name = "KHZ")]
         speed: Option<u32>,
     },
+    /// Find mistakes in prj.conf and in the overlays of a Zephyr project,
+    /// without a build. The project must have been built once
+    CheckZephyr,
     /// Check which programs are installed
     Doctor,
     /// List the connected debug probes

@@ -25,6 +25,7 @@ mod line_edits;
 mod measure;
 mod misra_view;
 mod option_view;
+mod own_board;
 mod palette;
 mod plan_view;
 mod preferences;
@@ -42,6 +43,7 @@ mod targets;
 mod vendor_tools;
 mod wizard;
 mod workbench;
+mod zephyr_help;
 
 use std::{env, path::PathBuf, time::Duration};
 
@@ -95,6 +97,7 @@ actions!(
         ShowBuildOptions,
         ShowDevices,
         ShowMemory,
+        CreateBoard,
         ShowBuildPlan,
         AnalyzeCode,
         CheckMisra,
@@ -194,6 +197,7 @@ const COMMANDS: &[NamedAction] = &[
         Box::new(ShowBuildOptions)
     }),
     ("Memory regions, stack and heap", || Box::new(ShowMemory)),
+    ("Create your own board for Zephyr", || Box::new(CreateBoard)),
     ("Devices and pins of a Zephyr board (devicetree)", || {
         Box::new(ShowDevices)
     }),

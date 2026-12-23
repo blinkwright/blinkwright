@@ -1006,7 +1006,7 @@ impl Workbench {
         )
     }
 
-    fn toggle_problems(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn toggle_problems(&mut self, cx: &mut Context<Self>) {
         self.lower = if self.lower == Lower::Problems && self.mode == Mode::Edit {
             Lower::Closed
         } else {
@@ -1434,6 +1434,9 @@ impl Render for Workbench {
             }))
             .on_action(cx.listener(|this, _: &crate::ShowMemory, window, cx| {
                 this.show_memory(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &crate::CreateBoard, window, cx| {
+                this.create_board(window, cx);
             }))
             .on_action(cx.listener(|this, _: &crate::ShowDevices, window, cx| {
                 this.show_devices(window, cx);

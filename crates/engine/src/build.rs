@@ -277,6 +277,10 @@ pub(crate) fn boards(folder: &Path, compiler: Option<&Path>) -> Result<Vec<Board
         west.current_dir(workspace);
     }
     west.args(["boards", "-f", "{name}|{full_name}|{qualifiers}"]);
+    let has_own = !project::zephyr::board::own(folder).is_empty();
+    if has_own {
+        west.arg("--board-root").arg(folder);
+    }
     let output = crate::discovery::query(&mut west, None)?;
     if !output.status.success() {
         let why = String::from_utf8_lossy(&output.stderr);
@@ -284,7 +288,9 @@ pub(crate) fn boards(folder: &Path, compiler: Option<&Path>) -> Result<Vec<Board
     }
     let mut boards = read_boards(&String::from_utf8_lossy(&output.stdout))?;
     if let Some(workspace) = tools::zephyr_workspace(folder) {
-        add_makers(&mut boards, &tools::zephyr_boards(&workspace));
+        let mut described = tools::zephyr_boards(&workspace);
+        described.extend(tools::own_boards(folder, &workspace));
+        add_makers(&mut boards, &described);
     }
     Ok(boards)
 }

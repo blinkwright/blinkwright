@@ -117,6 +117,21 @@ requests! {
     /// Saves the changes in the file of the project. The next build uses them.
     "config.save" SaveConfig { changes: Vec<ConfigChange>, } -> Config;
 
+    /// All options that can be written into `prj.conf`, also those that need
+    /// others first.
+    "config.known" ListOptions {} -> Vec<KnownOption>;
+
+    /// What a file of the devicetree can name. Gives the properties for the
+    /// devices of the board and for `compatible`.
+    "devices.known" ListKnownDevices {
+        #[serde(default)]
+        compatible: Vec<String>,
+    } -> KnownDevices;
+
+    /// What is wrong in the options and overlays of a Zephyr project, as the
+    /// files are saved now. The build would tell the same, but later.
+    "zephyr.check" CheckZephyr {} -> Vec<Problem>;
+
     /// The devicetree of a Zephyr project, as it would be with these changes.
     /// Saves nothing.
     "devices.read" ReadDevices {
@@ -1016,6 +1031,54 @@ impl ConfigEntry {
             .split_whitespace()
             .all(|word| text.contains(word.strip_prefix("config_").unwrap_or(word)))
     }
+}
+
+/// An option of Kconfig, to be written into a file.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct KnownOption {
+    /// Without `CONFIG_`.
+    pub name: String,
+    pub prompt: String,
+    pub kind: ConfigKind,
+    pub value: String,
+    /// Shortened, because there are thousands.
+    pub help: String,
+    /// What must be set first.
+    pub needs: Vec<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct KnownDevices {
+    pub nodes: Vec<KnownNode>,
+    /// All that Zephyr has a description for.
+    pub names: Vec<KnownName>,
+    pub kinds: Vec<KnownKind>,
+}
+
+/// A device of the board that others can refer to with `&label`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct KnownNode {
+    pub labels: Vec<String>,
+    pub path: String,
+    pub compatible: String,
+    pub on: bool,
+    pub title: String,
+}
+
+/// A value for `compatible`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct KnownName {
+    pub compatible: String,
+    pub title: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct KnownKind {
+    pub compatible: String,
+    pub help: String,
+    pub properties: Vec<DeviceProperty>,
+    /// Those of the nodes inside of it, such as each light of `gpio-leds`.
+    pub inner: Vec<DeviceProperty>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

@@ -838,6 +838,23 @@ impl Worker {
             Call::SaveConfig(request) => {
                 self.configure(client, id, request.changes, String::new(), true)?
             }
+            Call::ListOptions(_) => {
+                let job = self.config_job()?;
+                self.ask_framework(client, id, false, move || job.known())?
+            }
+            Call::ListKnownDevices(request) => {
+                let job = self.devices_job()?;
+                self.ask_framework(client, id, false, move || job.known(&request.compatible))?
+            }
+            Call::CheckZephyr(_) => {
+                let (options, devices) = (self.config_job()?, self.devices_job()?);
+                let check = move || {
+                    let mut problems = options.check()?;
+                    problems.extend(devices.check()?);
+                    Ok(problems)
+                };
+                self.ask_framework(client, id, false, check)?
+            }
             Call::ReadDevices(request) => {
                 self.devices(client, id, request.additions, request.changes, false)?
             }
@@ -845,13 +862,7 @@ impl Worker {
                 self.devices(client, id, request.additions, request.changes, true)?
             }
             Call::FindParts(request) => {
-                let job = devicetree::Job {
-                    folder: self.folder.clone(),
-                    project: self.project()?,
-                    additions: Vec::new(),
-                    changes: Vec::new(),
-                    saves: false,
-                };
+                let job = self.devices_job()?;
                 let find = move || job.find_parts(&request.search);
                 self.ask_framework(client, id, false, find)?
             }
@@ -1550,6 +1561,26 @@ impl Worker {
         self.ask_framework(client, id, saves, move || job.run())
     }
 
+    fn config_job(&self) -> Result<config::Job> {
+        Ok(config::Job {
+            folder: self.folder.clone(),
+            project: self.project()?,
+            changes: Vec::new(),
+            search: String::new(),
+            saves: false,
+        })
+    }
+
+    fn devices_job(&self) -> Result<devicetree::Job> {
+        Ok(devicetree::Job {
+            folder: self.folder.clone(),
+            project: self.project()?,
+            additions: Vec::new(),
+            changes: Vec::new(),
+            saves: false,
+        })
+    }
+
     fn devices(
         &mut self,
         client: ClientId,
@@ -1625,6 +1656,10 @@ impl Worker {
             return error("the program was built for another kind of chip. Build it again");
         }
         if write {
+            check_chip(
+                session.connection.device.as_deref(),
+                &project.chip(&self.folder),
+            )?;
             let event = Event::State(State::Busy {
                 action: WRITING.into(),
             });
@@ -1807,6 +1842,17 @@ fn erase(probe: &mut dyn probe::Probe) -> Result<()> {
         "the flash is not empty after erasing it. Parts of it can be write-protected, see the \
          option bytes",
     )
+}
+
+/// The probe would refuse with a number, or write what cannot run.
+fn check_chip(found: Option<&str>, wanted: &str) -> Result<()> {
+    match found {
+        Some(found) if probe::target::is_other(found, wanted) => Err(Error(format!(
+            "the connected chip is an {found}, but this project is for {wanted}. Connect the \
+             right board, or change the target in the project settings. Nothing was written"
+        ))),
+        _ => Ok(()),
+    }
 }
 
 #[cfg(test)]

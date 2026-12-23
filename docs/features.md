@@ -2,7 +2,7 @@
 
 # Features
 
-**158 of 191 done**, 11 in preview. The order of work is in the [roadmap](roadmap.md).
+**161 of 191 done**, 11 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -107,7 +107,7 @@
 
 ## Nordic, ESP32 and Zephyr
 
-15 of 30 done
+18 of 30 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -123,13 +123,13 @@
 | Zephyr: connect parts to I2C and SPI and choose pins in the devicetree<br><sub>Also turns on the options of the driver. Pins of STM32 and nRF. Built with Zephyr 4.5 on macOS, not yet tried with a real sensor</sub> | [● Done](../crates/engine/src/devicetree/mod.rs) | Nordic, ESP32 and Zephyr |
 | Zephyr: threads with their stacks and state<br><sub>Emulated Cortex-M0, M3, M4 and M33. Tested on an nRF52-DK and an nRF54L15-DK</sub> | [● Done](../crates/engine/tests/session.rs) | Nordic, ESP32 and Zephyr |
 | Zephyr: look at the files of the board, the final devicetree and all options<br><sub>At the end of the file tree after the first build. Only to look at, because a build replaces them</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Zephyr without a second IDE |
-| Zephyr: a board of your own in the project, from a chip or from another board<br><sub>Name, pins, clocks, memory and partitions</sub> | ○ Planned | Zephyr without a second IDE |
-| Zephyr: colours, completion, explanations and errors in devicetree files<br><sub>From the bindings of the installed Zephyr</sub> | ○ Planned | Zephyr without a second IDE |
-| Zephyr: completion, explanations and errors in prj.conf<br><sub>From the Kconfig of the project. Today the list of options does this in its own window</sub> | ○ Planned | Zephyr without a second IDE |
+| Zephyr: a board of your own in the project, from a chip or from another board<br><sub>From one of 15 chips of the nRF51, nRF52 and nRF54L, or as a copy of any installed board. 13 chips and 14 copies were built with Zephyr 4.5 on macOS, none was run on a chip</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Zephyr without a second IDE |
+| Zephyr: colours, completion, explanations and errors in devicetree files<br><sub>From the bindings of the installed Zephyr, after the first build. Errors appear when a file is saved, one at a time. Tried with Zephyr 4.5 on macOS</sub> | [● Done](../apps/gui/src/zephyr_help/devicetree.rs) | Zephyr without a second IDE |
+| Zephyr: completion, explanations and errors in prj.conf<br><sub>From the Kconfig of the project, after the first build. Errors appear when the file is saved. Tried with Zephyr 4.5 on macOS</sub> | [● Done](../apps/gui/src/zephyr_help/options.rs) | Zephyr without a second IDE |
 | Zephyr: divide the flash in partitions, with MCUboot and settings | ○ Planned | Zephyr without a second IDE |
 | Zephyr: several builds side by side, with their own board, overlays and options | ○ Planned | Zephyr without a second IDE |
 | Zephyr: programs for several cores and with MCUboot through sysbuild, and signed images | ○ Planned | Zephyr without a second IDE |
-| Zephyr: explain errors of the devicetree and of Kconfig, and lead to the place | ○ Planned | Zephyr without a second IDE |
+| Zephyr: explain errors of the devicetree and of Kconfig, and lead to the place<br><sub>The check of prj.conf and of overlays does it already. The messages of a build are still those of Zephyr</sub> | ○ Planned | Zephyr without a second IDE |
 | Install and choose versions of the nRF Connect SDK, and see the modules of a workspace<br><sub>An nRF Connect SDK that is installed already is found today</sub> | ○ Planned | Zephyr without a second IDE |
 | Start a project from a sample of Zephyr or of the nRF Connect SDK | ○ Planned | Zephyr without a second IDE |
 | Zephyr: update a program over a serial port or Bluetooth with MCUmgr | ○ Planned | Zephyr without a second IDE |

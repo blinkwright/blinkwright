@@ -1337,6 +1337,72 @@ const TOOLS: &[Tool] = &[
         },
     },
     Tool {
+        name: "check_zephyr",
+        title: "Check Zephyr configuration",
+        level: Level::Observe,
+        description: "Mistakes in prj.conf and in the overlays of the Zephyr project, with file and line, as the files are saved now. Much faster than a build. An option that has no effect is a warning and says what it needs first. The project must have been built once.",
+        properties: || json!({}),
+        required: &[],
+        run: |chip, arguments| {
+            let Nothing {} = read(arguments)?;
+            let problems = chip.ask(api::CheckZephyr {})?;
+            Ok(json!({ "problems": problems }))
+        },
+    },
+    Tool {
+        name: "create_board",
+        title: "Create own Zephyr board",
+        level: Level::Modify,
+        description: "Add a board of your own to the Zephyr project, in boards/, and build for it from now on. Begin with `from`, a copy of a board from find_zephyr_boards, or with `chip` and `wiring`. Never guess what is connected: ask the user, and leave out what is not known. Changes no files of Zephyr.",
+        properties: || {
+            let pin = |about: &str| json!({"type":"string","description":about});
+            json!({
+                "name": {"type":"string","description":"Small letters, digits and underscores, such as my_sensor"},
+                "title": {"type":"string","description":"One line that describes the board"},
+                "from": {"type":"string","description":"Such as nrf52840dk/nrf52840"},
+                "chip": {"enum": project::zephyr::board::CHIPS.map(|chip| chip.name)},
+                "wiring": {"type":"object","additionalProperties":false,"properties":{
+                    "console_tx": pin("Sends messages, such as P0.06"),
+                    "console_rx": pin("Receives, such as P0.08"),
+                    "led": pin("A light"),
+                    "led_is_high": {"type":"boolean","description":"The light shines if its pin is high"},
+                    "button": pin("A button to ground"),
+                    "crystal": {"type":"boolean","description":"There is a crystal of 32.768 kHz"},
+                    "converter": {"type":"boolean","description":"There is the coil for the DC/DC converter"},
+                    "bootloader": {"type":"boolean","description":"Divide the flash for MCUboot and two versions of the program"}
+                }},
+                "keep_board": {"type":"boolean","description":"Only add it, and still build for the board of before"}
+            })
+        },
+        required: &["name"],
+        run: |chip, arguments| {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct New {
+                name: String,
+                #[serde(default)]
+                title: String,
+                from: Option<String>,
+                chip: Option<String>,
+                wiring: Option<project::zephyr::board::Wiring>,
+                #[serde(default)]
+                keep_board: bool,
+            }
+            let new: New = read(arguments)?;
+            let start = match (new.from, new.chip, new.wiring) {
+                (Some(board), None, None) => client::board::Start::Board(board),
+                (None, Some(chip), wiring) => {
+                    client::board::Start::Chip(chip, wiring.unwrap_or_default())
+                }
+                _ => return Err("Give either from, or chip with its wiring.".into()),
+            };
+            let folder = chip.path(".");
+            let created =
+                client::board::create(&folder, &start, &new.name, &new.title, !new.keep_board)?;
+            to_json(&created)
+        },
+    },
+    Tool {
         name: "status",
         title: "Status",
         level: Level::Observe,

@@ -1,11 +1,14 @@
 # Reads the options of a Zephyr or ESP-IDF project with the library of that
 # system, tries changes, and tells what they do. Runs in the Python of the
 # system. The input and the output are JSON. Writes only to `output`.
+import difflib
 import json
 import os
+import re
 import sys
 
 MOST_FOUND = 100
+LONGEST_HELP = 300
 
 answer, sys.stdout = sys.stdout, sys.stderr
 ask = json.load(sys.stdin)
@@ -197,6 +200,88 @@ def usable():
         s.name for s in tree.unique_defined_syms if s.visibility > 0
     }
 
+
+def known():
+    """All options that a person can set, for the suggestions while typing."""
+    for symbol in tree.unique_defined_syms:
+        node = next((one for one in symbol.nodes if one.prompt), None)
+        if node is None:
+            continue
+        text = " ".join((getattr(node, "help", None) or "").split())
+        yield {
+            "name": symbol.name,
+            "prompt": node.prompt[0],
+            "kind": KINDS.get(kconfig.TYPE_TO_STR[symbol.type], "text"),
+            "value": symbol.str_value,
+            "help": text if len(text) <= LONGEST_HELP else text[: LONGEST_HELP - 1].rstrip() + "…",
+            "needs": [] if any(shown(one) for one in symbol.nodes) else needs(symbol),
+        }
+
+
+def wrong_form(symbol, value):
+    """What Kconfig refuses before it looks at any dependency."""
+    kind = kconfig.TYPE_TO_STR[symbol.type]
+    name = f"CONFIG_{symbol.name}"
+    if kind == "bool" and value not in ("y", "n"):
+        return f"{name} can be y or n, not {value or 'empty'}."
+    if kind == "string" and not re.fullmatch(r'"(?:[^"\\]|\\.)*"', value):
+        return f'{name} is a text. Write it in quotation marks: {name}="…".'
+    if kind == "int" and not re.fullmatch(r"-?\d+", value):
+        return f"{name} needs a whole number, not {value or 'nothing'}."
+    if kind == "hex" and not re.fullmatch(r"(0[xX])?[0-9a-fA-F]+", value):
+        return f"{name} needs a number like 0x20, not {value or 'nothing'}."
+    return None
+
+
+def check():
+    """The lines of the user's files that do not do what they say."""
+    found, last = [], {}
+
+    def tell(path, number, is_error, message):
+        found.append(
+            {"file": path, "line": number, "column": 1, "error": is_error, "message": message}
+        )
+
+    for path in files:
+        with open(path, encoding="utf-8") as file:
+            lines = file.read().splitlines()
+        for number, line in enumerate(lines, 1):
+            unset = re.fullmatch(r"# CONFIG_(\w+) is not set\s*", line)
+            given = re.fullmatch(r"CONFIG_(\w+)=(.*?)\s*", line)
+            if not unset and not given:
+                if line.strip() and not line.lstrip().startswith("#"):
+                    tell(path, number, True, "Write an option as CONFIG_NAME=value, without spaces.")
+                continue
+            name, value = (unset[1], "n") if unset else (given[1], given[2])
+            symbol = tree.syms.get(name)
+            if symbol is None or not symbol.nodes:
+                names = [one.name for one in tree.unique_defined_syms]
+                close = difflib.get_close_matches(name, names, 1, 0.8)
+                hint = f" Did you mean CONFIG_{close[0]}?" if close else ""
+                tell(path, number, True, f"There is no option CONFIG_{name}.{hint}")
+            elif not any(node.prompt for node in symbol.nodes):
+                tell(path, number, True, why_not(symbol, value))
+            elif given and wrong_form(symbol, value):
+                tell(path, number, True, wrong_form(symbol, value))
+            else:
+                last[name] = path, number, symbol, value
+    chosen = set()
+    for path, number, symbol, value in reversed(list(last.values())):
+        if symbol.choice and value == "y":
+            # A later line can choose another one.
+            if symbol.choice in chosen:
+                continue
+            chosen.add(symbol.choice)
+        if value.startswith('"'):
+            value = kconfig.unescape(value[1:-1])
+        if not same(symbol, value):
+            tell(path, number, False, why_not(symbol, value))
+    return sorted(found, key=lambda one: (one["file"], one["line"]))
+
+
+if ask["wants"]:
+    json.dump(list(known()) if ask["wants"] == "known" else check(), answer)
+    sys.exit()
 
 before, usable_before = values(), usable()
 problems = []

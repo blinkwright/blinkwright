@@ -34,6 +34,9 @@ struct Ask<'a> {
     changes: &'a [DeviceChange],
     /// Only looks for parts with these words.
     parts: Option<&'a str>,
+    /// `known` or `check`, in place of an [`Answer`].
+    wants: &'a str,
+    compatible: &'a [String],
     /// The files changed after the build, so its result cannot be used.
     outdated: bool,
     overlay: &'a Path,
@@ -86,8 +89,28 @@ impl Job {
         self.ask(Some(words)).map(|(parts, ..)| parts)
     }
 
+    pub fn known(&self, compatible: &[String]) -> Result<api::KnownDevices> {
+        self.ask_for(None, "known", compatible)
+            .map(|(known, ..)| known)
+    }
+
+    /// What is wrong in the overlays, as they are saved now.
+    pub fn check(&self) -> Result<Vec<api::Problem>> {
+        self.ask_for(None, "check", &[])
+            .map(|(problems, ..)| problems)
+    }
+
     /// Also gives the overlay, and whether the last build lacks something.
     fn ask<T: DeserializeOwned>(&self, parts: Option<&str>) -> Result<(T, PathBuf, bool)> {
+        self.ask_for(parts, "", &[])
+    }
+
+    fn ask_for<T: DeserializeOwned>(
+        &self,
+        parts: Option<&str>,
+        wants: &str,
+        compatible: &[String],
+    ) -> Result<(T, PathBuf, bool)> {
         if project::system(&self.folder) != System::Zephyr {
             return error("only projects of Zephyr have a devicetree");
         }
@@ -111,6 +134,8 @@ impl Job {
             additions: &self.additions,
             changes: &self.changes,
             parts,
+            wants,
+            compatible,
             compiler: compiler(&build),
             build: build.clone(),
             outdated,
@@ -273,6 +298,43 @@ mod tests {
 
     fn find<'a>(tree: &'a DeviceTree, name: &str) -> &'a Device {
         tree.devices.iter().find(|one| one.name == name).unwrap()
+    }
+
+    #[test]
+    fn knows_the_names_and_finds_no_mistake() {
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../firmware/zephyr");
+        let folder = dunce::canonicalize(folder).unwrap();
+        if !folder.join("build/zephyr/edt.pickle").is_file() {
+            eprintln!("skipped: zephyr was not built");
+            return;
+        }
+        let job = Job {
+            project: Project::load(&folder).unwrap(),
+            folder,
+            additions: Vec::new(),
+            changes: Vec::new(),
+            saves: false,
+        };
+        let known = job.known(&["gpio-leds".into()]).unwrap();
+        assert!(
+            known
+                .nodes
+                .iter()
+                .any(|node| node.on && node.labels.contains(&"uart0".into()))
+        );
+        assert!(
+            known
+                .names
+                .iter()
+                .any(|one| one.compatible == "bosch,bme280")
+        );
+        let lights = known
+            .kinds
+            .iter()
+            .find(|kind| kind.compatible == "gpio-leds");
+        let gpios = lights.unwrap().inner.iter().find(|one| one.name == "gpios");
+        assert!(gpios.unwrap().required);
+        assert!(job.check().unwrap().is_empty());
     }
 
     #[test]

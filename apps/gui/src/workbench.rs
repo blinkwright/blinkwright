@@ -214,9 +214,9 @@ impl Workbench {
         let breakpoints = cx.new(|_| Breakpoints::default());
         let project = cx.new(|_| ProjectFile::default());
         let session = cx.new(|cx| Session::new(project.clone(), breakpoints.clone(), cx));
-        let assistant = cx.new(|_| {
+        let assistant = cx.new(|cx| {
             let mut assistant = Assistant::new();
-            assistant.explain_registers(&session);
+            assistant.ask_engine(&session, cx);
             assistant
         });
         let search = cx.new(|cx| SearchPanel::new(window, cx));
@@ -421,7 +421,7 @@ impl Workbench {
         self.project
             .update(cx, |project, cx| project.open(&folder, cx));
         self.assistant
-            .update(cx, |assistant, cx| assistant.start(&folder, cx));
+            .update(cx, |assistant, cx| assistant.open_folder(&folder, cx));
         self.folder = Some(folder.clone());
         self.show_menus(cx);
         self.shell
@@ -1230,6 +1230,8 @@ impl Workbench {
         self.sheet = None;
         self.compare_line_by_line(self.active, true, cx);
         self.send_all(cx);
+        // The check of Zephyr also knows files that were not open.
+        self.update_problems(&self.documents[self.active].path(), cx);
         self.update_halted_line(cx);
         self.remember_later(cx);
         cx.notify();
@@ -1340,7 +1342,7 @@ impl Workbench {
             let text = document.editor.read(cx).text().clone();
             let path = document.path();
             self.assistant
-                .update(cx, |assistant, _| assistant.sync(&path, &text));
+                .update(cx, |assistant, cx| assistant.look_at(&path, &text, cx));
         }
     }
 
@@ -1389,7 +1391,7 @@ impl Workbench {
         document.saved_text = text;
         document.modified = false;
         self.assistant
-            .update(cx, |assistant, _| assistant.saved(&path));
+            .update(cx, |assistant, cx| assistant.saved(&path, cx));
         self.git.update(cx, |git, cx| git.refresh(cx));
         self.share_unsaved(cx);
         cx.notify();
@@ -2434,6 +2436,27 @@ impl Workbench {
         });
     }
 
+    pub fn create_board(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let folder = self.folder.clone();
+        let is_zephyr = |f: &PathBuf| project::system(f) == project::System::Zephyr;
+        let Some(folder) = folder.filter(is_zephyr) else {
+            let message = "Only projects of Zephyr have boards. Create one with New project.";
+            window.push_notification(Notification::info(message), cx);
+            return;
+        };
+        let current = self.project.read(cx).get().target.board.clone();
+        let view = cx.entity();
+        window.defer(cx, move |window, cx| {
+            let on_created = move |_, window: &mut Window, cx: &mut App| {
+                view.update(cx, |this, cx| {
+                    this.project.update(cx, |project, cx| project.reload(cx));
+                    this.refresh(window, cx);
+                });
+            };
+            crate::own_board::open(folder, current, on_created, window, cx);
+        });
+    }
+
     /// The editor for the memory regions of the linker script.
     pub fn show_memory(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(folder) = self.folder.clone() else {
@@ -2539,6 +2562,8 @@ impl Workbench {
         if let SessionEvent::Built(_) = event {
             // Only now clangd can know the headers, also if the build failed.
             self.refresh(window, cx);
+            self.assistant
+                .update(cx, |assistant, cx| assistant.built(cx));
         }
         match event {
             SessionEvent::Failed(why) => {

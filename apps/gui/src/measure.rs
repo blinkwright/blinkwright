@@ -12,7 +12,7 @@ use std::{
 use gpui_kit::{
     component::{
         Theme, ThemeMode, WindowExt as _,
-        input::{self, Position, Rope},
+        input::{self, Position, Rope, RopeExt as _},
     },
     *,
 };
@@ -983,6 +983,97 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
                         this.open(PathBuf::from(&file), window, cx);
                         crate::preview::show(&this.documents[this.active], window, cx);
                     });
+                })?;
+                wait(cx, SETTLE).await;
+                picture(name, cx).await?;
+            }
+            cx.update(|_, cx| cx.quit())?;
+            return Ok(());
+        }
+        if env::var_os("BLINKWRIGHT_ZEPHYR_HELP").is_some() {
+            // Needs a project of Zephyr that was built, with mistakes in its files.
+            for (file, typed, name) in [
+                ("prj.conf", "g p i", "zephyr-options"),
+                ("app.overlay", "& u a r", "zephyr-devices"),
+            ] {
+                let folder = cx.update(|window, cx| {
+                    workbench.update(cx, |this, cx| {
+                        let folder = this.folder.clone().unwrap_or_default();
+                        this.open(folder.join(file), window, cx);
+                        if file == "prj.conf" {
+                            this.toggle_problems(cx);
+                        }
+                        folder
+                    })
+                })?;
+                wait(cx, SETTLE * 12).await;
+                let text = std::fs::read_to_string(folder.join(file)).unwrap_or_default();
+                let end = text.len();
+                cx.update(|window, cx| {
+                    let editor = workbench.read(cx).front().map(|one| one.editor.clone());
+                    if let Some(editor) = editor {
+                        editor.update(cx, |editor, cx| {
+                            editor.focus(window, cx);
+                            let end = editor.text().offset_to_position(end);
+                            editor.set_cursor_position(end, window, cx);
+                        });
+                    }
+                })?;
+                picture(&format!("{name}-problems"), cx).await?;
+                keys(typed, cx)?;
+                for theme in [ThemeMode::Dark, ThemeMode::Light] {
+                    cx.update(|window, cx| Theme::change(theme, Some(window), cx))?;
+                    wait(cx, SETTLE * 2).await;
+                    let light = if theme == ThemeMode::Light {
+                        "-light"
+                    } else {
+                        ""
+                    };
+                    picture(&format!("{name}{light}"), cx).await?;
+                }
+            }
+            cx.update(|_, cx| cx.quit())?;
+            return Ok(());
+        }
+        if env::var_os("BLINKWRIGHT_PROBE_PAGE").is_some() {
+            for (theme, name) in [
+                (ThemeMode::Light, "probe-light"),
+                (ThemeMode::Dark, "probe"),
+            ] {
+                cx.update(|window, cx| {
+                    window.close_all_dialogs(cx);
+                    Theme::change(theme, Some(window), cx);
+                    workbench.update(cx, |this, cx| this.open_settings(Page::Probe, window, cx));
+                })?;
+                wait(cx, SETTLE * 6).await;
+                picture(name, cx).await?;
+            }
+            cx.update(|_, cx| cx.quit())?;
+            return Ok(());
+        }
+        if env::var_os("BLINKWRIGHT_OWN_BOARD").is_some() {
+            // Needs a project of Zephyr.
+            let folder = cx.update(|_, cx| workbench.read(cx).folder.clone())?;
+            let folder = folder.unwrap_or_default();
+            let view = cx.update(|window, cx| {
+                let current = "nrf52dk/nrf52832".to_owned();
+                crate::own_board::open(folder, current, |_, _, _| {}, window, cx)
+            })?;
+            wait(cx, SETTLE * 10).await;
+            for (theme, chip, name) in [
+                (ThemeMode::Light, None, "own-board-light"),
+                (ThemeMode::Dark, None, "own-board"),
+                (
+                    ThemeMode::Light,
+                    Some("nRF52832_xxAA"),
+                    "own-board-chip-light",
+                ),
+                (ThemeMode::Dark, Some("nRF52832_xxAA"), "own-board-chip"),
+                (ThemeMode::Dark, Some("nrf52dk/nrf52832"), "own-board-copy"),
+            ] {
+                cx.update(|window, cx| {
+                    Theme::change(theme, Some(window), cx);
+                    view.update(cx, |view, cx| view.fill(chip, window, cx));
                 })?;
                 wait(cx, SETTLE).await;
                 picture(name, cx).await?;

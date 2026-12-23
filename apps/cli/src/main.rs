@@ -944,6 +944,35 @@ fn run(arguments: Arguments) -> Result<bool> {
             }
             Ok(true)
         }
+        Command::NewBoard {
+            name,
+            from,
+            chip,
+            title,
+            keep_board,
+            wiring,
+        } => {
+            let start = match (from, chip) {
+                (Some(board), _) => client::board::Start::Board(board),
+                (None, chip) => {
+                    client::board::Start::Chip(chip.unwrap_or_default(), read_wiring(&wiring)?)
+                }
+            };
+            let created = client::board::create(&folder, &start, &name, &title, !keep_board)?;
+            if json {
+                print_json(&created);
+            } else {
+                print_line(&format!(
+                    "Created {} in {}",
+                    created.board,
+                    created.folder.display()
+                ));
+                for file in &created.files {
+                    print_line(&format!("  {file}"));
+                }
+            }
+            Ok(true)
+        }
         Command::Doctor => {
             doctor(&folder, json);
             Ok(true)
@@ -1084,6 +1113,20 @@ fn print_found(name: &str, version: Option<String>, path: Option<&Path>) {
     let version = version.unwrap_or_default();
     let path = path.unwrap_or(Path::new("")).display();
     print_line(&format!("{name:<20} {version:<10} {path}"));
+}
+
+fn read_wiring(given: &arguments::BoardWiring) -> Result<project::zephyr::board::Wiring, String> {
+    let pin = |text: &Option<String>| text.as_deref().map(str::parse).transpose();
+    Ok(project::zephyr::board::Wiring {
+        console_tx: pin(&given.console_tx)?,
+        console_rx: pin(&given.console_rx)?,
+        led: pin(&given.led)?,
+        led_is_high: given.led_high,
+        button: pin(&given.button)?,
+        crystal: given.crystal,
+        converter: given.converter,
+        bootloader: given.bootloader,
+    })
 }
 
 fn doctor(folder: &Path, json: bool) {
@@ -1246,6 +1289,7 @@ impl Session {
             | Command::Starters { .. }
             | Command::New { .. }
             | Command::Init { .. }
+            | Command::NewBoard { .. }
             | Command::Doctor
             | Command::Install { .. }
             | Command::Mcp { .. } => {
@@ -1394,6 +1438,25 @@ impl Session {
                             .join("\n")
                     });
                 }
+            }
+            Command::CheckZephyr => {
+                let problems = self.call(api::CheckZephyr {})?;
+                if self.json {
+                    print_json(&problems);
+                } else if problems.is_empty() {
+                    print_line("prj.conf and the overlays are right.");
+                }
+                for one in problems.iter().filter(|_| !self.json) {
+                    let (file, kind) = (
+                        one.file.display(),
+                        if one.error { "error" } else { "warning" },
+                    );
+                    print_line(&format!(
+                        "{file}:{}:{}: {kind}: {}",
+                        one.line, one.column, one.message
+                    ));
+                }
+                return Ok(problems.iter().all(|one| !one.error));
             }
             Command::Boards { text } => {
                 let text = text.unwrap_or_default().to_lowercase();

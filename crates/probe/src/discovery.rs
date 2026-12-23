@@ -3,7 +3,7 @@
 use nusb::MaybeFuture;
 use serde::{Deserialize, Serialize};
 
-use crate::{Error, Result, esp};
+use crate::{Error, Result, esp, nordic};
 
 const VENDOR_SEGGER: u16 = 0x1366;
 const VENDOR_ST: u16 = 0x0483;
@@ -61,19 +61,33 @@ impl ProbeKind {
 
     /// Whether it can debug this chip.
     pub fn fits(self, chip: &str) -> bool {
-        match self.id_prefix() {
-            "jlink" => true,
-            "esp" => esp::is_esp(chip),
-            _ => !esp::is_esp(chip),
-        }
+        fits(self.id_prefix(), chip)
     }
 
+    /// The first part of [`ProbeInfo::id`].
     fn id_prefix(self) -> &'static str {
         match self {
             Self::JLink => "jlink",
             Self::EspUsb | Self::EspProg | Self::EspProg2 => "esp",
             _ => "stlink",
         }
+    }
+}
+
+/// Whether a probe can write and debug a chip. `probe` is its identifier or only
+/// the kind in it, such as `stlink`.
+pub fn fits(probe: &str, chip: &str) -> bool {
+    match probe.split(':').next() {
+        Some("esp") => esp::is_esp(chip),
+        // ST's programmer takes only chips of ST. For Nordic we have our own.
+        Some("stlink") => {
+            let chip = chip.to_ascii_uppercase();
+            let is_st = chip.starts_with("STM32") && !chip.starts_with("STM32MP");
+            // Projects without a chip, or with only its core, may try.
+            let is_open = chip.is_empty() || chip.starts_with("CORTEX");
+            is_st || is_open || nordic::supports(&chip)
+        }
+        _ => true,
     }
 }
 
@@ -166,6 +180,8 @@ mod tests {
         assert!(own.fits("ESP32-C3") && !own.fits("STM32F407VG"));
         assert!(ProbeKind::JLink.fits("ESP32") && ProbeKind::JLink.fits("nRF52840_xxAA"));
         assert!(ProbeKind::StLinkV2.fits("STM32F407VG") && !ProbeKind::StLinkV2.fits("ESP32"));
+        assert!(fits("stlink:1", "nRF52832_xxAA") && !fits("stlink:1", "nRF5340_xxAA_APP"));
+        assert!(!fits("stlink", "RP2040") && fits("stlink", "") && fits("emulator", "RP2040"));
         let info = ProbeInfo::new(own, 0x303A, 0x1001, "7C:DF:A1:00:00:01");
         assert_eq!(info.id, "esp:7C:DF:A1:00:00:01");
     }

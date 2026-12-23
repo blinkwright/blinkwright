@@ -18,7 +18,7 @@ pub struct Grammar {
     pub highlights: &'static str,
 }
 
-pub fn all() -> [Grammar; 2] {
+pub fn all() -> [Grammar; 4] {
     [
         Grammar {
             name: "asm",
@@ -29,6 +29,17 @@ pub fn all() -> [Grammar; 2] {
             name: "linker",
             language: LINKER_SCRIPT.into(),
             highlights: include_str!("linker.scm"),
+        },
+        Grammar {
+            name: "devicetree",
+            language: tree_sitter_devicetree::LANGUAGE.into(),
+            highlights: include_str!("devicetree.scm"),
+        },
+        // Kconfig writes `NAME=value`, as Java's properties do.
+        Grammar {
+            name: "options",
+            language: tree_sitter_properties::LANGUAGE.into(),
+            highlights: include_str!("options.scm"),
         },
     ]
 }
@@ -78,6 +89,35 @@ mod tests {
             assert!(has(&colors, text, color), "{text}: {colors:?}");
         }
         assert!(!has(&colors, "SystemInit", "variable.special"));
+    }
+
+    #[test]
+    fn colors_files_of_zephyr() {
+        let text = "/* LED */\n#include <a.h>\n&uart0 {\n\tstatus = \"okay\";\n\tspeed = <115200>;\n\
+                    \tled: led_0 { gpios = <&gpio0 13 GPIO_ACTIVE_LOW>; };\n};\n";
+        let devices = colors("devicetree", text);
+        for (text, color) in [
+            ("/* LED */", "comment"),
+            ("&uart0", "variable.special"),
+            ("status", "property"),
+            ("\"okay\"", "string"),
+            ("115200", "number"),
+            ("led_0", "type"),
+            ("GPIO_ACTIVE_LOW", "constant"),
+        ] {
+            assert!(has(&devices, text, color), "{text}: {devices:?}");
+        }
+        let options = colors("options", "# Text\nCONFIG_GPIO=y\nCONFIG_NAME=\"a b\"\n");
+        for (text, color) in [
+            ("# Text", "comment"),
+            ("CONFIG_GPIO", "property"),
+            ("y", "string"),
+        ] {
+            assert!(
+                options.iter().any(|(t, c)| t.trim() == text && c == color),
+                "{options:?}"
+            );
+        }
     }
 
     #[test]

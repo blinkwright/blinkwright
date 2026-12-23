@@ -238,10 +238,14 @@ pub fn chips(folder: &Path) -> Vec<api::ChipEntry> {
     engine::chips(folder)
 }
 
-/// The boards for which the installed Zephyr can build.
+/// The boards for which the installed Zephyr can build, those of the project first.
 pub fn zephyr_boards(folder: &Path) -> Vec<ZephyrBoard> {
     let workspace = tools::zephyr_workspace(folder);
-    workspace.map_or_else(Vec::new, |workspace| tools::zephyr_boards(&workspace))
+    workspace.map_or_else(Vec::new, |workspace| {
+        let mut boards = tools::own_boards(folder, &workspace);
+        boards.extend(tools::zephyr_boards(&workspace));
+        boards
+    })
 }
 
 /// Those that have all the words in their name, chip or manufacturer.

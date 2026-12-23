@@ -23,7 +23,7 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
-pub use boards::{ZephyrBoard, zephyr_boards};
+pub use boards::{ZephyrBoard, own_boards, zephyr_boards};
 pub use cube::{
     CUBE_F0, CUBE_F4, TOOLS_VARIABLE, cube_available, cube_database, cube_mx, cube_mx2,
     cube_packages, cube_repository, cube_root,

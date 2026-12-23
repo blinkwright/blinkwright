@@ -17,7 +17,7 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-pub use discovery::{ProbeInfo, ProbeKind, list};
+pub use discovery::{ProbeInfo, ProbeKind, fits, list};
 pub use error::{Error, Result};
 pub use register::{Architecture, Register};
 

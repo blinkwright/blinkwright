@@ -64,6 +64,21 @@ fn identify_with(mut read: impl FnMut(u32) -> Result<u32>) -> Result<TargetInfo>
     })
 }
 
+/// Whether the chip that was found is surely not the one of the project. Both are
+/// compared only by their series, because a board can stand in for a smaller
+/// chip, as the nRF52840-DK does for an nRF52811.
+pub fn is_other(found: &str, wanted: &str) -> bool {
+    matches!((series(found), series(wanted)), (Some(found), Some(wanted)) if found != wanted)
+}
+
+/// `STM32F4` or `NRF52`. `None` for names that say nothing, such as `Cortex-M4`.
+fn series(chip: &str) -> Option<String> {
+    let chip = chip.to_ascii_uppercase();
+    let length = if chip.starts_with("STM32") { 7 } else { 5 };
+    let is_known = chip.starts_with("STM32") || chip.starts_with("NRF");
+    chip.get(..length).filter(|_| is_known).map(str::to_owned)
+}
+
 /// Returns the core name and the possible addresses of `DBGMCU_IDCODE`.
 fn core_details(part: u32) -> (&'static str, &'static [u32]) {
     match part {
@@ -196,6 +211,23 @@ mod tests {
         found
             .map(|(_, v)| *v)
             .ok_or(Error::Target("bus fault".into()))
+    }
+
+    #[test]
+    fn notices_the_board_of_another_project() {
+        assert!(is_other("nRF54L15", "nRF52832_xxAA"));
+        assert!(is_other("STM32F405/F407/F415/F417", "nRF52832_xxAA"));
+        assert!(is_other("STM32F446", "STM32F746NG"));
+        for (found, wanted) in [
+            ("nRF52840", "nRF52811_xxAA"),
+            ("nRF5340", "NRF5340_XXAA_APP"),
+            ("STM32H7xx", "STM32H745ZI_M4"),
+            ("STM32F446", "Cortex-M4"),
+            ("nRF51", ""),
+            ("nRF52832", "RP2040"),
+        ] {
+            assert!(!is_other(found, wanted), "{found} {wanted}");
+        }
     }
 
     #[test]

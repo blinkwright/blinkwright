@@ -1,6 +1,7 @@
 //! Talks to the engine of a project, and starts it when there is none.
 
 pub mod analysis;
+pub mod board;
 pub mod build_plan;
 pub mod cubemx;
 mod cubemx2;

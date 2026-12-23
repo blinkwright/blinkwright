@@ -2511,3 +2511,43 @@ fn opens_the_cmake_project_of_cubemx2(cx: &mut TestAppContext) {
         assert_eq!(w.history.folders, [export]);
     });
 }
+
+#[gpui_kit::test]
+fn a_board_from_a_chip_is_added_to_the_project(cx: &mut TestAppContext) {
+    let project = Project::new("own-board");
+    let folder = project.0.join("firmware/demo");
+    let lists = "cmake_minimum_required(VERSION 3.20)\nfind_package(Zephyr REQUIRED)\n";
+    fs::write(folder.join("CMakeLists.txt"), lists).unwrap();
+    // Zephyr is found around the project, so none has to be installed.
+    fs::create_dir_all(project.0.join(".west")).unwrap();
+    fs::write(project.0.join(".west/config"), "").unwrap();
+    fs::create_dir_all(project.0.join("zephyr")).unwrap();
+    fs::write(project.0.join("zephyr/VERSION"), "VERSION_MAJOR = 4\n").unwrap();
+    let (workbench, mut cx) = open(&project, cx);
+    let place = folder.clone();
+    let view = cx.update(|window, cx| {
+        let workbench = workbench.clone();
+        let on_created = move |_, _: &mut gpui_kit::Window, cx: &mut gpui_kit::App| {
+            let file = workbench.read(cx).project.clone();
+            file.update(cx, |file, cx| file.reload(cx));
+        };
+        crate::own_board::open(place, String::new(), on_created, window, cx)
+    });
+    cx.run_until_parked();
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.fill(Some("nRF52832_xxAA"), window, cx);
+            view.create(window, cx);
+        });
+    });
+    cx.run_until_parked();
+    let board = workbench.read_with(&cx, |w, cx| w.project.read(cx).get().target.board.clone());
+    assert_eq!(board, "my_sensor/nrf52832");
+    let tree = fs::read_to_string(folder.join("boards/my_sensor/my_sensor_nrf52832.dts")).unwrap();
+    assert!(tree.contains("gpios = <&gpio0 17 GPIO_ACTIVE_LOW>;"));
+    assert!(
+        fs::read_to_string(folder.join("CMakeLists.txt"))
+            .unwrap()
+            .contains("BOARD_ROOT")
+    );
+}

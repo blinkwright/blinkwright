@@ -245,7 +245,10 @@ pub fn language(path: &Path) -> &'static str {
         Some("ld" | "lds") => "linker",
         // CMake fills in a template of it.
         Some("in") if name.ends_with(".ld.in") => "linker",
+        Some("dts" | "dtsi" | "overlay") => "devicetree",
+        Some("conf") => "options",
         _ if name == "CMakeLists.txt" => "cmake",
+        _ if name == ".config" || name.ends_with("_defconfig") => "options",
         _ => "text",
     }
 }
@@ -274,6 +277,8 @@ pub fn language_name(path: &Path) -> &'static str {
         "cmake" => "CMake",
         "asm" => "Assembly",
         "linker" => "Linker script",
+        "devicetree" => "Devicetree",
+        "options" => "Options",
         _ => "Text",
     }
 }
