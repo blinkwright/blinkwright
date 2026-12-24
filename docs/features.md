@@ -288,6 +288,6 @@
 | Tell about a newer version once a day or on request, with a switch in the settings | [● Done](../apps/gui/src/workbench_tests.rs) | Automatic updates |
 | Download a newer version in the background and check its signature, on macOS | [● Done](../crates/updates/src/package.rs) | Automatic updates |
 | Replace the window, the command line and the engine together at a restart, and bring the previous version back if the new one does not start, on macOS | [● Done](../crates/engine/src/worker.rs) | Automatic updates |
-| Installer for Windows, without an administrator<br><sub>Installed, started, installed again and removed on a Windows machine of GitHub, not yet on a computer of a user. Not signed yet, so Windows warns</sub> | ◐ Preview | Automatic updates |
-| Package for Debian and Ubuntu, with the rules for debug probes<br><sub>Installed and removed in a clean Ubuntu 24.04. Its window was not tried yet</sub> | ◐ Preview | Automatic updates |
+| Installer for Windows, without an administrator<br><sub>Installed, started, installed again and removed on a Windows machine of GitHub and on a computer with Windows 11, where it then tested real boards. Not signed yet, so Windows warns</sub> | ◐ Preview | Automatic updates |
+| Package for Debian and Ubuntu, with the rules for debug probes<br><sub>Installed, opened from the menu and removed in a clean Ubuntu 24.04 with GNOME, in a virtual machine. It then tested real boards</sub> | ◐ Preview | Automatic updates |
 | The same on Windows and Linux | ○ Planned | Automatic updates |

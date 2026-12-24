@@ -34,10 +34,10 @@ Without `--record`, the exit code tells whether a check failed, for automated te
 | `stm32-stlink-onboard` | STM32 | ST-LINK/V2-1 or V3 of a Nucleo or Discovery board | Only USB | ● all passed, 2026-12-24 |
 | `nrf52-jlink` | nRF52 | J-Link, also the one of a Nordic DK | Only USB with a DK. Otherwise SWDIO, SWCLK, GND and VTref | ● all passed, 2026-12-23 |
 | `nrf52-stlink` | nRF52 | ST-LINK | SWDIO, SWCLK, GND and VDD | Not tested yet |
-| `nrf54-jlink` | nRF54L | The J-Link of a Nordic DK | Only USB | ● all passed, 2026-12-22 |
+| `nrf54-jlink` | nRF54L | The J-Link of a Nordic DK | Only USB | ● all passed, 2026-12-24 |
 | `nrf91-jlink` | nRF91 | The J-Link of a Nordic DK | Only USB | Not tested yet |
 | `rp2040-jlink` | RP2040 | J-Link | SWDIO, SWCLK and GND at the three pins DEBUG, and VTref at 3V3 (pin 36). The board needs USB for its power. For the serial port, pin 17 of the J-Link at GP0 and pin 5 at GP1 | ● all passed, 2026-12-23 |
-| `esp32-usb` | ESP32-C3, C5, C6, C61, H2, P4, S3 | Built into the chip | A USB cable at the port marked USB, not UART or COM | ● all passed, 2026-12-23 |
+| `esp32-usb` | ESP32-C3, C5, C6, C61, H2, P4, S3 | Built into the chip | A USB cable at the port marked USB, not UART or COM | ● all passed, 2026-12-24 |
 | `esp32-jlink` | ESP32, ESP32-S2, ESP32-C2 | J-Link | TCK, TMS, TDI, TDO, GND and VTref. The pins are in docs/commands.md | Not tested yet |
 | `esp32-esp-prog` | ESP32, ESP32-S2, ESP32-C2 | ESP-Prog | TCK, TMS, TDI, TDO and GND. The pins are in docs/commands.md | Not tested yet |
 
@@ -95,6 +95,62 @@ No result has these yet: `unplug-probe`, `power-off`, `sleep`, `crash`, `serial`
 ## Results
 
 ● passed, ✗ failed, – not possible with this chip, probe or program
+
+### NUCLEO-F446RE, 2026-12-24
+
+`stm32-jlink-onboard` · STM32F446RE · J-Link, SEGGER library 10.16 at 4000 kHz, 3300 mV · version 0.1.0+39 · linux x86_64
+
+● program · ● verify · ● registers · ● memory · ● step · ● stack · ● breakpoint · ● live · ● live-memory · ● watchpoint · ● halt · – threads · ● peripherals · ● options · ● swo · ● accesses · ● timeline · – restart · ● fault · ● reset · ● attach · ● swo-left · ● attach-memory · – serial-reset
+
+### NUCLEO-F446RE, 2026-12-24
+
+`stm32-jlink-onboard` · STM32F446RE · J-Link, SEGGER library 10.16 at 4000 kHz, 3300 mV · version 0.1.0+39 · linux x86_64
+
+● program · ● verify · ● registers · ● memory · ● step · ● stack · ● breakpoint · ● live · ● live-memory · ● watchpoint · ● halt · – threads · ● peripherals · ● options · ● swo · ● accesses · ✗ timeline · – restart · ● fault · ● reset · ● attach · ● swo-left · ● attach-memory · – serial-reset
+
+- `timeline`: 2 of 20 times nothing was received
+
+### NUCLEO-F446RE, 2026-12-24
+
+`stm32-jlink-onboard` · STM32F446RE · J-Link, SEGGER library 10.16 at 4000 kHz, 3300 mV · version 0.1.0+39 · windows x86_64
+
+● program · ● verify · ● registers · ● memory · ● step · ● stack · ● breakpoint · ● live · ● live-memory · ● watchpoint · ● halt · – threads · ● peripherals · ● options · ● swo · ● accesses · ● timeline · – restart · ● fault · ● reset · ● attach · ● swo-left · ● attach-memory · – serial-reset
+
+### Adafruit ESP32-C6 Feather, 2026-12-24
+
+`esp32-usb` · ESP32-C6 · ESP32 USB, OpenOCD v0.12.0-esp32-20260831 at 4000 kHz · version 0.1.0+39 · linux x86_64
+
+● program · ● verify · ● registers · ● memory · ● step · ● stack · ● breakpoint · ● live · ● live-memory · ● watchpoint · ● halt · ● threads · ● peripherals · – options · – swo · – accesses · – timeline · ● restart · ● fault · ● reset · ● attach · – swo-left · ● attach-memory · ● serial-reset
+
+### nRF54L15-DK with Zephyr, 2026-12-24
+
+`nrf54-jlink` · nRF54L15_M33 · J-Link, SEGGER library 10.16 at 4000 kHz, 3300 mV · version 0.1.0+39 · linux x86_64
+
+● program · ● verify · ● registers · ● memory · ● step · ● stack · ● breakpoint · ● live · ● live-memory · ● watchpoint · ● halt · ● threads · ● peripherals · – options · – swo · – accesses · – timeline · – restart · ● fault · ● reset · ● attach · – swo-left · ● attach-memory · – serial-reset
+
+### NUCLEO-F401RE, 2026-12-24
+
+`stm32-stlink-onboard` · STM32F401RE · ST-LINK/V2-1, ST-LINK/V2-1, firmware J40 at 4000 kHz, 3246 mV · version 0.1.0+39 · linux x86_64
+
+● program · ● verify · ● registers · ● memory · ● step · ● stack · ● breakpoint · ● live · ● live-memory · ● watchpoint · ● halt · – threads · ● peripherals · ● options · ● swo · ● accesses · ● timeline · – restart · ● fault · ● reset · ● attach · ● swo-left · ● attach-memory · – serial-reset
+
+### Adafruit ESP32-C6 Feather, 2026-12-24
+
+`esp32-usb` · ESP32-C6 · ESP32 USB, OpenOCD v0.12.0-esp32-20260831 at 4000 kHz · version 0.1.0+39 · windows x86_64
+
+● program · ● verify · ● registers · ● memory · ● step · ● stack · ● breakpoint · ● live · ● live-memory · ● watchpoint · ● halt · ● threads · ● peripherals · – options · – swo · – accesses · – timeline · ● restart · ● fault · ● reset · ● attach · – swo-left · ● attach-memory · ● serial-reset
+
+### nRF54L15-DK with Zephyr, 2026-12-24
+
+`nrf54-jlink` · nRF54L15_M33 · J-Link, SEGGER library 10.16 at 4000 kHz, 3300 mV · version 0.1.0+39 · windows x86_64
+
+● program · ● verify · ● registers · ● memory · ● step · ● stack · ● breakpoint · ● live · ● live-memory · ● watchpoint · ● halt · ● threads · ● peripherals · – options · – swo · – accesses · – timeline · – restart · ● fault · ● reset · ● attach · – swo-left · ● attach-memory · – serial-reset
+
+### NUCLEO-F401RE, 2026-12-24
+
+`stm32-stlink-onboard` · STM32F401RE · ST-LINK/V2-1, ST-LINK/V2-1, firmware J40 at 4000 kHz, 3246 mV · version 0.1.0+39 · windows x86_64
+
+● program · ● verify · ● registers · ● memory · ● step · ● stack · ● breakpoint · ● live · ● live-memory · ● watchpoint · ● halt · – threads · ● peripherals · ● options · ● swo · ● accesses · ● timeline · – restart · ● fault · ● reset · ● attach · ● swo-left · ● attach-memory · – serial-reset
 
 ### NUCLEO-F031K6, 2026-12-24
 

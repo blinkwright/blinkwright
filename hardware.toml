@@ -922,3 +922,169 @@ swo = "not with this chip and probe"
 swo-left = "not with this chip and probe"
 threads = "the program has no threads"
 timeline = "not with this chip and probe"
+
+[[result]]
+setup = "stm32-stlink-onboard"
+board = "NUCLEO-F401RE"
+date = "2026-12-24"
+version = "0.1.0+39"
+computer = "windows x86_64"
+chip = "STM32F401RE"
+probe = "ST-LINK/V2-1, ST-LINK/V2-1, firmware J40"
+speed_khz = 4000
+voltage_mv = 3246
+passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoint", "live", "live-memory", "watchpoint", "halt", "peripherals", "options", "swo", "accesses", "timeline", "fault", "reset", "swo-left", "attach-memory", "attach"]
+
+[result.skipped]
+restart = "only for ESP32 so far"
+serial-reset = "only for the USB port of an ESP32"
+threads = "the program has no threads"
+
+[[result]]
+setup = "nrf54-jlink"
+board = "nRF54L15-DK with Zephyr"
+date = "2026-12-24"
+version = "0.1.0+39"
+computer = "windows x86_64"
+chip = "nRF54L15_M33"
+probe = "J-Link, SEGGER library 10.16"
+speed_khz = 4000
+voltage_mv = 3300
+passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoint", "live", "live-memory", "watchpoint", "halt", "threads", "peripherals", "fault", "reset", "attach-memory", "attach"]
+
+[result.skipped]
+accesses = "not with this chip and probe"
+options = "only STM32 chips have them"
+restart = "only for ESP32 so far"
+serial-reset = "only for the USB port of an ESP32"
+swo = "not with this chip and probe"
+swo-left = "not with this chip and probe"
+timeline = "not with this chip and probe"
+
+[[result]]
+setup = "esp32-usb"
+board = "Adafruit ESP32-C6 Feather"
+date = "2026-12-24"
+version = "0.1.0+39"
+computer = "windows x86_64"
+chip = "ESP32-C6"
+probe = "ESP32 USB, OpenOCD v0.12.0-esp32-20260831"
+speed_khz = 4000
+passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoint", "live", "live-memory", "watchpoint", "halt", "threads", "peripherals", "restart", "fault", "reset", "attach-memory", "attach", "serial-reset"]
+
+[result.skipped]
+accesses = "not with this chip and probe"
+options = "only STM32 chips have them"
+swo = "not with this chip and probe"
+swo-left = "not with this chip and probe"
+timeline = "not with this chip and probe"
+
+[[result]]
+setup = "stm32-stlink-onboard"
+board = "NUCLEO-F401RE"
+date = "2026-12-24"
+version = "0.1.0+39"
+computer = "linux x86_64"
+chip = "STM32F401RE"
+probe = "ST-LINK/V2-1, ST-LINK/V2-1, firmware J40"
+speed_khz = 4000
+voltage_mv = 3246
+passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoint", "live", "live-memory", "watchpoint", "halt", "peripherals", "options", "swo", "accesses", "timeline", "fault", "reset", "swo-left", "attach-memory", "attach"]
+
+[result.skipped]
+restart = "only for ESP32 so far"
+serial-reset = "only for the USB port of an ESP32"
+threads = "the program has no threads"
+
+[[result]]
+setup = "nrf54-jlink"
+board = "nRF54L15-DK with Zephyr"
+date = "2026-12-24"
+version = "0.1.0+39"
+computer = "linux x86_64"
+chip = "nRF54L15_M33"
+probe = "J-Link, SEGGER library 10.16"
+speed_khz = 4000
+voltage_mv = 3300
+passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoint", "live", "live-memory", "watchpoint", "halt", "threads", "peripherals", "fault", "reset", "attach-memory", "attach"]
+
+[result.skipped]
+accesses = "not with this chip and probe"
+options = "only STM32 chips have them"
+restart = "only for ESP32 so far"
+serial-reset = "only for the USB port of an ESP32"
+swo = "not with this chip and probe"
+swo-left = "not with this chip and probe"
+timeline = "not with this chip and probe"
+
+[[result]]
+setup = "esp32-usb"
+board = "Adafruit ESP32-C6 Feather"
+date = "2026-12-24"
+version = "0.1.0+39"
+computer = "linux x86_64"
+chip = "ESP32-C6"
+probe = "ESP32 USB, OpenOCD v0.12.0-esp32-20260831"
+speed_khz = 4000
+passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoint", "live", "live-memory", "watchpoint", "halt", "threads", "peripherals", "restart", "fault", "reset", "attach-memory", "attach", "serial-reset"]
+
+[result.skipped]
+accesses = "not with this chip and probe"
+options = "only STM32 chips have them"
+swo = "not with this chip and probe"
+swo-left = "not with this chip and probe"
+timeline = "not with this chip and probe"
+
+[[result]]
+setup = "stm32-jlink-onboard"
+board = "NUCLEO-F446RE"
+date = "2026-12-24"
+version = "0.1.0+39"
+computer = "windows x86_64"
+chip = "STM32F446RE"
+probe = "J-Link, SEGGER library 10.16"
+speed_khz = 4000
+voltage_mv = 3300
+passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoint", "live", "live-memory", "watchpoint", "halt", "peripherals", "options", "swo", "accesses", "timeline", "fault", "reset", "swo-left", "attach-memory", "attach"]
+
+[result.skipped]
+restart = "only for ESP32 so far"
+serial-reset = "only for the USB port of an ESP32"
+threads = "the program has no threads"
+
+[[result]]
+setup = "stm32-jlink-onboard"
+board = "NUCLEO-F446RE"
+date = "2026-12-24"
+version = "0.1.0+39"
+computer = "linux x86_64"
+chip = "STM32F446RE"
+probe = "J-Link, SEGGER library 10.16"
+speed_khz = 4000
+voltage_mv = 3300
+passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoint", "live", "live-memory", "watchpoint", "halt", "peripherals", "options", "swo", "accesses", "fault", "reset", "swo-left", "attach-memory", "attach"]
+
+[result.failed]
+timeline = "2 of 20 times nothing was received"
+
+[result.skipped]
+restart = "only for ESP32 so far"
+serial-reset = "only for the USB port of an ESP32"
+threads = "the program has no threads"
+
+[[result]]
+setup = "stm32-jlink-onboard"
+board = "NUCLEO-F446RE"
+date = "2026-12-24"
+version = "0.1.0+39"
+computer = "linux x86_64"
+chip = "STM32F446RE"
+probe = "J-Link, SEGGER library 10.16"
+speed_khz = 4000
+voltage_mv = 3300
+passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoint", "live", "live-memory", "watchpoint", "halt", "peripherals", "options", "swo", "accesses", "timeline", "fault", "reset", "swo-left", "attach-memory", "attach"]
+
+[result.skipped]
+restart = "only for ESP32 so far"
+serial-reset = "only for the USB port of an ESP32"
+threads = "the program has no threads"

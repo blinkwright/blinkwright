@@ -29,7 +29,8 @@ The [package](decisions.md#27-the-package-for-macos) passed Apple's check. The a
 
 Windows 11, without the rights of an administrator.
 
-- The tests of the workspace, the window, and all boards of the table except the nRF54L15-DK.
+- The tests of the workspace, the window, and all boards of the table.
+- The [installer](decisions.md#29-the-packages-for-windows-and-linux): it installs, installs over itself, refuses while the window is open, and leaves nothing behind. What it installed passed the checks of `test-board` on a NUCLEO-F401RE, a NUCLEO-F446RE, an nRF54L15-DK and an ESP32-C6 Feather.
 - Blinkwright installed the Arm GNU compiler, CMake, Ninja, clangd, LLVM, the drivers for the STM32F0 and F4, the Pico SDK, ESP-IDF, Zephyr and the nRF Connect SDK. Projects were built with all of them.
 - STM32CubeMX and STM32CubeMX2 created projects, which were built. One of STM32CubeMX ran on its board.
 
@@ -38,7 +39,8 @@ Windows 11, without the rights of an administrator.
 Ubuntu 24.04 with GNOME, **only in a virtual machine**.
 
 - The tests of the workspace, the window, and the NUCLEO-F446RE and NUCLEO-F031K6.
-- Blinkwright installed the same tools and STM32CubeProgrammer, but not clangd and the nRF Connect SDK. Projects for STM32, Zephyr and ESP-IDF were built.
+- The package, in a clean Ubuntu: it installs, its window opens from the menu, its rules give access to an ST-LINK and an ESP32, and it can be removed. In an Ubuntu that also has the tools of ST and SEGGER, it passed the checks of `test-board` on the same four boards as on Windows, but the timeline failed once on the NUCLEO-F446RE.
+- Blinkwright installed the same tools and STM32CubeProgrammer, but not the nRF Connect SDK. Projects for STM32, Zephyr and ESP-IDF were built.
 - The buttons for the [rights of probes](commands.md#rights-on-linux) and for the ESP32 emulator work with `apt`. Other package managers were not tried.
 - Ubuntu 24.04 has QEMU 8.2, which is too old. Version 10.2.1 and 11.2 work.
 
@@ -50,7 +52,7 @@ About 30 projects from GitHub were opened as they are, and most of them were bui
 
 The [roadmap](roadmap.md) has the work that is left, step by step. The nearest:
 
-1. Try the [packages for Windows and Linux](decisions.md#29-the-packages-for-windows-and-linux) on real computers, and sign the one for Windows.
+1. Sign the [package for Windows](decisions.md#29-the-packages-for-windows-and-linux), and try the one for Linux on a real computer.
 2. An ST-LINK/V2, an STLINK-V3 and an ESP32 with a debug probe on real boards. [hardware.md](hardware.md) lists the boards that wait.
 3. Zephyr: partitions of the flash, several builds side by side, and images for several cores.
 4. Git with servers on the internet.
@@ -67,7 +69,8 @@ The [roadmap](roadmap.md) has the work that is left, step by step. The nearest:
 - The first 250 ms of text over SWO are lost if the program changes the speed of its core at the start.
 - If several interrupts come at the same moment, SWO loses some of them. `timing` tells the number of gaps.
 - With two probes that both suit the chip, Blinkwright asks to choose one in the project settings, but does not name them.
-- An ST-LINK of a board that was turned into a J-Link: SEGGER's library asks at each connection to accept its terms of use, unless this is switched off for the day in the same dialog. On Linux it can open behind the window, and Blinkwright only shows "Connecting" until somebody answers.
+- An ST-LINK of a board that was turned into a J-Link: SEGGER's library asks at each connection to accept its terms of use, unless this is switched off for the day in the same dialog. On Linux it can open behind the window. Blinkwright shows "Connecting", and gives up after 30 seconds without an answer. Its error then speaks of the connection, not of the dialog. Connect again and answer it sooner. See [issue 1](https://github.com/blinkwright/blinkwright/issues/1).
+- With a J-Link, the timeline of a NUCLEO-F446RE received nothing after 2 of 20 starts, in one of 17 tests. Start it again. The cause is not known, see [issue 2](https://github.com/blinkwright/blinkwright/issues/2).
 - The option bytes of a real STM32 can only be read.
 
 ### Computer
