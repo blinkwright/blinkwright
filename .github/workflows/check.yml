@@ -1,15 +1,22 @@
 name: Check
 on:
-  # Pull requests have their own check. The rule for `main` does not count a
-  # check that was started by hand, so what goes there without a pull request is
-  # pushed to a branch `check/...` first.
+  # Pull requests have their own check. What is pushed to a branch `check/...`
+  # goes to `main` by itself when the job `linux` has passed.
   push:
     branches: [main, 'check/**']
   pull_request:
   workflow_dispatch:
     inputs:
+      linux:
+        description: Check on Linux
+        type: boolean
+        default: true
+      windows:
+        description: Check on Windows
+        type: boolean
+        default: true
       mac:
-        description: Also check on macOS
+        description: Check on macOS
         type: boolean
         default: false
 
@@ -26,14 +33,17 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # The rule for `main` asks for this job. It must always run, because GitHub
-  # takes a skipped job for one that passed.
+  # The rule for `main` asks for this job. After a push it must always run,
+  # because GitHub takes a skipped job for one that passed. It does not count a
+  # check that was started by hand.
   linux:
+    if: github.event_name != 'workflow_dispatch' || inputs.linux
     # Ubuntu 24.04 has a QEMU that is too old for the emulated chip.
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     outputs:
       code: ${{ steps.changes.outputs.code }}
+      cached: ${{ steps.cache.outputs.cache-hit }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -134,15 +144,49 @@ jobs:
             ~/.cargo/git
             target
           key: ${{ steps.cache.outputs.cache-primary-key }}
+  # Moves `main` to the commit that has just passed. This is the only job that
+  # may write, so it runs nothing from the repository.
+  to-main:
+    needs: linux
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/check/')
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Move main to this commit
+        run: |
+          if ! answer=$(gh api -X PATCH "repos/$GH_REPO/git/refs/heads/main" -f sha="$GITHUB_SHA" -F force=false 2>&1); then
+            echo "$answer"
+            case "$answer" in
+              *"fast forward"*) echo "::error::main has other commits now. Rebase onto origin/main and push again." ;;
+              *) echo "::error::GitHub did not move main. Push it by hand: git push origin $GITHUB_SHA:main" ;;
+            esac
+            exit 1
+          fi
+      # GitHub starts nothing by itself after a push from a workflow. Linux runs
+      # again only if `main` has no cache yet for these dependencies.
+      - name: Start what follows on main
+        if: needs.linux.outputs.code == 'true'
+        env:
+          CACHED: ${{ needs.linux.outputs.cached }}
+        run: |
+          linux=true
+          if [ "$CACHED" = true ]; then linux=false; fi
+          gh workflow run check.yml --ref main -f mac=true -f windows=false -f linux="$linux"
   # What only macOS shows. It blocks nothing, because hosted Macs are sometimes
   # not free for a long time.
   mac:
     needs: linux
     # Minutes on macOS cost ten times as much in a private repository.
     if: >-
-      needs.linux.outputs.code == 'true' && (inputs.mac ||
-      ((github.event_name == 'pull_request' || github.ref == 'refs/heads/main') &&
-      github.event_name != 'workflow_dispatch' && !github.event.repository.private))
+      !cancelled() && (inputs.mac && contains(fromJSON('["success", "skipped"]'), needs.linux.result) ||
+      needs.linux.outputs.code == 'true' && !github.event.repository.private &&
+      (github.event_name == 'pull_request' || github.event_name == 'push' && github.ref == 'refs/heads/main'))
     runs-on: macos-latest
     timeout-minutes: 60
     steps:
@@ -182,7 +226,7 @@ jobs:
             target
           key: ${{ steps.cache.outputs.cache-primary-key }}
   windows:
-    if: github.event_name == 'workflow_dispatch'
+    if: inputs.windows
     runs-on: windows-latest
     timeout-minutes: 60
     steps:

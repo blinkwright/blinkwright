@@ -6,7 +6,7 @@ A tag such as `v0.1.0` makes a draft on GitHub with the packages, their checksum
 
 1. Raise `version` in `Cargo.toml`, run `cargo check`, and write what is new for users under the same number in `CHANGELOG.md`.
 2. Correct the pages that tell about versions, such as [status.md](status.md), run `cargo xtask check`, and bring all of it to `main`.
-3. When the check of `main` has passed, also its job `mac`, which `main` itself does not wait for, set the tag:
+3. When the job `mac` of *Check* has passed for the newest commit of `main`, which `main` itself does not wait for, set the tag:
 
    ```bash
    git tag v0.1.0 origin/main && git push origin v0.1.0

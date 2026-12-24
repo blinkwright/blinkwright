@@ -251,12 +251,13 @@ The job `linux` of the workflow *Check* must pass before a commit comes to `main
 
 The check runs on Ubuntu 26.04, because QEMU of 24.04 is too old. The [package](#29-the-packages-for-windows-and-linux) is still built on 24.04, or it would not start there.
 
-A change needs no pull request. Push it to a branch whose name begins with `check/`, and when `linux` has passed, push the same commit to `main`:
+A change needs no pull request. Push it to a branch whose name begins with `check/`:
 
 ```bash
 git push origin HEAD:check/my-change
-git push origin HEAD:main
 ```
+
+When `linux` has passed, the job `to-main` moves `main` to the same commit and starts `mac` there. Nothing moves if `linux` fails, or if `main` has other commits by then: rebase and push again. This job is the only one that may write. It runs nothing from the repository, and only who may write to the repository can create such a branch.
 
 A check that was started by hand under **Actions → Check** does not count for `main`, also if it passed. It can add the Mac and Windows to a branch.
 
