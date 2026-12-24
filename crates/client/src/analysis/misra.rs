@@ -157,11 +157,7 @@ impl Job<'_> {
         if status.success() {
             return Ok(text);
         }
-        let why = text.lines().find(|line| !line.trim().is_empty());
-        Err(format!(
-            "Cppcheck stopped: {}",
-            why.unwrap_or("no reason given")
-        ))
+        Err(why_it_stopped(&text, &self.wanted.misra))
     }
 
     fn read(&self, report: &mut Report, output: &str) -> Result<(), String> {
@@ -224,6 +220,23 @@ impl Job<'_> {
     }
 }
 
+/// Ubuntu 24.04 has Cppcheck 2.13, which does not know `--report-type`. It came
+/// with 2.17, and the edition of 2025 with 2.18.
+fn why_it_stopped(output: &str, edition: &str) -> String {
+    let why = output.lines().find(|line| !line.trim().is_empty());
+    let why = why.unwrap_or("no reason given");
+    if ["report-type", "report type"]
+        .iter()
+        .any(|t| why.contains(t))
+    {
+        return format!(
+            "This Cppcheck is too old for MISRA C:{edition}. Install version 2.18 or later. If \
+             your system has only an older package, get it from https://cppcheck.sourceforge.io."
+        );
+    }
+    format!("Cppcheck stopped: {why}")
+}
+
 /// Cppcheck takes `__asm volatile(...)` for a call of a function.
 fn is_assembly(file: &Path, line: u32) -> bool {
     let text = fs::read(file).unwrap_or_default();
@@ -246,5 +259,21 @@ fn platform(sources: &[Source]) -> Option<&'static str> {
         "arm-none-eabi" => Some("arm32-wchar_t4"),
         "riscv32-unknown-elf" => Some("riscv32"),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::why_it_stopped;
+
+    #[test]
+    fn tells_that_cppcheck_is_too_old() {
+        let old = "cppcheck: error: unrecognized command line option: \
+            \"--report-type=misra-c-2025\".\n";
+        let said = why_it_stopped(old, "2025");
+        assert!(said.contains("too old for MISRA C:2025"), "{said}");
+        assert!(said.contains("2.18 or later"), "{said}");
+        let other = why_it_stopped("\ncppcheck: error: no files\n", "2025");
+        assert_eq!(other, "Cppcheck stopped: cppcheck: error: no files");
     }
 }

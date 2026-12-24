@@ -342,6 +342,15 @@ fn everybody_sees_who_halted_the_program() {
     assistant.output.next().unwrap().unwrap();
     assistant.call("program_chip", json!({}));
     project.text(&["run"]);
+    // The start waits for a clock that QEMU 10 does not have. A step in that
+    // loop takes too long, so the program must be past it.
+    let begin = Instant::now();
+    while project.text(&["get", "ticks_ms"]) == "ticks_ms = 0\n" {
+        assert!(
+            begin.elapsed() < Duration::from_secs(5),
+            "it does not start"
+        );
+    }
     let state = assistant.call("control_program", json!({ "action": "halt" }));
     assert_eq!(state["by"]["name"], "Helper", "{state}");
     let status = project.text(&["status"]);

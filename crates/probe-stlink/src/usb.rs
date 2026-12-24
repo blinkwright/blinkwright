@@ -34,7 +34,7 @@ impl UsbTransport {
         let interface = device
             .open()
             .wait()
-            .map_err(usb_error)?
+            .map_err(|e| Error::cannot_open(&e))?
             .claim_interface(0)
             .wait()
             .map_err(usb_error)?;

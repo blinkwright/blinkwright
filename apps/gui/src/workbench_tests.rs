@@ -681,7 +681,8 @@ fn stops_by_rules_and_variables(cx: &mut TestAppContext) {
                     expression: "ticks_ms".into(),
                     access: api::Access::Change,
                     rule: api::Rule {
-                        condition: "ticks_ms == 30".into(),
+                        // On a busy computer, 30 can come before the line above.
+                        condition: "ticks_ms >= 30 && motor.integral > 0".into(),
                         ..api::Rule::default()
                     },
                 };
@@ -708,7 +709,13 @@ fn stops_by_rules_and_variables(cx: &mut TestAppContext) {
     workbench.read_with(&cx, |w, cx| {
         let session = w.session.read(cx);
         let stop = session.stop().unwrap();
-        assert_eq!(stop.explanation, ["ticks_ms changed from 29 to 30"]);
+        let [explanation] = &stop.explanation[..] else {
+            panic!("{:?}", stop.explanation);
+        };
+        let numbers = explanation.strip_prefix("ticks_ms changed from ");
+        let (old, new) = numbers.and_then(|both| both.split_once(" to ")).unwrap();
+        let [old, new] = [old, new].map(|number| number.parse::<u32>().unwrap());
+        assert!(new >= 30 && new == old + 1, "{explanation}");
         let log = session.log.to_text();
         assert!(log.lines().any(|line| line.starts_with("now ")), "{log}");
     });

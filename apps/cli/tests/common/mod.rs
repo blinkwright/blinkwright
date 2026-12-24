@@ -30,6 +30,8 @@ impl Project {
         let mut command = Command::new(env!("CARGO_BIN_EXE_blinkwright"));
         command
             .current_dir(&self.0)
+            // The tools that Blinkwright installed are not in the empty settings.
+            .env("PATH", tools::search_path_for_builds(None))
             .env("BLINKWRIGHT_CONFIG", self.0.join("config"));
         command
     }
@@ -49,6 +51,8 @@ impl Project {
 
 impl Drop for Project {
     fn drop(&mut self) {
+        // With breakpoints, the engine would wait for another command.
+        self.run(&["break", "clear"]);
         self.run(&["detach"]);
         fs::remove_dir_all(&self.0).ok();
     }

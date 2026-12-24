@@ -30,7 +30,7 @@
 | Recover unsaved text after a crash<br><sub>It is back in the editor, unsaved. If somebody changed the file since then, the copy waits in a folder</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
 | Replace in the whole project | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
 | Two files side by side | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
-| Application menu on Windows and Linux<br><sub>Works on Windows 11. On Linux nobody has seen it yet</sub> | ◐ Preview | Editor |
+| Application menu on Windows and Linux<br><sub>Works on Windows 11, and on Ubuntu 24.04 in a virtual machine</sub> | ◐ Preview | Editor |
 | Built-in terminal<br><sub>Tested on macOS, and on Windows with PowerShell and cmd. Not tried on Linux. Programs do not get mouse clicks yet</sub> | ◐ Preview | Build and projects |
 
 ## Version control

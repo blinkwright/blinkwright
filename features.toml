@@ -167,7 +167,7 @@ features = [
   { id = "recovery", step = "editor", status = "done", proof = "unsaved_text_is_back_after_a_crash", name = "Recover unsaved text after a crash", note = "It is back in the editor, unsaved. If somebody changed the file since then, the copy waits in a folder" },
   { id = "project-replace", step = "editor", status = "done", proof = "replaces_in_open_and_closed_files", name = "Replace in the whole project" },
   { id = "split", step = "editor", status = "done", proof = "two_files_stay_side_by_side", name = "Two files side by side" },
-  { id = "menus", step = "editor", status = "preview", name = "Application menu on Windows and Linux", note = "Works on Windows 11. On Linux nobody has seen it yet" },
+  { id = "menus", step = "editor", status = "preview", name = "Application menu on Windows and Linux", note = "Works on Windows 11, and on Ubuntu 24.04 in a virtual machine" },
   { id = "terminal", step = "build", status = "preview", name = "Built-in terminal", note = "Tested on macOS, and on Windows with PowerShell and cmd. Not tried on Linux. Programs do not get mouse clicks yet" },
 ]
 

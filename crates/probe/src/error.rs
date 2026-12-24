@@ -29,3 +29,19 @@ impl fmt::Display for Error {
 }
 
 impl std::error::Error for Error {}
+
+/// What to do if Linux keeps a probe or its serial port for the administrator.
+pub const LINUX_RIGHTS: &str = "Linux lets only the administrator use it. Install the rules for \
+    probes, see \"Rights on Linux\" in docs/commands.md. Then connect the board again";
+
+impl Error {
+    /// The computer does not open a probe.
+    pub fn cannot_open(error: &nusb::Error) -> Self {
+        let refused = error.kind() == nusb::ErrorKind::PermissionDenied;
+        Self::Usb(if cfg!(target_os = "linux") && refused {
+            LINUX_RIGHTS.into()
+        } else {
+            error.to_string()
+        })
+    }
+}

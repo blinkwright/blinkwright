@@ -282,6 +282,10 @@ fn judge(output: &str) -> Result<(), String> {
 
 /// The last problem that CubeMX tells of.
 fn complaint(output: &str) -> String {
+    if output.contains("HeadlessException") {
+        return " It needs a desktop, even without its window. Try again in a session with a screen."
+            .into();
+    }
     let mut lines = output.lines().rev();
     let why = lines.find(|line| line.contains("[ERROR") || line.contains("Exception"));
     why.map(|line| format!(" It said: {}", line.trim()))
@@ -410,6 +414,15 @@ pub(crate) fn differences(before: &Contents, after: &Contents) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tells_that_cubemx_needs_a_desktop() {
+        let output = "Exception in thread \"main\" java.awt.HeadlessException: \nNo X11 DISPLAY";
+        assert!(complaint(output).contains("needs a desktop"));
+        assert!(
+            complaint("java.io.IOException: gone").ends_with("It said: java.io.IOException: gone")
+        );
+    }
 
     #[test]
     fn reads_the_answers_of_cubemx() {

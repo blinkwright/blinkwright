@@ -26,7 +26,7 @@ out=$(mktemp -d)
 BLINKWRIGHT_CONFIG="$out/config" BLINKWRIGHT_MEASURE="$out" BLINKWRIGHT_ONBOARDING=1 cargo run -p gui --features measure -- --welcome
 ```
 
-For a visual check of Edit and all seven settings pages, replace `BLINKWRIGHT_ONBOARDING=1` with `BLINKWRIGHT_SETTINGS=1` and `--welcome` with the path to a project. With `BLINKWRIGHT_MENU_BAR=1` beside `BLINKWRIGHT_ONBOARDING=1`, a Mac shows the menus of Windows and Linux. `BLINKWRIGHT_EMPTY=1` with `firmware/demo` takes pictures of a project without open files, in Edit and in Debug. This mode exits without editing source files, building firmware or programming the chip.
+For a visual check of Edit and all seven settings pages, replace `BLINKWRIGHT_ONBOARDING=1` with `BLINKWRIGHT_SETTINGS=1` and `--welcome` with the path to a project. With `BLINKWRIGHT_MENU_BAR=1` beside `BLINKWRIGHT_ONBOARDING=1`, a Mac shows the menus of Windows and Linux. `BLINKWRIGHT_EMPTY=1` with `firmware/demo` takes pictures of a project without open files, in Edit and in Debug. This mode exits without editing source files, building firmware or programming the chip. On Linux the pictures need `gnome-screenshot`, and so the desktop GNOME.
 
 For a board-free first run with Arm GNU, CMake, Ninja and QEMU for Arm installed, run
 
@@ -74,6 +74,7 @@ blinkwright new sensor --chip STM32G071RBTx --git
 MCP has `find_cube_chips`, and `chip` in `create_project`.
 
 - STM32CubeMX needs ST's package for the family. Blinkwright neither downloads nor accepts it for you: install it in CubeMX under *Help → Manage embedded software packages*. Without it, the project has only the `.ioc` file, and the code is [generated later](#generating-the-code-again).
+- The very first start of STM32CubeMX can take a minute, because it downloads its lists. On Linux it needs a desktop, also without its window.
 - STM32CubeMX2 offers the chips of the families that are installed in it.
 - For chips with a Cortex-M7, M33 or M55 or with two cores, STM32CubeMX asks something in its window. Create the project there with the toolchain CMake, and open its folder. Blinkwright says so before it starts.
 - That a chip is in this list does not mean that it was tested. [hardware.md](hardware.md) has those that were.
@@ -142,6 +143,17 @@ blinkwright packages remove ncs-2.9.2   # deletes it at once, without a question
 ```
 
 What an installation has left that was cut off is listed too, as *Rest of …*. MCP has `list_packages`. Only the user removes one.
+
+### Rights on Linux
+
+Linux lets only the administrator use a debug probe and its serial port. The package of SEGGER allows the J-Link. For the ST-LINK, the USB port of an ESP32 and the ESP-Prog, install the rules of Blinkwright once, from its source folder:
+
+```sh
+sudo cp assets/linux/70-blinkwright-probes.rules /etc/udev/rules.d/
+sudo udevadm control --reload-rules && sudo udevadm trigger
+```
+
+They give the rights to whoever sits at the computer, and to no one else. Then connect the board again.
 
 ### Versions of the nRF Connect SDK
 
@@ -553,7 +565,7 @@ blinkwright analyze src/motor.c     # only these
 
 ### MISRA C
 
-**Problems → MISRA C**, **Project → Check MISRA C Rules**, `blinkwright analyze --misra` and MCP `analyze_code` with `misra` check rules of MISRA C with [Cppcheck](https://cppcheck.sourceforge.io) (`brew install cppcheck`, 2.23 was tried). It also needs Python.
+**Problems → MISRA C**, **Project → Check MISRA C Rules**, `blinkwright analyze --misra` and MCP `analyze_code` with `misra` check rules of MISRA C with [Cppcheck](https://cppcheck.sourceforge.io) (`brew install cppcheck`). It needs version 2.18 or later: 2.19 and 2.23 were tried, and the 2.13 of Ubuntu 24.04 is too old. It also needs Python.
 
 **It is off at first**, because most projects do not need it. Switch it on for a project in *Settings → Code analysis* or with `blinkwright misra --check on`. Only then do the window and its menus show it. It begins with the *essential* rules, 38 whose violations are nearly always mistakes. This selection is our own and not from MISRA. *All* adds the rules about style.
 

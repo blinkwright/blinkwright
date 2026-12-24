@@ -110,7 +110,12 @@ impl Workbench {
         };
         let theme = cx.theme();
         let muted = theme.muted_foreground;
-        let braces = Icon::empty().path(assets::BRACES).text_color(theme.primary);
+        // In the middle of the line they look too high beside the letters.
+        let braces = Icon::empty()
+            .path(assets::BRACES)
+            .text_color(theme.primary)
+            .relative()
+            .top(px(2.));
         let steps = connected.then(|| self.debug_buttons(cx).into_any_element());
         let build = (!connected && self.folder.is_some()).then(|| {
             if self.session.read(cx).is_building() {

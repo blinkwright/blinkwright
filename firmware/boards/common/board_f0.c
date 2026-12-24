@@ -14,6 +14,7 @@
 #define GPIOB_MODER REG(0x48000400u)
 #define GPIOB_BSRR REG(0x48000418u)
 #define USART1_CR1 REG(0x40013800u)
+#define USART1_CR3 REG(0x40013808u)
 #define USART1_BRR REG(0x4001380Cu)
 #define USART1_ISR REG(0x4001381Cu)
 #define USART1_RDR REG(0x40013824u)
@@ -54,6 +55,8 @@ void board_init(void)
     GPIOB_MODER = (GPIOB_MODER & ~(3u << 6)) | (1u << 6);
 
     USART1_BRR = (SystemCoreClock + 57600u) / 115200u;
+    /* Without OVRDIS, letters that come too fast end the reception for ever. */
+    USART1_CR3 = 1u << 12;
     USART1_CR1 = (1u << 3) | (1u << 2) | 1u;
 }
 

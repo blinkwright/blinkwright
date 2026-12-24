@@ -1,6 +1,6 @@
 # Status
 
-Last change: 23 December 2026. Update this page at the end of each piece of work.
+Last change: 24 December 2026. Update this page at the end of each piece of work.
 
 ## Where the work stands
 
@@ -148,7 +148,7 @@ The details are in [hardware.md](hardware.md).
 - *Heap* in the window, `blinkwright heap` and MCP `read_heap` show the memory that the program has taken, who has each block, and whether something was written past the end of a block, with protocol +32. `crates/engine/src/heap.rs` knows `heap_1`, `heap_2`, `heap_4` and `heap_5` of FreeRTOS and `malloc` of newlib and newlib-nano. All of them were tried on the emulated Cortex-M4. No real chip and no RISC-V chip was tried yet.
 - A project without open files shows its own page. In Edit it has the last and the most important files, and in Debug the ways to start, or why no source is there. Pictures were checked in both themes and at the smallest size of the window.
 - The program starts with a page with the logo, first steps and the recent projects, and no longer opens the last project by itself. The recent projects are also in *File → Open Recent*. A folder opens when it is dropped on the window, or on macOS on the icon of the app. The app that `cargo xtask app` makes was tried with `open -a`, which sends the same event as the Dock: closed, running, and with a space in the path. Dropping a folder by hand works too. Pictures were checked in both themes and at the smallest size of the window.
-- Windows and Linux show the menus in the title bar. This was seen only on a Mac, with `BLINKWRIGHT_MENU_BAR=1` in a build with the feature `measure`.
+- Windows and Linux show the menus in the title bar. It was first seen on a Mac, with `BLINKWRIGHT_MENU_BAR=1` in a build with the feature `measure`, and later on both systems.
 - The size view reads the map of LLVM's linker: sections, files, and the file of each symbol. The regions come from the linker script that `build.ninja` names, and only if all sections lie inside them.
 - Arm's LLVM compiler (ATfE 23.1.0) can be downloaded with `blinkwright install llvm` or in *Settings → Tools*. It is optional, so no other command or button downloads it. For macOS there is only a disk image, which the installer now unpacks. Builds find the compiler through `ARM_LLVM_BIN`, see [commands.md](commands.md#building-with-llvm). The demo and the starter of the NUCLEO-F401RE were built with it, and the demo was debugged on the emulated chip with `-O0`, `-Og` and `-O2`. The stack use agreed with Clang's own numbers for three cores. The real package was unpacked on a Mac by the code of the installer, but the whole command with its download was not run, and the packages for Windows and Linux were not tried. No program of LLVM ran on a real board.
 - Programs of Clang showed two faults in the debugger, both corrected. Global variables were unknown, because Clang keeps their addresses in a table (`DW_OP_addrx`). And an argument in `s1` showed the value of `s0` without a warning, because Clang calls it the second half of `d0`.
@@ -341,13 +341,38 @@ This run changed the following:
 - The braces of the logo are in the title bar on all systems. *Edit* and *Debug* are always in the middle of the window. Below 1620 pixels, all menus are in one button with the name of the program, so they need no second row, see [decision 25](decisions.md#25-one-row-at-the-top-of-the-window). This was seen on Windows only.
 - The program has its icon on Windows, and the system lists the window with the name of the project.
 
+## Tried on Linux
+
+On 24 December 2026, for the first time with a window and with real boards: Ubuntu 24.04 with GNOME on Wayland, **in a virtual machine** of VMware on Windows 11, without a graphics card. No computer with Linux of its own was tried.
+
+| What | Result |
+| --- | --- |
+| Tests of the workspace | 726 passed with QEMU 11.2 and Cppcheck 2.23. Clippy had no warnings. Those that need ESP-IDF, Zephyr, ThreadX, `sshd` or the internet were skipped |
+| QEMU 10.2.1 | The version of Ubuntu 26.04, built from its source. The tests of the debugger, the emulator and the MCP server passed. Ubuntu 24.04 has QEMU 8.2, which Blinkwright refuses |
+| The window | Start page, new project, settings, editor and debugging with a plot were seen in pictures, partly also in the light theme |
+| Installed by Blinkwright | Arm GNU compiler, CMake, Ninja, LLVM, STM32CubeF0 and F4, Pico SDK with its tools, and STM32CubeProgrammer, all on the command line |
+| NUCLEO-F446RE with its J-Link | 21 checks of `test-board` passed, the serial port in both directions, and the automatic run of the window |
+| NUCLEO-F031K6 with its ST-LINK | 17 checks of `test-board` passed, the serial port in both directions, and the automatic run of the window |
+| STM32CubeMX 6.19 | Created `.ioc` files for the STM32F446RE and the STM32F031K6, and named the missing packages. No code was generated |
+| STM32CubeMX2 1.2.0 | Installed and found, not used |
+
+This run changed the following:
+
+- An ST-LINK could not be used without the rights of the administrator, and the message said only "permission denied". There are now [rules for Linux](commands.md#rights-on-linux), and the message names them.
+- A Cppcheck that is too old for MISRA C is named as the reason, with the version that is needed.
+- If STM32CubeMX finds no desktop, the message says so.
+- The pictures of the window work on Linux, with `gnome-screenshot`.
+- The test program of the NUCLEO-F031K6 received nothing more after letters that came too fast. The programs for the STM32F7 and C5 read their serial port in the same way and were not changed.
+- A test of the window expected a line of the demo to run within 30 ms of the emulated chip. On a busy computer it did not.
+- The braces in the title bar stand at the height of the name, and those of the logo are ochre.
+
 ## Verification on Apple Silicon
 
 `cargo xtask check` passed. On 2026-12-22 the workspace reported 587 passed. Tests that need the internet are ignored. The Linux and Windows checks cover non-GUI targets only. Earlier checks also passed with the ESP32-C3 emulator fixture and both Cube packages available. The first concurrent probe test exposed a transient release failure. Explicit unlock on drop fixed the failure in 100 consecutive repetitions. These tests access no physical target.
 
 ## Next
 
-1. Install STM32CubeProgrammer once with the guided installation on a clean computer (`guided-setup`), and also on Windows and Linux. The NUCLEO-C5A3ZG is set aside, because its USB connection fails.
+1. Install STM32CubeProgrammer once with the guided installation on a clean computer (`guided-setup`), and also on Windows and Linux. Install the [rules for probes](commands.md#rights-on-linux) on Linux with a button. So far this needs a terminal. The NUCLEO-C5A3ZG is set aside, because its USB connection fails.
 2. Extend device metadata and connection capabilities with additional reviewed bank layouts and session-level core selection. Validate additional exact device, tool and probe combinations during the hardware phase.
 3. Try Git with servers on the internet, and the password dialogs on Windows and Linux. Try the terminal on Linux too. Try the warning about lost `USER CODE` places with real files. Try `blinkwright install llvm` from the download to the first build on Linux. Continue with file associations and analysis integrations in the [feature plan](delivery.md#feature-work-before-platform-acceptance). Continue SDK pins.
 4. Defer distribution, native platform acceptance, detached Windows process tests and real board runs until the feature phase is complete.
@@ -370,7 +395,7 @@ The [community validation plan](delivery.md#community-hardware-validation-and-ai
 - An ESP32-C6 whose USB port loses data at the start of the program answers again only after up to 12 seconds. OpenOCD waits so long. No error is shown.
 - Once in about ten runs of the window with the ESP32-C6, the first breakpoint after the start was not reached within 20 seconds. The reason is not known. 67 starts on the command line and five more runs of the window did not show it again. A breakpoint left by an interrupted run did the same on the STM32F746G-DISCO, so this may have been the reason.
 - Writing with the debugger to a peripheral that a SoftDevice owns, such as the radio or the clocks, stops the program. Only the start of SWO is protected from this.
-- QEMU 9.2.4 and 8.2.6 hang at the first data breakpoint, and 9.2.4 loses what the debugger writes to peripherals. Linux distributions may have such versions. QEMU 11.2 works. Blinkwright refuses versions before 10 for Arm chips. Version 10 was not tried.
+- QEMU 9.2.4 and 8.2.6 hang at the first data breakpoint, and 9.2.4 loses what the debugger writes to peripherals. Linux distributions may have such versions. QEMU 11.2 works. Blinkwright refuses versions before 10 for Arm chips. Version 10.2.1 works.
 - If another debugger leaves an ESP32-C6 halted, its watchdog resets it, and the next connection takes 5 seconds.
 - A build for an ESP32 ends with "SDK discovery timed out" if the search for ESP-IDF takes more than 45 seconds. It happened once on Windows, while two SDKs were installed at the same time. The second try worked.
 - If a program on an ESP32 restarts the chip, breakpoints in its RAM can be lost. Those in the flash are set again.
@@ -381,8 +406,10 @@ The [community validation plan](delivery.md#community-hardware-validation-and-ai
 - Projects of IAR that use a linker file or a chip name of IAR's own installation cannot be imported for GCC.
 - The first installation of Zephyr on Windows ended with `PermissionError`, while other programs used the computer and looked into its folder. The second one worked. The reason is not proven.
 - Messages of the Windows shell with accents have wrong letters in the output of a build.
-- `blinkwright doctor` tells no version of STM32CubeMX on Windows.
-- Never tried: the window on Linux, an STLINK-V3 for more than a moment, ST-LINK/V2 as an own probe, an external J-Link with an STM32, an ESP32 with J-Link or ESP-Prog, the reset button of an ESP32 while debugging.
+- `blinkwright doctor` tells no version of STM32CubeMX on Windows and Linux.
+- A Nucleo or Discovery board whose ST-LINK was turned into a J-Link: SEGGER's library asks at each connection to accept its terms of use, unless this is switched off for the day in the same dialog. On Linux it can open behind the window, and Blinkwright only shows "Connecting" until somebody answers.
+- On Linux the dock shows a general icon for the window, because there is no package with a desktop file yet.
+- Only tried in a virtual machine: Linux. Never tried: an STLINK-V3 for more than a moment, ST-LINK/V2 as an own probe, an external J-Link with an STM32, an ESP32 with J-Link or ESP-Prog, the reset button of an ESP32 while debugging.
 
 ## The development computer
 

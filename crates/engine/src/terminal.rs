@@ -83,7 +83,15 @@ impl Terminal {
             let data = data.map(<[u8]>::to_vec).map_err(|e| e.to_string());
             worker.send(Incoming::Received(id, data)).ok();
         });
-        let mut port = port.map_err(|e| Error(format!("cannot open the port {name}: {e}")))?;
+        let mut port = port.map_err(|e| {
+            let refused = e.kind() == std::io::ErrorKind::PermissionDenied;
+            let reason = if cfg!(target_os = "linux") && refused {
+                probe::LINUX_RIGHTS.into()
+            } else {
+                e.to_string()
+            };
+            Error(format!("cannot open the port {name}: {reason}"))
+        })?;
         if reset {
             port.reset_esp()?;
         }

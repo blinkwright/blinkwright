@@ -46,6 +46,8 @@ fn tells_from_which_commit_the_chip_was_programmed() {
     let output = Command::new(std::env::current_exe().unwrap())
         .args(["--exact", thread::current().name().unwrap(), "--nocapture"])
         .env(INSIDE, &folder)
+        // The tools that Blinkwright installed are not in the empty settings.
+        .env("PATH", tools::search_path_for_builds(None))
         .env("BLINKWRIGHT_CONFIG", folder.join("config"))
         .env("GIT_CONFIG_GLOBAL", folder.join("settings"))
         .env("GIT_CONFIG_NOSYSTEM", "1")

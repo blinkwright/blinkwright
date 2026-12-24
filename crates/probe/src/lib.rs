@@ -18,7 +18,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 pub use discovery::{ProbeInfo, ProbeKind, fits, list};
-pub use error::{Error, Result};
+pub use error::{Error, LINUX_RIGHTS, Result};
 pub use register::{Architecture, Register};
 
 /// How the probe talks to the chip.

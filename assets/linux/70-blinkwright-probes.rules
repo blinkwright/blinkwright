@@ -1,0 +1,21 @@
+# Lets the person at the computer use debug probes and their serial ports.
+# Without it, Linux allows only the administrator to use them. The package of
+# SEGGER has such rules for the J-Link.
+#
+# sudo cp 70-blinkwright-probes.rules /etc/udev/rules.d/
+# sudo udevadm control --reload-rules
+# sudo udevadm trigger
+
+ACTION=="remove", GOTO="blinkwright_end"
+SUBSYSTEM!="usb|tty|hidraw", GOTO="blinkwright_end"
+
+# ST-LINK/V1, V2 and V2-1
+ATTRS{idVendor}=="0483", ATTRS{idProduct}=="3744|3748|374b|3752", TAG+="uaccess", ENV{ID_MM_DEVICE_IGNORE}="1"
+# STLINK-V3
+ATTRS{idVendor}=="0483", ATTRS{idProduct}=="374d|374e|374f|3753|3754|3757", TAG+="uaccess", ENV{ID_MM_DEVICE_IGNORE}="1"
+# The USB port of an ESP32, and the ESP-Prog-2
+ATTRS{idVendor}=="303a", ATTRS{idProduct}=="1001|1002", TAG+="uaccess", ENV{ID_MM_DEVICE_IGNORE}="1"
+# ESP-Prog
+ATTRS{idVendor}=="0403", ATTRS{idProduct}=="6010", TAG+="uaccess", ENV{ID_MM_DEVICE_IGNORE}="1"
+
+LABEL="blinkwright_end"

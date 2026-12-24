@@ -44,6 +44,18 @@ fn draw(workbench: &Entity<Workbench>, cx: &mut AsyncWindowContext) -> Result<Du
     })
 }
 
+/// GPUI cannot do it on Linux. This takes the window in front, with its shadow.
+#[cfg(target_os = "linux")]
+fn photograph(path: &std::path::Path) -> std::result::Result<(), Box<dyn std::error::Error>> {
+    let mut command = std::process::Command::new("gnome-screenshot");
+    let status = command.arg("--window").arg("--file").arg(path).status();
+    match status {
+        Ok(status) if status.success() && path.is_file() => Ok(()),
+        Ok(status) => Err(format!("gnome-screenshot: {status}").into()),
+        Err(error) => Err(format!("Install gnome-screenshot for the pictures: {error}").into()),
+    }
+}
+
 pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
     window.on_next_frame(|_, _| println!("first frame"));
     let Some(folder) = env::var_os("BLINKWRIGHT_MEASURE").map(PathBuf::from) else {
@@ -59,6 +71,14 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
                 draw(&workbench, cx)?;
                 wait(cx, Duration::from_millis(16)).await;
             }
+            #[cfg(target_os = "linux")]
+            {
+                // `draw` shows nothing on the screen. The window must do it.
+                cx.update(|window, _| window.refresh())?;
+                wait(cx, SETTLE).await;
+                photograph(&path)?;
+            }
+            #[cfg(not(target_os = "linux"))]
             cx.update(|window, _| window.render_to_image())??
                 .save(path)?;
             Ok::<_, Box<dyn std::error::Error>>(())

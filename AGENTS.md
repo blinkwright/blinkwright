@@ -98,6 +98,7 @@ The interface is what makes Blinkwright better than other IDEs, so clarity comes
 - `InputState::set_value` tells nobody that the text changed. Tests that search type the text with `simulate_input`.
 - In files that import `gpui_kit::*`, tests with `use super::*` fail with "recursion limit reached". Name what the test needs.
 - Tests of the window need `cx.executor().allow_parking()`. Keys with `secondary-` crash, so use `main_key!`.
+- SEGGER's library asks to accept its terms of use in a window of its own, if the probe is an ST-LINK turned into a J-Link. On Linux it does so only with a desktop. Until somebody answers, Blinkwright shows "Connecting".
 - On Windows, `canonicalize` of the standard library returns `\\?\C:\…`, which Git and clangd do not understand. Use `dunce::canonicalize`. Clippy checks it.
 - The window cannot be compiled for Windows or Linux from a Mac.
 - Zephyr ignores an `app.overlay` that is added after the first build, without a word, and fails if one is deleted. `notice_overlay` in `crates/engine/src/devicetree` makes it look again. CMake refuses a cache with a comment that has no entry.

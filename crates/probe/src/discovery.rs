@@ -157,6 +157,25 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_rules_for_linux_name_every_probe() {
+        let rules = include_str!("../../../assets/linux/70-blinkwright-probes.rules");
+        for vendor in [VENDOR_ST, VENDOR_ESPRESSIF, VENDOR_FTDI] {
+            let vendor_rule = format!("ATTRS{{idVendor}}==\"{vendor:04x}\"");
+            let lines = rules.lines().filter(|line| line.starts_with(&vendor_rule));
+            let lines: Vec<_> = lines.collect();
+            for product in 0..=u16::MAX {
+                let known = ProbeKind::from_usb(vendor, product).is_some();
+                let named = format!("{product:04x}");
+                let listed = lines.iter().any(|line| {
+                    let products = line.split('"').nth(3).unwrap();
+                    products.split('|').any(|one| one == named)
+                });
+                assert_eq!(listed, known, "{vendor:04x}:{named}");
+            }
+        }
+    }
+
+    #[test]
     fn recognises_known_probes() {
         assert_eq!(ProbeKind::from_usb(0x1366, 0x0101), Some(ProbeKind::JLink));
         assert_eq!(
