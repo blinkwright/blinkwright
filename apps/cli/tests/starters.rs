@@ -1277,14 +1277,16 @@ fn builds_a_program_for_the_pico() {
     fs::remove_dir_all(root).ok();
 }
 
-/// Some systems have only one that is too old.
+/// Some systems have only one that is too old, such as 2.14 of Strawberry Perl.
 fn cppcheck_knows_misra() -> bool {
-    let ask = |program| {
-        let mut command = Command::new(program);
-        command.args(["--report-type=misra-c-2025", "--errorlist"]);
-        command.output().is_ok_and(|output| output.status.success())
+    let version = |program| {
+        let output = Command::new(program).arg("--version").output();
+        let text = String::from_utf8(output.ok()?.stdout).ok()?;
+        let mut parts = text.split_whitespace().last()?.split('.');
+        let mut number = || parts.next()?.parse::<u32>().ok();
+        Some((number()?, number()?))
     };
-    tools::cppcheck().is_some_and(ask)
+    tools::cppcheck().and_then(version) >= Some((2, 18))
 }
 
 /// With the real Cppcheck. Skipped on computers without it.
