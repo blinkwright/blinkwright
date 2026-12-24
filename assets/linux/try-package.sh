@@ -10,7 +10,11 @@ apt-get install -y -qq "$package" xvfb desktop-file-utils > /dev/null
 blinkwright --version
 desktop-file-validate /usr/share/applications/com.blinkwright.app.desktop
 test -f /usr/lib/udev/rules.d/70-blinkwright-probes.rules
-! ldd /usr/bin/blinkwright /usr/bin/blinkwright-gui | grep "not found"
+dpkg-query --show --showformat '${Depends}\n' blinkwright
+# `set -e` does not end at a line that begins with `!`.
+if ldd /usr/bin/blinkwright /usr/bin/blinkwright-gui | grep "not found"; then
+    exit 1
+fi
 
 # The window has to stay open. `timeout` ends it with 124.
 code=0
@@ -19,6 +23,6 @@ cat /tmp/window.log
 test "$code" = 124
 
 apt-get remove -y -qq blinkwright > /dev/null
-! command -v blinkwright
+test ! -e /usr/bin/blinkwright
 test ! -e /usr/lib/udev/rules.d/70-blinkwright-probes.rules
 echo "The package is right."

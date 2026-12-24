@@ -14,8 +14,9 @@ use crate::{app, licences};
 const IDENTITY: &str = "com.blinkwright.app";
 const PROGRAMS: [&str; 2] = [app::WINDOW, app::COMMAND_LINE];
 /// The window opens these only while it runs, so `dpkg-shlibdeps` does not see
-/// them.
-const LOADED: [&str; 5] = [
+/// them. Without any font, it does not start.
+const LOADED: [&str; 6] = [
+    "fonts-dejavu-core",
     "libvulkan1",
     "libwayland-client0",
     "libwayland-cursor0",
