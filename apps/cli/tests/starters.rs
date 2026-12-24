@@ -1277,11 +1277,21 @@ fn builds_a_program_for_the_pico() {
     fs::remove_dir_all(root).ok();
 }
 
+/// Some systems have only one that is too old.
+fn cppcheck_knows_misra() -> bool {
+    let ask = |program| {
+        let mut command = Command::new(program);
+        command.args(["--report-type=misra-c-2025", "--errorlist"]);
+        command.output().is_ok_and(|output| output.status.success())
+    };
+    tools::cppcheck().is_some_and(ask)
+}
+
 /// With the real Cppcheck. Skipped on computers without it.
 #[test]
 fn checks_only_the_misra_rules_that_the_project_wants() {
-    if tools::cppcheck().is_none() {
-        eprintln!("skipped: Cppcheck is not installed");
+    if !cppcheck_knows_misra() {
+        eprintln!("skipped: Cppcheck is not installed or too old");
         return;
     }
     let root = std::env::temp_dir().join(format!("blinkwright-misra-{}", std::process::id()));

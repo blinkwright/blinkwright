@@ -375,14 +375,16 @@ pub fn clang_tidy(clangd: Option<&Path>) -> Option<PathBuf> {
 
 /// Cppcheck, which also needs Python for its MISRA addon.
 pub fn cppcheck() -> Option<PathBuf> {
-    let usual = [
-        r"C:\Program Files\Cppcheck",
-        "/opt/homebrew/bin",
-        "/usr/local/bin",
-    ];
-    let folders = search_path().chain(usual.map(PathBuf::from));
-    let mut programs = folders.map(|folder| program(&folder, "cppcheck"));
+    let mut programs = cppcheck_folders(search_path()).map(|folder| program(&folder, "cppcheck"));
     programs.find(|path| path.is_file())
+}
+
+/// The installer for Windows does not add its folder to the search path, where
+/// Strawberry Perl may have an old one.
+fn cppcheck_folders(path: impl Iterator<Item = PathBuf>) -> impl Iterator<Item = PathBuf> {
+    let official = PathBuf::from(r"C:\Program Files\Cppcheck");
+    let usual = ["/opt/homebrew/bin", "/usr/local/bin"].map(PathBuf::from);
+    [official].into_iter().chain(path).chain(usual)
 }
 
 /// A program that works in the background. Without this, Windows opens a black
@@ -878,6 +880,14 @@ mod tests {
     #[test]
     fn a_wrong_configured_path_is_not_replaced() {
         assert_eq!(find(Tool::Clangd, Some(Path::new("/missing/clangd"))), None);
+    }
+
+    #[test]
+    fn the_official_cppcheck_comes_before_the_one_of_perl() {
+        let perl = PathBuf::from(r"C:\Strawberry\c\bin");
+        let folders: Vec<_> = cppcheck_folders([perl.clone()].into_iter()).collect();
+        assert_eq!(folders[0], Path::new(r"C:\Program Files\Cppcheck"));
+        assert_eq!(folders[1], perl);
     }
 
     #[test]

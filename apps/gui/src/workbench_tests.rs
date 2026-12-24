@@ -2186,11 +2186,21 @@ fn lists_what_the_analysis_finds(cx: &mut TestAppContext) {
     });
 }
 
+/// Some systems have only one that is too old.
+fn cppcheck_knows_misra() -> bool {
+    let ask = |program| {
+        let mut command = std::process::Command::new(program);
+        command.args(["--report-type=misra-c-2025", "--errorlist"]);
+        command.output().is_ok_and(|output| output.status.success())
+    };
+    tools::cppcheck().is_some_and(ask)
+}
+
 /// With the real Cppcheck. Skipped on computers without it.
 #[gpui_kit::test]
 fn lists_the_misra_rules_that_are_not_kept(cx: &mut TestAppContext) {
-    if tools::cppcheck().is_none() {
-        eprintln!("skipped: Cppcheck is not installed");
+    if !cppcheck_knows_misra() {
+        eprintln!("skipped: Cppcheck is not installed or too old");
         return;
     }
     let project = Project::new("misra");

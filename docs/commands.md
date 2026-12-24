@@ -584,7 +584,7 @@ blinkwright analyze src/motor.c     # only these
 
 ### MISRA C
 
-**Problems → MISRA C**, **Project → Check MISRA C Rules**, `blinkwright analyze --misra` and MCP `analyze_code` with `misra` check rules of MISRA C with [Cppcheck](https://cppcheck.sourceforge.io) (`brew install cppcheck`). It needs version 2.18 or later: 2.19 and 2.23 were tried, and the 2.13 of Ubuntu 24.04 is too old. It also needs Python.
+**Problems → MISRA C**, **Project → Check MISRA C Rules**, `blinkwright analyze --misra` and MCP `analyze_code` with `misra` check rules of MISRA C with [Cppcheck](https://cppcheck.sourceforge.io) (`brew install cppcheck`). It needs version 2.18 or later: 2.19 and 2.23 were tried, and the 2.13 of Ubuntu 24.04 is too old. On Windows, the one of the official installer is taken before any other. It also needs Python.
 
 **It is off at first**, because most projects do not need it. Switch it on for a project in *Settings → Code analysis* or with `blinkwright misra --check on`. Only then do the window and its menus show it. It begins with the *essential* rules, 38 whose violations are nearly always mistakes. This selection is our own and not from MISRA. *All* adds the rules about style.
 
