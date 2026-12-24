@@ -948,6 +948,16 @@ impl Worker {
             Call::SaveDevices(request) => {
                 self.devices(client, id, request.additions, request.changes, true)?
             }
+            Call::ReadPartitions(request) => {
+                let job = self.devices_job()?;
+                let read = move || job.partitions(&request.changes, false);
+                self.ask_framework(client, id, false, read)?
+            }
+            Call::SavePartitions(request) => {
+                let job = self.devices_job()?;
+                let save = move || job.partitions(&request.changes, true);
+                self.ask_framework(client, id, true, save)?
+            }
             Call::FindParts(request) => {
                 let job = self.devices_job()?;
                 let find = move || job.find_parts(&request.search);

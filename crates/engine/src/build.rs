@@ -434,7 +434,8 @@ fn environment(
 }
 
 /// CMake keeps the paths of the version of Zephyr that built last. Another one
-/// must begin again, for the same board.
+/// must begin again, for the same board. So must a bootloader that does not
+/// know its overlay yet, or it would keep its old partitions.
 pub(crate) fn for_this_zephyr(folder: &Path, command: String) -> String {
     let cache = std::fs::read_to_string(folder.join("build/CMakeCache.txt")).unwrap_or_default();
     let entry = |name: &str| {
@@ -445,16 +446,26 @@ pub(crate) fn for_this_zephyr(folder: &Path, command: String) -> String {
     let real = |path: &Path| dunce::canonicalize(path).ok();
     let used = entry("ZEPHYR_BASE").and_then(|used| real(Path::new(&used)));
     let now = tools::zephyr_workspace(folder).and_then(|now| real(&now.join("zephyr")));
-    if entry("ZEPHYR_BASE").is_none() || now.is_none() || used == now {
+    let is_other = entry("ZEPHYR_BASE").is_some() && now.is_some() && used != now;
+    if !is_other && !crate::devicetree::bootloader_lacks_overlay(folder) {
         return command;
     }
     let is_plain = |board: &String| {
         let known = |c: char| c.is_ascii_alphanumeric() || "_-./@".contains(c);
         !board.is_empty() && !board.starts_with('-') && board.chars().all(known)
     };
+    let Some(rest) = command.strip_prefix("west build") else {
+        return command;
+    };
+    let has = |names: [&str; 2]| rest.split_whitespace().any(|word| names.contains(&word));
+    if let Some(rest) = rest.strip_prefix(" -p auto") {
+        return format!("west build -p always{rest}");
+    }
     match entry("CACHED_BOARD").filter(is_plain) {
-        Some(board) if command == "west build" => format!("west build -p always -b {board}"),
-        _ => command.replace("west build -p auto", "west build -p always"),
+        _ if has(["-p", "--pristine"]) => command,
+        _ if has(["-b", "--board"]) => format!("west build -p always{rest}"),
+        Some(board) => format!("west build -p always -b {board}{rest}"),
+        None => command,
     }
 }
 
@@ -918,6 +929,32 @@ mod tests {
             with("/gone", "west build -p auto -b x"),
             "west build -p always -b x"
         );
+        assert_eq!(
+            with("/gone", "west build -b x --sysbuild"),
+            "west build -p always -b x --sysbuild"
+        );
+        assert_eq!(with("/gone", "make"), "make");
+
+        // A bootloader that was built before it had an overlay.
+        let command = "west build --sysbuild";
+        assert_eq!(with(&same, command), command);
+        for (path, text) in [
+            ("sysbuild/mcuboot.overlay", ""),
+            (
+                "build/mcuboot/CMakeCache.txt",
+                "DTC_OVERLAY_FILE:STRING=/m/boot/zephyr/app.overlay\n",
+            ),
+        ] {
+            let path = app.join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        }
+        let anew = "west build -p always -b a/nrf52810 --sysbuild";
+        assert_eq!(with(&same, command), anew);
+        let own = app.join("sysbuild/mcuboot.overlay").display().to_string();
+        let cache = format!("DTC_OVERLAY_FILE:STRING={own}\n");
+        std::fs::write(app.join("build/mcuboot/CMakeCache.txt"), cache).unwrap();
+        assert_eq!(with(&same, command), command);
         std::fs::remove_dir_all(root).unwrap();
     }
 

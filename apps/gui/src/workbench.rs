@@ -48,7 +48,7 @@ use crate::{
     },
     line_edits::LineCommand,
     palette::{self, Chosen, Content, file_name},
-    plan_view,
+    partitions_view, plan_view,
     preferences::{self, GuideCallbacks, Page, Preferences},
     problems,
     project_file::{ProjectFile, ProjectProblem},
@@ -2550,13 +2550,16 @@ impl Workbench {
             return;
         };
         let system = project::system(&folder);
+        if system == project::System::Zephyr {
+            let view = cx.entity();
+            window.defer(cx, move |window, cx| {
+                partitions_view::open(&view, window, cx);
+            });
+            return;
+        }
         let script = project::linker::script(&folder).filter(|_| system == project::System::Other);
         let Some(path) = script else {
             let message = match system {
-                project::System::Zephyr => {
-                    "Zephyr takes the memory from the devicetree of the board. Look at the \
-                     memory and the partitions in its overlay file."
-                }
                 project::System::EspIdf => {
                     "ESP-IDF arranges the memory itself. The flash is divided in the partition \
                      table, which Project settings → Options chooses."

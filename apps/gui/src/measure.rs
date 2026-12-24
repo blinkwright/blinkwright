@@ -668,6 +668,38 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
             cx.update(|_, cx| cx.quit())?;
             return Ok(());
         }
+        if env::var_os("BLINKWRIGHT_PARTITIONS").is_some() {
+            // Needs a built project of Zephyr for a board with partitions.
+            let view =
+                cx.update(|window, cx| crate::partitions_view::open(&workbench, window, cx))?;
+            wait(cx, RECORD).await;
+            picture("partitions", cx).await?;
+            cx.update(|window, cx| {
+                view.update(cx, |view, cx| {
+                    let page = crate::partitions_view::Page::Resize("storage_partition".into());
+                    view.go(page, window, cx);
+                    view.set_size(64 * 1024, window, cx);
+                });
+            })?;
+            wait(cx, SETTLE).await;
+            picture("partitions-size", cx).await?;
+            cx.update(|_, cx| view.update(cx, |view, cx| view.apply(cx)))?;
+            wait(cx, RECORD).await;
+            picture("partitions-changed", cx).await?;
+            cx.update(|window, cx| Theme::change(ThemeMode::Light, Some(window), cx))?;
+            wait(cx, SETTLE).await;
+            picture("partitions-light", cx).await?;
+            cx.update(|window, cx| {
+                view.update(cx, |view, cx| {
+                    let memory = view.main_memory();
+                    view.go(crate::partitions_view::Page::Add(memory), window, cx);
+                });
+            })?;
+            wait(cx, SETTLE).await;
+            picture("partitions-add", cx).await?;
+            cx.update(|_, cx| cx.quit())?;
+            return Ok(());
+        }
         if let Ok(name) = env::var("BLINKWRIGHT_CONFIGURE") {
             // Needs a built project of Zephyr or ESP-IDF, and a switch in it.
             let system =

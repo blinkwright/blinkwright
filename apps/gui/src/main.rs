@@ -31,6 +31,7 @@ mod misra_view;
 mod option_view;
 mod own_board;
 mod palette;
+mod partitions_view;
 mod plan_view;
 mod preferences;
 mod preview;

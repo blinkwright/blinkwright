@@ -364,6 +364,11 @@ pub enum Command {
         #[command(subcommand)]
         command: Option<DevicesCommand>,
     },
+    /// Show how the flash of a Zephyr project is divided, or change it
+    Partitions {
+        #[command(subcommand)]
+        command: Option<PartitionsCommand>,
+    },
     /// List ST's loaders for a flash memory beside the chip of the project
     Loaders,
     /// List the boards of Zephyr whose name contains a text
@@ -674,6 +679,95 @@ pub enum DevicesCommand {
         #[arg(long = "try")]
         only_try: bool,
     },
+}
+
+#[derive(Subcommand)]
+pub enum PartitionsCommand {
+    /// Change the size. The slots for the program share what is left
+    Set {
+        /// For example `storage=64K`. With an address, nothing else moves:
+        /// `storage=64K@0x16d000`
+        #[arg(required = true, value_name = "NAME=SIZE[@ADDRESS]", value_parser = partition_size)]
+        changes: Vec<api::PartitionChange>,
+        /// Only show the result
+        #[arg(long = "try")]
+        only_try: bool,
+    },
+    /// Make room for a new partition
+    Add {
+        /// Such as `files`
+        name: String,
+        /// Such as `100K`
+        #[arg(value_parser = size)]
+        size: u64,
+        /// Another memory than the flash with the program
+        #[arg(long, default_value = "")]
+        memory: String,
+        /// Only show the result
+        #[arg(long = "try")]
+        only_try: bool,
+    },
+    /// Give the room of a partition to the program
+    Remove {
+        name: String,
+        /// Only show the result
+        #[arg(long = "try")]
+        only_try: bool,
+    },
+    /// Divide an empty flash for a bootloader, two versions of the program and settings
+    Divide {
+        /// Another memory than the flash with the program
+        #[arg(long, default_value = "")]
+        memory: String,
+        /// Only show the result
+        #[arg(long = "try")]
+        only_try: bool,
+    },
+    /// Go back to the partitions of the board
+    Reset {
+        /// Only show the result
+        #[arg(long = "try")]
+        only_try: bool,
+    },
+}
+
+impl PartitionsCommand {
+    /// The changes, and whether to only try them.
+    pub fn changes(self) -> (Vec<api::PartitionChange>, bool) {
+        use api::PartitionChange as Change;
+        match self {
+            Self::Set { changes, only_try } => (changes, only_try),
+            Self::Add {
+                name,
+                size,
+                memory,
+                only_try,
+            } => (vec![Change::Add { memory, name, size }], only_try),
+            Self::Remove { name, only_try } => (vec![Change::Remove { name }], only_try),
+            Self::Divide { memory, only_try } => (vec![Change::Divide { memory }], only_try),
+            Self::Reset { only_try } => (vec![Change::Reset {}], only_try),
+        }
+    }
+}
+
+fn size(text: &str) -> Result<u64, String> {
+    project::linker::arrange::size(text)
+}
+
+fn partition_size(text: &str) -> Result<api::PartitionChange, String> {
+    let (name, value) = text.split_once('=').ok_or("write NAME=SIZE")?;
+    let name = name.trim().to_owned();
+    Ok(match value.split_once('@') {
+        Some((length, offset)) => api::PartitionChange::Place {
+            name,
+            offset: size(offset)?,
+            size: size(length)?,
+        },
+        None => api::PartitionChange::Resize {
+            name,
+            size: size(value)?,
+        },
+    })
 }
 
 fn number(text: &str) -> Result<u32, String> {

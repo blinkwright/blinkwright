@@ -157,6 +157,17 @@ requests! {
         changes: Vec<DeviceChange>,
     } -> DeviceTree;
 
+    /// The partitions of the flash of a Zephyr project, as they would be with
+    /// these changes. Saves nothing.
+    "partitions.read" ReadPartitions {
+        #[serde(default)]
+        changes: Vec<PartitionChange>,
+    } -> Partitions;
+
+    /// Saves the changes in an overlay of the project, and in the one of its
+    /// bootloader. The next build uses them.
+    "partitions.save" SavePartitions { changes: Vec<PartitionChange>, } -> Partitions;
+
     /// Sensors, memories and others that Zephyr has a driver for and that sit
     /// on I2C or SPI, by words.
     "devices.find" FindParts { search: String, } -> Vec<Part>;
@@ -864,6 +875,89 @@ pub struct NewDevice {
 pub struct NewProperty {
     pub name: String,
     pub value: String,
+}
+
+/// A name can leave out the end `_partition`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "do", rename_all = "lowercase", deny_unknown_fields)]
+pub enum PartitionChange {
+    /// The others make room, first of all the slots for the program.
+    Resize {
+        name: String,
+        size: u64,
+    },
+    /// Exactly there. The others stay where they are.
+    Place {
+        name: String,
+        offset: u64,
+        size: u64,
+    },
+    Add {
+        /// Empty for the flash with the program.
+        #[serde(default)]
+        memory: String,
+        name: String,
+        size: u64,
+    },
+    Remove {
+        name: String,
+    },
+    /// Room for a bootloader, two versions of the program, and settings.
+    Divide {
+        #[serde(default)]
+        memory: String,
+    },
+    /// As the board has it.
+    Reset {},
+}
+
+/// How the flash of a Zephyr project is divided.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Partitions {
+    /// Where changes are saved, seen from the project folder.
+    pub file: String,
+    /// The same for the bootloader, if the project builds one.
+    pub bootloader_file: String,
+    pub memories: Vec<PartitionMemory>,
+    /// Whether the last build puts the program into its partition. Without a
+    /// bootloader it begins at the start and can take all of the flash.
+    pub uses_partition: bool,
+    pub warnings: Vec<String>,
+    /// Why the changes are not possible. Then nothing can be saved.
+    pub problems: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PartitionMemory {
+    pub name: String,
+    pub size: u64,
+    /// In the chip. A memory beside it has none.
+    pub address: Option<u64>,
+    /// What is erased together. 0 if it is not known or differs.
+    pub block: u64,
+    /// It has the program.
+    pub is_main: bool,
+    /// The largest new partition that the others leave.
+    pub room: u64,
+    pub can_divide: bool,
+    pub partitions: Vec<FlashPartition>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct FlashPartition {
+    /// A label such as `storage_partition`, or a path.
+    pub name: String,
+    pub title: String,
+    /// From the start of the memory.
+    pub offset: u64,
+    pub size: u64,
+    /// The largest size that the others leave.
+    pub most: u64,
+    pub holds_program: bool,
+    /// Why it cannot be changed here, or empty.
+    pub locked: String,
+    /// The project changes what the board has.
+    pub own: bool,
 }
 
 /// Something that Zephyr has a driver for.

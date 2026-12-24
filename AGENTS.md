@@ -126,6 +126,7 @@ The interface is what makes Blinkwright better than other IDEs, so clarity comes
 - Zephyr ignores an `app.overlay` that is added after the first build, without a word, and fails if one is deleted. `notice_overlay` in `crates/engine/src/devicetree` makes it look again. CMake refuses a cache with a comment that has no entry.
 - QEMU 9.2.4 and 8.2.6 hang at the first data breakpoint. Blinkwright refuses versions before 10. The tests with the emulated chip pass with 10.2.1 and 11.
 - `stdio.h` of newer Arm GNU compilers no longer brings `sys/types.h`. All projects of older versions of STM32CubeIDE then fail in `sysmem.c`. The import adds the header in `CMakeLists.txt`.
+- The same holds for `sysbuild/mcuboot.overlay`: MCUboot keeps its old partitions, the program moves, and the chip does not start it. `bootloader_lacks_overlay` in `crates/engine/src/devicetree` lets the build begin anew. This file also replaces the overlay of MCUboot itself.
 - Zephyr finds the module around a project only in a workspace of west. The build names it in `EXTRA_ZEPHYR_MODULES`, or options and drivers of the module are missing.
 - A message that is pushed while the window is still being made ends the program: `push_notification` needs the finished window. Push it from a task, as `start` in `apps/gui/src/updating.rs` does.
 - `open` of macOS gives an app none of the variables of the program that calls it. Name them with `--env`.

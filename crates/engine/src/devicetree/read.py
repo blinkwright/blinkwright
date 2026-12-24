@@ -658,8 +658,9 @@ def parse(old, text):
             raise ValueError(" ".join(text.split())) from None
 
 
-def preprocess():
-    """Does what Zephyr's build does first, with the files as they are now."""
+def preprocess(without=""):
+    """Does what Zephyr's build does first, with the files as they are now. Can
+    leave out what stands between the two lines of `without`."""
     import yaml
 
     with open(build.parent / "build_info.yml", encoding="utf-8") as file:
@@ -669,16 +670,186 @@ def preprocess():
     command = [ask["compiler"], "-x", "assembler-with-cpp", "-nostdinc"]
     for folder in info["include-dirs"]:
         command += ["-isystem", folder]
-    for file in files:
-        if os.path.isfile(file):
-            command += ["-include", file]
+    folder = tempfile.TemporaryDirectory()
+    for number, file in enumerate(files):
+        file = os.path.join(ask["source"], file)
+        if not os.path.isfile(file):
+            continue
+        if without:
+            text = Path(file).read_text(encoding="utf-8", errors="replace")
+            begin, end = text.find(without[0]), text.find(without[1])
+            if 0 <= begin < end:
+                # What it includes is still beside the original.
+                command += ["-iquote", os.path.dirname(file)]
+                file = os.path.join(folder.name, f"{number}.overlay")
+                text = text[:begin] + text[end + len(without[1]) :]
+                Path(file).write_text(text, encoding="utf-8")
+        command += ["-include", file]
     empty = Path(ask["library"]).parents[3] / "misc/empty_file.c"
     command += ["-undef", "-D__DTS__", "-E", str(empty)]
     done = subprocess.run(command, cwd=ask["source"], capture_output=True, encoding="utf-8")
+    folder.cleanup()
     if done.returncode:
         error = next((line for line in done.stderr.splitlines() if "error" in line), "")
         raise ValueError(error or "the devicetree cannot be read")
     return done.stdout
+
+
+PARTITION = "zephyr,mapped-partition"
+OF_PARTITIONS = ("fixed-partitions", "fixed-subpartitions", "nordic,owned-partitions")
+KIB = 1024
+# These erase in blocks of different sizes, which the devicetree does not tell.
+SECTORS = {
+    "st,stm32f2-flash-controller": [16, 16, 16, 16, 64, *[128] * 7],
+    "st,stm32f4-flash-controller": [16, 16, 16, 16, 64, *[128] * 7] * 2,
+}
+
+
+def is_partition(node):
+    above = node.parent and node.parent.compats
+    return PARTITION in node.compats or any(one in OF_PARTITIONS for one in above or [])
+
+
+def cells(node, name):
+    raw = node._node.props.get(name)
+    return raw.to_nums() if raw else []
+
+
+def memory_size(node):
+    if "size-in-bytes" in node.props:
+        return node.props["size-in-bytes"].val[0]
+    if "size" in node.props:
+        # Of a memory on SPI, in bits.
+        size = node.props["size"].val
+        return size // 8 if isinstance(size, int) else None
+    return node.regs[0].size if node.regs else None
+
+
+def memory_of(node):
+    above = node.parent
+    while above is not None:
+        if not is_partition(above) and "partition" not in (above.matching_compat or ""):
+            if memory_size(above) and above.name != "soc":
+                return above
+        above = above.parent
+    return None
+
+
+def lock(node):
+    """Why this program cannot write a partition again as it is."""
+    if cells(node.parent, "#address-cells") + cells(node.parent, "#size-cells") != [1, 1]:
+        return "Its address has more than 32 bits"
+    if node.children:
+        return "It is divided again"
+    if "nordic,owned-partitions" in node.parent.compats:
+        return "It has rights for other cores"
+    known = {"compatible", "label", "reg", "read-only", "#address-cells", "#size-cells"}
+    others = [name for name in node._node.props if name not in {*known, "ranges", "phandle"}]
+    return f"It also has {others[0]}" if others else ""
+
+
+def partition(edt, node):
+    # The register of a mapped one is its address in the chip, not in the memory.
+    numbers = cells(node, "reg")
+    many = (cells(node.parent, "#address-cells") or [1])[0]
+    label = node._node.props.get("label")
+    return {
+        "name": node.labels[0] if node.labels else node.path,
+        "title": label.to_string() if label else "",
+        "offset": joined(numbers[:many]),
+        "size": joined(numbers[many:]),
+        "read_only": "read-only" in node._node.props,
+        "is_mapped": PARTITION in node.compats,
+        "locked": lock(node),
+        "holds_program": edt.chosen_nodes.get("zephyr,code-partition") in family(node),
+    }
+
+
+def joined(numbers):
+    return sum(one << 32 * place for place, one in enumerate(reversed(numbers)))
+
+
+def family(node):
+    return [node, *(one for child in node.children.values() for one in family(child))]
+
+
+def memories(edt):
+    found = {}
+    for node in edt.nodes:
+        usual = {"soc-nv-flash", "jedec,spi-nor", "nordic,qspi-nor"}
+        if is_on(node) and usual & set(node.compats) and memory_size(node):
+            found.setdefault(node.path, (node, []))
+        if is_partition(node) and not is_partition(node.parent) and node.regs:
+            memory = memory_of(node)
+            above = node.parent
+            while above is not None and not is_partition(above):
+                above = above.parent
+            if memory is not None and above is None:
+                found.setdefault(memory.path, (memory, []))[1].append(node)
+    result = [about_memory(edt, *one) for one in found.values()]
+    return sorted(result, key=lambda one: not one["is_main"])
+
+
+def about_memory(edt, node, inner):
+    sectors = []
+    for compat in node.parent.compats if node.parent else []:
+        sectors = SECTORS.get(compat, [])
+    block = node.props["erase-block-size"].val if "erase-block-size" in node.props else 0
+    size = memory_size(node)
+    is_inside = "soc-nv-flash" in node.compats
+    box = next((one.parent for one in inner), node.children.get("partitions"))
+    parts = sorted((partition(edt, one) for one in inner), key=lambda one: one["offset"])
+    return {
+        "name": short(node),
+        "path": node.path,
+        "size": size,
+        "address": node.regs[0].addr if is_inside and node.regs else None,
+        "block": 0 if sectors else block or (0 if is_inside else 4 * KIB),
+        "sectors": [one * KIB for one in sectors],
+        "reference": reference(node),
+        # The node around the partitions, if there is one.
+        "box": reference(box) if box is not None else "",
+        "box_name": box.name if box is not None and box.parent is node else "",
+        "is_mapped": is_inside and "ranges" in node._node.props and mapped_exists(),
+        "is_main": edt.chosen_nodes.get("zephyr,flash") is node,
+        "partitions": parts,
+    }
+
+
+def mapped_exists():
+    """Zephyr before 4.4 has no such partitions."""
+    files = (os.path.join(one, "mtd", f"{PARTITION}.yaml") for one in old.bindings_dirs)
+    return any(os.path.isfile(file) for file in files)
+
+
+def partitions(text, problems):
+    """The memories as the board has them, and with what the project adds."""
+    now, base = old, old
+    try:
+        marks = ask["marks"]
+        kept = Path(ask["overlay"])
+        kept = kept.read_text(encoding="utf-8", errors="replace") if kept.is_file() else ""
+        if marks[0] in kept:
+            text = preprocess(marks)
+            base = parse(old, text)
+        if ask["block"] is not None:
+            now = parse(old, f"{text}\n{ask['block']}\n")
+    except ValueError as error:
+        problems.append(str(error))
+    try:
+        config = (build / ".config").read_text(encoding="utf-8").splitlines()
+    except OSError:
+        config = []
+    program = build / "zephyr.bin"
+    return {
+        "base": memories(base),
+        "now": memories(now),
+        "problems": problems,
+        "has_program_partition": "zephyr,code-partition" in base.chosen_nodes,
+        "uses_slot": "CONFIG_USE_DT_CODE_PARTITION=y" in config,
+        "by_nordic": "CONFIG_PARTITION_MANAGER_ENABLED=y" in config,
+        "program": program.stat().st_size if program.is_file() else 0,
+    }
 
 
 def described(all_specs):
@@ -880,6 +1051,9 @@ else:
 
 if ask["wants"] == "check":
     json.dump(check_files(problems), sys.stdout)
+    sys.exit()
+if ask["wants"] == "partitions":
+    json.dump(partitions(text, problems), sys.stdout)
     sys.exit()
 TEXT = "" if problems else text
 PINS = controllers(old)

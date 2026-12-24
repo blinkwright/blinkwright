@@ -665,6 +665,71 @@ const TOOLS: &[Tool] = &[
         },
     },
     Tool {
+        name: "show_partitions",
+        title: "Show the partitions of the flash",
+        level: Level::Observe,
+        description: "How the flash of a Zephyr project is divided: bootloader, slots for the \
+                      program, settings and others, with offsets and sizes in bytes. The project \
+                      must have been built once.",
+        properties: || json!({}),
+        required: &[],
+        run: |chip, arguments| {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct Nothing {}
+            let Nothing {} = read(arguments)?;
+            to_json(&chip.ask(api::ReadPartitions { changes: vec![] })?)
+        },
+    },
+    Tool {
+        name: "change_partitions",
+        title: "Change the partitions of the flash",
+        level: Level::Modify,
+        description: "Divides the flash of a Zephyr project in another way, in its overlay and \
+                      in the one of MCUboot if the project builds it. `resize` lets the slots \
+                      for the program share what is left, `place` moves nothing else. Zephyr's \
+                      own library checks the result. Tell the user the `warnings`: chips that \
+                      are in use can lose their settings or need a new bootloader. Set `save` to \
+                      false to only try. Build the project afterwards.",
+        properties: || {
+            json!({
+                "changes": {"type":"array","minItems":1,"items":{"type":"object",
+                    "properties":{
+                        "do":{"type":"string","enum":["resize","place","add","remove","divide","reset"],
+                            "description":"divide makes the usual partitions in an empty flash, reset goes back to those of the board"},
+                        "name":{"type":"string","description":"Like storage_partition. For all but divide and reset"},
+                        "size":{"type":"integer","description":"In bytes, for resize, place and add"},
+                        "offset":{"type":"integer","description":"From the start of the memory, for place"},
+                        "memory":{"type":"string","description":"For add and divide. Default: the flash with the program"}},
+                    "required":["do"]}},
+                "save": {"type":"boolean","description":"Default true"},
+            })
+        },
+        required: &["changes"],
+        run: |chip, arguments| {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct Arguments {
+                changes: Vec<api::PartitionChange>,
+                save: Option<bool>,
+            }
+            let Arguments { changes, save } = read(arguments)?;
+            if changes.is_empty() {
+                return Err("give `changes`".into());
+            }
+            let tried = chip.ask(api::ReadPartitions {
+                changes: changes.clone(),
+            })?;
+            let saves = save != Some(false) && tried.problems.is_empty();
+            if saves {
+                chip.ask(api::SavePartitions { changes })?;
+            }
+            let mut result = to_json(&tried)?;
+            result["saved"] = saves.into();
+            Ok(result)
+        },
+    },
+    Tool {
         name: "export_firmware",
         title: "Export firmware",
         level: Level::Modify,

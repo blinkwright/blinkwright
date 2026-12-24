@@ -117,7 +117,6 @@ id = "zephyr"
 name = "Zephyr without a second IDE"
 goal = "Do everything that a Zephyr project needs in Blinkwright: first for Nordic, then for each chip that Zephyr knows."
 work = [
-  "Draw the partitions of the flash like the memory of an STM32, with MCUboot, its two slots and the settings.",
   "Keep several builds side by side: other boards, debug and release, with their own overlays and options. Then images for several cores through sysbuild.",
   "Update over a serial port or Bluetooth through MCUmgr, and run the tests of a project with Twister, emulated and on the board.",
   "Try each function with a board of another manufacturer, and an own board on a real chip.",
@@ -239,7 +238,7 @@ features = [
   { id = "zephyr-own-board", step = "zephyr", status = "done", proof = "a_board_from_a_chip_is_added_to_the_project", name = "Zephyr: a board of your own in the project, from a chip or from another board", note = "From one of 15 chips of the nRF51, nRF52 and nRF54L, or as a copy of any installed board. 13 chips and 14 copies were built with Zephyr 4.5 on macOS, none was run on a chip" },
   { id = "zephyr-devicetree-help", step = "zephyr", status = "done", proof = "suggests_what_fits_the_place", name = "Zephyr: colours, completion, explanations and errors in devicetree files", note = "From the bindings of the installed Zephyr, after the first build. Errors appear when a file is saved, one at a time. Tried with Zephyr 4.5 on macOS" },
   { id = "zephyr-config-help", step = "zephyr", status = "done", proof = "suggests_options_and_their_values", name = "Zephyr: completion, explanations and errors in prj.conf", note = "From the Kconfig of the project, after the first build. Errors appear when the file is saved. Tried with Zephyr 4.5 on macOS" },
-  { id = "zephyr-partitions", step = "zephyr", name = "Zephyr: divide the flash in partitions, with MCUboot and settings" },
+  { id = "zephyr-partitions", step = "zephyr", status = "done", proof = "saves_partitions_and_goes_back", name = "Zephyr: divide the flash in partitions, with MCUboot and settings", note = "The slots share what is left, and Zephyr's own library checks the result. If the project builds MCUboot, that gets the same partitions. Partitions with others inside, as for TF-M, can only be looked at. Tested with MCUboot on an nRF54L15-DK" },
   { id = "zephyr-builds", step = "zephyr", name = "Zephyr: several builds side by side, with their own board, overlays and options" },
   { id = "zephyr-sysbuild", step = "zephyr", name = "Zephyr: programs for several cores and with MCUboot through sysbuild, and signed images" },
   { id = "zephyr-errors", step = "zephyr", status = "done", proof = "leads_to_the_option_that_cannot_be_set", name = "Zephyr: explain errors of the devicetree and of Kconfig, and lead to the place", note = "Also what is missing in Zephyr, in the C library or in the memory. Nine kinds of errors were made on purpose with Zephyr 4.5 on macOS" },

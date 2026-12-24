@@ -3,13 +3,14 @@
 //! what it accepts here is accepted by the build. Changes go into an overlay.
 
 mod overlay;
+mod partitions;
 
 use std::{
     fs,
     path::{Path, PathBuf},
 };
 
-use api::{Device, DeviceChange, DeviceTree, NewDevice, Part};
+use api::{Device, DeviceChange, DeviceTree, NewDevice, Part, PartitionChange, Partitions};
 use project::{Project, System};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
@@ -22,6 +23,10 @@ use overlay::Edit;
 
 const SCRIPT: &str = include_str!("read.py");
 const USUAL: &str = "app.overlay";
+const BOOTLOADER_OVERLAY: &str = "sysbuild/mcuboot.overlay";
+/// Stands in the overlay of MCUboot itself, which a file of the project replaces.
+const OF_BOOTLOADER: &str =
+    "/ {\n\tchosen {\n\t\tzephyr,code-partition = &boot_partition;\n\t};\n};\n";
 
 #[derive(Serialize)]
 struct Ask<'a> {
@@ -41,6 +46,23 @@ struct Ask<'a> {
     outdated: bool,
     overlay: &'a Path,
     compiler: String,
+    /// Around the part of an overlay with the partitions.
+    marks: [&'a str; 2],
+    /// What to try in place of this part. `None` tries what is saved.
+    block: Option<&'a str>,
+}
+
+/// What the script tells of the partitions.
+#[derive(Deserialize)]
+struct Divided {
+    /// Without the part of Blinkwright.
+    base: Vec<partitions::Memory>,
+    now: Vec<partitions::Memory>,
+    problems: Vec<String>,
+    has_program_partition: bool,
+    uses_slot: bool,
+    by_nordic: bool,
+    program: u64,
 }
 
 #[derive(Deserialize)]
@@ -111,6 +133,16 @@ impl Job {
         wants: &str,
         compatible: &[String],
     ) -> Result<(T, PathBuf, bool)> {
+        self.ask_with(parts, wants, compatible, None)
+    }
+
+    fn ask_with<T: DeserializeOwned>(
+        &self,
+        parts: Option<&str>,
+        wants: &str,
+        compatible: &[String],
+        block: Option<&str>,
+    ) -> Result<(T, PathBuf, bool)> {
         if project::system(&self.folder) != System::Zephyr {
             return error("only projects of Zephyr have a devicetree");
         }
@@ -140,24 +172,122 @@ impl Job {
             build: build.clone(),
             outdated,
             overlay: &place,
+            marks: partitions::MARKS,
+            block,
         };
         let answer = script::run(&menu.python, SCRIPT, &ask, &build)
             .map_err(|why| Error(format!("the devicetree cannot be read: {why}")))?;
         Ok((answer, place, outdated))
     }
 
-    fn save(&self, answer: &Answer, place: &Path) -> Result<()> {
+    /// The partitions as they are with the changes. Saves these if asked.
+    pub fn partitions(&self, changes: &[PartitionChange], saves: bool) -> Result<Partitions> {
+        let ask = |block: Option<&str>| -> Result<(Divided, PathBuf, bool)> {
+            self.ask_with(None, "partitions", &[], block)
+        };
+        let (old, place, _) = ask(None)?;
+        let mut problems = old.problems.clone();
+        let mut new = old.now.clone();
+        if problems.is_empty() {
+            let mut all = changes.iter();
+            let failed = all.find_map(|one| partitions::change(&mut new, &old.base, one).err());
+            problems.extend(failed);
+        }
+        if !problems.is_empty() {
+            new.clone_from(&old.now);
+        }
+        // An empty flash also has to tell where the program is.
+        let has_program = new
+            .iter()
+            .any(|one| one.partitions.iter().any(|p| p.name == "slot0_partition"));
+        let names_program = has_program && !old.has_program_partition;
+        let text = partitions::text(&old.base, &new, names_program);
+        if problems.is_empty() && !changes.is_empty() {
+            let (tried, ..) = ask(Some(text.as_deref().unwrap_or_default()))?;
+            problems.extend(tried.problems);
+        }
+        let mut warnings = partitions::warnings(&old.now, &new, old.program);
+        if old.by_nordic {
+            warnings.push(
+                "This build takes its partitions from Nordic's Partition Manager and ignores                  these. The option PARTITION_MANAGER in sysbuild.conf switches it off."
+                    .into(),
+            );
+        }
+        let bootloader = self.bootloader_overlay();
+        if saves {
+            if let Some(problem) = problems.first() {
+                return error(problem.clone());
+            }
+            let part = text.as_deref();
+            // The one of the program last. If the first fails, nothing is changed.
+            if let Some(file) = &bootloader {
+                let part = partitions::text(&old.base, &new, false);
+                if let Some(folder) = file.parent().filter(|_| part.is_some()) {
+                    fs::create_dir_all(folder).map_err(|e| broken(folder, &e))?;
+                }
+                // Some boards need more, and this file replaces all of it.
+                let used = overlay_of_bootloader(&self.folder);
+                let used = used.and_then(|file| fs::read_to_string(file).ok());
+                let usual = used.as_deref().unwrap_or(OF_BOOTLOADER);
+                self.save_partitions(file, part.as_deref(), usual)?;
+            }
+            self.save_partitions(&place, part, "")?;
+        }
+        let bootloader_file = bootloader.map(|file| shown(&self.folder, &file));
+        Ok(Partitions {
+            file: shown(&self.folder, &place),
+            bootloader_file: bootloader_file.unwrap_or_default(),
+            memories: partitions::shown(&new, &old.base),
+            uses_partition: old.uses_slot,
+            warnings,
+            problems,
+        })
+    }
+
+    /// MCUboot has a devicetree of its own, which sysbuild changes with this
+    /// file. Both have to agree on the partitions.
+    fn bootloader_overlay(&self) -> Option<PathBuf> {
+        let settings = fs::read_to_string(self.folder.join("sysbuild.conf")).unwrap_or_default();
+        let is_wanted = |line: &str| line.trim() == "SB_CONFIG_BOOTLOADER_MCUBOOT=y";
+        let is_built = || {
+            let build = build_folder(&self.folder, &self.project).ok()?;
+            let images = build.parent()?;
+            let is_there = images.join("domains.yaml").is_file() && images.join("mcuboot").is_dir();
+            is_there.then_some(())
+        };
+        let is_there = settings.lines().any(is_wanted) || is_built().is_some();
+        is_there.then(|| self.folder.join(BOOTLOADER_OVERLAY))
+    }
+
+    fn save_partitions(&self, file: &Path, part: Option<&str>, usual: &str) -> Result<()> {
+        let old = self.read_overlay(file)?;
+        let text = match (&old, part) {
+            (None, None) => return Ok(()),
+            (old, part) => partitions::replace(old.as_deref().unwrap_or(usual), part),
+        };
+        if old.as_ref() == Some(&text) {
+            return Ok(());
+        }
+        storage::replace(file, text).map_err(|e| broken(file, &e))
+    }
+
+    /// `None` if there is none yet.
+    fn read_overlay(&self, place: &Path) -> Result<Option<String>> {
         if !is_inside(&self.folder, place) {
             return error(format!(
                 "the overlay {} is outside of the project. Change it there",
                 place.display()
             ));
         }
-        let mut text = match fs::read_to_string(place) {
-            Ok(text) => text,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
-            Err(error) => return Err(broken(place, &error)),
-        };
+        match fs::read_to_string(place) {
+            Ok(text) => Ok(Some(text)),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(broken(place, &error)),
+        }
+    }
+
+    fn save(&self, answer: &Answer, place: &Path) -> Result<()> {
+        let mut text = self.read_overlay(place)?.unwrap_or_default();
         for block in &answer.blocks {
             text = overlay::append(&text, block);
         }
@@ -254,6 +384,25 @@ pub(crate) fn notice_overlay(folder: &Path, project: &Project) {
         // If this fails, the build is as it would be without us.
         storage::replace(&cache, without_entry(&text)).ok();
     }
+}
+
+/// What MCUboot was built with last.
+fn overlay_of_bootloader(folder: &Path) -> Option<PathBuf> {
+    let cache = fs::read_to_string(folder.join("build/mcuboot/CMakeCache.txt")).ok()?;
+    let file = cache.lines().find_map(|line| line.strip_prefix(ENTRY))?;
+    Some(file.trim().into())
+}
+
+/// Whether MCUboot was built before the project had an overlay for it. Its
+/// build would go on without it. What the user named instead is not touched.
+pub(crate) fn bootloader_lacks_overlay(folder: &Path) -> bool {
+    let own = folder.join(BOOTLOADER_OVERLAY);
+    let used = overlay_of_bootloader(folder);
+    let is_usual = |file: PathBuf| {
+        let text = file.to_string_lossy().replace('\\', "/");
+        text.is_empty() || text.contains("/boot/zephyr/")
+    };
+    own.is_file() && used.is_some_and(is_usual)
 }
 
 const ENTRY: &str = "DTC_OVERLAY_FILE:STRING=";
@@ -485,6 +634,82 @@ print("true")
         let both = "psels = <NRF_PSEL(UART_TX, 0, 11)>, <NRF_PSEL(UART_RX, 0, 8)>;";
         assert!(saved.contains(both), "{saved}");
         assert_eq!(saved.matches("NRF_PSEL(UART_TX, 0, 11)").count(), 2);
+    }
+
+    #[test]
+    fn saves_partitions_and_goes_back() {
+        let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../firmware/zephyr");
+        let source = dunce::canonicalize(source).unwrap();
+        if !source.join("build/zephyr/edt.pickle").is_file() {
+            eprintln!("skipped: zephyr was not built");
+            return;
+        }
+        let name = format!("blinkwright-partitions-{}", std::process::id());
+        let folder = std::env::temp_dir().join(name);
+        fs::create_dir_all(folder.join("build/zephyr")).unwrap();
+        for file in [
+            "CMakeLists.txt",
+            "blinkwright.toml",
+            "build/build.ninja",
+            "build/build_info.yml",
+            "build/CMakeCache.txt",
+            "build/zephyr/edt.pickle",
+            "build/zephyr/.config",
+            "build/zephyr/zephyr.dts.d",
+            "build/zephyr/zephyr.dts.pre",
+        ] {
+            fs::copy(source.join(file), folder.join(file)).unwrap();
+        }
+        let own = "&uart1 {\n\tstatus = \"disabled\";\n};\n";
+        fs::write(folder.join(USUAL), own).unwrap();
+        // It builds MCUboot, which needs the same partitions.
+        fs::write(
+            folder.join("sysbuild.conf"),
+            "SB_CONFIG_BOOTLOADER_MCUBOOT=y\n",
+        )
+        .unwrap();
+        let job = || Job {
+            project: Project::load(&folder).unwrap(),
+            folder: folder.clone(),
+            additions: Vec::new(),
+            changes: Vec::new(),
+            saves: false,
+        };
+        let main = |all: &Partitions| all.memories[0].clone();
+        let run = |changes: &[PartitionChange], saves| job().partitions(changes, saves).unwrap();
+        let old = run(&[], false);
+        assert!(
+            main(&old).is_main && main(&old).partitions.is_empty(),
+            "{old:?}"
+        );
+        let add = |name: &str| PartitionChange::Add {
+            memory: String::new(),
+            name: name.into(),
+            size: 0x10000,
+        };
+        let tried = run(&[add("slot0")], false);
+        assert_eq!(tried.problems, [""; 0]);
+        assert_eq!(fs::read_to_string(folder.join(USUAL)).unwrap(), own);
+        run(&[add("files")], true);
+        // The second one replaces the part of the first.
+        run(&[add("logs"), add("slot0")], true);
+        let now = run(&[], false);
+        let names = main(&now).partitions;
+        let names: Vec<_> = names.iter().map(|one| (&*one.name, one.own)).collect();
+        let wanted = ["slot0_partition", "logs_partition", "files_partition"];
+        assert_eq!(names, wanted.map(|name| (name, true)));
+        let read = |name: &str| fs::read_to_string(folder.join(name)).unwrap();
+        let saved = read(USUAL);
+        assert_eq!(saved.matches(partitions::MARKS[0]).count(), 1);
+        assert!(saved.starts_with(own) && saved.contains("code-partition = &slot0_partition"));
+        let bootloader = read(BOOTLOADER_OVERLAY);
+        assert!(bootloader.starts_with(OF_BOOTLOADER) && bootloader.contains("logs_partition"));
+        assert!(!bootloader.contains("code-partition = &slot0_partition"));
+        let back = run(&[PartitionChange::Reset {}], true);
+        assert!(main(&back).partitions.is_empty());
+        assert_eq!(read(USUAL), own);
+        assert_eq!(read(BOOTLOADER_OVERLAY), OF_BOOTLOADER);
+        fs::remove_dir_all(&folder).unwrap();
     }
 
     /// Without a build between them, which would not know the overlay.

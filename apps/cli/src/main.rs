@@ -1745,6 +1745,19 @@ impl Session {
                 };
                 self.change_devices(vec![new], Vec::new(), only_try)?
             }
+            Command::Partitions { command } => {
+                let shows = command.is_none();
+                let (changes, only_try) = command.map_or((Vec::new(), true), |c| c.changes());
+                let tried = self.call(ReadPartitions {
+                    changes: changes.clone(),
+                })?;
+                if !only_try {
+                    self.call(SavePartitions { changes })?;
+                }
+                self.show(&tried, |tried| {
+                    output::partitions(tried, (!shows).then_some(!only_try))
+                });
+            }
             Command::Loaders => {
                 let loaders = self.call(ListFlashLoaders {})?;
                 self.show(&loaders, |loaders| output::loaders(loaders));

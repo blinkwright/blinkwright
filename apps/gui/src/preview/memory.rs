@@ -109,13 +109,13 @@ pub(crate) fn open(snapshot: Snapshot, window: &mut Window, cx: &mut App) -> Ent
 }
 
 /// One part of the picture.
-struct Part {
-    name: String,
-    length: u64,
+pub(crate) struct Part {
+    pub name: String,
+    pub length: u64,
     /// The region that a click opens.
-    region: Option<String>,
-    color: Hsla,
-    is_free: bool,
+    pub region: Option<String>,
+    pub color: Hsla,
+    pub is_free: bool,
 }
 
 /// From the first address to the last. The heap and the stack are parts of
@@ -198,22 +198,33 @@ fn heading(bank: &Bank, cx: &App) -> Div {
         .child(muted(from, cx))
 }
 
-type Click = std::rc::Rc<dyn Fn(String, &mut Window, &mut App)>;
+pub(crate) type Click = std::rc::Rc<dyn Fn(String, &mut Window, &mut App)>;
 
 fn bar(bank: &Bank, click: Option<Click>, cx: &App) -> Div {
+    picture(&bank.name, bank.length, parts(bank, cx), click, cx)
+}
+
+/// All parts of a memory side by side, each as wide as it is long.
+pub(crate) fn picture(
+    name: &str,
+    length: u64,
+    parts: Vec<Part>,
+    click: Option<Click>,
+    cx: &App,
+) -> Div {
     let line = h_flex()
         .h(px(40.))
         .w_full()
         .gap(px(2.))
         .rounded_md()
         .overflow_hidden();
-    let parts = parts(bank, cx).into_iter().enumerate();
+    let parts = parts.into_iter().enumerate();
     line.children(parts.map(|(index, part)| {
-        let share = part.length as f32 / bank.length as f32;
+        let share = part.length as f32 / length as f32;
         let color = part.color;
         let is_free = part.is_free;
         v_flex()
-            .id((SharedString::from(bank.name.clone()), index))
+            .id((SharedString::from(name.to_owned()), index))
             .h_full()
             .flex_basis(relative(share))
             .min_w(px(5.))
@@ -245,9 +256,13 @@ fn bar(bank: &Bank, click: Option<Click>, cx: &App) -> Div {
 
 /// Names what is too narrow for its name in the picture.
 fn legend(bank: &Bank, cx: &App) -> Option<Div> {
-    let narrow: Vec<_> = parts(bank, cx)
+    names(bank.length, parts(bank, cx), cx)
+}
+
+pub(crate) fn names(length: u64, parts: Vec<Part>, cx: &App) -> Option<Div> {
+    let narrow: Vec<_> = parts
         .into_iter()
-        .filter(|part| part.length as f32 / bank.length as f32 <= NARROW)
+        .filter(|part| part.length as f32 / length as f32 <= NARROW)
         .collect();
     (!narrow.is_empty()).then(|| {
         h_flex()

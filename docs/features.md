@@ -2,7 +2,7 @@
 
 # Features
 
-**171 of 205 done**, 16 in preview. The order of work is in the [roadmap](roadmap.md).
+**172 of 205 done**, 16 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -107,7 +107,7 @@
 
 ## Nordic, ESP32 and Zephyr
 
-22 of 31 done
+23 of 31 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -126,7 +126,7 @@
 | Zephyr: a board of your own in the project, from a chip or from another board<br><sub>From one of 15 chips of the nRF51, nRF52 and nRF54L, or as a copy of any installed board. 13 chips and 14 copies were built with Zephyr 4.5 on macOS, none was run on a chip</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Zephyr without a second IDE |
 | Zephyr: colours, completion, explanations and errors in devicetree files<br><sub>From the bindings of the installed Zephyr, after the first build. Errors appear when a file is saved, one at a time. Tried with Zephyr 4.5 on macOS</sub> | [● Done](../apps/gui/src/zephyr_help/devicetree.rs) | Zephyr without a second IDE |
 | Zephyr: completion, explanations and errors in prj.conf<br><sub>From the Kconfig of the project, after the first build. Errors appear when the file is saved. Tried with Zephyr 4.5 on macOS</sub> | [● Done](../apps/gui/src/zephyr_help/options.rs) | Zephyr without a second IDE |
-| Zephyr: divide the flash in partitions, with MCUboot and settings | ○ Planned | Zephyr without a second IDE |
+| Zephyr: divide the flash in partitions, with MCUboot and settings<br><sub>The slots share what is left, and Zephyr's own library checks the result. If the project builds MCUboot, that gets the same partitions. Partitions with others inside, as for TF-M, can only be looked at. Tested with MCUboot on an nRF54L15-DK</sub> | [● Done](../crates/engine/src/devicetree/mod.rs) | Zephyr without a second IDE |
 | Zephyr: several builds side by side, with their own board, overlays and options | ○ Planned | Zephyr without a second IDE |
 | Zephyr: programs for several cores and with MCUboot through sysbuild, and signed images | ○ Planned | Zephyr without a second IDE |
 | Zephyr: explain errors of the devicetree and of Kconfig, and lead to the place<br><sub>Also what is missing in Zephyr, in the C library or in the memory. Nine kinds of errors were made on purpose with Zephyr 4.5 on macOS</sub> | [● Done](../crates/engine/src/explain/tests.rs) | Zephyr without a second IDE |

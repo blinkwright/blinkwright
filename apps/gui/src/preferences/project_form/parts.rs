@@ -192,6 +192,12 @@ impl ProjectForm {
             || Box::new(crate::ShowDevices),
             &self.session,
         );
+        let divide = editor(
+            "Divide the flash…",
+            Page::Devices,
+            || Box::new(crate::ShowMemory),
+            &self.session,
+        );
         v_flex()
             .gap_4()
             .child(match overlays.is_empty() {
@@ -204,7 +210,7 @@ impl ProjectForm {
                     .child(div().text_sm().child("Changes to the board are kept in"))
                     .child(lines(overlays, cx)),
             })
-            .child(h_flex().child(open.primary()))
+            .child(h_flex().gap_2().child(open.primary()).child(divide))
             .into_any_element()
     }
 }

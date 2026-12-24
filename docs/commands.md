@@ -518,6 +518,8 @@ Heap and stack counts use named sections (`.bw_heap`, `.heap`, `.Heap`, `.bw_sta
 
 To capture the devices of a built Zephyr project, use `BLINKWRIGHT_DEVICES="uart0 spi0"` with two devices. The second one is turned on or off, but not saved. With `BLINKWRIGHT_PART="spi1 bme280"` it also connects a part, saves and builds, so use a copy of the project.
 
+To capture the partitions of a built Zephyr project, use `BLINKWRIGHT_PARTITIONS=1`. Nothing is saved.
+
 To capture the options of a built Zephyr or ESP-IDF project, use `BLINKWRIGHT_CONFIGURE=SHELL` with the name of a switch. This turns the switch on, saves it and builds, so use a copy of the project.
 
 To capture the memory overview, forms, review and linker map with the native renderer, use the capture command above with `BLINKWRIGHT_MEMORY=1` in place of `BLINKWRIGHT_ONBOARDING=1` and the path to a built STM32 starter in place of `--welcome`. The project must contain a supported `memory.ld`, `blinkwright.toml` and `build/firmware.map`. The capture tests Escape navigation without applying a change. It also shows the build options, the build commands, the export and the firmware size, and builds the project once.
@@ -705,6 +707,10 @@ blinkwright devices [words]
 blinkwright devices set DEVICE.PROPERTY=VALUE... [--try]
 blinkwright devices find WORDS              Parts for I2C and SPI that Zephyr has a driver for
 blinkwright devices add PART --on BUS --at ADDRESS [--select PIN] [--name NAME] [--set PROPERTY=VALUE]... [--try]
+blinkwright partitions                      How the flash of a Zephyr project is divided
+blinkwright partitions set NAME=SIZE[@ADDRESS]... [--try]
+blinkwright partitions add NAME SIZE [--memory MEMORY] [--try]
+blinkwright partitions remove NAME | divide [--memory MEMORY] | reset [--try]
 blinkwright config set NAME=VALUE... [--try]
 blinkwright check-zephyr                    Mistakes in prj.conf and overlays, without a build
 blinkwright new-board NAME --from ID        A board of your own, as a copy of another one
@@ -840,6 +846,18 @@ blinkwright devices add bosch,bme280 --on spi2 --at 1 --select P0.21 --set spi-m
 The address is in the datasheet of the part. On SPI it is the number of the select pin, and `--select` adds a new one. The driver also needs options such as `I2C` and `SENSOR`. The window turns them on when it saves, and the command line prints the command for it.
 
 The devices of a Zephyr board are in **Project → Devices and Pins…**. On the command line, `blinkwright devices` shows those that are on, and `blinkwright devices uart` or `blinkwright devices PA5` all with this name or pin. `blinkwright devices set spi1.status=okay uart0.current-speed=9600 --try` shows whether a change is possible and what it conflicts with. Without `--try` it is saved in `app.overlay`, or in the overlay that the project already uses. Values are `okay` or `disabled` for the status, `y` or `n` for a switch, numbers, a text, or references like `"led0.gpios=&gpio0 13 1"`. The project must have been built once.
+
+The partitions of the flash of a Zephyr project are in **Project → Memory…**, or on the command line:
+
+```bash
+blinkwright partitions                        # what the last build has
+blinkwright partitions set storage=64K --try  # the two slots of the program share what is left
+blinkwright partitions add files 128K
+blinkwright partitions set storage=32K@0x175000 # exactly there, and nothing else moves
+blinkwright partitions reset                  # as the board has it
+```
+
+A name can leave out the end `_partition`. Sizes grow to whole blocks that the chip can erase. The changes stand in one marked part of the overlay, which Blinkwright writes anew each time, so write your own lines outside of it. If the project builds MCUboot through sysbuild, `sysbuild/mcuboot.overlay` gets the same part, and the next build begins from nothing once, or MCUboot would keep its old partitions. A chip that has MCUboot already needs the new one, and settings that move are lost. `partitions divide` gives an empty flash the usual partitions, if all of its blocks have the same size. The STM32F2 and F4 have blocks of 16, 64 and 128 KB, so there each partition needs its own size. Partitions that contain others, as for TF-M, can only be looked at. Nordic's Partition Manager ignores all of this, and Blinkwright says so.
 
 If a part of the program lies in a flash memory beside an STM32, ST's programmer needs a loader for it. Choose it in *Project settings → External flash*, or set `flash_loader = "N25Q128A_STM32F746G-DISCO"` under `[target]`. `blinkwright loaders` lists those of ST for the family of the chip. The name of a `.stldr` file, seen from the project folder, works too. A loader drives the pins of the board in its name, so it fits only the same wiring. Before anything is written, Blinkwright checks the family, the kind of memory, and whether all parts fit. It uses the loader only for files that need it. Each write erases whole sectors, so other data in the same sector is lost. A J-Link ignores this setting and uses SEGGER's loaders.
 
@@ -1012,6 +1030,8 @@ The assistant works in the same session as the window, so you see each stop and 
 | `show_devicetree` | Observe | Devices of a Zephyr board by `search`, with pins, settings and what else uses a pin. Without it, those that are on |
 | `find_zephyr_parts` | Observe | Parts for I2C and SPI that Zephyr has a driver for, with what they need |
 | `change_devicetree` | Modify | Turns devices on or off, changes their settings, moves signals to other pins and connects new parts in the overlay, and warns about conflicts. `save: false` only tries |
+| `show_partitions` | Observe | How the flash of a Zephyr project is divided |
+| `change_partitions` | Modify | Resizes, places, adds or removes partitions, also for MCUboot, and tells what chips in use would lose. `save: false` only tries |
 | `find_project_options` | Observe | Kconfig options of a Zephyr or ESP-IDF project by `search`, with value, help and what they need. Without it, those that the project sets |
 | `change_project_options` | Modify | Changes options in `prj.conf` or `sdkconfig` and tells what else changes. `save: false` only tries |
 | `list_flash_loaders` | Observe | ST's loaders for a flash memory beside the chip of the project |

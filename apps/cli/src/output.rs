@@ -154,6 +154,68 @@ pub fn devices_change(tree: &api::DeviceTree, saved: bool) -> String {
     lines.join("\n")
 }
 
+/// With `saved`, also what became of the changes.
+pub fn partitions(all: &api::Partitions, saved: Option<bool>) -> String {
+    use project::linker::arrange::size_text;
+    let mut lines = Vec::new();
+    for memory in &all.memories {
+        lines.push(format!("{}  {}", memory.name, size_text(memory.size)));
+        let mut next = 0;
+        let free = |from: u64, to: u64| {
+            let size = size_text(to - from);
+            format!("  {from:#010x}  {size:>10}  free")
+        };
+        for one in &memory.partitions {
+            if one.offset > next {
+                lines.push(free(next, one.offset));
+            }
+            let mut notes = Vec::new();
+            notes.extend((!one.title.is_empty()).then_some(one.title.as_str()));
+            notes.extend(one.holds_program.then_some("the program"));
+            notes.extend(one.own.then_some("changed by the project"));
+            let (size, notes) = (size_text(one.size), notes.join(", "));
+            let line = format!(
+                "  {:#010x}  {size:>10}  {:<20} {notes}",
+                one.offset, one.name
+            );
+            lines.push(line.trim_end().into());
+            next = next.max(one.offset + one.size);
+        }
+        if next < memory.size {
+            lines.push(free(next, memory.size));
+        }
+    }
+    if lines.is_empty() {
+        return "This board has no flash that can be divided.".into();
+    }
+    lines.push(String::new());
+    let has_program = |memory: &api::PartitionMemory| {
+        let mut all = memory.partitions.iter();
+        all.any(|one| one.holds_program && one.offset > 0)
+    };
+    if !all.uses_partition && all.memories.iter().any(has_program) {
+        lines.push(
+            "The last build has no bootloader, so its program begins at the start of the flash \
+             and ignores its partition."
+                .into(),
+        );
+    }
+    let notes = all.problems.iter().chain(&all.warnings);
+    lines.extend(notes.map(|why| format!("! {why}")));
+    let files = [&all.file, &all.bootloader_file].map(String::as_str);
+    let files: Vec<_> = files.into_iter().filter(|name| !name.is_empty()).collect();
+    let files = files.join(" and ");
+    lines.extend(match saved {
+        Some(true) => Some(format!("Saved in {files}. Build the project to use it.")),
+        Some(false) if all.problems.is_empty() => Some(format!(
+            "Nothing is saved. Without --try it goes into {files}."
+        )),
+        Some(false) => Some("Nothing is saved.".into()),
+        None => None,
+    });
+    lines.join("\n").trim_end().to_owned()
+}
+
 pub fn loaders(loaders: &[api::LoaderEntry]) -> String {
     if loaders.is_empty() {
         return "ST has no loader for this family. Install STM32CubeProgrammer, or name your own \
