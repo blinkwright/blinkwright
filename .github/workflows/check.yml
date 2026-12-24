@@ -14,21 +14,101 @@ on:
 permissions:
   contents: read
 
-# A newer push makes the check of the older one useless.
+env:
+  CARGO_INCREMENTAL: 0
+
+# A newer push makes the check of the older one useless. Not on `main`: there,
+# the check of a document would end the one of the code before it.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
   cancel-in-progress: true
 
 jobs:
+  # The rule for `main` asks for this job. It must always run, because GitHub
+  # takes a skipped job for one that passed.
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    outputs:
+      code: ${{ steps.changes.outputs.code }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+      - name: Look whether only documents changed
+        id: changes
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before || 'origin/main' }}
+        run: |
+          code=$(.github/code-changed "$BASE")
+          echo "code=$code" | tee -a "$GITHUB_OUTPUT"
+      # Release never reads it, so what users get is always built from nothing.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: cache
+        if: steps.changes.outputs.code == 'true'
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: linux-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'rust-toolchain.toml') }}
+          restore-keys: linux-
+      - run: cargo fmt --all --check
+      - name: Check generated documentation
+        run: |
+          cargo xtask features
+          cargo xtask hardware
+          git diff --exit-code -- README.md docs
+          cargo test --locked -p xtask
+      - if: steps.changes.outputs.code == 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libfontconfig1-dev libxcb1-dev libx11-xcb-dev libasound2-dev libvulkan-dev libssl-dev libzstd-dev
+      - if: steps.changes.outputs.code == 'true'
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - if: steps.changes.outputs.code == 'true'
+        run: cargo clippy --locked -p gui --features measure -- -D warnings
+      - if: steps.changes.outputs.code == 'true'
+        run: cargo build --locked -p gui -p cli
+      - if: steps.changes.outputs.code == 'true'
+        run: cargo test --locked --workspace --no-fail-fast
+      # Only what `main` saves can be read everywhere. The crates of the project
+      # are built again each time, so they would only make it larger.
+      - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' && steps.changes.outputs.code == 'true'
+        run: cargo clean --workspace
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' && steps.changes.outputs.code == 'true'
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+  # The only job with the emulated chip. It blocks nothing, because hosted Macs
+  # are sometimes not free for a long time.
   mac:
+    needs: linux
     # Minutes on macOS cost ten times as much in a private repository.
-    if: inputs.mac || (github.event_name != 'workflow_dispatch' && !github.event.repository.private)
+    if: >-
+      needs.linux.outputs.code == 'true' && (inputs.mac ||
+      (github.event_name != 'workflow_dispatch' && !github.event.repository.private))
     runs-on: macos-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: cache
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: mac-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'rust-toolchain.toml') }}
+          restore-keys: mac-
       - run: cargo fmt --all --check
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo clippy --locked -p gui --features measure -- -D warnings
@@ -84,21 +164,25 @@ jobs:
           cargo xtask features
           cargo xtask hardware
           git diff --exit-code -- README.md docs
-  native:
+      # Only what `main` saves can be read everywhere. The crates of the project
+      # are built again each time, so they would only make it larger.
+      - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
+        run: cargo clean --workspace
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+  windows:
     if: github.event_name == 'workflow_dispatch'
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, ubuntu-24.04]
-    runs-on: ${{ matrix.os }}
+    runs-on: windows-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libfontconfig1-dev libxcb1-dev libx11-xcb-dev libasound2-dev libvulkan-dev libssl-dev libzstd-dev
       - run: cargo build --locked -p gui -p cli
       - run: cargo test --locked --workspace --no-fail-fast

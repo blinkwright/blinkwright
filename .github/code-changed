@@ -1,0 +1,16 @@
+#!/bin/sh
+# Prints "false" if everything that changed since a commit is a document that no
+# program contains, and "true" if there is code or any doubt.
+base=$1
+files=$(git diff --name-only --no-renames "$base...HEAD") || files=
+if [ -z "$files" ]; then
+  echo true
+  exit
+fi
+# A test reads docs/commands.md. The app contains hardware.toml.
+if printf '%s\n' "$files" | grep -qx 'docs/commands\.md' ||
+  printf '%s\n' "$files" | grep -qvE '^(docs/.*|[^/]*\.md|features\.toml)$'; then
+  echo true
+else
+  echo false
+fi

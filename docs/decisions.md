@@ -244,3 +244,13 @@ Everything else is installed only for the user. Two things on Linux are not poss
 - **Built on Ubuntu 24.04**, so it needs at least the C library of that version.
 - **Only for processors of Intel and AMD with 64 bits**, because no other was tried.
 - **They do not replace themselves yet.** Blinkwright tells about a new version and opens the page for downloads.
+
+## 30. Linux decides what comes to `main`
+
+The job `linux` of the workflow *Check* must pass before a commit comes to `main`. It checks the format, clippy, the generated pages and all tests that need no emulated chip. The job `mac` has the emulated chip and runs after it, but blocks nothing: GitHub's Macs are sometimes not free for a long time. An error that only the Mac finds is therefore seen after the push. Before a release, `mac` must have passed.
+
+To check a branch without a pull request, start *Check* by hand: **Actions → Check → Run workflow**. The commit can then be pushed to `main` as it is.
+
+If only documents changed, nothing but the generated pages is checked. `.github/code-changed` decides it, and takes any doubt for code. The job starts nevertheless, because GitHub takes a skipped job for one that passed.
+
+Compiled dependencies are kept between checks. Only `main` saves them. *Release* does not use them, so packages are always built from nothing.

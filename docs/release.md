@@ -6,7 +6,7 @@ A tag such as `v0.1.0` makes a draft on GitHub with the packages, their checksum
 
 1. Raise `version` in `Cargo.toml`, run `cargo check`, and write what is new for users under the same number in `CHANGELOG.md`.
 2. Correct the pages that tell about versions, such as [status.md](status.md), run `cargo xtask check`, and bring all of it to `main`.
-3. When the check of `main` has passed, set the tag:
+3. When the check of `main` has passed, also its job `mac`, which `main` itself does not wait for, set the tag:
 
    ```bash
    git tag v0.1.0 origin/main && git push origin v0.1.0
@@ -21,7 +21,7 @@ If something is wrong with the draft, delete it and its tag, correct the problem
 ## What GitHub needs once
 
 - **Settings → Releases**: immutable releases, so that nobody can replace a file later.
-- **Settings → Rules**: a rule for tags `v*` that only maintainers can create, change or delete them.
+- **Settings → Rules**: a rule for tags `v*` that only maintainers can create, change or delete them, and one for `main` that asks for the check `linux`.
 - **Settings → Environments**: `release`, with a maintainer as required reviewer, only for tags `v*`, and with these secrets:
 
   | Secret | What it is |
