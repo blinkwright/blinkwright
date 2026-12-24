@@ -114,6 +114,57 @@ struct Session {
     events: Receiver<client::events::Pending>,
 }
 
+/// Tells about a newer version, and installs it if the user wants it.
+fn update(install: bool, json: bool) -> Result<()> {
+    let report = updates::report()?;
+    let Some(newest) = &report.newest else {
+        if json {
+            print_json(&report);
+        } else {
+            print_line(&format!("Version {} is the newest version", report.version));
+        }
+        return Ok(());
+    };
+    if !install {
+        if json {
+            print_json(&report);
+            return Ok(());
+        }
+        print_line(&format!(
+            "Version {newest} is available. This is {}.",
+            report.version
+        ));
+        print_line(&format!(
+            "What is new: {}",
+            report.notes.as_deref().unwrap_or(updates::PAGE)
+        ));
+        if let Some(advice) = report.advice {
+            print_line(advice);
+        }
+        return Ok(());
+    }
+    updates::place().map_err(|why| format!("{} {}", why.advice(), updates::PAGE))?;
+    let release = updates::found().ok_or("The new version is gone. Try again.")?;
+    if !json {
+        eprintln!("Downloading version {newest}");
+    }
+    updates::prepare(&release, |_| true)?;
+    let version = updates::install_here().map_err(|why| match updates::ready() {
+        Some(ready) => {
+            format!(
+                "{why}. Version {ready} is ready, and is installed when the window starts next."
+            )
+        }
+        None => why,
+    })?;
+    if json {
+        print_json(&serde_json::json!({ "installed": version }));
+    } else {
+        print_line(&format!("Version {version} is installed"));
+    }
+    Ok(())
+}
+
 fn print_exports(
     image: &project::export::Image,
     written: &[project::export::Written],
@@ -1002,6 +1053,10 @@ fn run(arguments: Arguments) -> Result<bool> {
             sdk(&folder, command, json)?;
             Ok(true)
         }
+        Command::Update { install } => {
+            update(install, json)?;
+            Ok(true)
+        }
         Command::Packages { command } => {
             packages(command, json)?;
             Ok(true)
@@ -1587,6 +1642,7 @@ impl Session {
             | Command::Sdk { .. }
             | Command::Needs { .. }
             | Command::Packages { .. }
+            | Command::Update { .. }
             | Command::Doctor
             | Command::Install { .. }
             | Command::Mcp { .. } => {

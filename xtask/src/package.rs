@@ -13,8 +13,15 @@ use crate::{app, licences};
 const IDENTITY: &str = "BLINKWRIGHT_SIGN_IDENTITY";
 /// What `xcrun notarytool store-credentials` keeps in the keychain.
 const PROFILE: &str = "BLINKWRIGHT_NOTARY_PROFILE";
+/// The file of the keychain with this profile, if it is not the usual one.
+const KEYCHAIN: &str = "BLINKWRIGHT_NOTARY_KEYCHAIN";
+/// The programs are in `target/release` already.
+const BUILT: &str = "--built";
 
-pub fn run(root: &Path) -> Result<String, String> {
+pub fn run(root: &Path, option: Option<&str>) -> Result<String, String> {
+    if option.is_some_and(|option| option != BUILT) {
+        return Err(format!("usage: cargo xtask package [{BUILT}]"));
+    }
     if !cfg!(all(target_os = "macos", target_arch = "aarch64")) {
         return Err("Packages can be made only on a Mac with Apple Silicon until now.".into());
     }
@@ -25,7 +32,9 @@ pub fn run(root: &Path) -> Result<String, String> {
         ));
     }
     let target = app::target(root);
-    app::build(root, &["--release"])?;
+    if option.is_none() {
+        app::build(root, &["--release"])?;
+    }
 
     let folder = target.join("package");
     if folder.exists() {
@@ -45,13 +54,12 @@ pub fn run(root: &Path) -> Result<String, String> {
         execute("codesign", &options, &[&image])?;
     }
     if let Some(profile) = &profile {
-        let options = [
-            "notarytool",
-            "submit",
-            "--wait",
-            "--keychain-profile",
-            profile,
-        ];
+        let mut options = vec!["notarytool", "submit", "--wait"];
+        options.extend(["--keychain-profile", profile]);
+        let keychain = env::var(KEYCHAIN).ok();
+        if let Some(keychain) = &keychain {
+            options.extend(["--keychain", keychain]);
+        }
         execute("xcrun", &options, &[&image])?;
         // Fails if Apple refused it.
         execute("xcrun", &["stapler", "staple"], &[&image])?;
@@ -88,8 +96,8 @@ fn make_image(folder: &Path, content: &Path) -> Result<PathBuf, String> {
     #[cfg(unix)]
     std::os::unix::fs::symlink("/Applications", content.join("Applications"))
         .map_err(|error| error.to_string())?;
-    let version = env!("CARGO_PKG_VERSION");
-    let image = folder.join(format!("{}-{version}-macos-arm64.dmg", app::NAME));
+    // Without the version, so that one address always gets the newest.
+    let image = folder.join(format!("{}-macos-arm64.dmg", app::NAME));
     let options = ["create", "-quiet", "-fs", "HFS+", "-format", "ULFO"];
     let options = [&options[..], &["-volname", app::NAME, "-srcfolder"]].concat();
     execute("hdiutil", &options, &[content, &image])?;

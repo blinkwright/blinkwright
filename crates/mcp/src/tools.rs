@@ -1187,6 +1187,15 @@ const TOOLS: &[Tool] = &[
         run: |_, _| to_json(&client::packages::list(true)),
     },
     Tool {
+        name: "check_update",
+        title: "Look for a newer Blinkwright",
+        level: Level::Observe,
+        description: "Whether there is a newer version of Blinkwright than this one, where its changes are described, and how the user installs it. Only the user installs it, because all windows close for that. Afterwards, the assistant has to start its connection to Blinkwright again.",
+        properties: || json!({}),
+        required: &[],
+        run: |_, _| to_json(&updates::report()?),
+    },
+    Tool {
         name: "check_starter",
         title: "Check starter requirements",
         level: Level::Observe,

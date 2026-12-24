@@ -214,9 +214,20 @@ Everything else is installed only for the user. Two things on Linux are not poss
 | --- | --- |
 | `BLINKWRIGHT_SIGN_IDENTITY` | The certificate *Developer ID Application* in the keychain, by its name or SHA-1 |
 | `BLINKWRIGHT_NOTARY_PROFILE` | What `xcrun notarytool store-credentials` has kept in the keychain, so that Apple checks the image |
+| `BLINKWRIGHT_NOTARY_KEYCHAIN` | The file of the keychain with this profile, if it is not the usual one |
 
 - **The command line is in the app, in `Contents/Helpers`.** The window and the command line have the same name for macOS, which makes no difference between small and capital letters. The terminal of the window finds it there, see `command_line` in `crates/terminal`.
 - **Libraries of other companies are allowed.** For Apple's check, a program must run with its *hardened runtime*, which loads only libraries of Apple and of whoever signed the program. The library for J-Link probes is signed by SEGGER, so `assets/macos/blinkwright.entitlements` permits others. Without it, no J-Link works. It is the only exception.
 - **No library of a manufacturer is in the package.** The user installs them, as before.
 - **`Licenses.txt` in the app has the texts of all that is compiled into it.** `xtask/src/licences.rs` writes it from what Cargo knows. If a package brings no text, it takes the usual one of the MIT or the Apache licence. For any other licence, no package is made.
 - **No package for a Mac with an Intel processor**, because none was tried.
+
+## 28. How Blinkwright updates itself
+
+- **The signature decides, not GitHub.** `update.json` of a release has the size and the checksum of each package, but whoever could replace the package could replace this file too. So the app inside must be signed with the certificate of Blinkwright, which Apple gives only to its owner. An older version is refused as well, because it could bring back a mistake that was corrected.
+- **Not The Update Framework.** It needs several keys of its own that somebody has to keep and renew. The signatures of macOS and Windows already answer who made a package. Linux has none, so this has to be decided again for its package.
+- **Not Sparkle**, the usual library for apps on a Mac. It works only there, brings a window of its own and knows nothing of engines that hold a chip.
+- **A file of the release instead of the API of GitHub**, which allows only 60 questions an hour from one address. A company often has one address for everybody.
+- **Asking is the default.** Another version of a tool in the middle of a project can be unwelcome.
+- **A helper exchanges the two apps in one step** after all windows are closed, so there always is a whole app. It opens the new one and waits for its window. If this does not come within a minute, it puts the old one back and does not offer this version again by itself.
+- **Engines are asked first, and end only if nobody needs them.** An assistant stays connected all day without doing anything, so its connection does not count. It has to start again after an update, and an error tells it.

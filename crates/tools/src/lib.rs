@@ -35,7 +35,10 @@ pub use cube::{
 pub use frameworks::{
     Environment, EspIdf, esp_idf, framework_compilers, zephyr, zephyr_builds_for,
 };
-pub use install::{Download, download, install, licence, licence_text, tools_folder};
+pub use install::{
+    Download, download, fetch_file, fetch_text, install, licence, licence_text, run, tools_folder,
+    unpack,
+};
 pub use linux::{has_emulator_libraries, needs_probe_rules};
 pub use makers::{FIRST_MAKERS, GENERIC_MAKER, family, maker, maker_of};
 pub use modules::{

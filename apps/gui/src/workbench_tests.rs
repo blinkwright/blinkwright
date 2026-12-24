@@ -80,6 +80,7 @@ fn start(
         gpui_kit::init(cx);
         // No server: its answers would arrive at random times.
         crate::preferences::init(None, cx);
+        crate::updating::init(cx);
         crate::preferences::use_clangd(Path::new("/missing/clangd"), cx);
         crate::load_theme(cx);
         crate::bind_keys(cx);
@@ -2648,4 +2649,21 @@ fn edit_and_debug_stay_in_the_middle_of_the_window(cx: &mut TestAppContext) {
         assert!(off <= px(1.), "{off:?} beside the middle of {width:?}");
     }
     assert_eq!(cx.window_title().as_deref(), Some("demo – Blinkwright"));
+}
+
+#[gpui_kit::test]
+fn tells_the_news_of_an_update_at_the_start(cx: &mut TestAppContext) {
+    let (_workbench, _first) = start(None, None, cx);
+    // As the program does it: before the window is complete.
+    let news = updates::News::Returned("9.0.0".into());
+    let window = cx.add_window(|window, cx| {
+        use gpui_kit::AppContext as _;
+        let view = cx.new(|cx| Workbench::new(None, None, window, cx));
+        crate::updating::start(Some(news), window, cx);
+        gpui_kit::component::Root::new(view, window, cx)
+    });
+    let mut cx = VisualTestContext::from_window(window.into(), cx);
+    // The clock stands still, so nobody asks GitHub.
+    cx.run_until_parked();
+    assert_eq!(cx.update(|window, cx| window.notifications(cx).len()), 1);
 }

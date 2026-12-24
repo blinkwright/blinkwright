@@ -155,6 +155,29 @@ blinkwright packages remove ncs-2.9.2   # deletes it at once, without a question
 
 What an installation has left that was cut off is listed too, as *Rest of …*. MCP has `list_packages`. Only the user removes one.
 
+### Newer versions of Blinkwright
+
+Blinkwright looks for a newer version once a day, when its window opens, and tells it with a message. **Update** downloads it while you go on. It is installed when you choose **Restart now**, or at the next start. If the new version does not open its window, the previous one comes back by itself.
+
+*Settings → Updates* shows the version, looks at once, and decides what happens:
+
+| Choice | What happens |
+| --- | --- |
+| Ask | Blinkwright tells you, and you decide. This is the default |
+| Automatic | It is downloaded, and installed at the next start |
+| Off | Blinkwright looks only if you ask for it |
+
+Nothing is installed while a project is being built, written or debugged, also not by the command line. The message then tells what to finish first. An AI assistant that uses Blinkwright has to be started again afterwards.
+
+```sh
+blinkwright update             # only looks
+blinkwright update --install   # downloads and installs it. Close all windows first
+```
+
+This works with the package for macOS. If you built Blinkwright yourself, it only tells about the new version. MCP has `check_update`, which only looks.
+
+To look, Blinkwright reads `update.json` of the newest release on GitHub. It sends nothing about you or your projects. `BLINKWRIGHT_UPDATES` names another address of this file, for example of a copy in your company. An app that is not signed by Blinkwright is refused in any case.
+
 ### Rights on Linux
 
 Linux lets only the administrator use a debug probe and its serial port. The package of SEGGER allows the J-Link. For the ST-LINK, the USB port of an ESP32 and the ESP-Prog, install the rules of Blinkwright once: **Rules for probes** in *Settings → Tools* or under *Project settings → What it needs*, or
@@ -1001,6 +1024,7 @@ The assistant works in the same session as the window, so you see each stop and 
 | `import_project` | Modify | Import one `configuration`. Existing files stay |
 | `list_project_needs` | Observe | What the open project needs to be built, whichever tool made it, and what is missing |
 | `list_packages` | Observe | Installed packages and SDKs with their size, and the projects that ask for them |
+| `check_update` | Observe | Whether there is a newer version of Blinkwright, and how the user installs it |
 | `check_starter` | Observe | Check tools for a board ID without creating files |
 | `list_starters` | Observe | Offline starter IDs, frameworks and tool requirements |
 | `create_project` | Modify | Create a new child directory using `name` and either `board` or `chip` (with CubeMX) without changing the active project. `git` also creates a repository |

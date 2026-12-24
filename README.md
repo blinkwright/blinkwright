@@ -31,7 +31,7 @@
 </p>
 
 > [!NOTE]
-> **Early development.** The application and board-free debugging can be tried on macOS, Windows and Linux today. Selected physical board and probe combinations have been tested. Broader hardware validation and release packaging are still in progress. See the [current status](docs/status.md) and [hardware evidence](docs/hardware.md).
+> **Early development.** The application and board-free debugging can be tried on macOS, Windows and Linux today. Selected physical board and probe combinations have been tested. Broader hardware validation and packages for Windows and Linux are still in progress. See the [current status](docs/status.md) and [hardware evidence](docs/hardware.md).
 
 ## What Blinkwright does
 
@@ -64,7 +64,9 @@ Blinkwright brings firmware editing, toolchain orchestration and low-level inspe
 
 ### 1. Run the desktop IDE
 
-Install [Rust through rustup](https://rustup.rs) and work from a checkout of this repository. The toolchain version is pinned in [`rust-toolchain.toml`](rust-toolchain.toml).
+On a Mac with Apple Silicon, [download Blinkwright](https://www.blinkwright.com/download/). The command `blinkwright` works in its terminal.
+
+On Windows and Linux, or to work on Blinkwright itself, build it. Install [Rust through rustup](https://rustup.rs) and work from a checkout of this repository. The toolchain version is pinned in [`rust-toolchain.toml`](rust-toolchain.toml).
 
 ```bash
 cargo run --release -p gui -- firmware/demo
@@ -187,11 +189,11 @@ watch = ["motor.speed_rpm", "motor.current_ma", "motor.duty"]
 ## Development status
 
 <!-- progress: written by `cargo xtask features` -->
-**168 of 202 functions are done** and 14 can be tried as a preview.
+**171 of 203 functions are done** and 14 can be tried as a preview.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/progress-dark.svg">
-  <img src="docs/images/progress-light.svg" alt="Functions done in each step: Editor 32 of 33, Run control 16 of 17, Live inspection 27 of 27, Build and projects 31 of 37, Version control 18 of 18, Automation 4 of 4, Nordic, ESP32 and Zephyr 14 of 18, Trace and timing 9 of 9, More hardware 0 of 8, Automatic updates 0 of 3, Targets and project settings 6 of 7, Zephyr without a second IDE 8 of 13, Open any project 3 of 8">
+  <img src="docs/images/progress-light.svg" alt="Functions done in each step: Editor 32 of 33, Run control 16 of 17, Live inspection 27 of 27, Build and projects 31 of 37, Version control 18 of 18, Automation 4 of 4, Nordic, ESP32 and Zephyr 14 of 18, Trace and timing 9 of 9, More hardware 0 of 8, Automatic updates 3 of 4, Targets and project settings 6 of 7, Zephyr without a second IDE 8 of 13, Open any project 3 of 8">
 </picture>
 <!-- /progress -->
 

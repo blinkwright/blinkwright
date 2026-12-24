@@ -19,6 +19,7 @@ pub const TAB_WIDTHS: [u32; 3] = [2, 4, 8];
 #[serde(default, rename_all = "kebab-case")]
 pub struct Settings {
     pub theme: Theme,
+    pub updates: Updates,
     pub editor: Editor,
     pub assistance: Assistance,
     pub tools: Tools,
@@ -31,6 +32,19 @@ pub enum Theme {
     #[default]
     Dark,
     Light,
+}
+
+/// What happens when there is a newer version of Blinkwright.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Updates {
+    /// Tell the user, who decides.
+    #[default]
+    Ask,
+    /// Download it, and install it at the next start.
+    Automatic,
+    /// Look only if the user asks for it.
+    Off,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

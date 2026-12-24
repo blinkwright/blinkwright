@@ -2,7 +2,7 @@
 
 # Features
 
-**168 of 202 done**, 14 in preview. The order of work is in the [roadmap](roadmap.md).
+**171 of 203 done**, 14 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -281,10 +281,11 @@
 
 ## Application updates
 
-0 of 3 done
+3 of 4 done
 
 | Function | Status | Step |
 | --- | --- | --- |
-| Check GitHub Releases for Stable or Preview updates, automatically or on request | ○ Planned | Automatic updates |
-| Show release notes, download in the background and verify the signed update | ○ Planned | Automatic updates |
-| Update the IDE, command line and engine together at a safe restart and recover the previous version on failure | ○ Planned | Automatic updates |
+| Tell about a newer version once a day or on request, with a switch in the settings | [● Done](../apps/gui/src/workbench_tests.rs) | Automatic updates |
+| Download a newer version in the background and check its signature, on macOS | [● Done](../crates/updates/src/package.rs) | Automatic updates |
+| Replace the window, the command line and the engine together at a restart, and bring the previous version back if the new one does not start, on macOS | [● Done](../crates/engine/src/worker.rs) | Automatic updates |
+| The same on Windows and Linux | ○ Planned | Automatic updates |

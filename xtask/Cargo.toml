@@ -5,12 +5,16 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
-description = "Development tasks: cargo xtask check | features | hardware | app | package | clean"
+description = "Development tasks: cargo xtask check | features | hardware | app | package | notes | update-file | clean"
 
 [dependencies]
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 toml.workspace = true
+
+[dev-dependencies]
+updates.workspace = true
 
 [lints]
 workspace = true

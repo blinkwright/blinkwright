@@ -5,6 +5,8 @@ pub mod board;
 pub mod build_plan;
 pub mod cubemx;
 mod cubemx2;
+#[cfg(unix)]
+pub mod engines;
 pub mod events;
 pub mod needs;
 pub mod packages;
@@ -76,7 +78,7 @@ impl Client {
                 Err(io::Error::other(failure.message))
             }
             _ => Err(io::Error::other(
-                "another Blinkwright version owns this project. Finish that session and close its clients before reopening",
+                "another Blinkwright version owns this project. If Blinkwright was just updated, start this program again, for example your AI assistant. Otherwise finish the other session and close its clients",
             )),
         }
     }

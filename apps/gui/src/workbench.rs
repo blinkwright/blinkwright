@@ -55,7 +55,7 @@ use crate::{
     question::{Answer, Question, Tone},
     search::{self, OpenHit, ReplaceHits, SearchPanel},
     shell::ShellView,
-    size_view,
+    size_view, updating,
 };
 
 const SEND_AFTER: Duration = Duration::from_millis(150);
@@ -1677,6 +1677,36 @@ impl Workbench {
         self.remember_later(cx);
         self.share_unsaved(cx);
         cx.notify();
+    }
+
+    /// Closes the window for a new version, if nothing is cut off by that.
+    pub(crate) fn restart_to_update(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let session = self.session.read(cx);
+        if session.connection().is_some() || session.is_busy() {
+            let text =
+                "Stop debugging and wait for the build first. Then restart in Settings → Updates.";
+            return window.push_notification(Notification::warning(text), cx);
+        }
+        let folder = self.folder.clone();
+        let own = folder.clone();
+        let work = cx
+            .background_executor()
+            .spawn(async move { updates::work(own.as_deref()) });
+        cx.spawn_in(window, async move |this, cx| {
+            let work = work.await;
+            this.update_in(cx, |this, window, cx| {
+                if let Some(work) = work {
+                    let text = format!("{work}. Finish that first, then restart.");
+                    return window.push_notification(Notification::warning(text), cx);
+                }
+                updating::restart_with(folder, cx);
+                if this.window_may_close(window, cx) {
+                    window.remove_window();
+                }
+            })
+            .ok();
+        })
+        .detach();
     }
 
     /// Answers whether the window may close now.

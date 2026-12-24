@@ -29,6 +29,7 @@ terminal.workspace = true
 tools.workspace = true
 versions.workspace = true
 trash.workspace = true
+updates.workspace = true
 url.workspace = true
 gpui-kit = { version = "=1.0.0", features = ["tree-sitter-c", "tree-sitter-cpp", "tree-sitter-cmake"] }
 

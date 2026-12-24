@@ -26,13 +26,14 @@ use language::lsp_types::DiagnosticSeverity;
 use client::analysis::Rules;
 
 use crate::{
-    Attach, Build, ClearBreakpoints, CloneRepository, CloseTab, DebugMode, EditBreakpoint,
-    EditMode, FileChanges, FileHistory, FindUses, FormatFile, GitFetch, GitPull, GitPush, GoBack,
-    GoToSymbol, NewBranch, NewFile, OpenGuide, OpenProjectSettings, OpenSettings, OpenState,
-    QuickOpen, RenameSymbol, Restart, RunOrHalt, RunToCursor, Save, SaveAll, SaveState,
-    SearchProject, ShowGit, ShowHistory, ShowSerial, SplitEditor, StashChanges, StepInto, StepOut,
-    StepOver, StopAtVariable, StopDebugging, SwitchHeader, ToggleBreakpoint, ToggleProblems,
-    ToggleTerminal, ToggleTheme, WatchSelection, WhoWrote, WriteProgram, assets, assistant,
+    Attach, Build, CheckForUpdates, ClearBreakpoints, CloneRepository, CloseTab, DebugMode,
+    EditBreakpoint, EditMode, FileChanges, FileHistory, FindUses, FormatFile, GitFetch, GitPull,
+    GitPush, GoBack, GoToSymbol, NewBranch, NewFile, OpenGuide, OpenProjectSettings, OpenSettings,
+    OpenState, QuickOpen, RenameSymbol, Restart, RestartToUpdate, RunOrHalt, RunToCursor, Save,
+    SaveAll, SaveState, SearchProject, ShowGit, ShowHistory, ShowSerial, SplitEditor, StashChanges,
+    StepInto, StepOut, StepOver, StopAtVariable, StopDebugging, SwitchHeader, ToggleBreakpoint,
+    ToggleProblems, ToggleTerminal, ToggleTheme, WatchSelection, WhoWrote, WriteProgram, assets,
+    assistant,
     debug::output_view,
     files,
     git::{Action as GitAction, Subject, branch_menu, color, entry, icon as git_icon, letter},
@@ -41,6 +42,7 @@ use crate::{
     preferences::{self, Page},
     problems,
     start::{ClearRecent, OpenRecent, drop_area},
+    updating,
     workbench::{Lower, Mode, Sheet, Side, Workbench},
 };
 
@@ -1445,6 +1447,13 @@ impl Render for Workbench {
             }))
             .on_action(cx.listener(|this, _: &GoBack, window, cx| this.go_back(window, cx)))
             .on_action(cx.listener(|this, _: &ToggleProblems, _, cx| this.toggle_problems(cx)))
+            .on_action(cx.listener(|this, _: &RestartToUpdate, window, cx| {
+                this.restart_to_update(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &CheckForUpdates, window, cx| {
+                updating::look(window, cx);
+                this.open_settings(Page::Updates, window, cx);
+            }))
             .on_action(cx.listener(|this, _: &OpenSettings, window, cx| {
                 this.open_settings(Page::Appearance, window, cx);
             }))

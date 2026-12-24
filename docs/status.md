@@ -1,6 +1,6 @@
 # Status
 
-Blinkwright IDE is a development preview without a release yet. This page tells what was tried, what comes next and which problems are known. [features.md](features.md) has the state of every function, and [hardware.md](hardware.md) the results on real boards.
+Blinkwright IDE is a development preview. This page tells what was tried, what comes next and which problems are known. [features.md](features.md) has the state of every function, and [hardware.md](hardware.md) the results on real boards.
 
 ## Tested boards
 
@@ -23,7 +23,7 @@ An Adafruit ESP32 Feather was programmed and read over its serial port, but not 
 
 Most of the work is done on a Mac with Apple Silicon. Everything above but the Raspberry Pi Pico and the ESP32 Feather was tried there.
 
-The [package](decisions.md#27-the-package-for-macos) passed Apple's check. An app copied from it debugged the demo on the emulated chip. It was not tried with a board or on another Mac yet.
+The [package](decisions.md#27-the-package-for-macos) passed Apple's check. The app from it passed the checks of `test-board` on a NUCLEO-F446RE and an nRF54L15-DK, both with a J-Link. It was not tried on another Mac yet. [Updates](commands.md#newer-versions-of-blinkwright) were tried with signed versions from a server on the same Mac, not yet from GitHub.
 
 ## Tried on Windows
 
@@ -50,7 +50,7 @@ About 30 projects from GitHub were opened as they are, and most of them were bui
 
 The [roadmap](roadmap.md) has the work that is left, step by step. The nearest:
 
-1. A first release: the package for macOS on GitHub, then packages for Windows and Linux.
+1. Packages for Windows and Linux.
 2. An ST-LINK/V2, an STLINK-V3 and an ESP32 with a debug probe on real boards. [hardware.md](hardware.md) lists the boards that wait.
 3. Zephyr: partitions of the flash, several builds side by side, and images for several cores.
 4. Git with servers on the internet.

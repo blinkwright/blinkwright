@@ -371,7 +371,7 @@ pub fn licence_text(tool: Tool) -> io::Result<String> {
     let download = download(tool).filter(|_| licence(tool).is_some());
     let download = download.ok_or_else(|| io::Error::other("there is no licence to accept"))?;
     let url = format!("{}.license", download.url);
-    let response = agent().get(url).call().map_err(io::Error::other)?;
+    let response = agent(&url).get(&url).call().map_err(io::Error::other)?;
     let mut data = Vec::new();
     let reader = response.into_body().into_reader();
     reader.take(MOST_LICENCE).read_to_end(&mut data)?;
@@ -566,14 +566,48 @@ pub(crate) fn fetch(
     package: &Path,
     progress: impl FnMut(u64) -> bool,
 ) -> io::Result<()> {
-    let response = agent().get(download.url).call().map_err(io::Error::other)?;
-    let reader = response.into_body().into_reader();
-    copy(reader, download, package, progress)
+    fetch_file(
+        download.url,
+        download.size,
+        download.sha256,
+        package,
+        progress,
+    )
 }
 
-fn agent() -> ureq::Agent {
+/// Downloads one file, and deletes it if it is not the expected one.
+pub fn fetch_file(
+    url: &str,
+    size: u64,
+    sha256: &str,
+    file: &Path,
+    progress: impl FnMut(u64) -> bool,
+) -> io::Result<()> {
+    let response = agent(url).get(url).call().map_err(io::Error::other)?;
+    let reader = response.into_body().into_reader();
+    let copied = copy(reader, size, sha256, file, progress);
+    if copied.is_err() {
+        fs::remove_file(file).ok();
+    }
+    copied
+}
+
+/// A small text. `None` if the server does not have it.
+pub fn fetch_text(url: &str, most: u64) -> io::Result<Option<String>> {
+    let body = match agent(url).get(url).call() {
+        Ok(response) => response.into_body(),
+        Err(ureq::Error::StatusCode(404)) => return Ok(None),
+        Err(error) => return Err(io::Error::other(error)),
+    };
+    let body = body.into_with_config().limit(most);
+    body.read_to_string().map(Some).map_err(io::Error::other)
+}
+
+fn agent(url: &str) -> ureq::Agent {
+    // Nobody can change what stays on this computer. Tests use it.
+    let is_local = url.starts_with("http://127.0.0.1:");
     ureq::Agent::config_builder()
-        .https_only(true)
+        .https_only(!is_local)
         .tls_config(encryption())
         .timeout_connect(Some(Duration::from_secs(20)))
         .timeout_recv_response(Some(Duration::from_secs(30)))
@@ -593,12 +627,13 @@ fn encryption() -> TlsConfig {
 /// Writes the package and checks that it is the expected one.
 fn copy(
     reader: impl Read,
-    download: &Download,
+    size: u64,
+    sha256: &str,
     package: &Path,
     mut progress: impl FnMut(u64) -> bool,
 ) -> io::Result<()> {
     // One byte more shows that the file is too long.
-    let mut reader = reader.take(download.size + 1);
+    let mut reader = reader.take(size + 1);
     let mut file = fs::File::create(package)?;
     let mut hash = Sha256::new();
     let mut total = 0;
@@ -616,7 +651,7 @@ fn copy(
         }
     }
     let found: String = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
-    if found != download.sha256 {
+    if found != sha256 {
         return Err(io::Error::other(
             "the downloaded file is not the expected one, so it was deleted",
         ));
@@ -713,7 +748,8 @@ fn copy_all(from: &Path, to: &Path) -> io::Result<()> {
     Ok(())
 }
 
-pub(crate) fn unpack(package: &Path, folder: &Path) -> io::Result<()> {
+/// `package` ends with `.zip.part`, `.dmg.part`, or is something for `tar`.
+pub fn unpack(package: &Path, folder: &Path) -> io::Result<()> {
     let name = package.file_name().and_then(OsStr::to_str);
     if name.is_some_and(|name| name.ends_with(".zip.part")) {
         let file = fs::File::open(package)?;
@@ -734,7 +770,8 @@ pub(crate) fn unpack(package: &Path, folder: &Path) -> io::Result<()> {
         .arg(folder))
 }
 
-pub(crate) fn run(command: &mut Command) -> io::Result<()> {
+/// Runs a program of the system, and gives what it complains about.
+pub fn run(command: &mut Command) -> io::Result<()> {
     let output = command.stdin(Stdio::null()).output()?;
     if output.status.success() {
         return Ok(());
@@ -833,7 +870,7 @@ mod tests {
     #[test]
     fn accepts_only_the_expected_file() {
         let path = std::env::temp_dir().join(format!("blinkwright-get-{}", std::process::id()));
-        let get = |data: &[u8], go_on: bool| copy(data, &HELLO, &path, |_| go_on);
+        let get = |data: &[u8], go_on: bool| copy(data, HELLO.size, HELLO.sha256, &path, |_| go_on);
         assert!(get(b"hello", true).is_ok());
         assert_eq!(fs::read(&path).unwrap(), b"hello");
         assert!(get(b"hellO", true).is_err());

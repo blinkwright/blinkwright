@@ -100,11 +100,8 @@ id = "updates"
 name = "Automatic updates"
 goal = "Keep the IDE, command line and engine on the same version without interrupting work."
 work = [
-  "Build packages with GitHub Actions on version tags. Publish immutable GitHub Releases and signed metadata with the version, platform, architecture, URL, size and SHA-256 digest of each package.",
-  "Check at startup and every 24 hours. Offer a manual check and a switch to disable automatic checks. Use Stable by default and offer Preview by choice.",
-  "Show release notes and download in the background. Use The Update Framework (TUF) to verify signatures, expiry, version and package integrity before installation.",
-  "Allow postponement. Install on restart only after all clients and engines are idle. Never interrupt a build, flash operation or debug session.",
-  "Test upgrades on each supported system, including interrupted downloads, invalid signatures and failed starts. Restore the previous installation as a unit if the new version fails.",
+  "Install updates on Windows and Linux, once they have packages. Decide how a package for Linux is signed.",
+  "Offer previews by choice.",
 ]
 
 [[step]]
@@ -389,7 +386,8 @@ features = [
 [[area]]
 name = "Application updates"
 features = [
-  { id = "update-check", step = "updates", name = "Check GitHub Releases for Stable or Preview updates, automatically or on request" },
-  { id = "update-download", step = "updates", name = "Show release notes, download in the background and verify the signed update" },
-  { id = "update-install", step = "updates", name = "Update the IDE, command line and engine together at a safe restart and recover the previous version on failure" },
+  { id = "update-check", step = "updates", status = "done", proof = "tells_the_news_of_an_update_at_the_start", name = "Tell about a newer version once a day or on request, with a switch in the settings" },
+  { id = "update-download", step = "updates", status = "done", proof = "refuses_an_app_of_somebody_else", name = "Download a newer version in the background and check its signature, on macOS" },
+  { id = "update-install", step = "updates", status = "done", proof = "ends_for_an_update_only_if_nobody_needs_it", name = "Replace the window, the command line and the engine together at a restart, and bring the previous version back if the new one does not start, on macOS" },
+  { id = "update-other-systems", step = "updates", name = "The same on Windows and Linux" },
 ]

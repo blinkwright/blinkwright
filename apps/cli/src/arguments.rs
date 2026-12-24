@@ -312,6 +312,12 @@ pub enum Command {
         #[command(subcommand)]
         command: Option<PackagesCommand>,
     },
+    /// Look for a newer version of Blinkwright
+    Update {
+        /// Download and install it. All windows must be closed for that
+        #[arg(long)]
+        install: bool,
+    },
     /// Write the project file: which chip, and how to reach it
     Init {
         /// For example STM32F407VG. Found in the project files otherwise

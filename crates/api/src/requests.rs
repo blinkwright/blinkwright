@@ -70,6 +70,14 @@ requests! {
     /// Ends the engine. Other clients lose their connection too.
     "shutdown" Shutdown {} -> Done;
 
+    /// Ends the engine for another version of Blinkwright, but only if nobody
+    /// needs it. The reply is what it still does, or nothing. Assistants stay
+    /// connected all day, so they do not count.
+    "shutdown.idle" EndIfIdle {
+        /// Only answer, and go on.
+        only_ask: bool,
+    } -> Option<String>;
+
     /// The probes that are connected to this computer.
     "probes" ListProbes {} -> Vec<ProbeEntry>;
 

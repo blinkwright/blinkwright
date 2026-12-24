@@ -309,21 +309,19 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** Keep the IDE, command line and engine on the same version without interrupting work.
 
-0 of 3 functions done, 0 in preview.
+3 of 4 functions done, 0 in preview.
 
 ### Work to do
 
-1. Build packages with GitHub Actions on version tags. Publish immutable GitHub Releases and signed metadata with the version, platform, architecture, URL, size and SHA-256 digest of each package.
-2. Check at startup and every 24 hours. Offer a manual check and a switch to disable automatic checks. Use Stable by default and offer Preview by choice.
-3. Show release notes and download in the background. Use The Update Framework (TUF) to verify signatures, expiry, version and package integrity before installation.
-4. Allow postponement. Install on restart only after all clients and engines are idle. Never interrupt a build, flash operation or debug session.
-5. Test upgrades on each supported system, including interrupted downloads, invalid signatures and failed starts. Restore the previous installation as a unit if the new version fails.
+1. Install updates on Windows and Linux, once they have packages. Decide how a package for Linux is signed.
+2. Offer previews by choice.
 
 ### Functions
 
-- [ ] Check GitHub Releases for Stable or Preview updates, automatically or on request
-- [ ] Show release notes, download in the background and verify the signed update
-- [ ] Update the IDE, command line and engine together at a safe restart and recover the previous version on failure
+- [x] Tell about a newer version once a day or on request, with a switch in the settings
+- [x] Download a newer version in the background and check its signature, on macOS
+- [x] Replace the window, the command line and the engine together at a restart, and bring the previous version back if the new one does not start, on macOS
+- [ ] The same on Windows and Linux
 
 ## 11. Targets and project settings
 

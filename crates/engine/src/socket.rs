@@ -66,6 +66,31 @@ pub fn connect(folder: &Path) -> io::Result<Stream> {
     Stream::connect(name(folder)?)
 }
 
+/// The addresses of all engines of this user. Some may have ended without
+/// taking theirs away.
+#[cfg(unix)]
+pub fn addresses() -> Vec<PathBuf> {
+    // All names have the same length, so all lie in the same folder.
+    let folder = file(Path::new("/")).ok();
+    let entries = folder.and_then(|file| std::fs::read_dir(file.parent()?).ok());
+    let paths = entries.into_iter().flatten().flatten();
+    let paths = paths.map(|entry| entry.path());
+    paths
+        .filter(|path| path.extension().is_some_and(|end| end == "sock"))
+        .collect()
+}
+
+/// The address of one project.
+#[cfg(unix)]
+pub fn address(folder: &Path) -> Option<PathBuf> {
+    file(folder).ok()
+}
+
+#[cfg(unix)]
+pub fn connect_address(address: &Path) -> io::Result<Stream> {
+    Stream::connect(address.to_fs_name::<GenericFilePath>()?)
+}
+
 /// Fails with `AddrInUse` if the project already has an engine.
 pub(crate) fn listen(folder: &Path) -> io::Result<Listener> {
     if connect(folder).is_ok() {

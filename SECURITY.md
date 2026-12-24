@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-There is no release yet. Only the newest state of the `main` branch gets corrections.
+Only the newest release and the `main` branch get corrections.
 
 ## Report a problem
 
@@ -14,5 +14,5 @@ Tell what an attacker could do, how to repeat it, and the version and operating 
 
 - A project from a stranger that runs something before the user trusts or builds it. A build runs the commands of the project, as with every other build tool.
 - A client of the MCP server that does more than its permission level allows.
-- A download whose checksum is not checked.
+- A download whose checksum is not checked, or an update that is installed without the signature of Blinkwright.
 - Passwords or keys that appear in files, logs or messages.

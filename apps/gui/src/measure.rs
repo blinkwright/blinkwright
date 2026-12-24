@@ -1292,6 +1292,54 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
             cx.update(|_, cx| cx.quit())?;
             return Ok(());
         }
+        // What a newer version looks like. Nothing is downloaded.
+        if env::var_os("BLINKWRIGHT_UPDATE").is_some() {
+            use crate::{updating, updating::Step};
+            let release = updates::Release {
+                version: "0.2.0".into(),
+                notes: updates::PAGE.into(),
+                packages: Default::default(),
+            };
+            for theme in [ThemeMode::Light, ThemeMode::Dark] {
+                let name = |name: &str| match theme {
+                    ThemeMode::Light => format!("{name}-light"),
+                    ThemeMode::Dark => name.to_owned(),
+                };
+                let found = release.clone();
+                cx.update(|window, cx| {
+                    window.close_dialog(cx);
+                    Theme::change(theme, Some(window), cx);
+                    updating::tell_found(found, None, window, cx);
+                })?;
+                wait(cx, SETTLE).await;
+                picture(&name("update-found"), cx).await?;
+                cx.update(|window, cx| {
+                    updating::tell_ready("0.2.0".into(), window, cx);
+                })?;
+                wait(cx, SETTLE).await;
+                picture(&name("update-ready"), cx).await?;
+                cx.update(|window, cx| {
+                    window.clear_notifications(cx);
+                    workbench.update(cx, |this, cx| {
+                        this.open_settings(Page::Updates, window, cx);
+                    });
+                })?;
+                for (step, file) in [
+                    (Step::Newest, "update-newest"),
+                    (Step::Found(release.clone(), None), "update-page"),
+                    (
+                        Step::Found(release.clone(), Some(updates::ByHand::NotInstalled)),
+                        "update-by-hand",
+                    ),
+                ] {
+                    cx.update(|_, cx| updating::set(step, cx))?;
+                    wait(cx, SETTLE).await;
+                    picture(&name(file), cx).await?;
+                }
+            }
+            cx.update(|_, cx| cx.quit())?;
+            return Ok(());
+        }
         if env::var_os("BLINKWRIGHT_PACKAGES").is_some() {
             cx.update(|window, cx| {
                 window.close_dialog(cx);

@@ -1,0 +1,42 @@
+# Releases
+
+A tag such as `v0.1.0` makes a draft on GitHub with the package, its checksum, the notes and `update.json`, which tells the installed versions about it. A maintainer looks at it and publishes it. Users find it on [blinkwright.com/download](https://www.blinkwright.com/download/) and under [Releases](https://github.com/blinkwright/blinkwright/releases).
+
+## Make a release
+
+1. Raise `version` in `Cargo.toml`, run `cargo check`, and write what is new for users under the same number in `CHANGELOG.md`.
+2. Correct the pages that tell about versions, such as [status.md](status.md), run `cargo xtask check`, and bring all of it to `main`.
+3. When the check of `main` has passed, set the tag:
+
+   ```bash
+   git tag v0.1.0 origin/main && git push origin v0.1.0
+   ```
+
+4. On GitHub, the run of *Release* waits before it signs. Approve it there.
+5. Open the draft, download the package, and try it on a computer without developer tools.
+6. Publish the draft as a normal release, not as a pre-release. GitHub leaves pre-releases out of its newest version, so neither the address of the newest package nor the [updates](commands.md#newer-versions-of-blinkwright) would find it. From this moment, all installed versions offer it.
+
+If something is wrong with the draft, delete it and its tag, correct the problem and begin again. A published release cannot be changed. Make a new version instead.
+
+## What GitHub needs once
+
+- **Settings → Releases**: immutable releases, so that nobody can replace a file later.
+- **Settings → Rules**: a rule for tags `v*` that only maintainers can create, change or delete them.
+- **Settings → Environments**: `release`, with a maintainer as required reviewer, only for tags `v*`, and with these secrets:
+
+  | Secret | What it is |
+  | --- | --- |
+  | `MACOS_CERTIFICATE` | The certificate *Developer ID Application* with its key, exported as `.p12` and written as Base64 |
+  | `MACOS_CERTIFICATE_PASSWORD` | The password of this file |
+  | `APPLE_ID`, `APPLE_TEAM_ID` | The Apple account and its team |
+  | `APPLE_APP_PASSWORD` | An app-specific password of this account |
+
+- **Settings → Secrets → Actions**: `WEBSITE_DEPLOY_HOOK`, the address that builds the website again.
+
+## How it is made safe
+
+- The programs are built in a job without secrets, because a build runs code of all dependencies. The job that signs only takes the result.
+- Actions are named by the hash of their commit, not by a tag that can move.
+- The name of a package has no version. So `releases/latest/download/Blinkwright-macos-arm64.dmg` always is the newest.
+
+[Decision 27](decisions.md#27-the-package-for-macos) tells what is in the package and why.

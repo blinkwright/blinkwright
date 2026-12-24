@@ -21,7 +21,7 @@ use super::{
     project_form::ProjectForm,
     tools_view::{self, PackagesView, ToolsView, packages_view},
 };
-use crate::{assets, debug::Session};
+use crate::{assets, debug::Session, updating};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
@@ -30,6 +30,7 @@ pub enum Page {
     Assistance,
     Tools,
     Packages,
+    Updates,
     Target,
     Needs,
     Probe,
@@ -42,12 +43,13 @@ pub enum Page {
 }
 
 impl Page {
-    pub const USER: [Self; 5] = [
+    pub const USER: [Self; 6] = [
         Self::Appearance,
         Self::Editing,
         Self::Assistance,
         Self::Tools,
         Self::Packages,
+        Self::Updates,
     ];
     pub const PROJECT: [Self; 9] = [
         Self::Target,
@@ -68,6 +70,7 @@ impl Page {
             Self::Assistance => "Code assistance",
             Self::Tools => "Tools",
             Self::Packages => "Packages",
+            Self::Updates => "Updates",
             Self::Target => "Target",
             Self::Needs => "What it needs",
             Self::Memory => "Memory",
@@ -87,6 +90,7 @@ impl Page {
             Self::Assistance => Icon::new(IconName::BookOpen),
             Self::Tools => Icon::new(IconName::Settings2),
             Self::Packages => Icon::new(IconName::HardDrive),
+            Self::Updates => Icon::new(IconName::ArrowDown),
             Self::Target => Icon::new(IconName::Cpu),
             Self::Needs => Icon::new(IconName::HardDrive),
             Self::Memory => Icon::new(IconName::LayoutDashboard),
@@ -105,6 +109,7 @@ impl Page {
             Self::Editing => "How the editor behaves while you write.",
             Self::Assistance => "Suggestions and errors while you write C and C++.",
             Self::Tools => "Programs that Blinkwright works with.",
+            Self::Updates => "Newer versions of Blinkwright itself.",
             Self::Packages => "Compilers and SDKs on this computer, and the room they take.",
             Self::Memory => "Who gets how much of the flash and the RAM.",
             Self::Options => "What Kconfig describes: stacks, drivers, logging and more.",
@@ -157,6 +162,8 @@ pub fn open(page: Page, session: &Entity<Session>, window: &mut Window, cx: &mut
     let session = session.clone();
     let view = cx.new(|cx| {
         cx.observe_global::<super::Preferences>(|_, cx| cx.notify())
+            .detach();
+        cx.observe_global::<updating::Updating>(|_, cx| cx.notify())
             .detach();
         SettingsView {
             page,
@@ -256,6 +263,7 @@ impl SettingsView {
             (Page::Analysis, Some(form)) => form.update(cx, |form, cx| form.analysis(cx)),
             (Page::Editing, _) => editing(&settings, cx).into_any_element(),
             (Page::Assistance, _) => assistance(&settings, cx).into_any_element(),
+            (Page::Updates, _) => updating::page(settings.updates, cx).into_any_element(),
             (Page::Tools, _) => self.tools.clone().into_any_element(),
             (Page::Packages, _) => {
                 let view = self.packages.get_or_insert_with(|| packages_view(cx));

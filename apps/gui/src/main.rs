@@ -45,6 +45,7 @@ mod size_view;
 mod start;
 mod targets;
 mod turns;
+mod updating;
 mod vendor_tools;
 mod wizard;
 mod workbench;
@@ -92,6 +93,8 @@ actions!(
         GoBack,
         ToggleProblems,
         OpenSettings,
+        CheckForUpdates,
+        RestartToUpdate,
         OpenProjectSettings,
         OpenGuide,
         EditMode,
@@ -259,6 +262,9 @@ const COMMANDS: &[NamedAction] = &[
     ("Debug layout", || Box::new(DebugMode)),
     ("Light or dark colors", || Box::new(ToggleTheme)),
     ("Settings", || Box::new(OpenSettings)),
+    ("Check for updates of Blinkwright", || {
+        Box::new(CheckForUpdates)
+    }),
     ("Project settings: target, probe, memory, build", || {
         Box::new(OpenProjectSettings)
     }),
@@ -279,9 +285,16 @@ fn main() {
         }
         return;
     }
+    if updates::helper() {
+        return;
+    }
     // `--welcome` is from the time when the last project opened by itself.
     let folder = env::args_os().nth(1).filter(|a| a != "--welcome");
     let folder = folder.map(PathBuf::from);
+    if updates::install_ready(folder.as_deref()) {
+        return;
+    }
+    let _open = updates::WindowOpen::begin();
     let application = gpui_kit::application().with_assets(assets::Assets);
     let dropped = start::folders_from_the_system(&application);
     application.run(move |cx| {
@@ -289,10 +302,12 @@ fn main() {
         files::register_languages();
         let config = settings::folder();
         preferences::init(config.as_ref().map(|c| c.join("settings.toml")), cx);
+        updating::init(cx);
         load_theme(cx);
         bind_keys(cx);
         cx.on_window_closed(|cx, _| {
             if cx.windows().is_empty() {
+                updating::closed(cx);
                 cx.quit();
             }
         })
@@ -320,6 +335,9 @@ fn main() {
             ask_before_closing(&workbench, window, cx);
             start::open_from_the_system(dropped, &workbench, window, cx);
             preferences::apply_theme(window, cx);
+            if env::var_os("BLINKWRIGHT_MEASURE").is_none() {
+                updating::start(updates::news(), window, cx);
+            }
             #[cfg(feature = "measure")]
             measure::start(&workbench, window, cx);
             workbench
@@ -332,6 +350,7 @@ fn main() {
 fn ask_before_closing(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
     let view = workbench.downgrade();
     window.on_window_should_close(cx, move |window, cx| {
+        updating::forget_restart(cx);
         view.update(cx, |this, cx| this.window_may_close(window, cx))
             .unwrap_or(true)
     });
@@ -341,6 +360,7 @@ fn ask_before_closing(workbench: &Entity<Workbench>, window: &mut Window, cx: &m
         let view = view.clone();
         cx.defer(move |cx| {
             let closed = window.update(cx, |_, window, cx| {
+                updating::forget_restart(cx);
                 let may_close = view
                     .update(cx, |this, cx| this.window_may_close(window, cx))
                     .unwrap_or(true);
@@ -367,6 +387,7 @@ fn menus(recent: Menu, misra: bool) -> Vec<Menu> {
     });
     vec![
         Menu::new("Blinkwright").items([
+            MenuItem::action("Check for Updates…", CheckForUpdates),
             MenuItem::action("Settings…", OpenSettings),
             MenuItem::action("Set Up Step by Step…", OpenGuide),
             item(),

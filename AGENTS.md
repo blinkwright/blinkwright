@@ -12,6 +12,7 @@ Blinkwright IDE is an open-source IDE for microcontroller firmware, written in R
 | How version control will work | [docs/git.md](docs/git.md) |
 | Every function and its state | `features.toml`, shown in [docs/features.md](docs/features.md) |
 | What was tested on real boards | `hardware.toml`, shown in [docs/hardware.md](docs/hardware.md) |
+| How a release is made | [docs/release.md](docs/release.md) |
 | Commands, project file, MCP tools | [docs/commands.md](docs/commands.md) |
 | What other tools do, and sources | [docs/research.md](docs/research.md) |
 | Programs to test with | [firmware](firmware/README.md) |
@@ -77,6 +78,7 @@ The interface is what makes Blinkwright better than other IDEs, so clarity comes
   | A command, an MCP tool, a setting, or what the user does in the window | `docs/commands.md` |
   | A crate, a rule between crates, the protocol | `docs/architecture.md` |
   | A choice with a reason, or one that is no longer true | `docs/decisions.md` |
+  | How releases are made or signed | `docs/release.md` |
   | Version control | `docs/git.md` |
   | A trap that cost time | *Learned the hard way* on this page |
 
@@ -124,6 +126,8 @@ The interface is what makes Blinkwright better than other IDEs, so clarity comes
 - QEMU 9.2.4 and 8.2.6 hang at the first data breakpoint. Blinkwright refuses versions before 10. Use 11 for the tests with the emulated chip.
 - `stdio.h` of newer Arm GNU compilers no longer brings `sys/types.h`. All projects of older versions of STM32CubeIDE then fail in `sysmem.c`. The import adds the header in `CMakeLists.txt`.
 - Zephyr finds the module around a project only in a workspace of west. The build names it in `EXTRA_ZEPHYR_MODULES`, or options and drivers of the module are missing.
+- A message that is pushed while the window is still being made ends the program: `push_notification` needs the finished window. Push it from a task, as `start` in `apps/gui/src/updating.rs` does.
+- `open` of macOS gives an app none of the variables of the program that calls it. Name them with `--env`.
 - The pictures of the window need `cargo build -p gui --features measure`. Without it, the window opens and nothing happens.
 - QEMU does not emulate the clocks of most Zephyr boards. Use `qemu_cortex_m0`, `mps2/an386` or `mps2/an521/cpu0`.
 - STM32CubeMX without its window waits forever, without a word, if the path of its script is relative, if a second one starts at the same time, if the package is missing, or if the chip has a Cortex-M7, M33, M55 or two cores. On Windows it also waits if its `.exe` is started instead of the Java beside it, see `without_launcher` in `crates/client/src/cubemx.rs`. See [decision 20](docs/decisions.md).

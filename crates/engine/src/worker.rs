@@ -229,6 +229,23 @@ impl Worker {
         self.session = None;
     }
 
+    /// What would be cut off if the engine ended now, for somebody who asks.
+    fn work(&self, asking: ClientId) -> Option<&'static str> {
+        let mut others = self.clients.keys().filter(|id| **id != asking);
+        match () {
+            () if self.building.is_some() => Some("A program is being built"),
+            () if self.writing => Some("A program is being written to the chip"),
+            () if self.session.is_some() => Some("A program is being debugged"),
+            () if self.listing_boards || self.configuring > 0 || !self.chip_queries.is_empty() => {
+                Some("A project is being read")
+            }
+            () if others.any(|id| !self.temporary.contains(id)) => {
+                Some("Another window or command uses a project")
+            }
+            () => None,
+        }
+    }
+
     fn list_boards(&mut self, client: ClientId, id: u64) -> std::io::Result<()> {
         let folder = self.folder.clone();
         let sender = self.sender.clone();
@@ -882,6 +899,11 @@ impl Worker {
                 reply(&request, &client)
             }
             Call::ListActions(request) => reply(&request, &self.actions.list()),
+            Call::EndIfIdle(request) => {
+                let work = self.work(client).map(str::to_owned);
+                self.ends = work.is_none() && !request.only_ask;
+                reply(&request, &work)
+            }
             Call::Shutdown(_) if self.listing_boards => {
                 return error(
                     "Wait for Zephyr board discovery to finish before closing the engine.",
@@ -1954,6 +1976,33 @@ mod tests {
         drop(sender);
         let gone = receive_within(&receiver, wait);
         assert_eq!(gone, Err(RecvTimeoutError::Disconnected));
+    }
+
+    #[test]
+    fn ends_for_an_update_only_if_nobody_needs_it() {
+        let (sender, receiver) = std::sync::mpsc::sync_channel(1);
+        let mut worker = Worker::new(Path::new("."), sender, receiver);
+        let (lines, reader) = outbox::channel();
+        worker.receive(Incoming::Joined(1, lines));
+        let ask = |worker: &mut Worker, only_ask| {
+            let call = Call::EndIfIdle(api::EndIfIdle { only_ask });
+            worker.receive(Incoming::Call(1, 1, call));
+            let reply: Message = serde_json::from_str(&reader.next().unwrap()).unwrap();
+            serde_json::from_value::<Option<String>>(reply.result.unwrap_or_default()).unwrap()
+        };
+        assert_eq!(ask(&mut worker, true), None);
+        assert!(!worker.ends, "it was only asked");
+        worker.writing = true;
+        assert!(ask(&mut worker, false).unwrap().contains("written"));
+        worker.writing = false;
+        let (window, _reader) = outbox::channel();
+        worker.receive(Incoming::Joined(2, window));
+        assert!(ask(&mut worker, false).unwrap().contains("window"));
+        assert!(!worker.ends);
+        // An assistant stays connected all day.
+        worker.temporary.insert(2);
+        assert_eq!(ask(&mut worker, false), None);
+        assert!(worker.ends);
     }
 
     #[test]
