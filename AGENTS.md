@@ -119,7 +119,8 @@ The interface is what makes Blinkwright better than other IDEs, so clarity comes
 - `InputState::set_value` tells nobody that the text changed. Tests that search type the text with `simulate_input`.
 - In files that import `gpui_kit::*`, tests with `use super::*` fail with "recursion limit reached". Name what the test needs.
 - Tests of the window need `cx.executor().allow_parking()`. Keys with `secondary-` crash, so use `main_key!`.
-- SEGGER's library asks to accept its terms of use in a window of its own, if the probe is an ST-LINK turned into a J-Link. On Linux it does so only with a desktop. Blinkwright shows "Connecting" and gives up after 30 seconds, with an error about the connection. Look for the window first.
+- SEGGER's library asks to accept its terms of use in a window of its own, if the probe is an ST-LINK turned into a J-Link. On Linux it does so only with a desktop. After 5 seconds without an answer, Blinkwright tells to look for that window, and after 3 minutes it gives up. See `open` in `crates/probe-jlink/src/transport.rs`.
+- Data of the SWO pin can come 270 ms late if the computer, or the one around a virtual machine, is busy. Tests must wait for it, not only sleep. Never overload the computer for a test while a probe is in use: a J-Link on a Nucleo board then left the USB port, and came back as `STM32 STLink`.
 - On Windows, `canonicalize` of the standard library returns `\\?\C:\…`, which Git and clangd do not understand. Use `dunce::canonicalize`. Clippy checks it.
 - The window cannot be compiled for Windows or Linux from a Mac.
 - Zephyr ignores an `app.overlay` that is added after the first build, without a word, and fails if one is deleted. `notice_overlay` in `crates/engine/src/devicetree` makes it look again. CMake refuses a cache with a comment that has no entry.

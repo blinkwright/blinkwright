@@ -151,9 +151,11 @@ pub struct JLink {
 }
 
 impl JLink {
-    pub fn open(info: &ProbeInfo, options: &Options) -> Result<Self> {
+    /// Calls `waiting` once if it takes long, because SEGGER's library may be
+    /// asking the user something in a window of its own.
+    pub fn open(info: &ProbeInfo, options: &Options, waiting: &mut dyn FnMut()) -> Result<Self> {
         let mut helper = Helper::start()?;
-        let version = helper.call(Call::Open(info.clone(), options.clone()))?;
+        let version = helper.open(Call::Open(info.clone(), options.clone()), waiting)?;
         Ok(Self { version, helper })
     }
 }

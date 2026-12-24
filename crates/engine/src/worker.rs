@@ -717,7 +717,8 @@ impl Worker {
         }
         self.end_session();
         self.busy("Erasing the flash");
-        let result = open::open(&self.folder, &project, &[])
+        let result = self
+            .open(&project, &[])
             .and_then(|mut opened| erase(&mut *opened.probe));
         self.tell_breakpoints();
         self.tell_state();
@@ -1709,6 +1710,18 @@ impl Worker {
         Ok(None)
     }
 
+    fn open(&mut self, project: &Project, files: &[PathBuf]) -> Result<open::Opened> {
+        let folder = self.folder.clone();
+        open::open(&folder, project, files, &mut || {
+            self.busy("Connecting. SEGGER may be asking something in its own window");
+            self.output(
+                "The J-Link does not answer yet. If SEGGER asks to accept its terms of use, \
+                 answer in its window. It can be behind this one.\n"
+                    .into(),
+            );
+        })
+    }
+
     fn connect(&mut self, write: bool, stop: bool) -> Result<()> {
         if self.writing {
             return error("the program is being written");
@@ -1735,7 +1748,7 @@ impl Worker {
             // Before anything is erased. The last one would win where two meet.
             project::export::Image::read(&files).map_err(Error)?;
         }
-        let opened = open::open(&self.folder, &project, &files)?;
+        let opened = self.open(&project, &files)?;
         let mut session = Session::new(opened, &project, &self.program)?;
         let program = &self.program;
         let wanted = arch::of_program(program.architecture());

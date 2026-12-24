@@ -39,7 +39,7 @@ Windows 11, without the rights of an administrator.
 Ubuntu 24.04 with GNOME, **only in a virtual machine**.
 
 - The tests of the workspace, the window, and the NUCLEO-F446RE and NUCLEO-F031K6.
-- The package, in a clean Ubuntu: it installs, its window opens from the menu, its rules give access to an ST-LINK and an ESP32, and it can be removed. In an Ubuntu that also has the tools of ST and SEGGER, it passed the checks of `test-board` on the same four boards as on Windows, but the timeline failed once on the NUCLEO-F446RE.
+- The package, in a clean Ubuntu: it installs, its window opens from the menu, its rules give access to an ST-LINK and an ESP32, and it can be removed. In an Ubuntu that also has the tools of ST and SEGGER, it passed the checks of `test-board` on the same four boards as on Windows. Once, the timeline of the NUCLEO-F446RE stayed empty, probably because its data came too late for the check.
 - Blinkwright installed the same tools and STM32CubeProgrammer, but not the nRF Connect SDK. Projects for STM32, Zephyr and ESP-IDF were built.
 - The buttons for the [rights of probes](commands.md#rights-on-linux) and for the ESP32 emulator work with `apt`. Other package managers were not tried.
 - Ubuntu 24.04 has QEMU 8.2, which is too old. Version 10.2.1 and 11.2 work.
@@ -69,8 +69,8 @@ The [roadmap](roadmap.md) has the work that is left, step by step. The nearest:
 - The first 250 ms of text over SWO are lost if the program changes the speed of its core at the start.
 - If several interrupts come at the same moment, SWO loses some of them. `timing` tells the number of gaps.
 - With two probes that both suit the chip, Blinkwright asks to choose one in the project settings, but does not name them.
-- An ST-LINK of a board that was turned into a J-Link: SEGGER's library asks at each connection to accept its terms of use, unless this is switched off for the day in the same dialog. On Linux it can open behind the window. Blinkwright shows "Connecting", and gives up after 30 seconds without an answer. Its error then speaks of the connection, not of the dialog. Connect again and answer it sooner. See [issue 1](https://github.com/blinkwright/blinkwright/issues/1).
-- With a J-Link, the timeline of a NUCLEO-F446RE received nothing after 2 of 20 starts, in one of 17 tests. Start it again. The cause is not known, see [issue 2](https://github.com/blinkwright/blinkwright/issues/2).
+- An ST-LINK of a board that was turned into a J-Link: SEGGER's library asks at each connection to accept its terms of use, unless this is switched off for the day in the same dialog. On Linux it can open behind the window. Blinkwright says so after 5 seconds, and gives up after 3 minutes. This was tested without a board so far.
+- A computer that is busy with other work gets the text of the SWO pin and the timeline late, but complete. On an overloaded one, the J-Link of a NUCLEO-F446RE left the USB port.
 - The option bytes of a real STM32 can only be read.
 
 ### Computer

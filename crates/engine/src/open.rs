@@ -65,8 +65,14 @@ fn acquire(folder: &Path, id: &str) -> Result<Lease> {
     }
 }
 
-/// Opens it so that it can write these files.
-pub(crate) fn open(folder: &Path, project: &Project, files: &[PathBuf]) -> Result<Opened> {
+/// Opens it so that it can write these files. Calls `waiting` once if SEGGER's
+/// library may be waiting for the user.
+pub(crate) fn open(
+    folder: &Path,
+    project: &Project,
+    files: &[PathBuf],
+    waiting: &mut dyn FnMut(),
+) -> Result<Opened> {
     let mut options = Options {
         chip: project.target.chip.clone(),
         interface: project.debug.interface,
@@ -101,7 +107,7 @@ pub(crate) fn open(folder: &Path, project: &Project, files: &[PathBuf]) -> Resul
         ProbeKind::JLink if options.chip.is_empty() => {
             return error("J-Link needs the name of the chip. Choose it in the project settings");
         }
-        ProbeKind::JLink => Box::new(probe_jlink::JLink::open(&info, &options)?),
+        ProbeKind::JLink => Box::new(probe_jlink::JLink::open(&info, &options, waiting)?),
         kind if !kind.fits(&options.chip) => {
             let name = kind.name();
             let chip = &options.chip;

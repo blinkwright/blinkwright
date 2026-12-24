@@ -14,7 +14,12 @@ use serde::de::DeserializeOwned;
 use crate::Call;
 
 const MAX_FRAME: usize = 8 << 20;
+const TIMEOUT: &str = "timeout";
 const GRACE: Duration = Duration::from_secs(2);
+/// A probe answers sooner, also a slow one. After it, the user hears why.
+const SILENCE: Duration = Duration::from_secs(5);
+/// SEGGER can ask to accept its terms of use, which somebody has to read.
+const READING: Duration = Duration::from_secs(180);
 
 pub(super) fn write(writer: &mut impl Write, bytes: &[u8]) -> io::Result<()> {
     if bytes.len() > MAX_FRAME {
@@ -114,13 +119,28 @@ impl Helper {
     pub fn call<T: DeserializeOwned>(&mut self, call: Call) -> Result<T> {
         let seconds = match call {
             Call::Program(_) | Call::Erase => 540,
-            Call::Open(..) | Call::Chips | Call::Info => 30,
+            Call::Chips | Call::Info => 30,
             _ => 10,
         };
         self.exchange(call, Duration::from_secs(seconds))
     }
 
+    /// Calls `waiting` once if the library takes long.
+    pub fn open(&mut self, call: Call, waiting: &mut dyn FnMut()) -> Result<String> {
+        self.exchange_telling(call, SILENCE, READING, waiting)
+    }
+
     fn exchange<T: DeserializeOwned>(&mut self, call: Call, limit: Duration) -> Result<T> {
+        self.exchange_telling(call, limit, limit, &mut || {})
+    }
+
+    fn exchange_telling<T: DeserializeOwned>(
+        &mut self,
+        call: Call,
+        silence: Duration,
+        limit: Duration,
+        waiting: &mut dyn FnMut(),
+    ) -> Result<T> {
         let Some(commands) = &self.commands else {
             return Err(Error::Usb(
                 "J-Link helper stopped. Reconnect the probe".into(),
@@ -130,14 +150,19 @@ impl Helper {
         let failure = if commands.send(request).is_err() {
             "pipe closed".into()
         } else {
-            match self.replies.recv_timeout(limit) {
+            let mut reply = self.replies.recv_timeout(silence);
+            if limit > silence && matches!(reply, Err(mpsc::RecvTimeoutError::Timeout)) {
+                waiting();
+                reply = self.replies.recv_timeout(limit - silence);
+            }
+            match reply {
                 Ok(Ok(reply)) => match serde_json::from_slice::<Result<T>>(&reply) {
                     Ok(answer) => return answer,
                     Err(error) => format!("invalid answer ({error})"),
                 },
                 Ok(Err(error)) => error.to_string(),
                 Err(mpsc::RecvTimeoutError::Disconnected) => "helper exited".into(),
-                Err(mpsc::RecvTimeoutError::Timeout) => "timeout".into(),
+                Err(mpsc::RecvTimeoutError::Timeout) => TIMEOUT.into(),
             }
         };
         let was_killed = self.was_killed();
@@ -146,6 +171,13 @@ impl Helper {
             return Err(Error::VendorLibrary(
                 "macOS stopped the J-Link helper, because Blinkwright was replaced while it ran. \
                  Quit Blinkwright, build or install it again, then open it"
+                    .into(),
+            ));
+        }
+        if matches!(call, Call::Open(..)) && failure == TIMEOUT {
+            return Err(Error::VendorLibrary(
+                "SEGGER's library did not answer. If it asked in a window of its own to accept \
+                 its terms of use, connect again and answer there. Otherwise reconnect the probe"
                     .into(),
             ));
         }
@@ -230,6 +262,43 @@ mod tests {
             assert!(!helper.active());
             assert!(helper.child.try_wait().unwrap().is_some());
             assert!(helper.call::<()>(Call::Run).is_err());
+        }
+    }
+
+    /// SEGGER's window with the terms of use holds the answer back.
+    #[cfg(unix)]
+    #[test]
+    fn waits_for_the_user_and_says_why() {
+        let open = || Call::Open(probe_info(), probe::Options::default());
+        let short = Duration::from_millis(50);
+        let mut reply = Vec::new();
+        write(&mut reply, &crate::encode(Ok("10.16")).unwrap()).unwrap();
+        let bytes: String = reply.iter().map(|b| format!("\\{b:03o}")).collect();
+
+        let mut told = 0;
+        let mut helper = script(&format!("sleep 0.5; printf '{bytes}'; exec /bin/cat"));
+        let version: Result<String> =
+            helper.exchange_telling(open(), short, Duration::from_secs(20), &mut || told += 1);
+        assert_eq!((version, told), (Ok("10.16".into()), 1));
+
+        let mut helper = script("exec /bin/sleep 30");
+        let failure = helper
+            .exchange_telling::<String>(open(), short, short * 2, &mut || told += 1)
+            .unwrap_err()
+            .to_string();
+        assert!(failure.contains("terms of use"), "{failure}");
+        assert_eq!(told, 2);
+        assert!(!helper.active());
+    }
+
+    #[cfg(unix)]
+    fn probe_info() -> probe::ProbeInfo {
+        probe::ProbeInfo {
+            id: "jlink:1".into(),
+            kind: probe::ProbeKind::JLink,
+            serial: "1".into(),
+            vendor_id: 0x1366,
+            product_id: 0x0105,
         }
     }
 

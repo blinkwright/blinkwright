@@ -780,7 +780,6 @@ fn accesses(test: &mut Test) -> Result<Outcome, String> {
 /// them must bring something.
 fn timeline(test: &mut Test) -> Result<Outcome, String> {
     const ROUNDS: u32 = 20;
-    const EACH: Duration = Duration::from_millis(100);
     if !test.connection.as_ref().is_some_and(|one| one.swo) {
         return Ok(Outcome::Skipped("not with this chip and probe".into()));
     }
@@ -790,32 +789,62 @@ fn timeline(test: &mut Test) -> Result<Outcome, String> {
     }
     test.session.call(Run {})?;
     let (mut empty, mut events, mut lost) = (0, 0, 0);
+    let mut slowest = Duration::ZERO;
+    let count = |timeline: &Timeline| timeline.lanes.iter().map(|lane| lane.count).sum::<u32>();
     for _ in 0..ROUNDS {
         test.session.call(StartTiming {})?;
-        std::thread::sleep(EACH);
-        let timing = test.session.call(GetTiming {})?;
+        let (timing, time) = received(
+            || test.session.call(GetTiming {}),
+            |timing| timing.samples > 0,
+        )?;
+        slowest = slowest.max(time);
         test.session.call(StartTimeline {
             expressions: Vec::new(),
         })?;
-        std::thread::sleep(EACH);
-        let timeline = test.session.call(GetTimeline {
-            end: None,
-            seconds: 1.0,
-            parts: 0,
-        })?;
-        let count: u32 = timeline.lanes.iter().map(|lane| lane.count).sum();
+        let get = || {
+            test.session.call(GetTimeline {
+                end: None,
+                seconds: 1.0,
+                parts: 0,
+            })
+        };
         // The program can be without interrupts, but time passes always.
-        if timing.samples == 0 || (count == 0 && !timing.interrupts.is_empty()) {
+        let is_quiet = timing.interrupts.is_empty();
+        let (timeline, time) = received(get, |timeline| is_quiet || count(timeline) > 0)?;
+        slowest = slowest.max(time);
+        if timing.samples == 0 || (count(&timeline) == 0 && !is_quiet) {
             empty += 1;
         }
-        events += count;
+        events += count(&timeline);
         lost += timeline.lost;
     }
     test.session.call(StopTiming {})?;
     if empty > 0 {
         return Err(format!("{empty} of {ROUNDS} times nothing was received"));
     }
-    Ok(Outcome::Passed(format!("{events} events, {lost} gaps")))
+    let slowest = slowest.as_millis();
+    Ok(Outcome::Passed(format!(
+        "{events} events, {lost} gaps, the first within {slowest} ms"
+    )))
+}
+
+/// Asks until something has arrived, and tells how long that took. A computer
+/// that is busy with other work gets it later, but complete.
+fn received<T>(
+    get: impl Fn() -> Result<T, String>,
+    has_data: impl Fn(&T) -> bool,
+) -> Result<(T, Duration), String> {
+    const EACH: Duration = Duration::from_millis(100);
+    const PATIENCE: Duration = Duration::from_secs(1);
+    let start = Instant::now();
+    loop {
+        sleep(EACH);
+        let answer = get()?;
+        let time = start.elapsed();
+        if has_data(&answer) || time >= PATIENCE {
+            return Ok((answer, time));
+        }
+    }
 }
 
 /// A breakpoint must also work after the program has restarted the chip.
@@ -1077,6 +1106,18 @@ mod tests {
         assert_eq!(date(0), "1970-01-01");
         assert_eq!(date(19_782), "2024-02-29");
         assert_eq!(date(20_819), "2027-01-01");
+    }
+
+    #[test]
+    fn late_data_is_not_missing_data() {
+        let asked = std::cell::Cell::new(0);
+        let get = || {
+            asked.set(asked.get() + 1);
+            Ok(asked.get())
+        };
+        let (data, time) = received(get, |data| *data == 3).unwrap();
+        assert_eq!(data, 3);
+        assert!(time >= Duration::from_millis(300));
     }
 
     #[test]
