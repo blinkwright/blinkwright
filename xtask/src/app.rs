@@ -1,49 +1,67 @@
-//! A local macOS development bundle, with the project's icon and identity.
-use std::{env, fs, path::Path, process::Command};
+//! The macOS app, with the project's icon and identity.
+use std::{
+    env, fs,
+    path::{Path, PathBuf},
+    process::Command,
+};
 
 /// What Cargo builds.
-const BUILT: &str = "blinkwright-gui";
+const WINDOW: &str = "blinkwright-gui";
+const COMMAND_LINE: &str = "blinkwright";
 /// Of the app and of the program in it.
-const NAME: &str = "Blinkwright";
+pub const NAME: &str = "Blinkwright";
+/// `crates/terminal` looks for the command line here. It cannot stand beside
+/// the window: for macOS, both have the same name.
+pub const HELPERS: &str = "Contents/Helpers";
 
 pub fn run(root: &Path) -> Result<String, String> {
     if !cfg!(target_os = "macos") {
         return Err("The local .app bundle is for macOS.".into());
     }
-    let target =
-        env::var_os("CARGO_TARGET_DIR").map_or_else(|| root.join("target"), |path| root.join(path));
-    let build = Command::new("cargo")
-        .current_dir(root)
-        .args(["build", "--locked", "-p", "gui"])
-        .status()
-        .map_err(|error| error.to_string())?;
-    if !build.success() {
-        return Err("Build the GUI successfully before creating its app bundle.".into());
-    }
+    let target = target(root);
+    build(root, &[])?;
     let app = target.join(format!("{NAME}.app"));
-    assemble(
-        &app,
-        &target.join("debug").join(BUILT),
-        &root.join("assets/brand/app-icon.icns"),
-    )
-    .map_err(|error| error.to_string())?;
+    assemble(&app, &target.join("debug"), root).map_err(|error| error.to_string())?;
     Ok(format!("Local development app: {}", app.display()))
 }
 
-fn assemble(app: &Path, executable: &Path, icon: &Path) -> std::io::Result<()> {
+pub fn target(root: &Path) -> PathBuf {
+    env::var_os("CARGO_TARGET_DIR").map_or_else(|| root.join("target"), |path| root.join(path))
+}
+
+pub fn build(root: &Path, options: &[&str]) -> Result<(), String> {
+    let build = Command::new("cargo")
+        .current_dir(root)
+        .args(["build", "--locked", "-p", "gui", "-p", "cli"])
+        .args(options)
+        .status()
+        .map_err(|error| error.to_string())?;
+    if !build.success() {
+        return Err("Build the programs successfully before creating the app.".into());
+    }
+    Ok(())
+}
+
+/// Puts the programs in the folder `built` into an app.
+pub fn assemble(app: &Path, built: &Path, root: &Path) -> std::io::Result<()> {
     let contents = app.join("Contents");
-    let macos = contents.join("MacOS");
     let resources = contents.join("Resources");
-    fs::create_dir_all(&macos)?;
     fs::create_dir_all(&resources)?;
-    // macOS kills all that starts from a program that was overwritten while it
-    // ran. A new file beside it, which then takes its name, is safe.
-    let new = macos.join(format!("{NAME}.new"));
-    fs::copy(executable, &new)?;
-    fs::rename(&new, macos.join(NAME))?;
+    place(&built.join(WINDOW), &contents.join("MacOS"), NAME)?;
+    place(&built.join(COMMAND_LINE), &app.join(HELPERS), COMMAND_LINE)?;
+    let icon = root.join("assets/brand/app-icon.icns");
     fs::copy(icon, resources.join("app-icon.icns"))?;
     fs::write(contents.join("Info.plist"), plist())?;
     Ok(())
+}
+
+/// macOS kills all that starts from a program that was overwritten while it
+/// ran. A new file beside it, which then takes its name, is safe.
+fn place(program: &Path, folder: &Path, name: &str) -> std::io::Result<()> {
+    fs::create_dir_all(folder)?;
+    let new = folder.join(format!("{name}.new"));
+    fs::copy(program, &new)?;
+    fs::rename(&new, folder.join(name))
 }
 
 fn plist() -> String {
@@ -55,12 +73,14 @@ fn plist() -> String {
 <dict>
     <key>CFBundleName</key><string>{NAME}</string>
     <key>CFBundleDisplayName</key><string>{NAME}</string>
-    <key>CFBundleIdentifier</key><string>org.blinkwright.ide</string>
+    <key>CFBundleIdentifier</key><string>com.blinkwright.app</string>
     <key>CFBundleExecutable</key><string>{NAME}</string>
     <key>CFBundleIconFile</key><string>app-icon.icns</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>{version}</string>
     <key>CFBundleVersion</key><string>{version}</string>
+    <key>LSMinimumSystemVersion</key><string>11.0</string>
+    <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
     <key>NSHighResolutionCapable</key><true/>
     <key>CFBundleDocumentTypes</key>
     <array>
@@ -82,21 +102,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn development_bundle_contains_the_executable_and_icon() {
+    fn the_app_contains_both_programs_and_the_icon() {
         let root = env::temp_dir().join(format!("blinkwright-bundle-{}", std::process::id()));
         fs::create_dir_all(&root).unwrap();
-        let executable = root.join("exe");
-        let icon = root.join("icon");
-        fs::write(&executable, "executable").unwrap();
-        fs::write(&icon, "icon").unwrap();
+        fs::write(root.join(WINDOW), "window").unwrap();
+        fs::write(root.join(COMMAND_LINE), "command line").unwrap();
+        let repository = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
         let app = root.join("Blinkwright.app");
-        assemble(&app, &executable, &icon).unwrap();
+        assemble(&app, &root, repository).unwrap();
         #[cfg(unix)]
         {
             use std::os::unix::fs::MetadataExt as _;
             let program = app.join("Contents/MacOS").join(NAME);
             let running = fs::File::open(&program).unwrap();
-            assemble(&app, &executable, &icon).unwrap();
+            assemble(&app, &root, repository).unwrap();
             let new = fs::metadata(&program).unwrap().ino();
             assert_ne!(
                 running.metadata().unwrap().ino(),
@@ -104,14 +123,10 @@ mod tests {
                 "a running app stays whole"
             );
         }
-        assert_eq!(
-            fs::read(app.join("Contents/MacOS").join(NAME)).unwrap(),
-            b"executable"
-        );
-        assert_eq!(
-            fs::read(app.join("Contents/Resources/app-icon.icns")).unwrap(),
-            b"icon"
-        );
+        let read = |path: &str| fs::read_to_string(app.join(path)).unwrap();
+        assert_eq!(read("Contents/MacOS/Blinkwright"), "window");
+        assert_eq!(read("Contents/Helpers/blinkwright"), "command line");
+        assert!(app.join("Contents/Resources/app-icon.icns").is_file());
         let info = fs::read_to_string(app.join("Contents/Info.plist")).unwrap();
         assert!(info.contains("<key>CFBundleIconFile</key><string>app-icon.icns</string>"));
         assert!(info.contains("<string>Blinkwright</string>"));

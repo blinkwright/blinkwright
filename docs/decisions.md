@@ -205,3 +205,18 @@ Everything else is installed only for the user. Two things on Linux are not poss
 - **Libraries before the emulator.** `idf_tools.py` starts each tool once, and deletes it if that fails.
 - **Rules of other programs count too.** A project asks for the rules only if nothing on the computer allows its probe.
 - **Only `apt` is known.** For other package managers the message names the libraries, because nothing else was tried.
+
+## 27. The package for macOS
+
+`cargo xtask package` makes a disk image with the app, for Apple Silicon. Without a certificate it is only for the own computer.
+
+| Variable | What it names |
+| --- | --- |
+| `BLINKWRIGHT_SIGN_IDENTITY` | The certificate *Developer ID Application* in the keychain, by its name or SHA-1 |
+| `BLINKWRIGHT_NOTARY_PROFILE` | What `xcrun notarytool store-credentials` has kept in the keychain, so that Apple checks the image |
+
+- **The command line is in the app, in `Contents/Helpers`.** The window and the command line have the same name for macOS, which makes no difference between small and capital letters. The terminal of the window finds it there, see `command_line` in `crates/terminal`.
+- **Libraries of other companies are allowed.** For Apple's check, a program must run with its *hardened runtime*, which loads only libraries of Apple and of whoever signed the program. The library for J-Link probes is signed by SEGGER, so `assets/macos/blinkwright.entitlements` permits others. Without it, no J-Link works. It is the only exception.
+- **No library of a manufacturer is in the package.** The user installs them, as before.
+- **`Licenses.txt` in the app has the texts of all that is compiled into it.** `xtask/src/licences.rs` writes it from what Cargo knows. If a package brings no text, it takes the usual one of the MIT or the Apache licence. For any other licence, no package is made.
+- **No package for a Mac with an Intel processor**, because none was tried.

@@ -10,7 +10,7 @@ use std::{
     cell::Cell,
     collections::HashMap,
     env, io,
-    path::Path,
+    path::{Path, PathBuf},
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -283,7 +283,31 @@ fn environment() -> HashMap<String, String> {
     if cfg!(target_os = "macos") && !has_language {
         variables.insert("LC_CTYPE".to_owned(), "UTF-8".to_owned());
     }
+    let own = env::current_exe()
+        .ok()
+        .and_then(|program| command_line(&program));
+    let path = env::var_os("PATH").unwrap_or_default();
+    // At the end, so that one that the user has installed comes first.
+    let folders = env::split_paths(&path).chain(own);
+    if let Some(path) = env::join_paths(folders)
+        .ok()
+        .and_then(|path| path.into_string().ok())
+    {
+        variables.insert("PATH".to_owned(), path);
+    }
     variables
+}
+
+/// The folder of the command line that comes with this window. In an app of
+/// macOS it has its own, because there both have the same name.
+fn command_line(window: &Path) -> Option<PathBuf> {
+    let name = format!("blinkwright{}", env::consts::EXE_SUFFIX);
+    let beside = window.parent()?;
+    if window.file_name()?.eq_ignore_ascii_case(&name) {
+        let helpers = beside.parent()?.join("Helpers");
+        return helpers.join(name).is_file().then_some(helpers);
+    }
+    beside.join(name).is_file().then(|| beside.to_owned())
 }
 
 struct Shared {

@@ -6,7 +6,7 @@ Both share an engine. See the [hardware log](hardware.md) for the combinations e
 
 Click a project on the start page, or choose it in **File → Open Recent**. You can also drop a folder on the window, and on macOS on the icon of the app in the Dock or in the Finder. A file that you drop opens in the editor. If there are unsaved changes, Blinkwright asks before it opens another project. To take a project out of the list, use the **×** beside it. The project stays on the disk.
 
-The icon takes folders only in the app that `cargo xtask app` makes. `open -a "target/Blinkwright.app" FOLDER` does the same.
+The icon takes folders only in the app, which `cargo xtask app` makes. `open -a "target/Blinkwright.app" FOLDER` does the same.
 
 ## Creating a project
 
@@ -649,7 +649,7 @@ Corrections come from clangd. Only those that change the open file are offered.
 
 With two files on screen, commands mean the one with the coloured line. A click on the other one changes this.
 
-The terminal starts your shell in the folder of the project. In it, copy and paste are Cmd-C and Cmd-V on macOS, and Ctrl-Shift-C and Ctrl-Shift-V elsewhere. Another project ends the shell and what runs in it.
+The terminal starts your shell in the folder of the project. In it, copy and paste are Cmd-C and Cmd-V on macOS, and Ctrl-Shift-C and Ctrl-Shift-V elsewhere. Another project ends the shell and what runs in it. In the app and in a package, the command `blinkwright` works in this terminal without an installation. If you have installed one yourself, yours is used.
 
 ## Recovery copies
 

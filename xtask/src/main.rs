@@ -5,6 +5,8 @@ mod check;
 mod clean;
 mod features;
 mod hardware;
+mod licences;
+mod package;
 
 use std::{env, path::Path, process::ExitCode};
 
@@ -16,8 +18,9 @@ fn main() -> ExitCode {
         Some("features") => features::write(root),
         Some("hardware") => hardware::write(root),
         Some("app") => app::run(root),
+        Some("package") => package::run(root),
         Some("clean") => clean::run(root),
-        _ => Err("usage: cargo xtask check | features | hardware | app | clean".into()),
+        _ => Err("usage: cargo xtask check | features | hardware | app | package | clean".into()),
     };
     match result {
         Ok(summary) => {

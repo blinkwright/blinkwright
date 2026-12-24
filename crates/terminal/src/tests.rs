@@ -47,6 +47,29 @@ fn earlier_lines_stay_in_the_history() {
     assert_eq!((screen.history, screen.scrolled), (2, 0));
 }
 
+#[test]
+fn the_command_line_is_found_in_an_app_and_beside_the_window() {
+    let root = env::temp_dir().join(format!("blinkwright-helpers-{}", std::process::id()));
+    let end = env::consts::EXE_SUFFIX;
+    let write = |path: String| {
+        let path = root.join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, "").unwrap();
+        path
+    };
+    // Without helpers, the window must not take itself for the command line.
+    let app = write(format!("Contents/MacOS/Blinkwright{end}"));
+    assert_eq!(command_line(&app), None);
+    let helper = write(format!("Contents/Helpers/blinkwright{end}"));
+    assert_eq!(command_line(&app).as_deref(), helper.parent());
+
+    let window = write(format!("folder/blinkwright-gui{end}"));
+    assert_eq!(command_line(&window), None);
+    write(format!("folder/blinkwright{end}"));
+    assert_eq!(command_line(&window).as_deref(), window.parent());
+    std::fs::remove_dir_all(root).unwrap();
+}
+
 #[cfg(unix)]
 mod real_shell {
     use std::{

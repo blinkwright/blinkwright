@@ -74,7 +74,7 @@ blinkwright/
   docs/
   features.toml        Every function and its state
   hardware.toml        Tests on real boards and their results
-  xtask/               Development tasks, such as `cargo xtask check`
+  xtask/               Development tasks, such as `cargo xtask check` and `package`
 ```
 
 ### Dependency rules
@@ -265,4 +265,4 @@ BLINKWRIGHT_MEASURE=/tmp cargo run --release -p gui --features measure -- firmwa
 - **Unit tests** for decoding and parsing, from recorded data.
 - **Emulated chip** for the engine, the command line and the window, which debug the demo program without hardware. These tests are skipped if QEMU is missing.
 - **Hardware tests** on real boards with J-Link and ST-LINK.
-- **CI** on Windows and Linux. The job for macOS runs once the repository is public.
+- **CI** on macOS for each push to `main` and each pull request. The jobs for Windows and Linux are started by hand.

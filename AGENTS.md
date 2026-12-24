@@ -29,6 +29,7 @@ Blinkwright IDE is an open-source IDE for microcontroller firmware, written in R
 cargo run --release -p gui -- firmware/demo     # the window
 cargo build --release -p cli                    # target/release/blinkwright
 cargo xtask app                                 # local macOS development app with icon
+cargo xtask package                             # macOS package in target/package, see decision 27
 cargo xtask check                               # before every commit
 cargo xtask features                            # after a change of features.toml
 cargo xtask hardware                            # after a change of hardware.toml

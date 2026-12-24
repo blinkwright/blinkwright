@@ -23,6 +23,8 @@ An Adafruit ESP32 Feather was programmed and read over its serial port, but not 
 
 Most of the work is done on a Mac with Apple Silicon. Everything above but the Raspberry Pi Pico and the ESP32 Feather was tried there.
 
+The [package](decisions.md#27-the-package-for-macos) passed Apple's check. An app copied from it debugged the demo on the emulated chip. It was not tried with a board or on another Mac yet.
+
 ## Tried on Windows
 
 Windows 11, without the rights of an administrator.
@@ -48,7 +50,7 @@ About 30 projects from GitHub were opened as they are, and most of them were bui
 
 The [roadmap](roadmap.md) has the work that is left, step by step. The nearest:
 
-1. Packages to install for macOS, Windows and Linux.
+1. A first release: the package for macOS on GitHub, then packages for Windows and Linux.
 2. An ST-LINK/V2, an STLINK-V3 and an ESP32 with a debug probe on real boards. [hardware.md](hardware.md) lists the boards that wait.
 3. Zephyr: partitions of the flash, several builds side by side, and images for several cores.
 4. Git with servers on the internet.
