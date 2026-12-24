@@ -205,12 +205,15 @@ jobs:
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo clippy --locked -p gui --features measure -- -D warnings
       - run: cargo build --locked -p gui -p cli
+      # Only the emulated chip is left to Linux. These have packages of their own
+      # for macOS.
+      - run: target/debug/blinkwright install compiler cmake ninja
       - name: Run workspace and check for skipped tests
         run: |
           set -o pipefail
           PATH="$(dirname "$(xcrun --find clangd)"):$PATH"
           cargo test --locked --workspace --no-fail-fast -- --show-output 2>&1 | tee "$RUNNER_TEMP/tests.log"
-          if grep -Ei 'skipped: clangd' "$RUNNER_TEMP/tests.log"; then
+          if grep -Ei 'skipped: (clangd|Ninja|CMake is missing|the compiler)' "$RUNNER_TEMP/tests.log"; then
             exit 1
           fi
       # Only what `main` saves can be read everywhere. The crates of the project
