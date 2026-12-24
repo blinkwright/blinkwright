@@ -247,7 +247,9 @@ Everything else is installed only for the user. Two things on Linux are not poss
 
 ## 30. Linux decides what comes to `main`
 
-The job `linux` of the workflow *Check* must pass before a commit comes to `main`. It checks the format, clippy, the generated pages and all tests that need no emulated chip. The job `mac` has the emulated chip and runs after it, but blocks nothing: GitHub's Macs are sometimes not free for a long time. An error that only the Mac finds is therefore seen after the push. Before a release, `mac` must have passed.
+The job `linux` of the workflow *Check* must pass before a commit comes to `main`. It checks the format, clippy, the generated pages and all tests, also those with the emulated chip. The job `mac` runs after it for what only macOS shows, but blocks nothing: GitHub's Macs are sometimes not free for a long time. An error that only the Mac finds is therefore seen after the push. Before a release, `mac` must have passed.
+
+The check runs on Ubuntu 26.04, because QEMU of 24.04 is too old. The [package](#29-the-packages-for-windows-and-linux) is still built on 24.04, or it would not start there.
 
 A change needs no pull request. Push it to a branch whose name begins with `check/`, and when `linux` has passed, push the same commit to `main`:
 

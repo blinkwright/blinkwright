@@ -266,4 +266,4 @@ BLINKWRIGHT_MEASURE=/tmp cargo run --release -p gui --features measure -- firmwa
 - **Unit tests** for decoding and parsing, from recorded data.
 - **Emulated chip** for the engine, the command line and the window, which debug the demo program without hardware. These tests are skipped if QEMU is missing.
 - **Hardware tests** on real boards with J-Link and ST-LINK.
-- **CI** on Linux and then on macOS for each push to `main` and each pull request. `main` takes only commits that passed on Linux. Tests with the emulated chip run on macOS. The job for Windows is started by hand. See [decision 30](decisions.md#30-linux-decides-what-comes-to-main).
+- **CI** on Linux and then on macOS for each push to `main` and each pull request. `main` takes only commits that passed on Linux. Tests with the emulated chip run on Linux. The job for Windows is started by hand. See [decision 30](decisions.md#30-linux-decides-what-comes-to-main).

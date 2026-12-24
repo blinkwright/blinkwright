@@ -29,7 +29,8 @@ jobs:
   # The rule for `main` asks for this job. It must always run, because GitHub
   # takes a skipped job for one that passed.
   linux:
-    runs-on: ubuntu-24.04
+    # Ubuntu 24.04 has a QEMU that is too old for the emulated chip.
+    runs-on: ubuntu-26.04
     timeout-minutes: 60
     outputs:
       code: ${{ steps.changes.outputs.code }}
@@ -55,8 +56,8 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: linux-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'rust-toolchain.toml') }}
-          restore-keys: linux-
+          key: linux-26.04-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'rust-toolchain.toml') }}
+          restore-keys: linux-26.04-
       - run: cargo fmt --all --check
       - name: Check generated documentation
         run: |
@@ -67,68 +68,26 @@ jobs:
       - if: steps.changes.outputs.code == 'true'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libfontconfig1-dev libxcb1-dev libx11-xcb-dev libasound2-dev libvulkan-dev libssl-dev libzstd-dev
+          sudo apt-get install -y libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libfontconfig1-dev libxcb1-dev libx11-xcb-dev libasound2-dev libvulkan-dev libssl-dev libzstd-dev qemu-system-arm
       - if: steps.changes.outputs.code == 'true'
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - if: steps.changes.outputs.code == 'true'
         run: cargo clippy --locked -p gui --features measure -- -D warnings
       - if: steps.changes.outputs.code == 'true'
         run: cargo build --locked -p gui -p cli
-      - if: steps.changes.outputs.code == 'true'
-        run: cargo test --locked --workspace --no-fail-fast
-      # Only what `main` saves can be read everywhere. The crates of the project
-      # are built again each time, so they would only make it larger.
-      - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' && steps.changes.outputs.code == 'true'
-        run: cargo clean --workspace
-      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' && steps.changes.outputs.code == 'true'
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: ${{ steps.cache.outputs.cache-primary-key }}
-  # The only job with the emulated chip. It blocks nothing, because hosted Macs
-  # are sometimes not free for a long time.
-  mac:
-    needs: linux
-    # Minutes on macOS cost ten times as much in a private repository.
-    if: >-
-      needs.linux.outputs.code == 'true' && (inputs.mac ||
-      ((github.event_name == 'pull_request' || github.ref == 'refs/heads/main') &&
-      github.event_name != 'workflow_dispatch' && !github.event.repository.private))
-    runs-on: macos-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        id: cache
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: mac-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'rust-toolchain.toml') }}
-          restore-keys: mac-
-      - run: cargo fmt --all --check
-      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
-      - run: cargo clippy --locked -p gui --features measure -- -D warnings
-      - run: cargo build --locked -p gui -p cli
       - name: Prepare required Arm emulator tests
+        if: steps.changes.outputs.code == 'true'
         run: |
-          brew install qemu
-          dirname "$(xcrun --find clangd)" >> "$GITHUB_PATH"
-          target/debug/blinkwright install compiler cmake ninja
+          target/debug/blinkwright install compiler cmake ninja clangd
           target/debug/blinkwright -C firmware/demo build
           target/debug/blinkwright -C firmware/freertos build
           target/debug/blinkwright -C firmware/microbit build
-          command -v qemu-system-arm
+          qemu-system-arm --version
           test -s firmware/demo/build/motor-control.elf
           test -s firmware/freertos/build/tasks.elf
           test -s firmware/microbit/build/running-light.elf
       - name: Build generated Arm projects with CMake alone
+        if: steps.changes.outputs.code == 'true'
         run: |
           set -eu
           cli="$PWD/target/debug/blinkwright"
@@ -154,19 +113,62 @@ jobs:
             )
           done
       - name: Run workspace and check for skipped Arm tests
+        if: steps.changes.outputs.code == 'true'
         run: |
           set -o pipefail
           export BLINKWRIGHT_THREADS="$PWD/firmware/freertos"
           cargo test --locked --workspace --no-fail-fast -- --show-output 2>&1 | tee "$RUNNER_TEMP/tests.log"
-          # Vendor libraries and the ESP emulator fixture are optional on hosted Macs.
+          # Vendor libraries and the ESP emulator fixture are optional here.
           if grep -Ei 'skipped: (QEMU|BLINKWRIGHT_THREADS|clangd)' "$RUNNER_TEMP/tests.log"; then
             exit 1
           fi
-      - name: Check generated documentation
+      # Only what `main` saves can be read everywhere. The crates of the project
+      # are built again each time, so they would only make it larger.
+      - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' && steps.changes.outputs.code == 'true'
+        run: cargo clean --workspace
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' && steps.changes.outputs.code == 'true'
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+  # What only macOS shows. It blocks nothing, because hosted Macs are sometimes
+  # not free for a long time.
+  mac:
+    needs: linux
+    # Minutes on macOS cost ten times as much in a private repository.
+    if: >-
+      needs.linux.outputs.code == 'true' && (inputs.mac ||
+      ((github.event_name == 'pull_request' || github.ref == 'refs/heads/main') &&
+      github.event_name != 'workflow_dispatch' && !github.event.repository.private))
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: cache
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: mac-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'rust-toolchain.toml') }}
+          restore-keys: mac-
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - run: cargo clippy --locked -p gui --features measure -- -D warnings
+      - run: cargo build --locked -p gui -p cli
+      - name: Run workspace and check for skipped tests
         run: |
-          cargo xtask features
-          cargo xtask hardware
-          git diff --exit-code -- README.md docs
+          set -o pipefail
+          PATH="$(dirname "$(xcrun --find clangd)"):$PATH"
+          cargo test --locked --workspace --no-fail-fast -- --show-output 2>&1 | tee "$RUNNER_TEMP/tests.log"
+          if grep -Ei 'skipped: clangd' "$RUNNER_TEMP/tests.log"; then
+            exit 1
+          fi
       # Only what `main` saves can be read everywhere. The crates of the project
       # are built again each time, so they would only make it larger.
       - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'

@@ -43,6 +43,7 @@ Ubuntu 24.04 with GNOME, **only in a virtual machine**.
 - Blinkwright installed the same tools and STM32CubeProgrammer, but not the nRF Connect SDK. Projects for STM32, Zephyr and ESP-IDF were built.
 - The buttons for the [rights of probes](commands.md#rights-on-linux) and for the ESP32 emulator work with `apt`. Other package managers were not tried.
 - Ubuntu 24.04 has QEMU 8.2, which is too old. Version 10.2.1 and 11.2 work.
+- The tests of the workspace, also those with the emulated chip, pass on Ubuntu 26.04 on GitHub's machines. The package was not tried there.
 
 ## Projects of other tools
 
