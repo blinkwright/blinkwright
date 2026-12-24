@@ -56,7 +56,11 @@ fn parse(line: &str) -> Option<Menu> {
     let (_, line) = line.split_once(" -E env ")?;
     let words = words(line);
     let split = words.iter().position(|word| !word.contains('='))?;
-    let (variables, command) = words.split_at(split);
+    let (variables, mut command) = words.split_at(split);
+    // On Windows, Zephyr puts the terminal of Git in front if it is installed.
+    if command[0].to_lowercase().ends_with("winpty.exe") {
+        command = &command[1..];
+    }
     let variables = variables.iter().filter_map(|word| word.split_once('='));
     let after = |name: &str| {
         let place = command.iter().position(|word| word == name)?;
@@ -125,6 +129,19 @@ mod tests {
         ];
         let found = menu.environment.iter().map(|(k, v)| (&**k, &**v));
         assert!(found.eq(wanted));
+    }
+
+    #[test]
+    fn skips_the_terminal_of_git() {
+        let menu = parse(
+            "  COMMAND = C:\\WINDOWS\\system32\\cmd.exe /C \"cd /D C:\\b && C:\\cmake.exe -E env A=1 \
+             \"C:/Program$ Files/Git/usr/bin/winpty.exe\" C:/venv/python.exe \
+             C:/z/scripts/kconfig/menuconfig.py C:/z/Kconfig\"",
+        )
+        .unwrap();
+        assert_eq!(menu.python, Path::new("C:/venv/python.exe"));
+        assert_eq!(menu.library, Some("C:/z/scripts/kconfig".into()));
+        assert_eq!(menu.root, "C:/z/Kconfig");
     }
 
     #[test]

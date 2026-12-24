@@ -32,6 +32,7 @@ Windows 11, without the rights of an administrator.
 - The tests of the workspace, the window, and all boards of the table.
 - The [installer](decisions.md#29-the-packages-for-windows-and-linux): it installs, installs over itself, refuses while the window is open, and leaves nothing behind. What it installed passed the checks of `test-board` on a NUCLEO-F401RE, a NUCLEO-F446RE, an nRF54L15-DK and an ESP32-C6 Feather.
 - Blinkwright installed the Arm GNU compiler, CMake, Ninja, clangd, LLVM, the drivers for the STM32F0 and F4, the Pico SDK, ESP-IDF, Zephyr and the nRF Connect SDK. Projects were built with all of them.
+- The options, devices and pins of a Zephyr project were read, changed and built.
 - STM32CubeMX and STM32CubeMX2 created projects, which were built. One of STM32CubeMX ran on its board.
 
 ## Tried on Linux
@@ -86,4 +87,5 @@ The [roadmap](roadmap.md) has the work that is left, step by step. The nearest:
 ### Projects
 
 - Projects of IAR that use a linker file or a chip name of IAR's own installation cannot be imported for GCC.
+- Zephyr cannot build a project in a folder with a space in its path, on Windows also not with an accent.
 - The first mistake in a devicetree hides the others, because Zephyr's own library stops there.
