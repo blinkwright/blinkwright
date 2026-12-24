@@ -5,7 +5,7 @@ Help with firmware, debugging, build systems, the window, documents and tests on
 ## Before you start
 
 - [AGENTS.md](AGENTS.md) has the rules for code and documents, for people and AI assistants alike.
-- [docs/status.md](docs/status.md) tells what is being worked on, and the known problems.
+- [docs/status.md](docs/status.md) tells what was tried, what comes next, and the known problems.
 - [docs/features.md](docs/features.md) lists every function with its state.
 - For a large change, open an issue first, so that nobody works for nothing.
 

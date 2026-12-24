@@ -4,7 +4,7 @@
 | --- | --- | --- |
 | [demo](demo) | Emulated STM32F407 | Everything without an operating system. Most tests use it |
 | [microbit](microbit) | Emulated nRF51822 | The flash controller of Nordic chips |
-| [boards](boards) | Real boards: Nucleo, nRF52-DK and ESP32-C6 Feather | Interrupts, sleep, serial port, text over SWO |
+| [boards](boards) | Real boards of ST, Nordic, Raspberry Pi and Adafruit | Interrupts, sleep, serial port, text over SWO |
 | [freertos](freertos) | Emulated STM32F407 | Threads of FreeRTOS. The first build downloads the kernel |
 | [threadx](threadx) | Emulated STM32F407 | Threads of ThreadX. The first build downloads the kernel |
 | [zephyr](zephyr) | Emulated Arm board, or any board of Zephyr. Tested on the nRF52-DK and the nRF54L15-DK | Threads of Zephyr |

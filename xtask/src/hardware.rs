@@ -197,6 +197,9 @@ impl Registry {
                 writeln!(page, "| `{}` | {} |", check.id, check.name).unwrap();
             }
         }
+        if let Some(open) = self.never_by_hand() {
+            writeln!(page, "\nNo result has these yet: {open}.").unwrap();
+        }
         page.push_str("\n## Results\n");
         if self.result.is_empty() {
             page.push_str("\nNo real board was tested yet.\n");
@@ -207,6 +210,18 @@ impl Registry {
             self.entry(entry, &mut page);
         }
         page
+    }
+
+    /// "All passed" in the table is only about the checks of the command.
+    fn never_by_hand(&self) -> Option<String> {
+        let has = |id: &String| {
+            let mut results = self.result.iter();
+            results.any(|one| one.passed.contains(id) || one.failed.contains_key(id))
+        };
+        let open = self.check.iter().filter(|check| check.by == By::Hand);
+        let open = open.filter(|check| !has(&check.id));
+        let names: Vec<_> = open.map(|check| format!("`{}`", check.id)).collect();
+        (!names.is_empty()).then(|| names.join(", "))
     }
 
     fn entry(&self, entry: &Entry, page: &mut String) {

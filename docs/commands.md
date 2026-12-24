@@ -51,6 +51,7 @@ Project names start with an ASCII letter and contain up to 64 ASCII letters, dig
 | `nucleo-f031k6-hal` | HAL blink, STM32CubeF0 1.12.0 | Same CMake commands |
 | `nucleo-f401re-hal`, `nucleo-f446re-hal` | HAL blink, STM32CubeF4 1.28.3 | Same CMake commands |
 | `nrf52dk/nrf52832` | Zephyr LED blink | `west build -b nrf52dk/nrf52832` |
+| `pico`, `pico2` | Pico SDK LED blink, see [Raspberry Pi Pico](#raspberry-pi-pico) | `cmake -B build -G Ninja -DPICO_BOARD=<id> && cmake --build build`, with `PICO_SDK_PATH` set |
 | `esp32c6-feather`, `esp32` | ESP-IDF serial greeting | `idf.py build` with the ESP-IDF environment active |
 
 The `--board` argument accepts any starter ID, including chip IDs. For example, run `blinkwright new sensor --board stm32f401cc`. Select the exact part and check memory.ld against your hardware, especially when using a bootloader. Changing the debug chip does not regenerate the linker script. For `zephyr`, select a board in project settings before building or use `west build -b` with your own board.
@@ -115,7 +116,7 @@ If a build fails, its output ends with *What to do*, and *Problems* leads to the
 
 ### Projects from VS Code
 
-Open the folder of a project that was made with the nRF Connect extension. Its boards in `boards/` or `boards/<manufacturer>/` are found, also if `CMakeLists.txt` does not name them, and if there is only one, it is chosen. No file of the project is changed for this. A project for an older Zephyr may need changes for the installed version, which the first build explains. Or build it with the version it was made for:
+Open the folder of a project that was made with the nRF Connect extension. Its boards in `boards/` or `boards/<manufacturer>/` are found, also if `CMakeLists.txt` does not name them, and if there is only one, it is chosen. No file of the project is changed for this. A project for an older Zephyr may need changes for the installed version, which the first build explains. Or build it with the [version it was made for](#versions-of-the-nrf-connect-sdk).
 
 ### What a project needs
 
@@ -213,7 +214,7 @@ On the command line, `blinkwright install --board nucleo-f446re` does the same. 
 
 The drivers of other vendors for Zephyr are left out, because they are large. A project for one of their boards gets them with one button, see [What a project needs](#what-a-project-needs).
 
-Installed and built with on macOS with an Apple processor: Zephyr for the nRF52832 and the nRF54L15, ESP-IDF for the ESP32 and the ESP32-C6. On Windows 11 both were installed, see the [status](status.md#tried-on-windows). On Ubuntu 24.04 both were installed too, and built programs for the nRF52832, the nRF54L15, the ESP32-C3 and the ESP32-C6, see the [status](status.md#tried-on-linux).
+Both were installed and built programs on macOS, Windows 11 and Ubuntu 24.04, see the [status](status.md).
 
 Programs of ESP-IDF run without a board in the emulator of Espressif. On Linux, **ESP32 emulator** in *Settings → Tools* and `blinkwright install esp-emulator` install it, 34 MB, together with SDL2 and the other libraries that it needs. The libraries come from the package manager, so Linux asks for your password if one is missing. This works with `apt`, on Debian and Ubuntu. On other systems the message names the libraries. On macOS and Windows, install it with `idf_tools.py install qemu-riscv32 qemu-xtensa`.
 

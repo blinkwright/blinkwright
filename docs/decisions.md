@@ -6,8 +6,6 @@ Each entry is marked **Decided** or **Open**.
 
 **Decided, 18 December 2026: Blinkwright**, in full Blinkwright IDE. *Blink* is the LED program everyone writes first. A *wright* is a craftsman who builds, as in *shipwright*.
 
-Checked on the same day: no exact or similar mark in [TMview](https://www.tmdn.org/tmview/), and .com, .dev, .org, .io, .eu, crates.io, npm, PyPI, Homebrew and the GitHub account name were free. Nothing has been registered yet. TMview is not an official register, so a trade mark professional should check classes 9 and 42 before the public launch.
-
 ## 2. Licence
 
 **Decided, 22 December 2026: MIT OR Apache-2.0**, at the choice of the user. All dependencies had a licence that fits, by what their packages declare.
@@ -39,7 +37,7 @@ To be measured on hardware: whether our driver and ST's API can share one ST-LIN
 A working prototype in `apps/gui` confirmed the choice on macOS, see [architecture](architecture.md#10-performance-targets) for the measurements.
 
 - **Accepted risk:** GPUI is pre-1.0, so updates can break our code. Versions are pinned exactly, and the GUI holds no debug logic, so it can be replaced.
-- **Still to check:** the prototype on real Windows and Linux computers.
+- **Since then** it was used on Windows 11 and in a virtual machine with Ubuntu too. A computer with Linux of its own is still to be tried.
 
 egui was rejected because it has no complete code editor. Slint was rejected because we would have to build the code editor ourselves.
 
@@ -120,7 +118,7 @@ The Pico SDK is put together in the same way, from Raspberry Pi's release and th
 
 **The user installs it.** The emulator needs QEMU. The QEMU project itself publishes only its source, and refers to Homebrew and MacPorts on macOS and to MSYS2 or Stefan Weil's installers on Windows.
 
-The owner allowed the packages of the xPack project, which need no installer. Both newest ones, 9.2.4 and 8.2.6, were tried on an Apple Silicon Mac against the tests of the emulated chip, which all pass with QEMU 11.2 from Homebrew:
+The packages of the xPack project need no installer. Both newest ones, 9.2.4 and 8.2.6, were tried on an Apple Silicon Mac against the tests of the emulated chip, which all pass with QEMU 11.2 from Homebrew:
 
 - The first data breakpoint that is hit stops QEMU for good. It does not even answer a request to halt. Other machines and options did not help.
 - What the debugger writes to a peripheral is lost, although QEMU says that it was written.
@@ -133,7 +131,7 @@ An emulator that hangs is worse than one that must be installed, so `blinkwright
 
 A checker of our own would take years to become as good. Cppcheck is free, reads the calls of the compiler, and its addon knows most rules. The user installs it.
 
-- **Off until the project wants it.** The owner decided this: most users do not need MISRA C, and 156 rules at once hide the few findings that matter. So nothing shows it before it is switched on, and it begins with a small profile.
+- **Off until the project wants it.** Most users do not need MISRA C, and 156 rules at once hide the few findings that matter. So nothing shows it before it is switched on, and it begins with a small profile.
 - **The newest edition is the default.** Cppcheck 2.23 can report by the editions of 2012, 2023 and 2025. The numbers of checked rules were counted in its source. Count again when Cppcheck changes: the rules of its addon, those in `idMappingMisraC`, and the lists of the editions.
 - **Two checks are our own.** 8.18 and 8.19 need only the structure of a file, so they are in `crates/client/src/analysis/later.rs`. 11.11 and 19.3, also new in 2025, need the types and the flow of the data. They are not checked, and the list does not show them.
 - **The descriptions are our own.** MISRA sells the texts of the rules and allows no copies.
@@ -163,7 +161,7 @@ Starters exist only for a few chips, because each needs its own memory layout an
 
 ## 21. Projects of Keil and IAR get another compiler
 
-Their compilers cost money and run only on some systems. The owner asked for a way without them, so the import converts a project for the Arm GNU compiler.
+Their compilers cost money and run only on some systems. So the import converts a project for the Arm GNU compiler.
 
 - **The table of interrupts comes from the startup file of the project**, and the memory from its settings or its linker file. So no package of the manufacturer is needed, and a changed table stays changed.
 - **Nothing of the project is changed.** Words that GCC does not know, such as `__weak` or `__irq`, are explained to it in a header of our own.
@@ -172,7 +170,7 @@ Their compilers cost money and run only on some systems. The owner asked for a w
 
 ## 22. No PlatformIO
 
-PlatformIO is a framework of its own, with its own compilers, packages and boards. The owner decided not to support it: Blinkwright works with the software of the manufacturers. A folder with only a `platformio.ini` has no build command here. If it is also a project of ESP-IDF, it is opened as one.
+PlatformIO is a framework of its own, with its own compilers, packages and boards. It is not supported: Blinkwright works with the software of the manufacturers. A folder with only a `platformio.ini` has no build command here. If it is also a project of ESP-IDF, it is opened as one.
 
 ## 23. Makefiles are built as they are
 

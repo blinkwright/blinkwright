@@ -45,6 +45,7 @@ Without `--record`, the exit code tells whether a check failed, for automated te
 
 | Board | Name | What it would show |
 | --- | --- | --- |
+| Adafruit ESP32 Feather | `esp32-jlink` | The first Xtensa chip with a debugger. Uploads, resets and text over its serial port worked, without a debugger |
 | nRF9151-DK | `nrf91-jlink` | Programs beside a secure part (TrustZone) |
 | nRF54LM20-DK | `nrf54-jlink` | The larger nRF54L |
 | NUCLEO-C5A3ZG | `stm32-stlink-onboard` | STM32C5 with a Cortex-M33, an STLINK-V3, and projects of STM32CubeMX2. Set aside: the USB connection of this board fails |
@@ -88,6 +89,8 @@ Without `--record`, the exit code tells whether a check failed, for automated te
 | `crash` | Write to address 0xFFFFFFF0 in the program. The window explains the fault and shows the line |
 | `serial` | Read and send text in the Serial panel |
 | `window` | An hour of work in the window: edit, build, debug, live values, plot |
+
+No result has these yet: `unplug-probe`, `power-off`, `sleep`, `crash`, `serial`, `window`.
 
 ## Results
 

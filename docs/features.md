@@ -7,7 +7,7 @@
 | | Meaning |
 | --- | --- |
 | ● Done | Works. The link opens the test or the picture that shows it |
-| ◐ Preview | Can be tried, but was not tested on real hardware |
+| ◐ Preview | Can be tried, but a test is missing. The note says which |
 | ○ Planned | Not there yet |
 
 ## Files and workspace
@@ -31,7 +31,7 @@
 | Replace in the whole project | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
 | Two files side by side | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
 | Application menu on Windows and Linux<br><sub>Works on Windows 11, and on Ubuntu 24.04 in a virtual machine</sub> | ◐ Preview | Editor |
-| Built-in terminal<br><sub>Tested on macOS, and on Windows with PowerShell and cmd. Not tried on Linux. Programs do not get mouse clicks yet</sub> | ◐ Preview | Build and projects |
+| Built-in terminal<br><sub>Tested on macOS, and on Windows with PowerShell and cmd. On Linux only the tests with a real shell passed. Programs do not get mouse clicks yet</sub> | ◐ Preview | Build and projects |
 
 ## Version control
 
@@ -95,15 +95,15 @@
 | --- | --- | --- |
 | Find connected probes<br><sub>Tested with J-Link, two ST-LINK/V2-1 at once and an ESP32-C6</sub> | [● Done](../crates/probe/src/discovery.rs) | Run control |
 | Identify an STM32 without reset or halt<br><sub>Tested on a NUCLEO-F401RE and a NUCLEO-F031K6 with their ST-LINK</sub> | [● Done](../crates/probe/src/target.rs) | Run control |
-| J-Link: full control<br><sub>SEGGER's library. Tested with the J-Link on an nRF52-DK and an nRF54L15-DK, and with the ST-LINK of three STM32 boards turned into a J-Link. An external J-Link was not tried</sub> | [● Done](../crates/probe-jlink/src/transport.rs) | Run control |
+| J-Link: full control<br><sub>SEGGER's library. Tested with the J-Link on an nRF52-DK and an nRF54L15-DK, and with the ST-LINK of three STM32 boards turned into a J-Link. An external J-Link was tried with a Raspberry Pi Pico, not with an STM32</sub> | [● Done](../crates/probe-jlink/src/transport.rs) | Run control |
 | ST-LINK/V2, V2-1, V3: full control<br><sub>Our own driver. ST-LINK/V2-1 passed all checks on three Nucleo and Discovery boards. V2 and V3 wait for a test</sub> | ◐ Preview | Run control |
 | Attach to a running program without reset<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](../apps/cli/tests/debugging.rs) | Run control |
 | Window, command line and assistants share one session | [● Done](../apps/cli/tests/debugging.rs) | Run control |
-| Debug on an emulated chip, without a board<br><sub>QEMU, for STM32F4</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Run control |
+| Debug on an emulated chip, without a board<br><sub>QEMU, with a demo for the STM32F4. Also an nRF51, boards of Zephyr that QEMU knows, and the ESP32, C3 and S3 with the QEMU of Espressif</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Run control |
 | Raspberry Pi Pico: build, program and debug the RP2040 and RP2350<br><sub>Projects of the pico-sdk and a starter: build, choice of the board, registers, and upload over USB with picotool. Built for pico, pico2 and pico2_w, also on Windows. picotool and pioasm are installed with the SDK. Debugging with a J-Link and the upload over USB were tried on a Pico with Windows, where no driver is needed. The RP2350 was not tried, and the Debug Probe is not supported yet</sub> | ◐ Preview | More hardware |
 | Share an ST-LINK with other ST programs<br><sub>ST-LINK server protocol</sub> | ○ Planned | More hardware |
 | Several cores in one session | ○ Planned | More hardware |
-| RISC-V | ○ Planned | More hardware |
+| RISC-V chips besides those of Espressif | ○ Planned | More hardware |
 
 ## Nordic, ESP32 and Zephyr
 
@@ -130,13 +130,13 @@
 | Zephyr: several builds side by side, with their own board, overlays and options | ○ Planned | Zephyr without a second IDE |
 | Zephyr: programs for several cores and with MCUboot through sysbuild, and signed images | ○ Planned | Zephyr without a second IDE |
 | Zephyr: explain errors of the devicetree and of Kconfig, and lead to the place<br><sub>Also what is missing in Zephyr, in the C library or in the memory. Nine kinds of errors were made on purpose with Zephyr 4.5 on macOS</sub> | [● Done](../crates/engine/src/explain/tests.rs) | Zephyr without a second IDE |
-| Install and choose versions of the nRF Connect SDK for each project<br><sub>From 2.8.0 on, about 3 GB each. Version 3.4.3 was installed on macOS and built a program, and a project of 2025 was built unchanged with 2.9.1. Not tried on Windows and Linux</sub> | [● Done](../crates/client/src/sdk.rs) | Zephyr without a second IDE |
+| Install and choose versions of the nRF Connect SDK for each project<br><sub>From 2.8.0 on, about 3 GB each. Version 3.4.3 was installed on macOS and built a program, and a project of 2025 was built unchanged with 2.9.1. On Windows, 3.4.3 was installed too and built a program. Not tried on Linux</sub> | [● Done](../crates/client/src/sdk.rs) | Zephyr without a second IDE |
 | Find the modules of Zephyr that a project needs, and install a missing one with a button<br><sub>Those of its options in prj.conf and those that the last build missed. SEGGER and MCUboot were installed with west on macOS, in the window and on the command line, and then built. Not tried on Windows and Linux</sub> | [● Done](../crates/tools/src/modules.rs) | Zephyr without a second IDE |
 | Start a project from a sample of Zephyr or of the nRF Connect SDK<br><sub>Those for the chosen board first. The Bluetooth UART sample was built for the nRF54L15-DK, not run on it</sub> | [● Done](../crates/client/src/samples.rs) | Zephyr without a second IDE |
 | Zephyr: update a program over a serial port or Bluetooth with MCUmgr | ○ Planned | Zephyr without a second IDE |
 | Zephyr: run tests with Twister, emulated and on a board | ○ Planned | Zephyr without a second IDE |
-| ESP32: program through USB or a serial port<br><sub>Through Espressif's own tools. Tested on an ESP32-C6 both ways, and through the serial port of an emulated ESP32-C3</sub> | [● Done](../crates/engine/tests/esp.rs) | Nordic, ESP32 and Zephyr |
-| ESP32: open and build ESP-IDF projects<br><sub>With the installed ESP-IDF. Built, programmed and debugged on an ESP32-C6</sub> | [● Done](../crates/project/src/system.rs) | Nordic, ESP32 and Zephyr |
+| ESP32: program through USB or a serial port<br><sub>Through Espressif's own tools. Tested on an ESP32-C6 both ways, on an original ESP32 through its serial port, and on an emulated ESP32-C3</sub> | [● Done](../crates/engine/tests/esp.rs) | Nordic, ESP32 and Zephyr |
+| ESP32: open and build ESP-IDF projects<br><sub>With the installed ESP-IDF. Built, programmed and debugged on an ESP32-C6. Built also for the ESP32, the C3 and the S3</sub> | [● Done](../crates/project/src/system.rs) | Nordic, ESP32 and Zephyr |
 | ESP32: serial monitor that explains a crash with source lines<br><sub>Tested on an ESP32-C6: the lines of a crash were right</sub> | [● Done](../crates/engine/tests/session.rs) | Nordic, ESP32 and Zephyr |
 | ESP32: find, explain and change the options of ESP-IDF<br><sub>Tried with ESP-IDF 6.1 on macOS. Older versions were not tried</sub> | [● Done](../crates/engine/src/config/mod.rs) | Nordic, ESP32 and Zephyr |
 | Serial port of any board: read and write text | [● Done](../crates/engine/tests/session.rs) | Nordic, ESP32 and Zephyr |
@@ -198,16 +198,16 @@
 | Function | Status | Step |
 | --- | --- | --- |
 | Build with CMake and Ninja, errors linked to the source<br><sub>The wanted build command can be set in the project</sub> | [● Done](../crates/engine/tests/session.rs) | Build and projects |
-| Cancel a build and prevent automatic programming<br><sub>Tested on macOS with GUI, CLI and MCP clients</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Build and projects |
+| Cancel a build and prevent automatic programming<br><sub>The tests pass on macOS, Windows and Linux. Those with an assistant over MCP do not run on Windows</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Build and projects |
 | Download the Arm GNU compiler, CMake and Ninja, with a fixed version | [● Done](../crates/tools/src/install.rs) | Build and projects |
-| Download the LLVM compiler for Arm<br><sub>Optional. A starter and the demo were built and debugged on the emulated chip, and the board program at -O2 passed all checks on a NUCLEO-F401RE. On Windows the package built a starter for the NUCLEO-F401RE. The one for Linux was not tried</sub> | ◐ Preview | Build and projects |
+| Download the LLVM compiler for Arm<br><sub>Optional. A starter and the demo were built and debugged on the emulated chip, and the board program at -O2 passed all checks on a NUCLEO-F401RE. On Windows and Ubuntu the package built a starter for the NUCLEO-F401RE</sub> | ◐ Preview | Build and projects |
 | Program, verify and erase flash<br><sub>Tested on a NUCLEO-F446RE with J-Link. Only an STM32 can be erased as a whole, tested with J-Link and ST-LINK</sub> | [● Done](../crates/engine/tests/session.rs) | Build and projects |
 | Write external flash of the emulated STM32F405 and F407<br><sub>Only the debugger sees it. QEMU has no such memory for the program</sub> | [● Done](../crates/engine/tests/session.rs) | Build and projects |
 | Write external flash of an STM32, with ST's loaders<br><sub>Through STM32CubeProgrammer with an ST-LINK. Tested on an STM32F746G-DISCO. J-Link uses SEGGER's own loaders, which were not tried</sub> | [● Done](../crates/probe-stlink/src/programmer.rs) | Build and projects |
 | Read the option bytes and protection of an STM32<br><sub>Never writes. All values of an STM32F401 and an STM32F031 were the same as in STM32CubeProgrammer. Other chips were not tried</sub> | [● Done](../crates/peripherals/src/options.rs) | Build and projects |
 | Change option bytes and protection of the emulated STM32F405 and F407 | [● Done](../crates/engine/tests/session.rs) | Build and projects |
 | Change option bytes and protection of real chips<br><sub>Always ask first. Never set protection level 2, which is for ever</sub> | ○ Planned | Build and projects |
-| Install everything that the chosen board needs with one button<br><sub>With sizes, and with ST's licence, which the user accepts. ST's HAL and CMSIS for the F0 and F4 and the Pico SDK too. Waits for a complete installation of STM32CubeProgrammer. J-Link from SEGGER's website, then found by itself</sub> | ◐ Preview | Build and projects |
+| Install everything that the chosen board needs with one button<br><sub>With sizes, and with ST's licence, which the user accepts. ST's HAL and CMSIS for the F0 and F4 and the Pico SDK too. Several packages at once were installed with it on Windows. STM32CubeProgrammer was installed only on Ubuntu and on the command line, not yet with the button. J-Link from SEGGER's website, then found by itself</sub> | ◐ Preview | Build and projects |
 | Install missing build tools for a starter and recheck its SDK<br><sub>Versioned host packages, ST's drivers for the F0 and F4, the Pico SDK, Zephyr 4.5.1 and ESP-IDF 6.1.1 in GUI, CLI and MCP. Zephyr and ESP-IDF were installed on macOS, Windows and Ubuntu</sub> | [● Done](../crates/tools/src/platforms.rs) | Build and projects |
 | Linux: install the rights for debug probes and the ESP32 emulator with a button<br><sub>The system asks for the password. Pressed on Ubuntu 24.04 in a virtual machine, with a stand-in for the password. The libraries of the emulator need apt</sub> | ◐ Preview | Build and projects |
 | Check local tools before creating a project<br><sub>Check Cube package versions, detect Zephyr and ESP-IDF versions and verify stable ESP-IDF targets offline.</sub> | [● Done](../crates/tools/src/sdk.rs) | Build and projects |
@@ -231,7 +231,7 @@
 | Open CubeMX and other project formats as text or in a registered tool<br><sub>CubeMX is found by itself. For others the system decides, or the user chooses an application for each kind of file</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Build and projects |
 | Run external static analysis with MISRA C and other safety rule profiles<br><sub>clang-tidy for all own files of the last build, with findings in the list of problems, on the command line and over MCP. The GCC analyzer for STM32 starters. With Cppcheck, 157 of the 201 rules of MISRA C:2025, or 158 of those of 2012 and 2023, some only in part. Off until the project switches it on. The project chooses the edition and the rules. This is no proof that a program follows MISRA C</sub> | [● Done](../apps/cli/tests/starters.rs) | Build and projects |
 | New project from a chip or a board<br><sub>Welcome screen, searchable targets, compatible applications, destination validation and optional first build. For all other STM32, CubeMX or CubeMX2 creates it, tried for the STM32F411RE and the STM32C5A3ZG on macOS</sub> | [● Done](../apps/cli/tests/starters.rs) | Build and projects |
-| New Zephyr project for any Nordic board of the installed Zephyr<br><sub>An empty program or a blinking light. Built with Zephyr 4.5 on macOS for boards with an nRF51, nRF52, nRF53, nRF54L, nRF54H and nRF91, not run on them. A chip without a board needs one of its own, which is planned</sub> | [● Done](../crates/tools/src/boards.rs) | Targets and project settings |
+| New Zephyr project for any Nordic board of the installed Zephyr<br><sub>An empty program or a blinking light. Built with Zephyr 4.5 on macOS for boards with an nRF51, nRF52, nRF53, nRF54L, nRF54H and nRF91, not run on them. A chip without a board needs a board of your own, which Blinkwright can make</sub> | [● Done](../crates/tools/src/boards.rs) | Targets and project settings |
 | New Zephyr projects for the boards of other manufacturers<br><sub>The same list and generator as for Nordic. Built only for the NUCLEO-F401RE, not run on it. The last page names drivers that the installed Zephyr lacks</sub> | ◐ Preview | Targets and project settings |
 | STM32 HAL blink starters with pinned CubeF0 and CubeF4 packages<br><sub>Those for the F031K6, F401RE and F446RE ran on their boards: the LED pin changed every 500 ms</sub> | [● Done](../crates/engine/tests/stm32.rs) | Build and projects |
 | STM32 HAL projects for all families, without STM32CubeMX<br><sub>Choose any STM32, and Blinkwright downloads HAL and CMSIS of its family from ST's repositories on GitHub, at a fixed version, and writes a project with startup code, memory layout and clock. ST has these repositories for 16 families from the F0 to the WL, and newer ones. Its examples there can be offered as a start. First G0, G4, L4, F1, F3 and F7. Chips with two cores, TrustZone or without flash come last. The window says nothing about which chips were tried: hardware.md has that list</sub> | ○ Planned | Build and projects |
@@ -240,7 +240,7 @@
 | Stack use by call path, without running<br><sub>Arm Cortex-M and 32-bit RISC-V. Compared with GCC for M0, M4, M33 and six kinds of RISC-V. Calls through pointers, recursion and the ROM are named, not counted</sub> | [● Done](../crates/project/src/stack/tests.rs) | Trace and timing |
 | Create and open projects of STM32CubeMX2<br><sub>The CMake export, with its chip, build, registers and generated files. Generated again without its window. Tried on macOS and Windows with projects for the STM32C5A3ZG, also generated again, and on macOS with Debug and Release. They were built but not run on a chip. With TrustZone, projects for the STM32G564RE were built as secure and as non-secure, but not run. The export for Keil (CMSIS solution) cannot be opened</sub> | ◐ Preview | More hardware |
 | Recognise a project of another tool, and list what it needs and what is missing<br><sub>Zephyr, nRF Connect SDK, ESP-IDF, Pico SDK, STM32CubeMX, STM32CubeIDE, Keil, IAR, CMake and make. Compared with the builds of 14 real projects on macOS. A compiler that a makefile names by a path of another computer is replaced for the build</sub> | [● Done](../apps/cli/tests/starters.rs) | Open any project |
-| Install everything that an opened project needs with one button<br><sub>Tried on macOS with missing parts of Zephyr. A whole SDK and several tools at once were not tried from an opened project, nor on Windows and Linux. The J-Link software, make, Git and Python come from their websites</sub> | ◐ Preview | Open any project |
+| Install everything that an opened project needs with one button<br><sub>Tried on macOS with missing parts of Zephyr. On Windows it installed the Pico SDK with all its tools, Zephyr and ESP-IDF, and the projects were built. On Linux only the rules for probes and the ESP32 emulator were tried. The J-Link software, make, Git and Python come from their websites</sub> | ◐ Preview | Open any project |
 | One page for all packages and SDKs: install, see their size, keep several versions, remove<br><sub>Only the nRF Connect SDK can be installed in a version of choice. SDKs of other programs are shown, not removed. Tried on macOS with small packages made for the test, not on Windows and Linux</sub> | [● Done](../crates/tools/src/packages.rs) | Open any project |
 | Build projects of Keil and IAR with the Arm GNU compiler<br><sub>The import writes a startup file and a linker script from those of the project. Two of the built programs were started with the emulated chip, none on a board. Compiled libraries and assembly are left out with a note. Chips other than STM32 only from Keil</sub> | ◐ Preview | Open any project |
 | Build projects of Keil and IAR with their own compiler, for those who have a licence | ○ Planned | Open any project |
@@ -268,10 +268,10 @@
 
 | Function | Status | Step |
 | --- | --- | --- |
-| SWO: messages, interrupts and program counter<br><sub>Tested on an STM32F4 with J-Link and ST-LINK, and on an nRF52832 with J-Link</sub> | [● Done](../crates/trace/src/lib.rs) | Trace and timing |
-| Record each access to a variable<br><sub>Up to four at once on Cortex-M3, M4 and M7, over SWO. Tested on an STM32F4 with J-Link and ST-LINK, and on an nRF52832 with J-Link</sub> | [● Done](../crates/engine/src/accesses.rs) | Trace and timing |
-| One timeline for interrupts, tasks, variables and messages<br><sub>Over SWO. Tested on an STM32F4 with J-Link and ST-LINK, and on an nRF52832 with J-Link, also with FreeRTOS and Zephyr. Messages over RTT have no time and are not in it</sub> | [● Done](../crates/engine/src/timeline.rs) | Trace and timing |
-| Where the time goes, by function and interrupt<br><sub>Tested on an STM32F4 with J-Link and ST-LINK, and on an nRF52832 with J-Link</sub> | [● Done](../crates/engine/src/timing.rs) | Trace and timing |
+| SWO: messages, interrupts and program counter<br><sub>Tested on an STM32F4 and F7 with J-Link and ST-LINK, and on an nRF52832 with J-Link</sub> | [● Done](../crates/trace/src/lib.rs) | Trace and timing |
+| Record each access to a variable<br><sub>Up to four at once on Cortex-M3, M4 and M7, over SWO. Tested on an STM32F4 and F7 with J-Link and ST-LINK, and on an nRF52832 with J-Link</sub> | [● Done](../crates/engine/src/accesses.rs) | Trace and timing |
+| One timeline for interrupts, tasks, variables and messages<br><sub>Over SWO. Tested on an STM32F4 and F7 with J-Link and ST-LINK, and on an nRF52832 with J-Link, also with FreeRTOS and Zephyr. Messages over RTT have no time and are not in it</sub> | [● Done](../crates/engine/src/timeline.rs) | Trace and timing |
+| Where the time goes, by function and interrupt<br><sub>Tested on an STM32F4 and F7 with J-Link and ST-LINK, and on an nRF52832 with J-Link</sub> | [● Done](../crates/engine/src/timing.rs) | Trace and timing |
 | FreeRTOS: tasks with their stacks and state<br><sub>Emulated Cortex-M3, M4 and M33, ESP32, ESP32-C3 and S3. Tested on an ESP32-C6 and a NUCLEO-F401RE</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Trace and timing |
 | Heap of FreeRTOS and newlib: blocks, their owners, free pieces and damage<br><sub>Emulated Cortex-M4. newlib-nano and heap_4 also on a NUCLEO-F401RE</sub> | [● Done](../crates/engine/tests/session.rs) | Trace and timing |
 | Queues, semaphores, mutexes and timers of FreeRTOS and Zephyr<br><sub>Emulated Cortex-M4. Tested with FreeRTOS on an STM32F446 with J-Link and an STM32F401 with ST-LINK, and with Zephyr on an nRF52832 with J-Link</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Trace and timing |

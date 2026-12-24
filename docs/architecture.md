@@ -77,11 +77,9 @@ blinkwright/
   xtask/               Development tasks, such as `cargo xtask check`
 ```
 
-Planned: a timeline on top of `trace`.
-
 ### Dependency rules
 
-CI will enforce these rules:
+Each change keeps these rules:
 
 1. `api` contains messages and no logic.
 2. `apps/gui`, `apps/cli` and `mcp` reach hardware only through `client`.
@@ -95,7 +93,7 @@ We use official vendor software where it offers a complete debug interface, and 
 
 | Probe | Route | Reason |
 | --- | --- | --- |
-| J-Link | SEGGER's library, loaded from the user's installation | Complete and fast: run control, flash, RTT, SWO, High-Speed Sampling |
+| J-Link | SEGGER's library, loaded from the user's installation | Complete and fast: run control, flash, RTT, SWO |
 | ST-LINK/V2, V2-1, V3: debugging | Our own USB driver | ST's programming API has no halt, step, breakpoint, register or SWO function |
 | ST-LINK/V2, V2-1, V3: programming | STM32CubeProgrammer, from the user's installation | Covers all STM32 families, external memories, option bytes and protection |
 | Flash beside an STM32 | ST's loaders, which come with STM32CubeProgrammer. `crates/probe/src/external.rs` reads what they tell about their memory | A loader belongs to one board, and ST delivers 88 of them |
@@ -106,7 +104,7 @@ We use official vendor software where it offers a complete debug interface, and 
 
 The `Probe` trait has the operations that a debugger needs: read and write memory while the core runs, halt, run, step, registers, breakpoints, reset and program. `crates/probe/src/cortex_m.rs` builds most of them from memory access alone, because the debug registers of Cortex-M are memory mapped. ST-LINK uses this shared code. J-Link uses SEGGER's own functions.
 
-Later, each probe will state its abilities, such as SWO or High-Speed Sampling, so that clients can explain what is missing. They will never test for a probe by name.
+Later, each probe will state its abilities, such as SWO, so that clients can explain what is missing. They will never test for a probe by name.
 
 ### Emulated chip
 
@@ -128,7 +126,7 @@ The driver switches off automatic firmware updates, so connecting never changes 
 
 | To add | You write | Recompile? |
 | --- | --- | --- |
-| A chip in a supported family | A target file, or import a CMSIS-Pack | No |
+| A chip in a supported family | Nothing. Name the chip in the project | No |
 | Peripheral registers | Name an SVD file in the project. Those of STM32CubeIDE are found by themselves, and those of Nordic are downloaded at the first use | No |
 | A board | A short TOML file: chip, probe, clock, SWO pin | No |
 | A probe | One crate. Memory access alone is enough to start | Yes |
@@ -137,16 +135,16 @@ The driver switches off automatic firmware updates, so connecting never changes 
 | An RTOS | A file in `crates/engine/src/threads` that reads kernel structures through symbols | Yes |
 | A heap | A reader in `crates/engine/src/heap.rs`, with the variable that only this heap has | Yes |
 
-Every backend must pass the same conformance suite, which runs on the emulated chip and against real boards on a hardware runner.
+Every backend must pass the same checks: `blinkwright test-board`, on the emulated chip and on real boards.
 
 Third-party plugins come later, as separate processes that speak a documented protocol. Rust has no stable binary interface, so loading plugin libraries directly would break with each compiler release.
 
-Vendor packs and SVD files are downloaded from the vendor when needed. They enter `targets/` only after their licence has been checked.
+Vendor packs and SVD files are downloaded from the vendor when needed. They are not part of this repository.
 
 ## 5. Engine API
 
 - **Control:** JSON-RPC 2.0 over a Unix socket or a Windows named pipe. It is easy to inspect and to use from other languages.
-- **Data:** samples arrive in the same connection, in batches of about 60 per second. This is enough for 1000 samples per second. Trace will need a faster way.
+- **Data:** samples arrive in the same connection, in batches of about 60 per second. This is enough for 1000 samples per second.
 - **Versioning:** client and engine exchange versions on connection. An incompatible client gets a clear error.
 - **Access:** the socket is restricted to the current user. There is no network port by default.
 
@@ -171,7 +169,7 @@ Reading variables while the firmware runs is the feature users judge first.
 3. Samples get a host timestamp and go into a fixed-size ring buffer.
 4. Clients receive batches at display rate, whatever the sampling rate is.
 
-J-Link can sample inside the probe through High-Speed Sampling, which gives more regular timing. Other probes use repeated reads from the computer.
+All probes use repeated reads from the computer. Planned: a J-Link can sample inside the probe (High-Speed Sampling), which gives more regular timing.
 
 Rules:
 
@@ -243,7 +241,7 @@ Design choices, approved on 18 December 2026:
 
 ## 10. Performance targets
 
-Targets are goals to be measured in CI. The prototype was measured on 18 December 2026 on an Apple M2 Pro with a 120 Hz screen, in a 1440 by 900 window. That was before completion, search and settings were added. Since then only the time to draw a frame was measured again: 3.4 ms median, 4.9 ms at 99%.
+Targets are goals. The prototype was measured on 18 December 2026 on an Apple M2 Pro with a 120 Hz screen, in a 1440 by 900 window. That was before completion, search and settings were added. Since then only the time to draw a frame was measured again: 3.4 ms median, 4.9 ms at 99%.
 
 | Measure | Target | Prototype |
 | --- | --- | --- |
@@ -253,8 +251,8 @@ Targets are goals to be measured in CI. The prototype was measured on 18 Decembe
 | Idle CPU | close to 0% | 0% in four of seven runs of 8 to 10 s. Up to 5% in the others, when memory use also dropped |
 | Memory | none set | 110 to 142 MB |
 | Key press to screen | under 16 ms | Not measured |
-| Open a 50 MB ELF with debug information | under 1 s | Not built yet |
-| Step, including refreshed views | under 50 ms | Not built yet |
+| Open a 50 MB ELF with debug information | under 1 s | Not measured |
+| Step, including refreshed views | under 50 ms | Not measured |
 
 The live view showed three variables at 1000 samples per second each. To repeat the measurement:
 
@@ -267,4 +265,4 @@ BLINKWRIGHT_MEASURE=/tmp cargo run --release -p gui --features measure -- firmwa
 - **Unit tests** for decoding and parsing, from recorded data.
 - **Emulated chip** for the engine, the command line and the window, which debug the demo program without hardware. These tests are skipped if QEMU is missing.
 - **Hardware tests** on real boards with J-Link and ST-LINK.
-- **CI** on macOS, Windows and Linux.
+- **CI** on Windows and Linux. The job for macOS runs once the repository is public.

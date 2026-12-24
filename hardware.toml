@@ -81,6 +81,11 @@ wiring = "TCK, TMS, TDI, TDO and GND. The pins are in docs/commands.md"
 # Boards that are here and wait for their first test, the most useful first.
 
 [[waiting]]
+board = "Adafruit ESP32 Feather"
+setup = "esp32-jlink"
+brings = "The first Xtensa chip with a debugger. Uploads, resets and text over its serial port worked, without a debugger"
+
+[[waiting]]
 board = "nRF9151-DK"
 setup = "nrf91-jlink"
 brings = "Programs beside a secure part (TrustZone)"

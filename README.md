@@ -2,8 +2,8 @@
 
 <h1>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/logo-dark.svg">
-    <img src="assets/brand/logo-light.svg" alt="Blinkwright IDE" width="430">
+    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/readme-dark.png">
+    <img src="assets/brand/readme-light.png" alt="Blinkwright IDE" width="430">
   </picture>
 </h1>
 
@@ -31,7 +31,7 @@
 </p>
 
 > [!NOTE]
-> **Early development.** The application and board-free debugging can be tried on macOS, Windows and Linux today. Selected physical board and probe combinations have been tested through the CLI. Broader hardware validation and release packaging are still in progress. See the [current status](docs/status.md) and [hardware evidence](docs/hardware.md).
+> **Early development.** The application and board-free debugging can be tried on macOS, Windows and Linux today. Selected physical board and probe combinations have been tested. Broader hardware validation and release packaging are still in progress. See the [current status](docs/status.md) and [hardware evidence](docs/hardware.md).
 
 ## What Blinkwright does
 
@@ -41,7 +41,7 @@ Blinkwright brings firmware editing, toolchain orchestration and low-level inspe
 | --- | --- |
 | Source breakpoints, watchpoints, stepping, call stacks, disassembly, core registers, memory and SVD peripheral fields. Inspect variables while firmware runs and plot or record samples at the reported acquisition rate. | Native workspace, syntax highlighting, clangd completion and diagnostics, symbol navigation, references and rename. File previews for Markdown, Intel HEX, linker scripts and maps. |
 | **Build & project management** | **Hardware & automation** |
-| Offline starters for bare-metal STM32, STM32 HAL, Zephyr and ESP-IDF. CMake profiles, ordered build hooks, linker memory regions with reserved ranges, map comparisons and binary search. | Native probe backends, serial monitoring, RTT and selected SWO features. A CLI and an MCP server use the same debug session as the desktop application. |
+| Offline starters for bare-metal STM32, STM32 HAL, Zephyr, ESP-IDF and the Pico SDK. CMake profiles, ordered build hooks, linker memory regions with reserved ranges, map comparisons and binary search. | Native probe backends, serial monitoring, RTT and selected SWO features. A CLI and an MCP server use the same debug session as the desktop application. |
 
 <p align="center"><sub>Implemented features range from demonstrated capabilities to development previews. See the <a href="docs/features.md">complete feature registry</a> for individual evidence and limitations.</sub></p>
 
@@ -105,7 +105,7 @@ blinkwright new sensor --board stm32f401cc
 blinkwright -C sensor build
 ```
 
-The wizard guides target selection and checks the tools before creation. One button installs the compiler, CMake, Ninja, STM32CubeProgrammer, the STM32Cube drivers for the F0 and F4, the Pico SDK, Zephyr and ESP-IDF if they are missing. STM32CubeProgrammer needs you to accept the licence of ST. The J-Link software comes from its vendor. Standalone project files remain buildable with the corresponding toolchain outside the IDE.
+The wizard guides target selection and checks the tools before creation. One button installs what is missing, such as the compiler or an SDK. The J-Link software comes from its vendor. Standalone project files remain buildable with the corresponding toolchain outside the IDE.
 
 A folder that was made with STM32CubeIDE, STM32CubeMX, Keil µVision, IAR, the nRF Connect SDK, Zephyr, ESP-IDF or the Pico SDK, or that has [a makefile](docs/commands.md#projects-with-a-makefile), opens with **File → Open Folder**. Blinkwright lists what the project needs, and one button installs what is missing, such as a compiler, a version of the nRF Connect SDK or a module of Zephyr. In a terminal, `blinkwright needs --install` does the same. **Settings → Packages** shows how much room the installed SDKs take and removes those you no longer need. What was tried with real projects, and what does not work yet, is in the [current status](docs/status.md).
 
@@ -118,34 +118,19 @@ Blinkwright integrates vendor software where available, including SEGGER J-Link,
 | Family / environment | Development path |
 | --- | --- |
 | STM32 | Bare-metal or HAL starters, Arm GNU, CMake and Ninja. [Arm's LLVM compiler](docs/commands.md#building-with-llvm) is optional. ST-LINK or J-Link. Create projects for other STM32 with CubeMX or CubeMX2, or open existing CMake projects of both, and makefiles. [Import projects](docs/commands.md#importing-a-project-of-another-tool) of STM32CubeIDE, Keil µVision and IAR, and build them with Arm GNU. |
-| Raspberry Pi RP2040, RP2350 | Projects of the Pico SDK: build, upload over USB with picotool, and debug with a J-Link. Both were tried on a Pico with an RP2040. The RP2350 was not tried yet. |
+| Raspberry Pi RP2040, RP2350 | Projects of the Pico SDK: build, upload over USB with picotool, and debug with a J-Link. |
 | Nordic nRF | Zephyr boards, your own boards and samples. [Versions of the nRF Connect SDK](docs/commands.md#versions-of-the-nrf-connect-sdk) side by side, one for each project. Projects of its extension for VS Code open as they are. J-Link and supported ST-LINK workflows. |
 | ESP32 | ESP-IDF starters, Espressif OpenOCD and USB or external JTAG as appropriate for the device. |
 | Emulated targets | QEMU-backed firmware development and regression tests without physical hardware. |
 
-### Physical boards tested
+### What was tested
 
-The following combinations have recorded CLI hardware tests. Individual checks, firmware, probe versions and limitations are documented in the [hardware log](docs/hardware.md).
+Blinkwright runs on macOS with Apple Silicon, Windows and Linux.
 
-| Board | Probe / connection |
-| --- | --- |
-| NUCLEO-F446RE | On-board ST-LINK converted to J-Link |
-| NUCLEO-F401RE | On-board ST-LINK/V2-1 |
-| NUCLEO-F031K6 | On-board ST-LINK/V2-1 |
-| STM32F746G-DISCO | On-board ST-LINK/V2-1, and the same probe converted to J-Link |
-| nRF52-DK | On-board J-Link, including Zephyr |
-| nRF54L15-DK | On-board J-Link, with Zephyr. Application core only, without SWO |
-| Adafruit ESP32-C6 Feather | Native USB debug connection |
+- [Tested boards, systems and known problems](docs/status.md)
+- [Results of each check on real boards](docs/hardware.md)
 
-Other targets and probe combinations are in development. Select the exact chip and probe in project settings and consult the hardware evidence before working on an unfamiliar device. Vendor SDKs and probe libraries come from the user's installation.
-
-### Development platforms
-
-| Platform | Verification |
-| --- | --- |
-| macOS / Apple Silicon | Desktop and CLI development, automated tests and recorded board tests |
-| Windows 11 | Desktop and CLI built and used with the emulated chip, automated tests. Seven boards passed the checks that suit them, see the [status](docs/status.md) |
-| Ubuntu 24.04 | Desktop and CLI built and used with the emulated chip, automated tests, in a virtual machine only. Two boards passed the checks that suit them, and Zephyr and ESP-IDF were installed and built with, see the [status](docs/status.md) |
+Look there before you work with a chip or probe that is new to you, and select the exact chip and probe in the project settings.
 
 ## One engine, three interfaces
 
@@ -212,20 +197,11 @@ watch = ["motor.speed_rpm", "motor.current_ma", "motor.duty"]
 
 The feature registry is generated from `features.toml` and ties completed items to tests or screenshots. The hardware log keeps physical evidence separate from emulator results.
 
-[All features](docs/features.md) · [Roadmap](docs/roadmap.md) · [Current status](docs/status.md) · [Delivery plan](docs/delivery.md)
+[All features](docs/features.md) · [Roadmap](docs/roadmap.md) · [Current status](docs/status.md)
 
 ## Repository guide
 
-| Directory | Responsibility |
-| --- | --- |
-| [`apps/gui`](apps/gui) | Native desktop application and workspace interface |
-| [`apps/cli`](apps/cli) | Command line, engine entry point and board tests |
-| [`crates/engine`](crates/engine) | Target ownership, build orchestration and debugging sessions |
-| [`crates/api`](crates/api) · [`crates/client`](crates/client) | Versioned local protocol and shared client |
-| [`crates/probe`](crates/probe) · [`crates/probe-jlink`](crates/probe-jlink) · [`crates/probe-stlink`](crates/probe-stlink) | Shared probe interfaces and native debug drivers |
-| [`crates/project`](crates/project) · [`crates/tools`](crates/tools) | Project configuration, starters and SDK/tool discovery |
-| [`crates/mcp`](crates/mcp) | Machine-facing debug and project tools |
-| [`firmware`](firmware) | Reproducible demos and hardware test firmware |
+`apps` has the window and the command line, `crates` the engine and its parts, `firmware` the programs for tests, and `docs` the documents. The [architecture](docs/architecture.md#2-repository-layout) explains each folder.
 
 ## Contributing
 
@@ -249,7 +225,7 @@ Build outputs and caches are local development artifacts. Cargo's `target/` and 
 - [CLI and MCP reference](docs/commands.md)
 - [Hardware test matrix](docs/hardware.md)
 - [Research and vendor references](docs/research.md)
-- [Decisions and delivery checklist](docs/decisions.md)
+- [Decisions and their reasons](docs/decisions.md)
 
 ## License
 

@@ -12,9 +12,8 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 ### Work to do
 
-1. Find references, rename a symbol and list the symbols of a file, through clangd.
-2. Remember open tabs and breakpoints, and recover unsaved text after a crash.
-3. Give Windows and Linux an application menu, and try the window on both.
+1. Look at the menus and at everyday editing on a computer with Linux of its own. So far only a virtual machine was used.
+2. Names for screen readers on all buttons and fields.
 
 ### Functions
 
@@ -60,7 +59,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 ### Work to do
 
-1. Run the tests of the emulated chip on real boards with J-Link and ST-LINK/V2.
+1. Test an ST-LINK/V2 and an STLINK-V3 with `blinkwright test-board`.
 
 ### Functions
 
@@ -90,9 +89,8 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 ### Work to do
 
-1. Search, fill, compare and save memory.
-2. Disassembly, the use of the stack, and memory shown as variables.
-3. Offer each function in the command line at the same time as in the window.
+1. Do the checks by hand of docs/hardware.md, such as pulling the cable while a program runs.
+2. Run 100 connections and eight hours of live values with a measurement of the memory.
 
 ### Functions
 
@@ -132,9 +130,11 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 ### Work to do
 
-1. Download toolchains with a fixed version and checksum.
-2. Program flash through SEGGER's library and ST's programming API.
-3. Templates for chips and boards, and import of STM32CubeMX projects.
+1. HAL projects for all families of STM32, without STM32CubeMX.
+2. Change option bytes on real chips, with a plan that the user confirms.
+3. Install everything for a board with one button on a computer that has nothing yet, and STM32CubeProgrammer too.
+4. Show the compiler calls of a project that was never configured.
+5. More rules of CERT C, and exceptions of MISRA C with a reason.
 
 ### Functions
 
@@ -184,11 +184,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 ### Work to do
 
-1. Read a repository without starting any program that it names. The design is in docs/git.md.
-2. Mark changed lines, compare them and undo one change.
-3. Commit files or parts of them, with the hooks and signatures of the user.
-4. Branches, stash and history. Then clone, fetch, pull, push and conflicts.
-5. Connect it with the firmware: the commit on the chip, and the flash and RAM that a change costs.
+1. Clone, pull and push with servers on the internet, and answer their questions for a password on Windows and Linux.
 
 ### Functions
 
@@ -219,8 +215,9 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 ### Work to do
 
-1. Try the MCP server with several assistants, and let the window start it.
+1. Try the MCP server with several assistants.
 2. Examples for automated tests on real hardware.
+3. Guide tests on boards of the community, with a report that the user reads before sending it.
 
 ### Functions
 
@@ -237,9 +234,9 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 ### Work to do
 
-1. nRF5x first: its Arm cores use the drivers that exist already.
-2. Open, build and debug Zephyr projects through Zephyr's own tool `west`.
-3. Program ESP32 chips through Espressif's own tools, then debug them.
+1. Debug an original ESP32 with a J-Link or an ESP-Prog.
+2. Keep the radio of an nRF5x alive at a breakpoint, and unlock a protected chip after a question.
+3. Test the other families: nRF53, nRF91, and the H and P families of the ESP32.
 
 ### Functions
 
@@ -270,9 +267,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 ### Work to do
 
-1. Receive SWO from both probes and write our own decoder.
-2. Put interrupts, tasks, variables and messages on one time axis.
-3. Read tasks, stacks and objects of an RTOS.
+1. Repeat the timing on more boards. An nRF54L and an STLINK-V3 were not tried.
 
 ### Functions
 
@@ -294,15 +289,17 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 ### Work to do
 
-1. A second core architecture, to prove that the structure holds.
-2. Import projects from STM32CubeIDE, Keil and IAR.
+1. Several cores in one session, such as those of the RP2040 and the nRF5340.
+2. Debug an RP2350, and support the Debug Probe of Raspberry Pi.
+3. RISC-V chips besides those of Espressif.
+4. Run imported projects of STM32CubeIDE, Keil and IAR on real boards.
 
 ### Functions
 
 - [ ] Raspberry Pi Pico: build, program and debug the RP2040 and RP2350 *(preview)*
 - [ ] Share an ST-LINK with other ST programs
 - [ ] Several cores in one session
-- [ ] RISC-V
+- [ ] RISC-V chips besides those of Espressif
 - [ ] Create and open projects of STM32CubeMX2 *(preview)*
 - [ ] Import STM32CubeIDE, Keil and IAR projects *(preview)*
 - [ ] Power measurement
@@ -336,11 +333,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 ### Work to do
 
-1. Nordic with Zephyr first: a new project offers every Nordic board and chip of the installed Zephyr, not only the nRF52, and works like the one for STM32. Then the same for other manufacturers.
-2. Make one catalog of targets for a new project, the project settings, the command line and MCP. It joins the chips of J-Link, ST-LINK, CubeMX, Zephyr, ESP-IDF and the Pico SDK, without doubles, and groups them by manufacturer and family.
-3. Let the user choose every target of the catalog. Show for each what is possible: create a project, build, write and debug, with which probe, and whether it was tested on a real board. If something is missing, say what to install or connect.
-4. Separate the settings of the IDE from those of the project, each with its own window and its own entry in the menu.
-5. Bring what belongs to the project into its window: target, probe, memory and linker, build, options of Kconfig, devices and pins, and code analysis. The other places only lead there.
+1. Build and run new Zephyr projects for boards of more manufacturers than Nordic.
 
 ### Functions
 
@@ -360,14 +353,10 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 ### Work to do
 
-1. Boards of your own first. Copy a board that exists or begin with a chip, then choose name, pins, clocks, memory and partitions. The board lies in the project, so Git keeps it and nobody edits the files of Zephyr.
-2. Help while typing in devicetree and `prj.conf`: names, values and explanations from the bindings and Kconfig of the installed Zephyr, and mistakes before the build.
-3. Draw the partitions of the flash like the memory of an STM32, with MCUboot, its two slots and the settings.
-4. Keep several builds side by side: other boards, debug and release, with their own overlays and options. Then images for several cores through sysbuild.
-5. Tell in plain words why a build failed: a missing node in the devicetree, an option without its dependency, or a board that is not known.
-6. Install the nRF Connect SDK in the version that a project needs, and start projects from the samples of the installed SDK.
-7. Update over a serial port or Bluetooth through MCUmgr, and run the tests of a project with Twister, emulated and on the board.
-8. Try each function with a board of another manufacturer before it is called done.
+1. Draw the partitions of the flash like the memory of an STM32, with MCUboot, its two slots and the settings.
+2. Keep several builds side by side: other boards, debug and release, with their own overlays and options. Then images for several cores through sysbuild.
+3. Update over a serial port or Bluetooth through MCUmgr, and run the tests of a project with Twister, emulated and on the board.
+4. Try each function with a board of another manufacturer, and an own board on a real chip.
 
 ### Functions
 
@@ -393,12 +382,10 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 ### Work to do
 
-1. Recognise each project by its files: which tool made it, which chip or board, which SDK in which version, which compiler and which packages. Show it in one list with what is there and what is missing.
-2. Install the missing parts from that list, with their size and licence, and never ask the user to open a terminal. Several versions of an SDK can stay side by side, and each project remembers its own.
-3. One place for all packages and SDKs, with what is installed, what it is for, how much space it takes, and a way to remove it.
-4. Build projects of Keil and IAR: with their own program if it is installed, or with the Arm GNU compiler, which begins to work. Still missing: compiled libraries, assembly, linker files with more than the usual regions, and the part of FreeRTOS for GCC.
-5. Design each page for two people. A beginner sees one clear next step and a safe choice. A professional sees versions, paths and commands behind one click, and can change them.
-6. Test with real projects from GitHub, a fixed commit of each: STM32CubeMX with CMake and with a makefile, STM32CubeIDE, Keil, IAR, nRF Connect SDK, Zephyr, Pico SDK and ESP-IDF. Write down for each what worked without help.
+1. Build projects of Keil and IAR with their own program if it is installed. With the Arm GNU compiler, compiled libraries, assembly, unusual linker files and the part of FreeRTOS for GCC are still missing.
+2. Install a whole SDK and several tools from an opened project on Linux too.
+3. Open and build a fixed list of real projects from GitHub as a test: STM32CubeMX with CMake and with a makefile, STM32CubeIDE, Keil, IAR, nRF Connect SDK, Zephyr, Pico SDK and ESP-IDF.
+4. Walk through each page as a beginner and as a professional, or better with people of both kinds.
 
 ### Functions
 

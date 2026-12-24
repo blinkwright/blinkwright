@@ -65,7 +65,25 @@ The interface is what makes Blinkwright better than other IDEs, so clarity comes
 
 - A function is `done` only with a test or a picture as proof. What debugs real chips stays `preview` until it was tested on them.
 - Never write that something works on a chip or probe that was not tested.
-- Update `docs/status.md` at the end of each piece of work. Then read `README.md` and the page in `docs` about the changed part, and correct what is no longer true.
+- Documents are part of the work. A change is finished only when the pages that it touches are true again, in the same commit:
+
+  | What changed | What to update |
+  | --- | --- |
+  | A function, or its proof | `features.toml`, then `cargo xtask features` |
+  | Work of the roadmap is finished or added | `work` of the step in `features.toml`, then `cargo xtask features` |
+  | A test on a real board | `hardware.toml`, then `cargo xtask hardware`, and the boards in `docs/status.md` |
+  | A system was tried, a problem is known or solved, other work comes next | `docs/status.md` |
+  | A command, an MCP tool, a setting, or what the user does in the window | `docs/commands.md` |
+  | A crate, a rule between crates, the protocol | `docs/architecture.md` |
+  | A choice with a reason, or one that is no longer true | `docs/decisions.md` |
+  | Version control | `docs/git.md` |
+  | A trap that cost time | *Learned the hard way* on this page |
+
+- Before a commit, search the documents for the names of what changed, and correct or remove what is no longer true. Also remove "not tried" and "planned" when it was done.
+- `README.md` says what Blinkwright is and how to begin. What changes often, such as lists of boards, versions, results and limits, stands only in `docs`, and the README links to it. Change it only if the start, the main functions or a link changes.
+- Each fact stands in one place. Other pages link to it.
+- `docs/status.md` is for users and stays short. What was changed belongs in the commit message.
+- The repository is written for everybody. Leave out names of people, what stands on your desk, business plans and notes about how the work went.
 - Do not edit `docs/features.md`, `docs/roadmap.md` and `docs/hardware.md`. They are generated.
 
 ## Learned the hard way

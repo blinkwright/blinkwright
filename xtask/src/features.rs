@@ -184,7 +184,7 @@ impl Registry {
              **{} of {} done**, {} in preview. The order of work is in the [roadmap](roadmap.md).\n\n\
              | | Meaning |\n| --- | --- |\n\
              | {} | Works. The link opens the test or the picture that shows it |\n\
-             | {} | Can be tried, but was not tested on real hardware |\n\
+             | {} | Can be tried, but a test is missing. The note says which |\n\
              | {} | Not there yet |\n",
             count.done,
             count.total,

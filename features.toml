@@ -5,7 +5,7 @@
 #
 # status:
 #   "planned"  not there yet
-#   "preview"  can be tried, but was not tested on real hardware
+#   "preview"  can be tried, but a test is missing. `note` says which
 #   "done"     works. `proof` names the test, or the picture in docs/images, that shows it
 #
 # A feature without `status` is planned. Steps are in the order of work.
@@ -15,9 +15,8 @@ id = "editor"
 name = "Editor"
 goal = "Write and navigate firmware without needing another editor."
 work = [
-  "Find references, rename a symbol and list the symbols of a file, through clangd.",
-  "Remember open tabs and breakpoints, and recover unsaved text after a crash.",
-  "Give Windows and Linux an application menu, and try the window on both.",
+  "Look at the menus and at everyday editing on a computer with Linux of its own. So far only a virtual machine was used.",
+  "Names for screen readers on all buttons and fields.",
 ]
 
 [[step]]
@@ -25,7 +24,7 @@ id = "run"
 name = "Run control"
 goal = "Click beside a line in the window, and a real board stops there."
 work = [
-  "Run the tests of the emulated chip on real boards with J-Link and ST-LINK/V2.",
+  "Test an ST-LINK/V2 and an STLINK-V3 with `blinkwright test-board`.",
 ]
 
 [[step]]
@@ -33,9 +32,8 @@ id = "inspect"
 name = "Live inspection"
 goal = "See and change every variable, register and byte of a running board."
 work = [
-  "Search, fill, compare and save memory.",
-  "Disassembly, the use of the stack, and memory shown as variables.",
-  "Offer each function in the command line at the same time as in the window.",
+  "Do the checks by hand of docs/hardware.md, such as pulling the cable while a program runs.",
+  "Run 100 connections and eight hours of live values with a measurement of the memory.",
 ]
 
 [[step]]
@@ -43,9 +41,11 @@ id = "build"
 name = "Build and projects"
 goal = "From a new folder to a program running on the board, with nothing else installed by hand."
 work = [
-  "Download toolchains with a fixed version and checksum.",
-  "Program flash through SEGGER's library and ST's programming API.",
-  "Templates for chips and boards, and import of STM32CubeMX projects.",
+  "HAL projects for all families of STM32, without STM32CubeMX.",
+  "Change option bytes on real chips, with a plan that the user confirms.",
+  "Install everything for a board with one button on a computer that has nothing yet, and STM32CubeProgrammer too.",
+  "Show the compiler calls of a project that was never configured.",
+  "More rules of CERT C, and exceptions of MISRA C with a reason.",
 ]
 
 [[step]]
@@ -53,11 +53,7 @@ id = "versions"
 name = "Version control"
 goal = "See, commit and exchange changes with Git without leaving the window, and without ever losing work."
 work = [
-  "Read a repository without starting any program that it names. The design is in docs/git.md.",
-  "Mark changed lines, compare them and undo one change.",
-  "Commit files or parts of them, with the hooks and signatures of the user.",
-  "Branches, stash and history. Then clone, fetch, pull, push and conflicts.",
-  "Connect it with the firmware: the commit on the chip, and the flash and RAM that a change costs.",
+  "Clone, pull and push with servers on the internet, and answer their questions for a password on Windows and Linux.",
 ]
 
 [[step]]
@@ -65,8 +61,9 @@ id = "automate"
 name = "Automation"
 goal = "A script or an AI assistant works on the same session as you, within limits you set."
 work = [
-  "Try the MCP server with several assistants, and let the window start it.",
+  "Try the MCP server with several assistants.",
   "Examples for automated tests on real hardware.",
+  "Guide tests on boards of the community, with a report that the user reads before sending it.",
 ]
 
 [[step]]
@@ -74,9 +71,9 @@ id = "wireless"
 name = "Nordic, ESP32 and Zephyr"
 goal = "Program and debug an nRF5x or an ESP32 board as easily as an STM32, with or without Zephyr."
 work = [
-  "nRF5x first: its Arm cores use the drivers that exist already.",
-  "Open, build and debug Zephyr projects through Zephyr's own tool `west`.",
-  "Program ESP32 chips through Espressif's own tools, then debug them.",
+  "Debug an original ESP32 with a J-Link or an ESP-Prog.",
+  "Keep the radio of an nRF5x alive at a breakpoint, and unlock a protected chip after a question.",
+  "Test the other families: nRF53, nRF91, and the H and P families of the ESP32.",
 ]
 
 [[step]]
@@ -84,9 +81,7 @@ id = "trace"
 name = "Trace and timing"
 goal = "See what the firmware did over time, not only where it is now."
 work = [
-  "Receive SWO from both probes and write our own decoder.",
-  "Put interrupts, tasks, variables and messages on one time axis.",
-  "Read tasks, stacks and objects of an RTOS.",
+  "Repeat the timing on more boards. An nRF54L and an STLINK-V3 were not tried.",
 ]
 
 [[step]]
@@ -94,8 +89,10 @@ id = "reach"
 name = "More hardware"
 goal = "More chips, probes and existing projects."
 work = [
-  "A second core architecture, to prove that the structure holds.",
-  "Import projects from STM32CubeIDE, Keil and IAR.",
+  "Several cores in one session, such as those of the RP2040 and the nRF5340.",
+  "Debug an RP2350, and support the Debug Probe of Raspberry Pi.",
+  "RISC-V chips besides those of Espressif.",
+  "Run imported projects of STM32CubeIDE, Keil and IAR on real boards.",
 ]
 
 [[step]]
@@ -115,11 +112,7 @@ id = "targets"
 name = "Targets and project settings"
 goal = "Choose any chip or board by its manufacturer, and find everything about a project in one place."
 work = [
-  "Nordic with Zephyr first: a new project offers every Nordic board and chip of the installed Zephyr, not only the nRF52, and works like the one for STM32. Then the same for other manufacturers.",
-  "Make one catalog of targets for a new project, the project settings, the command line and MCP. It joins the chips of J-Link, ST-LINK, CubeMX, Zephyr, ESP-IDF and the Pico SDK, without doubles, and groups them by manufacturer and family.",
-  "Let the user choose every target of the catalog. Show for each what is possible: create a project, build, write and debug, with which probe, and whether it was tested on a real board. If something is missing, say what to install or connect.",
-  "Separate the settings of the IDE from those of the project, each with its own window and its own entry in the menu.",
-  "Bring what belongs to the project into its window: target, probe, memory and linker, build, options of Kconfig, devices and pins, and code analysis. The other places only lead there.",
+  "Build and run new Zephyr projects for boards of more manufacturers than Nordic.",
 ]
 
 [[step]]
@@ -127,14 +120,10 @@ id = "zephyr"
 name = "Zephyr without a second IDE"
 goal = "Do everything that a Zephyr project needs in Blinkwright: first for Nordic, then for each chip that Zephyr knows."
 work = [
-  "Boards of your own first. Copy a board that exists or begin with a chip, then choose name, pins, clocks, memory and partitions. The board lies in the project, so Git keeps it and nobody edits the files of Zephyr.",
-  "Help while typing in devicetree and `prj.conf`: names, values and explanations from the bindings and Kconfig of the installed Zephyr, and mistakes before the build.",
   "Draw the partitions of the flash like the memory of an STM32, with MCUboot, its two slots and the settings.",
   "Keep several builds side by side: other boards, debug and release, with their own overlays and options. Then images for several cores through sysbuild.",
-  "Tell in plain words why a build failed: a missing node in the devicetree, an option without its dependency, or a board that is not known.",
-  "Install the nRF Connect SDK in the version that a project needs, and start projects from the samples of the installed SDK.",
   "Update over a serial port or Bluetooth through MCUmgr, and run the tests of a project with Twister, emulated and on the board.",
-  "Try each function with a board of another manufacturer before it is called done.",
+  "Try each function with a board of another manufacturer, and an own board on a real chip.",
 ]
 
 [[step]]
@@ -142,12 +131,10 @@ id = "any-project"
 name = "Open any project"
 goal = "Open a folder made with another tool, see what it needs, get that with one button, and build. For STM32, Nordic, Raspberry Pi Pico and ESP32."
 work = [
-  "Recognise each project by its files: which tool made it, which chip or board, which SDK in which version, which compiler and which packages. Show it in one list with what is there and what is missing.",
-  "Install the missing parts from that list, with their size and licence, and never ask the user to open a terminal. Several versions of an SDK can stay side by side, and each project remembers its own.",
-  "One place for all packages and SDKs, with what is installed, what it is for, how much space it takes, and a way to remove it.",
-  "Build projects of Keil and IAR: with their own program if it is installed, or with the Arm GNU compiler, which begins to work. Still missing: compiled libraries, assembly, linker files with more than the usual regions, and the part of FreeRTOS for GCC.",
-  "Design each page for two people. A beginner sees one clear next step and a safe choice. A professional sees versions, paths and commands behind one click, and can change them.",
-  "Test with real projects from GitHub, a fixed commit of each: STM32CubeMX with CMake and with a makefile, STM32CubeIDE, Keil, IAR, nRF Connect SDK, Zephyr, Pico SDK and ESP-IDF. Write down for each what worked without help.",
+  "Build projects of Keil and IAR with their own program if it is installed. With the Arm GNU compiler, compiled libraries, assembly, unusual linker files and the part of FreeRTOS for GCC are still missing.",
+  "Install a whole SDK and several tools from an opened project on Linux too.",
+  "Open and build a fixed list of real projects from GitHub as a test: STM32CubeMX with CMake and with a makefile, STM32CubeIDE, Keil, IAR, nRF Connect SDK, Zephyr, Pico SDK and ESP-IDF.",
+  "Walk through each page as a beginner and as a professional, or better with people of both kinds.",
 ]
 
 [[area]]
@@ -168,7 +155,7 @@ features = [
   { id = "project-replace", step = "editor", status = "done", proof = "replaces_in_open_and_closed_files", name = "Replace in the whole project" },
   { id = "split", step = "editor", status = "done", proof = "two_files_stay_side_by_side", name = "Two files side by side" },
   { id = "menus", step = "editor", status = "preview", name = "Application menu on Windows and Linux", note = "Works on Windows 11, and on Ubuntu 24.04 in a virtual machine" },
-  { id = "terminal", step = "build", status = "preview", name = "Built-in terminal", note = "Tested on macOS, and on Windows with PowerShell and cmd. Not tried on Linux. Programs do not get mouse clicks yet" },
+  { id = "terminal", step = "build", status = "preview", name = "Built-in terminal", note = "Tested on macOS, and on Windows with PowerShell and cmd. On Linux only the tests with a real shell passed. Programs do not get mouse clicks yet" },
 ]
 
 [[area]]
@@ -226,15 +213,15 @@ name = "Probes and targets"
 features = [
   { id = "list-probes", step = "run", status = "done", proof = "recognises_known_probes", name = "Find connected probes", note = "Tested with J-Link, two ST-LINK/V2-1 at once and an ESP32-C6" },
   { id = "identify", step = "run", status = "done", proof = "identifies_an_stm32_with_a_cortex_m0", name = "Identify an STM32 without reset or halt", note = "Tested on a NUCLEO-F401RE and a NUCLEO-F031K6 with their ST-LINK" },
-  { id = "jlink", step = "run", status = "done", proof = "a_target_error_keeps_the_session_and_the_next_reply", name = "J-Link: full control", note = "SEGGER's library. Tested with the J-Link on an nRF52-DK and an nRF54L15-DK, and with the ST-LINK of three STM32 boards turned into a J-Link. An external J-Link was not tried" },
+  { id = "jlink", step = "run", status = "done", proof = "a_target_error_keeps_the_session_and_the_next_reply", name = "J-Link: full control", note = "SEGGER's library. Tested with the J-Link on an nRF52-DK and an nRF54L15-DK, and with the ST-LINK of three STM32 boards turned into a J-Link. An external J-Link was tried with a Raspberry Pi Pico, not with an STM32" },
   { id = "stlink", step = "run", status = "preview", name = "ST-LINK/V2, V2-1, V3: full control", note = "Our own driver. ST-LINK/V2-1 passed all checks on three Nucleo and Discovery boards. V2 and V3 wait for a test" },
   { id = "attach", step = "run", status = "done", proof = "tests_a_board", name = "Attach to a running program without reset", note = "Tested on a NUCLEO-F401RE with its ST-LINK" },
   { id = "engine", step = "run", status = "done", proof = "debugs_from_the_command_line", name = "Window, command line and assistants share one session" },
-  { id = "emulated", step = "run", status = "done", proof = "debugs_the_demo", name = "Debug on an emulated chip, without a board", note = "QEMU, for STM32F4" },
+  { id = "emulated", step = "run", status = "done", proof = "debugs_the_demo", name = "Debug on an emulated chip, without a board", note = "QEMU, with a demo for the STM32F4. Also an nRF51, boards of Zephyr that QEMU knows, and the ESP32, C3 and S3 with the QEMU of Espressif" },
   { id = "pico", step = "reach", status = "preview", name = "Raspberry Pi Pico: build, program and debug the RP2040 and RP2350", note = "Projects of the pico-sdk and a starter: build, choice of the board, registers, and upload over USB with picotool. Built for pico, pico2 and pico2_w, also on Windows. picotool and pioasm are installed with the SDK. Debugging with a J-Link and the upload over USB were tried on a Pico with Windows, where no driver is needed. The RP2350 was not tried, and the Debug Probe is not supported yet" },
   { id = "stlink-sharing", step = "reach", name = "Share an ST-LINK with other ST programs", note = "ST-LINK server protocol" },
   { id = "multicore", step = "reach", name = "Several cores in one session" },
-  { id = "riscv", step = "reach", name = "RISC-V" },
+  { id = "riscv", step = "reach", name = "RISC-V chips besides those of Espressif" },
 ]
 
 [[area]]
@@ -259,13 +246,13 @@ features = [
   { id = "zephyr-builds", step = "zephyr", name = "Zephyr: several builds side by side, with their own board, overlays and options" },
   { id = "zephyr-sysbuild", step = "zephyr", name = "Zephyr: programs for several cores and with MCUboot through sysbuild, and signed images" },
   { id = "zephyr-errors", step = "zephyr", status = "done", proof = "leads_to_the_option_that_cannot_be_set", name = "Zephyr: explain errors of the devicetree and of Kconfig, and lead to the place", note = "Also what is missing in Zephyr, in the C library or in the memory. Nine kinds of errors were made on purpose with Zephyr 4.5 on macOS" },
-  { id = "zephyr-sdk", step = "zephyr", status = "done", proof = "a_project_keeps_the_version_that_was_chosen", name = "Install and choose versions of the nRF Connect SDK for each project", note = "From 2.8.0 on, about 3 GB each. Version 3.4.3 was installed on macOS and built a program, and a project of 2025 was built unchanged with 2.9.1. Not tried on Windows and Linux" },
+  { id = "zephyr-sdk", step = "zephyr", status = "done", proof = "a_project_keeps_the_version_that_was_chosen", name = "Install and choose versions of the nRF Connect SDK for each project", note = "From 2.8.0 on, about 3 GB each. Version 3.4.3 was installed on macOS and built a program, and a project of 2025 was built unchanged with 2.9.1. On Windows, 3.4.3 was installed too and built a program. Not tried on Linux" },
   { id = "zephyr-modules", step = "zephyr", status = "done", proof = "finds_the_modules_that_a_project_needs", name = "Find the modules of Zephyr that a project needs, and install a missing one with a button", note = "Those of its options in prj.conf and those that the last build missed. SEGGER and MCUboot were installed with west on macOS, in the window and on the command line, and then built. Not tried on Windows and Linux" },
   { id = "zephyr-samples", step = "zephyr", status = "done", proof = "a_sample_becomes_a_project", name = "Start a project from a sample of Zephyr or of the nRF Connect SDK", note = "Those for the chosen board first. The Bluetooth UART sample was built for the nRF54L15-DK, not run on it" },
   { id = "zephyr-update", step = "zephyr", name = "Zephyr: update a program over a serial port or Bluetooth with MCUmgr" },
   { id = "zephyr-tests", step = "zephyr", name = "Zephyr: run tests with Twister, emulated and on a board" },
-  { id = "esp-flash", step = "wireless", status = "done", proof = "writes_an_esp32_through_its_serial_port", name = "ESP32: program through USB or a serial port", note = "Through Espressif's own tools. Tested on an ESP32-C6 both ways, and through the serial port of an emulated ESP32-C3" },
-  { id = "esp-idf", step = "wireless", status = "done", proof = "builds_for_an_esp32", name = "ESP32: open and build ESP-IDF projects", note = "With the installed ESP-IDF. Built, programmed and debugged on an ESP32-C6" },
+  { id = "esp-flash", step = "wireless", status = "done", proof = "writes_an_esp32_through_its_serial_port", name = "ESP32: program through USB or a serial port", note = "Through Espressif's own tools. Tested on an ESP32-C6 both ways, on an original ESP32 through its serial port, and on an emulated ESP32-C3" },
+  { id = "esp-idf", step = "wireless", status = "done", proof = "builds_for_an_esp32", name = "ESP32: open and build ESP-IDF projects", note = "With the installed ESP-IDF. Built, programmed and debugged on an ESP32-C6. Built also for the ESP32, the C3 and the S3" },
   { id = "esp-monitor", step = "wireless", status = "done", proof = "explains_addresses_in_serial_text", name = "ESP32: serial monitor that explains a crash with source lines", note = "Tested on an ESP32-C6: the lines of a crash were right" },
   { id = "esp-config", step = "wireless", status = "done", proof = "tries_changes_of_an_esp_idf_project", name = "ESP32: find, explain and change the options of ESP-IDF", note = "Tried with ESP-IDF 6.1 on macOS. Older versions were not tried" },
   { id = "serial", step = "wireless", status = "done", proof = "explains_addresses_in_serial_text", name = "Serial port of any board: read and write text" },
@@ -321,16 +308,16 @@ features = [
 name = "Build and flash"
 features = [
   { id = "cmake", step = "build", status = "done", proof = "builds_and_reports_errors", name = "Build with CMake and Ninja, errors linked to the source", note = "The wanted build command can be set in the project" },
-  { id = "cancel-build", step = "build", status = "done", proof = "cancel_build_stops_debug_before_programming", name = "Cancel a build and prevent automatic programming", note = "Tested on macOS with GUI, CLI and MCP clients" },
+  { id = "cancel-build", step = "build", status = "done", proof = "cancel_build_stops_debug_before_programming", name = "Cancel a build and prevent automatic programming", note = "The tests pass on macOS, Windows and Linux. Those with an assistant over MCP do not run on Windows" },
   { id = "toolchains", step = "build", status = "done", proof = "the_official_packages_contain_the_tools", name = "Download the Arm GNU compiler, CMake and Ninja, with a fixed version" },
-  { id = "toolchain-llvm", step = "build", status = "preview", name = "Download the LLVM compiler for Arm", note = "Optional. A starter and the demo were built and debugged on the emulated chip, and the board program at -O2 passed all checks on a NUCLEO-F401RE. On Windows the package built a starter for the NUCLEO-F401RE. The one for Linux was not tried" },
+  { id = "toolchain-llvm", step = "build", status = "preview", name = "Download the LLVM compiler for Arm", note = "Optional. A starter and the demo were built and debugged on the emulated chip, and the board program at -O2 passed all checks on a NUCLEO-F401RE. On Windows and Ubuntu the package built a starter for the NUCLEO-F401RE" },
   { id = "flash", step = "build", status = "done", proof = "erases_the_chip_only_with_its_name", name = "Program, verify and erase flash", note = "Tested on a NUCLEO-F446RE with J-Link. Only an STM32 can be erased as a whole, tested with J-Link and ST-LINK" },
   { id = "external-flash-emulated", step = "build", status = "done", proof = "writes_an_external_flash_only_with_a_fitting_loader", name = "Write external flash of the emulated STM32F405 and F407", note = "Only the debugger sees it. QEMU has no such memory for the program" },
   { id = "external-flash", step = "build", status = "done", proof = "uses_a_loader_only_for_parts_outside_of_the_chip", name = "Write external flash of an STM32, with ST's loaders", note = "Through STM32CubeProgrammer with an ST-LINK. Tested on an STM32F746G-DISCO. J-Link uses SEGGER's own loaders, which were not tried" },
   { id = "option-bytes-read", step = "build", status = "done", proof = "explains_the_bits_of_this_variant", name = "Read the option bytes and protection of an STM32", note = "Never writes. All values of an STM32F401 and an STM32F031 were the same as in STM32CubeProgrammer. Other chips were not tried" },
   { id = "option-bytes-emulated", step = "build", status = "done", proof = "changes_option_bytes_only_after_a_confirmed_plan", name = "Change option bytes and protection of the emulated STM32F405 and F407" },
   { id = "option-bytes", step = "build", name = "Change option bytes and protection of real chips", note = "Always ask first. Never set protection level 2, which is for ever" },
-  { id = "guided-setup", step = "build", status = "preview", name = "Install everything that the chosen board needs with one button", note = "With sizes, and with ST's licence, which the user accepts. ST's HAL and CMSIS for the F0 and F4 and the Pico SDK too. Waits for a complete installation of STM32CubeProgrammer. J-Link from SEGGER's website, then found by itself" },
+  { id = "guided-setup", step = "build", status = "preview", name = "Install everything that the chosen board needs with one button", note = "With sizes, and with ST's licence, which the user accepts. ST's HAL and CMSIS for the F0 and F4 and the Pico SDK too. Several packages at once were installed with it on Windows. STM32CubeProgrammer was installed only on Ubuntu and on the command line, not yet with the button. J-Link from SEGGER's website, then found by itself" },
   { id = "starter-setup", step = "build", status = "done", proof = "installs_both_platforms", name = "Install missing build tools for a starter and recheck its SDK", note = "Versioned host packages, ST's drivers for the F0 and F4, the Pico SDK, Zephyr 4.5.1 and ESP-IDF 6.1.1 in GUI, CLI and MCP. Zephyr and ESP-IDF were installed on macOS, Windows and Ubuntu" },
   { id = "linux-rights", step = "build", status = "preview", name = "Linux: install the rights for debug probes and the ESP32 emulator with a button", note = "The system asks for the password. Pressed on Ubuntu 24.04 in a virtual machine, with a stand-in for the password. The libraries of the emulator need apt" },
   { id = "starter-tools", step = "build", status = "done", proof = "version_and_header_checks_are_offline", name = "Check local tools before creating a project", note = "Check Cube package versions, detect Zephyr and ESP-IDF versions and verify stable ESP-IDF targets offline." },
@@ -354,7 +341,7 @@ features = [
   { id = "external-editors", status = "done", proof = "the_chosen_application_is_remembered", note = "CubeMX is found by itself. For others the system decides, or the user chooses an application for each kind of file", step = "build", name = "Open CubeMX and other project formats as text or in a registered tool" },
   { id = "safety-analysis", status = "done", proof = "checks_only_the_misra_rules_that_the_project_wants", note = "clang-tidy for all own files of the last build, with findings in the list of problems, on the command line and over MCP. The GCC analyzer for STM32 starters. With Cppcheck, 157 of the 201 rules of MISRA C:2025, or 158 of those of 2012 and 2023, some only in part. Off until the project switches it on. The project chooses the edition and the rules. This is no proof that a program follows MISRA C", step = "build", name = "Run external static analysis with MISRA C and other safety rule profiles" },
   { id = "new-project", step = "build", status = "done", proof = "cli_and_mcp_generate_matching_customized_firmware", name = "New project from a chip or a board", note = "Welcome screen, searchable targets, compatible applications, destination validation and optional first build. For all other STM32, CubeMX or CubeMX2 creates it, tried for the STM32F411RE and the STM32C5A3ZG on macOS" },
-  { id = "new-project-nordic", step = "targets", status = "done", proof = "reads_boards_with_their_chip_and_its_manufacturer", name = "New Zephyr project for any Nordic board of the installed Zephyr", note = "An empty program or a blinking light. Built with Zephyr 4.5 on macOS for boards with an nRF51, nRF52, nRF53, nRF54L, nRF54H and nRF91, not run on them. A chip without a board needs one of its own, which is planned" },
+  { id = "new-project-nordic", step = "targets", status = "done", proof = "reads_boards_with_their_chip_and_its_manufacturer", name = "New Zephyr project for any Nordic board of the installed Zephyr", note = "An empty program or a blinking light. Built with Zephyr 4.5 on macOS for boards with an nRF51, nRF52, nRF53, nRF54L, nRF54H and nRF91, not run on them. A chip without a board needs a board of your own, which Blinkwright can make" },
   { id = "new-project-vendors", step = "targets", status = "preview", name = "New Zephyr projects for the boards of other manufacturers", note = "The same list and generator as for Nordic. Built only for the NUCLEO-F401RE, not run on it. The last page names drivers that the installed Zephyr lacks" },
   { id = "stm32-hal-starters", step = "build", status = "done", proof = "nucleo_vectors_and_sdk_versions", name = "STM32 HAL blink starters with pinned CubeF0 and CubeF4 packages", note = "Those for the F031K6, F401RE and F446RE ran on their boards: the LED pin changed every 500 ms" },
   { id = "stm32-hal-all", step = "build", status = "planned", name = "STM32 HAL projects for all families, without STM32CubeMX", note = "Choose any STM32, and Blinkwright downloads HAL and CMSIS of its family from ST's repositories on GitHub, at a fixed version, and writes a project with startup code, memory layout and clock. ST has these repositories for 16 families from the F0 to the WL, and newer ones. Its examples there can be offered as a start. First G0, G4, L4, F1, F3 and F7. Chips with two cores, TrustZone or without flash come last. The window says nothing about which chips were tried: hardware.md has that list" },
@@ -363,7 +350,7 @@ features = [
   { id = "stack-static", step = "trace", status = "done", proof = "agrees_with_gcc_for_each_core_and_optimization", name = "Stack use by call path, without running", note = "Arm Cortex-M and 32-bit RISC-V. Compared with GCC for M0, M4, M33 and six kinds of RISC-V. Calls through pointers, recursion and the ROM are named, not counted" },
   { id = "cubemx2", step = "reach", status = "preview", name = "Create and open projects of STM32CubeMX2", note = "The CMake export, with its chip, build, registers and generated files. Generated again without its window. Tried on macOS and Windows with projects for the STM32C5A3ZG, also generated again, and on macOS with Debug and Release. They were built but not run on a chip. With TrustZone, projects for the STM32G564RE were built as secure and as non-secure, but not run. The export for Keil (CMSIS solution) cannot be opened" },
   { id = "project-needs", step = "any-project", status = "done", proof = "tells_what_a_project_of_another_tool_needs", name = "Recognise a project of another tool, and list what it needs and what is missing", note = "Zephyr, nRF Connect SDK, ESP-IDF, Pico SDK, STM32CubeMX, STM32CubeIDE, Keil, IAR, CMake and make. Compared with the builds of 14 real projects on macOS. A compiler that a makefile names by a path of another computer is replaced for the build" },
-  { id = "project-needs-install", step = "any-project", status = "preview", name = "Install everything that an opened project needs with one button", note = "Tried on macOS with missing parts of Zephyr. A whole SDK and several tools at once were not tried from an opened project, nor on Windows and Linux. The J-Link software, make, Git and Python come from their websites" },
+  { id = "project-needs-install", step = "any-project", status = "preview", name = "Install everything that an opened project needs with one button", note = "Tried on macOS with missing parts of Zephyr. On Windows it installed the Pico SDK with all its tools, Zephyr and ESP-IDF, and the projects were built. On Linux only the rules for probes and the ESP32 emulator were tried. The J-Link software, make, Git and Python come from their websites" },
   { id = "packages", step = "any-project", status = "done", proof = "removes_only_what_blinkwright_has_installed", name = "One page for all packages and SDKs: install, see their size, keep several versions, remove", note = "Only the nRF Connect SDK can be installed in a version of choice. SDKs of other programs are shown, not removed. Tried on macOS with small packages made for the test, not on Windows and Linux" },
   { id = "import-keil-iar-build", step = "any-project", status = "preview", name = "Build projects of Keil and IAR with the Arm GNU compiler", note = "The import writes a startup file and a linker script from those of the project. Two of the built programs were started with the emulated chip, none on a board. Compiled libraries and assembly are left out with a note. Chips other than STM32 only from Keil" },
   { id = "import-keil-iar-tools", step = "any-project", name = "Build projects of Keil and IAR with their own compiler, for those who have a licence" },
@@ -387,10 +374,10 @@ features = [
 [[area]]
 name = "Trace and timing"
 features = [
-  { id = "swo", step = "trace", name = "SWO: messages, interrupts and program counter", status = "done", proof = "reads_text_of_every_size", note = "Tested on an STM32F4 with J-Link and ST-LINK, and on an nRF52832 with J-Link" },
-  { id = "data-log", step = "trace", name = "Record each access to a variable", status = "done", proof = "tells_who_wrote_which_value", note = "Up to four at once on Cortex-M3, M4 and M7, over SWO. Tested on an STM32F4 with J-Link and ST-LINK, and on an nRF52832 with J-Link" },
-  { id = "timeline", step = "trace", name = "One timeline for interrupts, tasks, variables and messages", status = "done", proof = "tasks_follow_each_other", note = "Over SWO. Tested on an STM32F4 with J-Link and ST-LINK, and on an nRF52832 with J-Link, also with FreeRTOS and Zephyr. Messages over RTT have no time and are not in it" },
-  { id = "profiler", step = "trace", name = "Where the time goes, by function and interrupt", status = "done", proof = "measures_interrupts_inside_each_other", note = "Tested on an STM32F4 with J-Link and ST-LINK, and on an nRF52832 with J-Link" },
+  { id = "swo", step = "trace", name = "SWO: messages, interrupts and program counter", status = "done", proof = "reads_text_of_every_size", note = "Tested on an STM32F4 and F7 with J-Link and ST-LINK, and on an nRF52832 with J-Link" },
+  { id = "data-log", step = "trace", name = "Record each access to a variable", status = "done", proof = "tells_who_wrote_which_value", note = "Up to four at once on Cortex-M3, M4 and M7, over SWO. Tested on an STM32F4 and F7 with J-Link and ST-LINK, and on an nRF52832 with J-Link" },
+  { id = "timeline", step = "trace", name = "One timeline for interrupts, tasks, variables and messages", status = "done", proof = "tasks_follow_each_other", note = "Over SWO. Tested on an STM32F4 and F7 with J-Link and ST-LINK, and on an nRF52832 with J-Link, also with FreeRTOS and Zephyr. Messages over RTT have no time and are not in it" },
+  { id = "profiler", step = "trace", name = "Where the time goes, by function and interrupt", status = "done", proof = "measures_interrupts_inside_each_other", note = "Tested on an STM32F4 and F7 with J-Link and ST-LINK, and on an nRF52832 with J-Link" },
   { id = "rtos", step = "trace", name = "FreeRTOS: tasks with their stacks and state", status = "done", proof = "shows_the_threads", note = "Emulated Cortex-M3, M4 and M33, ESP32, ESP32-C3 and S3. Tested on an ESP32-C6 and a NUCLEO-F401RE" },
   { id = "heap", step = "trace", name = "Heap of FreeRTOS and newlib: blocks, their owners, free pieces and damage", status = "done", proof = "shows_the_heaps_of_freertos", note = "Emulated Cortex-M4. newlib-nano and heap_4 also on a NUCLEO-F401RE" },
   { id = "rtos-objects", step = "trace", name = "Queues, semaphores, mutexes and timers of FreeRTOS and Zephyr", status = "done", proof = "shows_the_threads", note = "Emulated Cortex-M4. Tested with FreeRTOS on an STM32F446 with J-Link and an STM32F401 with ST-LINK, and with Zephyr on an nRF52832 with J-Link" },
