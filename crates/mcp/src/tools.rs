@@ -119,9 +119,9 @@ fn workspace_binary(chip: &Chip, file: &str) -> Result<std::path::PathBuf> {
 const TOOLS: &[Tool] = &[
     Tool {
         name: "list_build_profiles",
-        title: "List CMake build profiles",
+        title: "List build profiles",
         level: Level::Observe,
-        description: "List explicit visible CMake configure/build preset pairs and the commands they would run. Does not execute presets.",
+        description: "List the builds of a Zephyr project that lie side by side, each with its folder, board and files, or explicit visible CMake configure/build preset pairs, with the commands they would run. Does not execute them.",
         properties: || json!({}),
         required: &[],
         run: |chip, arguments| {
@@ -131,21 +131,65 @@ const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "select_build_profile",
-        title: "Select a CMake build profile",
+        title: "Select a build profile",
         level: Level::Modify,
-        description: "Set an explicit listed build profile and workspace-relative ELF or AXF path together. Disconnect the chip and finish ongoing builds first. Does not build or write flash.",
+        description: "Choose a listed build profile. A CMake preset also needs its workspace-relative ELF or AXF path as `program`, one of Zephyr does not. `standard` is the build of Zephyr without a profile. Disconnect the chip and finish ongoing builds first. Does not build or write flash.",
         properties: || json!({"name":{"type":"string"},"program":{"type":"string"}}),
-        required: &["name", "program"],
+        required: &["name"],
         run: |chip, arguments| {
             #[derive(Deserialize)]
             #[serde(deny_unknown_fields)]
             struct Selection {
                 name: String,
+                #[serde(default)]
                 program: String,
             }
             let Selection { name, program } = read(arguments)?;
             chip.ask(SelectBuildProfile { name, program })?;
             Ok(json!({"selected":true}))
+        },
+    },
+    Tool {
+        name: "add_build_profile",
+        title: "Add a build profile",
+        level: Level::Modify,
+        description: "Add a build of a Zephyr project beside the others, in a folder of its own: for another `board`, or with options of `kind` release or debug in a file `<name>.conf`. Does not select or build it.",
+        properties: || {
+            json!({"name":{"type":"string","description":"Such as release"},
+            "board":{"type":"string","description":"Zephyr's name of the board. Without it, that of the project"},
+            "kind":{"type":"string","enum":["same","release","debug"]}})
+        },
+        required: &["name"],
+        run: |chip, arguments| {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct New {
+                name: String,
+                #[serde(default)]
+                board: String,
+                #[serde(default)]
+                kind: api::ProfileKind,
+            }
+            let New { name, board, kind } = read(arguments)?;
+            chip.ask(AddBuildProfile { name, board, kind })?;
+            to_json(&chip.ask(ListBuildProfiles {})?)
+        },
+    },
+    Tool {
+        name: "remove_build_profile",
+        title: "Remove a build profile",
+        level: Level::Modify,
+        description: "Remove a build profile of a Zephyr project with its build folder. Files that somebody changed stay, and are returned.",
+        properties: || json!({"name":{"type":"string"}}),
+        required: &["name"],
+        run: |chip, arguments| {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct Old {
+                name: String,
+            }
+            let Old { name } = read(arguments)?;
+            Ok(json!({"kept_files": chip.ask(RemoveBuildProfile { name })?}))
         },
     },
     Tool {

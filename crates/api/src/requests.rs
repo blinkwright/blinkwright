@@ -86,6 +86,10 @@ requests! {
 
     "build.profiles" ListBuildProfiles {} -> Vec<BuildProfile>;
 
+    /// A new build of a Zephyr project beside the others. Does not choose it.
+    "build.profile.add" AddBuildProfile { name: String, board: String, kind: ProfileKind, } -> Done;
+    /// Answers with its files that were changed, and so stay.
+    "build.profile.remove" RemoveBuildProfile { name: String, } -> Vec<String>;
     "build.profile" SelectBuildProfile { name: String, program: String, } -> Done;
 
     /// Builds the project. The output arrives as events, the reply at the end.
@@ -517,6 +521,19 @@ pub struct SourceCommit {
     pub time: i64,
 }
 
+/// The options that a new build profile begins with.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ProfileKind {
+    /// Those of the project.
+    #[default]
+    Same,
+    /// Small and fast, without checks.
+    Release,
+    /// Easy to debug, with checks.
+    Debug,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum StepKind {
@@ -580,6 +597,14 @@ pub struct BuildProfile {
     pub command: String,
     pub binary_dir: Option<String>,
     pub suggested_program: Option<String>,
+    #[serde(default)]
+    pub is_chosen: bool,
+    /// Only for Zephyr.
+    #[serde(default)]
+    pub board: String,
+    /// What the profile adds to the files that Zephyr takes by itself.
+    #[serde(default)]
+    pub files: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

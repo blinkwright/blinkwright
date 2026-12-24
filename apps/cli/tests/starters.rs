@@ -1473,3 +1473,66 @@ fn analysis_agrees_between_command_line_and_assistant() {
     client.call(&api::Shutdown {}).unwrap();
     fs::remove_dir_all(root).ok();
 }
+
+#[test]
+fn keeps_zephyr_profiles_side_by_side() {
+    let root = std::env::temp_dir().join(format!("blinkwright-profiles-{}", std::process::id()));
+    fs::create_dir_all(&root).unwrap();
+    let folder = dunce::canonicalize(&root).unwrap();
+    let write = |name: &str, text: &str| fs::write(folder.join(name), text).unwrap();
+    write("CMakeLists.txt", "find_package(Zephyr)\n");
+    write("prj.conf", "");
+    write(
+        "blinkwright.toml",
+        "[target]\nboard = \"nrf52840dk/nrf52840\"\n",
+    );
+    let run = |words: &[&str]| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_blinkwright"));
+        let output = command.current_dir(&folder).args(words).output().unwrap();
+        let text = String::from_utf8_lossy(&output.stdout).into_owned();
+        (output.status.success(), text)
+    };
+    let list = || -> Vec<api::BuildProfile> {
+        serde_json::from_str(&run(&["profiles", "--json"]).1).unwrap()
+    };
+    assert!(run(&["profiles", "add", "release", "--kind", "release"]).0);
+    let board = "nrf54l15dk/nrf54l15/cpuapp";
+    assert!(run(&["profiles", "add", "other", "--board", board]).0);
+    assert!(!run(&["profiles", "add", "other"]).0);
+    assert!(run(&["profiles", "use", "other"]).0);
+    let all = list();
+    let about = all
+        .iter()
+        .map(|one| (&*one.name, one.is_chosen, &*one.board));
+    let kit = "nrf52840dk/nrf52840";
+    let wanted = [
+        ("standard", false, kit),
+        ("release", false, kit),
+        ("other", true, board),
+    ];
+    assert_eq!(about.collect::<Vec<_>>(), wanted);
+    assert!(
+        all[2]
+            .command
+            .contains("-d build-other -b nrf54l15dk/nrf54l15/cpuapp")
+    );
+
+    // The program of one profile is never taken for that of another one.
+    fs::create_dir_all(folder.join("build/zephyr")).unwrap();
+    write("build/zephyr/zephyr.elf", "");
+    let status = |text: &str| run(&["status"]).1.contains(text);
+    assert!(!status("zephyr.elf"));
+    assert!(run(&["profiles", "use", "standard"]).0);
+    assert!(list()[0].suggested_program.is_some() && list()[2].suggested_program.is_none());
+
+    write("other.conf", "CONFIG_LOG=y\n");
+    let (is_done, text) = run(&["profiles", "remove", "other"]);
+    assert!(is_done && text.contains("other.conf"), "{text}");
+    assert!(run(&["profiles", "remove", "release"]).0);
+    assert!(folder.join("other.conf").is_file() && !folder.join("release.conf").exists());
+    assert_eq!(list().len(), 1);
+    let client = client::Client::connect_existing(&folder, |_| {}).unwrap();
+    client.call(&api::Shutdown {}).unwrap();
+    drop(client);
+    fs::remove_dir_all(root).ok();
+}

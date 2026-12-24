@@ -155,6 +155,25 @@ pub fn devices_change(tree: &api::DeviceTree, saved: bool) -> String {
 }
 
 /// With `saved`, also what became of the changes.
+pub fn profiles(profiles: &[api::BuildProfile]) -> String {
+    let line = |p: &api::BuildProfile| {
+        if p.configure.is_empty() {
+            let mark = if p.is_chosen { "*" } else { " " };
+            let is_built = p.suggested_program.is_some();
+            let place = p.binary_dir.as_deref().filter(|_| is_built);
+            let mut about = vec![p.board.clone()];
+            about.push(place.map_or("not built yet".into(), |place| format!("in {place}")));
+            about.extend(p.files.iter().map(|file| format!("+ {file}")));
+            about.retain(|one| !one.is_empty());
+            return format!("{mark} {:<16} {}", p.name, about.join(" · "));
+        }
+        let program = p.suggested_program.as_ref();
+        let program = program.map_or_else(String::new, |path| format!(" · {path}"));
+        format!("{} · {}{program}", p.name, p.command)
+    };
+    profiles.iter().map(line).collect::<Vec<_>>().join("\n")
+}
+
 pub fn partitions(all: &api::Partitions, saved: Option<bool>) -> String {
     use project::linker::arrange::size_text;
     let mut lines = Vec::new();

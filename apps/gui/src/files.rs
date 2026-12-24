@@ -44,7 +44,12 @@ fn scan_folder(folder: &Path, depth: usize, count: &mut usize) -> Vec<Entry> {
         };
         // Blinkwright's own temporary files live only for a moment.
         let hidden = name.starts_with('.') || name.ends_with(TEMPORARY);
-        if hidden || (kind.is_dir() && IGNORED.contains(&name.as_str())) {
+        // Each build profile of Zephyr has its own folder.
+        let is_build = || {
+            let cache = entry.path().join("CMakeCache.txt");
+            name.starts_with("build-") && cache.is_file()
+        };
+        if hidden || (kind.is_dir() && (IGNORED.contains(&name.as_str()) || is_build())) {
             continue;
         }
         *count += 1;

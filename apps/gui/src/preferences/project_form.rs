@@ -875,6 +875,14 @@ impl ProjectForm {
         let profiles = self.build_profiles(cx);
         v_flex()
             .when(!profiles.is_empty(), |view| view.child(heading("CMake profiles", cx)).children(profiles))
+            .when(self.system == System::Zephyr, |page| {
+                page.child(row(
+                    "Build profiles",
+                    Some("Several builds side by side: for other boards, release and debug."),
+                    editor("Build profiles…", Page::Build, || Box::new(crate::ShowProfiles), &self.session).small(),
+                    cx,
+                ))
+            })
             .when(self.has_cmake, |page| {
                 page.child(row(
                     "Compiler, linker, HEX and BIN",

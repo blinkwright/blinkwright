@@ -180,7 +180,7 @@ impl Inspector {
 
     fn target(&self, cx: &App) -> impl IntoElement + use<> {
         let session = self.session.read(cx);
-        let project = session.project().read(cx).get();
+        let project = session.project().read(cx).get().clone().with_profile();
         let muted = cx.theme().muted_foreground;
         let device = session.connection().and_then(|one| one.device.as_deref());
         let chip = target_name(&project.target.chip, device, &project.target.board).to_owned();

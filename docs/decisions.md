@@ -264,3 +264,14 @@ A check that was started by hand under **Actions → Check** does not count for 
 If only documents changed, nothing but the generated pages is checked. `.github/code-changed` decides it, and takes any doubt for code. The job starts nevertheless, because GitHub takes a skipped job for one that passed.
 
 Compiled dependencies are kept between checks. Only `main` saves them. *Release* does not use them, so packages are always built from nothing.
+
+## 31. Builds of Zephyr side by side
+
+A profile stands in `blinkwright.toml` and has a folder `build-<name>` beside `build`.
+
+- **Not inside of `build`.** `west` empties the whole folder when a build begins anew, and all other profiles with it.
+- **Not with CMake presets.** `west` has no option for them, and also chooses the folder and the board itself.
+- **Extra files instead of copies.** `EXTRA_CONF_FILE` adds a few lines to `prj.conf`. Zephyr's `FILE_SUFFIX` replaces the whole file, so two copies drift apart. A project that uses it already keeps it.
+- **CMake gets the files only when they change.** With arguments, `west` configures everything again at each build. If the profile names other files than the last build, the build begins anew, because CMake would keep the old ones.
+- **`--sysbuild` comes from `sysbuild.conf`.** Without it, Zephyr ignores this file without a word, and the chip has no bootloader.
+- **Zephyr only.** Projects with CMake have their presets, which other tools read too.

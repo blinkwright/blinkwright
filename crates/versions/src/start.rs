@@ -5,7 +5,7 @@ use std::{fs, path::Path};
 use git::{Error, Repository};
 
 /// What the build and other programs make again.
-const IGNORED: &str = "build/\n.cache/\ncompile_commands.json\n.DS_Store\n";
+const IGNORED: &str = "build/\nbuild-*/\n.cache/\ncompile_commands.json\n.DS_Store\n";
 /// The same line endings for everybody, except in files that are no text.
 const ATTRIBUTES: &str = "* text=auto\n*.bat text eol=crlf\n*.a binary\n*.bin binary\n\
                           *.elf binary\n*.lib binary\n*.pdf binary\n*.png binary\n";

@@ -972,6 +972,40 @@ fn a_zephyr_project_needs_a_board(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn adds_and_uses_a_build_profile_of_zephyr(cx: &mut TestAppContext) {
+    let project = Project::new("profiles");
+    let folder = project.0.join("firmware/demo");
+    fs::write(folder.join("CMakeLists.txt"), "find_package(Zephyr)\n").unwrap();
+    fs::write(folder.join("prj.conf"), "").unwrap();
+    let file = "[target]\nboard = \"nrf52840dk/nrf52840\"\n";
+    fs::write(folder.join(project::FILE_NAME), file).unwrap();
+    let (workbench, mut cx) = open(&project, cx);
+    let view = cx.update(|window, cx| crate::profiles_view::open(&workbench, window, cx));
+    cx.run_until_parked();
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.begin(window, cx);
+            let kind = Some(api::ProfileKind::Same);
+            view.set(kind, Some("bbc_microbit".into()), window, cx);
+            view.add(true, window, cx);
+        });
+    });
+    // The engine answers from its own thread.
+    let wait_for = |board: &'static str, cx: &mut VisualTestContext| {
+        wait(&workbench, cx, board, |w, cx| {
+            let project = w.project.read(cx).get().clone();
+            project.with_profile().target.board == board
+        });
+    };
+    wait_for("bbc_microbit", &mut cx);
+    assert!(folder.join("bbc_microbit.conf").is_file());
+    cx.update(|window, cx| {
+        crate::profiles_view::choose(&workbench, "standard".into(), window, cx);
+    });
+    wait_for("nrf52840dk/nrf52840", &mut cx);
+}
+
+#[gpui_kit::test]
 fn a_project_opens_as_it_was_left(cx: &mut TestAppContext) {
     let project = Project::new("desk");
     let folder = project.0.join("firmware/demo");

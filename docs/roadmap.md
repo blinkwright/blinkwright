@@ -349,11 +349,11 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** Do everything that a Zephyr project needs in Blinkwright: first for Nordic, then for each chip that Zephyr knows.
 
-9 of 13 functions done, 0 in preview.
+10 of 13 functions done, 0 in preview.
 
 ### Work to do
 
-1. Keep several builds side by side: other boards, debug and release, with their own overlays and options. Then images for several cores through sysbuild.
+1. Images for several cores through sysbuild.
 2. Update over a serial port or Bluetooth through MCUmgr, and run the tests of a project with Twister, emulated and on the board.
 3. Try each function with a board of another manufacturer, and an own board on a real chip.
 
@@ -364,7 +364,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [x] Zephyr: colours, completion, explanations and errors in devicetree files
 - [x] Zephyr: completion, explanations and errors in prj.conf
 - [x] Zephyr: divide the flash in partitions, with MCUboot and settings
-- [ ] Zephyr: several builds side by side, with their own board, overlays and options
+- [x] Zephyr: several builds side by side, with their own board, overlays and options
 - [ ] Zephyr: programs for several cores and with MCUboot through sysbuild, and signed images
 - [x] Zephyr: explain errors of the devicetree and of Kconfig, and lead to the place
 - [x] Install and choose versions of the nRF Connect SDK for each project

@@ -35,7 +35,7 @@ pub fn is_missing_module(workspace: &Path, name: &str) -> bool {
 
 /// Writes down what a build missed. An empty list removes the note.
 pub fn note_missing_modules(folder: &Path, names: &[String]) {
-    let build = folder.join("build");
+    let build = crate::output_folder(folder);
     let note = build.join(NOTED);
     if names.is_empty() {
         fs::remove_file(note).ok();
@@ -48,7 +48,7 @@ pub fn note_missing_modules(folder: &Path, names: &[String]) {
 /// The modules that this project needs and that are not installed: those whose
 /// options it switches on, and those that its last build missed.
 pub fn missing_modules(folder: &Path, workspace: &Path) -> Vec<String> {
-    let noted = fs::read_to_string(folder.join("build").join(NOTED)).unwrap_or_default();
+    let noted = fs::read_to_string(crate::output_folder(folder).join(NOTED)).unwrap_or_default();
     let mut names: BTreeSet<String> = noted.lines().map(str::to_owned).collect();
     let wanted = switched_on(folder);
     let modules = fs::read_dir(workspace.join("zephyr/modules"));

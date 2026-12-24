@@ -56,7 +56,7 @@ The [roadmap](roadmap.md) has the work that is left, step by step. The nearest:
 
 1. Sign the [package for Windows](decisions.md#29-the-packages-for-windows-and-linux), and try the one for Linux on a real computer.
 2. An ST-LINK/V2, an STLINK-V3 and an ESP32 with a debug probe on real boards. [hardware.md](hardware.md) lists the boards that wait.
-3. Zephyr: several builds side by side, and images for several cores.
+3. Zephyr: images for several cores.
 4. Git with servers on the internet.
 5. Tests on boards by the community, guided by the window, the command line or an assistant, with a report that the user reads before sending it.
 

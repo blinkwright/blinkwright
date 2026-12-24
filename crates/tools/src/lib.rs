@@ -56,8 +56,8 @@ pub use sdk::{idf_stable_target, idf_version, read_sdk_metadata, zephyr_version}
 pub use sources::Part;
 pub use version::{installed, version};
 pub use workspaces::{
-    ZephyrInstallation, named_zephyr, wanted_zephyr, zephyr_installations, zephyr_name,
-    zephyr_workspace,
+    ZephyrInstallation, named_zephyr, output_folder, wanted_zephyr, zephyr_installations,
+    zephyr_name, zephyr_workspace,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]

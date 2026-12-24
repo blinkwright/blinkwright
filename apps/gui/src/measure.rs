@@ -668,6 +668,33 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
             cx.update(|_, cx| cx.quit())?;
             return Ok(());
         }
+        if let Ok(board) = env::var("BLINKWRIGHT_PROFILES") {
+            // Needs a project of Zephyr with this board. Adds two profiles.
+            let view =
+                cx.update(|window, cx| crate::profiles_view::open(&workbench, window, cx))?;
+            wait(cx, RECORD).await;
+            for (index, board) in [String::new(), board].into_iter().enumerate() {
+                cx.update(|window, cx| view.update(cx, |view, cx| view.begin(window, cx)))?;
+                wait(cx, RECORD).await;
+                cx.update(|window, cx| {
+                    view.update(cx, |view, cx| {
+                        if !board.is_empty() {
+                            view.set(Some(api::ProfileKind::Same), Some(board), window, cx);
+                        }
+                    });
+                })?;
+                wait(cx, SETTLE).await;
+                picture(["profiles-new", "profiles-board"][index], cx).await?;
+                cx.update(|window, cx| view.update(cx, |view, cx| view.add(true, window, cx)))?;
+                wait(cx, RECORD).await;
+            }
+            picture("profiles", cx).await?;
+            cx.update(|window, cx| Theme::change(ThemeMode::Light, Some(window), cx))?;
+            wait(cx, SETTLE).await;
+            picture("profiles-light", cx).await?;
+            cx.update(|_, cx| cx.quit())?;
+            return Ok(());
+        }
         if env::var_os("BLINKWRIGHT_PARTITIONS").is_some() {
             // Needs a built project of Zephyr for a board with partitions.
             let view =

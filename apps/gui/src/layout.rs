@@ -102,13 +102,20 @@ impl Workbench {
             .folder
             .as_ref()
             .map(|folder| self.project.read(cx).get().display_name(folder));
-        let target = &self.project.read(cx).get().target;
+        let file = self.project.read(cx).get().clone().with_profile();
+        let profile = file.profile().map(|profile| profile.name.clone());
+        let has_profiles = !file.profiles.is_empty();
+        let target = &file.target;
         let chip: SharedString = if !target.chip.is_empty() {
             target.chip.clone().into()
         } else if !target.board.is_empty() {
             target.board.clone().into()
         } else {
             "Choose a chip".into()
+        };
+        let chip = match profile {
+            Some(profile) => format!("{chip} · {profile}").into(),
+            None => chip,
         };
         let theme = cx.theme();
         let muted = theme.muted_foreground;
@@ -184,12 +191,24 @@ impl Workbench {
                             )
                         })
                         .when(self.folder.is_some(), |bar| {
+                            let button = Button::new("target")
+                                .ghost()
+                                .xsmall()
+                                .icon(IconName::Cpu)
+                                .label(chip);
+                            if has_profiles {
+                                let view = cx.entity();
+                                return bar.child(
+                                    button
+                                        .dropdown_caret(true)
+                                        .tooltip("Build profile and project settings")
+                                        .dropdown_menu(move |menu, _, cx| {
+                                            crate::profiles_view::menu(menu, &view, cx)
+                                        }),
+                                );
+                            }
                             bar.child(
-                                Button::new("target")
-                                    .ghost()
-                                    .xsmall()
-                                    .icon(IconName::Cpu)
-                                    .label(chip)
+                                button
                                     .tooltip("Project settings: target, probe, memory and build")
                                     .on_click(cx.listener(|this, _, window, cx| {
                                         this.open_settings(Page::Target, window, cx);
@@ -402,7 +421,8 @@ impl Workbench {
     fn is_made(&self, path: &Path) -> bool {
         let folder = self.folder.as_deref();
         folder.is_some_and(|folder| {
-            path.starts_with(folder.join("build")) || crate::built::origin(folder, path).is_some()
+            path.starts_with(tools::output_folder(folder))
+                || crate::built::origin(folder, path).is_some()
         })
     }
 
@@ -1494,6 +1514,9 @@ impl Render for Workbench {
             }))
             .on_action(cx.listener(|this, _: &crate::CreateBoard, window, cx| {
                 this.create_board(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &crate::ShowProfiles, window, cx| {
+                this.show_profiles(window, cx);
             }))
             .on_action(cx.listener(|this, _: &crate::ShowDevices, window, cx| {
                 this.show_devices(window, cx);

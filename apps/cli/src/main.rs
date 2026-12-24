@@ -18,7 +18,7 @@ use std::{
 use api::*;
 use arguments::{
     Arguments, Break, Command, ConfigCommand, DevicesCommand, MemoryCommand, OptionsCommand,
-    PackagesCommand, PeripheralCommand, SdkCommand, StateAction,
+    PackagesCommand, PeripheralCommand, ProfileKind, ProfilesAction, SdkCommand, StateAction,
 };
 use clap::Parser as _;
 use client::Client;
@@ -1765,14 +1765,54 @@ impl Session {
             Command::Chips { text, sources } => {
                 self.chips(text.unwrap_or_default().to_uppercase(), sources)?
             }
-            Command::Profiles { select, program } => {
+            Command::Profiles {
+                action,
+                select,
+                program,
+            } => {
+                let select = match action {
+                    Some(ProfilesAction::Add { name, board, kind }) => {
+                        let kind = match kind {
+                            ProfileKind::Same => api::ProfileKind::Same,
+                            ProfileKind::Release => api::ProfileKind::Release,
+                            ProfileKind::Debug => api::ProfileKind::Debug,
+                        };
+                        let new = name.clone();
+                        self.call(AddBuildProfile { name, board, kind })?;
+                        let mut all = self.call(ListBuildProfiles {})?.into_iter();
+                        let added = all.find(|one| one.name == new.trim());
+                        self.show(&added, |_| {
+                            format!(
+                                "Added {new}. Choose it with `blinkwright profiles use {new}`, \
+                                 then build."
+                            )
+                        });
+                        return Ok(true);
+                    }
+                    Some(ProfilesAction::Remove { name }) => {
+                        let left = self.call(RemoveBuildProfile { name: name.clone() })?;
+                        self.show(&left, |left| match left.is_empty() {
+                            true => format!("Removed {name}."),
+                            false => format!(
+                                "Removed {name}. You changed {}, so it is still there.",
+                                left.join(" and ")
+                            ),
+                        });
+                        return Ok(true);
+                    }
+                    Some(ProfilesAction::Use { name }) => Some(name),
+                    None => select,
+                };
                 if let Some(name) = select {
                     let suggested = |profiles: Vec<api::BuildProfile>| {
                         let mut profiles = profiles.into_iter();
                         profiles.find(|one| one.name == name)?.suggested_program
                     };
+                    let is_zephyr = project::system(&self.folder) == project::System::Zephyr;
                     let program = match program {
                         Some(program) => program,
+                        // Its folder tells it.
+                        None if is_zephyr => String::new(),
                         None => suggested(self.call(ListBuildProfiles {})?).ok_or(
                             "Say what this profile builds, such as --program build/release/firmware.elf",
                         )?,
@@ -1783,26 +1823,16 @@ impl Session {
                     })?;
                     self.show(
                         &serde_json::json!({"profile": name, "program": program}),
-                        |_| format!("Selected {name}. Build this profile before programming."),
+                        |_| match is_zephyr {
+                            true => format!("From now on, {name} is built and written."),
+                            false => {
+                                format!("Selected {name}. Build this profile before programming.")
+                            }
+                        },
                     );
                 } else {
                     let profiles = self.call(ListBuildProfiles {})?;
-                    self.show(&profiles, |profiles| {
-                        profiles
-                            .iter()
-                            .map(|p| {
-                                format!(
-                                    "{} · {}{}",
-                                    p.name,
-                                    p.command,
-                                    p.suggested_program
-                                        .as_ref()
-                                        .map_or_else(String::new, |path| format!(" · {path}"))
-                                )
-                            })
-                            .collect::<Vec<_>>()
-                            .join("\n")
-                    });
+                    self.show(&profiles, |profiles| output::profiles(profiles));
                 }
             }
             Command::CheckZephyr => {

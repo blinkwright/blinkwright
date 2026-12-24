@@ -90,6 +90,19 @@ pub fn wanted_zephyr(folder: &Path) -> Option<String> {
     (!id.is_empty()).then_some(id)
 }
 
+/// Where the last build of the chosen profile is, see `profiles.rs` in
+/// `crates/project`.
+pub fn output_folder(folder: &Path) -> PathBuf {
+    let text = fs::read_to_string(folder.join("blinkwright.toml")).unwrap_or_default();
+    let value = |name| settings::text_in(&text, "build", name).filter(|text| !text.is_empty());
+    let known = |c: char| c.is_ascii_alphanumeric() || "-_".contains(c);
+    let profile = value("profile").filter(|name| name.chars().all(known));
+    match (value("command"), profile) {
+        (None, Some(profile)) => folder.join(format!("build-{profile}")),
+        _ => folder.join("build"),
+    }
+}
+
 /// The version that other tools wrote into the project: the manifest of west,
 /// or the settings of Nordic's extension for VS Code.
 pub fn named_zephyr(folder: &Path) -> Option<String> {

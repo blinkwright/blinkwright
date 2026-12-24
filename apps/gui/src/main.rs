@@ -36,6 +36,7 @@ mod plan_view;
 mod preferences;
 mod preview;
 mod problems;
+mod profiles_view;
 mod project_file;
 mod question;
 mod recovery;
@@ -106,6 +107,7 @@ actions!(
         ShowBuildOptions,
         ShowDevices,
         ShowMemory,
+        ShowProfiles,
         CreateBoard,
         ShowBuildPlan,
         AnalyzeCode,
@@ -206,6 +208,9 @@ const COMMANDS: &[NamedAction] = &[
         Box::new(ShowBuildOptions)
     }),
     ("Memory regions, stack and heap", || Box::new(ShowMemory)),
+    ("Build profiles: other boards, release and debug", || {
+        Box::new(ShowProfiles)
+    }),
     ("Create your own board for Zephyr", || Box::new(CreateBoard)),
     ("Devices and pins of a Zephyr board (devicetree)", || {
         Box::new(ShowDevices)
@@ -469,6 +474,7 @@ fn menus(recent: Menu, misra: bool) -> Vec<Menu> {
                 MenuItem::action("Export Firmware…", ExportFirmware),
                 MenuItem::action("Build Commands…", ShowBuildPlan),
                 MenuItem::action("Build Options…", ShowBuildOptions),
+                MenuItem::action("Build Profiles…", ShowProfiles),
                 MenuItem::action("Devices and Pins…", ShowDevices),
                 MenuItem::action("Memory…", ShowMemory),
                 MenuItem::action("Project Settings…", OpenProjectSettings),

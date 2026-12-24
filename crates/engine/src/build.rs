@@ -437,7 +437,8 @@ fn environment(
 /// must begin again, for the same board. So must a bootloader that does not
 /// know its overlay yet, or it would keep its old partitions.
 pub(crate) fn for_this_zephyr(folder: &Path, command: String) -> String {
-    let cache = std::fs::read_to_string(folder.join("build/CMakeCache.txt")).unwrap_or_default();
+    let cache = std::fs::read_to_string(tools::output_folder(folder).join("CMakeCache.txt"))
+        .unwrap_or_default();
     let entry = |name: &str| {
         let mut lines = cache.lines().filter_map(|line| line.split_once('='));
         let is_it = |key: &str| key.split_once(':').is_some_and(|(key, _)| key == name);

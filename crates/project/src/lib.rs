@@ -17,6 +17,7 @@ pub mod linker;
 pub mod makefile;
 mod pico;
 pub mod preview;
+pub mod profiles;
 pub mod size;
 pub mod stack;
 mod system;
@@ -44,6 +45,7 @@ pub use chip::suggest_chip;
 pub use cube_chips::{CubeChip, CubeTool, cube_chip, cube_chips, find_cube_chips};
 pub use generated::Generated;
 pub use probe::fits as probe_fits;
+use profiles::Profile;
 pub use system::{
     ESP_CHIPS, System, can_erase, esp_family_name, esp_target, flash_command, images, system,
     usb_command,
@@ -60,6 +62,8 @@ pub struct Project {
     pub debug: Debug,
     pub build: Build,
     pub analysis: Analysis,
+    #[serde(rename = "profile")]
+    pub profiles: Vec<profiles::Profile>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -194,6 +198,8 @@ pub struct Build {
     /// The version of Zephyr or of Nordic's SDK, such as `ncs-2.9.1`. Empty:
     /// the one around the project, or the first that is installed.
     pub zephyr: String,
+    /// The chosen one of `[[profile]]`. Empty: the standard build.
+    pub profile: String,
 }
 
 impl Project {
@@ -348,6 +354,12 @@ impl Project {
             new.zephyr != from.zephyr,
             text(&new.zephyr),
         );
+        set(
+            "build",
+            "profile",
+            new.profile != from.profile,
+            text(&new.profile),
+        );
         let extra: toml_edit::Array = new.extra.iter().collect();
         set("build", "extra", new.extra != from.extra, value(extra));
         let (new, from) = (&self.analysis, &old.analysis);
@@ -377,6 +389,18 @@ impl Project {
             set("analysis", name, new != from, value(list));
         }
 
+        // The standard build needs no line.
+        if self.build.profile.is_empty()
+            && let Some(build) = document.get_mut("build").and_then(Item::as_table_mut)
+        {
+            build.remove("profile");
+            if build.is_empty() {
+                document.remove("build");
+            }
+        }
+        if self.profiles != old.profiles {
+            save_profiles(&mut document, &old.profiles, &self.profiles);
+        }
         let path = folder.join(FILE_NAME);
         storage::replace(&path, document.to_string())
     }
@@ -390,6 +414,48 @@ impl Project {
             .file_name()
             .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
     }
+}
+
+/// Profiles that did not change keep their comments.
+fn save_profiles(document: &mut DocumentMut, old: &[Profile], new: &[Profile]) {
+    let tables = document.get("profile").and_then(Item::as_array_of_tables);
+    let tables: Vec<_> = tables.into_iter().flatten().cloned().collect();
+    let table = |profile: &Profile| {
+        let same = old.iter().position(|one| one == profile);
+        if let Some(table) = same.and_then(|place| tables.get(place)) {
+            return table.clone();
+        }
+        let mut table = Table::new();
+        for (name, text) in [
+            ("name", &profile.name),
+            ("board", &profile.board),
+            ("chip", &profile.chip),
+            ("probe", &profile.probe),
+            ("suffix", &profile.suffix),
+        ] {
+            if !text.is_empty() {
+                table.insert(name, value(text.as_str()));
+            }
+        }
+        for (name, files) in [
+            ("options", &profile.options),
+            ("overlays", &profile.overlays),
+        ] {
+            if !files.is_empty() {
+                let files: toml_edit::Array = files.iter().collect();
+                table.insert(name, value(files));
+            }
+        }
+        table
+    };
+    let mut all = ArrayOfTables::new();
+    for profile in new {
+        all.push(table(profile));
+    }
+    match new.is_empty() {
+        true => document.remove("profile"),
+        false => document.insert("profile", Item::ArrayOfTables(all)),
+    };
 }
 
 /// The folder of the project that contains a path, or the path itself.

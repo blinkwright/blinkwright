@@ -89,6 +89,11 @@ pub struct BuildProfile {
     pub command: String,
     pub binary_dir: Option<String>,
     pub suggested_program: Option<String>,
+    pub is_chosen: bool,
+    /// Only for Zephyr.
+    pub board: String,
+    /// What the profile adds to the files that Zephyr takes by itself.
+    pub files: Vec<String>,
 }
 
 fn relative(path: &str) -> bool {
@@ -102,7 +107,11 @@ fn relative(path: &str) -> bool {
 /// Visible, explicitly paired CMake presets. Resolve only literal workspace paths.
 pub fn build_profiles(folder: &Path, project: &Project) -> Result<Vec<BuildProfile>, String> {
     let path = folder.join("CMakePresets.json");
-    if !path.is_file() || matches!(system(folder), System::Zephyr | System::EspIdf) {
+    let kind = system(folder);
+    if kind == System::Zephyr {
+        return Ok(crate::profiles::list(folder, project));
+    }
+    if !path.is_file() || kind == System::EspIdf {
         return Ok(Vec::new());
     }
     let text = read_presets(&path)?;
@@ -152,12 +161,16 @@ pub fn build_profiles(folder: &Path, project: &Project) -> Result<Vec<BuildProfi
             .as_ref()
             .zip(program.as_ref())
             .map(|(dir, name)| format!("{dir}/{name}"));
+        let command = format!("cmake --preset {config} && cmake --build --preset {name}");
         profiles.push(BuildProfile {
             name: name.into(),
             configure: config.into(),
-            command: format!("cmake --preset {config} && cmake --build --preset {name}"),
+            is_chosen: project.build.command == command,
+            command,
             binary_dir,
             suggested_program,
+            board: String::new(),
+            files: Vec::new(),
         });
     }
     Ok(profiles)
@@ -196,6 +209,9 @@ fn read_presets(path: &Path) -> Result<String, String> {
 }
 
 pub fn select_build_profile(folder: &Path, name: &str, program: &str) -> Result<bool, String> {
+    if system(folder) == System::Zephyr {
+        return crate::profiles::choose(folder, name);
+    }
     let mut project = Project::load(folder).map_err(|e| e.to_string())?;
     let profiles = build_profiles(folder, &project)?;
     let profile = profiles
@@ -242,13 +258,13 @@ pub fn program_file(folder: &Path, project: &Project) -> Option<PathBuf> {
 }
 
 pub fn resolve_program(folder: &Path, project: &Project) -> Result<Option<PathBuf>, String> {
-    if !project.build.program.is_empty() {
+    if !project.build.program.is_empty() && project.profile().is_none() {
         return Ok(Some(folder.join(&project.build.program)));
     }
     let kind = system(folder);
     if matches!(kind, System::Zephyr | System::EspIdf) {
         // An intermediate bootloader can exist before the application does.
-        return Ok(system::program(folder, kind));
+        return Ok(system::program(folder, project, kind));
     }
     let mut programs = Vec::new();
     let mut seen = BTreeSet::new();

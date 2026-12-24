@@ -7,7 +7,7 @@ use std::{
 
 use serde_json::Value;
 
-use crate::{Project, build::plain};
+use crate::Project;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum System {
@@ -73,20 +73,7 @@ pub fn system(folder: &Path) -> System {
 pub(crate) fn build_command(folder: &Path, project: &Project, system: System) -> Option<String> {
     let target = &project.target;
     match system {
-        System::Zephyr => {
-            let is_built = folder.join("build/CMakeCache.txt").is_file();
-            let board = match target.board.is_empty() {
-                true if is_built => None,
-                true => crate::zephyr::board::only(folder),
-                false => Some(target.board.clone()),
-            };
-            let Some(board) = board else {
-                return Some("west build".into());
-            };
-            // A name such as `nrf5340dk/nrf5340/cpuapp`, also with a revision.
-            let name: String = board.replace(['/', '@'], "-");
-            plain(&name).then(|| format!("west build -p auto -b {board}"))
-        }
+        System::Zephyr => crate::profiles::west(folder, project),
         System::EspIdf => {
             let wanted = esp_target(&target.chip);
             let now = configured_esp(folder);
@@ -199,7 +186,7 @@ pub(crate) fn chip(folder: &Path, system: System) -> Option<String> {
             Some(target.map_or_else(|| "ESP32".into(), |target| esp_name(&target)))
         }
         System::Zephyr => {
-            let output = main_output(folder);
+            let output = main_output(&tools::output_folder(folder));
             let runners = fs::read_to_string(output.join("runners.yaml")).unwrap_or_default();
             // The board tells the name that J-Link uses.
             let device = runners.lines().find_map(|line| {
@@ -219,10 +206,9 @@ pub(crate) fn chip(folder: &Path, system: System) -> Option<String> {
 
 /// The folder with the output of the program itself. A build can have several
 /// images, such as a bootloader, and then `domains.yaml` lists them.
-fn main_output(folder: &Path) -> PathBuf {
-    let build = folder.join("build");
-    let main = domains(&build).into_iter().next();
-    main.unwrap_or(build).join("zephyr")
+fn main_output(build: &Path) -> PathBuf {
+    let main = domains(build).into_iter().next();
+    main.unwrap_or_else(|| build.to_owned()).join("zephyr")
 }
 
 /// The build folders of all images, the main one first.
@@ -248,9 +234,9 @@ fn domains(build: &Path) -> Vec<PathBuf> {
 }
 
 /// The program with the symbols, for the debugger.
-pub(crate) fn program(folder: &Path, system: System) -> Option<PathBuf> {
+pub(crate) fn program(folder: &Path, project: &Project, system: System) -> Option<PathBuf> {
     let file = match system {
-        System::Zephyr => main_output(folder).join("zephyr.elf"),
+        System::Zephyr => main_output(&project.output_folder(folder)).join("zephyr.elf"),
         System::EspIdf => {
             let build = folder.join("build");
             let text = fs::read_to_string(build.join("project_description.json")).ok()?;
@@ -267,8 +253,9 @@ pub(crate) fn program(folder: &Path, system: System) -> Option<PathBuf> {
 pub fn images(folder: &Path, project: &Project, program: &Path) -> Vec<PathBuf> {
     let extra = project.build.extra.iter().map(|file| folder.join(file));
     let mut images: Vec<_> = extra.collect();
-    let domains = domains(&folder.join("build"));
-    if system(folder) != System::Zephyr || !project.build.program.is_empty() || domains.len() < 2 {
+    let has_program = !project.build.program.is_empty() && project.profile().is_none();
+    let domains = domains(&project.output_folder(folder));
+    if system(folder) != System::Zephyr || has_program || domains.len() < 2 {
         images.push(program.to_owned());
         return images;
     }

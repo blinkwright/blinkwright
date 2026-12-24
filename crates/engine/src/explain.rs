@@ -381,7 +381,7 @@ impl Reader<'_> {
 
     /// The file that lists the numbers. With a bootloader there are several.
     fn nodes(&self) -> Option<String> {
-        let build = self.folder.join("build");
+        let build = tools::output_folder(self.folder);
         let images = fs::read_dir(&build).into_iter().flatten().flatten();
         let images = images.map(|entry| entry.path().join("zephyr"));
         let mut outputs = [build.join("zephyr")].into_iter().chain(images);
@@ -408,7 +408,7 @@ impl Reader<'_> {
             let names = names.iter().filter(is_missing);
             names.map(|name| format!("`{name}`")).collect()
         };
-        let config = fs::read_to_string(self.folder.join("build/zephyr/.config"));
+        let config = fs::read_to_string(tools::output_folder(self.folder).join("zephyr/.config"));
         let is_minimal = config.is_ok_and(|text| text.contains("CONFIG_MINIMAL_LIBC=y"));
         let (large, posix) = (missing(&LARGE), missing(&POSIX));
         if is_minimal && !(large.is_empty() && posix.is_empty()) {

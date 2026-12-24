@@ -518,6 +518,8 @@ Heap and stack counts use named sections (`.bw_heap`, `.heap`, `.Heap`, `.bw_sta
 
 To capture the devices of a built Zephyr project, use `BLINKWRIGHT_DEVICES="uart0 spi0"` with two devices. The second one is turned on or off, but not saved. With `BLINKWRIGHT_PART="spi1 bme280"` it also connects a part, saves and builds, so use a copy of the project.
 
+To capture the build profiles of a Zephyr project, use `BLINKWRIGHT_PROFILES=nrf52833dk/nrf52833` with another board. It adds two profiles, so use a copy of the project.
+
 To capture the partitions of a built Zephyr project, use `BLINKWRIGHT_PARTITIONS=1`. Nothing is saved.
 
 To capture the options of a built Zephyr or ESP-IDF project, use `BLINKWRIGHT_CONFIGURE=SHELL` with the name of a switch. This turns the switch on, saves it and builds, so use a copy of the project.
@@ -580,6 +582,41 @@ These settings live in the user configuration directory, keyed by canonical proj
 
 Failure stops the sequence by default. Setting `on_failure` to `"continue-stage"` runs the remaining programs within that stage and still fails the build. Pre-build failure prevents the build command, and any hook failure prevents automatic flashing. Cancellation stops the sequence. Check for detached processes after cancellation. A separate flash command does not run hooks. Review the normal build command and project files too. Builds execute project code. MCP reports activation and counts without exposing commands or arguments.
 
+## Build profiles of Zephyr
+
+A profile is a build beside the standard one: for another board, or as release or debug. Each has its own folder `build-<name>`, so none begins anew when you go back to it. In the window, **Project → Build Profiles…** adds and removes them, and the board in the title bar switches between them.
+
+```bash
+blinkwright profiles add release --kind release
+blinkwright profiles add small --board nrf52833dk/nrf52833
+blinkwright profiles use release     # build, write and debug this one from now on
+blinkwright profiles                 # all of them, with a star at the chosen one
+blinkwright profiles use standard
+blinkwright profiles remove small    # with its folder. Files that you changed stay
+```
+
+They stand in `blinkwright.toml`:
+
+```toml
+[build]
+profile = "release"           # the chosen one. Without this line, the standard build
+
+[[profile]]
+name = "release"
+options = ["release.conf"]    # after prj.conf, so they win
+
+[[profile]]
+name = "small"
+board = "nrf52833dk/nrf52833"
+options = ["small.conf"]
+overlays = ["small.overlay"]  # after those that Zephyr takes by itself
+probe = "jlink"               # if this board has another probe
+```
+
+`chip` names the chip if the build does not tell the right one. If the project has a `prj_release.conf`, a new profile `release` gets `suffix = "release"` instead of a file of its own, and Zephyr takes all files with that ending, as with its `FILE_SUFFIX`. What you change in **Build Options…** while a profile is chosen goes into the last file of its `options`, and the other builds stay as they are. For another board, a new profile adds `boards/<board>.overlay` if there is an `app.overlay`, or Zephyr would use that one for the other board too. All builds share `sysbuild/mcuboot.overlay`. Before each build, its marked part gets the partitions of the chosen profile.
+
+A project with a build command of its own knows no profiles. The command is not needed for sysbuild: if `sysbuild.conf` switches something on, such as MCUboot, Blinkwright adds `--sysbuild`.
+
 ## Existing CMake build profiles
 
 The **Build** settings list visible build presets with an explicit configure preset in the project's `CMakePresets.json`. Select the desired profile and confirm the workspace-relative ELF or AXF path. The build command and program path are saved together. The suggested path uses the current image name and a literal preset binary directory when known. A profile with a nested output directory cannot reuse the parent profile's image, and the parent profile cannot use an image from that nested directory.
@@ -590,7 +627,7 @@ blinkwright profiles --select release --program build/release/firmware.elf
 blinkwright build
 ```
 
-MCP `list_build_profiles` is read-only. `select_build_profile` requires Modify permission and an explicit program path. Finish active builds and disconnect a debug target before changing profiles. The current engine requires a successful build after a changed selection before programming. Review any extra firmware images. Preset includes, user presets, inherited build pairs and dynamic binary directories still need manual configuration.
+MCP `list_build_profiles` is read-only. `select_build_profile` requires Modify permission and, for CMake, an explicit program path. Finish active builds and disconnect a debug target before changing profiles. The current engine requires a successful build after a changed selection before programming. Review any extra firmware images. Preset includes, user presets, inherited build pairs and dynamic binary directories still need manual configuration.
 
 ## Static analysis
 
@@ -829,7 +866,7 @@ MEPC    : 0x42006bde  RA      : 0x42006c1c
 --- 0x42006c1c: app_main at main/hello_world_main.c:18
 ```
 
-The port and its speed are `port` and `baud` under `[debug]` in `blinkwright.toml`. A bootloader or a SoftDevice goes into `extra = ["softdevice.hex"]` under `[build]`. Nothing is written if a file is missing or two parts use the same address. A Zephyr project that is built with `west build --sysbuild` needs no `extra`: its MCUboot and the program with its header are found by themselves.
+The port and its speed are `port` and `baud` under `[debug]` in `blinkwright.toml`. A bootloader or a SoftDevice goes into `extra = ["softdevice.hex"]` under `[build]`. Nothing is written if a file is missing or two parts use the same address. A Zephyr project with a `sysbuild.conf` that switches on MCUboot needs no `extra`: its MCUboot and the program with its header are found by themselves.
 
 The options of a Zephyr or ESP-IDF project are in *Build Options…* of the window. On the command line, `blinkwright config` shows those that the project sets, `blinkwright config shell stack` finds all with these words, and `blinkwright config set MAIN_STACK_SIZE=2048 --try` shows what a change would do. Without `--try` it is saved, in `prj.conf` or `sdkconfig`. A value that the system would not accept is refused with the reason. The project must have been built once.
 
@@ -1017,8 +1054,10 @@ The assistant works in the same session as the window, so you see each stop and 
 | `list_breakpoints` | Observe | With the number of hits, and how many places of the chip are taken |
 | `install_starter_tool` | Modify | Download one missing managed package for this user with a board ID and a package ID from `check_starter`, then repeat discovery |
 | `build_hooks` | Observe | Report whether local before and after programs are enabled and their counts |
-| `list_build_profiles` | Observe | Report visible paired CMake presets and their build commands |
-| `select_build_profile` | Modify | Select a listed profile and explicit program path together |
+| `list_build_profiles` | Observe | Builds of a Zephyr project that lie side by side, or visible paired CMake presets, with their build commands |
+| `select_build_profile` | Modify | Choose a listed profile. A CMake preset also needs the path of its program |
+| `add_build_profile` | Modify | Add a build of a Zephyr project, for another board or with options for release or debug |
+| `remove_build_profile` | Modify | Remove a build of a Zephyr project with its folder |
 | `build_plan` | Observe | What a build runs, with the compiler and linker calls of the last build. Optional `file` |
 | `export_firmware` | Modify | Write the built program as HEX or BIN `files` in the workspace. Optional `fill`, `program` and `replace` |
 | `firmware_size` | Observe | Flash and RAM of the built program by region, with the largest files and symbols. Optional `file` and `limit` |

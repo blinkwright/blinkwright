@@ -155,7 +155,7 @@ impl Job {
         };
         let build = build.join("zephyr");
         let used = overlays(&build, &self.folder);
-        let place = place(&self.folder, &used, &self.project.target.board);
+        let place = place(&self.folder, &used, &self.project);
         // An overlay that is new was not part of the build.
         let is_new = used.is_empty() && place.is_file();
         let outdated = is_new || is_outdated(&build, &self.folder);
@@ -328,24 +328,30 @@ fn overlays(build: &Path, source: &Path) -> Vec<PathBuf> {
     files.map(|file| source.join(file)).collect()
 }
 
-/// Zephyr takes `app.overlay` only if there is none for the board.
-fn place(folder: &Path, used: &[PathBuf], board: &str) -> PathBuf {
-    let of_board = folder.join("boards").join(board_overlay(board));
-    let new = if of_board.is_file() {
-        of_board
-    } else {
-        folder.join(USUAL)
+/// The overlay that keeps changes: the last one of the build wins.
+fn place(folder: &Path, used: &[PathBuf], project: &Project) -> PathBuf {
+    let new = || {
+        let mut usual = usual_overlays(folder, project).into_iter();
+        let found = usual.find(|file| file.is_file());
+        found.unwrap_or_else(|| folder.join(USUAL))
     };
-    used.last().cloned().unwrap_or(new)
+    used.last().cloned().unwrap_or_else(new)
 }
 
-/// `nrf5340dk@2.0.0/nrf5340/cpuapp` is `nrf5340dk_nrf5340_cpuapp.overlay`.
-fn board_overlay(board: &str) -> String {
-    let (name, rest) = board.split_once('/').unwrap_or((board, ""));
-    let name = name.split('@').next().unwrap_or(name);
-    let mut parts = vec![name];
-    parts.extend(rest.split('/').filter(|part| !part.is_empty()));
-    format!("{}.overlay", parts.join("_"))
+/// Zephyr takes the first of these that is there. Those with the suffix of the
+/// profile come first, and `app.overlay` only if there is none for the board.
+fn usual_overlays(folder: &Path, project: &Project) -> Vec<PathBuf> {
+    let of_board = project::profiles::board_overlay(&project.target.board);
+    let suffix = project.profile().map_or("", |profile| &profile.suffix);
+    let mut files = Vec::new();
+    for file in [folder.join("boards").join(of_board), folder.join(USUAL)] {
+        if !suffix.is_empty() {
+            let name = file.file_stem().unwrap_or_default().to_string_lossy();
+            files.push(file.with_file_name(format!("{name}_{suffix}.overlay")));
+        }
+        files.push(file);
+    }
+    files
 }
 
 /// Whether a file was changed or removed after the last build.
@@ -365,8 +371,7 @@ pub(crate) fn notice_overlay(folder: &Path, project: &Project) {
     let Ok(build) = build_folder(folder, project) else {
         return;
     };
-    let of_board = board_overlay(&project.target.board);
-    let usual = [folder.join(USUAL), folder.join("boards").join(of_board)];
+    let usual = usual_overlays(folder, project);
     let cache = build.join("CMakeCache.txt");
     let Ok(text) = fs::read_to_string(&cache) else {
         return;
@@ -388,9 +393,36 @@ pub(crate) fn notice_overlay(folder: &Path, project: &Project) {
 
 /// What MCUboot was built with last.
 fn overlay_of_bootloader(folder: &Path) -> Option<PathBuf> {
-    let cache = fs::read_to_string(folder.join("build/mcuboot/CMakeCache.txt")).ok()?;
+    let cache =
+        fs::read_to_string(tools::output_folder(folder).join("mcuboot/CMakeCache.txt")).ok()?;
     let file = cache.lines().find_map(|line| line.strip_prefix(ENTRY))?;
     Some(file.trim().into())
+}
+
+/// All profiles share the overlay of MCUboot, but another board or profile can
+/// have other partitions. With those of the wrong one, the chip would not start.
+pub(crate) fn match_bootloader(folder: &Path, project: &Project) -> Result<()> {
+    let file = folder.join(BOOTLOADER_OVERLAY);
+    let Ok(old) = fs::read_to_string(&file) else {
+        return Ok(());
+    };
+    let mut overlays = vec![place(folder, &[], project)];
+    let profile = project.profile().into_iter();
+    overlays.extend(profile.flat_map(|one| one.overlays.iter().map(|file| folder.join(file))));
+    let texts = overlays
+        .iter()
+        .filter_map(|file| fs::read_to_string(file).ok());
+    let mut parts = texts.filter_map(|text| partitions::for_bootloader(&text));
+    let part = parts.next_back();
+    if part.is_none() && !old.contains(partitions::MARKS[0]) {
+        return Ok(());
+    }
+    let new = partitions::replace(&old, part.as_deref());
+    // Line ends of an overlay from another system are no change.
+    if new.replace('\r', "") == old.replace('\r', "") {
+        return Ok(());
+    }
+    storage::replace(&file, new).map_err(|e| broken(&file, &e))
 }
 
 /// Whether MCUboot was built before the project had an overlay for it. Its
@@ -766,10 +798,13 @@ print("true")
     #[test]
     fn names_the_overlay_of_a_board() {
         assert_eq!(
-            board_overlay("nrf5340dk@2.0.0/nrf5340/cpuapp"),
+            project::profiles::board_overlay("nrf5340dk@2.0.0/nrf5340/cpuapp"),
             "nrf5340dk_nrf5340_cpuapp.overlay"
         );
-        assert_eq!(board_overlay("nucleo_f401re"), "nucleo_f401re.overlay");
+        assert_eq!(
+            project::profiles::board_overlay("nucleo_f401re"),
+            "nucleo_f401re.overlay"
+        );
     }
 
     #[test]

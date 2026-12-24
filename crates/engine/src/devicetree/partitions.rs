@@ -627,6 +627,17 @@ pub fn text(base: &[Memory], new: &[Memory], names_program: bool) -> Option<Stri
     ))
 }
 
+/// The same part for MCUboot, which must not become the program itself.
+pub fn for_bootloader(overlay: &str) -> Option<String> {
+    let begin = overlay.find(MARKS[0])?;
+    let end = begin + overlay[begin..].find(MARKS[1])? + MARKS[1].len();
+    let part = overlay[begin..end].replace("\r\n", "\n");
+    Some(match part.find("/ {\n\tchosen {") {
+        Some(chosen) => format!("{}{}", &part[..chosen], MARKS[1]),
+        None => part,
+    })
+}
+
 fn reference(name: &str) -> String {
     match name.starts_with('/') {
         true => format!("&{{{name}}}"),
@@ -1037,5 +1048,12 @@ mod tests {
             assert!(replace(&more, None).ends_with("&b { };\n"));
         }
         assert_eq!(text(&base, &base, false), None);
+        for own in ["", "&a {\r\n};\r\n"] {
+            let named = text(&base, &new, true).unwrap();
+            assert!(named.contains("code-partition"));
+            let program = replace(own, Some(&named));
+            assert_eq!(for_bootloader(&program), Some(part.clone()));
+            assert_eq!(for_bootloader(own), None);
+        }
     }
 }

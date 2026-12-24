@@ -50,7 +50,7 @@ use crate::{
     palette::{self, Chosen, Content, file_name},
     partitions_view, plan_view,
     preferences::{self, GuideCallbacks, Page, Preferences},
-    problems,
+    problems, profiles_view,
     project_file::{ProjectFile, ProjectProblem},
     question::{Answer, Question, Tone},
     search::{self, OpenHit, ReplaceHits, SearchPanel},
@@ -2505,6 +2505,21 @@ impl Workbench {
         };
         let mut open = self.documents.iter();
         open.any(|document| document.modified && document.is(&path))
+    }
+
+    pub fn show_profiles(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(folder) = self.folder.clone() else {
+            return;
+        };
+        if project::system(&folder) != project::System::Zephyr {
+            // Those of CMake stand there.
+            self.open_settings(crate::preferences::Page::Build, window, cx);
+            return;
+        }
+        let view = cx.entity();
+        window.defer(cx, move |window, cx| {
+            profiles_view::open(&view, window, cx);
+        });
     }
 
     pub fn show_devices(&mut self, window: &mut Window, cx: &mut Context<Self>) {

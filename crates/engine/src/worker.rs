@@ -579,6 +579,7 @@ impl Worker {
 
     fn project(&self) -> Result<Project> {
         let mut project = Project::load(&self.folder).map_err(|error| Error(error.to_string()))?;
+        project = project.with_profile();
         project.target.chip = project.chip(&self.folder);
         Ok(project)
     }
@@ -984,8 +985,10 @@ impl Worker {
                 None
             }
             Call::ListBuildProfiles(request) => {
-                let profiles =
-                    project::build_profiles(&self.folder, &self.project()?).map_err(Error)?;
+                // As it stands in the file, or all would have the chosen board.
+                let project =
+                    Project::load(&self.folder).map_err(|error| Error(error.to_string()))?;
+                let profiles = project::build_profiles(&self.folder, &project).map_err(Error)?;
                 let profiles = profiles
                     .into_iter()
                     .map(|p| api::BuildProfile {
@@ -994,6 +997,9 @@ impl Worker {
                         command: p.command,
                         binary_dir: p.binary_dir,
                         suggested_program: p.suggested_program,
+                        is_chosen: p.is_chosen,
+                        board: p.board,
+                        files: p.files,
                     })
                     .collect();
                 reply(&request, &profiles)
@@ -1007,12 +1013,40 @@ impl Worker {
                 if project::select_build_profile(&self.folder, &request.name, &request.program)
                     .map_err(Error)?
                 {
-                    self.profile_changed = true;
+                    self.profile_changed = !self.has_own_build();
                     self.load_program();
                     self.tell_breakpoints();
                     self.tell_state();
                 }
                 reply(&request, &())
+            }
+            Call::AddBuildProfile(request) => {
+                let kind = match request.kind {
+                    api::ProfileKind::Same => project::profiles::Kind::Same,
+                    api::ProfileKind::Release => project::profiles::Kind::Release,
+                    api::ProfileKind::Debug => project::profiles::Kind::Debug,
+                };
+                project::profiles::add(&self.folder, &request.name, &request.board, kind)
+                    .map_err(Error)?;
+                reply(&request, &())
+            }
+            Call::RemoveBuildProfile(request) => {
+                let project = self.project()?;
+                let is_chosen = project.build.profile == request.name;
+                if self.building.is_some() || self.writing || (is_chosen && self.session.is_some())
+                {
+                    return error(
+                        "finish the build or flash and disconnect the target before removing this build profile",
+                    );
+                }
+                let left = project::profiles::remove(&self.folder, &request.name).map_err(Error)?;
+                if is_chosen {
+                    self.profile_changed = !self.has_own_build();
+                    self.load_program();
+                    self.tell_breakpoints();
+                    self.tell_state();
+                }
+                reply(&request, &left)
             }
             Call::CancelBuild(request) => {
                 let Some(job) = &self.building else {
@@ -1513,6 +1547,15 @@ impl Worker {
         })
     }
 
+    /// Each profile of Zephyr has a folder of its own, so its program is not
+    /// that of another one.
+    fn has_own_build(&self) -> bool {
+        let is_built = |project: Project| {
+            project::program_file(&self.folder, &project).is_some_and(|file| file.is_file())
+        };
+        project::system(&self.folder) == System::Zephyr && self.project().is_ok_and(is_built)
+    }
+
     fn build(&mut self, client: ClientId, id: u64) -> Result<()> {
         if self.building.is_some() || self.writing {
             return error("a build is already running");
@@ -1521,10 +1564,17 @@ impl Worker {
         if project::system(&self.folder) == System::Zephyr
             && project.target.board.is_empty()
             && project.build.command.is_empty()
-            && !self.folder.join("build/CMakeCache.txt").is_file()
+            && !project
+                .output_folder(&self.folder)
+                .join("CMakeCache.txt")
+                .is_file()
+            && !(project.profile().is_some() && self.folder.join("build/CMakeCache.txt").is_file())
             && project::zephyr::board::only(&self.folder).is_none()
         {
             return error("Zephyr builds for a board. Choose it in the project settings");
+        }
+        if let Some(problem) = project.profile_problem(&self.folder) {
+            return error(problem);
         }
         let Some(command) = project::build_command(&self.folder, &project) else {
             return error(project::import::advice(&self.folder).unwrap_or_else(|| {
@@ -1536,6 +1586,7 @@ impl Worker {
         let mut command = command;
         if project::system(&self.folder) == System::Zephyr {
             devicetree::notice_overlay(&self.folder, &project);
+            devicetree::match_bootloader(&self.folder, &project)?;
             if project.build.command.is_empty() {
                 command = crate::build::for_this_zephyr(&self.folder, command);
             }

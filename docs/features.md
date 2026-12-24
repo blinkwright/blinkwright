@@ -2,7 +2,7 @@
 
 # Features
 
-**172 of 205 done**, 16 in preview. The order of work is in the [roadmap](roadmap.md).
+**173 of 205 done**, 16 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -107,7 +107,7 @@
 
 ## Nordic, ESP32 and Zephyr
 
-23 of 31 done
+24 of 31 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -127,7 +127,7 @@
 | Zephyr: colours, completion, explanations and errors in devicetree files<br><sub>From the bindings of the installed Zephyr, after the first build. Errors appear when a file is saved, one at a time. Tried with Zephyr 4.5 on macOS</sub> | [● Done](../apps/gui/src/zephyr_help/devicetree.rs) | Zephyr without a second IDE |
 | Zephyr: completion, explanations and errors in prj.conf<br><sub>From the Kconfig of the project, after the first build. Errors appear when the file is saved. Tried with Zephyr 4.5 on macOS</sub> | [● Done](../apps/gui/src/zephyr_help/options.rs) | Zephyr without a second IDE |
 | Zephyr: divide the flash in partitions, with MCUboot and settings<br><sub>The slots share what is left, and Zephyr's own library checks the result. If the project builds MCUboot, that gets the same partitions. Partitions with others inside, as for TF-M, can only be looked at. Tested with MCUboot on an nRF54L15-DK</sub> | [● Done](../crates/engine/src/devicetree/mod.rs) | Zephyr without a second IDE |
-| Zephyr: several builds side by side, with their own board, overlays and options | ○ Planned | Zephyr without a second IDE |
+| Zephyr: several builds side by side, with their own board, overlays and options<br><sub>Each profile has a folder of its own, so none begins anew when you go back to it. Changed options go into the file of the profile. Tried with real builds for three boards, also with MCUboot</sub> | [● Done](../apps/cli/tests/starters.rs) | Zephyr without a second IDE |
 | Zephyr: programs for several cores and with MCUboot through sysbuild, and signed images | ○ Planned | Zephyr without a second IDE |
 | Zephyr: explain errors of the devicetree and of Kconfig, and lead to the place<br><sub>Also what is missing in Zephyr, in the C library or in the memory. Nine kinds of errors were made on purpose with Zephyr 4.5 on macOS</sub> | [● Done](../crates/engine/src/explain/tests.rs) | Zephyr without a second IDE |
 | Install and choose versions of the nRF Connect SDK for each project<br><sub>From 2.8.0 on, about 3 GB each. Version 3.4.3 was installed on macOS and built a program, and a project of 2025 was built unchanged with 2.9.1. On Windows, 3.4.3 was installed too and built a program. Not tried on Linux</sub> | [● Done](../crates/client/src/sdk.rs) | Zephyr without a second IDE |

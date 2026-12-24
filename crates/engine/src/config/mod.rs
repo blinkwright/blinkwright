@@ -133,11 +133,20 @@ impl Job {
 
     /// The file of the project that keeps the options.
     fn place(&self, answer: &Answer) -> Result<PathBuf> {
+        if let Some(file) = self.file_of_profile() {
+            return Ok(file);
+        }
         let mut own = answer.files.iter().filter(|file| self.is_own(file));
         let first = own.next().cloned();
         first.ok_or_else(|| {
             Error("the project has no file for its options, such as prj.conf. Add one".into())
         })
+    }
+
+    /// What is changed for a profile must not change the other builds.
+    fn file_of_profile(&self) -> Option<PathBuf> {
+        let file = self.project.profile()?.options.last()?;
+        Some(self.folder.join(file)).filter(|file| file.is_file())
     }
 
     fn is_own(&self, file: &Path) -> bool {
@@ -147,8 +156,10 @@ impl Job {
     /// Changes only the lines of these options, and keeps the comments.
     fn save_lines(&self, edits: &[Edit], usual: &Path) -> Result<()> {
         let mut texts: Vec<(PathBuf, String)> = Vec::new();
+        let of_profile = self.file_of_profile();
         for edit in edits {
-            let file = edit.file.as_deref().unwrap_or(usual);
+            let file = of_profile.as_deref().or(edit.file.as_deref());
+            let file = file.unwrap_or(usual);
             if !self.is_own(file) {
                 return error(format!(
                     "CONFIG_{} is set in {}, outside of the project. Change it there",
@@ -210,7 +221,7 @@ pub(crate) fn shown(folder: &Path, file: &Path) -> String {
 pub(crate) fn build_folder(folder: &Path, project: &Project) -> Result<PathBuf> {
     let program = project::resolve_program(folder, project).ok().flatten();
     let above = program.iter().flat_map(|file| file.ancestors().skip(1));
-    let usual = folder.join("build");
+    let usual = project.output_folder(folder);
     above
         .take_while(|place| *place != folder)
         .chain([usual.as_path()])

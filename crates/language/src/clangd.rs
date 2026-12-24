@@ -168,6 +168,12 @@ impl Clangd {
 
 /// The newest `compile_commands.json` of a project, if it was configured.
 pub fn compile_commands(folder: &Path) -> Option<PathBuf> {
+    let chosen = tools::output_folder(folder);
+    if !chosen.ends_with("build") {
+        // The newest one can belong to another profile.
+        let build = main_part(&chosen).unwrap_or(chosen);
+        return Some(build.join("compile_commands.json")).filter(|file| file.is_file());
+    }
     let mut candidates = Vec::new();
     for name in BUILD_FOLDERS {
         let build = folder.join(name);

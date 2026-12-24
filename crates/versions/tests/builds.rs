@@ -251,7 +251,7 @@ fn starts_a_repository_for_a_new_project() {
         let ignored = fs::read_to_string(firmware.0.join(".gitignore")).unwrap();
         assert_eq!(
             ignored,
-            "/build/\n*.log\n.cache/\ncompile_commands.json\n.DS_Store\n"
+            "/build/\n*.log\nbuild-*/\n.cache/\ncompile_commands.json\n.DS_Store\n"
         );
         firmware.build(10);
         assert_eq!(firmware.git(&["status", "--porcelain"]), "");

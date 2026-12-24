@@ -57,8 +57,11 @@ pub enum Command {
         #[arg(long,conflicts_with_all=["before","after"])]
         clear: bool,
     },
-    /// List or select explicitly paired CMake build presets
+    /// List, choose, add or remove builds: those of Zephyr, or CMake presets
+    #[command(args_conflicts_with_subcommands = true)]
     Profiles {
+        #[command(subcommand)]
+        action: Option<ProfilesAction>,
         /// The profile to build from now on
         #[arg(long)]
         select: Option<String>,
@@ -1123,6 +1126,35 @@ mod tests {
     fn commands_are_consistent() {
         Arguments::command().debug_assert();
     }
+}
+
+#[derive(Subcommand)]
+pub enum ProfilesAction {
+    /// A new build of a Zephyr project beside the others, in its own folder
+    Add {
+        /// Such as release
+        name: String,
+        /// Zephyr's name of the board, if it is another one
+        #[arg(long, default_value = "")]
+        board: String,
+        /// The options it begins with, in a file of its own
+        #[arg(long, value_enum, default_value = "same")]
+        kind: ProfileKind,
+    },
+    /// Build this one from now on. `standard` is the one without a profile
+    Use { name: String },
+    /// Remove a profile of Zephyr with what it built
+    Remove { name: String },
+}
+
+#[derive(Clone, Copy, clap::ValueEnum)]
+pub enum ProfileKind {
+    /// The options of the project
+    Same,
+    /// Small and fast, without checks
+    Release,
+    /// Easy to debug, with checks
+    Debug,
 }
 
 #[derive(Subcommand)]

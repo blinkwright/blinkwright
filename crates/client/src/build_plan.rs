@@ -200,7 +200,7 @@ impl Plan {
 pub(crate) fn build_folder(folder: &Path, program: Option<&Path>) -> Option<PathBuf> {
     match program {
         Some(program) => configured(folder, program),
-        None => Some(folder.join("build")).filter(|build| is_build(build)),
+        None => Some(tools::output_folder(folder)).filter(|build| is_build(build)),
     }
 }
 

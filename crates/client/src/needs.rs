@@ -43,7 +43,7 @@ pub fn needs(folder: &Path) -> Needs {
 }
 
 pub fn inspect(folder: &Path, compiler: Option<&Path>) -> Needs {
-    let project = Project::load(folder).unwrap_or_default();
+    let project = Project::load(folder).unwrap_or_default().with_profile();
     match project::system(folder) {
         System::Zephyr => zephyr(folder, &project, compiler),
         System::EspIdf => {
