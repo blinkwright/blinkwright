@@ -31,7 +31,7 @@
 </p>
 
 > [!NOTE]
-> **Early development.** The application and board-free debugging can be tried on macOS, Windows and Linux today. Selected physical board and probe combinations have been tested. Broader hardware validation and packages for Windows and Linux are still in progress. See the [current status](docs/status.md) and [hardware evidence](docs/hardware.md).
+> **Early development.** The application and board-free debugging can be tried on macOS, Windows and Linux today. Selected physical board and probe combinations have been tested. Broader hardware validation is still in progress. See the [current status](docs/status.md) and [hardware evidence](docs/hardware.md).
 
 ## What Blinkwright does
 
@@ -64,9 +64,9 @@ Blinkwright brings firmware editing, toolchain orchestration and low-level inspe
 
 ### 1. Run the desktop IDE
 
-On a Mac with Apple Silicon, [download Blinkwright](https://www.blinkwright.com/download/). The command `blinkwright` works in its terminal.
+[Download Blinkwright](https://www.blinkwright.com/download/) for macOS, Windows or Linux. The command `blinkwright` works in its terminal.
 
-On Windows and Linux, or to work on Blinkwright itself, build it. Install [Rust through rustup](https://rustup.rs) and work from a checkout of this repository. The toolchain version is pinned in [`rust-toolchain.toml`](rust-toolchain.toml).
+To work on Blinkwright itself, or for another system, build it. Install [Rust through rustup](https://rustup.rs) and work from a checkout of this repository. The toolchain version is pinned in [`rust-toolchain.toml`](rust-toolchain.toml).
 
 ```bash
 cargo run --release -p gui -- firmware/demo

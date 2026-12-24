@@ -129,7 +129,10 @@ jobs:
           sudo apt-get install -y libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libfontconfig1-dev libxcb1-dev libx11-xcb-dev libasound2-dev libvulkan-dev libssl-dev libzstd-dev dpkg-dev
       - run: cargo xtask package
       - name: Install it in a clean Ubuntu, start it, and remove it
-        run: docker run --rm -v "$PWD/target/package:/package:ro" -v "$PWD/assets/linux:/assets:ro" ubuntu:24.04 sh /assets/try-package.sh
+        run: |
+          for version in 24.04 26.04; do
+            docker run --rm -v "$PWD/target/package:/package:ro" -v "$PWD/assets/linux:/assets:ro" "ubuntu:$version" sh /assets/try-package.sh
+          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: package-linux-x64
