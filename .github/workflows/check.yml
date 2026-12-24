@@ -1,6 +1,8 @@
 name: Check
 on:
+  # Pull requests have their own check.
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
     inputs:
@@ -11,6 +13,11 @@ on:
 
 permissions:
   contents: read
+
+# A newer push makes the check of the older one useless.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   mac:
