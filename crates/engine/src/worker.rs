@@ -1929,17 +1929,25 @@ mod tests {
     fn short_waits_are_short() {
         let (sender, receiver) = std::sync::mpsc::sync_channel(1);
         let wait = Duration::from_millis(1);
-        let mut times: Vec<_> = (0..51)
+        let middle = |mut times: Vec<Duration>| {
+            times.sort();
+            times[times.len() / 2]
+        };
+        let (waits, sleeps) = (0..51)
             .map(|_| {
                 let begin = Instant::now();
                 assert!(receive_within::<u8>(&receiver, wait).is_err());
-                begin.elapsed()
+                let waited = begin.elapsed();
+                assert!(waited >= wait);
+                std::thread::sleep(wait);
+                (waited, begin.elapsed() - waited)
             })
-            .collect();
-        times.sort();
-        assert!(times[0] >= wait);
-        // Windows needed 15 ms. The middle one, because a busy computer is late.
-        assert!(times[25] < Duration::from_millis(8), "{:?}", times[25]);
+            .unzip();
+        // Windows needed 15 ms, but slept exactly. A busy computer is late with
+        // both.
+        let (waits, sleeps) = (middle(waits), middle(sleeps));
+        let most = 3 * sleeps + Duration::from_millis(4);
+        assert!(waits < most, "{waits:?}, and {sleeps:?} asleep");
 
         sender.send(7).unwrap();
         assert_eq!(receive_within(&receiver, wait), Ok(7));
