@@ -340,6 +340,29 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
             cx.update(|_, cx| cx.quit())?;
             return Ok(());
         }
+        if let Some(script) = env::var_os("BLINKWRIGHT_SCENES") {
+            // A text file with one step in each line, see `scene`.
+            let script = files::read(script.as_ref())?;
+            for line in script.lines().map(str::trim) {
+                if line.is_empty() || line.starts_with('#') {
+                    continue;
+                }
+                println!("{line}");
+                if let Err(error) = scene(line, &workbench, &picture, cx).await {
+                    println!("FAILED {line}: {error}");
+                    break;
+                }
+            }
+            workbench.update(cx, |this, cx| {
+                this.session.update(cx, |session, cx| {
+                    session.close_serial(cx);
+                    session.disconnect(cx);
+                });
+            });
+            wait(cx, SETTLE * 3).await;
+            cx.update(|_, cx| cx.quit())?;
+            return Ok(());
+        }
         if env::var_os("BLINKWRIGHT_BOARD").is_some() {
             // Needs firmware/boards/<board> and that board. Fails if a panel
             // does not show what it should. `no-serial` leaves out the serial port.
@@ -1645,6 +1668,190 @@ async fn until(
             .await;
     }
     println!("ok {what} after {:?}", begin.elapsed());
+    Ok(())
+}
+
+/// One step of a script for pictures, such as `open src/main.c 42`, `debug`,
+/// `tab Plot` or `picture plot`.
+async fn scene(
+    line: &str,
+    workbench: &Entity<Workbench>,
+    picture: &impl AsyncFn(&str, &mut AsyncWindowContext) -> Outcome,
+    cx: &mut AsyncWindowContext,
+) -> Outcome {
+    let (verb, rest) = line.split_once(' ').unwrap_or((line, ""));
+    let words: Vec<&str> = rest.split_whitespace().collect();
+    let first = words.first().copied().unwrap_or_default();
+    let session = cx.update(|_, cx| workbench.read(cx).session.clone())?;
+    let bottom = cx.update(|_, cx| workbench.read(cx).bottom.clone())?;
+    let folder = cx.update(|_, cx| workbench.read(cx).folder.clone().unwrap())?;
+    let halted = |s: &crate::debug::Session| s.stop().is_some();
+    let running = |s: &crate::debug::Session| *s.state() == api::State::Running;
+    match verb {
+        "picture" => picture(rest, cx).await?,
+        "wait" => {
+            // Plots need new frames, or their samples wait.
+            let end = Instant::now() + Duration::from_secs_f64(rest.parse()?);
+            while Instant::now() < end {
+                draw(workbench, cx)?;
+                cx.background_executor()
+                    .timer(Duration::from_millis(30))
+                    .await;
+            }
+        }
+        "theme" => {
+            let mode = match rest {
+                "light" => ThemeMode::Light,
+                _ => ThemeMode::Dark,
+            };
+            cx.update(|window, cx| Theme::change(mode, Some(window), cx))?;
+        }
+        "mode" => {
+            let mode = match rest {
+                "edit" => Mode::Edit,
+                _ => Mode::Debug,
+            };
+            workbench.update(cx, |this, cx| this.set_mode(mode, cx));
+        }
+        "open" => {
+            let row = words.get(1).map_or(Ok(1), |row| row.parse::<u32>())?;
+            let path = dunce::canonicalize(folder.join(first))?;
+            cx.update(|window, cx| {
+                workbench.update(cx, |this, cx| {
+                    this.open_at(path, Position::new(row - 1, 0), 0, window, cx);
+                });
+            })?;
+        }
+        "breakpoint" => {
+            let row = first.parse::<usize>()? - 1;
+            workbench.update(cx, |this, cx| this.toggle_breakpoint(row, cx));
+        }
+        "clear" => workbench.update(cx, |this, cx| {
+            this.breakpoints.update(cx, |all, cx| {
+                all.clear();
+                cx.notify();
+            });
+        }),
+        "debug" => {
+            cx.update(|window, cx| {
+                workbench.update(cx, |this, cx| {
+                    this.start_debugging(window, cx);
+                    this.set_mode(Mode::Debug, cx);
+                });
+            })?;
+            until(workbench, "main", cx, halted).await?;
+        }
+        "run" => {
+            session.update(cx, |session, cx| session.run(cx));
+            // It may stop again at once.
+            if rest != "on" {
+                until(workbench, "running", cx, running).await?;
+            }
+        }
+        "halt" => {
+            session.update(cx, |session, cx| session.halt(cx));
+            until(workbench, "halted", cx, halted).await?;
+        }
+        "step" => {
+            session.update(cx, |session, cx| session.step(api::StepKind::Over, cx));
+            cx.background_executor().timer(RECORD).await;
+        }
+        "variable" => workbench.update(cx, |this, cx| {
+            this.breakpoints.update(cx, |all, cx| {
+                let new = api::Watchpoint {
+                    expression: rest.into(),
+                    access: api::Access::default(),
+                    rule: api::Rule::default(),
+                };
+                all.set_variable(None, new);
+                cx.notify();
+            });
+        }),
+        "stopped" => until(workbench, "stopped", cx, halted).await?,
+        "tab" => {
+            let tab = crate::debug::tab(rest).ok_or("no such tab")?;
+            bottom.update(cx, |bottom, cx| bottom.select(tab, cx));
+        }
+        "assign" => {
+            let value = words.get(1).ok_or("a value")?;
+            session.update(cx, |session, cx| {
+                session.assign(first.into(), (*value).into(), cx);
+            });
+        }
+        "frame" => {
+            let frame = rest.parse()?;
+            session.update(cx, |session, cx| session.choose_frame(frame, cx));
+        }
+        "peripheral" | "register" | "row" => {
+            let view = bottom.read_with(cx, |bottom, _| bottom.peripherals());
+            let row = rest.parse().unwrap_or_default();
+            view.update(cx, |view, cx| match verb {
+                "register" => view.toggle(rest, cx),
+                "row" => view.scroll_to(row),
+                _ => view.show(rest, cx),
+            });
+        }
+        "objects" => {
+            let view = bottom.read_with(cx, |bottom, _| bottom.threads());
+            view.update(cx, |view, cx| view.show_objects(rest == "on", cx));
+        }
+        "timing" => {
+            let view = bottom.read_with(cx, |bottom, _| bottom.timing());
+            view.update(cx, |view, cx| view.start(cx));
+        }
+        "timeline" => {
+            let length = first.parse()?;
+            let names = words[1..].iter().map(|&name| name.to_owned()).collect();
+            let view = bottom.read_with(cx, |bottom, _| bottom.timeline());
+            view.update(cx, |view, cx| {
+                view.set_length(length, cx);
+                view.record(names, cx);
+            });
+        }
+        "serial" => session.update(cx, |session, cx| session.open_serial(cx)),
+        "devices" => {
+            let view = cx.update(|window, cx| crate::devices_view::open(workbench, window, cx))?;
+            cx.background_executor().timer(RECORD).await;
+            if !first.is_empty() {
+                let name = first.to_owned();
+                view.update(cx, |view, cx| view.example(&name, false, cx));
+            }
+        }
+        "size" => cx.update(|window, cx| {
+            workbench.update(cx, |this, cx| this.show_size(window, cx));
+        })?,
+        "starter" => {
+            // The list as it is found, and then the last page for the starter.
+            let starter = project::starter(first)?;
+            let words = words[1..].join(" ");
+            let wizard = cx.update(|window, cx| {
+                let start = crate::wizard::Start::New;
+                crate::wizard::open(start, Some(folder), |_, _, _, _| {}, window, cx)
+            })?;
+            cx.background_executor().timer(SETTLE * 10).await;
+            cx.update(|window, cx| {
+                wizard.update(cx, |view, cx| {
+                    view.search(&words, window, cx);
+                    view.select(starter, cx);
+                });
+            })?;
+            cx.background_executor().timer(SETTLE * 10).await;
+            picture("new-project", cx).await?;
+            while cx.update(|_, cx| wizard.read(cx).step() != crate::wizard::Step::Review)? {
+                cx.update(|window, cx| {
+                    wizard.update(cx, |view, cx| {
+                        view.sample(window, cx);
+                        view.next(window, cx);
+                    })
+                })?;
+                cx.background_executor().timer(SETTLE).await;
+            }
+            cx.background_executor().timer(SETTLE * 10).await;
+            picture("new-project-tools", cx).await?;
+        }
+        "close" => cx.update(|window, cx| window.close_all_dialogs(cx))?,
+        _ => return Err("no such step".into()),
+    }
     Ok(())
 }
 

@@ -78,7 +78,7 @@ On macOS, build a local development application with the Blinkwright icon for Fi
 
 ```bash
 cargo xtask app
-open "target/Blinkwright IDE.app"
+open "target/Blinkwright.app"
 ```
 
 ### 2. Try the same workflow from a terminal

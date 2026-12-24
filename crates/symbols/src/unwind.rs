@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use gimli::{BaseAddresses, CfaRule, DebugFrame, LittleEndian, RegisterRule, UnwindSection as _};
 
-use crate::{Architecture, Context, Location, Program, arch::Windows, register};
+use crate::{Architecture, Context, Location, Program, arch::Windows, hand_written, register};
 
 /// A damaged stack must not give an endless list.
 const LIMIT: usize = 64;
@@ -207,11 +207,15 @@ impl Program {
 
     /// Assembly functions have only a name in the symbol table.
     fn symbol_before(&self, address: u32) -> Option<String> {
+        self.label_before(address).map(|(name, _)| name.clone())
+    }
+
+    fn label_before(&self, address: u32) -> Option<(&String, u32)> {
         self.labels()
             .filter(|(name, _)| !self.names_no_code.contains(*name))
             .filter(|(_, start)| address >= **start && address - **start < 0x1000)
             .max_by_key(|(_, start)| **start)
-            .map(|(name, _)| name.clone())
+            .map(|(name, start)| (name, *start))
     }
 
     fn caller(
@@ -225,7 +229,7 @@ impl Program {
             .saved_registers(step, lookup, context)
             // Without a description, only the innermost function can still have
             // its return address in the register.
-            .or_else(|| top.then(|| step.registers.clone()))?;
+            .or_else(|| top.then(|| self.registers_before(step, context)))?;
         let mut return_address = *registers.get(&self.architecture.link())?;
         let mut exact = false;
         if self.architecture == Architecture::Arm && return_address >> 24 == 0xFF {
@@ -244,6 +248,47 @@ impl Program {
             cfa: None,
             exact,
         })
+    }
+
+    /// The registers of the caller of a function without a description, as far
+    /// as its instructions tell.
+    fn registers_before(&self, step: &mut Step, context: &mut dyn Context) -> HashMap<u16, u32> {
+        let core = self.architecture;
+        let address = core.code(step.registers.get(&core.pc()).copied().unwrap_or(0));
+        let mut registers = step.registers.clone();
+        // The caller has its own values, but not in these registers.
+        registers.retain(|number, _| !core.is_scratch(*number));
+        if core != Architecture::Arm {
+            return registers;
+        }
+        let word = |address: u32, context: &mut dyn Context| {
+            let mut bytes = [0; 4];
+            let read = context.memory(address, &mut bytes);
+            read.then(|| u32::from_le_bytes(bytes))
+        };
+        let stack = self.label_before(address).and_then(|(_, start)| {
+            hand_written::stack_at(core.code(start), address, |address| {
+                let mut bytes = [0; 2];
+                let read = context.memory(address, &mut bytes);
+                read.then(|| u16::from_le_bytes(bytes))
+            })
+        });
+        let (Some(stack), Some(&sp)) = (stack, registers.get(&core.sp())) else {
+            return registers;
+        };
+        let before = sp.wrapping_add(stack.depth);
+        for (number, place) in stack.saved {
+            if core.is_scratch(number) {
+                continue;
+            }
+            match word(before.wrapping_sub(place), context) {
+                Some(value) => registers.insert(number, value),
+                None => registers.remove(&number),
+            };
+        }
+        registers.insert(core.sp(), before);
+        step.cfa = Some(before);
+        registers
     }
 
     /// The caller on an Xtensa core. The return address says how far the
@@ -312,6 +357,13 @@ impl Program {
         let row = entry
             .unwind_info_for_address(&section, &bases, &mut unwind, lookup.into())
             .ok()?;
+        // Assembly often says only where a function begins and ends, although
+        // it moves the stack. Then the instructions know more.
+        let says_nothing = row.start_address() == entry.initial_address()
+            && row.end_address() == entry.initial_address() + entry.len();
+        if says_nothing && step.exact && self.architecture == Architecture::Arm {
+            return None;
+        }
         let CfaRule::RegisterAndOffset {
             register: base,
             offset,
@@ -384,4 +436,71 @@ fn interrupted(
     let padding = if word(7) & (1 << 9) != 0 { 4 } else { 0 };
     registers.insert(register::SP, stack.wrapping_add(size + padding));
     Some(word(6))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Chip(HashMap<u32, u32>, HashMap<u16, u32>);
+
+    impl Context for Chip {
+        fn memory(&mut self, address: u32, data: &mut [u8]) -> bool {
+            data.iter_mut().enumerate().all(|(index, byte)| {
+                let address = address + index as u32;
+                let word = self.0.get(&(address & !3));
+                word.map(|word| *byte = word.to_le_bytes()[address as usize % 4])
+                    .is_some()
+            })
+        }
+
+        fn register(&mut self, number: u16) -> Option<u32> {
+            self.1.get(&number).copied()
+        }
+    }
+
+    /// Says only that a function has 256 bytes from 0x200.
+    const EMPTY: [u8; 32] = [
+        12, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF, 1, 0, 2, 0x7C, 14, 0x0C, 13, 0, //
+        12, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 1, 0, 0,
+    ];
+
+    #[test]
+    fn finds_the_caller_of_an_assembly_function() {
+        finds_the_caller(Vec::new());
+        finds_the_caller(EMPTY.into());
+    }
+
+    fn finds_the_caller(frames: Vec<u8>) {
+        let symbols = [("caller", 0x101), ("strcpy", 0x201)];
+        let program = Program {
+            symbols: symbols.map(|(name, start)| (name.to_owned(), start)).into(),
+            frames,
+            ..Program::default()
+        };
+        // push {r4, r5}, and there the program stands.
+        let memory = [(0x200, 0xBF00_B430), (0x1000, 44), (0x1004, 55)];
+        let registers = [
+            (0, 1),
+            (4, 7),
+            (5, 7),
+            (register::SP, 0x1000),
+            (register::LR, 0x111),
+            (register::PC, 0x202),
+        ];
+        let frames = program.unwind(&mut Chip(memory.into(), registers.into()));
+        assert_eq!(frames[0].function, "strcpy");
+        assert_eq!(frames[0].stack_before(), Some(0x1008));
+        let caller = &frames[1];
+        assert_eq!(
+            (caller.function.as_str(), caller.address),
+            ("caller", 0x110)
+        );
+        assert_eq!(caller.stack_pointer(), Some(0x1008));
+        assert_eq!(
+            (caller.register(4), caller.register(5)),
+            (Some(44), Some(55))
+        );
+        assert_eq!(caller.register(0), None, "belongs to `strcpy`");
+    }
 }

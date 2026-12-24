@@ -21,6 +21,8 @@ mod traces;
 mod tree;
 mod variables;
 
+#[cfg(feature = "measure")]
+pub use bottom::tab;
 pub use bottom::{BottomPanel, Tab, output_view};
 pub use inspector::{Folded, Inspector, ShowLine};
 pub use serial::SerialView;

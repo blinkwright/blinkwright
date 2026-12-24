@@ -88,8 +88,11 @@ impl JLink {
             && let Ok(mut raw) = Raw::open(&jlink.library)
         {
             bus.wake(&mut raw)?;
+            // The library switches the debugger on, and then it is too late.
+            cortex_m::clear_left_over(&mut raw)?;
         }
         jlink.library.connect()?;
+        cortex_m::clear_left_over(&mut jlink)?;
         if options.under_reset {
             jlink.library.reset()?;
         }
@@ -134,7 +137,7 @@ impl Probe for JLink {
             return Ok(None);
         }
         let reason = self.read_u32(DFSR)?;
-        let pc = self.library.read_register(Register::PC.0) & !1;
+        let pc = self.library.read_register(Register::PC) & !1;
         Ok(Some(if reason & (1 << 3) != 0 {
             Halt::Fault
         } else if reason & (1 << 2) != 0 {
@@ -168,11 +171,11 @@ impl Probe for JLink {
     }
 
     fn read_register(&mut self, register: Register) -> Result<u32> {
-        Ok(self.library.read_register(register.0))
+        Ok(self.library.read_register(register))
     }
 
     fn write_register(&mut self, register: Register, value: u32) -> Result<()> {
-        self.library.write_register(register.0, value)
+        self.library.write_register(register, value)
     }
 
     fn breakpoint_limit(&mut self) -> Result<usize> {

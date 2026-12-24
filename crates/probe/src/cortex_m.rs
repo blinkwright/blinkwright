@@ -74,8 +74,33 @@ pub fn has_floats(probe: &mut dyn crate::Probe) -> bool {
     probe.read_u32(MVFR0).is_ok_and(|value| value != 0)
 }
 
+/// Removes what stops the core and was set by a debugger that ended without a
+/// farewell, for example because its cable was pulled out. The program would
+/// stop at once, and nobody could tell why.
+pub fn clear_left_over(target: &mut impl Words) -> Result<()> {
+    let control = target.read_word(DEMCR)?;
+    if control & TRCENA == 0 {
+        // Without it, the unit cannot be read or written.
+        target.write_word(DEMCR, control | TRCENA)?;
+    }
+    let clear = |target: &mut _, address, used: u32| {
+        if Words::read_word(target, address)? & used == 0 {
+            return Ok(());
+        }
+        Words::write_word(target, address, 0)
+    };
+    for index in 0..breakpoint_limit(target)? {
+        clear(target, comparator(index), 1)?;
+    }
+    for index in 0..watchpoint_limits(target)?.count {
+        clear(target, watch_unit(index) + 8, 0xF)?;
+    }
+    Ok(())
+}
+
 /// Allows halting, and stops the core when it crashes.
 pub fn enable(target: &mut impl Words) -> Result<()> {
+    clear_left_over(target)?;
     let status = target.read_word(DHCSR)?;
     if status & C_DEBUGEN == 0 {
         target.write_word(DHCSR, DBGKEY | C_DEBUGEN)?;
@@ -425,6 +450,22 @@ mod tests {
 
     use super::*;
     use crate::Architecture;
+
+    #[test]
+    fn removes_what_another_debugger_left() {
+        let mut core = Core::new(0);
+        let watched = watch_unit(1) + 8;
+        core.words.extend([
+            (DWT_CTRL, 4 << 28),
+            (watched, 6),
+            (comparator(2), 0x4800_0101),
+        ]);
+        enable(&mut core).unwrap();
+        assert_eq!((core.words[&watched], core.words[&comparator(2)]), (0, 0));
+        let place = |address| core.log.iter().position(|(one, _)| *one == address);
+        assert!(place(watched) < place(DHCSR), "or the core stops at once");
+        assert!(place(comparator(0)).is_none(), "nothing was there");
+    }
 
     /// Debug registers of a core, as the manual describes them.
     struct Core {

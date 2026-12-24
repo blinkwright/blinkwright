@@ -70,6 +70,13 @@ const TABS: [(Tab, &str); 14] = [
     (Tab::Shell, "Terminal"),
 ];
 
+#[cfg(feature = "measure")]
+pub fn tab(name: &str) -> Option<Tab> {
+    TABS.iter()
+        .find(|(_, one)| *one == name)
+        .map(|(tab, _)| *tab)
+}
+
 pub struct BottomPanel {
     session: Entity<Session>,
     tab: Tab,

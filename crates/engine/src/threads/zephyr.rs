@@ -175,6 +175,9 @@ fn describe_object(
         "k_timer" => found.timer = Some(timer(&object, reader)),
         _ => {}
     }
+    if !is_possible(&found) {
+        return None;
+    }
     if *kind == ObjectKind::Mutex {
         let owner = reader.pointer(&format!("{object}owner"));
         let owner = owner.filter(|owner| *owner != 0);
@@ -192,6 +195,15 @@ fn describe_object(
     Some(found)
 }
 
+/// A pointer may still lead to where an object was on the stack of a function
+/// that has returned. There are other values now, and more than the most.
+fn is_possible(object: &Object) -> bool {
+    match (object.count, object.most) {
+        (Some(count), Some(most)) => count <= most,
+        _ => true,
+    }
+}
+
 /// The time that is left is not known exactly, because Zephyr counts the ticks
 /// only when something happens.
 fn timer(object: &str, reader: &mut Reader) -> Timer {
@@ -207,5 +219,22 @@ fn timer(object: &str, reader: &mut Reader) -> Timer {
         period: period.filter(|ticks| *ticks > 0).map(|ticks| ticks as u32),
         left: None,
         function: reader.function(&format!("{object}expiry_fn")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use api::ObjectKind;
+
+    use super::{super::object, is_possible};
+
+    #[test]
+    fn leaves_out_objects_that_are_gone() {
+        let mut semaphore = object(0x2000_0000, ObjectKind::Semaphore, None);
+        assert!(is_possible(&semaphore), "without a limit");
+        (semaphore.count, semaphore.most) = (Some(10), Some(10));
+        assert!(is_possible(&semaphore));
+        semaphore.count = Some(80_077);
+        assert!(!is_possible(&semaphore));
     }
 }

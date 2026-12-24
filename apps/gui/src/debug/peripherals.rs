@@ -222,6 +222,11 @@ impl PeripheralsView {
         cx.notify();
     }
 
+    #[cfg(feature = "measure")]
+    pub fn scroll_to(&self, row: usize) {
+        self.scroll.scroll_to_item_strict(row, ScrollStrategy::Top);
+    }
+
     fn scroll_to_marked(&self) {
         let rows = self.rows();
         let place = rows.iter().position(|row| match row {

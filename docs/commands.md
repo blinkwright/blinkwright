@@ -6,11 +6,11 @@ Both share an engine. See the [hardware log](hardware.md) for the combinations e
 
 Click a project on the start page, or choose it in **File → Open Recent**. You can also drop a folder on the window, and on macOS on the icon of the app in the Dock or in the Finder. A file that you drop opens in the editor. If there are unsaved changes, Blinkwright asks before it opens another project. To take a project out of the list, use the **×** beside it. The project stays on the disk.
 
-The icon takes folders only in the app that `cargo xtask app` makes. `open -a "target/Blinkwright IDE.app" FOLDER` does the same.
+The icon takes folders only in the app that `cargo xtask app` makes. `open -a "target/Blinkwright.app" FOLDER` does the same.
 
 ## Creating a project
 
-The program starts with a page that has the logo, what you can do first, and the recent projects. No project opens by itself. `blinkwright-ide FOLDER` opens one directly. Choose **Try the emulator** for a board-free project, **Board examples** for a development kit or **Open or import** for an existing folder. **File → New Project** and the command box open the same wizard from any workspace.
+The program starts with a page that has the logo, what you can do first, and the recent projects. No project opens by itself. `blinkwright-gui FOLDER` opens one directly. Choose **Try the emulator** for a board-free project, **Board examples** for a development kit or **Open or import** for an existing folder. **File → New Project** and the command box open the same wizard from any workspace.
 
 1. Search for a part, board, framework or example. The list is grouped by manufacturer. Each line says whether a new project can start from it, or whether it is for a project that exists, and which probes work.
 2. Choose a compatible application. Board-specific GPIO examples require the corresponding board.
@@ -27,6 +27,16 @@ BLINKWRIGHT_CONFIG="$out/config" BLINKWRIGHT_MEASURE="$out" BLINKWRIGHT_ONBOARDI
 ```
 
 For a visual check of Edit and all seven settings pages, replace `BLINKWRIGHT_ONBOARDING=1` with `BLINKWRIGHT_SETTINGS=1` and `--welcome` with the path to a project. With `BLINKWRIGHT_MENU_BAR=1` beside `BLINKWRIGHT_ONBOARDING=1`, a Mac shows the menus of Windows and Linux. `BLINKWRIGHT_EMPTY=1` with `firmware/demo` takes pictures of a project without open files, in Edit and in Debug. This mode exits without editing source files, building firmware or programming the chip. On Linux the pictures need `gnome-screenshot`, and so the desktop GNOME.
+
+For pictures of a real board, write what the window shall do into a file, and name it in `BLINKWRIGHT_SCENES`. Each line is one command, and all of them stand in `scene` in `apps/gui/src/measure.rs`. This mode programs the chip of the project.
+
+```text
+debug
+run on
+wait 3
+tab Plot
+picture live-plot
+```
 
 For a board-free first run with Arm GNU, CMake, Ninja and QEMU for Arm installed, run
 

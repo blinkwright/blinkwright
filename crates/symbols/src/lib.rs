@@ -7,6 +7,7 @@
 mod arch;
 mod condition;
 mod expression;
+mod hand_written;
 mod layout;
 mod lines;
 mod load;

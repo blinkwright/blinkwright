@@ -346,17 +346,49 @@ fn registers(test: &mut Test) -> Result<Outcome, String> {
     let stop = test.halted()?;
     let registers = test.session.call(GetRegisters {})?;
     match registers.iter().find(|register| register.name == "pc") {
-        Some(pc) if pc.value == stop.address => Ok(Outcome::Passed(format!(
-            "{} registers, pc {:#010x}",
-            registers.len(),
-            pc.value
-        ))),
+        Some(pc) if pc.value == stop.address => {
+            compare_floats(test, &registers, pc.value)?;
+            Ok(Outcome::Passed(format!(
+                "{} registers, pc {:#010x}",
+                registers.len(),
+                pc.value
+            )))
+        }
         Some(pc) => Err(format!(
             "pc is {:#010x}, but the program stands at {:#010x}",
             pc.value, stop.address
         )),
         None => Err("there is no pc".into()),
     }
+}
+
+/// Asks the core itself for its floating point registers. Libraries have their
+/// own numbers for them, and a wrong one gives another register, not an error.
+fn compare_floats(test: &Test, registers: &[RegisterValue], pc: u32) -> Result<(), String> {
+    let floats = registers.iter().filter_map(|register| {
+        let number = register.name.strip_prefix('s')?.parse::<u32>().ok()?;
+        Some((register, number))
+    });
+    let ask = |number: u32| -> Result<u32, String> {
+        test.write(0xE000_EDF4, number.to_le_bytes().into())?;
+        let bytes = test.read(0xE000_EDF8, 4)?;
+        let bytes = <[u8; 4]>::try_from(bytes).map_err(|_| "expected four bytes")?;
+        Ok(u32::from_le_bytes(bytes))
+    };
+    // Only a Cortex-M can be asked, and the emulator does not answer.
+    if !registers.iter().any(|one| one.name == "xpsr") || ask(15) != Ok(pc) {
+        return Ok(());
+    }
+    for (register, number) in floats {
+        let wanted = ask(0x40 + number)?;
+        if register.value != wanted {
+            return Err(format!(
+                "{} is {wanted:#010x}, but {:#010x} was read",
+                register.name, register.value
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// Uses the free part of the stack, and puts back what was there.

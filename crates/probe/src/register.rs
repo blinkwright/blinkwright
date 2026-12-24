@@ -12,8 +12,8 @@ pub enum Architecture {
 
 /// A core register.
 ///
-/// The numbers of Arm are the selectors that Arm defines for `DCRSR`, which
-/// SEGGER's library uses too. Those of the other cores are our own.
+/// The numbers of Arm are the selectors that Arm defines for `DCRSR`. Those of
+/// the other cores are our own.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Register(pub u16);
 

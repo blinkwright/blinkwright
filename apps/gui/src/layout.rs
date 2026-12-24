@@ -96,10 +96,10 @@ impl Workbench {
         let session = self.session.read(cx);
         let connected = session.state().is_connected();
         let lit = connected || session.is_busy();
-        let project = match &self.folder {
-            Some(folder) => self.project.read(cx).get().display_name(folder),
-            None => "Blinkwright".into(),
-        };
+        let project = self
+            .folder
+            .as_ref()
+            .map(|folder| self.project.read(cx).get().display_name(folder));
         let target = &self.project.read(cx).get().target;
         let chip: SharedString = if !target.chip.is_empty() {
             target.chip.clone().into()
@@ -162,16 +162,25 @@ impl Workbench {
                                     .child(bar),
                             ),
                             Some(_) => left.child(menu_button(braces)),
-                            None => left.child(braces.small()),
+                            // The system shows the menus, but not the name.
+                            None => left.child(
+                                h_flex()
+                                    .flex_none()
+                                    .gap_1p5()
+                                    .debug_selector(|| "name".into())
+                                    .child(braces.small())
+                                    .child(div().text_sm().child("Blinkwright")),
+                            ),
                         })
-                        .child(led(9., color, lit))
-                        .child(
-                            div()
-                                .text_sm()
-                                .font_weight(FontWeight::MEDIUM)
-                                .truncate()
-                                .child(project),
-                        )
+                        .when_some(project, |left, project| {
+                            left.child(led(9., color, lit)).child(
+                                div()
+                                    .text_sm()
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .truncate()
+                                    .child(project),
+                            )
+                        })
                         .when(self.folder.is_some(), |bar| {
                             bar.child(
                                 Button::new("target")

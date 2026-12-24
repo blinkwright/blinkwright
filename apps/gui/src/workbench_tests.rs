@@ -208,6 +208,13 @@ fn closing_other_tabs_asks_once_and_keeps_this_one(cx: &mut TestAppContext) {
     assert_eq!(tabs(&workbench, &cx).0, left);
 }
 
+#[cfg(target_os = "macos")]
+#[gpui_kit::test]
+fn the_title_bar_says_the_name(cx: &mut TestAppContext) {
+    let (_workbench, mut cx) = start(None, None, cx);
+    assert!(cx.debug_bounds("name").is_some());
+}
+
 #[gpui_kit::test]
 fn folded_sections_of_the_debug_panel_stay_folded(cx: &mut TestAppContext) {
     let project = Project::new("folded");

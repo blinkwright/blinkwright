@@ -6,8 +6,10 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+# `blinkwright` is the command line. Both stand in the same folder, and macOS
+# and Windows make no difference between small and capital letters.
 [[bin]]
-name = "blinkwright-ide"
+name = "blinkwright-gui"
 path = "src/main.rs"
 
 [dependencies]

@@ -7,7 +7,7 @@ use std::{
     ptr,
 };
 
-use probe::{Error, Result};
+use probe::{Error, Register, Result};
 use tools::Tool;
 
 use crate::driver::c_string;
@@ -64,6 +64,18 @@ pub struct Chip {
     pub maker: String,
     /// The debugger knows its core: a Cortex-M.
     pub is_supported: bool,
+}
+
+/// SEGGER's number of a register. It is that of Arm only up to `psp`. A wrong
+/// one reads something else, such as the counter of cycles, without an error.
+fn number(register: Register) -> c_int {
+    const FPSCR: c_int = 32;
+    const S0: c_int = 33;
+    match register.0 {
+        0x21 => FPSCR,
+        float @ 0x40..=0x5F => S0 + c_int::from(float - 0x40),
+        other => other.into(),
+    }
 }
 
 /// SEGGER's numbers for M1, M3, M0, M23, and for M4 to M85.
@@ -406,14 +418,14 @@ impl Library {
         check(unsafe { (self.reset)() }, "cannot reset the chip")
     }
 
-    pub fn read_register(&self, index: u16) -> u32 {
+    pub fn read_register(&self, register: Register) -> u32 {
         // SAFETY: plain integer argument.
-        unsafe { (self.read_reg)(index.into()) }
+        unsafe { (self.read_reg)(number(register)) }
     }
 
-    pub fn write_register(&self, index: u16, value: u32) -> Result<()> {
+    pub fn write_register(&self, register: Register, value: u32) -> Result<()> {
         // SAFETY: plain integer arguments.
-        match unsafe { (self.write_reg)(index.into(), value) } {
+        match unsafe { (self.write_reg)(number(register), value) } {
             0 => Ok(()),
             _ => Err(Error::Target("cannot write the register".into())),
         }
@@ -580,6 +592,15 @@ mod tests {
     fn formats_versions() {
         assert_eq!(format_version(78_808), "7.88h");
         assert_eq!(format_version(101_400), "10.14");
+    }
+
+    #[test]
+    fn registers_have_the_numbers_of_segger() {
+        assert_eq!(number(Register::PSP), 18);
+        let number_of = |name| number(probe::Architecture::Arm.register(name).unwrap());
+        assert_eq!(number_of("fpscr"), 32);
+        assert_eq!(number_of("s0"), 33);
+        assert_eq!(number_of("s31"), 64);
     }
 
     #[test]
