@@ -1,8 +1,10 @@
 name: Check
 on:
-  # Pull requests have their own check.
+  # Pull requests have their own check. The rule for `main` does not count a
+  # check that was started by hand, so what goes there without a pull request is
+  # pushed to a branch `check/...` first.
   push:
-    branches: [main]
+    branches: [main, 'check/**']
   pull_request:
   workflow_dispatch:
     inputs:
@@ -40,7 +42,7 @@ jobs:
       - name: Look whether only documents changed
         id: changes
         env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before || 'origin/main' }}
+          BASE: ${{ github.event.pull_request.base.sha || (github.ref == 'refs/heads/main' && github.event.before) || 'origin/main' }}
         run: |
           code=$(.github/code-changed "$BASE")
           echo "code=$code" | tee -a "$GITHUB_OUTPUT"
@@ -93,7 +95,8 @@ jobs:
     # Minutes on macOS cost ten times as much in a private repository.
     if: >-
       needs.linux.outputs.code == 'true' && (inputs.mac ||
-      (github.event_name != 'workflow_dispatch' && !github.event.repository.private))
+      ((github.event_name == 'pull_request' || github.ref == 'refs/heads/main') &&
+      github.event_name != 'workflow_dispatch' && !github.event.repository.private))
     runs-on: macos-latest
     timeout-minutes: 60
     steps:

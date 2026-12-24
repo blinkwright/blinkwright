@@ -249,7 +249,14 @@ Everything else is installed only for the user. Two things on Linux are not poss
 
 The job `linux` of the workflow *Check* must pass before a commit comes to `main`. It checks the format, clippy, the generated pages and all tests that need no emulated chip. The job `mac` has the emulated chip and runs after it, but blocks nothing: GitHub's Macs are sometimes not free for a long time. An error that only the Mac finds is therefore seen after the push. Before a release, `mac` must have passed.
 
-To check a branch without a pull request, start *Check* by hand: **Actions → Check → Run workflow**. The commit can then be pushed to `main` as it is.
+A change needs no pull request. Push it to a branch whose name begins with `check/`, and when `linux` has passed, push the same commit to `main`:
+
+```bash
+git push origin HEAD:check/my-change
+git push origin HEAD:main
+```
+
+A check that was started by hand under **Actions → Check** does not count for `main`, also if it passed. It can add the Mac and Windows to a branch.
 
 If only documents changed, nothing but the generated pages is checked. `.github/code-changed` decides it, and takes any doubt for code. The job starts nevertheless, because GitHub takes a skipped job for one that passed.
 
