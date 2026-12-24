@@ -2,7 +2,7 @@
 
 # Features
 
-**171 of 203 done**, 14 in preview. The order of work is in the [roadmap](roadmap.md).
+**171 of 205 done**, 16 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -281,11 +281,13 @@
 
 ## Application updates
 
-3 of 4 done
+3 of 6 done
 
 | Function | Status | Step |
 | --- | --- | --- |
 | Tell about a newer version once a day or on request, with a switch in the settings | [● Done](../apps/gui/src/workbench_tests.rs) | Automatic updates |
 | Download a newer version in the background and check its signature, on macOS | [● Done](../crates/updates/src/package.rs) | Automatic updates |
 | Replace the window, the command line and the engine together at a restart, and bring the previous version back if the new one does not start, on macOS | [● Done](../crates/engine/src/worker.rs) | Automatic updates |
+| Installer for Windows, without an administrator<br><sub>Not signed yet, so Windows warns. Not tried on a real computer</sub> | ◐ Preview | Automatic updates |
+| Package for Debian and Ubuntu, with the rules for debug probes<br><sub>Installed and removed in a clean Ubuntu 24.04. Its window was not tried yet</sub> | ◐ Preview | Automatic updates |
 | The same on Windows and Linux | ○ Planned | Automatic updates |

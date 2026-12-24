@@ -174,13 +174,13 @@ blinkwright update             # only looks
 blinkwright update --install   # downloads and installs it. Close all windows first
 ```
 
-This works with the package for macOS. If you built Blinkwright yourself, it only tells about the new version. MCP has `check_update`, which only looks.
+This works with the package for macOS. On Windows and Linux, Blinkwright tells about the new version and opens the page for downloads. Install it over the old one: settings and projects stay. If you built Blinkwright yourself, it only tells about the new version. MCP has `check_update`, which only looks.
 
 To look, Blinkwright reads `update.json` of the newest release on GitHub. It sends nothing about you or your projects. `BLINKWRIGHT_UPDATES` names another address of this file, for example of a copy in your company. An app that is not signed by Blinkwright is refused in any case.
 
 ### Rights on Linux
 
-Linux lets only the administrator use a debug probe and its serial port. The package of SEGGER allows the J-Link. For the ST-LINK, the USB port of an ESP32 and the ESP-Prog, install the rules of Blinkwright once: **Rules for probes** in *Settings → Tools* or under *Project settings → What it needs*, or
+Linux lets only the administrator use a debug probe and its serial port. The package of SEGGER allows the J-Link. For the ST-LINK, the USB port of an ESP32 and the ESP-Prog, the package of Blinkwright for Linux brings rules. If you built it yourself, install them once: **Rules for probes** in *Settings → Tools* or under *Project settings → What it needs*, or
 
 ```sh
 blinkwright install probe-rules

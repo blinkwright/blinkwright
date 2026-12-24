@@ -1,6 +1,6 @@
 # Releases
 
-A tag such as `v0.1.0` makes a draft on GitHub with the package, its checksum, the notes and `update.json`, which tells the installed versions about it. A maintainer looks at it and publishes it. Users find it on [blinkwright.com/download](https://www.blinkwright.com/download/) and under [Releases](https://github.com/blinkwright/blinkwright/releases).
+A tag such as `v0.1.0` makes a draft on GitHub with the packages, their checksums, the notes and `update.json`, which tells the installed versions about it. A maintainer looks at it and publishes it. Users find it on [blinkwright.com/download](https://www.blinkwright.com/download/) and under [Releases](https://github.com/blinkwright/blinkwright/releases).
 
 ## Make a release
 
@@ -13,7 +13,7 @@ A tag such as `v0.1.0` makes a draft on GitHub with the package, its checksum, t
    ```
 
 4. On GitHub, the run of *Release* waits before it signs. Approve it there.
-5. Open the draft, download the package, and try it on a computer without developer tools.
+5. Open the draft, download the packages, and try each on a computer without developer tools.
 6. Publish the draft as a normal release, not as a pre-release. GitHub leaves pre-releases out of its newest version, so neither the address of the newest package nor the [updates](commands.md#newer-versions-of-blinkwright) would find it. From this moment, all installed versions offer it.
 
 If something is wrong with the draft, delete it and its tag, correct the problem and begin again. A published release cannot be changed. Make a new version instead.
@@ -39,4 +39,8 @@ If something is wrong with the draft, delete it and its tag, correct the problem
 - Actions are named by the hash of their commit, not by a tag that can move.
 - The name of a package has no version. So `releases/latest/download/Blinkwright-macos-arm64.dmg` always is the newest.
 
-[Decision 27](decisions.md#27-the-package-for-macos) tells what is in the package and why.
+- The packages for Windows and Linux have no signature yet, so their jobs see no secret. `SHA256SUMS` only shows that a download is complete.
+
+[Decision 27](decisions.md#27-the-package-for-macos) and [29](decisions.md#29-the-packages-for-windows-and-linux) tell what is in the packages and why.
+
+To try the packages without a release, start *Release* by hand for a branch: **Actions → Release → Run workflow**. It signs and publishes nothing, and keeps the packages for three days.

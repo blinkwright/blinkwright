@@ -324,6 +324,8 @@ fn main() {
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             window_min_size: Some(size(px(960.), px(600.))),
+            // Linux finds the name and the icon with it, see `xtask/src/package`.
+            app_id: Some("com.blinkwright.app".into()),
             // Covered windows are not drawn, so a measured one stays on top.
             #[cfg(feature = "measure")]
             kind: WindowKind::PopUp,

@@ -50,7 +50,7 @@ About 30 projects from GitHub were opened as they are, and most of them were bui
 
 The [roadmap](roadmap.md) has the work that is left, step by step. The nearest:
 
-1. Packages for Windows and Linux.
+1. Try the [packages for Windows and Linux](decisions.md#29-the-packages-for-windows-and-linux) on real computers, and sign the one for Windows.
 2. An ST-LINK/V2, an STLINK-V3 and an ESP32 with a debug probe on real boards. [hardware.md](hardware.md) lists the boards that wait.
 3. Zephyr: partitions of the flash, several builds side by side, and images for several cores.
 4. Git with servers on the internet.
@@ -77,7 +77,7 @@ The [roadmap](roadmap.md) has the work that is left, step by step. The nearest:
 - The installation of Zephyr on Windows failed once with `PermissionError`, while other programs used the computer. The second one worked.
 - Messages of the Windows shell with accents have wrong letters in the output of a build.
 - `blinkwright doctor` tells no version of STM32CubeMX on Windows and Linux.
-- On Linux the dock shows a general icon for the window, because there is no package yet.
+- On Linux the dock shows a general icon for the window if Blinkwright was built without the package.
 
 ### Projects
 

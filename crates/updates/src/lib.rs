@@ -164,6 +164,8 @@ pub fn work(own: Option<&Path>) -> Option<String> {
 pub enum ByHand {
     /// Not from a package of a release.
     OwnBuild,
+    /// From an installer or a package, which replaces it.
+    Installer,
     /// Opened from the disk image, or macOS moved it aside.
     NotInstalled,
     /// Only an administrator may change it.
@@ -175,6 +177,9 @@ impl ByHand {
         match self {
             Self::OwnBuild => {
                 "You built this copy yourself. Get the new source code, or download a package if there is one for your system."
+            }
+            Self::Installer => {
+                "Download the new version and install it over this one. Your settings and projects stay as they are."
             }
             Self::NotInstalled => {
                 "Blinkwright was not opened from the Applications folder. Drag it there first, then it can update itself."

@@ -8,7 +8,11 @@ use sha2::{Digest as _, Sha256};
 
 const RELEASES: &str = "https://github.com/blinkwright/blinkwright/releases";
 /// The names of the packages, and of the systems in Rust.
-const SYSTEMS: [(&str, &str); 1] = [("macos-arm64.dmg", "macos-aarch64")];
+const SYSTEMS: [(&str, &str); 3] = [
+    ("macos-arm64.dmg", "macos-aarch64"),
+    ("windows-x64.exe", "windows-x86_64"),
+    ("linux-x64.deb", "linux-x86_64"),
+];
 
 /// Writes it beside the packages.
 pub fn run(folder: Option<&str>) -> Result<String, String> {
@@ -49,8 +53,10 @@ mod tests {
     fn the_program_can_read_it() {
         let folder = std::env::temp_dir().join(format!("blinkwright-list-{}", std::process::id()));
         fs::create_dir_all(&folder).unwrap();
-        assert!(text(&folder, "9.0.0").is_err(), "without a package");
-        fs::write(folder.join("Blinkwright-macos-arm64.dmg"), "hello").unwrap();
+        for (end, _) in SYSTEMS {
+            assert!(text(&folder, "9.0.0").is_err(), "without {end}");
+            fs::write(folder.join(format!("Blinkwright-{end}")), "hello").unwrap();
+        }
         let release: updates::Release =
             serde_json::from_str(&text(&folder, "9.0.0").unwrap()).unwrap();
         assert!(release.is_newer());
@@ -58,6 +64,7 @@ mod tests {
         assert_eq!(package.size, 5);
         assert!(package.sha256.starts_with("2cf24dba"));
         assert!(package.url.ends_with("/v9.0.0/Blinkwright-macos-arm64.dmg"));
+        assert!(release.packages["linux-x86_64"].url.ends_with(".deb"));
         fs::remove_dir_all(folder).unwrap();
     }
 }

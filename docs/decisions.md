@@ -231,3 +231,16 @@ Everything else is installed only for the user. Two things on Linux are not poss
 - **Asking is the default.** Another version of a tool in the middle of a project can be unwelcome.
 - **A helper exchanges the two apps in one step** after all windows are closed, so there always is a whole app. It opens the new one and waits for its window. If this does not come within a minute, it puts the old one back and does not offer this version again by itself.
 - **Engines are asked first, and end only if nobody needs them.** An assistant stays connected all day without doing anything, so its connection does not count. It has to start again after an update, and an error tells it.
+
+## 29. The packages for Windows and Linux
+
+`cargo xtask package` makes the package of the system it runs on. The workflow *Release* makes all three, and installs, starts and removes those for Windows and Linux before a draft gets them.
+
+- **Windows: an installer of Inno Setup for one user.** It needs no administrator, as nothing else that Blinkwright installs. It can put the command into `PATH` and takes it out again. MSI and MSIX suit companies that install on many computers, which nobody has asked for yet.
+- **It waits until Blinkwright has ended.** Windows cannot replace a program that runs, and the debug engine stays for some seconds after the last window. Ending it by force could cut off a chip that is being written.
+- **The runtime of C is in the programs.** Without `crt-static` in `.cargo/config.toml`, a Windows without Microsoft's redistributable package would not start them.
+- **It has no signature yet**, so Windows warns before it starts. SignPath signs open source without a price, but only projects that already have a release.
+- **Linux: a package for Debian and Ubuntu.** It brings the rules for debug probes, so nobody has to install them, and tells the system which libraries it needs. An AppImage could do neither. Flatpak closes a program off from compilers and probes.
+- **Built on Ubuntu 24.04**, so it needs at least the C library of that version.
+- **Only for processors of Intel and AMD with 64 bits**, because no other was tried.
+- **They do not replace themselves yet.** Blinkwright tells about a new version and opens the page for downloads.

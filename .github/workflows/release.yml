@@ -97,8 +97,48 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
+  # These two have no signature yet, so they need no secret.
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: cargo xtask package
+      - name: Install it, start it, and remove it
+        shell: pwsh
+        run: ./assets/windows/try-installer.ps1 target/package/Blinkwright-windows-x64.exe
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package-windows-x64
+          path: target/package/Blinkwright-windows-x64.exe
+          if-no-files-found: error
+          retention-days: 3
+
+  linux:
+    # The package needs at least the C library of the system that builds it.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libfontconfig1-dev libxcb1-dev libx11-xcb-dev libasound2-dev libvulkan-dev libssl-dev libzstd-dev dpkg-dev
+      - run: cargo xtask package
+      - name: Install it in a clean Ubuntu, start it, and remove it
+        run: docker run --rm -v "$PWD/target/package:/package:ro" -v "$PWD/assets/linux:/assets:ro" ubuntu:24.04 sh /assets/try-package.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package-linux-x64
+          path: target/package/Blinkwright-linux-x64.deb
+          if-no-files-found: error
+          retention-days: 3
+
   draft:
-    needs: sign
+    needs: [sign, windows, linux]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:

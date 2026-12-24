@@ -6,8 +6,8 @@ use std::{
 };
 
 /// What Cargo builds.
-const WINDOW: &str = "blinkwright-gui";
-const COMMAND_LINE: &str = "blinkwright";
+pub const WINDOW: &str = "blinkwright-gui";
+pub const COMMAND_LINE: &str = "blinkwright";
 /// Of the app and of the program in it.
 pub const NAME: &str = "Blinkwright";
 /// `crates/terminal` looks for the command line here. It cannot stand beside
