@@ -40,9 +40,11 @@ jobs:
           target/debug/blinkwright install compiler cmake ninja
           target/debug/blinkwright -C firmware/demo build
           target/debug/blinkwright -C firmware/freertos build
+          target/debug/blinkwright -C firmware/microbit build
           command -v qemu-system-arm
           test -s firmware/demo/build/motor-control.elf
           test -s firmware/freertos/build/tasks.elf
+          test -s firmware/microbit/build/running-light.elf
       - name: Build generated Arm projects with CMake alone
         run: |
           set -eu
