@@ -863,6 +863,10 @@ fn run(arguments: Arguments) -> Result<bool> {
                         // The list below tells how to accept it.
                         continue;
                     }
+                    if client::setup::needs_the_user(package.tool).is_some() {
+                        // The list below tells how to install it.
+                        continue;
+                    }
                     if !json {
                         eprintln!("Installing {}", package.id);
                     }
@@ -1214,6 +1218,10 @@ fn install_needs(folder: &Path, accepted: bool) -> Result<()> {
                 );
                 continue;
             }
+            if let Some(why) = client::setup::needs_the_user(package.tool) {
+                eprintln!("{why}");
+                continue;
+            }
             is_done = false;
             let size = tools::download(package.tool).map_or(1, |download| download.size.max(1));
             let result = with_percent(package.tool.name(), |show| {
@@ -1416,7 +1424,7 @@ fn doctor(folder: &Path, json: bool) {
     // Those below fit this project.
     let is_framework = |tool: Tool| matches!(tool, Tool::Zephyr | Tool::EspIdf);
     let found = find_tools().into_iter();
-    let found = found.filter(|(tool, _)| !is_framework(*tool));
+    let found = found.filter(|(tool, _)| tool.is_for_this_system() && !is_framework(*tool));
     let version = |tool, path: &Option<PathBuf>| tools::version(tool, path.as_deref()?);
     let zephyr = tools::zephyr_workspace(folder);
     let idf = tools::esp_idf().map(|idf| idf.folder);
@@ -1456,6 +1464,8 @@ fn doctor(folder: &Path, json: bool) {
                     Tool::CubeF4 => "cube-f4",
                     Tool::PicoSdk => "pico-sdk",
                     Tool::PicoTools => "pico-tools",
+                    Tool::EspEmulator => "esp-emulator",
+                    Tool::ProbeRules => "probe-rules",
                     _ => "llvm",
                 },
             )),

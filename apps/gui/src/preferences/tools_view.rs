@@ -342,6 +342,9 @@ impl ToolsView {
         let place = match path {
             Some(path) => path.display().to_string(),
             None if configured => "The chosen file does not exist".into(),
+            None if tool.may_ask_for_password() => {
+                "Not installed. Linux may ask for your password in its own window".into()
+            }
             None if tool.is_optional() => "Not installed".into(),
             None => "Not found".into(),
         };
@@ -434,7 +437,10 @@ impl ToolsView {
         match tools::download(tool) {
             Some(download) => button
                 .when(!tool.is_optional(), |button| button.primary())
-                .label(format!("Install ({} MB)", megabytes(download.size)))
+                .label(match download.size {
+                    0 => "Install".to_owned(),
+                    size => format!("Install ({} MB)", megabytes(size)),
+                })
                 .on_click(cx.listener(move |this, _, _, cx| this.install(vec![tool], cx))),
             None => button
                 .icon(IconName::ExternalLink)
@@ -461,7 +467,9 @@ fn megabytes(bytes: u64) -> u64 {
 fn progress_line(tool: Tool, progress: &Arc<Progressing>, cx: &App) -> impl IntoElement + use<> {
     let size = tools::download(tool).map_or(1, |download| download.size);
     let bytes = progress.bytes.load(Ordering::Relaxed);
-    let text = if bytes >= size {
+    let text = if tool.may_ask_for_password() {
+        "Linux may ask for your password…".to_owned()
+    } else if bytes >= size {
         "Unpacking…".to_owned()
     } else {
         format!("{} of {} MB", megabytes(bytes), megabytes(size))
@@ -571,11 +579,17 @@ impl Render for ToolsView {
             return v_flex().child(licence.clone());
         }
         let found = self.found.clone();
+        let has_idf = found
+            .iter()
+            .any(|one| one.tool == Tool::EspIdf && one.path.is_some());
+        // The emulator is a part of ESP-IDF.
+        let is_shown =
+            |tool: Tool| tool.is_for_this_system() && (tool != Tool::EspEmulator || has_idf);
         let mut rows = v_flex();
         for group in Group::ALL {
             let mut own = found
                 .iter()
-                .filter(|one| one.tool.group() == group)
+                .filter(|one| one.tool.group() == group && is_shown(one.tool))
                 .peekable();
             if own.peek().is_none() {
                 continue;

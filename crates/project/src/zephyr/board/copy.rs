@@ -204,7 +204,7 @@ impl Renaming<'_> {
         }
         match name.extension().and_then(|kind| kind.to_str()) {
             Some("dts") => with_model(&text, self.title),
-            Some("yaml") => {
+            Some("yaml" | "yml") => {
                 let id = text.lines().find_map(|l| l.strip_prefix("identifier:"));
                 let id = id.unwrap_or_default().trim().to_owned();
                 let rest = id.strip_prefix(self.old).unwrap_or_default();

@@ -149,6 +149,8 @@ Both consist of hundreds of parts that change with each version, and only `west`
 - **ESP-IDF for all chips.** Only one chip would save about 240 MB, and the next project would need another installation.
 - **Nothing outside of the folder of Blinkwright.** `west sdk install` makes its SDK known to every CMake of the user. It gets another home folder for this step. On Windows it writes to the registry, and Blinkwright removes that entry.
 
+- **Only the Python packages for builds.** `west packages` also installs those that check changes of Zephyr itself. One of them, `tree-sitter-cmake`, has to be compiled on Linux, which failed on Ubuntu.
+
 ## 20. CubeMX creates projects for all other STM32
 
 Starters exist only for a few chips, because each needs its own memory layout and a test. For the others, ST's own programs create the project, and Blinkwright only drives them.
@@ -194,3 +196,14 @@ On Windows and Linux the menus are in the window. Beside the name of the project
 - **Where there is room, from 1620 pixels on, all menus stand in the bar.** Below that, they are in one button with the braces and the name of the program, one level deeper. Without a project they always stand in the bar, because a beginner looks for them there.
 - **The middle is the middle of the window**, not of the place that the buttons of the system leave. A test checks it at four widths.
 - **The braces are cut out of the wordmark** as a vector, and take the colour of the theme. The menu bar at the top of a Mac belongs to the system and shows only text, so there the braces stand in the window.
+
+## 26. The system asks for the password on Linux
+
+Everything else is installed only for the user. Two things on Linux are not possible that way: the rules that let the user reach a probe, and SDL2 with the other libraries of the ESP32 emulator.
+
+- **`pkexec` asks**, the program of the system for this. It shows the command, and Blinkwright never sees the password. `sudo` would need a terminal.
+- **Only if the user names it**, with a button or `blinkwright install`. `install --board`, `needs --install` and an assistant over MCP leave it out and tell the command, so that no password window opens unexpectedly.
+- **The text of the rules goes through the input of the command.** A file on the way could be changed by another program after the password was given.
+- **Libraries before the emulator.** `idf_tools.py` starts each tool once, and deletes it if that fails.
+- **Rules of other programs count too.** A project asks for the rules only if nothing on the computer allows its probe.
+- **Only `apt` is known.** For other package managers the message names the libraries, because nothing else was tried.

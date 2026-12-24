@@ -50,7 +50,15 @@ impl Esp {
             _ => "qemu-system-xtensa",
         };
         let program = tools::esp_idf().and_then(|idf| idf.program(name));
+        let program = program.filter(|_| tools::has_emulator_libraries());
         let program = program.ok_or_else(|| {
+            if cfg!(target_os = "linux") {
+                return Error::VendorLibrary(
+                    "the ESP32 emulator is missing. Install it in Settings → Tools, or with \
+                     `blinkwright install esp-emulator`"
+                        .into(),
+                );
+            }
             let tool = name.replace("system-", "");
             Error::VendorLibrary(format!(
                 "the emulator for this chip is missing. Install it with ESP-IDF: \

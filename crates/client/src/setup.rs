@@ -108,6 +108,8 @@ impl Check {
             (Some(_), Tool::Cmake) => Some("blinkwright install cmake"),
             (Some(_), Tool::Ninja) => Some("blinkwright install ninja"),
             (Some(_), Tool::PicoTools) => Some("blinkwright install pico-tools"),
+            (Some(_), Tool::EspEmulator) => Some("blinkwright install esp-emulator"),
+            (Some(_), Tool::ProbeRules) => Some("blinkwright install probe-rules"),
             (Some(_), Tool::StProgrammer) => {
                 Some("blinkwright install st-programmer --accept-licence")
             }
@@ -223,7 +225,8 @@ impl Check {
         if let Some(version) = self.detected_version.as_deref().or(self.required_version) {
             line.push_str(&format!(" · {version}"));
         }
-        if let (Some(size), Some(package)) = (self.download_bytes, self.package) {
+        let size = self.download_bytes.filter(|size| *size > 0);
+        if let (Some(size), Some(package)) = (size, self.package) {
             line.push_str(&format!(
                 " · {} · {} MB",
                 package.id,
@@ -232,6 +235,15 @@ impl Check {
         }
         line
     }
+}
+
+/// USB vendors of the probes that a board has or needs.
+pub(crate) const ST: &str = "0483";
+pub(crate) const ESPRESSIF: &str = "303a";
+
+/// The rules without which Linux keeps a probe of this vendor for itself.
+pub(crate) fn rights(vendor: &str) -> Option<Check> {
+    tools::needs_probe_rules(vendor).then(|| Check::host(Tool::ProbeRules, "rights", None))
 }
 
 pub fn check(folder: &Path, starter: &Starter) -> Vec<Check> {
@@ -264,8 +276,26 @@ pub fn install_package(
         .filter_map(|c| c.package)
         .find(|p| p.id == id)
         .ok_or("Package unavailable or already installed. Check the starter requirements again.")?;
+    if let Some(why) = needs_the_user(package.tool) {
+        return Err(why);
+    }
     tools::install(package.tool, accepted, progress).map_err(|e| format!("{}: {e}", package.id))?;
     Ok(())
+}
+
+/// Why neither an assistant nor a script may install it: the system would ask
+/// for the password of the user, who did not name this tool.
+pub fn needs_the_user(tool: Tool) -> Option<String> {
+    let command = match tool {
+        Tool::EspEmulator => "blinkwright install esp-emulator",
+        Tool::ProbeRules => "blinkwright install probe-rules",
+        _ => return None,
+    };
+    Some(format!(
+        "{} was not installed, because Linux may ask for your password. Install it in Settings → \
+         Tools, or with `{command}`",
+        tool.name()
+    ))
 }
 
 /// What a project needs that CubeMX creates.
@@ -284,6 +314,7 @@ pub fn inspect_chip(chip: &CubeChip, compiler: Option<&Path>) -> Vec<Check> {
     list.push(host(Tool::Ninja, "build"));
     list.push(host(Tool::StProgrammer, "ST-LINK flash"));
     list.push(host(Tool::JLink, "J-Link alternative"));
+    list.extend(rights(ST));
     list
 }
 
@@ -407,7 +438,11 @@ pub fn inspect(folder: &Path, starter: &Starter, compiler: Option<&Path>) -> Vec
         System::Other => bare(starter, compiler),
         System::Zephyr => zephyr(folder, compiler),
         System::Pico => pico(compiler),
-        System::EspIdf => esp_idf(starter.chip),
+        System::EspIdf => {
+            let mut list = esp_idf(starter.chip);
+            list.extend(rights(ESPRESSIF));
+            list
+        }
     }
 }
 
@@ -425,6 +460,7 @@ fn bare(starter: &Starter, compiler: Option<&Path>) -> Vec<Check> {
     } else {
         list.push(host(Tool::StProgrammer, "ST-LINK flash"));
         list.push(host(Tool::JLink, "J-Link alternative"));
+        list.extend(rights(ST));
     }
     list
 }
@@ -575,6 +611,14 @@ mod tests {
         let missing = drivers("WB", &installed);
         assert!(!missing.found && missing.name == "STM32CubeWB");
         assert!(missing.instructions.unwrap().contains("Manage embedded"));
+    }
+
+    #[test]
+    fn only_the_user_starts_what_asks_for_a_password() {
+        for tool in Tool::ALL {
+            let why = needs_the_user(tool);
+            assert_eq!(why.is_some(), tool.may_ask_for_password(), "{tool:?}");
+        }
     }
 
     #[test]

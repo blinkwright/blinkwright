@@ -14,7 +14,7 @@ use std::{
 use sha2::{Digest, Sha256};
 use ureq::tls::{RootCerts, TlsConfig};
 
-use crate::{Tool, cube, pico, platforms, sources, sources::Part};
+use crate::{Tool, cube, linux, pico, platforms, sources, sources::Part};
 
 /// More than any licence has.
 const MOST_LICENCE: u64 = 4 * 1024 * 1024;
@@ -131,6 +131,15 @@ fn package(tool: Tool, os: &str, arch: &str) -> Option<Download> {
             platforms::IDF_TOTAL,
             "",
         ),
+        // From ESP-IDF and from Blinkwright itself. See `linux`.
+        (Tool::EspEmulator, "linux", "x86_64" | "aarch64") => (
+            "esp-emulator",
+            "",
+            "https://github.com/espressif/qemu/releases",
+            34_000_000,
+            "",
+        ),
+        (Tool::ProbeRules, "linux", _) => ("probe-rules", "", tool.website(), 0, ""),
         (Tool::Compiler, "macos", "aarch64") => (
             "arm-gnu-16.2",
             "bin",
@@ -406,8 +415,11 @@ pub fn install(
         )));
     }
     let tools = tools_folder().ok_or_else(|| io::Error::other("there is no settings folder"))?;
-    if matches!(tool, Tool::Zephyr | Tool::EspIdf) {
-        return platforms::set_up(&tools, tool, progress);
+    match tool {
+        Tool::Zephyr | Tool::EspIdf => return platforms::set_up(&tools, tool, progress),
+        Tool::EspEmulator => return linux::install_emulator(&tools, progress),
+        Tool::ProbeRules => return linux::install_rules(),
+        _ => {}
     }
     install_into(&tools, tool, &download, env::consts::EXE_SUFFIX, progress)
 }

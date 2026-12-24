@@ -53,9 +53,15 @@ pub fn inspect(folder: &Path, compiler: Option<&Path>) -> Needs {
             };
             let known = project::ESP_CHIPS.into_iter();
             let mut known = known.filter(|name| name.eq_ignore_ascii_case(&chip));
+            let mut checks = setup::esp_idf(known.next().unwrap_or("ESP32"));
+            if project.debug.probe != "emulator" {
+                checks.extend(setup::rights(setup::ESPRESSIF));
+            } else if Tool::EspEmulator.is_for_this_system() {
+                checks.push(Check::host(Tool::EspEmulator, "debug", None));
+            }
             Needs {
                 made_with: "ESP-IDF".into(),
-                checks: setup::esp_idf(known.next().unwrap_or("ESP32")),
+                checks,
                 ..Needs::default()
             }
         }
@@ -248,6 +254,7 @@ fn debuggers(folder: &Path, project: &Project) -> Vec<Check> {
     let mut list = Vec::new();
     if chip.starts_with("STM32") && !probe.starts_with("jlink") {
         list.push(host(Tool::StProgrammer, "ST-LINK flash"));
+        list.extend(setup::rights(setup::ST));
     }
     if !probe.starts_with("stlink") {
         list.push(host(Tool::JLink, "J-Link debug"));
@@ -369,7 +376,13 @@ mod tests {
             folder.write("blinkwright.toml", &text);
             let (tool, names) = folder.names();
             assert_eq!(tool, "a makefile");
-            names[2..].to_vec()
+            // Depends on this computer.
+            let rules = Tool::ProbeRules.name();
+            names[2..]
+                .iter()
+                .filter(|name| *name != rules)
+                .cloned()
+                .collect::<Vec<_>>()
         };
         assert_eq!(set("stlink"), [Tool::StProgrammer.name()]);
         assert_eq!(set("jlink:1"), [Tool::JLink.name()]);

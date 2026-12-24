@@ -23,12 +23,25 @@ const ZEPHYR_RELEASE: &str = "v4.5.1";
 /// of other vendors are large. The documents tell how to add them.
 const ZEPHYR_MODULES: &str = "-.*,+cmsis,+cmsis_6,+hal_nordic,+segger,+mcuboot,+littlefs,\
     +mbedtls,+tf-psa-crypto";
+/// The Python packages for builds. `west packages` would also install those
+/// that check changes of Zephyr itself. One of them has to be compiled on
+/// Linux, and that fails without the headers of Python.
+const ZEPHYR_PACKAGES: &[&str] = &[
+    "zephyr/scripts/requirements-base.txt",
+    "zephyr/scripts/requirements-build-test.txt",
+    "bootloader/mcuboot/zephyr/requirements.txt",
+];
 
 const NORDIC_URL: &str = "https://github.com/nrfconnect/sdk-nrf";
 /// Zephyr is a module of Nordic's SDK. MCUboot and the cryptography are needed
 /// for signed programs and Bluetooth.
 const NORDIC_MODULES: &str = "-.*,+zephyr,+cmsis,+cmsis_6,+hal_nordic,+nrfxlib,+segger,+mcuboot,\
     +littlefs,+mbedtls,+oberon-psa-crypto,+tf-psa-crypto,+zcbor,+tinycrypt";
+const NORDIC_PACKAGES: &[&str] = &[
+    "zephyr/scripts/requirements-base.txt",
+    "nrf/scripts/requirements-build.txt",
+    "bootloader/mcuboot/scripts/requirements.txt",
+];
 
 pub(crate) const IDF: &str = "esp-idf-6.1.1";
 pub(crate) const IDF_URL: &str =
@@ -318,30 +331,20 @@ impl Steps<'_> {
             ZEPHYR_URL,
             ZEPHYR_RELEASE,
             ZEPHYR_MODULES,
+            ZEPHYR_PACKAGES,
             progress,
-            |west| {
-                let mut packages = west();
-                packages.args(["packages", "pip", "--install", "--", "-q"]);
-                packages
-            },
         )
     }
 
     fn nordic(&self, version: &str, progress: Progress<'_>) -> io::Result<()> {
         let release = format!("v{version}");
-        self.workspace(NORDIC_URL, &release, NORDIC_MODULES, progress, |_| {
-            // `west packages` of Nordic's older versions does not know these.
-            let mut pip = self.command(&program(&scripts(&self.folder.join(".venv")), "python"));
-            pip.args(["-m", "pip", "install", "-q"]);
-            for list in [
-                "zephyr/scripts/requirements-base.txt",
-                "nrf/scripts/requirements-build.txt",
-                "bootloader/mcuboot/scripts/requirements.txt",
-            ] {
-                pip.args(["-r", list]);
-            }
-            pip
-        })
+        self.workspace(
+            NORDIC_URL,
+            &release,
+            NORDIC_MODULES,
+            NORDIC_PACKAGES,
+            progress,
+        )
     }
 
     /// Lets west get Zephyr with some of its modules, and the compiler for Arm.
@@ -350,8 +353,8 @@ impl Steps<'_> {
         url: &str,
         release: &str,
         modules: &str,
+        packages: &[&str],
         progress: Progress<'_>,
-        packages: impl FnOnce(&dyn Fn() -> Command) -> Command,
     ) -> io::Result<()> {
         let folder = self.folder;
         let venv = folder.join(".venv");
@@ -381,6 +384,9 @@ impl Steps<'_> {
         filter.args(["config", "manifest.project-filter", "--", modules]);
         let mut update = west();
         update.args(["update", "--narrow", shallow]);
+        let mut lists = python();
+        lists.args(["-m", "pip", "install", "-q"]);
+        lists.args(packages.iter().flat_map(|list| ["-r", list]));
         self.run_all(
             [
                 (environment, 5),
@@ -388,7 +394,7 @@ impl Steps<'_> {
                 (init, 150),
                 (filter, 0),
                 (update, 45),
-                (packages(&west), 190),
+                (lists, 190),
             ],
             0,
             &mut *progress,

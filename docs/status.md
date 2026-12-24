@@ -90,7 +90,7 @@ The details are in [hardware.md](hardware.md).
 - *Settings → Tools* has groups, and shows CubeMX, CubeMX2, Cppcheck and the packages of CubeMX. Other packages than those of the F0 and F4 come from CubeMX, because the starters need only these two.
 - MISRA C is off until a project switches it on, and begins with 38 essential rules. Findings in generated files are left out.
 - MISRA C is checked with Cppcheck 2.23, in the window, with `blinkwright analyze --misra` and over MCP. The project chooses the edition, 2025 at first, and switches each rule on or off, see [commands.md](commands.md#misra-c) and [decision 18](decisions.md). 157 of 201 rules are checked. Two rules of 2025 that Cppcheck does not know are checked by Blinkwright. Cppcheck reports each `__asm volatile` as a call of an unknown function, and this is left out. Cppcheck Premium was not tried, nor Windows and Linux.
-- `blinkwright install zephyr` and `blinkwright install esp-idf`, and the same in the window, put Zephyr 4.5.1 and ESP-IDF 6.1.1 into the folder of Blinkwright, see [commands.md](commands.md#zephyr-and-esp-idf). On this Mac they took 229 and 97 seconds. With only these copies, programs for the nRF52832, nRF54L15, ESP32 and ESP32-C6 were built. Nothing was written to a board with them. Windows and Linux were not tried.
+- `blinkwright install zephyr` and `blinkwright install esp-idf`, and the same in the window, put Zephyr 4.5.1 and ESP-IDF 6.1.1 into the folder of Blinkwright, see [commands.md](commands.md#zephyr-and-esp-idf). On this Mac they took 229 and 97 seconds. With only these copies, programs for the nRF52832, nRF54L15, ESP32 and ESP32-C6 were built. Nothing was written to a board with them. Later both were also installed on Windows and Ubuntu, see below.
 - CubeMX opens from the menu of an `.ioc` file, and generates the code again from the window, with `blinkwright cubemx --generate` and over MCP. `crates/client/src/cubemx.rs` does it. CubeMX always ends without an error, so its answers `OK` and `KO` are read. Tried with CubeMX 6.19 on macOS, in the window, on the command line and over MCP, also with a space in the path. A name with a space made CubeMX show a dialog and wait, so such a project is refused before. A missing package is refused too, because CubeMX might download it. Windows and Linux were not tried.
 - Keil, IAR and CubeMX files can be opened with an application that the user chooses. It is remembered for each kind of file.
 - A segment or an address of an Intel HEX file leads to its record, and damaged records are listed with the reason.
@@ -347,10 +347,13 @@ On 24 December 2026, for the first time with a window and with real boards: Ubun
 
 | What | Result |
 | --- | --- |
-| Tests of the workspace | 726 passed with QEMU 11.2 and Cppcheck 2.23. Clippy had no warnings. Those that need ESP-IDF, Zephyr, ThreadX, `sshd` or the internet were skipped |
+| Tests of the workspace | 731 passed with QEMU 11.2 and Cppcheck 2.23. Clippy had no warnings. Those that need ThreadX, `sshd` or the internet were skipped |
 | QEMU 10.2.1 | The version of Ubuntu 26.04, built from its source. The tests of the debugger, the emulator and the MCP server passed. Ubuntu 24.04 has QEMU 8.2, which Blinkwright refuses |
 | The window | Start page, new project, settings, editor and debugging with a plot were seen in pictures, partly also in the light theme |
 | Installed by Blinkwright | Arm GNU compiler, CMake, Ninja, LLVM, STM32CubeF0 and F4, Pico SDK with its tools, and STM32CubeProgrammer, all on the command line |
+| ESP-IDF 6.1.1 | Installed in 104 seconds. Programs for the ESP32, the ESP32-C3 and the ESP32-C6 were built. 16 checks of `test-board` passed on the emulated ESP32-C3 |
+| Zephyr 4.5.1 | Installed in 999 seconds, nearly all of it a slow download. Programs for the nRF52832 and the nRF54L15 were built. 14 checks of `test-board` passed on the emulated chip |
+| Buttons for the probe rules and the ESP32 emulator | Pressed in the window. Both installed what was missing, SDL2 too. The window of the system for the password was seen, but no password was typed: the installations ran with a stand-in for `pkexec` that uses `sudo` |
 | NUCLEO-F446RE with its J-Link | 21 checks of `test-board` passed, the serial port in both directions, and the automatic run of the window |
 | NUCLEO-F031K6 with its ST-LINK | 17 checks of `test-board` passed, the serial port in both directions, and the automatic run of the window |
 | STM32CubeMX 6.19 | Created `.ioc` files for the STM32F446RE and the STM32F031K6, and named the missing packages. No code was generated |
@@ -358,7 +361,10 @@ On 24 December 2026, for the first time with a window and with real boards: Ubun
 
 This run changed the following:
 
-- An ST-LINK could not be used without the rights of the administrator, and the message said only "permission denied". There are now [rules for Linux](commands.md#rights-on-linux), and the message names them.
+- An ST-LINK could not be used without the rights of the administrator, and the message said only "permission denied". There are now [rules for Linux](commands.md#rights-on-linux), and the message names them. A button and `blinkwright install probe-rules` install them.
+- The installation of Zephyr failed on Linux, because a Python package that only checks Zephyr itself could not be compiled. Only the packages for builds are installed now.
+- An own Zephyr board could not be used if it began as a copy of the ACP 6.0 of AMD, whose description ends with `.yml`. This was so on all systems.
+- The emulator of Espressif did not start without SDL2. A button and `blinkwright install esp-emulator` install both, see [decision 26](decisions.md#26-the-system-asks-for-the-password-on-linux).
 - A Cppcheck that is too old for MISRA C is named as the reason, with the version that is needed.
 - If STM32CubeMX finds no desktop, the message says so.
 - The pictures of the window work on Linux, with `gnome-screenshot`.
@@ -372,7 +378,7 @@ This run changed the following:
 
 ## Next
 
-1. Install STM32CubeProgrammer once with the guided installation on a clean computer (`guided-setup`), and also on Windows and Linux. Install the [rules for probes](commands.md#rights-on-linux) on Linux with a button. So far this needs a terminal. The NUCLEO-C5A3ZG is set aside, because its USB connection fails.
+1. Install STM32CubeProgrammer once with the guided installation on a clean computer (`guided-setup`), and also on Windows and Linux. On Linux, install the [rules for probes](commands.md#rights-on-linux) once with a typed password, and once on a system without `apt`. The NUCLEO-C5A3ZG is set aside, because its USB connection fails.
 2. Extend device metadata and connection capabilities with additional reviewed bank layouts and session-level core selection. Validate additional exact device, tool and probe combinations during the hardware phase.
 3. Try Git with servers on the internet, and the password dialogs on Windows and Linux. Try the terminal on Linux too. Try the warning about lost `USER CODE` places with real files. Try `blinkwright install llvm` from the download to the first build on Linux. Continue with file associations and analysis integrations in the [feature plan](delivery.md#feature-work-before-platform-acceptance). Continue SDK pins.
 4. Defer distribution, native platform acceptance, detached Windows process tests and real board runs until the feature phase is complete.

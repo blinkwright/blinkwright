@@ -2,7 +2,7 @@
 
 # Features
 
-**168 of 201 done**, 13 in preview. The order of work is in the [roadmap](roadmap.md).
+**168 of 202 done**, 14 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -193,7 +193,7 @@
 
 ## Build and flash
 
-38 of 50 done
+38 of 51 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -208,7 +208,8 @@
 | Change option bytes and protection of the emulated STM32F405 and F407 | [● Done](../crates/engine/tests/session.rs) | Build and projects |
 | Change option bytes and protection of real chips<br><sub>Always ask first. Never set protection level 2, which is for ever</sub> | ○ Planned | Build and projects |
 | Install everything that the chosen board needs with one button<br><sub>With sizes, and with ST's licence, which the user accepts. ST's HAL and CMSIS for the F0 and F4 and the Pico SDK too. Waits for a complete installation of STM32CubeProgrammer. J-Link from SEGGER's website, then found by itself</sub> | ◐ Preview | Build and projects |
-| Install missing build tools for a starter and recheck its SDK<br><sub>Versioned host packages, ST's drivers for the F0 and F4, the Pico SDK, Zephyr 4.5.1 and ESP-IDF 6.1.1 in GUI, CLI and MCP. Zephyr and ESP-IDF were installed and built with on macOS only</sub> | [● Done](../crates/tools/src/platforms.rs) | Build and projects |
+| Install missing build tools for a starter and recheck its SDK<br><sub>Versioned host packages, ST's drivers for the F0 and F4, the Pico SDK, Zephyr 4.5.1 and ESP-IDF 6.1.1 in GUI, CLI and MCP. Zephyr and ESP-IDF were installed on macOS, Windows and Ubuntu</sub> | [● Done](../crates/tools/src/platforms.rs) | Build and projects |
+| Linux: install the rights for debug probes and the ESP32 emulator with a button<br><sub>The system asks for the password. Pressed on Ubuntu 24.04 in a virtual machine, with a stand-in for the password. The libraries of the emulator need apt</sub> | ◐ Preview | Build and projects |
 | Check local tools before creating a project<br><sub>Check Cube package versions, detect Zephyr and ESP-IDF versions and verify stable ESP-IDF targets offline.</sub> | [● Done](../crates/tools/src/sdk.rs) | Build and projects |
 | Board-independent firmware starters<br><sub>Six exact STM32 layouts including STM32F407VG with CCMRAM, local Nordic nRF52 suggestions for Zephyr and eleven ESP-IDF chip targets</sub> | [● Done](../crates/project/src/templates.rs) | Build and projects |
 | Discover MCU names from local vendor catalogs and SDKs<br><sub>Local CubeMX variants, Nordic Zephyr variants, ESP-IDF headers, starter and J-Link names with source versions when available</sub> | [● Done](../crates/engine/src/catalog.rs) | Build and projects |

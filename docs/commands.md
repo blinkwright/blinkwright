@@ -146,14 +146,20 @@ What an installation has left that was cut off is listed too, as *Rest of …*. 
 
 ### Rights on Linux
 
-Linux lets only the administrator use a debug probe and its serial port. The package of SEGGER allows the J-Link. For the ST-LINK, the USB port of an ESP32 and the ESP-Prog, install the rules of Blinkwright once, from its source folder:
+Linux lets only the administrator use a debug probe and its serial port. The package of SEGGER allows the J-Link. For the ST-LINK, the USB port of an ESP32 and the ESP-Prog, install the rules of Blinkwright once: **Rules for probes** in *Settings → Tools* or under *Project settings → What it needs*, or
+
+```sh
+blinkwright install probe-rules
+```
+
+Linux asks for the password of an administrator, in a window of its own or in the terminal. Blinkwright does not see it. The rules give the rights to whoever sits at the computer, and to no one else.
+
+If the system has no `pkexec`, which asks for the password, do the same by hand from the source folder:
 
 ```sh
 sudo cp assets/linux/70-blinkwright-probes.rules /etc/udev/rules.d/
 sudo udevadm control --reload-rules && sudo udevadm trigger
 ```
-
-They give the rights to whoever sits at the computer, and to no one else. Then connect the board again.
 
 ### Versions of the nRF Connect SDK
 
@@ -207,7 +213,9 @@ On the command line, `blinkwright install --board nucleo-f446re` does the same. 
 
 The drivers of other vendors for Zephyr are left out, because they are large. A project for one of their boards gets them with one button, see [What a project needs](#what-a-project-needs).
 
-Installed and built with on macOS with an Apple processor: Zephyr for the nRF52832 and the nRF54L15, ESP-IDF for the ESP32 and the ESP32-C6. On Windows 11 both were installed, see the [status](status.md#tried-on-windows). Linux was not tried.
+Installed and built with on macOS with an Apple processor: Zephyr for the nRF52832 and the nRF54L15, ESP-IDF for the ESP32 and the ESP32-C6. On Windows 11 both were installed, see the [status](status.md#tried-on-windows). On Ubuntu 24.04 both were installed too, and built programs for the nRF52832, the nRF54L15, the ESP32-C3 and the ESP32-C6, see the [status](status.md#tried-on-linux).
+
+Programs of ESP-IDF run without a board in the emulator of Espressif. On Linux, **ESP32 emulator** in *Settings → Tools* and `blinkwright install esp-emulator` install it, 34 MB, together with SDL2 and the other libraries that it needs. The libraries come from the package manager, so Linux asks for your password if one is missing. This works with `apt`, on Debian and Ubuntu. On other systems the message names the libraries. On macOS and Windows, install it with `idf_tools.py install qemu-riscv32 qemu-xtensa`.
 
 On Windows, the tools are in `.blinkwright` in your folder, and the compilers of ESP-IDF in `C:\bw-idf`, because longer paths do not work there. [Decision 24](decisions.md#24-short-folders-for-the-tools-on-windows) has the reason. Zephyr also needs 7-Zip to unpack its compiler. If it is not installed, Blinkwright takes the small official program for that moment.
 
@@ -654,7 +662,7 @@ blinkwright packages [remove <id>]          Installed packages with their size, 
 blinkwright init [--chip <name> | --board <name>] [--probe <id>] [--interface swd|jtag] [--speed <kHz>]
 blinkwright doctor                          Which programs are installed, and their versions
 blinkwright install --board ID              Install missing managed tools for this starter
-blinkwright install [tool]...               Download the missing ones: compiler, cmake, ninja, clangd. `llvm`, `zephyr`, `esp-idf`, `pico-sdk`, `pico-tools`, `cube-f0` and `cube-f4` only by name
+blinkwright install [tool]...               Download the missing ones: compiler, cmake, ninja, clangd. `llvm`, `zephyr`, `esp-idf`, `pico-sdk`, `pico-tools`, `cube-f0` and `cube-f4` only by name, and on Linux `esp-emulator` and `probe-rules`
 blinkwright probes
 blinkwright chips [text] [--sources]
 blinkwright loaders

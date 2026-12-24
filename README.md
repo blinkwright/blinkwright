@@ -145,7 +145,7 @@ Other targets and probe combinations are in development. Select the exact chip a
 | --- | --- |
 | macOS / Apple Silicon | Desktop and CLI development, automated tests and recorded board tests |
 | Windows 11 | Desktop and CLI built and used with the emulated chip, automated tests. Seven boards passed the checks that suit them, see the [status](docs/status.md) |
-| Ubuntu 24.04 | Desktop and CLI built and used with the emulated chip, automated tests, in a virtual machine only. Two boards passed the checks that suit them, see the [status](docs/status.md) |
+| Ubuntu 24.04 | Desktop and CLI built and used with the emulated chip, automated tests, in a virtual machine only. Two boards passed the checks that suit them, and Zephyr and ESP-IDF were installed and built with, see the [status](docs/status.md) |
 
 ## One engine, three interfaces
 
@@ -202,11 +202,11 @@ watch = ["motor.speed_rpm", "motor.current_ma", "motor.duty"]
 ## Development status
 
 <!-- progress: written by `cargo xtask features` -->
-**168 of 201 functions are done** and 13 can be tried as a preview.
+**168 of 202 functions are done** and 14 can be tried as a preview.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/progress-dark.svg">
-  <img src="docs/images/progress-light.svg" alt="Functions done in each step: Editor 32 of 33, Run control 16 of 17, Live inspection 27 of 27, Build and projects 31 of 36, Version control 18 of 18, Automation 4 of 4, Nordic, ESP32 and Zephyr 14 of 18, Trace and timing 9 of 9, More hardware 0 of 8, Automatic updates 0 of 3, Targets and project settings 6 of 7, Zephyr without a second IDE 8 of 13, Open any project 3 of 8">
+  <img src="docs/images/progress-light.svg" alt="Functions done in each step: Editor 32 of 33, Run control 16 of 17, Live inspection 27 of 27, Build and projects 31 of 37, Version control 18 of 18, Automation 4 of 4, Nordic, ESP32 and Zephyr 14 of 18, Trace and timing 9 of 9, More hardware 0 of 8, Automatic updates 0 of 3, Targets and project settings 6 of 7, Zephyr without a second IDE 8 of 13, Open any project 3 of 8">
 </picture>
 <!-- /progress -->
 

@@ -222,6 +222,7 @@ fn reason(check: &Check) -> &str {
         "build" if check.name == "Pico SDK" => "The library that your program uses",
         "build" if check.name == "Pico tools" => "Raspberry Pi’s programs that finish the build",
         "build" => "Builds your program",
+        "rights" => "Lets you use the board without being an administrator",
         "ST-LINK flash" => "Writes the program with an ST-LINK",
         "J-Link alternative" | "J-Link debug" => "Only if you use a J-Link",
         "debug" => "Runs and debugs the program",
@@ -249,8 +250,8 @@ impl StarterTools {
         let size = check.download_bytes.map(megabytes);
         let state = match (check.found, size) {
             (true, _) => version.unwrap_or("Installed").to_owned(),
-            (false, Some(size)) => format!("{size} MB"),
-            (false, None) => version.unwrap_or_default().to_owned(),
+            (false, Some(size)) if size > 0 => format!("{size} MB"),
+            (false, _) => version.unwrap_or_default().to_owned(),
         };
         let link = check.website;
         let guide = !check.found
@@ -359,10 +360,18 @@ impl StarterTools {
             let size = missing.iter().filter_map(|p| tools::download(p.tool));
             let size = megabytes(size.map(|download| download.size).sum());
             let label = match (&missing[..], &setups[..]) {
+                ([one], []) if size == 0 => format!("Install {}", one.tool.name()),
                 ([one], []) => format!("Install {} ({size} MB)", one.tool.name()),
                 ([], [one]) => format!("Install {}", one.name()),
                 (_, []) => format!("Install all {} packages ({size} MB)", missing.len()),
                 _ => format!("Install all {} parts", missing.len() + setups.len()),
+            };
+            let explanation = match missing.iter().any(|one| one.tool.may_ask_for_password()) {
+                true => {
+                    "Linux may ask for your password in its own window, because this changes \
+                     the system. Blinkwright does not see it."
+                }
+                false => "The official packages, only for your user. No administrator is needed.",
             };
             return v_flex()
                 .gap_2()
@@ -373,10 +382,7 @@ impl StarterTools {
                         .label(label)
                         .on_click(cx.listener(|this, _, _, cx| this.install_missing(cx))),
                 )
-                .child(muted(
-                    "The official packages, only for your user. No administrator is needed.",
-                    cx,
-                ));
+                .child(muted(explanation, cx));
         }
         let is_open = matches!(self.subject, Subject::Project);
         if self.tools.read(cx).is_busy() {

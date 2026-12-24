@@ -254,6 +254,23 @@ impl EspIdf {
         Ok(environment)
     }
 
+    /// A command that adds some of Espressif's own packages.
+    pub(crate) fn install_tools(&self, names: &[&str]) -> io::Result<Command> {
+        let python = self.python().ok_or_else(|| {
+            io::Error::other("ESP-IDF is not installed completely. Install it again first")
+        })?;
+        let mut command = crate::background(&python);
+        command
+            .arg(self.folder.join("tools/idf_tools.py"))
+            .args(["--non-interactive", "install"])
+            .args(names)
+            .env("IDF_PATH", &self.folder)
+            .env("IDF_TOOLS_PATH", &self.tools)
+            .env_remove(GIT_BASH)
+            .stdin(std::process::Stdio::null());
+        Ok(command)
+    }
+
     /// The compilers for all ESP32 chips that are installed.
     pub fn compilers(&self) -> Vec<PathBuf> {
         ["xtensa-esp-elf", "riscv32-esp-elf"]

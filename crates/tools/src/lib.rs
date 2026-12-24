@@ -5,6 +5,7 @@ mod boards;
 mod cube;
 mod frameworks;
 mod install;
+mod linux;
 mod makers;
 mod modules;
 mod nordic;
@@ -35,6 +36,7 @@ pub use frameworks::{
     Environment, EspIdf, esp_idf, framework_compilers, zephyr, zephyr_builds_for,
 };
 pub use install::{Download, download, install, licence, licence_text, tools_folder};
+pub use linux::{has_emulator_libraries, needs_probe_rules};
 pub use makers::{FIRST_MAKERS, GENERIC_MAKER, family, maker, maker_of};
 pub use modules::{
     install_modules, is_missing_module, missing_modules, module_path, note_missing_modules,
@@ -81,6 +83,10 @@ pub enum Tool {
     /// With its modules for Nordic's chips and a compiler.
     Zephyr,
     EspIdf,
+    /// Espressif's own QEMU, with the libraries that Linux may lack.
+    EspEmulator,
+    /// Let the user reach debug probes on Linux.
+    ProbeRules,
 }
 
 /// Where the user looks for a tool.
@@ -115,13 +121,14 @@ impl Group {
 
 impl Tool {
     /// In the order of the groups.
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 19] = [
         Self::Compiler,
         Self::Cmake,
         Self::Ninja,
         Self::Clangd,
         Self::JLink,
         Self::StProgrammer,
+        Self::ProbeRules,
         Self::CubeMx,
         Self::CubeMx2,
         Self::CubeF0,
@@ -130,17 +137,31 @@ impl Tool {
         Self::PicoTools,
         Self::Zephyr,
         Self::EspIdf,
+        Self::EspEmulator,
         Self::Emulator,
         Self::Llvm,
         Self::Cppcheck,
     ];
 
+    /// Whether this computer has a use for it. The others install or allow it
+    /// in another way.
+    pub fn is_for_this_system(self) -> bool {
+        !matches!(self, Self::EspEmulator | Self::ProbeRules) || cfg!(target_os = "linux")
+    }
+
+    /// Whether the system may ask for the password of an administrator.
+    pub fn may_ask_for_password(self) -> bool {
+        matches!(self, Self::EspEmulator | Self::ProbeRules)
+    }
+
     pub fn group(self) -> Group {
         match self {
             Self::Compiler | Self::Cmake | Self::Ninja | Self::Clangd => Group::Basics,
-            Self::JLink | Self::StProgrammer => Group::Probes,
+            Self::JLink | Self::StProgrammer | Self::ProbeRules => Group::Probes,
             Self::CubeMx | Self::CubeMx2 | Self::CubeF0 | Self::CubeF4 => Group::St,
-            Self::PicoSdk | Self::PicoTools | Self::Zephyr | Self::EspIdf => Group::Frameworks,
+            Self::PicoSdk | Self::PicoTools | Self::Zephyr | Self::EspIdf | Self::EspEmulator => {
+                Group::Frameworks
+            }
             Self::Emulator | Self::Llvm | Self::Cppcheck => Group::Extras,
         }
     }
@@ -159,6 +180,8 @@ impl Tool {
                 | Self::PicoTools
                 | Self::Zephyr
                 | Self::EspIdf
+                | Self::EspEmulator
+                | Self::ProbeRules
         )
     }
 
@@ -181,6 +204,8 @@ impl Tool {
             Self::PicoTools => "Pico tools",
             Self::Zephyr => "Zephyr",
             Self::EspIdf => "ESP-IDF",
+            Self::EspEmulator => "ESP32 emulator",
+            Self::ProbeRules => "Rules for probes",
         }
     }
 
@@ -203,6 +228,8 @@ impl Tool {
             Self::PicoTools => "Optional, picotool and pioasm, which the Pico SDK builds with",
             Self::Zephyr => "Optional, for Nordic's chips, with a compiler. Needs 3 GB",
             Self::EspIdf => "Optional, for all ESP32 chips, with compilers. Needs 6 GB",
+            Self::EspEmulator => "Optional, runs programs for the ESP32, C3 and S3 without a board",
+            Self::ProbeRules => "Optional, lets you use ST-LINK and ESP32 boards on Linux",
         }
     }
 
@@ -225,6 +252,8 @@ impl Tool {
             Self::PicoTools => "https://github.com/raspberrypi/pico-sdk-tools",
             Self::Zephyr => "https://docs.zephyrproject.org/latest/develop/getting_started/",
             Self::EspIdf => "https://docs.espressif.com/projects/esp-idf/en/stable/",
+            Self::EspEmulator => "https://github.com/espressif/qemu",
+            Self::ProbeRules => "https://github.com/blinkwright/blinkwright",
         }
     }
 
@@ -246,6 +275,8 @@ impl Tool {
             Self::PicoTools => &["picotool"],
             Self::Zephyr => &["zephyr/VERSION"],
             Self::EspIdf => &["esp-idf/tools/idf.py"],
+            Self::EspEmulator => &linux::EMULATORS,
+            Self::ProbeRules => &[linux::RULES],
             Self::JLink if cfg!(target_os = "macos") => &["libjlinkarm.dylib"],
             Self::JLink if cfg!(windows) => &["JLink_x64.dll"],
             Self::JLink => &["libjlinkarm.so"],
@@ -287,6 +318,8 @@ pub fn find(tool: Tool, configured: Option<&Path>) -> Option<PathBuf> {
             return Some(folder.join("zephyr/VERSION"));
         }
         Tool::EspIdf => return Some(esp_idf()?.folder.join("tools/idf.py")),
+        Tool::EspEmulator => return linux::emulator(),
+        Tool::ProbeRules => return linux::rules(),
         Tool::CubeMx => return cube_mx(),
         Tool::CubeMx2 => return cube_mx2(),
         Tool::Cppcheck => return cppcheck(),

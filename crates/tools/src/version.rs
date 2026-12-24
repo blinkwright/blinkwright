@@ -29,6 +29,7 @@ pub fn version(tool: Tool, path: &Path) -> Option<String> {
         Tool::EspIdf => idf_version(path.parent()?.parent()?),
         // A library, which tells its version only by its folder.
         Tool::JLink => segger(&dunce::canonicalize(path).ok()?),
+        Tool::ProbeRules => None,
         // Would open its window.
         Tool::CubeMx => cube_mx(path),
         Tool::CubeMx2 => cube::cube_mx2_version(path),

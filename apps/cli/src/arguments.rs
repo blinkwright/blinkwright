@@ -924,6 +924,10 @@ pub enum Download {
     Zephyr,
     /// ESP-IDF with its compilers. Only installed if it is named here
     EspIdf,
+    /// Espressif's emulator for ESP-IDF, on Linux. The system may ask for your password
+    EspEmulator,
+    /// Lets you use ST-LINK and ESP32 boards on Linux. The system asks for your password
+    ProbeRules,
 }
 
 impl From<Download> for tools::Tool {
@@ -941,6 +945,8 @@ impl From<Download> for tools::Tool {
             Download::PicoTools => Self::PicoTools,
             Download::Zephyr => Self::Zephyr,
             Download::EspIdf => Self::EspIdf,
+            Download::EspEmulator => Self::EspEmulator,
+            Download::ProbeRules => Self::ProbeRules,
         }
     }
 }

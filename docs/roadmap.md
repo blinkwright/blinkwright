@@ -128,7 +128,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** From a new folder to a program running on the board, with nothing else installed by hand.
 
-31 of 36 functions done, 3 in preview.
+31 of 37 functions done, 4 in preview.
 
 ### Work to do
 
@@ -152,6 +152,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [ ] Change option bytes and protection of real chips
 - [ ] Install everything that the chosen board needs with one button *(preview)*
 - [x] Install missing build tools for a starter and recheck its SDK
+- [ ] Linux: install the rights for debug probes and the ESP32 emulator with a button *(preview)*
 - [x] Check local tools before creating a project
 - [x] Board-independent firmware starters
 - [x] Discover MCU names from local vendor catalogs and SDKs
