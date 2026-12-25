@@ -2,7 +2,7 @@
 
 Each release and what it brings to those who use Blinkwright. The text of a version becomes its notes on GitHub.
 
-## Next
+## 0.3.0
 
 - **The version of ST's HAL.** *Project settings → ST's drivers* shows it, tells when ST has a newer one, and changes to any other, newer or older. Own changes are kept. Also with `blinkwright drivers`.
 - **Back and forward in the code**, with arrows beside the open files, Alt-Left and Alt-Right on Windows and Linux, or Ctrl-- and Ctrl-Shift-- everywhere.
@@ -13,6 +13,8 @@ Each release and what it brings to those who use Blinkwright. The text of a vers
 - **All HAL drivers for the NUCLEO-F031K6, F401RE and F446RE too.** Their projects had only those for pins. Create a new project to get the others.
 - **Deep folders on Windows.** If a path is too long for the compiler, a button allows long paths, for STM32 and ESP32.
 - **Boards with STM32CubeMX2.** A new project can begin with a board whose package is installed there, with its clock set up.
+
+The [tested boards](https://github.com/blinkwright/blinkwright/blob/main/docs/status.md) are those that were really tried. That a chip or board is in a list does not mean that it was.
 
 ## 0.2.0
 
