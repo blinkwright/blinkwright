@@ -1158,20 +1158,27 @@ fn renames_a_name_in_all_files(cx: &mut TestAppContext) {
     }
 
     // The search tells where a function is made, not only where it stands.
-    cx.update(|window, cx| {
-        window.close_dialog(cx);
-        let search = workbench.read(cx).search.clone();
-        search.update(cx, |search, cx| {
-            search.focus("motor_turn".into(), window, cx)
-        });
-    });
-    wait(&workbench, &mut cx, "the function", |w, cx| {
-        let names = w.search.read(cx).names();
-        let is_made = |one: &crate::names::Symbol| one.path.ends_with("motor.c");
-        names
-            .iter()
-            .any(|one| one.name == "motor_turn" && is_made(one))
-    });
+    cx.update(|window, cx| window.close_dialog(cx));
+    let is_made =
+        |one: &crate::names::Symbol| one.name == "motor_turn" && one.path.ends_with("motor.c");
+    let begin = Instant::now();
+    let mut asked = None;
+    while !workbench.read_with(&cx, |w, cx| w.search.read(cx).names().iter().any(is_made)) {
+        assert!(begin.elapsed() < Duration::from_secs(60), "no function");
+        // clangd answers from its old index until it has read the new files,
+        // which takes a while on a busy computer. So ask again.
+        if asked.is_none_or(|at: Instant| at.elapsed() > Duration::from_secs(2)) {
+            asked = Some(Instant::now());
+            cx.update(|window, cx| {
+                let search = workbench.read(cx).search.clone();
+                search.update(cx, |search, cx| {
+                    search.focus("motor_turn".into(), window, cx)
+                });
+            });
+        }
+        std::thread::sleep(Duration::from_millis(5));
+        cx.run_until_parked();
+    }
 }
 
 #[gpui_kit::test]
