@@ -1390,12 +1390,53 @@ fn offers_the_chips_of_cubemx(cx: &mut TestAppContext) {
     assert!(next(&mut cx) == crate::wizard::Step::Application);
     assert!(next(&mut cx) == crate::wizard::Step::Application);
     // Two packages of one chip are one target.
-    search("g071", &mut cx);
+    search("g071rb", &mut cx);
     assert!(next(&mut cx) == crate::wizard::Step::Application);
     assert_eq!(wizard.read_with(&cx, |w, _| w.packages().len()), 2);
     assert!(next(&mut cx) == crate::wizard::Step::Details);
-    // A starter stays the first choice for its chip.
-    search("stm32f401re", &mut cx);
+    // Without CubeMX it gets the drivers of ST, and a light on a pin of choice.
+    cx.simulate_input("blinker");
+    for (pin, is_right) in [("PA13", false), ("pb3", true)] {
+        cx.update(|window, cx| wizard.update(cx, |w, cx| w.set_light(pin, window, cx)));
+        let expected = if is_right {
+            crate::wizard::Step::Review
+        } else {
+            crate::wizard::Step::Details
+        };
+        assert!(next(&mut cx) == expected, "{pin}");
+    }
+    cx.update(|window, cx| wizard.update(cx, |w, cx| w.create(false, window, cx)));
+    let main = fs::read_to_string(project.0.join("blinker/src/main.c")).unwrap();
+    assert!(main.contains("HAL_GPIO_TogglePin(GPIOB"), "{main}");
+}
+
+#[gpui_kit::test]
+fn a_starter_stays_the_first_choice_for_its_chip(cx: &mut TestAppContext) {
+    let project = Project::new("cube-starter");
+    let (_workbench, mut cx) = open(&project, cx);
+    let wizard = cx.update(|window, cx| {
+        crate::wizard::open(
+            crate::wizard::Start::New,
+            Some(project.0.clone()),
+            |_, _, _, _| {},
+            window,
+            cx,
+        )
+    });
+    cx.run_until_parked();
+    let chip = project::CubeChip {
+        part: "STM32F401RE".into(),
+        reference: "STM32F401RETx".into(),
+        package: "T".into(),
+        core: "Cortex-M4".into(),
+        flash_kib: 512,
+        ram_kib: 96,
+        tool: project::CubeTool::CubeMx,
+        asks: false,
+    };
+    wizard.update(&mut cx, |w, cx| w.set_catalog(vec![chip], cx));
+    cx.simulate_input("stm32f401re");
+    cx.run_until_parked();
     let names = wizard.read_with(&cx, |w, _| w.target_names());
     assert_eq!(
         names.iter().filter(|name| *name == "STM32F401RE").count(),

@@ -119,7 +119,7 @@ Blinkwright integrates vendor software where available, including SEGGER J-Link,
 
 | Family / environment | Development path |
 | --- | --- |
-| STM32 | Bare-metal or HAL starters, Arm GNU, CMake and Ninja. [Arm's LLVM compiler](docs/commands.md#building-with-llvm) is optional. ST-LINK or J-Link. Create projects for other STM32 with CubeMX or CubeMX2, or open existing CMake projects of both, and makefiles. [Import projects](docs/commands.md#importing-a-project-of-another-tool) of STM32CubeIDE, Keil µVision and IAR, and build them with Arm GNU. |
+| STM32 | Bare-metal or HAL starters, Arm GNU, CMake and Ninja. [Arm's LLVM compiler](docs/commands.md#building-with-llvm) is optional. ST-LINK or J-Link. HAL starters exist for [nearly every STM32](docs/commands.md#any-stm32-with-sts-hal). Create projects with a file for pins and clocks in CubeMX or CubeMX2, or open existing CMake projects of both, and makefiles. [Import projects](docs/commands.md#importing-a-project-of-another-tool) of STM32CubeIDE, Keil µVision and IAR, and build them with Arm GNU. |
 | Raspberry Pi RP2040, RP2350 | Projects of the Pico SDK: build, upload over USB with picotool, and debug with a J-Link. |
 | Nordic nRF | Zephyr boards, your own boards and samples. [Versions of the nRF Connect SDK](docs/commands.md#versions-of-the-nrf-connect-sdk) side by side, one for each project. Projects of its extension for VS Code open as they are. J-Link and supported ST-LINK workflows. |
 | ESP32 | ESP-IDF starters, Espressif OpenOCD and USB or external JTAG as appropriate for the device. |
@@ -189,11 +189,11 @@ watch = ["motor.speed_rpm", "motor.current_ma", "motor.duty"]
 ## Development status
 
 <!-- progress: written by `cargo xtask features` -->
-**173 of 205 functions are done** and 16 can be tried as a preview.
+**174 of 205 functions are done** and 16 can be tried as a preview.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/progress-dark.svg">
-  <img src="docs/images/progress-light.svg" alt="Functions done in each step: Editor 32 of 33, Run control 16 of 17, Live inspection 27 of 27, Build and projects 31 of 37, Version control 18 of 18, Automation 4 of 4, Nordic, ESP32 and Zephyr 14 of 18, Trace and timing 9 of 9, More hardware 0 of 8, Automatic updates 3 of 6, Targets and project settings 6 of 7, Zephyr without a second IDE 10 of 13, Open any project 3 of 8">
+  <img src="docs/images/progress-light.svg" alt="Functions done in each step: Editor 32 of 33, Run control 16 of 17, Live inspection 27 of 27, Build and projects 32 of 37, Version control 18 of 18, Automation 4 of 4, Nordic, ESP32 and Zephyr 14 of 18, Trace and timing 9 of 9, More hardware 0 of 8, Automatic updates 3 of 6, Targets and project settings 6 of 7, Zephyr without a second IDE 10 of 13, Open any project 3 of 8">
 </picture>
 <!-- /progress -->
 

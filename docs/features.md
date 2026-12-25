@@ -2,7 +2,7 @@
 
 # Features
 
-**173 of 205 done**, 16 in preview. The order of work is in the [roadmap](roadmap.md).
+**174 of 205 done**, 16 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -193,7 +193,7 @@
 
 ## Build and flash
 
-38 of 51 done
+39 of 51 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -208,7 +208,7 @@
 | Change option bytes and protection of the emulated STM32F405 and F407 | [● Done](../crates/engine/tests/session.rs) | Build and projects |
 | Change option bytes and protection of real chips<br><sub>Always ask first. Never set protection level 2, which is for ever</sub> | ○ Planned | Build and projects |
 | Install everything that the chosen board needs with one button<br><sub>With sizes, and with ST's licence, which the user accepts. ST's HAL and CMSIS for the F0 and F4 and the Pico SDK too. Several packages at once were installed with it on Windows. STM32CubeProgrammer was installed only on Ubuntu and on the command line, not yet with the button. J-Link from SEGGER's website, then found by itself</sub> | ◐ Preview | Build and projects |
-| Install missing build tools for a starter and recheck its SDK<br><sub>Versioned host packages, ST's drivers for the F0 and F4, the Pico SDK, Zephyr 4.5.1 and ESP-IDF 6.1.1 in GUI, CLI and MCP. Zephyr and ESP-IDF were installed on macOS, Windows and Ubuntu</sub> | [● Done](../crates/tools/src/platforms.rs) | Build and projects |
+| Install missing build tools for a starter and recheck its SDK<br><sub>Versioned host packages, ST's drivers for each family of STM32, the Pico SDK, Zephyr 4.5.1 and ESP-IDF 6.1.1 in GUI, CLI and MCP. Zephyr and ESP-IDF were installed on macOS, Windows and Ubuntu</sub> | [● Done](../crates/tools/src/platforms.rs) | Build and projects |
 | Linux: install the rights for debug probes and the ESP32 emulator with a button<br><sub>The system asks for the password. Pressed on Ubuntu 24.04 in a virtual machine, with a stand-in for the password. The libraries of the emulator need apt</sub> | ◐ Preview | Build and projects |
 | Check local tools before creating a project<br><sub>Check Cube package versions, detect Zephyr and ESP-IDF versions and verify stable ESP-IDF targets offline.</sub> | [● Done](../crates/tools/src/sdk.rs) | Build and projects |
 | Board-independent firmware starters<br><sub>Six exact STM32 layouts including STM32F407VG with CCMRAM, local Nordic nRF52 suggestions for Zephyr and eleven ESP-IDF chip targets</sub> | [● Done](../crates/project/src/templates.rs) | Build and projects |
@@ -234,7 +234,7 @@
 | New Zephyr project for any Nordic board of the installed Zephyr<br><sub>An empty program or a blinking light. Built with Zephyr 4.5 on macOS for boards with an nRF51, nRF52, nRF53, nRF54L, nRF54H and nRF91, not run on them. A chip without a board needs a board of your own, which Blinkwright can make</sub> | [● Done](../crates/tools/src/boards.rs) | Targets and project settings |
 | New Zephyr projects for the boards of other manufacturers<br><sub>The same list and generator as for Nordic. Built only for the NUCLEO-F401RE, not run on it. The last page names drivers that the installed Zephyr lacks</sub> | ◐ Preview | Targets and project settings |
 | STM32 HAL blink starters with pinned CubeF0 and CubeF4 packages<br><sub>Those for the F031K6, F401RE and F446RE ran on their boards: the LED pin changed every 500 ms</sub> | [● Done](../crates/engine/tests/stm32.rs) | Build and projects |
-| STM32 HAL projects for all families, without STM32CubeMX<br><sub>Choose any STM32, and Blinkwright downloads HAL and CMSIS of its family from ST's repositories on GitHub, at a fixed version, and writes a project with startup code, memory layout and clock. ST has these repositories for 16 families from the F0 to the WL, and newer ones. Its examples there can be offered as a start. First G0, G4, L4, F1, F3 and F7. Chips with two cores, TrustZone or without flash come last. The window says nothing about which chips were tried: hardware.md has that list</sub> | ○ Planned | Build and projects |
+| STM32 HAL projects for all families, without STM32CubeMX<br><sub>1563 chips of 22 families, with ST's drivers at a fixed version, startup file and memory layout, and a blinking light on a pin of choice. The clock is the one after a reset. A program was built for each of the 262 headers. Those for four families ran on emulated chips, and one ran on a NUCLEO-F401RE. Left out: chips with a Cortex-M7 and M4, those without flash, the WB0, WL3 and N6, and families with ST's second HAL</sub> | [● Done](../crates/engine/tests/stm32.rs) | Build and projects |
 | Open STM32CubeMX projects that use CMake<br><sub>Confirm the chip before the import, open the .ioc file in CubeMX, and let CubeMX 6 generate the code again without its window. Tried with CubeMX 6.19 on macOS and Windows</sub> | [● Done](../crates/client/src/cubemx.rs) | Build and projects |
 | Flash and RAM use by region, file and symbol | [● Done](../apps/cli/tests/starters.rs) | Build and projects |
 | Stack use by call path, without running<br><sub>Arm Cortex-M and 32-bit RISC-V. Compared with GCC for M0, M4, M33 and six kinds of RISC-V. Calls through pointers, recursion and the ROM are named, not counted</sub> | [● Done](../crates/project/src/stack/tests.rs) | Trace and timing |

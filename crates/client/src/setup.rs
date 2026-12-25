@@ -170,29 +170,18 @@ impl Check {
     }
 
     pub(crate) fn cube(cube: project::Cube) -> Self {
-        let (tool, install, variable, correct) = if cube.family == "F0" {
-            (
-                Tool::CubeF0,
-                "blinkwright install cube-f0",
-                "STM32CUBE_F0_ROOT",
-                "STM32CUBE_F0_ROOT does not lead to this version. Correct it, or remove it to let Blinkwright install the package.",
-            )
-        } else {
-            (
-                Tool::CubeF4,
-                "blinkwright install cube-f4",
-                "STM32CUBE_F4_ROOT",
-                "STM32CUBE_F4_ROOT does not lead to this version. Correct it, or remove it to let Blinkwright install the package.",
-            )
+        let Some(package) = tools::cube_package(cube.family) else {
+            return Self::sdk("", "build", true, "");
         };
+        let tool = package.tool;
         let found = tools::cube_available(cube.family, cube.version, cube.device);
         let mut check = Self::sdk(tool.name(), "build", found, tool.website());
         check.required_version = Some(cube.version);
         // The folder that the user names wins, so another one would not help.
-        if std::env::var_os(variable).is_some_and(|value| !value.is_empty()) {
-            check.instructions = (!found).then_some(correct);
+        if std::env::var_os(package.variable).is_some_and(|value| !value.is_empty()) {
+            check.instructions = (!found).then_some(package.wrong_variable);
         } else if !found {
-            check.offer(tool, install);
+            check.offer(tool, package.command);
         }
         check
     }

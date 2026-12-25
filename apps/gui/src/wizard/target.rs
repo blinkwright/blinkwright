@@ -2,7 +2,7 @@
 use std::path::Path;
 
 use api::ChipEntry;
-use project::{CubeChip, STARTERS, Starter, System};
+use project::{CubeChip, STARTERS, Starter, System, hal_starters};
 use tools::ZephyrBoard;
 
 use crate::targets::{Entry, List};
@@ -66,6 +66,7 @@ pub(super) fn look(folder: &Path) -> Found {
 pub(super) fn entries(found: &Found) -> Vec<Entry<Target>> {
     let mut entries: Vec<_> = found.boards.iter().map(board).collect();
     entries.extend(STARTERS.iter().map(starter));
+    entries.extend(hal_starters().iter().map(hal));
     entries.extend(found.cubes.iter().map(cube));
     entries.extend(found.chips.iter().map(|one| chip(one, &found.boards)));
     List::sorted(entries)
@@ -95,6 +96,18 @@ fn starter(starter: &'static Starter) -> Entry<Target> {
         &family,
     )
     .also(&words)
+}
+
+/// Any STM32. A starter above can have the same name, and then it leads to both.
+fn hal(starter: &'static Starter) -> Entry<Target> {
+    Entry::new(
+        Target::Starter(starter),
+        starter.target_name(),
+        format!("{} · HAL", starter.hardware()),
+        tools::maker_of(starter.chip).unwrap_or(""),
+        &tools::family(starter.chip),
+    )
+    .also(starter.id)
 }
 
 fn board(board: &ZephyrBoard) -> Entry<Target> {
@@ -200,6 +213,11 @@ mod tests {
         assert_eq!(first_id(2, "401re"), Some("nucleo-f401re"));
         assert_eq!(first_id(2, "401re hal"), Some("nucleo-f401re"));
         assert_eq!(first_id(1, "401re"), Some("stm32f401re"));
+        // One entry for a chip, also if it has two starters.
+        assert_eq!(first_id(1, "g071rb"), Some("stm32g071rb-hal"));
+        let list = list(&Found::default());
+        let own = |target: &&Target| matches!(target, Target::Starter(one) if one.chip == "STM32F401RE" && one.board().is_none());
+        assert_eq!(list.all().map(|entry| &entry.item).filter(own).count(), 1);
         assert_eq!(first_id(1, "blink"), None);
         assert_eq!(first_id(3, ""), Some("emulator"));
         assert_eq!(first_id(0, "no-such-part"), None);

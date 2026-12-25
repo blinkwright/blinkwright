@@ -11,6 +11,9 @@ use crate::{
     install::tools_folder,
     sources::{Part, Sources, archive, file},
 };
+use packages::package as cube_of;
+
+mod packages;
 
 /// The file that names the version of a package.
 pub(crate) const MANIFEST: &str = "package.xml";
@@ -22,8 +25,20 @@ pub const TOOLS_VARIABLE: &str = "BLINKWRIGHT_TOOLS";
 /// The package of one family of chips that the starters use.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CubePackage {
+    pub tool: Tool,
     pub family: &'static str,
     pub version: &'static str,
+    pub name: &'static str,
+    pub(crate) purpose: &'static str,
+    pub website: &'static str,
+    /// Installs it from the command line.
+    pub command: &'static str,
+    /// Lets the user name another folder.
+    pub variable: &'static str,
+    /// What to tell if that folder is wrong.
+    pub wrong_variable: &'static str,
+    /// Its CMSIS header, such as `cm4`.
+    core: &'static str,
     /// Any chip of the family, because a package has the files of all.
     device: &'static str,
     /// ST's own package has 1.7 GB, nearly all of it examples. These are the
@@ -31,137 +46,134 @@ pub struct CubePackage {
     pub(crate) sources: Sources,
 }
 
-pub const CUBE_F0: CubePackage = CubePackage {
-    family: "F0",
-    version: "1.12.0",
-    device: "STM32F031x6",
-    sources: Sources {
-        folder: "stm32cube-f0-1.12.0",
-        release: "https://github.com/STMicroelectronics/STM32CubeF0/tree/v1.12.0",
-        programs: "",
-        parts: &[
-            Part {
-                url: archive!(
-                    "STMicroelectronics/stm32f0xx-hal-driver",
-                    "524eba1a193e76e16d5a7c250468c5e0ee719df5"
-                ),
-                size: 916_655,
-                sha256: "4463078ddd14334d34de8c79143ae0e3b80a7ca50cd71b6c25e4960683594acc",
-                from: "",
-                to: "Drivers/STM32F0xx_HAL_Driver",
-            },
-            Part {
-                url: archive!(
-                    "STMicroelectronics/cmsis-device-f0",
-                    "f6fbbfcdc80797779a7a1eec87f1002516ef0483"
-                ),
-                size: 1_303_716,
-                sha256: "b45e987a19b4024c38f4ef17375cbfcfe25879fcf06d62cef7410f8e1e46ef30",
-                from: "",
-                to: "Drivers/CMSIS/Device/ST/STM32F0xx",
-            },
-            // Version 5.4.0, whose headers are those of the release.
-            Part {
-                url: archive!(
-                    "STMicroelectronics/cmsis-core",
-                    "441e54248dcc50353d18124dfdd8d8fca4900cfd"
-                ),
-                size: 16_544_124,
-                sha256: "1377162f14fde918d374438f1468e01ac8c173152112a8681b3f0d72feb61ae8",
-                from: "Include",
-                to: "Drivers/CMSIS/Include",
-            },
-            Part {
-                url: file!(
-                    "STMicroelectronics/STM32CubeF0",
-                    "693b250128d3505fe0ecf00c6271e2fa1d38f74f",
-                    "Drivers/CMSIS/LICENSE.txt"
-                ),
-                size: 11_357,
-                sha256: "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1",
-                from: "",
-                to: "Drivers/CMSIS/LICENSE.txt",
-            },
-            Part {
-                url: file!(
-                    "STMicroelectronics/STM32CubeF0",
-                    "693b250128d3505fe0ecf00c6271e2fa1d38f74f",
-                    "package.xml"
-                ),
-                size: 199,
-                sha256: "6b527e3aaa4380560a77aa33dd3441e729f65e92dd198e25b29d398aa03d7194",
-                from: "",
-                to: MANIFEST,
-            },
-        ],
-    },
-};
+/// The two that ran on real boards from the beginning.
+pub const CUBE_F0: CubePackage = cube_of!(
+    CubeF0,
+    "F0",
+    "f0",
+    "1.12.0",
+    "cm0",
+    "STM32F031x6",
+    &[
+        Part {
+            url: archive!(
+                "STMicroelectronics/stm32f0xx-hal-driver",
+                "524eba1a193e76e16d5a7c250468c5e0ee719df5"
+            ),
+            size: 916_655,
+            sha256: "4463078ddd14334d34de8c79143ae0e3b80a7ca50cd71b6c25e4960683594acc",
+            from: "",
+            to: "Drivers/STM32F0xx_HAL_Driver",
+        },
+        Part {
+            url: archive!(
+                "STMicroelectronics/cmsis-device-f0",
+                "f6fbbfcdc80797779a7a1eec87f1002516ef0483"
+            ),
+            size: 1_303_716,
+            sha256: "b45e987a19b4024c38f4ef17375cbfcfe25879fcf06d62cef7410f8e1e46ef30",
+            from: "",
+            to: "Drivers/CMSIS/Device/ST/STM32F0xx",
+        },
+        // Version 5.4.0, whose headers are those of the release.
+        Part {
+            url: archive!(
+                "STMicroelectronics/cmsis-core",
+                "441e54248dcc50353d18124dfdd8d8fca4900cfd"
+            ),
+            size: 16_544_124,
+            sha256: "1377162f14fde918d374438f1468e01ac8c173152112a8681b3f0d72feb61ae8",
+            from: "Include",
+            to: "Drivers/CMSIS/Include",
+        },
+        Part {
+            url: file!(
+                "STMicroelectronics/STM32CubeF0",
+                "693b250128d3505fe0ecf00c6271e2fa1d38f74f",
+                "Drivers/CMSIS/LICENSE.txt"
+            ),
+            size: 11_357,
+            sha256: "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1",
+            from: "",
+            to: "Drivers/CMSIS/LICENSE.txt",
+        },
+        Part {
+            url: file!(
+                "STMicroelectronics/STM32CubeF0",
+                "693b250128d3505fe0ecf00c6271e2fa1d38f74f",
+                "package.xml"
+            ),
+            size: 199,
+            sha256: "6b527e3aaa4380560a77aa33dd3441e729f65e92dd198e25b29d398aa03d7194",
+            from: "",
+            to: MANIFEST,
+        },
+    ]
+);
 
-pub const CUBE_F4: CubePackage = CubePackage {
-    family: "F4",
-    version: "1.28.3",
-    device: "STM32F401xE",
-    sources: Sources {
-        folder: "stm32cube-f4-1.28.3",
-        release: "https://github.com/STMicroelectronics/STM32CubeF4/tree/v1.28.3",
-        programs: "",
-        parts: &[
-            Part {
-                url: archive!(
-                    "STMicroelectronics/stm32f4xx-hal-driver",
-                    "b6f0ed3829f3829eb358a2e7417d80bba1a42db7"
-                ),
-                size: 1_496_391,
-                sha256: "db48e624fd80cc87d1ac4c2797c3e8dbba87710297c39e99e9b6db6005d4d181",
-                from: "",
-                to: "Drivers/STM32F4xx_HAL_Driver",
-            },
-            Part {
-                url: archive!(
-                    "STMicroelectronics/cmsis-device-f4",
-                    "3c77349ce04c8af401454cc51f85ea9a50e34fc1"
-                ),
-                size: 3_110_433,
-                sha256: "a6d6001845f236d17dc5aa721a0e8a1bc011739a055095a40f37164e8e71ce79",
-                from: "",
-                to: "Drivers/CMSIS/Device/ST/STM32F4xx",
-            },
-            // Version 5.9.0, whose headers are those of the release.
-            Part {
-                url: archive!(
-                    "STMicroelectronics/cmsis-core",
-                    "1a2f783395dd72778a98ebe7771f36ca1c30a35e"
-                ),
-                size: 23_312_752,
-                sha256: "4a5e146a7141891c1d47a19418b9231159fde9f299079851313b23990afda51f",
-                from: "Include",
-                to: "Drivers/CMSIS/Include",
-            },
-            Part {
-                url: file!(
-                    "STMicroelectronics/STM32CubeF4",
-                    "94cae6e83f00e276a11957e7833c01ac3d0bd7af",
-                    "Drivers/CMSIS/LICENSE.txt"
-                ),
-                size: 11_357,
-                sha256: "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1",
-                from: "",
-                to: "Drivers/CMSIS/LICENSE.txt",
-            },
-            Part {
-                url: file!(
-                    "STMicroelectronics/STM32CubeF4",
-                    "94cae6e83f00e276a11957e7833c01ac3d0bd7af",
-                    "package.xml"
-                ),
-                size: 252,
-                sha256: "2ca0b2176def28e82823a90254da021ca0de0e42e3bac6822a3c02480bde36d4",
-                from: "",
-                to: MANIFEST,
-            },
-        ],
-    },
-};
+pub const CUBE_F4: CubePackage = cube_of!(
+    CubeF4,
+    "F4",
+    "f4",
+    "1.28.3",
+    "cm4",
+    "STM32F401xE",
+    &[
+        Part {
+            url: archive!(
+                "STMicroelectronics/stm32f4xx-hal-driver",
+                "b6f0ed3829f3829eb358a2e7417d80bba1a42db7"
+            ),
+            size: 1_496_391,
+            sha256: "db48e624fd80cc87d1ac4c2797c3e8dbba87710297c39e99e9b6db6005d4d181",
+            from: "",
+            to: "Drivers/STM32F4xx_HAL_Driver",
+        },
+        Part {
+            url: archive!(
+                "STMicroelectronics/cmsis-device-f4",
+                "3c77349ce04c8af401454cc51f85ea9a50e34fc1"
+            ),
+            size: 3_110_433,
+            sha256: "a6d6001845f236d17dc5aa721a0e8a1bc011739a055095a40f37164e8e71ce79",
+            from: "",
+            to: "Drivers/CMSIS/Device/ST/STM32F4xx",
+        },
+        // Version 5.9.0, whose headers are those of the release.
+        Part {
+            url: archive!(
+                "STMicroelectronics/cmsis-core",
+                "1a2f783395dd72778a98ebe7771f36ca1c30a35e"
+            ),
+            size: 23_312_752,
+            sha256: "4a5e146a7141891c1d47a19418b9231159fde9f299079851313b23990afda51f",
+            from: "Include",
+            to: "Drivers/CMSIS/Include",
+        },
+        Part {
+            url: file!(
+                "STMicroelectronics/STM32CubeF4",
+                "94cae6e83f00e276a11957e7833c01ac3d0bd7af",
+                "Drivers/CMSIS/LICENSE.txt"
+            ),
+            size: 11_357,
+            sha256: "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1",
+            from: "",
+            to: "Drivers/CMSIS/LICENSE.txt",
+        },
+        Part {
+            url: file!(
+                "STMicroelectronics/STM32CubeF4",
+                "94cae6e83f00e276a11957e7833c01ac3d0bd7af",
+                "package.xml"
+            ),
+            size: 252,
+            sha256: "2ca0b2176def28e82823a90254da021ca0de0e42e3bac6822a3c02480bde36d4",
+            from: "",
+            to: MANIFEST,
+        },
+    ]
+);
 
 /// Where STM32CubeMX keeps the packages with ST's drivers.
 pub fn cube_repository() -> PathBuf {
@@ -274,11 +286,19 @@ pub fn cube_mx() -> Option<PathBuf> {
 }
 
 pub(crate) fn package(tool: Tool) -> Option<CubePackage> {
-    match tool {
-        Tool::CubeF0 => Some(CUBE_F0),
-        Tool::CubeF4 => Some(CUBE_F4),
-        _ => None,
-    }
+    all_cubes().find(|package| package.tool == tool)
+}
+
+/// One for each family.
+pub fn all_cubes() -> impl Iterator<Item = CubePackage> {
+    [CUBE_F0, CUBE_F4]
+        .into_iter()
+        .chain(packages::PACKAGES.iter().copied())
+}
+
+/// The drivers for a family such as `G0`.
+pub fn cube_package(family: &str) -> Option<CubePackage> {
+    all_cubes().find(|package| package.family == family)
 }
 
 impl CubePackage {
@@ -335,7 +355,9 @@ fn matches_package(root: &Path, family: &str, version: &str, device: &str) -> bo
     let hal = drivers.join(format!("STM32{family}xx_HAL_Driver"));
     let cmsis = drivers.join("CMSIS");
     let chip = cmsis.join(format!("Device/ST/STM32{family}xx"));
-    let core = if family == "F0" { "cm0" } else { "cm4" };
+    let Some(CubePackage { core, .. }) = cube_package(family) else {
+        return false;
+    };
     cmsis.join(format!("Include/core_{core}.h")).is_file()
         && chip
             .join(format!("Include/{}.h", device.to_ascii_lowercase()))
@@ -398,7 +420,8 @@ mod tests {
 
     #[test]
     fn folder_names_agree_with_the_search() {
-        for package in [CUBE_F0, CUBE_F4] {
+        for package in all_cubes() {
+            assert!(Tool::ALL.contains(&package.tool));
             let family = package.family.to_ascii_lowercase();
             assert_eq!(
                 package.sources.folder,

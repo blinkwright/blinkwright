@@ -364,6 +364,9 @@ pub fn chips(folder: &Path) -> Vec<ChipEntry> {
     for starter in project::STARTERS {
         catalog.starter(*starter);
     }
+    for starter in project::hal_starters() {
+        catalog.starter(*starter);
+    }
     for chip in project::ESP_CHIPS {
         catalog.add(chip, "Blinkwright", Some(BLINKWRIGHT_VERSION));
     }

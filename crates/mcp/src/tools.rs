@@ -13,6 +13,7 @@ use crate::{
 };
 
 /// Long lists cost an assistant a lot and help it little.
+const BOARD: &str = "An ID of list_starters, or of find_hal_starters such as stm32g071rb-hal";
 const MOST_OPTIONS: usize = 60;
 const MOST_DEVICES: usize = 20;
 const MOST_ENTRIES: usize = 100;
@@ -1177,12 +1178,30 @@ const TOOLS: &[Tool] = &[
         name: "list_starters",
         title: "List firmware templates",
         level: Level::Observe,
-        description: "Board IDs and tools needed for new standalone firmware projects.",
+        description: "Board IDs and tools needed for new standalone firmware projects. Chips with ST's HAL are not in it: use find_hal_starters.",
         properties: || json!({}),
         required: &[],
         run: |_, arguments| {
             let Nothing {} = read(arguments)?;
             to_json(&project::STARTERS)
+        },
+    },
+    Tool {
+        name: "find_hal_starters",
+        title: "Find an STM32 for ST's HAL",
+        level: Level::Observe,
+        description: "Starters for STM32 chips with ST's HAL, by a part of the name such as G071. No other program of ST is needed. Give `id` to create_project as board. Returns up to 50.",
+        properties: || json!({"search":{"type":"string"}}),
+        required: &["search"],
+        run: |_, arguments| {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct Find {
+                search: String,
+            }
+            let Find { search } = read(arguments)?;
+            let found = project::find_hal_starters(&search);
+            to_json(&found.into_iter().take(50).collect::<Vec<_>>())
         },
     },
     Tool {
@@ -1309,7 +1328,7 @@ const TOOLS: &[Tool] = &[
         title: "Check starter requirements",
         level: Level::Observe,
         description: "Check local tool discovery for one starter and list setup links and available download sizes. Does not execute tools.",
-        properties: || json!({"board":{"type":"string","enum":project::STARTERS.iter().map(|s|s.id).collect::<Vec<_>>()}}),
+        properties: || json!({"board":{"type":"string","description":BOARD}}),
         required: &["board"],
         run: |chip, arguments| {
             #[derive(Deserialize)]
@@ -1328,8 +1347,8 @@ const TOOLS: &[Tool] = &[
         name: "install_starter_tool",
         title: "Install a missing build tool",
         level: Level::Modify,
-        description: "Download and install one missing managed build tool, ST's drivers for an STM32F0 or F4, or the Pico SDK, for this user. Use a package.id from check_starter. Does not install Zephyr or ESP-IDF, or execute project scripts. A package with a licence is refused, because only the user can accept it: tell the user to do so in the window or on the command line. The same holds for what needs the password of the user on Linux.",
-        properties: || json!({"board":{"type":"string","enum":project::STARTERS.iter().map(|s|s.id).collect::<Vec<_>>()},"package":{"type":"string"}}),
+        description: "Download and install one missing managed build tool, ST's drivers for a family of STM32, or the Pico SDK, for this user. Use a package.id from check_starter. Does not install Zephyr or ESP-IDF, or execute project scripts. A package with a licence is refused, because only the user can accept it: tell the user to do so in the window or on the command line. The same holds for what needs the password of the user on Linux.",
+        properties: || json!({"board":{"type":"string","description":BOARD},"package":{"type":"string"}}),
         required: &["board", "package"],
         run: |chip, arguments| {
             #[derive(Deserialize)]
@@ -1491,9 +1510,9 @@ const TOOLS: &[Tool] = &[
         properties: || {
             json!({"name":{"type":"string"},
             "chip":{"type":"string","description":"In place of board, such as STM32G071RB or STM32G071RBTx. Without options"},
-            "board":{"type":"string","enum":project::STARTERS.iter().map(|s|s.id).collect::<Vec<_>>()},
+            "board":{"type":"string","description":BOARD},
             "options":{"type":"object","additionalProperties":false,"properties":{
-                "zephyr_board":{"type":"string","description":"For the starter zephyr. Search it with find_zephyr_boards"},"blink":{"type":"boolean","description":"Let the light of the Zephyr board blink"},"release":{"type":"boolean"},"probe":{"enum":["auto","jlink","stlink"]},
+                "zephyr_board":{"type":"string","description":"For the starter zephyr. Search it with find_zephyr_boards"},"blink":{"type":"boolean","description":"Let the light of the Zephyr board blink"},"light":{"type":"string","description":"Pin of a light that blinks, such as PA5, for a starter of find_hal_starters. Ask the user or read the schematic, do not guess"},"release":{"type":"boolean"},"probe":{"enum":["auto","jlink","stlink"]},
                 "analyze":{"type":"boolean"},"optimization":{"enum":project::OPTIMIZATIONS},"defines":{"type":"array","items":{"type":"string"}}
             }},
             "sample":{"type":"string","description":"In place of board and chip, from find_zephyr_samples. Needs options.zephyr_board and takes no other option"},

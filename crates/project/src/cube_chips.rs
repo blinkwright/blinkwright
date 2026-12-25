@@ -106,7 +106,8 @@ fn pick(chips: Vec<CubeChip>, name: &str) -> Result<CubeChip, String> {
     if chips.is_empty() {
         return Err(
             "Neither STM32CubeMX nor a family of STM32CubeMX2 was found. Install one: \
-            https://www.st.com/en/development-tools/stm32cubemx.html"
+            https://www.st.com/en/development-tools/stm32cubemx.html, or begin without it, \
+            with a starter such as stm32g071rb-hal"
                 .into(),
         );
     }

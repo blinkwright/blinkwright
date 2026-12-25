@@ -60,6 +60,7 @@ Project names start with an ASCII letter and contain up to 64 ASCII letters, dig
 | `nucleo-f031k6`, `nucleo-f401re`, `nucleo-f446re` | Bare-metal LED blink with reset clocks | Same CMake commands |
 | `nucleo-f031k6-hal` | HAL blink, STM32CubeF0 1.12.0 | Same CMake commands |
 | `nucleo-f401re-hal`, `nucleo-f446re-hal` | HAL blink, STM32CubeF4 1.28.3 | Same CMake commands |
+| `stm32g071rb-hal` and 1562 more | HAL with all drivers, see [any STM32 with ST's HAL](#any-stm32-with-sts-hal) | Same CMake commands |
 | `nrf52dk/nrf52832` | Zephyr LED blink | `west build -b nrf52dk/nrf52832` |
 | `pico`, `pico2` | Pico SDK LED blink, see [Raspberry Pi Pico](#raspberry-pi-pico) | `cmake -B build -G Ninja -DPICO_BOARD=<id> && cmake --build build`, with `PICO_SDK_PATH` set |
 | `esp32c6-feather`, `esp32` | ESP-IDF serial greeting | `idf.py build` with the ESP-IDF environment active |
@@ -72,6 +73,25 @@ STM32 starters offer Debug and Release presets, a probe choice and space-separat
 blinkwright new sensor --board stm32f401cc --release --optimization Os --define USE_UART --define LEVEL=2 --probe stlink
 blinkwright new radio --board zephyr --zephyr-board nrf52840dk/nrf52840
 ```
+
+### Any STM32 with ST's HAL
+
+Nearly every STM32 has a starter of its own that needs no other program of ST. Choose the chip on the first page of a new project, and *Start · STM32 HAL* on the second. If you name the pin of a light, it blinks, and you see at once that the program runs.
+
+```sh
+blinkwright starters --hal G071                      # the names, with their memories
+blinkwright install cube-g0                          # the drivers of the family, once
+blinkwright new sensor --board stm32g071rb-hal --light PA5
+```
+
+MCP has `find_hal_starters`, and `light` in the options of `create_project`.
+
+- The project has the startup file, the headers and all drivers of ST for the family, in `Drivers/`. The linker keeps only what your program uses. Switch parts of the drivers on and off in `src/stm32…_hal_conf.h`.
+- The chip runs with the clock that it has after a reset. Set another one with the functions of the HAL, or begin [with CubeMX](#any-stm32-with-cubemx), which has a page for clocks.
+- `memory.ld` uses the largest part of the memories without a gap. Some chips have more: an STM32H743xG has a second half of its flash at `0x08100000`, and an STM32L476 has 32 KB of RAM at `0x10000000`. Add them [as regions](#memory-of-a-linker-script).
+- On an STM32H7 with a switching supply, such as the STM32H735, name in `CMakeLists.txt` how the board feeds the core, before you raise its clock. A wrong name can lock out the debugger.
+- Not in this list: chips with two cores of Cortex-M7 and M4, those without flash of their own, the STM32WB0 and WL3, and the newest families, which ST supports only in STM32CubeMX2. Of an STM32WL5 or WB, the project is for the Cortex-M4.
+- That a chip is in this list does not mean that it was tested. [hardware.md](hardware.md) has those that were.
 
 ### Any STM32 with CubeMX
 
@@ -96,11 +116,11 @@ Add `--git` to also create a [Git repository](git.md) with a first commit. MCP `
 
 MCP `create_project` accepts an optional `options` object with `release`, `analyze`, `optimization`, `defines` (array), `probe` and `zephyr_board`. The latter applies to the generic Zephyr starter only. Choose a board supported by the installed workspace. Name validation does not check SDK availability.
 
-HAL projects need the matching firmware package. The last page of a new project installs it, and so do *Settings → Tools* and `blinkwright install cube-f0` or `cube-f4`. This gets only the drivers of ST's release, 19 MB for the F0 and 28 MB for the F4, without its examples and middleware. They stay in the folder of Blinkwright, where STM32CubeMX does not see them.
+HAL projects need the drivers of their family. The last page of a new project installs them, and so does `blinkwright install`, for example with `cube-g0` or `cube-l4`. This gets only the drivers of ST's release, a download of 1 to 9 MB, without its examples and middleware. They stay in the folder of Blinkwright, where STM32CubeMX does not see them.
 
-A package that is already there is used first. Install it with CubeMX, or get [CubeF0 v1.12.0](https://github.com/STMicroelectronics/STM32CubeF0/tree/v1.12.0) or [CubeF4 v1.28.3](https://github.com/STMicroelectronics/STM32CubeF4/tree/v1.28.3) with the HAL and CMSIS device submodules. Blinkwright checks `package.xml` in the matching `STM32Cube/Repository/STM32Cube_FW_F4_V1.28.3` or `STM32Cube/Repository/STM32Cube_FW_F0_V1.12.0` folder under your home directory. For another location set `STM32CUBE_F4_ROOT` or `STM32CUBE_F0_ROOT` to the absolute package directory before starting Blinkwright. The templates use reset clocks and contain no pin configuration file for CubeMX.
+A package that is already there is used first. Install it with CubeMX, or get [CubeF0 v1.12.0](https://github.com/STMicroelectronics/STM32CubeF0/tree/v1.12.0) or [CubeF4 v1.28.3](https://github.com/STMicroelectronics/STM32CubeF4/tree/v1.28.3) with the HAL and CMSIS device submodules. Blinkwright checks `package.xml` in the matching `STM32Cube/Repository/STM32Cube_FW_F4_V1.28.3` or `STM32Cube/Repository/STM32Cube_FW_F0_V1.12.0` folder under your home directory. All other families work the same way, with their own version and name. For another location set `STM32CUBE_F4_ROOT`, or the same with the name of another family, to the absolute package directory before starting Blinkwright. The templates use reset clocks and contain no pin configuration file for CubeMX.
 
-New HAL starters copy the HAL headers and sources used by the example, CMSIS headers, system source, component licenses and package manifest into `Drivers/`. If the matching SDK is missing at creation, install it before the first CMake configure. A build by Blinkwright finds its own download through the variable `BLINKWRIGHT_TOOLS`. Outside of Blinkwright, set `STM32CUBE_F4_ROOT` or `STM32CUBE_F0_ROOT` for this first configure. That configure populates the folder. CMake checks the pinned version and leaves existing drivers alone. To move a project, keep `Drivers/` under version control and leave out `build/`. The destination needs Arm GNU, CMake and Ninja. Other HAL modules may need additional sources from the same package.
+The starters for a NUCLEO board copy the HAL headers and sources used by the example, CMSIS headers, system source, component licenses and package manifest into `Drivers/`. If the matching SDK is missing at creation, install it before the first CMake configure. A build by Blinkwright finds its own download through the variable `BLINKWRIGHT_TOOLS`. Outside of Blinkwright, set `STM32CUBE_F4_ROOT`, or that of your family, for this first configure. That configure populates the folder. CMake checks the pinned version and leaves existing drivers alone. To move a project, keep `Drivers/` under version control and leave out `build/`. The destination needs Arm GNU, CMake and Ninja. Other HAL modules may need additional sources from the same package. The starters for a chip already have all.
 
 For older HAL starters, create a fresh starter for the same board. Copy its `Drivers/` folder and replace the old Cube lookup in `CMakeLists.txt` with the new HAL block, preserving custom sources and flags. Configure in a clean build directory.
 

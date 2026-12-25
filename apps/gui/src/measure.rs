@@ -248,6 +248,29 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
             cx.update(|_, cx| wizard.update(cx, |view, cx| view.tools_example(None, cx)))?;
             wait(cx, SETTLE * 2).await;
             picture("tools-light", cx).await?;
+            // Any STM32 with the drivers of ST, and a light on a pin of choice.
+            cx.update(|window, cx| {
+                wizard.update(cx, |view, cx| {
+                    view.go_back(window, cx);
+                    view.search("g071rb", window, cx);
+                    view.select(project::starter("stm32g071rb-hal").unwrap(), cx);
+                    view.set_light("PA5", window, cx);
+                });
+            })?;
+            for name in ["hal-targets", "hal-application", "hal-project"] {
+                picture(name, cx).await?;
+                cx.update(|window, cx| wizard.update(cx, |view, cx| view.next(window, cx)))?;
+            }
+            wait(cx, SETTLE * 4).await;
+            picture("hal-tools", cx).await?;
+            cx.update(|window, cx| {
+                Theme::change(ThemeMode::Dark, Some(window), cx);
+                wizard.update(cx, |view, cx| view.go_back(window, cx));
+            })?;
+            for name in ["hal-targets", "hal-application", "hal-project"] {
+                picture(&format!("{name}-dark"), cx).await?;
+                cx.update(|window, cx| wizard.update(cx, |view, cx| view.next(window, cx)))?;
+            }
             // Chips from CubeMX: one that needs its window, and one that does not.
             for (chip, name) in [("STM32H745ZI", "cube-window"), ("STM32G071RB", "cube")] {
                 cx.update(|window, cx| {

@@ -29,8 +29,8 @@ use serde::{Deserialize, Serialize};
 
 pub use boards::{ZephyrBoard, own_boards, zephyr_boards};
 pub use cube::{
-    CUBE_F0, CUBE_F4, TOOLS_VARIABLE, cube_available, cube_database, cube_mx, cube_mx2,
-    cube_packages, cube_repository, cube_root,
+    CUBE_F0, CUBE_F4, CubePackage, TOOLS_VARIABLE, all_cubes, cube_available, cube_database,
+    cube_mx, cube_mx2, cube_package, cube_packages, cube_repository, cube_root,
 };
 pub use frameworks::{
     Environment, EspIdf, esp_idf, framework_compilers, zephyr, zephyr_builds_for,
@@ -80,6 +80,26 @@ pub enum Tool {
     /// ST's drivers for a family of chips, for projects that use them.
     CubeF0,
     CubeF4,
+    CubeC0,
+    CubeF1,
+    CubeF2,
+    CubeF3,
+    CubeF7,
+    CubeG0,
+    CubeG4,
+    CubeH5,
+    CubeH7,
+    CubeH7rs,
+    CubeL0,
+    CubeL1,
+    CubeL4,
+    CubeL5,
+    CubeU0,
+    CubeU3,
+    CubeU5,
+    CubeWb,
+    CubeWba,
+    CubeWl,
     PicoSdk,
     /// Two programs that the Pico SDK would otherwise compile for this computer.
     PicoTools,
@@ -124,7 +144,7 @@ impl Group {
 
 impl Tool {
     /// In the order of the groups.
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 39] = [
         Self::Compiler,
         Self::Cmake,
         Self::Ninja,
@@ -136,6 +156,26 @@ impl Tool {
         Self::CubeMx2,
         Self::CubeF0,
         Self::CubeF4,
+        Self::CubeC0,
+        Self::CubeF1,
+        Self::CubeF2,
+        Self::CubeF3,
+        Self::CubeF7,
+        Self::CubeG0,
+        Self::CubeG4,
+        Self::CubeH5,
+        Self::CubeH7,
+        Self::CubeH7rs,
+        Self::CubeL0,
+        Self::CubeL1,
+        Self::CubeL4,
+        Self::CubeL5,
+        Self::CubeU0,
+        Self::CubeU3,
+        Self::CubeU5,
+        Self::CubeWb,
+        Self::CubeWba,
+        Self::CubeWl,
         Self::PicoSdk,
         Self::PicoTools,
         Self::Zephyr,
@@ -157,35 +197,43 @@ impl Tool {
         matches!(self, Self::EspEmulator | Self::ProbeRules)
     }
 
+    /// The drivers for a family of STM32. There are many, so a list of all tools
+    /// names only those that are here.
+    pub fn is_cube_package(self) -> bool {
+        cube::package(self).is_some()
+    }
+
     pub fn group(self) -> Group {
+        if self.is_cube_package() {
+            return Group::St;
+        }
         match self {
             Self::Compiler | Self::Cmake | Self::Ninja | Self::Clangd => Group::Basics,
             Self::JLink | Self::StProgrammer | Self::ProbeRules => Group::Probes,
-            Self::CubeMx | Self::CubeMx2 | Self::CubeF0 | Self::CubeF4 => Group::St,
+            Self::CubeMx | Self::CubeMx2 => Group::St,
             Self::PicoSdk | Self::PicoTools | Self::Zephyr | Self::EspIdf | Self::EspEmulator => {
                 Group::Frameworks
             }
-            Self::Emulator | Self::Llvm | Self::Cppcheck => Group::Extras,
+            _ => Group::Extras,
         }
     }
 
     /// Only some projects want it, so nothing is wrong without it.
     pub fn is_optional(self) -> bool {
-        matches!(
-            self,
-            Self::Llvm
-                | Self::Cppcheck
-                | Self::CubeMx
-                | Self::CubeMx2
-                | Self::CubeF0
-                | Self::CubeF4
-                | Self::PicoSdk
-                | Self::PicoTools
-                | Self::Zephyr
-                | Self::EspIdf
-                | Self::EspEmulator
-                | Self::ProbeRules
-        )
+        self.is_cube_package()
+            || matches!(
+                self,
+                Self::Llvm
+                    | Self::Cppcheck
+                    | Self::CubeMx
+                    | Self::CubeMx2
+                    | Self::PicoSdk
+                    | Self::PicoTools
+                    | Self::Zephyr
+                    | Self::EspIdf
+                    | Self::EspEmulator
+                    | Self::ProbeRules
+            )
     }
 
     pub fn name(self) -> &'static str {
@@ -201,14 +249,13 @@ impl Tool {
             Self::Cppcheck => "Cppcheck",
             Self::CubeMx => "STM32CubeMX",
             Self::CubeMx2 => "STM32CubeMX2",
-            Self::CubeF0 => "STM32CubeF0",
-            Self::CubeF4 => "STM32CubeF4",
             Self::PicoSdk => "Pico SDK",
             Self::PicoTools => "Pico tools",
             Self::Zephyr => "Zephyr",
             Self::EspIdf => "ESP-IDF",
             Self::EspEmulator => "ESP32 emulator",
             Self::ProbeRules => "Rules for probes",
+            _ => cube::package(self).map_or("", |package| package.name),
         }
     }
 
@@ -225,14 +272,13 @@ impl Tool {
             Self::Cppcheck => "Optional, checks the rules of MISRA C",
             Self::CubeMx => "Optional, sets up pins and clocks, for nearly all STM32",
             Self::CubeMx2 => "Optional, the same for the newest families, such as the STM32C5",
-            Self::CubeF0 => "Optional, ST's drivers for new STM32F0 projects with HAL",
-            Self::CubeF4 => "Optional, ST's drivers for new STM32F4 projects with HAL",
             Self::PicoSdk => "Optional, for the Raspberry Pi Pico",
             Self::PicoTools => "Optional, picotool and pioasm, which the Pico SDK builds with",
             Self::Zephyr => "Optional, for Nordic's chips, with a compiler. Needs 3 GB",
             Self::EspIdf => "Optional, for all ESP32 chips, with compilers. Needs 6 GB",
             Self::EspEmulator => "Optional, runs programs for the ESP32, C3 and S3 without a board",
             Self::ProbeRules => "Optional, lets you use ST-LINK and ESP32 boards on Linux",
+            _ => cube::package(self).map_or("", |package| package.purpose),
         }
     }
 
@@ -249,14 +295,13 @@ impl Tool {
             Self::Cppcheck => "https://cppcheck.sourceforge.io",
             Self::CubeMx => "https://www.st.com/en/development-tools/stm32cubemx.html",
             Self::CubeMx2 => "https://www.st.com/en/development-tools/stm32cubemx2.html",
-            Self::CubeF0 => "https://www.st.com/en/embedded-software/stm32cubef0.html",
-            Self::CubeF4 => "https://www.st.com/en/embedded-software/stm32cubef4.html",
             Self::PicoSdk => "https://github.com/raspberrypi/pico-sdk",
             Self::PicoTools => "https://github.com/raspberrypi/pico-sdk-tools",
             Self::Zephyr => "https://docs.zephyrproject.org/latest/develop/getting_started/",
             Self::EspIdf => "https://docs.espressif.com/projects/esp-idf/en/stable/",
             Self::EspEmulator => "https://github.com/espressif/qemu",
             Self::ProbeRules => "https://github.com/blinkwright/blinkwright",
+            _ => cube::package(self).map_or("", |package| package.website),
         }
     }
 
@@ -273,7 +318,6 @@ impl Tool {
             Self::Cppcheck => &["cppcheck"],
             Self::CubeMx => &["STM32CubeMX"],
             Self::CubeMx2 => &["cube"],
-            Self::CubeF0 | Self::CubeF4 => &[cube::MANIFEST],
             Self::PicoSdk => &[pico::START],
             Self::PicoTools => &["picotool"],
             Self::Zephyr => &["zephyr/VERSION"],
@@ -283,6 +327,8 @@ impl Tool {
             Self::JLink if cfg!(target_os = "macos") => &["libjlinkarm.dylib"],
             Self::JLink if cfg!(windows) => &["JLink_x64.dll"],
             Self::JLink => &["libjlinkarm.so"],
+            // The drivers of ST.
+            _ => &[cube::MANIFEST],
         }
     }
 

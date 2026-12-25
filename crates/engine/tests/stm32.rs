@@ -384,6 +384,71 @@ int main(void) { snprintf(text, sizeof text, "%.3f", sin(input)); for (;;) {} }"
     fs::remove_dir_all(root).unwrap();
 }
 
+/// Downloads nothing: families without drivers on this computer are left out.
+#[test]
+fn builds_a_hal_project_for_each_family() {
+    let Some(cmake) = tools::find(Tool::Cmake, None) else {
+        return eprintln!("skipped: CMake is missing");
+    };
+    if [Tool::Ninja, Tool::Compiler]
+        .into_iter()
+        .any(|tool| tools::find(tool, None).is_none())
+    {
+        return eprintln!("skipped: Ninja or the Arm compiler is missing");
+    }
+    let root = std::env::temp_dir().join(format!("blinkwright-hal-{}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    let path = tools::search_path_for_builds(None);
+    let mut families = std::collections::BTreeSet::new();
+    for starter in project::hal_starters() {
+        let cube = starter.cube.unwrap();
+        if !families.insert(cube.family) {
+            continue;
+        }
+        if !tools::cube_available(cube.family, cube.version, cube.device) {
+            eprintln!("skipped: the drivers of the {} are missing", cube.family);
+            continue;
+        }
+        let options = project::Creation {
+            light: "PB3".into(),
+            ..Default::default()
+        };
+        let folder = options.create(&root, starter.id, starter.id).unwrap();
+        // Memory from the heap, and text, need more of the C library.
+        let main = fs::read_to_string(folder.join("src/main.c")).unwrap();
+        let main = main.replace("int main(void)\n{", "#include <stdio.h>\n#include <stdlib.h>\nchar *volatile text;\nint main(void)\n{\n    text = malloc(24);\n    if (text) snprintf(text, 24, \"%d\", (int)half_seconds);");
+        fs::write(folder.join("src/main.c"), main).unwrap();
+        for args in [
+            vec!["--preset", "release"],
+            vec!["--build", "--preset", "release"],
+        ] {
+            let mut command = Command::new(&cmake);
+            command.current_dir(&folder).env("PATH", &path);
+            let output = command.args(args).output().unwrap();
+            assert!(
+                output.status.success(),
+                "{}: {}{}",
+                starter.id,
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            );
+        }
+        // The chip takes its stack and the start of the program from here.
+        let bytes = fs::read(folder.join("build/release/firmware.bin")).unwrap();
+        let word = |at: usize| u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap());
+        assert!(
+            (0x2000_0100..=0x2408_0000).contains(&word(0)),
+            "{}",
+            starter.id
+        );
+        let (program, _) = Program::load(&folder.join("build/release/firmware.elf")).unwrap();
+        let start = program.symbol("Reset_Handler").unwrap() | 1;
+        assert_eq!(word(4), start, "{}", starter.id);
+        fs::remove_dir_all(folder).unwrap();
+    }
+    fs::remove_dir_all(root).unwrap();
+}
+
 fn check_vectors(folder: &Path, starter: &project::Starter) {
     let program = Program::load(&folder.join("build/firmware.elf")).unwrap().0;
     let (_, bytes) = program

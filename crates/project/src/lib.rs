@@ -10,6 +10,7 @@ pub mod cubemx;
 pub mod cubemx2;
 pub mod export;
 mod generated;
+pub mod hal;
 pub mod hex;
 pub mod import;
 pub mod link_map;
@@ -25,7 +26,7 @@ mod templates;
 pub mod zephyr;
 pub use templates::{
     Creation, Cube, OPTIMIZATIONS, STARTERS, Starter, StarterMemoryLayout, create_project,
-    esp_compiler, starter, validate_name,
+    esp_compiler, find_hal_starters, hal_starters, starter, validate_name,
 };
 
 use std::{

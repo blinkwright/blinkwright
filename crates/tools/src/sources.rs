@@ -43,13 +43,13 @@ pub struct Part {
 }
 
 macro_rules! archive {
-    ($project:literal, $commit:literal) => {
+    ($project:expr, $commit:literal) => {
         concat!("https://codeload.github.com/", $project, "/zip/", $commit)
     };
 }
 
 macro_rules! file {
-    ($project:literal, $commit:literal, $file:literal) => {
+    ($project:expr, $commit:literal, $file:expr) => {
         concat!(
             "https://raw.githubusercontent.com/",
             $project,

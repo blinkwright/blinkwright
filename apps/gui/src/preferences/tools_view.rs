@@ -583,13 +583,17 @@ impl Render for ToolsView {
             .iter()
             .any(|one| one.tool == Tool::EspIdf && one.path.is_some());
         // The emulator is a part of ESP-IDF.
-        let is_shown =
-            |tool: Tool| tool.is_for_this_system() && (tool != Tool::EspEmulator || has_idf);
+        let is_shown = |one: &Found| {
+            // There are drivers for many families, and a project tells which it needs.
+            let is_wanted = one.path.is_some() || !one.tool.is_cube_package();
+            let has_place = one.tool != Tool::EspEmulator || has_idf;
+            one.tool.is_for_this_system() && is_wanted && has_place
+        };
         let mut rows = v_flex();
         for group in Group::ALL {
             let mut own = found
                 .iter()
-                .filter(|one| one.tool.group() == group && is_shown(one.tool))
+                .filter(|one| one.tool.group() == group && is_shown(one))
                 .peekable();
             if own.peek().is_none() {
                 continue;

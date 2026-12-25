@@ -181,7 +181,9 @@ fn other(folder: &Path, project: &Project, compiler: Option<&Path>) -> Needs {
             None => {}
         }
         checks.extend([host(Tool::Cmake, "build"), host(Tool::Ninja, "build")]);
-        checks.extend(cube(&text));
+        if !has("Drivers/package.xml") {
+            checks.extend(cube(&text));
+        }
     } else if project::makefile::file(folder).is_some()
         && !(needs_import(&imports) && !tools::is_in_path("make"))
     {
@@ -301,7 +303,8 @@ fn st_clang() -> Check {
 
 /// The drivers of ST that a starter of Blinkwright copies at the first build.
 fn cube(text: &str) -> Option<Check> {
-    let cubes = project::STARTERS.iter().filter_map(|starter| starter.cube);
+    let starters = project::STARTERS.iter().chain(project::hal_starters());
+    let cubes = starters.filter_map(|starter| starter.cube);
     let mut cubes = cubes.filter(|cube| {
         text.contains(&format!("STM32CUBE_{}_ROOT", cube.family)) && text.contains(cube.version)
     });
@@ -341,6 +344,21 @@ mod tests {
         fn drop(&mut self) {
             fs::remove_dir_all(&self.0).ok();
         }
+    }
+
+    #[test]
+    fn drivers_of_st_are_needed_only_until_the_project_has_them() {
+        let folder = Folder::new("drivers");
+        let made = project::create_project(&folder.0, "g0", "stm32g071rb-hal").unwrap();
+        fs::remove_dir_all(made.join("Drivers")).ok();
+        let needs = || {
+            let checks = inspect(&made, None).checks.into_iter();
+            checks.filter(|one| one.name.contains("CubeG0")).count()
+        };
+        assert_eq!(needs(), 1);
+        fs::create_dir(made.join("Drivers")).unwrap();
+        fs::write(made.join("Drivers/package.xml"), "").unwrap();
+        assert_eq!(needs(), 0);
     }
 
     #[test]

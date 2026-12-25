@@ -126,15 +126,14 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** From a new folder to a program running on the board, with nothing else installed by hand.
 
-31 of 37 functions done, 4 in preview.
+32 of 37 functions done, 4 in preview.
 
 ### Work to do
 
-1. HAL projects for all families of STM32, without STM32CubeMX.
-2. Change option bytes on real chips, with a plan that the user confirms.
-3. Install everything for a board with one button on a computer that has nothing yet, and STM32CubeProgrammer too.
-4. Show the compiler calls of a project that was never configured.
-5. More rules of CERT C, and exceptions of MISRA C with a reason.
+1. Change option bytes on real chips, with a plan that the user confirms.
+2. Install everything for a board with one button on a computer that has nothing yet, and STM32CubeProgrammer too.
+3. Show the compiler calls of a project that was never configured.
+4. More rules of CERT C, and exceptions of MISRA C with a reason.
 
 ### Functions
 
@@ -172,7 +171,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [x] Run external static analysis with MISRA C and other safety rule profiles
 - [x] New project from a chip or a board
 - [x] STM32 HAL blink starters with pinned CubeF0 and CubeF4 packages
-- [ ] STM32 HAL projects for all families, without STM32CubeMX
+- [x] STM32 HAL projects for all families, without STM32CubeMX
 - [x] Open STM32CubeMX projects that use CMake
 - [x] Flash and RAM use by region, file and symbol
 

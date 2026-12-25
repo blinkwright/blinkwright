@@ -24,7 +24,7 @@ use gpui_kit::{
     prelude::FluentBuilder as _,
     *,
 };
-use project::{CubeChip, STARTERS, Starter};
+use project::{CubeChip, STARTERS, Starter, hal_starters};
 use std::{path::PathBuf, rc::Rc};
 use target::{Found, KINDS, Target};
 use tools::ZephyrBoard;
@@ -61,6 +61,7 @@ pub struct Wizard {
     chosen: String,
     scan: Option<Task<()>>,
     defines: Entity<InputState>,
+    light: Entity<InputState>,
     profile: usize,
     optimization: usize,
     probe: usize,
@@ -114,10 +115,11 @@ pub fn open(
     });
     let zephyr = cx.new(|cx| InputState::new(window, cx).placeholder("nrf52840dk/nrf52840"));
     let defines = cx.new(|cx| InputState::new(window, cx).placeholder("USE_UART DEBUG_LEVEL=2"));
+    let light = cx.new(|cx| InputState::new(window, cx).placeholder("Such as PA5"));
     let sample_query =
         cx.new(|cx| InputState::new(window, cx).placeholder("Search, like bluetooth uart"));
     let view = cx.new(|cx| {
-        for input in [&query, &name, &zephyr, &defines, &sample_query] {
+        for input in [&query, &name, &zephyr, &defines, &light, &sample_query] {
             cx.subscribe_in(
                 input,
                 window,
@@ -156,6 +158,7 @@ pub fn open(
             sample_query,
             chip: None,
             defines,
+            light,
             profile: 0,
             optimization: 0,
             probe: 0,
@@ -218,6 +221,12 @@ impl Wizard {
         self.query
             .update(cx, |input, cx| input.set_value(text.to_owned(), window, cx));
         self.refresh(cx);
+    }
+
+    #[cfg(any(test, feature = "measure"))]
+    pub fn set_light(&mut self, pin: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.light
+            .update(cx, |input, cx| input.set_value(pin.to_owned(), window, cx));
     }
 
     #[cfg(feature = "measure")]
@@ -380,6 +389,9 @@ impl Wizard {
             options.zephyr_board = self.zephyr.read(cx).value().trim().to_owned();
             options.blink = self.blink && self.board.is_some();
         } else if entry.stm32() {
+            if entry.has_free_light() {
+                options.light = self.light.read(cx).value().trim().to_owned();
+            }
             options.probe = ["auto", "stlink", "jlink"][self.probe].into();
             options.release = self.profile % 2 == 1;
             options.analyze = self.profile >= 2;
@@ -728,7 +740,7 @@ impl Wizard {
             .child(list)
             .when(without_cube, |page| {
                 let more =
-                    "With STM32CubeMX, new projects are possible for nearly all STM32 chips.";
+                    "With STM32CubeMX, a project for an STM32 can also begin with a file for pins and clocks.";
                 page.child(muted(more, cx))
             })
     }
@@ -866,7 +878,8 @@ impl Wizard {
     fn application(&self, cx: &Context<Self>) -> Div {
         let entry = self.selected.filter(|_| self.board.is_none());
         let name = entry.map(|entry| entry.target_name());
-        let starters = STARTERS.iter().filter(|s| Some(s.target_name()) == name);
+        let starters = STARTERS.iter().chain(hal_starters());
+        let starters = starters.filter(|s| Some(s.target_name()) == name);
         let starters = starters.map(|s| {
             let view = cx.entity();
             let (title, description) = s.example();
@@ -1039,6 +1052,18 @@ impl Wizard {
                     "Leave it empty to choose a board in the project settings later.",
                     cx,
                 ))
+            })
+            .when(self.starter().is_some_and(|s| s.has_free_light()), |v| {
+                v.child(
+                    h_flex()
+                        .gap_3()
+                        .child(div().w(px(144.)).flex_none().child("Light on pin"))
+                        .child(div().w(px(144.)).child(Input::new(&self.light)))
+                        .child(muted(
+                            "Optional. It blinks, so you see that the program runs.",
+                            cx,
+                        )),
+                )
             })
             .when(self.starter().is_some_and(|s| s.stm32()), |v| {
                 v.child(self.setting(

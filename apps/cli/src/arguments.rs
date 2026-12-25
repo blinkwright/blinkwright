@@ -220,6 +220,9 @@ pub enum Command {
         /// Find chips for `new --chip`, by a part of the name such as G071
         #[arg(long, value_name = "NAME", conflicts_with = "board")]
         chips: Option<String>,
+        /// Find STM32 chips for `new --board` with ST's HAL, by a part of the name such as G071
+        #[arg(long, value_name = "NAME", conflicts_with_all = ["board", "chips", "zephyr", "samples"])]
+        hal: Option<String>,
         /// Find boards for `new --zephyr-board`, by words such as nrf54l15 or Adafruit
         #[arg(long, value_name = "WORDS", conflicts_with_all = ["board", "chips"])]
         zephyr: Option<String>,
@@ -237,17 +240,17 @@ pub enum Command {
     /// Create a new firmware project in a new child folder
     New {
         name: String,
-        /// Board ID from starters, or emulator
+        /// Board ID from starters, such as emulator, or stm32g071rb-hal for a chip
         #[arg(long, required_unless_present_any = ["chip", "sample"])]
         board: Option<String>,
         /// Copy a sample from `starters --samples`, for the board in --zephyr-board
         #[arg(long, value_name = "ID", requires = "zephyr_board", conflicts_with_all = [
-            "board", "chip", "blink", "probe", "release", "analyze", "optimization", "defines",
+            "board", "chip", "blink", "light", "probe", "release", "analyze", "optimization", "defines",
         ])]
         sample: Option<String>,
         /// Let STM32CubeMX or STM32CubeMX2 create it for a chip, such as STM32G071RB
         #[arg(long, conflicts_with_all = [
-            "board", "zephyr_board", "blink", "probe", "release", "analyze", "optimization", "defines",
+            "board", "zephyr_board", "blink", "light", "probe", "release", "analyze", "optimization", "defines",
         ])]
         chip: Option<String>,
         /// Board ID for the generic Zephyr starter
@@ -256,6 +259,9 @@ pub enum Command {
         /// Let the light of the Zephyr board blink. Without it the program is empty
         #[arg(long)]
         blink: bool,
+        /// Pin of a light that blinks, such as PA5, for a chip with ST's HAL
+        #[arg(long, default_value = "", value_name = "PIN")]
+        light: String,
         /// STM32 debug probe (auto, stlink, jlink)
         #[arg(long, default_value = "")]
         probe: String,
@@ -1019,6 +1025,46 @@ pub enum Download {
     CubeF0,
     /// ST's drivers for the STM32F4. Only installed if it is named here
     CubeF4,
+    /// The same for the STM32C0
+    CubeC0,
+    /// The same for the STM32F1
+    CubeF1,
+    /// The same for the STM32F2
+    CubeF2,
+    /// The same for the STM32F3
+    CubeF3,
+    /// The same for the STM32F7
+    CubeF7,
+    /// The same for the STM32G0
+    CubeG0,
+    /// The same for the STM32G4
+    CubeG4,
+    /// The same for the STM32H5
+    CubeH5,
+    /// The same for the STM32H7
+    CubeH7,
+    /// The same for the STM32H7RS
+    CubeH7rs,
+    /// The same for the STM32L0
+    CubeL0,
+    /// The same for the STM32L1
+    CubeL1,
+    /// The same for the STM32L4
+    CubeL4,
+    /// The same for the STM32L5
+    CubeL5,
+    /// The same for the STM32U0
+    CubeU0,
+    /// The same for the STM32U3
+    CubeU3,
+    /// The same for the STM32U5
+    CubeU5,
+    /// The same for the STM32WB
+    CubeWb,
+    /// The same for the STM32WBA
+    CubeWba,
+    /// The same for the STM32WL
+    CubeWl,
     /// The SDK of the Raspberry Pi Pico. Only installed if it is named here
     PicoSdk,
     /// picotool and pioasm, which the Pico SDK builds with. Only installed if it or the SDK is named here
@@ -1044,6 +1090,26 @@ impl From<Download> for tools::Tool {
             Download::StProgrammer => Self::StProgrammer,
             Download::CubeF0 => Self::CubeF0,
             Download::CubeF4 => Self::CubeF4,
+            Download::CubeC0 => Self::CubeC0,
+            Download::CubeF1 => Self::CubeF1,
+            Download::CubeF2 => Self::CubeF2,
+            Download::CubeF3 => Self::CubeF3,
+            Download::CubeF7 => Self::CubeF7,
+            Download::CubeG0 => Self::CubeG0,
+            Download::CubeG4 => Self::CubeG4,
+            Download::CubeH5 => Self::CubeH5,
+            Download::CubeH7 => Self::CubeH7,
+            Download::CubeH7rs => Self::CubeH7rs,
+            Download::CubeL0 => Self::CubeL0,
+            Download::CubeL1 => Self::CubeL1,
+            Download::CubeL4 => Self::CubeL4,
+            Download::CubeL5 => Self::CubeL5,
+            Download::CubeU0 => Self::CubeU0,
+            Download::CubeU3 => Self::CubeU3,
+            Download::CubeU5 => Self::CubeU5,
+            Download::CubeWb => Self::CubeWb,
+            Download::CubeWba => Self::CubeWba,
+            Download::CubeWl => Self::CubeWl,
             Download::PicoSdk => Self::PicoSdk,
             Download::PicoTools => Self::PicoTools,
             Download::Zephyr => Self::Zephyr,

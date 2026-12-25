@@ -594,6 +594,62 @@ fn cli_and_mcp_generate_matching_customized_firmware() {
     fs::remove_dir_all(root).unwrap();
 }
 
+#[test]
+fn an_stm32_of_any_family_gets_a_project_with_its_drivers() {
+    let root = std::env::temp_dir().join(format!("blinkwright-any-hal-{}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    let cli = |args: &[&str]| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_blinkwright"));
+        command.current_dir(&root).args(args).output().unwrap()
+    };
+    let found = cli(&["starters", "--hal", "g071rb", "--json"]);
+    let found: Value = serde_json::from_slice(&found.stdout).unwrap();
+    assert_eq!(found[0]["id"], "stm32g071rb-hal");
+    assert_eq!(found[0]["chip"], "STM32G071RB");
+    let none = cli(&["starters", "--hal", "H745"]);
+    assert!(!none.status.success());
+    assert!(String::from_utf8_lossy(&none.stderr).contains("STM32CubeMX"));
+    let made = cli(&[
+        "new",
+        "first",
+        "--board",
+        "stm32g071rb-hal",
+        "--light",
+        "PA5",
+    ]);
+    assert!(made.status.success(), "{made:?}");
+
+    let mut mcp = Command::new(env!("CARGO_BIN_EXE_blinkwright"))
+        .current_dir(&root)
+        .args(["mcp", "--allow", "modify"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = mcp.stdin.take().unwrap();
+    let calls = [
+        ("find_hal_starters", serde_json::json!({"search":"G071RB"})),
+        (
+            "create_project",
+            serde_json::json!({"name":"second","board":"stm32g071rb-hal","options":{"light":"PA5"}}),
+        ),
+    ];
+    for (id, (name, arguments)) in calls.into_iter().enumerate() {
+        let request = serde_json::json!({"id":id,"jsonrpc":"2.0","method":"tools/call",
+            "params":{"name":name,"arguments":arguments}});
+        writeln!(input, "{request}").unwrap();
+    }
+    drop(input);
+    let output = mcp.wait_with_output().unwrap();
+    assert!(String::from_utf8_lossy(&output.stdout).contains("stm32g071rb-hal"));
+    let read = |name: &str, file: &str| fs::read_to_string(root.join(name).join(file)).unwrap();
+    let main = read("first", "src/main.c");
+    assert!(main.contains("HAL_GPIO_TogglePin(GPIOA"));
+    assert_eq!(main, read("second", "src/main.c"));
+    assert_eq!(read("first", "memory.ld"), read("second", "memory.ld"));
+    fs::remove_dir_all(root).unwrap();
+}
+
 /// The engine goes on in the background. Who reads the output of the command
 /// must not wait for it, and Windows removes no folder that a program works in.
 #[test]

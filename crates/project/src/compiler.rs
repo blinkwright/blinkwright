@@ -459,6 +459,16 @@ fn words(text: &str) -> Vec<String> {
     text.split_whitespace().map(String::from).collect()
 }
 
+/// A core, with the unit for floating point if a starter uses it.
+fn is_core(words: &str) -> bool {
+    let (core, unit) = words.split_once(" -mfpu=").unwrap_or((words, ""));
+    let is_unit = |unit: &str| ["fpv4-sp-d16", "fpv5-sp-d16", "fpv5-d16"].contains(&unit);
+    let cores = ["0", "0plus", "3", "4", "7", "33"];
+    core.strip_prefix("cortex-m")
+        .is_some_and(|name| cores.contains(&name))
+        && (unit.is_empty() || unit.strip_suffix(" -mfloat-abi=hard").is_some_and(is_unit))
+}
+
 fn parse(text: &str) -> Result<Block<'_>, String> {
     let mut starts = text.match_indices(START);
     let (Some((start, _)), None) = (starts.next(), starts.next()) else {
@@ -474,7 +484,7 @@ fn parse(text: &str) -> Result<Block<'_>, String> {
         .and_then(|l| l.strip_prefix(START))
         .and_then(|l| l.split_once(" -mthumb "))
         .ok_or(UNSUPPORTED)?;
-    if !matches!(core, "cortex-m0" | "cortex-m4") {
+    if !is_core(core) {
         return Err(UNSUPPORTED.into());
     }
     let (opt, rest) = flags.split_once(" -g").ok_or(UNSUPPORTED)?;

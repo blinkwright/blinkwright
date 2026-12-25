@@ -102,9 +102,9 @@ Blinkwright does not distribute the package. The user sees the whole licence and
 
 A program that was installed with ST's own installer or with `cube` is found and used first.
 
-## 15. STM32CubeF0 and F4 are put together from ST's repositories
+## 15. The STM32Cube packages are put together from ST's repositories
 
-ST's package for the F4 has 1.7 GB, nearly all of it examples, and ST offers no download of it at a fixed address without a login that we know of. Its release on GitHub names the exact commits of the HAL and of the headers of the chips. Blinkwright downloads these, the CMSIS headers, the licence and `package.xml`, each with a fixed SHA-256, in `crates/tools/src/cube.rs`. `sources.rs` beside it puts such packages together. The CMSIS headers come from ST's repository `cmsis-core`, at the version whose folder `Include` has the same Git hash as in the release.
+ST's package for the F4 has 1.7 GB, nearly all of it examples, and ST offers no download of it at a fixed address without a login that we know of. Its release on GitHub names the exact commits of the HAL and of the headers of the chips. Blinkwright downloads these, the CMSIS headers, the licence and `package.xml`, each with a fixed SHA-256, in `crates/tools/src/cube.rs` and `cube/packages.rs`, for 22 families. `sources.rs` beside it puts such packages together. The CMSIS headers come from ST's repository `cmsis-core`, at the version whose folder `Include` has the same Git hash as in the release.
 
 The result goes into the folder of Blinkwright and not into `STM32Cube/Repository`, because STM32CubeMX would take it for a complete package. All parts are under BSD-3-Clause or Apache-2.0, so nothing has to be accepted. The checksums are those of archives that GitHub makes. If GitHub ever packs them differently, the installation refuses them, and the checksums must be renewed.
 
@@ -149,9 +149,9 @@ Both consist of hundreds of parts that change with each version, and only `west`
 
 - **Only the Python packages for builds.** `west packages` also installs those that check changes of Zephyr itself. One of them, `tree-sitter-cmake`, has to be compiled on Linux, which failed on Ubuntu.
 
-## 20. CubeMX creates projects for all other STM32
+## 20. CubeMX creates projects with a file for pins and clocks
 
-Starters exist only for a few chips, because each needs its own memory layout and a test. For the others, ST's own programs create the project, and Blinkwright only drives them.
+Blinkwright does not copy the pages of CubeMX for pins and clocks. Who wants them lets ST's own programs create the project, and Blinkwright only drives them. For a project without them, see [decision 32](#32-hal-projects-come-from-a-table).
 
 - **STM32CubeMX** gets a script. First it writes only the `.ioc` file, which names the package that it needs, because generating without that package waits for ever. Only the exact version counts: CubeMX 6.19 ignored an older one.
 - **It never ends for some chips.** Tried without its window: H503, H563, U385, U575, WBA55, L552, WL55, H743, H745, N657, F746 and F723 waited for ever. G071, F411, WB55, WB05, WL33, C031 and L152 worked. So chips with a Cortex-M7, M33, M55 or two cores are refused before.
@@ -275,3 +275,15 @@ A profile stands in `blinkwright.toml` and has a folder `build-<name>` beside `b
 - **CMake gets the files only when they change.** With arguments, `west` configures everything again at each build. If the profile names other files than the last build, the build begins anew, because CMake would keep the old ones.
 - **`--sysbuild` comes from `sysbuild.conf`.** Without it, Zephyr ignores this file without a word, and the chip has no bootloader.
 - **Zephyr only.** Projects with CMake have their presets, which other tools read too.
+
+## 32. HAL projects come from a table
+
+A project with ST's HAL needs four facts about its chip: the core, the header, the flash and the RAM. `crates/project/data/stm32.txt` has them for 1563 chips.
+
+- **A table in the program, not the files of CubeMX.** So a beginner needs no program of 1 GB and no account at ST. It comes from ST's `STM32_open_pin_data` and the device packs of Arm, and was compared with the headers and linker scripts in ST's packages. That found wrong values in the packs, so ST's word counts.
+- **Only one part of the RAM, without a gap.** It must work after a reset, before any clock is switched on, and belong to the first core. On an STM32WB, the end of the RAM belongs to the radio, and using it crashes.
+- **All drivers in the project, not only some.** Each header was tried with each driver file. Four parts did not compile for some chips, and are switched off there. See `missing` in `crates/project/src/hal.rs`.
+- **The clock stays as after a reset.** The right one depends on the crystal of the board, which nobody told us.
+- **The supply of an STM32H7 is not guessed.** Chips with only one regulator get `USE_PWR_LDO_SUPPLY`, as in projects of CubeMX. For those with a switching supply, a wrong choice can lock the chip, so a comment asks the user.
+- **ST's startup file and the small C library.** With the full one, a program with `printf` does not fit into 32 KB.
+- **Left out:** chips with a Cortex-M7 and M4, because they need two programs, those without flash, and families with ST's second HAL.

@@ -859,6 +859,25 @@ fn run(arguments: Arguments) -> Result<bool> {
             Ok(true)
         }
         Command::Starters {
+            hal: Some(words), ..
+        } => {
+            let starters = project::find_hal_starters(&words);
+            if json {
+                print_json(&starters);
+                return Ok(true);
+            }
+            for starter in &starters {
+                print_line(&format!("{:<22} {}", starter.id, starter.hardware()));
+            }
+            if starters.is_empty() {
+                return Err(format!(
+                    "No STM32 with {words} in its name. Try fewer letters, such as G071. Chips \
+                     with two Cortex-M cores or without flash need STM32CubeMX."
+                ));
+            }
+            Ok(true)
+        }
+        Command::Starters {
             zephyr: Some(words),
             ..
         } => {
@@ -951,6 +970,10 @@ fn run(arguments: Arguments) -> Result<bool> {
                         entry.id, entry.label, entry.tools
                     ));
                 }
+                print_line(&format!(
+                    "\nAnd {} STM32 with ST's HAL. Find yours with `blinkwright starters --hal G071`",
+                    project::hal_starters().len()
+                ));
             }
             Ok(true)
         }
@@ -1014,6 +1037,7 @@ fn run(arguments: Arguments) -> Result<bool> {
             sample: None,
             zephyr_board,
             blink,
+            light,
             probe,
             release,
             analyze,
@@ -1029,6 +1053,7 @@ fn run(arguments: Arguments) -> Result<bool> {
                 analyze,
                 optimization,
                 defines,
+                light,
             };
             let board = board.ok_or("Name a board with --board or a chip with --chip.")?;
             let path = options.create(&start, &name, &board)?;
@@ -1500,6 +1525,8 @@ fn doctor(folder: &Path, json: bool) {
     }
     for (tool, path) in found {
         match path {
+            // There are many, and a project tells which one it needs.
+            None if tool.is_cube_package() => {}
             Some(_) => {
                 let version = version(tool, &path);
                 print_found(tool.name(), version, path.as_deref());
@@ -1515,8 +1542,6 @@ fn doctor(folder: &Path, json: bool) {
                 tool.name(),
                 tool.purpose(),
                 match tool {
-                    Tool::CubeF0 => "cube-f0",
-                    Tool::CubeF4 => "cube-f4",
                     Tool::PicoSdk => "pico-sdk",
                     Tool::PicoTools => "pico-tools",
                     Tool::EspEmulator => "esp-emulator",

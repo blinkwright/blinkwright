@@ -1,10 +1,14 @@
 //! Offline starters. All clients share the same catalog and validation.
-use crate::Project;
+use crate::{
+    Project,
+    hal::{self, Chip},
+};
 use serde::Serialize;
 use std::{
     fs,
     io::{self, Write as _},
     path::{Path, PathBuf},
+    sync::LazyLock,
 };
 
 #[derive(Clone, Copy, Serialize)]
@@ -29,8 +33,15 @@ pub struct Cube {
 
 #[derive(Clone, Copy)]
 enum Recipe {
-    Stm32 { layout: Layout, blink: bool },
-    Zephyr { blink: bool },
+    Stm32 {
+        layout: Layout,
+        blink: bool,
+    },
+    /// Any chip, with all drivers of ST.
+    Hal(&'static Chip),
+    Zephyr {
+        blink: bool,
+    },
     Esp,
     Pico,
     Demo,
@@ -295,6 +306,38 @@ const fn pico(id: &'static str, label: &'static str, chip: &'static str) -> Star
     }
 }
 
+static HAL_STARTERS: LazyLock<Vec<Starter>> = LazyLock::new(|| {
+    let starter = |chip: &'static Chip| {
+        let package = tools::cube_package(chip.family)?;
+        Some(Starter {
+            id: &chip.id,
+            label: &chip.label,
+            chip: chip.part(),
+            framework: "stm32-hal",
+            cube: Some(Cube {
+                family: chip.family,
+                version: package.version,
+                device: chip.device,
+            }),
+            tools: "Arm GNU, CMake, Ninja, ST's drivers of the family. ST-LINK programming needs STM32CubeProgrammer",
+            recipe: Recipe::Hal(chip),
+        })
+    };
+    hal::chips().iter().filter_map(starter).collect()
+});
+
+/// Those with this in the name of the chip.
+pub fn find_hal_starters(search: &str) -> Vec<&'static Starter> {
+    let search = search.trim().to_ascii_lowercase();
+    let all = hal_starters().iter();
+    all.filter(|one| one.id.contains(&search)).collect()
+}
+
+/// One for each STM32, with ST's HAL. There are too many to list them all.
+pub fn hal_starters() -> &'static [Starter] {
+    &HAL_STARTERS
+}
+
 pub(crate) fn memory_layout(chip: &str) -> Option<StarterMemoryLayout> {
     STARTERS
         .iter()
@@ -336,7 +379,12 @@ impl Starter {
     }
 
     pub fn stm32(self) -> bool {
-        matches!(self.recipe, Recipe::Stm32 { .. })
+        matches!(self.recipe, Recipe::Stm32 { .. } | Recipe::Hal(_))
+    }
+
+    /// Whether its light can be on any pin, which the user names.
+    pub fn has_free_light(self) -> bool {
+        matches!(self.recipe, Recipe::Hal(_))
     }
 
     /// Board recipes must never be offered for an arbitrary PCB with the same MCU.
@@ -356,6 +404,7 @@ impl Starter {
             Some(board) => board.to_ascii_uppercase(),
             None if self.emulated() => "QEMU · STM32F407".into(),
             None if self.chip.is_empty() => "Custom Zephyr board".into(),
+            None if let Recipe::Hal(chip) = self.recipe => chip.name.clone(),
             None => self.chip.into(),
         }
     }
@@ -376,6 +425,12 @@ impl Starter {
                 layout.flash,
                 layout.ram
             ),
+            Recipe::Hal(chip) => format!(
+                "{} · {}K flash · {}K RAM",
+                chip.core(),
+                chip.flash_kib,
+                chip.ram_kib
+            ),
             Recipe::Zephyr { blink: false } => {
                 "Select a board during setup or later in project settings".into()
             }
@@ -395,6 +450,10 @@ impl Starter {
             Recipe::Stm32 { blink: true, .. } if self.cube.is_some() => (
                 "Blink · STM32 HAL",
                 "Toggle the board LED using the ST firmware package.",
+            ),
+            Recipe::Hal(_) => (
+                "Start · STM32 HAL",
+                "With all drivers of ST, and a blinking light if you name its pin.",
             ),
             Recipe::Stm32 { blink: true, .. } => (
                 "Blink · Bare metal",
@@ -428,7 +487,7 @@ impl Starter {
             Recipe::Zephyr { .. } => crate::System::Zephyr,
             Recipe::Esp => crate::System::EspIdf,
             Recipe::Pico => crate::System::Pico,
-            Recipe::Stm32 { .. } | Recipe::Demo => crate::System::Other,
+            Recipe::Stm32 { .. } | Recipe::Hal(_) | Recipe::Demo => crate::System::Other,
         }
     }
 
@@ -451,10 +510,12 @@ pub fn esp_compiler(chip: &str) -> Option<&'static str> {
 }
 
 pub fn starter(id: &str) -> Result<&'static Starter, String> {
-    STARTERS
-        .iter()
-        .find(|s| s.id == id)
-        .ok_or_else(|| "Unknown board. Run blinkwright starters to list the choices.".into())
+    let mut all = STARTERS.iter().chain(hal_starters());
+    all.find(|s| s.id == id).ok_or_else(|| {
+        "Unknown board. Run blinkwright starters to list the choices. For an STM32 with ST's HAL, \
+         write its name like stm32g071rb-hal."
+            .into()
+    })
 }
 
 pub fn create_project(parent: &Path, name: &str, id: &str) -> Result<PathBuf, String> {
@@ -469,6 +530,8 @@ pub struct Creation {
     pub zephyr_board: String,
     /// Let the light of the Zephyr board blink, in place of an empty program.
     pub blink: bool,
+    /// The pin of a light, such as `PA5`, for a chip with ST's HAL.
+    pub light: String,
     pub probe: String,
     pub release: bool,
     pub analyze: bool,
@@ -494,6 +557,16 @@ impl Creation {
             return Err(
                 "Name a Zephyr board that has a light, or leave out the blink example.".into(),
             );
+        }
+        if !self.light.is_empty() {
+            if !s.has_free_light() {
+                return Err(
+                    "Only a project for a chip with ST's HAL lets you name the pin of a light, \
+                     such as stm32g071rb-hal."
+                        .into(),
+                );
+            }
+            hal::pin(&self.light)?;
         }
         if !s.stm32()
             && (self.release
@@ -620,22 +693,30 @@ impl Files<'_> {
 }
 
 impl Cube {
-    fn drivers(self, files: &mut Files<'_>) -> io::Result<String> {
+    /// `startup` names the file of ST that starts a chip. Then all drivers come.
+    fn drivers(self, files: &mut Files<'_>, startup: Option<&str>) -> io::Result<String> {
         let family = self.family;
         let lower = family.to_ascii_lowercase();
         let hal = format!("Drivers/STM32{family}xx_HAL_Driver");
         let chip = format!("Drivers/CMSIS/Device/ST/STM32{family}xx");
-        let paths = [
-            format!("{hal}/Inc"),
-            format!("{hal}/Src/stm32{lower}xx_hal.c"),
-            format!("{hal}/Src/stm32{lower}xx_hal_gpio.c"),
-            format!("{hal}/Src/stm32{lower}xx_hal_cortex.c"),
+        let sources = match startup {
+            Some(startup) => vec![
+                format!("{hal}/Src"),
+                format!("{chip}/Source/Templates/gcc/{startup}"),
+            ],
+            None => ["", "_gpio", "_cortex"]
+                .map(|part| format!("{hal}/Src/stm32{lower}xx_hal{part}.c"))
+                .to_vec(),
+        };
+        let mut paths = vec![format!("{hal}/Inc")];
+        paths.extend(sources);
+        paths.extend([
             "Drivers/CMSIS/Include".into(),
             format!("{chip}/Include/stm32{lower}xx.h"),
             format!("{chip}/Include/system_stm32{lower}xx.h"),
             format!("{chip}/Include/{}.h", self.device.to_ascii_lowercase()),
             format!("{chip}/Source/Templates/system_stm32{lower}xx.c"),
-        ];
+        ]);
         if let Some(root) = tools::cube_root(family, self.version, self.device) {
             for path in &paths {
                 files.copy_driver(&root, Path::new(path))?;
@@ -673,17 +754,12 @@ fn generate(
     files.add(".gitignore", "/build/\n/sdkconfig.old\n")?;
     match starter.recipe {
         Recipe::Stm32 { layout, blink } => {
-            arm(files, include_str!("../templates/presets.json"))?;
-            if !options.probe.is_empty() {
-                project.debug.probe = options.probe.clone();
-            }
-            project.build.program = "build/firmware.elf".into();
-            if options.release {
-                project.build.program = "build/release/firmware.elf".into();
-                project.build.command =
-                    "cmake --preset release && cmake --build --preset release".into();
-            }
+            start_stm32(files, &mut project, options)?;
             generate_stm32(files, name, layout, starter, blink, options)?;
+        }
+        Recipe::Hal(chip) => {
+            start_stm32(files, &mut project, options)?;
+            generate_hal(files, name, chip, starter, options)?;
         }
         Recipe::Zephyr { blink } => {
             let has_blink = blink || options.blink;
@@ -758,6 +834,131 @@ fn generate(
     files.add(crate::FILE_NAME, &text)
 }
 
+fn start_stm32(files: &mut Files<'_>, project: &mut Project, options: &Creation) -> io::Result<()> {
+    if !options.probe.is_empty() {
+        project.debug.probe = options.probe.clone();
+    }
+    project.build.program = "build/firmware.elf".into();
+    if options.release {
+        project.build.program = "build/release/firmware.elf".into();
+        project.build.command = "cmake --preset release && cmake --build --preset release".into();
+    }
+    arm(files, include_str!("../templates/presets.json"))
+}
+
+/// The build lines that all projects for an STM32 have.
+fn arm_cmake(name: &str, core: &str, options: &Creation) -> String {
+    let optimization = if options.optimization.is_empty() {
+        crate::compiler::PROFILE.into()
+    } else {
+        format!("-{}", options.optimization)
+    };
+    include_str!("../templates/arm.cmake")
+        .replace("@NAME@", name)
+        .replace("@CORE@", core)
+        .replace("@OPTIMIZATION@", &optimization)
+        .replace("@ANALYZE@", if options.analyze { "ON" } else { "OFF" })
+        .replace("@DEFINES@", &options.defines.join(" "))
+}
+
+/// How a build finds ST's drivers and brings them into the project.
+fn hal_cmake(cube: Cube, drivers: &str, rest: &str) -> String {
+    let text = include_str!("../templates/hal.cmake").to_owned() + rest;
+    text.replace("@DRIVERS@", drivers)
+        .replace("@VERSION@", cube.version)
+        .replace("@FAMILY@", cube.family)
+        .replace("@LOWER@", &cube.family.to_ascii_lowercase())
+        .replace("@DEVICE@", cube.device)
+}
+
+fn generate_hal(
+    files: &mut Files<'_>,
+    name: &str,
+    chip: &Chip,
+    starter: &Starter,
+    options: &Creation,
+) -> io::Result<()> {
+    let cube = starter
+        .cube
+        .ok_or_else(|| io::Error::other("no drivers of ST"))?;
+    let lower = cube.family.to_ascii_lowercase();
+    let startup = chip.startup();
+    let cmake = arm_cmake(name, &chip.compiler_words(), options)
+        .replace(
+            &format!("project({name} C)"),
+            &format!("project({name} C ASM)"),
+        )
+        .replace("src/startup.c", "src/runtime.c");
+    let linker = serde_json::json!({ "c_heap": true, "gc_sections": true, "nano": true });
+    let cmake = crate::compiler::patch(Path::new("CMakeLists.txt"), &cmake, linker)
+        .map_err(io::Error::other)?;
+    let drivers = cube.drivers(files, Some(&startup))?;
+    let note = match chip.supply() {
+        Some(_) => "",
+        None => {
+            "# Name how your board feeds the core, such as USE_PWR_DIRECT_SMPS_SUPPLY. All\n\
+             # names are in system_stm32h7xx.c. A wrong one can lock out the debugger, so\n\
+             # look at the schematic. Until then, the supply stays as after a reset.\n"
+        }
+    };
+    let rest = include_str!("../templates/hal_all.cmake")
+        .replace("@CORE_NAME@", chip.core_name())
+        .replace("@SUPPLY@", chip.supply().unwrap_or(""))
+        .replace("@SUPPLY_NOTE@", note)
+        .replace("@STARTUP@", &startup)
+        .replace("@MISSING@", &chip.missing().join(" "));
+    let cmake = cmake + &hal_cmake(cube, &drivers, &rest);
+    files.add("CMakeLists.txt", &cmake)?;
+    let settings = format!("Inc/stm32{lower}xx_hal_conf_template.h");
+    let settings = files
+        .folder
+        .join(format!("Drivers/STM32{}xx_HAL_Driver", cube.family))
+        .join(settings);
+    if settings.is_file() {
+        // Without the drivers, the first build writes it.
+        let mut text = fs::read_to_string(settings)?;
+        for module in chip.missing() {
+            let line = format!("#define HAL_{module}_MODULE_ENABLED");
+            text = text.replace(&line, &format!("/* {line} */"));
+        }
+        files.add(&format!("src/stm32{lower}xx_hal_conf.h"), &text)?;
+    }
+    files.add("src/runtime.c", include_str!("../templates/hal_runtime.c"))?;
+    files.add("src/main.c", &hal_main(&lower, &options.light)?)?;
+    let (heap, stack) = chip.reserve();
+    let script = include_str!("../templates/hal.ld")
+        .replace("@CHIP@", &chip.name)
+        .replace("@HEAP@", heap)
+        .replace("@STACK@", stack)
+        .replace("@FLASH@", &chip.flash_kib.to_string())
+        .replace("@RAM@", &chip.ram_kib.to_string())
+        .replace("@START@", &format!("{:#010x}", chip.ram_start));
+    files.add("memory.ld", &script)
+}
+
+fn hal_main(lower: &str, light: &str) -> io::Result<String> {
+    let (mut start, mut toggle) = (String::new(), String::new());
+    if !light.is_empty() {
+        let (port, pin) = hal::pin(light).map_err(io::Error::other)?;
+        start = format!(
+            "    __HAL_RCC_GPIO{port}_CLK_ENABLE();
+    GPIO_InitTypeDef light = {{
+        .Pin = GPIO_PIN_{pin},
+        .Mode = GPIO_MODE_OUTPUT_PP,
+        .Pull = GPIO_NOPULL,
+        .Speed = GPIO_SPEED_FREQ_LOW,
+    }};
+    HAL_GPIO_Init(GPIO{port}, &light);
+"
+        );
+        toggle = format!("        HAL_GPIO_TogglePin(GPIO{port}, light.Pin);\n");
+    }
+    Ok(include_str!("../templates/hal_start.c")
+        .replace("@LOWER@", lower)
+        .replace("@LIGHT@", &start)
+        .replace("@TOGGLE@", &toggle))
+}
+
 fn generate_stm32(
     files: &mut Files<'_>,
     name: &str,
@@ -772,17 +973,7 @@ fn generate_stm32(
     } else {
         ("cortex-m4", "0x40023830u", "0", "0x40020000u", "5")
     };
-    let optimization = if options.optimization.is_empty() {
-        crate::compiler::PROFILE.into()
-    } else {
-        format!("-{}", options.optimization)
-    };
-    let mut cmake = include_str!("../templates/arm.cmake")
-        .replace("@NAME@", name)
-        .replace("@CORE@", core)
-        .replace("@OPTIMIZATION@", &optimization)
-        .replace("@ANALYZE@", if options.analyze { "ON" } else { "OFF" })
-        .replace("@DEFINES@", &options.defines.join(" "));
+    let mut cmake = arm_cmake(name, core, options);
     // Without a heap, a program with printf or malloc does not link.
     let linker = serde_json::json!({
         "c_heap": true,
@@ -794,14 +985,8 @@ fn generate_stm32(
         include_str!("../templates/empty.c").to_owned()
     } else if let Some(cube) = starter.cube {
         let lower = cube.family.to_ascii_lowercase();
-        cmake.push_str(
-            &include_str!("../templates/hal.cmake")
-                .replace("@DRIVERS@", &cube.drivers(files)?)
-                .replace("@VERSION@", cube.version)
-                .replace("@FAMILY@", cube.family)
-                .replace("@LOWER@", &lower)
-                .replace("@DEVICE@", cube.device),
-        );
+        let rest = include_str!("../templates/hal_blink.cmake");
+        cmake.push_str(&hal_cmake(cube, &cube.drivers(files, None)?, rest));
         files.add(
             &format!("src/stm32{lower}xx_hal_conf.h"),
             &include_str!("../templates/hal_conf.h").replace("@LOWER@", &lower),
@@ -915,6 +1100,44 @@ mod tests {
             assert_eq!(entry.chip, chip);
             assert!(entry.esp_compiler().is_some());
         }
+    }
+
+    #[test]
+    fn a_hal_project_can_be_written_for_every_header() {
+        let folder = crate::tests::folder("hal");
+        let mut devices = std::collections::BTreeSet::new();
+        let options = Creation {
+            light: "PB3".into(),
+            ..Default::default()
+        };
+        for starter in hal_starters() {
+            let Recipe::Hal(chip) = starter.recipe else {
+                panic!("{} has another recipe", starter.id);
+            };
+            if !devices.insert(chip.device) {
+                continue;
+            }
+            let path = options.create(&folder, starter.id, starter.id).unwrap();
+            assert_eq!(Project::load(&path).unwrap().target.chip, chip.part());
+            for file in ["CMakeLists.txt", "memory.ld", "src/main.c"] {
+                let text = fs::read_to_string(path.join(file)).unwrap();
+                assert!(!text.contains('@'), "{}: {file}", starter.id);
+            }
+            let cmake = fs::read_to_string(path.join("CMakeLists.txt")).unwrap();
+            assert!(cmake.contains(&format!("USE_HAL_DRIVER {}", chip.device)));
+            assert!(crate::compiler::read(&path.join("CMakeLists.txt"), &cmake).is_ok());
+            fs::remove_dir_all(path).unwrap();
+        }
+        assert!(devices.len() > 250, "{}", devices.len());
+        for (id, light) in [("stm32g071rb-hal", "PA13"), ("stm32f401re", "PA5")] {
+            let options = Creation {
+                light: light.into(),
+                ..Default::default()
+            };
+            assert!(options.create(&folder, "bad", id).is_err());
+            assert!(!folder.join("bad").exists());
+        }
+        fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]
