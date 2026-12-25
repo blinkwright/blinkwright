@@ -217,10 +217,11 @@ pub enum Command {
     },
     /// List standalone project templates and required tools
     Starters {
-        /// Find chips for `new --chip`, by a part of the name such as G071
+        /// Find chips and boards for `new --chip`, by a part of the name such as G071
         #[arg(long, value_name = "NAME", conflicts_with = "board")]
         chips: Option<String>,
-        /// Find STM32 chips for `new --board` with ST's HAL, by a part of the name such as G071
+        /// Find STM32 chips and boards of ST for `new --board` with the HAL, by a part of the
+        /// name such as G071 or DISCO
         #[arg(long, value_name = "NAME", conflicts_with_all = ["board", "chips", "zephyr", "samples"])]
         hal: Option<String>,
         /// Find boards for `new --zephyr-board`, by words such as nrf54l15 or Adafruit
@@ -240,7 +241,8 @@ pub enum Command {
     /// Create a new firmware project in a new child folder
     New {
         name: String,
-        /// Board ID from starters, such as emulator, or stm32g071rb-hal for a chip
+        /// Board ID from starters, such as emulator, or stm32g071rb-hal for a chip and
+        /// nucleo-g071rb-hal for a board of ST
         #[arg(long, required_unless_present_any = ["chip", "sample"])]
         board: Option<String>,
         /// Copy a sample from `starters --samples`, for the board in --zephyr-board
@@ -248,7 +250,8 @@ pub enum Command {
             "board", "chip", "blink", "light", "probe", "release", "analyze", "optimization", "defines",
         ])]
         sample: Option<String>,
-        /// Let STM32CubeMX or STM32CubeMX2 create it for a chip, such as STM32G071RB
+        /// Let STM32CubeMX or STM32CubeMX2 create it for a chip, such as STM32G071RB,
+        /// or for a board of ST, such as NUCLEO-G071RB
         #[arg(long, conflicts_with_all = [
             "board", "zephyr_board", "blink", "light", "probe", "release", "analyze", "optimization", "defines",
         ])]
@@ -259,7 +262,7 @@ pub enum Command {
         /// Let the light of the Zephyr board blink. Without it the program is empty
         #[arg(long)]
         blink: bool,
-        /// Pin of a light that blinks, such as PA5, for a chip with ST's HAL
+        /// Pin of a light that blinks, such as PA5, for a chip or board with ST's HAL
         #[arg(long, default_value = "", value_name = "PIN")]
         light: String,
         /// STM32 debug probe (auto, stlink, jlink)

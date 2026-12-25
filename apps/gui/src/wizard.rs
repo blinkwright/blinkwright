@@ -212,7 +212,7 @@ impl Wizard {
     pub fn choose_cube(&mut self, chip: CubeChip, window: &mut Window, cx: &mut Context<Self>) {
         self.query
             .update(cx, |input, cx| input.set_value(&chip.part[..9], window, cx));
-        self.chosen = chip.part.to_lowercase();
+        self.chosen = chip.name().to_lowercase();
         self.choose(&Target::Cube(chip), window, cx);
     }
 
@@ -328,20 +328,24 @@ impl Wizard {
     fn label(&self, cx: &App) -> String {
         match (self.selected, &self.cube, &self.chip) {
             (Some(entry), ..) => self.target_label(entry, cx),
-            (None, Some(chip), _) => chip.part.clone(),
+            (None, Some(chip), _) => chip.name().to_owned(),
             (None, None, Some(chip)) => chip.name.clone(),
             (None, None, None) => String::new(),
         }
     }
 
-    /// The packages of the chosen chip.
+    /// The packages of the chosen chip, or only the one on the chosen board.
     pub(crate) fn packages(&self) -> Vec<CubeChip> {
-        let part = match (self.selected, &self.cube) {
-            (Some(entry), _) if entry.stm32() => entry.chip,
-            (None, Some(chip)) => &chip.part,
+        let (part, board) = match (self.selected, &self.cube) {
+            (Some(entry), _) if entry.stm32() => (entry.chip, entry.board().unwrap_or_default()),
+            (None, Some(chip)) => (chip.part.as_str(), chip.board.as_str()),
             _ => return Vec::new(),
         };
-        let chips = self.catalog.iter().filter(|chip| chip.part == part);
+        let is_it = |chip: &&CubeChip| match board {
+            "" => chip.part == part && chip.board.is_empty(),
+            board => chip.board.eq_ignore_ascii_case(board),
+        };
+        let chips = self.catalog.iter().filter(is_it);
         chips.cloned().collect()
     }
 
@@ -482,7 +486,8 @@ impl Wizard {
         let step = match self.step {
             Step::Target => {
                 if !self.is_shown() {
-                    let Some(only) = self.list.only().cloned() else {
+                    let query = self.query.read(cx).value();
+                    let Some(only) = self.list.only(&query).cloned() else {
                         return;
                     };
                     self.chosen = only.key;
@@ -911,11 +916,23 @@ impl Wizard {
     /// Lets CubeMX create the project, which has to know the package.
     fn cube_packages(&self, cx: &Context<Self>) -> Option<Div> {
         let packages = self.packages();
-        let program = packages.first()?.tool.name();
+        let first = packages.first()?;
+        let program = first.tool.name();
+        let about = match first.board.as_str() {
+            "" => {
+                "Creates the project with a file for pins and clocks. Choose the package of \
+                 your chip."
+            }
+            _ => {
+                "Creates the project with a file for pins and clocks. The lights, buttons and \
+                 connections of the board are set up in it."
+            }
+        };
         let packages = packages.into_iter().enumerate().map(|(index, chip)| {
             let view = cx.entity();
             let is_chosen = self.cube.as_ref() == Some(&chip);
             let title = match chip.package.as_str() {
+                _ if !chip.board.is_empty() => format!("{} · CubeMX", chip.board),
                 "" => chip.reference.clone(),
                 package => format!("{package} · {}", chip.reference),
             };
@@ -929,8 +946,6 @@ impl Wizard {
             )
             .flex_none()
         });
-        let about = "Creates the project with a file for pins and clocks. Choose the package of \
-                     your chip.";
         Some(
             v_flex()
                 .gap_1()
@@ -1208,7 +1223,9 @@ impl Render for Wizard {
                 .child(self.tools.clone().unwrap()),
         };
         let enabled = match self.step {
-            Step::Target => self.list.only().is_some() || self.is_shown(),
+            Step::Target => {
+                self.is_shown() || self.list.only(&self.query.read(cx).value()).is_some()
+            }
             Step::Details => self.destination(cx).is_ok(),
             Step::Application => self.has_start() && !self.asks_itself(),
             _ => true,

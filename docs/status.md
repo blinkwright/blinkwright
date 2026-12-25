@@ -13,7 +13,7 @@ All checks of `blinkwright test-board` that suit the board passed.
 | NUCLEO-F031K6 | Its ST-LINK/V2-1 | The window, HAL |
 | STM32F746G-DISCO | Its ST-LINK/V2-1, and the same turned into a J-Link | The window, a program in the external flash, both with the ST-LINK |
 | nRF52-DK | Its J-Link | The window, Zephyr, a SoftDevice, MCUboot |
-| nRF54L15-DK | Its J-Link | The window. Only with Zephyr, and without SWO |
+| nRF54L15-DK | Its J-Link | The window, MCUboot. Only with Zephyr, and without SWO |
 | Adafruit ESP32-C6 Feather | USB of the chip | The window, upload over the serial port |
 | Raspberry Pi Pico | An external J-Link | The window, upload over USB |
 
@@ -49,6 +49,8 @@ Ubuntu 24.04 with GNOME, **only in a virtual machine**.
 ## Projects of other tools
 
 About 30 projects from GitHub were opened as they are, and most of them were built, without a board: STM32CubeIDE, STM32CubeMX with CMake and with a makefile, Keil, IAR, Zephyr, the nRF Connect SDK, ESP-IDF and the Pico SDK. Of the examples for Keil in STM32CubeF4, 99 of 112 were built with GCC, and of those for IAR 41 of 45. The import names what it cannot convert, such as compiled libraries.
+
+Ten of such projects at fixed versions stand in `projects.toml`. `cargo xtask projects` downloads, opens and builds them, with all SDKs that are installed. All ten were built on Windows, and all but the one for the nRF Connect SDK on Linux.
 
 ## Next
 

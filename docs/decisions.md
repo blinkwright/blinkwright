@@ -286,4 +286,6 @@ A project with ST's HAL needs four facts about its chip: the core, the header, t
 - **The clock stays as after a reset.** The right one depends on the crystal of the board, which nobody told us.
 - **The supply of an STM32H7 is not guessed.** Chips with only one regulator get `USE_PWR_LDO_SUPPLY`, as in projects of CubeMX. For those with a switching supply, a wrong choice can lock the chip, so a comment asks the user.
 - **ST's startup file and the small C library.** With the full one, a program with `printf` does not fit into 32 KB.
+- **Boards are a second table**, `boards.txt`, made from the board files in `STM32_open_pin_data`. It has only the chip, the pin of a light, and the supply where ST names it. A light that shares its pin with something else is left out, because blinking it could disturb that part.
+- **With CubeMX, a board starts from a copy of ST's own file.** The command `loadboard` of CubeMX 6 never returned for three of nine boards that were tried, such as the NUCLEO-F446RE. `config load` of the file did for all 18.
 - **Left out:** chips with a Cortex-M7 and M4, because they need two programs, those without flash, and families with ST's second HAL.

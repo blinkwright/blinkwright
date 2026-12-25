@@ -1355,6 +1355,8 @@ fn offers_the_chips_of_cubemx(cx: &mut TestAppContext) {
     });
     cx.run_until_parked();
     let chip = |part: &str, package: &str, asks| project::CubeChip {
+        board: String::new(),
+        board_file: Default::default(),
         part: part.into(),
         reference: format!("{part}{package}x"),
         package: package.into(),
@@ -1369,6 +1371,10 @@ fn offers_the_chips_of_cubemx(cx: &mut TestAppContext) {
         chip("STM32G071RB", "I", false),
         chip("STM32G071RB", "T", false),
         chip("STM32H745ZI", "T", true),
+        project::CubeChip {
+            board: "NUCLEO-G071RB".into(),
+            ..chip("STM32G071RB", "T", false)
+        },
     ];
     wizard.update(&mut cx, |w, cx| w.set_catalog(chips, cx));
     let next = |cx: &mut VisualTestContext| {
@@ -1390,9 +1396,22 @@ fn offers_the_chips_of_cubemx(cx: &mut TestAppContext) {
     assert!(next(&mut cx) == crate::wizard::Step::Application);
     assert!(next(&mut cx) == crate::wizard::Step::Application);
     // Two packages of one chip are one target.
-    search("g071rb", &mut cx);
+    search("stm32g071rb", &mut cx);
     assert!(next(&mut cx) == crate::wizard::Step::Application);
     assert_eq!(wizard.read_with(&cx, |w, _| w.packages().len()), 2);
+    // A board has only one package, and its light is known.
+    search("nucleo-g071rb", &mut cx);
+    let names = wizard.read_with(&cx, |w, _| w.target_names());
+    let is_board = |name: &&String| *name == "NUCLEO-G071RB";
+    assert_eq!(names.iter().filter(is_board).count(), 1, "{names:?}");
+    assert!(next(&mut cx) == crate::wizard::Step::Application);
+    let packages = wizard.read_with(&cx, |w, _| w.packages());
+    assert_eq!(packages.len(), 1);
+    assert_eq!(packages[0].board, "NUCLEO-G071RB");
+    search("STM32H745ZI", &mut cx);
+    assert!(next(&mut cx) == crate::wizard::Step::Application);
+    search("stm32g071rb", &mut cx);
+    assert!(next(&mut cx) == crate::wizard::Step::Application);
     assert!(next(&mut cx) == crate::wizard::Step::Details);
     // Without CubeMX it gets the drivers of ST, and a light on a pin of choice.
     cx.simulate_input("blinker");
@@ -1425,6 +1444,8 @@ fn a_starter_stays_the_first_choice_for_its_chip(cx: &mut TestAppContext) {
     });
     cx.run_until_parked();
     let chip = project::CubeChip {
+        board: String::new(),
+        board_file: Default::default(),
         part: "STM32F401RE".into(),
         reference: "STM32F401RETx".into(),
         package: "T".into(),

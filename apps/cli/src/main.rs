@@ -844,7 +844,11 @@ fn run(arguments: Arguments) -> Result<bool> {
                 };
                 print_line(&format!(
                     "{:<20} {:<10} {} · {}{asks}",
-                    chip.reference,
+                    if chip.board.is_empty() {
+                        &chip.reference
+                    } else {
+                        &chip.board
+                    },
                     chip.package,
                     chip.hardware(),
                     chip.tool.name()
@@ -852,7 +856,7 @@ fn run(arguments: Arguments) -> Result<bool> {
             }
             if chips.is_empty() {
                 return Err(format!(
-                    "No chip of an installed STM32CubeMX has {search} in its name. See \
+                    "No chip or board of an installed STM32CubeMX has {search} in its name. See \
                      `blinkwright doctor`."
                 ));
             }
@@ -867,11 +871,11 @@ fn run(arguments: Arguments) -> Result<bool> {
                 return Ok(true);
             }
             for starter in &starters {
-                print_line(&format!("{:<22} {}", starter.id, starter.hardware()));
+                print_line(&format!("{:<28} {}", starter.id, starter.hardware()));
             }
             if starters.is_empty() {
                 return Err(format!(
-                    "No STM32 with {words} in its name. Try fewer letters, such as G071. Chips \
+                    "No STM32 or board of ST with {words} in its name. Try fewer letters, such as G071. Chips \
                      with two Cortex-M cores or without flash need STM32CubeMX."
                 ));
             }
@@ -971,7 +975,8 @@ fn run(arguments: Arguments) -> Result<bool> {
                     ));
                 }
                 print_line(&format!(
-                    "\nAnd {} STM32 with ST's HAL. Find yours with `blinkwright starters --hal G071`",
+                    "\nAnd {} STM32 and boards of ST with the HAL. Find yours with \
+                     `blinkwright starters --hal G071`",
                     project::hal_starters().len()
                 ));
             }

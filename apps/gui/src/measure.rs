@@ -271,11 +271,38 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
                 picture(&format!("{name}-dark"), cx).await?;
                 cx.update(|window, cx| wizard.update(cx, |view, cx| view.next(window, cx)))?;
             }
+            // The boards of ST, and one with its light.
+            cx.update(|window, cx| {
+                wizard.update(cx, |view, cx| {
+                    view.go_back(window, cx);
+                    view.go_back(window, cx);
+                    view.go_back(window, cx);
+                    view.search("disco", window, cx);
+                    view.select(project::starter("stm32f072b-disco-hal").unwrap(), cx);
+                });
+            })?;
+            for name in ["board-targets", "board-application", "board-project"] {
+                picture(&format!("{name}-dark"), cx).await?;
+                cx.update(|window, cx| wizard.update(cx, |view, cx| view.next(window, cx)))?;
+            }
+            wait(cx, SETTLE * 4).await;
+            cx.update(|window, cx| {
+                Theme::change(ThemeMode::Light, Some(window), cx);
+                wizard.update(cx, |view, cx| view.go_back(window, cx));
+            })?;
+            for name in ["board-targets", "board-application", "board-project"] {
+                picture(name, cx).await?;
+                cx.update(|window, cx| wizard.update(cx, |view, cx| view.next(window, cx)))?;
+            }
+            wait(cx, SETTLE * 4).await;
             // Chips from CubeMX: one that needs its window, and one that does not.
             for (chip, name) in [("STM32H745ZI", "cube-window"), ("STM32G071RB", "cube")] {
                 cx.update(|window, cx| {
                     let chips = project::cube_chips();
-                    let chosen = chips.iter().find(|one| one.part == chip).cloned();
+                    let chosen = chips
+                        .iter()
+                        .find(|one| one.part == chip && one.board.is_empty())
+                        .cloned();
                     wizard.update(cx, |view, cx| {
                         view.go_back(window, cx);
                         view.set_catalog(chips, cx);

@@ -60,7 +60,7 @@ Project names start with an ASCII letter and contain up to 64 ASCII letters, dig
 | `nucleo-f031k6`, `nucleo-f401re`, `nucleo-f446re` | Bare-metal LED blink with reset clocks | Same CMake commands |
 | `nucleo-f031k6-hal` | HAL blink, STM32CubeF0 1.12.0 | Same CMake commands |
 | `nucleo-f401re-hal`, `nucleo-f446re-hal` | HAL blink, STM32CubeF4 1.28.3 | Same CMake commands |
-| `stm32g071rb-hal` and 1562 more | HAL with all drivers, see [any STM32 with ST's HAL](#any-stm32-with-sts-hal) | Same CMake commands |
+| `stm32g071rb-hal`, `nucleo-g071rb-hal` and 1756 more | HAL with all drivers, see [any STM32 with ST's HAL](#any-stm32-with-sts-hal) | Same CMake commands |
 | `nrf52dk/nrf52832` | Zephyr LED blink | `west build -b nrf52dk/nrf52832` |
 | `pico`, `pico2` | Pico SDK LED blink, see [Raspberry Pi Pico](#raspberry-pi-pico) | `cmake -B build -G Ninja -DPICO_BOARD=<id> && cmake --build build`, with `PICO_SDK_PATH` set |
 | `esp32c6-feather`, `esp32` | ESP-IDF serial greeting | `idf.py build` with the ESP-IDF environment active |
@@ -78,10 +78,14 @@ blinkwright new radio --board zephyr --zephyr-board nrf52840dk/nrf52840
 
 Nearly every STM32 has a starter of its own that needs no other program of ST. Choose the chip on the first page of a new project, and *Start · STM32 HAL* on the second. If you name the pin of a light, it blinks, and you see at once that the program runs.
 
+195 boards of ST, such as Nucleo, Discovery and the evaluation boards, are in the list of boards. Their light is known and blinks without a question. For 18 of them ST's files name no light on a pin of its own, and you can name one.
+
 ```sh
 blinkwright starters --hal G071                      # the names, with their memories
+blinkwright starters --hal DISCO                     # boards too
 blinkwright install cube-g0                          # the drivers of the family, once
 blinkwright new sensor --board stm32g071rb-hal --light PA5
+blinkwright new blinker --board nucleo-g071rb-hal
 ```
 
 MCP has `find_hal_starters`, and `light` in the options of `create_project`.
@@ -95,11 +99,12 @@ MCP has `find_hal_starters`, and `light` in the options of `create_project`.
 
 ### Any STM32 with CubeMX
 
-With STM32CubeMX or STM32CubeMX2 installed, the first page of a new project also lists all their chips. For a chip or board with a starter, the second page offers CubeMX beside the starters. The project then has a file for pins and clocks (`.ioc` or `.ioc2`), which CubeMX can open and change later.
+With STM32CubeMX or STM32CubeMX2 installed, the first page of a new project also lists all their chips, and the boards that STM32CubeMX knows. With a board, the lights, buttons and connections on it are already set up. For a chip or board with a starter, the second page offers CubeMX beside the starters. The project then has a file for pins and clocks (`.ioc` or `.ioc2`), which CubeMX can open and change later.
 
 ```sh
 blinkwright starters --chips G071                    # the names, with their packages
 blinkwright new sensor --chip STM32G071RBTx --git
+blinkwright new sensor --chip NUCLEO-G071RB           # with the pins of the board
 ```
 
 MCP has `find_cube_chips`, and `chip` in `create_project`.

@@ -5,6 +5,7 @@ use std::sync::LazyLock;
 
 /// Its first lines tell where the facts come from.
 const TABLE: &str = include_str!("../data/stm32.txt");
+const BOARDS: &str = include_str!("../data/boards.txt");
 const RAM: u32 = 0x2000_0000;
 
 pub struct Chip {
@@ -30,6 +31,42 @@ static CHIPS: LazyLock<Vec<Chip>> = LazyLock::new(|| read(TABLE));
 
 pub fn chips() -> &'static [Chip] {
     &CHIPS
+}
+
+/// A board of ST with one of the chips.
+pub struct Board {
+    /// Such as `NUCLEO-G071RB`.
+    pub name: &'static str,
+    /// For the command line, such as `nucleo-g071rb-hal`.
+    pub id: String,
+    pub label: String,
+    pub chip: &'static Chip,
+    /// The pin of a light that can blink.
+    pub light: Option<&'static str>,
+    /// How it feeds the core, if the chip has a choice.
+    supply: Option<String>,
+}
+
+static ALL_BOARDS: LazyLock<Vec<Board>> = LazyLock::new(|| {
+    let lines = BOARDS.lines().filter(|line| !line.starts_with('#'));
+    lines.filter_map(board).collect()
+});
+
+pub fn boards() -> &'static [Board] {
+    &ALL_BOARDS
+}
+
+fn board(line: &'static str) -> Option<Board> {
+    let mut words = line.split_whitespace();
+    let (name, chip, light) = (words.next()?, words.next()?, words.next()?);
+    Some(Board {
+        name,
+        id: format!("{}-hal", name.to_ascii_lowercase()),
+        label: format!("{name} · HAL"),
+        chip: chips().iter().find(|one| one.name == chip)?,
+        light: Some(light).filter(|pin| *pin != "-"),
+        supply: words.next().map(|name| format!(" USE_{name}")),
+    })
 }
 
 fn read(table: &'static str) -> Vec<Chip> {
@@ -98,7 +135,10 @@ impl Chip {
     /// How the core of an STM32H7 gets its voltage. It must be said once before
     /// the RAM is used. With a switching supply, only the board tells the
     /// answer, and a wrong one can lock the debugger out.
-    pub(crate) fn supply(&self) -> Option<&'static str> {
+    pub(crate) fn supply<'a>(&self, board: Option<&'a Board>) -> Option<&'a str> {
+        if let Some(own) = board.and_then(|board| board.supply.as_deref()) {
+            return Some(own);
+        }
         let has_choice =
             matches!(self.device, "STM32H725xx" | "STM32H735xx") || self.device.ends_with("xxQ");
         match (self.family, has_choice) {
@@ -157,7 +197,7 @@ pub(crate) fn pin(text: &str) -> Result<(char, u8), String> {
 mod tests {
     use std::collections::BTreeSet;
 
-    use super::{chips, pin};
+    use super::{boards, chips, pin};
 
     #[test]
     fn the_table_has_all_families_and_only_sensible_chips() {
@@ -189,6 +229,31 @@ mod tests {
             );
             assert!(tools::cube_package(chip.family).is_some(), "{name}");
         }
+    }
+
+    #[test]
+    fn every_board_has_a_chip_and_a_pin() {
+        let lines = super::BOARDS.lines().filter(|line| !line.starts_with('#'));
+        assert_eq!(boards().len(), lines.count());
+        let ids: BTreeSet<_> = boards().iter().map(|board| &board.id).collect();
+        assert_eq!(ids.len(), boards().len());
+        for board in boards() {
+            assert!(
+                board.light.is_none_or(|light| pin(light).is_ok()),
+                "{}",
+                board.name
+            );
+            let known = [" USE_PWR_DIRECT_SMPS_SUPPLY"];
+            let supply = board.supply.as_deref();
+            assert!(
+                supply.is_none_or(|own| known.contains(&own)),
+                "{}",
+                board.name
+            );
+        }
+        let find = |name: &str| boards().iter().find(|board| board.name == name).unwrap();
+        assert_eq!(find("NUCLEO-G071RB").light, Some("PA5"));
+        assert_eq!(find("NUCLEO-H7A3ZI-Q").chip.name, "STM32H7A3ZI-Q");
     }
 
     /// Those that Blinkwright has run on boards, from their data sheets.

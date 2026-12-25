@@ -1,0 +1,116 @@
+# Real projects of others, which `cargo xtask projects` downloads into
+# target/projects, on Windows C:\bw-projects, opens and builds. They are no part of Blinkwright. Each has a
+# fixed commit, so that a failure is a mistake of ours and not a change of theirs.
+#
+# folder      where the project is in the repository
+# files       what the build needs of a large repository. All of it without this
+# submodules  those that the build needs
+# made_with   what `blinkwright needs` may say about it. With `make`, a makefile is enough
+# import      arguments for `blinkwright import`, if `blinkwright needs` asks for it
+# settings    the text of blinkwright.toml: what the user would choose in the window
+
+[[project]]
+name = "cubemx-cmake"
+repository = "https://github.com/MaJerle/stm32-cube-cmake-vscode"
+commit = "ecd590de44ca974b69a6315fc5294ee1a65ca564"
+folder = "cube-ide-cmake-demo-proj"
+files = ["cube-ide-cmake-demo-proj"]
+made_with = ["STM32CubeMX"]
+
+[[project]]
+name = "cubemx-makefile"
+repository = "https://github.com/windsorschmidt/stm32h7-nucleo-h743zi-ethernet-lwip"
+commit = "a9f8a44e702db0fa6829b6ecb718d79ffe2954af"
+made_with = ["STM32CubeMX (makefile)", "a makefile"]
+
+[[project]]
+name = "stm32cubeide"
+repository = "https://github.com/miniwinwm/BluePillDemo"
+commit = "43e37783279b051ba844f5440408b417fc40ffec"
+folder = "BluePillDemo_ADC_Poll"
+files = ["BluePillDemo_ADC_Poll"]
+made_with = ["STM32CubeIDE"]
+
+# One example of ST, for three tools.
+[[project]]
+name = "st-cubeide"
+repository = "https://github.com/STMicroelectronics/STM32CubeF4"
+commit = "ff2098c3b8b1d8373edaa312f80a349f8e7309aa"
+folder = "Projects/STM32F401RE-Nucleo/Examples/UART/UART_Printf/STM32CubeIDE"
+files = ["Projects/STM32F401RE-Nucleo/Examples/UART/UART_Printf", "Drivers"]
+submodules = [
+  "Drivers/CMSIS/Device/ST/STM32F4xx",
+  "Drivers/STM32F4xx_HAL_Driver",
+  "Drivers/BSP/STM32F4xx-Nucleo",
+]
+made_with = ["STM32CubeIDE"]
+import = ["--configuration", "Release"]
+
+[[project]]
+name = "st-keil"
+repository = "https://github.com/STMicroelectronics/STM32CubeF4"
+commit = "ff2098c3b8b1d8373edaa312f80a349f8e7309aa"
+folder = "Projects/STM32F401RE-Nucleo/Examples/UART/UART_Printf/MDK-ARM"
+files = ["Projects/STM32F401RE-Nucleo/Examples/UART/UART_Printf", "Drivers"]
+submodules = [
+  "Drivers/CMSIS/Device/ST/STM32F4xx",
+  "Drivers/STM32F4xx_HAL_Driver",
+  "Drivers/BSP/STM32F4xx-Nucleo",
+]
+made_with = ["Keil µVision"]
+
+[[project]]
+name = "st-iar"
+repository = "https://github.com/STMicroelectronics/STM32CubeF4"
+commit = "ff2098c3b8b1d8373edaa312f80a349f8e7309aa"
+folder = "Projects/STM32F401RE-Nucleo/Examples/UART/UART_Printf/EWARM"
+files = ["Projects/STM32F401RE-Nucleo/Examples/UART/UART_Printf", "Drivers"]
+submodules = [
+  "Drivers/CMSIS/Device/ST/STM32F4xx",
+  "Drivers/STM32F4xx_HAL_Driver",
+  "Drivers/BSP/STM32F4xx-Nucleo",
+]
+made_with = ["IAR Embedded Workbench"]
+
+[[project]]
+name = "pico-sdk"
+repository = "https://github.com/raspberrypi/pico-examples"
+commit = "0d62f75bafc2c8120d3276c3343d1a9195e909e9"
+made_with = ["Pico SDK"]
+settings = """
+[build]
+command = "cmake -S . -B build -G Ninja && cmake --build build --target blink_simple"
+program = "build/blink_simple/blink_simple.elf"
+"""
+
+# With a board and a driver of its own.
+[[project]]
+name = "zephyr"
+repository = "https://github.com/zephyrproject-rtos/example-application"
+commit = "132244a40b18317b8c8049d5b6085cb4ad84a11a"
+folder = "app"
+made_with = ["Zephyr"]
+settings = """
+[target]
+board = "custom_plank"
+"""
+
+[[project]]
+name = "nrf-connect-sdk"
+repository = "https://github.com/nrfconnect/sdk-nrf"
+commit = "6df3695c42f7e3d0ae1d1a2632b3754c49e934f8"
+folder = "samples/bluetooth/peripheral_lbs"
+files = ["samples/bluetooth/peripheral_lbs"]
+made_with = ["nRF Connect SDK"]
+settings = """
+[target]
+board = "nrf52840dk/nrf52840"
+[build]
+zephyr = "ncs-3.4.3"
+"""
+
+[[project]]
+name = "esp-idf"
+repository = "https://github.com/espressif/esp-idf-template"
+commit = "fc07431210543a4a47ed2664d3f7f0a84e8a1b4f"
+made_with = ["ESP-IDF"]

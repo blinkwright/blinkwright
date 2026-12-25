@@ -183,10 +183,13 @@ impl<T: 'static> List<T> {
         self.found
     }
 
-    /// The only entry that is left.
-    pub fn only(&self) -> Option<&Entry<T>> {
-        let mut all = self.shown();
-        all.next().filter(|_| self.found == 1)
+    /// The only entry that is left, or the one with exactly this name. A search
+    /// for a chip also shows the boards with it.
+    pub fn only(&self, query: &str) -> Option<&Entry<T>> {
+        let query = query.trim();
+        let exact = |entry: &&Entry<T>| entry.name.eq_ignore_ascii_case(query);
+        let only = self.shown().next().filter(|_| self.found == 1);
+        only.or_else(|| self.shown().find(exact))
     }
 
     pub fn shown(&self) -> impl Iterator<Item = &Entry<T>> {
@@ -402,12 +405,12 @@ mod tests {
         let mut list = list();
         list.choose_maker(Some("NXP".into()));
         list.filter("f407", |_| true);
-        assert_eq!(list.only().unwrap().name, "STM32F407VG");
+        assert_eq!(list.only("").unwrap().name, "STM32F407VG");
         list.filter("nordic 840", |_| true);
         assert_eq!(list.len(), 2);
         list.filter("nrf52840 dk", |_| true);
         assert_eq!(list.rows[..], [Row::Entry(1)]);
         list.filter("", |_| false);
-        assert!(names(&list).is_empty() && list.only().is_none());
+        assert!(names(&list).is_empty() && list.only("").is_none());
     }
 }

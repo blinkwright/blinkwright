@@ -187,3 +187,28 @@ fn windows_misses_make_in_every_language() {
     let running = "make: *** No rule to make target 'make'.  Stop.\n";
     assert!(!is_make_missing(running));
 }
+
+/// From an example of ST, deep in its repository.
+#[test]
+fn tells_that_a_path_is_too_long_for_windows() {
+    let output = "[2/2] ar.exe qc libcmTC_6f711.a CMakeFiles/cmTC_6f711.dir/testCCompiler.c.obj\n\
+                  arm-none-eabi-ar.exe: libcmTC_6f711.a: error reading \
+                  CMakeFiles/cmTC_6f711.dir/testCCompiler.c.obj: No such file or directory\n";
+    let deep = PathBuf::from(format!("C:/{}", "folder/".repeat(25)));
+    assert!(
+        super::long_path(&deep, output)
+            .unwrap()
+            .contains("178 letters")
+    );
+    assert_eq!(super::long_path(&deep, "error: expected ';'"), None);
+    let short = Path::new("C:/work");
+    assert_eq!(super::long_path(short, output), None);
+    let list = "sensor.c:86:1: fatal error: opening dependency file \
+                zephyr\\drivers\\sensor.c.obj.d: No such file or directory\n";
+    assert!(super::long_path(short, list).is_some());
+    let header = "main.c:1:10: fatal error: sensor.h: No such file or directory\n";
+    assert_eq!(super::long_path(&deep, header), None);
+    let file = format!("C:/work/{}main.c", "folder/".repeat(36));
+    let output = format!("fatal error: {file}: No such file or directory");
+    assert!(super::long_path(short, &output).is_some());
+}

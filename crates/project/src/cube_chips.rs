@@ -1,7 +1,11 @@
 //! The chips for which STM32CubeMX or STM32CubeMX2 can start a project, from
 //! the files that both have on this computer.
 
-use std::{collections::BTreeSet, fs, path::Path};
+use std::{
+    collections::BTreeSet,
+    fs,
+    path::{Path, PathBuf},
+};
 
 use roxmltree::{Document, Node, ParsingOptions};
 use serde::Serialize;
@@ -29,6 +33,13 @@ impl CubeTool {
 /// One package of a chip, because the pins differ.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct CubeChip {
+    /// The board of ST that carries it, such as `NUCLEO-G071RB`. CubeMX then sets
+    /// up its lights, buttons and connections too. Empty for a chip alone.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub board: String,
+    /// The settings of ST for the board.
+    #[serde(skip)]
+    pub board_file: PathBuf,
     /// Such as `STM32G071RB`, which is what a debug probe needs.
     pub part: String,
     /// The name in CubeMX, such as `STM32G071RBTx`.
@@ -44,6 +55,14 @@ pub struct CubeChip {
 }
 
 impl CubeChip {
+    /// What the user looks for.
+    pub fn name(&self) -> &str {
+        match self.board.as_str() {
+            "" => &self.part,
+            board => board,
+        }
+    }
+
     /// How ST names the package with the drivers, as in `STM32Cube_FW_G0`.
     pub fn family(&self) -> &str {
         let code = self.part.get(5..).unwrap_or_default();
@@ -70,6 +89,8 @@ pub fn cube_chips() -> Vec<CubeChip> {
     let mut chips = Vec::new();
     if let Some(text) = tools::cube_mx().and_then(|_| read(&tools::cube_database()?)) {
         chips = families(&text);
+        let boards = boards(&chips);
+        chips.extend(boards);
     }
     if tools::cube_mx2().is_some() {
         let mut known = BTreeSet::new();
@@ -85,7 +106,16 @@ pub fn cube_chips() -> Vec<CubeChip> {
             chips.extend(new.filter(|chip| known.insert(chip.reference.clone())));
         }
     }
-    chips.sort_by(|a, b| (&a.part, &a.reference).cmp(&(&b.part, &b.reference)));
+    chips.sort_by(|a, b| {
+        let key = |chip: &'_ CubeChip| {
+            (
+                chip.board.clone(),
+                chip.part.clone(),
+                chip.reference.clone(),
+            )
+        };
+        key(a).cmp(&key(b))
+    });
     chips
 }
 
@@ -93,11 +123,14 @@ pub fn cube_chips() -> Vec<CubeChip> {
 pub fn find_cube_chips(search: &str) -> Vec<CubeChip> {
     let search = search.trim().to_ascii_uppercase();
     let mut chips = cube_chips();
-    chips.retain(|chip| chip.reference.to_ascii_uppercase().contains(&search));
+    chips.retain(|chip| {
+        let is_in = |name: &str| name.to_ascii_uppercase().contains(&search);
+        is_in(&chip.reference) || is_in(&chip.board)
+    });
     chips
 }
 
-/// The chip that the user names, with or without its package.
+/// The chip that the user names, with or without its package, or a board of ST.
 pub fn cube_chip(name: &str) -> Result<CubeChip, String> {
     pick(cube_chips(), name)
 }
@@ -114,14 +147,18 @@ fn pick(chips: Vec<CubeChip>, name: &str) -> Result<CubeChip, String> {
     let is_it = |own: &str| own.eq_ignore_ascii_case(name);
     let mut found: Vec<_> = chips
         .into_iter()
-        .filter(|c| is_it(&c.part) || is_it(&c.reference))
+        .filter(|c| match c.board.as_str() {
+            "" => is_it(&c.part) || is_it(&c.reference),
+            board => is_it(board),
+        })
         .collect();
     if let Some(index) = found.iter().position(|chip| is_it(&chip.reference)) {
         return Ok(found.swap_remove(index));
     }
     match found.as_slice() {
         [] => Err(format!(
-            "The installed STM32CubeMX does not know {name}. Write a chip such as STM32G071RB."
+            "The installed STM32CubeMX does not know {name}. Write a chip such as STM32G071RB, or a \
+             board such as NUCLEO-G071RB."
         )),
         [_] => Ok(found.remove(0)),
         several => {
@@ -148,6 +185,47 @@ fn parse(text: &str) -> Option<Document<'_>> {
         ..Default::default()
     };
     Document::parse_with_options(text, options).ok()
+}
+
+/// The boards of ST in STM32CubeMX, with one of these chips.
+fn boards(chips: &[CubeChip]) -> Vec<CubeChip> {
+    let database = tools::cube_database();
+    // db/mcu/families.xml
+    let folder = database.as_deref().and_then(|file| file.ancestors().nth(2));
+    let folder = folder.map(|db| db.join("plugins/boardmanager/boards"));
+    let files = folder.and_then(|folder| fs::read_dir(folder).ok());
+    let mut boards: Vec<CubeChip> = Vec::new();
+    for file in files.into_iter().flatten().flatten() {
+        // Others are the same board without its peripherals, or with TrustZone.
+        let name = file.file_name();
+        if !name.to_string_lossy().ends_with("_Board_AllConfig.ioc") {
+            continue;
+        }
+        let new = read(&file.path()).and_then(|text| board(&text, &file.path(), chips));
+        boards.extend(new.filter(|new| boards.iter().all(|one| one.board != new.board)));
+    }
+    boards
+}
+
+fn board(settings: &str, file: &Path, chips: &[CubeChip]) -> Option<CubeChip> {
+    let mut lines = settings.lines().filter_map(|line| line.split_once('='));
+    let mut value = |name: &str| {
+        let mut lines = lines.by_ref().filter(|(key, _)| *key == name);
+        lines.next().map(|(_, value)| value.trim().to_owned())
+    };
+    // The lines are in the order of the alphabet.
+    let reference = value("Mcu.UserName")?;
+    let board = value("board")?;
+    let is_plain = |c: u8| c.is_ascii_alphanumeric() || c == b'-';
+    if board.is_empty() || !board.bytes().all(is_plain) {
+        return None;
+    }
+    let chip = chips.iter().find(|chip| chip.reference == reference)?;
+    Some(CubeChip {
+        board,
+        board_file: file.to_owned(),
+        ..chip.clone()
+    })
 }
 
 /// The database of STM32CubeMX.
@@ -182,6 +260,8 @@ fn chip_of_family(chip: Node) -> Option<CubeChip> {
     // About TrustZone, or about the memory protection of a Cortex-M7.
     let asks = |core: &&str| ["Cortex-M7", "Cortex-M33", "Cortex-M55"].contains(core);
     Some(CubeChip {
+        board: String::new(),
+        board_file: PathBuf::new(),
         part: part.to_owned(),
         reference: name("RefName")?.to_owned(),
         package: chip.attribute("PackageName").unwrap_or_default().to_owned(),
@@ -234,6 +314,8 @@ fn chip_of_pack(variant: Node) -> Option<CubeChip> {
         banks.filter_map(number).max().unwrap_or(0) / 1024
     };
     Some(CubeChip {
+        board: String::new(),
+        board_file: PathBuf::new(),
         part: part_number(reference)?,
         reference: reference.to_owned(),
         package: String::new(),
@@ -290,6 +372,20 @@ mod tests {
                 .contains("Install")
         );
         assert!(families("no xml").is_empty());
+
+        let ioc = "Mcu.UserName=STM32G071RBTx\nPA5.GPIO_Label=LED_GREEN\nboard=NUCLEO-G071RB\n";
+        let file = Path::new("a_Board_AllConfig.ioc");
+        let nucleo = board(ioc, file, &chips).unwrap();
+        assert_eq!(
+            (nucleo.name(), nucleo.part.as_str()),
+            ("NUCLEO-G071RB", "STM32G071RB")
+        );
+        assert!(board(&ioc.replace("NUCLEO", "a b"), file, &chips).is_none());
+        assert!(board("Mcu.UserName=STM32G071RBTx\n", file, &chips).is_none());
+        // The board does not stand in the way of its chip.
+        let all = vec![chips[0].clone(), nucleo];
+        assert_eq!(pick(all.clone(), "STM32G071RB").unwrap().board, "");
+        assert_eq!(pick(all, "nucleo-g071rb").unwrap().board, "NUCLEO-G071RB");
     }
 
     #[test]

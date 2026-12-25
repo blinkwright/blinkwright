@@ -1190,7 +1190,7 @@ const TOOLS: &[Tool] = &[
         name: "find_hal_starters",
         title: "Find an STM32 for ST's HAL",
         level: Level::Observe,
-        description: "Starters for STM32 chips with ST's HAL, by a part of the name such as G071. No other program of ST is needed. Give `id` to create_project as board. Returns up to 50.",
+        description: "Starters for STM32 chips and boards of ST with the HAL, by a part of the name such as G071 or DISCO. A board blinks its own light. No other program of ST is needed. Give `id` to create_project as board. Returns up to 50.",
         properties: || json!({"search":{"type":"string"}}),
         required: &["search"],
         run: |_, arguments| {
@@ -1208,7 +1208,7 @@ const TOOLS: &[Tool] = &[
         name: "find_cube_chips",
         title: "Find chips for CubeMX",
         level: Level::Observe,
-        description: "STM32 chips for which the installed STM32CubeMX or STM32CubeMX2 can create a project, by a part of the name. With `asks`, CubeMX needs its window, and create_project refuses. Returns up to 50.",
+        description: "STM32 chips, and boards of ST, for which the installed STM32CubeMX or STM32CubeMX2 can create a project, by a part of the name. With `asks`, CubeMX needs its window, and create_project refuses. Returns up to 50.",
         properties: || json!({"search":{"type":"string","description":"Such as G071"}}),
         required: &["search"],
         run: |_, arguments| {
@@ -1509,7 +1509,7 @@ const TOOLS: &[Tool] = &[
         description: "Create a new child folder of the current workspace, either from a starter with `board`, or with `chip` by STM32CubeMX or STM32CubeMX2, which then writes a file for pins and clocks. Search the names of chips with find_cube_chips and boards of Zephyr with find_zephyr_boards. Does not install tools, switch projects or program a chip.",
         properties: || {
             json!({"name":{"type":"string"},
-            "chip":{"type":"string","description":"In place of board, such as STM32G071RB or STM32G071RBTx. Without options"},
+            "chip":{"type":"string","description":"In place of board, such as STM32G071RB or STM32G071RBTx, or a board of ST from find_cube_chips such as NUCLEO-G071RB. Without options"},
             "board":{"type":"string","description":BOARD},
             "options":{"type":"object","additionalProperties":false,"properties":{
                 "zephyr_board":{"type":"string","description":"For the starter zephyr. Search it with find_zephyr_boards"},"blink":{"type":"boolean","description":"Let the light of the Zephyr board blink"},"light":{"type":"string","description":"Pin of a light that blinks, such as PA5, for a starter of find_hal_starters. Ask the user or read the schematic, do not guess"},"release":{"type":"boolean"},"probe":{"enum":["auto","jlink","stlink"]},

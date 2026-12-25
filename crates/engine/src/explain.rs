@@ -55,6 +55,9 @@ pub(crate) fn zephyr(folder: &Path, workspace: Option<&Path>, output: &str) -> E
 pub(crate) fn other(folder: &Path, output: &str) -> Vec<String> {
     let mut hints: Vec<_> = moved(output).into_iter().collect();
     hints.extend(part_of_another(folder, output));
+    if cfg!(windows) {
+        hints.extend(long_path(folder, output));
+    }
     hints.extend(missing_compiler(output));
     hints.extend(no_make(output));
     hints.extend(undeclared(output));
@@ -98,6 +101,39 @@ fn part_of_another(folder: &Path, output: &str) -> Option<String> {
         format!(
             "This folder is only a part of a larger project. Open the folder above it: {}",
             above.display()
+        )
+    })
+}
+
+/// GCC for Windows writes no file whose path has 260 letters or more, and says
+/// nothing about it. The next program then misses the file.
+fn long_path(folder: &Path, output: &str) -> Option<String> {
+    const LONGEST: usize = 259;
+    // Below `build`, where CMake tries the compiler.
+    const TRIAL: usize = 90;
+    let length = folder.as_os_str().len();
+    let mut words = output.split(['"', '\'', ' ', '\n', '\r']);
+    let is_path = |word: &str| {
+        word.get(1..3)
+            .is_some_and(|start| [":/", ":\\"].contains(&start))
+    };
+    let missing = output
+        .lines()
+        .filter(|line| line.contains("No such file or directory"));
+    // Not a header, which a project can miss in any folder.
+    let lacks_object = missing
+        .clone()
+        .any(|line| line.contains(".obj:") || line.contains(".o:"));
+    // GCC could not create it. The folder is there, so only the length is left.
+    let mut lacks_list = missing.map(|line| line.contains("opening dependency file"));
+    let is_too_long = lacks_list.any(|is_it| is_it)
+        || (lacks_object && length + TRIAL > LONGEST)
+        || words.any(|word| is_path(word) && word.chars().count() > LONGEST);
+    (output.contains("No such file or directory") && is_too_long).then(|| {
+        format!(
+            "The path of this folder is too long for the compiler on Windows: it has {length} \
+             letters, and the names of the built files come after it. Move the project to a \
+             shorter folder, such as C:\\work."
         )
     })
 }

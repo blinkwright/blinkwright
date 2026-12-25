@@ -376,14 +376,13 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** Open a folder made with another tool, see what it needs, get that with one button, and build. For STM32, Nordic, Raspberry Pi Pico and ESP32.
 
-3 of 8 functions done, 2 in preview.
+4 of 8 functions done, 2 in preview.
 
 ### Work to do
 
 1. Build projects of Keil and IAR with their own program if it is installed. With the Arm GNU compiler, compiled libraries, assembly, unusual linker files and the part of FreeRTOS for GCC are still missing.
 2. Install a whole SDK and several tools from an opened project on Linux too.
-3. Open and build a fixed list of real projects from GitHub as a test: STM32CubeMX with CMake and with a makefile, STM32CubeIDE, Keil, IAR, nRF Connect SDK, Zephyr, Pico SDK and ESP-IDF.
-4. Walk through each page as a beginner and as a professional, or better with people of both kinds.
+3. Walk through each page as a beginner and as a professional, or better with people of both kinds.
 
 ### Functions
 
@@ -393,5 +392,5 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [ ] Build projects of Keil and IAR with the Arm GNU compiler *(preview)*
 - [ ] Build projects of Keil and IAR with their own compiler, for those who have a licence
 - [x] Open projects with a makefile, such as those of STM32CubeMX, without a build command
-- [ ] A list of real projects from GitHub that are opened and built as a test
+- [x] A list of real projects from GitHub that are opened and built as a test
 - [ ] One clear next step for beginners, and all details one click away for professionals

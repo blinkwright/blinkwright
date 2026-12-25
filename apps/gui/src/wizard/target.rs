@@ -26,8 +26,10 @@ impl Target {
     pub fn is_kind(&self, kind: usize) -> bool {
         match (kind, self) {
             (1, Self::Starter(s)) => s.board().is_none() && !s.emulated() && !s.chip.is_empty(),
+            (1, Self::Cube(chip)) => chip.board.is_empty(),
             (1, target) => !matches!(target, Self::Board(_)),
             (2, Self::Starter(s)) => s.board().is_some() || s.chip.is_empty(),
+            (2, Self::Cube(chip)) => !chip.board.is_empty(),
             (2, target) => matches!(target, Self::Board(_)),
             (3, Self::Starter(s)) => s.emulated(),
             (3, _) => false,
@@ -98,7 +100,8 @@ fn starter(starter: &'static Starter) -> Entry<Target> {
     .also(&words)
 }
 
-/// Any STM32. A starter above can have the same name, and then it leads to both.
+/// Any STM32 or board of ST. A starter above can have the same name, and then it
+/// leads to both.
 fn hal(starter: &'static Starter) -> Entry<Target> {
     Entry::new(
         Target::Starter(starter),
@@ -129,8 +132,11 @@ fn board(board: &ZephyrBoard) -> Entry<Target> {
 fn cube(chip: &CubeChip) -> Entry<Target> {
     Entry::new(
         Target::Cube(chip.clone()),
-        chip.part.clone(),
-        format!("{} · {}", chip.hardware(), chip.tool.name()),
+        chip.name().to_owned(),
+        match chip.board.as_str() {
+            "" => format!("{} · {}", chip.hardware(), chip.tool.name()),
+            _ => format!("{} · {} · {}", chip.part, chip.hardware(), chip.tool.name()),
+        },
         tools::maker_of(&chip.part).unwrap_or(""),
         &tools::family(&chip.part),
     )
@@ -212,6 +218,8 @@ mod tests {
         assert_eq!(first_id(1, "ESP32-S3"), Some("esp32s3"));
         assert_eq!(first_id(2, "401re"), Some("nucleo-f401re"));
         assert_eq!(first_id(2, "401re hal"), Some("nucleo-f401re"));
+        assert_eq!(first_id(2, "g071rb"), Some("nucleo-g071rb-hal"));
+        assert_eq!(first_id(2, "f407g-disc1"), Some("stm32f407g-disc1-hal"));
         assert_eq!(first_id(1, "401re"), Some("stm32f401re"));
         // One entry for a chip, also if it has two starters.
         assert_eq!(first_id(1, "g071rb"), Some("stm32g071rb-hal"));

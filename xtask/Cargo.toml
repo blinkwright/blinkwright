@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
-description = "Development tasks: cargo xtask check | features | hardware | app | package | notes | update-file | clean"
+description = "Development tasks: cargo xtask check | features | hardware | app | package | notes | update-file | projects | clean"
 
 [dependencies]
 serde.workspace = true

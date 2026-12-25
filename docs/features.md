@@ -2,7 +2,7 @@
 
 # Features
 
-**174 of 205 done**, 16 in preview. The order of work is in the [roadmap](roadmap.md).
+**175 of 205 done**, 16 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -193,7 +193,7 @@
 
 ## Build and flash
 
-39 of 51 done
+40 of 51 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -234,7 +234,7 @@
 | New Zephyr project for any Nordic board of the installed Zephyr<br><sub>An empty program or a blinking light. Built with Zephyr 4.5 on macOS for boards with an nRF51, nRF52, nRF53, nRF54L, nRF54H and nRF91, not run on them. A chip without a board needs a board of your own, which Blinkwright can make</sub> | [● Done](../crates/tools/src/boards.rs) | Targets and project settings |
 | New Zephyr projects for the boards of other manufacturers<br><sub>The same list and generator as for Nordic. Built only for the NUCLEO-F401RE, not run on it. The last page names drivers that the installed Zephyr lacks</sub> | ◐ Preview | Targets and project settings |
 | STM32 HAL blink starters with pinned CubeF0 and CubeF4 packages<br><sub>Those for the F031K6, F401RE and F446RE ran on their boards: the LED pin changed every 500 ms</sub> | [● Done](../crates/engine/tests/stm32.rs) | Build and projects |
-| STM32 HAL projects for all families, without STM32CubeMX<br><sub>1563 chips of 22 families, with ST's drivers at a fixed version, startup file and memory layout, and a blinking light on a pin of choice. The clock is the one after a reset. A program was built for each of the 262 headers. Those for four families ran on emulated chips, and one ran on a NUCLEO-F401RE. Left out: chips with a Cortex-M7 and M4, those without flash, the WB0, WL3 and N6, and families with ST's second HAL</sub> | [● Done](../crates/engine/tests/stm32.rs) | Build and projects |
+| STM32 HAL projects for all families, without STM32CubeMX<br><sub>1563 chips of 22 families, with ST's drivers at a fixed version, startup file and memory layout, and a blinking light on a pin of choice. The clock is the one after a reset. A program was built for each of the 262 headers. Those for four families ran on emulated chips, and one ran on a NUCLEO-F401RE. 195 boards of ST blink their own light, and a program was built for each. Left out: chips with a Cortex-M7 and M4, those without flash, the WB0, WL3 and N6, and families with ST's second HAL</sub> | [● Done](../crates/engine/tests/stm32.rs) | Build and projects |
 | Open STM32CubeMX projects that use CMake<br><sub>Confirm the chip before the import, open the .ioc file in CubeMX, and let CubeMX 6 generate the code again without its window. Tried with CubeMX 6.19 on macOS and Windows</sub> | [● Done](../crates/client/src/cubemx.rs) | Build and projects |
 | Flash and RAM use by region, file and symbol | [● Done](../apps/cli/tests/starters.rs) | Build and projects |
 | Stack use by call path, without running<br><sub>Arm Cortex-M and 32-bit RISC-V. Compared with GCC for M0, M4, M33 and six kinds of RISC-V. Calls through pointers, recursion and the ROM are named, not counted</sub> | [● Done](../crates/project/src/stack/tests.rs) | Trace and timing |
@@ -245,7 +245,7 @@
 | Build projects of Keil and IAR with the Arm GNU compiler<br><sub>The import writes a startup file and a linker script from those of the project. Two of the built programs were started with the emulated chip, none on a board. Compiled libraries and assembly are left out with a note. Chips other than STM32 only from Keil</sub> | ◐ Preview | Open any project |
 | Build projects of Keil and IAR with their own compiler, for those who have a licence | ○ Planned | Open any project |
 | Open projects with a makefile, such as those of STM32CubeMX, without a build command<br><sub>Tried by building real projects on macOS, none was run on a board. Windows has no make, so there the makefile of STM32CubeMX is imported for CMake. That was tried on Windows with a small project of ours. Projects of the nRF5 SDK were not built, because none was here with its SDK</sub> | [● Done](../apps/cli/tests/starters.rs) | Open any project |
-| A list of real projects from GitHub that are opened and built as a test | ○ Planned | Open any project |
+| A list of real projects from GitHub that are opened and built as a test<br><sub>`cargo xtask projects` with the ten of `projects.toml`: STM32CubeMX with CMake and with a makefile, STM32CubeIDE, Keil, IAR, the nRF Connect SDK, Zephyr, the Pico SDK and ESP-IDF. It needs the network and the SDKs, so nothing runs it by itself. All were built on Windows, and all but the one for the nRF Connect SDK on Linux. None was run on a board</sub> | [● Done](../xtask/src/projects.rs) | Open any project |
 | One clear next step for beginners, and all details one click away for professionals<br><sub>Tried with people of both kinds, or at least by walking through each path as one of them</sub> | ○ Planned | Open any project |
 | Import STM32CubeIDE, Keil and IAR projects<br><sub>STM32CubeIDE projects get CMake files: 55 of 56 from GitHub were built, none was run. Those of Keil and IAR get them too if possible, or only the settings to debug</sub> | ◐ Preview | More hardware |
 

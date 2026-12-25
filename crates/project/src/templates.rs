@@ -1,7 +1,7 @@
 //! Offline starters. All clients share the same catalog and validation.
 use crate::{
     Project,
-    hal::{self, Chip},
+    hal::{self, Board, Chip},
 };
 use serde::Serialize;
 use std::{
@@ -37,8 +37,8 @@ enum Recipe {
         layout: Layout,
         blink: bool,
     },
-    /// Any chip, with all drivers of ST.
-    Hal(&'static Chip),
+    /// Any chip or board of ST, with all its drivers.
+    Hal(&'static Chip, Option<&'static Board>),
     Zephyr {
         blink: bool,
     },
@@ -307,11 +307,11 @@ const fn pico(id: &'static str, label: &'static str, chip: &'static str) -> Star
 }
 
 static HAL_STARTERS: LazyLock<Vec<Starter>> = LazyLock::new(|| {
-    let starter = |chip: &'static Chip| {
+    let starter = |id, label, chip: &'static Chip, board| {
         let package = tools::cube_package(chip.family)?;
         Some(Starter {
-            id: &chip.id,
-            label: &chip.label,
+            id,
+            label,
             chip: chip.part(),
             framework: "stm32-hal",
             cube: Some(Cube {
@@ -320,20 +320,25 @@ static HAL_STARTERS: LazyLock<Vec<Starter>> = LazyLock::new(|| {
                 device: chip.device,
             }),
             tools: "Arm GNU, CMake, Ninja, ST's drivers of the family. ST-LINK programming needs STM32CubeProgrammer",
-            recipe: Recipe::Hal(chip),
+            recipe: Recipe::Hal(chip, board),
         })
     };
-    hal::chips().iter().filter_map(starter).collect()
+    let chips = hal::chips().iter();
+    let chips = chips.map(|chip| starter(chip.id.as_str(), chip.label.as_str(), chip, None));
+    let boards = hal::boards().iter();
+    let boards = boards.map(|one| starter(&one.id, &one.label, one.chip, Some(one)));
+    chips.chain(boards).flatten().collect()
 });
 
-/// Those with this in the name of the chip.
+/// Those with this in the name of the chip or the board.
 pub fn find_hal_starters(search: &str) -> Vec<&'static Starter> {
     let search = search.trim().to_ascii_lowercase();
     let all = hal_starters().iter();
     all.filter(|one| one.id.contains(&search)).collect()
 }
 
-/// One for each STM32, with ST's HAL. There are too many to list them all.
+/// One for each STM32 and each board of ST, with the HAL. There are too many to
+/// list them all.
 pub fn hal_starters() -> &'static [Starter] {
     &HAL_STARTERS
 }
@@ -379,12 +384,15 @@ impl Starter {
     }
 
     pub fn stm32(self) -> bool {
-        matches!(self.recipe, Recipe::Stm32 { .. } | Recipe::Hal(_))
+        matches!(self.recipe, Recipe::Stm32 { .. } | Recipe::Hal(..))
     }
 
-    /// Whether its light can be on any pin, which the user names.
+    /// Whether nothing knows the pin of its light, so the user can name it.
     pub fn has_free_light(self) -> bool {
-        matches!(self.recipe, Recipe::Hal(_))
+        match self.recipe {
+            Recipe::Hal(_, board) => board.is_none_or(|board| board.light.is_none()),
+            _ => false,
+        }
     }
 
     /// Board recipes must never be offered for an arbitrary PCB with the same MCU.
@@ -393,6 +401,7 @@ impl Starter {
             Recipe::Stm32 { blink: true, .. } => {
                 Some(self.id.strip_suffix("-hal").unwrap_or(self.id))
             }
+            Recipe::Hal(_, board) => Some(board?.name),
             Recipe::Zephyr { blink: true } | Recipe::Pico => Some(self.id),
             Recipe::Esp if self.id.ends_with("-feather") => Some(self.id),
             _ => None,
@@ -404,7 +413,7 @@ impl Starter {
             Some(board) => board.to_ascii_uppercase(),
             None if self.emulated() => "QEMU · STM32F407".into(),
             None if self.chip.is_empty() => "Custom Zephyr board".into(),
-            None if let Recipe::Hal(chip) = self.recipe => chip.name.clone(),
+            None if let Recipe::Hal(chip, _) = self.recipe => chip.name.clone(),
             None => self.chip.into(),
         }
     }
@@ -425,8 +434,8 @@ impl Starter {
                 layout.flash,
                 layout.ram
             ),
-            Recipe::Hal(chip) => format!(
-                "{} · {}K flash · {}K RAM",
+            Recipe::Hal(chip, _) => format!(
+                "{board}{} · {}K flash · {}K RAM",
                 chip.core(),
                 chip.flash_kib,
                 chip.ram_kib
@@ -451,7 +460,11 @@ impl Starter {
                 "Blink · STM32 HAL",
                 "Toggle the board LED using the ST firmware package.",
             ),
-            Recipe::Hal(_) => (
+            Recipe::Hal(_, Some(board)) if board.light.is_some() => (
+                "Blink · STM32 HAL",
+                "Toggle the board LED, with all drivers of ST.",
+            ),
+            Recipe::Hal(..) => (
                 "Start · STM32 HAL",
                 "With all drivers of ST, and a blinking light if you name its pin.",
             ),
@@ -487,7 +500,7 @@ impl Starter {
             Recipe::Zephyr { .. } => crate::System::Zephyr,
             Recipe::Esp => crate::System::EspIdf,
             Recipe::Pico => crate::System::Pico,
-            Recipe::Stm32 { .. } | Recipe::Hal(_) | Recipe::Demo => crate::System::Other,
+            Recipe::Stm32 { .. } | Recipe::Hal(..) | Recipe::Demo => crate::System::Other,
         }
     }
 
@@ -559,7 +572,7 @@ impl Creation {
             );
         }
         if !self.light.is_empty() {
-            if !s.has_free_light() {
+            if !matches!(s.recipe, Recipe::Hal(..)) {
                 return Err(
                     "Only a project for a chip with ST's HAL lets you name the pin of a light, \
                      such as stm32g071rb-hal."
@@ -757,9 +770,9 @@ fn generate(
             start_stm32(files, &mut project, options)?;
             generate_stm32(files, name, layout, starter, blink, options)?;
         }
-        Recipe::Hal(chip) => {
+        Recipe::Hal(chip, board) => {
             start_stm32(files, &mut project, options)?;
-            generate_hal(files, name, chip, starter, options)?;
+            generate_hal(files, name, (chip, board), starter, options)?;
         }
         Recipe::Zephyr { blink } => {
             let has_blink = blink || options.blink;
@@ -874,7 +887,7 @@ fn hal_cmake(cube: Cube, drivers: &str, rest: &str) -> String {
 fn generate_hal(
     files: &mut Files<'_>,
     name: &str,
-    chip: &Chip,
+    (chip, board): (&Chip, Option<&Board>),
     starter: &Starter,
     options: &Creation,
 ) -> io::Result<()> {
@@ -893,7 +906,7 @@ fn generate_hal(
     let cmake = crate::compiler::patch(Path::new("CMakeLists.txt"), &cmake, linker)
         .map_err(io::Error::other)?;
     let drivers = cube.drivers(files, Some(&startup))?;
-    let note = match chip.supply() {
+    let note = match chip.supply(board) {
         Some(_) => "",
         None => {
             "# Name how your board feeds the core, such as USE_PWR_DIRECT_SMPS_SUPPLY. All\n\
@@ -903,7 +916,7 @@ fn generate_hal(
     };
     let rest = include_str!("../templates/hal_all.cmake")
         .replace("@CORE_NAME@", chip.core_name())
-        .replace("@SUPPLY@", chip.supply().unwrap_or(""))
+        .replace("@SUPPLY@", chip.supply(board).unwrap_or(""))
         .replace("@SUPPLY_NOTE@", note)
         .replace("@STARTUP@", &startup)
         .replace("@MISSING@", &chip.missing().join(" "));
@@ -924,7 +937,12 @@ fn generate_hal(
         files.add(&format!("src/stm32{lower}xx_hal_conf.h"), &text)?;
     }
     files.add("src/runtime.c", include_str!("../templates/hal_runtime.c"))?;
-    files.add("src/main.c", &hal_main(&lower, &options.light)?)?;
+    let own = board.and_then(|board| board.light).unwrap_or_default();
+    let light = match options.light.as_str() {
+        "" => own,
+        wanted => wanted,
+    };
+    files.add("src/main.c", &hal_main(&lower, light)?)?;
     let (heap, stack) = chip.reserve();
     let script = include_str!("../templates/hal.ld")
         .replace("@CHIP@", &chip.name)
@@ -1111,7 +1129,7 @@ mod tests {
             ..Default::default()
         };
         for starter in hal_starters() {
-            let Recipe::Hal(chip) = starter.recipe else {
+            let Recipe::Hal(chip, _) = starter.recipe else {
                 panic!("{} has another recipe", starter.id);
             };
             if !devices.insert(chip.device) {

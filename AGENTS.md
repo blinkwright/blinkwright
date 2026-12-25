@@ -15,7 +15,7 @@ Blinkwright IDE is an open-source IDE for microcontroller firmware, written in R
 | How a release is made | [docs/release.md](docs/release.md) |
 | Commands, project file, MCP tools | [docs/commands.md](docs/commands.md) |
 | What other tools do, and sources | [docs/research.md](docs/research.md) |
-| Programs to test with | [firmware](firmware/README.md) |
+| Programs to test with | [firmware](firmware/README.md), and `projects.toml` for those of others |
 
 ## Goals
 
@@ -34,6 +34,7 @@ cargo xtask package                             # package of this system in targ
 cargo xtask check                               # before every commit
 cargo xtask features                            # after a change of features.toml
 cargo xtask hardware                            # after a change of hardware.toml
+cargo xtask projects                            # opens and builds real projects from GitHub, see projects.toml
 cargo xtask clean                               # when target/debug takes too much space
 blinkwright -C firmware/boards/f446re test-board   # tests a real board
 ```
@@ -138,7 +139,8 @@ The interface is what makes Blinkwright better than other IDEs, so clarity comes
 - An emulated ESP32-S3 needs `CONFIG_ESP_CONSOLE_SECONDARY_NONE=y`. After another `chip`, delete `sdkconfig` and `build`.
 - Clang describes `s1` as the second half of `d0`, and keeps the addresses of variables in a table. GCC does neither, so test changes of `crates/symbols` also with `sample-clang-O2.elf`. Without a linker script, LLVM's linker fills the gap between flash and RAM, and the ELF file has 134 MB.
 - The tests with Arm's LLVM compiler are skipped if it is not installed: `blinkwright install llvm`.
-- GCC for Windows finds no file if the way to it has 260 letters or more, also with long paths allowed in Windows. It writes that way with many `..`, so its own folder must be short. See `idf_tools` in `crates/tools/src/platforms.rs`.
+- GCC for Windows finds no file if the way to it has 260 letters or more, also with long paths allowed in Windows. It writes that way with many `..`, so its own folder must be short. Of a project that lies too deep it only says `opening dependency file`, which `long_path` in `crates/engine/src/explain.rs` explains. See `idf_tools` in `crates/tools/src/platforms.rs`.
+- Without `config load`, some boards of ST cannot be taken from STM32CubeMX: its command `loadboard` never returns for them, such as the NUCLEO-F446RE. See `create_first` in `crates/client/src/cubemx.rs`.
 - ESP-IDF refuses to work if it sees `MSYSTEM`, the variable of Git Bash. Programs started from there inherit it.
 - On Windows, a program that was started with Ctrl-C switched off passes this on to all its children. `allow_ctrl_c` in `crates/terminal` switches it on again before the shell starts.
 - On Windows, a serial port on USB sends the line RTS to the chip only when DTR is set after it. Without that, an ESP32 is not reset, and no error tells it. See `reset_esp` in `crates/serial`.

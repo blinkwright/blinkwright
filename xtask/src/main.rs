@@ -8,6 +8,7 @@ mod hardware;
 mod licences;
 mod notes;
 mod package;
+mod projects;
 mod update_file;
 
 use std::{env, path::Path, process::ExitCode};
@@ -23,10 +24,11 @@ fn main() -> ExitCode {
         Some("package") => package::run(root, env::args().nth(2).as_deref()),
         Some("notes") => notes::run(root, env::args().nth(2).as_deref()),
         Some("update-file") => update_file::run(env::args().nth(2).as_deref()),
+        Some("projects") => projects::run(root, env::args().nth(2).as_deref()),
         Some("clean") => clean::run(root),
         _ => Err(
             "usage: cargo xtask check | features | hardware | app | package | notes | \
-             update-file | clean"
+             update-file | projects | clean"
                 .into(),
         ),
     };

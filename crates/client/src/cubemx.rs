@@ -76,7 +76,7 @@ pub fn create(
         return Err(format!(
             "STM32CubeMX asks something about the {} in its window. Create the \
              project there with the toolchain CMake, then open its folder.",
-            chip.part
+            chip.name()
         ));
     }
     let parent = dunce::canonicalize(parent)
@@ -109,18 +109,31 @@ fn create_first(
 ) -> Result<Created, String> {
     let file = folder.join(format!("{name}.ioc"));
     let parent = quoted(folder.parent().unwrap_or(folder))?;
+    let copy = folder.join("board-of-st.ioc");
+    let load = match chip.board.as_str() {
+        "" => format!("load {}", chip.reference),
+        // `loadboard` does the same, but never returns for some boards.
+        _ => {
+            fs::copy(&chip.board_file, &copy)
+                .map_err(|error| format!("Cannot read ST's file for {}: {error}", chip.board))?;
+            format!("config load {}", quoted(&copy)?)
+        }
+    };
     let script = format!(
-        "load {}\nproject name {name}\nproject toolchain CMake\nproject path {parent}\n\
+        "{load}\nproject name {name}\nproject toolchain CMake\nproject path {parent}\n\
          config saveas {}\nexit\n",
-        chip.reference,
         quoted(&file)?
     );
     let output = run(program, &script, is_cancelled)?;
+    if copy.is_file() {
+        // Only one file belongs to the project.
+        fs::remove_file(&copy).map_err(|error| error.to_string())?;
+    }
     let settings = fs::read_to_string(&file).map_err(|_| {
         let why = complaint(&output);
         format!(
             "STM32CubeMX could not create a project for {}.{why}",
-            chip.reference
+            chip.name()
         )
     })?;
     // CubeMX writes the newest version that it knows, and accepts no other.
@@ -506,6 +519,8 @@ mod tests {
         let parent = env::temp_dir().join(format!("blinkwright-create-{}", std::process::id()));
         fs::create_dir_all(parent.join("old")).unwrap();
         let mut chip = CubeChip {
+            board: String::new(),
+            board_file: PathBuf::new(),
             part: "STM32H745ZI".into(),
             reference: "STM32H745ZITx".into(),
             package: "LQFP144".into(),

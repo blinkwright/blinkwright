@@ -618,6 +618,12 @@ fn an_stm32_of_any_family_gets_a_project_with_its_drivers() {
         "PA5",
     ]);
     assert!(made.status.success(), "{made:?}");
+    // A board of ST knows its light.
+    assert_eq!(found[1]["id"], "nucleo-g071rb-hal");
+    let made = cli(&["new", "nucleo", "--board", "nucleo-g071rb-hal"]);
+    assert!(made.status.success(), "{made:?}");
+    let main = fs::read_to_string(root.join("nucleo/src/main.c")).unwrap();
+    assert!(main.contains("GPIO_PIN_5"), "{main}");
 
     let mut mcp = Command::new(env!("CARGO_BIN_EXE_blinkwright"))
         .current_dir(&root)
