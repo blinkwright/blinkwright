@@ -263,15 +263,6 @@ fn fits(folder: &Path) -> bool {
     folder.as_os_str().len() <= 15
 }
 
-/// Whether the user has allowed longer paths in Windows.
-fn has_long_paths() -> bool {
-    let key = r"HKLM\SYSTEM\CurrentControlSet\Control\FileSystem";
-    let mut ask = crate::background("reg");
-    ask.args(["query", key, "/v", "LongPathsEnabled"]);
-    let answer = ask.output().map(|output| output.stdout);
-    answer.is_ok_and(|text| String::from_utf8_lossy(&text).contains("0x1"))
-}
-
 /// The script of Zephyr that lists the installed compilers, empty for a while.
 /// Zephyr's program takes any it finds there, of the user or of another version
 /// of Zephyr, and then does not install one in the folder it was given.
@@ -447,7 +438,7 @@ impl Steps<'_> {
 
     fn idf(&self, progress: Progress<'_>) -> io::Result<()> {
         let tools = idf_tools(self.folder);
-        if tools == self.folder && !fits(&tools) && !has_long_paths() {
+        if tools == self.folder && !fits(&tools) && !crate::long_paths_allowed() {
             return Err(io::Error::other(format!(
                 "The path {} is too long for the compilers of ESP-IDF. Leave BLINKWRIGHT_CONFIG \
                  empty, or turn on long paths in Windows, and try again",

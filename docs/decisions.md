@@ -195,7 +195,7 @@ Most programs for Windows take no path with 260 letters or more. An administrato
 | ESP-IDF 6.1 for the ESP32-C6, 163 letters | Fails | Built |
 | Zephyr 4.5, 163 letters | Not tried | Fails: `ar` of the Zephyr SDK 1.0.1 finds no file |
 
-A project folder of 269 letters fails in both cases, because Windows starts no program in it. The file of LLVM's `clang` does not declare that it takes long paths, and was not tried. So the setting helps some projects, but our own folders stay short, also for computers where nobody may change it. The [roadmap](roadmap.md) has a button for it.
+A project folder of 269 letters fails in both cases, because Windows starts no program in it. The file of LLVM's `clang` does not declare that it takes long paths, and was not tried. So the setting helps some projects, but our own folders stay short, also for computers where nobody may change it. A [button](commands.md#deep-folders-on-windows) switches it on, but only where it helps, and only after Windows has asked for an administrator.
 
 - **Tools are in `.blinkwright` in the folder of the user**, like those of Rust or Espressif. In `AppData\Roaming` the packages of ESP-IDF cannot be unpacked. The settings stay in `AppData`.
 - **The compilers of ESP-IDF are in `C:\bw-idf`.** GCC writes the way to its C++ headers with many detours. In our measurement 33 letters were left for this folder with an ESP32-C6, and names of the ESP32-P4 are 18 letters longer. No folder of a user is that short. Espressif's own installer uses `C:\Espressif`.
@@ -296,10 +296,19 @@ A project with ST's HAL needs four facts about its chip: the core, the header, t
 
 - **A table in the program, not the files of CubeMX.** So a beginner needs no program of 1 GB and no account at ST. It comes from ST's `STM32_open_pin_data` and the device packs of Arm, and was compared with the headers and linker scripts in ST's packages. That found wrong values in the packs, so ST's word counts.
 - **Only one part of the RAM, without a gap.** It must work after a reset, before any clock is switched on, and belong to the first core. On an STM32WB, the end of the RAM belongs to the radio, and using it crashes.
-- **All drivers in the project, not only some.** Each header was tried with each driver file. Four parts did not compile for some chips, and are switched off there. See `missing` in `crates/project/src/hal.rs`.
+- **All drivers in the project, not only some.** Nobody should have to search for a file of ST to use one more peripheral. Each header was tried with each driver file. Four parts did not compile for some chips, and are switched off there. See `missing` in `crates/project/src/hal.rs`.
 - **The clock stays as after a reset.** The right one depends on the crystal of the board, which nobody told us.
 - **The supply of an STM32H7 is not guessed.** Chips with only one regulator get `USE_PWR_LDO_SUPPLY`, as in projects of CubeMX. For those with a switching supply, a wrong choice can lock the chip, so a comment asks the user.
 - **ST's startup file and the small C library.** With the full one, a program with `printf` does not fit into 32 KB.
 - **Boards are a second table**, `boards.txt`, made from the board files in `STM32_open_pin_data`. It has only the chip, the pin of a light, and the supply where ST names it. A light that shares its pin with something else is left out, because blinking it could disturb that part. `cargo xtask boards` compares the table with ST's newest files, takes over what changed, and builds a program for each new board.
 - **With CubeMX, a board starts from a copy of ST's own file.** The command `loadboard` of CubeMX 6 never returned for three of nine boards that were tried, such as the NUCLEO-F446RE. `config load` of the file did for all 18.
 - **Left out:** chips with a Cortex-M7 and M4, because they need two programs, those without flash, and families with ST's second HAL.
+
+## 33. How a connected board is recognised
+
+- **Only reads, and never halts.** The board can run something that must not stop. So the numbers come from the debug port, and nothing resets the chip.
+- **ST's program tells the name of a board**, because the ST-LINK keeps it. The chip itself tells only its family. The name counts only if the chip can be the one of that board, since the probe of a Nucleo can also be wired to another chip.
+- **An ESP32 is asked by OpenOCD without a target file**, which reads only the number that each chip gives over JTAG.
+- **A family is not a chip.** Where only the family is known, the list is filtered, and the user chooses. A guess could write a program for too much memory.
+- **It works without an engine**, since a new project has none yet. It takes the same lock for each probe, so it never disturbs a session.
+- **Only a click starts it.** The button in a new project appears when a probe is connected, which is seen without opening it.

@@ -152,7 +152,7 @@ Vendor packs and SVD files are downloaded from the vendor when needed. They are 
 
 The protocol handshake is independent of the project file. A mismatch leaves the existing engine running. Each request is limited to 4 MiB including the newline. The shared input queue holds up to 128 entries. Synchronous clients wait up to one hour for builds, ten minutes for programming and connecting, and one minute for other requests. A timeout releases the pending callback. The underlying operation can continue.
 
-A physical session holds an OS file lock under the user configuration directory, keyed by probe ID. Release follows driver destruction. This coordinates cooperating engines that share a configuration root. Other applications, independent configuration roots and serial-only flashing are outside that lock.
+A physical session holds an OS file lock under the user configuration directory, keyed by probe ID. Release follows driver destruction. `crates/engine/src/detect.rs` looks for connected boards without an engine and takes the same lock. This coordinates cooperating engines that share a configuration root. Other applications, independent configuration roots and serial-only flashing are outside that lock.
 
 Protocol +11 gives each client a FIFO with up to 4096 entries and 64 MiB of serialized data, excluding the message being written. Above 256 entries or 2 MiB, the engine groups skipped live samples, logs, serial data, logpoints and compiler output into a `dropped` event with a count. State changes, stopped values and replies can use the remaining capacity. A client exceeding the hard limit loses its session permissions and pending calls. Unix sockets have a ten-second write timeout. Windows named pipes need separate supervision.
 

@@ -8,7 +8,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** Write and navigate firmware without needing another editor.
 
-32 of 33 functions done, 1 in preview.
+33 of 34 functions done, 1 in preview.
 
 ### Work to do
 
@@ -36,7 +36,8 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [x] Completion while typing
 - [x] Errors and warnings while typing
 - [x] Documentation when the pointer rests on a name
-- [x] Go to definition, go back
+- [x] Go to definition, back and forward
+- [x] Functions of a file with a filter, and search for functions, variables and types of the project
 - [x] Switch between header and source
 - [x] Format a file, also when saving
 - [x] Keep the indentation style of each file
@@ -126,15 +127,14 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** From a new folder to a program running on the board, with nothing else installed by hand.
 
-33 of 38 functions done, 4 in preview.
+36 of 41 functions done, 4 in preview.
 
 ### Work to do
 
 1. Change option bytes on real chips, with a plan that the user confirms.
 2. Install everything for a board with one button on a computer that has nothing yet, and STM32CubeProgrammer too.
 3. Show the compiler calls of a project that was never configured.
-4. Projects in deep folders on Windows: for STM32 and ESP32, a button in the message that allows long paths, beside the advice to move the project. It does not help with Zephyr.
-5. More rules of CERT C, and exceptions of MISRA C with a reason.
+4. More rules of CERT C, and exceptions of MISRA C with a reason.
 
 ### Functions
 
@@ -173,6 +173,9 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [x] New project from a chip or a board
 - [x] STM32 HAL blink starters with pinned CubeF0 and CubeF4 packages
 - [x] STM32 HAL projects for all families, without STM32CubeMX
+- [x] Label and filter for the framework of each target in a new project
+- [x] Find the connected board, for a new project and the settings of one
+- [x] Allow long paths of Windows from the message of a failed build
 - [x] Show the version of ST's HAL in a project, and change to a newer or older one
 - [x] Open STM32CubeMX projects that use CMake
 - [x] Flash and RAM use by region, file and symbol

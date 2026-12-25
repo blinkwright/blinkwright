@@ -2,22 +2,24 @@
 mod samples;
 mod target;
 
+use crate::finder::{self, Finder, Picked};
 use crate::preferences::{
     StarterTools, Subject,
     controls::{choice, muted, option},
     starter_tools,
 };
 use crate::question::{Tone, note, notice};
-use crate::targets::List;
+use crate::targets::{Entry, Framework, List};
 use api::ChipEntry;
 use client::samples::{self as sdk_samples, Sample};
 use gpui_kit::{
     component::{
-        ActiveTheme as _, Disableable as _, WindowExt as _,
+        ActiveTheme as _, Disableable as _, Selectable as _, Sizable as _, WindowExt as _,
         button::{Button, ButtonVariants as _},
         checkbox::Checkbox,
         h_flex,
         input::{Input, InputEvent, InputState},
+        menu::{DropdownMenu as _, PopupMenuItem},
         notification::Notification,
         v_flex,
     },
@@ -53,6 +55,8 @@ type Open = Rc<dyn Fn(PathBuf, bool, &mut Window, &mut App)>;
 pub struct Wizard {
     step: Step,
     filter: usize,
+    /// `None` shows all.
+    framework: Option<Framework>,
     query: Entity<InputState>,
     name: Entity<InputState>,
     zephyr: Entity<InputState>,
@@ -60,6 +64,9 @@ pub struct Wizard {
     list: List<Target>,
     chosen: String,
     scan: Option<Task<()>>,
+    finder: Entity<Finder>,
+    /// Found before the lists were complete.
+    connected: Option<client::FoundTarget>,
     defines: Entity<InputState>,
     light: Entity<InputState>,
     profile: usize,
@@ -135,7 +142,19 @@ pub fn open(
             )
             .detach();
         }
+        let finder = cx.new(|cx| Finder::new(true, cx));
+        cx.observe(&finder, |_, _, cx| cx.notify()).detach();
+        cx.subscribe_in(
+            &finder,
+            window,
+            |this: &mut Wizard, _, picked: &Picked, window, cx| {
+                this.show_connected(&picked.0, window, cx);
+            },
+        )
+        .detach();
         Wizard {
+            finder,
+            connected: None,
             step: if start == Start::Demo {
                 Step::Details
             } else {
@@ -145,6 +164,7 @@ pub fn open(
             selected: (start == Start::Demo).then(|| project::starter("emulator").unwrap()),
             catalog: Rc::default(),
             cube: None,
+            framework: None,
             query,
             zephyr,
             list: List::default(),
@@ -179,7 +199,7 @@ pub fn open(
         if start != Start::Demo {
             this.list.set(target::entries(&Found::default()));
             this.refresh(cx);
-            this.look(cx);
+            this.look(window, cx);
         }
     });
     let dialog_view = view.clone();
@@ -202,6 +222,10 @@ pub fn open(
     view
 }
 
+fn fits(framework: Option<Framework>) -> impl Fn(&Entry<Target>) -> bool {
+    move |entry| framework.is_none_or(|one| entry.frameworks.contains(&one))
+}
+
 impl Wizard {
     #[cfg(any(test, feature = "measure"))]
     pub fn step(&self) -> Step {
@@ -212,8 +236,9 @@ impl Wizard {
     pub fn choose_cube(&mut self, chip: CubeChip, window: &mut Window, cx: &mut Context<Self>) {
         self.query
             .update(cx, |input, cx| input.set_value(&chip.part[..9], window, cx));
-        self.chosen = chip.name().to_lowercase();
+        let key = chip.name().to_lowercase();
         self.choose(&Target::Cube(chip), window, cx);
+        self.chosen = key;
     }
 
     #[cfg(feature = "measure")]
@@ -268,22 +293,58 @@ impl Wizard {
     fn refresh(&mut self, cx: &mut Context<Self>) {
         let query = self.query.read(cx).value();
         let kind = self.filter;
-        self.list.filter(&query, |target| target.is_kind(kind));
+        let fits = fits(self.framework);
+        self.list
+            .filter(&query, |entry| entry.item.is_kind(kind) && fits(entry));
         cx.notify();
     }
 
-    fn choose(&mut self, target: &Target, window: &mut Window, cx: &mut Context<Self>) {
+    /// Shows only targets with projects for it. What was chosen stays if it is
+    /// one of them.
+    pub fn choose_framework(
+        &mut self,
+        framework: Option<Framework>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.framework = framework;
+        self.refresh(cx);
+        let Some(entry) = self.list.get(&self.chosen).cloned() else {
+            return;
+        };
+        match fits(framework)(&entry) {
+            true => self.choose(&entry.item, window, cx),
+            false => self.clear(),
+        }
+    }
+
+    /// One name can have several starters. The one that was asked for wins.
+    fn wanted_starter(&self, entry: &'static Starter) -> &'static Starter {
+        let name = entry.target_name();
+        let mut all = STARTERS.iter().chain(hal_starters());
+        let wanted = self.framework.and_then(|framework| {
+            all.find(|one| target::framework(one) == framework && one.target_name() == name)
+        });
+        wanted.unwrap_or(entry)
+    }
+
+    fn clear(&mut self) {
         self.selected = None;
         self.cube = None;
         self.board = None;
         self.chip = None;
+        self.chosen.clear();
+    }
+
+    fn choose(&mut self, target: &Target, window: &mut Window, cx: &mut Context<Self>) {
+        self.clear();
         match target {
             Target::Starter(entry) => {
                 if entry.id == "zephyr" {
                     self.zephyr
                         .update(cx, |input, cx| input.set_value("", window, cx));
                 }
-                self.select(entry, cx);
+                self.select(self.wanted_starter(entry), cx);
             }
             Target::Board(board) => self.select_board(board, window, cx),
             Target::Cube(chip) => self.select_cube(chip.clone(), cx),
@@ -347,6 +408,21 @@ impl Wizard {
         };
         let chips = self.catalog.iter().filter(is_it);
         chips.cloned().collect()
+    }
+
+    #[cfg(any(test, feature = "measure"))]
+    pub fn finder(&self) -> &Entity<Finder> {
+        &self.finder
+    }
+
+    #[cfg(test)]
+    pub fn chosen(&self) -> &str {
+        &self.chosen
+    }
+
+    #[cfg(test)]
+    pub fn starter_id(&self) -> Option<&'static str> {
+        self.selected.map(|starter| starter.id)
     }
 
     #[cfg(test)]
@@ -437,22 +513,60 @@ impl Wizard {
     }
 
     /// Reads the lists of all programs that know chips or boards.
-    fn look(&mut self, cx: &mut Context<Self>) {
+    fn look(&mut self, window: &Window, cx: &mut Context<Self>) {
         let folder = self.parent.clone().unwrap_or_default();
         let look = cx.background_executor().spawn(async move {
             let found = target::look(&folder);
             (target::entries(&found), found.cubes)
         });
-        self.scan = Some(cx.spawn(async move |this, cx| {
+        self.scan = Some(cx.spawn_in(window, async move |this, cx| {
             let (entries, cubes) = look.await;
-            this.update(cx, |this, cx| {
+            this.update_in(cx, |this, window, cx| {
                 this.scan = None;
                 this.list.set(entries);
                 this.catalog = Rc::new(cubes);
                 this.refresh(cx);
+                if let Some(target) = this.connected.take() {
+                    this.show_connected(&target, window, cx);
+                }
             })
             .ok();
         }));
+    }
+
+    /// Chooses the connected board, or shows all that it can be.
+    pub fn show_connected(
+        &mut self,
+        target: &client::FoundTarget,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.scan.is_some() {
+            self.connected = Some(target.clone());
+        }
+        self.filter = 0;
+        self.list.choose_maker(None);
+        let mut query = finder::query(&mut self.list, target, fits(self.framework));
+        if query.is_none() {
+            // A connected board is worth more than a filter without it.
+            self.framework = None;
+            query = finder::query(&mut self.list, target, |_| true);
+        }
+        let query = query.unwrap_or_else(|| target.search.clone());
+        self.query
+            .update(cx, |input, cx| input.set_value(query, window, cx));
+        self.refresh(cx);
+        let key = finder::entry(&self.list, target, fits(self.framework));
+        let found = key.and_then(|key| self.list.get(&key).cloned());
+        if let Some(entry) = found {
+            self.choose(&entry.item, window, cx);
+            self.chosen.clone_from(&entry.key);
+            self.list.reveal(&entry.key);
+        } else {
+            // Of the family that is shown now, nothing is chosen yet.
+            self.clear();
+        }
+        cx.notify();
     }
 
     /// A project inside a repository belongs to that one.
@@ -674,22 +788,22 @@ impl Wizard {
             .is_some_and(|tools| tools.read(cx).can_build())
     }
 
-    fn browse(&mut self, cx: &mut Context<Self>) {
+    fn browse(&mut self, window: &Window, cx: &mut Context<Self>) {
         let answer = cx.prompt_for_paths(PathPromptOptions {
             files: false,
             directories: true,
             multiple: false,
             prompt: Some("Choose project location".into()),
         });
-        cx.spawn(async move |this, cx| {
+        cx.spawn_in(window, async move |this, cx| {
             if let Ok(Ok(Some(mut paths))) = answer.await
                 && let Some(path) = paths.pop()
             {
-                this.update(cx, |this, cx| {
+                this.update_in(cx, |this, window, cx| {
                     if this.step == Step::Details {
                         this.parent = Some(path);
                         this.look_for_git(cx);
-                        this.look(cx);
+                        this.look(window, cx);
                         this.problem = None;
                         cx.notify();
                     }
@@ -698,6 +812,33 @@ impl Wizard {
             }
         })
         .detach();
+    }
+
+    fn framework_menu(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
+        let (view, chosen) = (cx.entity(), self.framework);
+        let name = chosen.map_or("Any", Framework::name);
+        Button::new("framework")
+            .small()
+            .outline()
+            .debug_selector(|| "framework".into())
+            .label(format!("Framework: {name}"))
+            .selected(chosen.is_some())
+            .dropdown_caret(true)
+            .dropdown_menu(move |mut menu, _, _| {
+                let all = Framework::ALL.into_iter().map(Some);
+                for framework in std::iter::once(None).chain(all) {
+                    let view = view.clone();
+                    let text = match framework {
+                        Some(one) => format!("{} · {}", one.name(), one.about()),
+                        None => "Any".to_owned(),
+                    };
+                    let item = PopupMenuItem::new(text).checked(framework == chosen);
+                    menu = menu.item(item.on_click(move |_, window, cx| {
+                        view.update(cx, |this, cx| this.choose_framework(framework, window, cx));
+                    }));
+                }
+                menu
+            })
     }
 
     fn target(&self, cx: &Context<Self>) -> Div {
@@ -735,11 +876,25 @@ impl Wizard {
             .flex_1()
             .min_h_0()
             .gap_3()
-            .child(Input::new(&self.query).cleanable(true))
+            .child(
+                h_flex()
+                    .gap_2()
+                    .child(div().flex_1().child(Input::new(&self.query).cleanable(true)))
+                    // Without a probe, the button could only disappoint.
+                    .when(self.finder.read(cx).has_probe(), |line| {
+                        line.child(Finder::button(&self.finder, cx))
+                    }),
+            )
+            .children(Finder::results(&self.finder, cx))
             .child(
                 h_flex()
                     .justify_between()
-                    .child(tabs)
+                    .child(
+                        h_flex()
+                            .gap_3()
+                            .child(tabs)
+                            .child(self.framework_menu(cx)),
+                    )
                     .child(muted(count, cx)),
             )
             .child(list)
@@ -1034,7 +1189,7 @@ impl Wizard {
                     .child(
                         Button::new("browse")
                             .label("Browse…")
-                            .on_click(cx.listener(|this, _, _, cx| this.browse(cx))),
+                            .on_click(cx.listener(|this, _, window, cx| this.browse(window, cx))),
                     ),
             )
             .child(muted(

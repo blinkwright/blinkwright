@@ -540,7 +540,8 @@ passed = ["program", "verify", "step"]
     #[test]
     fn reviewed_ranges_survive_conflicting_vendor_totals() {
         let mut catalog = Catalog::default();
-        for starter in project::STARTERS {
+        let hal = project::starter("nucleo-f401re-hal").unwrap();
+        for starter in project::STARTERS.iter().chain([hal]) {
             catalog.starter(*starter);
         }
         catalog.cube(r#"<Family>

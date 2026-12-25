@@ -118,6 +118,7 @@ The interface is what makes Blinkwright better than other IDEs, so clarity comes
 - SEGGER's functions have nearly the same names: `JLINKARM_GetNumBPs` counts the breakpoints that are set, not the free ones.
 - An engine keeps running after its window or command ends. Stop the old one after a new build, or it still answers: `pkill -f "blinkwright engine"` and `pkill -9 -f "blinkwright-gui engine"`. Without `-9` the one of the window stays.
 - `blinkwright run --wait` waits forever if the program never stops. Scripts need a time limit.
+- An icon that is not listed in `icon_assets!` of `apps/gui/src/assets.rs` stays invisible, without a word.
 - `InputState::set_value` tells nobody that the text changed. Tests that search type the text with `simulate_input`.
 - In files that import `gpui_kit::*`, tests with `use super::*` fail with "recursion limit reached". Name what the test needs.
 - Tests of the window need `cx.executor().allow_parking()`. Keys with `secondary-` crash, so use `main_key!`.

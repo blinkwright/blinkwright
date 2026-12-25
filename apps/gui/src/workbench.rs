@@ -47,8 +47,11 @@ use crate::{
         NeedsApproval, Refreshed, count,
     },
     line_edits::LineCommand,
+    names::{self, Symbol},
     palette::{self, Chosen, Content, file_name},
-    partitions_view, plan_view,
+    partitions_view,
+    places::{Place, Places},
+    plan_view,
     preferences::{self, GuideCallbacks, Page, Preferences},
     problems, profiles_view,
     project_file::{ProjectFile, ProjectProblem},
@@ -161,8 +164,7 @@ pub struct Workbench {
     pub(crate) sheets: Vec<Sheet>,
     /// The one in front, or `None` while a file is.
     pub(crate) sheet: Option<usize>,
-    /// Places left by jumping to another one.
-    visited: Vec<(PathBuf, Position)>,
+    pub(crate) places: Places,
     pub(crate) mode: Mode,
     pub(crate) side: Side,
     pub(crate) lower: Lower,
@@ -225,7 +227,7 @@ impl Workbench {
             assistant.ask_engine(&session, cx);
             assistant
         });
-        let search = cx.new(|cx| SearchPanel::new(window, cx));
+        let search = cx.new(|cx| SearchPanel::new(assistant.clone(), window, cx));
         let serial = cx.new(|cx| SerialView::new(session.clone(), window, cx));
         let shell = cx.new(ShellView::new);
         let inspector = cx.new(|cx| Inspector::new(session.clone(), window, cx));
@@ -348,7 +350,7 @@ impl Workbench {
             right: false,
             sheets: Vec::new(),
             sheet: None,
-            visited: Vec::new(),
+            places: Places::default(),
             mode: Mode::Edit,
             side: Side::Files,
             lower: Lower::Closed,
@@ -419,7 +421,7 @@ impl Workbench {
         self.sheets.clear();
         self.sheet = None;
         self.git.update(cx, |git, cx| git.open(&folder, cx));
-        self.visited.clear();
+        self.places.clear();
         self.closed.clear();
         self.size = None;
         self.analysis.forget();
@@ -1304,11 +1306,43 @@ impl Workbench {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some(document) = self.front() {
-            let position = document.editor.read(cx).cursor_position();
-            self.visited.push((document.path(), position));
+        // Such as the definition of a name that stands in its definition.
+        let is_here = self.here(cx).is_some_and(|here| {
+            let line = start.line;
+            here.path == path && here.position.line == line
+        });
+        if !is_here {
+            self.leave(cx);
         }
         self.show(path, start, length, window, cx);
+    }
+
+    fn here(&self, cx: &App) -> Option<Place> {
+        let document = self.front()?;
+        Some(Place {
+            path: document.path(),
+            position: document.editor.read(cx).cursor_position(),
+        })
+    }
+
+    /// Remembers where the user is, before another file or place comes.
+    pub(crate) fn leave(&mut self, cx: &App) {
+        if let Some(here) = self.here(cx) {
+            self.places.leave(here);
+        }
+    }
+
+    /// Opens a file that the user has chosen.
+    pub(crate) fn go_to_file(
+        &mut self,
+        path: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.front().is_some_and(|document| document.is(&path)) {
+            self.leave(cx);
+        }
+        self.open(path, window, cx);
     }
 
     pub(crate) fn show(
@@ -1329,9 +1363,17 @@ impl Workbench {
     }
 
     pub(crate) fn go_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some((path, position)) = self.visited.pop() {
-            self.show(path, position, 0, window, cx);
+        if let Some(place) = self.places.back(self.here(cx)) {
+            self.show(place.path, place.position, 0, window, cx);
         }
+        cx.notify();
+    }
+
+    pub(crate) fn go_forward(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(place) = self.places.forward(self.here(cx)) {
+            self.show(place.path, place.position, 0, window, cx);
+        }
+        cx.notify();
     }
 
     /// After each change: marks the tab, and later saves and tells clangd.
@@ -1822,11 +1864,7 @@ impl Workbench {
                 document.rename(new_path, cx);
             }
         }
-        for (path, _) in &mut self.visited {
-            if let Some(new_path) = moved(path) {
-                *path = new_path;
-            }
-        }
+        self.places.renamed(moved);
         self.breakpoints
             .update(cx, |breakpoints, _| breakpoints.renamed(old, new));
         // An open folder stays open under its new name.
@@ -1873,30 +1911,69 @@ impl Workbench {
         if self.wants_misra(cx) {
             commands.extend(MISRA_COMMANDS);
         }
-        palette::open(
-            "Go to a file or find a command",
-            Content {
-                folder: self.folder.clone().unwrap_or_default(),
-                files: self.all_files.clone(),
-                commands,
-                symbols: Vec::new(),
-            },
-            move |chosen, window, cx| {
-                let Chosen::File(path) = chosen else { return };
-                view.update(cx, |this, cx| {
+        let find = {
+            let view = cx.weak_entity();
+            move |query: &str, cx: &mut App| {
+                view.update(cx, |this, cx| this.names(query, cx)).ok()?
+            }
+        };
+        let content = Content {
+            folder: self.folder.clone().unwrap_or_default(),
+            files: self.all_files.clone(),
+            commands,
+            symbols: Vec::new(),
+            find: Some(Rc::new(find)),
+        };
+        let hint = "Go to a file, a function or a variable, or find a command";
+        let go = move |chosen: Chosen, window: &mut Window, cx: &mut App| {
+            view.update(cx, |this, cx| match chosen {
+                Chosen::Place(path, start) => {
+                    this.open_at(path.to_owned(), start, 0, window, cx);
+                }
+                Chosen::File(path) => {
+                    this.leave(cx);
                     if this.open(path.to_owned(), window, cx) {
                         let editor = this.documents[this.active].editor.clone();
                         editor.update(cx, |editor, cx| editor.focus(window, cx));
                     }
-                });
-            },
+                }
+            });
+        };
+        palette::open(hint, content, go, window, cx);
+    }
+
+    /// Asks clangd for names of the project like this one.
+    fn names(&self, query: &str, cx: &mut Context<Self>) -> Option<Task<Vec<Symbol>>> {
+        let folder = self.folder.clone()?;
+        let front = self.front();
+        let front = front.map(|front| (front.path(), front.editor.read(cx).text().clone()));
+        let assistant = self.assistant.clone();
+        let request = assistant.update(cx, |assistant, _| assistant.names(query, &folder, front));
+        Some(cx.background_spawn(request?))
+    }
+
+    /// Offers the functions, types and variables of the active file.
+    pub(crate) fn go_to_symbol(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.choose_name("Go to a name in this file", |all| all, window, cx);
+    }
+
+    /// Offers only the functions of the active file.
+    pub(crate) fn go_to_function(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.choose_name(
+            "Go to a function in this file",
+            names::functions,
             window,
             cx,
         );
     }
 
-    /// Offers the functions, types and variables of the active file.
-    pub(crate) fn go_to_symbol(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn choose_name(
+        &mut self,
+        hint: &'static str,
+        shown: fn(Vec<Symbol>) -> Vec<Symbol>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(document) = self.front() else {
             return;
         };
@@ -1907,13 +1984,15 @@ impl Workbench {
             return self.needs_clangd(window, cx);
         };
         cx.spawn_in(window, async move |this, cx| {
-            let symbols = request.await.unwrap_or_default();
+            let symbols = shown(request.await.unwrap_or_default());
             let view = this.clone();
             this.update_in(cx, |_, window, cx| {
                 let go = move |chosen: Chosen, window: &mut Window, cx: &mut App| {
-                    let Chosen::Place(start) = chosen else { return };
+                    let Chosen::Place(path, start) = chosen else {
+                        return;
+                    };
                     view.update(cx, |this, cx| {
-                        this.open_at(path.clone(), start, 0, window, cx);
+                        this.open_at(path.to_owned(), start, 0, window, cx);
                     })
                     .ok();
                 };
@@ -1921,7 +2000,7 @@ impl Workbench {
                     symbols,
                     ..Content::default()
                 };
-                palette::open("Go to a name in this file", content, go, window, cx);
+                palette::open(hint, content, go, window, cx);
             })
             .ok();
         })

@@ -55,7 +55,7 @@ mod tests {
     #[test]
     fn tells_generated_files_from_those_of_the_user() {
         let root = folder("generated");
-        let path = crate::create_project(&root, "own", "nucleo-f401re-hal").unwrap();
+        let path = crate::create_project(&root, "own", "nucleo-f401re").unwrap();
         let own = Generated::of(&path);
         assert!(own.has("src/startup.c") && own.has("src/stm32f4xx_hal_conf.h"));
         assert!(!own.has("src/main.c") && !own.has("src/syscalls.c"));

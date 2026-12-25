@@ -24,7 +24,13 @@ use gpui_kit::{
 use project::{Project, SPEEDS_KHZ, System, import::Candidate};
 
 use super::controls::{choice, heading, muted, option, row, switch, text_field, text_input};
-use crate::{debug::Session, import_view, project_file::ProjectFile, targets::List};
+use crate::{
+    debug::Session,
+    finder::{Finder, Picked},
+    import_view,
+    project_file::ProjectFile,
+    targets::List,
+};
 use parts::{Parts, editor};
 
 use super::{Page, StarterTools, Subject, starter_tools};
@@ -63,6 +69,7 @@ pub struct ProjectForm {
     /// The chips or the boards, by manufacturer.
     list: List<()>,
     sorting: Option<Task<()>>,
+    finder: Entity<Finder>,
     parts: Parts,
     ports: Loading<Vec<PortEntry>>,
     loaders: Loading<Vec<LoaderEntry>>,
@@ -251,7 +258,14 @@ impl ProjectForm {
         let parts = Parts::read(folder.as_deref(), system);
         let sdks = (system == System::Zephyr).then(|| super::sdks::view(&project, cx));
         let drivers = folder.as_deref().and_then(client::drivers::inspect);
+        let finder = cx.new(|cx| Finder::new(false, cx));
+        cx.observe(&finder, |_, _, cx| cx.notify()).detach();
+        cx.subscribe_in(&finder, window, |this, _, picked: &Picked, window, cx| {
+            this.show_connected(&picked.0, window, cx);
+        })
+        .detach();
         let mut this = Self {
+            finder,
             needs: None,
             drivers,
             versions: None,

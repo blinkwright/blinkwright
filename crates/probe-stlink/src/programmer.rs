@@ -64,6 +64,25 @@ fn listed_firmware(output: &str, serial: &str) -> Option<String> {
     (name == "ST-LINK FW").then(|| value.to_owned())
 }
 
+/// The board that this ST-LINK is a part of, such as `NUCLEO-F401RE`. Only ST's
+/// program can tell it.
+pub fn board_name(serial: &str) -> Option<String> {
+    let output = tools::background(find().ok()?)
+        .args(["-l", "st-link"])
+        .output();
+    listed_board(&String::from_utf8_lossy(&output.ok()?.stdout), serial)
+}
+
+fn listed_board(output: &str, serial: &str) -> Option<String> {
+    let output = plain(output);
+    let lines = output.lines().filter_map(|line| line.split_once(':'));
+    let mut lines = lines.map(|(name, value)| (name.trim(), value.trim()));
+    lines.find(|(name, value)| *name == "ST-LINK SN" && value.eq_ignore_ascii_case(serial))?;
+    let mut own = lines.take_while(|(name, _)| *name != "ST-LINK SN");
+    let (_, board) = own.find(|(name, _)| *name == "Board Name")?;
+    (!board.is_empty()).then(|| board.to_owned())
+}
+
 pub fn program(program: &Path, serial: &str, options: &Options, elf: &Path) -> Result<()> {
     let mut work = loader(options, elf)?;
     work.extend(["-w".into(), elf.into(), "-v".into()]);
@@ -164,6 +183,12 @@ mod tests {
         let found = |serial| listed_firmware(list, serial);
         assert_eq!(found("0027001b33").as_deref(), Some("V2J41M27"));
         assert_eq!(found("066FFF56"), None);
+        // Version 2.24 has one more line, and a probe alone has no name.
+        let list = "   ST-LINK SN  : 003A\n   ST-LINK FW  : V3J16\n   ST-LINK SN  : 0027001B33\n   \
+                    ST-LINK FW  : V2J41M27\n   Access Port Number  : 1\n   Board Name  : NUCLEO-F401RE\n";
+        let board = listed_board(list, "0027001b33");
+        assert_eq!(board.as_deref(), Some("NUCLEO-F401RE"));
+        assert_eq!(listed_board(list, "003A"), None);
     }
 
     /// The list is what version 2.24 said with two boards.

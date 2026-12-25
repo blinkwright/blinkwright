@@ -65,6 +65,14 @@ fn acquire(folder: &Path, id: &str) -> Result<Lease> {
     }
 }
 
+/// Keeps other projects away from this probe.
+pub(crate) fn reserve(id: &str) -> Result<Lease> {
+    let folder = settings::folder().ok_or_else(|| {
+        Error("set BLINKWRIGHT_CONFIG to a writable folder to reserve the probe".into())
+    })?;
+    acquire(&folder.join("probes"), id)
+}
+
 /// Opens it so that it can write these files. Calls `waiting` once if SEGGER's
 /// library may be waiting for the user.
 pub(crate) fn open(
@@ -98,10 +106,7 @@ pub(crate) fn open(
         // SEGGER's library brings its own loaders.
         options.loader = loaders::needed(folder, project, files)?;
     }
-    let folder = settings::folder().ok_or_else(|| {
-        Error("set BLINKWRIGHT_CONFIG to a writable folder to reserve the probe".into())
-    })?;
-    let lease = acquire(&folder.join("probes"), &info.id)?;
+    let lease = reserve(&info.id)?;
     let probe: Box<dyn Probe> = match info.kind {
         _ if esp::is_esp(&options.chip) => Box::new(probe_esp::Esp::open(&info, &options)?),
         ProbeKind::JLink if options.chip.is_empty() => {

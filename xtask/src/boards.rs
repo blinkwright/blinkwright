@@ -16,16 +16,14 @@ const SOURCE: &str = "https://github.com/STMicroelectronics/STM32_open_pin_data"
 const LIST: &str = "crates/project/data/boards.txt";
 const CHIPS: &str = "crates/project/data/stm32.txt";
 
-/// They have a starter of their own, or are another board with an addition.
-const LEFT_OUT: [&str; 5] = [
-    "NUCLEO-F031K6",
-    "NUCLEO-F401RE",
-    "NUCLEO-F446RE",
-    "STM32F4-DISCO-AudioPack",
-    "P-NUCLEO-WB55-NUCLEO",
-];
+/// They are another board with an addition.
+const LEFT_OUT: [&str; 2] = ["STM32F4-DISCO-AudioPack", "P-NUCLEO-WB55-NUCLEO"];
 /// Where ST's files are wrong, and its manual UM1956 is right.
-const LIGHTS: [(&str, &str); 2] = [("NUCLEO-F042K6", "PB3"), ("NUCLEO-F303K8", "PB3")];
+const LIGHTS: [(&str, &str); 3] = [
+    ("NUCLEO-F031K6", "PB3"),
+    ("NUCLEO-F042K6", "PB3"),
+    ("NUCLEO-F303K8", "PB3"),
+];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Board {
@@ -353,11 +351,12 @@ mod tests {
 
     #[test]
     fn leaves_out_the_same_board_twice() {
-        let mut boards =
-            parse("NUCLEO-F446RE X PA5\nNUCLEO-F446RE2 X PA5\nNUCLEO-L1 Y PA5\nNUCLEO-L12 Z PA5\n");
+        let mut boards = parse(
+            "NUCLEO-F446RE X PA5\nNUCLEO-F446RE2 X PA5\nNUCLEO-L1 Y PA5\nNUCLEO-L12 Z PA5\nP-NUCLEO-WB55-NUCLEO W PB5\n",
+        );
         leave_out(&mut boards);
         let names: Vec<_> = boards.into_keys().collect();
-        assert_eq!(names, ["NUCLEO-L1", "NUCLEO-L12"]);
+        assert_eq!(names, ["NUCLEO-F446RE", "NUCLEO-L1", "NUCLEO-L12"]);
     }
 
     #[test]

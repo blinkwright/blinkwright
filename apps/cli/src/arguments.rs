@@ -197,6 +197,9 @@ pub enum Command {
         #[arg(long, conflicts_with = "import")]
         open: bool,
     },
+    /// Let programs use long paths on Windows, which compilers need in deep
+    /// folders. Windows asks for the permission of an administrator
+    AllowLongPaths,
     /// Show the version of ST's drivers in the project and those that ST has
     /// published, or change to another one
     Drivers {
@@ -360,6 +363,10 @@ pub enum Command {
     Doctor,
     /// List the connected debug probes
     Probes,
+    /// Find out which boards and chips are connected, also without a project.
+    /// Only reads, so their programs go on
+    #[command(name = "find-target")]
+    FindTarget,
     /// List the chips whose name contains a text
     Chips {
         text: Option<String>,

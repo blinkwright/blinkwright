@@ -188,6 +188,12 @@ impl Session {
         self.building
     }
 
+    #[cfg(test)]
+    pub fn show_build(&mut self, report: BuildReport, cx: &mut Context<Self>) {
+        self.last_build = Some(report.clone());
+        cx.emit(SessionEvent::Built(report));
+    }
+
     pub fn last_build(&self) -> Option<&BuildReport> {
         self.last_build.as_ref()
     }

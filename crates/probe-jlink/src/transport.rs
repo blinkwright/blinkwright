@@ -130,6 +130,11 @@ impl Helper {
         self.exchange_telling(call, SILENCE, READING, waiting)
     }
 
+    /// Gives up if the library takes long.
+    pub fn look(&mut self, call: Call) -> Result<String> {
+        self.exchange(call, SILENCE)
+    }
+
     fn exchange<T: DeserializeOwned>(&mut self, call: Call, limit: Duration) -> Result<T> {
         self.exchange_telling(call, limit, limit, &mut || {})
     }

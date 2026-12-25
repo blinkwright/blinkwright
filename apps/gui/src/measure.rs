@@ -18,8 +18,8 @@ use gpui_kit::{
 };
 
 use crate::{
-    GoBack, OpenGuide, QuickOpen, SearchProject, ShowGit, ShowHistory, ToggleProblems,
-    ToggleTerminal,
+    GoBack, GoForward, GoToFunction, OpenGuide, QuickOpen, SearchProject, ShowGit, ShowHistory,
+    ToggleProblems, ToggleTerminal,
     debug::Tab,
     files,
     preferences::Page,
@@ -777,6 +777,53 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
             cx.update(|_, cx| cx.quit())?;
             return Ok(());
         }
+        if let Ok(name) = env::var("BLINKWRIGHT_NAMES") {
+            // The arrows and the lists of functions. `name` is a function.
+            let letters: Vec<_> = name.chars().map(String::from).collect();
+            let letters: &'static str = letters.join(" ").leak();
+            for (mode, end) in [(ThemeMode::Dark, ""), (ThemeMode::Light, "-light")] {
+                cx.update(|window, cx| {
+                    Theme::change(mode, Some(window), cx);
+                    workbench.update(cx, |this, cx| {
+                        let source = this.folder.clone().unwrap_or_default().join("src");
+                        for (file, row) in [("main.c", 3), ("motor.c", 14), ("main.c", 38)] {
+                            let start = Position::new(row, 0);
+                            this.open_at(source.join(file), start, 0, window, cx);
+                        }
+                    });
+                })?;
+                wait(cx, SETTLE * 6).await;
+                action(Box::new(GoBack), cx)?;
+                wait(cx, SETTLE * 2).await;
+                picture(&format!("arrows{end}"), cx).await?;
+                action(Box::new(GoForward), cx)?;
+                wait(cx, SETTLE * 2).await;
+                action(Box::new(GoToFunction), cx)?;
+                wait(cx, SETTLE * 6).await;
+                picture(&format!("functions{end}"), cx).await?;
+                keys("escape", cx)?;
+                wait(cx, SETTLE).await;
+                action(Box::new(QuickOpen), cx)?;
+                wait(cx, SETTLE).await;
+                keys(letters, cx)?;
+                wait(cx, SETTLE * 6).await;
+                picture(&format!("names{end}"), cx).await?;
+                keys("escape", cx)?;
+                wait(cx, SETTLE).await;
+                action(Box::new(SearchProject), cx)?;
+                wait(cx, SETTLE).await;
+                keys(letters, cx)?;
+                wait(cx, SETTLE * 6).await;
+                picture(&format!("search-names{end}"), cx).await?;
+            }
+            cx.update(|window, cx| {
+                workbench.update(cx, |this, cx| this.ask_for_long_paths(window, cx));
+            })?;
+            wait(cx, SETTLE * 4).await;
+            picture("long-paths-light", cx).await?;
+            cx.update(|_, cx| cx.quit())?;
+            return Ok(());
+        }
         if let Ok(version) = env::var("BLINKWRIGHT_DRIVERS") {
             // Needs a copy of a project with ST's HAL, and changes its drivers.
             cx.update(|window, cx| {
@@ -1402,6 +1449,49 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
             picture("misra-rules", cx).await?;
             cx.update(|window, cx| Theme::change(ThemeMode::Light, Some(window), cx))?;
             picture("misra-rules-light", cx).await?;
+            cx.update(|_, cx| cx.quit())?;
+            return Ok(());
+        }
+        if env::var_os("BLINKWRIGHT_FIND").is_some() {
+            // The boards that are connected now, in a new project.
+            let wizard = cx.update(|window, cx| {
+                let folder = env::temp_dir();
+                let start = crate::wizard::Start::New;
+                crate::wizard::open(start, Some(folder), |_, _, _, _| {}, window, cx)
+            })?;
+            wait(cx, SETTLE * 10).await;
+            cx.update(|window, cx| {
+                wizard.update(cx, |view, cx| view.search("f401re", window, cx));
+            })?;
+            for (theme, end) in [(ThemeMode::Light, "-light"), (ThemeMode::Dark, "")] {
+                cx.update(|window, cx| Theme::change(theme, Some(window), cx))?;
+                wait(cx, SETTLE).await;
+                picture(&format!("frameworks{end}"), cx).await?;
+            }
+            cx.update(|window, cx| {
+                wizard.update(cx, |view, cx| {
+                    view.search("", window, cx);
+                    view.choose_framework(Some(crate::targets::Framework::Zephyr), window, cx);
+                });
+            })?;
+            picture("framework-zephyr", cx).await?;
+            cx.update(|window, cx| {
+                wizard.update(cx, |view, cx| view.choose_framework(None, window, cx));
+            })?;
+            picture("find-before", cx).await?;
+            let finder = cx.update(|_, cx| {
+                let finder = wizard.read(cx).finder().clone();
+                finder.update(cx, |finder, cx| finder.search(cx));
+                finder
+            })?;
+            while !cx.update(|_, cx| finder.read(cx).is_done())? {
+                wait(cx, SETTLE).await;
+            }
+            for (theme, name) in [(ThemeMode::Dark, "find"), (ThemeMode::Light, "find-light")] {
+                cx.update(|window, cx| Theme::change(theme, Some(window), cx))?;
+                wait(cx, SETTLE).await;
+                picture(name, cx).await?;
+            }
             cx.update(|_, cx| cx.quit())?;
             return Ok(());
         }

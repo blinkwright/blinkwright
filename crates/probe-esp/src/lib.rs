@@ -4,7 +4,10 @@
 mod openocd;
 mod usb;
 
-use std::{path::Path, time::Duration};
+use std::{
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 use openocd::OpenOcd;
 use probe::{
@@ -49,19 +52,79 @@ enum Place {
     Later,
 }
 
+/// The chip at its own USB port. Asks only for the number that every chip gives
+/// over JTAG, so its program goes on.
+pub fn identify(info: &ProbeInfo) -> Result<&'static str> {
+    const COMMANDS: &str = "gdb port disabled; tcl port disabled; telnet port disabled; \
+                            adapter speed 5000; init; shutdown";
+    let program = openocd()?;
+    usb::drain(info);
+    let mut arguments = vec!["-f".into(), "interface/esp_usb_jtag.cfg".into()];
+    arguments.extend(serial(info));
+    arguments.extend(["-c".into(), COMMANDS.into()]);
+    let start = |why: std::io::Error| Error::VendorLibrary(format!("{}: {why}", program.display()));
+    let mut openocd = probe::process::Process::start(&program, &arguments).map_err(start)?;
+    let mut output = Vec::new();
+    if let Some(mut messages) = openocd.messages() {
+        std::io::Read::read_to_end(&mut messages, &mut output).ok();
+    }
+    let chip = chip_in(&String::from_utf8_lossy(&output));
+    chip.ok_or_else(|| {
+        Error::Target(
+            "The ESP32 did not tell its name. Unplug its USB cable, connect it again, and look \
+             once more"
+                .into(),
+        )
+    })
+}
+
+/// From a line such as `JTAG tap: auto0.tap tap/device found: 0x0000dc25`.
+fn chip_in(output: &str) -> Option<&'static str> {
+    let (_, rest) = output.split_once("tap/device found: 0x")?;
+    let number = u32::from_str_radix(rest.get(..8)?, 16).ok()?;
+    // The first four bits are the version.
+    Some(match number & 0x0FFF_FFFF {
+        0x0000_5C25 => "ESP32-C3",
+        0x0000_DC25 => "ESP32-C6",
+        0x0001_0C25 => "ESP32-H2",
+        0x0001_2C25 => "ESP32-P4",
+        0x0001_4C25 => "ESP32-C61",
+        0x0001_7C25 => "ESP32-C5",
+        0x0001_9C25 => "ESP32-H21",
+        0x0001_CC25 => "ESP32-H4",
+        0x0002_0C25 => "ESP32-S31",
+        // Others with this core have no debug probe of their own.
+        0x0200_34E5 => "ESP32-S3",
+        _ => return None,
+    })
+}
+
+fn openocd() -> Result<PathBuf> {
+    let program = tools::esp_idf().and_then(|idf| idf.program("openocd"));
+    program.ok_or_else(|| {
+        Error::VendorLibrary(
+            "Espressif's OpenOCD is missing. It comes with ESP-IDF: \
+             python tools/idf_tools.py install openocd-esp32"
+                .into(),
+        )
+    })
+}
+
+/// Tells OpenOCD which of several probes is meant.
+fn serial(info: &ProbeInfo) -> Vec<String> {
+    let has_serial = !info.serial.is_empty() && info.serial != "unknown";
+    if has_serial && !info.serial.contains(['{', '}', '\\']) {
+        return vec!["-c".into(), format!("adapter serial {{{}}}", info.serial)];
+    }
+    Vec::new()
+}
+
 impl Esp {
     pub fn open(info: &ProbeInfo, options: &Options) -> Result<Self> {
         let family = Family::of(&options.chip).ok_or_else(|| {
             Error::Unsupported(format!("{} is not a known ESP32 chip", options.chip))
         })?;
-        let program = tools::esp_idf().and_then(|idf| idf.program("openocd"));
-        let program = program.ok_or_else(|| {
-            Error::VendorLibrary(
-                "Espressif's OpenOCD is missing. It comes with ESP-IDF: \
-                 python tools/idf_tools.py install openocd-esp32"
-                    .into(),
-            )
-        })?;
+        let program = openocd()?;
         let arguments = arguments(info, family, options)?;
         if info.kind == ProbeKind::EspUsb {
             usb::drain(info);
@@ -398,10 +461,8 @@ fn arguments(info: &ProbeInfo, family: Family, options: &Options) -> Result<Vec<
             )));
         }
     }
-    let has_serial = !info.serial.is_empty() && info.serial != "unknown";
-    if has_serial && !info.serial.contains(['{', '}', '\\']) {
-        add("-c", format!("adapter serial {{{}}}", info.serial));
-    }
+    arguments.extend(serial(info));
+    let mut add = |option: &str, value: String| arguments.extend([option.to_owned(), value]);
     if matches!(info.kind, ProbeKind::EspProg | ProbeKind::JLink) {
         add("-c", format!("adapter speed {}", options.speed_khz));
     }
@@ -617,6 +678,20 @@ impl Probe for Esp {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The first line is what an ESP32-C6 said.
+    #[test]
+    fn a_chip_tells_its_name_over_jtag() {
+        let c6 = "Info : JTAG tap: auto0.tap tap/device found: 0x0000dc25 (mfg: 0x612 (Espressif \
+                  Systems), part: 0x000d, ver: 0x0)\n";
+        assert_eq!(chip_in(c6), Some("ESP32-C6"));
+        assert_eq!(chip_in("tap/device found: 0x120034e5"), Some("ESP32-S3"));
+        assert_eq!(chip_in("tap/device found: 0x4ba00477"), None);
+        assert_eq!(
+            chip_in("Error: esp_usb_jtag: could not find or open device!"),
+            None
+        );
+    }
 
     fn info(kind: ProbeKind, serial: &str) -> ProbeInfo {
         ProbeInfo {

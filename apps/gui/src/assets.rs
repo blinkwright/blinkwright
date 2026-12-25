@@ -46,6 +46,7 @@ gpui_kit::assets::icon_assets!(
         FileCog,
         FileTerminal,
         Binary,
+        Braces,
         Archive,
         ArchiveRestore,
         ArrowDownToLine,
@@ -75,9 +76,11 @@ gpui_kit::assets::icon_assets!(
         Rows2,
         Square,
         SquareCheck,
+        SquareFunction,
         Tag,
         Trash,
-        Undo2
+        Undo2,
+        Variable
     ]
 );
 

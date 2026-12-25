@@ -158,6 +158,14 @@ impl JLink {
         let version = helper.open(Call::Open(info.clone(), options.clone()), waiting)?;
         Ok(Self { version, helper })
     }
+
+    /// Like `open`, but waits for nobody who may have to answer a question of
+    /// SEGGER's library first.
+    pub fn look(info: &ProbeInfo, options: &Options) -> Result<Self> {
+        let mut helper = Helper::start()?;
+        let version = helper.look(Call::Open(info.clone(), options.clone()))?;
+        Ok(Self { version, helper })
+    }
 }
 
 impl Probe for JLink {

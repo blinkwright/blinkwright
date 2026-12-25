@@ -28,12 +28,12 @@ use client::analysis::Rules;
 use crate::{
     Attach, Build, CheckForUpdates, ClearBreakpoints, CloneRepository, CloseTab, DebugMode,
     EditBreakpoint, EditMode, FileChanges, FileHistory, FindUses, FormatFile, GitFetch, GitPull,
-    GitPush, GoBack, GoToSymbol, NewBranch, NewFile, OpenGuide, OpenProjectSettings, OpenSettings,
-    OpenState, QuickOpen, RenameSymbol, Restart, RestartToUpdate, RunOrHalt, RunToCursor, Save,
-    SaveAll, SaveState, SearchProject, ShowGit, ShowHistory, ShowSerial, SplitEditor, StashChanges,
-    StepInto, StepOut, StepOver, StopAtVariable, StopDebugging, SwitchHeader, ToggleBreakpoint,
-    ToggleProblems, ToggleTerminal, ToggleTheme, WatchSelection, WhoWrote, WriteProgram, assets,
-    assistant,
+    GitPush, GoBack, GoForward, GoToFunction, GoToSymbol, NewBranch, NewFile, OpenGuide,
+    OpenProjectSettings, OpenSettings, OpenState, QuickOpen, RenameSymbol, Restart,
+    RestartToUpdate, RunOrHalt, RunToCursor, Save, SaveAll, SaveState, SearchProject, ShowGit,
+    ShowHistory, ShowSerial, SplitEditor, StashChanges, StepInto, StepOut, StepOver,
+    StopAtVariable, StopDebugging, SwitchHeader, ToggleBreakpoint, ToggleProblems, ToggleTerminal,
+    ToggleTheme, WatchSelection, WhoWrote, WriteProgram, assets, assistant,
     debug::output_view,
     files,
     git::{Action as GitAction, Subject, branch_menu, color, entry, icon as git_icon, letter},
@@ -409,9 +409,14 @@ impl Workbench {
                             1 => this.search_project(window, cx),
                             _ => this.show_git(cx),
                         }))
-                        .child(Tab::new().label("Files"))
-                        .child(Tab::new().label("Search"))
-                        .child(Tab::new().child(h_flex().gap_1p5().child("Git").children(badge))),
+                        // They share the whole row, and the longer ones get more.
+                        .child(Tab::new().flex_auto().label("Files"))
+                        .child(Tab::new().flex_auto().label("Search"))
+                        .child(
+                            Tab::new()
+                                .flex_auto()
+                                .child(h_flex().gap_1().child("Git").children(badge)),
+                        ),
                 ),
             )
             .child(div().flex_1().overflow_hidden().child(content))
@@ -487,7 +492,7 @@ impl Workbench {
                 .on_click(move |_, window, cx| {
                     if !is_folder {
                         view.update(cx, |this, cx| {
-                            this.open(path.clone(), window, cx);
+                            this.go_to_file(path.clone(), window, cx);
                         });
                     }
                 })
@@ -589,6 +594,9 @@ impl Workbench {
                         )
                         .child(mark)
                         .on_click(cx.listener(move |this, _, _, cx| {
+                            if this.active != index || this.sheet.is_some() {
+                                this.leave(cx);
+                            }
                             this.activate(index, cx);
                         }))
                         .on_mouse_down(
@@ -618,14 +626,58 @@ impl Workbench {
                         this.move_tab(&tab.path, usize::MAX, cx);
                     })),
             );
+        let border = theme.border;
+        let bar = theme.tab_bar;
+        let has_code = self
+            .front()
+            .is_some_and(|front| ["c", "cpp"].contains(&files::language(&front.path())));
+        let functions = has_code.then(|| {
+            Button::new("functions")
+                .ghost()
+                .xsmall()
+                .icon(Symbol::SquareFunction)
+                .tooltip_with_action("Functions in this file", &GoToFunction, None)
+                .on_click(cx.listener(|this, _, window, cx| this.go_to_function(window, cx)))
+        });
+        let buttons = h_flex().flex_none().gap_1().px_2();
         h_flex()
             .h(px(38.))
             .flex_none()
-            .bg(theme.tab_bar)
+            .bg(bar)
             .border_b_1()
-            .border_color(theme.border)
+            .border_color(border)
+            .child(self.arrows(cx))
             .child(tabs)
-            .children(split.map(|button| div().px_2().child(button)))
+            .when(functions.is_some() || split.is_some(), |line| {
+                line.child(buttons.children(functions).children(split))
+            })
+    }
+
+    /// To the places where the user was before, and forward again.
+    fn arrows(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let back = Button::new("go-back")
+            .ghost()
+            .xsmall()
+            .icon(IconName::ArrowLeft)
+            .disabled(!self.places.can_go_back())
+            .tooltip_with_action("Back to where you were", &GoBack, None)
+            .on_click(cx.listener(|this, _, window, cx| this.go_back(window, cx)));
+        let forward = Button::new("go-forward")
+            .ghost()
+            .xsmall()
+            .icon(IconName::ArrowRight)
+            .disabled(!self.places.can_go_forward())
+            .tooltip_with_action("Forward again", &GoForward, None)
+            .on_click(cx.listener(|this, _, window, cx| this.go_forward(window, cx)));
+        h_flex()
+            .flex_none()
+            .h_full()
+            .px_2()
+            .gap_1()
+            .border_r_1()
+            .border_color(cx.theme().border)
+            .child(div().debug_selector(|| "go-back".into()).child(back))
+            .child(div().debug_selector(|| "go-forward".into()).child(forward))
     }
 
     /// The tab of something that is not a file.
@@ -971,6 +1023,10 @@ impl Workbench {
             .when(self.lower == Lower::Problems, |panel| {
                 panel.child(self.analysis_line(cx))
             })
+            .when(
+                matches!(self.lower, Lower::Problems | Lower::Output),
+                |panel| panel.children(self.long_path_note(cx)),
+            )
             .child(div().flex_1().min_h_0().child(content))
     }
 
@@ -999,7 +1055,8 @@ impl Workbench {
                 .child(
                     resizable_panel()
                         .size(px(250.))
-                        .size_range(px(180.)..px(520.))
+                        // With less, the number beside Git is cut off.
+                        .size_range(px(210.)..px(520.))
                         .child(self.side_panel(cx)),
                 )
                 .child(resizable_panel().child(self.editor_with_panel(cx)))
@@ -1458,6 +1515,9 @@ impl Render for Workbench {
             .on_action(cx.listener(|this, _: &SwitchHeader, window, cx| {
                 this.switch_header(window, cx);
             }))
+            .on_action(cx.listener(|this, _: &GoToFunction, window, cx| {
+                this.go_to_function(window, cx);
+            }))
             .on_action(cx.listener(|this, _: &GoToSymbol, window, cx| {
                 this.go_to_symbol(window, cx);
             }))
@@ -1466,6 +1526,16 @@ impl Render for Workbench {
                 this.rename_symbol(window, cx);
             }))
             .on_action(cx.listener(|this, _: &GoBack, window, cx| this.go_back(window, cx)))
+            .on_action(cx.listener(|this, _: &GoForward, window, cx| this.go_forward(window, cx)))
+            // The buttons at the side of a mouse, as in a browser.
+            .on_mouse_down(
+                MouseButton::Navigate(NavigationDirection::Back),
+                cx.listener(|this, _, window, cx| this.go_back(window, cx)),
+            )
+            .on_mouse_down(
+                MouseButton::Navigate(NavigationDirection::Forward),
+                cx.listener(|this, _, window, cx| this.go_forward(window, cx)),
+            )
             .on_action(cx.listener(|this, _: &ToggleProblems, _, cx| this.toggle_problems(cx)))
             .on_action(cx.listener(|this, _: &RestartToUpdate, window, cx| {
                 this.restart_to_update(window, cx);

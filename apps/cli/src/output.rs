@@ -174,6 +174,31 @@ pub fn profiles(profiles: &[api::BuildProfile]) -> String {
     profiles.iter().map(line).collect::<Vec<_>>().join("\n")
 }
 
+pub fn found_targets(all: &[client::FoundTarget]) -> String {
+    if all.is_empty() {
+        return "No debug probe is connected. Connect the board with its USB cable".into();
+    }
+    let line = |target: &client::FoundTarget| {
+        let name = match target.is_known() {
+            true => target.name().to_owned(),
+            false if target.problem.is_empty() => format!("{}, unknown chip", target.core),
+            false => target.problem.clone(),
+        };
+        let facts = [&target.chip, &target.core];
+        let facts = facts
+            .into_iter()
+            .filter(|fact| !fact.is_empty() && **fact != name);
+        let facts: String = facts.map(|fact| format!(" · {fact}")).collect();
+        let facts = if target.is_known() {
+            facts
+        } else {
+            String::new()
+        };
+        format!("{:<16} {name}{facts}", target.probe_name)
+    };
+    all.iter().map(line).collect::<Vec<_>>().join("\n")
+}
+
 pub fn drivers(all: &client::drivers::Versions) -> String {
     let own = &all.drivers;
     let mut text = format!("{} {} · {}\n", own.name(), own.version, own.device);
@@ -182,6 +207,10 @@ pub fn drivers(all: &client::drivers::Versions) -> String {
             text += &format!("ST has published {newer}: {}\n", own.notes(newer));
         }
         None => text += "This is the newest version\n",
+    }
+    if !own.has_all {
+        let (what, help) = client::drivers::ONLY_PINS;
+        text += &format!("{what}. {help}\n");
     }
     text += &format!("\nAll versions: {}\n", all.versions.join(", "));
     text += "Change with `blinkwright drivers --use VERSION`";

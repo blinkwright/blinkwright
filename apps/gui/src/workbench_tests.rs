@@ -838,8 +838,52 @@ fn going_back_returns_to_the_last_place(cx: &mut TestAppContext) {
             w.go_back(window, cx);
             assert_eq!(w.active, 0);
             assert_eq!(w.cursor(cx), Some(Position::new(20, 4)));
+            w.go_forward(window, cx);
+            assert_eq!(w.active, 1);
+            assert_eq!(w.cursor(cx), Some(Position::new(2, 0)));
         });
     });
+    // The same with the mouse, and a click on a tab is also a way to a place.
+    let click = |name: &'static str, cx: &mut VisualTestContext| {
+        cx.run_until_parked();
+        let at = cx.debug_bounds(name).unwrap().center();
+        cx.simulate_click(at, Modifiers::none());
+    };
+    let active = |cx: &VisualTestContext| workbench.read_with(cx, |w, _| w.active);
+    click("tab-0", &mut cx);
+    assert_eq!(active(&cx), 0);
+    click("go-back", &mut cx);
+    assert_eq!(active(&cx), 1);
+    click("go-forward", &mut cx);
+    assert_eq!(active(&cx), 0);
+}
+
+/// Only a build that Windows stops shows the button, and nothing changes in
+/// Windows before the user has answered.
+#[gpui_kit::test]
+fn offers_long_paths_only_when_they_help(cx: &mut TestAppContext) {
+    let project = Project::new("long-paths");
+    let (workbench, mut cx) = open(&project, cx);
+    let build = |can_allow_long_paths, cx: &mut VisualTestContext| {
+        cx.update(|_, cx| {
+            let session = workbench.read(cx).session.clone();
+            let report = api::BuildReport {
+                success: false,
+                cancelled: false,
+                seconds: 1.,
+                problems: Vec::new(),
+                can_allow_long_paths,
+            };
+            session.update(cx, |session, cx| session.show_build(report, cx));
+        });
+        cx.run_until_parked();
+        cx.debug_bounds("allow-long-paths")
+    };
+    assert!(build(false, &mut cx).is_none());
+    let button = build(true, &mut cx).unwrap();
+    cx.simulate_click(button.center(), Modifiers::none());
+    cx.run_until_parked();
+    assert!(cx.update(|window, cx| window.has_active_dialog(cx)));
 }
 
 #[gpui_kit::test]
@@ -1112,6 +1156,22 @@ fn renames_a_name_in_all_files(cx: &mut TestAppContext) {
         std::thread::sleep(Duration::from_millis(5));
         cx.run_until_parked();
     }
+
+    // The search tells where a function is made, not only where it stands.
+    cx.update(|window, cx| {
+        window.close_dialog(cx);
+        let search = workbench.read(cx).search.clone();
+        search.update(cx, |search, cx| {
+            search.focus("motor_turn".into(), window, cx)
+        });
+    });
+    wait(&workbench, &mut cx, "the function", |w, cx| {
+        let names = w.search.read(cx).names();
+        let is_made = |one: &crate::names::Symbol| one.path.ends_with("motor.c");
+        names
+            .iter()
+            .any(|one| one.name == "motor_turn" && is_made(one))
+    });
 }
 
 /// Needs a project for QEMU with FreeRTOS and the program `build/tasks.elf`.
@@ -1857,6 +1917,7 @@ fn a_build_tells_clangd_where_the_headers_are(cx: &mut TestAppContext) {
             cancelled: false,
             seconds: 1.,
             problems: Vec::new(),
+            can_allow_long_paths: false,
         };
         session.update(cx, |_, cx| {
             cx.emit(crate::debug::SessionEvent::Built(report))
@@ -2803,4 +2864,75 @@ fn tells_the_news_of_an_update_at_the_start(cx: &mut TestAppContext) {
     // The clock stands still, so nobody asks GitHub.
     cx.run_until_parked();
     assert_eq!(cx.update(|window, cx| window.notifications(cx).len()), 1);
+}
+
+/// The board is not in the list by its name, so the family is shown instead.
+#[gpui_kit::test]
+fn a_new_project_takes_the_connected_board(cx: &mut TestAppContext) {
+    let project = Project::new("connected-board");
+    let (_workbench, mut cx) = open(&project, cx);
+    let wizard = cx.update(|window, cx| {
+        let start = crate::wizard::Start::New;
+        crate::wizard::open(start, None, |_, _, _, _| {}, window, cx)
+    });
+    cx.run_until_parked();
+    let find = |target: client::FoundTarget, cx: &mut gpui_kit::VisualTestContext| {
+        let finder = wizard.read_with(cx, |wizard, _| wizard.finder().clone());
+        finder.update(cx, |finder, cx| finder.show(Ok(vec![target]), cx));
+        cx.run_until_parked();
+        wizard.read_with(cx, |wizard, _| {
+            (wizard.chosen().to_owned(), wizard.target_names())
+        })
+    };
+    let target = client::FoundTarget {
+        probe: "stlink:1".into(),
+        board: "NUCLEO-F401RE".into(),
+        chip: "STM32F401RE".into(),
+        search: "NUCLEO-F401RE".into(),
+        ..Default::default()
+    };
+    let (chosen, names) = find(target, &mut cx);
+    assert_eq!(chosen, "nucleo-f401re", "{names:?}");
+    let family = client::FoundTarget {
+        probe: "stlink:2".into(),
+        device: "STM32G47x/G48x".into(),
+        search: "STM32G4".into(),
+        ..Default::default()
+    };
+    let (chosen, names) = find(family, &mut cx);
+    assert_eq!(chosen, "", "Another board is connected than the chosen one");
+    assert!(names.iter().any(|name| name == "STM32G474RE"), "{names:?}");
+}
+
+#[gpui_kit::test]
+fn a_new_project_can_be_limited_to_one_framework(cx: &mut TestAppContext) {
+    use crate::targets::Framework;
+    let project = Project::new("framework");
+    let (_workbench, mut cx) = open(&project, cx);
+    let wizard = cx.update(|window, cx| {
+        let start = crate::wizard::Start::New;
+        crate::wizard::open(start, None, |_, _, _, _| {}, window, cx)
+    });
+    cx.run_until_parked();
+    cx.simulate_input("nucleo-f401re");
+    let limit = |framework, cx: &mut gpui_kit::VisualTestContext| {
+        cx.update(|window, cx| {
+            wizard.update(cx, |wizard, cx| {
+                wizard.choose_framework(framework, window, cx);
+            });
+        });
+        wizard.read_with(cx, |wizard, _| (wizard.starter_id(), wizard.target_names()))
+    };
+    let board = || vec!["NUCLEO-F401RE".to_owned()];
+    assert_eq!(limit(Some(Framework::Hal), &mut cx), (None, board()));
+    // The first starter of this name has no HAL.
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    cx.update(|window, cx| wizard.update(cx, |wizard, cx| wizard.go_back(window, cx)));
+    let hal = Some("nucleo-f401re-hal");
+    assert_eq!(limit(Some(Framework::Hal), &mut cx), (hal, board()));
+    let bare = Some("nucleo-f401re");
+    assert_eq!(limit(Some(Framework::BareMetal), &mut cx), (bare, board()));
+    // What is no longer shown is not chosen either.
+    assert_eq!(limit(Some(Framework::EspIdf), &mut cx), (None, vec![]));
 }

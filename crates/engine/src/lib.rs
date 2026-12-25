@@ -14,6 +14,7 @@ mod build;
 mod catalog;
 mod config;
 mod core;
+mod detect;
 mod devicetree;
 mod discovery;
 mod explain;
@@ -49,6 +50,7 @@ mod worker;
 use std::fmt;
 
 pub use catalog::chips;
+pub use detect::{FoundTarget, has_probe, targets as find_targets};
 pub use probe_jlink::{ARGUMENT as JLINK_HELPER, serve as serve_jlink};
 pub use server::serve;
 #[cfg(unix)]

@@ -1265,6 +1265,9 @@ pub struct BuildReport {
     pub cancelled: bool,
     pub seconds: f32,
     pub problems: Vec<Problem>,
+    /// It failed only because Windows does not allow long paths yet.
+    #[serde(default)]
+    pub can_allow_long_paths: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

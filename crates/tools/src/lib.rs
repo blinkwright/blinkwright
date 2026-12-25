@@ -6,6 +6,7 @@ mod cube;
 mod frameworks;
 mod install;
 mod linux;
+mod long_paths;
 mod makers;
 mod modules;
 mod nordic;
@@ -41,6 +42,7 @@ pub use install::{
     unpack,
 };
 pub use linux::{has_emulator_libraries, needs_probe_rules};
+pub use long_paths::{allow_long_paths, long_paths_allowed};
 pub use makers::{FIRST_MAKERS, GENERIC_MAKER, family, maker, maker_of};
 pub use modules::{
     install_modules, is_missing_module, missing_modules, module_path, note_missing_modules,

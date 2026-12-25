@@ -5,7 +5,7 @@ use api::ChipEntry;
 use project::{CubeChip, STARTERS, Starter, System, hal_starters};
 use tools::ZephyrBoard;
 
-use crate::targets::{Entry, List};
+use crate::targets::{Entry, Framework, List};
 
 #[derive(Clone)]
 pub(super) enum Target {
@@ -35,6 +35,17 @@ impl Target {
             (3, _) => false,
             _ => true,
         }
+    }
+}
+
+/// Of the projects that a starter creates.
+pub(super) fn framework(starter: &Starter) -> Framework {
+    match starter.framework {
+        "stm32-hal" => Framework::Hal,
+        "zephyr" => Framework::Zephyr,
+        "esp-idf" => Framework::EspIdf,
+        "pico-sdk" => Framework::Pico,
+        _ => Framework::BareMetal,
     }
 }
 
@@ -97,6 +108,7 @@ fn starter(starter: &'static Starter) -> Entry<Target> {
         maker,
         &family,
     )
+    .on(framework(starter))
     .also(&words)
 }
 
@@ -106,10 +118,11 @@ fn hal(starter: &'static Starter) -> Entry<Target> {
     Entry::new(
         Target::Starter(starter),
         starter.target_name(),
-        format!("{} · HAL", starter.hardware()),
+        starter.hardware(),
         tools::maker_of(starter.chip).unwrap_or(""),
         &tools::family(starter.chip),
     )
+    .on(Framework::Hal)
     .also(starter.id)
 }
 
@@ -120,11 +133,12 @@ fn board(board: &ZephyrBoard) -> Entry<Target> {
     Entry::new(
         Target::Board(board.clone()),
         board.name.clone(),
-        format!("{}{about} · Zephyr", board.id),
+        format!("{}{about}", board.id),
         &board.manufacturer,
         &board.family,
     )
     .keyed(&board.id)
+    .on(Framework::Zephyr)
     .also(&board.vendor)
     .ranked(if is_own { 1 } else { 3 })
 }
@@ -140,6 +154,7 @@ fn cube(chip: &CubeChip) -> Entry<Target> {
         tools::maker_of(&chip.part).unwrap_or(""),
         &tools::family(&chip.part),
     )
+    .on(Framework::Hal)
     .also(&chip.reference)
     .ranked(2)
 }
@@ -155,14 +170,18 @@ fn chip(chip: &ChipEntry, boards: &[ZephyrBoard]) -> Entry<Target> {
         true => "No debugging yet".to_owned(),
         false => chip.probes.join(", "),
     };
-    Entry::new(
+    let entry = Entry::new(
         Target::Chip(chip.clone()),
         chip.name.clone(),
         format!("{start} · {probes}"),
         &chip.manufacturer,
         &chip.family,
     )
-    .ranked(2)
+    .ranked(2);
+    match count {
+        0 => entry,
+        _ => entry.on(Framework::Zephyr),
+    }
 }
 
 /// Prepares a folder with a project for this chip. Another chip that somebody
@@ -205,7 +224,7 @@ mod tests {
 
     fn first_id(kind: usize, query: &str) -> Option<&'static str> {
         let mut list = list(&Found::default());
-        list.filter(query, |target| target.is_kind(kind));
+        list.filter(query, |entry| entry.item.is_kind(kind));
         list.shown().find_map(|entry| match entry.item {
             Target::Starter(starter) => Some(starter.id),
             _ => None,
@@ -229,6 +248,31 @@ mod tests {
         assert_eq!(first_id(1, "blink"), None);
         assert_eq!(first_id(3, ""), Some("emulator"));
         assert_eq!(first_id(0, "no-such-part"), None);
+    }
+
+    #[test]
+    fn each_target_names_its_frameworks() {
+        use crate::targets::Framework::{BareMetal, EspIdf, Hal, Zephyr};
+        let board = |id: &str| tools::ZephyrBoard {
+            id: id.into(),
+            name: "Nucleo F401RE".into(),
+            ..Default::default()
+        };
+        let mut list = list(&Found {
+            boards: vec![board("nucleo_f401re/stm32f401xe")],
+            ..Default::default()
+        });
+        let of = |key: &str| list.get(key).unwrap().frameworks.clone();
+        // Two starters with one name are one line.
+        assert_eq!(of("nucleo-f401re"), [Hal, BareMetal]);
+        assert_eq!(of("nucleo_f401re/stm32f401xe"), [Zephyr]);
+        assert_eq!(of("nucleo-g071rb"), [Hal]);
+        assert_eq!(of("esp32-c6"), [EspIdf]);
+        list.filter("f401re", |entry| entry.frameworks.contains(&Zephyr));
+        assert_eq!(list.shown().count(), 1);
+        for entry in list.all() {
+            assert!(!entry.frameworks.is_empty(), "{}", entry.name);
+        }
     }
 
     #[test]

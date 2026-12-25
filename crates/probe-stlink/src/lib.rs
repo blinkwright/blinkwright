@@ -7,6 +7,7 @@
 mod programmer;
 mod usb;
 
+pub use programmer::board_name;
 use std::{path::Path, thread, time::Duration};
 
 use probe::{

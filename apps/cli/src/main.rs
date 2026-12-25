@@ -749,6 +749,24 @@ fn run(arguments: Arguments) -> Result<bool> {
             }
             Ok(true)
         }
+        Command::FindTarget => {
+            let found = client::find_targets()?;
+            if json {
+                print_json(&found);
+            } else {
+                print_line(&output::found_targets(&found));
+            }
+            Ok(found.iter().any(client::FoundTarget::is_known))
+        }
+        Command::AllowLongPaths => {
+            tools::allow_long_paths().map_err(|why| why.to_string())?;
+            if json {
+                print_json(&serde_json::json!({ "allowed": true }));
+            } else {
+                print_line("Windows allows long paths. Build the project again.");
+            }
+            Ok(true)
+        }
         Command::Drivers { version: None } => {
             let found = client::drivers::versions(&folder)?;
             if json {
@@ -1685,6 +1703,8 @@ impl Session {
             | Command::BuildPlan { .. }
             | Command::CubeMx { .. }
             | Command::Drivers { .. }
+            | Command::AllowLongPaths
+            | Command::FindTarget
             | Command::Import { .. }
             | Command::Starters { .. }
             | Command::New { .. }

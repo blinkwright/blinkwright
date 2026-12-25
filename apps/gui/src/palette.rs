@@ -1,6 +1,6 @@
 //! One box to go to a file or to find a command by name.
 
-use crate::assistant::Symbol;
+use crate::names::Symbol;
 
 use std::{
     cell::Cell,
@@ -36,14 +36,20 @@ pub struct Content {
     pub folder: PathBuf,
     pub files: Rc<Vec<PathBuf>>,
     pub commands: Vec<NamedAction>,
-    /// The names in the active file.
+    /// Names of functions, types and variables.
     pub symbols: Vec<Symbol>,
+    /// Gets other names for what the user types.
+    pub find: Option<Find>,
 }
+
+pub type Find = Rc<dyn Fn(&str, &mut App) -> Option<Task<Vec<Symbol>>>>;
+/// One letter is part of nearly every name.
+const SHORTEST_NAME: usize = 2;
 
 /// Where the user wants to go.
 pub enum Chosen<'a> {
     File(&'a Path),
-    Place(Position),
+    Place(&'a Path, Position),
 }
 
 /// A name in the list and what it does.
@@ -52,9 +58,31 @@ pub type NamedAction = (&'static str, fn() -> Box<dyn Action>);
 struct Palette {
     content: Content,
     results: Vec<Choice>,
+    /// Another letter replaces, and so cancels, the question before.
+    finding: Option<Task<()>>,
 }
 
 impl Palette {
+    /// Shows the names that it has at once, and others when they arrive.
+    fn typed(&mut self, query: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.search(query);
+        let long_enough = query.trim().len() >= SHORTEST_NAME;
+        let find = self.content.find.clone().filter(|_| long_enough);
+        let request = find.and_then(|find| find(query.trim(), cx));
+        let query = query.to_owned();
+        self.finding = request.map(|request| {
+            cx.spawn_in(window, async move |this, cx| {
+                let symbols = request.await;
+                this.update_in(cx, |this, window, _| {
+                    this.content.symbols = symbols;
+                    this.search(&query);
+                    window.refresh();
+                })
+                .ok();
+            })
+        });
+    }
+
     fn search(&mut self, query: &str) {
         let query = query.trim().to_lowercase();
         let files = self.content.files.iter().filter_map(|path| {
@@ -126,6 +154,7 @@ pub fn open(
     let mut palette = Palette {
         content,
         results: Vec::new(),
+        finding: None,
     };
     palette.search("");
     let palette = cx.new(|_| palette);
@@ -167,7 +196,7 @@ pub fn open(
                             .placeholder(placeholder)
                             .filterable(false)
                             .on_query(move |text, window, cx| {
-                                query.update(cx, |palette, _| palette.search(text));
+                                query.update(cx, |palette, cx| palette.typed(text, window, cx));
                                 window.refresh();
                             })
                             .on_confirm(move |index, window, cx| {
@@ -182,8 +211,9 @@ pub fn open(
                                         on_open(Chosen::File(&path), window, cx);
                                     }
                                     Choice::Symbol(index) => {
-                                        let start = content.symbols[index].start;
-                                        on_open(Chosen::Place(start), window, cx);
+                                        let Symbol { path, start, .. } =
+                                            content.symbols[index].clone();
+                                        on_open(Chosen::Place(&path, start), window, cx);
                                     }
                                     Choice::Command(index) => {
                                         let action = content.commands[index].1();
@@ -230,14 +260,22 @@ fn items(palette: &Palette) -> Vec<CommandItem> {
                 let Symbol {
                     name,
                     detail,
+                    kind,
+                    path,
                     start,
+                    ..
                 } = palette.content.symbols[*index].clone();
                 let name = SharedString::from(name);
-                let place = SharedString::from(format!("{}", start.line + 1));
+                let line = start.line + 1;
+                // One file needs no name.
+                let place = SharedString::from(match palette.content.find {
+                    Some(_) => format!("{}:{line}", file_name(&path)),
+                    None => line.to_string(),
+                });
                 let detail = SharedString::from(detail);
                 CommandItem::new().label(name.clone()).child(move |_, cx| {
                     let muted = || div().text_xs().text_color(cx.theme().muted_foreground);
-                    row(IconName::ChevronRight, name.clone(), cx)
+                    row(kind.icon(), name.clone(), cx)
                         .child(muted().flex_1().truncate().child(detail.clone()))
                         .child(muted().child(place.clone()))
                 })
@@ -254,12 +292,12 @@ fn items(palette: &Palette) -> Vec<CommandItem> {
         .collect()
 }
 
-fn row(icon: IconName, name: SharedString, cx: &App) -> Div {
+fn row(icon: impl Into<Icon>, name: SharedString, cx: &App) -> Div {
     h_flex()
         .w_full()
         .gap_3()
         .child(
-            Icon::new(icon)
+            Into::<Icon>::into(icon)
                 .xsmall()
                 .text_color(cx.theme().muted_foreground),
         )

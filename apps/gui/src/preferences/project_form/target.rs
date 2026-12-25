@@ -1,7 +1,10 @@
 //! The chip or the board of a project, from the same list as for a new one.
 
 use super::*;
-use crate::targets::{Entry, List};
+use crate::{
+    finder,
+    targets::{Entry, List},
+};
 
 /// Short names are part of too many others.
 const SHORTEST_NAME: usize = 4;
@@ -94,8 +97,28 @@ impl ProjectForm {
 
     pub(super) fn filter(&mut self, cx: &mut Context<Self>) {
         let typed = self.search.read(cx).value();
-        self.list.filter(&typed, |()| true);
+        self.list.filter(&typed, |_| true);
         cx.notify();
+    }
+
+    /// Chooses the connected board, or shows all that it can be.
+    pub(super) fn show_connected(
+        &mut self,
+        target: &client::FoundTarget,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.list.choose_maker(None);
+        let query = finder::query(&mut self.list, target, |_| true);
+        let query = query.unwrap_or_else(|| target.search.clone());
+        self.search
+            .update(cx, |input, cx| input.set_value(query, window, cx));
+        self.filter(cx);
+        let key = finder::entry(&self.list, target, |_| true);
+        if let Some(entry) = key.and_then(|key| self.list.get(&key)) {
+            self.choose(&entry.name, cx);
+            self.list.reveal(&entry.key);
+        }
     }
 
     fn choose(&self, name: &str, cx: &mut App) {
@@ -259,6 +282,7 @@ impl ProjectForm {
                             .flex_1()
                             .child(Input::new(&self.search).cleanable(true)),
                     )
+                    .child(Finder::button(&self.finder, cx))
                     .when(self.system == System::Zephyr, |line| {
                         line.child(editor(
                             "Create your own board…",
@@ -268,6 +292,7 @@ impl ProjectForm {
                         ))
                     }),
             )
+            .children(Finder::results(&self.finder, cx))
             .children(own.map(|name| {
                 let about = "Use this name, although no list has it";
                 self.target_option("own-name", &name, about, cx)

@@ -15,6 +15,8 @@ pub mod samples;
 pub mod sdk;
 pub mod setup;
 
+pub use engine::{FoundTarget, find_targets, has_probe};
+
 use std::{
     collections::HashMap,
     io::{self, BufRead as _, BufReader, Write as _},

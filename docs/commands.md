@@ -58,9 +58,7 @@ Project names start with an ASCII letter and contain up to 64 ASCII letters, dig
 | `zephyr` | No preset chip or board, no LED required | `west build -b <board>` |
 | `esp32c2`, `esp32c3`, `esp32c5`, `esp32c6`, `esp32c61`, `esp32h2`, `esp32p4`, `esp32s2`, `esp32s3`, `esp32s31` | ESP-IDF greeting, default console | `idf.py set-target <id>` then `idf.py build` |
 | `nucleo-f031k6`, `nucleo-f401re`, `nucleo-f446re` | Bare-metal LED blink with reset clocks | Same CMake commands |
-| `nucleo-f031k6-hal` | HAL blink, STM32CubeF0 1.12.0 | Same CMake commands |
-| `nucleo-f401re-hal`, `nucleo-f446re-hal` | HAL blink, STM32CubeF4 1.28.3 | Same CMake commands |
-| `stm32g071rb-hal`, `nucleo-g071rb-hal` and 1756 more | HAL with all drivers, see [any STM32 with ST's HAL](#any-stm32-with-sts-hal) | Same CMake commands |
+| `stm32g071rb-hal`, `nucleo-g071rb-hal` and 1759 more | HAL with all drivers, see [any STM32 with ST's HAL](#any-stm32-with-sts-hal) | Same CMake commands |
 | `nrf52dk/nrf52832` | Zephyr LED blink | `west build -b nrf52dk/nrf52832` |
 | `pico`, `pico2` | Pico SDK LED blink, see [Raspberry Pi Pico](#raspberry-pi-pico) | `cmake -B build -G Ninja -DPICO_BOARD=<id> && cmake --build build`, with `PICO_SDK_PATH` set |
 | `esp32c6-feather`, `esp32` | ESP-IDF serial greeting | `idf.py build` with the ESP-IDF environment active |
@@ -78,7 +76,7 @@ blinkwright new radio --board zephyr --zephyr-board nrf52840dk/nrf52840
 
 Nearly every STM32 has a starter of its own that needs no other program of ST. Choose the chip on the first page of a new project, and *Start · STM32 HAL* on the second. If you name the pin of a light, it blinks, and you see at once that the program runs.
 
-195 boards of ST, such as Nucleo, Discovery and the evaluation boards, are in the list of boards. Their light is known and blinks without a question. For 18 of them ST's files name no light on a pin of its own, and you can name one.
+198 boards of ST, such as Nucleo, Discovery and the evaluation boards, are in the list of boards. Their light is known and blinks without a question. For 18 of them ST's files name no light on a pin of its own, and you can name one.
 
 ```sh
 blinkwright starters --hal G071                      # the names, with their memories
@@ -91,6 +89,8 @@ blinkwright new blinker --board nucleo-g071rb-hal
 MCP has `find_hal_starters`, and `light` in the options of `create_project`.
 
 - The project has the startup file, the headers and all drivers of ST for the family, in `Drivers/`. The linker keeps only what your program uses. Switch parts of the drivers on and off in `src/stm32…_hal_conf.h`.
+- To use one more peripheral, call its functions, such as `HAL_UART_Init`. Its driver is there already, and nothing has to be added to `CMakeLists.txt`.
+- Projects for the NUCLEO-F031K6, F401RE and F446RE from version 0.2.0 or before have only the drivers for pins. *Project settings → ST's drivers* says so. Create a new project for the board, and copy your code from `src/main.c` into it.
 - [Another version of the drivers](#the-version-of-sts-drivers) can be chosen at any time.
 - The chip runs with the clock that it has after a reset. Set another one with the functions of the HAL, or begin [with CubeMX](#any-stm32-with-cubemx), which has a page for clocks.
 - `memory.ld` uses the largest part of the memories without a gap. Some chips have more: an STM32H743xG has a second half of its flash at `0x08100000`, and an STM32L476 has 32 KB of RAM at `0x10000000`. Add them [as regions](#memory-of-a-linker-script).
@@ -143,7 +143,7 @@ HAL projects need the drivers of their family. The last page of a new project in
 
 A package that is already there is used first. Install it with CubeMX, or get [CubeF0 v1.12.0](https://github.com/STMicroelectronics/STM32CubeF0/tree/v1.12.0) or [CubeF4 v1.28.3](https://github.com/STMicroelectronics/STM32CubeF4/tree/v1.28.3) with the HAL and CMSIS device submodules. Blinkwright checks `package.xml` in the matching `STM32Cube/Repository/STM32Cube_FW_F4_V1.28.3` or `STM32Cube/Repository/STM32Cube_FW_F0_V1.12.0` folder under your home directory. All other families work the same way, with their own version and name. For another location set `STM32CUBE_F4_ROOT`, or the same with the name of another family, to the absolute package directory before starting Blinkwright. The templates use reset clocks and contain no pin configuration file for CubeMX.
 
-The starters for a NUCLEO board copy the HAL headers and sources used by the example, CMSIS headers, system source, component licenses and package manifest into `Drivers/`. If the matching SDK is missing at creation, install it before the first CMake configure. A build by Blinkwright finds its own download through the variable `BLINKWRIGHT_TOOLS`. Outside of Blinkwright, set `STM32CUBE_F4_ROOT`, or that of your family, for this first configure. That configure populates the folder. CMake checks the pinned version and leaves existing drivers alone. To move a project, keep `Drivers/` under version control and leave out `build/`. The destination needs Arm GNU, CMake and Ninja. Other HAL modules may need additional sources from the same package. The starters for a chip already have all.
+A HAL starter copies the headers and sources of ST, their licences and the package manifest into `Drivers/`. If the package is missing at creation, install it before the first CMake configure. A build by Blinkwright finds its own download through the variable `BLINKWRIGHT_TOOLS`. Outside of Blinkwright, set `STM32CUBE_F4_ROOT`, or that of your family, for this first configure. That configure populates the folder. CMake checks the pinned version and leaves existing drivers alone. To move a project, keep `Drivers/` under version control and leave out `build/`. The destination needs Arm GNU, CMake and Ninja.
 
 For older HAL starters, create a fresh starter for the same board. Copy its `Drivers/` folder and replace the old Cube lookup in `CMakeLists.txt` with the new HAL block, preserving custom sources and flags. Configure in a clean build directory.
 
@@ -264,6 +264,10 @@ blinkwright new uart --sample nrf/samples/bluetooth/peripheral_uart --zephyr-boa
 MCP has `find_zephyr_samples`, and `create_project` takes `sample`.
 
 ### Choosing a board
+
+The coloured label of each line tells what a project for it is built on, such as *STM32 HAL* or *Zephyr*. The same board can be there twice: the NUCLEO-F401RE with ST's HAL, and the Nucleo F401RE of Zephyr. **Framework** above the list shows only one of them, together with *Chips* or *Boards*, and explains each in the menu. If a target has several, the choice made there is already selected on the next page.
+
+If a debug probe or an ESP32 is connected, **Find the connected board** in a new project asks what it is and chooses it, see [Finding a target](#finding-a-target).
 
 Choose the exact board and qualifier, including revisions and emulation modes. You can also type a custom ID. CLI `starters --board zephyr --json` and MCP `check_starter` return these suggestions as `board_ids` when available.
 
@@ -565,6 +569,8 @@ To capture the build profiles of a Zephyr project, use `BLINKWRIGHT_PROFILES=nrf
 
 To capture the partitions of a built Zephyr project, use `BLINKWRIGHT_PARTITIONS=1`. Nothing is saved.
 
+To capture the arrows, the lists of functions and names, and the message about long paths, use `BLINKWRIGHT_NAMES=main` with the name of a function. `BLINKWRIGHT_FIND=1` shows the frameworks and looks for the connected boards in a new project. Neither changes anything.
+
 To capture the version of ST's drivers, use `BLINKWRIGHT_DRIVERS=1.29.0` with another version. This changes the drivers of the project and builds it, so use a new project for it.
 
 To capture the options of a built Zephyr or ESP-IDF project, use `BLINKWRIGHT_CONFIGURE=SHELL` with the name of a switch. This turns the switch on, saves it and builds, so use a copy of the project.
@@ -595,7 +601,20 @@ Use **Open in associated application** in the file menu for .ioc, .ewp, .eww, .u
 
 ## Finding a target
 
-Use `blinkwright chips 401CC --sources` to see which local catalogs contributed each name. With `--json`, plain queries return strings while `--sources` returns names and their sources, including version and build metadata when available. Hover a chip in project settings to read its metadata summary. Discovery uses installed files and does not connect to a board.
+**Find the connected board** is in *Project settings → Target*, and on the first page of a new project while a probe is connected. It asks all probes at the same time, only reads, and the programs on the boards go on.
+
+```sh
+blinkwright find-target
+```
+
+- A Nucleo or Discovery board tells its name through its ST-LINK, if STM32CubeProgrammer is installed. Then board and chip are exact.
+- An ESP32 on its own USB port tells its chip. This needs OpenOCD, which comes with ESP-IDF. Behind an ESP-Prog it is not recognised.
+- Behind any other probe, a chip tells at least its core, and an STM32 or a chip of Nordic also its family. The list then shows what it can be, and you choose the exact one from the print on the chip.
+- A probe that a debug session uses is left alone.
+
+MCP has `find_targets`.
+
+Use `blinkwright chips 401CC --sources` to see which local catalogs contributed each name. With `--json`, plain queries return strings while `--sources` returns names and their sources, including version and build metadata when available. Hover a chip in project settings to read its metadata summary. This search uses installed files and does not connect to a board.
 
 Search for a package, reference or core with `blinkwright chips UFQFPN48 --sources --json`, in the chip picker in project settings or with MCP `list_chips`. The catalog returns the parent part number and its available CubeMX variants (up to 32 per part, 8 cores per variant). Ambiguous or missing sizes stay unknown. Neither memory totals nor package matches select a linker script. A new project shows the same names. A chip without a generator is for a project that exists: open its folder, and the chip is written into its settings.
 
@@ -729,6 +748,12 @@ misra_off = ["8.7", "11.4"]
 
 For new STM32 projects select a profile with **+ analysis**, pass `new --analyze` or set MCP creation option `analyze` to true. This sets the default for the CMake cache option `BLINKWRIGHT_ANALYZE`. Reconfigure with `cmake --preset debug -DBLINKWRIGHT_ANALYZE=ON` to enable it in an existing build of this template. GCC checks src/main.c with -fanalyzer and additional warnings. Use a compiler with analyzer support. Other translation units, MISRA C and CERT C checks are outside this profile.
 
+## Deep folders on Windows
+
+Most programs for Windows take no path with 260 letters or more, so a build can fail in a deep folder. The output then says so. If a setting of Windows helps, which is so for STM32 and ESP32, *Problems* and *Output* show **Allow long paths…**. Windows asks for an administrator, the setting holds for the whole computer, and the project is built again. `blinkwright allow-long-paths` does the same. For Zephyr, and in the deepest folders, only a shorter folder helps. [Decision 24](decisions.md#24-short-folders-for-the-tools-on-windows) has what was tried.
+
+MCP has no tool for it, because it changes the computer and not the project.
+
 ## Cancelling a build
 
 Use **Project → Cancel Build**, the square button during a local build, or `blinkwright cancel-build` from another terminal in the project. The command acknowledges the request. Wait for the original build to finish before starting a replacement. A cancelled build returns a failure exit code and its JSON report contains `"cancelled": true`. Automatic debugging and programming stop at that point. On Unix, cancellation stops waiting for output from detached processes. Detached tools may keep changing build files. Check that they have finished and rebuild successfully before flashing.
@@ -741,6 +766,10 @@ On Windows and Linux, use Ctrl where macOS has Cmd. All of these are also in the
 
 | Function | Keys |
 | --- | --- |
+| Go to definition | F12, or Cmd and a click |
+| Back to the last place, and forward | Ctrl-- and Ctrl-Shift--. On Windows and Linux also Alt-Left and Alt-Right |
+| Functions of this file | Cmd-Alt-O |
+| Functions, variables and types of the project | Cmd-Shift-O |
 | Comment or uncomment lines | Cmd-/ |
 | Duplicate lines | Cmd-D |
 | Move lines | Alt-Up, Alt-Down |
@@ -749,6 +778,10 @@ On Windows and Linux, use Ctrl where macOS has Cmd. All of these are also in the
 | Search, replace in the project | Cmd-Shift-F, Cmd-Shift-H |
 | Two files side by side, or one | Cmd-\\ or **Open to the side** in the menu of a file |
 | Terminal, and back to the file | Alt-F12 or Ctrl-` |
+
+The arrows at the left of the open files, and the side buttons of a mouse, also go back and forward, for example after *Go to definition* or a click in a list. In the terminal, Alt with an arrow belongs to the shell.
+
+The button **ƒ** at the right of the open files lists all functions of a C or C++ file. Type a part of a name to filter, and click to go there. **Search** beside the files and *Go to File or Command* also find functions, variables and types of the project by name. These come from clangd, which first needs a moment to read the project.
 
 **Replace in the project** shows each change before it is made. The cross leaves out a line or a file. Open files are changed in the editor, where Undo works. Files that are not open are changed on disk, and the window asks before.
 
@@ -782,6 +815,8 @@ blinkwright doctor                          Which programs are installed, and th
 blinkwright install --board ID              Install missing managed tools for this starter
 blinkwright install [tool]...               Download the missing ones: compiler, cmake, ninja, clangd. `llvm`, `zephyr`, `esp-idf`, `pico-sdk`, `pico-tools`, `cube-f0` and `cube-f4` only by name, and on Linux `esp-emulator` and `probe-rules`
 blinkwright probes
+blinkwright find-target                     Which boards and chips are connected
+blinkwright allow-long-paths                Windows: let compilers use deep folders, asks for an administrator
 blinkwright chips [text] [--sources]
 blinkwright loaders
 blinkwright config [words]
@@ -1119,6 +1154,7 @@ The assistant works in the same session as the window, so you see each stop and 
 | `find_project_options` | Observe | Kconfig options of a Zephyr or ESP-IDF project by `search`, with value, help and what they need. Without it, those that the project sets |
 | `change_project_options` | Modify | Changes options in `prj.conf` or `sdkconfig` and tells what else changes. `save: false` only tries |
 | `list_flash_loaders` | Observe | ST's loaders for a flash memory beside the chip of the project |
+| `find_targets` | Observe | Which boards and chips are connected, asked over every probe. Only reads |
 | `list_chips` | Observe | Search by optional `text`, returning sources, total count and up to 100 names |
 | `find_cube_chips` | Observe | Chips for which the installed CubeMX or CubeMX2 can create a project |
 | `inspect_cubemx` | Observe | Read the chip and proposed build command in the current folder |

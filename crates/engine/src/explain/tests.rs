@@ -196,19 +196,24 @@ fn tells_that_a_path_is_too_long_for_windows() {
                   CMakeFiles/cmTC_6f711.dir/testCCompiler.c.obj: No such file or directory\n";
     let deep = PathBuf::from(format!("C:/{}", "folder/".repeat(25)));
     assert!(
-        super::long_path(&deep, output)
+        super::long_path(&deep, output, false)
             .unwrap()
             .contains("178 letters")
     );
-    assert_eq!(super::long_path(&deep, "error: expected ';'"), None);
+    assert_eq!(super::long_path(&deep, "error: expected ';'", false), None);
     let short = Path::new("C:/work");
-    assert_eq!(super::long_path(short, output), None);
+    assert_eq!(super::long_path(short, output, false), None);
     let list = "sensor.c:86:1: fatal error: opening dependency file \
                 zephyr\\drivers\\sensor.c.obj.d: No such file or directory\n";
-    assert!(super::long_path(short, list).is_some());
+    assert!(super::long_path(short, list, false).is_some());
     let header = "main.c:1:10: fatal error: sensor.h: No such file or directory\n";
-    assert_eq!(super::long_path(&deep, header), None);
+    assert_eq!(super::long_path(&deep, header, false), None);
+    let advice = super::long_path(&deep, output, true).unwrap();
+    assert!(advice.contains("blinkwright allow-long-paths"));
+    // There no program starts, also with long paths.
+    let deepest = PathBuf::from(format!("C:/{}", "folder/".repeat(38)));
+    assert!(!super::can_allow_long_paths(&deepest, output));
     let file = format!("C:/work/{}main.c", "folder/".repeat(36));
     let output = format!("fatal error: {file}: No such file or directory");
-    assert!(super::long_path(short, &output).is_some());
+    assert!(super::long_path(short, &output, false).is_some());
 }

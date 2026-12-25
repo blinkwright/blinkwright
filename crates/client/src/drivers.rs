@@ -22,7 +22,17 @@ pub struct Drivers {
     pub version: String,
     /// The header of the chip, such as `STM32F401xE`.
     pub device: String,
+    /// Projects of version 0.2.0 and before for three boards have only those
+    /// for pins and interrupts.
+    pub has_all: bool,
 }
+
+/// What to do if `has_all` is false: a headline and one sentence.
+pub const ONLY_PINS: (&str, &str) = (
+    "This project has only the drivers for pins",
+    "A new project for the same board has all drivers of ST. Create one, and copy your code \
+     from src/main.c into it.",
+);
 
 impl Drivers {
     /// As ST calls the package.
@@ -102,6 +112,7 @@ fn read(text: &str) -> Option<Drivers> {
         family: family.into(),
         version: version.into(),
         device: device.into(),
+        has_all: text.contains("file(GLOB drivers"),
     })
 }
 

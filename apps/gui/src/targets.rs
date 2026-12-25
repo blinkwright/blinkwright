@@ -2,7 +2,10 @@
 //! chosen one's families at the right. A new project and the settings of a
 //! project show the same list.
 
-use std::{collections::BTreeMap, rc::Rc};
+use std::{
+    collections::{BTreeMap, BTreeSet, HashMap},
+    rc::Rc,
+};
 
 use gpui_kit::{
     component::{ActiveTheme as _, Icon, IconName, Sizable as _, h_flex, tooltip::Tooltip, v_flex},
@@ -15,6 +18,69 @@ use crate::preferences::controls::muted;
 /// All rows are equally high, so that thousands of them scroll quickly.
 const ROW: Pixels = px(44.);
 const OTHER: &str = "Other";
+
+/// What the projects for a target are built on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Framework {
+    Hal,
+    Zephyr,
+    EspIdf,
+    Pico,
+    BareMetal,
+}
+
+impl Framework {
+    pub const ALL: [Self; 5] = [
+        Self::Hal,
+        Self::Zephyr,
+        Self::EspIdf,
+        Self::Pico,
+        Self::BareMetal,
+    ];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Hal => "STM32 HAL",
+            Self::Zephyr => "Zephyr",
+            Self::EspIdf => "ESP-IDF",
+            Self::Pico => "Pico SDK",
+            Self::BareMetal => "Bare metal",
+        }
+    }
+
+    pub fn about(self) -> &'static str {
+        match self {
+            Self::Hal => "ST's own drivers, without an operating system",
+            Self::Zephyr => "An operating system with drivers for boards of many manufacturers",
+            Self::EspIdf => "Espressif's drivers and operating system for the ESP32",
+            Self::Pico => "The drivers of Raspberry Pi for its own chips",
+            Self::BareMetal => "Only your code and the registers of the chip",
+        }
+    }
+
+    fn color(self, cx: &App) -> Hsla {
+        let theme = cx.theme();
+        match self {
+            Self::Hal => theme.blue,
+            Self::Zephyr => theme.chart_2,
+            Self::EspIdf => theme.chart_3,
+            Self::Pico => theme.chart_1,
+            Self::BareMetal => theme.muted_foreground,
+        }
+    }
+
+    fn label(self, cx: &App) -> Div {
+        let color = self.color(cx);
+        div()
+            .flex_none()
+            .px(px(6.))
+            .rounded(px(4.))
+            .bg(color.opacity(0.14))
+            .text_xs()
+            .text_color(color)
+            .child(self.name())
+    }
+}
 
 type Choose<T> = dyn Fn(&Entry<T>, &mut Window, &mut App);
 type ChooseMaker = dyn Fn(Option<SharedString>, &mut Window, &mut App);
@@ -30,6 +96,8 @@ pub struct Entry<T> {
     pub family: SharedString,
     /// Lower ones stand first in their family.
     pub rank: u8,
+    /// Shown as coloured labels. Empty if the list is for a project that exists.
+    pub frameworks: Vec<Framework>,
     /// What the search looks through, in small letters.
     text: String,
 }
@@ -47,6 +115,7 @@ impl<T> Entry<T> {
                 .into(),
             family: family.to_owned().into(),
             rank: 0,
+            frameworks: Vec::new(),
             text,
         }
     }
@@ -59,6 +128,21 @@ impl<T> Entry<T> {
     pub fn ranked(mut self, rank: u8) -> Self {
         self.rank = rank;
         self
+    }
+
+    pub fn on(mut self, framework: Framework) -> Self {
+        self.add(framework);
+        self
+    }
+
+    /// The search finds it by this name too.
+    fn add(&mut self, framework: Framework) {
+        if !self.frameworks.contains(&framework) {
+            self.frameworks.push(framework);
+            self.frameworks.sort();
+            self.text.push(' ');
+            self.text.push_str(&framework.name().to_lowercase());
+        }
     }
 
     /// Further words that lead to it.
@@ -115,11 +199,23 @@ impl<T> Default for List<T> {
 }
 
 impl<T: 'static> List<T> {
-    /// Of two entries with the same key the first one stays.
+    /// Of two entries with the same key the first one stays, for all frameworks.
     pub fn sorted(entries: Vec<Entry<T>>) -> Vec<Entry<T>> {
-        let mut known = std::collections::HashSet::new();
+        let mut frameworks = HashMap::<_, BTreeSet<_>>::new();
+        for entry in &entries {
+            let all = frameworks.entry(entry.key.clone()).or_default();
+            all.extend(entry.frameworks.iter().copied());
+        }
         let mut entries = entries;
-        entries.retain(|entry| known.insert(entry.key.clone()));
+        entries.retain_mut(|entry| match frameworks.remove(&entry.key) {
+            Some(all) => {
+                for framework in all {
+                    entry.add(framework);
+                }
+                true
+            }
+            None => false,
+        });
         entries.sort_by_cached_key(|entry| {
             let family = entry.family.to_string();
             (place(&entry.maker), family, entry.rank, entry.key.clone())
@@ -137,10 +233,10 @@ impl<T: 'static> List<T> {
         self.scroll.scroll_to_item(0, ScrollStrategy::Top);
     }
 
-    pub fn filter(&mut self, query: &str, keep: impl Fn(&T) -> bool) {
+    pub fn filter(&mut self, query: &str, keep: impl Fn(&Entry<T>) -> bool) {
         let query = query.trim().to_lowercase();
         let words: Vec<_> = query.split_whitespace().collect();
-        let fits = |entry: &Entry<T>| entry.fits(&words) && keep(&entry.item);
+        let fits = |entry: &Entry<T>| entry.fits(&words) && keep(entry);
         let entries = self.entries.iter().enumerate();
         let mut found: Vec<_> = entries.filter(|(_, entry)| fits(entry)).collect();
         let mut makers = BTreeMap::new();
@@ -346,6 +442,7 @@ fn line<T>(row: usize, entry: &Entry<T>, is_chosen: bool, cx: &App) -> Stateful<
                     text.child(muted(about.clone(), cx).truncate())
                 }),
         )
+        .children(entry.frameworks.iter().map(|one| one.label(cx)))
         // Names of catalogs and their versions do not fit into a line.
         .when(about.len() > 60, |line| {
             line.tooltip(move |window, cx| Tooltip::new(about.clone()).build(window, cx))

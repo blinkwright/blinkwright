@@ -1010,6 +1010,18 @@ const TOOLS: &[Tool] = &[
         },
     },
     Tool {
+        name: "find_targets",
+        title: "Connected boards and chips",
+        level: Level::Observe,
+        description: "Which boards and chips are connected to this computer, asked over every debug probe at the same time. Only reads, so their programs go on. `chip` and `board` are for the project file, and `device` is what the chip says if only its family is known. A probe that a debug session uses is reported as in use.",
+        properties: || json!({}),
+        required: &[],
+        run: |_, arguments| {
+            let Nothing {} = read(arguments)?;
+            to_json(&client::find_targets()?)
+        },
+    },
+    Tool {
         name: "show_drivers",
         title: "Versions of ST's drivers",
         level: Level::Observe,

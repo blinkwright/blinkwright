@@ -20,18 +20,22 @@ mod empty;
 mod erase;
 mod export_view;
 mod files;
+mod finder;
 mod git;
 mod import_view;
 mod layout;
 mod led;
 mod line_edits;
+mod long_paths;
 #[cfg(feature = "measure")]
 mod measure;
 mod misra_view;
+mod names;
 mod option_view;
 mod own_board;
 mod palette;
 mod partitions_view;
+mod places;
 mod plan_view;
 mod preferences;
 mod preview;
@@ -90,9 +94,12 @@ actions!(
         UnfoldAll,
         SwitchHeader,
         GoToSymbol,
+        /// Shows the functions of the active file.
+        GoToFunction,
         FindUses,
         RenameSymbol,
         GoBack,
+        GoForward,
         ToggleProblems,
         OpenSettings,
         CheckForUpdates,
@@ -184,10 +191,12 @@ const COMMANDS: &[NamedAction] = &[
         Box::new(input::ToggleCodeActions)
     }),
     ("Go to definition", || Box::new(input::GoToDefinition)),
+    ("Functions in this file", || Box::new(GoToFunction)),
     ("Go to a name in this file", || Box::new(GoToSymbol)),
     ("Find all uses of a name", || Box::new(FindUses)),
     ("Rename everywhere", || Box::new(RenameSymbol)),
     ("Go back", || Box::new(GoBack)),
+    ("Go forward", || Box::new(GoForward)),
     ("Switch between header and source", || {
         Box::new(SwitchHeader)
     }),
@@ -453,8 +462,10 @@ fn menus(recent: Menu, misra: bool) -> Vec<Menu> {
         ]),
         Menu::new("Go").items([
             MenuItem::action("Back", GoBack),
+            MenuItem::action("Forward", GoForward),
             MenuItem::action("Definition", input::GoToDefinition),
             MenuItem::action("Header or Source", SwitchHeader),
+            MenuItem::action("Function in This File…", GoToFunction),
             MenuItem::action("Name in This File…", GoToSymbol),
             MenuItem::action("All Uses of a Name", FindUses),
         ]),
@@ -559,8 +570,19 @@ fn free_keys_for_the_terminal(cx: &mut App) {
     if !cfg!(target_os = "macos") {
         // What the window uses itself. Shells need Ctrl with these.
         keys.extend([
-            "ctrl-b", "ctrl-d", "ctrl-k", "ctrl-n", "ctrl-o", "ctrl-p", "ctrl-q", "ctrl-s",
-            "ctrl-t", "ctrl-w", "ctrl-\\",
+            "ctrl-b",
+            "ctrl-d",
+            "ctrl-k",
+            "ctrl-n",
+            "ctrl-o",
+            "ctrl-p",
+            "ctrl-q",
+            "ctrl-s",
+            "ctrl-t",
+            "ctrl-w",
+            "ctrl-\\",
+            "alt-left",
+            "alt-right",
         ]);
     }
     cx.bind_keys(
@@ -598,6 +620,17 @@ fn bind_keys(cx: &mut App) {
         KeyBinding::new("alt-escape", input::ShowCompletions, Some("Input")),
         KeyBinding::new("f12", input::GoToDefinition, Some("Input")),
         KeyBinding::new("ctrl--", GoBack, None),
+        KeyBinding::new("ctrl-shift--", GoForward, None),
+        // On macOS these move by a word.
+        #[cfg(not(target_os = "macos"))]
+        KeyBinding::new("alt-left", GoBack, None),
+        #[cfg(not(target_os = "macos"))]
+        KeyBinding::new("alt-right", GoForward, None),
+        #[cfg(not(target_os = "macos"))]
+        KeyBinding::new("alt-left", GoBack, Some("Code > Input")),
+        #[cfg(not(target_os = "macos"))]
+        KeyBinding::new("alt-right", GoForward, Some("Code > Input")),
+        KeyBinding::new(main_key!("alt-o"), GoToFunction, None),
         KeyBinding::new(main_key!("shift-o"), GoToSymbol, None),
         KeyBinding::new("shift-f12", FindUses, None),
         KeyBinding::new("f2", RenameSymbol, None),

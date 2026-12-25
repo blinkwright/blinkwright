@@ -2,7 +2,7 @@
 
 # Features
 
-**176 of 206 done**, 16 in preview. The order of work is in the [roadmap](roadmap.md).
+**180 of 210 done**, 16 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -60,7 +60,7 @@
 
 ## Code editing
 
-22 of 22 done
+23 of 23 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -68,7 +68,8 @@
 | Completion while typing<br><sub>clangd, with the headers of the Arm compiler</sub> | [● Done](../crates/language/tests/clangd.rs) | Editor |
 | Errors and warnings while typing | [● Done](../crates/language/tests/clangd.rs) | Editor |
 | Documentation when the pointer rests on a name | [● Done](../crates/language/tests/clangd.rs) | Editor |
-| Go to definition, go back | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
+| Go to definition, back and forward<br><sub>Arrows beside the open files, keys and the side buttons of a mouse</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
+| Functions of a file with a filter, and search for functions, variables and types of the project | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
 | Switch between header and source | [● Done](../crates/language/tests/clangd.rs) | Editor |
 | Format a file, also when saving<br><sub>In the style of the project's .clang-format file</sub> | [● Done](../crates/language/tests/clangd.rs) | Editor |
 | Keep the indentation style of each file | [● Done](../apps/gui/src/files.rs) | Editor |
@@ -80,7 +81,7 @@
 | Download clangd for macOS, Windows and Linux<br><sub>Official package, checked before use</sub> | [● Done](../crates/tools/src/install.rs) | Editor |
 | Find all uses of a name | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
 | Rename a symbol in all files | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
-| List the functions and types of a file | [● Done](../apps/gui/src/assistant.rs) | Editor |
+| List the functions and types of a file | [● Done](../apps/gui/src/names.rs) | Editor |
 | Apply the corrections that clangd proposes | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
 | Comment, move and duplicate lines | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
 | Fold functions and blocks<br><sub>Arrows beside the line numbers, a shortcut, and commands for all blocks</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
@@ -193,7 +194,7 @@
 
 ## Build and flash
 
-41 of 52 done
+44 of 55 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -234,7 +235,10 @@
 | New Zephyr project for any Nordic board of the installed Zephyr<br><sub>An empty program or a blinking light. Built with Zephyr 4.5 on macOS for boards with an nRF51, nRF52, nRF53, nRF54L, nRF54H and nRF91, not run on them. A chip without a board needs a board of your own, which Blinkwright can make</sub> | [● Done](../crates/tools/src/boards.rs) | Targets and project settings |
 | New Zephyr projects for the boards of other manufacturers<br><sub>The same list and generator as for Nordic. Built only for the NUCLEO-F401RE, not run on it. The last page names drivers that the installed Zephyr lacks</sub> | ◐ Preview | Targets and project settings |
 | STM32 HAL blink starters with pinned CubeF0 and CubeF4 packages<br><sub>Those for the F031K6, F401RE and F446RE ran on their boards: the LED pin changed every 500 ms</sub> | [● Done](../crates/engine/tests/stm32.rs) | Build and projects |
-| STM32 HAL projects for all families, without STM32CubeMX<br><sub>1563 chips of 22 families, with ST's drivers at a fixed version, startup file and memory layout, and a blinking light on a pin of choice. The clock is the one after a reset. A program was built for each of the 262 headers. Those for four families ran on emulated chips, and one ran on a NUCLEO-F401RE. 195 boards of ST blink their own light, and a program was built for each. Left out: chips with a Cortex-M7 and M4, those without flash, the WB0, WL3 and N6, and families with ST's second HAL</sub> | [● Done](../crates/engine/tests/stm32.rs) | Build and projects |
+| STM32 HAL projects for all families, without STM32CubeMX<br><sub>1563 chips of 22 families, with ST's drivers at a fixed version, startup file and memory layout, and a blinking light on a pin of choice. The clock is the one after a reset. A program was built for each of the 262 headers. Those for four families ran on emulated chips, and one ran on a NUCLEO-F401RE. 198 boards of ST blink their own light, and a program was built for each. Left out: chips with a Cortex-M7 and M4, those without flash, the WB0, WL3 and N6, and families with ST's second HAL</sub> | [● Done](../crates/engine/tests/stm32.rs) | Build and projects |
+| Label and filter for the framework of each target in a new project | [● Done](../apps/gui/src/workbench_tests.rs) | Build and projects |
+| Find the connected board, for a new project and the settings of one<br><sub>Only reads. Tried with a NUCLEO-F401RE, an ESP32-C6 and an nRF54L15-DK</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Build and projects |
+| Allow long paths of Windows from the message of a failed build<br><sub>For STM32 and ESP32. It does not help with Zephyr</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Build and projects |
 | Show the version of ST's HAL in a project, and change to a newer or older one<br><sub>Never by itself. Own changes of the drivers are kept. Projects for the STM32F429ZI and G071RB were changed to newer and older versions, back to F4 1.25.1 and G0 1.2.0, and built, but not run on a board</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Build and projects |
 | Open STM32CubeMX projects that use CMake<br><sub>Confirm the chip before the import, open the .ioc file in CubeMX, and let CubeMX 6 generate the code again without its window. Tried with CubeMX 6.19 on macOS and Windows</sub> | [● Done](../crates/client/src/cubemx.rs) | Build and projects |
 | Flash and RAM use by region, file and symbol | [● Done](../apps/cli/tests/starters.rs) | Build and projects |

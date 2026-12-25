@@ -27,19 +27,19 @@ use language::{
         CompletionContext, CompletionItem, CompletionParams, CompletionResponse, Diagnostic,
         DidChangeConfigurationParams, DidChangeTextDocumentParams, DidCloseTextDocumentParams,
         DidOpenTextDocumentParams, DidSaveTextDocumentParams, DocumentFormattingParams,
-        DocumentSymbol, DocumentSymbolParams, DocumentSymbolResponse, FormattingOptions,
-        GotoDefinitionParams, GotoDefinitionResponse, Hover, HoverContents, HoverParams,
-        LocationLink, MarkedString, MarkupContent, MarkupKind, Position, Range, ReferenceContext,
-        ReferenceParams, RenameParams, TextDocumentContentChangeEvent, TextDocumentIdentifier,
-        TextDocumentItem, TextDocumentPositionParams, TextEdit, VersionedTextDocumentIdentifier,
-        WorkspaceEdit,
+        DocumentSymbolParams, FormattingOptions, GotoDefinitionParams, GotoDefinitionResponse,
+        Hover, HoverContents, HoverParams, LocationLink, MarkedString, MarkupContent, MarkupKind,
+        Position, Range, ReferenceContext, ReferenceParams, RenameParams,
+        TextDocumentContentChangeEvent, TextDocumentIdentifier, TextDocumentItem,
+        TextDocumentPositionParams, TextEdit, VersionedTextDocumentIdentifier, WorkspaceEdit,
+        WorkspaceSymbolParams,
         notification::{
             DidChangeConfiguration, DidChangeTextDocument, DidCloseTextDocument,
             DidOpenTextDocument, DidSaveTextDocument,
         },
         request::{
             CodeActionRequest, Completion, DocumentSymbolRequest, Formatting, GotoDefinition,
-            HoverRequest, References, Rename,
+            HoverRequest, References, Rename, WorkspaceSymbolRequest,
         },
     },
     path_to_uri, uri_to_path,
@@ -47,7 +47,9 @@ use language::{
 
 use crate::{
     debug::Session,
-    files, preferences, register_hover,
+    files,
+    names::{self, Symbol},
+    preferences, register_hover,
     zephyr_help::{self, ZephyrHelp},
 };
 
@@ -527,20 +529,35 @@ impl Assistant {
                     work_done_progress_params: Default::default(),
                     partial_result_params: Default::default(),
                 });
+        let (path, text) = (path.to_owned(), text.to_string());
+        Some(async move { Ok(names::of_file(&path, &text, request.await?)) })
+    }
+
+    /// Names of the whole project that are like `query`, without the SDK. Those
+    /// of the open file are there before clangd has read the project.
+    pub fn names(
+        &mut self,
+        query: &str,
+        folder: &Path,
+        front: Option<(PathBuf, Rope)>,
+    ) -> Option<impl Future<Output = Vec<Symbol>> + use<>> {
+        let own = front.and_then(|(path, text)| self.symbols(&path, &text));
+        let params = WorkspaceSymbolParams {
+            query: query.to_owned(),
+            ..Default::default()
+        };
+        let request = self
+            .client
+            .as_ref()?
+            .request::<WorkspaceSymbolRequest>(params);
+        let folder = folder.to_owned();
         Some(async move {
-            let mut symbols = Vec::new();
-            match request.await? {
-                Some(DocumentSymbolResponse::Nested(all)) => collect(all, "", &mut symbols),
-                Some(DocumentSymbolResponse::Flat(all)) => {
-                    symbols.extend(all.into_iter().map(|symbol| Symbol {
-                        name: symbol.name,
-                        detail: String::new(),
-                        start: symbol.location.range.start,
-                    }));
-                }
-                None => {}
-            }
-            Ok(symbols)
+            let own = match own {
+                Some(own) => own.await.unwrap_or_default(),
+                None => Vec::new(),
+            };
+            let found = request.await.unwrap_or_default();
+            names::joined(own, names::of_project(&folder, found))
         })
     }
 
@@ -557,31 +574,6 @@ impl Assistant {
             .as_ref()?
             .request::<SwitchSourceHeader>(TextDocumentIdentifier::new(path_to_uri(path)?));
         Some(async move { uri_to_path(&request.await.ok()??) })
-    }
-}
-
-/// A name in the outline of a file.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Symbol {
-    /// With the type around it, such as `motor_t.speed`.
-    pub name: String,
-    /// The type, or the parameters of a function.
-    pub detail: String,
-    pub start: Position,
-}
-
-fn collect(all: Vec<DocumentSymbol>, around: &str, symbols: &mut Vec<Symbol>) {
-    for symbol in all {
-        let name = match around {
-            "" => symbol.name,
-            around => format!("{around}.{}", symbol.name),
-        };
-        symbols.push(Symbol {
-            name: name.clone(),
-            detail: symbol.detail.unwrap_or_default(),
-            start: symbol.selection_range.start,
-        });
-        collect(symbol.children.unwrap_or_default(), &name, symbols);
     }
 }
 
@@ -924,30 +916,5 @@ mod tests {
         ] {
             assert!(!starts_suggestions(before, new), "{before}{new}");
         }
-    }
-}
-
-#[cfg(test)]
-mod symbol_tests {
-    use super::{DocumentSymbol, collect};
-
-    #[test]
-    fn names_show_where_they_belong() {
-        let symbol = |name: &str, children: serde_json::Value| {
-            let place = serde_json::json!({
-                "start": { "line": 1, "character": 0 }, "end": { "line": 1, "character": 5 },
-            });
-            serde_json::json!({
-                "name": name, "kind": 8, "range": place, "selectionRange": place,
-                "children": children,
-            })
-        };
-        let speed = symbol("speed", serde_json::json!([]));
-        let all = serde_json::json!([symbol("motor_t", serde_json::json!([speed]))]);
-        let all: Vec<DocumentSymbol> = serde_json::from_value(all).unwrap();
-        let mut symbols = Vec::new();
-        collect(all, "", &mut symbols);
-        let names: Vec<_> = symbols.iter().map(|symbol| symbol.name.as_str()).collect();
-        assert_eq!(names, ["motor_t", "motor_t.speed"]);
     }
 }

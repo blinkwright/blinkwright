@@ -56,7 +56,8 @@ pub(crate) fn other(folder: &Path, output: &str) -> Vec<String> {
     let mut hints: Vec<_> = moved(output).into_iter().collect();
     hints.extend(part_of_another(folder, output));
     if cfg!(windows) {
-        hints.extend(long_path(folder, output));
+        let can_allow = can_allow_long_paths(folder, output);
+        hints.extend(long_path(folder, output, can_allow));
     }
     hints.extend(missing_compiler(output));
     hints.extend(no_make(output));
@@ -105,9 +106,22 @@ fn part_of_another(folder: &Path, output: &str) -> Option<String> {
     })
 }
 
+/// Whether the build fails only because Windows does not allow long paths, and
+/// would work if it did. See decision 24.
+pub(crate) fn can_allow_long_paths(folder: &Path, output: &str) -> bool {
+    // No program can start in a folder with more, whatever Windows allows.
+    const LONGEST_FOLDER: usize = 240;
+    cfg!(windows)
+        // The `ar` of its SDK does not take them.
+        && project::system(folder) != project::System::Zephyr
+        && folder.as_os_str().len() <= LONGEST_FOLDER
+        && long_path(folder, output, true).is_some()
+        && !tools::long_paths_allowed()
+}
+
 /// GCC for Windows writes no file whose path has 260 letters or more, and says
 /// nothing about it. The next program then misses the file.
-fn long_path(folder: &Path, output: &str) -> Option<String> {
+fn long_path(folder: &Path, output: &str, can_allow: bool) -> Option<String> {
     const LONGEST: usize = 259;
     // Below `build`, where CMake tries the compiler.
     const TRIAL: usize = 90;
@@ -129,11 +143,17 @@ fn long_path(folder: &Path, output: &str) -> Option<String> {
     let is_too_long = lacks_list.any(|is_it| is_it)
         || (lacks_object && length + TRIAL > LONGEST)
         || words.any(|word| is_path(word) && word.chars().count() > LONGEST);
+    let advice = match can_allow {
+        true => {
+            "Allow long paths in Windows with the button above this output or with `blinkwright \
+             allow-long-paths`, or move the project to a shorter folder, such as C:\\work."
+        }
+        false => "Move the project to a shorter folder, such as C:\\work.",
+    };
     (output.contains("No such file or directory") && is_too_long).then(|| {
         format!(
             "The path of this folder is too long for the compiler on Windows: it has {length} \
-             letters, and the names of the built files come after it. Move the project to a \
-             shorter folder, such as C:\\work."
+             letters, and the names of the built files come after it. {advice}"
         )
     })
 }

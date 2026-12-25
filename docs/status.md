@@ -35,6 +35,8 @@ Windows 11, without the rights of an administrator.
 - Blinkwright installed the Arm GNU compiler, CMake, Ninja, clangd, LLVM, ST's drivers for 22 families of STM32, the Pico SDK, ESP-IDF, Zephyr and the nRF Connect SDK. Projects were built with all of them.
 - The options, devices and pins of a Zephyr project were read, changed and built.
 - STM32CubeMX and STM32CubeMX2 created projects, which were built. One of STM32CubeMX ran on its board.
+- `blinkwright find-target` recognised a NUCLEO-F401RE, an ESP32-C6 and the nRF54L15 of a DK at the same time, while their programs ran.
+- A HAL project for the NUCLEO-F401RE sent text over its serial port with ST's driver.
 - HAL projects for four families were changed to other versions of ST's drivers and built, but not run on a board.
 
 ## Tried on Linux

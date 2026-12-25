@@ -18,8 +18,14 @@ fn nucleo_vectors_and_sdk_versions() {
     let root = std::env::temp_dir().join(format!("blinkwright Arm {}", std::process::id()));
     fs::create_dir(&root).unwrap();
     let path = tools::search_path_for_builds(None);
+    let hal = [
+        "nucleo-f031k6-hal",
+        "nucleo-f401re-hal",
+        "nucleo-f446re-hal",
+    ];
     for starter in project::STARTERS
         .iter()
+        .chain(hal.map(|id| project::starter(id).unwrap()))
         .filter(|s| s.id.starts_with("nucleo-") || s.id.starts_with("stm32"))
     {
         let folder = project::create_project(&root, starter.id, starter.id).unwrap();

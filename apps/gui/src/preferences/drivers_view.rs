@@ -10,6 +10,7 @@ use gpui_kit::{
         button::{Button, ButtonVariants as _},
         h_flex, v_flex,
     },
+    prelude::FluentBuilder as _,
     *,
 };
 
@@ -208,6 +209,10 @@ impl Render for DriversView {
                         cx,
                     )),
             )
+            .when(!own.has_all, |page| {
+                let (what, help) = client::drivers::ONLY_PINS;
+                page.child(question::note(Tone::Info, what, help, cx))
+            })
             .child(below)
     }
 }

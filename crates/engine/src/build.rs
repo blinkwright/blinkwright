@@ -50,6 +50,14 @@ impl Running {
     }
 }
 
+/// How a build ended.
+#[derive(Default)]
+struct Outcome {
+    success: bool,
+    problems: Vec<Problem>,
+    can_allow_long_paths: bool,
+}
+
 impl Job {
     /// Builds. The worker gets the output and at the end the report.
     pub fn build(self, worker: SyncSender<Incoming>) -> Running {
@@ -61,15 +69,16 @@ impl Job {
         thread::spawn(move || {
             let begin = Instant::now();
             let recorder = versions::Recorder::start(&self.folder);
-            let (success, problems) = self.run(&worker, Some(&stop));
-            if success {
+            let outcome = self.run(&worker, Some(&stop));
+            if outcome.success {
                 self.remember(recorder, &worker);
             }
             let report = BuildReport {
                 cancelled: false,
-                success,
+                success: outcome.success,
                 seconds: begin.elapsed().as_secs_f32(),
-                problems,
+                problems: outcome.problems,
+                can_allow_long_paths: outcome.can_allow_long_paths,
             };
             worker
                 .send(Incoming::Built(self.client, self.id, report))
@@ -94,7 +103,7 @@ impl Job {
     /// will be again.
     pub fn flash(self, worker: SyncSender<Incoming>, port: Option<String>) {
         thread::spawn(move || {
-            let (success, _) = self.run(&worker, None);
+            let success = self.run(&worker, None).success;
             #[cfg(windows)]
             let success = success || self.copy_to_drive(&worker);
             if let Some(port) = port.filter(|_| success) {
@@ -157,11 +166,7 @@ impl Job {
         }
     }
 
-    fn run(
-        &self,
-        worker: &SyncSender<Incoming>,
-        stop: Option<&AtomicBool>,
-    ) -> (bool, Vec<Problem>) {
+    fn run(&self, worker: &SyncSender<Incoming>, stop: Option<&AtomicBool>) -> Outcome {
         let result = (|| {
             let hooks = if stop.is_some() {
                 settings::hooks::Hooks::load(&self.folder)?
@@ -173,7 +178,7 @@ impl Job {
         })();
         result.unwrap_or_else(|error| {
             worker.send(Incoming::Output(format!("{error}\n"))).ok();
-            (false, Vec::new())
+            Outcome::default()
         })
     }
 
@@ -183,10 +188,14 @@ impl Job {
         stop: Option<&AtomicBool>,
         env: &Environment,
         hooks: &settings::hooks::Hooks,
-    ) -> (bool, Vec<Problem>) {
+    ) -> Outcome {
         let mut problems = Vec::new();
+        let mut can_allow_long_paths = false;
         if !self.run_hooks("Pre-build", &hooks.before, worker, stop, env, &mut problems) {
-            return (false, problems);
+            return Outcome {
+                problems,
+                ..Outcome::default()
+            };
         }
         worker
             .send(Incoming::Output(format!("$ {}\n", self.command)))
@@ -210,12 +219,17 @@ impl Job {
         if built {
             tools::note_missing_modules(&self.folder, &[]);
         } else {
+            can_allow_long_paths = crate::explain::can_allow_long_paths(&self.folder, &output.text);
             self.explain(&output.text, &mut diagnostics, worker);
         }
         problems.extend(diagnostics);
         let success =
             built && self.run_hooks("Post-build", &hooks.after, worker, stop, env, &mut problems);
-        (success, problems)
+        Outcome {
+            success,
+            problems,
+            can_allow_long_paths,
+        }
     }
 
     /// Makefiles tell nobody how they call the compiler. Code assistance and the
@@ -987,7 +1001,7 @@ mod tests {
                 &Environment::default(),
                 hooks,
             )
-            .0
+            .success
         };
         assert!(build(&job, &hooks));
         hooks.after = hook("exit 4");

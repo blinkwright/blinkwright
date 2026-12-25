@@ -21,9 +21,13 @@ use gpui_kit::{
 
 use language::lsp_types::{Range, TextEdit};
 
-use crate::{ReplaceProject, files, git::count, palette::file_name};
+use crate::{
+    ReplaceProject, assistant::Assistant, files, git::count, names::Symbol, palette::file_name,
+};
 
 const MAX_HITS: usize = 2000;
+/// More would hide the results below them.
+const MOST_NAMES: usize = 5;
 /// Longer lines are machine-made and would only slow the list down.
 const MAX_LINE: usize = 400;
 const MAX_FILE: u64 = 4 * 1024 * 1024;
@@ -54,6 +58,10 @@ pub struct SearchPanel {
     /// The name whose uses the list shows, in place of a search.
     uses_of: Option<SharedString>,
     search: Task<()>,
+    /// Functions, types and variables with such a name, above the results.
+    names: Vec<Symbol>,
+    naming: Option<Task<()>>,
+    assistant: Entity<Assistant>,
     /// What to put in place of each result, while this is shown.
     replacing: bool,
     replacement: Entity<InputState>,
@@ -75,7 +83,7 @@ pub struct ReplaceHits(pub Vec<(PathBuf, Vec<(String, TextEdit)>)>);
 impl EventEmitter<ReplaceHits> for SearchPanel {}
 
 impl SearchPanel {
-    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(assistant: Entity<Assistant>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let input = cx.new(|cx| InputState::new(window, cx).placeholder("Search in the project"));
         cx.subscribe(&input, |this, _, event, cx| {
             if matches!(event, InputEvent::Change | InputEvent::PressEnter { .. }) {
@@ -101,6 +109,9 @@ impl SearchPanel {
             hits: 0,
             uses_of: None,
             search: Task::ready(()),
+            names: Vec::new(),
+            naming: None,
+            assistant,
         }
     }
 
@@ -109,6 +120,7 @@ impl SearchPanel {
             self.rows = Arc::default();
             self.hits = 0;
             self.uses_of = None;
+            self.names.clear();
         }
         self.folder = folder;
         self.files = Arc::new(files);
@@ -139,6 +151,8 @@ impl SearchPanel {
         self.input
             .update(cx, |input, cx| input.set_value("", window, cx));
         self.uses_of = Some(name.into());
+        self.names.clear();
+        self.naming = None;
         self.rows = Arc::default();
         self.hits = places.len();
         self.search = cx.spawn(async move |this, cx| {
@@ -238,6 +252,11 @@ impl SearchPanel {
     }
 
     #[cfg(test)]
+    pub fn names(&self) -> &[Symbol] {
+        &self.names
+    }
+
+    #[cfg(test)]
     pub fn hits(&self) -> usize {
         self.hits
     }
@@ -247,6 +266,7 @@ impl SearchPanel {
         let query = self.input.read(cx).value().to_string();
         let files = self.files.clone();
         let unsaved = self.unsaved.clone();
+        self.look_for_names(&query, cx);
         if query.is_empty() {
             self.search = Task::ready(());
             self.rows = Arc::default();
@@ -267,6 +287,61 @@ impl SearchPanel {
             })
             .ok();
         });
+    }
+}
+
+impl SearchPanel {
+    /// Asks clangd, which knows where a name is made and not only where it stands.
+    fn look_for_names(&mut self, query: &str, cx: &mut Context<Self>) {
+        let is_name = |c: char| c.is_alphanumeric() || c == '_';
+        let wanted = query.len() > 1 && query.chars().all(is_name);
+        let folder = self.folder.clone();
+        let request = wanted.then(|| {
+            let assistant = self.assistant.clone();
+            assistant.update(cx, |assistant, _| assistant.names(query, &folder, None))
+        });
+        let Some(request) = request.flatten() else {
+            self.names.clear();
+            self.naming = None;
+            return;
+        };
+        let query = query.to_lowercase();
+        self.naming = Some(cx.spawn(async move |this, cx| {
+            let mut names = request.await;
+            // clangd also offers names that only have the same letters.
+            names.retain(|one| one.name.to_lowercase().contains(&query));
+            names.truncate(MOST_NAMES);
+            this.update(cx, |this, cx| {
+                this.names = names;
+                cx.notify();
+            })
+            .ok();
+        }));
+    }
+
+    fn name_row(&self, index: usize, symbol: &Symbol, cx: &mut Context<Self>) -> impl IntoElement {
+        let muted = cx.theme().muted_foreground;
+        let (path, start) = (symbol.path.clone(), symbol.start);
+        let place = format!("{}:{}", file_name(&path), start.line + 1);
+        h_flex()
+            .id(("name", index))
+            .h(px(24.))
+            .px_4()
+            .gap_2()
+            .text_size(px(12.5))
+            .cursor_pointer()
+            .hover(|row| row.bg(cx.theme().sidebar_accent))
+            .child(symbol.kind.icon().xsmall().text_color(muted))
+            .child(div().truncate().child(symbol.name.clone()))
+            .child(div().flex_1())
+            .child(div().flex_none().text_xs().text_color(muted).child(place))
+            .on_click(cx.listener(move |_, _, _, cx| {
+                cx.emit(OpenHit {
+                    path: path.clone(),
+                    start,
+                    length: 0,
+                });
+            }))
     }
 }
 
@@ -443,6 +518,24 @@ impl Render for SearchPanel {
                         .on_click(cx.listener(|this, _, _, cx| this.replace_all(cx))),
                 )
         });
+        let shown = self.names.iter().filter(|_| !self.replacing).enumerate();
+        let names: Vec<_> = shown
+            .map(|(index, symbol)| self.name_row(index, symbol, cx).into_any_element())
+            .collect();
+        let heading = |text: &'static str| {
+            div()
+                .px_4()
+                .text_xs()
+                .text_color(cx.theme().muted_foreground)
+                .child(text)
+        };
+        let names = (!names.is_empty()).then(|| {
+            v_flex()
+                .flex_none()
+                .pb_1()
+                .child(heading("Functions, variables and types"))
+                .children(names)
+        });
         v_flex()
             .size_full()
             // Room for the ring around the focused field.
@@ -462,6 +555,7 @@ impl Render for SearchPanel {
                     .child(toggle),
             )
             .children(replace)
+            .children(names)
             .child(
                 div()
                     .px_4()
