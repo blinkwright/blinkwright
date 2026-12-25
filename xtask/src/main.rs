@@ -1,6 +1,7 @@
 //! Development tasks. Run them with `cargo xtask <task>`.
 
 mod app;
+mod boards;
 mod check;
 mod clean;
 mod features;
@@ -24,11 +25,12 @@ fn main() -> ExitCode {
         Some("package") => package::run(root, env::args().nth(2).as_deref()),
         Some("notes") => notes::run(root, env::args().nth(2).as_deref()),
         Some("update-file") => update_file::run(env::args().nth(2).as_deref()),
+        Some("boards") => boards::run(root, env::args().nth(2).as_deref()),
         Some("projects") => projects::run(root, env::args().nth(2).as_deref()),
         Some("clean") => clean::run(root),
         _ => Err(
             "usage: cargo xtask check | features | hardware | app | package | notes | \
-             update-file | projects | clean"
+             update-file | boards | projects | clean"
                 .into(),
         ),
     };

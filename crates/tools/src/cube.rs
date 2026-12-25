@@ -14,6 +14,9 @@ use crate::{
 use packages::package as cube_of;
 
 mod packages;
+mod versions;
+
+pub use versions::{cube_versions, install_cube, is_cube_version};
 
 /// The file that names the version of a package.
 pub(crate) const MANIFEST: &str = "package.xml";

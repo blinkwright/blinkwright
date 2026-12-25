@@ -2,6 +2,11 @@
 
 Each release and what it brings to those who use Blinkwright. The text of a version becomes its notes on GitHub.
 
+## Next
+
+- **The version of ST's HAL.** *Project settings → ST's drivers* shows it, tells when ST has a newer one, and changes to any other, newer or older. Own changes are kept. Also with `blinkwright drivers`.
+- **Boards with STM32CubeMX2.** A new project can begin with a board whose package is installed there, with its clock set up.
+
 ## 0.2.0
 
 - **Nearly every STM32 without STM32CubeMX.** A new project can begin with ST's HAL for 1563 chips of 22 families. Blinkwright brings the drivers of the family, and a light blinks on the pin that you name.

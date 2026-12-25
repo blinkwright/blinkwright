@@ -777,6 +777,48 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
             cx.update(|_, cx| cx.quit())?;
             return Ok(());
         }
+        if let Ok(version) = env::var("BLINKWRIGHT_DRIVERS") {
+            // Needs a copy of a project with ST's HAL, and changes its drivers.
+            cx.update(|window, cx| {
+                workbench.update(cx, |this, cx| this.open_settings(Page::Drivers, window, cx));
+            })?;
+            wait(cx, RECORD * 4).await;
+            for (mode, end) in [(ThemeMode::Dark, ""), (ThemeMode::Light, "-light")] {
+                cx.update(|window, cx| Theme::change(mode, Some(window), cx))?;
+                wait(cx, SETTLE * 2).await;
+                picture(&format!("drivers{end}"), cx).await?;
+            }
+            let folder = cx.update(|_, cx| workbench.read(cx).folder.clone())?;
+            let folder = folder.ok_or("open a project")?;
+            let own = client::drivers::inspect(&folder).ok_or("no drivers")?;
+            let changed = client::drivers::Own::Files(vec!["stm32_hal.c".into()]);
+            for (name, own_changes) in [
+                ("ask", client::drivers::Own::None),
+                ("ask-changed", changed),
+            ] {
+                for (mode, end) in [(ThemeMode::Light, "-light"), (ThemeMode::Dark, "")] {
+                    let versions = client::drivers::versions(&folder);
+                    cx.update(|window, cx| {
+                        window.close_all_dialogs(cx);
+                        Theme::change(mode, Some(window), cx);
+                        let view = cx.new(|cx| {
+                            crate::preferences::DriversView::new(folder.clone(), own.clone(), cx)
+                        });
+                        view.update(cx, |view, cx| {
+                            view.show(own_changes.clone(), versions, cx);
+                            view.ask(&version, window, cx);
+                        });
+                    })?;
+                    wait(cx, SETTLE * 4).await;
+                    picture(&format!("drivers-{name}{end}"), cx).await?;
+                }
+            }
+            keys("enter", cx)?;
+            wait(cx, RECORD * 12).await;
+            picture("drivers-changed", cx).await?;
+            cx.update(|_, cx| cx.quit())?;
+            return Ok(());
+        }
         if let Ok(name) = env::var("BLINKWRIGHT_CONFIGURE") {
             // Needs a built project of Zephyr or ESP-IDF, and a switch in it.
             let system =

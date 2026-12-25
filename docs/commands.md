@@ -91,15 +91,33 @@ blinkwright new blinker --board nucleo-g071rb-hal
 MCP has `find_hal_starters`, and `light` in the options of `create_project`.
 
 - The project has the startup file, the headers and all drivers of ST for the family, in `Drivers/`. The linker keeps only what your program uses. Switch parts of the drivers on and off in `src/stm32…_hal_conf.h`.
+- [Another version of the drivers](#the-version-of-sts-drivers) can be chosen at any time.
 - The chip runs with the clock that it has after a reset. Set another one with the functions of the HAL, or begin [with CubeMX](#any-stm32-with-cubemx), which has a page for clocks.
 - `memory.ld` uses the largest part of the memories without a gap. Some chips have more: an STM32H743xG has a second half of its flash at `0x08100000`, and an STM32L476 has 32 KB of RAM at `0x10000000`. Add them [as regions](#memory-of-a-linker-script).
 - On an STM32H7 with a switching supply, such as the STM32H735, name in `CMakeLists.txt` how the board feeds the core, before you raise its clock. A wrong name can lock out the debugger.
 - Not in this list: chips with two cores of Cortex-M7 and M4, those without flash of their own, the STM32WB0 and WL3, and the newest families, which ST supports only in STM32CubeMX2. Of an STM32WL5 or WB, the project is for the Cortex-M4.
 - That a chip is in this list does not mean that it was tested. [hardware.md](hardware.md) has those that were.
 
+### The version of ST's drivers
+
+A HAL project starts with the version that Blinkwright was tested with. *Project settings → ST's drivers* shows it, tells whether ST has published a newer one, and changes to any other, newer or older. Nothing changes by itself.
+
+```sh
+blinkwright drivers                                  # the version of this project, and all others
+blinkwright drivers --use 1.29.0                     # then build, and try it on the board
+```
+
+MCP has `show_drivers` and `change_drivers`.
+
+- The window builds the project after the change. The command line and MCP leave that to you.
+- If you have changed files in `Drivers/`, or Blinkwright cannot tell, the old folder stays beside it, for example as `Drivers-1.28.3`. Bring your changes over, then delete it.
+- `src/stm32…_hal_conf.h` becomes that of the new version if you have not changed it. If you have, it stays, and only parts that the version does not have are switched off. Blinkwright names them.
+- Each version is a download of a few MB from ST's repositories on GitHub, and stays for other projects. GitHub answers only a limited number of questions in an hour without an account. After some downloads you may have to wait.
+- This is for projects that Blinkwright has made with all drivers. In those of STM32CubeMX, choose the version in its Project Manager and generate the code again.
+
 ### Any STM32 with CubeMX
 
-With STM32CubeMX or STM32CubeMX2 installed, the first page of a new project also lists all their chips, and the boards that STM32CubeMX knows. With a board, the lights, buttons and connections on it are already set up. For a chip or board with a starter, the second page offers CubeMX beside the starters. The project then has a file for pins and clocks (`.ioc` or `.ioc2`), which CubeMX can open and change later.
+With STM32CubeMX or STM32CubeMX2 installed, the first page of a new project also lists all their chips, and the boards that they know. With a board of STM32CubeMX, the lights, buttons and connections on it are already set up. With one of STM32CubeMX2, its clocks are set up, and STM32CubeMX2 knows where its lights and buttons are, but you set them up there. For a chip or board with a starter, the second page offers CubeMX beside the starters. The project then has a file for pins and clocks (`.ioc` or `.ioc2`), which CubeMX can open and change later.
 
 ```sh
 blinkwright starters --chips G071                    # the names, with their packages
@@ -111,7 +129,7 @@ MCP has `find_cube_chips`, and `chip` in `create_project`.
 
 - STM32CubeMX needs ST's package for the family. Blinkwright neither downloads nor accepts it for you: install it in CubeMX under *Help → Manage embedded software packages*. Without it, the project has only the `.ioc` file, and the code is [generated later](#generating-the-code-again).
 - The very first start of STM32CubeMX can take a minute, because it downloads its lists. On Linux it needs a desktop, also without its window.
-- STM32CubeMX2 offers the chips of the families that are installed in it.
+- STM32CubeMX2 offers the chips and boards whose packages are installed in it. Install more in its window.
 - For chips with a Cortex-M7, M33 or M55 or with two cores, STM32CubeMX asks something in its window. Create the project there with the toolchain CMake, and open its folder. Blinkwright says so before it starts.
 - That a chip is in this list does not mean that it was tested. [hardware.md](hardware.md) has those that were.
 
@@ -546,6 +564,8 @@ To capture the devices of a built Zephyr project, use `BLINKWRIGHT_DEVICES="uart
 To capture the build profiles of a Zephyr project, use `BLINKWRIGHT_PROFILES=nrf52833dk/nrf52833` with another board. It adds two profiles, so use a copy of the project.
 
 To capture the partitions of a built Zephyr project, use `BLINKWRIGHT_PARTITIONS=1`. Nothing is saved.
+
+To capture the version of ST's drivers, use `BLINKWRIGHT_DRIVERS=1.29.0` with another version. This changes the drivers of the project and builds it, so use a new project for it.
 
 To capture the options of a built Zephyr or ESP-IDF project, use `BLINKWRIGHT_CONFIGURE=SHELL` with the name of a switch. This turns the switch on, saves it and builds, so use a copy of the project.
 
@@ -1102,6 +1122,8 @@ The assistant works in the same session as the window, so you see each stop and 
 | `list_chips` | Observe | Search by optional `text`, returning sources, total count and up to 100 names |
 | `find_cube_chips` | Observe | Chips for which the installed CubeMX or CubeMX2 can create a project |
 | `inspect_cubemx` | Observe | Read the chip and proposed build command in the current folder |
+| `show_drivers` | Observe | The version of ST's HAL in the project, and all that ST has published |
+| `change_drivers` | Modify | Another `version` of it, newer or older. A folder with own changes is kept |
 | `import_cubemx` | Modify | Confirm `expected_chip` and create settings for a CubeMX CMake project |
 | `generate_cubemx` | Modify | Let CubeMX write the files of the `.ioc` or `.ioc2` project again. With `.ioc`, code outside of `USER CODE` is lost |
 | `inspect_project_import` | Observe | Configurations of STM32CubeIDE, Keil and IAR projects in the current folder |

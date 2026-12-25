@@ -108,6 +108,11 @@ ST's package for the F4 has 1.7 GB, nearly all of it examples, and ST offers no 
 
 The result goes into the folder of Blinkwright and not into `STM32Cube/Repository`, because STM32CubeMX would take it for a complete package. All parts are under BSD-3-Clause or Apache-2.0, so nothing has to be accepted. The checksums are those of archives that GitHub makes. If GitHub ever packs them differently, the installation refuses them, and the checksums must be renewed.
 
+A project can also have [another version](commands.md#the-version-of-sts-drivers). For those there is no checksum in Blinkwright, so they come file by file from the tag in ST's own repository, over a connection that GitHub signs. Two releases of ST name a wrong version in their `package.xml`, the F4 1.25.1 and the H5 1.0.1, and `cube/versions.rs` corrects it.
+
+- **Never by itself, only a hint in the project settings.** A new HAL can change how a product behaves, so the user decides, and can go back.
+- **The project keeps its own copy.** So it builds the same in some years, and Git shows what a change of the version brought.
+
 ## 16. The Pico SDK without BTstack
 
 The Pico SDK is put together in the same way, from Raspberry Pi's release and the submodules that it names, in `crates/tools/src/pico.rs`. BTstack is left out: it has 71 of 90 MB, only Bluetooth needs it, and its licence has terms of its own. Who needs it clones the SDK, which is then found first.
@@ -157,6 +162,7 @@ Blinkwright does not copy the pages of CubeMX for pins and clocks. Who wants the
 - **It never ends for some chips.** Tried without its window: H503, H563, U385, U575, WBA55, L552, WL55, H743, H745, N657, F746 and F723 waited for ever. G071, F411, WB55, WB05, WL33, C031 and L152 worked. So chips with a Cortex-M7, M33, M55 or two cores are refused before.
 - **Only one at a time.** Two that start together disturb each other in their folder of settings, and one waits for ever.
 - **STM32CubeMX2** is used through ST's command `cube mx`, with packages that are installed, so nothing is downloaded. It starts a program that stays in the background. Blinkwright ends it, but only if none ran before, because it may belong to the window of the user.
+- **Its boards** are those of the installed packages, created with `create-from-board`. The project for a NUCLEO-C5A3ZG has the clock of the board and its parts in the `.ioc2` file, but no code for its lights and buttons. So Blinkwright does not promise it.
 - **Its command line never replaces an existing file**, also not with `--diff overwrite` (1.2.0). So a copy is exported into an empty folder. A file of the user's project is replaced only if it still has the checksum that CubeMX2 wrote down for it.
 
 ## 21. Projects of Keil and IAR get another compiler
@@ -181,7 +187,7 @@ PlatformIO is a framework of its own, with its own compilers, packages and board
 
 ## 24. Short folders for the tools on Windows
 
-Most programs for Windows take no path with 260 letters or more. Long paths can be allowed, but only by an administrator, and GCC for Windows does not take them then either.
+Most programs for Windows take no path with 260 letters or more. Long paths can be allowed, but only by an administrator, and whether GCC for Windows takes them then was not tried. The [roadmap](roadmap.md) has it.
 
 - **Tools are in `.blinkwright` in the folder of the user**, like those of Rust or Espressif. In `AppData\Roaming` the packages of ESP-IDF cannot be unpacked. The settings stay in `AppData`.
 - **The compilers of ESP-IDF are in `C:\bw-idf`.** GCC writes the way to its C++ headers with many detours. In our measurement 33 letters were left for this folder with an ESP32-C6, and names of the ESP32-P4 are 18 letters longer. No folder of a user is that short. Espressif's own installer uses `C:\Espressif`.
@@ -286,6 +292,6 @@ A project with ST's HAL needs four facts about its chip: the core, the header, t
 - **The clock stays as after a reset.** The right one depends on the crystal of the board, which nobody told us.
 - **The supply of an STM32H7 is not guessed.** Chips with only one regulator get `USE_PWR_LDO_SUPPLY`, as in projects of CubeMX. For those with a switching supply, a wrong choice can lock the chip, so a comment asks the user.
 - **ST's startup file and the small C library.** With the full one, a program with `printf` does not fit into 32 KB.
-- **Boards are a second table**, `boards.txt`, made from the board files in `STM32_open_pin_data`. It has only the chip, the pin of a light, and the supply where ST names it. A light that shares its pin with something else is left out, because blinking it could disturb that part.
+- **Boards are a second table**, `boards.txt`, made from the board files in `STM32_open_pin_data`. It has only the chip, the pin of a light, and the supply where ST names it. A light that shares its pin with something else is left out, because blinking it could disturb that part. `cargo xtask boards` compares the table with ST's newest files, takes over what changed, and builds a program for each new board.
 - **With CubeMX, a board starts from a copy of ST's own file.** The command `loadboard` of CubeMX 6 never returned for three of nine boards that were tried, such as the NUCLEO-F446RE. `config load` of the file did for all 18.
 - **Left out:** chips with a Cortex-M7 and M4, because they need two programs, those without flash, and families with ST's second HAL.

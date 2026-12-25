@@ -749,6 +749,26 @@ fn run(arguments: Arguments) -> Result<bool> {
             }
             Ok(true)
         }
+        Command::Drivers { version: None } => {
+            let found = client::drivers::versions(&folder)?;
+            if json {
+                print_json(&found);
+            } else {
+                print_line(&output::drivers(&found));
+            }
+            Ok(true)
+        }
+        Command::Drivers {
+            version: Some(version),
+        } => {
+            let done = client::drivers::change(&folder, &version, |_, _| true)?;
+            if json {
+                print_json(&done);
+            } else {
+                print_line(&output::changed_drivers(&done));
+            }
+            Ok(true)
+        }
         Command::CubeMx { generate: true, .. } => {
             let done = client::cubemx::generate(&start, &|| false)?;
             if json {
@@ -1664,6 +1684,7 @@ impl Session {
             | Command::Misra { .. }
             | Command::BuildPlan { .. }
             | Command::CubeMx { .. }
+            | Command::Drivers { .. }
             | Command::Import { .. }
             | Command::Starters { .. }
             | Command::New { .. }

@@ -1010,6 +1010,39 @@ const TOOLS: &[Tool] = &[
         },
     },
     Tool {
+        name: "show_drivers",
+        title: "Versions of ST's drivers",
+        level: Level::Observe,
+        description: "The version of ST's HAL in a project that Blinkwright has made for an STM32, and all versions that ST has published, newest first. Asks GitHub.",
+        properties: || json!({}),
+        required: &[],
+        run: |chip, arguments| {
+            let Nothing {} = read(arguments)?;
+            to_json(&client::drivers::versions(&chip.path("."))?)
+        },
+    },
+    Tool {
+        name: "change_drivers",
+        title: "Change the version of ST's drivers",
+        level: Level::Modify,
+        description: "Replace ST's HAL in the project with another version of show_drivers, newer or older, and download it from GitHub if needed. The behaviour of the firmware can change, so ask the user first. If the folder Drivers can have changes of the user, it is kept under the name in `kept`. Build the project after it.",
+        properties: || json!({"version":{"type":"string","description":"Such as 1.28.3"}}),
+        required: &["version"],
+        run: |chip, arguments| {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct Change {
+                version: String,
+            }
+            let Change { version } = read(arguments)?;
+            to_json(&client::drivers::change(
+                &chip.path("."),
+                &version,
+                |_, _| true,
+            )?)
+        },
+    },
+    Tool {
         name: "inspect_project_import",
         title: "Inspect projects of other tools",
         level: Level::Observe,

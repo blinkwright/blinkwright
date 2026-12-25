@@ -232,4 +232,72 @@ impl Workbench {
         })
         .detach();
     }
+
+    /// Puts another version of ST's drivers into the project, and builds it.
+    pub(crate) fn change_drivers(
+        &mut self,
+        action: &crate::preferences::ChangeDrivers,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(folder) = self.folder.clone() else {
+            return;
+        };
+        if self.session.read(cx).is_busy() {
+            let why =
+                "Wait until the build or the debug session has ended, then change the drivers.";
+            return window.push_notification(Notification::error(why), cx);
+        }
+        if self.generating || !self.save_all(window, cx) {
+            return;
+        }
+        self.generating = true;
+        let version = action.0.clone();
+        let text = format!("Getting ST's drivers {version}…");
+        window.push_notification(Notification::info(text), cx);
+        let root = folder.clone();
+        let work = cx
+            .background_executor()
+            .spawn(async move { client::drivers::change(&root, &version, |_, _| true) });
+        cx.spawn_in(window, async move |this, cx| {
+            let result = work.await;
+            this.update_in(cx, |this, window, cx| {
+                this.generating = false;
+                this.refresh(window, cx);
+                match result {
+                    Ok(done) => {
+                        let text = format!("The project has ST's drivers {} now.", done.to);
+                        window.push_notification(Notification::success(text), cx);
+                        if let Some(kept) = done.kept {
+                            let text = format!(
+                                "The old drivers are in {kept}. Bring your changes over, then \
+                                 delete that folder."
+                            );
+                            let note = Notification::warning(text).autohide(false);
+                            window.push_notification(note, cx);
+                        }
+                        if !done.switched_off.is_empty() {
+                            let text = format!(
+                                "This version has no {}. Your settings of the HAL no longer \
+                                 switch that on.",
+                                done.switched_off.join(", ")
+                            );
+                            let note = Notification::warning(text).autohide(false);
+                            window.push_notification(note, cx);
+                        }
+                        // Another project can be open by now.
+                        if this.folder.as_ref() == Some(&folder) {
+                            this.build(window, cx);
+                        }
+                    }
+                    Err(why) => {
+                        window.push_notification(Notification::error(why).autohide(false), cx);
+                    }
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
 }

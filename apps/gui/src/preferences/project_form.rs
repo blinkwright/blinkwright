@@ -50,6 +50,9 @@ pub struct ProjectForm {
     needs: Option<Entity<StarterTools>>,
     /// Only a project of Zephyr can choose one.
     sdks: Option<Entity<super::sdks::Sdks>>,
+    /// Only a project of Blinkwright with ST's HAL.
+    drivers: Option<client::drivers::Drivers>,
+    versions: Option<Entity<super::DriversView>>,
     zephyr: String,
     session: Entity<Session>,
     project: Entity<ProjectFile>,
@@ -247,8 +250,11 @@ impl ProjectForm {
         }
         let parts = Parts::read(folder.as_deref(), system);
         let sdks = (system == System::Zephyr).then(|| super::sdks::view(&project, cx));
+        let drivers = folder.as_deref().and_then(client::drivers::inspect);
         let mut this = Self {
             needs: None,
+            drivers,
+            versions: None,
             sdks,
             zephyr: values.build.zephyr.clone(),
             parts,
@@ -817,11 +823,24 @@ impl ProjectForm {
     pub fn has(&self, page: Page, cx: &App) -> bool {
         match page {
             Page::Memory => self.parts.has_script(),
+            Page::Drivers => self.drivers.is_some(),
             Page::ExternalFlash => self.has_loaders(cx),
             Page::Options => self.system.has_options(),
             Page::Devices => self.system == System::Zephyr,
             _ => true,
         }
+    }
+
+    /// Asks for the versions when its page opens.
+    pub fn drivers(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        let folder = self.project.read(cx).folder().map(ToOwned::to_owned);
+        let (Some(folder), Some(drivers)) = (folder, self.drivers.clone()) else {
+            return div().into_any_element();
+        };
+        let view = self
+            .versions
+            .get_or_insert_with(|| cx.new(|cx| super::DriversView::new(folder, drivers, cx)));
+        view.clone().into_any_element()
     }
 
     /// What must be installed, with one button for all of it.

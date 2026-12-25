@@ -80,7 +80,7 @@ fn read(root: &Path) -> Result<Vec<Project>, String> {
     Ok(list.project)
 }
 
-fn build_blinkwright(root: &Path) -> Result<PathBuf, String> {
+pub(crate) fn build_blinkwright(root: &Path) -> Result<PathBuf, String> {
     let mut cargo = Command::new(env!("CARGO"));
     cargo.current_dir(root);
     cargo.args(["build", "--quiet", "--locked", "--release", "-p", "cli"]);
@@ -98,7 +98,7 @@ fn downloads(root: &Path) -> PathBuf {
     }
 }
 
-fn target(root: &Path) -> PathBuf {
+pub(crate) fn target(root: &Path) -> PathBuf {
     let own = std::env::var_os("CARGO_TARGET_DIR");
     own.map_or_else(|| root.join("target"), PathBuf::from)
 }
@@ -207,7 +207,7 @@ fn download(folder: &Path, project: &Project) -> Result<(), String> {
     Ok(())
 }
 
-fn output(command: &mut Command) -> Result<Output, String> {
+pub(crate) fn output(command: &mut Command) -> Result<Output, String> {
     let name = Path::new(command.get_program()).file_stem();
     let name = name.unwrap_or_default().to_string_lossy().into_owned();
     let output = command.output().map_err(|error| match error.kind() {

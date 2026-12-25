@@ -34,6 +34,7 @@ cargo xtask package                             # package of this system in targ
 cargo xtask check                               # before every commit
 cargo xtask features                            # after a change of features.toml
 cargo xtask hardware                            # after a change of hardware.toml
+cargo xtask boards                              # compares the list of ST's boards with ST's files
 cargo xtask projects                            # opens and builds real projects from GitHub, see projects.toml
 cargo xtask clean                               # when target/debug takes too much space
 blinkwright -C firmware/boards/f446re test-board   # tests a real board
@@ -135,11 +136,11 @@ The interface is what makes Blinkwright better than other IDEs, so clarity comes
 - The pictures of the window need `cargo build -p gui --features measure`. Without it, the window opens and nothing happens.
 - QEMU does not emulate the clocks of most Zephyr boards. Use `qemu_cortex_m0`, `mps2/an386` or `mps2/an521/cpu0`.
 - STM32CubeMX without its window waits forever, without a word, if the path of its script is relative, if a second one starts at the same time, if the package is missing, or if the chip has a Cortex-M7, M33, M55 or two cores. On Windows it also waits if its `.exe` is started instead of the Java beside it, see `without_launcher` in `crates/client/src/cubemx.rs`. See [decision 20](docs/decisions.md).
-- The command line of STM32CubeMX2 never replaces a file that exists, and leaves a program in the background. Export into an empty folder, close the project, then shut the program down. See `crates/client/src/cubemx2.rs`.
+- The command line of STM32CubeMX2 never replaces a file that exists, and leaves a program in the background. Export into an empty folder, close the project, then shut the program down. That program also holds the output of the command open, so a pipe behind `cube mx` never ends: write into a file. See `crates/client/src/cubemx2.rs`.
 - An emulated ESP32-S3 needs `CONFIG_ESP_CONSOLE_SECONDARY_NONE=y`. After another `chip`, delete `sdkconfig` and `build`.
 - Clang describes `s1` as the second half of `d0`, and keeps the addresses of variables in a table. GCC does neither, so test changes of `crates/symbols` also with `sample-clang-O2.elf`. Without a linker script, LLVM's linker fills the gap between flash and RAM, and the ELF file has 134 MB.
 - The tests with Arm's LLVM compiler are skipped if it is not installed: `blinkwright install llvm`.
-- GCC for Windows finds no file if the way to it has 260 letters or more, also with long paths allowed in Windows. It writes that way with many `..`, so its own folder must be short. Of a project that lies too deep it only says `opening dependency file`, which `long_path` in `crates/engine/src/explain.rs` explains. See `idf_tools` in `crates/tools/src/platforms.rs`.
+- GCC for Windows finds no file if the way to it has 260 letters or more. Whether it does with long paths allowed in Windows was not tried. It writes that way with many `..`, so its own folder must be short. Of a project that lies too deep it only says `opening dependency file`, which `long_path` in `crates/engine/src/explain.rs` explains. See `idf_tools` in `crates/tools/src/platforms.rs`.
 - Without `config load`, some boards of ST cannot be taken from STM32CubeMX: its command `loadboard` never returns for them, such as the NUCLEO-F446RE. See `create_first` in `crates/client/src/cubemx.rs`.
 - ESP-IDF refuses to work if it sees `MSYSTEM`, the variable of Git Bash. Programs started from there inherit it.
 - On Windows, a program that was started with Ctrl-C switched off passes this on to all its children. `allow_ctrl_c` in `crates/terminal` switches it on again before the shell starts.

@@ -33,6 +33,7 @@ pub enum Page {
     Updates,
     Target,
     Needs,
+    Drivers,
     Probe,
     Memory,
     ExternalFlash,
@@ -51,9 +52,10 @@ impl Page {
         Self::Packages,
         Self::Updates,
     ];
-    pub const PROJECT: [Self; 9] = [
+    pub const PROJECT: [Self; 10] = [
         Self::Target,
         Self::Needs,
+        Self::Drivers,
         Self::Probe,
         Self::Memory,
         Self::ExternalFlash,
@@ -73,6 +75,7 @@ impl Page {
             Self::Updates => "Updates",
             Self::Target => "Target",
             Self::Needs => "What it needs",
+            Self::Drivers => "ST's drivers",
             Self::Memory => "Memory",
             Self::Options => "Options",
             Self::Devices => "Devices and pins",
@@ -93,6 +96,7 @@ impl Page {
             Self::Updates => Icon::new(IconName::ArrowDown),
             Self::Target => Icon::new(IconName::Cpu),
             Self::Needs => Icon::new(IconName::HardDrive),
+            Self::Drivers => Icon::new(IconName::BookOpen),
             Self::Memory => Icon::new(IconName::LayoutDashboard),
             Self::Options => Icon::new(IconName::Settings2),
             Self::Devices => Icon::new(IconName::Settings),
@@ -116,6 +120,9 @@ impl Page {
             Self::Devices => "What is on, which pins it uses, and settings such as the baud rate.",
             Self::Target => "The microcontroller or the board that runs this program.",
             Self::Needs => "Programs and SDKs for this project, and what is missing.",
+            Self::Drivers => {
+                "The functions that ST has written for the parts of the chip, also called HAL."
+            }
             Self::Probe => "What connects this computer to the chip.",
             Self::ExternalFlash => {
                 "A second memory on the board, for programs that do not fit into the chip."
@@ -254,6 +261,7 @@ impl SettingsView {
         match (self.page, form) {
             (Page::Target, Some(form)) => form.update(cx, |form, cx| form.target(cx)),
             (Page::Needs, Some(form)) => form.update(cx, |form, cx| form.needs(cx)),
+            (Page::Drivers, Some(form)) => form.update(cx, |form, cx| form.drivers(cx)),
             (Page::Memory, Some(form)) => form.update(cx, |form, cx| form.memory(cx)),
             (Page::Options, Some(form)) => form.update(cx, |form, cx| form.options(cx)),
             (Page::Devices, Some(form)) => form.update(cx, |form, cx| form.devices(cx)),

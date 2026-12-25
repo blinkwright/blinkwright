@@ -93,18 +93,23 @@ pub fn cube_chips() -> Vec<CubeChip> {
         chips.extend(boards);
     }
     if tools::cube_mx2().is_some() {
+        let mut second: Vec<CubeChip> = Vec::new();
         let mut known = BTreeSet::new();
-        for pack in tools::device_packs() {
-            let files = fs::read_dir(&pack).into_iter().flatten().flatten();
-            let mut files = files.map(|entry| entry.path());
-            let file = files.find(|path| path.extension().is_some_and(|kind| kind == "pdsc"));
-            // The newest version of a pack comes first.
-            let new = file
-                .and_then(|file| read(&file))
-                .map(|text| self::pack(&text));
-            let new = new.unwrap_or_default().into_iter();
-            chips.extend(new.filter(|chip| known.insert(chip.reference.clone())));
+        // The newest version of a pack comes first.
+        for text in tools::device_packs().iter().filter_map(|pack| about(pack)) {
+            let new = self::pack(&text).into_iter();
+            second.extend(new.filter(|chip| known.insert(chip.reference.clone())));
         }
+        // STM32CubeMX sets up the same board, and needs one name for one thing.
+        let mut known: BTreeSet<_> = chips.iter().map(|chip| chip.board.clone()).collect();
+        for text in tools::board_packs().iter().filter_map(|pack| about(pack)) {
+            let new = boards_of_pack(&text, &second);
+            chips.extend(
+                new.into_iter()
+                    .filter(|one| known.insert(one.board.clone())),
+            );
+        }
+        chips.extend(second);
     }
     chips.sort_by(|a, b| {
         let key = |chip: &'_ CubeChip| {
@@ -117,6 +122,13 @@ pub fn cube_chips() -> Vec<CubeChip> {
         key(a).cmp(&key(b))
     });
     chips
+}
+
+/// The description in the folder of a pack.
+fn about(pack: &Path) -> Option<String> {
+    let files = fs::read_dir(pack).ok()?.flatten();
+    let mut files = files.map(|entry| entry.path());
+    read(&files.find(|path| path.extension().is_some_and(|kind| kind == "pdsc"))?)
 }
 
 /// Those whose name has this in it.
@@ -215,17 +227,40 @@ fn board(settings: &str, file: &Path, chips: &[CubeChip]) -> Option<CubeChip> {
     };
     // The lines are in the order of the alphabet.
     let reference = value("Mcu.UserName")?;
-    let board = value("board")?;
-    let is_plain = |c: u8| c.is_ascii_alphanumeric() || c == b'-';
-    if board.is_empty() || !board.bytes().all(is_plain) {
-        return None;
-    }
+    let board = value("board").filter(|name| is_board(name))?;
     let chip = chips.iter().find(|chip| chip.reference == reference)?;
     Some(CubeChip {
         board,
         board_file: file.to_owned(),
         ..chip.clone()
     })
+}
+
+/// CubeMX gets this name on its command line too.
+fn is_board(name: &str) -> bool {
+    let plain = |c: u8| c.is_ascii_alphanumeric() || c == b'-';
+    !name.is_empty() && !name.starts_with('-') && name.bytes().all(plain)
+}
+
+/// The boards in a pack of STM32CubeMX2, if the pack of their chip is there too.
+fn boards_of_pack(text: &str, chips: &[CubeChip]) -> Vec<CubeChip> {
+    let Some(document) = parse(text) else {
+        return Vec::new();
+    };
+    let boards = document.descendants().filter(|n| n.has_tag_name("board"));
+    let known = boards.filter_map(|node| {
+        let board = node.attribute("name").filter(|name| is_board(name))?;
+        let mut parts = node.children().filter(|n| n.has_tag_name("mountedDevice"));
+        let chip = parts.find_map(|part| {
+            let name = part.attribute("Dname")?;
+            chips.iter().find(|chip| chip.reference == name)
+        })?;
+        Some(CubeChip {
+            board: board.to_owned(),
+            ..chip.clone()
+        })
+    });
+    known.collect()
 }
 
 /// The database of STM32CubeMX.
@@ -403,5 +438,20 @@ mod tests {
             ("STM32C531CB", CubeTool::CubeMx2)
         );
         assert_eq!(chips[0].hardware(), "Cortex-M33 · 128K flash · 64K RAM");
+
+        let nucleo = |name: &str, chip: &str| {
+            let text = format!(
+                r#"<package><boards><board name="{name}"><mountedDevice Dname="{chip}"/>
+                </board></boards></package>"#
+            );
+            boards_of_pack(&text, &chips)
+        };
+        let boards = nucleo("NUCLEO-C531CB", "STM32C531CBT6");
+        assert_eq!(boards.len(), 1);
+        assert_eq!(boards[0].name(), "NUCLEO-C531CB");
+        assert_eq!(boards[0].reference, "STM32C531CBT6");
+        // Without its family, CubeMX2 would have to download it.
+        assert!(nucleo("NUCLEO-G071RB", "STM32G071RBT6").is_empty());
+        assert!(nucleo("--port", "STM32C531CBT6").is_empty());
     }
 }

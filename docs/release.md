@@ -4,17 +4,18 @@ A tag such as `v0.1.0` makes a draft on GitHub with the packages, their checksum
 
 ## Make a release
 
-1. Raise `version` in `Cargo.toml`, run `cargo check`, and write what is new for users under the same number in `CHANGELOG.md`.
-2. Correct the pages that tell about versions, such as [status.md](status.md), run `cargo xtask check`, and bring all of it to `main`.
-3. When the job `mac` of *Check* has passed for the newest commit of `main`, which `main` itself does not wait for, set the tag:
+1. Raise `version` in `Cargo.toml`, run `cargo check`, and write what is new for users under the same number in `CHANGELOG.md`. What is finished before that is collected there under *Next*.
+2. Run `cargo xtask boards`. If ST has new or changed boards, `cargo xtask boards --write` takes them over and builds a program for each. Look at the difference, and correct the numbers in [commands.md](commands.md) and `features.toml`.
+3. Correct the pages that tell about versions, such as [status.md](status.md), run `cargo xtask check`, and bring all of it to `main`.
+4. When the job `mac` of *Check* has passed for the newest commit of `main`, which `main` itself does not wait for, set the tag:
 
    ```bash
    git tag v0.1.0 origin/main && git push origin v0.1.0
    ```
 
-4. On GitHub, the run of *Release* waits before it signs. Approve it there.
-5. Open the draft, download the packages, and try each on a computer without developer tools.
-6. Publish the draft as a normal release, not as a pre-release. GitHub leaves pre-releases out of its newest version, so neither the address of the newest package nor the [updates](commands.md#newer-versions-of-blinkwright) would find it. From this moment, all installed versions offer it.
+5. On GitHub, the run of *Release* waits before it signs. Approve it there.
+6. Open the draft, download the packages, and try each on a computer without developer tools.
+7. Publish the draft as a normal release, not as a pre-release. GitHub leaves pre-releases out of its newest version, so neither the address of the newest package nor the [updates](commands.md#newer-versions-of-blinkwright) would find it. From this moment, all installed versions offer it.
 
 If something is wrong with the draft, delete it and its tag, correct the problem and begin again. A published release cannot be changed. Make a new version instead.
 

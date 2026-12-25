@@ -174,6 +174,41 @@ pub fn profiles(profiles: &[api::BuildProfile]) -> String {
     profiles.iter().map(line).collect::<Vec<_>>().join("\n")
 }
 
+pub fn drivers(all: &client::drivers::Versions) -> String {
+    let own = &all.drivers;
+    let mut text = format!("{} {} · {}\n", own.name(), own.version, own.device);
+    match all.newer() {
+        Some(newer) => {
+            text += &format!("ST has published {newer}: {}\n", own.notes(newer));
+        }
+        None => text += "This is the newest version\n",
+    }
+    text += &format!("\nAll versions: {}\n", all.versions.join(", "));
+    text += "Change with `blinkwright drivers --use VERSION`";
+    text
+}
+
+pub fn changed_drivers(done: &client::drivers::Changed) -> String {
+    let mut text = format!("Drivers changed from {} to {}\n", done.from, done.to);
+    if let Some(kept) = &done.kept {
+        text += &format!(
+            "The old ones are in {kept}, because they can have changes of yours. Bring them \
+             over, then delete that folder\n"
+        );
+    }
+    if !done.switched_off.is_empty() {
+        text += &format!(
+            "This version has no {}. Your settings of the HAL no longer switch that on\n",
+            done.switched_off.join(", ")
+        );
+    }
+    text += &format!(
+        "Build the project now. Go back with `blinkwright drivers --use {}`",
+        done.from
+    );
+    text
+}
+
 pub fn partitions(all: &api::Partitions, saved: Option<bool>) -> String {
     use project::linker::arrange::size_text;
     let mut lines = Vec::new();

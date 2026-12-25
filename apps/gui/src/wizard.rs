@@ -24,7 +24,7 @@ use gpui_kit::{
     prelude::FluentBuilder as _,
     *,
 };
-use project::{CubeChip, STARTERS, Starter, hal_starters};
+use project::{CubeChip, CubeTool, STARTERS, Starter, hal_starters};
 use std::{path::PathBuf, rc::Rc};
 use target::{Found, KINDS, Target};
 use tools::ZephyrBoard;
@@ -919,6 +919,10 @@ impl Wizard {
         let first = packages.first()?;
         let program = first.tool.name();
         let about = match first.board.as_str() {
+            _ if first.tool == CubeTool::CubeMx2 && !first.board.is_empty() => {
+                "Creates the project with a file for pins and clocks. The clocks of the board are \
+                 set up, and STM32CubeMX2 knows where its lights and buttons are."
+            }
             "" => {
                 "Creates the project with a file for pins and clocks. Choose the package of \
                  your chip."

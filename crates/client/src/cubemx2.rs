@@ -157,11 +157,16 @@ pub(crate) fn create(
     );
     let (file, export) = (text(&file)?, text(&project)?);
     cube.work(file, || {
+        // A board comes with its lights, buttons and connections.
+        let (command, wanted) = match chip.board.as_str() {
+            "" => ("create-from-mcu", &chip.reference),
+            _ => ("create-from-board", &chip.board),
+        };
         cube.call(&[
             "project",
-            "create-from-mcu",
+            command,
             "--cpn",
-            &chip.reference,
+            wanted,
             "--project-location",
             text(folder)?,
             "--project-name",

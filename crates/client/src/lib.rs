@@ -5,6 +5,7 @@ pub mod board;
 pub mod build_plan;
 pub mod cubemx;
 mod cubemx2;
+pub mod drivers;
 #[cfg(unix)]
 pub mod engines;
 pub mod events;

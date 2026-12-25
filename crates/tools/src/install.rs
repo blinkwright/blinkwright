@@ -462,7 +462,7 @@ pub(crate) fn recover(folder: &Path, backup: &Path) -> io::Result<()> {
     Ok(())
 }
 
-fn publish(content: &Path, folder: &Path, backup: &Path) -> io::Result<()> {
+pub(crate) fn publish(content: &Path, folder: &Path, backup: &Path) -> io::Result<()> {
     if !folder.try_exists()? {
         return fs::rename(content, folder);
     }
@@ -603,7 +603,7 @@ pub fn fetch_text(url: &str, most: u64) -> io::Result<Option<String>> {
     body.read_to_string().map(Some).map_err(io::Error::other)
 }
 
-fn agent(url: &str) -> ureq::Agent {
+pub(crate) fn agent(url: &str) -> ureq::Agent {
     // Nobody can change what stays on this computer. Tests use it.
     let is_local = url.starts_with("http://127.0.0.1:");
     ureq::Agent::config_builder()

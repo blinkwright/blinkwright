@@ -197,6 +197,13 @@ pub enum Command {
         #[arg(long, conflicts_with = "import")]
         open: bool,
     },
+    /// Show the version of ST's drivers in the project and those that ST has
+    /// published, or change to another one
+    Drivers {
+        /// Such as 1.28.3. Can be newer or older. Build the project after it
+        #[arg(long = "use", value_name = "VERSION")]
+        version: Option<String>,
+    },
     /// Read a project of STM32CubeIDE, Keil or IAR, and show what an import writes
     Import {
         /// The project file, if there are several

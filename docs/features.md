@@ -2,7 +2,7 @@
 
 # Features
 
-**175 of 205 done**, 16 in preview. The order of work is in the [roadmap](roadmap.md).
+**176 of 206 done**, 16 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -193,7 +193,7 @@
 
 ## Build and flash
 
-40 of 51 done
+41 of 52 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -235,10 +235,11 @@
 | New Zephyr projects for the boards of other manufacturers<br><sub>The same list and generator as for Nordic. Built only for the NUCLEO-F401RE, not run on it. The last page names drivers that the installed Zephyr lacks</sub> | ◐ Preview | Targets and project settings |
 | STM32 HAL blink starters with pinned CubeF0 and CubeF4 packages<br><sub>Those for the F031K6, F401RE and F446RE ran on their boards: the LED pin changed every 500 ms</sub> | [● Done](../crates/engine/tests/stm32.rs) | Build and projects |
 | STM32 HAL projects for all families, without STM32CubeMX<br><sub>1563 chips of 22 families, with ST's drivers at a fixed version, startup file and memory layout, and a blinking light on a pin of choice. The clock is the one after a reset. A program was built for each of the 262 headers. Those for four families ran on emulated chips, and one ran on a NUCLEO-F401RE. 195 boards of ST blink their own light, and a program was built for each. Left out: chips with a Cortex-M7 and M4, those without flash, the WB0, WL3 and N6, and families with ST's second HAL</sub> | [● Done](../crates/engine/tests/stm32.rs) | Build and projects |
+| Show the version of ST's HAL in a project, and change to a newer or older one<br><sub>Never by itself. Own changes of the drivers are kept. Projects for the STM32F429ZI and G071RB were changed to newer and older versions, back to F4 1.25.1 and G0 1.2.0, and built, but not run on a board</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Build and projects |
 | Open STM32CubeMX projects that use CMake<br><sub>Confirm the chip before the import, open the .ioc file in CubeMX, and let CubeMX 6 generate the code again without its window. Tried with CubeMX 6.19 on macOS and Windows</sub> | [● Done](../crates/client/src/cubemx.rs) | Build and projects |
 | Flash and RAM use by region, file and symbol | [● Done](../apps/cli/tests/starters.rs) | Build and projects |
 | Stack use by call path, without running<br><sub>Arm Cortex-M and 32-bit RISC-V. Compared with GCC for M0, M4, M33 and six kinds of RISC-V. Calls through pointers, recursion and the ROM are named, not counted</sub> | [● Done](../crates/project/src/stack/tests.rs) | Trace and timing |
-| Create and open projects of STM32CubeMX2<br><sub>The CMake export, with its chip, build, registers and generated files. Generated again without its window. Tried on macOS and Windows with projects for the STM32C5A3ZG, also generated again, and on macOS with Debug and Release. They were built but not run on a chip. With TrustZone, projects for the STM32G564RE were built as secure and as non-secure, but not run. The export for Keil (CMSIS solution) cannot be opened</sub> | ◐ Preview | More hardware |
+| Create and open projects of STM32CubeMX2<br><sub>The CMake export, with its chip, build, registers and generated files. Generated again without its window. Tried on macOS and Windows with projects for the STM32C5A3ZG, also generated again, and on macOS with Debug and Release. They were built but not run on a chip. A project for the board NUCLEO-C5A3ZG was created and built on Windows. With TrustZone, projects for the STM32G564RE were built as secure and as non-secure, but not run. The export for Keil (CMSIS solution) cannot be opened</sub> | ◐ Preview | More hardware |
 | Recognise a project of another tool, and list what it needs and what is missing<br><sub>Zephyr, nRF Connect SDK, ESP-IDF, Pico SDK, STM32CubeMX, STM32CubeIDE, Keil, IAR, CMake and make. Compared with the builds of 14 real projects on macOS. A compiler that a makefile names by a path of another computer is replaced for the build</sub> | [● Done](../apps/cli/tests/starters.rs) | Open any project |
 | Install everything that an opened project needs with one button<br><sub>Tried on macOS with missing parts of Zephyr. On Windows it installed the Pico SDK with all its tools, Zephyr and ESP-IDF, and the projects were built. On Linux only the rules for probes and the ESP32 emulator were tried. The J-Link software, make, Git and Python come from their websites</sub> | ◐ Preview | Open any project |
 | One page for all packages and SDKs: install, see their size, keep several versions, remove<br><sub>Only the nRF Connect SDK can be installed in a version of choice. SDKs of other programs are shown, not removed. Tried on macOS with small packages made for the test, not on Windows and Linux</sub> | [● Done](../crates/tools/src/packages.rs) | Open any project |

@@ -30,7 +30,8 @@ use serde::{Deserialize, Serialize};
 pub use boards::{ZephyrBoard, own_boards, zephyr_boards};
 pub use cube::{
     CUBE_F0, CUBE_F4, CubePackage, TOOLS_VARIABLE, all_cubes, cube_available, cube_database,
-    cube_mx, cube_mx2, cube_package, cube_packages, cube_repository, cube_root,
+    cube_mx, cube_mx2, cube_package, cube_packages, cube_repository, cube_root, cube_versions,
+    install_cube, is_cube_version,
 };
 pub use frameworks::{
     Environment, EspIdf, esp_idf, framework_compilers, zephyr, zephyr_builds_for,
@@ -785,6 +786,15 @@ pub fn register_files() -> Vec<PathBuf> {
 
 /// What STM32CubeMX2 has installed for each family, newest version first.
 pub fn device_packs() -> Vec<PathBuf> {
+    packs_in(&st_packs(), "stm32", "_dfp")
+}
+
+/// The boards that are installed for STM32CubeMX2, newest version first.
+pub fn board_packs() -> Vec<PathBuf> {
+    packs_in(&st_packs(), "", "_hw-board")
+}
+
+fn st_packs() -> PathBuf {
     let variable = |name| std::env::var_os(name).map(PathBuf::from);
     let data = if cfg!(target_os = "macos") {
         variable("HOME").map(|home| home.join("Library/Application Support"))
@@ -793,16 +803,14 @@ pub fn device_packs() -> Vec<PathBuf> {
     } else {
         variable("HOME").map(|home| home.join(".local/share"))
     };
-    let Some(data) = data else {
-        return Vec::new();
-    };
-    packs_in(&data.join("stm32cube/packs/STMicroelectronics"))
+    let data = data.unwrap_or_default();
+    data.join("stm32cube/packs/STMicroelectronics")
 }
 
-fn packs_in(folder: &Path) -> Vec<PathBuf> {
-    let families = children(folder, "stm32").into_iter();
-    let families = families.filter(|family| family.to_string_lossy().ends_with("_dfp"));
-    families.flat_map(|family| children(&family, "")).collect()
+fn packs_in(folder: &Path, start: &str, end: &str) -> Vec<PathBuf> {
+    let packs = children(folder, start).into_iter();
+    let packs = packs.filter(|pack| pack.to_string_lossy().ends_with(end));
+    packs.flat_map(|pack| children(&pack, "")).collect()
 }
 
 /// Programs that STM32CubeIDE brings along.
@@ -897,7 +905,7 @@ mod tests {
         }
         let family = folder.join("stm32c5xx_dfp");
         assert_eq!(
-            packs_in(&folder),
+            packs_in(&folder, "stm32", "_dfp"),
             [family.join("2.2.0"), family.join("2.1.0")]
         );
         std::fs::remove_dir_all(folder).unwrap();

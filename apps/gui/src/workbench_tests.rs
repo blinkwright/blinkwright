@@ -1903,6 +1903,47 @@ fn project_settings_return_after_the_memory_editor(cx: &mut TestAppContext) {
     assert!(!look(&mut cx));
 }
 
+/// Only a project with the build lines of Blinkwright can change ST's drivers.
+#[gpui_kit::test]
+fn asks_before_it_changes_the_drivers_of_st(cx: &mut TestAppContext) {
+    use crate::preferences::DriversView;
+    use client::drivers::{self, Own, Versions};
+    use gpui_kit::ParentElement as _;
+    let project = Project::new("drivers-of-st");
+    let folder = project.0.join("firmware/demo");
+    assert!(drivers::inspect(&folder).is_none());
+    let made = project::create_project(&folder, "hal", "stm32g071rb-hal").unwrap();
+    let drivers = drivers::inspect(&made).expect("a project with the HAL");
+    let old = drivers.version.clone();
+    let (_workbench, mut cx) = open(&project, cx);
+    let view = cx.update(|window, cx| {
+        let view = cx.new(|cx| DriversView::new(made.clone(), drivers.clone(), cx));
+        let shown = view.clone();
+        window.open_dialog(cx, move |dialog, _, _| dialog.child(shown.clone()));
+        view
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("newest-drivers").is_none());
+    let versions = |newest: &str| Versions {
+        drivers: drivers.clone(),
+        versions: vec![newest.into(), old.clone()],
+    };
+    view.update(&mut cx, |view, cx| {
+        view.show(Own::None, Ok(versions("99.0.0")), cx);
+    });
+    cx.run_until_parked();
+    let button = cx.debug_bounds("newest-drivers").expect("a newer version");
+    cx.simulate_click(button.center(), gpui_kit::Modifiers::default());
+    cx.run_until_parked();
+    // Without an answer, nothing changes.
+    assert_eq!(drivers::inspect(&made).unwrap().version, old);
+    view.update(&mut cx, |view, cx| {
+        view.show(Own::None, Err("no network".into()), cx);
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("newest-drivers").is_none());
+}
+
 /// CubeMX writes this file, and the button once refused it.
 #[gpui_kit::test]
 fn build_options_open_for_a_cubemx_project(cx: &mut TestAppContext) {

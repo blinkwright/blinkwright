@@ -2,6 +2,7 @@
 
 pub(crate) mod controls;
 mod dialog;
+mod drivers_view;
 mod guide;
 mod project_form;
 mod sdks;
@@ -16,6 +17,7 @@ use gpui_kit::{
 use settings::{Settings, Theme as ThemeChoice};
 
 pub use dialog::{Page, open};
+pub use drivers_view::{ChangeDrivers, DriversView};
 pub use guide::{Callbacks as GuideCallbacks, open as open_guide};
 pub use project_form::probe_name;
 #[cfg(feature = "measure")]
