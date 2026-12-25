@@ -13,7 +13,7 @@ A tag such as `v0.1.0` makes a draft on GitHub with the packages, their checksum
    git tag v0.1.0 origin/main && git push origin v0.1.0
    ```
 
-5. On GitHub, the run of *Release* builds all packages and then waits before it signs. Approve it there.
+5. On GitHub, the run of *Release* builds all packages and then waits before it signs. Approve it there, once. If GitHub has no Mac free, [the jobs start again by themselves](decisions.md#30-linux-decides-what-comes-to-main). GitHub still sends a message about each attempt. Only what the workflow *Wait for a Mac* reports as an error needs you.
 6. Open the draft, download the packages, and try each on a computer without developer tools. After it is published, let the version before update itself on each system.
 7. Publish the draft as a normal release, not as a pre-release. GitHub leaves pre-releases out of its newest version, so neither the address of the newest package nor the [updates](commands.md#newer-versions-of-blinkwright) would find it. From this moment, all installed versions offer it.
 8. Update the page of supported boards on the website, which has the chips and boards of the newest release. A test there fails until it is done.

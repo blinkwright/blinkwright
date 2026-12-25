@@ -1,0 +1,98 @@
+name: Wait for a Mac
+# GitHub cancels a job after about 15 minutes if none of its Macs is free, and
+# has no setting to wait longer. This starts such jobs again until a Mac takes
+# them. What has passed stays, and a job that really failed is not repeated.
+on:
+  workflow_run:
+    workflows: [Check, Release]
+    types: [completed]
+  # What another workflow has started. GitHub may not tell when it has ended.
+  workflow_dispatch:
+    inputs:
+      workflow:
+        description: Name of the workflow, Check or Release
+        required: true
+      commit:
+        description: Its commit, with all 40 letters
+        required: true
+
+# It may start jobs again, so it runs nothing from the repository.
+permissions:
+  actions: write
+  checks: read
+
+concurrency:
+  group: macs-${{ github.event.workflow_run.name || inputs.workflow }}-${{ github.event.workflow_run.head_sha || inputs.commit }}
+
+jobs:
+  retry:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.event.workflow_run.conclusion != 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-26.04
+    # GitHub's limit is 6 hours.
+    timeout-minutes: 355
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN: ${{ github.event.workflow_run.id }}
+      WORKFLOW: ${{ inputs.workflow }}
+      COMMIT: ${{ inputs.commit }}
+    steps:
+      - name: Start jobs again that got no Mac
+        run: |
+          set -euo pipefail
+          minutes=340
+          if [ -z "$RUN" ]; then
+            # It was started a moment ago.
+            for _ in 1 2 3 4 5 6; do
+              RUN=$(gh run list --workflow "$WORKFLOW" --commit "$COMMIT" --event workflow_dispatch --limit 1 --json databaseId --jq '.[].databaseId')
+              if [ -n "$RUN" ]; then break; fi
+              sleep 10
+            done
+            if [ -z "$RUN" ]; then echo "::error::$WORKFLOW has no run for $COMMIT."; exit 1; fi
+          fi
+          run="repos/$GH_REPO/actions/runs/$RUN"
+          echo "Watches https://github.com/$GH_REPO/actions/runs/$RUN"
+
+          # A short failure of the network must not end hours of waiting.
+          ask() {
+            for _ in 1 2 3 4; do
+              if gh api "$@"; then return; fi
+              sleep 15
+            done
+            gh api "$@"
+          }
+
+          last=0
+          while [ "$SECONDS" -lt $((minutes * 60)) ]; do
+            read -r status attempt < <(ask "$run" --jq '"\(.status) \(.run_attempt)"')
+            # A new attempt takes a moment to begin.
+            if [ "$status" != completed ] || [ "$attempt" -le "$last" ]; then
+              sleep 60
+              continue
+            fi
+            jobs=$(ask "$run/attempts/$attempt/jobs?per_page=100" --jq '.jobs[] | "\(.id) \(.conclusion) \(.name)"')
+            if grep -E '^[0-9]+ (failure|timed_out) ' <<< "$jobs"; then
+              echo "This failed for another reason, so nothing is started again."
+              exit
+            fi
+            without=
+            while read -r id _ name; do
+              notes=$(ask "repos/$GH_REPO/check-runs/$id/annotations" --jq '.[].message')
+              if [[ "$notes" == *"not acquired by Runner"* ]]; then without="$without $name"; fi
+            done < <(grep -E '^[0-9]+ cancelled ' <<< "$jobs" || true)
+            if [ -z "$without" ]; then
+              echo "No job waits for a Mac."
+              exit
+            fi
+            # GitHub allows 50 attempts.
+            if [ "$attempt" -ge 45 ]; then break; fi
+            echo "$(date -u +%H:%M) No Mac for:$without. Starts attempt $((attempt + 1))."
+            # If GitHub refuses, the next round tries it again.
+            if gh run rerun "$RUN" --failed; then last=$attempt; fi
+            sleep 60
+          done
+          echo "::error::Still not finished. If no Mac was free, start the failed jobs of run $RUN again by hand."
+          exit 1

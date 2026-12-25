@@ -178,8 +178,9 @@ jobs:
           linux=true
           if [ "$CACHED" = true ]; then linux=false; fi
           gh workflow run check.yml --ref main -f mac=true -f windows=false -f linux="$linux"
+          gh workflow run macs.yml --ref main -f workflow=Check -f commit="$GITHUB_SHA"
   # What only macOS shows. It blocks nothing, because hosted Macs are sometimes
-  # not free for a long time.
+  # not free for a long time. If none takes it, macs.yml starts it again.
   mac:
     needs: linux
     # Minutes on macOS cost ten times as much in a private repository.

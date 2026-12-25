@@ -266,6 +266,8 @@ Everything else is installed only for the user. Two things on Linux are not poss
 
 The job `linux` of the workflow *Check* must pass before a commit comes to `main`. It checks the format, clippy, the generated pages and all tests, also those with the emulated chip. The job `mac` runs after it for what only macOS shows, but blocks nothing: GitHub's Macs are sometimes not free for a long time. An error that only the Mac finds is therefore seen after the push. Before a release, `mac` must have passed.
 
+GitHub cancels a job that got no Mac after about 15 minutes, and has no setting to wait longer. The workflow *Wait for a Mac* in `macs.yml` then starts it again, for *Check* and for *Release*, for almost six hours. What has passed stays, and so does the approval to sign. It repeats nothing that failed for another reason or that somebody has cancelled. macOS itself is not left to Linux: Apple's licence allows its SDK only on Apple's computers. A Mac of our own does not take jobs from GitHub, because anybody can send a pull request to a public repository, and its code would run there.
+
 The check runs on Ubuntu 26.04, because QEMU of 24.04 is too old. The [package](#29-the-packages-for-windows-and-linux) is still built on 24.04, or it would not start there.
 
 A change needs no pull request. Push it to a branch whose name begins with `check/`:
@@ -274,7 +276,7 @@ A change needs no pull request. Push it to a branch whose name begins with `chec
 git push origin HEAD:check/my-change
 ```
 
-When `linux` has passed, the job `to-main` moves `main` to the same commit and starts `mac` there. Nothing moves if `linux` fails, or if `main` has other commits by then: rebase and push again. This job is the only one that may write. It runs nothing from the repository, and only who may write to the repository can create such a branch.
+When `linux` has passed, the job `to-main` moves `main` to the same commit and starts `mac` there. Nothing moves if `linux` fails, or if `main` has other commits by then: rebase and push again. This job is the only one that may write to the repository. It runs nothing from it, and only who may write to the repository can create such a branch.
 
 A check that was started by hand under **Actions → Check** does not count for `main`, also if it passed. It can add the Mac and Windows to a branch.
 
