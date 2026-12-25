@@ -31,7 +31,7 @@ Windows 11, without the rights of an administrator.
 
 - The tests of the workspace, the window, and all boards of the table.
 - The [installer](decisions.md#29-the-packages-for-windows-and-linux): it installs, installs over itself, refuses while the window is open, and leaves nothing behind. What it installed passed the checks of `test-board` on a NUCLEO-F401RE, a NUCLEO-F446RE, an nRF54L15-DK and an ESP32-C6 Feather.
-- Version 0.1.0 tells about 0.2.0 on the command line, and the installer of 0.2.0 replaced it.
+- Version 0.1.0 tells about newer ones on the command line. The installer of 0.2.0 replaced 0.1.0, and that of 0.3.0 replaced 0.2.0. What 0.3.0 installed passed the checks of `test-board` on an ESP32-C6 Feather and an nRF54L15-DK.
 - Blinkwright installed the Arm GNU compiler, CMake, Ninja, clangd, LLVM, ST's drivers for 22 families of STM32, the Pico SDK, ESP-IDF, Zephyr and the nRF Connect SDK. Projects were built with all of them.
 - The options, devices and pins of a Zephyr project were read, changed and built.
 - STM32CubeMX and STM32CubeMX2 created projects, which were built. One of STM32CubeMX ran on its board.
@@ -45,7 +45,7 @@ Ubuntu 24.04 with GNOME, **only in a virtual machine**.
 
 - The tests of the workspace, the window, and the NUCLEO-F446RE and NUCLEO-F031K6.
 - The package, in a clean Ubuntu: it installs, its window opens from the menu, its rules give access to an ST-LINK and an ESP32, and it can be removed. In an Ubuntu that also has the tools of ST and SEGGER, it passed the checks of `test-board` on the same four boards as on Windows. Once, the timeline of the NUCLEO-F446RE stayed empty, probably because its data came too late for the check.
-- The installed 0.1.0 tells about 0.2.0 in the window and on the command line, and the package of 0.2.0 replaced it.
+- The installed 0.1.0 tells about 0.2.0 in the window and on the command line. The package of 0.2.0 replaced 0.1.0, and that of 0.3.0 replaced 0.2.0. The program of the 0.3.0 package passed the checks of `test-board` on a NUCLEO-F401RE.
 - Blinkwright installed the same tools and STM32CubeProgrammer, but not the nRF Connect SDK. Projects for STM32, Zephyr and ESP-IDF were built.
 - The buttons for the [rights of probes](commands.md#rights-on-linux) and for the ESP32 emulator work with `apt`. Other package managers were not tried.
 - Ubuntu 24.04 has QEMU 8.2, which is too old. Version 10.2.1 and 11.2 work.
