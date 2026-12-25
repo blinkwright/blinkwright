@@ -2,9 +2,10 @@
 
 Each release and what it brings to those who use Blinkwright. The text of a version becomes its notes on GitHub.
 
-## Next
+## 0.3.1
 
-- **Updates install themselves on Windows and Linux too.** Choose **Update**, then **Restart now**. Linux asks for your password. Versions up to 0.3.0 cannot do it, so install this one by hand once more.
+- **Updates install themselves on Windows and Linux too.** Choose **Update**, then **Restart now**. Linux asks for your password. Versions up to 0.3.0 cannot do it, so install this one by hand once more. On Windows, a warning still appears then, see the [installation](https://www.blinkwright.com/docs/#windows).
+- **The signature decides.** A version that is not signed by Blinkwright is refused, and on Windows the version before comes back if the new one does not start.
 
 ## 0.3.0
 
