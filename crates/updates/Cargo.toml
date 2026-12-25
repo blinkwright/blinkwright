@@ -13,6 +13,10 @@ serde_json.workspace = true
 settings.workspace = true
 tools.workspace = true
 
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+aws-lc-rs.workspace = true
+sha2.workspace = true
+
 [target.'cfg(target_os = "macos")'.dependencies]
 dunce.workspace = true
 rustix = { workspace = true, features = ["fs", "process"] }

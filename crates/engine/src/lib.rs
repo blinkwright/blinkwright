@@ -53,9 +53,7 @@ pub use catalog::chips;
 pub use detect::{FoundTarget, has_probe, targets as find_targets};
 pub use probe_jlink::{ARGUMENT as JLINK_HELPER, serve as serve_jlink};
 pub use server::serve;
-#[cfg(unix)]
-pub use socket::{address, addresses, connect_address};
-pub use socket::{connect as connect_socket, socket_name};
+pub use socket::{address, addresses, connect as connect_socket, connect_address, socket_name};
 
 type Result<T> = std::result::Result<T, Error>;
 

@@ -1,6 +1,6 @@
 # Releases
 
-A tag such as `v0.1.0` makes a draft on GitHub with the packages, their checksums, the notes and `update.json`, which tells the installed versions about it. A maintainer looks at it and publishes it. Users find it on [blinkwright.com/download](https://www.blinkwright.com/download/) and under [Releases](https://github.com/blinkwright/blinkwright/releases).
+A tag such as `v0.1.0` makes a draft on GitHub with the packages, their checksums, the notes and `update.json`, which tells the installed versions about it. `update.json.sig` is its signature. A maintainer looks at it and publishes it. Users find it on [blinkwright.com/download](https://www.blinkwright.com/download/) and under [Releases](https://github.com/blinkwright/blinkwright/releases).
 
 ## Make a release
 
@@ -13,8 +13,8 @@ A tag such as `v0.1.0` makes a draft on GitHub with the packages, their checksum
    git tag v0.1.0 origin/main && git push origin v0.1.0
    ```
 
-5. On GitHub, the run of *Release* waits before it signs. Approve it there.
-6. Open the draft, download the packages, and try each on a computer without developer tools.
+5. On GitHub, the run of *Release* builds all packages and then waits before it signs. Approve it there.
+6. Open the draft, download the packages, and try each on a computer without developer tools. After it is published, let the version before update itself on each system.
 7. Publish the draft as a normal release, not as a pre-release. GitHub leaves pre-releases out of its newest version, so neither the address of the newest package nor the [updates](commands.md#newer-versions-of-blinkwright) would find it. From this moment, all installed versions offer it.
 8. Update the page of supported boards on the website, which has the chips and boards of the newest release. A test there fails until it is done.
 
@@ -32,8 +32,25 @@ If something is wrong with the draft, delete it and its tag, correct the problem
   | `MACOS_CERTIFICATE_PASSWORD` | The password of this file |
   | `APPLE_ID`, `APPLE_TEAM_ID` | The Apple account and its team |
   | `APPLE_APP_PASSWORD` | An app-specific password of this account |
+  | `BLINKWRIGHT_UPDATE_KEY` | The key for [updates on Windows and Linux](#the-key-for-updates) |
 
 - **Settings → Secrets → Actions**: `WEBSITE_DEPLOY_HOOK`, the address that builds the website again.
+
+## The key for updates
+
+Windows and Linux install a new version by themselves only if `update.json` is signed with the key of Blinkwright. Without a key, *Release* stops, and Blinkwright opens the page for downloads as before. Make it once:
+
+1. `cargo xtask update-key <file>`, with a new file outside of the repository. The secret half goes into this file, and the public half into `assets/update-key.txt`, which is part of the programs.
+2. Give the secret to GitHub, for the environment `release`:
+
+   ```bash
+   gh secret set BLINKWRIGHT_UPDATE_KEY --env release --repo blinkwright/blinkwright < <file>
+   ```
+
+3. Keep a copy where passwords are kept, because GitHub never shows it again. Then delete the file.
+4. Commit `assets/update-key.txt`.
+
+**If the key is lost or somebody else has it**, empty `assets/update-key.txt`, make a new one, and publish a version with it. Installed versions refuse everything that is signed with the new key, so their users have to download this version once by hand. Tell them on the website.
 
 ## How it is made safe
 
@@ -41,7 +58,7 @@ If something is wrong with the draft, delete it and its tag, correct the problem
 - Actions are named by the hash of their commit, not by a tag that can move.
 - The name of a package has no version. So `releases/latest/download/Blinkwright-macos-arm64.dmg` always is the newest.
 
-- The packages for Windows and Linux have no signature yet, so their jobs see no secret. `SHA256SUMS` only shows that a download is complete.
+- The packages for Windows and Linux have no signature that the systems know, so their jobs see no secret. `SHA256SUMS` only shows that a download is complete. For [updates](decisions.md#28-how-blinkwright-updates-itself), the signature of `update.json` covers them.
 
 [Decision 27](decisions.md#27-the-package-for-macos) and [29](decisions.md#29-the-packages-for-windows-and-linux) tell what is in the packages and why.
 

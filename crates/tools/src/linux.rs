@@ -93,7 +93,7 @@ fn missing_packages(libraries: &str) -> Vec<&'static str> {
 }
 
 pub(crate) fn install_rules() -> io::Result<PathBuf> {
-    as_administrator(&["/bin/sh", "-c", WRITE_RULES], RULES_TEXT)?;
+    as_administrator(&["/bin/sh", "-c", WRITE_RULES], RULES_TEXT.as_bytes())?;
     rules().ok_or_else(|| io::Error::other("the rules are not where they should be. Try again"))
 }
 
@@ -140,11 +140,34 @@ fn install_packages(packages: &[&str]) -> io::Result<()> {
     }
     let mut arguments = vec!["apt-get", "install", "-y", "-q"];
     arguments.extend(packages);
-    as_administrator(&arguments, "")
+    as_administrator(&arguments, b"")
+}
+
+/// Takes the package from its input into a folder that only the administrator
+/// can change, and compares it there. A file of the user could be exchanged
+/// after the password was given.
+const INSTALL_PACKAGE: &str = r#"set -eu
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin DEBIAN_FRONTEND=noninteractive
+folder=$(mktemp -d)
+trap 'rm -rf "$folder"' EXIT
+cat > "$folder/package.deb"
+echo "$1  $folder/package.deb" | sha256sum --check --status || {
+    echo "the package is not complete, so nothing was changed" >&2
+    exit 1
+}
+chmod 755 "$folder"
+chmod 644 "$folder/package.deb"
+apt-get install -y -q "$folder/package.deb"
+"#;
+
+/// Installs a package for Debian and Ubuntu with this checksum.
+pub fn install_system_package(content: &[u8], sha256: &str) -> io::Result<()> {
+    let arguments = ["/bin/sh", "-c", INSTALL_PACKAGE, "sh", sha256];
+    as_administrator(&arguments, content)
 }
 
 /// The system shows this command and asks for the password.
-fn as_administrator(arguments: &[&str], input: &str) -> io::Result<()> {
+fn as_administrator(arguments: &[&str], input: &[u8]) -> io::Result<()> {
     let child = Command::new("pkexec")
         .args(arguments)
         .stdin(Stdio::piped())
@@ -160,7 +183,7 @@ fn as_administrator(arguments: &[&str], input: &str) -> io::Result<()> {
     })?;
     if let Some(mut pipe) = child.stdin.take() {
         // Nobody reads it if the user refuses.
-        pipe.write_all(input.as_bytes()).ok();
+        pipe.write_all(input).ok();
     }
     let output = child.wait_with_output()?;
     let text = String::from_utf8_lossy(&output.stderr);

@@ -115,7 +115,6 @@ fn lock_file() -> Result<File> {
 }
 
 /// Waits until all windows are closed.
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub(crate) fn without_windows(wait: Duration) -> Result<File> {
     let file = lock_file()?;
     let begin = Instant::now();

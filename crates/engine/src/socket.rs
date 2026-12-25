@@ -54,6 +54,12 @@ fn private_folder() -> Option<PathBuf> {
     }
 }
 
+/// What all named pipes of engines begin with, and where Windows lists them.
+#[cfg(windows)]
+const PIPE: &str = "blinkwright-";
+#[cfg(windows)]
+const PIPES: &str = r"\\.\pipe\";
+
 fn name(folder: &Path) -> io::Result<Name<'static>> {
     if cfg!(windows) {
         format!("blinkwright-{}", socket_name(folder)).to_ns_name::<GenericNamespaced>()
@@ -80,13 +86,30 @@ pub fn addresses() -> Vec<PathBuf> {
         .collect()
 }
 
-/// The address of one project.
-#[cfg(unix)]
-pub fn address(folder: &Path) -> Option<PathBuf> {
-    file(folder).ok()
+/// The same on Windows. Those of other users refuse the connection.
+#[cfg(windows)]
+pub fn addresses() -> Vec<PathBuf> {
+    let entries = std::fs::read_dir(PIPES).into_iter().flatten().flatten();
+    let names = entries.filter_map(|entry| entry.file_name().into_string().ok());
+    names
+        .filter(|name| {
+            let hash = name.strip_prefix(PIPE);
+            hash.is_some_and(|hash| {
+                hash.len() == 16 && hash.bytes().all(|digit| digit.is_ascii_hexdigit())
+            })
+        })
+        .map(|name| Path::new(PIPES).join(name))
+        .collect()
 }
 
-#[cfg(unix)]
+/// The address of one project.
+pub fn address(folder: &Path) -> Option<PathBuf> {
+    #[cfg(unix)]
+    return file(folder).ok();
+    #[cfg(windows)]
+    Some(Path::new(PIPES).join(format!("{PIPE}{}", socket_name(folder))))
+}
+
 pub fn connect_address(address: &Path) -> io::Result<Stream> {
     Stream::connect(address.to_fs_name::<GenericFilePath>()?)
 }
@@ -110,4 +133,23 @@ pub(crate) fn listen(folder: &Path) -> io::Result<Listener> {
         fs::remove_file(&file).ok();
     }
     ListenerOptions::new().name(name(folder)?).create_sync()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_update_finds_a_running_engine() {
+        let folder = std::env::temp_dir().join(format!("blinkwright-found-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let address = address(&folder).unwrap();
+        assert!(!addresses().contains(&address));
+        let listener = listen(&folder).unwrap();
+        assert!(addresses().contains(&address));
+        assert!(connect_address(&address).is_ok());
+        drop(listener);
+        assert!(connect_address(&address).is_err());
+        std::fs::remove_dir_all(folder).unwrap();
+    }
 }

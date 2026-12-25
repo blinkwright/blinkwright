@@ -41,7 +41,7 @@ pub use install::{
     Download, download, fetch_file, fetch_text, install, licence, licence_text, run, tools_folder,
     unpack,
 };
-pub use linux::{has_emulator_libraries, needs_probe_rules};
+pub use linux::{has_emulator_libraries, install_system_package, needs_probe_rules};
 pub use long_paths::{allow_long_paths, long_paths_allowed};
 pub use makers::{FIRST_MAKERS, GENERIC_MAKER, family, maker, maker_of};
 pub use modules::{

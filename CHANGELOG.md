@@ -2,6 +2,10 @@
 
 Each release and what it brings to those who use Blinkwright. The text of a version becomes its notes on GitHub.
 
+## Next
+
+- **Updates install themselves on Windows and Linux too.** Choose **Update**, then **Restart now**. Linux asks for your password. Versions up to 0.3.0 cannot do it, so install this one by hand once more.
+
 ## 0.3.0
 
 - **The version of ST's HAL.** *Project settings → ST's drivers* shows it, tells when ST has a newer one, and changes to any other, newer or older. Own changes are kept. Also with `blinkwright drivers`.

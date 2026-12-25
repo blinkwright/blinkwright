@@ -11,6 +11,7 @@ mod notes;
 mod package;
 mod projects;
 mod update_file;
+mod update_key;
 
 use std::{env, path::Path, process::ExitCode};
 
@@ -25,12 +26,14 @@ fn main() -> ExitCode {
         Some("package") => package::run(root, env::args().nth(2).as_deref()),
         Some("notes") => notes::run(root, env::args().nth(2).as_deref()),
         Some("update-file") => update_file::run(env::args().nth(2).as_deref()),
+        Some("update-key") => update_key::create(root, env::args().nth(2).as_deref()),
+        Some("sign-update") => update_key::sign(root, env::args().nth(2).as_deref()),
         Some("boards") => boards::run(root, env::args().nth(2).as_deref()),
         Some("projects") => projects::run(root, env::args().nth(2).as_deref()),
         Some("clean") => clean::run(root),
         _ => Err(
             "usage: cargo xtask check | features | hardware | app | package | notes | \
-             update-file | boards | projects | clean"
+             update-file | update-key | sign-update | boards | projects | clean"
                 .into(),
         ),
     };

@@ -9,7 +9,7 @@ use std::{
     ffi::OsString,
     fs, io,
     os::unix::process::CommandExt as _,
-    path::{Path, PathBuf},
+    path::Path,
     process::{Child, Command, Stdio},
     thread,
     time::{Duration, Instant},
@@ -24,7 +24,7 @@ use rustix::{
 use crate::{
     OTHER_ADDRESS, Result, VERSION,
     package::{self, check, waiting},
-    ready, state,
+    ready, start, state,
 };
 
 const ARGUMENT: &str = "install-update";
@@ -33,9 +33,6 @@ const CLOSING: Duration = Duration::from_secs(20);
 /// macOS checks a new app at its first start.
 const STARTING: Duration = Duration::from_secs(60);
 const COMMAND_LINE: &str = "Contents/Helpers/blinkwright";
-/// In this file, the helper waits for the new version.
-const START_FILE: &str = "start";
-const WAITS: &str = "waits";
 
 /// Starts the installation before a window opens. True if this program has to
 /// end now.
@@ -66,7 +63,7 @@ pub fn start_helper(folder: Option<&Path>) -> io::Result<()> {
 pub fn helper() -> bool {
     let mut arguments = env::args_os().skip(1);
     if arguments.next().is_none_or(|first| first != ARGUMENT) {
-        tell_start(&format!("{}", std::process::id()));
+        start::tell();
         return false;
     }
     let folder = arguments.next();
@@ -157,24 +154,9 @@ fn swap(new: &Path, app: &Path) -> io::Result<()> {
     result
 }
 
-fn start_file() -> Option<PathBuf> {
-    Some(state::folder().ok()?.join(START_FILE))
-}
-
-/// Tells the helper about this start, if one waits for it.
-fn tell_start(text: &str) {
-    if let Some(file) = start_file()
-        && fs::read_to_string(&file).is_ok_and(|text| text == WAITS)
-    {
-        fs::write(file, text).ok();
-    }
-}
-
 /// The window is there and stays, so this version works.
 pub fn opened() {
-    if let Some(file) = start_file() {
-        fs::remove_file(file).ok();
-    }
+    start::opened();
 }
 
 /// The process that it gives ends together with the app.
@@ -196,17 +178,14 @@ fn open(app: &Path, folder: Option<&OsString>) -> io::Result<Child> {
 
 /// Opens the new version, and waits until it says that its window is there.
 fn starts(app: &Path, folder: Option<&OsString>) -> bool {
-    let Some(file) = start_file() else {
-        return false;
-    };
-    let opened = fs::write(&file, WAITS).and_then(|()| open(app, folder));
+    let opened = start::expect().and_then(|()| open(app, folder));
     let Ok(mut opened) = opened else {
-        fs::remove_file(file).ok();
+        start::stop_waiting();
         return false;
     };
     let begin = Instant::now();
     let mut works = true;
-    while let Ok(text) = fs::read_to_string(&file) {
+    while let Some(text) = start::text() {
         let has_ended = !matches!(opened.try_wait(), Ok(None));
         if has_ended || begin.elapsed() > STARTING {
             let pid = text.parse().ok().and_then(Pid::from_raw);
@@ -214,7 +193,7 @@ fn starts(app: &Path, folder: Option<&OsString>) -> bool {
                 kill_process(pid, Signal::KILL).ok();
             }
             // A last look, because it could have opened and closed in between.
-            works = fs::remove_file(&file).is_err();
+            works = start::stop_waiting();
             break;
         }
         thread::sleep(Duration::from_millis(100));

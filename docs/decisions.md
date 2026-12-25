@@ -239,11 +239,14 @@ Everything else is installed only for the user. Two things on Linux are not poss
 ## 28. How Blinkwright updates itself
 
 - **The signature decides, not GitHub.** `update.json` of a release has the size and the checksum of each package, but whoever could replace the package could replace this file too. So the app inside must be signed with the certificate of Blinkwright, which Apple gives only to its owner. An older version is refused as well, because it could bring back a mistake that was corrected.
-- **Not The Update Framework.** It needs several keys of its own that somebody has to keep and renew. The signatures of macOS and Windows already answer who made a package. Linux has none, so this has to be decided again for its package.
+- **Not The Update Framework.** It needs several keys of its own that somebody has to keep and renew. One signature answers who made a package, and nobody but the workflow for releases needs the key.
+- **One key of our own for Windows and Linux.** Their packages have no certificate, so `update.json` itself is signed, with Ed25519, and names the checksum of each package. The public half is in the programs. A certificate for Windows would only replace the warning at the first installation, not this key. If the key is lost, users have to install one version by hand, see [release.md](release.md#the-key-for-updates).
+- **On Windows, the old programs move aside**, because Windows replaces none that runs, but lets it be renamed. The installer then runs without its window. If it fails, or the new version opens no window within a minute, the old programs come back. Only the list of installed programs then shows the newer number.
+- **On Linux, `apt` installs the package**, and the system asks for the password each time. So only the user starts it, never the next start of the window. The package goes through the input of the command and is compared once more by the administrator's side, as in [decision 26](#26-the-system-asks-for-the-password-on-linux). The old version does not come back by itself, because that needs its package and the password again. A repository for `apt` would update it with the system, but somebody has to run it.
 - **Not Sparkle**, the usual library for apps on a Mac. It works only there, brings a window of its own and knows nothing of engines that hold a chip.
 - **A file of the release instead of the API of GitHub**, which allows only 60 questions an hour from one address. A company often has one address for everybody.
 - **Asking is the default.** Another version of a tool in the middle of a project can be unwelcome.
-- **A helper exchanges the two apps in one step** after all windows are closed, so there always is a whole app. It opens the new one and waits for its window. If this does not come within a minute, it puts the old one back and does not offer this version again by itself.
+- **On macOS, a helper exchanges the two apps in one step** after all windows are closed, so there always is a whole app. It opens the new one and waits for its window. If this does not come within a minute, it puts the old one back and does not offer this version again by itself.
 - **Engines are asked first, and end only if nobody needs them.** An assistant stays connected all day without doing anything, so its connection does not count. It has to start again after an update, and an error tells it.
 
 ## 29. The packages for Windows and Linux
@@ -257,7 +260,7 @@ Everything else is installed only for the user. Two things on Linux are not poss
 - **Linux: a package for Debian and Ubuntu.** It brings the rules for debug probes, so nobody has to install them, and tells the system which libraries it needs. An AppImage could do neither. Flatpak closes a program off from compilers and probes.
 - **Built on Ubuntu 24.04**, so it needs at least the C library of that version.
 - **Only for processors of Intel and AMD with 64 bits**, because no other was tried.
-- **They do not replace themselves yet.** Blinkwright tells about a new version and opens the page for downloads.
+- **They install newer versions by themselves**, see [decision 28](#28-how-blinkwright-updates-itself).
 
 ## 30. Linux decides what comes to `main`
 

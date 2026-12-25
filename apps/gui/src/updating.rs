@@ -15,7 +15,7 @@ use gpui_kit::{
     *,
 };
 use settings::Updates as Choice;
-use updates::{ByHand, News, Release, VERSION};
+use updates::{ASKS_FOR_PASSWORD, ByHand, News, Release, VERSION};
 
 use crate::{
     RestartToUpdate,
@@ -108,9 +108,15 @@ fn tell_news(news: News, window: &mut Window, cx: &mut App) {
              Your settings and projects did not change."
         ))
         .autohide(false),
-        News::Postponed(version, why) => Notification::info(format!(
-            "Version {version} is not installed yet. {why}. It is tried again at the next start."
-        )),
+        News::Postponed(version, why) => {
+            let next = match ASKS_FOR_PASSWORD {
+                true => "Install it in Settings → Updates.",
+                false => "It is tried again at the next start.",
+            };
+            Notification::info(format!(
+                "Version {version} is not installed yet. {why}. {next}"
+            ))
+        }
     };
     window.push_notification(message, cx);
 }
@@ -215,7 +221,10 @@ pub(crate) fn tell_found(
 
 pub(crate) fn tell_ready(version: String, window: &mut Window, cx: &mut App) {
     let title = format!("Blinkwright {version} is ready");
-    let text = "Restart now, or go on. It is installed at the next start.";
+    let text = match ASKS_FOR_PASSWORD {
+        true => "Restart now, or go on. Linux asks for your password to install it.",
+        false => "Restart now, or go on. It is installed at the next start.",
+    };
     let message = message(NotificationType::Success, title, text, |_| {
         let later = Button::new("update-later")
             .ghost()
@@ -352,6 +361,9 @@ pub(crate) fn page(chosen: Choice, cx: &App) -> Div {
     const CHOICES: [Choice; 3] = [Choice::Ask, Choice::Automatic, Choice::Off];
     let about = match chosen {
         Choice::Ask => "Looks once a day and tells you. You decide.",
+        Choice::Automatic if ASKS_FOR_PASSWORD => {
+            "Downloads it and tells you. Linux asks for your password to install it."
+        }
         Choice::Automatic => "Downloads it and installs it at the next start.",
         Choice::Off => "Looks only when you ask here.",
     };
@@ -407,7 +419,10 @@ fn state(cx: &App) -> Div {
             (text, Vec::new())
         }
         Step::Ready(version) => (
-            format!("Version {version} is ready, and is installed at the next start"),
+            match ASKS_FOR_PASSWORD {
+                true => format!("Version {version} is ready to install"),
+                false => format!("Version {version} is ready, and is installed at the next start"),
+            },
             vec![restart_button()],
         ),
         Step::Failed(_) => ("".into(), vec![check("Try again")]),

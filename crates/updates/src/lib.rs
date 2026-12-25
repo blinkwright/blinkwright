@@ -3,15 +3,23 @@
 //!
 //! `update.json` of the newest release on GitHub tells the version and its
 //! packages. Whether a package is genuine is not decided by this file but by
-//! the signature of the app, see [`package`].
+//! a signature: of the app on macOS, see [`package`], and of the list itself on
+//! the other systems, see [`signed`].
 
-#[cfg(not(target_os = "macos"))]
-mod by_hand;
 #[cfg(target_os = "macos")]
 mod install;
+#[cfg(not(target_os = "macos"))]
+mod installer;
+#[cfg(not(any(target_os = "macos", windows)))]
+mod linux;
 #[cfg(target_os = "macos")]
 mod package;
+#[cfg(not(target_os = "macos"))]
+pub mod signed;
+mod start;
 mod state;
+#[cfg(windows)]
+mod windows;
 
 use std::{
     collections::BTreeMap,
@@ -22,10 +30,10 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
-#[cfg(not(target_os = "macos"))]
-pub use by_hand::{helper, install_here, install_ready, opened, place, prepare, start_helper};
 #[cfg(target_os = "macos")]
 pub use install::{helper, install_here, install_ready, opened, start_helper};
+#[cfg(not(target_os = "macos"))]
+pub use installer::{helper, install_here, install_ready, opened, place, prepare, start_helper};
 #[cfg(target_os = "macos")]
 pub use package::{place, prepare};
 pub use state::{News, WindowOpen, news};
@@ -41,6 +49,9 @@ const ADDRESS: &str =
 const OTHER_ADDRESS: &str = "BLINKWRIGHT_UPDATES";
 /// How often Blinkwright looks by itself.
 pub const PAUSE: Duration = Duration::from_secs(24 * 60 * 60);
+/// The system asks for it during the installation. So only the user starts that,
+/// never the next start of the window.
+pub const ASKS_FOR_PASSWORD: bool = cfg!(target_os = "linux");
 /// More than `update.json` ever has.
 const MOST_TEXT: u64 = 64 * 1024;
 
@@ -150,13 +161,7 @@ pub fn ready() -> Option<String> {
 
 /// What still stands against an installation now, besides the `own` project.
 pub fn work(own: Option<&Path>) -> Option<String> {
-    #[cfg(unix)]
-    return client::engines::work(own);
-    #[cfg(not(unix))]
-    {
-        let _ = own;
-        None
-    }
+    client::engines::work(own)
 }
 
 /// Why this copy cannot replace itself.
@@ -164,7 +169,8 @@ pub fn work(own: Option<&Path>) -> Option<String> {
 pub enum ByHand {
     /// Not from a package of a release.
     OwnBuild,
-    /// From an installer or a package, which replaces it.
+    /// From an installer or a package, but this computer or this version cannot
+    /// install a new one by itself.
     Installer,
     /// Opened from the disk image, or macOS moved it aside.
     NotInstalled,

@@ -2,7 +2,7 @@
 
 # Features
 
-**181 of 211 done**, 16 in preview. The order of work is in the [roadmap](roadmap.md).
+**181 of 211 done**, 17 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -296,4 +296,4 @@
 | Replace the window, the command line and the engine together at a restart, and bring the previous version back if the new one does not start, on macOS | [● Done](../crates/engine/src/worker.rs) | Automatic updates |
 | Installer for Windows, without an administrator<br><sub>Installed, started, installed again and removed on a Windows machine of GitHub and on a computer with Windows 11, where it then tested real boards. Not signed yet, so Windows warns</sub> | ◐ Preview | Automatic updates |
 | Package for Debian and Ubuntu, with the rules for debug probes<br><sub>Installed, opened from the menu and removed in a clean Ubuntu 24.04 with GNOME, in a virtual machine. It then tested real boards</sub> | ◐ Preview | Automatic updates |
-| The same on Windows and Linux | ○ Planned | Automatic updates |
+| The same on Windows, and on Debian and Ubuntu with the password of the user<br><sub>The signature and the way back are tested. Not tried yet with a published version. On Linux, the previous version does not come back by itself</sub> | ◐ Preview | Automatic updates |

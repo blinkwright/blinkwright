@@ -99,7 +99,7 @@ id = "updates"
 name = "Automatic updates"
 goal = "Keep the IDE, command line and engine on the same version without interrupting work."
 work = [
-  "Install updates on Windows and Linux. Decide how a package for Linux is signed.",
+  "Try updates on Windows and Linux from one release to the next.",
   "Offer previews by choice.",
 ]
 
@@ -394,5 +394,5 @@ features = [
   { id = "update-install", step = "updates", status = "done", proof = "ends_for_an_update_only_if_nobody_needs_it", name = "Replace the window, the command line and the engine together at a restart, and bring the previous version back if the new one does not start, on macOS" },
   { id = "package-windows", step = "updates", status = "preview", name = "Installer for Windows, without an administrator", note = "Installed, started, installed again and removed on a Windows machine of GitHub and on a computer with Windows 11, where it then tested real boards. Not signed yet, so Windows warns" },
   { id = "package-linux", step = "updates", status = "preview", name = "Package for Debian and Ubuntu, with the rules for debug probes", note = "Installed, opened from the menu and removed in a clean Ubuntu 24.04 with GNOME, in a virtual machine. It then tested real boards" },
-  { id = "update-other-systems", step = "updates", name = "The same on Windows and Linux" },
+  { id = "update-other-systems", step = "updates", status = "preview", name = "The same on Windows, and on Debian and Ubuntu with the password of the user", note = "The signature and the way back are tested. Not tried yet with a published version. On Linux, the previous version does not come back by itself" },
 ]

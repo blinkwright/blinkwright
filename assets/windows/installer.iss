@@ -46,6 +46,10 @@ Name: "{autodesktop}\Blinkwright"; Filename: "{app}\blinkwright-gui.exe"; Tasks:
 [Registry]
 Root: HKCU; Subkey: "Environment"; ValueType: expandsz; ValueName: "Path"; ValueData: "{olddata};{app}"; Tasks: path; Check: not IsInPath
 
+[UninstallDelete]
+; Where an update keeps the version before, see crates/updates/src/windows.rs.
+Type: filesandordirs; Name: "{app}\previous-*"
+
 [Run]
 Filename: "{app}\blinkwright-gui.exe"; Description: "Open Blinkwright"; Flags: nowait postinstall skipifsilent
 

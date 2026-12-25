@@ -200,14 +200,14 @@ What an installation has left that was cut off is listed too, as *Rest of …*. 
 
 ### Newer versions of Blinkwright
 
-Blinkwright looks for a newer version once a day, when its window opens, and tells it with a message. **Update** downloads it while you go on. It is installed when you choose **Restart now**, or at the next start. If the new version does not open its window, the previous one comes back by itself.
+Blinkwright looks for a newer version once a day, when its window opens, and tells it with a message. **Update** downloads it while you go on. It is installed when you choose **Restart now**, or at the next start. If the new version does not open its window, the previous one comes back by itself. On Linux, only **Restart now** installs it, because the system asks for your password, and the previous version does not come back.
 
 *Settings → Updates* shows the version, looks at once, and decides what happens:
 
 | Choice | What happens |
 | --- | --- |
 | Ask | Blinkwright tells you, and you decide. This is the default |
-| Automatic | It is downloaded, and installed at the next start |
+| Automatic | It is downloaded, and installed at the next start. On Linux, you still choose when |
 | Off | Blinkwright looks only if you ask for it |
 
 Nothing is installed while a project is being built, written or debugged, also not by the command line. The message then tells what to finish first. An AI assistant that uses Blinkwright has to be started again afterwards.
@@ -217,9 +217,9 @@ blinkwright update             # only looks
 blinkwright update --install   # downloads and installs it. Close all windows first
 ```
 
-This works with the package for macOS. On Windows and Linux, Blinkwright tells about the new version and opens the page for downloads. Install it over the old one: settings and projects stay. If you built Blinkwright yourself, it only tells about the new version. MCP has `check_update`, which only looks.
+This works with the packages for macOS, Windows, and Debian and Ubuntu. Version 0.3.0 and older ones for Windows and Linux only open the page for downloads. Install the new version over the old one: settings and projects stay. If you built Blinkwright yourself, it only tells about the new version. MCP has `check_update`, which only looks.
 
-To look, Blinkwright reads `update.json` of the newest release on GitHub. It sends nothing about you or your projects. `BLINKWRIGHT_UPDATES` names another address of this file, for example of a copy in your company. An app that is not signed by Blinkwright is refused in any case.
+To look, Blinkwright reads `update.json` of the newest release on GitHub. It sends nothing about you or your projects. `BLINKWRIGHT_UPDATES` names another address of this file, for example of a copy in your company. On Windows and Linux, its signature `update.json.sig` must lie beside it. What is not signed by Blinkwright is refused in any case.
 
 ### Rights on Linux
 

@@ -314,11 +314,11 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** Keep the IDE, command line and engine on the same version without interrupting work.
 
-3 of 6 functions done, 2 in preview.
+3 of 6 functions done, 3 in preview.
 
 ### Work to do
 
-1. Install updates on Windows and Linux. Decide how a package for Linux is signed.
+1. Try updates on Windows and Linux from one release to the next.
 2. Offer previews by choice.
 
 ### Functions
@@ -328,7 +328,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [x] Replace the window, the command line and the engine together at a restart, and bring the previous version back if the new one does not start, on macOS
 - [ ] Installer for Windows, without an administrator *(preview)*
 - [ ] Package for Debian and Ubuntu, with the rules for debug probes *(preview)*
-- [ ] The same on Windows and Linux
+- [ ] The same on Windows, and on Debian and Ubuntu with the password of the user *(preview)*
 
 ## 11. Targets and project settings
 
