@@ -23,7 +23,7 @@ An Adafruit ESP32 Feather was programmed and read over its serial port, but not 
 
 Most of the work is done on a Mac with Apple Silicon. Everything above but the Raspberry Pi Pico and the ESP32 Feather was tried there.
 
-The [package](decisions.md#27-the-package-for-macos) passed Apple's check. The app from it passed the checks of `test-board` on a NUCLEO-F446RE and an nRF54L15-DK, both with a J-Link. It was not tried on another Mac yet. [Updates](commands.md#newer-versions-of-blinkwright) were tried with signed versions from a server on the same Mac, not yet from GitHub.
+The [package](decisions.md#27-the-package-for-macos) passed Apple's check. The app from it passed the checks of `test-board` on a NUCLEO-F446RE and an nRF54L15-DK, both with a J-Link. It was not tried on another Mac yet. [Updates](commands.md#newer-versions-of-blinkwright) were tried with signed versions from a server on the same Mac, and from GitHub, where 0.2.0 became 0.3.1.
 
 ## Tried on Windows
 
@@ -31,8 +31,8 @@ Windows 11, without the rights of an administrator.
 
 - The tests of the workspace, the window, and all boards of the table.
 - The [installer](decisions.md#29-the-packages-for-windows-and-linux): it installs, installs over itself, refuses while the window is open, and leaves nothing behind. What it installed passed the checks of `test-board` on a NUCLEO-F401RE, a NUCLEO-F446RE, an nRF54L15-DK and an ESP32-C6 Feather.
-- Version 0.1.0 tells about newer ones on the command line. The installer of 0.2.0 replaced 0.1.0, and that of 0.3.0 replaced 0.2.0. What 0.3.0 installed passed the checks of `test-board` on an ESP32-C6 Feather and an nRF54L15-DK.
-- [Updates](commands.md#newer-versions-of-blinkwright) from a server on the same computer, in the window and on the command line. A changed list was refused, and the version before came back when the installer failed or the new window did not open. A small program took the place of the installer, so an update with the real one is not tried yet.
+- Version 0.1.0 tells about newer ones on the command line. The installer of 0.2.0 replaced 0.1.0, that of 0.3.0 replaced 0.2.0, and that of 0.3.1 replaced 0.3.0 without its window, as an update starts it. The settings stayed, and 0.3.1 opened. What 0.3.0 installed passed the checks of `test-board` on an ESP32-C6 Feather and an nRF54L15-DK.
+- [Updates](commands.md#newer-versions-of-blinkwright) from a server on the same computer, in the window and on the command line. A changed list was refused, and the version before came back when the installer failed or the new window did not open. A small program took the place of the installer. The first version that 0.3.1 installs by itself is not published yet.
 - Blinkwright installed the Arm GNU compiler, CMake, Ninja, clangd, LLVM, ST's drivers for 22 families of STM32, the Pico SDK, ESP-IDF, Zephyr and the nRF Connect SDK. Projects were built with all of them.
 - The options, devices and pins of a Zephyr project were read, changed and built.
 - STM32CubeMX and STM32CubeMX2 created projects, which were built. One of STM32CubeMX ran on its board.
@@ -63,7 +63,7 @@ Ten of such projects at fixed versions stand in `projects.toml`. `cargo xtask pr
 
 The [roadmap](roadmap.md) has the work that is left, step by step. The nearest:
 
-1. Try [updates](decisions.md#28-how-blinkwright-updates-itself) on Windows and Linux with the next two releases. Sign the [package for Windows](decisions.md#29-the-packages-for-windows-and-linux), and try the one for Linux on a real computer.
+1. Try [updates](decisions.md#28-how-blinkwright-updates-itself) on Windows and Linux with the first release after 0.3.1. Sign the [package for Windows](decisions.md#29-the-packages-for-windows-and-linux), and try the one for Linux on a real computer.
 2. An ST-LINK/V2, an STLINK-V3 and an ESP32 with a debug probe on real boards. [hardware.md](hardware.md) lists the boards that wait.
 3. Zephyr: images for several cores.
 4. Git with servers on the internet.
