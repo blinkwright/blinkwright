@@ -187,7 +187,15 @@ PlatformIO is a framework of its own, with its own compilers, packages and board
 
 ## 24. Short folders for the tools on Windows
 
-Most programs for Windows take no path with 260 letters or more. Long paths can be allowed, but only by an administrator, and whether GCC for Windows takes them then was not tried. The [roadmap](roadmap.md) has it.
+Most programs for Windows take no path with 260 letters or more. An administrator can allow long paths, with `LongPathsEnabled` in the registry. We tried it with project folders of 163, 199 and 234 letters:
+
+| Projects | Without | With long paths allowed |
+| --- | --- | --- |
+| STM32, Arm GNU compiler 16.2 | Fails from 163 letters on | Built, all three |
+| ESP-IDF 6.1 for the ESP32-C6, 163 letters | Fails | Built |
+| Zephyr 4.5, 163 letters | Not tried | Fails: `ar` of the Zephyr SDK 1.0.1 finds no file |
+
+A project folder of 269 letters fails in both cases, because Windows starts no program in it. The file of LLVM's `clang` does not declare that it takes long paths, and was not tried. So the setting helps some projects, but our own folders stay short, also for computers where nobody may change it. The [roadmap](roadmap.md) has a button for it.
 
 - **Tools are in `.blinkwright` in the folder of the user**, like those of Rust or Espressif. In `AppData\Roaming` the packages of ESP-IDF cannot be unpacked. The settings stay in `AppData`.
 - **The compilers of ESP-IDF are in `C:\bw-idf`.** GCC writes the way to its C++ headers with many detours. In our measurement 33 letters were left for this folder with an ESP32-C6, and names of the ESP32-P4 are 18 letters longer. No folder of a user is that short. Espressif's own installer uses `C:\Espressif`.

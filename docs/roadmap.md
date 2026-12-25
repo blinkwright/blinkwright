@@ -133,7 +133,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 1. Change option bytes on real chips, with a plan that the user confirms.
 2. Install everything for a board with one button on a computer that has nothing yet, and STM32CubeProgrammer too.
 3. Show the compiler calls of a project that was never configured.
-4. Projects in deep folders on Windows: try the compiler with long paths allowed. If it works, a button in the message allows them, beside the advice to move the project.
+4. Projects in deep folders on Windows: for STM32 and ESP32, a button in the message that allows long paths, beside the advice to move the project. It does not help with Zephyr.
 5. More rules of CERT C, and exceptions of MISRA C with a reason.
 
 ### Functions

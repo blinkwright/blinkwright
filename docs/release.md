@@ -16,6 +16,7 @@ A tag such as `v0.1.0` makes a draft on GitHub with the packages, their checksum
 5. On GitHub, the run of *Release* waits before it signs. Approve it there.
 6. Open the draft, download the packages, and try each on a computer without developer tools.
 7. Publish the draft as a normal release, not as a pre-release. GitHub leaves pre-releases out of its newest version, so neither the address of the newest package nor the [updates](commands.md#newer-versions-of-blinkwright) would find it. From this moment, all installed versions offer it.
+8. Update the page of supported boards on the website, which has the chips and boards of the newest release. A test there fails until it is done.
 
 If something is wrong with the draft, delete it and its tag, correct the problem and begin again. A published release cannot be changed. Make a new version instead.
 
