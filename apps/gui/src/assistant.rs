@@ -23,6 +23,7 @@ use gpui_kit::{
 use language::{
     Clangd, Client, Event, SwitchSourceHeader, compile_commands,
     lsp_types::{
+        CallHierarchyIncomingCallsParams, CallHierarchyItem, CallHierarchyPrepareParams,
         CodeAction, CodeActionContext, CodeActionKind, CodeActionOrCommand, CodeActionParams,
         CompletionContext, CompletionItem, CompletionParams, CompletionResponse, Diagnostic,
         DidChangeConfigurationParams, DidChangeTextDocumentParams, DidCloseTextDocumentParams,
@@ -38,8 +39,9 @@ use language::{
             DidOpenTextDocument, DidSaveTextDocument,
         },
         request::{
-            CodeActionRequest, Completion, DocumentSymbolRequest, Formatting, GotoDefinition,
-            HoverRequest, References, Rename, WorkspaceSymbolRequest,
+            CallHierarchyIncomingCalls, CallHierarchyPrepare, CodeActionRequest, Completion,
+            DocumentSymbolRequest, Formatting, GotoDefinition, HoverRequest, References, Rename,
+            WorkspaceSymbolRequest,
         },
     },
     path_to_uri, uri_to_path,
@@ -48,7 +50,7 @@ use language::{
 use crate::{
     debug::Session,
     files,
-    names::{self, Symbol},
+    names::{self, Kind, Symbol},
     preferences, register_hover,
     zephyr_help::{self, ZephyrHelp},
 };
@@ -90,6 +92,18 @@ pub struct Assistant {
     /// Knows the options and the devicetree of Zephyr.
     zephyr: Option<Entity<ZephyrHelp>>,
     zephyr_problems: BTreeMap<PathBuf, Vec<Diagnostic>>,
+}
+
+/// A function, and where it calls another one. Some versions of clangd also
+/// name who only keeps its address, such as the table of the interrupts.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Caller {
+    pub name: String,
+    pub kind: Kind,
+    pub path: PathBuf,
+    /// Its own name.
+    pub start: Position,
+    pub calls: Vec<Range>,
 }
 
 /// The problems of this file changed.
@@ -492,6 +506,53 @@ impl Assistant {
             let places = request.await?.unwrap_or_default().into_iter();
             let places = places.filter_map(|at| Some((uri_to_path(&at.uri)?, at.range)));
             Ok(places.collect())
+        })
+    }
+
+    /// The function whose name is at `offset`.
+    pub fn function_at(
+        &mut self,
+        path: &Path,
+        text: &Rope,
+        offset: usize,
+    ) -> Option<impl Future<Output = Result<Option<CallHierarchyItem>>> + use<>> {
+        let (client, position) = self.position(path, text, offset)?;
+        let request = client.request::<CallHierarchyPrepare>(CallHierarchyPrepareParams {
+            text_document_position_params: position,
+            work_done_progress_params: Default::default(),
+        });
+        Some(async move {
+            // clangd also answers for variables, and names those who use them.
+            let is_function = |one: &CallHierarchyItem| Kind::of(one.kind) == Kind::Function;
+            let mut all = request.await?.unwrap_or_default().into_iter();
+            Ok(all.find(is_function))
+        })
+    }
+
+    /// Which functions call this one, from [`Self::function_at`].
+    pub fn callers(
+        &self,
+        function: &CallHierarchyItem,
+    ) -> Option<impl Future<Output = Result<Vec<Caller>>> + use<>> {
+        let request = self.client.as_ref()?.request::<CallHierarchyIncomingCalls>(
+            CallHierarchyIncomingCallsParams {
+                item: function.clone(),
+                work_done_progress_params: Default::default(),
+                partial_result_params: Default::default(),
+            },
+        );
+        Some(async move {
+            let calls = request.await?.unwrap_or_default().into_iter();
+            let calls = calls.filter_map(|call| {
+                Some(Caller {
+                    name: call.from.name,
+                    kind: Kind::of(call.from.kind),
+                    path: uri_to_path(&call.from.uri)?,
+                    start: call.from.selection_range.start,
+                    calls: call.from_ranges,
+                })
+            });
+            Ok(calls.collect())
         })
     }
 

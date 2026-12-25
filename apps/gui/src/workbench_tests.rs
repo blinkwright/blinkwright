@@ -1174,6 +1174,72 @@ fn renames_a_name_in_all_files(cx: &mut TestAppContext) {
     });
 }
 
+#[gpui_kit::test]
+fn shows_the_function_around_the_cursor_and_who_calls_it(cx: &mut TestAppContext) {
+    let Some(clangd) = tools::find(tools::Tool::Clangd, None) else {
+        eprintln!("skipped: clangd is not installed");
+        return;
+    };
+    let project = Project::new("callers");
+    let (workbench, mut cx) = open(&project, cx);
+    let go = |file: &str, text: &str, cx: &mut VisualTestContext| {
+        let path = project.file(file);
+        let source = fs::read_to_string(&path).unwrap();
+        let row = source.lines().position(|line| line.contains(text));
+        let row = row.unwrap_or_else(|| panic!("no {text} in {file}"));
+        let line = source.lines().nth(row).unwrap();
+        let start = Position::new(row as u32, line.find(text).unwrap() as u32);
+        cx.update(|window, cx| {
+            workbench.update(cx, |w, cx| w.open_at(path, start, 0, window, cx));
+        });
+        row as u32
+    };
+    let is_in = |name: Option<&'static str>, cx: &mut VisualTestContext| {
+        wait(&workbench, cx, name.unwrap_or("no function"), |w, cx| {
+            w.current_function(cx).map(|one| one.name.as_str()) == name
+        });
+    };
+    let calls = |expected: &[(&str, &[u32])], cx: &mut VisualTestContext| {
+        cx.update(|window, cx| workbench.update(cx, |w, cx| w.find_callers(window, cx)));
+        wait(&workbench, cx, &format!("{expected:?}"), |w, cx| {
+            let callers = w.search.read(cx).callers();
+            let callers = callers
+                .iter()
+                .map(|(name, rows)| (name.as_str(), &rows[..]));
+            callers.eq(expected.iter().copied())
+        });
+    };
+    cx.update(|window, cx| {
+        crate::preferences::use_clangd(&clangd, cx);
+        workbench.update(cx, |w, cx| {
+            let folder = w.folder.clone().unwrap();
+            w.assistant.update(cx, |a, cx| a.start(&folder, cx));
+            w.open(project.file("main.c"), window, cx);
+        });
+    });
+
+    // On the name of a function in another file, which is not open.
+    let row = go("main.c", "motor_step(&motor", &mut cx);
+    is_in(Some("main"), &mut cx);
+    calls(&[("main", &[row])], &mut cx);
+
+    // Somewhere in a function: the one around the cursor counts.
+    let first = go("motor.c", "clamp(motor->integral", &mut cx);
+    go("motor.c", "return low", &mut cx);
+    is_in(Some("clamp"), &mut cx);
+    calls(&[("motor_step", &[first, first + 1])], &mut cx);
+
+    go("motor.c", "#define KP", &mut cx);
+    is_in(None, &mut cx);
+
+    // The chip calls it, and no code. A variable is not called either.
+    go("main.c", "ticks_ms++", &mut cx);
+    calls(&[], &mut cx);
+    wait(&workbench, &mut cx, "the end", |w, cx| {
+        w.search.read(cx).nobody_calls().as_deref() == Some("SysTick_Handler")
+    });
+}
+
 /// Needs a project for QEMU with FreeRTOS and the program `build/tasks.elf`.
 #[gpui_kit::test]
 fn shows_the_threads(cx: &mut TestAppContext) {

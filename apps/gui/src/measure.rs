@@ -815,6 +815,19 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
                 keys(letters, cx)?;
                 wait(cx, SETTLE * 6).await;
                 picture(&format!("search-names{end}"), cx).await?;
+                // Who calls `clamp`, and that no code calls an interrupt.
+                for (name, file, row) in [("callers", "motor.c", 8), ("nobody", "main.c", 20)] {
+                    cx.update(|window, cx| {
+                        workbench.update(cx, |this, cx| {
+                            let source = this.folder.clone().unwrap_or_default().join("src");
+                            let start = Position::new(row, 4);
+                            this.open_at(source.join(file), start, 0, window, cx);
+                            this.find_callers(window, cx);
+                        });
+                    })?;
+                    wait(cx, SETTLE * 6).await;
+                    picture(&format!("{name}{end}"), cx).await?;
+                }
             }
             cx.update(|window, cx| {
                 workbench.update(cx, |this, cx| this.ask_for_long_paths(window, cx));

@@ -194,6 +194,7 @@ features = [
   { id = "project-center", step = "targets", status = "done", proof = "project_settings_return_after_the_memory_editor", name = "Everything about the project in one window: target, probe, memory, build, options, devices and analysis", note = "Large editors open from their page and lead back to it" },
   { id = "clangd-download", step = "editor", status = "done", proof = "the_official_packages_contain_the_tools", name = "Download clangd for macOS, Windows and Linux", note = "Official package, checked before use" },
   { id = "references", step = "editor", status = "done", proof = "renames_a_name_in_all_files", name = "Find all uses of a name" },
+  { id = "callers", step = "editor", status = "done", proof = "shows_the_function_around_the_cursor_and_who_calls_it", name = "Show who calls a function, and the function around the cursor", note = "With clangd" },
   { id = "rename", step = "editor", status = "done", proof = "renames_a_name_in_all_files", name = "Rename a symbol in all files" },
   { id = "outline", step = "editor", status = "done", proof = "names_show_where_they_belong", name = "List the functions and types of a file" },
   { id = "quick-fixes", step = "editor", status = "done", proof = "applies_a_correction_of_clangd", name = "Apply the corrections that clangd proposes" },

@@ -3,7 +3,7 @@
 //! This file holds the state and what the commands do. `layout` draws it.
 
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     path::{Path, PathBuf},
     rc::Rc,
     time::Duration,
@@ -15,7 +15,7 @@ use gpui_kit::{
         Sizable as _, WindowExt as _,
         button::{Button, ButtonVariants as _},
         dialog::DialogId,
-        input::{InputEditsEvent, InputEvent, Position, ShowDocumentHandler},
+        input::{InputEditsEvent, InputEvent, Position, Rope, RopeExt as _, ShowDocumentHandler},
         menu::AppMenuBar,
         notification::Notification,
         tree::{TreeItem, TreeState},
@@ -31,7 +31,7 @@ use settings::History;
 use crate::{
     COMMANDS, MISRA_COMMANDS, OpenFolder,
     analysis::Analysis,
-    assistant::{Assistant, ProblemsChanged},
+    assistant::{Assistant, Caller, ProblemsChanged},
     breakpoints::Breakpoints,
     built, config_view,
     debug::{
@@ -170,6 +170,8 @@ pub struct Workbench {
     pub(crate) lower: Lower,
     pub(crate) project: Entity<ProjectFile>,
     pub(crate) assistant: Entity<Assistant>,
+    /// The names in the file in front, as clangd last told them.
+    outline: Option<Outline>,
     pub(crate) search: Entity<SearchPanel>,
     pub(crate) git: Entity<Git>,
     pub(crate) git_panel: Entity<GitPanel>,
@@ -206,6 +208,13 @@ fn shows_menu_bar() -> bool {
         return true;
     }
     !cfg!(target_os = "macos")
+}
+
+/// The names in a file. A new question replaces, and so cancels, the last one.
+struct Outline {
+    path: PathBuf,
+    symbols: Vec<Symbol>,
+    _asked: Task<()>,
 }
 
 /// Marks the message about programs that are not installed.
@@ -282,7 +291,12 @@ impl Workbench {
                 this.remember_later(cx);
                 cx.notify();
             }),
-            cx.observe(&assistant, |_, _, cx| cx.notify()),
+            cx.observe(&assistant, |this, _, cx| {
+                this.follow_names(false, cx);
+                cx.notify();
+            }),
+            // Another file can come to the front in many ways.
+            cx.observe_self(|this, cx| this.follow_names(false, cx)),
             cx.subscribe(&assistant, |this, _, ProblemsChanged(path), cx| {
                 this.update_problems(path, cx);
             }),
@@ -356,6 +370,7 @@ impl Workbench {
             lower: Lower::Closed,
             project,
             assistant,
+            outline: None,
             search,
             git,
             git_panel,
@@ -1392,6 +1407,7 @@ impl Workbench {
             timer(SEND_AFTER).await;
             this.update_in(cx, |this, window, cx| {
                 this.send_all(cx);
+                this.follow_names(true, cx);
                 let edited = this
                     .documents
                     .iter()
@@ -2007,6 +2023,51 @@ impl Workbench {
         .detach();
     }
 
+    /// Asks for the names of the file in front, after it changed or if another
+    /// one is there.
+    fn follow_names(&mut self, changed: bool, cx: &mut Context<Self>) {
+        let Some(front) = self.front() else { return };
+        let path = front.path();
+        if !changed && self.outline.as_ref().is_some_and(|old| old.path == path) {
+            return;
+        }
+        let text = front.editor.read(cx).text().clone();
+        let assistant = self.assistant.clone();
+        let request = assistant.update(cx, |assistant, _| assistant.symbols(&path, &text));
+        let Some(request) = request else {
+            self.outline = None;
+            return;
+        };
+        // Until the answer comes, the names from before the change stay.
+        let old = self.outline.take().filter(|old| old.path == path);
+        let asked = cx.spawn(async move |this, cx| {
+            let answer = request.await;
+            this.update(cx, |this, cx| {
+                match (&mut this.outline, answer) {
+                    (Some(outline), Ok(symbols)) => {
+                        outline.symbols = symbols;
+                        cx.notify();
+                    }
+                    // clangd has ended. It is asked again after it started.
+                    _ => this.outline = None,
+                }
+            })
+            .ok();
+        });
+        self.outline = Some(Outline {
+            path,
+            symbols: old.map(|old| old.symbols).unwrap_or_default(),
+            _asked: asked,
+        });
+    }
+
+    /// The function in which the cursor is.
+    pub(crate) fn current_function(&self, cx: &App) -> Option<&Symbol> {
+        let path = self.front()?.path();
+        let outline = self.outline.as_ref().filter(|one| one.path == path)?;
+        names::around(&outline.symbols, self.cursor(cx)?.line)
+    }
+
     fn needs_clangd(&self, window: &mut Window, cx: &mut Context<Self>) {
         let message = "This works in C and C++ files, with clangd. See Settings, Tools.";
         window.push_notification(Notification::info(message), cx);
@@ -2043,9 +2104,7 @@ impl Workbench {
             .await;
             this.update_in(cx, |this, window, cx| match places {
                 Ok(places) => {
-                    let open = this.documents.iter();
-                    let open = open.map(|d| (d.path(), d.editor.read(cx).value().to_string()));
-                    let open = open.collect();
+                    let open = this.open_texts(cx);
                     this.search.update(cx, |search, cx| {
                         search.show_uses(name, places, open, window, cx);
                     });
@@ -2060,6 +2119,51 @@ impl Workbench {
             .ok();
         })
         .detach();
+    }
+
+    /// Lists the functions that call the one at the cursor, or the one around it.
+    pub(crate) fn find_callers(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.send_all(cx);
+        let Some(document) = self.front() else {
+            return;
+        };
+        let editor = document.editor.read(cx);
+        let (path, text) = (document.path(), editor.text().clone());
+        let row = editor.cursor_position().line;
+        if !self.assistant.read(cx).knows(&path) {
+            return self.needs_clangd(window, cx);
+        }
+        let named = self.name_at_cursor(cx).map(|(_, offset)| offset);
+        cx.spawn_in(window, async move |this, cx| {
+            let found = callers(&this, &path, &text, named, row, cx).await;
+            this.update_in(cx, |this, window, cx| match found {
+                Ok(Some((name, callers))) => {
+                    let open = this.open_texts(cx);
+                    this.search.update(cx, |search, cx| {
+                        search.show_callers(name, callers, open, window, cx);
+                    });
+                    this.side = Side::Search;
+                    this.set_mode(Mode::Edit, cx);
+                }
+                Ok(None) => {
+                    let message = "Put the cursor into a function, or on its name.";
+                    window.push_notification(Notification::info(message), cx);
+                }
+                Err(error) => {
+                    let message = format!("Cannot find the callers: {error}");
+                    window.push_notification(Notification::error(message), cx);
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// The text of the open files, which can differ from the disk.
+    fn open_texts(&self, cx: &App) -> HashMap<PathBuf, String> {
+        let open = self.documents.iter();
+        open.map(|d| (d.path(), d.editor.read(cx).value().to_string()))
+            .collect()
     }
 
     /// Gives the name at the cursor another one, everywhere in the project.
@@ -2937,6 +3041,51 @@ async fn ask_about_all_files<T, F: Future<Output = gpui_kit::Result<T>>>(
     };
     assistant.update(cx, Assistant::leave);
     answer
+}
+
+/// The name of a function, and who calls it: the one named at `named`, or else
+/// the one around the line. `None` if there is neither.
+async fn callers(
+    workbench: &WeakEntity<Workbench>,
+    path: &Path,
+    text: &Rope,
+    named: Option<usize>,
+    row: u32,
+    cx: &mut AsyncWindowContext,
+) -> Result<Option<(String, Vec<Caller>)>, String> {
+    let gone = || "clangd has ended".to_owned();
+    let assistant = workbench.read_with(cx, |this, _| this.assistant.clone());
+    let assistant = assistant.map_err(|_| gone())?;
+    let mut function = None;
+    if let Some(offset) = named {
+        let request = assistant.update(cx, |all, _| all.function_at(path, text, offset));
+        let answer = request.ok_or_else(gone)?.await;
+        function = answer.map_err(|error| error.to_string())?;
+    }
+    if function.is_none() {
+        let request = assistant.update(cx, |all, _| all.symbols(path, text));
+        let answer = request.ok_or_else(gone)?.await;
+        let symbols = answer.map_err(|error| error.to_string())?;
+        let Some(around) = names::around(&symbols, row) else {
+            return Ok(None);
+        };
+        let offset = text.position_to_offset(&around.start);
+        let request = assistant.update(cx, |all, _| all.function_at(path, text, offset));
+        let answer = request.ok_or_else(gone)?.await;
+        function = answer.map_err(|error| error.to_string())?;
+    }
+    let Some(function) = function else {
+        return Ok(None);
+    };
+    let all = ask_about_all_files(
+        workbench,
+        &function.name,
+        |assistant| assistant.callers(&function),
+        |all| all.iter().map(|one| one.path.clone()).collect(),
+        cx,
+    )
+    .await?;
+    Ok(Some((function.name, all)))
 }
 
 /// The name around a position, in bytes.

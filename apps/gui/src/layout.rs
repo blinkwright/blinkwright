@@ -10,9 +10,10 @@ use gpui_kit::{
         TitleBar,
         button::{Button, ButtonVariants as _},
         h_flex,
-        input::{Editor, ToggleCodeActions},
+        input::{Editor, EditorState, ToggleCodeActions, default_context_menu},
         list::ListItem,
         menu::{ContextMenuExt as _, DropdownMenu as _, PopupMenu, PopupMenuItem},
+        native_menu::NativeMenu,
         resizable::{h_resizable, resizable_panel, v_resizable},
         tab::{Tab, TabBar},
         tree::tree,
@@ -27,9 +28,9 @@ use client::analysis::Rules;
 
 use crate::{
     Attach, Build, CheckForUpdates, ClearBreakpoints, CloneRepository, CloseTab, DebugMode,
-    EditBreakpoint, EditMode, FileChanges, FileHistory, FindUses, FormatFile, GitFetch, GitPull,
-    GitPush, GoBack, GoForward, GoToFunction, GoToSymbol, NewBranch, NewFile, OpenGuide,
-    OpenProjectSettings, OpenSettings, OpenState, QuickOpen, RenameSymbol, Restart,
+    EditBreakpoint, EditMode, FileChanges, FileHistory, FindCallers, FindUses, FormatFile,
+    GitFetch, GitPull, GitPush, GoBack, GoForward, GoToFunction, GoToSymbol, NewBranch, NewFile,
+    OpenGuide, OpenProjectSettings, OpenSettings, OpenState, QuickOpen, RenameSymbol, Restart,
     RestartToUpdate, RunOrHalt, RunToCursor, Save, SaveAll, SaveState, SearchProject, ShowGit,
     ShowHistory, ShowSerial, SplitEditor, StashChanges, StepInto, StepOut, StepOver,
     StopAtVariable, StopDebugging, SwitchHeader, ToggleBreakpoint, ToggleProblems, ToggleTerminal,
@@ -631,11 +632,14 @@ impl Workbench {
         let has_code = self
             .front()
             .is_some_and(|front| ["c", "cpp"].contains(&files::language(&front.path())));
+        let around = self.current_function(cx).map(|one| shortened(&one.name));
         let functions = has_code.then(|| {
             Button::new("functions")
                 .ghost()
                 .xsmall()
                 .icon(Symbol::SquareFunction)
+                // Where the cursor is, also if the beginning is out of sight.
+                .when_some(around, |button, name| button.label(name))
                 .tooltip_with_action("Functions in this file", &GoToFunction, None)
                 .on_click(cx.listener(|this, _, window, cx| this.go_to_function(window, cx)))
         });
@@ -864,6 +868,8 @@ impl Workbench {
             .beside()
             .map(|_| self.pane_title(index, cx).into_any_element());
         let size = preferences::get(cx).editor.font_size;
+        let editor = document.editor.clone();
+        let is_code = ["c", "cpp"].contains(&files::language(&document.path()));
         v_flex()
             .size_full()
             .children(title)
@@ -951,7 +957,8 @@ impl Workbench {
                             .p_0()
                             .h(relative(1.))
                             .font_family(cx.theme().mono_font_family.clone())
-                            .text_size(px(size as f32)),
+                            .text_size(px(size as f32))
+                            .context_menu(move |menu, _, cx| code_menu(menu, is_code, &editor, cx)),
                     ),
             )
     }
@@ -1221,6 +1228,34 @@ impl Workbench {
                     .on_click(|_, window, cx| window.dispatch_action(Box::new(OpenSettings), cx)),
             )
     }
+}
+
+/// A long name would take the room of the tabs.
+fn shortened(name: &str) -> String {
+    const LONGEST: usize = 32;
+    if name.chars().count() <= LONGEST {
+        return name.to_owned();
+    }
+    let begin: String = name.chars().take(LONGEST - 1).collect();
+    format!("{begin}…")
+}
+
+/// The menu in the text of a file.
+fn code_menu(
+    menu: NativeMenu,
+    is_code: bool,
+    editor: &Entity<EditorState>,
+    cx: &App,
+) -> NativeMenu {
+    let menu = if is_code {
+        menu.menu("Who Calls This Function", Box::new(FindCallers))
+            .menu("All Uses of This Name", Box::new(FindUses))
+            .menu("Rename Everywhere…", Box::new(RenameSymbol))
+            .separator()
+    } else {
+        menu
+    };
+    default_context_menu(menu, editor.read(cx).context_menu_capabilities())
 }
 
 /// What Git knows about a file.
@@ -1522,6 +1557,9 @@ impl Render for Workbench {
                 this.go_to_symbol(window, cx);
             }))
             .on_action(cx.listener(|this, _: &FindUses, window, cx| this.find_uses(window, cx)))
+            .on_action(cx.listener(|this, _: &FindCallers, window, cx| {
+                this.find_callers(window, cx);
+            }))
             .on_action(cx.listener(|this, _: &RenameSymbol, window, cx| {
                 this.rename_symbol(window, cx);
             }))

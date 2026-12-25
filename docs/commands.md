@@ -569,7 +569,7 @@ To capture the build profiles of a Zephyr project, use `BLINKWRIGHT_PROFILES=nrf
 
 To capture the partitions of a built Zephyr project, use `BLINKWRIGHT_PARTITIONS=1`. Nothing is saved.
 
-To capture the arrows, the lists of functions and names, and the message about long paths, use `BLINKWRIGHT_NAMES=main` with the name of a function. `BLINKWRIGHT_FIND=1` shows the frameworks and looks for the connected boards in a new project. Neither changes anything.
+To capture the arrows, the lists of functions, names and callers, and the message about long paths, use `BLINKWRIGHT_NAMES=main` with the name of a function. `BLINKWRIGHT_FIND=1` shows the frameworks and looks for the connected boards in a new project. Neither changes anything.
 
 To capture the version of ST's drivers, use `BLINKWRIGHT_DRIVERS=1.29.0` with another version. This changes the drivers of the project and builds it, so use a new project for it.
 
@@ -769,6 +769,8 @@ On Windows and Linux, use Ctrl where macOS has Cmd. All of these are also in the
 | Go to definition | F12, or Cmd and a click |
 | Back to the last place, and forward | Ctrl-- and Ctrl-Shift--. On Windows and Linux also Alt-Left and Alt-Right |
 | Functions of this file | Cmd-Alt-O |
+| Who calls this function | Shift-Alt-H |
+| All uses of a name, rename it everywhere | Shift-F12, F2 |
 | Functions, variables and types of the project | Cmd-Shift-O |
 | Comment or uncomment lines | Cmd-/ |
 | Duplicate lines | Cmd-D |
@@ -781,7 +783,9 @@ On Windows and Linux, use Ctrl where macOS has Cmd. All of these are also in the
 
 The arrows at the left of the open files, and the side buttons of a mouse, also go back and forward, for example after *Go to definition* or a click in a list. In the terminal, Alt with an arrow belongs to the shell.
 
-The button **ƒ** at the right of the open files lists all functions of a C or C++ file. Type a part of a name to filter, and click to go there. **Search** beside the files and *Go to File or Command* also find functions, variables and types of the project by name. These come from clangd, which first needs a moment to read the project.
+The button **ƒ** at the right of the open files shows the name of the function in which the cursor is. A click lists all functions of a C or C++ file. Type a part of a name to filter, and click to go there. **Search** beside the files and *Go to File or Command* also find functions, variables and types of the project by name. These come from clangd, which first needs a moment to read the project.
+
+**Who Calls This Function** lists the functions that call the one at the cursor, with the lines of the calls. If the cursor is not on the name of a function, it means the one around it. Click a line to see the call, or the name to go to that function, and ask again there to go further up. The handler of an interrupt, a task or a callback has no call by name. Then the list shows only places that pass on or keep its address, if clangd names them. The menu of the right mouse button has this too, with *All Uses of This Name* and *Rename Everywhere*.
 
 **Replace in the project** shows each change before it is made. The cross leaves out a line or a file. Open files are changed in the editor, where Undo works. Files that are not open are changed on disk, and the window asks before.
 

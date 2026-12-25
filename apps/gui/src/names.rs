@@ -1,6 +1,9 @@
 //! Functions, types and variables, as the lists for jumping to them show them.
 
-use std::path::{Path, PathBuf};
+use std::{
+    ops::RangeInclusive,
+    path::{Path, PathBuf},
+};
 
 use gpui_kit::{
     assets::IconName,
@@ -8,7 +11,7 @@ use gpui_kit::{
 };
 use language::{
     lsp_types::{
-        DocumentSymbol, DocumentSymbolResponse, Location, OneOf, SymbolKind,
+        DocumentSymbol, DocumentSymbolResponse, Location, OneOf, Range, SymbolKind,
         WorkspaceSymbolResponse,
     },
     uri_to_path,
@@ -24,7 +27,7 @@ pub enum Kind {
 }
 
 impl Kind {
-    fn of(kind: SymbolKind) -> Self {
+    pub fn of(kind: SymbolKind) -> Self {
         match kind {
             SymbolKind::FUNCTION
             | SymbolKind::METHOD
@@ -60,6 +63,8 @@ pub struct Symbol {
     pub kind: Kind,
     pub path: PathBuf,
     pub start: Position,
+    /// All its lines, from the type to the closing brace.
+    pub rows: RangeInclusive<u32>,
     /// Of a function: it has its code here, and is not only declared.
     pub is_body: bool,
 }
@@ -79,6 +84,7 @@ pub fn of_file(path: &Path, text: &str, answer: Option<DocumentSymbolResponse>) 
                 kind: Kind::of(symbol.kind),
                 path: path.to_owned(),
                 start: symbol.location.range.start,
+                rows: rows(symbol.location.range),
                 is_body: true,
             }));
         }
@@ -105,6 +111,7 @@ fn collect(
             kind: Kind::of(symbol.kind),
             path: path.to_owned(),
             start: symbol.selection_range.start,
+            rows: rows(symbol.range),
             is_body: ends_with_brace(symbol.range.end, lines),
         });
         collect(
@@ -115,6 +122,10 @@ fn collect(
             symbols,
         );
     }
+}
+
+fn rows(range: Range) -> RangeInclusive<u32> {
+    range.start.line..=range.end.line
 }
 
 fn ends_with_brace(end: Position, lines: &[&str]) -> bool {
@@ -134,6 +145,14 @@ pub fn functions(mut symbols: Vec<Symbol>) -> Vec<Symbol> {
     symbols
 }
 
+/// The function whose code this line belongs to, the innermost one.
+pub fn around(symbols: &[Symbol], row: u32) -> Option<&Symbol> {
+    let is_around =
+        |one: &&Symbol| one.kind == Kind::Function && one.is_body && one.rows.contains(&row);
+    // What is inside of another one comes after it.
+    symbols.iter().rfind(is_around)
+}
+
 /// What clangd found in the project. Leaves out what belongs to an SDK.
 pub fn of_project(folder: &Path, answer: Option<WorkspaceSymbolResponse>) -> Vec<Symbol> {
     let symbol = |name, around: Option<String>, kind, location: Location| {
@@ -148,6 +167,7 @@ pub fn of_project(folder: &Path, answer: Option<WorkspaceSymbolResponse>) -> Vec
             kind: Kind::of(kind),
             path,
             start: location.range.start,
+            rows: rows(location.range),
             is_body: true,
         })
     };
@@ -180,7 +200,7 @@ pub fn joined(mut first: Vec<Symbol>, second: Vec<Symbol>) -> Vec<Symbol> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Kind, Position, Symbol, ends_with_brace, functions};
+    use super::{Kind, Position, Symbol, around, ends_with_brace, functions};
 
     fn function(name: &str, is_body: bool) -> Symbol {
         Symbol {
@@ -189,6 +209,7 @@ mod tests {
             kind: Kind::Function,
             path: "motor.c".into(),
             start: Position::new(0, 0),
+            rows: 0..=0,
             is_body,
         }
     }
@@ -223,6 +244,20 @@ mod tests {
         assert_eq!(names(source), ["start"]);
         let header = vec![function("start", false), function("stop", false)];
         assert_eq!(names(header), ["start", "stop"]);
+    }
+
+    #[test]
+    fn finds_the_function_around_a_line() {
+        let at = |rows, one| Symbol { rows, ..one };
+        let all = [
+            at(1..=1, function("later", false)),
+            at(3..=9, function("start", true)),
+            at(5..=6, function("inside", true)),
+        ];
+        let name = |row| around(&all, row).map(|one| one.name.as_str());
+        assert_eq!((name(1), name(2), name(10)), (None, None, None));
+        assert_eq!((name(3), name(9)), (Some("start"), Some("start")));
+        assert_eq!(name(5), Some("inside"));
     }
 
     #[test]

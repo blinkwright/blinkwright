@@ -2,7 +2,7 @@
 
 # Features
 
-**180 of 210 done**, 16 in preview. The order of work is in the [roadmap](roadmap.md).
+**181 of 211 done**, 16 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -60,7 +60,7 @@
 
 ## Code editing
 
-23 of 23 done
+24 of 24 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -80,6 +80,7 @@
 | Everything about the project in one window: target, probe, memory, build, options, devices and analysis<br><sub>Large editors open from their page and lead back to it</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Targets and project settings |
 | Download clangd for macOS, Windows and Linux<br><sub>Official package, checked before use</sub> | [● Done](../crates/tools/src/install.rs) | Editor |
 | Find all uses of a name | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
+| Show who calls a function, and the function around the cursor<br><sub>With clangd</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
 | Rename a symbol in all files | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
 | List the functions and types of a file | [● Done](../apps/gui/src/names.rs) | Editor |
 | Apply the corrections that clangd proposes | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |

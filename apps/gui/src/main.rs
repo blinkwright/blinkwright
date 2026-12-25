@@ -97,6 +97,8 @@ actions!(
         /// Shows the functions of the active file.
         GoToFunction,
         FindUses,
+        /// Lists the functions that call the one at the cursor.
+        FindCallers,
         RenameSymbol,
         GoBack,
         GoForward,
@@ -194,6 +196,7 @@ const COMMANDS: &[NamedAction] = &[
     ("Functions in this file", || Box::new(GoToFunction)),
     ("Go to a name in this file", || Box::new(GoToSymbol)),
     ("Find all uses of a name", || Box::new(FindUses)),
+    ("Who calls this function", || Box::new(FindCallers)),
     ("Rename everywhere", || Box::new(RenameSymbol)),
     ("Go back", || Box::new(GoBack)),
     ("Go forward", || Box::new(GoForward)),
@@ -468,6 +471,7 @@ fn menus(recent: Menu, misra: bool) -> Vec<Menu> {
             MenuItem::action("Function in This File…", GoToFunction),
             MenuItem::action("Name in This File…", GoToSymbol),
             MenuItem::action("All Uses of a Name", FindUses),
+            MenuItem::action("Who Calls This Function", FindCallers),
         ]),
         Menu::new("Project").items(
             [
@@ -633,6 +637,7 @@ fn bind_keys(cx: &mut App) {
         KeyBinding::new(main_key!("alt-o"), GoToFunction, None),
         KeyBinding::new(main_key!("shift-o"), GoToSymbol, None),
         KeyBinding::new("shift-f12", FindUses, None),
+        KeyBinding::new("shift-alt-h", FindCallers, None),
         KeyBinding::new("f2", RenameSymbol, None),
         KeyBinding::new("f4", SwitchHeader, None),
         KeyBinding::new("shift-alt-f", FormatFile, None),

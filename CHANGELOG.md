@@ -6,7 +6,8 @@ Each release and what it brings to those who use Blinkwright. The text of a vers
 
 - **The version of ST's HAL.** *Project settings → ST's drivers* shows it, tells when ST has a newer one, and changes to any other, newer or older. Own changes are kept. Also with `blinkwright drivers`.
 - **Back and forward in the code**, with arrows beside the open files, Alt-Left and Alt-Right on Windows and Linux, or Ctrl-- and Ctrl-Shift-- everywhere.
-- **All functions of a file with one click** on ƒ, with a filter. The search also finds functions, variables and types of the project by name.
+- **All functions of a file with one click** on ƒ, with a filter. The button shows the function in which the cursor is. The search also finds functions, variables and types of the project by name.
+- **Who calls this function**, with each call and its line. In the menu of the right mouse button, or Shift-Alt-H.
 - **Find the connected board**, in a new project, in the project settings and with `blinkwright find-target`.
 - **HAL, Zephyr or ESP-IDF at a glance.** In a new project, each chip and board has a label for its framework, and a filter shows only one of them.
 - **All HAL drivers for the NUCLEO-F031K6, F401RE and F446RE too.** Their projects had only those for pins. Create a new project to get the others.

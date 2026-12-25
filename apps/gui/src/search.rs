@@ -22,7 +22,13 @@ use gpui_kit::{
 use language::lsp_types::{Range, TextEdit};
 
 use crate::{
-    ReplaceProject, assistant::Assistant, files, git::count, names::Symbol, palette::file_name,
+    ReplaceProject,
+    assistant::{Assistant, Caller},
+    files,
+    git::count,
+    names::{Kind, Symbol},
+    palette::file_name,
+    question::{Tone, note},
 };
 
 const MAX_HITS: usize = 2000;
@@ -46,7 +52,16 @@ struct Hit {
 #[derive(Clone)]
 enum Row {
     File(PathBuf, usize),
+    /// A function that calls the one asked for.
+    Caller(Caller),
     Hit(PathBuf, Hit),
+}
+
+/// What clangd found, shown in place of a search.
+enum Listed {
+    Uses(SharedString),
+    /// The function, and how many functions call it.
+    Callers(SharedString, usize),
 }
 
 pub struct SearchPanel {
@@ -55,8 +70,7 @@ pub struct SearchPanel {
     files: Arc<Vec<PathBuf>>,
     rows: Arc<Vec<Row>>,
     hits: usize,
-    /// The name whose uses the list shows, in place of a search.
-    uses_of: Option<SharedString>,
+    listed: Option<Listed>,
     search: Task<()>,
     /// Functions, types and variables with such a name, above the results.
     names: Vec<Symbol>,
@@ -107,7 +121,7 @@ impl SearchPanel {
             files: Arc::default(),
             rows: Arc::default(),
             hits: 0,
-            uses_of: None,
+            listed: None,
             search: Task::ready(()),
             names: Vec::new(),
             naming: None,
@@ -119,7 +133,7 @@ impl SearchPanel {
         if self.folder != folder {
             self.rows = Arc::default();
             self.hits = 0;
-            self.uses_of = None;
+            self.listed = None;
             self.names.clear();
         }
         self.folder = folder;
@@ -150,23 +164,49 @@ impl SearchPanel {
     ) {
         self.input
             .update(cx, |input, cx| input.set_value("", window, cx));
-        self.uses_of = Some(name.into());
+        let listed = Listed::Uses(name.into());
+        self.list(move || (listed, uses(places, &open)), cx);
+    }
+
+    /// Lists the functions that call this one, with the lines of the calls.
+    pub fn show_callers(
+        &mut self,
+        name: String,
+        callers: Vec<Caller>,
+        open: HashMap<PathBuf, String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.input
+            .update(cx, |input, cx| input.set_value("", window, cx));
+        let rows = move || {
+            let rows = calls(callers, &open);
+            (Listed::Callers(name.into(), calling(&rows)), rows)
+        };
+        self.list(rows, cx);
+    }
+
+    fn list(
+        &mut self,
+        rows: impl FnOnce() -> (Listed, Vec<Row>) + Send + 'static,
+        cx: &mut Context<Self>,
+    ) {
         self.names.clear();
         self.naming = None;
-        self.rows = Arc::default();
-        self.hits = places.len();
         self.search = cx.spawn(async move |this, cx| {
-            let rows = cx
-                .background_executor()
-                .spawn(async move { uses(places, &open) })
-                .await;
+            let found = cx.background_executor().spawn(async move { rows() });
+            let (listed, rows) = found.await;
             this.update(cx, |this, cx| {
+                this.listed = Some(listed);
+                this.hits = rows
+                    .iter()
+                    .filter(|row| matches!(row, Row::Hit(..)))
+                    .count();
                 this.rows = Arc::new(rows);
                 cx.notify();
             })
             .ok();
         });
-        cx.notify();
     }
 
     pub fn set_unsaved(&mut self, texts: HashMap<PathBuf, Rope>) {
@@ -188,13 +228,13 @@ impl SearchPanel {
 
     /// Searches again, such as after replacing.
     pub fn again(&mut self, cx: &mut Context<Self>) {
-        if self.uses_of.is_none() {
+        if self.listed.is_none() {
             self.start(cx);
         }
     }
 
     fn can_replace(&self) -> bool {
-        self.replacing && self.uses_of.is_none() && self.hits > 0
+        self.replacing && self.listed.is_none() && self.hits > 0
     }
 
     fn replace_all(&mut self, cx: &mut Context<Self>) {
@@ -215,6 +255,7 @@ impl SearchPanel {
                     let edit = TextEdit::new(range, new.to_string());
                     edits.push((hit.found.to_string(), edit));
                 }
+                Row::Caller(_) => {}
             }
         }
         cx.emit(ReplaceHits(places));
@@ -256,13 +297,36 @@ impl SearchPanel {
         &self.names
     }
 
+    /// The function that has no callers.
+    #[cfg(test)]
+    pub fn nobody_calls(&self) -> Option<String> {
+        match &self.listed {
+            Some(Listed::Callers(name, 0)) => Some(name.to_string()),
+            _ => None,
+        }
+    }
+
+    /// Who calls the function, with the rows of the calls.
+    #[cfg(test)]
+    pub fn callers(&self) -> Vec<(String, Vec<u32>)> {
+        let mut all: Vec<(String, Vec<u32>)> = Vec::new();
+        for row in self.rows.iter() {
+            match row {
+                Row::Caller(caller) => all.push((caller.name.clone(), Vec::new())),
+                Row::Hit(_, hit) => all.last_mut().unwrap().1.push(hit.row),
+                Row::File(..) => {}
+            }
+        }
+        all
+    }
+
     #[cfg(test)]
     pub fn hits(&self) -> usize {
         self.hits
     }
 
     fn start(&mut self, cx: &mut Context<Self>) {
-        self.uses_of = None;
+        self.listed = None;
         let query = self.input.read(cx).value().to_string();
         let files = self.files.clone();
         let unsaved = self.unsaved.clone();
@@ -287,6 +351,19 @@ impl SearchPanel {
             })
             .ok();
         });
+    }
+}
+
+impl Listed {
+    fn summary(&self, hits: usize) -> String {
+        match (self, hits) {
+            (Self::Uses(name), 0) => format!("{name} is not used anywhere."),
+            (Self::Uses(name), 1) => format!("{name} is used once"),
+            (Self::Uses(name), hits) => format!("{name} is used {hits} times"),
+            (Self::Callers(name, 0), _) => format!("No function calls {name} by its name."),
+            (Self::Callers(name, 1), _) => format!("1 function calls {name}"),
+            (Self::Callers(name, all), _) => format!("{all} functions call {name}"),
+        }
     }
 }
 
@@ -351,25 +428,66 @@ fn uses(mut places: Vec<(PathBuf, Range)>, open: &HashMap<PathBuf, String>) -> V
     let mut rows = Vec::new();
     for group in places.chunk_by(|a, b| a.0 == b.0) {
         let path = &group[0].0;
-        let text = match open.get(path) {
-            Some(text) => text.clone(),
-            None => fs::read_to_string(path).unwrap_or_default(),
-        };
+        let text = text_of(path, open);
         let lines: Vec<&str> = text.lines().collect();
         rows.push(Row::File(path.clone(), group.len()));
-        rows.extend(group.iter().map(|(_, range)| {
-            let line = lines.get(range.start.line as usize).unwrap_or(&"");
-            let characters: Vec<char> = line.chars().take(MAX_LINE).collect();
-            let start = range.start.character;
-            let end = if range.end.line == range.start.line {
-                range.end.character.max(start)
-            } else {
-                start
-            };
-            Row::Hit(path.clone(), hit(range.start.line, &characters, start, end))
-        }));
+        rows.extend(group.iter().map(|(_, range)| found(path, &lines, range)));
     }
     rows
+}
+
+fn calls(mut callers: Vec<Caller>, open: &HashMap<PathBuf, String>) -> Vec<Row> {
+    callers.sort_by(|a, b| (&a.path, a.start).cmp(&(&b.path, b.start)));
+    let mut rows = Vec::new();
+    for file in callers.chunk_by_mut(|a, b| a.path == b.path) {
+        let text = text_of(&file[0].path, open);
+        let lines: Vec<&str> = text.lines().collect();
+        for caller in file {
+            caller.calls.sort_by_key(|range| range.start);
+            rows.push(Row::Caller(caller.clone()));
+            let calls = caller.calls.iter();
+            rows.extend(calls.map(|range| found(&caller.path, &lines, range)));
+        }
+    }
+    rows
+}
+
+/// How many functions really call it. Others only pass its address on.
+fn calling(rows: &[Row]) -> usize {
+    let mut count = 0;
+    let mut is_new = false;
+    for row in rows {
+        match row {
+            Row::Caller(caller) => is_new = caller.kind == Kind::Function,
+            Row::Hit(_, hit) if is_new && hit.after.trim_start().starts_with('(') => {
+                count += 1;
+                is_new = false;
+            }
+            _ => {}
+        }
+    }
+    count
+}
+
+fn text_of(path: &Path, open: &HashMap<PathBuf, String>) -> String {
+    match open.get(path) {
+        Some(text) => text.clone(),
+        None => fs::read_to_string(path).unwrap_or_default(),
+    }
+}
+
+/// The line of a place that clangd names.
+fn found(path: &Path, lines: &[&str], range: &Range) -> Row {
+    let line = lines.get(range.start.line as usize).unwrap_or(&"");
+    let characters: Vec<char> = line.chars().take(MAX_LINE).collect();
+    let start = range.start.character;
+    let end = if range.end.line == range.start.line {
+        range.end.character.max(start)
+    } else {
+        start
+    };
+    let hit = hit(range.start.line, &characters, start, end);
+    Row::Hit(path.to_owned(), hit)
 }
 
 /// Columns outside the line give a hit without text.
@@ -471,17 +589,25 @@ impl Render for SearchPanel {
         let view = cx.entity();
         let empty = self.input.read(cx).value().is_empty();
         let summary = match self.hits {
-            hits if let Some(name) = &self.uses_of => match hits {
-                0 => format!("{name} is not used anywhere."),
-                1 => format!("{name} is used once"),
-                hits => format!("{name} is used {hits} times"),
-            },
+            hits if let Some(listed) = &self.listed => listed.summary(hits),
             _ if empty => "A capital letter makes the search exact.".to_owned(),
             0 => "Nothing found.".to_owned(),
             1 => "1 result".to_owned(),
             MAX_HITS => format!("First {MAX_HITS} results"),
             hits => format!("{hits} results"),
         };
+        // An interrupt or a task has no caller in the code.
+        let is_called = !matches!(self.listed, Some(Listed::Callers(_, 0)));
+        let nobody = (!is_called).then(|| {
+            div().px_3().child(
+                note(
+                    Tone::Info,
+                    "Something else may start it",
+                    "The chip calls the handler of an interrupt. Tasks and callbacks are called through a pointer.",
+                    cx,
+                ),
+            )
+        });
         let can_replace = self.can_replace();
         let new = can_replace.then(|| self.replacement.read(cx).value());
         let files = rows.iter().filter(|row| matches!(row, Row::File(..)));
@@ -563,6 +689,7 @@ impl Render for SearchPanel {
                     .text_color(cx.theme().muted_foreground)
                     .child(summary),
             )
+            .children(nobody)
             .child(
                 uniform_list("search-results", rows.len(), move |range, _, cx| {
                     range
@@ -632,6 +759,44 @@ fn result_row(
                         .child(count.to_string()),
                 )
         }
+        Row::Caller(caller) => {
+            let (view, path, start) = (view.clone(), caller.path.clone(), caller.start);
+            let place = format!("{}:{}", file_name(&path), start.line + 1);
+            base.gap_2()
+                .cursor_pointer()
+                .hover(|row| row.bg(theme.sidebar_accent))
+                .child(
+                    caller
+                        .kind
+                        .icon()
+                        .xsmall()
+                        .text_color(theme.muted_foreground),
+                )
+                .child(
+                    div()
+                        .truncate()
+                        .font_weight(FontWeight::MEDIUM)
+                        .child(caller.name.clone()),
+                )
+                .child(div().flex_1())
+                .child(
+                    div()
+                        .flex_none()
+                        .text_xs()
+                        .text_color(theme.muted_foreground)
+                        .child(place),
+                )
+                .on_click(move |_, _, cx| {
+                    let path = path.clone();
+                    view.update(cx, |_, cx| {
+                        cx.emit(OpenHit {
+                            path,
+                            start,
+                            length: 0,
+                        });
+                    });
+                })
+        }
         Row::Hit(path, hit) => {
             let (view, path, hit_to_open) = (view.clone(), path.clone(), hit.clone());
             // Long text before the match would push it out of sight.
@@ -678,7 +843,36 @@ fn result_row(
 
 #[cfg(test)]
 mod tests {
-    use super::find;
+    use std::collections::HashMap;
+
+    use super::{Caller, Kind, Position, Range, Row, calling, calls, find};
+
+    #[test]
+    fn passing_a_function_on_is_no_call() {
+        let text = "[15] = tick,\n  tick();\n  tick ();\n  start(tick, 5);\n";
+        let open = HashMap::from([("a.c".into(), text.to_owned())]);
+        let caller = |name: &str, kind, places: &[(u32, u32)]| Caller {
+            name: name.into(),
+            kind,
+            path: "a.c".into(),
+            start: Position::new(places[0].0, 0),
+            calls: places
+                .iter()
+                .map(|(row, at)| Range::new(Position::new(*row, *at), Position::new(*row, at + 4)))
+                .collect(),
+        };
+        let table = caller("vectors", Kind::Variable, &[(0, 7)]);
+        let twice = caller("twice", Kind::Function, &[(1, 2), (2, 2)]);
+        let task = caller("task", Kind::Function, &[(3, 8)]);
+        let rows = calls(vec![task.clone(), twice, table.clone()], &open);
+        assert_eq!(calling(&rows), 1);
+        assert_eq!(calling(&calls(vec![table, task], &open)), 0);
+        let names = rows.iter().filter_map(|row| match row {
+            Row::Caller(caller) => Some(caller.name.as_str()),
+            _ => None,
+        });
+        assert_eq!(names.collect::<Vec<_>>(), ["vectors", "twice", "task"]);
+    }
 
     #[test]
     fn capital_letters_make_the_search_exact() {

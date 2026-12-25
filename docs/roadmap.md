@@ -8,7 +8,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** Write and navigate firmware without needing another editor.
 
-33 of 34 functions done, 1 in preview.
+34 of 35 functions done, 1 in preview.
 
 ### Work to do
 
@@ -46,6 +46,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [x] Settings of the project: chip, probe, interface, speed, build
 - [x] Download clangd for macOS, Windows and Linux
 - [x] Find all uses of a name
+- [x] Show who calls a function, and the function around the cursor
 - [x] Rename a symbol in all files
 - [x] List the functions and types of a file
 - [x] Apply the corrections that clangd proposes

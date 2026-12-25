@@ -1053,7 +1053,7 @@ mod tests {
                 &Environment::default(),
                 hooks,
             )
-            .0
+            .success
         };
         assert!(build(&hooks));
         let mut fail = hook("exit 7");
