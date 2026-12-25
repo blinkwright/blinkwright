@@ -262,9 +262,9 @@ Everything else is installed only for the user. Two things on Linux are not poss
 - **Only for processors of Intel and AMD with 64 bits**, because no other was tried.
 - **They install newer versions by themselves**, see [decision 28](#28-how-blinkwright-updates-itself).
 
-## 30. Linux decides what comes to `main`
+## 30. What comes to `main` has passed on all systems
 
-The job `linux` of the workflow *Check* must pass before a commit comes to `main`. It checks the format, clippy, the generated pages and all tests, also those with the emulated chip. The job `mac` runs after it for what only macOS shows, but blocks nothing: GitHub's Macs are sometimes not free for a long time. An error that only the Mac finds is therefore seen after the push. Before a release, `mac` must have passed.
+The jobs `linux`, `windows` and `mac` of the workflow *Check* must pass before a commit comes to `main`. They run side by side. `linux` checks the format, clippy, the generated pages and all tests, also those with the emulated chip. The others run the tests for what only their system shows. So every commit of `main` can become a release, and an error is found before others build on it. The price is waiting: about as long as Windows needs, and longer if GitHub has no Mac free.
 
 GitHub cancels a job that got no Mac after about 15 minutes, and has no setting to wait longer. The workflow *Wait for a Mac* in `macs.yml` then starts it again, for *Check* and for *Release*, for almost six hours. What has passed stays, and so does the approval to sign. It repeats nothing that failed for another reason or that somebody has cancelled. macOS itself is not left to Linux: Apple's licence allows its SDK only on Apple's computers. A Mac of our own does not take jobs from GitHub, because anybody can send a pull request to a public repository, and its code would run there.
 
@@ -276,13 +276,13 @@ A change needs no pull request. Push it to a branch whose name begins with `chec
 git push origin HEAD:check/my-change
 ```
 
-When `linux` has passed, the job `to-main` moves `main` to the same commit and starts `mac` there. Nothing moves if `linux` fails, or if `main` has other commits by then: rebase and push again. This job is the only one that may write to the repository. It runs nothing from it, and only who may write to the repository can create such a branch.
+When all three have passed, the job `to-main` moves `main` to the same commit and deletes the branch. Nothing moves if one fails, or if `main` has other commits by then: rebase and push again. Nothing is checked a second time on `main`, unless the dependencies are new, see below. This job is the only one that may write to the repository. It runs nothing from it, and only who may write to the repository can create such a branch.
 
-A check that was started by hand under **Actions → Check** does not count for `main`, also if it passed. It can add the Mac and Windows to a branch.
+A check that was started by hand under **Actions → Check** does not count for `main`, also if it passed. It can try a single system.
 
-If only documents changed, nothing but the generated pages is checked. `.github/code-changed` decides it, and takes any doubt for code. The job starts nevertheless, because GitHub takes a skipped job for one that passed.
+If only documents changed, nothing but the generated pages is checked. `.github/code-changed` decides it, and takes any doubt for code. The job `linux` starts nevertheless, because the rule of `main` asks for it, and GitHub takes a skipped job for one that passed. A pull request that is merged by hand waits only for `linux`, so look at the others too.
 
-Compiled dependencies are kept between checks. Only `main` saves them. *Release* does not use them, so packages are always built from nothing.
+Compiled dependencies are kept between checks on Linux and macOS. Only `main` can save them for all branches, so those two jobs run there once more when the dependencies have changed. *Release* does not use them, so packages are always built from nothing.
 
 ## 31. Builds of Zephyr side by side
 
