@@ -140,6 +140,8 @@ pub struct History {
     pub without_guide: Vec<PathBuf>,
     /// Sections of the debug panel that show only their title.
     pub folded_sections: Vec<String>,
+    /// Where the last new project was created.
+    pub projects_folder: Option<PathBuf>,
     /// The program for files of other tools, by their ending.
     pub applications: BTreeMap<String, PathBuf>,
 }

@@ -47,7 +47,7 @@ const POLL: Duration = Duration::from_millis(10);
 const LOG: Duration = Duration::from_millis(25);
 /// The same while the SWO pin is used, because probes have little memory.
 const TRACE: Duration = Duration::from_millis(4);
-/// Time without clients before the engine ends.
+/// Time without clients before the engine ends, and closes the serial port.
 const IDLE: Duration = Duration::from_secs(10);
 /// The same with breakpoints, which would be lost.
 const IDLE_BREAKPOINTS: Duration = Duration::from_secs(10 * 60);
@@ -207,26 +207,38 @@ impl Worker {
                 self.tell_breakpoints();
                 self.tell_state();
             }
-            let limit = if self.session.is_some() || self.terminal.is_some() {
-                IDLE_CONNECTED
-            } else if !self.breakpoints.is_empty() {
-                IDLE_BREAKPOINTS
-            } else {
-                IDLE
-            };
-            if self.clients.is_empty()
-                && self.chip_queries.is_empty()
-                && !self.listing_boards
-                && self.configuring == 0
-                && self.building.is_none()
-                && !self.writing
-                && self.idle_since.elapsed() > limit
-            {
+            if self.is_left_alone() {
                 break;
             }
         }
         // Gives the chip back before the program ends.
         self.session = None;
+    }
+
+    /// Whether nobody has needed the engine for long enough.
+    fn is_left_alone(&mut self) -> bool {
+        if !self.clients.is_empty()
+            || !self.chip_queries.is_empty()
+            || self.listing_boards
+            || self.configuring > 0
+            || self.building.is_some()
+            || self.writing
+        {
+            return false;
+        }
+        let idle = self.idle_since.elapsed();
+        if idle > IDLE {
+            // Nobody reads it, and other programs cannot open it.
+            self.close_serial();
+        }
+        let limit = if self.session.is_some() {
+            IDLE_CONNECTED
+        } else if !self.breakpoints.is_empty() {
+            IDLE_BREAKPOINTS
+        } else {
+            IDLE
+        };
+        idle > limit
     }
 
     /// What would be cut off if the engine ended now, for somebody who asks.
@@ -2077,6 +2089,31 @@ mod tests {
         worker.temporary.insert(2);
         assert_eq!(ask(&mut worker, false), None);
         assert!(worker.ends);
+    }
+
+    #[test]
+    fn a_port_that_nobody_reads_is_free_for_others() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = format!("socket://{}", listener.local_addr().unwrap());
+        let (sender, receiver) = std::sync::mpsc::sync_channel(8);
+        let mut worker = Worker::new(Path::new("."), sender, receiver);
+        let (window, _reader) = outbox::channel();
+        worker.receive(Incoming::Joined(1, window));
+        worker.open_serial(port, 115_200, false).unwrap();
+        let long_ago = Instant::now().checked_sub(IDLE * 2).unwrap();
+        worker.idle_since = long_ago;
+        assert!(!worker.is_left_alone() && worker.terminal.is_some());
+
+        // The window can come back at once, and finds the port open.
+        worker.receive(Incoming::Left(1));
+        assert!(!worker.is_left_alone() && worker.terminal.is_some());
+        worker.idle_since = long_ago;
+        // A tool that writes the chip is not cut off.
+        worker.writing = true;
+        assert!(!worker.is_left_alone());
+        worker.writing = false;
+        assert!(worker.is_left_alone());
+        assert!(worker.terminal.is_none());
     }
 
     #[test]

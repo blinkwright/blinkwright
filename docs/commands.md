@@ -14,7 +14,7 @@ The program starts with a page that has the logo, what you can do first, and the
 
 1. Search for a part, board, framework or example. The list is grouped by manufacturer. Each line says whether a new project can start from it, or whether it is for a project that exists, and which probes work.
 2. Choose a compatible application. Board-specific GPIO examples require the corresponding board.
-3. Enter a name and choose the parent with **Browse**. The wizard shows the destination before writing. Use **Back** to revise an earlier choice.
+3. Enter a name and choose the parent with **Browse**. The wizard suggests the folder of the last new project. Before the first one, it is the folder around the open project, or `blinkwright_projects` in your home folder, which is then created with the project. The wizard shows the destination before writing. Use **Back** to revise an earlier choice.
 4. Review the build tools and optional debug tools. **Create project** works offline. **Create and build** also compiles when build prerequisites are detected and a target is set. Neither option flashes a device.
 
 In Edit, **Upload** saves changes, builds the project and starts the program on the chip without a debug session. It uses the same operation as `blinkwright flash`.
@@ -127,7 +127,7 @@ blinkwright new sensor --chip NUCLEO-G071RB           # with the pins of the boa
 
 MCP has `find_cube_chips`, and `chip` in `create_project`.
 
-- STM32CubeMX needs ST's package for the family. Blinkwright neither downloads nor accepts it for you: install it in CubeMX under *Help → Manage embedded software packages*. Without it, the project has only the `.ioc` file, and the code is [generated later](#generating-the-code-again).
+- STM32CubeMX needs ST's package for the family. Blinkwright neither downloads nor accepts it for you: install it in CubeMX under *Help → Manage embedded software packages*. The window creates the project only when the package is there, and its last page has a button that opens CubeMX. The command line and MCP create a project with only the `.ioc` file without it, and the code is [generated later](#generating-the-code-again).
 - The very first start of STM32CubeMX can take a minute, because it downloads its lists. On Linux it needs a desktop, also without its window.
 - STM32CubeMX2 offers the chips and boards whose packages are installed in it. Install more in its window.
 - For chips with a Cortex-M7, M33 or M55 or with two cores, STM32CubeMX asks something in its window. Create the project there with the toolchain CMake, and open its folder. Blinkwright says so before it starts.
@@ -790,6 +790,12 @@ The button **ƒ** at the right of the open files shows the name of the function 
 **Replace in the project** shows each change before it is made. The cross leaves out a line or a file. Open files are changed in the editor, where Undo works. Files that are not open are changed on disk, and the window asks before.
 
 Corrections come from clangd. Only those that change the open file are offered.
+
+A suggested function is written with its parameters, and the first one is selected. Type its value, and go to the next with Tab. After the last one, Tab goes behind the call. Only the name is written where the function is passed on, such as after `&`, or where its parentheses are there already.
+
+A problem in the text is explained when the pointer rests on it for a moment. The explanation goes away when you type or click. *Problems* lists all of them.
+
+The port and the speed above the serial text can be changed while the port is open. It then opens again with them, and the program on the board goes on. Some seconds after the last window or command of the project has ended, the port is free for other programs.
 
 With two files on screen, commands mean the one with the coloured line. A click on the other one changes this.
 

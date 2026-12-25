@@ -11,6 +11,7 @@ use gpui_kit::{
         h_flex,
         kbd::Kbd,
         notification::Notification,
+        scroll::ScrollableElement as _,
         v_flex,
     },
     prelude::FluentBuilder as _,
@@ -175,7 +176,12 @@ impl Workbench {
                         .child("Projects that you open appear here."),
                 )
             } else {
-                list.children(recent)
+                // Without a height of its own, it gets that of the other column.
+                let rows = v_flex()
+                    .absolute()
+                    .inset_0()
+                    .child(v_flex().gap_2().children(recent).overflow_y_scrollbar());
+                list.child(div().relative().flex_1().min_h_0().child(rows))
             }
         });
         let projects = projects.child(hint);
@@ -190,7 +196,7 @@ impl Workbench {
             )
             .child(
                 h_flex()
-                    .items_start()
+                    .items_stretch()
                     .gap_8()
                     .child(column("Start", cx).children(self.start_actions(cx)))
                     .child(projects),
@@ -221,6 +227,7 @@ impl Workbench {
             let removed = folder.clone();
             h_flex()
                 .id(("recent", index))
+                .debug_selector(move || format!("recent-{index}"))
                 .group("recent")
                 .w_full()
                 .gap_3()

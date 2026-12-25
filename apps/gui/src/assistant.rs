@@ -48,6 +48,7 @@ use language::{
 };
 
 use crate::{
+    calls::{self, Call, SharedCalls},
     debug::Session,
     files,
     names::{self, Kind, Symbol},
@@ -648,6 +649,7 @@ fn edits_of(action: &CodeAction, path: &Path) -> Option<Vec<TextEdit>> {
 
 struct Provider {
     path: SharedPath,
+    calls: SharedCalls,
     assistant: Entity<Assistant>,
 }
 
@@ -663,10 +665,15 @@ impl Provider {
 pub fn install(
     editor: &mut EditorState,
     path: SharedPath,
+    calls: SharedCalls,
     assistant: Entity<Assistant>,
     show_document: component::input::ShowDocumentHandler,
 ) {
-    let provider = Rc::new(Provider { path, assistant });
+    let provider = Rc::new(Provider {
+        path,
+        calls,
+        assistant,
+    });
     let functions = editor.lsp_mut();
     functions.completion_provider = Some(provider.clone());
     functions.hover_provider = Some(provider.clone());
@@ -750,7 +757,8 @@ impl CompletionProvider for Provider {
                 context: None,
             }))
         });
-        cx.background_executor().spawn(async move {
+        let (before, after) = around_name(text, offset);
+        let work: Task<Result<_>> = cx.background_executor().spawn(async move {
             let items = match request {
                 Some(request) => match request.await? {
                     Some(CompletionResponse::Array(items)) => items,
@@ -759,7 +767,13 @@ impl CompletionProvider for Provider {
                 },
                 None => Vec::new(),
             };
-            Ok(CompletionResponse::Array(arrange(items)))
+            Ok(arrange(items, &before, &after))
+        });
+        let calls = self.calls.clone();
+        cx.spawn(async move |_| {
+            let (items, offered) = work.await?;
+            calls.borrow_mut().offered = offered;
+            Ok(CompletionResponse::Array(items))
         })
     }
 
@@ -817,8 +831,25 @@ fn starts_suggestions(before: &str, new: &str) -> bool {
     }
 }
 
+/// The parts of the line before and after the name at the cursor.
+fn around_name(text: &Rope, offset: usize) -> (String, String) {
+    let line = text.offset_to_position(offset).line;
+    let start = text.position_to_offset(&Position::new(line, 0));
+    let before = text.slice(start..offset).to_string();
+    let name = before.trim_end_matches(|c: char| c.is_alphanumeric() || c == '_');
+    let after = text.slice(offset..text.len()).chars();
+    let after = after.take_while(|c| *c != '\n').collect();
+    (name.to_owned(), after)
+}
+
 /// clangd marks some names with a leading space or bullet and sorts by a key.
-fn arrange(mut items: Vec<CompletionItem>) -> Vec<CompletionItem> {
+/// Functions get their parameters, which come back a second time.
+fn arrange(
+    mut items: Vec<CompletionItem>,
+    before: &str,
+    after: &str,
+) -> (Vec<CompletionItem>, Vec<Call>) {
+    let mut offered = Vec::new();
     items.sort_by(|a, b| a.sort_text.cmp(&b.sort_text));
     for item in &mut items {
         item.label = item.label.trim_start_matches([' ', '•']).to_owned();
@@ -828,8 +859,9 @@ fn arrange(mut items: Vec<CompletionItem>) -> Vec<CompletionItem> {
         {
             item.filter_text = None;
         }
+        offered.extend(calls::complete(item, before, after));
     }
-    items
+    (items, offered)
 }
 
 impl HoverProvider for Provider {

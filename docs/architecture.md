@@ -211,7 +211,7 @@ Operations belong to four levels. `blinkwright mcp --allow <level>` sets the lev
 - A build profile of Zephyr changes the board, the files and the build folder. The engine works with `Project::with_profile`, which is only for reading, and `tools::output_folder` tells the folder of the last build. Never write `folder.join("build")` for Zephyr. See [decision 31](decisions.md#31-builds-of-zephyr-side-by-side).
 - The options of Zephyr and ESP-IDF are read by the Kconfig library of the system itself, through a small script. The devicetree is read in the same way. We do not read these languages on our own, because their rules differ between systems and versions.
 - Several files can belong to one program: all images of a Zephyr build with a bootloader, and the files in `extra`, such as a SoftDevice. They can be ELF or Intel HEX.
-- The engine owns the serial port, so the window, the command line and an assistant can use it together. It closes the port while a tool writes an ESP32, and opens it again.
+- The engine owns the serial port, so the window, the command line and an assistant can use it together. It closes the port while a tool writes an ESP32, and opens it again. Ten seconds after the last client has left, it closes the port for good, so that other programs can open it. A connected chip it keeps for an hour, because a user of the command line comes back.
 - Toolchains are found on the system or downloaded after the user agrees, with a pinned version and checksum.
 - `clangd` reads `compile_commands.json`, which CMake writes. Without it, completion works with general Cortex-M4 options and the problems panel says so.
 

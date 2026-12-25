@@ -314,6 +314,10 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
                     cx.update(|window, cx| wizard.update(cx, |view, cx| view.next(window, cx)))?;
                     wait(cx, SETTLE * 4).await;
                     picture(&format!("{name}-{step}"), cx).await?;
+                    if step == "tools" {
+                        cx.update(|window, cx| Theme::change(ThemeMode::Light, Some(window), cx))?;
+                        picture(&format!("{name}-{step}-light"), cx).await?;
+                    }
                     if name == "cube-window" {
                         break;
                     }

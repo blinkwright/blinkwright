@@ -8,7 +8,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** Write and navigate firmware without needing another editor.
 
-34 of 35 functions done, 1 in preview.
+35 of 36 functions done, 1 in preview.
 
 ### Work to do
 
@@ -34,6 +34,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [ ] Application menu on Windows and Linux *(preview)*
 - [x] Colours for C, C++ and CMake
 - [x] Completion while typing
+- [x] Suggested functions come with their parameters, and Tab goes from one to the next
 - [x] Errors and warnings while typing
 - [x] Documentation when the pointer rests on a name
 - [x] Go to definition, back and forward
@@ -235,7 +236,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** Program and debug an nRF5x or an ESP32 board as easily as an STM32, with or without Zephyr.
 
-14 of 18 functions done, 2 in preview.
+15 of 19 functions done, 2 in preview.
 
 ### Work to do
 
@@ -261,6 +262,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [x] ESP32: serial monitor that explains a crash with source lines
 - [x] ESP32: find, explain and change the options of ESP-IDF
 - [x] Serial port of any board: read and write text
+- [x] Change the port and the speed while the serial port is open
 - [ ] ESP32-C, H and P: debugging *(preview)*
 - [ ] ESP32, S2 and S3: debugging *(preview)*
 

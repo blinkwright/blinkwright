@@ -23,6 +23,16 @@ pub(crate) fn can_generate(path: &Path) -> bool {
     ["ioc", "ioc2"].contains(&kind(path).as_str())
 }
 
+/// Opens its window without a project.
+pub(crate) fn open_cubemx(window: &mut Window, cx: &mut App) {
+    let program = client::cubemx::find_program(false);
+    let started =
+        program.and_then(|program| tools::start(&program).map_err(|error| error.to_string()));
+    if let Err(why) = started {
+        window.push_notification(Notification::error(why), cx);
+    }
+}
+
 impl Workbench {
     /// The program that the user chose for such files, or CubeMX for its own.
     /// `None` leaves the choice to the system.

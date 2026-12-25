@@ -13,6 +13,7 @@ use git::lines::Hunk;
 use gpui_kit::{
     component::{
         ActiveTheme as _,
+        highlighter::DiagnosticEntry,
         input::{
             EditorState, InputHitArea, LineDecoration, LineDecorationProvider, Position,
             RopeExt as _, ShowDocumentHandler,
@@ -27,6 +28,7 @@ use crate::{
     assistant::{self, Assistant, SharedPath},
     breakpoints::Breakpoints,
     built::Origin,
+    calls::SharedCalls,
     files,
     line_edits::{self, LineCommand},
     palette::file_name,
@@ -66,6 +68,11 @@ pub struct Document {
     pub comparing: Option<Task<()>>,
     /// Sends the text to clangd, or saves it, after a pause in typing.
     pub after_typing: Option<Task<()>>,
+    /// The parameters of suggested functions, which Tab goes through.
+    calls: SharedCalls,
+    /// The problem that may be shown, because the pointer rests on it.
+    problem: Option<Rc<DiagnosticEntry>>,
+    resting: Option<Task<()>>,
 }
 
 impl Document {
@@ -83,6 +90,7 @@ impl Document {
         let path: SharedPath = Rc::new(RefCell::new(path));
         let (halted, hovered) = (SharedRow::default(), SharedRow::default());
         let changes = SharedChanges::default();
+        let calls = SharedCalls::default();
         let marks = Rc::new(Marks {
             path: path.clone(),
             breakpoints,
@@ -100,7 +108,13 @@ impl Document {
                 .cursor_surrounding_lines(Some(6))
                 .default_value(text.clone());
             editor.create_line_decorations_collection(marks, cx);
-            assistant::install(&mut editor, path.clone(), assistant, show_document);
+            assistant::install(
+                &mut editor,
+                path.clone(),
+                calls.clone(),
+                assistant,
+                show_document,
+            );
             editor
         });
         let document = Self {
@@ -116,6 +130,9 @@ impl Document {
             changes,
             comparing: None,
             after_typing: None,
+            calls,
+            problem: None,
+            resting: None,
         };
         document.apply_settings(window, cx);
         document
@@ -192,6 +209,86 @@ impl Document {
             }
             cx.notify();
         });
+    }
+
+    /// The editor shows a problem as soon as the pointer touches it. This hides
+    /// it again, and returns it so that it can wait until the pointer rests.
+    pub fn hold_back_problem(&mut self, cx: &mut App) -> Option<Rc<DiagnosticEntry>> {
+        let problem = self.editor.read(cx).diagnostic_popover()?;
+        if self
+            .problem
+            .as_ref()
+            .is_some_and(|own| Rc::ptr_eq(own, &problem))
+        {
+            return None;
+        }
+        self.hide_problem(cx);
+        Some(problem)
+    }
+
+    pub fn wait_with_problem(&mut self, waiting: Task<()>) {
+        self.resting = Some(waiting);
+    }
+
+    /// Shows it if the pointer is still there.
+    pub fn show_problem(&mut self, problem: &DiagnosticEntry, window: &Window, cx: &mut App) {
+        let position = window.mouse_position();
+        self.problem = self.editor.update(cx, |editor, cx| {
+            let InputHitArea::Text { offset, .. } = editor.hit_test(position)?.area else {
+                return None;
+            };
+            if editor.diagnostics()?.for_offset(offset) != Some(problem) {
+                return None;
+            }
+            editor.present_diagnostic(problem.clone(), cx);
+            editor.diagnostic_popover()
+        });
+    }
+
+    /// Nobody who types or clicks wants to read it now.
+    pub fn hide_problem(&mut self, cx: &mut App) {
+        self.problem = None;
+        self.resting = None;
+        self.editor
+            .update(cx, |editor, cx| editor.clear_diagnostic_popover(cx));
+    }
+
+    /// Selects the first parameter of a function that a suggestion has written.
+    pub fn select_first_parameter(&self, cx: &mut App) {
+        self.select_in_line(cx, |line, column| {
+            self.calls.borrow_mut().written(line, column)
+        });
+    }
+
+    /// Selects the next one, or goes behind the call. `false` if the cursor is
+    /// in no function that was suggested.
+    pub fn next_parameter(&self, cx: &mut App) -> bool {
+        self.select_in_line(cx, |line, column| {
+            self.calls.borrow_mut().next(line, column)
+        })
+    }
+
+    fn select_in_line(
+        &self,
+        cx: &mut App,
+        choose: impl FnOnce(&str, usize) -> Option<Range<usize>>,
+    ) -> bool {
+        self.editor.update(cx, |editor, cx| {
+            if editor.selections().len() != 1 {
+                return false;
+            }
+            let text = editor.text();
+            let cursor = editor.selected_range().end;
+            let row = text.offset_to_position(cursor).line;
+            let start = text.position_to_offset(&Position::new(row, 0));
+            let line = text.slice(start..text.len()).chars();
+            let line: String = line.take_while(|c| *c != '\n').collect();
+            let Some(range) = choose(&line, cursor - start) else {
+                return false;
+            };
+            editor.set_selected_range(start + range.start..start + range.end, cx);
+            true
+        })
     }
 
     pub fn set_halted(&self, row: Option<usize>, cx: &mut App) {

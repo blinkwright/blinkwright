@@ -180,6 +180,7 @@ name = "Code editing"
 features = [
   { id = "highlighting", step = "editor", status = "done", proof = "edit.png", name = "Colours for C, C++ and CMake" },
   { id = "completion", step = "editor", status = "done", proof = "completes_explains_and_reports_problems", name = "Completion while typing", note = "clangd, with the headers of the Arm compiler" },
+  { id = "completion-parameters", step = "editor", status = "done", proof = "a_suggested_function_brings_its_parameters", name = "Suggested functions come with their parameters, and Tab goes from one to the next" },
   { id = "problems", step = "editor", status = "done", proof = "finds_the_headers_of_the_arm_compiler", name = "Errors and warnings while typing" },
   { id = "documentation", step = "editor", status = "done", proof = "completes_explains_and_reports_problems", name = "Documentation when the pointer rests on a name" },
   { id = "definition", step = "editor", status = "done", proof = "going_back_returns_to_the_last_place", name = "Go to definition, back and forward", note = "Arrows beside the open files, keys and the side buttons of a mouse" },
@@ -252,6 +253,7 @@ features = [
   { id = "esp-monitor", step = "wireless", status = "done", proof = "explains_addresses_in_serial_text", name = "ESP32: serial monitor that explains a crash with source lines", note = "Tested on an ESP32-C6: the lines of a crash were right" },
   { id = "esp-config", step = "wireless", status = "done", proof = "tries_changes_of_an_esp_idf_project", name = "ESP32: find, explain and change the options of ESP-IDF", note = "Tried with ESP-IDF 6.1 on macOS. Older versions were not tried" },
   { id = "serial", step = "wireless", status = "done", proof = "explains_addresses_in_serial_text", name = "Serial port of any board: read and write text" },
+  { id = "serial-speed", step = "wireless", status = "done", proof = "talks_over_the_serial_port", name = "Change the port and the speed while the serial port is open" },
   { id = "esp-debug-riscv", step = "wireless", status = "preview", name = "ESP32-C, H and P: debugging", note = "RISC-V, through the USB port of the chip. Tested on an ESP32-C6, also in the window and over MCP. The H and P families were not tried, and the automated test needs the simulator Spike" },
   { id = "esp-debug-xtensa", step = "wireless", status = "preview", name = "ESP32, S2 and S3: debugging", note = "Xtensa, through JTAG or the USB port of the S3. Works on the emulated ESP32 and ESP32-S3. Waits for a test with a real board" },
 ]

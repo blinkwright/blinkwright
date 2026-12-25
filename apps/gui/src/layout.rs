@@ -925,6 +925,9 @@ impl Workbench {
                             if this.beside() == Some(index) {
                                 this.activate(index, cx);
                             }
+                            if let Some(document) = this.documents.get_mut(index) {
+                                document.hide_problem(cx);
+                            }
                             let Some(document) = this.front() else {
                                 return;
                             };
@@ -1537,6 +1540,11 @@ impl Render for Workbench {
             }))
             .on_action(cx.listener(|this, _: &crate::DuplicateLines, window, cx| {
                 this.edit_lines(LineCommand::Duplicate, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &crate::NextParameter, _, cx| {
+                if !this.front().is_some_and(|front| front.next_parameter(cx)) {
+                    cx.propagate();
+                }
             }))
             .on_action(cx.listener(|this, _: &crate::ToggleFold, window, cx| {
                 this.toggle_fold(window, cx);

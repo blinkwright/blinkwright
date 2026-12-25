@@ -18,6 +18,7 @@ use super::{Preferences, ToolsView, get, megabytes, progress_line, setup_line};
 use crate::{
     preferences::controls::muted,
     question::{Tone, note, notice},
+    vendor_tools,
 };
 
 /// How often to look for programs that the user installs outside.
@@ -217,6 +218,7 @@ fn reason(check: &Check) -> &str {
             "Nordic’s Zephyr with its tools and compiler"
         }
         "install" => "Needed to install the SDK",
+        _ if is_cubemx_package(check) => "ST’s drivers, from which the project is made",
         "create" => "Creates the project",
         "build" if check.name.starts_with("STM32Cube") => "ST’s drivers for your program",
         "build" if check.name == "Pico SDK" => "The library that your program uses",
@@ -230,7 +232,20 @@ fn reason(check: &Check) -> &str {
     }
 }
 
+/// CubeMX itself installs its packages, so its website does not help.
+fn is_cubemx_package(check: &Check) -> bool {
+    let program = tools::Tool::CubeMx;
+    check.website == program.website() && check.name != program.name()
+}
+
 impl StarterTools {
+    /// A package is missing that only the installed CubeMX can bring.
+    fn needs_cubemx(&self) -> Option<&Check> {
+        let missing = || self.checks.iter().filter(|check| !check.found);
+        let has_program = !missing().any(|check| check.name == tools::Tool::CubeMx.name());
+        missing().find(|check| has_program && is_cubemx_package(check))
+    }
+
     fn row(&self, index: usize, check: &Check, cx: &App) -> Div {
         let theme = cx.theme();
         let optional = check.purpose.starts_with("J-Link");
@@ -257,8 +272,7 @@ impl StarterTools {
         let guide = !check.found
             && check.package.is_none()
             && check.setup.is_none()
-            // CubeMX itself installs its packages.
-            && !(check.purpose == "build" && check.website == tools::Tool::CubeMx.website());
+            && !is_cubemx_package(check);
         let line = h_flex()
             .gap_3()
             .child(Icon::new(icon).small().text_color(color))
@@ -412,6 +426,19 @@ impl StarterTools {
             let detail = if has_drivers { copied } else { "" };
             return note(Tone::Good, "Ready for the first build", detail, cx);
         }
+        if let Some(package) = self.needs_cubemx() {
+            let title = format!("STM32CubeMX needs {} first", package.name);
+            let detail = "Without it, STM32CubeMX cannot create the project. This page sees by \
+                          itself when it is there.";
+            let open = Button::new("open-cubemx")
+                .primary()
+                .label("Open STM32CubeMX")
+                .on_click(|_, window, cx| vendor_tools::open_cubemx(window, cx));
+            return v_flex()
+                .gap_2()
+                .child(note(Tone::Warning, title, detail, cx))
+                .child(h_flex().child(open));
+        }
         if !self.can_create() {
             return note(
                 Tone::Warning,
@@ -484,6 +511,43 @@ impl Render for StarterTools {
 mod tests {
     use super::{Preferences, starter_tools};
     use gpui_kit::{BorrowAppContext as _, TestAppContext};
+
+    /// CubeMX would only write its own file, without any code.
+    #[gpui_kit::test]
+    fn a_project_of_cubemx_waits_for_its_package(cx: &mut TestAppContext) {
+        cx.executor().allow_parking();
+        let chip = project::CubeChip {
+            board: String::new(),
+            board_file: Default::default(),
+            part: "STM32X031K6".into(),
+            reference: "STM32X031K6Tx".into(),
+            package: "T".into(),
+            core: "Cortex-M0".into(),
+            flash_kib: 32,
+            ram_kib: 4,
+            tool: project::CubeTool::CubeMx,
+            asks: false,
+        };
+        let panel = cx.update(|cx| {
+            crate::preferences::init(None, cx);
+            starter_tools(std::env::temp_dir(), super::Subject::Cube(chip), true, cx)
+        });
+        cx.run_until_parked();
+        panel.update(cx, |panel, _| {
+            let is_package = |check: &&mut client::setup::Check| super::is_cubemx_package(check);
+            // This computer may have CubeMX or not.
+            for check in &mut panel.checks {
+                check.found = true;
+            }
+            assert!(panel.can_create());
+            panel.checks.iter_mut().find(is_package).unwrap().found = false;
+            assert!(!panel.can_create() && !panel.can_build());
+            assert!(panel.needs_cubemx().is_some());
+            // Without CubeMX there is nothing to open.
+            panel.checks[0].found = false;
+            assert!(panel.needs_cubemx().is_none());
+        });
+    }
 
     #[gpui_kit::test]
     fn rechecks_the_selected_compiler_without_creating_files(cx: &mut TestAppContext) {

@@ -822,6 +822,21 @@ impl Session {
         self.ask(request, |_, _, _| {}, cx);
     }
 
+    /// An open port takes other settings of the project only when it opens
+    /// again. The program on the board just goes on.
+    pub fn reopen_serial(&mut self, cx: &mut Context<Self>) {
+        if self.serial.port.is_none() || self.writing {
+            return;
+        }
+        let request = OpenSerial {
+            port: String::new(),
+            baud: None,
+            reset: false,
+        };
+        // The event tells a failure.
+        self.ask(request, |_, _, _| {}, cx);
+    }
+
     pub fn close_serial(&mut self, cx: &mut Context<Self>) {
         self.tell(CloseSerial {}, cx);
     }

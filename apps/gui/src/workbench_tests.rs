@@ -990,6 +990,36 @@ fn talks_over_the_serial_port(cx: &mut TestAppContext) {
     let mut sent = [0; 3];
     board.read_exact(&mut sent).unwrap();
     assert_eq!(&sent, b"go\n");
+
+    // Another speed counts at once, also for a port that is open.
+    cx.update(|_, cx| {
+        let session = workbench.read(cx).session.clone();
+        crate::debug::change_port(&session, |project| project.debug.baud = 9600, cx);
+    });
+    wait(&workbench, &mut cx, "the new speed", |w, cx| {
+        let state = w.session.read(cx).serial();
+        state.port.is_some() && state.baud == 9600
+    });
+    let (mut board, _) = listener.accept().unwrap();
+    board.write_all(b"slow\n").unwrap();
+    wait(&workbench, &mut cx, "text at the new speed", |w, cx| {
+        w.session.read(cx).serial_text.to_text().ends_with("slow")
+    });
+
+    // A closed port stays closed.
+    cx.update(|_, cx| {
+        let session = workbench.read(cx).session.clone();
+        session.update(cx, |session, cx| session.close_serial(cx));
+    });
+    wait(&workbench, &mut cx, "the end", |w, cx| {
+        w.session.read(cx).serial().port.is_none()
+    });
+    cx.update(|_, cx| {
+        let session = workbench.read(cx).session.clone();
+        crate::debug::change_port(&session, |project| project.debug.baud = 19_200, cx);
+    });
+    cx.run_until_parked();
+    assert!(workbench.read_with(&cx, |w, cx| w.session.read(cx).serial().port.is_none()));
 }
 
 /// Zephyr projects have a board in place of the chip.
@@ -3008,4 +3038,197 @@ fn a_new_project_can_be_limited_to_one_framework(cx: &mut TestAppContext) {
     assert_eq!(limit(Some(Framework::BareMetal), &mut cx), (bare, board()));
     // What is no longer shown is not chosen either.
     assert_eq!(limit(Some(Framework::EspIdf), &mut cx), (None, vec![]));
+}
+
+/// With the real clangd. Skipped on computers without it.
+#[gpui_kit::test]
+fn a_suggested_function_brings_its_parameters(cx: &mut TestAppContext) {
+    let Some(clangd) = tools::find(tools::Tool::Clangd, None) else {
+        eprintln!("skipped: clangd is not installed");
+        return;
+    };
+    let project = Project::new("parameters");
+    let source = "int send_text(int *port, const char *text, int size);\n\
+                  int main(void) {\n    \n}\n";
+    fs::write(project.file("main.c"), source).unwrap();
+    let (workbench, mut cx) = open(&project, cx);
+    cx.update(|window, cx| {
+        crate::preferences::use_clangd(&clangd, cx);
+        workbench.update(cx, |w, cx| {
+            w.open(project.file("main.c"), window, cx);
+            let folder = w.folder.clone().unwrap();
+            w.assistant.update(cx, |a, cx| a.start(&folder, cx));
+            let document = &w.documents[w.active];
+            document.show(Position::new(2, 4), 0, window, cx);
+            document
+                .editor
+                .update(cx, |editor, cx| editor.focus(window, cx));
+        });
+    });
+    let line = |cx: &VisualTestContext| {
+        workbench.read_with(cx, |w, cx| {
+            let text = w.documents[w.active].editor.read(cx).value();
+            text.lines().nth(2).unwrap().to_owned()
+        })
+    };
+    let selected = |cx: &VisualTestContext| {
+        workbench.read_with(cx, |w, cx| {
+            let editor = w.documents[w.active].editor.read(cx);
+            editor.selected_value().to_string()
+        })
+    };
+    cx.simulate_input("send_te");
+    // Until clangd has read the file, it only knows words.
+    let begin = Instant::now();
+    loop {
+        assert!(begin.elapsed() < Duration::from_secs(60), "{}", line(&cx));
+        std::thread::sleep(Duration::from_millis(100));
+        cx.run_until_parked();
+        let is_known = workbench.read_with(&cx, |w, cx| {
+            let editor = w.documents[w.active].editor.read(cx);
+            let items = &editor.completion_menu_state().items;
+            items.iter().any(|item| item.label.contains("int *port"))
+        });
+        if is_known {
+            break;
+        }
+        cx.simulate_keystrokes("escape");
+        cx.dispatch_action(gpui_kit::component::input::ShowCompletions);
+    }
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    let whole = "    send_text(int *port, const char *text, int size)";
+    assert_eq!(line(&cx), whole);
+    assert_eq!(selected(&cx), "int *port");
+    cx.simulate_input("0");
+    cx.simulate_keystrokes("tab");
+    assert_eq!(selected(&cx), "const char *text");
+    cx.simulate_keystrokes("tab");
+    assert_eq!(selected(&cx), "int size");
+    cx.simulate_input("5");
+    cx.simulate_keystrokes("tab");
+    cx.simulate_input(";");
+    assert_eq!(line(&cx), "    send_text(0, const char *text, 5);");
+    // Behind the call, the key indents as always.
+    cx.simulate_keystrokes("tab");
+    let indented = line(&cx);
+    assert!(indented.ends_with(char::is_whitespace), "{indented:?}");
+}
+
+#[gpui_kit::test]
+fn a_problem_waits_until_the_pointer_rests(cx: &mut TestAppContext) {
+    use language::lsp_types::{Diagnostic, Range};
+    let project = Project::new("problem");
+    let (workbench, mut cx) = open(&project, cx);
+    let editor = workbench.read_with(&cx, |w, _| w.documents[0].editor.clone());
+    let show = |cx: &mut VisualTestContext| {
+        let range = Range::new(Position::new(1, 0), Position::new(1, 40));
+        let problem = Diagnostic::new_simple(range, "expected ';'".into());
+        workbench.update(cx, |w, cx| {
+            w.documents[0].show_problems([&problem].into_iter(), cx);
+        });
+        cx.run_until_parked();
+    };
+    fs::write(project.file("main.c"), "").unwrap();
+    cx.update(|window, cx| {
+        editor.update(cx, |editor, cx| {
+            editor.set_value(
+                "int a;\nint a_long_line_with_a_mistake_in_the_middle\n",
+                window,
+                cx,
+            );
+        });
+    });
+    show(&mut cx);
+    let line = editor.read_with(&cx, |editor, _| editor.row_bounds(1).unwrap());
+    let at = |x: f32| point(line.left() + px(x), line.center().y);
+    let is_shown = |cx: &VisualTestContext| {
+        editor.read_with(cx, |editor, _| editor.diagnostic_popover().is_some())
+    };
+    let go = |x: f32, time: u64, cx: &mut VisualTestContext| {
+        cx.simulate_mouse_move(at(x), None, Modifiers::none());
+        assert!(!is_shown(cx) || time == 0);
+        cx.executor().advance_clock(Duration::from_millis(time));
+        cx.run_until_parked();
+    };
+    // A pointer on its way disturbs nobody.
+    for x in [120., 130., 140., 150.] {
+        go(x, 300, &mut cx);
+        assert!(!is_shown(&cx));
+    }
+    go(152., 700, &mut cx);
+    assert!(is_shown(&cx));
+    // It stays while the pointer is on the same problem.
+    go(156., 0, &mut cx);
+    assert!(is_shown(&cx));
+    // Who types does not want to read it.
+    focus_editor(&workbench, &mut cx);
+    cx.simulate_input("x");
+    assert!(!is_shown(&cx));
+    show(&mut cx);
+    go(130., 300, &mut cx);
+    cx.simulate_input("y");
+    cx.executor().advance_clock(Duration::from_secs(2));
+    cx.run_until_parked();
+    assert!(!is_shown(&cx));
+    // The pointer has left it before the time was over.
+    show(&mut cx);
+    go(130., 300, &mut cx);
+    let above = point(at(130.).x, line.top() - px(4.));
+    cx.simulate_mouse_move(above, None, Modifiers::none());
+    cx.executor().advance_clock(Duration::from_secs(2));
+    cx.run_until_parked();
+    assert!(!is_shown(&cx));
+}
+
+#[gpui_kit::test]
+fn new_projects_go_where_the_last_one_went(cx: &mut TestAppContext) {
+    let project = Project::new("place");
+    let history = remember(&project, &["firmware/demo"]);
+    let place = project.0.join("mine");
+    let (workbench, mut cx) = start(None, Some(history.clone()), cx);
+    let mut remembered = settings::History::load(&history);
+    // The folder that is suggested need not exist yet.
+    let wizard = cx.update(|window, cx| {
+        let start = crate::wizard::Start::Demo;
+        let wizard = crate::wizard::open(start, Some(place.clone()), |_, _, _, _| {}, window, cx);
+        wizard.update(cx, |w, _| w.without_git());
+        workbench.update(cx, |w, cx| w.follow_wizard(&wizard, cx));
+        wizard
+    });
+    cx.update(|window, cx| wizard.update(cx, |w, cx| w.next(window, cx)));
+    cx.run_until_parked();
+    assert!(!place.exists());
+    cx.update(|window, cx| wizard.update(cx, |w, cx| w.create(false, window, cx)));
+    cx.run_until_parked();
+    assert!(place.join("motor-demo/src/main.c").is_file());
+    remembered.projects_folder = Some(place.clone());
+    assert_eq!(settings::History::load(&history), remembered);
+    let next = |cx: &VisualTestContext| workbench.read_with(cx, |w, _| w.place_for_projects());
+    assert_eq!(next(&cx), Some(place.clone()));
+    // A folder that is gone is not suggested again.
+    fs::remove_dir_all(&place).unwrap();
+    let home = std::env::home_dir().unwrap();
+    assert_eq!(next(&cx), Some(home.join("blinkwright_projects")));
+}
+
+#[gpui_kit::test]
+fn only_the_recent_projects_scroll(cx: &mut TestAppContext) {
+    let project = Project::new("scroll");
+    let names: Vec<String> = (0..10).map(|index| format!("project-{index}")).collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let history = remember(&project, &names);
+    let (_workbench, mut cx) = start(None, Some(history), cx);
+    let top = |name, cx: &mut VisualTestContext| cx.debug_bounds(name).unwrap().top();
+    let last = cx.debug_bounds("recent-9").unwrap();
+    let first = cx.debug_bounds("recent-0").unwrap();
+    let card = top("start-0", &mut cx);
+    cx.simulate_event(gpui_kit::ScrollEvent {
+        position: first.center(),
+        delta: gpui_kit::ScrollDelta::Pixels(point(px(0.), px(-60.))),
+        ..Default::default()
+    });
+    cx.run_until_parked();
+    assert!(top("recent-9", &mut cx) < last.top());
+    assert_eq!(top("start-0", &mut cx), card);
 }

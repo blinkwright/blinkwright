@@ -10,6 +10,7 @@ mod assistant;
 mod breakpoints;
 mod built;
 mod byte_view;
+mod calls;
 mod config_view;
 mod debug;
 mod desk;
@@ -89,6 +90,7 @@ actions!(
         MoveLinesUp,
         MoveLinesDown,
         DuplicateLines,
+        NextParameter,
         ToggleFold,
         FoldAll,
         UnfoldAll,
@@ -643,6 +645,8 @@ fn bind_keys(cx: &mut App) {
         KeyBinding::new("shift-alt-f", FormatFile, None),
         // Only for code, not for other fields such as the commit message.
         KeyBinding::new(main_key!("/"), ToggleComment, Some("Code > Input")),
+        // Goes on to the editor, which indents, if there is no parameter.
+        KeyBinding::new("tab", NextParameter, Some("Code > Input")),
         KeyBinding::new(main_key!("d"), DuplicateLines, Some("Code > Input")),
         KeyBinding::new(main_key!("alt-["), ToggleFold, Some("Code > Input")),
         KeyBinding::new("alt-up", MoveLinesUp, Some("Code > Input")),

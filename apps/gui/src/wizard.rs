@@ -10,6 +10,7 @@ use crate::preferences::{
 };
 use crate::question::{Tone, note, notice};
 use crate::targets::{Entry, Framework, List};
+use crate::vendor_tools;
 use api::ChipEntry;
 use client::samples::{self as sdk_samples, Sample};
 use gpui_kit::{
@@ -27,7 +28,10 @@ use gpui_kit::{
     *,
 };
 use project::{CubeChip, CubeTool, STARTERS, Starter, hal_starters};
-use std::{path::PathBuf, rc::Rc};
+use std::{
+    path::{Path, PathBuf},
+    rc::Rc,
+};
 use target::{Found, KINDS, Target};
 use tools::ZephyrBoard;
 
@@ -50,6 +54,11 @@ const STEPS: [(Step, &str); 4] = [
     (Step::Details, "Project"),
     (Step::Review, "Tools"),
 ];
+/// A project was created in this folder.
+pub struct Created(pub PathBuf);
+
+impl EventEmitter<Created> for Wizard {}
+
 type Open = Rc<dyn Fn(PathBuf, bool, &mut Window, &mut App)>;
 
 pub struct Wizard {
@@ -222,6 +231,11 @@ pub fn open(
     view
 }
 
+/// Its parent exists, so it can be created together with the project.
+fn is_new_folder(path: &Path) -> bool {
+    !path.exists() && path.parent().is_some_and(Path::is_dir)
+}
+
 fn fits(framework: Option<Framework>) -> impl Fn(&Entry<Target>) -> bool {
     move |entry| framework.is_none_or(|one| entry.frameworks.contains(&one))
 }
@@ -237,6 +251,7 @@ impl Wizard {
         self.query
             .update(cx, |input, cx| input.set_value(&chip.part[..9], window, cx));
         let key = chip.name().to_lowercase();
+        self.refresh(cx);
         self.choose(&Target::Cube(chip), window, cx);
         self.chosen = key;
     }
@@ -498,7 +513,7 @@ impl Wizard {
         let root = self
             .parent
             .as_ref()
-            .filter(|p| p.is_dir())
+            .filter(|p| p.is_dir() || is_new_folder(p))
             .ok_or("Choose an existing project location.")?;
         let path = root.join(name.trim());
         if path.try_exists().map_err(|e| e.to_string())? {
@@ -645,8 +660,15 @@ impl Wizard {
     }
 
     pub fn create(&mut self, build: bool, window: &mut Window, cx: &mut Context<Self>) {
-        if self.step != Step::Review || self.creating || (build && !self.can_build(cx)) {
+        if self.step != Step::Review || self.creating || !self.can_create(cx) {
             return;
+        }
+        if build && !self.can_build(cx) {
+            return;
+        }
+        if let Err(message) = self.make_parent(cx) {
+            self.problem = Some(message);
+            return cx.notify();
         }
         if let Some(chip) = self.cube.clone() {
             return self.create_with_cube(chip, build, window, cx);
@@ -670,6 +692,17 @@ impl Wizard {
                 cx.notify();
             }
         }
+    }
+
+    /// The suggested folder for projects does not exist before the first one.
+    fn make_parent(&self, cx: &App) -> Result<(), String> {
+        self.destination(cx)?;
+        let parent = self.parent.as_deref().unwrap_or(Path::new(""));
+        if parent.is_dir() {
+            return Ok(());
+        }
+        std::fs::create_dir(parent)
+            .map_err(|error| format!("Cannot create {}: {error}", parent.display()))
     }
 
     fn create_from_sample(
@@ -715,9 +748,6 @@ impl Wizard {
         if let Err(message) = self.destination(cx) {
             self.problem = Some(message);
             return cx.notify();
-        }
-        if !self.can_create(cx) {
-            return;
         }
         self.creating = true;
         self.problem = None;
@@ -778,6 +808,12 @@ impl Wizard {
 
     fn finish(&mut self, path: PathBuf, build: bool, window: &mut Window, cx: &mut Context<Self>) {
         window.close_dialog(cx);
+        // An existing project was only opened.
+        if self.step == Step::Review
+            && let Some(parent) = self.parent.clone()
+        {
+            cx.emit(Created(parent));
+        }
         let open = self.open.clone();
         window.defer(cx, move |window, cx| open(path, build, window, cx));
     }
@@ -1120,14 +1156,7 @@ impl Wizard {
         let open = Button::new("open-cubemx")
             .primary()
             .label("Open STM32CubeMX")
-            .on_click(|_, window, cx| {
-                let program = client::cubemx::find_program(false);
-                let started = program
-                    .and_then(|program| tools::start(&program).map_err(|error| error.to_string()));
-                if let Err(why) = started {
-                    window.push_notification(Notification::error(why), cx);
-                }
-            });
+            .on_click(|_, window, cx| vendor_tools::open_cubemx(window, cx));
         v_flex()
             .gap_3()
             .child(note(

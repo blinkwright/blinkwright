@@ -26,6 +26,8 @@ pub use bottom::tab;
 pub use bottom::{BottomPanel, Tab, output_view};
 pub use inspector::{Folded, Inspector, ShowLine};
 pub use serial::SerialView;
+#[cfg(test)]
+pub use serial::change_port;
 pub use session::{Session, SessionEvent, ask, sentence};
 
 use gpui_kit::{component::ActiveTheme as _, *};

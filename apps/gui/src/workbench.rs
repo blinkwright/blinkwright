@@ -61,6 +61,8 @@ use crate::{
     size_view, updating,
 };
 
+/// How long the pointer stands still before a problem covers the text.
+const POINTER_RESTS: Duration = Duration::from_millis(600);
 const SEND_AFTER: Duration = Duration::from_millis(150);
 const SAVE_AFTER: Duration = Duration::from_secs(1);
 /// How often to look whether a terminal has changed the repository.
@@ -879,16 +881,10 @@ impl Workbench {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Entity<crate::wizard::Wizard> {
-        let parent = self
-            .folder
-            .as_deref()
-            .and_then(Path::parent)
-            .map(Path::to_owned)
-            .or_else(std::env::home_dir);
         let view = cx.entity();
-        crate::wizard::open(
+        let wizard = crate::wizard::open(
             start,
-            parent,
+            self.place_for_projects(),
             move |path, build, window, cx| {
                 view.update(cx, |this, cx| {
                     this.ask_about_changes(
@@ -911,7 +907,32 @@ impl Workbench {
             },
             window,
             cx,
-        )
+        );
+        self.follow_wizard(&wizard, cx);
+        wizard
+    }
+
+    /// Remembers where the project was created.
+    pub(crate) fn follow_wizard(
+        &self,
+        wizard: &Entity<crate::wizard::Wizard>,
+        cx: &mut Context<Self>,
+    ) {
+        cx.subscribe(wizard, |this, _, created: &crate::wizard::Created, _| {
+            this.history.projects_folder = Some(created.0.clone());
+            this.save_history();
+        })
+        .detach();
+    }
+
+    /// Where the last new project was created, or beside the open one. The
+    /// first one of all gets a folder of its own, which need not exist yet.
+    pub(crate) fn place_for_projects(&self) -> Option<PathBuf> {
+        let last = self.history.projects_folder.clone();
+        let last = last.filter(|folder| folder.is_dir());
+        let beside = || Some(self.folder.as_deref()?.parent()?.to_owned());
+        let home = || Some(std::env::home_dir()?.join("blinkwright_projects"));
+        last.or_else(beside).or_else(home)
     }
 
     pub(crate) fn choose_folder(
@@ -1282,6 +1303,8 @@ impl Workbench {
             },
         )
         .detach();
+        cx.observe_in(&document.editor, window, Self::hold_back_problem)
+            .detach();
         cx.subscribe(
             &document.editor,
             |this, editor, event: &InputEditsEvent, cx| {
@@ -1392,6 +1415,31 @@ impl Workbench {
     }
 
     /// After each change: marks the tab, and later saves and tells clangd.
+    /// A problem covers the lines around it, so it appears only for a pointer
+    /// that rests on it.
+    fn hold_back_problem(
+        &mut self,
+        editor: Entity<component::input::EditorState>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(document) = self.documents.iter_mut().find(|d| d.editor == editor) else {
+            return;
+        };
+        let Some(problem) = document.hold_back_problem(cx) else {
+            return;
+        };
+        document.wait_with_problem(cx.spawn_in(window, async move |this, cx| {
+            cx.background_executor().timer(POINTER_RESTS).await;
+            this.update_in(cx, |this, window, cx| {
+                if let Some(document) = this.documents.iter_mut().find(|d| d.editor == editor) {
+                    document.show_problem(&problem, window, cx);
+                }
+            })
+            .ok();
+        }));
+    }
+
     fn typed(&mut self, editor: EntityId, window: &mut Window, cx: &mut Context<Self>) {
         let Some(document) = self
             .documents
@@ -1401,6 +1449,8 @@ impl Workbench {
             return;
         };
         document.modified = document.editor.read(cx).value() != document.saved_text;
+        document.hide_problem(cx);
+        document.select_first_parameter(cx);
         let save = document.modified && preferences::get(cx).editor.save_automatically;
         document.after_typing = Some(cx.spawn_in(window, async move |this, cx| {
             let timer = |time| cx.background_executor().timer(time);

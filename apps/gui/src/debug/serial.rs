@@ -14,10 +14,18 @@ use gpui_kit::{
     prelude::FluentBuilder as _,
     *,
 };
+use project::Project;
 
 use super::{bottom::note, mono, session::Session, text::text_view};
 
 const SPEEDS: [u32; 7] = [9600, 19_200, 38_400, 57_600, 115_200, 460_800, 921_600];
+
+/// Changes the project, and an open port with it.
+pub fn change_port(session: &Entity<Session>, change: impl FnOnce(&mut Project), cx: &mut App) {
+    let project = session.read(cx).project().clone();
+    project.update(cx, |file, cx| file.change(change, cx));
+    session.update(cx, |session, cx| session.reopen_serial(cx));
+}
 
 pub struct SerialView {
     session: Entity<Session>,
@@ -72,21 +80,21 @@ impl SerialView {
         }
         let name = entries.iter().find(|(id, _)| id == chosen);
         let name = name.map_or_else(String::new, |(_, name)| name.clone());
-        let (project, chosen) = (self.session.read(cx).project().clone(), chosen.to_owned());
+        let (session, chosen) = (self.session.clone(), chosen.to_owned());
+        let busy = session.read(cx).is_writing();
         Button::new("port")
             .ghost()
             .xsmall()
             .label(name)
+            .disabled(busy)
             .dropdown_caret(true)
             .dropdown_menu(move |mut menu, _, _| {
                 for (id, name) in entries.clone() {
-                    let project = project.clone();
+                    let session = session.clone();
                     let checked = id == chosen;
                     menu = menu.item(PopupMenuItem::new(name).checked(checked).on_click(
                         move |_, _, cx| {
-                            project.update(cx, |file, cx| {
-                                file.change(|project| project.debug.port = id.clone(), cx);
-                            });
+                            change_port(&session, |project| project.debug.port = id.clone(), cx);
                         },
                     ));
                 }
@@ -95,20 +103,20 @@ impl SerialView {
     }
 
     fn speed_menu(&self, chosen: u32, cx: &App) -> impl IntoElement + use<> {
-        let project = self.session.read(cx).project().clone();
+        let session = self.session.clone();
+        let busy = session.read(cx).is_writing();
         Button::new("baud")
             .ghost()
             .xsmall()
             .label(format!("{chosen} baud"))
+            .disabled(busy)
             .dropdown_caret(true)
             .dropdown_menu(move |mut menu, _, _| {
                 for speed in SPEEDS {
-                    let project = project.clone();
+                    let session = session.clone();
                     let item = PopupMenuItem::new(speed.to_string()).checked(speed == chosen);
                     menu = menu.item(item.on_click(move |_, _, cx| {
-                        project.update(cx, |file, cx| {
-                            file.change(|project| project.debug.baud = speed, cx);
-                        });
+                        change_port(&session, |project| project.debug.baud = speed, cx);
                     }));
                 }
                 menu

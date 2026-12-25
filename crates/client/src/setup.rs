@@ -307,13 +307,14 @@ pub fn inspect_chip(chip: &CubeChip, compiler: Option<&Path>) -> Vec<Check> {
     list
 }
 
-/// Only STM32CubeMX itself installs the packages that it uses.
+/// Only STM32CubeMX itself installs the packages that it uses. Without the one
+/// for the family it creates no code.
 fn drivers(family: &str, installed: &[String]) -> Check {
     let mut versions = installed
         .iter()
         .filter_map(|package| package.split_once(' '));
     let version = versions.find(|(name, _)| *name == family);
-    let mut check = Check::sdk("", "build", version.is_some(), Tool::CubeMx.website());
+    let mut check = Check::sdk("", "create", version.is_some(), Tool::CubeMx.website());
     check.name = format!("STM32Cube{family}");
     check.detected_version = version.map(|(_, version)| version.to_owned());
     if version.is_none() {
@@ -600,6 +601,7 @@ mod tests {
         let missing = drivers("WB", &installed);
         assert!(!missing.found && missing.name == "STM32CubeWB");
         assert!(missing.instructions.unwrap().contains("Manage embedded"));
+        assert_eq!(missing.purpose, "create");
     }
 
     #[test]

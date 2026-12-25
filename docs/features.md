@@ -2,7 +2,7 @@
 
 # Features
 
-**181 of 211 done**, 17 in preview. The order of work is in the [roadmap](roadmap.md).
+**183 of 213 done**, 17 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -60,12 +60,13 @@
 
 ## Code editing
 
-24 of 24 done
+25 of 25 done
 
 | Function | Status | Step |
 | --- | --- | --- |
 | Colours for C, C++ and CMake | [● Done](../docs/images/edit.png) | Editor |
 | Completion while typing<br><sub>clangd, with the headers of the Arm compiler</sub> | [● Done](../crates/language/tests/clangd.rs) | Editor |
+| Suggested functions come with their parameters, and Tab goes from one to the next | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
 | Errors and warnings while typing | [● Done](../crates/language/tests/clangd.rs) | Editor |
 | Documentation when the pointer rests on a name | [● Done](../crates/language/tests/clangd.rs) | Editor |
 | Go to definition, back and forward<br><sub>Arrows beside the open files, keys and the side buttons of a mouse</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
@@ -109,7 +110,7 @@
 
 ## Nordic, ESP32 and Zephyr
 
-24 of 31 done
+25 of 32 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -142,6 +143,7 @@
 | ESP32: serial monitor that explains a crash with source lines<br><sub>Tested on an ESP32-C6: the lines of a crash were right</sub> | [● Done](../crates/engine/tests/session.rs) | Nordic, ESP32 and Zephyr |
 | ESP32: find, explain and change the options of ESP-IDF<br><sub>Tried with ESP-IDF 6.1 on macOS. Older versions were not tried</sub> | [● Done](../crates/engine/src/config/mod.rs) | Nordic, ESP32 and Zephyr |
 | Serial port of any board: read and write text | [● Done](../crates/engine/tests/session.rs) | Nordic, ESP32 and Zephyr |
+| Change the port and the speed while the serial port is open | [● Done](../apps/gui/src/workbench_tests.rs) | Nordic, ESP32 and Zephyr |
 | ESP32-C, H and P: debugging<br><sub>RISC-V, through the USB port of the chip. Tested on an ESP32-C6, also in the window and over MCP. The H and P families were not tried, and the automated test needs the simulator Spike</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
 | ESP32, S2 and S3: debugging<br><sub>Xtensa, through JTAG or the USB port of the S3. Works on the emulated ESP32 and ESP32-S3. Waits for a test with a real board</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
 
