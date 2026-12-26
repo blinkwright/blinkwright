@@ -102,6 +102,12 @@ No result has these yet: `unplug-probe`, `power-off`, `sleep`, `crash`, `serial`
 
 ● passed, ✗ failed, – not possible with this chip, probe or program
 
+### nRF52-DK with Zephyr, 2026-12-26
+
+`nrf52-jlink` · nRF52832_xxAA · J-Link, SEGGER library 10.16 at 4000 kHz, 3300 mV · version 0.3.1+49 · windows x86_64
+
+● radio
+
 ### NUCLEO-F401RE, 2026-12-26
 
 `stm32-stlink-onboard` · STM32F401RE · ST-LINK/V2-1, ST-LINK/V2-1, firmware J40 at 4000 kHz, 3260 mV · version 0.3.1+49 · macos aarch64

@@ -1209,3 +1209,15 @@ passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoi
 [result.skipped]
 restart = "only for ESP32 so far"
 threads = "the program has no threads"
+
+[[result]]
+setup = "nrf52-jlink"
+board = "nRF52-DK with Zephyr"
+date = "2026-12-26"
+version = "0.3.1+49"
+computer = "windows x86_64"
+chip = "nRF52832_xxAA"
+probe = "J-Link, SEGGER library 10.16"
+speed_khz = 4000
+voltage_mv = 3300
+passed = ["radio"]

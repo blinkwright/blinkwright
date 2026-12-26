@@ -37,6 +37,7 @@ Windows 11, without the rights of an administrator.
 - The options, devices and pins of a Zephyr project were read, changed and built.
 - Zephyr's compilers for a RISC-V core were installed, and built a sample of the nRF Connect SDK 3.4.3 for both cores of an nRF54L15. Both ran on its DK.
 - Updates over Bluetooth to an nRF52-DK and an nRF54L15-DK on the command line, and to the nRF54L15-DK also in the window. With this one, some connections ended as soon as they began, so Blinkwright tries again. A program that asks for pairing was tried on the nRF52-DK, paired with the code that it showed.
+- On an nRF52-DK, a Bluetooth connection [stayed alive](commands.md#the-radio-at-a-breakpoint) at breakpoints, a watched variable, steps and a pause. Without this switched on, it was lost after about 3 seconds.
 - STM32CubeMX and STM32CubeMX2 created projects, which were built. One of STM32CubeMX ran on its board.
 - `blinkwright find-target` recognised a NUCLEO-F401RE, an ESP32-C6 and the nRF54L15 of a DK at the same time, while their programs ran.
 - A HAL project for the NUCLEO-F401RE sent text over its serial port with ST's driver.
@@ -81,6 +82,7 @@ The [roadmap](roadmap.md) has the work that is left, step by step. The nearest:
 - If another debugger leaves an ESP32-C6 halted, its watchdog resets it, and the next connection takes 5 seconds.
 - If a program on an ESP32 restarts the chip, breakpoints in its RAM can be lost. Those in the flash are set again.
 - Writing with the debugger to a peripheral that a SoftDevice owns, such as the radio or the clocks, stops the program.
+- If an update that is only [on trial](commands.md#update-a-device-without-a-probe) runs on a device, and another program is written with the debug probe, MCUboot goes back to the old program at the restart, although Blinkwright says `Written and started`. Write it a second time.
 - The radio [stays alive at a breakpoint](commands.md#the-radio-at-a-breakpoint) only with a J-Link, and not with the one on the nRF54L15-DK. SEGGER's question about a licence was not seen yet, because the probe on the nRF52-DK does not ask.
 - The first 250 ms of text over SWO are lost if the program changes the speed of its core at the start.
 - If several interrupts come at the same moment, SWO loses some of them. `timing` tells the number of gaps.
