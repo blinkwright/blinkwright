@@ -152,6 +152,8 @@ The interface is what makes Blinkwright better than other IDEs, so clarity comes
 - Neither Arm's nor Espressif's compiler can build for the small core of an nRF54L (`rv32emc`, `ilp32e`). And if the main program does not switch the core on, its program is written and never runs, without an error. See `never_started` in `crates/project/src/zephyr/images.rs`.
 - macOS ends a program that uses Bluetooth, without an error, if the app that started it has no `NSBluetoothAlwaysUsageDescription`. That is so in most terminals. To try it, open `target/Blinkwright.app` with the project: the command line then uses the engine of the window. See `crates/bluetooth/src/permission.rs`.
 - Without `CONFIG_BT_CTLR_DATA_LENGTH_MAX=251` and faster intervals, updates over Bluetooth take twice as long. The program that runs decides this, not the one that is sent.
+- Linux gives a Bluetooth device without a name its address as name, with `-` instead of `:`. See `is_address` in `crates/bluetooth/src/lib.rs`.
+- A virtual machine may not get the Bluetooth of its computer to work: an Intel AX201 lost its connection each time it loaded its firmware. A board with Zephyr's `hci_uart` and `btattach -P h4 -S 1000000` is a radio too. On an nRF52-DK it answered only without `hw-flow-control`, and with `btattach -N`.
 - Zephyr finds the module around a project only in a workspace of west. The build names it in `EXTRA_ZEPHYR_MODULES`, or options and drivers of the module are missing.
 - A message that is pushed while the window is still being made ends the program: `push_notification` needs the finished window. Push it from a task, as `start` in `apps/gui/src/updating.rs` does.
 - `open` of macOS gives an app none of the variables of the program that calls it. Name them with `--env`.

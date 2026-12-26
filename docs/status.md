@@ -36,7 +36,7 @@ Windows 11, without the rights of an administrator.
 - Blinkwright installed the Arm GNU compiler, CMake, Ninja, clangd, LLVM, ST's drivers for 22 families of STM32, the Pico SDK, ESP-IDF, Zephyr and the nRF Connect SDK. Projects were built with all of them.
 - The options, devices and pins of a Zephyr project were read, changed and built.
 - Zephyr's compilers for a RISC-V core were installed, and built a sample of the nRF Connect SDK 3.4.3 for both cores of an nRF54L15. Both ran on its DK.
-- Updates over Bluetooth to an nRF52-DK and an nRF54L15-DK, on the command line. With the nRF54L15-DK, some connections ended as soon as they began, so Blinkwright tries again.
+- Updates over Bluetooth to an nRF52-DK and an nRF54L15-DK on the command line, and to the nRF54L15-DK also in the window. With this one, some connections ended as soon as they began, so Blinkwright tries again.
 - STM32CubeMX and STM32CubeMX2 created projects, which were built. One of STM32CubeMX ran on its board.
 - `blinkwright find-target` recognised a NUCLEO-F401RE, an ESP32-C6 and the nRF54L15 of a DK at the same time, while their programs ran.
 - A HAL project for the NUCLEO-F401RE sent text over its serial port with ST's driver.
@@ -51,8 +51,8 @@ Ubuntu 24.04 with GNOME, **only in a virtual machine**.
 - The installed 0.1.0 tells about 0.2.0 in the window and on the command line. The package of 0.2.0 replaced 0.1.0, and that of 0.3.0 replaced 0.2.0. The program of the 0.3.0 package passed the checks of `test-board` on a NUCLEO-F401RE.
 - Updates that install themselves are not tried yet, only their script, without `apt` and the question for the password.
 - Blinkwright installed the same tools, the nRF Connect SDK and STM32CubeProgrammer. Projects for STM32, Zephyr and ESP-IDF were built.
-- Zephyr's compilers for a RISC-V core were installed, and built a sample of the nRF Connect SDK 3.4.3 for both cores of an nRF54L15, but it was not run on a board from there.
-- Bluetooth was not tried, because the virtual machine has none. Blinkwright says so.
+- Zephyr's compilers for a RISC-V core were installed, and built a sample of the nRF Connect SDK 3.4.3 for both cores of an nRF54L15. Both ran on its DK.
+- Updates over Bluetooth to an nRF52-DK and an nRF54L15-DK, on the command line. The virtual machine could not use the Bluetooth of its computer, so one board ran Zephyr's `hci_uart` and was the radio for the other. The Bluetooth of a real computer with Linux was not tried. Without any, Blinkwright says so.
 - The buttons for the [rights of probes](commands.md#rights-on-linux) and for the ESP32 emulator work with `apt`. Other package managers were not tried.
 - Ubuntu 24.04 has QEMU 8.2, which is too old. Version 10.2.1 and 11.2 work.
 - The tests of the workspace, also those with the emulated chip, pass on Ubuntu 26.04 on GitHub's machines. Each release also installs, starts and removes its package there, in a container.
@@ -69,7 +69,7 @@ The [roadmap](roadmap.md) has the work that is left, step by step. The nearest:
 
 1. Try [updates](decisions.md#28-how-blinkwright-updates-itself) on Windows and Linux with the first release after 0.3.1. Sign the [package for Windows](decisions.md#29-the-packages-for-windows-and-linux), and try the one for Linux on a real computer.
 2. An ST-LINK/V2, an STLINK-V3 and an ESP32 with a debug probe on real boards. [hardware.md](hardware.md) lists the boards that wait.
-3. Zephyr: write the program for a core with a debug port of its own, such as in an nRF5340, and try updates over Bluetooth on Linux.
+3. Zephyr: write the program for a core with a debug port of its own, such as in an nRF5340, and try updates over Bluetooth with a paired device.
 4. Git with servers on the internet.
 5. Tests on boards by the community, guided by the window, the command line or an assistant, with a report that the user reads before sending it.
 

@@ -181,11 +181,22 @@ fn named<'a>(all: &'a [Device], wanted: &str) -> Result<Option<&'a Device>, Stri
 
 /// What Linux says if a connection ended as soon as it began.
 const ENDED_AT_ONCE: &str = "le-connection-abort-by-local";
+/// How Windows refuses a device that wants to be paired first, or encryption.
+/// Its text is in the language of the system.
+const NOT_PAIRED: [&str; 2] = ["0x80650005", "0x8065000F"];
 
 fn told(error: btleplug::Error) -> io::Error {
+    let text = error.to_string();
+    if NOT_PAIRED.iter().any(|code| text.contains(code)) {
+        return io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "it answers only after pairing. Pair it in the Bluetooth settings of the system, and \
+             try again",
+        );
+    }
     let kind = match error {
         btleplug::Error::NotConnected => io::ErrorKind::NotConnected,
-        _ if error.to_string().contains(ENDED_AT_ONCE) => io::ErrorKind::NotConnected,
+        _ if text.contains(ENDED_AT_ONCE) => io::ErrorKind::NotConnected,
         btleplug::Error::PermissionDenied => return permission::denied(),
         btleplug::Error::TimedOut(_) => io::ErrorKind::TimedOut,
         _ => io::ErrorKind::Other,
@@ -211,6 +222,14 @@ mod tests {
         let kind = |text: &str| told(btleplug::Error::Other(text.into())).kind();
         assert_eq!(kind(ENDED_AT_ONCE), io::ErrorKind::NotConnected);
         assert_eq!(kind("something else"), io::ErrorKind::Other);
+    }
+
+    #[test]
+    fn a_device_that_wants_pairing_says_so() {
+        let text = r#"Error { code: HRESULT(0x80650005), message: "In any language." }"#;
+        let error = told(btleplug::Error::Other(text.into()));
+        assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+        assert!(error.to_string().contains("Pair it"), "{error}");
     }
 
     #[test]
