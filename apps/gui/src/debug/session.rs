@@ -828,6 +828,7 @@ impl Session {
         let request = OpenSerial {
             port: String::new(),
             baud: None,
+            format: None,
             // The first lines of the program are the most interesting ones.
             reset: self.is_esp(cx),
         };
@@ -844,6 +845,7 @@ impl Session {
         let request = OpenSerial {
             port: String::new(),
             baud: None,
+            format: None,
             reset: false,
         };
         // The event tells a failure.

@@ -60,7 +60,7 @@ Ubuntu 24.04 with GNOME, **only in a virtual machine**.
 
 ## Projects of other tools
 
-About 30 projects from GitHub were opened as they are, and most of them were built, without a board: STM32CubeIDE, STM32CubeMX with CMake and with a makefile, Keil, IAR, Zephyr, the nRF Connect SDK, ESP-IDF and the Pico SDK. Of the examples for Keil in STM32CubeF4, 99 of 112 were built with GCC, and of those for IAR 41 of 45. The import names what it cannot convert, such as compiled libraries.
+About 30 projects from GitHub were opened as they are, and most of them were built, without a board: STM32CubeIDE, STM32CubeMX with CMake and with a makefile, Keil, IAR, Zephyr, the nRF Connect SDK, ESP-IDF and the Pico SDK. Of the examples for Keil in STM32CubeF4, 99 of 112 were built with GCC, and of those for IAR 41 of 45. Of the examples of ST for the NUCLEO-F401RE and the NUCLEO-F446RE, imported from all three, 67 programs were debugged on these boards. The import names what it cannot convert, such as compiled libraries.
 
 Ten of such projects at fixed versions stand in `projects.toml`. `cargo xtask projects` downloads, opens and builds them, with all SDKs that are installed. All ten were built on Windows, and all but the one for the nRF Connect SDK on Linux.
 

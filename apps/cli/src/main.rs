@@ -2281,9 +2281,10 @@ impl Session {
             Command::Serial {
                 port,
                 baud,
+                format,
                 reset,
                 seconds,
-            } => self.serial(port, baud, reset, seconds)?,
+            } => self.serial(port, baud, format, reset, seconds)?,
             Command::Log { seconds } => self.log(seconds)?,
         }
         Ok(true)
@@ -2411,16 +2412,22 @@ impl Session {
         &self,
         port: Option<String>,
         baud: Option<u32>,
+        format: Option<String>,
         reset: bool,
         seconds: Option<f64>,
     ) -> Result<()> {
         let end = seconds.map(|s| Instant::now() + Duration::from_secs_f64(s.max(0.0)));
         let open = self.call(GetSerial {})?;
         // The window may have it open already.
-        let join = open.port.is_some() && port.is_none() && baud.is_none();
+        let join = open.port.is_some() && port.is_none() && baud.is_none() && format.is_none();
         if !join {
             let port = port.unwrap_or_default();
-            self.call(OpenSerial { port, baud, reset })?;
+            self.call(OpenSerial {
+                port,
+                baud,
+                format,
+                reset,
+            })?;
         } else if reset {
             self.call(ResetSerial {})?;
         }

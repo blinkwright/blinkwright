@@ -80,6 +80,9 @@ pub struct SerialState {
     /// The open port.
     pub port: Option<String>,
     pub baud: u32,
+    /// Data bits, parity and stop bits, such as `8N1`.
+    #[serde(default)]
+    pub format: String,
     /// Why the port was lost.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub problem: String,

@@ -1125,11 +1125,15 @@ fn talks_over_the_serial_port(cx: &mut TestAppContext) {
     // Another speed counts at once, also for a port that is open.
     cx.update(|_, cx| {
         let session = workbench.read(cx).session.clone();
-        crate::debug::change_port(&session, |project| project.debug.baud = 9600, cx);
+        let change = |project: &mut project::Project| {
+            project.debug.baud = 9600;
+            project.debug.format = "7E1".into();
+        };
+        crate::debug::change_port(&session, change, cx);
     });
     wait(&workbench, &mut cx, "the new speed", |w, cx| {
         let state = w.session.read(cx).serial();
-        state.port.is_some() && state.baud == 9600
+        state.port.is_some() && state.baud == 9600 && state.format == "7E1"
     });
     let (mut board, _) = listener.accept().unwrap();
     board.write_all(b"slow\n").unwrap();

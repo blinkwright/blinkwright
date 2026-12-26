@@ -1223,10 +1223,11 @@ fn explains_addresses_in_serial_text() {
     let request = OpenSerial {
         port: format!("socket://{}", listener.local_addr().unwrap()),
         baud: None,
+        format: None,
         reset: false,
     };
     let state = debugger.call(request);
-    assert_eq!(state.baud, 115_200);
+    assert_eq!((state.baud, state.format.as_str()), (115_200, "8N1"));
     let (mut board, _) = listener.accept().unwrap();
     write!(
         board,

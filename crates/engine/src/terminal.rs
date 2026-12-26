@@ -77,10 +77,12 @@ impl Terminal {
         id: u64,
         name: String,
         baud: u32,
+        format: String,
         reset: bool,
         worker: SyncSender<Incoming>,
     ) -> Result<Self> {
-        let port = Port::open(&name, baud, move |data| {
+        let bits = format.parse().map_err(Error)?;
+        let port = Port::open_as(&name, baud, bits, move |data| {
             let data = data.map(<[u8]>::to_vec).map_err(|e| e.to_string());
             worker.send(Incoming::Received(id, data)).ok();
         });
@@ -101,6 +103,7 @@ impl Terminal {
             state: SerialState {
                 port: Some(name),
                 baud,
+                format,
                 problem: String::new(),
             },
             port,

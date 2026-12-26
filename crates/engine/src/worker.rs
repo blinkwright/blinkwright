@@ -92,7 +92,7 @@ pub(crate) struct Worker {
     /// Number of the last one.
     terminals: u64,
     /// The port to open again when the program is written.
-    reopen: Option<(String, u32)>,
+    reopen: Option<SerialState>,
     building: Option<build::Running>,
     chip_queries: Vec<(ClientId, u64)>,
     listing_boards: bool,
@@ -314,8 +314,8 @@ impl Worker {
                 let is_esp = self
                     .project()
                     .is_ok_and(|project| project::esp_target(&project.target.chip).is_some());
-                if let Some((port, baud)) = self.reopen.take()
-                    && let Err(error) = self.open_serial(port, baud, success && is_esp)
+                if let Some(open) = self.reopen.take()
+                    && let Err(error) = self.open_again(open, success && is_esp)
                 {
                     self.output(format!("{error}\n"));
                 }
@@ -630,11 +630,24 @@ impl Worker {
         crate::test_writer::project(&self.folder)
     }
 
-    fn open_serial(&mut self, port: String, baud: u32, reset: bool) -> Result<SerialState> {
+    fn open_again(&mut self, open: SerialState, reset: bool) -> Result<SerialState> {
+        match open.port {
+            Some(port) => self.open_serial(port, open.baud, open.format, reset),
+            None => Ok(open),
+        }
+    }
+
+    fn open_serial(
+        &mut self,
+        port: String,
+        baud: u32,
+        format: String,
+        reset: bool,
+    ) -> Result<SerialState> {
         self.terminal = None;
         self.terminals += 1;
         let sender = self.sender.clone();
-        let opened = Terminal::open(self.terminals, port, baud, reset, sender);
+        let opened = Terminal::open(self.terminals, port, baud, format, reset, sender);
         let state = opened.as_ref().map_or_else(
             |error| SerialState {
                 problem: error.to_string(),
@@ -673,14 +686,13 @@ impl Worker {
         }
         let project = self.project()?;
         let open = self.terminal.as_ref().map(|t| t.state.clone());
-        let open = open.and_then(|state| Some((state.port?, state.baud)));
         let port = match (port.as_str(), &open) {
-            ("", Some((port, _))) => port.clone(),
-            ("", None) => terminal::choose(&project, self.probe_id())?,
+            ("", Some(open)) if open.port.is_some() => open.port.clone().unwrap_or_default(),
+            ("", _) => terminal::choose(&project, self.probe_id())?,
             _ => port,
         };
-        let same = open.filter(|(name, _)| *name == port);
-        let usual = same.as_ref().map(|(_, baud)| *baud);
+        let same = open.filter(|open| open.port.as_ref() == Some(&port));
+        let usual = same.as_ref().map(|open| open.baud);
         if same.is_some() {
             self.reopen = same;
             self.close_serial();
@@ -692,15 +704,15 @@ impl Worker {
     }
 
     fn give_port_back(&mut self) {
-        if let Some((port, baud)) = self.reopen.take()
-            && let Err(error) = self.open_serial(port, baud, false)
+        if let Some(open) = self.reopen.take()
+            && let Err(error) = self.open_again(open, false)
         {
             self.output(format!("{error}\n"));
         }
     }
 
     fn port_to_reopen(&self) -> Option<String> {
-        self.reopen.as_ref().map(|(port, _)| port.clone())
+        self.reopen.as_ref().and_then(|open| open.port.clone())
     }
 
     fn close_serial(&mut self) {
@@ -759,7 +771,7 @@ impl Worker {
             self.reopen = self
                 .terminal
                 .as_ref()
-                .and_then(|t| Some((t.state.port.clone()?, t.state.baud)));
+                .map(|terminal| terminal.state.clone());
             self.close_serial();
             self.output("Writes over USB. If no board is found, hold its button BOOTSEL while you connect it.\n".into());
             self.writing = true;
@@ -787,7 +799,7 @@ impl Worker {
             return error(format!("`{port}` is not the name of a serial port"));
         };
         // Only one program can use the port.
-        self.reopen = open.map(|state| (port, state.baud));
+        self.reopen = open;
         self.close_serial();
         self.writing = true;
         self.tell_state();
@@ -1300,8 +1312,12 @@ impl Worker {
                     port => port.to_owned(),
                 };
                 let baud = request.baud.unwrap_or(project.debug.baud);
+                let format = request.format.clone().unwrap_or(project.debug.format);
                 self.load_program();
-                reply(&request, &self.open_serial(port, baud, request.reset)?)
+                reply(
+                    &request,
+                    &self.open_serial(port, baud, format, request.reset)?,
+                )
             }
             Call::CloseSerial(request) => {
                 self.close_serial();
@@ -2336,7 +2352,9 @@ mod tests {
         let mut worker = Worker::new(Path::new("."), sender, receiver);
         let (window, _reader) = outbox::channel();
         worker.receive(Incoming::Joined(1, window));
-        worker.open_serial(port, 115_200, false).unwrap();
+        worker
+            .open_serial(port, 115_200, "8N1".into(), false)
+            .unwrap();
         let long_ago = Instant::now().checked_sub(IDLE * 2).unwrap();
         worker.idle_since = long_ago;
         assert!(!worker.is_left_alone() && worker.terminal.is_some());

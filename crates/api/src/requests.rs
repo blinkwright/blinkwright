@@ -267,6 +267,9 @@ requests! {
         port: String,
         #[serde(default)]
         baud: Option<u32>,
+        /// Such as `7E1`. The one of the project without this.
+        #[serde(default)]
+        format: Option<String>,
         /// Starts the program of an ESP32 again, to see its first lines.
         #[serde(default)]
         reset: bool,

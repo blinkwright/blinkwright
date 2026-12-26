@@ -638,6 +638,9 @@ pub enum Command {
         /// The speed. The one of the project file without this
         #[arg(long)]
         baud: Option<u32>,
+        /// Data bits, parity and stop bits, such as 7E1. The one of the project file without this
+        #[arg(long)]
+        format: Option<String>,
         /// Start an ESP32 again first, to see everything
         #[arg(long)]
         reset: bool,

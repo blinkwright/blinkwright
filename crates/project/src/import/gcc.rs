@@ -76,7 +76,7 @@ pub fn convert(
     let mut sources = Vec::new();
     let mut notes = Vec::new();
     let mut startup = None;
-    let mut has_fputc = false;
+    let mut output = None;
     let mut headers = Vec::new();
     for path in &candidate.sources {
         if let Some(port) = port(folder, path)? {
@@ -88,7 +88,7 @@ pub fn convert(
         }
         let text = read(&folder.join(path));
         if !is_assembly(path) {
-            has_fputc |= FPUTC.is_match(&text);
+            output = output.max(Output::of(&text));
             if text.contains("rt_misc.h") && !headers.contains(&LIBRARY_HEADER) {
                 headers.push(LIBRARY_HEADER);
             }
@@ -138,7 +138,7 @@ pub fn convert(
     candidate.linker_script = Some(SCRIPT.into());
     let has_words = headers.contains(&WORDS_HEADER);
     candidate.files = Some(Files {
-        startup: startup_file(&origin, &vectors, text.contains("SystemInit"), has_fputc),
+        startup: startup_file(&origin, &vectors, text.contains("SystemInit"), output),
         script: script(&candidate.file, &memory),
         headers,
     });
@@ -244,6 +244,11 @@ static PORT: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^(.*)/portable/(?:RVDS|IAR|Keil)/([^/]+)(.*)$").unwrap());
 static FPUTC: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?m)^[ \t]*int[ \t]+fputc[ \t]*\([^;]*$").unwrap());
+static PUT_CHAR: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?m)^[^\n;]*(?-u:\b)int[ \t]+__io_putchar[ \t]*\([^;\n]*$").unwrap()
+});
+static WRITES: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?m)^[ \t]*size_t[ \t]+__write[ \t]*\([^;]*$").unwrap());
 static WORDS: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?-u)\b(?:__irq|__align|__root|__forceinline)\b").unwrap());
 static WEAK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m-u)^\s*__weak\b").unwrap());
@@ -351,7 +356,12 @@ fn is_label(word: &str) -> bool {
     !keywords.contains(&word) && NAME.is_match(word.trim_end_matches(':'))
 }
 
-fn startup_file(origin: &str, vectors: &[Vector], has_init: bool, has_fputc: bool) -> String {
+fn startup_file(
+    origin: &str,
+    vectors: &[Vector],
+    has_init: bool,
+    output: Option<Output>,
+) -> String {
     let mut names: Vec<&str> = Vec::new();
     for vector in vectors {
         if let Vector::Handler(name) = vector
@@ -381,22 +391,66 @@ fn startup_file(origin: &str, vectors: &[Vector], has_init: bool, has_fputc: boo
     text = text
         .replace("@DECLARE@\n", declare)
         .replace("@INIT@\n", call);
-    if has_fputc {
-        text.push_str(WRITE);
+    if let Some(output) = output {
+        text.push_str(&WRITE.replace("@SEND@", output.code()));
     }
     text
 }
 
-/// Keil's `printf` calls `fputc` of the program for each letter.
-const WRITE: &str = r"
-int fputc(int letter, FILE *file);
+/// The function of the program that sends what `printf` writes. If there are
+/// several, the last one of these is meant for GCC.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Output {
+    /// Of IAR, for many letters at once.
+    Write,
+    /// Of Keil, for each letter.
+    Fputc,
+    /// ST's examples use it for GCC, in the same files.
+    PutChar,
+}
 
-__attribute__((weak)) int _write(int file, const char *text, int size) {
-    (void)file;
-    for (int i = 0; i < size; i++) {
-        fputc(text[i], stdout);
+impl Output {
+    fn of(text: &str) -> Option<Self> {
+        if PUT_CHAR.is_match(text) {
+            Some(Self::PutChar)
+        } else if FPUTC.is_match(text) {
+            Some(Self::Fputc)
+        } else {
+            WRITES.is_match(text).then_some(Self::Write)
+        }
     }
-    return size;
+
+    fn code(self) -> &'static str {
+        match self {
+            Self::Write => {
+                "size_t __write(int file, const unsigned char *text, size_t size);\n\n\
+                 __attribute__((weak)) int _write(int file, const char *text, int size) {\n    \
+                 return (int)__write(file, (const unsigned char *)text, (size_t)size);\n}\n"
+            }
+            Self::Fputc => {
+                "int fputc(int letter, FILE *file);\n\n\
+                 __attribute__((weak)) int _write(int file, const char *text, int size) {\n    \
+                 (void)file;\n    for (int i = 0; i < size; i++) {\n        \
+                 fputc(text[i], stdout);\n    }\n    return size;\n}\n"
+            }
+            Self::PutChar => {
+                "int __io_putchar(int letter);\n\n\
+                 __attribute__((weak)) int _write(int file, const char *text, int size) {\n    \
+                 (void)file;\n    for (int i = 0; i < size; i++) {\n        \
+                 __io_putchar(text[i]);\n    }\n    return size;\n}\n"
+            }
+        }
+    }
+}
+
+/// Without the second function, the library of GCC keeps short texts until it
+/// has a kilobyte of them.
+const WRITE: &str = r"
+/* `printf` comes here, and the program sends it. */
+@SEND@
+/* As with Keil and IAR, a text is sent at once. */
+__attribute__((constructor)) static void send_at_once(void) {
+    setvbuf(stdout, NULL, _IONBF, 0);
 }
 ";
 
@@ -419,6 +473,29 @@ fn script(origin: &str, memory: &Memory) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn finds_what_sends_the_text_of_printf() {
+        let of_st = "#ifdef __GNUC__\n  #define PUTCHAR_PROTOTYPE int __io_putchar(int ch)\n#else\n  \
+                     #define PUTCHAR_PROTOTYPE int fputc(int ch, FILE *f)\n#endif\n";
+        assert_eq!(Output::of(of_st), Some(Output::PutChar));
+        assert_eq!(
+            Output::of("int fputc(int c, FILE *f) {\n}"),
+            Some(Output::Fputc)
+        );
+        let iar = "size_t __write(int handle, const unsigned char *text, size_t size)\n{\n}";
+        assert_eq!(Output::of(iar), Some(Output::Write));
+        for other in [
+            "int main(void) {}",
+            "extern int __io_putchar(int ch);",
+            "x = fputc(1, f);",
+        ] {
+            assert_eq!(Output::of(other), None, "{other}");
+        }
+        let made = startup_file("startup.s", &[], false, Some(Output::PutChar));
+        assert!(made.contains("__io_putchar(text[i])") && made.contains("_IONBF"));
+        assert!(!startup_file("startup.s", &[], false, None).contains("setvbuf"));
+    }
 
     #[test]
     fn reads_the_tables_of_both_assemblers() {

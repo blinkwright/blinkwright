@@ -264,6 +264,11 @@ by = "hand"
 name = "Change each reversible option byte of an STM32 and set it back, also while the watchdog resets the chip. Protected sectors are not written or erased, and level 2 is refused"
 
 [[check]]
+id = "imported-projects"
+by = "hand"
+name = "Import ST's examples for this board from STM32CubeIDE, Keil and IAR, build them, stop at `main`, run and halt them, and read the text of `printf`"
+
+[[check]]
 id = "serial-update"
 by = "hand"
 name = "Zephyr with MCUboot: send an update over the serial port, only to try it, to keep it, and cut off in the middle"
@@ -1267,3 +1272,27 @@ probe = "J-Link, SEGGER library 10.16"
 speed_khz = 4000
 voltage_mv = 3300
 passed = ["radio"]
+
+[[result]]
+setup = "stm32-stlink-onboard"
+board = "NUCLEO-F401RE"
+date = "2026-12-26"
+version = "0.3.1+50"
+computer = "macos aarch64"
+chip = "STM32F401RE"
+probe = "ST-LINK/V2-1, ST-LINK/V2-1, firmware J40"
+speed_khz = 4000
+voltage_mv = 3260
+passed = ["imported-projects"]
+
+[[result]]
+setup = "stm32-jlink-onboard"
+board = "NUCLEO-F446RE"
+date = "2026-12-26"
+version = "0.3.1+50"
+computer = "macos aarch64"
+chip = "STM32F446RE"
+probe = "J-Link, SEGGER library 10.14"
+speed_khz = 4000
+voltage_mv = 3300
+passed = ["imported-projects"]

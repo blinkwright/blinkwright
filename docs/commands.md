@@ -357,7 +357,7 @@ blinkwright import --chip GD32L235RB --write            # if the project names o
 
 No file is replaced, and nothing of the other tool is changed or started. The new `CMakeLists.txt` is separate from the old project: a file that you add later goes into both. Options that are not converted are listed under *Please check*.
 
-A project of Keil or IAR changes its compiler with the import, so test it again on the board. What cannot be translated is listed: compiled libraries, files in assembly, variables at fixed addresses. If the import cannot build it at all, it tells the reason, and sets only what debugging needs. If you have a licence and want to keep the other compiler:
+A project of Keil or IAR changes its compiler with the import, so test it again on the board. `printf` goes through the function of your program that sends each letter: `__io_putchar`, `fputc`, or `__write` of IAR. If there is none, it prints nothing. What cannot be translated is listed: compiled libraries, files in assembly, variables at fixed addresses. If the import cannot build it at all, it tells the reason, and sets only what debugging needs. If you have a licence and want to keep the other compiler:
 
 ```sh
 blinkwright import --debug-only --write
@@ -911,7 +911,7 @@ blinkwright peripheral find <text>          Registers by a part of their name or
 blinkwright peripheral explain <code>       What `TIM2->CR1` or `TIM_CR1_CEN` means
 blinkwright peripheral write <peripheral>.<register>[.<field>] <value>
 blinkwright log [--seconds <s>]             Text from the program over RTT, and from breakpoints that print
-blinkwright serial [--port <p>] [--baud <n>] [--reset] [--seconds <s>]   Text over a serial port, both ways
+blinkwright serial [--port <p>] [--baud <n>] [--format <f>] [--reset] [--seconds <s>]   Text over a serial port, both ways
 blinkwright mcp [--allow observe|control|modify]
 ```
 
@@ -964,7 +964,7 @@ MEPC    : 0x42006bde  RA      : 0x42006c1c
 --- 0x42006c1c: app_main at main/hello_world_main.c:18
 ```
 
-The port and its speed are `port` and `baud` under `[debug]` in `blinkwright.toml`. A bootloader or a SoftDevice goes into `extra = ["softdevice.hex"]` under `[build]`. Nothing is written if a file is missing or two parts use the same address. A Zephyr project with a `sysbuild.conf` that switches on MCUboot needs no `extra`: its MCUboot and the program with its header are found by themselves.
+The port and its speed are `port` and `baud` under `[debug]` in `blinkwright.toml`. `format` there has the data bits, the parity and the stop bits, such as `7E1`. Without it, it is `8N1`. The window has both in the menu of the speed. A bootloader or a SoftDevice goes into `extra = ["softdevice.hex"]` under `[build]`. Nothing is written if a file is missing or two parts use the same address. A Zephyr project with a `sysbuild.conf` that switches on MCUboot needs no `extra`: its MCUboot and the program with its header are found by themselves.
 
 The options of a Zephyr or ESP-IDF project are in *Build Options…* of the window. On the command line, `blinkwright config` shows those that the project sets, `blinkwright config shell stack` finds all with these words, and `blinkwright config set MAIN_STACK_SIZE=2048 --try` shows what a change would do. Without `--try` it is saved, in `prj.conf` or `sdkconfig`. A value that the system would not accept is refused with the reason. The project must have been built once.
 
@@ -1311,7 +1311,7 @@ The assistant works in the same session as the window, so you see each stop and 
 | `connect`, `disconnect` | Control | Without disturbing the program |
 | `control_program`, `run_to_line` | Control | Run, halt, step, reset |
 | `save_state`, `open_state` | Control | Keep the state of a halted chip in a file of the workspace, show it later without the chip |
-| `open_serial`, `send_serial` | Control | Serial port of the board |
+| `open_serial`, `send_serial` | Control | Serial port of the board. Optional `port`, `baud`, `format` and `reset` |
 | `set_breakpoint`, `stop_at_variable`, `remove_breakpoint` | Control | With conditions, counts and messages |
 | `measure_timing` | Control | Share of the time of each function and interrupt, over the SWO pin |
 | `record_accesses` | Control | Each access to up to four variables, with time, value and, for writes, the line that did it |

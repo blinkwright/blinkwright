@@ -149,6 +149,8 @@ pub struct Debug {
     pub port: String,
     /// Speed of the text that the program sends over it.
     pub baud: u32,
+    /// Data bits, parity and stop bits, such as `8N1`.
+    pub format: String,
     /// Receive the SWO pin in every session, for text of the program.
     pub swo: bool,
     /// Speed of the core, if neither the chip nor the program tells it.
@@ -179,6 +181,7 @@ impl Default for Debug {
             keep_radio: false,
             port: "auto".into(),
             baud: 115_200,
+            format: "8N1".into(),
             swo: false,
             core_clock_hz: 0,
             stop_at: "main".into(),
@@ -326,6 +329,12 @@ impl Project {
             "baud",
             new.baud != from.baud,
             value(i64::from(new.baud)),
+        );
+        set(
+            "debug",
+            "format",
+            new.format != from.format,
+            text(&new.format),
         );
         set(
             "debug",

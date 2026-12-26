@@ -2437,6 +2437,7 @@ const TOOLS: &[Tool] = &[
             json!({
                 "port": text("The one of the project without this"),
                 "baud": { "type": "integer", "minimum": 1 },
+                "format": text("Data bits, parity and stop bits, such as 7E1. The one of the project without this"),
                 "reset": { "type": "boolean", "description": "Start an ESP32 again first" },
             })
         },

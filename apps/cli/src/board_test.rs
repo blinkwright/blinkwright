@@ -950,6 +950,7 @@ fn serial_reset(test: &mut Test) -> Result<Outcome, String> {
         test.session.call(OpenSerial {
             port: String::new(),
             baud: None,
+            format: None,
             reset: false,
         })?;
         // The chip keeps some text that nobody has read.

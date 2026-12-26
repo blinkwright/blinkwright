@@ -27,6 +27,25 @@ pub fn change_port(session: &Entity<Session>, change: impl FnOnce(&mut Project),
     session.update(cx, |session, cx| session.reopen_serial(cx));
 }
 
+/// What the menu offers. Others can stand in the project file.
+const FORMATS: [(&str, &str); 6] = [
+    ("8N1", "8 bits, the usual one"),
+    ("8E1", "8 bits, even parity"),
+    ("8O1", "8 bits, odd parity"),
+    ("7E1", "7 bits, even parity"),
+    ("7O1", "7 bits, odd parity"),
+    ("8N2", "8 bits, 2 stop bits"),
+];
+
+/// The format is named only if it is not the usual one.
+fn speed_label(baud: u32, format: &str) -> String {
+    if format.eq_ignore_ascii_case("8N1") {
+        format!("{baud} baud")
+    } else {
+        format!("{baud} baud, {format}")
+    }
+}
+
 pub struct SerialView {
     session: Entity<Session>,
     ports: Vec<PortEntry>,
@@ -102,13 +121,13 @@ impl SerialView {
             })
     }
 
-    fn speed_menu(&self, chosen: u32, cx: &App) -> impl IntoElement + use<> {
+    fn speed_menu(&self, chosen: u32, format: String, cx: &App) -> impl IntoElement + use<> {
         let session = self.session.clone();
         let busy = session.read(cx).is_writing();
         Button::new("baud")
             .ghost()
             .xsmall()
-            .label(format!("{chosen} baud"))
+            .label(speed_label(chosen, &format))
             .disabled(busy)
             .dropdown_caret(true)
             .dropdown_menu(move |mut menu, _, _| {
@@ -117,6 +136,15 @@ impl SerialView {
                     let item = PopupMenuItem::new(speed.to_string()).checked(speed == chosen);
                     menu = menu.item(item.on_click(move |_, _, cx| {
                         change_port(&session, |project| project.debug.baud = speed, cx);
+                    }));
+                }
+                menu = menu.separator();
+                for (name, about) in FORMATS {
+                    let session = session.clone();
+                    let item = PopupMenuItem::new(format!("{name}: {about}"));
+                    let item = item.checked(format.eq_ignore_ascii_case(name));
+                    menu = menu.item(item.on_click(move |_, _, cx| {
+                        change_port(&session, |project| project.debug.format = name.into(), cx);
                     }));
                 }
                 menu
@@ -147,7 +175,9 @@ impl Render for SerialView {
             text_view("serial", &session.serial_text, cx).into_any_element()
         };
         let port = self.port_menu(chosen, cx).into_any_element();
-        let speed = self.speed_menu(debug.baud, cx).into_any_element();
+        let speed = self
+            .speed_menu(debug.baud, debug.format.clone(), cx)
+            .into_any_element();
         let open_close = Button::new("open-port")
             .xsmall()
             .label(if open { "Close" } else { "Open" })

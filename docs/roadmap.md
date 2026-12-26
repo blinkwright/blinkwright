@@ -262,7 +262,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [x] ESP32: serial monitor that explains a crash with source lines
 - [x] ESP32: find, explain and change the options of ESP-IDF
 - [x] Serial port of any board: read and write text
-- [x] Change the port and the speed while the serial port is open
+- [x] Change the port, the speed and the format while the serial port is open
 - [x] ESP32-C, H and P: debugging
 - [ ] ESP32, S2 and S3: debugging *(preview)*
 
@@ -299,7 +299,6 @@ The steps are in the order of work and have no dates. All functions by area are 
 1. Several cores in one session, such as those of the RP2040 and the nRF5340.
 2. Debug an RP2350, and support the Debug Probe of Raspberry Pi.
 3. RISC-V chips besides those of Espressif.
-4. Run imported projects of STM32CubeIDE, Keil and IAR on real boards.
 
 ### Functions
 

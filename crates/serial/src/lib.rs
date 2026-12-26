@@ -13,7 +13,7 @@ use std::{
     time::Duration,
 };
 
-use serialport::{SerialPort, SerialPortType};
+use serialport::{DataBits, Parity, SerialPort, SerialPortType, StopBits};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct PortInfo {
@@ -87,15 +87,70 @@ const WAIT: Duration = Duration::from_millis(50);
 /// comes faster than its serial port passes it on. Half a packet of USB is safe.
 const PIECE: usize = 32;
 
-/// How long the wires need: ten bits for each byte.
-fn time_on_wires(bytes: usize, baud: u32) -> Duration {
-    Duration::from_secs_f64(bytes as f64 * 10. / f64::from(baud.max(1)))
+/// How long the wires need: up to twelve bits for each byte, usually ten.
+fn time_on_wires(bytes: usize, bits: f64, baud: u32) -> Duration {
+    Duration::from_secs_f64(bytes as f64 * bits / f64::from(baud.max(1)))
+}
+
+/// How each letter is sent, such as `8N1`: eight bits, no parity, one stop bit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Format {
+    data: DataBits,
+    parity: Parity,
+    stop: StopBits,
+}
+
+impl Default for Format {
+    fn default() -> Self {
+        Self {
+            data: DataBits::Eight,
+            parity: Parity::None,
+            stop: StopBits::One,
+        }
+    }
+}
+
+impl std::str::FromStr for Format {
+    type Err = String;
+
+    fn from_str(text: &str) -> Result<Self, String> {
+        let wrong = || {
+            format!(
+                "`{text}` is no format of a serial port. Write 8N1, which is the usual one, or \
+                 another such as 7E1 or 8O1: the data bits, the parity (N, E or O) and the stop \
+                 bits"
+            )
+        };
+        let letters: Vec<_> = text.trim().chars().collect();
+        let &[data, parity, stop] = letters.as_slice() else {
+            return Err(wrong());
+        };
+        Ok(Self {
+            data: match data {
+                '7' => DataBits::Seven,
+                '8' => DataBits::Eight,
+                _ => return Err(wrong()),
+            },
+            parity: match parity.to_ascii_uppercase() {
+                'N' => Parity::None,
+                'E' => Parity::Even,
+                'O' => Parity::Odd,
+                _ => return Err(wrong()),
+            },
+            stop: match stop {
+                '1' => StopBits::One,
+                '2' => StopBits::Two,
+                _ => return Err(wrong()),
+            },
+        })
+    }
 }
 
 /// An open port. Closes when it is dropped.
 pub struct Port {
     line: Line,
     baud: u32,
+    bits: f64,
     wanted: Arc<AtomicBool>,
     /// Disconnected as soon as the thread has given the port back.
     ended: Receiver<()>,
@@ -109,6 +164,15 @@ impl Port {
         baud: u32,
         receive: impl FnMut(Result<&[u8], io::Error>) + Send + 'static,
     ) -> io::Result<Self> {
+        Self::open_as(id, baud, Format::default(), receive)
+    }
+
+    pub fn open_as(
+        id: &str,
+        baud: u32,
+        format: Format,
+        receive: impl FnMut(Result<&[u8], io::Error>) + Send + 'static,
+    ) -> io::Result<Self> {
         let (line, reader): (Line, Box<dyn Read + Send>) = match id.strip_prefix("socket://") {
             Some(address) => {
                 let stream = TcpStream::connect(address)?;
@@ -117,7 +181,12 @@ impl Port {
                 (Line::Socket(stream), Box::new(reader))
             }
             None => {
-                let mut port = serialport::new(id, baud).timeout(WAIT).open()?;
+                let mut port = serialport::new(id, baud)
+                    .data_bits(format.data)
+                    .parity(format.parity)
+                    .stop_bits(format.stop)
+                    .timeout(WAIT)
+                    .open()?;
                 if cfg!(windows) && wants_ready(&list().unwrap_or_default(), id) {
                     // Not every driver has this line.
                     port.write_data_terminal_ready(true).ok();
@@ -129,13 +198,24 @@ impl Port {
         let wanted = Arc::new(AtomicBool::new(true));
         let open = wanted.clone();
         let (end, ended) = channel();
+        // The serial port of a J-Link knows no format, and passes the parity on.
+        let mask = if format.data == DataBits::Seven {
+            0x7F
+        } else {
+            0xFF
+        };
         thread::spawn(move || {
-            follow(reader, &open, receive);
+            follow(reader, &open, mask, receive);
             drop(end);
         });
         Ok(Self {
             line,
             baud,
+            bits: if format == Format::default() {
+                10.
+            } else {
+                12.
+            },
             wanted,
             ended,
         })
@@ -148,7 +228,7 @@ impl Port {
                     port.write_all(piece)?;
                     port.flush()?;
                     // The driver takes much more at once than the wires.
-                    thread::sleep(time_on_wires(piece.len(), self.baud));
+                    thread::sleep(time_on_wires(piece.len(), self.bits, self.baud));
                 }
                 Ok(())
             }
@@ -185,6 +265,7 @@ impl Drop for Port {
 fn follow(
     mut reader: Box<dyn Read + Send>,
     wanted: &AtomicBool,
+    mask: u8,
     mut receive: impl FnMut(Result<&[u8], io::Error>),
 ) {
     let mut buffer = [0; 4096];
@@ -192,6 +273,7 @@ fn follow(
         let end = match reader.read(&mut buffer) {
             Ok(0) => io::Error::other("the port has closed"),
             Ok(count) => {
+                buffer[..count].iter_mut().for_each(|byte| *byte &= mask);
                 receive(Ok(&buffer[..count]));
                 continue;
             }
@@ -216,6 +298,17 @@ mod tests {
     use super::*;
 
     #[test]
+    fn reads_the_format_of_a_port() {
+        assert_eq!("8N1".parse(), Ok(Format::default()));
+        let other: Format = " 7o2".parse().unwrap();
+        assert_eq!(other.data, DataBits::Seven);
+        assert_eq!((other.parity, other.stop), (Parity::Odd, StopBits::Two));
+        for wrong in ["", "8", "9N1", "8X1", "8N3", "8N1x"] {
+            assert!(wrong.parse::<Format>().unwrap_err().contains("8N1"));
+        }
+    }
+
+    #[test]
     fn tells_only_chips_with_usb_that_somebody_listens() {
         let port = |id: &str, usb, esp| PortInfo {
             id: id.into(),
@@ -237,8 +330,8 @@ mod tests {
 
     #[test]
     fn sends_no_faster_than_the_wires() {
-        assert_eq!(time_on_wires(PIECE, 115_200).as_micros(), 2777);
-        assert_eq!(time_on_wires(PIECE, 0).as_secs(), 320);
+        assert_eq!(time_on_wires(PIECE, 10., 115_200).as_micros(), 2777);
+        assert_eq!(time_on_wires(PIECE, 10., 0).as_secs(), 320);
     }
 
     /// The other end sees that the thread has closed its copy too.
@@ -255,6 +348,27 @@ mod tests {
         assert_eq!(Arc::strong_count(&held), 2);
         drop(port);
         assert_eq!(Arc::strong_count(&held), 1);
+    }
+
+    #[test]
+    fn seven_bits_come_without_the_parity() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let id = format!("socket://{}", listener.local_addr().unwrap());
+        for (format, expected) in [("7O1", b"UART"), ("8N1", b"U\xC1RT")] {
+            let (sender, received) = channel();
+            let port = Port::open_as(&id, 9600, format.parse().unwrap(), move |data| {
+                sender.send(data.map(<[u8]>::to_vec)).ok();
+            });
+            let (mut board, _) = listener.accept().unwrap();
+            board.write_all(b"U\xC1RT").unwrap();
+            let wait = Duration::from_secs(10);
+            let mut text = Vec::new();
+            while text.len() < 4 {
+                text.extend(received.recv_timeout(wait).unwrap().unwrap());
+            }
+            assert_eq!(text, expected);
+            drop(port);
+        }
     }
 
     #[test]
