@@ -110,6 +110,8 @@ pub struct Place {
     pub board: String,
     /// Otherwise the tests are only built.
     pub runs: bool,
+    /// The board on the desk, not one that this computer emulates.
+    pub real: bool,
     /// Why it is not simply the board of the project.
     pub note: String,
 }
@@ -129,6 +131,7 @@ pub fn choose_board(
     let runs = |board: &str| is_run_here(workspace, board, system);
     let place = |board: String, note: String| Place {
         runs: runs(&board),
+        real: false,
         board,
         note,
     };
@@ -137,8 +140,8 @@ pub fn choose_board(
             true => String::new(),
             false if is_computer(wanted) => return Err(no_computer()),
             false => format!(
-                "{wanted} is not emulated, so its tests are only built. Blinkwright does not run \
-                 tests on real boards yet."
+                "{wanted} is not emulated, so its tests are only built. If it is connected and \
+                 the board of the project, run them on the device."
             ),
         };
         return Ok(place(wanted.to_owned(), note));
@@ -173,8 +176,40 @@ fn is_computer(board: &str) -> bool {
     board.split('/').next() == Some(COMPUTER)
 }
 
+/// The board on the desk. Only that of the project is known to be connected.
+pub fn choose_device(folder: &Path, project: &Project, wanted: &str) -> Result<Place, String> {
+    let own = own_board(folder, project);
+    if own.is_empty() {
+        return Err("The project names no board yet. Choose it in Project settings.".into());
+    }
+    if is_computer(&own) || own.starts_with("qemu_") {
+        return Err(format!(
+            "{own}, the board of the project, is an emulated one. Run the tests on this computer."
+        ));
+    }
+    if !wanted.is_empty() && wanted != own {
+        return Err(format!(
+            "Tests on a device run on the board of the project, {own}. To use {wanted}, choose it \
+             in Project settings."
+        ));
+    }
+    Ok(Place {
+        board: own,
+        runs: true,
+        real: true,
+        note: String::new(),
+    })
+}
+
+/// Whether this version of Twister lets another program write the tests.
+pub fn can_use_device(workspace: &Path) -> bool {
+    let options = "zephyr/scripts/pylib/twister/twisterlib/environment.py";
+    let text = fs::read_to_string(workspace.join(options)).unwrap_or_default();
+    text.contains("\"--flash-command\"")
+}
+
 /// The board of the project, or of its last build.
-fn own_board(folder: &Path, project: &Project) -> String {
+pub fn own_board(folder: &Path, project: &Project) -> String {
     let project = project.clone().with_profile();
     if !project.target.board.is_empty() {
         return project.target.board;
@@ -540,7 +575,18 @@ fn result(suite: &Value, tests: &[Test]) -> Run {
     let source = tests.iter().find(|test| test.name == name);
     let failures = failures(&log, source.map(|test| test.folder.as_path()));
     let cases = suite["testcases"].as_array().into_iter().flatten();
-    let cases = cases.map(|value| case(value, name, outcome, &failures));
+    let mut cases: Vec<_> = cases
+        .map(|value| case(value, name, outcome, &failures))
+        .collect();
+    if let Some((test, why)) = crash(&log) {
+        let is_it = |case: &&mut Case| {
+            let short = case.name.rsplit('.').next().unwrap_or_default();
+            case.reason.is_empty() && case.outcome == Outcome::Failed && test == short
+        };
+        if let Some(case) = cases.iter_mut().find(is_it) {
+            case.reason = format!("The program crashed: {why}");
+        }
+    }
     let given = text(suite, "reason");
     let is_build = given.starts_with("Build failure") || given.starts_with("CMake");
     let cause = cause(&log).filter(|_| is_build);
@@ -558,7 +604,7 @@ fn result(suite: &Value, tests: &[Test]) -> Run {
         place: cause.and_then(place_of),
         build_seconds: number(suite, "build_time"),
         run_seconds: number(suite, "execution_time"),
-        cases: cases.collect(),
+        cases,
         log: match cause {
             _ if !is_bad => String::new(),
             Some(line) => errors(&log, line),
@@ -604,6 +650,24 @@ fn place_of(line: &str) -> Option<(PathBuf, u32)> {
     let number = parts.next()?.parse().ok()?;
     let file = PathBuf::from(parts.next()?);
     file.is_absolute().then_some((file, number))
+}
+
+/// The test in which the program crashed, and what Zephyr calls the reason.
+fn crash(log: &str) -> Option<(&str, String)> {
+    let (before, _) = log.split_once("ZEPHYR FATAL ERROR")?;
+    let (_, inside) = before.rsplit_once("START - test_")?;
+    let mut lines = inside.lines();
+    let test = lines.next()?.trim();
+    // `E: ***** BUS FAULT *****`, and what it was exactly.
+    let mut lines = lines.map(|line| line.trim_start_matches("E:").trim());
+    let kind = lines.find(|line| line.starts_with("***"));
+    let kind = kind.unwrap_or("fatal error").trim_matches(['*', ' ']);
+    let exact = lines.next().filter(|line| !line.starts_with("r0"));
+    let kind = kind.to_lowercase();
+    Some((
+        test,
+        exact.map_or(kind.clone(), |why| format!("{kind}, {why}")),
+    ))
 }
 
 struct Failure {
@@ -812,6 +876,7 @@ mod tests {
 
     fn place(runs: bool) -> Place {
         Place {
+            real: false,
             board: "mps2/an386".into(),
             runs,
             note: String::new(),
@@ -870,6 +935,39 @@ mod tests {
         let runs = report(&[built]);
         assert_eq!(runs[0].outcome, Outcome::OnlyBuilt);
         assert_eq!(runs[0].cases[0].outcome, Outcome::OnlyBuilt);
+    }
+
+    /// As an nRF52-DK printed it.
+    #[test]
+    fn tells_why_the_program_crashed() {
+        let log = "START - test_wrong\r\n FAIL - test_wrong in 0.010 seconds\r\n\
+                   START - test_z_crash\r\nE: ***** BUS FAULT *****\r\n\
+                   E:   Imprecise data bus error\r\nE: r0/a1:  0x00000000\r\n\
+                   E: >>> ZEPHYR FATAL ERROR 0: CPU exception on CPU 0\r\n";
+        let cases = [("first.wrong", "failed"), ("first.z_crash", "failed")];
+        let mut failed = suite("app.first", "failed", &cases);
+        failed["log"] = log.into();
+        let runs = report(&[failed]);
+        assert_eq!(runs[0].cases[0].reason, "");
+        assert_eq!(
+            runs[0].cases[1].reason,
+            "The program crashed: bus fault, Imprecise data bus error"
+        );
+    }
+
+    /// Only that of the project is known to be on the desk.
+    #[test]
+    fn a_device_is_the_board_of_the_project() {
+        let folder = std::env::temp_dir();
+        let mut project = Project::default();
+        project.target.board = "nrf52dk/nrf52832".into();
+        let place = choose_device(&folder, &project, "").unwrap();
+        assert!(place.runs && place.real);
+        assert_eq!(place.board, "nrf52dk/nrf52832");
+        let other = choose_device(&folder, &project, "nrf5340dk/nrf5340/cpuapp");
+        assert!(other.unwrap_err().contains("choose it in Project settings"));
+        project.target.board = "qemu_cortex_m3".into();
+        assert!(choose_device(&folder, &project, "").is_err());
     }
 
     #[test]

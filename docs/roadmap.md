@@ -357,12 +357,12 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** Do everything that a Zephyr project needs in Blinkwright: first for Nordic, then for each chip that Zephyr knows.
 
-12 of 15 functions done, 1 in preview.
+13 of 15 functions done, 1 in preview.
 
 ### Work to do
 
-1. Write the images for a second core, and try them and signed updates on a real board.
-2. Add updates over Bluetooth. Run the tests of a project with Twister on a real board.
+1. Write the image for a core with a debug port of its own, such as the network core of an nRF5340.
+2. Add updates over Bluetooth.
 3. Try each function with a board of another manufacturer, and an own board on a real chip.
 
 ### Functions
@@ -381,7 +381,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [x] Zephyr: update a device over its serial port with MCUmgr, without a probe
 - [ ] Zephyr: update a device over Bluetooth
 - [x] Zephyr: write tests and run them with Twister on an emulated board
-- [ ] Zephyr: run tests with Twister on a real board
+- [x] Zephyr: run tests with Twister on a real board
 
 ## 13. Open any project
 

@@ -67,11 +67,11 @@ impl Part {
     /// Puts the downloaded file where it belongs in the package.
     pub(crate) fn place(&self, file: &Path, package: &Path) -> io::Result<()> {
         let target = package.join(self.to);
-        if self.url.ends_with(".tar.gz") {
+        if self.url.ends_with(".tar.gz") || self.url.ends_with(".tar.xz") {
             fs::create_dir_all(&target)?;
             // Only for macOS and Linux, where every system has it.
             return run(Command::new("tar")
-                .arg("-xzf")
+                .arg("-xf")
                 .arg(file)
                 .args(["--strip-components=1", "-C"])
                 .arg(&target));

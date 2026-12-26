@@ -65,7 +65,7 @@ The [roadmap](roadmap.md) has the work that is left, step by step. The nearest:
 
 1. Try [updates](decisions.md#28-how-blinkwright-updates-itself) on Windows and Linux with the first release after 0.3.1. Sign the [package for Windows](decisions.md#29-the-packages-for-windows-and-linux), and try the one for Linux on a real computer.
 2. An ST-LINK/V2, an STLINK-V3 and an ESP32 with a debug probe on real boards. [hardware.md](hardware.md) lists the boards that wait.
-3. Zephyr: write the program for a second core, and send updates over Bluetooth.
+3. Zephyr: write the program for a core with a debug port of its own, such as in an nRF5340, and send updates over Bluetooth.
 4. Git with servers on the internet.
 5. Tests on boards by the community, guided by the window, the command line or an assistant, with a report that the user reads before sending it.
 

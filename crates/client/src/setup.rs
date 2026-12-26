@@ -107,6 +107,7 @@ impl Check {
             (Some(_), Tool::Compiler) => Some("blinkwright install compiler"),
             (Some(_), Tool::Cmake) => Some("blinkwright install cmake"),
             (Some(_), Tool::Ninja) => Some("blinkwright install ninja"),
+            (Some(_), Tool::ZephyrCompilers) => Some("blinkwright install zephyr-compilers"),
             (Some(_), Tool::PicoTools) => Some("blinkwright install pico-tools"),
             (Some(_), Tool::EspEmulator) => Some("blinkwright install esp-emulator"),
             (Some(_), Tool::ProbeRules) => Some("blinkwright install probe-rules"),
@@ -358,7 +359,11 @@ pub fn inspect_board(folder: &Path, board: &ZephyrBoard, compiler: Option<&Path>
     let mut list = inspect(folder, starter, compiler);
     let can_build = tools::zephyr(folder, compiler)
         .is_ok_and(|zephyr| tools::zephyr_builds_for(&zephyr, &board.architecture));
-    if let Some(check) = list.get_mut(1).filter(|check| check.found && !can_build) {
+    if can_build {
+        // Nothing is missing.
+    } else if tools::is_small_core(&board.id) {
+        list.extend(riscv(folder));
+    } else if let Some(check) = list.get_mut(1).filter(|check| check.found) {
         check.found = false;
         check.instructions = Some(
             "The compiler here only builds for Arm. This core needs the Zephyr SDK with the toolchain for RISC-V or Xtensa.",
@@ -368,6 +373,26 @@ pub fn inspect_board(folder: &Path, board: &ZephyrBoard, compiler: Option<&Path>
     let module = workspace.and_then(|zephyr| missing_drivers(&zephyr, &board.manufacturer));
     list.extend(module.map(self::module));
     list
+}
+
+/// The compilers for a small RISC-V core beside an Arm one, if they are missing.
+pub(crate) fn riscv(folder: &Path) -> Option<Check> {
+    if tools::can_have_riscv(folder) {
+        return None;
+    }
+    let mut check = Check::host(Tool::ZephyrCompilers, "build", None);
+    check.found = false;
+    let workspace = tools::zephyr_workspace(folder);
+    if workspace.is_some_and(|workspace| tools::takes_compilers(&workspace)) {
+        check.offer(
+            Tool::ZephyrCompilers,
+            "blinkwright install zephyr-compilers",
+        );
+    }
+    check.instructions = check.package.is_none().then_some(
+        "One core of this chip is a RISC-V. Install the Zephyr SDK with the toolchain for RISC-V, in the version that this Zephyr asks for.",
+    );
+    Some(check)
 }
 
 /// A module that Zephyr was installed without.

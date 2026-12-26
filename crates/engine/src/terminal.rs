@@ -32,7 +32,8 @@ pub(crate) fn choose(project: &Project, probe: Option<&str>) -> Result<String> {
     }
     let esp = project::esp_target(&project.target.chip).is_some();
     let ports = serial::list()?;
-    match probe.and_then(|probe| same_device(&ports, probe)) {
+    let probe = probe.unwrap_or(&project.debug.probe);
+    match same_device(&ports, probe) {
         Some(port) => Ok(port.id.clone()),
         None => pick(&ports, esp),
     }

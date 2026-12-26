@@ -824,6 +824,12 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
                 wait(cx, RECORD).await;
                 picture("tests-first", cx).await?;
             }
+            // Writes the tests to the board of the project.
+            if env::var_os("BLINKWRIGHT_REAL").is_some() {
+                cx.update(|_, cx| tests.update(cx, |view, cx| view.use_device(cx)))?;
+                wait(cx, SETTLE).await;
+                picture("tests-device", cx).await?;
+            }
             cx.update(|window, cx| tests.update(cx, |view, cx| view.run(window, cx)))?;
             wait(cx, SETTLE).await;
             picture("tests-run", cx).await?;

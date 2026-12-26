@@ -1261,6 +1261,7 @@ fn a_failed_test_leads_to_its_line(cx: &mut TestAppContext) {
     let board = TestBoard {
         name: "mps2/an386".into(),
         runs: true,
+        real: false,
         note: String::new(),
     };
     let place = SourceLine {
@@ -1275,6 +1276,7 @@ fn a_failed_test_leads_to_its_line(cx: &mut TestAppContext) {
         board: Some(board.clone()),
         problem: String::new(),
         boards: vec![board.name.clone()],
+        device: Some("nrf52dk/nrf52832".into()),
     };
     let report = api::TestReport {
         success: false,

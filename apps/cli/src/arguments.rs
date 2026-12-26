@@ -1099,6 +1099,8 @@ pub enum Download {
     PicoTools,
     /// Zephyr with Nordic's drivers and a compiler. Only installed if it is named here
     Zephyr,
+    /// Zephyr's own compilers for Arm and RISC-V, which the small core of an nRF54 needs. Only installed if it is named here
+    ZephyrCompilers,
     /// ESP-IDF with its compilers. Only installed if it is named here
     EspIdf,
     /// Espressif's emulator for ESP-IDF, on Linux. The system may ask for your password
@@ -1141,6 +1143,7 @@ impl From<Download> for tools::Tool {
             Download::PicoSdk => Self::PicoSdk,
             Download::PicoTools => Self::PicoTools,
             Download::Zephyr => Self::Zephyr,
+            Download::ZephyrCompilers => Self::ZephyrCompilers,
             Download::EspIdf => Self::EspIdf,
             Download::EspEmulator => Self::EspEmulator,
             Download::ProbeRules => Self::ProbeRules,
@@ -1272,6 +1275,13 @@ pub enum TestsCommand {
         /// emulated, or the emulated one that is most like it
         #[arg(long)]
         board: Option<String>,
+        /// Run them on the connected board of the project. Each test replaces
+        /// the program on it
+        #[arg(long)]
+        device: bool,
+        /// The serial port of this board. Without it, that of the project
+        #[arg(long, requires = "device")]
+        port: Option<String>,
         /// Names of tests, such as app.first. All without this
         tests: Vec<String>,
     },

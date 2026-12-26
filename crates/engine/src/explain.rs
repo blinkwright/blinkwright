@@ -45,10 +45,34 @@ pub(crate) fn zephyr(folder: &Path, workspace: Option<&Path>, output: &str) -> E
             explained.modules.join(", ")
         ));
     }
+    let has_riscv = tools::can_have_riscv(folder);
+    explained.hints.extend(no_riscv(output, has_riscv));
     explained.hints.extend(memory(output, true));
     explained.hints.extend(reader.devices(output));
     explained.hints.extend(reader.library(output));
     explained
+}
+
+/// The compiler for Arm gets the options of a RISC-V core.
+fn no_riscv(output: &str, is_installed: bool) -> Option<String> {
+    let mut lines = output.lines();
+    let is_it = |line: &str| line.contains("arm-") && line.contains("-mabi=ilp32");
+    if !lines.any(is_it) {
+        return None;
+    }
+    let what = match is_installed {
+        // Only the own command of a project does not begin again by itself.
+        true => {
+            "The build still uses the compiler of the last time, which only builds for Arm. Add \
+             `-p always` after `west build` in the build command, build once, and take it out again."
+        }
+        false => {
+            "One core of this chip is a RISC-V, and the compiler here only builds for Arm. Install \
+             Zephyr's compilers in Project settings → What it needs, or with `blinkwright needs \
+             --install`."
+        }
+    };
+    Some(what.into())
 }
 
 /// What the build of any other project means.

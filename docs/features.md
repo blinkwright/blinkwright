@@ -2,7 +2,7 @@
 
 # Features
 
-**198 of 216 done**, 7 in preview. The order of work is in the [roadmap](roadmap.md).
+**199 of 216 done**, 7 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -111,7 +111,7 @@
 
 ## Nordic, ESP32 and Zephyr
 
-29 of 34 done
+30 of 34 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -132,7 +132,7 @@
 | Zephyr: completion, explanations and errors in prj.conf<br><sub>From the Kconfig of the project, after the first build. Errors appear when the file is saved. Tried with Zephyr 4.5 on macOS</sub> | [● Done](../apps/gui/src/zephyr_help/options.rs) | Zephyr without a second IDE |
 | Zephyr: divide the flash in partitions, with MCUboot and settings<br><sub>The slots share what is left, and Zephyr's own library checks the result. If the project builds MCUboot, that gets the same partitions. Partitions with others inside, as for TF-M, can only be looked at. Tested with MCUboot on an nRF54L15-DK</sub> | [● Done](../crates/engine/src/devicetree/mod.rs) | Zephyr without a second IDE |
 | Zephyr: several builds side by side, with their own board, overlays and options<br><sub>Each profile has a folder of its own, so none begins anew when you go back to it. Changed options go into the file of the profile. Tried with real builds for three boards, also with MCUboot</sub> | [● Done](../apps/cli/tests/starters.rs) | Zephyr without a second IDE |
-| Zephyr: programs for several cores and with MCUboot through sysbuild, and signed images<br><sub>Shows the programs of a build and who can sign an update, and makes a key. Built for the nRF5340-DK with the nRF Connect SDK 3.4.2 on macOS, not run on it. A program for a core with a debug port of its own cannot be written yet</sub> | ◐ Preview | Zephyr without a second IDE |
+| Zephyr: programs for several cores and with MCUboot through sysbuild, and signed images<br><sub>Shows the programs of a build and who can sign an update, and makes a key. Built for the nRF5340-DK with the nRF Connect SDK 3.4.2 on macOS, not run on it. Both cores of an nRF54L15-DK run their programs, and the compilers for its RISC-V core can be installed, except on Windows. A program for a core with a debug port of its own cannot be written yet</sub> | ◐ Preview | Zephyr without a second IDE |
 | Zephyr: explain errors of the devicetree and of Kconfig, and lead to the place<br><sub>Also what is missing in Zephyr, in the C library or in the memory. Nine kinds of errors were made on purpose with Zephyr 4.5 on macOS</sub> | [● Done](../crates/engine/src/explain/tests.rs) | Zephyr without a second IDE |
 | Install and choose versions of the nRF Connect SDK for each project<br><sub>From 2.8.0 on, about 3 GB each. Version 3.4.3 was installed on macOS and built a program, and a project of 2025 was built unchanged with 2.9.1. On Windows, 3.4.3 was installed too and built a program. Not tried on Linux</sub> | [● Done](../crates/client/src/sdk.rs) | Zephyr without a second IDE |
 | Find the modules of Zephyr that a project needs, and install a missing one with a button<br><sub>Those of its options in prj.conf and those that the last build missed. SEGGER and MCUboot were installed with west on macOS, in the window and on the command line, and then built. Not tried on Windows and Linux</sub> | [● Done](../crates/tools/src/modules.rs) | Zephyr without a second IDE |
@@ -140,7 +140,7 @@
 | Zephyr: update a device over its serial port with MCUmgr, without a probe<br><sub>Also prepares a project for it. Tested on an nRF52-DK and an nRF54L15-DK with the nRF Connect SDK 3.4.2: updated, went back, kept the new program, and was cut off in the middle</sub> | [● Done](../crates/mcumgr/tests/zephyr.rs) | Zephyr without a second IDE |
 | Zephyr: update a device over Bluetooth | ○ Planned | Zephyr without a second IDE |
 | Zephyr: write tests and run them with Twister on an emulated board<br><sub>Leads to the line that failed. Tried with Zephyr 4.5.1 and the nRF Connect SDK 3.4.2 and 2.9.1 on macOS. Not tried on Windows and Linux</sub> | [● Done](../crates/engine/tests/twister.rs) | Zephyr without a second IDE |
-| Zephyr: run tests with Twister on a real board | ○ Planned | Zephyr without a second IDE |
+| Zephyr: run tests with Twister on a real board<br><sub>On the board of the project, through its debug probe and serial port. Tested on an nRF52-DK and an nRF54L15-DK with the nRF Connect SDK 3.4.2 on macOS. Needs Zephyr 4.4 or newer, and not for an ESP32 yet</sub> | [● Done](../crates/project/src/zephyr/twister.rs) | Zephyr without a second IDE |
 | ESP32: program through USB or a serial port<br><sub>Through Espressif's own tools. Tested on an ESP32-C6 both ways, on an original ESP32 through its serial port, and on an emulated ESP32-C3</sub> | [● Done](../crates/engine/tests/esp.rs) | Nordic, ESP32 and Zephyr |
 | ESP32: open and build ESP-IDF projects<br><sub>With the installed ESP-IDF. Built, programmed and debugged on an ESP32-C6. Built also for the ESP32, the C3 and the S3</sub> | [● Done](../crates/project/src/system.rs) | Nordic, ESP32 and Zephyr |
 | ESP32: serial monitor that explains a crash with source lines<br><sub>Tested on an ESP32-C6: the lines of a crash were right</sub> | [● Done](../crates/engine/tests/session.rs) | Nordic, ESP32 and Zephyr |

@@ -103,7 +103,7 @@ pub(crate) fn open(
             probe: Box::new(probe_emulator::Emulator::open(&options.chip, loader)?),
         });
     }
-    let info = choose(probe::list()?, &project.debug.probe, &options.chip)?;
+    let info = find(project)?;
     if info.kind != ProbeKind::JLink {
         // SEGGER's library brings its own loaders.
         options.loader = loaders::needed(folder, project, files)?;
@@ -131,6 +131,11 @@ pub(crate) fn open(
         id: info.id,
         probe,
     })
+}
+
+/// The probe that the project wants.
+pub(crate) fn find(project: &Project) -> Result<ProbeInfo> {
+    choose(probe::list()?, &project.debug.probe, &project.target.chip)
 }
 
 /// Never guesses when several probes are connected.

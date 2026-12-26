@@ -1588,6 +1588,7 @@ fn doctor(folder: &Path, json: bool) {
                 match tool {
                     Tool::PicoSdk => "pico-sdk",
                     Tool::PicoTools => "pico-tools",
+                    Tool::ZephyrCompilers => "zephyr-compilers",
                     Tool::EspEmulator => "esp-emulator",
                     Tool::ProbeRules => "probe-rules",
                     _ => "llvm",
@@ -1890,10 +1891,20 @@ impl Session {
                 });
             }
             Command::Tests {
-                command: Some(TestsCommand::Run { board, tests }),
+                command:
+                    Some(TestsCommand::Run {
+                        board,
+                        device,
+                        port,
+                        tests,
+                    }),
             } => {
-                let board = board.unwrap_or_default();
-                let report = self.long_call(api::RunTests { tests, board })?;
+                let report = self.long_call(api::RunTests {
+                    tests,
+                    board: board.unwrap_or_default(),
+                    device,
+                    port: port.unwrap_or_default(),
+                })?;
                 self.show(&report, output::test_report);
                 return Ok(report.success);
             }

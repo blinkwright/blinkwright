@@ -2300,26 +2300,20 @@ const TOOLS: &[Tool] = &[
         name: "run_tests",
         title: "Run the tests",
         level: Level::Control,
-        description: "Build and run the tests of a Zephyr project with Twister on an emulated board, without touching the chip. Can take minutes. `success` is true only if at least one test passed and nothing went wrong: `only_built` and `skipped` tests prove nothing, and `problem` tells why nothing ran. Tell the user on which `board` they ran. Failed tests come first, with their place and the end of the log.",
+        description: "Build and run the tests of a Zephyr project with Twister on an emulated board, without touching the chip. With `device` they run on the connected board and replace its program: ask the user first. Can take minutes. `success` is true only if at least one test passed and nothing went wrong: `only_built` and `skipped` tests prove nothing, and `problem` tells why nothing ran. Tell the user on which `board` they ran. Failed tests come first, with their place and the end of the log.",
         properties: || {
             json!({
                 "tests": {"type":"array","items":{"type":"string"},"description":"Names of list_tests. All without this"},
                 "board": text("Zephyr's name of a board. Without it, that of the project or an emulated one"),
+                "device": {"type":"boolean","description":"Run them on the connected board of the project. Default false"},
+                "port": text("The serial port of this board. Without it, that of the project"),
             })
         },
         required: &[],
         run: |chip, arguments| {
-            #[derive(Deserialize)]
-            #[serde(deny_unknown_fields)]
-            struct Wanted {
-                #[serde(default)]
-                tests: Vec<String>,
-                #[serde(default)]
-                board: String,
-            }
-            let Wanted { tests, board } = read(arguments)?;
+            let wanted: RunTests = read(arguments)?;
             chip.take_build_output();
-            let mut report = chip.ask(RunTests { tests, board })?;
+            let mut report = chip.ask(wanted)?;
             let output = chip.take_build_output();
             let all = report.suites.len();
             report.suites.sort_by_key(|suite| {

@@ -15,7 +15,7 @@ use std::{
 };
 
 use api::{BoardEntry, BuildReport, Problem};
-use project::System;
+use project::{Project, System};
 use settings::hooks::{FailurePolicy, Stage};
 use tools::Environment;
 
@@ -241,6 +241,18 @@ impl Job {
         }
         if built {
             tools::note_missing_modules(&self.folder, &[]);
+            let project = Project::load(&self.folder)
+                .unwrap_or_default()
+                .with_profile();
+            if let Some(name) = project::zephyr::images::never_started(&self.folder, &project) {
+                let text = format!(
+                    "The program {name} will be on the chip, but nothing starts its core. Switch \
+                     this on in the program of the main core, for example with the snippet \
+                     nordic-flpr: add `set({}_SNIPPET nordic-flpr CACHE STRING \"\" FORCE)` to sysbuild.cmake.\n",
+                    self.folder.file_name().unwrap_or_default().display()
+                );
+                worker.send(Incoming::Output(text)).ok();
+            }
         } else {
             can_allow_long_paths = crate::explain::can_allow_long_paths(&self.folder, &output.text);
             self.explain(&output.text, &mut diagnostics, worker);
@@ -485,6 +497,7 @@ pub(crate) fn for_this_zephyr(folder: &Path, command: String) -> String {
     let used = entry("ZEPHYR_BASE").and_then(|used| real(Path::new(&used)));
     let now = tools::zephyr_workspace(folder).and_then(|now| real(&now.join("zephyr")));
     let is_other = entry("ZEPHYR_BASE").is_some() && now.is_some() && used != now;
+    let is_other = is_other || has_other_compiler(folder) || is_sysbuild_newer(folder);
     if !is_other && !crate::devicetree::bootloader_lacks_overlay(folder) {
         return command;
     }
@@ -505,6 +518,39 @@ pub(crate) fn for_this_zephyr(folder: &Path, command: String) -> String {
         Some(board) => format!("west build -p always -b {board}{rest}"),
         None => command,
     }
+}
+
+/// Sysbuild gives the programs their settings only once, so a change of this
+/// file, such as another snippet, would do nothing without a word.
+fn is_sysbuild_newer(folder: &Path) -> bool {
+    let time = |path: PathBuf| path.metadata().and_then(|data| data.modified()).ok();
+    let changed = time(folder.join("sysbuild.cmake"));
+    let built = time(tools::output_folder(folder).join("CMakeCache.txt"));
+    changed
+        .zip(built)
+        .is_some_and(|(changed, built)| changed > built)
+}
+
+/// CMake keeps the first compiler for ever. With several programs, each has a
+/// folder and a cache of its own.
+fn has_other_compiler(folder: &Path) -> bool {
+    const NAME: &str = "ZEPHYR_TOOLCHAIN_VARIANT";
+    let build = tools::output_folder(folder);
+    let images = std::fs::read_dir(&build).into_iter().flatten().flatten();
+    let folders = images.map(|image| image.path()).chain([build]);
+    let before: Vec<_> = folders
+        .filter_map(|image| {
+            let cache = std::fs::read_to_string(image.join("CMakeCache.txt")).ok()?;
+            let mut lines = cache.lines().filter(|line| line.starts_with(NAME));
+            let value = lines.find_map(|line| line.split_once('='))?.1;
+            (!value.is_empty()).then(|| value.to_owned())
+        })
+        .collect();
+    let now = tools::zephyr(folder, None).ok().and_then(|environment| {
+        let mut all = environment.variables.into_iter();
+        all.find_map(|(name, value)| (name == NAME).then_some(value))
+    });
+    now.is_some_and(|now| before.iter().any(|name| *name != now.to_string_lossy()))
 }
 
 /// Whether the project says itself where the SDK of the Pico is.
@@ -1008,6 +1054,16 @@ mod tests {
         let own = app.join("sysbuild/mcuboot.overlay").display().to_string();
         let cache = format!("DTC_OVERLAY_FILE:STRING={own}\n");
         std::fs::write(app.join("build/mcuboot/CMakeCache.txt"), cache).unwrap();
+        assert_eq!(with(&same, command), command);
+
+        // Settings for its programs that changed since.
+        let sysbuild = app.join("sysbuild.cmake");
+        let file = std::fs::File::create(&sysbuild).unwrap();
+        let day = std::time::Duration::from_secs(86_400);
+        let now = std::time::SystemTime::now();
+        file.set_modified(now + day).unwrap();
+        assert_eq!(with(&same, command), anew);
+        file.set_modified(now - day).unwrap();
         assert_eq!(with(&same, command), command);
         std::fs::remove_dir_all(root).unwrap();
     }

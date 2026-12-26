@@ -394,6 +394,7 @@ Keep direct USB debug and ST's installed CLI for STM32 programming with verifica
 - **An emulated board is the default.** It needs no hardware, and a beginner gets a result in one click. Which boards are emulated is read from the installed Zephyr.
 - **Only tests that ran count.** Zephyr 3.7 writes `passed` also for those that it only built. Blinkwright shows them as *Only built*, and a run without a passed test is never a success.
 - **Its Python packages go into Blinkwright's folder** and reach Twister through `PYTHONPATH`, so the user's Zephyr stays as it is.
+- **Blinkwright writes the tests to a real board**, not the program that Zephyr would take. That one would have to be installed, and does not know which probe is in use. Twister starts Blinkwright for each test, which runs in a session of its own, so that stopping the tests does not cut off the writing.
 - **The first test is named `testcase.yaml`**, because only Zephyr 4.5 and newer know `tests.yaml`.
 
 ## 39. Updates with our own MCUmgr
@@ -413,3 +414,12 @@ Keep direct USB debug and ST's installed CLI for STM32 programming with verifica
 - **Blinkwright answers no**, for every chip, and says that the chip is locked. Whoever attaches wants to see what is there.
 - **Only `erase` answers yes**, after the user has confirmed what is lost. An assistant cannot do it.
 - **Afterwards an nRF52 stays open**, because its setting is written. Otherwise the user would have to erase it after each loss of power, and would learn to click the question away. Older revisions take the same value for a lock, so the revision is read first.
+
+## 41. Zephyr's compilers for chips with two kinds of cores
+
+**Decided, 26 December 2026.** An nRF54L has a small RISC-V core beside its Arm one, and one build makes the programs for both. Only Zephyr's own compilers can do that: neither Arm's nor Espressif's knows this core.
+
+- **They are a package of their own in Blinkwright's folder**, with fixed versions and checksums. `west sdk install` would do the same, but changes the Zephyr of the user and does not put them where it is told.
+- **Only projects that need them use them.** What a project says about its cores, or its last build, decides. All others keep the compiler they had, so nothing about their programs changes.
+- **An SDK of the user comes first** if it can build for RISC-V.
+- **Not for Windows and Macs with Intel processors yet.** Zephyr has no files for these Macs any more, and those for Windows are 7z archives, which nothing in Blinkwright unpacks. There, the page says which SDK is needed.

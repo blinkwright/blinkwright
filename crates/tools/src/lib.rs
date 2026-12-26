@@ -19,6 +19,7 @@ mod sources;
 mod twister;
 mod version;
 mod workspaces;
+mod zephyr_compilers;
 
 use std::{
     env,
@@ -65,6 +66,7 @@ pub use workspaces::{
     ZephyrInstallation, named_zephyr, output_folder, wanted_zephyr, zephyr_installations,
     zephyr_name, zephyr_workspace,
 };
+pub use zephyr_compilers::{can_have_riscv, fits as takes_compilers, is_small_core, needs_riscv};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -111,6 +113,8 @@ pub enum Tool {
     PicoTools,
     /// With its modules for Nordic's chips and a compiler.
     Zephyr,
+    /// Zephyr's own ones for Arm and RISC-V.
+    ZephyrCompilers,
     EspIdf,
     /// Espressif's own QEMU, with the libraries that Linux may lack.
     EspEmulator,
@@ -150,7 +154,7 @@ impl Group {
 
 impl Tool {
     /// In the order of the groups.
-    pub const ALL: [Self; 39] = [
+    pub const ALL: [Self; 40] = [
         Self::Compiler,
         Self::Cmake,
         Self::Ninja,
@@ -185,6 +189,7 @@ impl Tool {
         Self::PicoSdk,
         Self::PicoTools,
         Self::Zephyr,
+        Self::ZephyrCompilers,
         Self::EspIdf,
         Self::EspEmulator,
         Self::Emulator,
@@ -217,9 +222,12 @@ impl Tool {
             Self::Compiler | Self::Cmake | Self::Ninja | Self::Clangd => Group::Basics,
             Self::JLink | Self::StProgrammer | Self::ProbeRules => Group::Probes,
             Self::CubeMx | Self::CubeMx2 => Group::St,
-            Self::PicoSdk | Self::PicoTools | Self::Zephyr | Self::EspIdf | Self::EspEmulator => {
-                Group::Frameworks
-            }
+            Self::PicoSdk
+            | Self::PicoTools
+            | Self::Zephyr
+            | Self::ZephyrCompilers
+            | Self::EspIdf
+            | Self::EspEmulator => Group::Frameworks,
             _ => Group::Extras,
         }
     }
@@ -236,6 +244,7 @@ impl Tool {
                     | Self::PicoSdk
                     | Self::PicoTools
                     | Self::Zephyr
+                    | Self::ZephyrCompilers
                     | Self::EspIdf
                     | Self::EspEmulator
                     | Self::ProbeRules
@@ -258,6 +267,7 @@ impl Tool {
             Self::PicoSdk => "Pico SDK",
             Self::PicoTools => "Pico tools",
             Self::Zephyr => "Zephyr",
+            Self::ZephyrCompilers => "Zephyr compilers",
             Self::EspIdf => "ESP-IDF",
             Self::EspEmulator => "ESP32 emulator",
             Self::ProbeRules => "Rules for probes",
@@ -281,6 +291,9 @@ impl Tool {
             Self::PicoSdk => "Optional, for the Raspberry Pi Pico",
             Self::PicoTools => "Optional, picotool and pioasm, which the Pico SDK builds with",
             Self::Zephyr => "Optional, for Nordic's chips, with a compiler. Needs 3 GB",
+            Self::ZephyrCompilers => {
+                "Optional, for the small RISC-V core of an nRF54. Needs 2.5 GB"
+            }
             Self::EspIdf => "Optional, for all ESP32 chips, with compilers. Needs 6 GB",
             Self::EspEmulator => "Optional, runs programs for the ESP32, C3 and S3 without a board",
             Self::ProbeRules => "Optional, lets you use ST-LINK and ESP32 boards on Linux",
@@ -304,6 +317,7 @@ impl Tool {
             Self::PicoSdk => "https://github.com/raspberrypi/pico-sdk",
             Self::PicoTools => "https://github.com/raspberrypi/pico-sdk-tools",
             Self::Zephyr => "https://docs.zephyrproject.org/latest/develop/getting_started/",
+            Self::ZephyrCompilers => "https://github.com/zephyrproject-rtos/sdk-ng/releases",
             Self::EspIdf => "https://docs.espressif.com/projects/esp-idf/en/stable/",
             Self::EspEmulator => "https://github.com/espressif/qemu",
             Self::ProbeRules => "https://github.com/blinkwright/blinkwright",
@@ -327,6 +341,7 @@ impl Tool {
             Self::PicoSdk => &[pico::START],
             Self::PicoTools => &["picotool"],
             Self::Zephyr => &["zephyr/VERSION"],
+            Self::ZephyrCompilers => &[zephyr_compilers::START],
             Self::EspIdf => &["esp-idf/tools/idf.py"],
             Self::EspEmulator => &linux::EMULATORS,
             Self::ProbeRules => &[linux::RULES],
@@ -353,6 +368,7 @@ pub(crate) fn sources(tool: Tool, os: &str, arch: &str) -> Option<sources::Sourc
     match tool {
         Tool::PicoTools => pico::pico_tools(os, arch),
         Tool::PicoSdk => Some(pico::PICO_SDK),
+        Tool::ZephyrCompilers => zephyr_compilers::sources(os, arch),
         _ => Some(cube::package(tool)?.sources),
     }
 }
@@ -371,6 +387,11 @@ pub fn find(tool: Tool, configured: Option<&Path>) -> Option<PathBuf> {
         Tool::Zephyr => {
             let folder = zephyr_workspace(&install::tools_folder()?)?;
             return Some(folder.join("zephyr/VERSION"));
+        }
+        // Only the package. An SDK of the user is found with Zephyr.
+        Tool::ZephyrCompilers => {
+            let file = install::folder(tool)?.join(zephyr_compilers::START);
+            return file.is_file().then_some(file);
         }
         Tool::EspIdf => return Some(esp_idf()?.folder.join("tools/idf.py")),
         Tool::EspEmulator => return linux::emulator(),

@@ -40,6 +40,7 @@ mod socket;
 mod stack;
 mod steps;
 mod terminal;
+mod test_writer;
 mod threads;
 mod timeline;
 mod timing;
@@ -57,6 +58,7 @@ pub use detect::{FoundTarget, has_probe, targets as find_targets};
 pub use probe_jlink::{ARGUMENT as JLINK_HELPER, serve as serve_jlink};
 pub use server::serve;
 pub use socket::{address, addresses, connect as connect_socket, connect_address, socket_name};
+pub use test_writer::write_test;
 
 type Result<T> = std::result::Result<T, Error>;
 

@@ -53,6 +53,8 @@ impl Tests {
 
     fn all() -> RunTests {
         RunTests {
+            device: false,
+            port: String::new(),
             tests: Vec::new(),
             board: String::new(),
         }

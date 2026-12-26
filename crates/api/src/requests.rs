@@ -148,6 +148,12 @@ requests! {
         /// The one of the project without this, or an emulated one instead.
         #[serde(default)]
         board: String,
+        /// On the board that is connected. Each test replaces its program.
+        #[serde(default)]
+        device: bool,
+        /// The serial port of the device. That of the project without this.
+        #[serde(default)]
+        port: String,
     } -> TestReport;
 
     /// Request cancellation of compilation, tests or the update of a device. Never stops a flash operation.
@@ -737,6 +743,8 @@ pub struct ProjectTests {
     pub problem: String,
     /// All that can run tests on this computer, the best one first.
     pub boards: Vec<String>,
+    /// The board of the project, if tests can run on it when it is connected.
+    pub device: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -752,6 +760,8 @@ pub struct TestBoard {
     pub name: String,
     /// Otherwise the tests are only built.
     pub runs: bool,
+    /// A board on the desk, not an emulated one.
+    pub real: bool,
     /// Why it is not simply the board of the project. Empty if it is.
     pub note: String,
 }

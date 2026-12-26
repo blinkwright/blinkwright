@@ -383,6 +383,9 @@ fn start(folder: &Path) -> io::Result<Stream> {
 /// Runs the engine if this program was started for that. Returns `None` in a
 /// normal start.
 pub fn run_engine() -> Option<io::Result<()>> {
+    if let Some(written) = engine::write_test() {
+        return Some(written.map_err(io::Error::other));
+    }
     let mut arguments = std::env::args_os().skip(1);
     let mode = arguments.next()?;
     if mode == engine::JLINK_HELPER {

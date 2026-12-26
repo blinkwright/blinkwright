@@ -91,6 +91,8 @@ Without `--record`, the exit code tells whether a check failed, for automated te
 | `window` | An hour of work in the window: edit, build, debug, live values, plot |
 | `locked` | Lock the chip of Nordic. Attaching, debugging and uploading change nothing and say why. `erase` with the name of the chip opens it |
 | `serial-update` | Zephyr with MCUboot: send an update over the serial port, only to try it, to keep it, and cut off in the middle |
+| `twister` | Run tests of a Zephyr project on the board: one that passes, one that fails and one that crashes |
+| `second-core` | Write the programs of both cores of an nRF54L together. Each prints on its own port |
 
 No result has these yet: `unplug-probe`, `power-off`, `sleep`, `crash`, `serial`, `window`.
 
@@ -102,13 +104,13 @@ No result has these yet: `unplug-probe`, `power-off`, `sleep`, `crash`, `serial`
 
 `nrf52-jlink` · nRF52832_xxAA · J-Link, SEGGER library 10.14 at 4000 kHz, 3300 mV · version 0.3.1+46 · macos aarch64
 
-● program · ● verify · ● registers · ● memory · ● step · ● stack · ● breakpoint · ● live · ● live-memory · ● watchpoint · ● halt · – threads · ● peripherals · – options · ● swo · ● accesses · ● timeline · – restart · ● fault · ● reset · ● attach · ● swo-left · ● attach-memory · – serial-reset · ● locked · ● serial-update
+● program · ● verify · ● registers · ● memory · ● step · ● stack · ● breakpoint · ● live · ● live-memory · ● watchpoint · ● halt · – threads · ● peripherals · – options · ● swo · ● accesses · ● timeline · – restart · ● fault · ● reset · ● attach · ● swo-left · ● attach-memory · – serial-reset · ● locked · ● serial-update · ● twister
 
 ### nRF54L15-DK with Zephyr, 2026-12-26
 
 `nrf54-jlink` · nRF54L15_M33 · J-Link, SEGGER library 10.14 at 4000 kHz, 3300 mV · version 0.3.1+46 · macos aarch64
 
-● program · ● verify · ● registers · ● memory · ● step · ● stack · ● breakpoint · ● live · ● live-memory · ● watchpoint · ● halt · ● threads · ● peripherals · – options · – swo · – accesses · – timeline · – restart · ● fault · ● reset · ● attach · – swo-left · ● attach-memory · – serial-reset · ● locked · ● serial-update
+● program · ● verify · ● registers · ● memory · ● step · ● stack · ● breakpoint · ● live · ● live-memory · ● watchpoint · ● halt · ● threads · ● peripherals · – options · – swo · – accesses · – timeline · – restart · ● fault · ● reset · ● attach · – swo-left · ● attach-memory · – serial-reset · ● locked · ● serial-update · ● twister · ● second-core
 
 ### NUCLEO-F446RE, 2026-12-24
 

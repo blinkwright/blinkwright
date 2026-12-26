@@ -7,8 +7,8 @@ use api::{
 };
 use gpui_kit::{
     component::{
-        ActiveTheme as _, Icon, IconName, Sizable as _, WindowExt as _,
-        button::{Button, ButtonVariants as _},
+        ActiveTheme as _, Icon, IconName, Selectable as _, Sizable as _, WindowExt as _,
+        button::{Button, ButtonGroup, ButtonVariants as _},
         h_flex,
         menu::{DropdownMenu as _, PopupMenuItem},
         notification::Notification,
@@ -33,6 +33,8 @@ pub(crate) struct TestsView {
     known: Option<ProjectTests>,
     /// Chosen by the user. Empty for the one that fits.
     board: String,
+    /// On the board of the project, which is connected.
+    device: bool,
     /// The source of the test that was just made.
     created: Option<String>,
     report: Option<TestReport>,
@@ -52,6 +54,7 @@ pub(crate) fn new(workbench: &Entity<Workbench>, cx: &mut App) -> Entity<TestsVi
         workbench,
         known: None,
         board: String::new(),
+        device: false,
         created: None,
         report: None,
         problem: None,
@@ -103,12 +106,18 @@ fn summary(report: &TestReport) -> (Tone, String, String) {
     }
     if report.success {
         let passed = count(counts.passed as usize, "test passed", "tests passed");
-        let detail = format!("{place} A real board can still behave differently.");
+        let detail = match report.board.real {
+            true => format!("{place} The board keeps the last test. Upload your program again."),
+            false => format!("{place} A real board can still behave differently."),
+        };
         return (Tone::Good, passed, detail);
     }
     if wrong > 0 {
         let failed = count(wrong, "test failed", "tests failed");
-        let detail = format!("{} passed. {place}", counts.passed);
+        let detail = match report.problem.as_str() {
+            "" => format!("{} passed. {place}", counts.passed),
+            problem => problem.to_owned(),
+        };
         return (Tone::Danger, failed, detail);
     }
     let detail = match report.problem.as_str() {
@@ -191,7 +200,13 @@ impl TestsView {
         (self.problem, self.report, self.runs) = (None, None, true);
         let request = RunTests {
             tests: Vec::new(),
-            board: self.board.clone(),
+            board: if self.device {
+                String::new()
+            } else {
+                self.board.clone()
+            },
+            device: self.device,
+            port: String::new(),
         };
         crate::debug::ask(&self.session.clone(), request, answer, cx);
         cx.notify();
@@ -289,7 +304,7 @@ impl TestsView {
             number => format!("{number} tests are ready"),
         };
         match &known.board {
-            None if self.board.is_empty() => page.status(
+            None if self.board.is_empty() && !self.device => page.status(
                 Tone::Warning,
                 "No board can run the tests",
                 known.problem.clone(),
@@ -302,6 +317,9 @@ impl TestsView {
     }
 
     fn where_it_runs(&self, known: &ProjectTests) -> String {
+        if let Some(board) = known.device.as_ref().filter(|_| self.device) {
+            return format!("Tests run on your {board}. Each test replaces the program on it.");
+        }
         match (&known.board, self.board.as_str()) {
             (Some(board), "") if !board.note.is_empty() => board.note.clone(),
             (Some(board), "") => format!("They run on {}, which is emulated.", board.name),
@@ -309,9 +327,30 @@ impl TestsView {
         }
     }
 
+    /// The computer or the board on the desk. Only if both are possible.
+    fn places(&self, known: &ProjectTests, cx: &Context<Self>) -> Option<Div> {
+        known.device.as_ref().filter(|_| !self.runs)?;
+        let choice = |id: &'static str, label: &'static str, device: bool| {
+            Button::new(id)
+                .small()
+                .outline()
+                .label(label)
+                .selected(self.device == device)
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    (this.device, this.report) = (device, None);
+                    cx.notify();
+                }))
+        };
+        let choices = ButtonGroup::new("test-place")
+            .child(choice("on-computer", "This computer", false))
+            .child(choice("on-device", "Connected board", true));
+        let line = h_flex().flex_none().gap_3();
+        Some(line.child(muted("Run on", cx)).child(choices))
+    }
+
     /// Another emulated board, for those who know why.
     fn boards(&self, known: &ProjectTests, cx: &Context<Self>) -> Option<Div> {
-        if known.boards.is_empty() || self.runs {
+        if known.boards.is_empty() || self.runs || self.device {
             return None;
         }
         let (view, chosen, boards) = (cx.entity(), self.board.clone(), known.boards.clone());
@@ -524,7 +563,8 @@ impl Render for TestsView {
             .as_ref()
             .filter(|report| !self.runs && !report.board.note.is_empty())
             .map(|report| note(Tone::Info, "", report.board.note.clone(), cx).flex_none());
-        page.body(instead)
+        page.body(self.places(&known, cx))
+            .body(instead)
             .body(body)
             .body(self.boards(&known, cx).filter(|_| shows_details(cx)))
             .details(cx)
@@ -537,6 +577,12 @@ impl TestsView {
     #[cfg(test)]
     pub(crate) fn is_ready(&self) -> bool {
         self.known.is_some() && !self.runs
+    }
+
+    #[cfg(feature = "measure")]
+    pub(crate) fn use_device(&mut self, cx: &mut Context<Self>) {
+        self.device = true;
+        cx.notify();
     }
 
     #[cfg(feature = "measure")]
@@ -577,6 +623,7 @@ mod checks {
             board: TestBoard {
                 name: "mps2/an386".into(),
                 runs: true,
+                real: false,
                 note: String::new(),
             },
             counts: TestCounts {

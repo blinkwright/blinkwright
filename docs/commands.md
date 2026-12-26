@@ -831,7 +831,7 @@ blinkwright packages [remove <id>]          Installed packages with their size, 
 blinkwright init [--chip <name> | --board <name>] [--probe <id>] [--interface swd|jtag] [--speed <kHz>]
 blinkwright doctor                          Which programs are installed, and their versions
 blinkwright install --board ID              Install missing managed tools for this starter
-blinkwright install [tool]...               Download the missing ones: compiler, cmake, ninja, clangd. `llvm`, `zephyr`, `esp-idf`, `pico-sdk`, `pico-tools`, `cube-f0` and `cube-f4` only by name, and on Linux `esp-emulator` and `probe-rules`
+blinkwright install [tool]...               Download the missing ones: compiler, cmake, ninja, clangd. `llvm`, `zephyr`, `zephyr-compilers`, `esp-idf`, `pico-sdk`, `pico-tools`, `cube-f0` and `cube-f4` only by name, and on Linux `esp-emulator` and `probe-rules`
 blinkwright probes
 blinkwright find-target                     Which boards and chips are connected
 blinkwright allow-long-paths                Windows: let compilers use deep folders, asks for an administrator
@@ -1007,7 +1007,9 @@ blinkwright images new-key    # a key of your own that signs updates
 
 Without a key of your own, MCUboot signs with one that everybody can download, so anybody could put a program on your device. `new-key` writes `keys/signing.pem`, names it in `sysbuild.conf`, and keeps it out of Git. It never replaces a key. Keep a copy in a safe place: without it, nobody can update devices that have your bootloader. Devices with the old bootloader need the new one once.
 
-A program for a core with a debug port of its own is shown, but Blinkwright cannot write it yet. MCP has `list_images` and `create_signing_key`.
+The small RISC-V core of an nRF54L gets its program together with the main one. The compiler for Arm cannot build it, so *Project settings → What it needs* offers the *Zephyr compilers* if they are missing. They are 317 MB to download and need 2.5 GB. On Windows, and for a Zephyr that asks for an SDK before version 1, install the Zephyr SDK with the toolchain for RISC-V instead. The main program has to start the small core. If it does not, the build says so, and which line does it.
+
+A program for a core with a debug port of its own, such as the network core of an nRF5340, is shown, but Blinkwright cannot write it yet. MCP has `list_images` and `create_signing_key`.
 
 ### Update a device without a probe
 
@@ -1040,7 +1042,8 @@ blinkwright tests run                      # all of them
 blinkwright tests run --board mps2/an521/cpu0 app.first
 ```
 
-- **They run on this computer.** If the board of the project is not emulated by QEMU, they run on an emulated one with an Arm chip, and Blinkwright says which. For another board that you name, the tests are only built. Real boards do not run them yet.
+- **They run on this computer.** If the board of the project is not emulated by QEMU, they run on an emulated one with an Arm chip, and Blinkwright says which. For another board that you name, the tests are only built.
+- **Or on the board of the project.** `blinkwright tests run --device`, or **Connected board** on the page, writes each test to the chip with the debug probe and reads its serial port. The board keeps the last test, so upload your program again. If the board has several serial ports, `--port` or the project settings name the one of the program. Zephyr 4.4 or newer can do this, and an ESP32 not yet.
 - **Nothing that ran is no success.** If all tests were left out or only built, the command ends with 1, as if one had failed.
 - The first run installs the Python packages that Twister needs into Blinkwright's own folder. Zephyr itself stays as it is.
 - All logs are in `twister-out`, which Git ignores. `blinkwright cancel-build` stops the tests, and so does the end of the program that started them.
@@ -1234,7 +1237,7 @@ The assistant works in the same session as the window, so you see each stop and 
 | `list_device_images` | Observe | The programs that a running device has |
 | `keep_device_image` | Modify | Keeps the program that runs, so the bootloader does not go back |
 | `list_tests` | Observe | The tests of a Zephyr project, and the board that would run them |
-| `run_tests` | Control | Builds and runs `tests`, or all, with Twister on an emulated board or on `board`. What failed comes first, with its line |
+| `run_tests` | Control | Builds and runs `tests`, or all, with Twister on an emulated board or on `board`. With `device`, on the connected board of the project. What failed comes first, with its line |
 | `create_test` | Modify | Writes a first test. Never replaces a file |
 | `show_partitions` | Observe | How the flash of a Zephyr project is divided |
 | `change_partitions` | Modify | Resizes, places, adds or removes partitions, also for MCUboot, and tells what chips in use would lose. `save: false` only tries |

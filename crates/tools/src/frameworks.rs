@@ -13,8 +13,8 @@ use std::{
 use serde_json::Value;
 
 use crate::{
-    Tool, children, find, nordic, platforms, program, search_path, wanted_zephyr, zephyr_name,
-    zephyr_workspace,
+    Tool, children, find, needs_riscv, nordic, platforms, program, search_path, wanted_zephyr,
+    zephyr_compilers, zephyr_name, zephyr_workspace,
 };
 
 /// Git Bash sets it. ESP-IDF then refuses to work, although its programs for
@@ -109,23 +109,48 @@ pub fn zephyr(folder: &Path, compiler: Option<&Path>) -> io::Result<Environment>
     if env::var_os("ZEPHYR_TOOLCHAIN_VARIANT").is_some() {
         return Ok(environment);
     }
+    let mut usual = environment.clone();
+    let has_usual = choose_compiler(&mut usual, &workspace, compiler);
+    if needs_riscv(folder)
+        && !(has_usual && zephyr_builds_for(&usual, "riscv"))
+        && let Some(own) = zephyr_compilers::own(&workspace)
+    {
+        environment.use_sdk(own);
+        return Ok(environment);
+    }
+    match has_usual {
+        true => Ok(usual),
+        false => Err(missing("Zephyr has no compiler")),
+    }
+}
+
+/// Whether there is one.
+fn choose_compiler(
+    environment: &mut Environment,
+    workspace: &Path,
+    compiler: Option<&Path>,
+) -> bool {
     // Blinkwright puts the fitting one beside it.
-    let beside = children(&workspace, "zephyr-sdk-").into_iter().next();
+    let beside = children(workspace, "zephyr-sdk-").into_iter().next();
     if let Some(sdk) = beside.or_else(zephyr_sdk) {
-        // Zephyr 3.7 fails without the name of the compiler.
-        environment.set("ZEPHYR_TOOLCHAIN_VARIANT", "zephyr");
-        environment.set("ZEPHYR_SDK_INSTALL_DIR", sdk);
+        environment.use_sdk(sdk);
     } else if let Some(root) = arm_compiler(compiler) {
         // Builds for all Arm chips too.
         environment.set("ZEPHYR_TOOLCHAIN_VARIANT", "gnuarmemb");
         environment.set("GNUARMEMB_TOOLCHAIN_PATH", root);
     } else {
-        return Err(missing("Zephyr has no compiler"));
+        return false;
     }
-    Ok(environment)
+    true
 }
 
 impl Environment {
+    fn use_sdk(&mut self, sdk: PathBuf) {
+        // Zephyr 3.7 fails without the name of the compiler.
+        self.set("ZEPHYR_TOOLCHAIN_VARIANT", "zephyr");
+        self.set("ZEPHYR_SDK_INSTALL_DIR", sdk);
+    }
+
     fn set(&mut self, name: &str, value: impl Into<OsString>) {
         self.variables.push((name.into(), value.into()));
     }

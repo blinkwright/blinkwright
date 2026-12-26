@@ -26,6 +26,7 @@ pub fn version(tool: Tool, path: &Path) -> Option<String> {
         Tool::PicoSdk => pico_version(path.parent()?),
         Tool::PicoTools => pico_tools_version(path.parent()?),
         Tool::Zephyr => zephyr_version(path.parent()?.parent()?),
+        Tool::ZephyrCompilers => crate::zephyr_compilers::version(path),
         Tool::EspIdf => idf_version(path.parent()?.parent()?),
         // A library, which tells its version only by its folder.
         Tool::JLink => segger(&dunce::canonicalize(path).ok()?),

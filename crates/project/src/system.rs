@@ -268,14 +268,30 @@ pub fn images(folder: &Path, project: &Project, program: &Path) -> Vec<PathBuf> 
         images.push(program.to_owned());
         return images;
     }
-    for domain in domains {
-        let output = domain.join("zephyr");
-        // A bootloader starts only a program with a signature.
-        let names = ["zephyr.signed.hex", "zephyr.hex", "zephyr.elf"];
-        let files = names.iter().map(|name| output.join(name));
-        images.extend(files.into_iter().find(|file| file.is_file()));
-    }
+    images.extend(domains.iter().filter_map(|domain| image(domain)));
     images
+}
+
+fn image(domain: &Path) -> Option<PathBuf> {
+    let output = domain.join("zephyr");
+    // A bootloader starts only a program with a signature.
+    let names = ["zephyr.signed.hex", "zephyr.hex", "zephyr.elf"];
+    let mut files = names.iter().map(|name| output.join(name));
+    files.find(|file| file.is_file())
+}
+
+/// What to write of a build of Zephyr that is not the one of the project, such
+/// as that of a test.
+pub fn images_of_build(build: &Path) -> Vec<PathBuf> {
+    match domains(build) {
+        domains if domains.is_empty() => image(build).into_iter().collect(),
+        domains => domains.iter().filter_map(|domain| image(domain)).collect(),
+    }
+}
+
+/// Its program with the symbols.
+pub fn program_of_build(build: &Path) -> Option<PathBuf> {
+    Some(main_output(build).join("zephyr.elf")).filter(|file| file.is_file())
 }
 
 /// Those of `images` that the debug port of the program cannot write, with the

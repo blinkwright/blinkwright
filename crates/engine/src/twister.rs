@@ -23,13 +23,17 @@ use tools::Tool;
 use crate::{
     Error, Result,
     build::{self, Kind, Running},
-    error,
+    device::Device,
+    error, open,
     server::{ClientId, Incoming},
+    test_writer,
 };
 
 pub fn list(folder: &Path, project: &Project) -> Result<ProjectTests> {
     let workspace = workspace(folder)?;
     let place = twister::choose_board(&workspace, folder, project, "", OS);
+    let device = twister::choose_device(folder, project, "").ok();
+    let device = device.filter(|_| twister::can_use_device(&workspace));
     let tests = twister::find(folder).into_iter();
     let (board, problem) = match place {
         Ok(place) => (Some(board(place)), String::new()),
@@ -45,6 +49,7 @@ pub fn list(folder: &Path, project: &Project) -> Result<ProjectTests> {
         board,
         problem,
         boards: twister::boards_to_run(&workspace, folder, project, OS),
+        device: device.map(|place| place.board),
     })
 }
 
@@ -85,6 +90,7 @@ fn board(place: Place) -> TestBoard {
     TestBoard {
         name: place.board,
         runs: place.runs,
+        real: place.real,
         note: place.note,
     }
 }
@@ -99,6 +105,35 @@ pub(crate) struct Wanted {
     pub names: Vec<String>,
     /// The fitting one without this.
     pub board: String,
+    /// The serial port of a real board that runs them.
+    pub device: Option<Device>,
+}
+
+/// Before anybody loses the serial port or the session.
+pub(crate) fn check_device(folder: &Path, project: &Project, wanted: &str) -> Result<()> {
+    twister::choose_device(folder, project, wanted).map_err(Error)?;
+    if !twister::can_use_device(&workspace(folder)?) {
+        return error(
+            "tests on a device need a newer Zephyr, such as version 4.4 or the nRF Connect SDK \
+             3.4. Choose it in Project settings, or run the tests on an emulated board",
+        );
+    }
+    let chip = &project.target.chip;
+    if chip.is_empty() {
+        return error("the chip is not known yet. Build the project once, then run the tests");
+    }
+    if project::esp_target(chip).is_some() {
+        return error("tests on an ESP32 do not work yet. Run them on an emulated board");
+    }
+    if project.debug.probe == "emulator" {
+        return error(
+            "the project uses the emulated chip. Choose the probe of the device in Project \
+             settings, or run the tests without the device",
+        );
+    }
+    // Before minutes of building.
+    open::find(project)?;
+    Ok(())
 }
 
 impl Wanted {
@@ -121,6 +156,7 @@ struct Job {
     /// Only some of them, so Twister gets their names.
     is_choice: bool,
     place: Place,
+    device: Option<Device>,
 }
 
 /// What Twister printed is not enough to know how it ended.
@@ -156,10 +192,14 @@ impl Job {
                 "{board} is no name of a board. List the boards of Zephyr"
             ));
         }
-        let place =
-            twister::choose_board(&workspace, folder, &wanted.project, board, OS).map_err(Error)?;
+        let place = match wanted.device {
+            Some(_) => twister::choose_device(folder, &wanted.project, board),
+            None => twister::choose_board(&workspace, folder, &wanted.project, board, OS),
+        };
+        let place = place.map_err(Error)?;
         let is_computer = place.board.starts_with("native_");
-        if place.runs && !is_computer && tools::find(Tool::Emulator, None).is_none() {
+        if place.runs && !place.real && !is_computer && tools::find(Tool::Emulator, None).is_none()
+        {
             return error(format!(
                 "QEMU is not installed, and the tests need it to run without a board. Install it \
                  first, see {}",
@@ -172,6 +212,7 @@ impl Job {
             place,
             folder: wanted.folder,
             compiler: wanted.compiler,
+            device: wanted.device,
         })
     }
 
@@ -193,6 +234,7 @@ impl Job {
                 storage::explain(&why)
             ));
         }
+        fs::remove_file(output.join(test_writer::PROBLEM)).ok();
         let ended = self.call(worker, stop)?;
         // Git takes none of it, without a change of the user's own files.
         if output.is_dir() {
@@ -244,6 +286,9 @@ impl Job {
         }
         let mut command = Command::new(build::west(&environment));
         command.args(self.arguments());
+        if let Some(device) = &self.device {
+            command.args(self.on(device)?);
+        }
         let names: Vec<_> = command
             .get_args()
             .map(|one| one.to_string_lossy())
@@ -265,6 +310,22 @@ impl Job {
             success,
             output: output.text,
         })
+    }
+
+    /// Blinkwright writes the tests, because the tools that Zephyr would take
+    /// have to be installed, and do not know who uses the probe.
+    fn on(&self, device: &Device) -> Result<Vec<String>> {
+        let own = std::env::current_exe()?;
+        let folder = std::path::absolute(&self.folder)?;
+        Ok(vec![
+            "--device-testing".into(),
+            "--device-serial".into(),
+            device.port.clone(),
+            "--device-serial-baud".into(),
+            device.baud.to_string(),
+            "--flash-command".into(),
+            test_writer::command(&own, &folder),
+        ])
     }
 
     fn arguments(&self) -> Vec<String> {
@@ -297,7 +358,12 @@ impl Job {
     fn report(&self, runs: Vec<Run>, ended: &Ended) -> TestReport {
         let counts = Counts::of(&runs);
         let is_complete = ended.success || counts.is_broken();
+        let not_written = self
+            .device
+            .as_ref()
+            .and_then(|_| test_writer::problem(&self.folder));
         let problem = match is_complete {
+            _ if not_written.is_some() => not_written.unwrap_or_default(),
             // Each test tells itself why it failed.
             true => twister::why_nothing_ran(&runs, &self.place).unwrap_or_default(),
             false => format!("Twister did not finish: {}", last_error(&ended.output)),

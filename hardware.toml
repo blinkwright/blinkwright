@@ -263,6 +263,16 @@ id = "serial-update"
 by = "hand"
 name = "Zephyr with MCUboot: send an update over the serial port, only to try it, to keep it, and cut off in the middle"
 
+[[check]]
+id = "twister"
+by = "hand"
+name = "Run tests of a Zephyr project on the board: one that passes, one that fails and one that crashes"
+
+[[check]]
+id = "second-core"
+by = "hand"
+name = "Write the programs of both cores of an nRF54L together. Each prints on its own port"
+
 [[result]]
 setup = "stm32-jlink-onboard"
 board = "NUCLEO-F446RE"
@@ -1109,7 +1119,7 @@ chip = "nRF54L15_M33"
 probe = "J-Link, SEGGER library 10.14"
 speed_khz = 4000
 voltage_mv = 3300
-passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoint", "live", "live-memory", "watchpoint", "halt", "threads", "peripherals", "fault", "reset", "attach-memory", "attach", "locked", "serial-update"]
+passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoint", "live", "live-memory", "watchpoint", "halt", "threads", "peripherals", "fault", "reset", "attach-memory", "attach", "locked", "serial-update", "twister", "second-core"]
 
 [result.skipped]
 accesses = "not with this chip and probe"
@@ -1130,7 +1140,7 @@ chip = "nRF52832_xxAA"
 probe = "J-Link, SEGGER library 10.14"
 speed_khz = 4000
 voltage_mv = 3300
-passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoint", "live", "live-memory", "watchpoint", "halt", "peripherals", "swo", "accesses", "timeline", "fault", "reset", "swo-left", "attach-memory", "attach", "locked", "serial-update"]
+passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoint", "live", "live-memory", "watchpoint", "halt", "peripherals", "swo", "accesses", "timeline", "fault", "reset", "swo-left", "attach-memory", "attach", "locked", "serial-update", "twister"]
 
 [result.skipped]
 options = "only STM32 chips have them"

@@ -388,6 +388,7 @@ impl Worker {
                     }
                     serde_json::to_value(report).expect("valid JSON")
                 });
+                self.give_port_back();
                 let result = result.map_err(|error| Failure::new(error.to_string()));
                 self.send(client, &Message::response(id, result));
             }
@@ -626,10 +627,7 @@ impl Worker {
     }
 
     fn project(&self) -> Result<Project> {
-        let mut project = Project::load(&self.folder).map_err(|error| Error(error.to_string()))?;
-        project = project.with_profile();
-        project.target.chip = project.chip(&self.folder);
-        Ok(project)
+        crate::test_writer::project(&self.folder)
     }
 
     fn open_serial(&mut self, port: String, baud: u32, reset: bool) -> Result<SerialState> {
@@ -1174,9 +1172,23 @@ impl Worker {
                 if self.building.is_some() || self.writing {
                     return error(self.wait_before("building"));
                 }
+                let project = self.project()?;
+                let device = match request.device {
+                    true => {
+                        crate::twister::check_device(&self.folder, &project, &request.board)?;
+                        let device = self.device(request.port, None)?;
+                        // Another process writes the tests, and needs the probe.
+                        self.end_session();
+                        self.tell_breakpoints();
+                        self.tell_state();
+                        Some(device)
+                    }
+                    false => None,
+                };
                 let wanted = crate::twister::Wanted {
+                    device,
                     folder: self.folder.clone(),
-                    project: self.project()?,
+                    project,
                     compiler: compiler(),
                     names: request.tests,
                     board: request.board,
@@ -2178,7 +2190,7 @@ fn erase(probe: &mut dyn probe::Probe, chip: &str) -> Result<()> {
 }
 
 /// The probe would refuse with a number, or write what cannot run.
-fn check_chip(found: Option<&str>, wanted: &str) -> Result<()> {
+pub(crate) fn check_chip(found: Option<&str>, wanted: &str) -> Result<()> {
     match found {
         Some(found) if probe::target::is_other(found, wanted) => Err(Error(format!(
             "the connected chip is an {found}, but this project is for {wanted}. Connect the \

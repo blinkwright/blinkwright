@@ -217,3 +217,14 @@ fn tells_that_a_path_is_too_long_for_windows() {
     let output = format!("fatal error: {file}: No such file or directory");
     assert!(super::long_path(short, &output, false).is_some());
 }
+
+/// As the build of a program for both cores of an nRF54L15 printed it.
+#[test]
+fn tells_that_a_core_needs_another_compiler() {
+    let output = "arm-none-eabi-gcc: error: unrecognized argument in option '-mabi=ilp32e'\n";
+    let hint = |is_installed| no_riscv(output, is_installed).unwrap();
+    assert!(hint(false).contains("needs --install"));
+    assert!(hint(true).contains("-p always"));
+    let right = "riscv64-zephyr-elf-gcc -mabi=ilp32e\n";
+    assert_eq!(no_riscv(right, false), None);
+}

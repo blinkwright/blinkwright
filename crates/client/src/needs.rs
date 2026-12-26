@@ -89,6 +89,12 @@ fn zephyr(folder: &Path, project: &Project, compiler: Option<&Path>) -> Needs {
                     }
                 }
             };
+            let builds_riscv = tools::zephyr(folder, compiler)
+                .is_ok_and(|zephyr| tools::zephyr_builds_for(&zephyr, "riscv"));
+            let is_told = |check: &Check| check.name == Tool::ZephyrCompilers.name();
+            if tools::needs_riscv(folder) && !builds_riscv && !checks.iter().any(is_told) {
+                checks.extend(setup::riscv(folder));
+            }
             let modules = tools::missing_modules(folder, workspace);
             for name in modules {
                 if !checks.iter().any(|check| check.name == name) {

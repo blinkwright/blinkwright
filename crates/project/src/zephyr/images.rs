@@ -68,6 +68,18 @@ pub fn images(folder: &Path, project: &Project) -> Vec<Image> {
     folders.iter().enumerate().map(read).collect()
 }
 
+/// A program for the small core of an nRF54L that nothing starts: the main
+/// program has to do it, and does so only if its devicetree says it.
+pub fn never_started(folder: &Path, project: &Project) -> Option<String> {
+    let all = images(folder, project);
+    let small = all.iter().skip(1).find(|image| image.core == "cpuflpr")?;
+    let main = main_output(&project.output_folder(folder)).join("zephyr.dts");
+    let text = fs::read_to_string(main).ok()?;
+    let (_, node) = text.split_once("cpuflpr_vpr: ")?;
+    let status = node.lines().find(|line| line.contains("status ="))?;
+    status.contains("\"disabled\"").then(|| small.name.clone())
+}
+
 /// The options of the program of the project, as the last build used them.
 pub(crate) fn main_config(folder: &Path, project: &Project) -> PathBuf {
     main_output(&project.output_folder(folder)).join(".config")
@@ -382,6 +394,38 @@ mod tests {
             Signature::OwnKey("/app/keys/signing.pem".into())
         );
         assert_eq!(signature(None), Signature::Nothing);
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    /// With the lines that Zephyr 4.4.2 wrote for an nRF54L15-DK.
+    #[test]
+    fn tells_that_nothing_starts_the_second_core() {
+        let folder = folder("second-core");
+        let write = |name: &str, text: &str| {
+            let path = folder.join(name);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, text).unwrap();
+        };
+        write("CMakeLists.txt", "find_package(Zephyr)\n");
+        let list = "default: two\ndomains:\n  - name: two\n  - name: remote\n";
+        write("build/domains.yaml", list);
+        for (name, core) in [("two", "cpuapp"), ("remote", "cpuflpr")] {
+            let config = format!("CONFIG_BOARD_TARGET=\"nrf54l15dk/nrf54l15/{core}\"\n");
+            write(&format!("build/{name}/zephyr/.config"), &config);
+        }
+        let project = Project::default();
+        let node = |status: &str| {
+            let text = format!(
+                "cpuflpr_vpr: vpr@4c000 {{\n\treg = < 0x4c000 0x1000 >;\n\tstatus = \"{status}\"; \
+                 /* in nrf54l_05_10_15.dtsi:179 */\n}};\nother {{\n\tstatus = \"disabled\";\n}};\n"
+            );
+            write("build/two/zephyr/zephyr.dts", &text);
+            never_started(&folder, &project)
+        };
+        assert_eq!(node("disabled").as_deref(), Some("remote"));
+        assert_eq!(node("okay"), None);
+        // The debug port of the main core reaches its memory.
+        assert!(!images(&folder, &project)[1].needs_own_port);
         fs::remove_dir_all(folder).unwrap();
     }
 

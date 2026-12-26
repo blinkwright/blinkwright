@@ -6,14 +6,18 @@ use std::{fs, io, path::PathBuf, process::Stdio};
 use crate::{frameworks::Environment, install, platforms, program, search_path_for_builds};
 
 /// Another number after a change of the list.
-const FOLDER: &str = "twister-1";
+const FOLDER: &str = "twister-2";
+const OLDER: [&str; 1] = ["twister-1"];
 const COMPLETE: &str = "blinkwright-complete";
 /// None of them has to be compiled.
-const PACKAGES: [&str; 4] = [
+const PACKAGES: [&str; 6] = [
     "natsort==8.4.0",
     "junitparser==5.0.3",
     "ply==3.11",
     "pytest==9.2.0",
+    // Only for real boards.
+    "pyserial==3.5",
+    "tabulate==0.9.0",
 ];
 
 /// For `PYTHONPATH`.
@@ -65,5 +69,8 @@ pub fn install_twister(environment: &Environment, go_on: impl FnMut() -> bool) -
     let log = tools.join(format!("{FOLDER}.log"));
     platforms::run(&mut command, &log, go_on)?;
     fs::remove_file(log).ok();
+    for older in OLDER {
+        fs::remove_dir_all(tools.join(older)).ok();
+    }
     fs::write(folder.join(COMPLETE), "")
 }
