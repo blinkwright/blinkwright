@@ -6,9 +6,9 @@ mod target;
 
 use crate::question::{self, Tone};
 use api::{
-    BoardEntry, BuildProfile, ChipEntry, Failure, Interface, ListBoards, ListBuildProfiles,
-    ListChips, ListFlashLoaders, ListPorts, ListProbes, LoaderEntry, PortEntry, ProbeEntry,
-    Request, SelectBuildProfile,
+    BoardEntry, BuildProfile, ChipEntry, Failure, Interface, KeepRadio, ListBoards,
+    ListBuildProfiles, ListChips, ListFlashLoaders, ListPorts, ListProbes, LoaderEntry, PortEntry,
+    ProbeEntry, Request, SelectBuildProfile,
 };
 use gpui_kit::{
     component::{
@@ -511,6 +511,52 @@ impl ProjectForm {
             }))
     }
 
+    /// Only for projects of Zephyr, which bring the code for it. Others can at
+    /// least switch it off again.
+    fn radio(&self, cx: &App) -> Option<Div> {
+        let file = self.project.read(cx);
+        let keep = file.get().debug.keep_radio;
+        let chip = file.folder().map(|folder| file.get().chip(folder));
+        if chip.is_some_and(|chip| chip.to_ascii_uppercase().starts_with("ESP"))
+            || self.system != System::Zephyr && !keep
+        {
+            return None;
+        }
+        let (session, project) = (self.session.clone(), self.project.clone());
+        let change = move |on: bool, window: &mut Window, cx: &mut App| {
+            let window = window.window_handle();
+            let project = project.clone();
+            let answer = move |_: &mut Session, result: Result<_, Failure>, cx: &mut Context<_>| {
+                let shown = window.update(cx, |_, window, cx| match result {
+                    Ok(_) => project.update(cx, |file, cx| file.reload(cx)),
+                    Err(failure) => {
+                        window.push_notification(Notification::error(failure.message), cx);
+                    }
+                });
+                shown.ok();
+            };
+            session.update(cx, |session, cx| {
+                session.ask(KeepRadio { on }, answer, cx);
+            });
+        };
+        let switch = row(
+            "Keep the radio alive at a breakpoint",
+            Some("The program waits, but Bluetooth stays connected. Needs a J-Link."),
+            div()
+                .debug_selector(|| "keep-radio".into())
+                .child(switch("keep-radio", keep, change)),
+            cx,
+        );
+        let hint = question::note(
+            Tone::Warning,
+            "Do not set breakpoints inside interrupts",
+            "They crash the program while this is on. Build again before you debug.",
+            cx,
+        );
+        let hint = keep.then_some(hint);
+        Some(v_flex().gap_2().child(switch).children(hint))
+    }
+
     fn choose_profile(&self, profile: &BuildProfile, window: &mut Window, cx: &mut App) {
         let session = self.session.clone();
         let project = self.project.clone();
@@ -880,6 +926,7 @@ impl ProjectForm {
                     cx,
                 ))
             })
+            .children(self.radio(cx))
             .when(self.has_cmake, |page| {
                 page.child(row(
                     "Compiler, linker, HEX and BIN",

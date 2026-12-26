@@ -194,6 +194,22 @@ pub fn takes_updates(files: &[String], bluetooth: bool) -> String {
     )
 }
 
+pub fn keeps_radio(files: &[String], on: bool) -> String {
+    match (files.is_empty(), on) {
+        (true, true) => "The radio stays alive at a breakpoint already.".into(),
+        (true, false) => "The radio stops at a breakpoint already.".into(),
+        (false, true) => format!(
+            "Changed {}. Build the project, and start debugging again. Do not set breakpoints \
+             inside interrupts: they crash the program.",
+            files.join(" and ")
+        ),
+        (false, false) => format!(
+            "Changed {}. Build the project, and start debugging again.",
+            files.join(" and ")
+        ),
+    }
+}
+
 pub fn nearby(devices: &[api::BluetoothDevice]) -> String {
     if devices.is_empty() {
         return "No device is near that others can connect with. Look whether it has power, and is \

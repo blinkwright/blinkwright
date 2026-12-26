@@ -143,6 +143,8 @@ pub struct Debug {
     pub interface: Interface,
     pub speed_khz: u32,
     pub under_reset: bool,
+    /// Interrupts go on at a breakpoint, so that the radio stays connected.
+    pub keep_radio: bool,
     /// Serial port of the board: `auto`, or its name, such as `COM3`.
     pub port: String,
     /// Speed of the text that the program sends over it.
@@ -174,6 +176,7 @@ impl Default for Debug {
             interface: Interface::Swd,
             speed_khz: 4000,
             under_reset: false,
+            keep_radio: false,
             port: "auto".into(),
             baud: 115_200,
             swo: false,
@@ -310,6 +313,12 @@ impl Project {
             "under_reset",
             new.under_reset != from.under_reset,
             value(new.under_reset),
+        );
+        set(
+            "debug",
+            "keep_radio",
+            new.keep_radio != from.keep_radio,
+            value(new.keep_radio),
         );
         set("debug", "port", new.port != from.port, text(&new.port));
         set(

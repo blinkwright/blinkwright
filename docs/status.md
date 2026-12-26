@@ -77,6 +77,7 @@ The [roadmap](roadmap.md) has the work that is left, step by step. The nearest:
 - If another debugger leaves an ESP32-C6 halted, its watchdog resets it, and the next connection takes 5 seconds.
 - If a program on an ESP32 restarts the chip, breakpoints in its RAM can be lost. Those in the flash are set again.
 - Writing with the debugger to a peripheral that a SoftDevice owns, such as the radio or the clocks, stops the program.
+- The radio [stays alive at a breakpoint](commands.md#the-radio-at-a-breakpoint) only with a J-Link, and not with the one on the nRF54L15-DK. SEGGER's question about a licence was not seen yet, because the probe on the nRF52-DK does not ask.
 - The first 250 ms of text over SWO are lost if the program changes the speed of its core at the start.
 - If several interrupts come at the same moment, SWO loses some of them. `timing` tells the number of gaps.
 - Whether a locked STM32 is left alone too was not tried on one yet.

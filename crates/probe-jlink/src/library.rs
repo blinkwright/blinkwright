@@ -85,6 +85,7 @@ fn is_cortex_m(core: u32) -> bool {
 }
 
 type Dialog = unsafe extern "C" fn(*const c_char, *const c_char, u32) -> c_int;
+type GetText = unsafe extern "C" fn(*mut c_char, c_int);
 type SetDialog = unsafe extern "C" fn(Dialog) -> c_int;
 type Configure = unsafe extern "C" fn(*const c_char) -> c_int;
 type ReadPort = unsafe extern "C" fn(u8, u8, *mut u32) -> c_int;
@@ -166,6 +167,7 @@ const NO_PORT: &str = "the debug port of the chip does not answer";
 pub struct Library {
     path: PathBuf,
     get_version: Plain,
+    get_firmware: GetText,
     select_by_serial: WithU32,
     open_ex: OpenEx,
     close: PlainVoid,
@@ -232,6 +234,7 @@ impl Library {
         Ok(Self {
             path,
             get_version: symbol!("JLINKARM_GetDLLVersion"),
+            get_firmware: symbol!("JLINKARM_GetFirmwareString"),
             select_by_serial: symbol!("JLINKARM_EMU_SelectByUSBSN"),
             open_ex: symbol!("JLINKARM_OpenEx"),
             close: symbol!("JLINKARM_Close"),
@@ -305,6 +308,15 @@ impl Library {
         };
         // SAFETY: both functions stay valid until the process ends.
         unsafe { (self.set_unlock_dialog)(answer) };
+    }
+
+    /// Such as `J-Link OB-SAM3U128-V2-NordicSemi compiled Jul  8 2025`.
+    pub fn firmware(&self) -> String {
+        let mut text = [0u8; 256];
+        // SAFETY: the length of the buffer is correct.
+        unsafe { (self.get_firmware)(text.as_mut_ptr().cast(), text.len() as c_int) };
+        let text = CStr::from_bytes_until_nul(&text).unwrap_or_default();
+        text.to_string_lossy().into_owned()
     }
 
     pub fn close(&self) {

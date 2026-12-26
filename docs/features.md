@@ -2,7 +2,7 @@
 
 # Features
 
-**199 of 216 done**, 8 in preview. The order of work is in the [roadmap](roadmap.md).
+**199 of 216 done**, 9 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -119,7 +119,7 @@
 | Nordic nRF5x: full debugging<br><sub>Tested on an nRF52832 and an nRF54L15 with J-Link, the nRF54L15 without SWO. The nRF51 works on the emulated chip. The second core of the nRF5340 belongs to the debugging of several cores</sub> | [● Done](../crates/engine/tests/session.rs) | Nordic, ESP32 and Zephyr |
 | Nordic nRF5x: unlock a protected chip<br><sub>Erases the whole chip, and always asks first. Nothing else changes a locked chip. Tested on an nRF52832 and an nRF54L15 with J-Link</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Nordic, ESP32 and Zephyr |
 | Nordic nRF5x: program a SoftDevice or a bootloader together with the program<br><sub>`extra` in the project file, and MCUboot of a Zephyr build by itself. Tested on an nRF52832 with J-Link: the SoftDevice S132 7.0.0, enabled by the program, and MCUboot without a signature key. Parts that meet are refused</sub> | [● Done](../crates/engine/tests/session.rs) | Nordic, ESP32 and Zephyr |
-| Nordic nRF5x: keep the radio alive at a breakpoint<br><sub>J-Link monitor mode</sub> | ○ Planned | Nordic, ESP32 and Zephyr |
+| Nordic nRF5x: keep the radio alive at a breakpoint<br><sub>Zephyr, with the monitor of SEGGER. Tested on an nRF52-DK: a Bluetooth connection survived breakpoints, steps and pauses, also with MCUboot. The probe on the nRF54L15-DK cannot do it, and Blinkwright says so</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
 | Zephyr: open, build and program projects<br><sub>Through `west`. Tested on an nRF52-DK and an nRF54L15-DK. The toolchain bundle of the nRF Connect SDK is found by itself, tried only with files made by hand</sub> | [● Done](../crates/engine/tests/session.rs) | Nordic, ESP32 and Zephyr |
 | Zephyr: choose the board from a list | [● Done](../crates/engine/src/build.rs) | Nordic, ESP32 and Zephyr |
 | Zephyr: find, explain and change the options of Kconfig<br><sub>Shows what else changes before it saves. Tried with Zephyr 4.5 on macOS</sub> | [● Done](../crates/engine/src/config/mod.rs) | Nordic, ESP32 and Zephyr |

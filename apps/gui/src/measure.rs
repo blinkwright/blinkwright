@@ -1543,6 +1543,12 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
                 })?;
                 wait(cx, SETTLE * 6).await;
                 picture(name, cx).await?;
+                cx.update(|window, cx| {
+                    window.close_all_dialogs(cx);
+                    workbench.update(cx, |this, cx| this.open_settings(Page::Build, window, cx));
+                })?;
+                wait(cx, SETTLE * 4).await;
+                picture(&name.replace("probe", "build"), cx).await?;
             }
             cx.update(|_, cx| cx.quit())?;
             return Ok(());

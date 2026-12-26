@@ -2131,6 +2131,10 @@ impl Session {
                 self.show(&state, output::state);
             }
             Command::Break(command) => self.breakpoints(command)?,
+            Command::Radio { on } => {
+                let files = self.call(api::KeepRadio { on })?;
+                self.show(&files, |files| output::keeps_radio(files, on));
+            }
             Command::Timing { seconds } => {
                 if !(0.0..=3600.0).contains(&seconds) {
                     return Err("`--seconds` must be between 0 and 3600".into());

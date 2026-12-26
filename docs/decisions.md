@@ -433,3 +433,13 @@ Keep direct USB debug and ST's installed CLI for STM32 programming with verifica
 - **Nobody looks around by itself.** The first look brings a question of macOS, so it comes only after a click.
 - **Only programs that use Bluetooth already** are prepared for it. Making a program visible is code that belongs to the user.
 - **Zephyr's rule for pairing stays.** Blinkwright does not weaken it to make an update easier, and tells to use a key of one's own.
+
+## 43. The radio at a breakpoint with SEGGER's monitor
+
+**Decided, 26 December 2026.** To keep the radio alive, the J-Link stops the program through the debug exception of the core, with the monitor that SEGGER wrote and Zephyr brings.
+
+- **Nothing of our own runs in the program.** Zephyr has two options for it. Blinkwright adds them, and removes them again, because a finished product does not need them.
+- **It is off by default.** A breakpoint inside an interrupt then crashes the program. Without it, all breakpoints work.
+- **The user is told when it does not work.** SEGGER's library stops the whole core instead, and says nothing. Blinkwright looks at the core after each stop.
+- **SEGGER asks for its licence itself.** The library is usually silent, and could agree to an evaluation in the name of the user. For this, its windows are allowed, except with the probes of Nordic's boards, which do not ask.
+- **Not with an ST-LINK.** It could speak with the same monitor, but that needs a driver of our own for breakpoints and registers.

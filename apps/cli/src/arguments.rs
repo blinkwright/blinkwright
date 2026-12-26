@@ -510,6 +510,13 @@ pub enum Command {
         #[arg(long, requires = "record")]
         board: Option<String>,
     },
+    /// Keep the radio and all interrupts alive while the program waits at a
+    /// breakpoint, or not. For a J-Link and a Cortex-M3 or larger
+    Radio {
+        /// `on` or `off`
+        #[arg(action = clap::ArgAction::Set, value_parser = clap::builder::BoolishValueParser::new())]
+        on: bool,
+    },
     /// Let the program run and show where its time goes: functions, interrupts
     /// and sleep. Needs the SWO pin
     Timing {

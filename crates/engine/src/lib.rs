@@ -30,6 +30,7 @@ mod option_plan;
 mod options;
 mod outbox;
 mod peripheral;
+mod radio;
 mod rtt;
 mod rules;
 mod saved;

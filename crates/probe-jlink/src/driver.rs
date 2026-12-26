@@ -22,11 +22,30 @@ const INTERFACE_JTAG: i32 = 0;
 const INTERFACE_SWD: i32 = 1;
 /// Debug fault status: why the core halted.
 const DFSR: u32 = 0xE000_ED30;
+/// A breakpoint, a watched variable or a crash.
+const STOPPED_BY_ITSELF: u32 = 0b1110;
+const VTOR: u32 = 0xE000_ED08;
+/// Its lowest bit is set while a debugger can halt the core itself.
+const DHCSR: u32 = 0xE000_EDF0;
+/// Its lowest bits name the exception that runs.
+const ICSR: u32 = 0xE000_ED04;
 
 pub struct JLink {
     library: Library,
     /// Handles of the library, by address.
     breakpoints: HashMap<u32, i32>,
+    monitor: Monitor,
+    /// The table of interrupts with which the program was started last.
+    vectors: u32,
+}
+
+/// Whether the program is stopped with an exception instead of the core.
+#[derive(Clone, Copy, PartialEq)]
+enum Monitor {
+    Unwanted,
+    On,
+    /// After a crash, only the core itself can be stopped.
+    Crashed,
 }
 
 impl JLink {
@@ -70,6 +89,8 @@ impl JLink {
         let mut jlink = Self {
             library,
             breakpoints: HashMap::new(),
+            monitor: Monitor::Unwanted,
+            vectors: 0,
         };
         jlink.library.execute(&format!("device = {device}"))?;
         let interface = match options.interface {
@@ -103,7 +124,69 @@ impl JLink {
         }
         // The library leaves crashes to the program.
         cortex_m::catch_faults(&mut jlink)?;
+        if options.monitor {
+            jlink.start_monitor()?;
+        }
         Ok(jlink)
+    }
+
+    /// The library changes the way only while it halts the core itself. That
+    /// takes some milliseconds, which a connection survives.
+    fn start_monitor(&mut self) -> Result<()> {
+        // Most models need a licence for more than an evaluation, and the
+        // library asks the user. Silent, it would answer by itself. The probes
+        // on the boards of Nordic do not ask.
+        let may_ask = !self.library.firmware().contains("NordicSemi");
+        if may_ask {
+            self.library.execute("SetBatchMode = 0")?;
+        }
+        let was_running = !self.library.is_halted()?;
+        self.library.halt()?;
+        self.switch_monitor(Monitor::On)?;
+        if was_running {
+            self.go()?;
+        }
+        if may_ask {
+            self.library.execute("SetBatchMode = 1")?;
+        }
+        Ok(())
+    }
+
+    fn go(&mut self) -> Result<()> {
+        if self.monitor == Monitor::On {
+            self.vectors = self.read_u32(VTOR)?;
+        }
+        self.library.go();
+        Ok(())
+    }
+
+    /// The library looks for the monitor only when it starts the core. After a
+    /// reset, that is a bootloader without one. Once the program has brought
+    /// its own table of interrupts, the library has to look again.
+    fn find_monitor(&mut self) -> Result<()> {
+        if !self.stopped_interrupts()? || self.read_u32(VTOR)? == self.vectors {
+            return Ok(());
+        }
+        self.library.halt()?;
+        // It may have reached a breakpoint just now. The next look finds that.
+        if self.read_u32(DFSR)? & STOPPED_BY_ITSELF == 0 {
+            self.go()?;
+        }
+        Ok(())
+    }
+
+    fn switch_monitor(&mut self, to: Monitor) -> Result<()> {
+        let on = i32::from(to == Monitor::On);
+        self.library.execute(&format!("SetMonModeDebug = {on}"))?;
+        self.monitor = to;
+        Ok(())
+    }
+
+    /// With the monitor, a core does not stop at a crash by itself. Zephyr and
+    /// most other programs then wait in the handler.
+    fn has_crashed(&mut self) -> Result<bool> {
+        let exception = self.read_u32(ICSR)? & 0x1FF;
+        Ok(self.monitor == Monitor::On && (3..=6).contains(&exception))
     }
 }
 
@@ -139,7 +222,15 @@ impl Probe for JLink {
 
     fn halted(&mut self) -> Result<Option<Halt>> {
         if !self.library.is_halted()? {
-            return Ok(None);
+            if self.monitor != Monitor::On {
+                return Ok(None);
+            }
+            if !self.has_crashed()? {
+                return self.find_monitor().map(|()| None);
+            }
+            self.switch_monitor(Monitor::Crashed)?;
+            self.library.halt()?;
+            return Ok(Some(Halt::Fault));
         }
         let reason = self.read_u32(DFSR)?;
         let pc = self.library.read_register(Register::PC) & !1;
@@ -154,6 +245,12 @@ impl Probe for JLink {
         }))
     }
 
+    /// The library says nothing when it cannot use the monitor, and halts the
+    /// core as usual. Then this bit stays set.
+    fn stopped_interrupts(&mut self) -> Result<bool> {
+        Ok(self.monitor == Monitor::On && self.read_u32(DHCSR)? & 1 != 0)
+    }
+
     fn halt(&mut self) -> Result<()> {
         self.library.halt()
     }
@@ -161,8 +258,7 @@ impl Probe for JLink {
     fn run(&mut self) -> Result<()> {
         // The reasons of the last halt stay until they are cleared.
         self.library.write_memory(DFSR, &0x1Fu32.to_le_bytes())?;
-        self.library.go();
-        Ok(())
+        self.go()
     }
 
     fn step(&mut self) -> Result<()> {
@@ -171,6 +267,9 @@ impl Probe for JLink {
 
     fn reset_and_halt(&mut self) -> Result<()> {
         self.library.reset()?;
+        if self.monitor == Monitor::Crashed {
+            self.switch_monitor(Monitor::On)?;
+        }
         // The library has switched it off.
         cortex_m::catch_faults(self)
     }

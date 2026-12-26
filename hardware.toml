@@ -269,6 +269,11 @@ by = "hand"
 name = "Run tests of a Zephyr project on the board: one that passes, one that fails and one that crashes"
 
 [[check]]
+id = "radio"
+by = "hand"
+name = "Keep a Bluetooth connection at breakpoints, watched variables, steps and pauses, and find the line of a crash"
+
+[[check]]
 id = "bluetooth-update"
 by = "hand"
 name = "Zephyr with MCUboot: send an update over Bluetooth, only to try it, to keep it, stopped and sent again, and with a restart in the middle"
@@ -1145,7 +1150,7 @@ chip = "nRF52832_xxAA"
 probe = "J-Link, SEGGER library 10.14"
 speed_khz = 4000
 voltage_mv = 3300
-passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoint", "live", "live-memory", "watchpoint", "halt", "peripherals", "swo", "accesses", "timeline", "fault", "reset", "swo-left", "attach-memory", "attach", "locked", "serial-update", "twister", "bluetooth-update"]
+passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoint", "live", "live-memory", "watchpoint", "halt", "peripherals", "swo", "accesses", "timeline", "fault", "reset", "swo-left", "attach-memory", "attach", "locked", "serial-update", "twister", "bluetooth-update", "radio"]
 
 [result.skipped]
 options = "only STM32 chips have them"

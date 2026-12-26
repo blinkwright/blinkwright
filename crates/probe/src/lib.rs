@@ -44,6 +44,11 @@ pub struct Options {
     /// Allows to erase a chip that is locked, because nothing else opens it.
     /// Only after the user agreed.
     pub unlock: bool,
+    /// Stops the program with the exception for debugging instead of the core,
+    /// so that interrupts go on. Only a J-Link, and only a program with the
+    /// monitor of SEGGER.
+    #[serde(default)]
+    pub monitor: bool,
     /// Writes the parts of the program that lie outside of the chip.
     pub loader: Option<external::Loader>,
 }
@@ -56,6 +61,7 @@ impl Default for Options {
             speed_khz: 4000,
             under_reset: false,
             unlock: false,
+            monitor: false,
             loader: None,
         }
     }
@@ -131,6 +137,12 @@ pub trait Probe: Send {
 
     /// `None` while the core runs.
     fn halted(&mut self) -> Result<Option<Halt>>;
+
+    /// Whether interrupts stopped too, although [`Options::monitor`] is set. The
+    /// core must be halted.
+    fn stopped_interrupts(&mut self) -> Result<bool> {
+        Ok(false)
+    }
 
     fn halt(&mut self) -> Result<()>;
 

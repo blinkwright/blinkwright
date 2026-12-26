@@ -1157,6 +1157,23 @@ A chip can keep only a few of these messages until the pin has sent them. If sev
 
 `timeline`, and *Timeline* in the window, show on one axis when interrupts ran, which task of FreeRTOS, Zephyr or ThreadX had the core, what the program printed over SWO, and what it wrote to some variables. The task needs one of the four units, so three variables are left. In the window, scroll sideways to look at earlier events, and point at one to see its time. After a gap the task is unknown until the next change, so nothing is shown there. The time of an interrupt includes more important ones inside of it.
 
+### The radio at a breakpoint
+
+A breakpoint stops the whole core, and a Bluetooth connection is lost after a few seconds. With this switched on, only the program stops, and its radio and all other interrupts go on:
+
+```bash
+blinkwright radio on      # then build, and start debugging again
+blinkwright radio off
+```
+
+In the window, it is under *Project settings → Build and start*, and MCP has `keep_radio`. In a project of Zephyr it adds SEGGER's monitor to `prj.conf`, a small piece of code that takes the orders of the debugger, and removes it again. Other projects need the files of SEGGER's [Monitor Mode Debugging](https://kb.segger.com/Monitor_Mode_Debugging), and `keep_radio = true` under `[debug]`.
+
+- It needs a J-Link and a Cortex-M3 or larger. An nRF52 works with the probe on its board. For a Cortex-M33, SEGGER supports only some models, and not the probe on the nRF54L15-DK. Blinkwright says so when the program stops.
+- Most J-Links need a licence of SEGGER for more than an evaluation. SEGGER's library then asks in a window of its own. The probe on the nRF52-DK does not ask.
+- **A breakpoint inside an interrupt crashes the program**, and so does one where interrupts are locked. Blinkwright tells it, with the line.
+- After another crash, the handler of the program runs before Blinkwright can read the reason. The stack still shows the line.
+- After a `reset`, the connection is lost as always.
+
 ### Who did what
 
 The window, the command line and assistants share one session. If somebody else halts or steps the program, the title bar of the window says so, for example *Halted by Claude Code*, and `blinkwright status` too. The tab *Build output* tells everything that others do to the chip. `blinkwright actions` and MCP `recent_actions` list the last 200 actions of all: run, halt, step, reset, writing the program, and changes of variables, memory, registers and breakpoints. An assistant has the name that its program gives. When it disconnects, the breakpoints that it has set go with it. Those of the window and the command line stay.
@@ -1240,6 +1257,7 @@ The assistant works in the same session as the window, so you see each stop and 
 | `change_devicetree` | Modify | Turns devices on or off, changes their settings, moves signals to other pins and connects new parts in the overlay, and warns about conflicts. `save: false` only tries |
 | `list_images` | Observe | The programs of the last build of a Zephyr project, with their files, sizes and versions, and which key signs updates |
 | `create_signing_key` | Modify | Makes a key for updates with MCUboot. Never replaces one |
+| `keep_radio` | Modify | Lets the radio and all interrupts go on at a breakpoint, or not |
 | `prepare_updates` | Modify | Adds MCUboot and MCUmgr to the options of a Zephyr project, where they are missing |
 | `update_device` | Modify | Sends the update of the last build to a running device over its serial port, and looks whether it runs. Optional `port`, `baud`, `file` and `on_trial` |
 | `list_bluetooth` | Observe | The devices that are near over Bluetooth |

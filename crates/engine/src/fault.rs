@@ -41,6 +41,24 @@ pub(crate) fn explain(core: &mut Core, crashed: bool) -> Result<Vec<String>> {
     Ok(reasons)
 }
 
+/// Where the program was when it crashed, if its own handler has already
+/// cleared the reason. That is so only with the monitor, see `radio.rs`.
+pub(crate) fn place(frames: &[symbols::Frame]) -> Option<String> {
+    let crashed = frames.iter().position(symbols::Frame::was_interrupted)?;
+    // A jump to a wrong address leaves a place without a name.
+    let known = frames[crashed..]
+        .iter()
+        .find(|frame| frame.location.is_some())?;
+    let line = known.location.as_ref()?;
+    let file = std::path::Path::new(&line.file);
+    let name = file.file_name().unwrap_or_default().to_string_lossy();
+    Some(format!(
+        "The program crashed in {}, {name}:{}. Its own handler ran before Blinkwright could read \
+         the reason. Zephyr prints it in its log",
+        known.function, line.line
+    ))
+}
+
 /// Whether the core would start from erased flash.
 pub(crate) fn is_empty(core: &mut Core) -> Result<bool> {
     if core.architecture != Architecture::Arm {
@@ -266,6 +284,12 @@ fn describe(status: u32, hard: u32, memory: u32, bus: u32) -> Vec<String> {
     add(
         hard & (1 << 1) != 0,
         "The address of an interrupt handler could not be read",
+    );
+    add(
+        hard & (1 << 31) != 0,
+        "A breakpoint was reached inside an interrupt, or while interrupts were locked. \
+         That is not possible while the radio is kept alive. Remove this breakpoint, or \
+         switch off to keep the radio alive",
     );
     reasons
 }

@@ -11,7 +11,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use crate::{Error, Result, error, loaders};
+use crate::{Error, Result, error, loaders, radio};
 
 const EMULATOR: &str = "emulator";
 
@@ -80,6 +80,7 @@ pub(crate) fn open(
     project: &Project,
     files: &[PathBuf],
     unlock: bool,
+    monitor: bool,
     waiting: &mut dyn FnMut(),
 ) -> Result<Opened> {
     let mut options = Options {
@@ -88,6 +89,7 @@ pub(crate) fn open(
         speed_khz: project.debug.speed_khz,
         under_reset: project.debug.under_reset,
         unlock,
+        monitor,
         loader: None,
     };
     if project.debug.probe == EMULATOR {
@@ -107,6 +109,13 @@ pub(crate) fn open(
     if info.kind != ProbeKind::JLink {
         // SEGGER's library brings its own loaders.
         options.loader = loaders::needed(folder, project, files)?;
+    }
+    if monitor && info.kind != ProbeKind::JLink {
+        return error(format!(
+            "only a J-Link keeps the radio alive at a breakpoint, and a {} is connected. {}",
+            info.kind.name(),
+            radio::SWITCH_OFF
+        ));
     }
     let lease = reserve(&info.id)?;
     let probe: Box<dyn Probe> = match info.kind {
