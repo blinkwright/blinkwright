@@ -194,6 +194,22 @@ pub fn takes_updates(files: &[String], bluetooth: bool) -> String {
     )
 }
 
+pub fn keeps_radio(files: &[String], on: bool) -> String {
+    match (files.is_empty(), on) {
+        (true, true) => "The radio stays alive at a breakpoint already.".into(),
+        (true, false) => "The radio stops at a breakpoint already.".into(),
+        (false, true) => format!(
+            "Changed {}. Build the project, and start debugging again. Do not set breakpoints \
+             inside interrupts: they crash the program.",
+            files.join(" and ")
+        ),
+        (false, false) => format!(
+            "Changed {}. Build the project, and start debugging again.",
+            files.join(" and ")
+        ),
+    }
+}
+
 pub fn nearby(devices: &[api::BluetoothDevice]) -> String {
     if devices.is_empty() {
         return "No device is near that others can connect with. Look whether it has power, and is \
@@ -937,7 +953,7 @@ pub fn erase_plan(chip: &str) -> String {
     let rest = if project::erases_settings(chip) {
         "Its settings are lost too, such as the pin for the reset. A locked chip is open afterwards."
     } else {
-        "The option bytes and memory beside the chip stay."
+        "A locked chip is open afterwards. Its other option bytes and memory beside the chip stay."
     };
     format!(
         "This erases the whole flash of the {chip}: the program, and data that it keeps there.\n\

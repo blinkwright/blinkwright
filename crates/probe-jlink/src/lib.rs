@@ -28,6 +28,7 @@ enum Call {
     Write(u32, Vec<u8>),
     Voltage,
     Halted,
+    StoppedInterrupts,
     Halt,
     Run,
     Step,
@@ -63,6 +64,7 @@ fn dispatch(driver: &mut dyn Probe, call: Call) -> io::Result<Vec<u8>> {
         }
         Call::Voltage => encode(driver.target_voltage_mv()),
         Call::Halted => encode(driver.halted()),
+        Call::StoppedInterrupts => encode(driver.stopped_interrupts()),
         Call::Halt => encode(driver.halt()),
         Call::Run => encode(driver.run()),
         Call::Step => encode(driver.step()),
@@ -195,6 +197,9 @@ impl Probe for JLink {
     }
     fn halted(&mut self) -> Result<Option<Halt>> {
         self.helper.call(Call::Halted)
+    }
+    fn stopped_interrupts(&mut self) -> Result<bool> {
+        self.helper.call(Call::StoppedInterrupts)
     }
     fn halt(&mut self) -> Result<()> {
         self.helper.call(Call::Halt)

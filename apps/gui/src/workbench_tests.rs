@@ -818,6 +818,32 @@ fn every_settings_page_opens(cx: &mut TestAppContext) {
     }
 }
 
+/// The switch also changes the options of the program, and takes them back.
+#[gpui_kit::test]
+fn the_radio_stays_alive_with_one_switch(cx: &mut TestAppContext) {
+    use crate::preferences::Page;
+    let project = Project::new("keep-radio");
+    let folder = project.0.join("firmware/demo");
+    fs::write(folder.join("CMakeLists.txt"), "find_package(Zephyr)\n").unwrap();
+    fs::write(folder.join("prj.conf"), "CONFIG_BT=y\n").unwrap();
+    let (workbench, mut cx) = open(&project, cx);
+    cx.update(|window, cx| {
+        workbench.update(cx, |w, cx| w.open_settings(Page::Build, window, cx));
+    });
+    cx.run_until_parked();
+    let options = || fs::read_to_string(folder.join("prj.conf")).unwrap();
+    for on in [true, false] {
+        let place = cx.debug_bounds("keep-radio").unwrap().center();
+        cx.simulate_click(place, Modifiers::none());
+        wait(&workbench, &mut cx, "the project", |workbench, cx| {
+            workbench.project.read(cx).get().debug.keep_radio == on
+        });
+        cx.run_until_parked();
+        assert_eq!(options().contains("CONFIG_SEGGER_DEBUGMON=y"), on);
+    }
+    assert_eq!(options(), "CONFIG_BT=y\n");
+}
+
 /// Commands are typed as in a terminal, and run only after they were allowed.
 #[gpui_kit::test]
 fn commands_of_a_build_wait_until_they_are_allowed(cx: &mut TestAppContext) {

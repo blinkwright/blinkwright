@@ -336,7 +336,7 @@ pub fn take_updates(
 }
 
 /// Those that the file does not set. An error names one that it switches off.
-fn missing<'a>(file: &Path, options: &[&'a str]) -> Result<Vec<&'a str>, &'a str> {
+pub(super) fn missing<'a>(file: &Path, options: &[&'a str]) -> Result<Vec<&'a str>, &'a str> {
     let mut missing = Vec::new();
     for line in options {
         let option = line.split_once('=').map_or(*line, |(option, _)| option);
@@ -349,7 +349,7 @@ fn missing<'a>(file: &Path, options: &[&'a str]) -> Result<Vec<&'a str>, &'a str
     Ok(missing)
 }
 
-fn with_end(text: String) -> String {
+pub(super) fn with_end(text: String) -> String {
     match text.is_empty() || text.ends_with('\n') {
         true => text,
         false => text + "\n",

@@ -1230,6 +1230,10 @@ impl Worker {
                 );
                 reply(&request, &changed.map_err(Error)?)
             }
+            Call::KeepRadio(request) => {
+                let changed = project::zephyr::radio::keep(&self.folder, request.on);
+                reply(&request, &changed.map_err(Error)?)
+            }
             Call::UpdateDevice(request) => {
                 let file = device::file(&self.folder, &self.project()?, &request.file)?;
                 let update = device::Update {
@@ -1958,7 +1962,8 @@ impl Worker {
 
     fn open(&mut self, project: &Project, files: &[PathBuf], unlock: bool) -> Result<open::Opened> {
         let folder = self.folder.clone();
-        open::open(&folder, project, files, unlock, &mut || {
+        let monitor = !unlock && crate::radio::monitor(project, &self.program)?;
+        open::open(&folder, project, files, unlock, monitor, &mut || {
             self.busy("Connecting. SEGGER may be asking something in its own window");
             self.output(
                 "The J-Link does not answer yet. If SEGGER asks to accept its terms of use, \

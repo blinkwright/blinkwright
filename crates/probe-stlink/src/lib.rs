@@ -254,6 +254,10 @@ impl Probe for StLink {
         if nordic::supports(&self.options.chip) {
             return nordic::program(self, elf);
         }
+        // ST's programmer would only say that it failed.
+        if probe::target::is_read_protected(self) {
+            return Err(Error::Locked);
+        }
         let elf = elf.to_owned();
         self.with_programmer(|tool, serial, options| {
             programmer::program(tool, serial, options, &elf)
@@ -266,7 +270,12 @@ impl Probe for StLink {
                 "erasing a chip of Nordic needs a J-Link".into(),
             ));
         }
-        self.with_programmer(programmer::erase)
+        let work = if probe::target::is_read_protected(self) {
+            programmer::unlock
+        } else {
+            programmer::erase
+        };
+        self.with_programmer(work)
     }
 }
 

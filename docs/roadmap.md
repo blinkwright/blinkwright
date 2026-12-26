@@ -236,12 +236,12 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** Program and debug an nRF5x or an ESP32 board as easily as an STM32, with or without Zephyr.
 
-17 of 19 functions done, 1 in preview.
+17 of 19 functions done, 2 in preview.
 
 ### Work to do
 
 1. Debug an original ESP32 with a J-Link or an ESP-Prog.
-2. Keep the radio of an nRF5x alive at a breakpoint.
+2. Keep the radio alive at a breakpoint with an nRF54L, which needs another J-Link than the one on its board.
 3. Test the other families: nRF53, nRF91, and the H and P families of the ESP32.
 
 ### Functions
@@ -250,7 +250,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [x] Nordic nRF5x: full debugging
 - [x] Nordic nRF5x: unlock a protected chip
 - [x] Nordic nRF5x: program a SoftDevice or a bootloader together with the program
-- [ ] Nordic nRF5x: keep the radio alive at a breakpoint
+- [ ] Nordic nRF5x: keep the radio alive at a breakpoint *(preview)*
 - [x] Zephyr: open, build and program projects
 - [x] Zephyr: choose the board from a list
 - [x] Zephyr: find, explain and change the options of Kconfig

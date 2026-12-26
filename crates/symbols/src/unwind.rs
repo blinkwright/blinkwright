@@ -47,6 +47,11 @@ impl Frame {
         self.cfa
     }
 
+    /// Whether an exception stopped the function here, and others run now.
+    pub fn was_interrupted(&self) -> bool {
+        !self.top && self.lookup == self.address
+    }
+
     pub fn stack_pointer(&self) -> Option<u32> {
         self.registers.get(&self.sp).copied()
     }
@@ -227,9 +232,7 @@ impl Program {
     ) -> Option<Step> {
         let mut registers = self
             .saved_registers(step, lookup, context)
-            // Without a description, only the innermost function can still have
-            // its return address in the register.
-            .or_else(|| top.then(|| self.registers_before(step, context)))?;
+            .or_else(|| self.undescribed_caller(step, top, context))?;
         let mut return_address = *registers.get(&self.architecture.link())?;
         let mut exact = false;
         if self.architecture == Architecture::Arm && return_address >> 24 == 0xFF {
@@ -248,6 +251,27 @@ impl Program {
             cfa: None,
             exact,
         })
+    }
+
+    /// Without a description, only a function that was not left through a call
+    /// can still have its return address in the register. The handler of a
+    /// crash is often written in assembly too, and calls others. What it has
+    /// put on the stack is trusted only if it leads back from an exception.
+    fn undescribed_caller(
+        &self,
+        step: &mut Step,
+        top: bool,
+        context: &mut dyn Context,
+    ) -> Option<HashMap<u16, u32>> {
+        let registers = self.registers_before(step, context);
+        let link = registers.get(&self.architecture.link());
+        let from_exception = self.architecture == Architecture::Arm
+            && link.is_some_and(|link| link >> 24 == 0xFF && *link != u32::MAX);
+        if top || step.exact || from_exception {
+            return Some(registers);
+        }
+        step.cfa = None;
+        None
     }
 
     /// The registers of the caller of a function without a description, as far
@@ -464,6 +488,49 @@ mod tests {
         12, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF, 1, 0, 2, 0x7C, 14, 0x0C, 13, 0, //
         12, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 1, 0, 0,
     ];
+
+    #[test]
+    fn looks_behind_a_handler_in_assembly() {
+        let symbols = [("start", 0x101), ("broken", 0x201), ("handler", 0x301)];
+        let symbols = symbols.into_iter().chain([("wait", 0x401)]);
+        let program = Program {
+            symbols: symbols
+                .map(|(name, start)| (name.to_owned(), start))
+                .collect(),
+            ..Program::default()
+        };
+        let memory = [
+            // push {r0, lr}, and then a call that returns to 0x306.
+            (0x300, 0xF000_B501),
+            (0x304, 0xBF00_F87C),
+            (0x400, 0xBF00_BF00),
+            (0x1000, 7),
+            (0x1004, 0xFFFF_FFFD),
+            // What the core has saved: r0 to r3, r12, lr, pc, xpsr.
+            (0x2000, 0),
+            (0x2004, 0),
+            (0x2008, 0),
+            (0x200C, 0),
+            (0x2010, 0),
+            (0x2014, 0x111),
+            (0x2018, 0x210),
+            (0x201C, 0x0100_0000),
+        ];
+        let registers = [
+            (register::SP, 0x1000),
+            (register::PSP, 0x2000),
+            (register::LR, 0x307),
+            (register::PC, 0x402),
+        ];
+        let frames = program.unwind(&mut Chip(memory.into(), registers.into()));
+        let names: Vec<_> = frames.iter().map(|frame| frame.function.as_str()).collect();
+        assert_eq!(names, ["wait", "handler", "broken", "start"]);
+        let crashed = frames.iter().find(|frame| frame.was_interrupted()).unwrap();
+        assert_eq!(
+            (crashed.function.as_str(), crashed.address),
+            ("broken", 0x210)
+        );
+    }
 
     #[test]
     fn finds_the_caller_of_an_assembly_function() {

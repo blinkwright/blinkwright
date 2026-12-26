@@ -258,6 +258,15 @@ const TOOLS: &[Tool] = &[
         },
     },
     Tool {
+        name: "keep_radio",
+        title: "Keep the radio alive at a breakpoint",
+        level: Level::Modify,
+        description: "Let the radio and all interrupts go on while the program waits at a breakpoint, or not. Needs a J-Link and a Cortex-M3 or larger. Adds the options that a Zephyr project needs, or removes them, and returns the files that changed. Then build and start debugging again. A breakpoint inside an interrupt crashes the program while this is on.",
+        properties: || json!({"on": {"type": "boolean"}}),
+        required: &["on"],
+        run: |chip, arguments| to_json(&chip.ask(read::<KeepRadio>(arguments)?)?),
+    },
+    Tool {
         name: "prepare_updates",
         title: "Let a project take updates",
         level: Level::Modify,

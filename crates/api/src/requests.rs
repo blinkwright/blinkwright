@@ -127,6 +127,10 @@ requests! {
         #[serde(default)]
         bluetooth: bool,
     } -> Vec<String>;
+    /// Lets the radio and all interrupts go on at a breakpoint, or not. Adds the
+    /// options that a Zephyr project needs for it, or removes them. Answers with
+    /// the files that changed. It holds from the next build and session on.
+    "debug.radio" KeepRadio { on: bool, } -> Vec<String>;
     /// Sends the update of the last build to a running device, starts it and
     /// looks whether it runs. How far it is arrives as events. [`CancelBuild`]
     /// stops it.

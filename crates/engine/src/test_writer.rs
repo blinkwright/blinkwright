@@ -63,7 +63,7 @@ fn write(folder: &Path, build: &Path) -> Result<()> {
         return error(format!("{} has no program", build.display()));
     };
     let (program, _) = symbols::Program::load(&elf)?;
-    let opened = open::open(folder, &project, &files, false, &mut || {})?;
+    let opened = open::open(folder, &project, &files, false, false, &mut || {})?;
     let mut session = Session::new(opened, &project, &program)?;
     check_chip(session.connection.device.as_deref(), &project.target.chip)?;
     session.program(&files)?;

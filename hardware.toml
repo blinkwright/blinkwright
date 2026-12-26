@@ -256,7 +256,7 @@ name = "An hour of work in the window: edit, build, debug, live values, plot"
 [[check]]
 id = "locked"
 by = "hand"
-name = "Lock the chip of Nordic. Attaching, debugging and uploading change nothing and say why. `erase` with the name of the chip opens it"
+name = "Lock a chip of Nordic, or give an STM32 read protection level 1. Attaching, debugging and uploading change nothing, and what cannot work says why. `erase` with the name of the chip opens it"
 
 [[check]]
 id = "serial-update"
@@ -267,6 +267,11 @@ name = "Zephyr with MCUboot: send an update over the serial port, only to try it
 id = "twister"
 by = "hand"
 name = "Run tests of a Zephyr project on the board: one that passes, one that fails and one that crashes"
+
+[[check]]
+id = "radio"
+by = "hand"
+name = "Keep a Bluetooth connection at breakpoints, watched variables, steps and pauses, and find the line of a crash"
 
 [[check]]
 id = "bluetooth-update"
@@ -1145,7 +1150,7 @@ chip = "nRF52832_xxAA"
 probe = "J-Link, SEGGER library 10.14"
 speed_khz = 4000
 voltage_mv = 3300
-passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoint", "live", "live-memory", "watchpoint", "halt", "peripherals", "swo", "accesses", "timeline", "fault", "reset", "swo-left", "attach-memory", "attach", "locked", "serial-update", "twister", "bluetooth-update"]
+passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoint", "live", "live-memory", "watchpoint", "halt", "peripherals", "swo", "accesses", "timeline", "fault", "reset", "swo-left", "attach-memory", "attach", "locked", "serial-update", "twister", "bluetooth-update", "radio"]
 
 [result.skipped]
 options = "only STM32 chips have them"
@@ -1188,3 +1193,19 @@ probe = "J-Link, SEGGER library 10.16"
 speed_khz = 4000
 voltage_mv = 3300
 passed = ["second-core", "bluetooth-update"]
+
+[[result]]
+setup = "stm32-stlink-onboard"
+board = "NUCLEO-F401RE"
+date = "2026-12-26"
+version = "0.3.1+49"
+computer = "macos aarch64"
+chip = "STM32F401RE"
+probe = "ST-LINK/V2-1, ST-LINK/V2-1, firmware J40"
+speed_khz = 4000
+voltage_mv = 3260
+passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoint", "live", "live-memory", "watchpoint", "halt", "peripherals", "options", "swo", "accesses", "timeline", "fault", "reset", "swo-left", "attach-memory", "attach", "locked"]
+
+[result.skipped]
+restart = "only for ESP32 so far"
+threads = "the program has no threads"

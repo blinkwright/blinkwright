@@ -141,6 +141,7 @@ fn arm(info: &ProbeInfo) -> probe::Result<FoundTarget> {
         speed_khz: SPEED_KHZ,
         under_reset: false,
         unlock: false,
+        monitor: false,
         loader: None,
     };
     let mut probe: Box<dyn Probe> = match info.kind {

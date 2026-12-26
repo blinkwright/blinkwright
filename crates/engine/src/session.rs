@@ -88,6 +88,8 @@ pub(crate) struct Session {
     received: Option<Counts>,
     /// Where the use of the stack is measured.
     painted: Option<Painted>,
+    /// Whether the user knows that the radio stops at a breakpoint.
+    told_of_radio: bool,
 }
 
 /// A thread that waits, while the core belongs to another one.
@@ -183,6 +185,7 @@ impl Session {
             receiver: None,
             received: None,
             painted: None,
+            told_of_radio: false,
         })
     }
 
@@ -532,6 +535,18 @@ impl Session {
         Ok(true)
     }
 
+    /// Says once if the radio stopped, although the user wants to keep it.
+    fn tell_of_radio(&mut self, explanation: &mut Vec<String>, reason: Reason) {
+        // The way to `main` leads through code that has no monitor yet.
+        if self.told_of_radio || matches!(reason, Reason::Start | Reason::Fault) {
+            return;
+        }
+        if self.core.probe.stopped_interrupts().unwrap_or(false) {
+            self.told_of_radio = true;
+            explanation.push(crate::radio::STOPPED.into());
+        }
+    }
+
     /// Describes where the core stands.
     pub(crate) fn stopped(&mut self, program: &Program, reason: Reason) -> Result<()> {
         self.changed();
@@ -541,6 +556,10 @@ impl Session {
             fault::explain(&mut self.core, self.traps.contains(&pc)).unwrap_or_default();
         let faulty = !explanation.is_empty();
         explanation.append(&mut self.explanation);
+        if reason == Reason::Fault && explanation.is_empty() {
+            explanation.extend(fault::place(self.frames(program)?));
+        }
+        self.tell_of_radio(&mut explanation, reason);
         let frame = self.frames(program)?.first();
         let (address, function, location) = match frame {
             Some(frame) => {
