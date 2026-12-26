@@ -42,7 +42,7 @@ id = "build"
 name = "Build and projects"
 goal = "From a new folder to a program running on the board, with nothing else installed by hand."
 work = [
-  "Change option bytes of other families than the STM32F4.",
+  "Try changes of option bytes on chips of other families than the STM32F4.",
   "Install everything for a board with one button on a computer that has nothing yet, and STM32CubeProgrammer too.",
   "Show the compiler calls of a project that was never configured.",
   "More rules of CERT C, and exceptions of MISRA C with a reason.",
@@ -318,7 +318,7 @@ features = [
   { id = "external-flash", step = "build", status = "done", proof = "uses_a_loader_only_for_parts_outside_of_the_chip", name = "Write external flash of an STM32, with ST's loaders", note = "Through STM32CubeProgrammer with an ST-LINK. Tested on an STM32F746G-DISCO. J-Link uses SEGGER's own loaders, which were not tried" },
   { id = "option-bytes-read", step = "build", status = "done", proof = "explains_the_bits_of_this_variant", name = "Read the option bytes and protection of an STM32", note = "Never writes. All values of an STM32F401 and an STM32F031 were the same as in STM32CubeProgrammer. Other chips were not tried" },
   { id = "option-bytes-emulated", step = "build", status = "done", proof = "changes_option_bytes_only_after_a_confirmed_plan", name = "Change option bytes and protection of the emulated STM32F405 and F407" },
-  { id = "option-bytes", step = "build", status = "preview", name = "Change option bytes and protection of real chips", note = "Only STM32F4, tried on an STM32F401RE with an ST-LINK and an STM32F446RE with a J-Link. Never sets protection level 2, which is for ever" },
+  { id = "option-bytes", step = "build", status = "preview", name = "Change option bytes and protection of real chips", note = "Tried on an STM32F401RE with an ST-LINK and an STM32F446RE with a J-Link. Most other STM32 go through STM32CubeProgrammer, and were not tried on a chip. Never sets protection level 2, which is for ever" },
   { id = "guided-setup", step = "build", status = "done", proof = "offers_the_cube_package_until_it_is_there", name = "Install everything that the chosen board needs with one button", note = "With sizes, and with ST's licence, which the user accepts. ST's HAL and CMSIS for 22 families and the Pico SDK too. Several packages at once were installed with it on Windows. STM32CubeProgrammer was installed only on Ubuntu and on the command line, not yet with the button. J-Link from SEGGER's website, then found by itself" },
   { id = "starter-setup", step = "build", status = "done", proof = "installs_both_platforms", name = "Install missing build tools for a starter and recheck its SDK", note = "Versioned host packages, ST's drivers for each family of STM32, the Pico SDK, Zephyr 4.5.1 and ESP-IDF 6.1.1 in GUI, CLI and MCP. Zephyr and ESP-IDF were installed on macOS, Windows and Ubuntu" },
   { id = "linux-rights", step = "build", status = "done", proof = "the_command_writes_the_file_that_is_looked_for", name = "Linux: install the rights for debug probes and the ESP32 emulator with a button", note = "The system asks for the password. Pressed on Ubuntu 24.04 in a virtual machine, with a stand-in for the password. The libraries of the emulator need apt" },

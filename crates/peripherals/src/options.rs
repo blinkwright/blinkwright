@@ -38,6 +38,8 @@ pub struct OptionByte {
     pub meaning: Option<String>,
     /// The values that the file names, except for those that count per bit.
     pub choices: Vec<(u32, String)>,
+    /// Whether what is written has the same form as what is read.
+    pub writable: bool,
 }
 
 /// Reads each word once.
@@ -178,7 +180,9 @@ fn option(field: Node, bits: Node, words: &mut Words) -> Option<OptionByte> {
             let value = node.attribute("value").and_then(number)?;
             Some((value, value_text(node)?))
         });
+    let writable = text(bits, "Access").as_deref() == Some("RW") || has_twin(bits, &name, width);
     Some(OptionByte {
+        writable,
         choices: choices.collect(),
         meaning: values.and_then(|values| meaning(&name, values, value, width)),
         description: text(bits, "Description").unwrap_or_default(),
@@ -188,6 +192,19 @@ fn option(field: Node, bits: Node, words: &mut Words) -> Option<OptionByte> {
         width,
         value,
     })
+}
+
+/// Whether another register takes the new value of these bits. In the STM32F1
+/// it can have fewer of them.
+fn has_twin(bits: Node, name: &str, width: u32) -> bool {
+    let root = bits.document().root_element();
+    let all = root.descendants().filter(|node| node.has_tag_name("Bit"));
+    let mut twins = all
+        .filter(|node| text(*node, "Access").as_deref() == Some("W"))
+        .filter(|node| text(*node, "Name").as_deref() == Some(name))
+        .peekable();
+    let same = |node: Node| text(node, "BitWidth").as_deref().and_then(number) == Some(width);
+    twins.peek().is_some() && twins.all(same)
 }
 
 fn meaning(name: &str, values: Node, value: u32, width: u32) -> Option<String> {
@@ -318,6 +335,9 @@ mod tests {
     fn explains_the_bits_of_this_variant() {
         let options = read("", 0x000D_AA00);
         assert_eq!(options.chip, "Example");
+        let all = options.groups[0].options.iter();
+        let writable: Vec<_> = all.map(|option| option.writable).collect();
+        assert_eq!(writable, [true, true, false]);
         assert!(!options.incomplete);
         assert_eq!(
             list(&options),

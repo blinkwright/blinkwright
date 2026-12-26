@@ -455,8 +455,8 @@ requests! {
     } -> OptionPlan;
 
     /// Changes option bytes, and answers with those that the chip has then.
-    /// `confirm` is the code of the plan for the same changes. Only for
-    /// the STM32F4, real or emulated.
+    /// `confirm` is the code of the plan for the same changes. An STM32F4
+    /// goes with every probe or emulated, others need an ST-LINK.
     "options.set" SetOptionBytes {
         changes: Vec<OptionChange>,
         confirm: String,

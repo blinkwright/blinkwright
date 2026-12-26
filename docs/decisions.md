@@ -23,7 +23,7 @@ Each entry says when it was decided, or that it is still **Open**.
 | --- | --- | --- |
 | Run control, registers, live memory, SWO | SEGGER library | Our own USB driver |
 | Flash, erase, protection | SEGGER library | ST's STM32CubeProgrammer |
-| Option bytes of an STM32F4 | Own code, see [decision 44](#44-option-bytes-are-changed-by-our-own-code-one-family-at-a-time) | The same |
+| Option bytes, see [decision 44](#44-option-bytes-of-the-stm32f4-by-our-own-code-others-by-sts-program) | STM32F4: own code | STM32F4: own code. Others: ST's STM32CubeProgrammer |
 
 ST's official programming API has no halt, step, breakpoint, register or SWO function, so it cannot drive a debugger alone. See [research](research.md#official-st-link-software).
 
@@ -446,11 +446,14 @@ Keep direct USB debug and ST's installed CLI for STM32 programming with verifica
 - **SEGGER asks for its licence itself.** The library is usually silent, and could agree to an evaluation in the name of the user. For this, its windows are allowed, except with the probes of Nordic's boards, which do not ask.
 - **Not with an ST-LINK.** It could speak with the same monitor, but that needs a driver of our own for breakpoints and registers.
 
-## 44. Option bytes are changed by our own code, one family at a time
+## 44. Option bytes of the STM32F4 by our own code, others by ST's program
 
-**Decided, 26 December 2026.** For the STM32F4, Blinkwright writes the option registers of the flash itself, in the same way with an ST-LINK and a J-Link.
+**Decided, 26 December 2026.** For the STM32F4, Blinkwright writes the option registers of the flash itself, in the same way with an ST-LINK and a J-Link. For all other families STM32CubeProgrammer does it, because each has its own registers and keys, and we do not have all the chips.
 
 - **A word is trusted only after a second look.** While the bus of the chip is off, reads return zeros or the word before, without an error. Written back, they would protect the chip. So a register that is never zero is read in between, and what was read is compared once more before writing.
 - **Level 2 is refused three times**: it is not offered, the plan refuses it, and the code that writes does too.
 - **The watchdog is frozen first.** Started by an option, it resets the chip in the middle of the change.
 - **Write protection counts for every probe.** The library of SEGGER removes it by itself when it erases. Blinkwright looks before, and refuses.
+- **Other families get a list of what is allowed**, not of what is forbidden: supply level, watchdogs, resets in sleep, write protection. Read protection only where the chip has the three usual levels and no lock is set beside it. A test goes through all files of ST.
+- **Nobody believes a report.** ST's program says that it succeeded also if it knows no such option, so Blinkwright reads all of them again.
+- **Not through a J-Link.** ST's program can use one, but SEGGER's library could then update the probe without a question.

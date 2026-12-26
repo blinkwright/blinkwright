@@ -241,6 +241,15 @@ impl Probe for StLink {
         true
     }
 
+    fn has_option_tool(&self) -> bool {
+        !nordic::supports(&self.options.chip)
+    }
+
+    fn set_options(&mut self, changes: &[(String, u32)]) -> Result<()> {
+        let work = programmer::option_arguments(changes)?;
+        self.with_programmer(|tool, serial, options| programmer::run(tool, serial, options, &work))
+    }
+
     fn set_option_word(&mut self, address: u32, from: u32, to: u32) -> Result<()> {
         self.halt()?;
         let result = option_bytes::set_word(self.driver()?, address, from, to);

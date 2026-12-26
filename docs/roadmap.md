@@ -133,7 +133,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 ### Work to do
 
-1. Change option bytes of other families than the STM32F4.
+1. Try changes of option bytes on chips of other families than the STM32F4.
 2. Install everything for a board with one button on a computer that has nothing yet, and STM32CubeProgrammer too.
 3. Show the compiler calls of a project that was never configured.
 4. More rules of CERT C, and exceptions of MISRA C with a reason.

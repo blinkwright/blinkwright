@@ -1128,7 +1128,13 @@ If a program writes past the end of a block, it destroys the size of the next on
 
 To tell some variants of the STM32H7 apart, a register would have to be written first. Blinkwright does not do that, and says that some are missing.
 
-**Changes work with the STM32F4**, through an ST-LINK or a J-Link, and on the emulated STM32F405 and F407, whose option bytes are new after each start. They were tried on an STM32F401RE and an STM32F446RE. Of other families, the option bytes can only be read.
+| Chip | What changes the option bytes | Tried on |
+| --- | --- | --- |
+| STM32F4 | Blinkwright, with an ST-LINK or a J-Link | STM32F401RE, STM32F446RE |
+| Emulated STM32F405 and F407 | Blinkwright. They are new after each start | |
+| Other STM32 | STM32CubeProgrammer, only with an ST-LINK | No chip of these families yet. The way itself was tried with an STM32F401RE |
+
+Before each change of another family, Blinkwright says that it was not tried. What a chip does not have in the usual form can only be read. That is so for the read protection of the STM32F1, of the STM32H7, and of chips with TrustZone or an active boot lock, and for all options of the STM32WB0.
 
 ```
 blinkwright options set BOR_LEV=0                      Shows what would happen, and a code
@@ -1137,7 +1143,7 @@ blinkwright options set BOR_LEV=0 --confirm <code>     Does it, and reads all of
 
 The plan shows the old and the new values, what the change does, and how to go back. The code is valid only for this change of these option bytes. If the chip erases its flash, `--erase` is needed too. In the window, **Change** beside an option leads to the same plan.
 
-Only options that are known to be reversible can be changed: the read protection between level 0 and 1, the write protection, the brown-out level, the watchdog and the resets in Stop and Standby. Protection level 2 locks a chip for ever, so it is always refused. Assistants cannot change option bytes.
+Only options that are known to be reversible can be changed: the read protection between level 0 and 1, the write protection, the brown-out level, the watchdogs and the resets in Stop, Standby and Shutdown. Options for the start, TrustZone, passwords and debug pins are never changed, because a mistake there can lock the chip. Protection level 2 locks a chip for ever, so it is always refused. Assistants cannot change option bytes.
 
 If a sector of an STM32F4 is write-protected, `flash` and `erase` refuse and change nothing, until you take the protection away. The library of SEGGER would remove it without a word.
 

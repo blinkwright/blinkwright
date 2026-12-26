@@ -203,6 +203,20 @@ pub trait Probe: Send {
         false
     }
 
+    /// Whether [`Probe::set_options`] works.
+    fn has_option_tool(&self) -> bool {
+        false
+    }
+
+    /// Lets the program of the manufacturer change option bytes by their names.
+    /// It knows all its chips. This one is halted after a reset when this returns.
+    fn set_options(&mut self, changes: &[(String, u32)]) -> Result<()> {
+        let _ = changes;
+        Err(Error::Unsupported(
+            "the option bytes of this chip can be changed only with an ST-LINK".into(),
+        ))
+    }
+
     /// Reads a word with option bytes of an STM32F4, and refuses what a sleeping
     /// chip makes up.
     fn read_option_word(&mut self, address: u32) -> Result<u32> {

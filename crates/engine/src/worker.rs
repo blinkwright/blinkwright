@@ -29,7 +29,7 @@ use crate::{
     config,
     core::{changes, from_dwarf},
     device::{self, Device},
-    devicetree, error, identify, loaders, memory, open, option_plan, options,
+    devicetree, error, identify, loaders, memory, open, options,
     outbox::Outbox,
     peripheral,
     peripheral::Peripherals,
@@ -614,8 +614,8 @@ impl Worker {
         }
         if to_change && !session.core.probe.can_set_options() {
             return error(
-                "option bytes can be changed only of an STM32F4, with an ST-LINK, a J-Link or \
-                 emulated as STM32F405 or F407",
+                "option bytes can be changed only with an ST-LINK, with a J-Link, or emulated as \
+                 STM32F405 or F407",
             );
         }
         Ok(session)
@@ -1557,13 +1557,12 @@ impl Worker {
             }
             Call::PlanOptionBytes(request) => {
                 let session = self.session_with_options(true)?;
-                let now = options::read(&mut *session.core.probe)?;
-                reply(&request, &option_plan::plan(&now, &request.changes)?)
+                let (_, plan) = options::plan(&mut *session.core.probe, &request.changes)?;
+                reply(&request, &plan)
             }
             Call::SetOptionBytes(request) => {
                 let session = self.session_with_options(true)?;
-                let now = options::read(&mut *session.core.probe)?;
-                let plan = option_plan::plan(&now, &request.changes)?;
+                let (now, plan) = options::plan(&mut *session.core.probe, &request.changes)?;
                 if plan.confirm != request.confirm {
                     return error(
                         "this change was not confirmed, or the option bytes are not those of the \

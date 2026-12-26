@@ -99,7 +99,23 @@ pub fn unlock(program: &Path, serial: &str, options: &Options) -> Result<()> {
     run(program, serial, options, &["--readunprotect".into()])
 }
 
-fn run(program: &Path, serial: &str, options: &Options, work: &[OsString]) -> Result<()> {
+/// ST's program also says that it succeeded if it knows no such option, so
+/// whoever calls this reads them again.
+pub fn option_arguments(changes: &[(String, u32)]) -> Result<Vec<OsString>> {
+    let mut work = vec!["-ob".into()];
+    for (name, value) in changes {
+        let is_protection = name.eq_ignore_ascii_case("RDP");
+        if is_protection && ![0xAA, 0xBB].contains(value) {
+            return Err(Error::Unsupported(
+                "only the protection levels 0 and 1 are set, because others can be for ever".into(),
+            ));
+        }
+        work.push(format!("{name}={value:#x}").into());
+    }
+    Ok(work)
+}
+
+pub fn run(program: &Path, serial: &str, options: &Options, work: &[OsString]) -> Result<()> {
     let output = Command::new(program)
         .args(arguments(serial, options))
         .args(work)
@@ -247,6 +263,16 @@ mod tests {
     fn a_flash_that_cannot_be_erased_leads_to_its_protection() {
         assert!(advice("STM32CubeProgrammer: failed to erase memory").contains("option bytes"));
         assert!(!advice("STM32CubeProgrammer: No USB device").contains("option bytes"));
+    }
+
+    #[test]
+    fn never_asks_for_a_protection_that_is_for_ever() {
+        let arguments = |name: &str, value| option_arguments(&[(name.into(), value)]);
+        assert_eq!(arguments("BOR_LEV", 2).unwrap(), ["-ob", "BOR_LEV=0x2"]);
+        assert_eq!(arguments("RDP", 0xBB).unwrap(), ["-ob", "RDP=0xbb"]);
+        for value in (0..=0x1FF).filter(|value| ![0xAA, 0xBB].contains(value)) {
+            assert!(arguments("RDP", value).is_err() && arguments("rdp", value).is_err());
+        }
     }
 
     #[test]

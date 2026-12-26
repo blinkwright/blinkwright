@@ -1,13 +1,97 @@
 //! The option bytes and the protection of an STM32.
 
-use std::path::PathBuf;
+use std::{collections::HashMap, path::PathBuf};
 
-use api::{OptionByte, OptionBytes, OptionChoice, OptionGroup, OptionPlan};
+use api::{OptionByte, OptionBytes, OptionChange, OptionChoice, OptionGroup, OptionPlan};
 use probe::{Probe, image, option_bytes, target};
 
-use crate::{Result, error, option_plan};
+use crate::{
+    Result, error,
+    option_plan::{self, Way},
+};
+
+/// What a chip has, and how to find out what it would mean otherwise.
+struct Look {
+    bytes: OptionBytes,
+    way: Way,
+    /// The file of ST for this family.
+    file: String,
+    words: HashMap<u32, u32>,
+}
+
+const TRIES: usize = 20;
+
+impl Look {
+    /// The word with the read protection always has a bit that is set.
+    fn is_asleep(&self) -> bool {
+        let mut all = self.bytes.groups.iter().flat_map(|group| &group.options);
+        let protection = all.find(|option| option.name == "RDP");
+        protection.is_some_and(|option| self.words.get(&option.address) == Some(&0))
+    }
+
+    /// What ST says about another value of an option.
+    fn explain(&self, option: &OptionByte, value: u32) -> Option<String> {
+        let mask = u32::MAX >> (32 - option.width) << option.bit;
+        let mut words = self.words.clone();
+        let word = words.get_mut(&option.address)?;
+        *word = *word & !mask | value << option.bit;
+        let after =
+            peripherals::read_options(&self.file, &mut |address| words.get(&address).copied());
+        let groups = after.ok()?.groups;
+        let mut all = groups.into_iter().flat_map(|group| group.options);
+        let found = all.find(|one| {
+            (&one.name, one.address, one.bit) == (&option.name, option.address, option.bit)
+        });
+        found?.meaning
+    }
+}
 
 pub(crate) fn read(probe: &mut dyn Probe) -> Result<OptionBytes> {
+    Ok(look(probe)?.bytes)
+}
+
+/// What a change would do, and what it is based on.
+pub(crate) fn plan(
+    probe: &mut dyn Probe,
+    wanted: &[OptionChange],
+) -> Result<(OptionBytes, OptionPlan)> {
+    let look = look(probe)?;
+    let can = match look.way {
+        Way::Own => probe.can_set_options(),
+        Way::Program => probe.has_option_tool(),
+    };
+    if !can {
+        return error(
+            "with this probe, option bytes can be changed only of an STM32F4. Use an ST-LINK for \
+             other chips of ST",
+        );
+    }
+    let explain = |option: &OptionByte, value| look.explain(option, value);
+    let plan = option_plan::plan(&look.bytes, wanted, look.way, explain)?;
+    Ok((look.bytes, plan))
+}
+
+/// While it sleeps or is reset, a chip answers with zeros or old words, and
+/// without an error. So only what comes twice counts.
+fn look(probe: &mut dyn Probe) -> Result<Look> {
+    let mut last = look_once(probe)?;
+    if last.way == Way::Own {
+        return Ok(last);
+    }
+    for _ in 0..TRIES {
+        let next = look_once(probe)?;
+        if next.words == last.words && !next.is_asleep() {
+            return Ok(next);
+        }
+        last = next;
+    }
+    error(
+        "the option bytes cannot be read for certain now, because the chip sleeps or is reset \
+         again and again. Halt it, or connect under reset",
+    )
+}
+
+fn look_once(probe: &mut dyn Probe) -> Result<Look> {
     let id = target::identify(probe)?.device_id;
     let Some(id) = id.filter(|id| *id != 0) else {
         return error(
@@ -21,28 +105,44 @@ pub(crate) fn read(probe: &mut dyn Probe) -> Result<OptionBytes> {
              an STM32, install the newest STM32CubeProgrammer"
         ));
     };
-    let content = std::fs::read_to_string(&file)
+    let file_content = std::fs::read_to_string(&file)
         .map_err(|problem| crate::Error(format!("{}: {problem}", file.display())))?;
-    let is_known = option_plan::is_known(id);
+    let way = option_plan::way(id);
     let mut problem = None;
+    let mut words = HashMap::new();
     let mut word = |address| {
-        if !is_known || !option_bytes::is_register(address) {
-            return probe.read_u32(address).ok();
-        }
-        let word = probe.read_option_word(address);
-        word.inspect_err(|error| problem = Some(error.clone())).ok()
+        let word = if way == Way::Own && option_bytes::is_register(address) {
+            let word = probe.read_option_word(address);
+            word.inspect_err(|error| problem = Some(error.clone())).ok()
+        } else {
+            probe.read_u32(address).ok()
+        };
+        word.inspect(|word| {
+            words.insert(address, *word);
+        })
     };
-    let options = peripherals::read_options(&content, &mut word)?;
+    let options = peripherals::read_options(&file_content, &mut word)?;
     if let Some(problem) = problem {
         return Err(problem.into());
     }
     if options.groups.is_empty() {
         return error("the option bytes could not be read. Connect to the chip under reset");
     }
-    let changes = probe.can_set_options();
-    Ok(answer(options, |name| {
-        changes && option_plan::may_change(id, name)
-    }))
+    let can = match way {
+        Way::Own => probe.can_set_options(),
+        Way::Program => probe.has_option_tool(),
+    };
+    let mut bytes = answer(options);
+    let before = bytes.clone();
+    for option in bytes.groups.iter_mut().flat_map(|group| &mut group.options) {
+        option.changeable &= can && option_plan::may_change(way, &before, option);
+    }
+    Ok(Look {
+        bytes,
+        way,
+        file: file_content,
+        words,
+    })
 }
 
 /// Refuses to write where the user has protected the flash. `files` are to be
@@ -76,23 +176,29 @@ pub(crate) fn write(
     before: &OptionBytes,
     plan: &OptionPlan,
 ) -> Result<OptionBytes> {
-    let words = option_plan::words(before, plan, |address| Ok(probe.read_u32(address)?))?;
-    for (address, from, to) in words {
-        probe.set_option_word(address, from, to)?;
+    let id = target::identify(probe)?.device_id;
+    if id.is_some_and(option_plan::is_known) {
+        let words = option_plan::words(before, plan, |address| Ok(probe.read_u32(address)?))?;
+        for (address, from, to) in words {
+            probe.set_option_word(address, from, to)?;
+        }
+    } else {
+        // Asleep, a chip can answer with anything.
+        probe.halt()?;
+        if read(probe)? != *before {
+            return error("the option bytes have changed in the meantime. Look at them again");
+        }
+        probe.set_options(&option_plan::names_for_st(plan))?;
     }
     let after = read(probe)?;
     option_plan::verify(before, plan, &after)?;
     Ok(after)
 }
 
-fn answer(options: peripherals::Options, may_change: impl Fn(&str) -> bool) -> OptionBytes {
+fn answer(options: peripherals::Options) -> OptionBytes {
     let groups = options.groups.into_iter().map(|group| OptionGroup {
         name: group.name,
-        options: group
-            .options
-            .into_iter()
-            .map(|option| one(option, &may_change))
-            .collect(),
+        options: group.options.into_iter().map(one).collect(),
     });
     OptionBytes {
         chip: options.chip,
@@ -101,12 +207,12 @@ fn answer(options: peripherals::Options, may_change: impl Fn(&str) -> bool) -> O
     }
 }
 
-fn one(option: peripherals::OptionByte, may_change: &impl Fn(&str) -> bool) -> OptionByte {
+fn one(option: peripherals::OptionByte) -> OptionByte {
     let choices = option.choices.into_iter();
     let choices = choices.filter(|(value, _)| !option_plan::is_for_ever(&option.name, *value));
     let choices = choices.map(|(value, meaning)| OptionChoice { value, meaning });
     OptionByte {
-        changeable: may_change(&option.name),
+        changeable: option.writable,
         choices: choices.collect(),
         name: option.name,
         description: option.description,
@@ -115,5 +221,53 @@ fn one(option: peripherals::OptionByte, may_change: &impl Fn(&str) -> bool) -> O
         width: option.width,
         value: option.value,
         meaning: option.meaning,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Reads all files of ST as if a new chip had these options.
+    #[test]
+    fn no_file_of_st_offers_what_is_for_ever() {
+        for path in tools::option_byte_files() {
+            let content = std::fs::read_to_string(&path).unwrap();
+            let id = path.file_stem().unwrap().to_string_lossy();
+            // Some names have more behind the number, and no chip is looked up there.
+            let number = id.rsplit_once("0x").map_or("", |(_, number)| number);
+            let Ok(id) = u16::from_str_radix(number, 16) else {
+                continue;
+            };
+            let way = option_plan::way(id);
+            let Ok(options) = peripherals::read_options(&content, &mut |_| Some(0xFFFF_AAAA))
+            else {
+                continue;
+            };
+            let bytes = answer(options);
+            let all = bytes.groups.iter().flat_map(|group| &group.options);
+            let mut names = Vec::new();
+            for option in
+                all.filter(|one| one.changeable && option_plan::may_change(way, &bytes, one))
+            {
+                assert!(option.name != "RDP" || option.choices.len() == 2, "{id:#x}");
+                names.push(option.name.as_str());
+            }
+            for name in [
+                "PRODUCT_STATE",
+                "BOOT_LOCK",
+                "TZEN",
+                "SECURITY",
+                "PCROP_RDP",
+            ] {
+                assert!(!names.contains(&name), "{id:#x} {name}");
+            }
+            println!(
+                "{id:#05x} {} {}: {}",
+                bytes.chip,
+                bytes.incomplete,
+                names.join(" ")
+            );
+        }
     }
 }
