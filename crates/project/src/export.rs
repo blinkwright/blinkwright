@@ -66,6 +66,14 @@ impl Image {
         Self::read(&images(folder, &project, &program))
     }
 
+    /// Of bytes that come from no file.
+    pub fn of(address: u32, data: Vec<u8>) -> Self {
+        Self {
+            sources: Vec::new(),
+            parts: vec![Part { address, data }],
+        }
+    }
+
     pub fn read(files: &[PathBuf]) -> Result<Self, String> {
         let mut all = Vec::new();
         for file in files {

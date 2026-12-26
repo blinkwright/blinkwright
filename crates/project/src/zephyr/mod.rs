@@ -4,6 +4,7 @@ pub mod board;
 pub mod images;
 pub mod partitions;
 pub mod radio;
+pub mod slots;
 pub mod twister;
 
 /// The module of Zephyr that has this project inside, with its drivers, options

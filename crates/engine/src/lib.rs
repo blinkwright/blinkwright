@@ -24,6 +24,7 @@ mod heap;
 mod identify;
 mod images;
 mod loaders;
+mod mcuboot;
 mod memory;
 mod open;
 mod option_plan;
