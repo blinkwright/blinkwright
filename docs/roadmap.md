@@ -362,7 +362,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 ### Work to do
 
 1. Write the image for a core with a debug port of its own, such as the network core of an nRF5340.
-2. Try updates over Bluetooth on Windows and Linux, and with a program that asks for pairing.
+2. Try updates over Bluetooth on Linux, and with a program that asks for pairing.
 3. Try each function with a board of another manufacturer, and an own board on a real chip.
 
 ### Functions

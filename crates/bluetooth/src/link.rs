@@ -1,6 +1,7 @@
 use std::{
     io,
     sync::mpsc::{Receiver, RecvTimeoutError, channel},
+    thread,
     time::Duration,
 };
 
@@ -19,6 +20,9 @@ const SEARCH: Duration = Duration::from_secs(12);
 /// If two devices have the same name, the second is seen soon after the first.
 const SECOND: Duration = Duration::from_millis(1500);
 const CONNECT: Duration = Duration::from_secs(10);
+/// On Windows, a connection sometimes ends right after it began.
+const ATTEMPTS: usize = 4;
+const PAUSE: Duration = Duration::from_millis(500);
 /// Of each packet, for what Bluetooth itself writes into it.
 const AROUND: usize = 3;
 
@@ -78,6 +82,10 @@ impl Link {
     }
 
     fn connect(&mut self) -> io::Result<()> {
+        while_lost(ATTEMPTS, PAUSE, || self.connect_once())
+    }
+
+    fn connect_once(&mut self) -> io::Result<()> {
         let device = self.find()?;
         // After a restart its name can be another one.
         self.id = device.id().to_string();
@@ -200,4 +208,42 @@ impl Drop for Link {
 
 fn lost() -> io::Error {
     io::Error::new(io::ErrorKind::NotConnected, "the device is gone")
+}
+
+/// Tries again only if the connection got lost. No other error goes away.
+fn while_lost(
+    attempts: usize,
+    pause: Duration,
+    mut attempt: impl FnMut() -> io::Result<()>,
+) -> io::Result<()> {
+    for _ in 1..attempts {
+        match attempt() {
+            Err(error) if error.kind() == io::ErrorKind::NotConnected => thread::sleep(pause),
+            result => return result,
+        }
+    }
+    attempt()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tries_again_only_after_a_lost_connection() {
+        let count = |kind: io::ErrorKind, failures: usize| {
+            let mut attempts = 0;
+            let result = while_lost(3, Duration::ZERO, || {
+                attempts += 1;
+                match attempts <= failures {
+                    true => Err(kind.into()),
+                    false => Ok(()),
+                }
+            });
+            (result.is_ok(), attempts)
+        };
+        assert_eq!(count(io::ErrorKind::NotConnected, 2), (true, 3));
+        assert_eq!(count(io::ErrorKind::NotConnected, 9), (false, 3));
+        assert_eq!(count(io::ErrorKind::NotFound, 9), (false, 1));
+    }
 }

@@ -101,6 +101,12 @@ No result has these yet: `unplug-probe`, `power-off`, `sleep`, `crash`, `serial`
 
 ● passed, ✗ failed, – not possible with this chip, probe or program
 
+### nRF54L15-DK with Zephyr, 2026-12-26
+
+`nrf54-jlink` · nRF54L15_M33 · J-Link, SEGGER library 10.16 at 4000 kHz, 3300 mV · version 0.3.1+48 · windows x86_64
+
+● second-core
+
 ### nRF52-DK, 2026-12-26
 
 `nrf52-jlink` · nRF52832_xxAA · J-Link, SEGGER library 10.14 at 4000 kHz, 3300 mV · version 0.3.1+46 · macos aarch64

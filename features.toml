@@ -118,7 +118,7 @@ name = "Zephyr without a second IDE"
 goal = "Do everything that a Zephyr project needs in Blinkwright: first for Nordic, then for each chip that Zephyr knows."
 work = [
   "Write the image for a core with a debug port of its own, such as the network core of an nRF5340.",
-  "Try updates over Bluetooth on Windows and Linux, and with a program that asks for pairing.",
+  "Try updates over Bluetooth on Linux, and with a program that asks for pairing.",
   "Try each function with a board of another manufacturer, and an own board on a real chip.",
 ]
 
@@ -249,7 +249,7 @@ features = [
   { id = "zephyr-modules", step = "zephyr", status = "done", proof = "finds_the_modules_that_a_project_needs", name = "Find the modules of Zephyr that a project needs, and install a missing one with a button", note = "Those of its options in prj.conf and those that the last build missed. SEGGER and MCUboot were installed with west on macOS, in the window and on the command line, and then built. Not tried on Windows and Linux" },
   { id = "zephyr-samples", step = "zephyr", status = "done", proof = "a_sample_becomes_a_project", name = "Start a project from a sample of Zephyr or of the nRF Connect SDK", note = "Those for the chosen board first. The Bluetooth UART sample was built for the nRF54L15-DK, not run on it" },
   { id = "zephyr-update", step = "zephyr", status = "done", proof = "answers_and_stores_what_was_sent", name = "Zephyr: update a device over its serial port with MCUmgr, without a probe", note = "Also prepares a project for it. Tested on an nRF52-DK and an nRF54L15-DK with the nRF Connect SDK 3.4.2: updated, went back, kept the new program, and was cut off in the middle" },
-  { id = "zephyr-update-bluetooth", step = "zephyr", status = "preview", name = "Zephyr: update a device over Bluetooth", note = "Tested with macOS on an nRF52-DK and an nRF54L15-DK with the nRF Connect SDK 3.4.2: updated, went back, was stopped and went on, and was restarted in the middle. Windows and Linux were not tried" },
+  { id = "zephyr-update-bluetooth", step = "zephyr", status = "preview", name = "Zephyr: update a device over Bluetooth", note = "Tested on an nRF52-DK and an nRF54L15-DK with macOS: updated, went back, was stopped and went on, and was restarted in the middle. With Windows the same, but without the restart in the middle. Linux was not tried" },
   { id = "zephyr-tests", step = "zephyr", status = "done", proof = "runs_a_passing_and_a_failing_test_and_cancels", name = "Zephyr: write tests and run them with Twister on an emulated board", note = "Leads to the line that failed. Tried with Zephyr 4.5.1 and the nRF Connect SDK 3.4.2 and 2.9.1 on macOS. Not tried on Windows and Linux" },
   { id = "zephyr-tests-board", step = "zephyr", status = "done", proof = "tells_why_the_program_crashed", name = "Zephyr: run tests with Twister on a real board", note = "On the board of the project, through its debug probe and serial port. Tested on an nRF52-DK and an nRF54L15-DK with the nRF Connect SDK 3.4.2 on macOS. Needs Zephyr 4.4 or newer, and not for an ESP32 yet" },
   { id = "esp-flash", step = "wireless", status = "done", proof = "writes_an_esp32_through_its_serial_port", name = "ESP32: program through USB or a serial port", note = "Through Espressif's own tools. Tested on an ESP32-C6 both ways, on an original ESP32 through its serial port, and on an emulated ESP32-C3" },

@@ -1152,3 +1152,15 @@ options = "only STM32 chips have them"
 restart = "only for ESP32 so far"
 serial-reset = "only for the USB port of an ESP32"
 threads = "the program has no threads"
+
+[[result]]
+setup = "nrf54-jlink"
+board = "nRF54L15-DK with Zephyr"
+date = "2026-12-26"
+version = "0.3.1+48"
+computer = "windows x86_64"
+chip = "nRF54L15_M33"
+probe = "J-Link, SEGGER library 10.16"
+speed_khz = 4000
+voltage_mv = 3300
+passed = ["second-core"]
