@@ -191,7 +191,13 @@ pub(crate) fn west(folder: &Path, project: &Project) -> Option<String> {
         has_sysbuild && home.is_some_and(|home| !home.ends_with("share/sysbuild"))
     };
     let keeps_files = profile.is_none() || variables.iter().all(keeps);
-    let is_changed = !is_new && (!keeps_files || lacks_sysbuild());
+    // After a first build that failed early, west would only look for what was
+    // never made, also if the reason is gone.
+    let build = project.output_folder(folder);
+    let is_half = !["build.ninja", "Makefile"]
+        .iter()
+        .any(|name| build.join(name).is_file());
+    let is_changed = !is_new && (!keeps_files || is_half || lacks_sysbuild());
     let mut command = String::from("west build");
     if is_changed {
         command += " -p always";
@@ -546,9 +552,13 @@ mod tests {
             let text = format!("CMAKE_HOME_DIRECTORY:INTERNAL={home}\n");
             fs::write(folder.join("build/CMakeCache.txt"), text).unwrap();
         };
+        // The first build failed before it could make anything.
+        home("C:/zephyr/share/sysbuild");
+        let anew = standard.replace("auto", "always");
+        assert_eq!(command(&folder), format!("{anew} --sysbuild"));
+        fs::write(folder.join("build/build.ninja"), "").unwrap();
         // It was built before the project asked for a bootloader.
         home("C:/app");
-        let anew = standard.replace("auto", "always");
         assert_eq!(command(&folder), format!("{anew} --sysbuild"));
         home("C:/zephyr/share/sysbuild");
         assert_eq!(command(&folder), format!("{standard} --sysbuild"));
@@ -565,6 +575,7 @@ mod tests {
         // Zephyr keeps the files, so the next builds need not configure again.
         let build = folder.join("build-release");
         fs::create_dir_all(build.join("zephyr")).unwrap();
+        fs::write(build.join("build.ninja"), "").unwrap();
         let cache = |file: &str| {
             let text =
                 format!("CACHED_BOARD:STRING=x\nEXTRA_CONF_FILE:UNINITIALIZED={file}\nA:B=\n");

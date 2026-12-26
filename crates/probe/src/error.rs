@@ -14,7 +14,13 @@ pub enum Error {
     Usb(String),
     /// The probe works but the target did not answer.
     Target(String),
+    /// The chip lets no debugger in before all of it is erased.
+    Locked,
 }
+
+/// What [`Error::Locked`] says. Never erase without a question.
+pub const LOCKED: &str = "the chip is locked against debuggers, and nothing was changed. Only \
+    erasing all of it opens it again: Debug → Erase the Chip, or `blinkwright erase`";
 
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -24,6 +30,7 @@ impl fmt::Display for Error {
             Self::Unsupported(m) => write!(f, "not supported: {m}"),
             Self::Usb(m) => write!(f, "USB error: {m}"),
             Self::Target(m) => write!(f, "target error: {m}"),
+            Self::Locked => f.write_str(LOCKED),
         }
     }
 }

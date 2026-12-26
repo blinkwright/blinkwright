@@ -975,6 +975,22 @@ fn offers_long_paths_only_when_they_help(cx: &mut TestAppContext) {
     assert!(cx.update(|window, cx| window.has_active_dialog(cx)));
 }
 
+/// A locked chip is erased only after a question, which comes by itself.
+#[gpui_kit::test]
+fn asks_before_it_unlocks_a_chip(cx: &mut TestAppContext) {
+    let project = Project::new("locked");
+    let (workbench, mut cx) = open(&project, cx);
+    let locked = |cx: &mut VisualTestContext| {
+        cx.update(|_, cx| {
+            let session = workbench.read(cx).session.clone();
+            session.update(cx, |_, cx| cx.emit(crate::debug::SessionEvent::Locked));
+        });
+        cx.run_until_parked();
+        cx.update(|window, cx| window.has_active_dialog(cx))
+    };
+    assert!(locked(&mut cx));
+}
+
 #[gpui_kit::test]
 fn shows_assembly_memory_and_stack(cx: &mut TestAppContext) {
     let Some((project, _)) = debug_project("tools") else {

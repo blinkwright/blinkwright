@@ -83,9 +83,19 @@ enum Line {
 /// How long a read waits before it looks whether the port is still wanted.
 const WAIT: Duration = Duration::from_millis(50);
 
+/// The J-Link on older boards stops working and leaves the USB port if data
+/// comes faster than its serial port passes it on. Half a packet of USB is safe.
+const PIECE: usize = 32;
+
+/// How long the wires need: ten bits for each byte.
+fn time_on_wires(bytes: usize, baud: u32) -> Duration {
+    Duration::from_secs_f64(bytes as f64 * 10. / f64::from(baud.max(1)))
+}
+
 /// An open port. Closes when it is dropped.
 pub struct Port {
     line: Line,
+    baud: u32,
     wanted: Arc<AtomicBool>,
     /// Disconnected as soon as the thread has given the port back.
     ended: Receiver<()>,
@@ -125,6 +135,7 @@ impl Port {
         });
         Ok(Self {
             line,
+            baud,
             wanted,
             ended,
         })
@@ -132,7 +143,15 @@ impl Port {
 
     pub fn send(&mut self, data: &[u8]) -> io::Result<()> {
         match &mut self.line {
-            Line::Serial(port) => port.write_all(data).and_then(|()| port.flush()),
+            Line::Serial(port) => {
+                for piece in data.chunks(PIECE) {
+                    port.write_all(piece)?;
+                    port.flush()?;
+                    // The driver takes much more at once than the wires.
+                    thread::sleep(time_on_wires(piece.len(), self.baud));
+                }
+                Ok(())
+            }
             Line::Socket(stream) => stream.write_all(data),
         }
     }
@@ -214,6 +233,12 @@ mod tests {
         for other in ["COM1", "COM12", "COM2"] {
             assert!(!wants_ready(&ports, other), "{other}");
         }
+    }
+
+    #[test]
+    fn sends_no_faster_than_the_wires() {
+        assert_eq!(time_on_wires(PIECE, 115_200).as_micros(), 2777);
+        assert_eq!(time_on_wires(PIECE, 0).as_secs(), 320);
     }
 
     /// The other end sees that the thread has closed its copy too.

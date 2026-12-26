@@ -12,8 +12,8 @@ All checks of `blinkwright test-board` that suit the board passed.
 | NUCLEO-F401RE | Its ST-LINK/V2-1 | The window, FreeRTOS, ThreadX, LLVM, HAL |
 | NUCLEO-F031K6 | Its ST-LINK/V2-1 | The window, HAL |
 | STM32F746G-DISCO | Its ST-LINK/V2-1, and the same turned into a J-Link | The window, a program in the external flash, both with the ST-LINK |
-| nRF52-DK | Its J-Link | The window, Zephyr, a SoftDevice, MCUboot |
-| nRF54L15-DK | Its J-Link | The window, MCUboot. Only with Zephyr, and without SWO |
+| nRF52-DK | Its J-Link | The window, Zephyr, a SoftDevice, MCUboot, updates over the serial port |
+| nRF54L15-DK | Its J-Link | The window, MCUboot, updates over the serial port. Only with Zephyr, and without SWO |
 | Adafruit ESP32-C6 Feather | USB of the chip | The window, upload over the serial port |
 | Raspberry Pi Pico | An external J-Link | The window, upload over USB |
 
@@ -65,7 +65,7 @@ The [roadmap](roadmap.md) has the work that is left, step by step. The nearest:
 
 1. Try [updates](decisions.md#28-how-blinkwright-updates-itself) on Windows and Linux with the first release after 0.3.1. Sign the [package for Windows](decisions.md#29-the-packages-for-windows-and-linux), and try the one for Linux on a real computer.
 2. An ST-LINK/V2, an STLINK-V3 and an ESP32 with a debug probe on real boards. [hardware.md](hardware.md) lists the boards that wait.
-3. Zephyr: write the program for a second core, and try updates over a serial port on a real board. So far only an emulated device was updated.
+3. Zephyr: write the program for a second core, and send updates over Bluetooth.
 4. Git with servers on the internet.
 5. Tests on boards by the community, guided by the window, the command line or an assistant, with a report that the user reads before sending it.
 
@@ -79,6 +79,7 @@ The [roadmap](roadmap.md) has the work that is left, step by step. The nearest:
 - Writing with the debugger to a peripheral that a SoftDevice owns, such as the radio or the clocks, stops the program.
 - The first 250 ms of text over SWO are lost if the program changes the speed of its core at the start.
 - If several interrupts come at the same moment, SWO loses some of them. `timing` tells the number of gaps.
+- Whether a locked STM32 is left alone too was not tried on one yet.
 - With two probes that both suit the chip, Blinkwright asks to choose one in the project settings, but does not name them.
 - An ST-LINK of a board that was turned into a J-Link: SEGGER's library asks at each connection to accept its terms of use, unless this is switched off for the day in the same dialog. On Linux it can open behind the window. Blinkwright says so after 5 seconds, and gives up after 3 minutes. This was tested without a board so far.
 - A computer that is busy with other work gets the text of the SWO pin and the timeline late, but complete. On an overloaded one, the J-Link of a NUCLEO-F446RE left the USB port.

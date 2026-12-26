@@ -236,19 +236,19 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** Program and debug an nRF5x or an ESP32 board as easily as an STM32, with or without Zephyr.
 
-16 of 19 functions done, 1 in preview.
+17 of 19 functions done, 1 in preview.
 
 ### Work to do
 
 1. Debug an original ESP32 with a J-Link or an ESP-Prog.
-2. Keep the radio of an nRF5x alive at a breakpoint, and unlock a protected chip after a question.
+2. Keep the radio of an nRF5x alive at a breakpoint.
 3. Test the other families: nRF53, nRF91, and the H and P families of the ESP32.
 
 ### Functions
 
 - [x] Nordic nRF5x: identify and program
 - [x] Nordic nRF5x: full debugging
-- [ ] Nordic nRF5x: unlock a protected chip
+- [x] Nordic nRF5x: unlock a protected chip
 - [x] Nordic nRF5x: program a SoftDevice or a bootloader together with the program
 - [ ] Nordic nRF5x: keep the radio alive at a breakpoint
 - [x] Zephyr: open, build and program projects
@@ -357,12 +357,12 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** Do everything that a Zephyr project needs in Blinkwright: first for Nordic, then for each chip that Zephyr knows.
 
-11 of 15 functions done, 2 in preview.
+12 of 15 functions done, 1 in preview.
 
 ### Work to do
 
 1. Write the images for a second core, and try them and signed updates on a real board.
-2. Try the update over a serial port on a real board, and add Bluetooth. Run the tests of a project with Twister on a real board.
+2. Add updates over Bluetooth. Run the tests of a project with Twister on a real board.
 3. Try each function with a board of another manufacturer, and an own board on a real chip.
 
 ### Functions
@@ -378,7 +378,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [x] Install and choose versions of the nRF Connect SDK for each project
 - [x] Find the modules of Zephyr that a project needs, and install a missing one with a button
 - [x] Start a project from a sample of Zephyr or of the nRF Connect SDK
-- [ ] Zephyr: update a device over its serial port with MCUmgr, without a probe *(preview)*
+- [x] Zephyr: update a device over its serial port with MCUmgr, without a probe
 - [ ] Zephyr: update a device over Bluetooth
 - [x] Zephyr: write tests and run them with Twister on an emulated board
 - [ ] Zephyr: run tests with Twister on a real board

@@ -253,6 +253,16 @@ id = "window"
 by = "hand"
 name = "An hour of work in the window: edit, build, debug, live values, plot"
 
+[[check]]
+id = "locked"
+by = "hand"
+name = "Lock the chip of Nordic. Attaching, debugging and uploading change nothing and say why. `erase` with the name of the chip opens it"
+
+[[check]]
+id = "serial-update"
+by = "hand"
+name = "Zephyr with MCUboot: send an update over the serial port, only to try it, to keep it, and cut off in the middle"
+
 [[result]]
 setup = "stm32-jlink-onboard"
 board = "NUCLEO-F446RE"
@@ -1085,6 +1095,45 @@ voltage_mv = 3300
 passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoint", "live", "live-memory", "watchpoint", "halt", "peripherals", "options", "swo", "accesses", "timeline", "fault", "reset", "swo-left", "attach-memory", "attach"]
 
 [result.skipped]
+restart = "only for ESP32 so far"
+serial-reset = "only for the USB port of an ESP32"
+threads = "the program has no threads"
+
+[[result]]
+setup = "nrf54-jlink"
+board = "nRF54L15-DK with Zephyr"
+date = "2026-12-26"
+version = "0.3.1+46"
+computer = "macos aarch64"
+chip = "nRF54L15_M33"
+probe = "J-Link, SEGGER library 10.14"
+speed_khz = 4000
+voltage_mv = 3300
+passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoint", "live", "live-memory", "watchpoint", "halt", "threads", "peripherals", "fault", "reset", "attach-memory", "attach", "locked", "serial-update"]
+
+[result.skipped]
+accesses = "not with this chip and probe"
+options = "only STM32 chips have them"
+restart = "only for ESP32 so far"
+serial-reset = "only for the USB port of an ESP32"
+swo = "not with this chip and probe"
+swo-left = "not with this chip and probe"
+timeline = "not with this chip and probe"
+
+[[result]]
+setup = "nrf52-jlink"
+board = "nRF52-DK"
+date = "2026-12-26"
+version = "0.3.1+46"
+computer = "macos aarch64"
+chip = "nRF52832_xxAA"
+probe = "J-Link, SEGGER library 10.14"
+speed_khz = 4000
+voltage_mv = 3300
+passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoint", "live", "live-memory", "watchpoint", "halt", "peripherals", "swo", "accesses", "timeline", "fault", "reset", "swo-left", "attach-memory", "attach", "locked", "serial-update"]
+
+[result.skipped]
+options = "only STM32 chips have them"
 restart = "only for ESP32 so far"
 serial-reset = "only for the USB port of an ESP32"
 threads = "the program has no threads"

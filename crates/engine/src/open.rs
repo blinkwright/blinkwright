@@ -74,11 +74,12 @@ pub(crate) fn reserve(id: &str) -> Result<Lease> {
 }
 
 /// Opens it so that it can write these files. Calls `waiting` once if SEGGER's
-/// library may be waiting for the user.
+/// library may be waiting for the user. With `unlock`, a locked chip is erased.
 pub(crate) fn open(
     folder: &Path,
     project: &Project,
     files: &[PathBuf],
+    unlock: bool,
     waiting: &mut dyn FnMut(),
 ) -> Result<Opened> {
     let mut options = Options {
@@ -86,6 +87,7 @@ pub(crate) fn open(
         interface: project.debug.interface,
         speed_khz: project.debug.speed_khz,
         under_reset: project.debug.under_reset,
+        unlock,
         loader: None,
     };
     if project.debug.probe == EMULATOR {

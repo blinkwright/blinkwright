@@ -404,4 +404,12 @@ Keep direct USB debug and ST's installed CLI for STM32 programming with verifica
 - **An update is done only when the device says so.** After the restart Blinkwright asks which program runs, and compares its hash. Only then it tells MCUboot to keep it. A program that crashes or cannot answer is never kept.
 - **One way through all errors.** What the device refuses is explained with the option that is missing, and the old program keeps running until the restart.
 - **The project is prepared by adding lines**, and only those that are missing. What the user switched off is not changed. Blinkwright says it instead.
-- **Tested with an emulated device**: MCUboot and Zephyr 4.5.1 in QEMU. MCUboot was the one of Nordic, adapted for this. Real boards wait.
+- **Tested with an emulated device**, MCUboot and Zephyr 4.5.1 in QEMU, and on an nRF52-DK and an nRF54L15-DK with the nRF Connect SDK 3.4.2.
+
+## 40. Only a question unlocks a chip
+
+**Decided, 26 December 2026.** SEGGER's library asks whether to erase a locked chip. Without its windows, which Blinkwright switches off, it answers yes by itself. So each connection to a locked nRF52 erased it, also one that should only look.
+
+- **Blinkwright answers no**, for every chip, and says that the chip is locked. Whoever attaches wants to see what is there.
+- **Only `erase` answers yes**, after the user has confirmed what is lost. An assistant cannot do it.
+- **Afterwards an nRF52 stays open**, because its setting is written. Otherwise the user would have to erase it after each loss of power, and would learn to click the question away. Older revisions take the same value for a lock, so the revision is read first.

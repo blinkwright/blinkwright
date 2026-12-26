@@ -5,6 +5,7 @@ use std::{
     ffi::{CStr, c_char, c_int, c_schar, c_void},
     path::{Path, PathBuf},
     ptr,
+    sync::atomic::{AtomicBool, Ordering},
 };
 
 use probe::{Error, Register, Result};
@@ -83,9 +84,27 @@ fn is_cortex_m(core: u32) -> bool {
     matches!(core >> 24, 0x01 | 0x03 | 0x06 | 0x0E)
 }
 
+type Dialog = unsafe extern "C" fn(*const c_char, *const c_char, u32) -> c_int;
+type SetDialog = unsafe extern "C" fn(Dialog) -> c_int;
 type Configure = unsafe extern "C" fn(*const c_char) -> c_int;
 type ReadPort = unsafe extern "C" fn(u8, u8, *mut u32) -> c_int;
 type WritePort = unsafe extern "C" fn(u8, u8, u32) -> c_int;
+
+const YES: c_int = 1;
+const NO: c_int = 2;
+
+/// Whether the library asked to erase a locked chip since it was opened. Each
+/// process opens one probe.
+static WAS_ASKED: AtomicBool = AtomicBool::new(false);
+
+extern "C" fn keep_locked(_: *const c_char, _: *const c_char, _: u32) -> c_int {
+    WAS_ASKED.store(true, Ordering::Relaxed);
+    NO
+}
+
+extern "C" fn erase_and_unlock(_: *const c_char, _: *const c_char, _: u32) -> c_int {
+    YES
+}
 
 /// The two sets of registers behind the wires of a CoreSight chip.
 #[derive(Clone, Copy)]
@@ -171,6 +190,7 @@ pub struct Library {
     erase_chip: Plain,
     device_info: GetDevice,
     get_hw_status: GetHwStatus,
+    set_unlock_dialog: SetDialog,
     configure: Configure,
     read_port: ReadPort,
     write_port: WritePort,
@@ -236,6 +256,7 @@ impl Library {
             erase_chip: symbol!("JLINK_EraseChip"),
             device_info: symbol!("JLINKARM_DEVICE_GetInfo"),
             get_hw_status: symbol!("JLINKARM_GetHWStatus"),
+            set_unlock_dialog: symbol!("JLINK_SetHookUnsecureDialog"),
             configure: symbol!("JLINKARM_CORESIGHT_Configure"),
             read_port: symbol!("JLINKARM_CORESIGHT_ReadAPDPReg"),
             write_port: symbol!("JLINKARM_CORESIGHT_WriteAPDPReg"),
@@ -271,6 +292,19 @@ impl Library {
         // SAFETY: on failure the library returns a static C string.
         let text = unsafe { CStr::from_ptr(message) };
         Err(Error::Usb(text.to_string_lossy().into_owned()))
+    }
+
+    /// A locked chip opens only if all of it is erased. Without a window the
+    /// library agrees to that by itself, so it is answered here. Only on an open
+    /// connection: before, this never returns.
+    pub fn answer_unlocking(&self, allowed: bool) {
+        let answer = if allowed {
+            erase_and_unlock
+        } else {
+            keep_locked
+        };
+        // SAFETY: both functions stay valid until the process ends.
+        unsafe { (self.set_unlock_dialog)(answer) };
     }
 
     pub fn close(&self) {
@@ -333,6 +367,9 @@ impl Library {
     pub fn connect(&self) -> Result<()> {
         // SAFETY: no arguments, on an open connection.
         let result = unsafe { (self.connect)() };
+        if result < 0 && WAS_ASKED.load(Ordering::Relaxed) {
+            return Err(Error::Locked);
+        }
         if result < 0 {
             return Err(Error::Target(format!(
                 "J-Link cannot connect (code {result}); check power, wiring and device name"

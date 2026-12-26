@@ -4,9 +4,11 @@ Each release and what it brings to those who use Blinkwright. The text of a vers
 
 ## Next
 
+- **A locked chip is never erased without a question.** Newer chips of Nordic lock themselves when they get power. With a J-Link, only connecting to such a chip erased it: its program was gone, also with **Attach**. Now nothing changes, and Blinkwright asks. **Erase and unlock**, or `blinkwright erase`, opens it again, and an nRF52 then stays open.
 - **Functions come with their parameters.** Choose a suggested function, and its parameters are written too. Tab goes from one to the next.
 - **Problems in the code disturb less.** The explanation appears only when the pointer rests on the problem, and goes away when you type or click.
 - **Change the speed or the port while the serial port is open.** It counts at once, without **Close** and **Open**.
+- **Long texts no longer stop the serial port of a board.** The J-Link of an nRF52-DK left the USB port until its cable was pulled, if somebody sent it more than it could pass on. Blinkwright now sends only as fast as the port is.
 - **The serial port is free again after you close Blinkwright.** Before, other programs could not open it for up to an hour.
 - **New projects go where the last one went.** The first one is suggested in `blinkwright_projects` in your home folder, or beside the project that is open.
 - **No half projects of STM32CubeMX.** If the package for the chip is missing, the page tells so and has a button that opens STM32CubeMX.
@@ -14,12 +16,13 @@ Each release and what it brings to those who use Blinkwright. The text of a vers
 - **Only one dialog at a time.** A question takes the place of the page that asks it, and **Back** leads to it again, as you left it. The help of the editor no longer covers a dialog.
 - **Pages that say first what matters.** Each one begins with how things stand in plain words, and the next step is always at the bottom right. Paths, addresses and technical names are under **Details**, which stays open for those who open it.
 - **Buttons that are easier to read.** They no longer end with dots, and those that add, build, install, remove or choose a file have an icon. Only the next step has the strong colour.
-- **Update a device over its serial port**, without a debug probe: **Project → Update a Device**, `blinkwright images send`, or an assistant. For programs of Zephyr. One button adds what a project needs for it. Blinkwright sends the new version, restarts the device, and looks whether the new program really runs. So far this was tried only with an emulated device.
+- **Update a device over its serial port**, without a debug probe: **Project → Update a Device**, `blinkwright images send`, or an assistant. For programs of Zephyr. One button adds what a project needs for it. Blinkwright sends the new version, restarts the device, and looks whether the new program really runs. Tested on an nRF52-DK and an nRF54L15-DK.
 - **Run the tests of a Zephyr project** with Twister, Zephyr's own program, under **Project → Tests**, with `blinkwright tests` and by an assistant. No board is needed, because they run on an emulated one. Blinkwright writes a first test, leads to the line where one failed, and never calls it a success if nothing ran.
 - **Commands before and after a build are written as in a terminal**, one per line, instead of JSON. They run only after **Allow these commands**.
 - **The linker map can be read.** It shows how full each memory is, then the largest sections. A comparison says what grew most.
 - **Errors with files tell what to do.** When a file cannot be opened, saved or deleted, the message says why, without a number of the system. Warnings about partitions use the names that the page shows.
 - **Saving on Windows no longer fails because a file is busy for a moment**, for example while a virus scanner reads it. Blinkwright tries again for a fraction of a second, and the old content stays if it still cannot save. The message then says that another program may be using the file, not only that a right is missing.
+- **A Zephyr without MCUboot says so**, and has a button that installs it. After a first build that failed early, the next one begins anew.
 - **Cancelling a build stops all of it**, also the compiler calls that had just begun.
 - **A new project begins with boards that fit.** The ones you used lately come first, then two of each large manufacturer that most samples and boards of your installed Zephyr are made for, then the emulator. Chips without a start of their own appear when you search for them. If a board is connected, a button at the top finds out which one it is.
 - **Less to decide in a new project.** Optimization, defines, build profile and probe are under **Advanced**, with defaults that fit.

@@ -82,6 +82,7 @@ fn finds_the_board_of_an_old_project() {
     assert_eq!(command(""), "west build -p auto -b mine/nrf52810");
     assert_eq!(command("other"), "west build -p auto -b other");
     project.write("build/CMakeCache.txt", "");
+    project.write("build/build.ninja", "");
     assert_eq!(command(""), "west build");
 
     let lists = "list(APPEND BOARD_ROOT ${CMAKE_CURRENT_LIST_DIR})\nfind_package(Zephyr)\n";

@@ -18,6 +18,13 @@ const PAGE_COUNT: u32 = 0x1000_0014;
 /// Settings that the chip reads when it starts, such as the reset pin.
 const SETTINGS: Range<u32> = 0x1000_1000..0x1000_1400;
 
+/// Whether the chip locks debuggers out, and the value that keeps it open.
+const PROTECTION: u32 = 0x1000_1208;
+const OPEN: u32 = 0xFFFF_FF5A;
+/// The kind of the chip and its revision, as Nordic's own files read them.
+const KIND: u32 = 0x1000_0130;
+const REVISION: u32 = 0x1000_0134;
+
 const READY: u32 = 0x4001_E400;
 const CONFIG: u32 = 0x4001_E504;
 const ERASE_PAGE: u32 = 0x4001_E508;
@@ -53,6 +60,34 @@ const DATA: u32 = RAM + 0x40;
 pub fn supports(chip: &str) -> bool {
     let chip = chip.to_ascii_uppercase();
     chip.starts_with("NRF51") || chip.starts_with("NRF52")
+}
+
+/// Newer nRF52 lock themselves whenever they get power, unless their settings
+/// say otherwise. Without this, a chip would have to be erased each time. The
+/// program must agree as well, as the start code of Nordic does.
+pub fn leave_open(probe: &mut dyn Probe) -> Result<()> {
+    if !locks_itself(probe.read_u32(KIND)?, probe.read_u32(REVISION)?)
+        || probe.read_u32(PROTECTION)? != u32::MAX
+    {
+        return Ok(());
+    }
+    set(probe, CONFIG, WRITE)?;
+    let result = set(probe, PROTECTION, OPEN);
+    result.and(set(probe, CONFIG, ONLY_READ))
+}
+
+/// Older revisions take [`OPEN`] for a lock. The numbers are those of Nordic,
+/// `nrf52_configuration_249` in `nrf52_erratas.h`.
+fn locks_itself(kind: u32, revision: u32) -> bool {
+    let first = match kind {
+        0x06 => 7,        // nRF52832
+        0x08 => 5,        // nRF52840
+        0x0A => 2,        // nRF52810
+        0x0D..=0x0F => 1, // nRF52833, nRF52811, nRF52805
+        0x10 => 3,        // nRF52820
+        _ => return false,
+    };
+    revision >= first
 }
 
 /// Writes and verifies a program. Pages keep their content outside of it, and
@@ -226,6 +261,13 @@ mod tests {
     fn knows_its_chips() {
         assert!(supports("nRF52840_xxAA") && supports("NRF51822"));
         assert!(!supports("nRF5340_xxAA_APP") && !supports("STM32F407VG") && !supports(""));
+    }
+
+    #[test]
+    fn keeps_only_those_open_that_lock_themselves() {
+        assert!(locks_itself(0x06, 7) && locks_itself(0x08, 5) && locks_itself(0x10, 9));
+        assert!(!locks_itself(0x06, 6) && !locks_itself(0x08, 4) && !locks_itself(0x10, 2));
+        assert!(!locks_itself(u32::MAX, u32::MAX) && !locks_itself(0, 0));
     }
 
     #[test]

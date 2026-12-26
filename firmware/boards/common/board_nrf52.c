@@ -7,6 +7,8 @@
 #define GPIO_OUTSET REG(0x50000508u)
 #define GPIO_OUTCLR REG(0x5000050Cu)
 #define GPIO_DIRSET REG(0x50000518u)
+#define DEBUG_LOCK REG(0x40000558u)
+#define DEBUG_SETTING REG(0x10001208u)
 #define UART_STARTRX REG(0x40002000u)
 #define UART_STARTTX REG(0x40002008u)
 #define UART_RXDRDY REG(0x40002108u)
@@ -34,6 +36,12 @@ uint32_t SystemCoreClock = 64000000u;
 
 void board_init(void)
 {
+    /* A new nRF52 stays open for debuggers only if its settings and its program
+     * say so. Older ones never have this value. */
+    if ((DEBUG_SETTING & 0xFFu) == 0x5Au) {
+        DEBUG_LOCK = 0x5Au;
+    }
+
     /* The crystal, because the internal oscillator is not exact. */
     CLOCK_HFCLKSTART = 1u;
     while (CLOCK_HFCLKSTARTED == 0u) {

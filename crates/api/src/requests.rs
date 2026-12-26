@@ -164,8 +164,9 @@ requests! {
     /// output of other tools arrives as events, the reply at the end.
     "program" WriteProgram {} -> Done;
 
-    /// Erases the whole flash of an STM32 and ends debugging. The option bytes
-    /// stay.
+    /// Erases the whole flash of an STM32 or a Nordic chip and ends debugging.
+    /// The option bytes of an STM32 stay, the settings of a Nordic chip do not.
+    /// It also opens a chip that is locked.
     "erase" EraseChip {
         /// The name of the chip, from somebody who knows what is lost.
         confirm: String,

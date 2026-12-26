@@ -14,7 +14,7 @@ fn jlink_helper_rejects_an_invalid_serial_before_opening_usb() {
         .unwrap();
     let request = serde_json::json!({"Open":[
         {"id":"jlink:invalid","kind":"j-link","serial":"invalid","vendor_id":0,"product_id":0},
-        {"chip":"STM32F407VG","interface":"swd","speed_khz":4000,"under_reset":false}
+        {"chip":"STM32F407VG","interface":"swd","speed_khz":4000,"under_reset":false,"unlock":false}
     ]})
     .to_string();
     let mut input = child.stdin.take().unwrap();

@@ -2,7 +2,7 @@
 
 # Features
 
-**196 of 216 done**, 8 in preview. The order of work is in the [roadmap](roadmap.md).
+**198 of 216 done**, 7 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -111,13 +111,13 @@
 
 ## Nordic, ESP32 and Zephyr
 
-27 of 34 done
+29 of 34 done
 
 | Function | Status | Step |
 | --- | --- | --- |
 | Nordic nRF5x: identify and program<br><sub>nRF51 and nRF52 through any probe, nRF53 and nRF54 through J-Link. Tested on an nRF52832 and an nRF54L15 with J-Link. The nRF51 works on the emulated chip. The nRF53 was not tried</sub> | [● Done](../crates/engine/tests/session.rs) | Nordic, ESP32 and Zephyr |
 | Nordic nRF5x: full debugging<br><sub>Tested on an nRF52832 and an nRF54L15 with J-Link, the nRF54L15 without SWO. The nRF51 works on the emulated chip. The second core of the nRF5340 belongs to the debugging of several cores</sub> | [● Done](../crates/engine/tests/session.rs) | Nordic, ESP32 and Zephyr |
-| Nordic nRF5x: unlock a protected chip<br><sub>Erases the whole chip. Always ask first</sub> | ○ Planned | Nordic, ESP32 and Zephyr |
+| Nordic nRF5x: unlock a protected chip<br><sub>Erases the whole chip, and always asks first. Nothing else changes a locked chip. Tested on an nRF52832 and an nRF54L15 with J-Link</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Nordic, ESP32 and Zephyr |
 | Nordic nRF5x: program a SoftDevice or a bootloader together with the program<br><sub>`extra` in the project file, and MCUboot of a Zephyr build by itself. Tested on an nRF52832 with J-Link: the SoftDevice S132 7.0.0, enabled by the program, and MCUboot without a signature key. Parts that meet are refused</sub> | [● Done](../crates/engine/tests/session.rs) | Nordic, ESP32 and Zephyr |
 | Nordic nRF5x: keep the radio alive at a breakpoint<br><sub>J-Link monitor mode</sub> | ○ Planned | Nordic, ESP32 and Zephyr |
 | Zephyr: open, build and program projects<br><sub>Through `west`. Tested on an nRF52-DK and an nRF54L15-DK. The toolchain bundle of the nRF Connect SDK is found by itself, tried only with files made by hand</sub> | [● Done](../crates/engine/tests/session.rs) | Nordic, ESP32 and Zephyr |
@@ -137,7 +137,7 @@
 | Install and choose versions of the nRF Connect SDK for each project<br><sub>From 2.8.0 on, about 3 GB each. Version 3.4.3 was installed on macOS and built a program, and a project of 2025 was built unchanged with 2.9.1. On Windows, 3.4.3 was installed too and built a program. Not tried on Linux</sub> | [● Done](../crates/client/src/sdk.rs) | Zephyr without a second IDE |
 | Find the modules of Zephyr that a project needs, and install a missing one with a button<br><sub>Those of its options in prj.conf and those that the last build missed. SEGGER and MCUboot were installed with west on macOS, in the window and on the command line, and then built. Not tried on Windows and Linux</sub> | [● Done](../crates/tools/src/modules.rs) | Zephyr without a second IDE |
 | Start a project from a sample of Zephyr or of the nRF Connect SDK<br><sub>Those for the chosen board first. The Bluetooth UART sample was built for the nRF54L15-DK, not run on it</sub> | [● Done](../crates/client/src/samples.rs) | Zephyr without a second IDE |
-| Zephyr: update a device over its serial port with MCUmgr, without a probe<br><sub>Also prepares a project for it. An emulated device with MCUboot was updated, went back and kept the new program. Waits for a test with a real board</sub> | ◐ Preview | Zephyr without a second IDE |
+| Zephyr: update a device over its serial port with MCUmgr, without a probe<br><sub>Also prepares a project for it. Tested on an nRF52-DK and an nRF54L15-DK with the nRF Connect SDK 3.4.2: updated, went back, kept the new program, and was cut off in the middle</sub> | [● Done](../crates/mcumgr/tests/zephyr.rs) | Zephyr without a second IDE |
 | Zephyr: update a device over Bluetooth | ○ Planned | Zephyr without a second IDE |
 | Zephyr: write tests and run them with Twister on an emulated board<br><sub>Leads to the line that failed. Tried with Zephyr 4.5.1 and the nRF Connect SDK 3.4.2 and 2.9.1 on macOS. Not tried on Windows and Linux</sub> | [● Done](../crates/engine/tests/twister.rs) | Zephyr without a second IDE |
 | Zephyr: run tests with Twister on a real board | ○ Planned | Zephyr without a second IDE |
@@ -208,7 +208,7 @@
 | Cancel a build and prevent automatic programming<br><sub>The tests pass on macOS, Windows and Linux. Those with an assistant over MCP do not run on Windows</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Build and projects |
 | Download the Arm GNU compiler, CMake and Ninja, with a fixed version | [● Done](../crates/tools/src/install.rs) | Build and projects |
 | Download the LLVM compiler for Arm<br><sub>Optional. A starter and the demo were built and debugged on the emulated chip, and the board program at -O2 passed all checks on a NUCLEO-F401RE. On Windows and Ubuntu the package built a starter for the NUCLEO-F401RE</sub> | [● Done](../crates/engine/tests/stm32.rs) | Build and projects |
-| Program, verify and erase flash<br><sub>Tested on a NUCLEO-F446RE with J-Link. Only an STM32 can be erased as a whole, tested with J-Link and ST-LINK</sub> | [● Done](../crates/engine/tests/session.rs) | Build and projects |
+| Program, verify and erase flash<br><sub>Tested on a NUCLEO-F446RE with J-Link. An STM32 can be erased as a whole, tested with J-Link and ST-LINK, and a chip of Nordic, tested with J-Link</sub> | [● Done](../crates/engine/tests/session.rs) | Build and projects |
 | Write external flash of the emulated STM32F405 and F407<br><sub>Only the debugger sees it. QEMU has no such memory for the program</sub> | [● Done](../crates/engine/tests/session.rs) | Build and projects |
 | Write external flash of an STM32, with ST's loaders<br><sub>Through STM32CubeProgrammer with an ST-LINK. Tested on an STM32F746G-DISCO. J-Link uses SEGGER's own loaders, which were not tried</sub> | [● Done](../crates/probe-stlink/src/programmer.rs) | Build and projects |
 | Read the option bytes and protection of an STM32<br><sub>Never writes. All values of an STM32F401 and an STM32F031 were the same as in STM32CubeProgrammer. Other chips were not tried</sub> | [● Done](../crates/peripherals/src/options.rs) | Build and projects |

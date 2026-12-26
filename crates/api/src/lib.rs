@@ -13,7 +13,7 @@ pub use requests::*;
 pub use symbols::{Cell, Child, Format, Location, Static, Value as Variable};
 
 /// Both sides must have the same version, because messages change.
-pub const VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "+45");
+pub const VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "+46");
 
 /// Includes the terminating newline and leaves room for hex-encoded memory.
 pub const MAX_REQUEST_BYTES: usize = 4 * 1024 * 1024;
@@ -59,6 +59,9 @@ impl Failure {
     pub const WRONG_PARAMETERS: i32 = -32602;
     /// The request was understood but did not succeed.
     pub const FAILED: i32 = 1;
+
+    /// The chip lets no debugger in before it is erased.
+    pub const LOCKED: i32 = 2;
 
     pub fn new(message: impl Into<String>) -> Self {
         Self {

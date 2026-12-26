@@ -129,11 +129,20 @@ pub fn esp_family_name(name: &str) -> bool {
     name.starts_with("ESP32") && probe::esp::Family::of(name).is_some_and(|f| f.name == name)
 }
 
-/// Whether Blinkwright erases the whole flash of this chip. Others lose more
-/// with it: a Nordic chip its settings, and some then lock the debugger out.
+/// Whether Blinkwright erases the whole flash of this chip.
 pub fn can_erase(chip: &str) -> bool {
-    let start = chip.get(..5);
-    start.is_some_and(|start| start.eq_ignore_ascii_case("STM32"))
+    begins_with(chip, "STM32") || erases_settings(chip)
+}
+
+/// Whether this chip loses its settings too when it is erased, such as the pin
+/// for the reset. A Nordic chip can only be erased as a whole.
+pub fn erases_settings(chip: &str) -> bool {
+    begins_with(chip, "nRF")
+}
+
+fn begins_with(chip: &str, start: &str) -> bool {
+    let found = chip.get(..start.len());
+    found.is_some_and(|found| found.eq_ignore_ascii_case(start))
 }
 
 /// Espressif's name for tools: `esp32c3` for `ESP32-C3` and `ESP32-C3-MINI-1`.

@@ -900,9 +900,14 @@ pub fn heaps(all: &Heaps) -> String {
 }
 
 pub fn erase_plan(chip: &str) -> String {
+    let rest = if project::erases_settings(chip) {
+        "Its settings are lost too, such as the pin for the reset. A locked chip is open afterwards."
+    } else {
+        "The option bytes and memory beside the chip stay."
+    };
     format!(
         "This erases the whole flash of the {chip}: the program, and data that it keeps there.\n\
-         The option bytes and memory beside the chip stay. `blinkwright flash` writes your \
+         {rest} `blinkwright flash` writes your \
          program again.\n\n\
          Nothing was changed. To do it, add: --confirm {chip}"
     )

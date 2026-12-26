@@ -263,7 +263,7 @@ impl Probe for StLink {
     fn erase(&mut self) -> Result<()> {
         if nordic::supports(&self.options.chip) {
             return Err(Error::Unsupported(
-                "erasing a whole chip works only with an STM32 so far".into(),
+                "erasing a chip of Nordic needs a J-Link".into(),
             ));
         }
         self.with_programmer(programmer::erase)

@@ -964,6 +964,20 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
             cx.update(|_, cx| cx.quit())?;
             return Ok(());
         }
+        if env::var_os("BLINKWRIGHT_LOCKED").is_some() {
+            // Needs a chip of Nordic that is locked. It stays so.
+            for (mode, end) in [(ThemeMode::Dark, ""), (ThemeMode::Light, "-light")] {
+                cx.update(|window, cx| {
+                    Theme::change(mode, Some(window), cx);
+                    window.close_dialog(cx);
+                    workbench.update(cx, |this, cx| this.attach(window, cx));
+                })?;
+                wait(cx, RECORD * 5).await;
+                picture(&format!("locked{end}"), cx).await?;
+            }
+            cx.update(|_, cx| cx.quit())?;
+            return Ok(());
+        }
         if let Ok(version) = env::var("BLINKWRIGHT_DRIVERS") {
             // Needs a copy of a project with ST's HAL, and changes its drivers.
             cx.update(|window, cx| {

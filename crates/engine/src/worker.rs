@@ -400,7 +400,7 @@ impl Worker {
                 let refused = self.session.as_ref().and_then(|s| s.core.refused());
                 let result = result.map_err(|error| match refused {
                     Some(address) => Failure::new(changes(address)),
-                    None => Failure::new(error.to_string()),
+                    None => error.failure(),
                 });
                 if let Some(session) = &mut self.session {
                     session.core.forbid(None);
@@ -652,11 +652,22 @@ impl Worker {
         Ok(state)
     }
 
+    /// Names what is going on, because an update goes on after its command ended.
+    fn wait_before(&self, wish: &str) -> String {
+        let what = match self.building.as_ref().map(|job| job.kind) {
+            Some(Kind::Device) => "update of the device",
+            Some(Kind::Tests) => "tests",
+            Some(Kind::Build) => "build",
+            None => "chip to be written",
+        };
+        format!("wait for the {what} before {wish}")
+    }
+
     /// Takes the serial port away from all clients, because only one program can
     /// use it. [`Self::give_port_back`] opens it again.
     fn device(&mut self, port: String, baud: Option<u32>) -> Result<Device> {
         if self.building.is_some() || self.writing {
-            return error("wait for the build to finish before asking the device");
+            return error(self.wait_before("asking the device"));
         }
         let project = self.project()?;
         let open = self.terminal.as_ref().map(|t| t.state.clone());
@@ -736,7 +747,7 @@ impl Worker {
     fn write_program(&mut self, client: ClientId, id: u64) -> Result<bool> {
         self.ready_to_write()?;
         if self.building.is_some() || self.writing {
-            return error("a build is already running");
+            return error(self.wait_before("building"));
         }
         self.end_session();
         let project = self.project()?;
@@ -785,12 +796,12 @@ impl Worker {
 
     fn erase_chip(&mut self, confirm: &str) -> Result<()> {
         if self.building.is_some() || self.writing {
-            return error("wait for the build to finish before erasing the chip");
+            return error(self.wait_before("erasing the chip"));
         }
         let project = self.project()?;
         let chip = &project.target.chip;
         if !project::can_erase(chip) {
-            return error("erasing a whole chip works only with an STM32 so far");
+            return error("erasing a whole chip works only with an STM32 or a Nordic chip so far");
         }
         if !confirm.eq_ignore_ascii_case(chip) {
             return error(format!(
@@ -801,8 +812,8 @@ impl Worker {
         self.end_session();
         self.busy("Erasing the flash");
         let result = self
-            .open(&project, &[])
-            .and_then(|mut opened| erase(&mut *opened.probe));
+            .open(&project, &[], true)
+            .and_then(|mut opened| erase(&mut *opened.probe, chip));
         self.tell_breakpoints();
         self.tell_state();
         result
@@ -1161,7 +1172,7 @@ impl Worker {
             Call::CreateTest(request) => reply(&request, &crate::twister::create(&self.folder)?),
             Call::RunTests(request) => {
                 if self.building.is_some() || self.writing {
-                    return error("a build is already running");
+                    return error(self.wait_before("building"));
                 }
                 let wanted = crate::twister::Wanted {
                     folder: self.folder.clone(),
@@ -1243,7 +1254,7 @@ impl Worker {
             Call::SendSerial(request) => reply(&request, &self.terminal()?.send(&request.text)?),
             Call::ResetSerial(request) => reply(&request, &self.terminal()?.reset()?),
             Call::Connect(_) if self.building.is_some() => {
-                return error("wait for the build to finish before connecting");
+                return error(self.wait_before("connecting"));
             }
             Call::Connect(request) => {
                 if request.program {
@@ -1696,7 +1707,7 @@ impl Worker {
 
     fn build(&mut self, client: ClientId, id: u64) -> Result<()> {
         if self.building.is_some() || self.writing {
-            return error("a build is already running");
+            return error(self.wait_before("building"));
         }
         let project = self.project()?;
         if project::system(&self.folder) == System::Zephyr
@@ -1898,7 +1909,7 @@ impl Worker {
             return error("the options are being read. Try again in a moment");
         }
         if saves && self.building.is_some() {
-            return error("wait for the build to finish before changing its options");
+            return error(self.wait_before("changing its options"));
         }
         let sender = self.sender.clone();
         std::thread::Builder::new().spawn(move || {
@@ -1909,9 +1920,9 @@ impl Worker {
         Ok(None)
     }
 
-    fn open(&mut self, project: &Project, files: &[PathBuf]) -> Result<open::Opened> {
+    fn open(&mut self, project: &Project, files: &[PathBuf], unlock: bool) -> Result<open::Opened> {
         let folder = self.folder.clone();
-        open::open(&folder, project, files, &mut || {
+        open::open(&folder, project, files, unlock, &mut || {
             self.busy("Connecting. SEGGER may be asking something in its own window");
             self.output(
                 "The J-Link does not answer yet. If SEGGER asks to accept its terms of use, \
@@ -1963,7 +1974,7 @@ impl Worker {
             // Before anything is erased. The last one would win where two meet.
             project::export::Image::read(&files).map_err(Error)?;
         }
-        let opened = self.open(&project, &files)?;
+        let opened = self.open(&project, &files, false)?;
         let mut session = Session::new(opened, &project, &self.program)?;
         let program = &self.program;
         let wanted = arch::of_program(program.architecture());
@@ -2144,19 +2155,26 @@ fn compiler() -> Option<PathBuf> {
 }
 
 /// Erases the flash of an STM32, and looks at its start afterwards.
-fn erase(probe: &mut dyn probe::Probe) -> Result<()> {
-    const FLASH: u32 = 0x0800_0000;
+fn erase(probe: &mut dyn probe::Probe, chip: &str) -> Result<()> {
+    let flash = if project::erases_settings(chip) {
+        0
+    } else {
+        0x0800_0000
+    };
     probe.erase()?;
     let mut start = [0; 1024];
-    probe.read_memory(FLASH, &mut start)?;
+    probe.read_memory(flash, &mut start)?;
     // Some families have zeros in an empty flash.
-    if start.iter().all(|byte| *byte == 0xFF) || start.iter().all(|byte| *byte == 0) {
-        return Ok(());
+    if !start.iter().all(|byte| *byte == 0xFF) && !start.iter().all(|byte| *byte == 0) {
+        return error(
+            "the flash is not empty after erasing it. Parts of it can be write-protected, see \
+             the option bytes",
+        );
     }
-    error(
-        "the flash is not empty after erasing it. Parts of it can be write-protected, see the \
-         option bytes",
-    )
+    if probe::nordic::supports(chip) {
+        probe::nordic::leave_open(probe)?;
+    }
+    Ok(())
 }
 
 /// The probe would refuse with a number, or write what cannot run.
@@ -2174,6 +2192,16 @@ fn check_chip(found: Option<&str>, wanted: &str) -> Result<()> {
 mod tests {
     use super::*;
     use crate::outbox;
+
+    /// The window asks to unlock the chip only if it knows this reason.
+    #[test]
+    fn a_locked_chip_is_told_apart() {
+        let locked = Error::from(probe::Error::Locked).failure();
+        assert_eq!(locked.code, Failure::LOCKED);
+        assert!(locked.message.contains("nothing was changed"));
+        let other = Error::from(probe::Error::Target("no power".into())).failure();
+        assert_eq!(other.code, Failure::FAILED);
+    }
 
     #[test]
     fn short_waits_are_short() {

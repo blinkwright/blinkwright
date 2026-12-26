@@ -30,6 +30,8 @@ const GOODBYE: Duration = Duration::from_secs(2);
 
 pub enum SessionEvent {
     Failed(String),
+    /// The chip lets no debugger in before it is erased.
+    Locked,
     /// The program stands still at a new place, or the user chose another
     /// active function.
     Place,
@@ -419,7 +421,10 @@ impl Session {
     }
 
     fn failed(&mut self, failure: Failure, cx: &mut Context<Self>) {
-        cx.emit(SessionEvent::Failed(sentence(&failure.message)));
+        cx.emit(match failure.code {
+            Failure::LOCKED => SessionEvent::Locked,
+            _ => SessionEvent::Failed(sentence(&failure.message)),
+        });
         cx.notify();
     }
 

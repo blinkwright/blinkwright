@@ -2015,7 +2015,7 @@ impl Session {
             Command::Build => return self.build(),
             Command::CancelBuild => {
                 self.call(CancelBuild { own_only: false })?;
-                self.show(&true, |_| "Build cancellation requested".into());
+                self.show(&true, |_| "Cancellation requested".into());
             }
             Command::Flash { no_build } => {
                 if !no_build && !self.build()? {
@@ -2031,7 +2031,10 @@ impl Session {
                     .unwrap_or_default()
                     .chip(&self.folder);
                 if !project::can_erase(&chip) {
-                    return Err("Erasing a whole chip works only with an STM32 so far".into());
+                    return Err(
+                        "Erasing a whole chip works only with an STM32 or a Nordic chip so far"
+                            .into(),
+                    );
                 }
                 let plan = serde_json::json!({ "erased": false, "confirm": chip });
                 self.show(&plan, |_| output::erase_plan(&chip));

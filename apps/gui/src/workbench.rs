@@ -2995,6 +2995,7 @@ impl Workbench {
             SessionEvent::Failed(why) => {
                 window.push_notification(Notification::error(why.clone()), cx);
             }
+            SessionEvent::Locked => self.ask_to_unlock(window, cx),
             SessionEvent::Built(report) if report.success => {
                 self.analysis.leave_out_changed();
                 self.read_size(false, window, cx);

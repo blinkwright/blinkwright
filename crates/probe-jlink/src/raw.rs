@@ -23,6 +23,24 @@ const POWERED: u32 = 0xA000_0000;
 /// Words, always at the same address, with the rights of a debugger.
 const SAME_WORD: u32 = 0x2300_0002;
 
+/// The number that Nordic's own access port has in common with all its chips.
+const NORDIC: u32 = 0x0288_0000;
+const MAKER_AND_KIND: u32 = 0x0FFF_0000;
+/// Where it is: 1 in an nRF52, 2 in an nRF54L.
+const PLACES: [u32; 4] = [1, 2, 3, 4];
+
+/// Whether a chip of Nordic hangs at the wires whose core cannot be reached.
+/// Its own port answers also when it is locked.
+pub fn is_nordic(library: &Library) -> bool {
+    PLACES.iter().any(|place| {
+        // The number stands in the last register of each port.
+        let number = library
+            .write_port(Port::Debug, SELECT, place << 24 | 0xF0)
+            .and_then(|()| library.read_port(Port::Access, 3));
+        number.is_ok_and(|number| number & MAKER_AND_KIND == NORDIC)
+    })
+}
+
 pub struct Raw<'a>(&'a Library);
 
 impl<'a> Raw<'a> {

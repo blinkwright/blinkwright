@@ -84,6 +84,17 @@ impl From<symbols::Error> for Error {
     }
 }
 
+impl Error {
+    /// The window offers to unlock the chip, so it must know the reason.
+    fn failure(&self) -> api::Failure {
+        let mut failure = api::Failure::new(self.0.clone());
+        if self.0 == probe::LOCKED {
+            failure.code = api::Failure::LOCKED;
+        }
+        failure
+    }
+}
+
 fn error<T>(text: impl Into<String>) -> Result<T> {
     Err(Error(text.into()))
 }

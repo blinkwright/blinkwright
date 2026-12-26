@@ -124,6 +124,11 @@ fn look(info: &ProbeInfo) -> FoundTarget {
 /// Without the words that only tell a developer where it happened.
 fn reason(why: probe::Error) -> String {
     match why {
+        probe::Error::Locked => {
+            "A chip of Nordic that is locked against debuggers. Choose it from the list. When you \
+             start debugging, Blinkwright asks before it erases the chip to unlock it"
+                .into()
+        }
         probe::Error::VendorLibrary(text) | probe::Error::Target(text) => text,
         other => other.to_string(),
     }
@@ -135,6 +140,7 @@ fn arm(info: &ProbeInfo) -> probe::Result<FoundTarget> {
         interface: Interface::Swd,
         speed_khz: SPEED_KHZ,
         under_reset: false,
+        unlock: false,
         loader: None,
     };
     let mut probe: Box<dyn Probe> = match info.kind {

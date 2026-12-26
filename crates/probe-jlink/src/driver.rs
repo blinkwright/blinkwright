@@ -7,7 +7,7 @@ use std::{collections::HashMap, ffi::CString, path::Path};
 
 use crate::{
     library::{Chip, HwStatus, Library},
-    raw::Raw,
+    raw::{self, Raw},
 };
 use probe::{
     Error, Halt, Interface, Options, Probe, ProbeInfo, ProbeKind, Register, Result, Watchpoint,
@@ -65,6 +65,7 @@ impl JLink {
         }
         library.select_usb(serial)?;
         library.open()?;
+        library.answer_unlocking(options.unlock);
         // From here on, dropping `jlink` closes the connection.
         let mut jlink = Self {
             library,
@@ -91,7 +92,11 @@ impl JLink {
             // The library switches the debugger on, and then it is too late.
             cortex_m::clear_left_over(&mut raw)?;
         }
-        jlink.library.connect()?;
+        if let Err(error) = jlink.library.connect() {
+            // With the name of another chip the library does not ask.
+            let is_locked = Raw::open(&jlink.library).is_ok() && raw::is_nordic(&jlink.library);
+            return Err(if is_locked { Error::Locked } else { error });
+        }
         cortex_m::clear_left_over(&mut jlink)?;
         if options.under_reset {
             jlink.library.reset()?;

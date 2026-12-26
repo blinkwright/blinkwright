@@ -863,7 +863,7 @@ blinkwright identify                        The commit of the program on the con
 blinkwright cancel-build                    Request cancellation of this project’s build, tests or update of a device
 blinkwright debug [--no-build]              Build, write to the chip, stop at main
 blinkwright flash [--no-build]              Build, write to the chip, start without debugging
-blinkwright erase [--confirm <chip>]        Empty the whole flash of an STM32. Shows first what is lost
+blinkwright erase [--confirm <chip>]        Empty the whole flash of an STM32 or a Nordic chip, which also unlocks it. Shows first what is lost
 blinkwright attach                          Connect without disturbing the program
 blinkwright detach
 blinkwright status
@@ -1165,9 +1165,17 @@ A rule halts the core for a moment each time. The program runs much slower if th
 
 ### Erasing the whole flash
 
-**Debug → Erase the Chip…** and `blinkwright erase` empty the flash of an STM32. The program is lost, and data that it keeps in the flash. The option bytes and memory beside the chip stay. The command line needs the name of the chip as confirmation, such as `--confirm STM32F446RE`. Afterwards Blinkwright reads the first 1024 bytes to see that they are empty.
+**Debug → Erase the Chip…** and `blinkwright erase` empty the flash of an STM32 or a Nordic chip. The program is lost, and data that it keeps in the flash. The option bytes of an STM32 and memory beside the chip stay. The command line needs the name of the chip as confirmation, such as `--confirm STM32F446RE`. Afterwards Blinkwright reads the first 1024 bytes to see that they are empty.
 
-Assistants have no tool for this. Other chips are refused: a Nordic chip would lose its settings too, and some of them then lock the debugger out. With an ST-LINK it goes through STM32CubeProgrammer. Both were tried.
+Assistants have no tool for this. With an ST-LINK it goes through STM32CubeProgrammer. Both were tried.
+
+A Nordic chip needs a J-Link for this, and loses its settings (UICR) too, such as the pin for the reset. Other chips are refused.
+
+### Locked chips
+
+A chip can lock debuggers out, so that nobody reads its program. Only erasing all of it opens it again. Newer nRF52 and all nRF54L lock themselves whenever they get power, unless their settings and the program say otherwise. The start code of Nordic does that, also in Zephyr.
+
+Blinkwright never erases a chip to get in. It says that the chip is locked, and the window asks whether to erase it. On the command line it is `blinkwright erase`. Afterwards it writes the setting that keeps an nRF52 open (`UICR.APPROTECT = 0x5A`), but only to revisions that know it. Before you give devices away, lock them with the options of your SDK, such as `CONFIG_NRF_APPROTECT_LOCK`.
 
 ## AI assistants
 

@@ -346,9 +346,13 @@ impl Reader<'_> {
     /// All parts that the build missed.
     fn missing_modules(&self, output: &str) -> Vec<String> {
         let places = output.split("(defined at ").skip(1);
-        let names: BTreeSet<_> = places
+        let mut names: BTreeSet<_> = places
             .filter_map(|place| self.missing_module(place))
             .collect();
+        // CMake only says that it cannot make a folder in an empty path.
+        if output.contains("bootloader/mcuboot-prefix") {
+            names.extend(self.missing_module("modules/mcuboot"));
+        }
         names.into_iter().collect()
     }
 

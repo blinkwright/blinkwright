@@ -64,6 +64,12 @@ pub fn missing_modules(folder: &Path, workspace: &Path) -> Vec<String> {
             names.insert(name);
         }
     }
+    // The bootloader is chosen in a file of its own.
+    let sysbuild = fs::read_to_string(folder.join("sysbuild.conf")).unwrap_or_default();
+    let mut lines = sysbuild.lines().map(str::trim);
+    if lines.any(|line| line == "SB_CONFIG_BOOTLOADER_MCUBOOT=y") {
+        names.insert("mcuboot".into());
+    }
     names.retain(|name| is_missing_module(workspace, name));
     names.into_iter().collect()
 }
@@ -208,7 +214,8 @@ mod tests {
         let root = env::temp_dir().join(format!("blinkwright-modules-{}", std::process::id()));
         let list = "    - name: segger\n      path: modules/debug/segger\n\
                     \x20   - name: littlefs\n      path: modules/fs/littlefs\n\
-                    \x20   - name: mbedtls\n      path: modules/crypto/mbedtls\n";
+                    \x20   - name: mbedtls\n      path: modules/crypto/mbedtls\n\
+                    \x20   - name: mcuboot\n      path: bootloader/mcuboot\n";
         write(&root, "zephyr/west.yml", list);
         write(
             &root,
@@ -246,6 +253,8 @@ mod tests {
         assert_eq!(missing_modules(&app, &root), ["mbedtls"]);
         note_missing_modules(&app, &[]);
         assert!(missing_modules(&app, &root).is_empty());
+        write(&app, "sysbuild.conf", "SB_CONFIG_BOOTLOADER_MCUBOOT=y\n");
+        assert_eq!(missing_modules(&app, &root), ["mcuboot"]);
         fs::remove_dir_all(root).unwrap();
     }
 

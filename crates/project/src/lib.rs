@@ -48,8 +48,8 @@ pub use generated::Generated;
 pub use probe::fits as probe_fits;
 use profiles::Profile;
 pub use system::{
-    ESP_CHIPS, System, can_erase, esp_family_name, esp_target, flash_command, images, out_of_reach,
-    system, usb_command,
+    ESP_CHIPS, System, can_erase, erases_settings, esp_family_name, esp_target, flash_command,
+    images, out_of_reach, system, usb_command,
 };
 
 pub const FILE_NAME: &str = "blinkwright.toml";

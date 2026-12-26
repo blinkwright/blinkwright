@@ -1,4 +1,5 @@
-//! Erases the whole flash of the chip, after a question.
+//! Erases the whole flash of the chip, after a question. This also opens a
+//! chip that is locked against debuggers.
 
 use gpui_kit::{
     component::{WindowExt as _, notification::Notification},
@@ -12,42 +13,84 @@ use crate::{
 
 impl Workbench {
     pub(crate) fn ask_to_erase(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.is_ready(window, cx) {
-            return;
-        }
-        let Some(folder) = self.folder.clone() else {
+        let Some(chip) = self.chip_to_erase(window, cx) else {
             return;
         };
-        let chip = project::Project::load(&folder)
-            .unwrap_or_default()
-            .chip(&folder);
-        if !project::can_erase(&chip) {
-            let text = "Erasing a whole chip works only with an STM32 so far.";
-            window.push_notification(Notification::warning(text), cx);
+        let question = Question::new(format!("Erase the whole flash of the {chip}?"));
+        self.ask_what_is_lost(question, chip, "Erase the flash", window, cx);
+    }
+
+    /// Comes by itself when a chip lets no debugger in.
+    pub(crate) fn ask_to_unlock(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(chip) = self.chip_to_erase(window, cx) else {
             return;
+        };
+        let why = if project::erases_settings(&chip) {
+            "The chip lets no debugger in, so that nobody reads its program. New chips of Nordic \
+             lock themselves when they get power. Only erasing opens them."
+        } else {
+            "The chip lets no debugger in, so that nobody reads its program. Only erasing opens it."
+        };
+        let question = Question::new(format!("The {chip} is locked. Erase it to unlock it?")).note(
+            Tone::Info,
+            "Nothing was changed so far",
+            why,
+        );
+        self.ask_what_is_lost(question, chip, "Erase and unlock", window, cx);
+    }
+
+    fn chip_to_erase(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<String> {
+        if !self.is_ready(window, cx) {
+            return None;
         }
-        let question = Question::new(format!("Erase the whole flash of the {chip}?"))
-            .note(
+        let folder = self.folder.clone()?;
+        let project = project::Project::load(&folder).unwrap_or_default();
+        let chip = project.chip(&folder);
+        if project::can_erase(&chip) {
+            return Some(chip);
+        }
+        let text = "Erasing a whole chip works only with an STM32 or a Nordic chip so far.";
+        window.push_notification(Notification::warning(text), cx);
+        None
+    }
+
+    fn ask_what_is_lost(
+        &mut self,
+        question: Question,
+        chip: String,
+        answer: &'static str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let question = question.note(
+            Tone::Danger,
+            "The program on the chip is lost",
+            "Also data that it keeps in the flash, such as settings.",
+        );
+        let question = if project::erases_settings(&chip) {
+            question.note(
                 Tone::Danger,
-                "The program on the chip is lost",
-                "Also data that it keeps in the flash, such as settings.",
+                "The settings of the chip are lost",
+                "Such as the pin for the reset, or keys that somebody stored there.",
             )
-            .note(
+        } else {
+            question.note(
                 Tone::Info,
                 "The option bytes stay",
                 "Memory beside the chip stays too.",
             )
-            .note(
-                Tone::Safe,
-                "Upload writes your program again",
-                "What another program has stored does not come back.",
-            );
+        };
+        let question = question.note(
+            Tone::Safe,
+            "Upload writes your program again",
+            "What another program has stored does not come back.",
+        );
         let view = cx.entity();
-        let answer: Answer = Box::new(move |window, cx| {
+        let erase: Answer = Box::new(move |window, cx| {
             let chip = chip.clone();
             view.update(cx, |this, cx| this.erase_chip(chip, window, cx));
         });
-        question.ask(vec![("Erase the flash", answer)], window, cx);
+        question.ask(vec![(answer, erase)], window, cx);
     }
 
     pub(crate) fn erase_chip(&mut self, chip: String, window: &mut Window, cx: &mut Context<Self>) {

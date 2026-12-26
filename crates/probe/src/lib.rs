@@ -18,7 +18,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 pub use discovery::{ProbeInfo, ProbeKind, fits, list};
-pub use error::{Error, LINUX_RIGHTS, Result};
+pub use error::{Error, LINUX_RIGHTS, LOCKED, Result};
 pub use register::{Architecture, Register};
 
 /// How the probe talks to the chip.
@@ -41,6 +41,9 @@ pub struct Options {
     /// Holds the reset line while connecting. Needed when the running program
     /// switches the debug pins off.
     pub under_reset: bool,
+    /// Allows to erase a chip that is locked, because nothing else opens it.
+    /// Only after the user agreed.
+    pub unlock: bool,
     /// Writes the parts of the program that lie outside of the chip.
     pub loader: Option<external::Loader>,
 }
@@ -52,6 +55,7 @@ impl Default for Options {
             interface: Interface::Swd,
             speed_khz: 4000,
             under_reset: false,
+            unlock: false,
             loader: None,
         }
     }
