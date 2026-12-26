@@ -90,6 +90,8 @@ impl Radio {
                     continue;
                 }
                 let name = told.local_name.or(told.advertisement_name);
+                let address = told.address.to_string();
+                let name = name.filter(|name| !is_address(name, &address));
                 let device = Device {
                     id: one.id().to_string(),
                     name: name.unwrap_or_default().trim().to_owned(),
@@ -132,6 +134,11 @@ impl Radio {
         self.runtime.block_on(self.adapter.stop_scan()).ok();
         result
     }
+}
+
+/// Linux writes the address of a device without a name where the name belongs.
+fn is_address(name: &str, address: &str) -> bool {
+    name.replace('-', ":").eq_ignore_ascii_case(address)
 }
 
 /// The devices around that have a name or offer this service. Those that offer
@@ -193,6 +200,12 @@ mod tests {
             strength: Some(strength),
             offers,
         }
+    }
+
+    #[test]
+    fn an_address_is_no_name() {
+        assert!(is_address("02-FB-3B-00-00-6F", "02:FB:3B:00:00:6F"));
+        assert!(!is_address("Lamp-6F", "02:FB:3B:00:00:6F"));
     }
 
     #[test]
