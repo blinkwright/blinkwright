@@ -76,6 +76,7 @@ pub fn series_color(slot: usize, cx: &App) -> Hsla {
 /// The parts of the panel that can be folded.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Section {
+    Cores,
     Watch,
     Locals,
     Stack,
@@ -87,6 +88,7 @@ impl Section {
     /// How it is remembered.
     fn name(self) -> &'static str {
         match self {
+            Self::Cores => "cores",
             Self::Watch => "watch",
             Self::Locals => "locals",
             Self::Stack => "stack",
@@ -596,6 +598,69 @@ impl Inspector {
 
     // Places in the program
 
+    /// Where each core stands. A click looks at that one.
+    fn cores(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let cores = self.session.read(cx).cores().cloned();
+        let cores = cores.unwrap_or_default();
+        let theme = cx.theme();
+        let (muted, warning) = (theme.muted_foreground, theme.warning);
+        let hover = theme.sidebar_accent;
+        let font = mono(cx);
+        let rows = cores.cores.into_iter().map(|core| {
+            let name = match &core.function {
+                _ if !core.is_used => "not started yet".to_owned(),
+                Some(function) => function.clone(),
+                None => format!("{:#010x}", core.address),
+            };
+            let place = core.location.as_ref().filter(|_| core.is_used);
+            let place = place.map(|place| format!("{}:{}", file_name(&place.file), place.line));
+            let chosen = core.index == cores.selected;
+            let index = core.index;
+            h_flex()
+                .id(("core", index as usize))
+                .debug_selector(move || format!("core-{index}"))
+                .px_4()
+                .h(px(26.))
+                .gap_3()
+                .text_size(px(12.5))
+                .cursor_pointer()
+                .hover(|row| row.bg(hover))
+                .when(chosen, |row| row.bg(warning.opacity(0.12)))
+                .child(
+                    h_flex()
+                        .w(px(70.))
+                        .flex_none()
+                        .gap_1()
+                        .child(
+                            div()
+                                .size(px(14.))
+                                .children(chosen.then(|| Icon::new(IconName::Check).xsmall())),
+                        )
+                        .child(format!("Core {index}")),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .truncate()
+                        .when(!core.is_used, |name| name.text_color(muted))
+                        .when(core.is_used, |name| name.font_family(font.clone()))
+                        .child(name),
+                )
+                .child(
+                    div()
+                        .flex_none()
+                        .font_family(font.clone())
+                        .text_color(muted)
+                        .children(place),
+                )
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.session
+                        .update(cx, |session, cx| session.choose_core(&core, cx));
+                }))
+        });
+        v_flex().children(rows)
+    }
+
     fn call_stack(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let session = self.session.read(cx);
         let chosen = session.frame();
@@ -1043,15 +1108,21 @@ impl Render for Inspector {
         let session = self.session.read(cx);
         let halted = session.state().is_halted();
         let running = *session.state() == State::Running;
+        let has_cores = session.cores().is_some();
         let stack = session.stack_use.as_ref();
         let thread = stack.and_then(|stack| stack.thread.clone());
         let thread = thread.map(IntoElement::into_any_element);
         let format = self.format_button(cx).into_any_element();
         let slots = self.breakpoints_beside(cx);
         let adding = self.add_line(window, cx).into_any_element();
+        let cores = |this: &Self, cx: &mut Context<Self>| v_flex().child(this.cores(cx));
         let watch =
             |this: &Self, cx: &mut Context<Self>| v_flex().child(this.watch(cx)).child(adding);
         let watch = self.section(Section::Watch, "Live Watch", Some(format), watch, cx);
+        let cores = has_cores.then(|| {
+            let beside = h_flex().child("Halt and run together").into_any_element();
+            self.section(Section::Cores, "Cores", Some(beside), cores, cx)
+        });
         let locals = |this: &Self, cx: &mut Context<Self>| v_flex().child(this.locals(cx));
         let locals =
             halted.then(|| self.section(Section::Locals, "Local variables", None, locals, cx));
@@ -1086,6 +1157,7 @@ impl Render for Inspector {
                     .child(self.target(cx))
                     .children(self.explanation(cx)),
             )
+            .children(cores)
             .child(watch)
             .children(locals)
             .children(stack)

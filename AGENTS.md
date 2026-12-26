@@ -114,6 +114,10 @@ The interface is what makes Blinkwright better than other IDEs, so clarity comes
 - STM32CubeProgrammer with `mode=HOTPLUG` shows zeros as option bytes, without an error, if an STM32C5 sleeps. Before a change, connect with `mode=NORMAL`, as `crates/probe-stlink/src/programmer.rs` does.
 - Read the reference manual and the errata sheet of the chip before trying things on it. ST's website lets `curl` load them, and `pdftotext` makes them searchable. Then let the chip confirm what they say, with a reset before each try: what ran before changes the result.
 - SEGGER's library cannot write an RP2040 through its second core (`RP2040_M0_1`). It answers with the code -1 and leaves the program on the first core stopped. See `needs_first_core` in `crates/probe-jlink/src/driver.rs`.
+- A core that is reset and halted still tells the reason of its reset as if it had crashed. Ask why a core stopped only after it ran, as `ran` in `crates/probe/src/pair.rs` does.
+- After `multicore_reset_core1` in a program, SEGGER's library reaches the first core of an RP2040 through the connection to the second one, without an error. `reaches_its_core` in `crates/probe-jlink/src/driver.rs` asks `CPUID` of the SIO. Let the second core run before the first, or that reset meets a core that the library still believes to be halted, and it hangs.
+- Closing a connection lets its core run. The second core of an RP2040 then reads the flash while it is written, and the next program crashes before `main`. `without_second_core` in the same file keeps it in reset. Test with two different programs in turn, because the same one is not written twice.
+- `__StackLimit` of the Pico SDK is the end of the heap, not of the stack: the stack of the second core lies above it.
 - A halted core of an RP2040 stops the timer for both, unless `DBGPAUSE` is changed. A program that waits on the other core is not broken.
 - The STM32F0 keeps its bus on while it sleeps. Other families were not tried.
 - A Cortex-M0 cannot read words from addresses that are not aligned, and does not tell why it crashed. `crates/engine/src/fault.rs` finds the reason from the instruction.

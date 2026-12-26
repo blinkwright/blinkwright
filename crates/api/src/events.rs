@@ -123,6 +123,13 @@ pub struct Connection {
     /// A file with the state of a chip, in which nothing can run.
     #[serde(default)]
     pub saved: bool,
+    /// How many cores are debugged together.
+    #[serde(default = "one")]
+    pub cores: u32,
+}
+
+fn one() -> u32 {
+    1
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -154,6 +161,9 @@ pub struct Stop {
     pub address: u32,
     pub function: Option<String>,
     pub location: Option<Location>,
+    /// The core that is shown, if several are debugged together.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub core: Option<u32>,
     /// Why a fault happened, or what a watched variable did, in words.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub explanation: Vec<String>,

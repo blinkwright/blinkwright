@@ -32,7 +32,7 @@ type Check = fn(&mut Test) -> Result<Outcome, String>;
 
 /// The names are those in `hardware.toml`. The order matters: later checks use
 /// what earlier ones leave behind.
-const CHECKS: [(&str, Check); 24] = [
+const CHECKS: [(&str, Check); 25] = [
     ("program", program),
     ("verify", verify),
     ("registers", registers),
@@ -45,6 +45,7 @@ const CHECKS: [(&str, Check); 24] = [
     ("watchpoint", watchpoint),
     ("halt", halt),
     ("threads", threads),
+    ("cores", cores),
     ("peripherals", peripherals),
     ("options", options),
     ("swo", swo),
@@ -622,6 +623,67 @@ fn halt(test: &mut Test) -> Result<Outcome, String> {
         }
     }
     Ok(Outcome::Passed("five times, each with a step".into()))
+}
+
+/// Both cores halt together, each one can be looked at and makes its own steps,
+/// and a line where only the second one comes by stops both.
+fn cores(test: &mut Test) -> Result<Outcome, String> {
+    if test.connection.as_ref().is_none_or(|one| one.cores < 2) {
+        return Ok(Outcome::Skipped("only one core is debugged".into()));
+    }
+    test.halted()?;
+    let list = test.session.call(GetCores {})?;
+    if !list.are_used() {
+        return Ok(Outcome::Skipped("the program uses only one core".into()));
+    }
+    let places = |list: &Cores| list.cores.iter().map(|one| one.address).collect::<Vec<_>>();
+    if places(&test.session.call(GetCores {})?) != places(&list) {
+        return Err("a core moves although the program is halted".into());
+    }
+    for core in &list.cores {
+        let index = core.index;
+        test.session.call(SelectCore { index })?;
+        if test.session.call(GetStack {})?.is_empty() {
+            return Err(format!("core {index} has no functions"));
+        }
+        let before = places(&test.session.call(GetCores {})?);
+        test.session.forget_events();
+        test.session.call(Step {
+            kind: StepKind::Instruction,
+        })?;
+        test.halted()?;
+        let after = places(&test.session.call(GetCores {})?);
+        for other in list.cores.iter().map(|one| one.index as usize) {
+            if other != index as usize && after[other] != before[other] {
+                return Err(format!("a step of core {index} moved core {other}"));
+            }
+        }
+    }
+    let other = list
+        .cores
+        .iter()
+        .find(|core| core.index > 0 && core.is_used);
+    let Some((core, place)) = other.and_then(|core| Some((core, core.location.clone()?))) else {
+        return Err("the second core stands at no line".into());
+    };
+    test.session
+        .set_lines(&place.file, vec![place.line.into()])?;
+    let stops = (0..5).map(|_| {
+        test.session.forget_events();
+        test.session.call(Run {})?;
+        let stop = test.wait()?;
+        test.session.call(GetCores {})?;
+        Ok(stop.core == Some(core.index) && stop.reason == Reason::Breakpoint)
+    });
+    let stops = stops.collect::<Result<Vec<bool>, String>>();
+    test.session.set_lines(&place.file, Vec::new())?;
+    if stops?.contains(&false) {
+        return Err(format!("something else stopped core {}", core.index));
+    }
+    test.run_on()?;
+    Ok(Outcome::Passed(
+        "each one steps alone, and five breakpoints of the second core stopped both".into(),
+    ))
 }
 
 fn threads(test: &mut Test) -> Result<Outcome, String> {

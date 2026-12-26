@@ -135,10 +135,15 @@ The driver switches off automatic firmware updates, so connecting never changes 
 | A probe | One crate. Memory access alone is enough to start | Yes |
 | Flash for a new STM32 family | Nothing. SEGGER's and ST's libraries include it | No |
 | A CPU architecture | An `arch` module: registers, unwinding, faults, debug units | Yes |
+| Another chip with equal cores | Its name in `second_core` of `crates/probe/src/pair.rs`, see [below](#several-cores) | Yes |
 | An RTOS | A file in `crates/engine/src/threads` that reads kernel structures through symbols | Yes |
 | A heap | A reader in `crates/engine/src/heap.rs`, with the variable that only this heap has | Yes |
 
 Every backend must pass the same checks: `blinkwright test-board`, on the emulated chip and on real boards.
+
+### Several cores
+
+`Pair` in `crates/probe/src/pair.rs` holds one connection for each core, and looks like one probe that shows one of them. The session above it knows only one core at a time, and asks `cores`, `shown_core` and `show_core` where it matters. With a J-Link, each connection is a process of its own. Both are below the same reservation of the probe. See [decision 45](decisions.md#45-both-cores-of-an-rp2040-in-one-session).
 
 Third-party plugins come later, as separate processes that speak a documented protocol. Rust has no stable binary interface, so loading plugin libraries directly would break with each compiler release.
 

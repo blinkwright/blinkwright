@@ -559,6 +559,13 @@ pub enum Command {
         /// first one again
         select: Option<String>,
     },
+    /// Show where each core of the chip stands, or look at another one
+    Cores {
+        /// Number of the core that `stack`, `locals`, `get`, `registers` and
+        /// `step` mean from now on. It can change when the program stops: then
+        /// it is the one that stopped first
+        select: Option<u32>,
+    },
     /// Show the queues, semaphores, mutexes and timers of FreeRTOS, Zephyr or ThreadX,
     /// and who waits for them
     Objects,

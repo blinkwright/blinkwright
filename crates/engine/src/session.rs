@@ -71,6 +71,10 @@ pub(crate) struct Session {
     pub(crate) passed: Option<Instant>,
     /// Breakpoints of a step, removed when the core halts.
     pub(crate) temporary: Vec<u32>,
+    /// The core that makes the step.
+    stepping_core: usize,
+    /// What was known about the cores since they halted, for the way back.
+    stops: BTreeMap<usize, Stop>,
     pub(crate) goal: Option<Goal>,
     /// Where the program goes after a fault. The chip stops there.
     traps: BTreeSet<u32>,
@@ -100,6 +104,9 @@ struct Selected {
     /// What the state was before.
     stop: Stop,
 }
+
+/// The programs of the chips with two equal cores begin behind their ROM.
+const END_OF_ROM: u32 = 0x1000_0000;
 
 impl Drop for Session {
     fn drop(&mut self) {
@@ -148,6 +155,7 @@ impl Session {
             system: threads::system(program).map(str::to_owned),
             heap: heap::is_known(program),
             saved: is_saved,
+            cores: probe.cores() as u32,
         };
         if connection.swo {
             // Only an attempt, because everything else works without it.
@@ -176,6 +184,8 @@ impl Session {
             judged: None,
             passed: None,
             temporary: Vec::new(),
+            stepping_core: 0,
+            stops: BTreeMap::new(),
             goal: None,
             traps: BTreeSet::new(),
             frames: None,
@@ -340,8 +350,9 @@ impl Session {
     }
 
     pub(crate) fn set_temporary(&mut self, address: u32) -> Result<()> {
+        self.stepping_core = self.core.probe.shown_core();
         if !self.set.contains(&address) {
-            self.core.probe.set_breakpoint(address)?;
+            self.core.probe.set_breakpoint_here(address)?;
         }
         self.temporary.push(address);
         Ok(())
@@ -376,12 +387,15 @@ impl Session {
     /// Lets the core run, also from a place with a breakpoint.
     pub(crate) fn resume(&mut self, program: &Program) -> Result<()> {
         self.changed();
+        self.stops.clear();
         self.selected = None;
         self.judged = None;
         self.remember_contents(program);
-        if self.leave_breakpoint()? && self.data_was_used()? {
-            // The instruction at the breakpoint did it. The next look at the
-            // core finds it.
+        let core = self.core.probe.shown_core();
+        let left = self.leave_breakpoint()?;
+        if left && (self.data_was_used()? || core != self.core.probe.shown_core()) {
+            // The instruction at the breakpoint did it, or another core stopped
+            // meanwhile. The next look at the core finds it.
             return Ok(());
         }
         self.core.run()
@@ -405,7 +419,7 @@ impl Session {
         };
         self.core.probe.clear_breakpoint(pc)?;
         let result = self.pass_sleep(pc + length);
-        self.core.probe.set_breakpoint(pc)?;
+        self.put_back(pc)?;
         result.map(|()| true)
     }
 
@@ -429,8 +443,18 @@ impl Session {
         }
         self.core.probe.clear_breakpoint(pc)?;
         let result = self.core.step();
-        self.core.probe.set_breakpoint(pc)?;
+        self.put_back(pc)?;
         result
+    }
+
+    /// The breakpoint of a step belongs only to the core that makes it.
+    fn put_back(&mut self, address: u32) -> Result<()> {
+        if self.set.contains(&address) || self.traps.contains(&address) {
+            self.core.probe.set_breakpoint(address)?;
+        } else {
+            self.core.probe.set_breakpoint_here(address)?;
+        }
+        Ok(())
     }
 
     /// A single step never ends at an instruction that waits for an interrupt,
@@ -438,7 +462,7 @@ impl Session {
     fn pass_sleep(&mut self, next: u32) -> Result<()> {
         let known = self.set.contains(&next) || self.temporary.contains(&next);
         if !known {
-            self.core.probe.set_breakpoint(next)?;
+            self.core.probe.set_breakpoint_here(next)?;
         }
         self.core.run()?;
         let begin = Instant::now();
@@ -473,6 +497,7 @@ impl Session {
     pub fn reset(&mut self, program: &Program) -> Result<()> {
         self.goal = None;
         self.hits.clear();
+        self.stops.clear();
         self.core.probe.reset_and_halt()?;
         self.core.moved(true);
         if let Some(receiver) = &mut self.receiver {
@@ -508,7 +533,9 @@ impl Session {
 
     fn core_halted(&mut self, program: &Program, halt: Halt) -> Result<bool> {
         let pc = self.core.pc()?;
-        let temporary = self.goal.is_some() && self.temporary.contains(&pc);
+        let core = self.core.probe.shown_core();
+        let temporary =
+            self.goal.is_some() && self.temporary.contains(&pc) && core == self.stepping_core;
         let is_known = self.marks.contains_key(&pc) || temporary;
         if halt == Halt::Breakpoint && !is_known {
             match self.answer_program()? {
@@ -589,9 +616,87 @@ impl Session {
             address,
             function,
             location,
+            core: self.shown_core(),
             explanation,
             by: None,
         });
+        Ok(())
+    }
+
+    /// `None` if there is only one, which nobody has to choose.
+    fn shown_core(&self) -> Option<u32> {
+        let probe = &self.core.probe;
+        (probe.cores() > 1).then(|| probe.shown_core() as u32)
+    }
+
+    fn show_core(&mut self, index: usize) -> Result<()> {
+        if index != self.core.probe.shown_core() {
+            self.core.probe.show_core(index)?;
+            self.core.moved(true);
+            self.changed();
+        }
+        Ok(())
+    }
+
+    /// Where each core stands.
+    pub fn cores(&mut self, program: &Program) -> Result<api::Cores> {
+        self.need_halt()?;
+        let shown = self.core.probe.shown_core();
+        let mut cores = Vec::new();
+        for index in 0..self.core.probe.cores() {
+            self.show_core(index)?;
+            cores.push(self.describe_core(program, index as u32));
+        }
+        self.show_core(shown)?;
+        Ok(api::Cores {
+            cores: cores.into_iter().collect::<Result<_>>()?,
+            selected: shown as u32,
+        })
+    }
+
+    fn describe_core(&mut self, program: &Program, index: u32) -> Result<api::Core> {
+        let address = self.core.pc()?;
+        let main = program.symbol("main").map(|address| address & !1);
+        let main = main.and_then(|address| program.location(address));
+        let folder = main.as_ref().and_then(|place| place.file.parent());
+        let is_own = |frame: &symbols::Frame| {
+            let file = frame.location.as_ref().map(|place| &place.file);
+            folder.is_some_and(|folder| file.is_some_and(|file| file.starts_with(folder)))
+        };
+        let frames = self.frames(program)?;
+        let frame = frames.iter().position(is_own).unwrap_or(0);
+        let shown = frames.get(frame).cloned();
+        Ok(api::Core {
+            index,
+            // The second core waits in the ROM of the chip.
+            is_used: index == 0 || address >= END_OF_ROM,
+            address,
+            frame,
+            function: shown.as_ref().map(|frame| frame.function.clone()),
+            location: shown.and_then(|frame| frame.location),
+        })
+    }
+
+    /// Looks at another core. All of them stay halted.
+    pub fn select_core(&mut self, program: &Program, index: u32) -> Result<()> {
+        self.need_halt()?;
+        let (from, to) = (self.core.probe.shown_core(), index as usize);
+        if from == to {
+            return Ok(());
+        }
+        self.select_thread(program, None)?;
+        let known = self.state.clone();
+        self.show_core(to)?;
+        if let State::Halted(stop) = known {
+            self.stops.insert(from, stop);
+        }
+        match self.stops.remove(&to) {
+            Some(stop) => self.state = State::Halted(stop),
+            None => {
+                let halt = self.core.poll()?.unwrap_or(Halt::Request);
+                self.stopped(program, halt.into())?;
+            }
+        }
         Ok(())
     }
 

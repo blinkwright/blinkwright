@@ -460,3 +460,16 @@ Keep direct USB debug and ST's installed CLI for STM32 programming with verifica
 - **No warning that a chip was not tried.** Nobody can own all STM32, and the user cannot do anything with it. The question before a change says what is lost and how to go back. What was tried stands in [hardware.md](hardware.md), and only there.
 - **Nobody believes a report.** ST's program says that it succeeded also if it knows no such option, so Blinkwright reads all of them again.
 - **Not through a J-Link.** ST's program can use one, but SEGGER's library could then update the probe without a question.
+
+## 45. Both cores of an RP2040 in one session
+
+**Decided, 26 December 2026.** Two cores that run the same program are debugged together. They halt and run together, and the user looks at one of them.
+
+- **One connection for each core.** SEGGER asks for it: several instances of its library share one J-Link, one for each core (UM08001, *Multi-core debugging*). The library already runs in a process of its own, so the second core is a second process.
+- **Together, not each by itself.** The chip stops its timer for both as soon as one is halted, and the cores share their memory. A core that ran on alone would wait for the other one, and nobody would know why.
+- **The probe stops them one after the other.** The debug interface of the RP2040 has no connection between them that SEGGER's library offers. The other one runs on for up to 15 ms, and the documents say so.
+- **Nothing is lost.** If both cores reach a breakpoint at once, the second one is shown at the next *Continue*, before anything runs.
+- **The chip says who answers.** After the program has reset the second core, SEGGER's library talks to the first one through both connections, without an error. `CPUID` of the SIO has the number of the core, so Blinkwright asks it at each look and connects again.
+- **Steps are for one core.** A breakpoint that belongs to a step is set only in the core that makes it, or another one that comes by would end the step.
+- **Nobody has to know about it.** There is no setting, and a program that uses one core looks as before.
+- **Not for chips with a program for each core**, such as the nRF5340 or the STM32H745. They need two programs in one session, which is more work.

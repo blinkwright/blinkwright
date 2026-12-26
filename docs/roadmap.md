@@ -292,11 +292,11 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** More chips, probes and existing projects.
 
-4 of 9 functions done, 1 in preview.
+5 of 9 functions done, 1 in preview.
 
 ### Work to do
 
-1. Several cores in one session, such as those of the RP2040 and the nRF5340.
+1. Several cores in one session if each has a program of its own, such as those of the nRF5340 and the STM32H7.
 2. Debug an RP2350, and support the Debug Probe of Raspberry Pi.
 3. RISC-V chips besides those of Espressif.
 
@@ -305,7 +305,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [x] Raspberry Pi Pico: build, program and debug the RP2040
 - [ ] Raspberry Pi Pico 2: build, program and debug the RP2350 *(preview)*
 - [x] Share an ST-LINK with other ST programs
-- [ ] Several cores in one session
+- [x] Both cores of an RP2040 in one session
 - [ ] RISC-V chips besides those of Espressif
 - [x] Create and open projects of STM32CubeMX2
 - [x] Import STM32CubeIDE, Keil and IAR projects

@@ -2291,6 +2291,18 @@ async fn scene(
                 _ => view.show(rest, cx),
             });
         }
+        "core" => {
+            let index: usize = rest.parse()?;
+            let ready = |s: &crate::debug::Session| s.cores().is_some();
+            until(workbench, "the cores", cx, ready).await?;
+            session.update(cx, |session, cx| {
+                let core = session.cores().map(|all| all.cores[index].clone());
+                if let Some(core) = core {
+                    session.choose_core(&core, cx);
+                }
+            });
+            cx.background_executor().timer(RECORD).await;
+        }
         "objects" => {
             let view = bottom.read_with(cx, |bottom, _| bottom.threads());
             view.update(cx, |view, cx| view.show_objects(rest == "on", cx));

@@ -475,6 +475,16 @@ requests! {
         id: Option<u32>,
     } -> State;
 
+    /// The cores of a chip that are debugged together, and where each one
+    /// stands. They must be halted.
+    "cores" GetCores {} -> Cores;
+
+    /// Looks at another core: its functions, variables and registers. Steps go
+    /// there too. Running and halting always mean all cores.
+    "cores.select" SelectCore {
+        index: u32,
+    } -> State;
+
     /// The variables of an active function.
     "locals" GetLocals {
         #[serde(default)]
@@ -1686,6 +1696,33 @@ pub struct InterruptTime {
     pub longest_us: f32,
     /// Part of the time, from 0 to 1.
     pub share: f32,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Cores {
+    pub cores: Vec<Core>,
+    /// The one that the other requests look at.
+    pub selected: u32,
+}
+
+impl Cores {
+    /// Whether there is more to see than the first core.
+    pub fn are_used(&self) -> bool {
+        self.cores.iter().filter(|core| core.is_used).count() > 1
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Core {
+    pub index: u32,
+    /// False while it waits until the program starts it.
+    pub is_used: bool,
+    pub address: u32,
+    /// Where `function` is in the active functions of the core.
+    pub frame: usize,
+    /// The function of the project that runs or has called the one that does.
+    pub function: Option<String>,
+    pub location: Option<Location>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

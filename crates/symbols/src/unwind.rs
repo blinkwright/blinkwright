@@ -377,6 +377,13 @@ impl Program {
         let entry = section
             .fde_for_address(&bases, lookup.into(), DebugFrame::cie_from_offset)
             .ok()?;
+        // The linker leaves descriptions of functions that it removed at 0.
+        // They must not describe the ROM of a chip.
+        let holds_zero = |(start, content): &(u32, Vec<u8>)| *start == 0 && !content.is_empty();
+        let has_code = !self.sections.is_empty();
+        if entry.initial_address() == 0 && has_code && !self.sections.iter().any(holds_zero) {
+            return None;
+        }
         let mut unwind = gimli::UnwindContext::new();
         let row = entry
             .unwind_info_for_address(&section, &bases, &mut unwind, lookup.into())

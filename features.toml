@@ -89,7 +89,7 @@ id = "reach"
 name = "More hardware"
 goal = "More chips, probes and existing projects."
 work = [
-  "Several cores in one session, such as those of the RP2040 and the nRF5340.",
+  "Several cores in one session if each has a program of its own, such as those of the nRF5340 and the STM32H7.",
   "Debug an RP2350, and support the Debug Probe of Raspberry Pi.",
   "RISC-V chips besides those of Espressif.",
 ]
@@ -215,10 +215,10 @@ features = [
   { id = "attach", step = "run", status = "done", proof = "tests_a_board", name = "Attach to a running program without reset", note = "Tested on a NUCLEO-F401RE with its ST-LINK" },
   { id = "engine", step = "run", status = "done", proof = "debugs_from_the_command_line", name = "Window, command line and assistants share one session" },
   { id = "emulated", step = "run", status = "done", proof = "debugs_the_demo", name = "Debug on an emulated chip, without a board", note = "QEMU, with a demo for the STM32F4. Also an nRF51, boards of Zephyr that QEMU knows, and the ESP32, C3 and S3 with the QEMU of Espressif" },
-  { id = "pico", step = "reach", status = "done", proof = "builds_a_program_for_the_pico", name = "Raspberry Pi Pico: build, program and debug the RP2040", note = "Projects of the pico-sdk and a starter: build, choice of the board, registers, and upload over USB with picotool, which is installed with the SDK. A Pico with a J-Link passed the checks of `test-board` on Windows and macOS, where the upload over USB was tried too. On Windows it needs no driver. The second core can be debugged by itself while the program runs. The Debug Probe is not supported yet" },
+  { id = "pico", step = "reach", status = "done", proof = "builds_a_program_for_the_pico", name = "Raspberry Pi Pico: build, program and debug the RP2040", note = "Projects of the pico-sdk and a starter: build, choice of the board, registers, and upload over USB with picotool, which is installed with the SDK. A Pico with a J-Link passed the checks of `test-board` on Windows and macOS, where the upload over USB was tried too. On Windows it needs no driver. Both cores are debugged together. The Debug Probe is not supported yet" },
   { id = "pico2", step = "reach", status = "preview", name = "Raspberry Pi Pico 2: build, program and debug the RP2350", note = "Built for pico2 and pico2_w, also on Windows. Not tried on a board yet" },
   { id = "stlink-sharing", step = "reach", status = "done", proof = "leaves_the_session_of_another_program_alone", name = "Share an ST-LINK with other ST programs", note = "Through ST's ST-LINK server, which is installed from the window. On a NUCLEO-F401RE with macOS, all checks of `test-board` passed through it, STM32CubeProgrammer read the chip beside Blinkwright, and a breakpoint worked beside a program that was there first. The checks passed also on a NUCLEO-C5A3ZG with an STLINK-V3. Not tried on Windows and Linux" },
-  { id = "multicore", step = "reach", name = "Several cores in one session" },
+  { id = "multicore", step = "reach", status = "done", proof = "a_core_that_stops_is_shown_and_stops_the_other", name = "Both cores of an RP2040 in one session", note = "With a J-Link. They halt and run together, and each can be looked at and stepped. Tested on a Raspberry Pi Pico with macOS. Chips with a program for each core, such as the nRF5340, are not supported yet" },
   { id = "riscv", step = "reach", name = "RISC-V chips besides those of Espressif" },
 ]
 

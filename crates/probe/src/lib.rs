@@ -8,6 +8,7 @@ pub mod external;
 pub mod image;
 pub mod nordic;
 pub mod option_bytes;
+pub mod pair;
 pub mod process;
 mod register;
 pub mod sleep;
@@ -131,6 +132,24 @@ pub trait Probe: Send {
         None
     }
 
+    /// How many cores of the chip can be debugged together. All others of these
+    /// functions mean the one that is shown, if they do not say more.
+    fn cores(&self) -> usize {
+        1
+    }
+
+    /// Which core is shown, from 0. Changes by itself if another one stops.
+    fn shown_core(&self) -> usize {
+        0
+    }
+
+    fn show_core(&mut self, index: usize) -> Result<()> {
+        let _ = index;
+        Err(Error::Unsupported(
+            "only one core of this chip can be debugged".into(),
+        ))
+    }
+
     /// Target supply voltage in millivolts, if the probe can measure it.
     fn target_voltage_mv(&mut self) -> Result<Option<u32>>;
 
@@ -174,6 +193,11 @@ pub trait Probe: Send {
     fn breakpoint_limit(&mut self) -> Result<usize>;
 
     fn set_breakpoint(&mut self, address: u32) -> Result<()>;
+
+    /// Only for the core that is shown, such as for the end of its step.
+    fn set_breakpoint_here(&mut self, address: u32) -> Result<()> {
+        self.set_breakpoint(address)
+    }
 
     /// Does nothing when there is no breakpoint at this address.
     fn clear_breakpoint(&mut self, address: u32) -> Result<()>;

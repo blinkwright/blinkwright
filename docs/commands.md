@@ -885,6 +885,7 @@ blinkwright assembly [function|address]     Instructions, mixed with the source
 blinkwright stack
 blinkwright stack --measure | --use         How full the stack is, and its highest use
 blinkwright threads [<name>|<address>|running]    Threads of FreeRTOS, Zephyr or ThreadX. A name looks at that one
+blinkwright cores [<number>]                Where each core of the chip stands. A number looks at that one
 blinkwright objects                         Queues, semaphores, mutexes and timers, and who waits for them
 blinkwright heap                            How full the heap is, who has each block, and whether it is damaged
 blinkwright options                         Option bytes and protection of an STM32
@@ -1081,9 +1082,22 @@ blinkwright flash                       # writes over USB with picotool
 - Debugging needs a J-Link. The Debug Probe of Raspberry Pi is not supported yet.
 - The LED of a Pico W and Pico 2 W hangs on its radio, so the starter only prints there.
 
-To look at the second core of an RP2040, write the program and let it run with the first one. Then set `target.chip` to `RP2040_M0_1`, and attach. Breakpoints, steps, the stack and variables work there. Only one core at a time can be debugged. While one of them is halted, the chip also stops its timer, so a `sleep_ms` on the other one waits too. *Restart* resets only the second core, which then waits until the program on the first one starts it again.
+#### Both cores of an RP2040
 
-Debugging and writing through a J-Link and the upload over USB were tried with a Raspberry Pi Pico on Windows and macOS, the second core only on macOS. The RP2350 was not tried.
+A J-Link debugs both cores in one session, without a setting. They halt and run together, and a breakpoint or a watched variable stops both, whichever core comes by. Blinkwright then shows the core that stopped.
+
+- **In the window**, *Cores* on the right of the editor shows where each core stands. A click looks at that one: its functions, variables and registers. *Cores* is there only if the program has started the second core.
+- **On the command line**, `blinkwright cores` lists them, and `blinkwright cores 1` chooses one. **Over MCP** it is `read_cores` and `select_core`.
+- **A step belongs to the core that is shown.** For a single instruction the others stand still. To step over a function, they run too, so that nobody waits for them in vain.
+- **The other core stops up to 15 ms later.** So it took in six tries, because Blinkwright has to see the first stop and then halts the other one. Do not use it to compare exact times.
+- *Restart* begins with the first core. The second one waits until the program starts it again.
+- If the program itself resets the second core, as `multicore_reset_core1` does, that core loses its breakpoints. Blinkwright notices it and sets them again, but the core runs without them for a moment.
+- *Measure* in the call stack looks at the stack of the core that is shown.
+- While the program is halted, the chip also stops its timer, so that a `sleep_ms` goes on as if nothing had happened.
+
+If the second core cannot be reached, the first one is debugged alone, and the output tells why. To debug only the second one, set `target.chip` to `RP2040_M0_1` and attach to the running program.
+
+Debugging and writing through a J-Link and the upload over USB were tried with a Raspberry Pi Pico on Windows and macOS, both cores only on macOS. The RP2350 was not tried.
 
 ### Building with LLVM
 
@@ -1270,6 +1284,8 @@ The assistant works in the same session as the window, so you see each stop and 
 | `read_stack_use` | Observe | How full the stack is, and its highest use |
 | `read_threads` | Observe | Threads of FreeRTOS, Zephyr or ThreadX with their state, stack and functions |
 | `read_option_bytes` | Observe | Option bytes and protection of an STM32, with what they mean |
+| `read_cores` | Observe | Where each core of the chip stands, and the functions and variables of one |
+| `select_core` | Control | Chooses the core that the other tools read and step |
 | `read_rtos_objects` | Observe | Queues, semaphores, mutexes, events, timers and pools of memory, and which threads wait |
 | `read_heap` | Observe | Used and free memory of the heap, who has each block, and damage |
 | `read_assembly` | Observe | Instructions of a function, mixed with the source |

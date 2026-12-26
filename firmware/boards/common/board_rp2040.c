@@ -1,11 +1,14 @@
 /* Raspberry Pi Pico: the light is GP25, and the serial port is at UART0, GP0
- * for sending and GP1 for receiving. A timer of the PWM calls the interrupt. */
+ * for sending and GP1 for receiving. A timer of the PWM calls the interrupt. The
+ * second core counts by itself. */
 #include "board.h"
 #include "hardware/clocks.h"
 #include "hardware/gpio.h"
 #include "hardware/irq.h"
 #include "hardware/pwm.h"
 #include "hardware/uart.h"
+#include "pico/multicore.h"
+#include "pico/stdlib.h"
 
 #define LIGHT 25u
 #define SLICE 7u
@@ -14,6 +17,17 @@ extern void SysTick_Handler(void);
 extern void Timer_Handler(void);
 
 uint32_t SystemCoreClock;
+
+/* Only the second core changes it. */
+volatile uint32_t second_core_count;
+
+static void second_core(void)
+{
+    for (;;) {
+        second_core_count++;
+        sleep_ms(10);
+    }
+}
 
 /* The name that the SDK gives to this interrupt. */
 void isr_systick(void)
@@ -31,6 +45,10 @@ void board_init(void)
     uart_init(uart0, 115200u);
     gpio_set_function(0u, GPIO_FUNC_UART);
     gpio_set_function(1u, GPIO_FUNC_UART);
+
+    /* It keeps running if only the first core was reset. */
+    multicore_reset_core1();
+    multicore_launch_core1(second_core);
 }
 
 void led_set(int on)

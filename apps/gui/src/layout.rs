@@ -64,18 +64,29 @@ impl Workbench {
             State::Disconnected => (theme.success, String::new()),
             State::Busy { action } => (theme.warning, action.clone()),
             State::Running => (theme.success, "Running".into()),
-            State::Halted(stop) => match stop.reason {
-                Reason::Breakpoint => (theme.danger, "Stopped at a breakpoint".into()),
-                Reason::Watchpoint => (theme.danger, "Stopped at a data access".into()),
-                Reason::Fault => (theme.danger, "Crashed".into()),
-                Reason::Start => (theme.warning, "Ready to run".into()),
-                Reason::Request | Reason::Step => (
-                    theme.warning,
-                    session
-                        .stopped_by()
-                        .map_or_else(|| "Halted".into(), |name| format!("Halted by {name}")),
-                ),
-            },
+            State::Halted(stop) => {
+                let (color, text) = match stop.reason {
+                    Reason::Breakpoint => (theme.danger, "Stopped at a breakpoint".into()),
+                    Reason::Watchpoint => (theme.danger, "Stopped at a data access".into()),
+                    Reason::Fault => (theme.danger, "Crashed".into()),
+                    Reason::Start => (theme.warning, "Ready to run".into()),
+                    Reason::Request | Reason::Step => (
+                        theme.warning,
+                        session
+                            .stopped_by()
+                            .map_or_else(|| "Halted".into(), |name| format!("Halted by {name}")),
+                    ),
+                };
+                // The others stand still too, but only one has a reason.
+                let by_itself = matches!(
+                    stop.reason,
+                    Reason::Breakpoint | Reason::Watchpoint | Reason::Fault
+                );
+                match stop.core.filter(|_| by_itself && session.cores().is_some()) {
+                    Some(core) => (color, format!("{text} on core {core}")),
+                    None => (color, text),
+                }
+            }
         }
     }
 

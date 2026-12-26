@@ -16,13 +16,13 @@ All checks of `blinkwright test-board` that suit the board passed.
 | nRF52-DK | Its J-Link | The window, Zephyr, a SoftDevice, MCUboot, updates over the serial port |
 | nRF54L15-DK | Its J-Link | The window, MCUboot, updates over the serial port. Only with Zephyr, and without SWO |
 | Adafruit ESP32-C6 Feather | USB of the chip | The window, upload over the serial port |
-| Raspberry Pi Pico | An external J-Link | The window, upload over USB, the second core |
+| Raspberry Pi Pico | An external J-Link | The window, upload over USB, both cores |
 
 An Adafruit ESP32 Feather was programmed and read over its serial port, but not debugged.
 
 ## Tried on macOS
 
-Most of the work is done on a Mac with Apple Silicon. Everything above but the ESP32 Feather was tried there, the Raspberry Pi Pico only on the command line.
+Most of the work is done on a Mac with Apple Silicon. Everything above but the ESP32 Feather was tried there.
 
 The [package](decisions.md#27-the-package-for-macos) passed Apple's check. The app from it passed the checks of `test-board` on a NUCLEO-F446RE and an nRF54L15-DK, both with a J-Link. It was not tried on another Mac yet. [Updates](commands.md#newer-versions-of-blinkwright) were tried with signed versions from a server on the same Mac, and from GitHub, where 0.2.0 became 0.3.1.
 

@@ -41,7 +41,41 @@ struct Place {
     unsure: bool,
 }
 
-fn place(program: &Program, core: &mut Core) -> Result<Place> {
+/// The SDK of the Raspberry Pi Pico gives each core a stack of its own. Its
+/// `__StackLimit` is the end of the heap, with the stack of the second core
+/// between, so nothing may be written down to there.
+fn of_pico(
+    symbol: impl Fn(&str) -> Option<u32>,
+    pointer: Option<u32>,
+    is_second: bool,
+) -> Option<Result<Place>> {
+    let place = |top, limit| Place {
+        top,
+        limit,
+        below: "limit of the linker script",
+        unsure: false,
+    };
+    let (top, limit) = (symbol("__StackOneTop")?, symbol("__StackOneBottom")?);
+    let is_near = |pointer: u32| pointer <= top && top - pointer <= 2 * (top - limit);
+    if pointer.is_some_and(is_near) {
+        return Some(Ok(place(top, limit)));
+    }
+    if is_second {
+        return Some(error(
+            "the second core uses a stack of the program, and its size is not known",
+        ));
+    }
+    Some(Ok(place(symbol("__StackTop")?, symbol("__StackBottom")?)))
+}
+
+fn place(program: &Program, core: &mut Core, halted: bool) -> Result<Place> {
+    let pointer = halted
+        .then(|| core.read(probe::Register::MSP))
+        .transpose()?;
+    let is_second = core.probe.shown_core() > 0;
+    if let Some(place) = of_pico(|name| program.symbol(name), pointer, is_second) {
+        return place;
+    }
     if core.architecture != Architecture::Arm {
         return error("halt the program to see the stack of the task that runs");
     }
@@ -85,7 +119,7 @@ pub(crate) fn look(
     halted: bool,
     painted: Option<Painted>,
 ) -> Result<StackUse> {
-    let place = place(program, core)?;
+    let place = place(program, core, halted)?;
     let pointer = if halted {
         Some(core.read(probe::Register::MSP)?)
     } else {
@@ -112,7 +146,7 @@ pub(crate) fn look(
 
 /// Fills the free part of the stack. The core must be halted.
 pub(crate) fn paint(program: &Program, core: &mut Core) -> Result<Painted> {
-    let place = place(program, core)?;
+    let place = place(program, core, true)?;
     if place.unsure {
         return error(
             "the program has a heap below the stack, and its end is not known. Define \
@@ -154,4 +188,40 @@ fn lowest_use(core: &mut Core, limit: u32, top: u32) -> Result<u32> {
         address += data.len() as u32;
     }
     Ok(top)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_cores_of_a_pico_have_their_own_stacks() {
+        let symbol = |name: &str| match name {
+            "__StackLimit" => Some(0x2004_0000),
+            "__StackOneBottom" => Some(0x2004_0800),
+            "__StackOneTop" => Some(0x2004_1000),
+            "__StackBottom" => Some(0x2004_1800),
+            "__StackTop" => Some(0x2004_2000),
+            _ => None,
+        };
+        let find = |pointer, is_second| {
+            let place = of_pico(symbol, pointer, is_second).unwrap();
+            place.map(|place| (place.limit, place.top)).ok()
+        };
+        let (first, second) = ((0x2004_1800, 0x2004_2000), (0x2004_0800, 0x2004_1000));
+        assert_eq!(find(Some(0x2004_1FF0), false), Some(first));
+        assert_eq!(find(None, false), Some(first));
+        assert_eq!(find(Some(0x2004_0FF0), true), Some(second));
+        assert_eq!(
+            find(Some(0x2004_07F0), true),
+            Some(second),
+            "it is too full"
+        );
+        assert_eq!(
+            find(Some(0x2000_3000), true),
+            None,
+            "a stack of the program"
+        );
+        assert!(of_pico(|_| None, None, false).is_none());
+    }
 }

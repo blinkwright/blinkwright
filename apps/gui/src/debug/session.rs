@@ -7,12 +7,12 @@ use std::{
 };
 
 use api::{
-    Actor, Assign, BuildReport, CloseSerial, Connect, Connection, Disconnect, Evaluate, Event,
-    Failure, Format, Frame, GetLocals, GetRegisters, GetStack, GetStackUse, GetStatus, Introduce,
-    ListBreakpoints, ListWatchpoints, MeasureStack, OpenSerial, OpenState, Pause, Reason,
-    RegisterValue, Request, Reset, ResetSerial, Run, RunBuild, RunTo, Samples, SaveState,
-    SelectThread, SendLog, SendSerial, SerialState, SetBreakpoints, SetWatch, SetWatchpoints,
-    StackUse, State, Step, StepKind, Stop, Watched, WriteProgram,
+    Actor, Assign, BuildReport, CloseSerial, Connect, Connection, Core, Cores, Disconnect,
+    Evaluate, Event, Failure, Format, Frame, GetCores, GetLocals, GetRegisters, GetStack,
+    GetStackUse, GetStatus, Introduce, ListBreakpoints, ListWatchpoints, MeasureStack, OpenSerial,
+    OpenState, Pause, Reason, RegisterValue, Request, Reset, ResetSerial, Run, RunBuild, RunTo,
+    Samples, SaveState, SelectCore, SelectThread, SendLog, SendSerial, SerialState, SetBreakpoints,
+    SetWatch, SetWatchpoints, StackUse, State, Step, StepKind, Stop, Watched, WriteProgram,
 };
 use client::Client;
 use futures_channel::{mpsc, oneshot};
@@ -77,6 +77,10 @@ pub struct Session {
 
     /// Active functions, innermost first.
     pub frames: Vec<Frame>,
+    /// Where each core stands, if several are debugged together.
+    cores: Option<Cores>,
+    /// The one that was shown at the last stop.
+    last_core: Option<u32>,
     frame: usize,
     /// The function to show at the next stop, if not the innermost one.
     next_frame: Option<usize>,
@@ -131,6 +135,8 @@ impl Session {
             changes: 0,
             own_number: None,
             frames: Vec::new(),
+            cores: None,
+            last_core: None,
             frame: 0,
             next_frame: None,
             registers: Vec::new(),
@@ -541,6 +547,7 @@ impl Session {
         self.locals.remember();
         self.locals.forget_values();
         self.locals.roots.clear();
+        self.cores = None;
         self.frames.clear();
         self.frame = 0;
         cx.emit(SessionEvent::Place);
@@ -571,16 +578,39 @@ impl Session {
                 .map(|register| (register.name, register.value));
             self.old_registers = old.collect();
         }
-        if chosen.is_some() {
-            // Those of another thread have not changed, they are others.
+        let core = self.stop().and_then(|stop| stop.core);
+        let is_other = std::mem::replace(&mut self.last_core, core) != core;
+        if chosen.is_some() || is_other {
+            // Those of another thread or core have not changed, they are others.
             self.old_registers.clear();
         }
         self.read_registers(cx);
         self.read_locals(cx);
         self.read_stack_use(cx);
+        if core.is_some() {
+            self.read_cores(cx);
+        }
         if !is_outer {
             cx.emit(SessionEvent::Place);
         }
+    }
+
+    fn read_cores(&mut self, cx: &mut Context<Self>) {
+        self.ask(
+            GetCores {},
+            |this, result, cx| {
+                this.cores = result.ok();
+                cx.notify();
+            },
+            cx,
+        );
+    }
+
+    /// The cores, if the program uses more than one and stands still.
+    pub fn cores(&self) -> Option<&Cores> {
+        let shown = self.stop()?.core?;
+        let cores = self.cores.as_ref()?;
+        (cores.are_used() || shown > 0).then_some(cores)
     }
 
     fn read_registers(&mut self, cx: &mut Context<Self>) {
@@ -709,6 +739,24 @@ impl Session {
                 if let Err(failure) = result {
                     this.next_frame = None;
                     this.choose_frame(0, cx);
+                    cx.emit(SessionEvent::Failed(sentence(&failure.message)));
+                }
+            },
+            cx,
+        );
+    }
+
+    /// Shows another core, or the function of the project in this one.
+    pub fn choose_core(&mut self, core: &Core, cx: &mut Context<Self>) {
+        if self.stop().and_then(|stop| stop.core) == Some(core.index) {
+            return self.choose_frame(core.frame, cx);
+        }
+        self.next_frame = Some(core.frame);
+        self.ask(
+            SelectCore { index: core.index },
+            |this, result, cx| {
+                if let Err(failure) = result {
+                    this.next_frame = None;
                     cx.emit(SessionEvent::Failed(sentence(&failure.message)));
                 }
             },

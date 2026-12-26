@@ -2187,6 +2187,12 @@ impl Session {
                 self.show(&timeline, |timeline| output::timeline(timeline, most));
             }
             Command::Threads { select } => self.threads(select)?,
+            Command::Cores { select } => {
+                if let Some(index) = select {
+                    self.call(SelectCore { index })?;
+                }
+                self.show(&self.call(GetCores {})?, output::cores);
+            }
             Command::Objects => {
                 let objects = self.call(GetObjects {})?;
                 self.show(&objects, output::objects);

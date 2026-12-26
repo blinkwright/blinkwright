@@ -16,6 +16,8 @@ pub enum Error {
     Target(String),
     /// The chip lets no debugger in before all of it is erased.
     Locked,
+    /// The connection does not reach its core of the chip any more.
+    OtherCore,
 }
 
 /// What [`Error::Locked`] says. Never erase without a question.
@@ -31,6 +33,7 @@ impl fmt::Display for Error {
             Self::Usb(m) => write!(f, "USB error: {m}"),
             Self::Target(m) => write!(f, "target error: {m}"),
             Self::Locked => f.write_str(LOCKED),
+            Self::OtherCore => f.write_str("the program has reset this core. Attach again"),
         }
     }
 }

@@ -3,8 +3,8 @@
 use std::fmt::Write as _;
 
 use api::{
-    Access, AccessLog, Action, Assembly, Breakpoint, BreakpointState, Cell, Comparison, EffectKind,
-    Frame, Heap, Heaps, LaneKind, Location, Memory, Objects, OptionBytes, OptionPlan,
+    Access, AccessLog, Action, Assembly, Breakpoint, BreakpointState, Cell, Comparison, Cores,
+    EffectKind, Frame, Heap, Heaps, LaneKind, Location, Memory, Objects, OptionBytes, OptionPlan,
     PeripheralField, PeripheralRegister, ProgramOrigin, Reason, RegisterMeaning, Rule, StackUse,
     State, Status, Stop, ThreadState, Threads, Timeline, Timing, Variable, WatchpointStatus,
 };
@@ -602,9 +602,12 @@ fn stopped(stop: &Stop) -> String {
         Reason::Start => String::new(),
         _ => by,
     };
+    let core = stop
+        .core
+        .map_or_else(String::new, |core| format!(" on core {core}"));
     let mut text = match &stop.function {
-        Some(function) => format!("{reason}{by} in {function}"),
-        None => format!("{reason}{by} at {:#010x}", stop.address),
+        Some(function) => format!("{reason}{by}{core} in {function}"),
+        None => format!("{reason}{by}{core} at {:#010x}", stop.address),
     };
     if let Some(location) = &stop.location {
         write!(text, ", {}", place(location)).ok();
@@ -834,6 +837,24 @@ pub fn timeline(timeline: &Timeline, most: usize) -> String {
         ));
     }
     lines.join("\n")
+}
+
+pub fn cores(list: &Cores) -> String {
+    let lines = list.cores.iter().map(|core| {
+        let mark = if core.index == list.selected {
+            "*"
+        } else {
+            " "
+        };
+        let place = match (&core.function, &core.location) {
+            _ if !core.is_used => "waits until the program starts it".into(),
+            (Some(function), Some(location)) => format!("{function}, {}", place(location)),
+            (Some(function), None) => function.clone(),
+            (None, _) => format!("{:#010x}", core.address),
+        };
+        format!("{mark} core {}  {place}", core.index)
+    });
+    lines.collect::<Vec<_>>().join("\n")
 }
 
 pub fn threads(list: &Threads) -> String {

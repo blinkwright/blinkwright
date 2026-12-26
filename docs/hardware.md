@@ -65,6 +65,7 @@ Without `--record`, the exit code tells whether a check failed, for automated te
 | `watchpoint` | Stop when a variable changes |
 | `halt` | Run and halt, five times |
 | `threads` | Threads of FreeRTOS, Zephyr or ThreadX, each with its functions |
+| `cores` | Look at each core of a chip, step it alone, and stop both |
 | `peripherals` | Registers of a peripheral |
 | `options` | Read the option bytes of an STM32, without changing them |
 | `swo` | Timing over the SWO pin |
@@ -105,9 +106,9 @@ No result has these yet: `unplug-probe`, `power-off`, `sleep`, `crash`, `serial`
 
 ### Raspberry Pi Pico, 2026-12-26
 
-`rp2040-jlink` · RP2040_M0_0 · J-Link, SEGGER library 10.14 at 4000 kHz, 3254 mV · version 0.3.1+50 · macos aarch64
+`rp2040-jlink` · RP2040_M0_0 · J-Link, SEGGER library 10.14 at 4000 kHz, 3264 mV · version 0.3.1+51 · macos aarch64
 
-● program · ● verify · ● registers · ● memory · ● step · ● stack · ● breakpoint · ● live · ● live-memory · ● watchpoint · ● halt · – threads · ● peripherals · – options · – swo · – accesses · – timeline · – restart · ● fault · ● reset · ● attach · – swo-left · ● attach-memory · – serial-reset
+● program · ● verify · ● registers · ● memory · ● step · ● stack · ● breakpoint · ● live · ● live-memory · ● watchpoint · ● halt · – threads · ● cores · ● peripherals · – options · – swo · – accesses · – timeline · – restart · ● fault · ● reset · ● attach · – swo-left · ● attach-memory · – serial-reset
 
 ### NUCLEO-C5A3ZG, 2026-12-26
 

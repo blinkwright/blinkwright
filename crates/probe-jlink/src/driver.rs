@@ -40,7 +40,24 @@ pub struct JLink {
     /// Such as the second one of an RP2040, which waits until the program on
     /// the first one starts it.
     is_second_core: bool,
+    second_core_switch: Option<(u32, u32)>,
 }
+
+/// `FRCE_OFF` of the PSM, and its bit for the second core.
+fn second_core_switch(device: &str) -> Option<(u32, u32)> {
+    match device {
+        _ if device.starts_with("RP2040") => Some((0x4001_0004, 1 << 16)),
+        _ if device.starts_with("RP235") => Some((0x4001_8004, 1 << 24)),
+        _ => None,
+    }
+}
+
+/// Each core reads its own number there.
+const CPUID: u32 = 0xD000_0000;
+
+/// Where a write sets or clears bits of a register of these chips.
+const SET: u32 = 0x2000;
+const CLEAR: u32 = 0x3000;
 
 /// By SEGGER's name, such as `RP2040_M0_1`.
 fn is_second_core(device: &str) -> bool {
@@ -100,6 +117,7 @@ impl JLink {
             monitor: Monitor::Unwanted,
             vectors: 0,
             is_second_core: is_second_core(device),
+            second_core_switch: second_core_switch(device),
         };
         jlink.library.execute(&format!("device = {device}"))?;
         let interface = match options.interface {
@@ -139,6 +157,12 @@ impl JLink {
         Ok(jlink)
     }
 
+    /// If a program resets the second core, the library reaches the first one
+    /// from then on, without a word. `CPUID` of the SIO tells who answers.
+    fn reaches_its_core(&mut self) -> Result<bool> {
+        Ok(!self.is_second_core || self.read_u32(CPUID)? == 1)
+    }
+
     /// The library fails to write through the second core, and leaves the program
     /// on the first one stopped.
     fn needs_first_core(&self) -> Result<()> {
@@ -150,6 +174,18 @@ impl JLink {
              one, let the program run, then choose this core and attach"
                 .into(),
         ))
+    }
+
+    /// Keeps the second core in reset during `write`. Its old program would read
+    /// the flash that is being erased. The SDK switches it off in the same way.
+    fn without_second_core(&mut self, write: impl FnOnce(&mut Self) -> Result<()>) -> Result<()> {
+        let Some((register, bit)) = self.second_core_switch else {
+            return write(self);
+        };
+        self.write_memory(register + SET, &bit.to_le_bytes())?;
+        let result = write(self);
+        self.write_memory(register + CLEAR, &bit.to_le_bytes())?;
+        result
     }
 
     /// The library changes the way only while it halts the core itself. That
@@ -243,6 +279,9 @@ impl Probe for JLink {
     }
 
     fn halted(&mut self) -> Result<Option<Halt>> {
+        if !self.reaches_its_core()? {
+            return Err(Error::OtherCore);
+        }
         if !self.library.is_halted()? {
             if self.monitor != Monitor::On {
                 return Ok(None);
@@ -381,20 +420,28 @@ impl Probe for JLink {
         }
         self.needs_first_core()?;
         self.library.reset()?;
-        self.library.download(elf)?;
-        self.reset_and_halt()
+        self.without_second_core(|this| {
+            this.library.download(elf)?;
+            this.reset_and_halt()
+        })
     }
 
     fn erase(&mut self) -> Result<()> {
         self.needs_first_core()?;
         self.library.reset()?;
-        self.library.erase()?;
-        self.reset_and_halt()
+        self.without_second_core(|this| {
+            this.library.erase()?;
+            this.reset_and_halt()
+        })
     }
 }
 
 impl Drop for JLink {
     fn drop(&mut self) {
+        if matches!(self.reaches_its_core(), Ok(false)) {
+            // The other core belongs to another connection.
+            return self.library.close();
+        }
         // Nothing useful can be done if the probe was unplugged.
         for handle in self.breakpoints.values() {
             let _ = self.library.clear_breakpoint(*handle);

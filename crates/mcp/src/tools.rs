@@ -2054,6 +2054,30 @@ const TOOLS: &[Tool] = &[
         run: read_threads,
     },
     Tool {
+        name: "read_cores",
+        title: "Read the cores",
+        level: Level::Observe,
+        description: "Where each core of the chip stands, for chips whose cores are debugged \
+                      together, such as the RP2040. They halt and run together, and a \
+                      breakpoint counts for all. `selected` is the one that the other tools \
+                      mean. A core with `is_used` false waits until the program starts it. The \
+                      program must be halted. With `core`, also its functions and their variables.",
+        properties: || json!({ "core": { "type": "integer", "minimum": 0, "description": "The number of one core" } }),
+        required: &[],
+        run: read_cores,
+    },
+    Tool {
+        name: "select_core",
+        title: "Choose a core",
+        level: Level::Control,
+        description: "Chooses the core that the other tools read and step, until the program \
+                      stops on another one. The program must be halted. The user sees the same \
+                      core in the window.",
+        properties: || json!({ "core": { "type": "integer", "minimum": 0, "description": "Its number in read_cores" } }),
+        required: &["core"],
+        run: select_core,
+    },
+    Tool {
         name: "read_assembly",
         title: "Read assembly",
         level: Level::Observe,
@@ -3283,6 +3307,37 @@ fn read_threads(chip: &mut Chip, arguments: Value) -> Result<Value> {
     let mut result = to_json(thread)?;
     result["functions"] = functions?;
     Ok(result)
+}
+
+fn read_cores(chip: &mut Chip, arguments: Value) -> Result<Value> {
+    #[derive(Deserialize)]
+    struct Arguments {
+        core: Option<u32>,
+    }
+    let Arguments { core } = read(arguments)?;
+    let list = chip.ask(GetCores {})?;
+    let Some(index) = core else {
+        return to_json(&list);
+    };
+    chip.ask(SelectCore { index })?;
+    let functions = read_stack(chip, json!({}));
+    // The user may look at another one in the window.
+    chip.ask(SelectCore {
+        index: list.selected,
+    })?;
+    let core = list.cores.iter().find(|core| core.index == index);
+    let mut result = to_json(&core)?;
+    result["functions"] = functions?;
+    Ok(result)
+}
+
+fn select_core(chip: &mut Chip, arguments: Value) -> Result<Value> {
+    #[derive(Deserialize)]
+    struct Arguments {
+        core: u32,
+    }
+    let Arguments { core } = read(arguments)?;
+    to_json(&chip.ask(SelectCore { index: core })?)
 }
 
 fn create_with_cube(chip: &Chip, name: &str, wanted: &str, git: bool) -> Result<Value> {

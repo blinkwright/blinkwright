@@ -4,6 +4,7 @@ use api::ProbeEntry;
 use probe::{
     Options, Probe, ProbeInfo, ProbeKind,
     esp::{self, Family},
+    pair::{self, Pair},
 };
 use project::Project;
 use std::{
@@ -23,6 +24,8 @@ pub(crate) struct Opened {
     pub lease: Option<Lease>,
     /// Core and device of a saved state. Probes ask the chip.
     pub saved: Option<(String, Option<String>)>,
+    /// What does not work with this connection, in words.
+    pub note: Option<String>,
 }
 
 #[derive(Debug)]
@@ -101,6 +104,7 @@ pub(crate) fn open(
         return Ok(Opened {
             lease: None,
             saved: None,
+            note: None,
             id: EMULATOR.into(),
             name: "Emulated chip".into(),
             probe: Box::new(probe_emulator::Emulator::open(&options.chip, loader)?),
@@ -119,12 +123,18 @@ pub(crate) fn open(
         ));
     }
     let lease = reserve(&info.id)?;
+    let mut note = None;
     let probe: Box<dyn Probe> = match info.kind {
         _ if esp::is_esp(&options.chip) => Box::new(probe_esp::Esp::open(&info, &options)?),
         ProbeKind::JLink if options.chip.is_empty() => {
             return error("J-Link needs the name of the chip. Choose it in the project settings");
         }
-        ProbeKind::JLink => Box::new(probe_jlink::JLink::open(&info, &options, waiting)?),
+        ProbeKind::JLink => {
+            let first = Box::new(probe_jlink::JLink::open(&info, &options, waiting)?);
+            let (probe, problem) = with_second_core(first, &info, &options);
+            note = problem;
+            probe
+        }
         kind if !kind.fits(&options.chip) => {
             let name = kind.name();
             let chip = &options.chip;
@@ -138,9 +148,37 @@ pub(crate) fn open(
         name: info.kind.name().into(),
         lease: Some(lease),
         saved: None,
+        note,
         id: info.id,
         probe,
     })
+}
+
+/// Adds the other core of a chip whose cores run the same program. Without it,
+/// the first one can still be debugged.
+fn with_second_core(
+    first: Box<dyn Probe>,
+    info: &ProbeInfo,
+    options: &Options,
+) -> (Box<dyn Probe>, Option<String>) {
+    let Some(chip) = pair::second_core(&options.chip) else {
+        return (first, None);
+    };
+    let (info, mut options) = (info.clone(), options.clone());
+    options.chip = chip;
+    // The first core resets the chip.
+    options.under_reset = false;
+    let mut open: pair::Open = Box::new(move || {
+        let second = probe_jlink::JLink::open(&info, &options, &mut || {})?;
+        Ok(Box::new(second))
+    });
+    match open() {
+        Ok(second) => (Box::new(Pair::new(first, second, open)), None),
+        Err(problem) => {
+            let note = format!("The second core cannot be debugged: {problem}\n");
+            (first, Some(note))
+        }
+    }
 }
 
 /// The probe that the project wants.

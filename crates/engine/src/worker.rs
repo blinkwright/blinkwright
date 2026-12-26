@@ -1611,6 +1611,17 @@ impl Worker {
                 result?;
                 reply(&request, &self.state())
             }
+            Call::GetCores(request) => {
+                let (session, program) = self.session()?;
+                reply(&request, &session.cores(program)?)
+            }
+            Call::SelectCore(request) => {
+                let (session, program) = self.session()?;
+                let result = session.select_core(program, request.index);
+                self.tell_state();
+                result?;
+                reply(&request, &self.state())
+            }
             Call::GetLocals(request) => {
                 let (session, program) = self.session()?;
                 let frame = session.frame(program, request.frame)?;
@@ -2052,7 +2063,10 @@ impl Worker {
             // Before anything is erased. The last one would win where two meet.
             project::export::Image::read(&files).map_err(Error)?;
         }
-        let opened = self.open(&project, &files, false)?;
+        let mut opened = self.open(&project, &files, false)?;
+        if let Some(note) = opened.note.take() {
+            self.output(note);
+        }
         let mut session = Session::new(opened, &project, &self.program)?;
         let program = &self.program;
         let wanted = arch::of_program(program.architecture());
@@ -2141,6 +2155,7 @@ impl Worker {
             probe: saved.probe,
             lease: None,
             saved: Some((saved.core, saved.device)),
+            note: None,
         };
         let mut session = Session::new(opened, &project, &saved.program)?;
         session.look(&saved.program, saved.reason)?;
