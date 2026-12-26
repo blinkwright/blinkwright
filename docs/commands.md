@@ -1203,7 +1203,11 @@ A Nordic chip needs a J-Link for this, and loses its settings (UICR) too, such a
 
 A chip can lock debuggers out, so that nobody reads its program. Only erasing all of it opens it again. Newer nRF52 and all nRF54L lock themselves whenever they get power, unless their settings and the program say otherwise. The start code of Nordic does that, also in Zephyr.
 
-Blinkwright never erases a chip to get in. It says that the chip is locked, and the window asks whether to erase it. On the command line it is `blinkwright erase`. Afterwards it writes the setting that keeps an nRF52 open (`UICR.APPROTECT = 0x5A`), but only to revisions that know it. Before you give devices away, lock them with the options of your SDK, such as `CONFIG_NRF_APPROTECT_LOCK`.
+Blinkwright never erases a chip to get in. It says that the chip is locked, and the window asks whether to erase it. On the command line it is `blinkwright erase`. Afterwards it writes the setting that keeps an nRF52 open (`UICR.APPROTECT = 0x5A`), but only to revisions that know it.
+
+An STM32 with read protection level 1 still shows its RAM and registers, so attaching works, but reading its flash does not. `erase` takes the protection away, and the other option bytes stay. Nothing opens level 2.
+
+Before you give devices away, lock those of Nordic with the options of your SDK, such as `CONFIG_NRF_APPROTECT_LOCK`.
 
 ## AI assistants
 

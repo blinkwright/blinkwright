@@ -93,6 +93,12 @@ pub fn erase(program: &Path, serial: &str, options: &Options) -> Result<()> {
     run(program, serial, options, &["-e".into(), "all".into()])
 }
 
+/// Takes read protection level 1 away. The chip erases its flash for that, and
+/// refuses to erase it in any other way.
+pub fn unlock(program: &Path, serial: &str, options: &Options) -> Result<()> {
+    run(program, serial, options, &["--readunprotect".into()])
+}
+
 fn run(program: &Path, serial: &str, options: &Options, work: &[OsString]) -> Result<()> {
     let output = Command::new(program)
         .args(arguments(serial, options))

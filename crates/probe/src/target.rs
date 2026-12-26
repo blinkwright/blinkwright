@@ -6,6 +6,9 @@ use crate::{Architecture, Error, Probe, Result};
 
 const CPUID: u32 = 0xE000_ED00;
 const ARM_IMPLEMENTER: u32 = 0x41;
+/// Where the flash and the RAM of each STM32 begin.
+const STM32_FLASH: u32 = 0x0800_0000;
+const STM32_RAM: u32 = 0x2000_0000;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct TargetInfo {
@@ -31,6 +34,18 @@ pub fn identify(probe: &mut dyn Probe) -> Result<TargetInfo> {
         revision_id: None,
         device: probe.chip(),
     })
+}
+
+/// Whether an STM32 has read protection level 1. A debugger then reaches the
+/// core and the RAM, but not the flash.
+pub fn is_read_protected(probe: &mut dyn Probe) -> bool {
+    probe.architecture() == Architecture::Arm
+        && is_protected_with(|address| probe.read_u32(address))
+}
+
+fn is_protected_with(mut read: impl FnMut(u32) -> Result<u32>) -> bool {
+    let is_stm32 = identify_with(&mut read).is_ok_and(|info| info.device_id.is_some());
+    is_stm32 && read(STM32_RAM).is_ok() && matches!(read(STM32_FLASH), Err(Error::Target(_)))
 }
 
 fn identify_with(mut read: impl FnMut(u32) -> Result<u32>) -> Result<TargetInfo> {
@@ -228,6 +243,20 @@ mod tests {
         ] {
             assert!(!is_other(found, wanted), "{found} {wanted}");
         }
+    }
+
+    #[test]
+    fn a_protected_stm32_shows_its_ram_but_not_its_flash() {
+        let mut target: FakeTarget = vec![
+            (CPUID, 0x410F_C241),
+            (0xE004_2000, 0x1007_6433),
+            (STM32_RAM, 0),
+        ];
+        assert!(is_protected_with(|a| read(&target, a)));
+        target.push((STM32_FLASH, 0x2001_8000));
+        assert!(!is_protected_with(|a| read(&target, a)));
+        let unreachable = vec![(CPUID, 0x410F_C241), (0xE004_2000, 0x1007_6433)];
+        assert!(!is_protected_with(|a| read(&unreachable, a)));
     }
 
     #[test]

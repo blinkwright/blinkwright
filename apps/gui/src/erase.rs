@@ -29,7 +29,7 @@ impl Workbench {
             "The chip lets no debugger in, so that nobody reads its program. New chips of Nordic \
              lock themselves when they get power. Only erasing opens them."
         } else {
-            "The chip lets no debugger in, so that nobody reads its program. Only erasing opens it."
+            "The chip protects its flash, so that nobody reads its program. Only erasing opens it."
         };
         let question = Question::new(format!("The {chip} is locked. Erase it to unlock it?")).note(
             Tone::Info,

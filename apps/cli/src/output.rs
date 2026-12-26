@@ -953,7 +953,7 @@ pub fn erase_plan(chip: &str) -> String {
     let rest = if project::erases_settings(chip) {
         "Its settings are lost too, such as the pin for the reset. A locked chip is open afterwards."
     } else {
-        "The option bytes and memory beside the chip stay."
+        "A locked chip is open afterwards. Its other option bytes and memory beside the chip stay."
     };
     format!(
         "This erases the whole flash of the {chip}: the program, and data that it keeps there.\n\

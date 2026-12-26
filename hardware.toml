@@ -256,7 +256,7 @@ name = "An hour of work in the window: edit, build, debug, live values, plot"
 [[check]]
 id = "locked"
 by = "hand"
-name = "Lock the chip of Nordic. Attaching, debugging and uploading change nothing and say why. `erase` with the name of the chip opens it"
+name = "Lock a chip of Nordic, or give an STM32 read protection level 1. Attaching, debugging and uploading change nothing, and what cannot work says why. `erase` with the name of the chip opens it"
 
 [[check]]
 id = "serial-update"
@@ -1156,4 +1156,20 @@ passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoi
 options = "only STM32 chips have them"
 restart = "only for ESP32 so far"
 serial-reset = "only for the USB port of an ESP32"
+threads = "the program has no threads"
+
+[[result]]
+setup = "stm32-stlink-onboard"
+board = "NUCLEO-F401RE"
+date = "2026-12-26"
+version = "0.3.1+49"
+computer = "macos aarch64"
+chip = "STM32F401RE"
+probe = "ST-LINK/V2-1, ST-LINK/V2-1, firmware J40"
+speed_khz = 4000
+voltage_mv = 3260
+passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoint", "live", "live-memory", "watchpoint", "halt", "peripherals", "options", "swo", "accesses", "timeline", "fault", "reset", "swo-left", "attach-memory", "attach", "locked"]
+
+[result.skipped]
+restart = "only for ESP32 so far"
 threads = "the program has no threads"
