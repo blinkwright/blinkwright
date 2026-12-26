@@ -66,7 +66,7 @@ fn write(folder: &Path, build: &Path) -> Result<()> {
     let opened = open::open(folder, &project, &files, false, false, &mut || {})?;
     let mut session = Session::new(opened, &project, &program)?;
     check_chip(session.connection.device.as_deref(), &project.target.chip)?;
-    session.program(&files)?;
+    session.program(&files, &project::zephyr::slots::slots(build))?;
     session.run(&program)
 }
 

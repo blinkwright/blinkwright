@@ -3,6 +3,7 @@
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
     mem,
+    ops::Range,
     path::PathBuf,
     time::{Duration, Instant},
 };
@@ -189,11 +190,20 @@ impl Session {
         })
     }
 
-    /// Writes the program. The core waits before its first instruction.
-    pub fn program(&mut self, files: &[PathBuf]) -> Result<()> {
+    /// Writes the program. The core waits before its first instruction. `slots`
+    /// are those of MCUboot. Returns whether an update in them was cancelled.
+    pub fn program(&mut self, files: &[PathBuf], slots: &[Range<u32>]) -> Result<bool> {
         for file in files {
             self.core.probe.program(file)?;
         }
+        // The emulator loads its files again at each reset.
+        let cancelled = !slots.is_empty() && self.connection.probe != "emulator" && {
+            let mut written = Vec::new();
+            for file in files {
+                written.extend(probe::image::parts(file)?);
+            }
+            crate::mcuboot::cancel(&mut *self.core.probe, slots, &written)?
+        };
         self.core.moved(true);
         // Some programmers clear all breakpoints.
         self.set.clear();
@@ -202,7 +212,7 @@ impl Session {
         self.contents.clear();
         self.painted = None;
         self.traps.clear();
-        Ok(())
+        Ok(cancelled)
     }
 
     /// Stops the program when it crashes. Real Arm cores do that by themselves.

@@ -2032,9 +2032,13 @@ impl Worker {
             });
             self.tell(&event);
             let program = &self.program;
-            session.program(&files)?;
+            let slots = project::zephyr::slots::slots(&project.output_folder(&self.folder));
+            let cancelled = session.program(&files, &slots)?;
             session.catch_faults(program)?;
             session.look(program, Reason::Start)?;
+            if cancelled {
+                self.output(crate::mcuboot::CANCELLED.into());
+            }
         } else {
             session.catch_faults(program)?;
             session.halt_without_program()?;

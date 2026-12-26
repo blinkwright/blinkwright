@@ -142,6 +142,7 @@ The interface is what makes Blinkwright better than other IDEs, so clarity comes
 - QEMU 9.2.4 and 8.2.6 hang at the first data breakpoint. Blinkwright refuses versions before 10. The tests with the emulated chip pass with 10.2.1 and 11.
 - `stdio.h` of newer Arm GNU compilers no longer brings `sys/types.h`. All projects of older versions of STM32CubeIDE then fail in `sysmem.c`. The import adds the header in `CMakeLists.txt`.
 - The same holds for `sysbuild/mcuboot.overlay`: MCUboot keeps its old partitions, the program moves, and the chip does not start it. `bootloader_lacks_overlay` in `crates/engine/src/devicetree` lets the build begin anew. This file also replaces the overlay of MCUboot itself.
+- MCUboot keeps what it wants to do at the next restart at the end of both slots, where writing a program does not reach. After an update on trial it puts the old program back over a new one. `crates/engine/src/mcuboot.rs` cancels that. To test it, use three versions: with two, the right one also runs without the correction.
 - QEMU loads the files of `-kernel` and `loader` again at each reset, which undoes what MCUboot swapped. Give the board a `memory-backend-file` instead, see `crates/mcumgr/tests/zephyr.rs`.
 - `CONFIG_MCUMGR` needs the module `zcbor`, and Zephyr switches it off without a word if the module is missing.
 - Zephyr 3.7 writes `passed` into `twister.json` also for tests that it only built. Look at `runnable`. Only Zephyr 4.5 and newer know `tests.yaml`, the older ones want `testcase.yaml`.

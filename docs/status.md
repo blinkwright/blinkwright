@@ -82,8 +82,8 @@ The [roadmap](roadmap.md) has the work that is left, step by step. The nearest:
 - If another debugger leaves an ESP32-C6 halted, its watchdog resets it, and the next connection takes 5 seconds.
 - If a program on an ESP32 restarts the chip, breakpoints in its RAM can be lost. Those in the flash are set again.
 - Writing with the debugger to a peripheral that a SoftDevice owns, such as the radio or the clocks, stops the program.
-- If an update that is only [on trial](commands.md#update-a-device-without-a-probe) runs on a device, and another program is written with the debug probe, MCUboot goes back to the old program at the restart, although Blinkwright says `Written and started`. Write it a second time.
 - The radio [stays alive at a breakpoint](commands.md#the-radio-at-a-breakpoint) only with a J-Link, and not with the one on the nRF54L15-DK. SEGGER's question about a licence was not seen yet, because the probe on the nRF52-DK does not ask.
+- Writing a program over an [update on trial](commands.md#update-a-device-without-a-probe) was tried with the J-Links of an nRF52-DK and an nRF54L15-DK, not with an ST-LINK. An update that waits in a memory beside the chip is not cancelled.
 - The first 250 ms of text over SWO are lost if the program changes the speed of its core at the start.
 - If several interrupts come at the same moment, SWO loses some of them. `timing` tells the number of gaps.
 - A locked STM32 was tried only with an ST-LINK. Whether a J-Link leaves it alone too is open.
