@@ -22,5 +22,5 @@ pub use error::{Error, Refusal, RefusalKind, Result};
 pub use frame::Framing;
 pub use image::{Hash, Image, Version};
 pub use packet::Protocol;
-pub use transport::{Line, Transport};
+pub use transport::{Line, Radio, SERVICE, Transport};
 pub use update::{Options, Step, Updated, update};

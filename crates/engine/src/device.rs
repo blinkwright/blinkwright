@@ -8,11 +8,11 @@ use std::{
         mpsc::SyncSender,
     },
     thread,
-    time::Instant,
+    time::{Duration, Instant},
 };
 
-use api::{DeviceImage, DeviceUpdate, UpdateProgress, UpdateStep};
-use mcumgr::{Client, Flow, Line, Options, Slot, Step};
+use api::{BluetoothDevice, DeviceImage, DeviceUpdate, UpdateProgress, UpdateStep};
+use mcumgr::{Client, Flow, Line, Options, Radio, Slot, Step, Transport};
 use project::Project;
 use serde::Serialize;
 
@@ -30,7 +30,17 @@ pub(crate) struct Device {
 }
 
 impl Device {
-    fn open(&self) -> Result<Client<Line>> {
+    /// Its number or its name, if it is reached over Bluetooth.
+    fn radio(&self) -> Option<&str> {
+        self.port.strip_prefix(bluetooth::PREFIX)
+    }
+
+    fn open(&self) -> Result<Client<Box<dyn Transport>>> {
+        if let Some(device) = self.radio() {
+            let radio = Radio::open(device)
+                .map_err(|why| Error(format!("Cannot reach the device over Bluetooth: {why}")))?;
+            return Ok(Client::new(Box::new(radio)));
+        }
         let line = Line::open(&self.port, self.baud).map_err(|why| {
             let why = match why.kind() {
                 io::ErrorKind::NotFound => "It is not connected".into(),
@@ -38,22 +48,52 @@ impl Device {
             };
             Error(format!("Cannot open the serial port {}. {why}", self.port))
         })?;
-        Ok(Client::new(line))
+        Ok(Client::new(Box::new(line)))
     }
 
     /// `keep` also confirms the running one, so MCUboot does not go back.
     pub fn images(&self, keep: bool) -> Result<Vec<DeviceImage>> {
         let mut client = self.open()?;
         if keep {
-            client.confirm().map_err(told)?;
+            client.confirm().map_err(|error| self.told(error))?;
         }
-        let slots = client.images().map_err(told)?;
+        let slots = client.images().map_err(|error| self.told(error))?;
         Ok(slots.into_iter().map(image).collect())
+    }
+
+    fn told(&self, error: mcumgr::Error) -> Error {
+        use mcumgr::Error::{Connection, NoAnswer};
+        Error(match error {
+            // The usual advice is about cables and ports.
+            Connection(why) if self.radio().is_some() => format!(
+                "The connection over Bluetooth failed: {why}. Look whether the device has power, \
+                 and bring it nearer."
+            ),
+            NoAnswer { .. } if self.radio().is_some() => {
+                "The device is connected over Bluetooth, but does not answer to MCUmgr. If its \
+                 program has CONFIG_BT_SMP=y, it answers only after pairing: pair it in the \
+                 settings of the system. Else it needs CONFIG_MCUMGR_GRP_IMG=y and \
+                 CONFIG_MCUMGR_GRP_OS=y."
+                    .into()
+            }
+            error => error.to_string(),
+        })
     }
 }
 
-fn told(error: mcumgr::Error) -> Error {
-    Error(error.to_string())
+/// Long enough for devices that call only every second.
+const SEARCH: Duration = Duration::from_secs(4);
+
+pub(crate) fn nearby() -> Result<Vec<BluetoothDevice>> {
+    let all = bluetooth::devices(mcumgr::SERVICE, SEARCH)
+        .map_err(|why| Error(format!("Cannot look for devices over Bluetooth: {why}")))?;
+    let entry = |device: bluetooth::Device| BluetoothDevice {
+        port: format!("{}{}", bluetooth::PREFIX, device.id),
+        name: device.name,
+        strength: device.strength,
+        takes_updates: device.offers,
+    };
+    Ok(all.into_iter().map(entry).collect())
 }
 
 fn image(slot: Slot) -> DeviceImage {
@@ -127,8 +167,8 @@ impl Update {
                 false => Flow::Continue(()),
             }
         };
-        let updated =
-            mcumgr::update(&mut client, &self.file, options, &mut progress).map_err(told)?;
+        let updated = mcumgr::update(&mut client, &self.file, options, &mut progress)
+            .map_err(|error| self.device.told(error))?;
         Ok(DeviceUpdate {
             version: updated.version.to_string(),
             kept: updated.confirmed,

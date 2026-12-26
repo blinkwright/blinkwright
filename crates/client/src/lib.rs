@@ -279,6 +279,8 @@ fn time_limit(method: &str) -> Duration {
         | api::FindMemory::METHOD
         | api::FillMemory::METHOD => 3600,
         api::WriteProgram::METHOD | api::EraseChip::METHOD | api::Connect::METHOD => 600,
+        // macOS may ask the user first, and the device must be found.
+        api::ListBluetooth::METHOD | api::ListDeviceImages::METHOD => 150,
         _ => 60,
     })
 }
@@ -383,6 +385,9 @@ fn start(folder: &Path) -> io::Result<Stream> {
 /// Runs the engine if this program was started for that. Returns `None` in a
 /// normal start.
 pub fn run_engine() -> Option<io::Result<()>> {
+    if let Some(allowed) = engine::check_bluetooth() {
+        return Some(allowed);
+    }
     if let Some(written) = engine::write_test() {
         return Some(written.map_err(io::Error::other));
     }

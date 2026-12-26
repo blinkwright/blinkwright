@@ -53,6 +53,7 @@ mod worker;
 
 use std::fmt;
 
+pub use bluetooth::serve_check as check_bluetooth;
 pub use catalog::chips;
 pub use detect::{FoundTarget, has_probe, targets as find_targets};
 pub use probe_jlink::{ARGUMENT as JLINK_HELPER, serve as serve_jlink};

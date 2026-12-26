@@ -82,6 +82,7 @@ fn plist() -> String {
     <key>LSMinimumSystemVersion</key><string>11.0</string>
     <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
     <key>NSHighResolutionCapable</key><true/>
+    <key>NSBluetoothAlwaysUsageDescription</key><string>Blinkwright sends new programs to your devices over Bluetooth.</string>
     <key>CFBundleDocumentTypes</key>
     <array>
         <dict>

@@ -777,13 +777,23 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
             let Some(device) = device else { return Ok(()) };
             if port.is_empty() {
                 // Changes the options, so only for a copy.
-                cx.update(|window, cx| device.update(cx, |view, cx| view.prepare(window, cx)))?;
+                let bluetooth = env::var_os("BLINKWRIGHT_RADIO").is_some();
+                cx.update(|window, cx| {
+                    device.update(cx, |view, cx| view.prepare(bluetooth, window, cx));
+                })?;
                 wait(cx, RECORD).await;
                 picture("device-prepared", cx).await?;
                 cx.update(|_, cx| cx.quit())?;
                 return Ok(());
             }
-            cx.update(|_, cx| device.update(cx, |view, cx| view.use_port(&port, cx)))?;
+            let is_radio = port.starts_with("bluetooth:");
+            cx.update(|_, cx| {
+                device.update(cx, |view, cx| match is_radio {
+                    // Without the names of what else is near.
+                    true => view.found_nearby(crate::device_view::near(&port), cx),
+                    false => view.use_port(&port, cx),
+                })
+            })?;
             wait(cx, SETTLE).await;
             picture("device-ready", cx).await?;
             cx.update(|window, cx| {

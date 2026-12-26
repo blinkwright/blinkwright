@@ -4,11 +4,12 @@ use std::{
     time::Duration,
 };
 
+use bluetooth::{Link, Uuid, uuid};
 use serial::Port;
 
 use crate::Framing;
 
-/// A connection with a device. Bluetooth would be another one.
+/// A connection with a device.
 pub trait Transport {
     fn send(&mut self, data: &[u8]) -> io::Result<()>;
 
@@ -20,10 +21,72 @@ pub trait Transport {
         Framing::Console
     }
 
+    /// The largest packet that arrives whole, if the connection has a limit.
+    fn largest(&self) -> Option<usize> {
+        None
+    }
+
     /// Connects again. A chip with USB of its own takes its port away while it
     /// restarts. An error means "not yet".
     fn reopen(&mut self) -> io::Result<()> {
         Ok(())
+    }
+}
+
+impl Transport for Box<dyn Transport> {
+    fn send(&mut self, data: &[u8]) -> io::Result<()> {
+        (**self).send(data)
+    }
+
+    fn receive(&mut self, wait: Duration) -> io::Result<Vec<u8>> {
+        (**self).receive(wait)
+    }
+
+    fn framing(&self) -> Framing {
+        (**self).framing()
+    }
+
+    fn largest(&self) -> Option<usize> {
+        (**self).largest()
+    }
+
+    fn reopen(&mut self) -> io::Result<()> {
+        (**self).reopen()
+    }
+}
+
+/// The service of MCUmgr, and what carries its packets in both directions.
+pub const SERVICE: Uuid = uuid!("8d53dc1d-1db7-4cd3-868b-8a527460aa84");
+const PACKETS: Uuid = uuid!("da2e7828-fbce-4e01-ae9e-261174997c48");
+
+/// A device over Bluetooth, by its number or its name.
+pub struct Radio(Link);
+
+impl Radio {
+    pub fn open(device: &str) -> io::Result<Self> {
+        Link::open(device, SERVICE, PACKETS).map(Self)
+    }
+}
+
+impl Transport for Radio {
+    fn send(&mut self, data: &[u8]) -> io::Result<()> {
+        self.0.send(data)
+    }
+
+    fn receive(&mut self, wait: Duration) -> io::Result<Vec<u8>> {
+        self.0.receive(wait)
+    }
+
+    fn framing(&self) -> Framing {
+        Framing::Raw
+    }
+
+    fn largest(&self) -> Option<usize> {
+        Some(self.0.largest())
+    }
+
+    fn reopen(&mut self) -> io::Result<()> {
+        self.0.reopen()
     }
 }
 

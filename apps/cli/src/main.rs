@@ -1844,16 +1844,22 @@ impl Session {
                 });
             }
             Command::Images {
-                command: Some(ImagesCommand::Prepare),
+                command: Some(ImagesCommand::Prepare { bluetooth }),
             } => {
-                let files = self.call(api::TakeUpdates {})?;
-                self.show(&files, |files| output::takes_updates(files));
+                let files = self.call(api::TakeUpdates { bluetooth })?;
+                self.show(&files, |files| output::takes_updates(files, bluetooth));
+            }
+            Command::Images {
+                command: Some(ImagesCommand::Nearby),
+            } => {
+                let devices = self.call(api::ListBluetooth {})?;
+                self.show(&devices, |devices| output::nearby(devices));
             }
             Command::Images {
                 command: Some(ImagesCommand::Device { port, keep }),
             } => {
                 let images = self.call(api::ListDeviceImages {
-                    port: port.port.unwrap_or_default(),
+                    port: port.name(),
                     baud: port.baud,
                     keep,
                 })?;
@@ -1871,7 +1877,7 @@ impl Session {
                 let file = file.map(std::path::absolute).transpose();
                 let file = file.map_err(|error| error.to_string())?;
                 let update = self.long_call(api::UpdateDevice {
-                    port: port.port.unwrap_or_default(),
+                    port: port.name(),
                     baud: port.baud,
                     file: file.unwrap_or_default().display().to_string(),
                     on_trial,

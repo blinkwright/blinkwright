@@ -1013,7 +1013,7 @@ A program for a core with a debug port of its own, such as the network core of a
 
 ### Update a device without a probe
 
-A device with MCUboot and a program of Zephyr takes a new version over its serial port. **Project → Update a Device…** does all of it, and so does the command line:
+A device with MCUboot and a program of Zephyr takes a new version over its serial port or over Bluetooth. **Project → Update a Device…** does all of it, and so does the command line:
 
 ```bash
 blinkwright images prepare           # adds MCUboot and MCUmgr to the options, once
@@ -1021,15 +1021,23 @@ blinkwright images send              # sends the update of the last build
 blinkwright images send --try        # only until the next restart
 blinkwright images device            # which programs the device has
 blinkwright images device --keep     # keep the one that runs
+
+blinkwright images prepare --bluetooth         # for updates over Bluetooth
+blinkwright images nearby                      # the devices that are near
+blinkwright images send --bluetooth <device>   # its name or its number
 ```
 
 1. `prepare` adds the missing lines to `prj.conf` and `sysbuild.conf`. Build, and write the program once with a debug probe.
 2. Change the program and its version, and build again. The version stands in the file `VERSION` of the project.
 3. `send` compares both programs, sends the new one, restarts the device and asks it what runs. It is done only when the device names the new program. If that never starts, MCUboot goes back to the old one.
 
-`--port` and `--baud` choose the serial port. Without them, it is that of the project or the only one on USB. If the port is open in Blinkwright, it is closed meanwhile and opened again. `blinkwright cancel-build` stops an update before the device restarts. The board needs `zephyr,uart-mcumgr` in its devicetree, which says on which port the device listens. Updates over Bluetooth are not possible yet.
+`--port` and `--baud` choose the serial port. Without them, it is that of the project or the only one on USB. If the port is open in Blinkwright, it is closed meanwhile and opened again. `blinkwright cancel-build` stops an update before the device restarts. The board needs `zephyr,uart-mcumgr` in its devicetree, which says on which port the device listens.
 
-MCP has `prepare_updates`, `update_device`, `list_device_images` and `keep_device_image`.
+For updates over Bluetooth, the program must already let others connect: it needs `CONFIG_BT_PERIPHERAL=y`, and code that makes it visible. `prepare --bluetooth` adds the rest. Anybody near can then send a program that is signed with the right key, so [make one of your own](#programs-of-a-build-and-who-can-update-a-device). `--bluetooth` also works with `images device`. If the update is cut off, the old program stays, and the next `send` goes on from there unless the device was restarted. 170 kB take about half a minute. A program that asks for pairing (`CONFIG_BT_SMP=y`) was not tried.
+
+macOS asks once whether Blinkwright may use Bluetooth. A terminal often has no such permission, and then `blinkwright` says so. Open the project in the window, and the command line uses the permission of the window.
+
+MCP has `prepare_updates`, `list_bluetooth`, `update_device`, `list_device_images` and `keep_device_image`.
 
 ### Tests of a Zephyr project
 
@@ -1234,6 +1242,7 @@ The assistant works in the same session as the window, so you see each stop and 
 | `create_signing_key` | Modify | Makes a key for updates with MCUboot. Never replaces one |
 | `prepare_updates` | Modify | Adds MCUboot and MCUmgr to the options of a Zephyr project, where they are missing |
 | `update_device` | Modify | Sends the update of the last build to a running device over its serial port, and looks whether it runs. Optional `port`, `baud`, `file` and `on_trial` |
+| `list_bluetooth` | Observe | The devices that are near over Bluetooth |
 | `list_device_images` | Observe | The programs that a running device has |
 | `keep_device_image` | Modify | Keeps the program that runs, so the bootloader does not go back |
 | `list_tests` | Observe | The tests of a Zephyr project, and the board that would run them |

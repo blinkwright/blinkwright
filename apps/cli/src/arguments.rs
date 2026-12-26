@@ -1231,9 +1231,15 @@ pub enum ImagesCommand {
     NewKey,
     /// Add what a program needs to take updates to the options of the project:
     /// the bootloader MCUboot, and MCUmgr over the serial port
-    Prepare,
+    Prepare {
+        /// Over Bluetooth instead. The program must already use it
+        #[arg(long)]
+        bluetooth: bool,
+    },
+    /// Show the devices that are near over Bluetooth
+    Nearby,
     /// Send the update of the last build to a running device over its serial
-    /// port, start it, and look whether it runs
+    /// port or Bluetooth, start it, and look whether it runs
     Send {
         #[command(flatten)]
         port: DevicePort,
@@ -1259,9 +1265,21 @@ pub struct DevicePort {
     /// The serial port. Without it, that of the project or the only one on USB
     #[arg(long)]
     pub port: Option<String>,
+    /// The name or the number of a device over Bluetooth, as `images nearby` shows it
+    #[arg(long, value_name = "DEVICE", conflicts_with_all = ["port", "baud"])]
+    pub bluetooth: Option<String>,
     /// Bits per second. Without it, those of the project
     #[arg(long)]
     pub baud: Option<u32>,
+}
+
+impl DevicePort {
+    pub fn name(&self) -> String {
+        match &self.bluetooth {
+            Some(device) => format!("bluetooth:{device}"),
+            None => self.port.clone().unwrap_or_default(),
+        }
+    }
 }
 
 #[derive(Subcommand)]

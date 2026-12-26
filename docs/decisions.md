@@ -423,3 +423,13 @@ Keep direct USB debug and ST's installed CLI for STM32 programming with verifica
 - **Only projects that need them use them.** What a project says about its cores, or its last build, decides. All others keep the compiler they had, so nothing about their programs changes.
 - **An SDK of the user comes first** if it can build for RISC-V.
 - **Not for Windows and Macs with Intel processors yet.** Zephyr has no files for these Macs any more, and those for Windows are 7z archives, which nothing in Blinkwright unpacks. There, the page says which SDK is needed.
+
+## 42. Bluetooth with btleplug
+
+**Decided, 26 December 2026.** `crates/bluetooth` sends updates over Bluetooth with the library btleplug.
+
+- **One library for three systems.** Each has an interface of its own for Bluetooth, and btleplug uses these. Nothing has to be installed. On Linux it needs libdbus, which is compiled into Blinkwright.
+- **Another process asks macOS first.** macOS ends a program that uses Bluetooth if the app that started it does not say why. The engine would take the debugging session with it, so a second process of Blinkwright tries, and only then the engine does.
+- **Nobody looks around by itself.** The first look brings a question of macOS, so it comes only after a click.
+- **Only programs that use Bluetooth already** are prepared for it. Making a program visible is code that belongs to the user.
+- **Zephyr's rule for pairing stays.** Blinkwright does not weaken it to make an update easier, and tells to use a key of one's own.

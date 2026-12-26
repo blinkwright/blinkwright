@@ -1252,6 +1252,34 @@ fn an_update_that_fails_can_be_sent_again(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn only_a_clear_device_is_chosen_over_bluetooth(cx: &mut TestAppContext) {
+    let project = Project::new("nearby");
+    let folder = project.0.join("firmware/demo");
+    fs::write(folder.join("CMakeLists.txt"), "find_package(Zephyr)\n").unwrap();
+    let (workbench, mut cx) = open(&project, cx);
+    cx.update(|window, cx| workbench.update(cx, |this, cx| this.update_device(window, cx)));
+    cx.run_until_parked();
+    let view = workbench.read_with(&cx, |this, _| this.device.clone().unwrap());
+    wait(&workbench, &mut cx, "the ports", |_, cx| {
+        view.read(cx).is_ready()
+    });
+    let mut chosen = |all| {
+        cx.update(|_, cx| {
+            view.update(cx, |view, cx| {
+                view.use_port("the cable", cx);
+                view.found_nearby(all, cx);
+                view.port().to_owned()
+            })
+        })
+    };
+    let one = crate::device_view::near("bluetooth:heart");
+    assert_eq!(chosen(one.clone()), "bluetooth:heart");
+    let two = [one.clone(), crate::device_view::near("bluetooth:other")].concat();
+    assert_eq!(chosen(two), "the cable");
+    assert_eq!(chosen(one[1..].to_vec()), "the cable");
+}
+
+#[gpui_kit::test]
 fn a_failed_test_leads_to_its_line(cx: &mut TestAppContext) {
     use api::{ProjectTest, ProjectTests, SourceLine, TestBoard, TestCounts, TestOutcome};
     let project = Project::new("tests-page");

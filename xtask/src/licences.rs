@@ -269,6 +269,9 @@ mod tests {
             for part in ["\nserialport ", "\ngpui ", "\nclap ", "Lucide"] {
                 assert!(text.contains(part), "{part} on {target}");
             }
+            // The library for Bluetooth on Linux is compiled in.
+            let has_dbus = text.contains("The Academic Free License");
+            assert_eq!(has_dbus, target.contains("linux"));
         }
     }
 }

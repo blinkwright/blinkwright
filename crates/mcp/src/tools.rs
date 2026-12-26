@@ -233,6 +233,18 @@ const TOOLS: &[Tool] = &[
         },
     },
     Tool {
+        name: "list_bluetooth",
+        title: "List devices near over Bluetooth",
+        level: Level::Observe,
+        description: "Devices that others can connect with over Bluetooth, the nearest first. Takes 4 seconds. `takes_updates` is true if a device says that update_device works with it. Many that take updates do not say so. The first time, macOS asks the user for permission.",
+        properties: || json!({}),
+        required: &[],
+        run: |chip, arguments| {
+            let Nothing {} = read(arguments)?;
+            to_json(&chip.ask(ListBluetooth {})?)
+        },
+    },
+    Tool {
         name: "keep_device_image",
         title: "Keep the program of a device",
         level: Level::Modify,
@@ -250,18 +262,24 @@ const TOOLS: &[Tool] = &[
         title: "Let a project take updates",
         level: Level::Modify,
         description: "Add the bootloader MCUboot and MCUmgr over the serial port to the options of a Zephyr project, where they are missing. Returns the files that changed. Then build, and write the program once with a debug probe: update_device works from the next version on.",
-        properties: || json!({}),
+        properties: || json!({"bluetooth": {"type": "boolean", "description": "Over Bluetooth instead. The program must already use it with CONFIG_BT_PERIPHERAL. Anybody near can then send a program that is signed with the right key"}}),
         required: &[],
         run: |chip, arguments| {
-            let Nothing {} = read(arguments)?;
-            to_json(&chip.ask(TakeUpdates {})?)
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct Wanted {
+                #[serde(default)]
+                bluetooth: bool,
+            }
+            let Wanted { bluetooth } = read(arguments)?;
+            to_json(&chip.ask(TakeUpdates { bluetooth })?)
         },
     },
     Tool {
         name: "update_device",
-        title: "Update a device over its serial port",
+        title: "Update a device",
         level: Level::Modify,
-        description: "Send the update of the last Zephyr build to a running device over its serial port, start it and check that it runs. Needs no debug probe, but MCUboot and a running program with MCUmgr. Can take minutes. With `on_trial`, the old program is back after the next restart, unless keep_device_image is called.",
+        description: "Send the update of the last Zephyr build to a running device over its serial port or Bluetooth, start it and check that it runs. Needs no debug probe, but MCUboot and a running program with MCUmgr. Can take minutes. With `on_trial`, the old program is back after the next restart, unless keep_device_image is called.",
         properties: || {
             let mut all = device_port();
             all["file"] = text("Another update, seen from the project");
@@ -2682,7 +2700,7 @@ struct DevicePort {
 
 fn device_port() -> Value {
     json!({
-        "port": text("The serial port. Without it, that of the project or the only one on USB"),
+        "port": text("The serial port, or a `port` of list_bluetooth. Without it, that of the project or the only one on USB"),
         "baud": {"type": "integer", "description": "Bits per second. Without it, those of the project"},
     })
 }

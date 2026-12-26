@@ -1,0 +1,23 @@
+[package]
+name = "bluetooth"
+description = "Finds devices with Bluetooth Low Energy and exchanges bytes with them."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+btleplug.workspace = true
+futures-util.workspace = true
+tokio.workspace = true
+uuid.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+dbus.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-core-bluetooth.workspace = true
+
+[lints]
+workspace = true

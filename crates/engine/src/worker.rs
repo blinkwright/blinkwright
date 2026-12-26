@@ -667,6 +667,10 @@ impl Worker {
         if self.building.is_some() || self.writing {
             return error(self.wait_before("asking the device"));
         }
+        // It leaves the serial port alone.
+        if port.starts_with(bluetooth::PREFIX) {
+            return Ok(Device { port, baud: 0 });
+        }
         let project = self.project()?;
         let open = self.terminal.as_ref().map(|t| t.state.clone());
         let open = open.and_then(|state| Some((state.port?, state.baud)));
@@ -1202,8 +1206,28 @@ impl Worker {
                 self.building = Some(device::start(ask, client, id, self.sender.clone()));
                 None
             }
+            Call::ListBluetooth(_) => {
+                if self.building.is_some() || self.writing {
+                    return error(self.wait_before("looking for devices"));
+                }
+                let ask = |_: &_, _: &_| device::nearby();
+                self.building = Some(device::start(ask, client, id, self.sender.clone()));
+                None
+            }
+            Call::GetUpdateWays(request) => {
+                let (uses_bluetooth, over_bluetooth) = project::zephyr::images::ways(&self.folder);
+                let ways = api::UpdateWays {
+                    uses_bluetooth,
+                    over_bluetooth,
+                };
+                reply(&request, &ways)
+            }
             Call::TakeUpdates(request) => {
-                let changed = project::zephyr::images::take_updates(&self.folder, &self.project()?);
+                let changed = project::zephyr::images::take_updates(
+                    &self.folder,
+                    &self.project()?,
+                    request.bluetooth,
+                );
                 reply(&request, &changed.map_err(Error)?)
             }
             Call::UpdateDevice(request) => {

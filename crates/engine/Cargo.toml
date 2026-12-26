@@ -11,6 +11,7 @@ dunce.workspace = true
 storage.workspace = true
 api.workspace = true
 interprocess.workspace = true
+bluetooth.workspace = true
 mcumgr.workspace = true
 peripherals.workspace = true
 probe.workspace = true

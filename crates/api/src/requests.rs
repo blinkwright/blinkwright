@@ -102,8 +102,14 @@ requests! {
     /// Builds the project. The output arrives as events, the reply at the end.
     "build" RunBuild {} -> BuildReport;
 
-    /// The programs that a running device has, asked over its serial port with
-    /// MCUmgr. The port is that of the project, or the only one on USB.
+    /// Looks for a few seconds which devices are near over Bluetooth. The first
+    /// time, macOS asks the user whether this is allowed.
+    "device.nearby" ListBluetooth {} -> Vec<BluetoothDevice>;
+    /// Whether the options of the project let updates come over Bluetooth.
+    "device.ways" GetUpdateWays {} -> UpdateWays;
+    /// The programs that a running device has, asked with MCUmgr over its serial
+    /// port or over Bluetooth. The port is that of the project, or the only one
+    /// on USB.
     "device.images" ListDeviceImages {
         #[serde(default)]
         port: String,
@@ -116,7 +122,11 @@ requests! {
     /// Adds what a Zephyr project needs to take updates to its options: the
     /// bootloader MCUboot, and MCUmgr over the serial port. Answers with the
     /// files that changed, or none if all was there.
-    "device.prepare" TakeUpdates {} -> Vec<String>;
+    "device.prepare" TakeUpdates {
+        /// Over Bluetooth instead, for a program that uses it already.
+        #[serde(default)]
+        bluetooth: bool,
+    } -> Vec<String>;
     /// Sends the update of the last build to a running device, starts it and
     /// looks whether it runs. How far it is arrives as events. [`CancelBuild`]
     /// stops it.
@@ -707,6 +717,28 @@ pub enum ImageSignature {
     OwnKey(String),
     /// The bootloader takes everything.
     Nothing,
+}
+
+/// A device that is near, found over Bluetooth.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct BluetoothDevice {
+    /// Stands where a request wants a port.
+    pub port: String,
+    /// Empty if it does not tell one.
+    pub name: String,
+    /// In dBm. Nearer to zero is nearer.
+    pub strength: Option<i16>,
+    /// It says itself that it takes updates. Many that do, do not say so.
+    pub takes_updates: bool,
+}
+
+/// How the program of a Zephyr project can take updates.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct UpdateWays {
+    /// Others can connect with it over Bluetooth, so updates could come that
+    /// way too.
+    pub uses_bluetooth: bool,
+    pub over_bluetooth: bool,
 }
 
 /// A program in one of the slots of a device with MCUboot.

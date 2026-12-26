@@ -239,13 +239,16 @@ impl<T: Transport> Client<T> {
 
     /// The largest packet that the device takes.
     fn room(&mut self) -> Result<usize> {
-        Ok(match self.parameters()? {
+        let room = match self.parameters()? {
             Some(found) => found
                 .buffer_size
                 .saturating_sub(AROUND)
                 .clamp(SMALLEST, LARGEST),
             None => USUAL,
-        })
+        };
+        // Few programs put a packet together again that came in parts.
+        let largest = self.transport.largest().unwrap_or(room);
+        Ok(room.min(largest.max(SMALLEST)))
     }
 
     /// Returns where the device wants to go on.

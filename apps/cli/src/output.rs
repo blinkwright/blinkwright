@@ -174,15 +174,49 @@ pub fn profiles(profiles: &[api::BuildProfile]) -> String {
     profiles.iter().map(line).collect::<Vec<_>>().join("\n")
 }
 
-pub fn takes_updates(files: &[String]) -> String {
-    match files {
-        [] => "The project takes updates already. Build it, and write it once with a probe.".into(),
-        files => format!(
-            "Changed {}. Build the project, and write it once with a probe. From then on, send \
-             updates with `blinkwright images send`.",
-            files.join(" and ")
-        ),
+pub fn takes_updates(files: &[String], bluetooth: bool) -> String {
+    if files.is_empty() {
+        return "The project takes updates already. Build it, and write it once with a probe."
+            .into();
     }
+    let (send, warning) = match bluetooth {
+        true => (
+            "blinkwright images send --bluetooth <name>",
+            "\nAnybody near the device can now send it a program that is signed with the right \
+             key. Make a key of your own with `blinkwright images new-key`.",
+        ),
+        false => ("blinkwright images send", ""),
+    };
+    format!(
+        "Changed {}. Build the project, and write it once with a probe. From then on, send \
+         updates with `{send}`.{warning}",
+        files.join(" and ")
+    )
+}
+
+pub fn nearby(devices: &[api::BluetoothDevice]) -> String {
+    if devices.is_empty() {
+        return "No device is near that others can connect with. Look whether it has power, and is \
+                not connected with a phone."
+            .into();
+    }
+    let line = |device: &api::BluetoothDevice| {
+        let name = match device.name.as_str() {
+            "" => "without a name",
+            name => name,
+        };
+        let id = device.port.split_once(':').map_or("", |(_, id)| id);
+        let strength = device.strength.map(|dbm| format!("{dbm} dBm"));
+        let takes = match device.takes_updates {
+            true => "  takes updates",
+            false => "",
+        };
+        format!(
+            "{name:<28} {:>8}  {id}{takes}",
+            strength.unwrap_or_default()
+        )
+    };
+    devices.iter().map(line).collect::<Vec<_>>().join("\n")
 }
 
 pub fn device_update(update: &api::DeviceUpdate) -> String {

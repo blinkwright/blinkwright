@@ -1,13 +1,14 @@
 //! Sends the update of a Zephyr project to a running device, over its serial
-//! port and without a debug probe.
+//! port or Bluetooth, and without a debug probe.
 
 use api::{
-    DeviceUpdate, ImageRole, ListDeviceImages, ListImages, ListPorts, PortEntry, ProgramImage,
-    TakeUpdates, UpdateDevice, UpdateProgress, UpdateStep,
+    BluetoothDevice, DeviceUpdate, GetUpdateWays, ImageRole, ListBluetooth, ListDeviceImages,
+    ListImages, ListPorts, PortEntry, ProgramImage, TakeUpdates, UpdateDevice, UpdateProgress,
+    UpdateStep, UpdateWays,
 };
 use gpui_kit::{
     component::{
-        IconName, Sizable as _,
+        Disableable as _, IconName, Sizable as _,
         button::{Button, ButtonVariants as _},
         checkbox::Checkbox,
         h_flex,
@@ -23,7 +24,7 @@ use crate::{
     debug::Session,
     pages::{self, Page, facts, shows_details},
     preferences::controls::muted,
-    question::Tone,
+    question::{Tone, note},
     workbench::Workbench,
 };
 
@@ -35,6 +36,11 @@ pub(crate) struct DeviceView {
     /// `None` until both are known.
     update: Option<Option<ProgramImage>>,
     ports: Option<Vec<PortEntry>>,
+    ways: UpdateWays,
+    /// Found over Bluetooth. `None` until somebody looked, because the first
+    /// look brings a question of macOS.
+    nearby: Option<Vec<BluetoothDevice>>,
+    looks_around: bool,
     /// Empty for that of the project.
     port: String,
     on_trial: bool,
@@ -57,6 +63,9 @@ pub(crate) fn new(workbench: &Entity<Workbench>, cx: &mut App) -> Entity<DeviceV
         prepared: false,
         update: None,
         ports: None,
+        ways: UpdateWays::default(),
+        nearby: None,
+        looks_around: false,
         port: String::new(),
         on_trial: false,
         runs: false,
@@ -91,12 +100,12 @@ fn words(progress: UpdateProgress) -> (&'static str, &'static str) {
         UpdateStep::Comparing => ("Asking the device what it has…", ""),
         UpdateStep::Sending => (
             "Sending the new program…",
-            "The old one still runs. If the cable falls out now, nothing is lost.",
+            "The old one still runs. If the connection breaks now, nothing is lost.",
         ),
         UpdateStep::Preparing => ("Telling the bootloader about the new program…", ""),
         UpdateStep::Restarting => (
             "The device restarts and installs the new program…",
-            "This can take a minute. Keep it connected.",
+            "This can take a minute. Do not take its power away.",
         ),
         UpdateStep::Keeping => ("The new program runs. Telling the device to keep it…", ""),
     }
@@ -120,6 +129,54 @@ impl DeviceView {
         };
         crate::debug::ask(&self.session.clone(), ListImages {}, answer, cx);
         self.look_for_ports(cx);
+        self.look_for_ways(cx);
+    }
+
+    fn look_for_ways(&mut self, cx: &mut Context<Self>) {
+        let answer =
+            |this: &mut Self, result: Result<UpdateWays, api::Failure>, cx: &mut Context<Self>| {
+                this.ways = result.unwrap_or_default();
+                cx.notify();
+            };
+        crate::debug::ask(&self.session.clone(), GetUpdateWays {}, answer, cx);
+    }
+
+    pub(crate) fn look_around(&mut self, cx: &mut Context<Self>) {
+        let answer = |this: &mut Self,
+                      result: Result<Vec<BluetoothDevice>, api::Failure>,
+                      cx: &mut Context<Self>| {
+            this.looks_around = false;
+            match result {
+                Ok(devices) => this.found_nearby(devices, cx),
+                Err(failure) => this.problem = Some(failure.message),
+            }
+            cx.notify();
+        };
+        (self.problem, self.looks_around) = (None, true);
+        crate::debug::ask(&self.session.clone(), ListBluetooth {}, answer, cx);
+        cx.notify();
+    }
+
+    pub(crate) fn found_nearby(&mut self, devices: Vec<BluetoothDevice>, cx: &mut Context<Self>) {
+        // Only one that says so itself is chosen without a question.
+        let mut sure = devices.iter().filter(|device| device.takes_updates);
+        if let (Some(only), None) = (sure.next(), sure.next()) {
+            self.port.clone_from(&only.port);
+        }
+        self.nearby = Some(devices);
+        cx.notify();
+    }
+
+    /// Everything that an update can go to.
+    fn devices(&self) -> Vec<PortEntry> {
+        let near = self.nearby.iter().flatten().map(|device| PortEntry {
+            id: device.port.clone(),
+            name: match device.name.as_str() {
+                "" => "Bluetooth: device without a name".into(),
+                name => format!("Bluetooth: {name}"),
+            },
+        });
+        self.ports.iter().flatten().cloned().chain(near).collect()
     }
 
     fn look_for_ports(&mut self, cx: &mut Context<Self>) {
@@ -192,13 +249,16 @@ impl DeviceView {
         cx.notify();
     }
 
-    pub(crate) fn prepare(&mut self, window: &Window, cx: &mut Context<Self>) {
+    pub(crate) fn prepare(&mut self, bluetooth: bool, window: &Window, cx: &mut Context<Self>) {
         let (handle, workbench) = (window.window_handle(), self.workbench.clone());
         let answer = move |this: &mut Self,
                            result: Result<Vec<String>, api::Failure>,
                            cx: &mut Context<Self>| {
             match result {
-                Ok(_) => this.prepared = true,
+                Ok(_) => {
+                    this.prepared = true;
+                    this.look_for_ways(cx);
+                }
                 Err(failure) => this.problem = Some(failure.message),
             }
             cx.notify();
@@ -211,21 +271,26 @@ impl DeviceView {
             });
         };
         self.problem = None;
-        crate::debug::ask(&self.session.clone(), TakeUpdates {}, answer, cx);
+        crate::debug::ask(&self.session.clone(), TakeUpdates { bluetooth }, answer, cx);
     }
 
     fn without_update(&self, page: Page, cx: &mut Context<Self>) -> Page {
         if self.prepared {
             let detail = "Then write the program to the device once with Upload. From the next \
-                          version on, a cable is enough.";
-            return page
+                          version on, no probe is needed.";
+            return self
+                .own_key(page, cx)
                 .status(Tone::Good, "The project is ready. Build it now", detail, cx)
                 .button(pages::build_button());
         }
         let prepare = Button::new("take-updates")
             .primary()
-            .label("Let it take updates")
-            .on_click(cx.listener(|this, _, window, cx| this.prepare(window, cx)));
+            .label(match self.ways.uses_bluetooth {
+                true => "Take updates over a cable",
+                false => "Let it take updates",
+            })
+            .on_click(cx.listener(|this, _, window, cx| this.prepare(false, window, cx)));
+        let over_bluetooth = self.ways.uses_bluetooth.then(|| self.bluetooth_button(cx));
         let explained = "Blinkwright adds MCUboot to sysbuild.conf, a small program that installs \
                          updates, and MCUmgr to prj.conf, which receives them. Other lines stay \
                          as they are.";
@@ -237,7 +302,31 @@ impl DeviceView {
             cx,
         )
         .body([div().text_sm().child(explained)])
+        .body(over_bluetooth)
         .button(prepare)
+    }
+
+    fn bluetooth_button(&self, cx: &mut Context<Self>) -> Div {
+        let button = Button::new("take-over-bluetooth")
+            .outline()
+            .label("Take updates over Bluetooth")
+            .on_click(cx.listener(|this, _, window, cx| this.prepare(true, window, cx)));
+        h_flex()
+            .flex_none()
+            .gap_3()
+            .child(button)
+            .child(muted("Its program uses Bluetooth already", cx))
+    }
+
+    /// Over a cable, somebody must hold the device in the hand.
+    fn own_key(&self, page: Page, cx: &mut Context<Self>) -> Page {
+        let text = "If you have no key of your own, make one under Project → Programs of the \
+                    Build. The one that comes with the bootloader is public.";
+        let title = "Anybody near the device can send it a program with the right key";
+        match self.ways.over_bluetooth {
+            true => page.body([note(Tone::Warning, title, text, cx)]),
+            false => page,
+        }
     }
 
     fn running(&self, page: Page, cx: &mut Context<Self>) -> Page {
@@ -299,7 +388,7 @@ impl DeviceView {
     }
 
     fn ready(&self, page: Page, image: &ProgramImage, cx: &mut Context<Self>) -> Page {
-        let ports = self.ports.as_deref().unwrap_or_default();
+        let ports = self.devices();
         if ports.is_empty() {
             let look = Button::new("look-for-ports")
                 .primary()
@@ -309,6 +398,7 @@ impl DeviceView {
                           serial port. Some cables only charge.";
             return page
                 .status(Tone::Info, "No device is connected", detail, cx)
+                .body([self.around(cx)])
                 .button(look);
         }
         let version = match image.version.as_str() {
@@ -325,14 +415,36 @@ impl DeviceView {
             })
             .on_click(cx.listener(|this, _, _, cx| this.send(cx)));
         page.status(Tone::Info, version, detail, cx)
-            .body([self.choice(ports, cx)])
+            .body([self.choice(ports, cx).child(self.around(cx))])
             .body(shows_details(cx).then(|| self.details(image, cx)))
             .details(cx)
             .button(send)
     }
 
-    fn choice(&self, ports: &[PortEntry], cx: &Context<Self>) -> Div {
-        let (view, chosen, all) = (cx.entity(), self.port.clone(), ports.to_vec());
+    /// Looks for devices without a cable.
+    fn around(&self, cx: &mut Context<Self>) -> Div {
+        let hint = match &self.nearby {
+            _ if self.looks_around => "Looking for a few seconds…",
+            Some(devices) if devices.is_empty() => {
+                "None is near. Look whether it has power, and is not connected with a phone."
+            }
+            None if !self.ways.over_bluetooth => "For a program that takes updates over Bluetooth",
+            _ => "",
+        };
+        let button = Button::new("look-around")
+            .outline()
+            .label("Look over Bluetooth")
+            .disabled(self.looks_around)
+            .on_click(cx.listener(|this, _, _, cx| this.look_around(cx)));
+        h_flex()
+            .flex_none()
+            .gap_3()
+            .child(button)
+            .child(muted(hint, cx))
+    }
+
+    fn choice(&self, all: Vec<PortEntry>, cx: &Context<Self>) -> Div {
+        let (view, chosen) = (cx.entity(), self.port.clone());
         let name = all.iter().find(|port| port.id == chosen);
         let label = name.map_or("That of the project".to_owned(), |port| port.name.clone());
         let menu = Button::new("update-port")
@@ -354,7 +466,7 @@ impl DeviceView {
         h_flex()
             .flex_none()
             .gap_3()
-            .child(muted("Device on the port", cx))
+            .child(muted("Device", cx))
             .child(menu)
     }
 
@@ -407,8 +519,28 @@ impl Render for DeviceView {
     }
 }
 
+/// Devices that only exist in a test, the first of which takes updates.
+#[cfg(any(test, feature = "measure"))]
+pub(crate) fn near(port: &str) -> Vec<BluetoothDevice> {
+    let device = |port: &str, name: &str, takes_updates| BluetoothDevice {
+        port: port.into(),
+        name: name.into(),
+        strength: Some(-40),
+        takes_updates,
+    };
+    vec![
+        device(port, "Heart rate sensor", true),
+        device("bluetooth:lamp", "Lamp", false),
+    ]
+}
+
 #[cfg(any(test, feature = "measure"))]
 impl DeviceView {
+    #[cfg(test)]
+    pub(crate) fn port(&self) -> &str {
+        &self.port
+    }
+
     #[cfg(test)]
     pub(crate) fn is_ready(&self) -> bool {
         self.update.is_some() && self.ports.is_some()

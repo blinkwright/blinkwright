@@ -150,6 +150,8 @@ The interface is what makes Blinkwright better than other IDEs, so clarity comes
 - `west build --sysbuild` changes nothing in a build folder that was made without it, and says nothing. Only `-p always` does. See `west` in `crates/project/src/profiles.rs`.
 - Sysbuild hands `<program>_SNIPPET` and the like to its programs only once. A plain `set` in `sysbuild.cmake` does nothing, only `CACHE STRING "" FORCE` does, and only in a new build folder. See `is_sysbuild_newer` in `crates/engine/src/build.rs`.
 - Neither Arm's nor Espressif's compiler can build for the small core of an nRF54L (`rv32emc`, `ilp32e`). And if the main program does not switch the core on, its program is written and never runs, without an error. See `never_started` in `crates/project/src/zephyr/images.rs`.
+- macOS ends a program that uses Bluetooth, without an error, if the app that started it has no `NSBluetoothAlwaysUsageDescription`. That is so in most terminals. To try it, open `target/Blinkwright.app` with the project: the command line then uses the engine of the window. See `crates/bluetooth/src/permission.rs`.
+- Without `CONFIG_BT_CTLR_DATA_LENGTH_MAX=251` and faster intervals, updates over Bluetooth take twice as long. The program that runs decides this, not the one that is sent.
 - Zephyr finds the module around a project only in a workspace of west. The build names it in `EXTRA_ZEPHYR_MODULES`, or options and drivers of the module are missing.
 - A message that is pushed while the window is still being made ends the program: `push_notification` needs the finished window. Push it from a task, as `start` in `apps/gui/src/updating.rs` does.
 - `open` of macOS gives an app none of the variables of the program that calls it. Name them with `--env`.
