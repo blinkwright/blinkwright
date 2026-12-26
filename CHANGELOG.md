@@ -2,6 +2,10 @@
 
 Each release and what it brings to those who use Blinkwright. The text of a version becomes its notes on GitHub.
 
+## Next
+
+- **No emulator stays behind after a test that crashed.** If you ran the tests of a Zephyr project in the window on a Mac, QEMU went on unseen and kept a processor of your computer busy.
+
 ## 0.4.0
 
 - **A locked chip is never erased without a question.** Newer chips of Nordic lock themselves when they get power. With a J-Link, only connecting to such a chip erased it: its program was gone, also with **Attach**. Now nothing changes, and Blinkwright asks. **Erase and unlock**, or `blinkwright erase`, opens it again, and an nRF52 then stays open.

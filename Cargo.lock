@@ -1242,6 +1242,7 @@ dependencies = [
  "dunce",
  "engine",
  "interprocess",
+ "libc",
  "project",
  "regex",
  "roxmltree",

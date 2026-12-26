@@ -141,7 +141,8 @@ The interface is what makes Blinkwright better than other IDEs, so clarity comes
 - SEGGER's `JLinkExe` updates the firmware of a probe without asking, and stopping it in between leaves the probe unusable until the update runs again to its end. Do not start it for tests. Use Blinkwright's driver, which sends `DisableAutoUpdateFW` before it opens a probe.
 - macOS kills every new process of a program that was overwritten in place while it ran, also after it ended. The J-Link helper then dies at once. Replace a program with a new file and a rename, as `assemble` in `xtask/src/app.rs` does.
 - SEGGER's functions have nearly the same names: `JLINKARM_GetNumBPs` counts the breakpoints that are set, not the free ones.
-- An engine keeps running after its window or command ends. Stop the old one after a new build, or it still answers: `pkill -f "blinkwright engine"` and `pkill -9 -f "blinkwright-gui engine"`. Without `-9` the one of the window stays.
+- An engine keeps running after its window or command ends. Stop the old one after a new build, or it still answers: `pkill -f "blinkwright engine"` and `pkill -f "blinkwright-gui engine"`.
+- The window of macOS starts the engine from a thread that blocks `SIGTERM`, and each program below takes that over. `ps` does not show it, only `pthread_sigmask` inside the process does. Twister then could not end QEMU, which stayed with a whole core. `listen_to_requests_to_end` in `crates/client` corrects it for the engine and all below it. Up to 0.4.0, only `pkill -9` ends the engine of the window.
 - `blinkwright run --wait` waits forever if the program never stops. Scripts need a time limit.
 - An icon that is not listed in `icon_assets!` of `apps/gui/src/assets.rs` stays invisible, without a word.
 - A hidden dialog still has its `debug_bounds`, only its content has none. Tests that look whether a dialog is seen ask for something inside it.
