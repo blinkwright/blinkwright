@@ -14,6 +14,15 @@
 //! or 3 of 100 accesses met it awake. The others repeated the last word. With
 //! `DBG_SLEEP`, which is enough there, all of 48000 were right. Its core has no
 //! bits with an address of their own.
+//!
+//! In an STM32C5, "clocks to CPU and buses are disabled automatically in Sleep
+//! mode" (RM0522, 49.12). Its manual says that `DBG_SLEEP` prevents that, but on
+//! an STM32C5A3 all of 300 blocks were wrong with it. With the clock of LPDMA1,
+//! which stays on in sleep (RM0522, 9.4), all of 1200 were right, and without it
+//! some programs crashed while they were read.
+//!
+//! ST names the same remedy, one bus master with its clock on, where `DBG_SLEEP`
+//! lets a program run wrong instructions as it wakes up: ES0299, 2.2.3.
 
 use std::time::{Duration, Instant};
 
@@ -32,12 +41,15 @@ pub struct BusClock {
 /// The register with the clocks of the DMA units.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct DmaClock {
-    /// Followed by two others and a word that is always zero.
     register: u32,
+    /// How many bytes behind it a reserved word is, which is always zero.
+    zero: usize,
     /// One of these is enough.
     units: u32,
     /// The one to switch on.
     unit: u32,
+    /// Whether each bit has an address of its own. A Cortex-M33 has none.
+    has_alias: bool,
 }
 
 const DBG_SLEEP: u32 = 1;
@@ -54,18 +66,25 @@ pub fn bus_clock(chip: &str) -> Option<BusClock> {
     let is = |names: &[&str]| names.iter().any(|name| chip.starts_with(name));
     let dma = DmaClock {
         register: 0x4002_3830,
+        zero: 12,
         units: 0b11 << 21,
         unit: 1 << 21,
+        has_alias: true,
     };
-    let dma = match () {
-        () if is(&["STM32F2", "STM32F4"]) => Some(dma),
-        () if is(&["STM32F7"]) => None,
+    let low_power_dma = DmaClock {
+        register: 0x4402_0C88,
+        zero: 8,
+        units: 0b11,
+        unit: 1,
+        has_alias: false,
+    };
+    let (dma, debug) = match () {
+        () if is(&["STM32F2", "STM32F4"]) => (Some(dma), 0xE004_2004),
+        () if is(&["STM32F7"]) => (None, 0xE004_2004),
+        () if is(&["STM32C5"]) => (Some(low_power_dma), 0x4402_4004),
         () => return None,
     };
-    Some(BusClock {
-        dma,
-        debug: 0xE004_2004,
-    })
+    Some(BusClock { dma, debug })
 }
 
 /// The registers of the core, through any probe.
@@ -142,9 +161,11 @@ impl BusClock {
         if dma.is_on(probe)? {
             return Ok(false);
         }
-        probe.write_memory(dma.alias(), &1_u32.to_le_bytes())?;
-        if dma.is_on(probe)? {
-            return Ok(true);
+        if dma.has_alias {
+            probe.write_memory(dma.alias(), &1_u32.to_le_bytes())?;
+            if dma.is_on(probe)? {
+                return Ok(true);
+            }
         }
         // The write is lost while the bus is off, so the core must wake up.
         probe.halt()?;
@@ -185,7 +206,8 @@ impl DmaClock {
         Ok(())
     }
 
-    /// With the bus off, all words are the same, so the last one is not zero.
+    /// With the bus off, all words are the same or zero, so either the reserved
+    /// one is not zero, or the unit seems to be off.
     /// Looks twice, because the core can wake up between two words.
     fn is_on(self, probe: &mut dyn Probe) -> Result<bool> {
         for _ in 0..2 {
@@ -193,7 +215,7 @@ impl DmaClock {
             probe.read_memory(self.register, &mut words)?;
             let word =
                 |index: usize| u32::from_le_bytes(words[index..index + 4].try_into().unwrap());
-            if word(12) != 0 || word(0) & self.units == 0 {
+            if word(self.zero) != 0 || word(0) & self.units == 0 {
                 return Ok(false);
             }
         }
@@ -204,11 +226,132 @@ impl DmaClock {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{Register, Watchpoint, WatchpointLimits};
 
     #[test]
     fn knows_which_chips_need_it() {
         assert!(bus_clock("STM32F446RE").is_some());
         assert!(bus_clock("nRF52832_xxAA").is_none());
+    }
+
+    /// A running core whose bus is off until it is halted.
+    struct Dozer {
+        clocks: u32,
+        halted: bool,
+        halts: u32,
+    }
+
+    impl Dozer {
+        fn bus_is_on(&self) -> bool {
+            self.halted || self.clocks & 0b11 != 0
+        }
+    }
+
+    impl Probe for Dozer {
+        fn version(&self) -> String {
+            String::new()
+        }
+
+        fn target_voltage_mv(&mut self) -> Result<Option<u32>> {
+            Ok(None)
+        }
+
+        fn read_memory(&mut self, address: u32, data: &mut [u8]) -> Result<()> {
+            assert_eq!(address, 0x4402_0C88);
+            data.fill(0);
+            if self.bus_is_on() {
+                data[..4].copy_from_slice(&self.clocks.to_le_bytes());
+            }
+            Ok(())
+        }
+
+        fn write_memory(&mut self, address: u32, data: &[u8]) -> Result<()> {
+            assert_eq!(address, 0x4402_0C88);
+            if self.bus_is_on() {
+                self.clocks = u32::from_le_bytes(data.try_into().unwrap());
+            }
+            Ok(())
+        }
+
+        fn halted(&mut self) -> Result<Option<Halt>> {
+            Ok(self.halted.then_some(Halt::Request))
+        }
+
+        fn halt(&mut self) -> Result<()> {
+            self.halted = true;
+            self.halts += 1;
+            Ok(())
+        }
+
+        fn run(&mut self) -> Result<()> {
+            self.halted = false;
+            Ok(())
+        }
+
+        fn step(&mut self) -> Result<()> {
+            unreachable!()
+        }
+
+        fn reset_and_halt(&mut self) -> Result<()> {
+            unreachable!()
+        }
+
+        fn read_register(&mut self, _: Register) -> Result<u32> {
+            unreachable!()
+        }
+
+        fn write_register(&mut self, _: Register, _: u32) -> Result<()> {
+            unreachable!()
+        }
+
+        fn breakpoint_limit(&mut self) -> Result<usize> {
+            unreachable!()
+        }
+
+        fn set_breakpoint(&mut self, _: u32) -> Result<()> {
+            unreachable!()
+        }
+
+        fn clear_breakpoint(&mut self, _: u32) -> Result<()> {
+            unreachable!()
+        }
+
+        fn watchpoint_limits(&mut self) -> Result<WatchpointLimits> {
+            unreachable!()
+        }
+
+        fn set_watchpoint(&mut self, _: &Watchpoint) -> Result<()> {
+            unreachable!()
+        }
+
+        fn clear_watchpoint(&mut self, _: &Watchpoint) -> Result<()> {
+            unreachable!()
+        }
+
+        fn watchpoint_hit(&mut self) -> Result<Option<u32>> {
+            unreachable!()
+        }
+
+        fn program(&mut self, _: &std::path::Path) -> Result<()> {
+            unreachable!()
+        }
+    }
+
+    #[test]
+    fn a_chip_without_addresses_of_bits_is_halted_once() {
+        let bus = bus_clock("STM32C5A3ZG").unwrap();
+        let mut chip = Dozer {
+            clocks: 0xC000_0100,
+            halted: false,
+            halts: 0,
+        };
+        assert!(bus.keep(&mut chip).unwrap());
+        assert_eq!(
+            (chip.clocks, chip.halted, chip.halts),
+            (0xC000_0101, false, 1)
+        );
+        assert!(!bus.keep(&mut chip).unwrap());
+        assert_eq!(chip.halts, 1);
     }
 
     #[test]

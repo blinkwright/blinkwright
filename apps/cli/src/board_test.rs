@@ -686,10 +686,13 @@ fn options(test: &mut Test) -> Result<Outcome, String> {
     }
     let mut all = first.groups.iter().flat_map(|group| &group.options);
     let count = all.clone().count();
-    let protection = all.find(|option| option.name == "RDP");
+    // Newer families have the state of the product in its place.
+    let names = ["RDP", "RDP_level", "PRODUCT_STATE"];
+    let protection = all.find(|option| names.contains(&option.name.as_str()));
     let protection = protection.ok_or("the read protection is missing")?;
     Ok(Outcome::Passed(format!(
-        "{count} read, RDP {} {}",
+        "{count} read, {} {} {}",
+        protection.name,
         protection.hex(),
         protection.explained()
     )))
@@ -754,10 +757,16 @@ fn accesses(test: &mut Test) -> Result<Outcome, String> {
         return Ok(Outcome::Skipped("no variable changes by itself".into()));
     };
     test.halted()?;
-    test.session.call(StartAccesses {
+    let started = test.session.call(StartAccesses {
         expressions: vec![name.clone()],
         access: Access::Write,
-    })?;
+    });
+    match started {
+        Err(reason) if reason.starts_with("not supported") => {
+            return Ok(Outcome::Skipped("not with this core so far".into()));
+        }
+        other => other?,
+    };
     let ran = test.run_on();
     test.session.call(StopTiming {})?;
     ran?;

@@ -973,8 +973,8 @@ impl Worker {
         if keeps && !self.told_bus {
             self.output(
                 "This chip switches its bus off while the program sleeps. To read the right \
-                 values, the clock of DMA1 stays on while debugging. A program that uses DMA1 \
-                 must still switch it on itself.\n"
+                 values, the clock of its first DMA unit stays on while debugging. A program \
+                 that uses this unit must still switch the clock on itself.\n"
                     .into(),
             );
         }

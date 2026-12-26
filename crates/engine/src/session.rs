@@ -111,8 +111,12 @@ impl Drop for Session {
 
 impl Session {
     pub fn new(opened: Opened, project: &Project, program: &Program) -> Result<Self> {
-        let mut probe = opened.probe;
         let is_saved = opened.saved.is_some();
+        let bus = probe::sleep::bus_clock(&project.target.chip).filter(|_| !is_saved);
+        let mut access = Core::new(opened.probe, bus);
+        // Before the first read, also of what the chip is.
+        access.keep_bus()?;
+        let probe = &mut access.probe;
         let (core, device) = match opened.saved {
             Some(known) => known,
             None => {
@@ -153,10 +157,7 @@ impl Session {
         let watch_limits = probe.watchpoint_limits()?;
         Ok(Self {
             _lease: opened.lease,
-            core: Core::new(
-                probe,
-                probe::sleep::bus_clock(&project.target.chip).filter(|_| !is_saved),
-            ),
+            core: access,
             connection,
             start: Instant::now(),
             state: State::Running,

@@ -2,7 +2,7 @@
 
 # Features
 
-**200 of 216 done**, 10 in preview. The order of work is in the [roadmap](roadmap.md).
+**201 of 216 done**, 9 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -105,7 +105,7 @@
 | Debug on an emulated chip, without a board<br><sub>QEMU, with a demo for the STM32F4. Also an nRF51, boards of Zephyr that QEMU knows, and the ESP32, C3 and S3 with the QEMU of Espressif</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Run control |
 | Raspberry Pi Pico: build, program and debug the RP2040<br><sub>Projects of the pico-sdk and a starter: build, choice of the board, registers, and upload over USB with picotool, which is installed with the SDK. A Pico with a J-Link passed the checks of `test-board` on Windows, where the upload over USB was tried too and needs no driver. The Debug Probe is not supported yet</sub> | [● Done](../apps/cli/tests/starters.rs) | More hardware |
 | Raspberry Pi Pico 2: build, program and debug the RP2350<br><sub>Built for pico2 and pico2_w, also on Windows. Not tried on a board yet</sub> | ◐ Preview | More hardware |
-| Share an ST-LINK with other ST programs<br><sub>Through ST's ST-LINK server, which is installed from the window. On a NUCLEO-F401RE with macOS, all checks of `test-board` passed through it, STM32CubeProgrammer read the chip beside Blinkwright, and a breakpoint worked beside a program that was there first. Not tried on Windows and Linux</sub> | [● Done](../crates/probe-stlink/src/lib.rs) | More hardware |
+| Share an ST-LINK with other ST programs<br><sub>Through ST's ST-LINK server, which is installed from the window. On a NUCLEO-F401RE with macOS, all checks of `test-board` passed through it, STM32CubeProgrammer read the chip beside Blinkwright, and a breakpoint worked beside a program that was there first. The checks passed also on a NUCLEO-C5A3ZG with an STLINK-V3. Not tried on Windows and Linux</sub> | [● Done](../crates/probe-stlink/src/lib.rs) | More hardware |
 | Several cores in one session | ○ Planned | More hardware |
 | RISC-V chips besides those of Espressif | ○ Planned | More hardware |
 
@@ -200,7 +200,7 @@
 
 ## Build and flash
 
-51 of 55 done
+52 of 55 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -211,7 +211,7 @@
 | Program, verify and erase flash<br><sub>Tested on a NUCLEO-F446RE with J-Link. An STM32 can be erased as a whole, tested with J-Link and ST-LINK, and a chip of Nordic, tested with J-Link</sub> | [● Done](../crates/engine/tests/session.rs) | Build and projects |
 | Write external flash of the emulated STM32F405 and F407<br><sub>Only the debugger sees it. QEMU has no such memory for the program</sub> | [● Done](../crates/engine/tests/session.rs) | Build and projects |
 | Write external flash of an STM32, with ST's loaders<br><sub>Through STM32CubeProgrammer with an ST-LINK. Tested on an STM32F746G-DISCO. J-Link uses SEGGER's own loaders, which were not tried</sub> | [● Done](../crates/probe-stlink/src/programmer.rs) | Build and projects |
-| Read the option bytes and protection of an STM32<br><sub>Never writes. All values of an STM32F401 and an STM32F031 were the same as in STM32CubeProgrammer. Other chips were not tried</sub> | [● Done](../crates/peripherals/src/options.rs) | Build and projects |
+| Read the option bytes and protection of an STM32<br><sub>Never writes. All values of an STM32F401 and an STM32F031 were the same as in STM32CubeProgrammer. Those of an STM32C5A3 were read too. Other chips were not tried</sub> | [● Done](../crates/peripherals/src/options.rs) | Build and projects |
 | Change option bytes and protection of the emulated STM32F405 and F407 | [● Done](../crates/engine/tests/session.rs) | Build and projects |
 | Change option bytes and protection of real chips<br><sub>Tried on an STM32F401RE with an ST-LINK and an STM32F446RE with a J-Link. Nearly all other STM32 go through STM32CubeProgrammer, and were compared with the headers of ST, not tried on a chip. Never sets protection level 2, which is for ever</sub> | ◐ Preview | Build and projects |
 | Install everything that the chosen board needs with one button<br><sub>With sizes, and with ST's licence, which the user accepts. ST's HAL and CMSIS for 22 families and the Pico SDK too. Several packages at once were installed with it on Windows. STM32CubeProgrammer was installed only on Ubuntu and on the command line, not yet with the button. J-Link from SEGGER's website, then found by itself. On macOS, a user without any tools got compiler, CMake, Ninja and clangd with one command, and built a program</sub> | [● Done](../apps/cli/tests/starters.rs) | Build and projects |
@@ -249,7 +249,7 @@
 | Open STM32CubeMX projects that use CMake<br><sub>Confirm the chip before the import, open the .ioc file in CubeMX, and let CubeMX 6 generate the code again without its window. Tried with CubeMX 6.19 on macOS and Windows</sub> | [● Done](../crates/client/src/cubemx.rs) | Build and projects |
 | Flash and RAM use by region, file and symbol | [● Done](../apps/cli/tests/starters.rs) | Build and projects |
 | Stack use by call path, without running<br><sub>Arm Cortex-M and 32-bit RISC-V. Compared with GCC for M0, M4, M33 and six kinds of RISC-V. Calls through pointers, recursion and the ROM are named, not counted</sub> | [● Done](../crates/project/src/stack/tests.rs) | Trace and timing |
-| Create and open projects of STM32CubeMX2<br><sub>The CMake export, with its chip, build, registers and generated files. Generated again without its window. Tried on macOS and Windows with projects for the STM32C5A3ZG, also generated again, and on macOS with Debug and Release. They were built but not run on a chip. A project for the board NUCLEO-C5A3ZG was created and built on Windows. With TrustZone, projects for the STM32G564RE were built as secure and as non-secure, but not run. The export for Keil (CMSIS solution) cannot be opened</sub> | ◐ Preview | More hardware |
+| Create and open projects of STM32CubeMX2<br><sub>The CMake export, with its chip, build, registers and generated files. Generated again without its window. Tried on macOS and Windows with projects for the STM32C5A3ZG, also generated again, and on macOS with Debug and Release. A project for the board NUCLEO-C5A3ZG was created and built on macOS and Windows, and on macOS written to the board and debugged with breakpoints, steps and variables. With TrustZone, projects for the STM32G564RE were built as secure and as non-secure, but not run. The export for Keil (CMSIS solution) cannot be opened</sub> | [● Done](../crates/client/src/cubemx2.rs) | More hardware |
 | Recognise a project of another tool, and list what it needs and what is missing<br><sub>Zephyr, nRF Connect SDK, ESP-IDF, Pico SDK, STM32CubeMX, STM32CubeIDE, Keil, IAR, CMake and make. Compared with the builds of 14 real projects on macOS. A compiler that a makefile names by a path of another computer is replaced for the build</sub> | [● Done](../apps/cli/tests/starters.rs) | Open any project |
 | Install everything that an opened project needs with one button<br><sub>Tried on macOS with missing parts of Zephyr. On Windows it installed the Pico SDK with all its tools, Zephyr and ESP-IDF, and the projects were built. On Linux only the rules for probes and the ESP32 emulator were tried. The J-Link software, make, Git and Python come from their websites</sub> | [● Done](../apps/cli/tests/starters.rs) | Open any project |
 | One page for all packages and SDKs: install, see their size, keep several versions, remove<br><sub>Only the nRF Connect SDK can be installed in a version of choice. SDKs of other programs are shown, not removed. Tried on macOS with small packages made for the test, not on Windows and Linux</sub> | [● Done](../crates/tools/src/packages.rs) | Open any project |

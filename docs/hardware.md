@@ -48,7 +48,6 @@ Without `--record`, the exit code tells whether a check failed, for automated te
 | Adafruit ESP32 Feather | `esp32-jlink` | The first Xtensa chip with a debugger. Uploads, resets and text over its serial port worked, without a debugger |
 | nRF9151-DK | `nrf91-jlink` | Programs beside a secure part (TrustZone) |
 | nRF54LM20-DK | `nrf54-jlink` | The larger nRF54L |
-| NUCLEO-C5A3ZG | `stm32-stlink-onboard` | STM32C5 with a Cortex-M33, an STLINK-V3, and projects of STM32CubeMX2. Set aside: the USB connection of this board fails |
 
 ## Checks of `blinkwright test-board`
 
@@ -103,6 +102,12 @@ No result has these yet: `unplug-probe`, `power-off`, `sleep`, `crash`, `serial`
 ## Results
 
 ● passed, ✗ failed, – not possible with this chip, probe or program
+
+### NUCLEO-C5A3ZG, 2026-12-26
+
+`stm32-stlink-onboard` · STM32C5A3ZG · STLINK-V3, STLINK-V3, firmware J15 at 4000 kHz, 3293 mV · version 0.3.1+50 · macos aarch64
+
+● program · ● verify · ● registers · ● memory · ● step · ● stack · ● breakpoint · ● live · ● live-memory · ● watchpoint · ● halt · – threads · ● peripherals · ● options · ● swo · – accesses · ● timeline · – restart · ● fault · ● reset · ● attach · ● swo-left · ● attach-memory · – serial-reset
 
 ### NUCLEO-F446RE, 2026-12-26
 

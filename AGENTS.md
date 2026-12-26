@@ -110,6 +110,8 @@ The interface is what makes Blinkwright better than other IDEs, so clarity comes
 - The first Cortex-M7 (r0p1, as in an STM32F746) enters an interrupt that was already waiting when it halted, even with `C_MASKINTS`, PRIMASK or the interrupt switched off. `step` in `crates/probe/src/cortex_m.rs` lets it end and steps again.
 - While a program reads a slow external memory all the time, an STM32F7 lets no access of an ST-LINK through above 950 kHz. The driver slows down by itself.
 - If the core does not answer at once, SEGGER's library resets the chip and still reports success. What must happen before that goes through `Raw` in `crates/probe-jlink/src/raw.rs`.
+- An STM32C5 answers with zeros while its program sleeps, and a program can crash while it is read. `DBG_SLEEP` alone does not help, although the reference manual says so. The clock of LPDMA1 does. A Cortex-M33 has no addresses for single bits, so the core is halted once to switch it on.
+- Read the reference manual and the errata sheet of the chip before trying things on it. ST's website lets `curl` load them, and `pdftotext` makes them searchable. Then let the chip confirm what they say, with a reset before each try: what ran before changes the result.
 - The STM32F0 keeps its bus on while it sleeps. Other families were not tried.
 - A Cortex-M0 cannot read words from addresses that are not aligned, and does not tell why it crashed. `crates/engine/src/fault.rs` finds the reason from the instruction.
 - A core does not step away from an address with a breakpoint. The J-Link library and QEMU take care of it, the ST-LINK does not. Step only through `Session::step_core`.

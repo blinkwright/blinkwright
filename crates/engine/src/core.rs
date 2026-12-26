@@ -92,17 +92,18 @@ impl Core {
     }
 
     /// Without this, some chips return wrong bytes while the program sleeps.
-    fn keep_bus(&mut self) -> Result<()> {
+    pub fn keep_bus(&mut self) -> Result<()> {
         let Some(bus) = self.bus.filter(|_| !self.halted) else {
             return Ok(());
         };
         if Instant::now() < self.next_look {
             return Ok(());
         }
+        // First, because in some chips the bit for debugging is behind the bus.
+        self.keeps_bus |= bus.keep(self.probe.as_mut())?;
         if self.debug_sleep.is_none() {
             self.debug_sleep = Some(bus.debug_sleep(self.probe.as_mut(), true)?);
         }
-        self.keeps_bus |= bus.keep(self.probe.as_mut())?;
         self.next_look = Instant::now() + LOOK;
         Ok(())
     }

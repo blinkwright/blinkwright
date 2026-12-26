@@ -12,6 +12,7 @@ All checks of `blinkwright test-board` that suit the board passed.
 | NUCLEO-F401RE | Its ST-LINK/V2-1 | The window, FreeRTOS, ThreadX, LLVM, HAL |
 | NUCLEO-F031K6 | Its ST-LINK/V2-1 | The window, HAL |
 | STM32F746G-DISCO | Its ST-LINK/V2-1, and the same turned into a J-Link | The window, a program in the external flash, both with the ST-LINK |
+| NUCLEO-C5A3ZG | Its STLINK-V3 | A project of STM32CubeMX2 |
 | nRF52-DK | Its J-Link | The window, Zephyr, a SoftDevice, MCUboot, updates over the serial port |
 | nRF54L15-DK | Its J-Link | The window, MCUboot, updates over the serial port. Only with Zephyr, and without SWO |
 | Adafruit ESP32-C6 Feather | USB of the chip | The window, upload over the serial port |
@@ -38,7 +39,7 @@ Windows 11, without the rights of an administrator.
 - Zephyr's compilers for a RISC-V core were installed, and built a sample of the nRF Connect SDK 3.4.3 for both cores of an nRF54L15. Both ran on its DK.
 - Updates over Bluetooth to an nRF52-DK and an nRF54L15-DK on the command line, and to the nRF54L15-DK also in the window. With this one, some connections ended as soon as they began, so Blinkwright tries again. A program that asks for pairing was tried on the nRF52-DK, paired with the code that it showed.
 - On an nRF52-DK, a Bluetooth connection [stayed alive](commands.md#the-radio-at-a-breakpoint) at breakpoints, a watched variable, steps and a pause. Without this switched on, it was lost after about 3 seconds.
-- STM32CubeMX and STM32CubeMX2 created projects, which were built. One of STM32CubeMX ran on its board.
+- STM32CubeMX and STM32CubeMX2 created projects, which were built. One of STM32CubeMX ran on its board, and one of STM32CubeMX2 on a NUCLEO-C5A3ZG, with breakpoints, steps and variables.
 - `blinkwright find-target` recognised a NUCLEO-F401RE, an ESP32-C6 and the nRF54L15 of a DK at the same time, while their programs ran.
 - A HAL project for the NUCLEO-F401RE sent text over its serial port with ST's driver.
 - HAL projects for four families were changed to other versions of ST's drivers and built, but not run on a board.
@@ -91,8 +92,8 @@ The [roadmap](roadmap.md) has the work that is left, step by step. The nearest:
 - With two probes that both suit the chip, Blinkwright asks to choose one in the project settings, but does not name them.
 - An ST-LINK of a board that was turned into a J-Link: SEGGER's library asks at each connection to accept its terms of use, unless this is switched off for the day in the same dialog. On Linux it can open behind the window. Blinkwright says so after 5 seconds, and gives up after 3 minutes.
 - A computer that is busy with other work gets the text of the SWO pin and the timeline late, but complete. On an overloaded one, the J-Link of a NUCLEO-F446RE left the USB port.
-- Changes of option bytes were tried only on an STM32F401RE and an STM32F446RE. For the other families, all variants in the files of ST were read as a new chip, and compared with the headers of ST.
-- Sharing an ST-LINK was tried on macOS with a NUCLEO-F401RE and STM32CubeProgrammer, not on Windows and Linux, and not with STM32CubeMonitor.
+- Changes of option bytes were tried only on an STM32F401RE and an STM32F446RE. For the other families, all variants in the files of ST were read as a new chip, and compared with the headers of ST. Those of an STM32C5A3 were read from the chip, not changed.
+- Sharing an ST-LINK was tried on macOS with a NUCLEO-F401RE, a NUCLEO-C5A3ZG and STM32CubeProgrammer, not on Windows and Linux, and not with STM32CubeMonitor.
 
 ### Computer
 

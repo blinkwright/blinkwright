@@ -274,7 +274,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 ### Work to do
 
-1. Repeat the timing on more boards. An nRF54L and an STLINK-V3 were not tried.
+1. Repeat the timing on more boards. An nRF54L was not tried.
 
 ### Functions
 
@@ -292,7 +292,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** More chips, probes and existing projects.
 
-3 of 9 functions done, 2 in preview.
+4 of 9 functions done, 1 in preview.
 
 ### Work to do
 
@@ -307,7 +307,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [x] Share an ST-LINK with other ST programs
 - [ ] Several cores in one session
 - [ ] RISC-V chips besides those of Espressif
-- [ ] Create and open projects of STM32CubeMX2 *(preview)*
+- [x] Create and open projects of STM32CubeMX2
 - [x] Import STM32CubeIDE, Keil and IAR projects
 - [ ] Power measurement
 - [ ] Instruction trace and code coverage

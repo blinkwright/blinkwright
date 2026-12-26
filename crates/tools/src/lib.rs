@@ -794,9 +794,15 @@ pub fn flash_loaders() -> Vec<PathBuf> {
 
 /// The description for the identifier that a chip gives itself.
 pub fn option_byte_file(device_id: u16) -> Option<PathBuf> {
-    let name = format!("STM32_Prog_DB_{device_id:#05x}.xml");
     let mut files = option_byte_files().into_iter();
-    files.find(|file| file.file_name().is_some_and(|found| found == name.as_str()))
+    files.find(|file| describes(file, device_id))
+}
+
+/// ST writes the letters of the identifier large in some names.
+fn describes(file: &Path, device_id: u16) -> bool {
+    let name = format!("STM32_Prog_DB_{device_id:#05x}.xml");
+    file.file_name()
+        .is_some_and(|found| found.eq_ignore_ascii_case(&name))
 }
 
 /// Descriptions of the registers of chips, in SVD format. They come with
@@ -944,6 +950,13 @@ fn children(folder: &Path, prefix: &str) -> Vec<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn finds_the_file_of_a_chip_with_letters_in_its_identifier() {
+        let file = Path::new("Data_Base/STM32_Prog_DB_0x45A.xml");
+        assert!(describes(file, 0x45A) && !describes(file, 0x45B));
+        assert!(describes(Path::new("STM32_Prog_DB_0x433.xml"), 0x433));
+    }
 
     #[test]
     fn finds_the_packs_of_cubemx2() {

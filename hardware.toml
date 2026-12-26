@@ -95,11 +95,6 @@ board = "nRF54LM20-DK"
 setup = "nrf54-jlink"
 brings = "The larger nRF54L"
 
-[[waiting]]
-board = "NUCLEO-C5A3ZG"
-setup = "stm32-stlink-onboard"
-brings = "STM32C5 with a Cortex-M33, an STLINK-V3, and projects of STM32CubeMX2. Set aside: the USB connection of this board fails"
-
 # What to look at. `by = "command"` is done by `blinkwright test-board`, and
 # `by = "hand"` needs a person, who adds the name to `passed` or `failed`.
 
@@ -1296,3 +1291,21 @@ probe = "J-Link, SEGGER library 10.14"
 speed_khz = 4000
 voltage_mv = 3300
 passed = ["imported-projects"]
+
+[[result]]
+setup = "stm32-stlink-onboard"
+board = "NUCLEO-C5A3ZG"
+date = "2026-12-26"
+version = "0.3.1+50"
+computer = "macos aarch64"
+chip = "STM32C5A3ZG"
+probe = "STLINK-V3, STLINK-V3, firmware J15"
+speed_khz = 4000
+voltage_mv = 3293
+passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoint", "live", "live-memory", "watchpoint", "halt", "peripherals", "options", "swo", "timeline", "fault", "reset", "swo-left", "attach-memory", "attach"]
+
+[result.skipped]
+accesses = "not with this core so far"
+restart = "only for ESP32 so far"
+serial-reset = "only for the USB port of an ESP32"
+threads = "the program has no threads"
