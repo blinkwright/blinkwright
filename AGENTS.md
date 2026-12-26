@@ -73,6 +73,7 @@ The interface is what makes Blinkwright better than other IDEs, so clarity comes
 
   | What changed | What to update |
   | --- | --- |
+  | Anything that users notice, also a corrected error | `CHANGELOG.md` under *Next*, in their words. Add this heading above the newest version if it is missing |
   | A function, or its proof | `features.toml`, then `cargo xtask features` |
   | Work of the roadmap is finished or added | `work` of the step in `features.toml`, then `cargo xtask features` |
   | A test on a real board | `hardware.toml`, then `cargo xtask hardware`, and the boards in `docs/status.md` |

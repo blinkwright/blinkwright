@@ -2,6 +2,16 @@
 
 Each release and what it brings to those who use Blinkwright. The text of a version becomes its notes on GitHub.
 
+## Next
+
+- **Functions come with their parameters.** Choose a suggested function, and its parameters are written too. Tab goes from one to the next.
+- **Problems in the code disturb less.** The explanation appears only when the pointer rests on the problem, and goes away when you type or click.
+- **Change the speed or the port while the serial port is open.** It counts at once, without **Close** and **Open**.
+- **The serial port is free again after you close Blinkwright.** Before, other programs could not open it for up to an hour.
+- **New projects go where the last one went.** The first one is suggested in `blinkwright_projects` in your home folder, or beside the project that is open.
+- **No half projects of STM32CubeMX.** If the package for the chip is missing, the page tells so and has a button that opens STM32CubeMX.
+- **On the start page only the recent projects scroll**, so the actions always stay in sight.
+
 ## 0.3.1
 
 - **Updates install themselves on Windows and Linux too.** Choose **Update**, then **Restart now**. Linux asks for your password. Versions up to 0.3.0 cannot do it, so install this one by hand once more. On Windows, a warning still appears then, see the [installation](https://www.blinkwright.com/docs/#windows).

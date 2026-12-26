@@ -280,7 +280,7 @@ When all three have passed, the job `to-main` moves `main` to the same commit an
 
 A check that was started by hand under **Actions → Check** does not count for `main`, also if it passed. It can try a single system.
 
-If only documents changed, nothing but the generated pages is checked. `.github/code-changed` decides it, and takes any doubt for code. The job `linux` starts nevertheless, because the rule of `main` asks for it, and GitHub takes a skipped job for one that passed. A pull request that is merged by hand waits only for `linux`, so look at the others too.
+If only documents changed, nothing but the generated pages is checked. `.github/code-changed` decides it, and takes any doubt for code. The job `linux` does that, and the other two are skipped. The rule of `main` asks for all three, also before a pull request can be merged by hand, but GitHub takes a skipped job for one that passed.
 
 Compiled dependencies are kept between checks on Linux and macOS. Only `main` can save them for all branches, so those two jobs run there once more when the dependencies have changed. *Release* does not use them, so packages are always built from nothing.
 
