@@ -37,6 +37,14 @@ pub struct JLink {
     monitor: Monitor,
     /// The table of interrupts with which the program was started last.
     vectors: u32,
+    /// Such as the second one of an RP2040, which waits until the program on
+    /// the first one starts it.
+    is_second_core: bool,
+}
+
+/// By SEGGER's name, such as `RP2040_M0_1`.
+fn is_second_core(device: &str) -> bool {
+    device.starts_with("RP2") && device.ends_with("_1")
 }
 
 /// Whether the program is stopped with an exception instead of the core.
@@ -91,6 +99,7 @@ impl JLink {
             breakpoints: HashMap::new(),
             monitor: Monitor::Unwanted,
             vectors: 0,
+            is_second_core: is_second_core(device),
         };
         jlink.library.execute(&format!("device = {device}"))?;
         let interface = match options.interface {
@@ -128,6 +137,19 @@ impl JLink {
             jlink.start_monitor()?;
         }
         Ok(jlink)
+    }
+
+    /// The library fails to write through the second core, and leaves the program
+    /// on the first one stopped.
+    fn needs_first_core(&self) -> Result<()> {
+        if !self.is_second_core {
+            return Ok(());
+        }
+        Err(Error::Unsupported(
+            "the program is written and started through the first core of the chip. Choose that \
+             one, let the program run, then choose this core and attach"
+                .into(),
+        ))
     }
 
     /// The library changes the way only while it halts the core itself. That
@@ -357,12 +379,14 @@ impl Probe for JLink {
         if probe::target::is_read_protected(self) {
             return Err(Error::Locked);
         }
+        self.needs_first_core()?;
         self.library.reset()?;
         self.library.download(elf)?;
         self.reset_and_halt()
     }
 
     fn erase(&mut self) -> Result<()> {
+        self.needs_first_core()?;
         self.library.reset()?;
         self.library.erase()?;
         self.reset_and_halt()
@@ -401,6 +425,18 @@ pub(crate) fn c_string(text: &str) -> Result<CString> {
 
 #[cfg(test)]
 mod tests {
+    use super::is_second_core;
+
+    #[test]
+    fn knows_the_core_that_another_one_starts() {
+        for device in ["RP2040_M0_1", "RP2350_M33_1"] {
+            assert!(is_second_core(device), "{device}");
+        }
+        for device in ["RP2040_M0_0", "nRF52832_xxAA", "STM32H745ZI_M4"] {
+            assert!(!is_second_core(device), "{device}");
+        }
+    }
+
     /// Runs on computers with SEGGER's software, without a probe.
     #[test]
     fn the_library_lists_its_chips() {

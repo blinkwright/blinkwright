@@ -113,6 +113,8 @@ The interface is what makes Blinkwright better than other IDEs, so clarity comes
 - An STM32C5 answers with zeros while its program sleeps, and a program can crash while it is read. `DBG_SLEEP` alone does not help, although the reference manual says so. The clock of LPDMA1 does. A Cortex-M33 has no addresses for single bits, so the core is halted once to switch it on.
 - STM32CubeProgrammer with `mode=HOTPLUG` shows zeros as option bytes, without an error, if an STM32C5 sleeps. Before a change, connect with `mode=NORMAL`, as `crates/probe-stlink/src/programmer.rs` does.
 - Read the reference manual and the errata sheet of the chip before trying things on it. ST's website lets `curl` load them, and `pdftotext` makes them searchable. Then let the chip confirm what they say, with a reset before each try: what ran before changes the result.
+- SEGGER's library cannot write an RP2040 through its second core (`RP2040_M0_1`). It answers with the code -1 and leaves the program on the first core stopped. See `needs_first_core` in `crates/probe-jlink/src/driver.rs`.
+- A halted core of an RP2040 stops the timer for both, unless `DBGPAUSE` is changed. A program that waits on the other core is not broken.
 - The STM32F0 keeps its bus on while it sleeps. Other families were not tried.
 - A Cortex-M0 cannot read words from addresses that are not aligned, and does not tell why it crashed. `crates/engine/src/fault.rs` finds the reason from the instruction.
 - A core does not step away from an address with a breakpoint. The J-Link library and QEMU take care of it, the ST-LINK does not. Step only through `Session::step_core`.

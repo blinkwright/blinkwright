@@ -1309,3 +1309,25 @@ accesses = "not with this core so far"
 restart = "only for ESP32 so far"
 serial-reset = "only for the USB port of an ESP32"
 threads = "the program has no threads"
+
+[[result]]
+setup = "rp2040-jlink"
+board = "Raspberry Pi Pico"
+date = "2026-12-26"
+version = "0.3.1+50"
+computer = "macos aarch64"
+chip = "RP2040_M0_0"
+probe = "J-Link, SEGGER library 10.14"
+speed_khz = 4000
+voltage_mv = 3254
+passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoint", "live", "live-memory", "watchpoint", "halt", "peripherals", "fault", "reset", "attach-memory", "attach"]
+
+[result.skipped]
+accesses = "not with this chip and probe"
+options = "only STM32 chips have them"
+restart = "only for ESP32 so far"
+serial-reset = "only for the USB port of an ESP32"
+swo = "not with this chip and probe"
+swo-left = "not with this chip and probe"
+threads = "the program has no threads"
+timeline = "not with this chip and probe"

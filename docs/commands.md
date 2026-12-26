@@ -1081,7 +1081,9 @@ blinkwright flash                       # writes over USB with picotool
 - Debugging needs a J-Link. The Debug Probe of Raspberry Pi is not supported yet.
 - The LED of a Pico W and Pico 2 W hangs on its radio, so the starter only prints there.
 
-Debugging and writing through a J-Link and the upload over USB were tried with a Raspberry Pi Pico on Windows. The RP2350 was not.
+To look at the second core of an RP2040, write the program and let it run with the first one. Then set `target.chip` to `RP2040_M0_1`, and attach. Breakpoints, steps, the stack and variables work there. Only one core at a time can be debugged. While one of them is halted, the chip also stops its timer, so a `sleep_ms` on the other one waits too. *Restart* resets only the second core, which then waits until the program on the first one starts it again.
+
+Debugging and writing through a J-Link and the upload over USB were tried with a Raspberry Pi Pico on Windows and macOS, the second core only on macOS. The RP2350 was not tried.
 
 ### Building with LLVM
 
