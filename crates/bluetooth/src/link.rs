@@ -82,7 +82,7 @@ impl Link {
     }
 
     fn connect(&mut self) -> io::Result<()> {
-        while_lost(ATTEMPTS, PAUSE, || self.connect_once())
+        while_lost(ATTEMPTS, PAUSE, || self.connect_once()).map_err(ended_at_once)
     }
 
     fn connect_once(&mut self) -> io::Result<()> {
@@ -210,6 +210,19 @@ fn lost() -> io::Error {
     io::Error::new(io::ErrorKind::NotConnected, "the device is gone")
 }
 
+/// So it goes on Windows if the system knows a pairing that the device lost.
+fn ended_at_once(error: io::Error) -> io::Error {
+    match error.kind() {
+        io::ErrorKind::NotConnected => io::Error::new(
+            io::ErrorKind::NotConnected,
+            "each connection ended as soon as it began. If the device was paired, it may have \
+             forgotten that: remove it in the Bluetooth settings of the system, and pair it \
+             again. A program of Zephyr remembers it only with CONFIG_BT_SETTINGS=y",
+        ),
+        _ => error,
+    }
+}
+
 /// Tries again only if the connection got lost. No other error goes away.
 fn while_lost(
     attempts: usize,
@@ -245,5 +258,14 @@ mod tests {
         assert_eq!(count(io::ErrorKind::NotConnected, 2), (true, 3));
         assert_eq!(count(io::ErrorKind::NotConnected, 9), (false, 3));
         assert_eq!(count(io::ErrorKind::NotFound, 9), (false, 1));
+    }
+
+    #[test]
+    fn a_forgotten_pairing_has_a_way_out() {
+        let error = ended_at_once(lost());
+        assert_eq!(error.kind(), io::ErrorKind::NotConnected);
+        assert!(error.to_string().contains("pair it again"), "{error}");
+        let other = ended_at_once(io::Error::other("something else"));
+        assert_eq!(other.to_string(), "something else");
     }
 }

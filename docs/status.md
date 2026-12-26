@@ -36,7 +36,7 @@ Windows 11, without the rights of an administrator.
 - Blinkwright installed the Arm GNU compiler, CMake, Ninja, clangd, LLVM, ST's drivers for 22 families of STM32, the Pico SDK, ESP-IDF, Zephyr and the nRF Connect SDK. Projects were built with all of them.
 - The options, devices and pins of a Zephyr project were read, changed and built.
 - Zephyr's compilers for a RISC-V core were installed, and built a sample of the nRF Connect SDK 3.4.3 for both cores of an nRF54L15. Both ran on its DK.
-- Updates over Bluetooth to an nRF52-DK and an nRF54L15-DK on the command line, and to the nRF54L15-DK also in the window. With this one, some connections ended as soon as they began, so Blinkwright tries again.
+- Updates over Bluetooth to an nRF52-DK and an nRF54L15-DK on the command line, and to the nRF54L15-DK also in the window. With this one, some connections ended as soon as they began, so Blinkwright tries again. A program that asks for pairing was tried on the nRF52-DK, paired with the code that it showed.
 - STM32CubeMX and STM32CubeMX2 created projects, which were built. One of STM32CubeMX ran on its board.
 - `blinkwright find-target` recognised a NUCLEO-F401RE, an ESP32-C6 and the nRF54L15 of a DK at the same time, while their programs ran.
 - A HAL project for the NUCLEO-F401RE sent text over its serial port with ST's driver.
@@ -69,7 +69,7 @@ The [roadmap](roadmap.md) has the work that is left, step by step. The nearest:
 
 1. Try [updates](decisions.md#28-how-blinkwright-updates-itself) on Windows and Linux with the first release after 0.3.1. Sign the [package for Windows](decisions.md#29-the-packages-for-windows-and-linux), and try the one for Linux on a real computer.
 2. An ST-LINK/V2, an STLINK-V3 and an ESP32 with a debug probe on real boards. [hardware.md](hardware.md) lists the boards that wait.
-3. Zephyr: write the program for a core with a debug port of its own, such as in an nRF5340, and try updates over Bluetooth with a paired device.
+3. Zephyr: write the program for a core with a debug port of its own, such as in an nRF5340, and try updates over Bluetooth with a paired device on macOS and Linux.
 4. Git with servers on the internet.
 5. Tests on boards by the community, guided by the window, the command line or an assistant, with a report that the user reads before sending it.
 
