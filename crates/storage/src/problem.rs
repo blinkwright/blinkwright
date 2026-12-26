@@ -36,9 +36,7 @@ fn plain(kind: ErrorKind) -> Option<&'static str> {
             "The file or its folder was moved, renamed or deleted. Look where it is now, or \
              restore it."
         }
-        ErrorKind::PermissionDenied => {
-            "You are not allowed to do this. Check who may read and change the file and its folder."
-        }
+        ErrorKind::PermissionDenied => denied(cfg!(windows)),
         ErrorKind::ReadOnlyFilesystem => {
             "This disk can only be read. Choose a folder on another one."
         }
@@ -59,6 +57,17 @@ fn plain(kind: ErrorKind) -> Option<&'static str> {
         ErrorKind::ResourceBusy | ErrorKind::ExecutableFileBusy => IN_USE,
         _ => return None,
     })
+}
+
+/// Windows gives the same error for a missing right and for a file that another
+/// program keeps open. The one that is quicker to try comes first.
+fn denied(on_windows: bool) -> &'static str {
+    if on_windows {
+        "Another program is using it, or you are not allowed to do this. Close it there and try \
+         again. If that does not help, check who may read and change the file and its folder."
+    } else {
+        "You are not allowed to do this. Check who may read and change the file and its folder."
+    }
 }
 
 /// The number of an error helps only those who write the system.
@@ -112,6 +121,13 @@ mod tests {
         ] {
             assert!(explain(&kind.into()).contains(words), "{kind:?}");
         }
+    }
+
+    #[test]
+    fn names_both_reasons_only_where_the_system_mixes_them() {
+        assert!(denied(true).starts_with("Another program is using it, or you are not allowed"));
+        assert!(denied(true).contains("Close it there"));
+        assert!(!denied(false).contains("program"));
     }
 
     #[test]

@@ -178,6 +178,8 @@ mod tests {
         let waited = start.elapsed();
         drop(blocker);
         assert!(may_be_busy(&error), "{error:?}");
+        let words = explain(&error);
+        assert!(words.starts_with("Another program is using it"), "{words}");
         assert!(waited < Duration::from_secs(2), "{waited:?}");
         assert_eq!(fs::read_to_string(&file).unwrap(), "old");
         assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 1);
