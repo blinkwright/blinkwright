@@ -92,7 +92,7 @@ The [roadmap](roadmap.md) has the work that is left, step by step. The nearest:
 - With two probes that both suit the chip, Blinkwright asks to choose one in the project settings, but does not name them.
 - An ST-LINK of a board that was turned into a J-Link: SEGGER's library asks at each connection to accept its terms of use, unless this is switched off for the day in the same dialog. On Linux it can open behind the window. Blinkwright says so after 5 seconds, and gives up after 3 minutes.
 - A computer that is busy with other work gets the text of the SWO pin and the timeline late, but complete. On an overloaded one, the J-Link of a NUCLEO-F446RE left the USB port.
-- Changes of option bytes were tried only on an STM32F401RE and an STM32F446RE. For the other families, all variants in the files of ST were read as a new chip, and compared with the headers of ST. Those of an STM32C5A3 were read from the chip, not changed.
+- Changes of option bytes were tried only on an STM32F401RE, an STM32F446RE and an STM32C5A3, there with one option of the watchdog. For the other families, all variants in the files of ST were read as a new chip, and compared with the headers of ST.
 - Sharing an ST-LINK was tried on macOS with a NUCLEO-F401RE, a NUCLEO-C5A3ZG and STM32CubeProgrammer, not on Windows and Linux, and not with STM32CubeMonitor.
 
 ### Computer
