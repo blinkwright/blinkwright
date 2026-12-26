@@ -62,6 +62,8 @@ pub struct Session {
     /// Writes the program without debugging.
     writing: bool,
     serial: SerialState,
+    /// How far the update of a device is, or was at the end.
+    updating: Option<api::UpdateProgress>,
     last_build: Option<BuildReport>,
     /// A step or a similar action is on its way, and the old values stay
     /// visible to avoid flicker.
@@ -121,6 +123,7 @@ impl Session {
             building: false,
             writing: false,
             serial: SerialState::default(),
+            updating: None,
             last_build: None,
             moving: false,
             changes: 0,
@@ -446,6 +449,7 @@ impl Session {
                 }
                 self.serial = state;
             }
+            Event::Updating(progress) => self.updating = Some(progress),
             Event::Received(output) => self.serial_text.push(&output.text, None),
             Event::Output(output) => self.output.push(&output.text, None),
             Event::Action(action) if self.is_other(&action.by) => {
@@ -777,6 +781,10 @@ impl Session {
 
     pub fn is_writing(&self) -> bool {
         self.writing
+    }
+
+    pub fn updating(&self) -> Option<api::UpdateProgress> {
+        self.updating
     }
 
     pub fn serial(&self) -> &SerialState {

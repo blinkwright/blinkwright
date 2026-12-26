@@ -1,10 +1,6 @@
 //! Render a snapshot of the editor. Edits to memory regions stay in its undo history.
-use crate::{
-    debug::{Session, size_text},
-    document::Document,
-    files,
-};
-use api::{GetHeap, Heap, StackUse};
+use crate::{debug::size_text, document::Document, files, pages};
+use api::{Heap, StackUse};
 use gpui_kit::{
     component::{
         ActiveTheme as _, Sizable as _, WindowExt as _,
@@ -21,16 +17,11 @@ use project::{
     linker,
     preview::{self, Block},
 };
-use std::{
-    cell::RefCell,
-    rc::{Rc, Weak},
-};
+use std::rc::Rc;
 const LINES_ABOVE: usize = 6;
 
-/// How much of the stack and the heap the chip has in use.
-type Measured = RefCell<Vec<String>>;
-type Comparison = RefCell<Option<Rc<Vec<Block>>>>;
 pub(crate) mod compiler;
+pub(crate) mod map;
 pub(crate) mod memory;
 
 #[derive(Clone)]
@@ -72,55 +63,6 @@ impl Snapshot {
             return Err("The file changed. Reopen the preview and review it again.".into());
         }
         Ok(())
-    }
-
-    fn compare_map(&self, comparison: Weak<Comparison>, window: &mut Window, cx: &mut App) {
-        let snapshot = self.clone();
-        let answer = cx.prompt_for_paths(PathPromptOptions {
-            files: true,
-            directories: false,
-            multiple: false,
-            prompt: Some("Compare with newer map".into()),
-        });
-        let executor = cx.background_executor().clone();
-        window
-            .spawn(cx, async move |cx| {
-                let Ok(Ok(Some(mut paths))) = answer.await else {
-                    return;
-                };
-                let Some(after) = paths.pop() else { return };
-                let before = snapshot.path.clone();
-                let text = snapshot.text.clone();
-                let names = format!("Before: {}\nAfter: {}", before.display(), after.display());
-                let result = executor
-                    .spawn(async move { preview::compare_maps(&before, &text, &after) })
-                    .await;
-                cx.update(|window, cx| {
-                    let Some(page) = comparison.upgrade() else {
-                        return;
-                    };
-                    if snapshot.editor.read(cx).value() != snapshot.text
-                        || !window.has_active_dialog(cx)
-                    {
-                        return;
-                    }
-                    match result {
-                        Ok(mut rows) => {
-                            if rows.is_empty() {
-                                rows.push(Block::Text {
-                                    text: "No output section or memory region changes.".into(),
-                                });
-                            }
-                            rows.insert(0, Block::Text { text: names });
-                            page.replace(Some(Rc::new(rows)));
-                            window.refresh();
-                        }
-                        Err(message) => window.push_notification(Notification::error(message), cx),
-                    }
-                })
-                .ok();
-            })
-            .detach();
     }
 
     /// Closes the preview and shows a line of the source, counted from 1.
@@ -179,39 +121,7 @@ impl Snapshot {
                 .child(text)
                 .into_any_element(),
             Block::Text { .. } => div().text_sm().child(text).into_any_element(),
-            Block::Bank(_) | Block::MapRegion(_) => {
-                let (used, total) = match block {
-                    Block::Bank(s) => (s.assigned, s.bank.length),
-                    Block::MapRegion(s) => (s.run_bytes, s.region.length),
-                    _ => unreachable!(),
-                };
-                let part = relative(used as f32 / total.max(1) as f32);
-                v_flex()
-                    .gap_1()
-                    .pt_2()
-                    .child(
-                        div()
-                            .text_sm()
-                            .child(text.lines().next().unwrap_or_default().to_owned()),
-                    )
-                    .child(
-                        div()
-                            .h(px(6.))
-                            .w_full()
-                            .bg(cx.theme().sidebar)
-                            .child(div().h_full().w(part).bg(cx.theme().success)),
-                    )
-                    .children(
-                        text.lines()
-                            .skip(1)
-                            .map(|line| crate::preferences::controls::muted(line.to_owned(), cx)),
-                    )
-                    .into_any_element()
-            }
-            Block::Code { .. }
-            | Block::MapSection(_)
-            | Block::MapRegionChange(_)
-            | Block::MapSectionChange(_) => div()
+            Block::Code { .. } => div()
                 .text_xs()
                 .bg(cx.theme().sidebar)
                 .p_2()
@@ -238,9 +148,7 @@ impl Snapshot {
                     .on_click(move |_, window, cx| jump(line, window, cx))
                     .into_any_element()
             }
-            Block::Compiler(_) | Block::Region(_) | Block::Placement(_) => {
-                unreachable!("Memory view handles script rows")
-            }
+            _ => unreachable!("Scripts, build files and maps have views of their own"),
         }
     }
 }
@@ -286,12 +194,11 @@ pub fn show(
                             compiler::open(snapshot, options, window, cx);
                         }
                     }
+                    Ok(rows) if is_map(&rows) => {
+                        map::open(snapshot, rows, &session, window, cx);
+                    }
                     Ok(rows) => {
-                        let measured = Rc::new(Measured::default());
-                        if is_map(&rows) {
-                            measure(&session, &measured, window, cx);
-                        }
-                        open_rows(snapshot, title, Rc::new(rows), measured, window, cx);
+                        open_rows(snapshot, title, Rc::new(rows), window, cx);
                     }
                     Err(message) => {
                         window.push_notification(Notification::error(message), cx);
@@ -308,32 +215,6 @@ fn is_map(rows: &[Block]) -> bool {
         rows.first(),
         Some(Block::MapRegion(_) | Block::MapSection(_))
     )
-}
-
-/// Asks the chip only if it is stopped anyway. The answer can come after the
-/// dialog has opened.
-fn measure(session: &Entity<Session>, measured: &Rc<Measured>, window: &mut Window, cx: &mut App) {
-    if !session.read(cx).state().is_halted() {
-        return;
-    }
-    let (measured, handle) = (measured.clone(), window.window_handle());
-    session.update(cx, |session, cx| {
-        session.ask(
-            GetHeap {},
-            move |session, heaps, cx| {
-                let stack = session.stack_use.as_ref().and_then(stack_line);
-                let heaps = heaps.map(|found| found.heaps).unwrap_or_default();
-                *measured.borrow_mut() = stack
-                    .into_iter()
-                    .chain(heaps.iter().map(heap_line))
-                    .collect();
-                cx.defer(move |cx| {
-                    handle.update(cx, |_, window, _| window.refresh()).ok();
-                });
-            },
-            cx,
-        );
-    });
 }
 
 fn stack_line(stack: &StackUse) -> Option<String> {
@@ -367,11 +248,9 @@ fn open_rows(
     snapshot: Snapshot,
     title: &'static str,
     rows: Rc<Vec<Block>>,
-    measured: Rc<Measured>,
     window: &mut Window,
     cx: &mut App,
 ) {
-    let comparison = Rc::new(Comparison::default());
     let is_hex = matches!(rows.first(), Some(Block::Segment { .. }));
     let address = cx.new(|cx| InputState::new(window, cx).placeholder("0x08004000"));
     let base = snapshot.clone();
@@ -382,57 +261,8 @@ fn open_rows(
             }
         })
         .detach();
-    window.open_dialog(cx, move |dialog, window, cx| {
-        let back = comparison.clone();
-        let dialog = dialog.on_cancel(move |_, window, _| {
-            let close = back.take().is_none();
-            window.refresh();
-            close
-        });
-        let comparing = comparison.borrow().is_some();
-        let rows = comparison.borrow().clone().unwrap_or_else(|| rows.clone());
-        let mut body = v_flex()
-            .id("preview")
-            .gap_3()
-            .max_h(window.viewport_size().height - px(205.))
-            .overflow_y_scroll();
-        if is_map(&rows) {
-            let base = snapshot.clone();
-            let target = Rc::downgrade(&comparison);
-            body = body.child(
-                h_flex()
-                    .justify_between()
-                    .gap_3()
-                    .child(crate::preferences::controls::muted(
-                        "Execution addresses only. Heap and stack sizes are static reservations.",
-                        cx,
-                    ))
-                    .child(
-                        Button::new("compare-map")
-                            .small()
-                            .label("Compare with…")
-                            .on_click(move |_, window, cx| {
-                                base.compare_map(target.clone(), window, cx)
-                            }),
-                    ),
-            );
-            let lines = measured.borrow();
-            if !lines.is_empty() {
-                let title = "In use while the program is stopped";
-                body = body.child(
-                    v_flex()
-                        .debug_selector(|| "measured".into())
-                        .flex_none()
-                        .gap_1()
-                        .p_2()
-                        .rounded_md()
-                        .border_1()
-                        .border_color(cx.theme().border)
-                        .child(crate::preferences::controls::muted(title, cx))
-                        .children(lines.iter().map(|line| div().text_sm().child(line.clone()))),
-                );
-            }
-        }
+    crate::pages::open(window, cx, move |dialog, window, cx| {
+        let mut body = v_flex().gap_3();
         if is_hex {
             body = body.child(snapshot.address_line(&address, cx));
         }
@@ -442,19 +272,15 @@ fn open_rows(
         for block in rows.iter() {
             body = body.child(div().flex_none().child(snapshot.row(block, cx)));
         }
-        let title = if comparing {
-            let back = comparison.clone();
-            let top = Button::new("back-to-map")
-                .label("← Back to linker map")
-                .on_click(move |_, window, _| {
-                    back.take();
-                    window.refresh();
-                });
-            body = v_flex().id("map-comparison").gap_3().child(top).child(body);
-            "Linker map comparison"
-        } else {
-            title
-        };
-        dialog.title(title).centered().w(px(790.)).child(body)
+        let page = pages::Page::new(title);
+        let room = window.viewport_size().height - px(112.);
+        let page = page.most(room.min(px(720.))).body([body]).show(cx);
+        dialog
+            .w(pages::WIDE)
+            .centered()
+            .p_0()
+            .close_button(false)
+            .on_ok(|_, _, _| false)
+            .child(page)
     });
 }

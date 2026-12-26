@@ -2,13 +2,14 @@
 //! them.
 
 use std::{
+    collections::{HashMap, HashSet},
     fs, io,
     path::{Path, PathBuf},
 };
 
 use project::Project;
 use serde::Serialize;
-use tools::ZephyrInstallation;
+use tools::{ZephyrBoard, ZephyrInstallation};
 
 /// Folders with samples in an installation.
 const PLACES: [&str; 2] = ["nrf/samples", "zephyr/samples"];
@@ -55,6 +56,70 @@ pub fn find(folder: &Path, board: &str, words: &str) -> Vec<Sample> {
         key(a).cmp(&key(b))
     });
     found
+}
+
+/// In how many samples of one installation each board is named. The makers of
+/// Zephyr build them for the boards that most people have, so it tells which ones
+/// to offer first, also in versions that come later.
+pub fn mentions(installation: &Path, boards: &[ZephyrBoard]) -> HashMap<String, u32> {
+    let mut ids: Vec<_> = boards.iter().map(|board| board.id.as_str()).collect();
+    // The plainest variant comes last, and so stands for the short name.
+    ids.sort_by_key(|id| std::cmp::Reverse(id.len()));
+    // `esp32s3_devkitc/esp32s3/procpu` is also `esp32s3_devkitc_procpu`.
+    let shorts = ids.iter().flat_map(|id| {
+        let mut parts = id.split('/');
+        let board = parts.next().unwrap_or(id).to_owned();
+        let core = parts.nth(1).map(|core| format!("{board}_{core}"));
+        [Some(board), core]
+            .into_iter()
+            .flatten()
+            .map(|name| (name, *id))
+    });
+    let names = ids
+        .iter()
+        .flat_map(|id| [((*id).to_owned(), *id), (file_name(id), *id)]);
+    let known: HashMap<String, &str> = shorts.chain(names).collect();
+    let mut count = HashMap::new();
+    for place in PLACES {
+        count_in(&installation.join(place), 0, &known, &mut count);
+    }
+    count
+}
+
+fn count_in(
+    folder: &Path,
+    depth: usize,
+    known: &HashMap<String, &str>,
+    count: &mut HashMap<String, u32>,
+) {
+    let texts = LISTS.map(|name| fs::read_to_string(folder.join(name)));
+    let texts: Vec<_> = texts.into_iter().flatten().collect();
+    let files = fs::read_dir(folder.join("boards")).into_iter().flatten();
+    let files = files.flatten().map(|file| file.path());
+    let files: Vec<_> = files
+        .filter_map(|file| Some(file.file_stem()?.to_str()?.to_owned()))
+        .collect();
+    let words = texts.iter().flat_map(|text| words(text));
+    let words = words.chain(files.iter().map(String::as_str));
+    let named: HashSet<&str> = words.filter_map(|word| known.get(word).copied()).collect();
+    for board in named {
+        *count.entry(board.to_owned()).or_default() += 1;
+    }
+    if depth < DEEPEST {
+        for folder in folders(folder) {
+            count_in(&folder, depth + 1, known, count);
+        }
+    }
+}
+
+fn folders(folder: &Path) -> impl Iterator<Item = PathBuf> {
+    let entries = fs::read_dir(folder).into_iter().flatten().flatten();
+    let folders = entries.filter(|e| e.file_type().is_ok_and(|kind| kind.is_dir()));
+    folders.map(|entry| entry.path())
+}
+
+fn words(text: &str) -> impl Iterator<Item = &str> {
+    text.split(|c: char| c.is_whitespace() || "\"',[]".contains(c))
 }
 
 /// The sample with this name.
@@ -108,10 +173,8 @@ fn collect(folder: &Path, depth: usize, add: &mut impl FnMut(&Path) -> Option<()
         return;
     }
     if depth < DEEPEST {
-        let entries = fs::read_dir(folder).into_iter().flatten().flatten();
-        let folders = entries.filter(|e| e.file_type().is_ok_and(|kind| kind.is_dir()));
-        for entry in folders {
-            collect(&entry.path(), depth + 1, add);
+        for folder in folders(folder) {
+            collect(&folder, depth + 1, add);
         }
     }
 }
@@ -133,16 +196,18 @@ fn stands_alone(folder: &Path) -> bool {
     })
 }
 
+/// Of the files in a sample that are only for this board.
+fn file_name(board: &str) -> String {
+    board.replace(['/', '@'], "_")
+}
+
 fn knows(folder: &Path, board: &str) -> bool {
     if board.is_empty() {
         return false;
     }
-    let file = board.replace(['/', '@'], "_");
+    let file = file_name(board);
     let own = ["overlay", "conf"].map(|kind| folder.join(format!("boards/{file}.{kind}")));
-    let is_word = |text: String| {
-        let mut words = text.split(|c: char| c.is_whitespace() || "\"',[]".contains(c));
-        words.any(|word| word == board)
-    };
+    let is_word = |text: String| words(&text).any(|word| word == board);
     let texts = LISTS.map(|name| fs::read_to_string(folder.join(name)));
     own.iter().any(|path| path.is_file()) || texts.into_iter().flatten().any(is_word)
 }
@@ -298,6 +363,21 @@ mod tests {
             (light, true)
         );
         assert!(!knows(&root.join(light), "acme_board"));
+
+        write(&format!("{light}/boards/acme_board_cpu.overlay"), "");
+        write("zephyr/samples/basic/boards/other_board.conf", "");
+        let board = |id: &str| ZephyrBoard {
+            id: id.into(),
+            ..ZephyrBoard::default()
+        };
+        let boards = ["acme_board/cpu", "other_board", "third"].map(board);
+        let count = mentions(&root, &boards);
+        // A list and a file of the same sample count once.
+        assert_eq!(count["acme_board/cpu"], 1);
+        write("zephyr/samples/basic/more/tests.yaml", "  - acme_board\n");
+        assert_eq!(mentions(&root, &boards)["acme_board/cpu"], 2);
+        assert_eq!(count["other_board"], 1);
+        assert_eq!(count.get("third"), None);
 
         let folder = create(&root, "mine", &samples[0], "acme_board/cpu").unwrap();
         assert!(folder.join("src/main.c").is_file() && !folder.join("build").exists());

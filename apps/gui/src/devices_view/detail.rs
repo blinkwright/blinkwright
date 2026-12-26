@@ -100,9 +100,13 @@ impl DevicesView {
                     })
                     .when(is_new, |line| {
                         line.child(
-                            Button::new("remove-new").small().label("Remove").on_click(
-                                cx.listener(move |this, _, _, cx| this.remove(&name, cx)),
-                            ),
+                            Button::new("remove-new")
+                                .small()
+                                .icon(crate::pages::Act::Remove.icon())
+                                .label("Remove")
+                                .on_click(
+                                    cx.listener(move |this, _, _, cx| this.remove(&name, cx)),
+                                ),
                         )
                     })
                     .child(
@@ -237,7 +241,7 @@ impl DevicesView {
 
     fn connect(&self, device: &Device, cx: &mut Context<Self>) -> Div {
         let (name, bus) = (device.name.clone(), device.bus.clone());
-        let label = format!("Connect a part to {name}…");
+        let label = format!("Connect a part to {name}");
         h_flex().flex_none().child(
             Button::new("connect-part")
                 .icon(IconName::Plus)

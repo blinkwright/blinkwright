@@ -94,7 +94,7 @@ pub fn read(path: &Path) -> Result<String, String> {
     let mut source = String::new();
     fs::File::open(path)
         .and_then(|f| f.take(16 * 1024 * 1024 + 1).read_to_string(&mut source))
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| storage::explain(&e))?;
     if source.len() > 16 * 1024 * 1024 {
         return Err("Choose a file up to 16 MiB.".into());
     }

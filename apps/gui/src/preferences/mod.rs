@@ -46,8 +46,9 @@ pub fn init(path: Option<PathBuf>, cx: &mut App) {
             problem = Some(
                 format!(
                     "The settings file could not be read, so the defaults are in use. \
-                     The old file is now {}. {error}",
-                    kept.display()
+                     The old file is now {}. {}",
+                    kept.display(),
+                    storage::explain(&error)
                 )
                 .into(),
             );
@@ -85,7 +86,7 @@ pub fn change(window: &mut Window, cx: &mut App, change: impl FnOnce(&mut Settin
     };
     preferences.settings = settings;
     if let Err(error) = result {
-        let message = format!("Cannot save the settings: {error}");
+        let message = format!("Cannot save the settings. {}", storage::explain(&error));
         window.push_notification(Notification::error(message), cx);
     }
     apply_theme(window, cx);

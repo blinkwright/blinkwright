@@ -8,8 +8,11 @@
 | [freertos](freertos) | Emulated STM32F407 | Threads of FreeRTOS. The first build downloads the kernel |
 | [threadx](threadx) | Emulated STM32F407 | Threads of ThreadX. The first build downloads the kernel |
 | [zephyr](zephyr) | Emulated Arm board, or any board of Zephyr. Tested on the nRF52-DK and the nRF54L15-DK | Threads of Zephyr |
+| [zephyr-update](zephyr-update) | Emulated Arm board, with MCUboot | Updates of a running program with MCUmgr. Build it with `west build --sysbuild -b mps2/an385`. Zephyr needs its modules `mcuboot` and `zcbor` |
 | [esp-idf](esp-idf) | Emulated ESP32-C3, or any ESP32 | Threads and a crash on an ESP32. Change `chip` for another one, and delete `sdkconfig` and `build` |
 
 [loader](loader) is no program: it describes a simulated external flash for the tests.
+
+[zephyr-update](zephyr-update) starts only with its bootloader, as `crates/mcumgr/tests/zephyr.rs` does it.
 
 All others work with `blinkwright test-board`.

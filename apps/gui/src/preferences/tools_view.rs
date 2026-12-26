@@ -317,7 +317,11 @@ impl ToolsView {
                     Ok(_) => cx.update_global::<Preferences, _>(|_, _| {}),
                     Err(_) if progress.cancelled.load(Ordering::Relaxed) => {}
                     Err(error) => {
-                        this.problem = Some(format!("{} was not installed: {error}", tool.name()))
+                        this.problem = Some(format!(
+                            "{} was not installed. {}",
+                            tool.name(),
+                            storage::explain(&error)
+                        ))
                     }
                 }
                 cx.notify();
@@ -399,8 +403,8 @@ impl ToolsView {
         };
         let open = |_: &ClickEvent, window: &mut Window, cx: &mut App| {
             let program = client::cubemx::find_program(false);
-            let started =
-                program.and_then(|program| tools::start(&program).map_err(|e| e.to_string()));
+            let started = program
+                .and_then(|program| tools::start(&program).map_err(|e| storage::explain(&e)));
             let note = match started {
                 Ok(()) => Notification::info(
                     "In STM32CubeMX, choose Help → Manage embedded software packages.",
@@ -426,7 +430,7 @@ impl ToolsView {
             .child(
                 Button::new("cube-packages")
                     .small()
-                    .icon(IconName::ExternalLink)
+                    .icon(crate::pages::Act::Website.icon())
                     .label("Open STM32CubeMX")
                     .on_click(open),
             )
@@ -437,13 +441,14 @@ impl ToolsView {
         match tools::download(tool) {
             Some(download) => button
                 .when(!tool.is_optional(), |button| button.primary())
+                .icon(crate::pages::Act::Install.icon())
                 .label(match download.size {
                     0 => "Install".to_owned(),
                     size => format!("Install ({} MB)", megabytes(size)),
                 })
                 .on_click(cx.listener(move |this, _, _, cx| this.install(vec![tool], cx))),
             None => button
-                .icon(IconName::ExternalLink)
+                .icon(crate::pages::Act::Website.icon())
                 .label("Website")
                 .on_click(move |_, _, cx| cx.open_url(tool.website())),
         }
@@ -620,6 +625,7 @@ impl Render for ToolsView {
             Button::new("install-all")
                 .small()
                 .primary()
+                .icon(crate::pages::Act::Install.icon())
                 .label(format!("Install all ({} MB)", megabytes(size)))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     let tools = missing.iter().map(|(tool, _)| *tool).collect();

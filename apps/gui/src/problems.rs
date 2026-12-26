@@ -141,7 +141,7 @@ pub fn panel(
                                 let (path, on_open) = (path.clone(), on_open.clone());
                                 Button::new(("correct", index))
                                     .xsmall()
-                                    .label("Fix…")
+                                    .label("Fix")
                                     .tooltip_with_action(
                                         "Show the corrections",
                                         &ToggleCodeActions,

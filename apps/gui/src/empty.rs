@@ -100,7 +100,7 @@ impl Workbench {
             card(
                 "debug-project",
                 Symbol::Play,
-                "Debug",
+                "Start debugging",
                 "Build, write to the chip and stop at main.",
                 Some(Box::new(RunOrHalt)),
                 cx,

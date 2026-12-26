@@ -178,6 +178,20 @@ pub fn move_to_trash(path: &Path) -> Result<(), trash::Error> {
     context.delete(path)
 }
 
+/// The trash of each system has errors of its own, some with a number.
+pub fn why_not_deleted(error: &trash::Error) -> String {
+    match error {
+        trash::Error::Os { description, .. } | trash::Error::Unknown { description } => {
+            storage::explain(&io::Error::other(description.clone()))
+        }
+        trash::Error::CouldNotAccess { .. } | trash::Error::CanonicalizePath { .. } => {
+            storage::explain(&io::ErrorKind::NotFound.into())
+        }
+        trash::Error::TargetedRoot => "This is a whole disk. Choose a folder in it.".into(),
+        _ => "The trash does not take it. Delete it with the file manager of your system.".into(),
+    }
+}
+
 /// Reads a text file. Binary files are refused rather than shown damaged.
 pub fn read(path: &Path) -> io::Result<String> {
     let data = fs::read(path)?;

@@ -31,7 +31,7 @@ impl Workbench {
         let allow = Button::new("allow-long-paths")
             .small()
             .primary()
-            .label("Allow long paths…")
+            .label("Allow long paths")
             .on_click(cx.listener(|this, _, window, cx| this.ask_for_long_paths(window, cx)));
         let line = h_flex()
             .flex_none()

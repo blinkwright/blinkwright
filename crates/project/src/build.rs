@@ -201,7 +201,7 @@ fn read_presets(path: &Path) -> Result<String, String> {
     let mut text = String::new();
     fs::File::open(path)
         .and_then(|file| file.take(1024 * 1024 + 1).read_to_string(&mut text))
-        .map_err(|e| format!("Cannot read CMakePresets.json ({e})."))?;
+        .map_err(|e| format!("Cannot read CMakePresets.json. {}", storage::explain(&e)))?;
     if text.len() > 1024 * 1024 {
         return Err("Choose a CMakePresets.json up to 1 MiB.".into());
     }
@@ -212,7 +212,7 @@ pub fn select_build_profile(folder: &Path, name: &str, program: &str) -> Result<
     if system(folder) == System::Zephyr {
         return crate::profiles::choose(folder, name);
     }
-    let mut project = Project::load(folder).map_err(|e| e.to_string())?;
+    let mut project = Project::load(folder).map_err(|e| storage::explain(&e))?;
     let profiles = build_profiles(folder, &project)?;
     let profile = profiles
         .iter()
@@ -248,7 +248,7 @@ pub fn select_build_profile(folder: &Path, name: &str, program: &str) -> Result<
     }
     project.build.command = profile.command.clone();
     project.build.program = program.into();
-    project.save(folder).map_err(|e| e.to_string())?;
+    project.save(folder).map_err(|e| storage::explain(&e))?;
     Ok(true)
 }
 

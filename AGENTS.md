@@ -58,11 +58,17 @@ The interface is what makes Blinkwright better than other IDEs, so clarity comes
 - Two people use each page. A beginner needs one clear next step, a safe default and no unknown word without an explanation. A professional needs versions, paths and commands one click away, and no step that cannot be skipped. Walk through a new page as both.
 - Whatever a project needs, such as a compiler, a package or an SDK, can be installed from the window. Never end with "open a terminal".
 - The user must understand a dialog without reading all of it. Ask with `Question` in `apps/gui/src/question.rs`: old and new value large, what is lost in red with an icon, then warnings, then the way back.
-- One dialog at a time. If a dialog needs one more answer, it changes its content and has a Back button. Only a short question may appear above a dialog.
+- Only one dialog can be seen, also when it asks something. Open each with `open` or `open_alert` of `apps/gui/src/pages.rs`: a dialog above another takes its place and has a Back button. Clippy refuses any other way.
+- A new page is made with `Page` from the same file: a sentence that tells how things stand, then the content, and the one next step at the bottom right. Paths, versions and technical names go under Details, which stays open for those who opened it. After an action, the page offers what comes next. `images_view.rs` is the example.
+- What stands first in a long list is counted from what is installed, never written down by name. See [decision 37](docs/decisions.md#37-the-order-of-boards-is-counted).
+- A field or a switch needs a contrast of 3 to its background, and text 4.5. Colours come only from `theme.json`, and a state is never told by its colour alone.
 - A headline says enough to decide, and one short sentence below it explains. Never write a paragraph of equal grey text.
 - Warnings and errors use `note` or `notice` from the same file, not only coloured text.
 - What the user looks for has the strongest contrast. Grey is for names and hints that can be skipped.
 - A button says what it does. It is red only if something is lost, and then Enter does not choose it.
+- The colour of the main button belongs to the next step, and there is one at most. `Close`, `Cancel` and `Back` never have it.
+- A button has no dots at its end. They stay in menus, and in texts that say what is going on, such as `Checking…`.
+- Only a button of the kinds in `Act` of `pages.rs` has an icon beside its word: add, build, choose a file, install, remove, open a website. A new kind goes there first. What stands in each line, such as `Change size`, has none, except `Remove`.
 - Look at a picture in the dark and in the light theme before it is done.
 
 ## Rules for the documents
@@ -120,6 +126,9 @@ The interface is what makes Blinkwright better than other IDEs, so clarity comes
 - An engine keeps running after its window or command ends. Stop the old one after a new build, or it still answers: `pkill -f "blinkwright engine"` and `pkill -9 -f "blinkwright-gui engine"`. Without `-9` the one of the window stays.
 - `blinkwright run --wait` waits forever if the program never stops. Scripts need a time limit.
 - An icon that is not listed in `icon_assets!` of `apps/gui/src/assets.rs` stays invisible, without a word.
+- A hidden dialog still has its `debug_bounds`, only its content has none. Tests that look whether a dialog is seen ask for something inside it.
+- The help of the editor under the pointer lies above dialogs, also if its answer comes late. `Opened` in `apps/gui/src/pages.rs` closes it.
+- Zephyr 4.4 and older hide the binding of a node as `_binding`. `binding` in `crates/engine/src/devicetree/read.py` reads both. Try changes of this file with a project of the nRF Connect SDK too.
 - `InputState::set_value` tells nobody that the text changed. Tests that search type the text with `simulate_input`.
 - In files that import `gpui_kit::*`, tests with `use super::*` fail with "recursion limit reached". Name what the test needs.
 - Tests of the window need `cx.executor().allow_parking()`. Keys with `secondary-` crash, so use `main_key!`.
@@ -131,6 +140,11 @@ The interface is what makes Blinkwright better than other IDEs, so clarity comes
 - QEMU 9.2.4 and 8.2.6 hang at the first data breakpoint. Blinkwright refuses versions before 10. The tests with the emulated chip pass with 10.2.1 and 11.
 - `stdio.h` of newer Arm GNU compilers no longer brings `sys/types.h`. All projects of older versions of STM32CubeIDE then fail in `sysmem.c`. The import adds the header in `CMakeLists.txt`.
 - The same holds for `sysbuild/mcuboot.overlay`: MCUboot keeps its old partitions, the program moves, and the chip does not start it. `bootloader_lacks_overlay` in `crates/engine/src/devicetree` lets the build begin anew. This file also replaces the overlay of MCUboot itself.
+- QEMU loads the files of `-kernel` and `loader` again at each reset, which undoes what MCUboot swapped. Give the board a `memory-backend-file` instead, see `crates/mcumgr/tests/zephyr.rs`.
+- `CONFIG_MCUMGR` needs the module `zcbor`, and Zephyr switches it off without a word if the module is missing.
+- Zephyr 3.7 writes `passed` into `twister.json` also for tests that it only built. Look at `runnable`. Only Zephyr 4.5 and newer know `tests.yaml`, the older ones want `testcase.yaml`.
+- Ninja gives each of its commands a process group of its own, so killing the group of a build leaves them. See `stop_tree` in `crates/engine/src/build.rs`.
+- The test with Twister is skipped until `blinkwright tests run` has installed its packages once.
 - `west build --sysbuild` changes nothing in a build folder that was made without it, and says nothing. Only `-p always` does. See `west` in `crates/project/src/profiles.rs`.
 - Zephyr finds the module around a project only in a workspace of west. The build names it in `EXTRA_ZEPHYR_MODULES`, or options and drivers of the module are missing.
 - A message that is pushed while the window is still being made ends the program: `push_notification` needs the finished window. Push it from a task, as `start` in `apps/gui/src/updating.rs` does.

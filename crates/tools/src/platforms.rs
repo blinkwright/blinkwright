@@ -22,7 +22,7 @@ const ZEPHYR_RELEASE: &str = "v4.5.1";
 /// What Nordic's chips need, and the parts that many programs use. The drivers
 /// of other vendors are large. The documents tell how to add them.
 const ZEPHYR_MODULES: &str = "-.*,+cmsis,+cmsis_6,+hal_nordic,+segger,+mcuboot,+littlefs,\
-    +mbedtls,+tf-psa-crypto";
+    +mbedtls,+tf-psa-crypto,+zcbor";
 /// The Python packages for builds. `west packages` would also install those
 /// that check changes of Zephyr itself. One of them has to be compiled on
 /// Linux, and that fails without the headers of Python.
@@ -574,7 +574,9 @@ fn stop(id: u32) {
         command
     } else {
         let mut command = Command::new("kill");
-        command.arg("-KILL").args(family(id));
+        command
+            .arg("-KILL")
+            .args(process_family(id).iter().map(u32::to_string));
         command
     };
     command.stdout(Stdio::null()).stderr(Stdio::null());
@@ -582,16 +584,20 @@ fn stop(id: u32) {
 }
 
 /// The process and all below it.
-fn family(id: u32) -> Vec<String> {
-    let mut found = vec![id.to_string()];
+pub fn process_family(id: u32) -> Vec<u32> {
     let list = Command::new("ps").args(["-A", "-o", "pid=,ppid="]).output();
     let list = list.map_or_else(|_| Vec::new(), |list| list.stdout);
     let list = String::from_utf8_lossy(&list);
+    let pairs = list.lines().filter_map(|line| {
+        let (child, parent) = line.trim().split_once(' ')?;
+        Some((child.parse().ok()?, parent.trim().parse().ok()?))
+    });
+    let pairs: Vec<(u32, u32)> = pairs.collect();
+    let mut found = vec![id];
     let mut next = 0;
-    while let Some(parent) = found.get(next).cloned() {
-        let pairs = list.lines().filter_map(|line| line.trim().split_once(' '));
-        let children = pairs.filter(|(_, above)| above.trim() == parent);
-        found.extend(children.map(|(child, _)| child.to_owned()));
+    while let Some(parent) = found.get(next).copied() {
+        let children = pairs.iter().filter(|(_, above)| *above == parent);
+        found.extend(children.map(|(child, _)| *child));
         next += 1;
     }
     found

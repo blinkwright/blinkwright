@@ -1,9 +1,10 @@
 //! Writes the built program as HEX and BIN files.
-use crate::preferences::controls::{choice, muted, row, switch, text_field};
-use crate::question::{Tone, notice};
+use crate::pages::{Page, facts, shows_details};
+use crate::preferences::controls::{choice, row, switch, text_field};
+use crate::question::{Tone, note};
 use gpui_kit::{
     component::{
-        ActiveTheme as _, Disableable as _, Sizable as _, WindowExt as _,
+        Disableable as _, Sizable as _, WindowExt as _,
         button::{Button, ButtonVariants as _},
         h_flex,
         input::{InputEvent, InputState},
@@ -59,9 +60,9 @@ pub(crate) fn open(
         }
     });
     let content = view.clone();
-    window.open_dialog(cx, move |dialog, _, _| {
+    crate::pages::open(window, cx, move |dialog, _, _| {
         dialog
-            .w(px(640.))
+            .w(crate::pages::WIDTH)
             .centered()
             .p_0()
             .close_button(false)
@@ -179,98 +180,73 @@ impl ExportView {
         )
     }
 
-    /// What will be written, and what is lost by it.
-    fn summary(&self, cx: &App) -> Vec<String> {
-        let mut lines = vec![format!(
-            "{} from {:#010X} to {:#010X}",
-            bytes(self.image.len()),
-            self.image.address(),
-            self.image.end() - 1
-        )];
-        if self.bin {
-            lines.push(format!(
-                "A BIN file does not contain its address. Write it to {:#010X}.",
-                self.image.address()
-            ));
-        }
+    /// Whether something is lost, and what comes out.
+    fn status(&self, page: Page, cx: &App) -> Page {
         let old = self.files(cx).into_iter().filter(|file| file.exists());
         let old: Vec<_> = old.map(|file| short(&self.root, &file)).collect();
-        if !old.is_empty() {
-            lines.push(format!("Replaces {}", old.join(" and ")));
+        let size = bytes(self.image.len());
+        if self.files(cx).is_empty() {
+            return page.status(Tone::Info, "Choose at least one kind of file", "", cx);
         }
-        lines
+        if !old.is_empty() {
+            let headline = format!("This replaces {}", old.join(" and "));
+            return page.status(Tone::Warning, headline, "", cx);
+        }
+        let detail = format!("{size}, as it was built last.");
+        page.status(Tone::Good, "Your program is ready to export", detail, cx)
     }
 
-    fn buttons(&self, cx: &Context<Self>) -> Div {
-        h_flex()
-            .border_t_1()
-            .border_color(cx.theme().border)
-            .pt_3()
-            .gap_2()
-            .justify_end()
-            .child(
-                Button::new("export-cancel")
-                    .label("Cancel")
-                    .on_click(|_, window, cx| window.close_dialog(cx)),
-            )
-            .child(
-                Button::new("export-write")
-                    .primary()
-                    .label("Export")
-                    .disabled(!self.hex && !self.bin)
-                    .on_click(cx.listener(|this, _, window, cx| this.finish(window, cx))),
-            )
+    /// Addresses and where the bytes come from.
+    fn details(&self, cx: &App) -> Div {
+        let sources = self.image.sources.iter().map(|one| short(&self.root, one));
+        let sources = sources.collect::<Vec<_>>().join(" + ");
+        let (first, last) = (self.image.address(), self.image.end() - 1);
+        let place = format!("{first:#010X} – {last:#010X}");
+        facts([("From", sources.as_str()), ("Addresses", &place)], cx)
     }
 }
 
 impl Render for ExportView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let sources = self.image.sources.iter().map(|s| short(&self.root, s));
-        let sources = sources.collect::<Vec<_>>().join(" + ");
         let hex = self.toggle("export-hex", self.hex, |this, on| this.hex = on, cx);
         let bin = self.toggle("export-bin", self.bin, |this, on| this.bin = on, cx);
-        let gaps = self.bin && self.image.gaps() > 0;
-        let summary = self.summary(cx);
+        let has_details = shows_details(cx);
+        let has_gaps = has_details && self.bin && self.image.gaps() > 0;
         let folder = h_flex()
             .gap_3()
             .child(
-                muted(short(&self.root, &self.folder), cx)
+                div()
+                    .text_sm()
                     .max_w(px(300.))
-                    .truncate(),
+                    .truncate()
+                    .child(short(&self.root, &self.folder)),
             )
             .child(
                 Button::new("export-folder")
                     .small()
-                    .label("Choose…")
+                    .icon(crate::pages::Act::Choose.icon())
+                    .label("Choose")
                     .on_click(cx.listener(|this, _, window, cx| this.choose_folder(window, cx))),
             );
-        v_flex()
-            .p_5()
-            .gap_3()
-            .child(
-                v_flex()
-                    .gap_1()
-                    .child(
-                        div()
-                            .text_lg()
-                            .font_weight(FontWeight::MEDIUM)
-                            .child("Export firmware"),
-                    )
-                    .child(muted(format!("From {sources}, as it was built last"), cx)),
-            )
+        let form = v_flex()
+            .flex_none()
             .child(row(
-                "Intel HEX",
-                Some("Contains addresses. Best for programmers and for sharing."),
+                "HEX file",
+                Some("The usual choice. It also says where each byte belongs."),
                 hex,
                 cx,
             ))
             .child(row(
-                "Binary (BIN)",
+                "BIN file",
                 Some("Only the bytes, for bootloaders and updates."),
                 bin,
                 cx,
             ))
-            .children(gaps.then(|| {
+            .children(self.bin.then(|| {
+                let place = format!("Write the BIN file to {:#010X}", self.image.address());
+                note(Tone::Info, place, "The file itself does not say it.", cx).my_2()
+            }))
+            .children(has_gaps.then(|| {
                 row(
                     "Fill gaps in BIN with",
                     Some("Erased flash reads as 0xFF."),
@@ -280,24 +256,23 @@ impl Render for ExportView {
             }))
             .child(text_field(
                 "File name",
-                "Without an extension.",
+                "Without an ending.",
                 &self.name,
                 cx,
             ))
-            .child(row("Folder", None, folder, cx))
-            .child(
-                v_flex()
-                    .gap_1()
-                    .p_3()
-                    .rounded_md()
-                    .bg(cx.theme().sidebar)
-                    .children(summary.into_iter().map(|line| div().text_sm().child(line))),
-            )
-            .children(
-                self.error
-                    .clone()
-                    .map(|why| notice(Tone::Danger, why, cx).flex_none()),
-            )
-            .child(self.buttons(cx))
+            .child(row("Folder", None, folder, cx));
+        let write = Button::new("export-write")
+            .primary()
+            .label("Export")
+            .disabled(!self.hex && !self.bin)
+            .on_click(cx.listener(|this, _, window, cx| this.finish(window, cx)));
+        self.status(Page::new("Export firmware"), cx)
+            .problem(self.error.clone())
+            .body([form])
+            .body(has_details.then(|| self.details(cx)))
+            .details(cx)
+            .cancels()
+            .button(write)
+            .show(cx)
     }
 }

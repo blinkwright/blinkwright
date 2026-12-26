@@ -62,6 +62,14 @@ impl Program {
         }
     }
 
+    /// Without a folder, a time limit or a rule of its own.
+    pub fn is_plain(&self) -> bool {
+        let usual = Self::new(Vec::new());
+        self.cwd.is_none()
+            && self.timeout_seconds == usual.timeout_seconds
+            && self.on_failure == usual.on_failure
+    }
+
     fn check(&self) -> Result<(), String> {
         if self.args.is_empty() {
             return Err("Give each hook an absolute program path.".into());
@@ -86,6 +94,15 @@ impl Program {
 }
 
 impl Stage {
+    /// One plain program stays the single array that older versions wrote.
+    pub fn from_programs(mut programs: Vec<Program>) -> Self {
+        match programs.as_mut_slice() {
+            [] => Self::default(),
+            [one] if one.is_plain() => Self::Single(std::mem::take(&mut one.args)),
+            _ => Self::Ordered(programs),
+        }
+    }
+
     pub fn len(&self) -> usize {
         match self {
             Self::Single(args) => usize::from(!args.is_empty()),
@@ -213,6 +230,23 @@ mod tests {
             assert!(Hooks::parse(bad).is_err());
         }
         assert!(Hooks::parse("").unwrap().is_empty());
+    }
+
+    #[test]
+    fn one_plain_program_is_kept_as_before() {
+        let args = vec!["/bin/echo".to_owned()];
+        let plain = Program::new(args.clone());
+        assert_eq!(Stage::from_programs(Vec::new()), Stage::default());
+        let one = Stage::from_programs(vec![plain.clone()]);
+        assert_eq!(one, Stage::Single(args));
+        let mut slow = plain.clone();
+        slow.timeout_seconds = 600;
+        let stage = Stage::from_programs(vec![slow.clone()]);
+        assert_eq!(stage, Stage::Ordered(vec![slow.clone()]));
+        assert_eq!(
+            Stage::from_programs(vec![slow, plain]).programs()[0].timeout_seconds,
+            600
+        );
     }
 
     #[test]

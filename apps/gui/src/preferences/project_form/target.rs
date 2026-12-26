@@ -195,7 +195,7 @@ impl ProjectForm {
             let (project, imports) = (self.project.clone(), self.imports.clone());
             option(
                 "import-project",
-                format!("Import from {}…", import_view::tools(&imports)),
+                format!("Import from {}", import_view::tools(&imports)),
                 Some("See first what is added to this folder".into()),
                 false,
                 move |window, cx| {
@@ -284,12 +284,15 @@ impl ProjectForm {
                     )
                     .child(Finder::button(&self.finder, cx))
                     .when(self.system == System::Zephyr, |line| {
-                        line.child(editor(
-                            "Create your own board…",
-                            Page::Target,
-                            || Box::new(crate::CreateBoard),
-                            &self.session,
-                        ))
+                        line.child(
+                            editor(
+                                "Create your own board",
+                                Page::Target,
+                                || Box::new(crate::CreateBoard),
+                                &self.session,
+                            )
+                            .icon(crate::pages::Act::Add.icon()),
+                        )
                     }),
             )
             .children(Finder::results(&self.finder, cx))

@@ -135,7 +135,7 @@ impl ProjectForm {
             return div().into_any_element();
         };
         let open = editor(
-            "Change the memory…",
+            "Change the memory",
             Page::Memory,
             || Box::new(crate::ShowMemory),
             &self.session,
@@ -166,7 +166,7 @@ impl ProjectForm {
     pub fn options(&self, cx: &mut Context<Self>) -> AnyElement {
         let options = &self.parts.options;
         let open = editor(
-            "Change the options…",
+            "Change the options",
             Page::Options,
             || Box::new(crate::ShowBuildOptions),
             &self.session,
@@ -187,13 +187,13 @@ impl ProjectForm {
     pub fn devices(&self, cx: &mut Context<Self>) -> AnyElement {
         let overlays = &self.parts.overlays;
         let open = editor(
-            "Change devices and pins…",
+            "Change devices and pins",
             Page::Devices,
             || Box::new(crate::ShowDevices),
             &self.session,
         );
         let divide = editor(
-            "Divide the flash…",
+            "Divide the flash",
             Page::Devices,
             || Box::new(crate::ShowMemory),
             &self.session,

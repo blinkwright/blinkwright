@@ -3,7 +3,7 @@
 
 use gpui_kit::{
     component::{
-        Disableable as _, Icon, IconName, Sizable as _, WindowExt as _,
+        ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, WindowExt as _,
         button::{Button, ButtonVariants as _},
         h_flex,
         notification::Notification,
@@ -180,10 +180,13 @@ pub fn open(page: Page, session: &Entity<Session>, window: &mut Window, cx: &mut
             packages: None,
         }
     });
-    // Two columns of names need more room.
-    let width = if is_project { px(940.) } else { px(820.) };
-    window.open_dialog(cx, move |dialog, _, _| {
-        dialog.w(width).p_0().child(view.clone())
+    crate::pages::open(window, cx, move |dialog, _, _| {
+        dialog
+            .w(crate::pages::WIDE)
+            .centered()
+            .p_0()
+            .close_button(false)
+            .child(view.clone())
     });
 }
 
@@ -223,16 +226,14 @@ impl SettingsView {
     }
 
     /// The way to the other dialog.
-    fn other(&self, cx: &mut Context<Self>) -> Option<Button> {
+    fn other(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
         let has_folder = self.session.read(cx).project().read(cx).folder().is_some();
         let (label, page) = match self.project {
-            Some(_) => ("Blinkwright settings…", Page::Appearance),
-            None => ("Project settings…", Page::Target),
+            Some(_) => ("Blinkwright settings", Page::Appearance),
+            None => ("Project settings", Page::Target),
         };
         let session = self.session.clone();
-        let button = Button::new("other-settings").ghost().small().label(label);
-        // Otherwise it has the focus at first, and Enter leaves the dialog.
-        let button = button.tab_stop(false);
+        let button = nav_item("other-settings", IconName::Settings, label, false, cx);
         (has_folder || self.project.is_some()).then(|| {
             button.on_click(move |_, window, cx| {
                 window.close_dialog(cx);
@@ -300,23 +301,40 @@ impl Render for SettingsView {
                     .id("settings-page")
                     .flex_1()
                     .min_h_0()
+                    .mx(-crate::pages::RING)
+                    .px(crate::pages::RING)
                     .when(scrolls, |page| page.overflow_y_scroll())
                     .child(content),
             )
-            .when(own, |page| {
-                page.child(
-                    h_flex().pt_3().child(
-                        Button::new("defaults")
-                            .ghost()
-                            .small()
-                            .label("Restore defaults")
-                            .disabled(!changed)
-                            .on_click(|_, window, cx| {
-                                change(window, cx, |settings| *settings = defaults(settings));
-                            }),
+            .child(
+                h_flex()
+                    .mt_3()
+                    .pt_3()
+                    .gap_2()
+                    .border_t_1()
+                    .border_color(cx.theme().border)
+                    .child(
+                        div()
+                            .flex_1()
+                            .child(muted("Changes are saved at once.", cx)),
+                    )
+                    .when(own, |bar| {
+                        bar.child(
+                            Button::new("defaults")
+                                .ghost()
+                                .label("Restore defaults")
+                                .disabled(!changed)
+                                .on_click(|_, window, cx| {
+                                    change(window, cx, |settings| *settings = defaults(settings));
+                                }),
+                        )
+                    })
+                    .child(
+                        Button::new("close-settings")
+                            .label("Close")
+                            .on_click(|_, window, cx| window.close_dialog(cx)),
                     ),
-                )
-            });
+            );
         let nav = self.nav(cx).into_any_element();
         two_columns(nav, page, cx)
     }

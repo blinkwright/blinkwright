@@ -472,8 +472,9 @@ impl Workbench {
                 && let Err(error) = files::move_to_trash(&path)
             {
                 let message = format!(
-                    "Nothing more was discarded. The trash refused {}: {error}",
-                    file_name(&path)
+                    "Nothing more was discarded, because of {}. {}",
+                    file_name(&path),
+                    files::why_not_deleted(&error)
                 );
                 window.push_notification(Notification::error(message), cx);
                 self.git.update(cx, |git, cx| git.refresh(cx));
@@ -524,7 +525,7 @@ impl Workbench {
             name.chars().map(escape).collect::<String>()
         ));
         if let Err(error) = files::write(&file, &text) {
-            let message = format!("Cannot write .gitignore: {error}");
+            let message = format!("Cannot write .gitignore. {}", storage::explain(&error));
             window.push_notification(Notification::error(message), cx);
         }
         self.refresh(window, cx);

@@ -1,7 +1,9 @@
 //! What takes the flash and the RAM of the built program.
 use crate::{
     debug::mono,
+    pages,
     preferences::controls::{choice, muted},
+    question::Tone,
 };
 use gpui_kit::{
     assets::IconName,
@@ -135,9 +137,9 @@ pub(crate) fn open(
         }
     });
     let content = view.clone();
-    window.open_dialog(cx, move |dialog, _, _| {
+    crate::pages::open(window, cx, move |dialog, _, _| {
         dialog
-            .w(px(792.))
+            .w(crate::pages::WIDE)
             .centered()
             .p_0()
             .close_button(false)
@@ -497,17 +499,11 @@ fn size_cell(text: String) -> Div {
 impl Render for SizeView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let report = &self.sizes.report;
-        let total = format!(
-            "{}   ·   {} in flash   ·   {} of RAM before the program runs",
-            self.program,
-            bytes(report.flash),
-            bytes(report.ram)
-        );
         let view = cx.entity();
-        let mut pages = vec![Page::Symbols, Page::Files, Page::Stack];
+        let mut tabs = vec![Page::Symbols, Page::Files, Page::Stack];
         // Without a linker map, nobody knows the files.
-        pages.retain(|page| *page != Page::Files || !report.files.is_empty());
-        let chosen = pages.clone();
+        tabs.retain(|page| *page != Page::Files || !report.files.is_empty());
+        let chosen = tabs.clone();
         let (overview, list) = match (&self.stack, self.page) {
             (Some(Ok(stack)), Page::Stack) => (
                 Self::stack_overview(stack, cx),
@@ -526,8 +522,8 @@ impl Render for SizeView {
         };
         let kinds = choice(
             "size-kinds",
-            pages.iter().map(|page| page.label()),
-            pages.iter().position(|p| *p == self.page).unwrap_or(0),
+            tabs.iter().map(|page| page.label()),
+            tabs.iter().position(|p| *p == self.page).unwrap_or(0),
             move |index, _, cx| {
                 view.update(cx, |this, cx| {
                     this.page = chosen[index];
@@ -535,22 +531,10 @@ impl Render for SizeView {
                 });
             },
         );
-        v_flex()
-            .h(px(526.))
-            .p_5()
+        let content = v_flex()
+            .size_full()
             .gap_3()
-            .child(
-                v_flex()
-                    .gap_1()
-                    .child(
-                        div()
-                            .text_lg()
-                            .font_weight(FontWeight::MEDIUM)
-                            .child("Firmware size"),
-                    )
-                    .child(muted(total, cx))
-                    .children(self.sizes.cost.as_ref().map(|cost| self.cost(cost, cx))),
-            )
+            .children(self.sizes.cost.as_ref().map(|cost| self.cost(cost, cx)))
             .child(
                 div()
                     .id("size-regions")
@@ -561,35 +545,49 @@ impl Render for SizeView {
             )
             .child(
                 h_flex()
+                    .flex_none()
                     .gap_3()
                     .child(kinds)
                     .child(div().flex_1().child(Input::new(&self.filter).small())),
             )
             .child(self.heading(cx))
-            .child(list)
-            .child(
-                h_flex()
-                    .border_t_1()
-                    .border_color(cx.theme().border)
-                    .pt_3()
-                    .justify_between()
-                    .child(
-                        Button::new("size-options")
-                            .label("Build options…")
-                            .on_click(|_, window, cx| {
-                                window.close_dialog(cx);
-                                window.defer(cx, |window, cx| {
-                                    window.dispatch_action(Box::new(crate::ShowBuildOptions), cx);
-                                });
-                            }),
-                    )
-                    .child(
-                        Button::new("size-done")
-                            .primary()
-                            .label("Done")
-                            .on_click(|_, window, cx| window.close_dialog(cx)),
-                    ),
-            )
+            .child(list);
+        self.status(pages::Page::new("Size of the program"), cx)
+            .height(pages::HEIGHT)
+            .fill(content)
+            .left(self.program.clone())
+            .show(cx)
+    }
+}
+
+impl SizeView {
+    /// Does it fit? Only if it is tight, there is something to do.
+    fn status(&self, page: pages::Page, cx: &App) -> pages::Page {
+        let report = &self.sizes.report;
+        let options = Button::new("size-options").on_click(|_, window, cx| {
+            window.close_dialog(cx);
+            window.defer(cx, |window, cx| {
+                window.dispatch_action(Box::new(crate::ShowBuildOptions), cx);
+            });
+        });
+        let sizes = format!(
+            "{} in flash, and {} of RAM before the program runs.",
+            bytes(report.flash),
+            bytes(report.ram)
+        );
+        match report.regions.iter().find(|region| region.nearly_full()) {
+            Some(region) => page
+                .status(
+                    Tone::Warning,
+                    format!("{} is nearly full", region.name),
+                    format!("{sizes} The build options can make the program smaller."),
+                    cx,
+                )
+                .button(options.primary().label("Make it smaller")),
+            None => page
+                .status(Tone::Good, "The program fits", sizes, cx)
+                .button(options.label("Build options")),
+        }
     }
 }
 

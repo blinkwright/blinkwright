@@ -21,6 +21,8 @@ const MOST_MEMBERS: usize = 40;
 const MOST_INSTRUCTIONS: usize = 400;
 const MOST_FRAMES: usize = 20;
 const MOST_LINES: usize = 200;
+/// Tests of which the log is told.
+const MOST_LOGS: usize = 5;
 const MOST_BYTES: u32 = 4096;
 /// Variables take much more text than bytes.
 const MOST_DESCRIBED: u32 = 512;
@@ -191,6 +193,125 @@ const TOOLS: &[Tool] = &[
             }
             let Old { name } = read(arguments)?;
             Ok(json!({"kept_files": chip.ask(RemoveBuildProfile { name })?}))
+        },
+    },
+    Tool {
+        name: "list_images",
+        title: "List the programs of a build",
+        level: Level::Observe,
+        description: "What the last build of a Zephyr project made: its program, a bootloader and those for other cores, each with its files, size and version, and with which key updates are signed. `public_key` means that everybody can sign one: tell the user before devices are given away. `needs_own_port` means that Blinkwright cannot write it yet.",
+        properties: || json!({}),
+        required: &[],
+        run: |chip, arguments| {
+            let Nothing {} = read(arguments)?;
+            to_json(&chip.ask(ListImages {})?)
+        },
+    },
+    Tool {
+        name: "create_signing_key",
+        title: "Create a key for updates",
+        level: Level::Modify,
+        description: "Make a key of its own for a Zephyr project with MCUboot, and sign with it from the next build on. Never replaces a key. Ask the user first, and tell them to keep a copy: without it nobody can update devices with this bootloader, and devices with the old bootloader need the new one once. Do not read or show the key.",
+        properties: || json!({}),
+        required: &[],
+        run: |chip, arguments| {
+            let Nothing {} = read(arguments)?;
+            Ok(json!({"key": chip.ask(CreateSigningKey {})?, "next": "Build the project"}))
+        },
+    },
+    Tool {
+        name: "list_device_images",
+        title: "List the programs of a device",
+        level: Level::Observe,
+        description: "The programs in the slots of a running device with MCUboot, asked over its serial port with MCUmgr. `runs` without `confirmed` means that it is on trial: after the next restart the old one is back.",
+        properties: device_port,
+        required: &[],
+        run: |chip, arguments| {
+            let DevicePort { port, baud } = read(arguments)?;
+            let keep = false;
+            to_json(&chip.ask(ListDeviceImages { port, baud, keep })?)
+        },
+    },
+    Tool {
+        name: "keep_device_image",
+        title: "Keep the program of a device",
+        level: Level::Modify,
+        description: "Confirm the program that runs on a device with MCUboot, so that its bootloader does not go back to the old one. Only after it was seen to work.",
+        properties: device_port,
+        required: &[],
+        run: |chip, arguments| {
+            let DevicePort { port, baud } = read(arguments)?;
+            let keep = true;
+            to_json(&chip.ask(ListDeviceImages { port, baud, keep })?)
+        },
+    },
+    Tool {
+        name: "prepare_updates",
+        title: "Let a project take updates",
+        level: Level::Modify,
+        description: "Add the bootloader MCUboot and MCUmgr over the serial port to the options of a Zephyr project, where they are missing. Returns the files that changed. Then build, and write the program once with a debug probe: update_device works from the next version on.",
+        properties: || json!({}),
+        required: &[],
+        run: |chip, arguments| {
+            let Nothing {} = read(arguments)?;
+            to_json(&chip.ask(TakeUpdates {})?)
+        },
+    },
+    Tool {
+        name: "update_device",
+        title: "Update a device over its serial port",
+        level: Level::Modify,
+        description: "Send the update of the last Zephyr build to a running device over its serial port, start it and check that it runs. Needs no debug probe, but MCUboot and a running program with MCUmgr. Can take minutes. With `on_trial`, the old program is back after the next restart, unless keep_device_image is called.",
+        properties: || {
+            let mut all = device_port();
+            all["file"] = text("Another update, seen from the project");
+            all["on_trial"] = json!({"type": "boolean", "description": "Do not keep it yet"});
+            all
+        },
+        required: &[],
+        run: |chip, arguments| {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct Wanted {
+                #[serde(default)]
+                port: String,
+                baud: Option<u32>,
+                #[serde(default)]
+                file: String,
+                #[serde(default)]
+                on_trial: bool,
+            }
+            let wanted: Wanted = read(arguments)?;
+            to_json(&chip.ask(UpdateDevice {
+                port: wanted.port,
+                baud: wanted.baud,
+                file: wanted.file,
+                on_trial: wanted.on_trial,
+            })?)
+        },
+    },
+    Tool {
+        name: "list_tests",
+        title: "List the tests",
+        level: Level::Observe,
+        description: "The tests of a Zephyr project, each with its folder, and the `board` on which run_tests would run them, with a `note` if it is not that of the project.",
+        properties: || json!({}),
+        required: &[],
+        run: |chip, arguments| {
+            let Nothing {} = read(arguments)?;
+            to_json(&chip.ask(ListTests {})?)
+        },
+    },
+    Tool {
+        name: "create_test",
+        title: "Create a first test",
+        level: Level::Modify,
+        description: "Write a small test that passes into tests/first of a Zephyr project, to begin with. Never replaces a file. Then change its source and call run_tests.",
+        properties: || json!({}),
+        required: &[],
+        run: |chip, arguments| {
+            let Nothing {} = read(arguments)?;
+            Ok(json!({"source": chip.ask(CreateTest {})?}))
         },
     },
     Tool {
@@ -2142,9 +2263,9 @@ const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "cancel_build",
-        title: "Cancel the project build",
+        title: "Cancel the build or the tests",
         level: Level::Control,
-        description: "Request cancellation of the build in this project, including one started by another client. Never cancels flashing.",
+        description: "Request cancellation of the build or the tests of this project, including those started by another client. Never cancels flashing.",
         properties: || json!({}),
         required: &[],
         run: |chip, arguments| {
@@ -2171,6 +2292,51 @@ const TOOLS: &[Tool] = &[
                 let lines: Vec<_> = output.lines().collect();
                 let start = lines.len().saturating_sub(MOST_LINES / 4);
                 result["output"] = lines[start..].join("\n").into();
+            }
+            Ok(result)
+        },
+    },
+    Tool {
+        name: "run_tests",
+        title: "Run the tests",
+        level: Level::Control,
+        description: "Build and run the tests of a Zephyr project with Twister on an emulated board, without touching the chip. Can take minutes. `success` is true only if at least one test passed and nothing went wrong: `only_built` and `skipped` tests prove nothing, and `problem` tells why nothing ran. Tell the user on which `board` they ran. Failed tests come first, with their place and the end of the log.",
+        properties: || {
+            json!({
+                "tests": {"type":"array","items":{"type":"string"},"description":"Names of list_tests. All without this"},
+                "board": text("Zephyr's name of a board. Without it, that of the project or an emulated one"),
+            })
+        },
+        required: &[],
+        run: |chip, arguments| {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct Wanted {
+                #[serde(default)]
+                tests: Vec<String>,
+                #[serde(default)]
+                board: String,
+            }
+            let Wanted { tests, board } = read(arguments)?;
+            chip.take_build_output();
+            let mut report = chip.ask(RunTests { tests, board })?;
+            let output = chip.take_build_output();
+            let all = report.suites.len();
+            report.suites.sort_by_key(|suite| {
+                !matches!(suite.outcome, TestOutcome::Failed | TestOutcome::Error)
+            });
+            report.suites.truncate(MOST_ENTRIES);
+            for suite in report.suites.iter_mut().skip(MOST_LOGS) {
+                suite.log.clear();
+            }
+            let mut result = to_json(&report)?;
+            if all > MOST_ENTRIES {
+                result["more_suites"] = (all - MOST_ENTRIES).into();
+            }
+            if report.suites.is_empty() {
+                let lines: Vec<_> = output.lines().collect();
+                let start = lines.len().saturating_sub(MOST_LINES / 4);
+                result["log"] = lines[start..].join("\n").into();
             }
             Ok(result)
         },
@@ -2511,6 +2677,21 @@ const TOOLS: &[Tool] = &[
 ];
 
 // Descriptions of arguments
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DevicePort {
+    #[serde(default)]
+    port: String,
+    baud: Option<u32>,
+}
+
+fn device_port() -> Value {
+    json!({
+        "port": text("The serial port. Without it, that of the project or the only one on USB"),
+        "baud": {"type": "integer", "description": "Bits per second. Without it, those of the project"},
+    })
+}
 
 fn text(description: &str) -> Value {
     json!({ "type": "string", "description": description })

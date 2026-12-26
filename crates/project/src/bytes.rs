@@ -64,8 +64,8 @@ fn open(path: &Path) -> Result<(fs::File, u64), String> {
     if !path.is_file() {
         return Err("Choose a regular file.".into());
     }
-    let file = fs::File::open(path).map_err(|e| e.to_string())?;
-    let size = file.metadata().map_err(|e| e.to_string())?.len();
+    let file = fs::File::open(path).map_err(|e| storage::explain(&e))?;
+    let size = file.metadata().map_err(|e| storage::explain(&e))?.len();
     Ok((file, size))
 }
 
@@ -83,7 +83,12 @@ fn page(mut file: fs::File, size: u64, offset: u64) -> Result<Page, String> {
     let mut data = vec![0; size.saturating_sub(offset).min(PAGE) as usize];
     file.seek(SeekFrom::Start(offset))
         .and_then(|_| file.read_exact(&mut data))
-        .map_err(|e| format!("Cannot read this page ({e}). Reload the file."))?;
+        .map_err(|e| {
+            format!(
+                "Cannot read this page. {} Reload the file.",
+                storage::explain(&e)
+            )
+        })?;
     Ok(Page { offset, size, data })
 }
 
@@ -140,7 +145,7 @@ pub fn search(path: &Path, start: u64, pattern: &[u8]) -> Result<Search, String>
     // Include enough lookahead to match a pattern starting at the window boundary.
     let read_end = end.saturating_add(pattern.len() as u64 - 1).min(size);
     file.seek(SeekFrom::Start(start))
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| storage::explain(&e))?;
     let prefix = prefixes(pattern);
     let mut buffer = [0; 16 * 1024];
     let mut position = start;

@@ -1,4 +1,6 @@
 disallowed-methods = [
     { path = "std::path::Path::canonicalize", reason = "use dunce::canonicalize: Git and clangd do not understand the paths of this one on Windows" },
     { path = "std::fs::canonicalize", reason = "use dunce::canonicalize: Git and clangd do not understand the paths of this one on Windows" },
+    { path = "gpui_component::window_ext::WindowExt::open_dialog", reason = "use pages::open or pages::open_alert: they show only one dialog at a time" },
+    { path = "gpui_component::window_ext::WindowExt::open_alert_dialog", reason = "use pages::open or pages::open_alert: they show only one dialog at a time" },
 ]

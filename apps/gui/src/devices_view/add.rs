@@ -440,7 +440,7 @@ impl DevicesView {
         let (options, users) = (options.cloned().unwrap_or_default(), self.users());
         let view = cx.weak_entity();
         let label = match chosen.select.as_str() {
-            "" => "Choose…".to_owned(),
+            "" => "Choose".to_owned(),
             pin => pin.to_owned(),
         };
         Button::new("select-pin")
@@ -475,7 +475,7 @@ impl DevicesView {
         value: &str,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let label = if value.is_empty() { "Choose…" } else { value };
+        let label = if value.is_empty() { "Choose" } else { value };
         let (view, options) = (cx.weak_entity(), need.options.clone());
         Button::new(SharedString::from(format!("need-{index}")))
             .outline()

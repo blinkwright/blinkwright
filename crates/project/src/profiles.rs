@@ -233,6 +233,16 @@ pub(crate) fn west(folder: &Path, project: &Project) -> Option<String> {
 /// Whether the project asks for more images, such as a bootloader. Nordic's SDK
 /// always builds this way, Zephyr only when it is told.
 fn wants_sysbuild(folder: &Path, profile: Option<&Profile>) -> bool {
+    // These add images themselves, such as one for a second core. Without
+    // sysbuild, Zephyr builds only the first and says nothing.
+    let adds = [
+        "sysbuild.cmake",
+        "sysbuild/CMakeLists.txt",
+        "Kconfig.sysbuild",
+    ];
+    if adds.iter().any(|name| folder.join(name).is_file()) {
+        return true;
+    }
     let suffix = profile.map_or("", |profile| &profile.suffix);
     let own = folder.join(format!("sysbuild_{suffix}.conf"));
     let text =
@@ -305,7 +315,7 @@ fn load(folder: &Path) -> Result<Project, String> {
                 .into(),
         );
     }
-    let project = Project::load(folder).map_err(|e| e.to_string())?;
+    let project = Project::load(folder).map_err(|e| storage::explain(&e))?;
     if !project.build.command.is_empty() {
         return Err(
             "This project has a build command of its own, which knows no profiles. Empty the \
@@ -317,7 +327,7 @@ fn load(folder: &Path) -> Result<Project, String> {
 }
 
 fn broken(file: &Path, error: &io::Error) -> String {
-    format!("{}: {error}", file.display())
+    format!("{}: {}", file.display(), storage::explain(error))
 }
 
 /// Adds a profile with a file for its options. A `prj_<name>.conf` that the
@@ -361,7 +371,7 @@ pub fn add(folder: &Path, name: &str, board: &str, kind: Kind) -> Result<Profile
     }
     ignore_folders(folder)?;
     project.profiles.push(profile.clone());
-    project.save(folder).map_err(|e| e.to_string())?;
+    project.save(folder).map_err(|e| storage::explain(&e))?;
     Ok(profile)
 }
 
@@ -425,7 +435,7 @@ pub fn choose(folder: &Path, name: &str) -> Result<bool, String> {
         return Ok(false);
     }
     project.build.profile = name.into();
-    project.save(folder).map_err(|e| e.to_string())?;
+    project.save(folder).map_err(|e| storage::explain(&e))?;
     Ok(true)
 }
 
@@ -441,7 +451,7 @@ pub fn remove(folder: &Path, name: &str) -> Result<Vec<String>, String> {
     if project.build.profile == name {
         project.build.profile.clear();
     }
-    project.save(folder).map_err(|e| e.to_string())?;
+    project.save(folder).map_err(|e| storage::explain(&e))?;
     let build = folder.join(profile.folder());
     let is_folder = fs::symlink_metadata(&build).is_ok_and(|about| about.is_dir());
     // Never something else that only has the name.
@@ -543,6 +553,11 @@ mod tests {
         home("C:/zephyr/share/sysbuild");
         assert_eq!(command(&folder), format!("{standard} --sysbuild"));
         fs::remove_file(folder.join("sysbuild.conf")).unwrap();
+        assert_eq!(command(&folder), standard);
+        // It adds the program of a second core.
+        fs::write(folder.join("sysbuild.cmake"), "").unwrap();
+        assert_eq!(command(&folder), format!("{standard} --sysbuild"));
+        fs::remove_file(folder.join("sysbuild.cmake")).unwrap();
         choose(&folder, "release").unwrap();
         let chosen = Project::load(&folder).unwrap().with_profile();
         assert_eq!(chosen.target.chip, "nRF52840_xxAA");

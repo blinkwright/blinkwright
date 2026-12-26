@@ -15,25 +15,23 @@ use api::{
 };
 use gpui_kit::{
     component::{
-        ActiveTheme as _, Disableable as _, IconName, WindowExt as _,
+        Disableable as _, IconName, WindowExt as _,
         button::{Button, ButtonVariants as _},
         h_flex,
         input::{Input, InputEvent, InputState},
         notification::Notification,
-        v_flex,
     },
-    prelude::FluentBuilder as _,
     *,
 };
 
 use crate::{
     debug::Session,
-    preferences::controls::{choice, muted},
-    question::{Answer, Question, Tone, note, notice},
+    pages::{self, Page},
+    preferences::controls::choice,
+    question::{Answer, Question, Tone, note},
     workbench::Workbench,
 };
 
-const HEIGHT: f32 = 620.;
 const MOST_SHOWN: usize = 6;
 const STATUS: &str = "status";
 /// Before the role of a pin, in the name of a property.
@@ -125,10 +123,10 @@ pub(crate) fn open(
         view
     });
     let content = view.clone();
-    window.open_dialog(cx, move |dialog, _, _| {
+    crate::pages::open(window, cx, move |dialog, _, _| {
         let view = content.clone();
         dialog
-            .w(px(980.))
+            .w(pages::WIDE)
             .centered()
             .p_0()
             .close_button(false)
@@ -501,7 +499,7 @@ impl DevicesView {
         cx.notify();
     }
 
-    fn header(&self, cx: &mut Context<Self>) -> Div {
+    fn search_line(&self, cx: &mut Context<Self>) -> Div {
         let selected = Filter::ALL.iter().position(|one| *one == self.filter);
         let labels = [
             "On".to_owned(),
@@ -518,134 +516,83 @@ impl DevicesView {
                 cx.notify();
             });
         };
-        let board = self.tree.as_ref().map_or("", |tree| tree.board.as_str());
-        let title = match board {
-            "" => "Devices of the board".to_owned(),
-            board => format!("Devices of {board}"),
-        };
-        v_flex()
-            .px_5()
-            .pt_5()
-            .pb_3()
-            .gap_3()
-            .child(
-                h_flex()
-                    .justify_between()
-                    .child(
-                        div()
-                            .text_lg()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(title),
-                    )
-                    .child(muted(if self.waits { "Checking…" } else { "" }, cx)),
-            )
-            .child(
-                h_flex()
-                    .gap_3()
-                    .child(
-                        div().flex_1().child(
-                            Input::new(&self.search)
-                                .prefix(IconName::Search)
-                                .cleanable(true),
-                        ),
-                    )
-                    .child(choice("devices-filter", labels, selected.unwrap_or(0), set)),
-            )
+        div().flex_none().child(
+            h_flex()
+                .gap_3()
+                .child(
+                    div().flex_1().child(
+                        Input::new(&self.search)
+                            .prefix(IconName::Search)
+                            .cleanable(true),
+                    ),
+                )
+                .child(choice("devices-filter", labels, selected.unwrap_or(0), set)),
+        )
     }
 
-    fn footer(&self, cx: &mut Context<Self>) -> Div {
+    fn footer(&self, page: Page, cx: &mut Context<Self>) -> Page {
         let is_outdated = self.tree.as_ref().is_some_and(|tree| tree.outdated);
         let text = match self.count() {
             0 if is_outdated => "The last build does not have all of this yet.".to_owned(),
-            0 => "No changes".to_owned(),
+            0 => String::new(),
             1 => "1 change".to_owned(),
             count => format!("{count} changes"),
         };
         let count = self.count();
-        h_flex()
-            .px_5()
-            .py_3()
-            .gap_2()
-            .border_t_1()
-            .border_color(cx.theme().border)
-            .child(
-                div()
-                    .flex_1()
-                    .text_sm()
-                    .when(count == 0, |text| {
-                        text.text_color(cx.theme().muted_foreground)
-                    })
-                    .child(text),
-            )
-            .child(match count {
-                0 => Button::new("close-devices")
-                    .label("Close")
-                    .on_click(|_, window, cx| window.close_dialog(cx)),
-                _ => Button::new("discard-devices")
-                    .label("Discard")
-                    .on_click(cx.listener(|this, _, _, cx| this.undo_all(cx))),
-            })
-            .child(
-                Button::new("review-devices")
-                    .primary()
-                    .label("Review and save…")
-                    .disabled(count == 0 || self.waits)
-                    .on_click(cx.listener(|this, _, window, cx| this.review(window, cx))),
-            )
-    }
-
-    /// Without a list there is only a reason.
-    fn nothing(&self, cx: &mut Context<Self>) -> Div {
-        let page = v_flex().p_5().gap_3();
-        let Some(problem) = &self.problem else {
-            return page.child(muted("Reading the devices…", cx));
-        };
-        let workbench = self.workbench.clone();
-        let build = Button::new("build-first")
-            .primary()
-            .label("Build the project")
-            .on_click(move |_, window, cx| {
-                window.close_dialog(cx);
-                workbench.update(cx, |this, cx| this.build(window, cx)).ok();
-            });
-        page.child(notice(Tone::Warning, problem.clone(), cx))
-            .child(h_flex().child(build))
+        let page = page.left(match (count, self.waits) {
+            (_, true) => "Checking…".to_owned(),
+            _ => text,
+        });
+        // Without a change, there is nothing to save.
+        if count == 0 {
+            return page;
+        }
+        page.instead_of_close(
+            Button::new("discard-devices")
+                .ghost()
+                .label("Discard")
+                .on_click(cx.listener(|this, _, _, cx| this.undo_all(cx))),
+        )
+        .button(
+            Button::new("review-devices")
+                .primary()
+                .label("Review and save")
+                .disabled(self.waits)
+                .on_click(cx.listener(|this, _, window, cx| this.review(window, cx))),
+        )
     }
 }
 
 impl Render for DevicesView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let page = v_flex().h(px(HEIGHT)).child(self.header(cx));
+        let page = Page::new("Devices and pins").height(pages::HEIGHT);
         let Some(tree) = &self.tree else {
-            return page.child(self.nothing(cx).flex_1()).child(self.footer(cx));
+            return pages::unread(page, "Reading the devices…", &self.problem, cx);
         };
         let found = self.found(tree, cx);
         let is_chosen = |device: &&&Device| Some(&device.path) == self.chosen.as_ref();
         let chosen = found.iter().find(is_chosen).or(found.first()).copied();
-        let problem = self.problem.as_ref();
-        let problem = problem.map(|text| notice(Tone::Danger, text.clone(), cx));
-        let has_conflicts = !tree.warnings.is_empty();
-        let conflicts =
-            has_conflicts.then(|| note(Tone::Warning, CONFLICT, tree.warnings.join("\n"), cx));
-        let notes: Vec<_> = problem.into_iter().chain(conflicts).collect();
-        page.child(
-            h_flex()
-                .flex_1()
-                .min_h_0()
-                .items_stretch()
-                .border_t_1()
-                .border_color(cx.theme().border)
-                .child(self.list(&found, chosen, cx))
-                .child(match (&self.adding, chosen) {
-                    (Some(adding), _) => self.form(adding, tree, cx).into_any_element(),
-                    (None, Some(device)) => self.detail(device, cx).into_any_element(),
-                    (None, None) => div().flex_1().into_any_element(),
-                }),
-        )
-        .when(!notes.is_empty(), |page| {
-            page.child(v_flex().px_5().py_2().gap_2().children(notes))
-        })
-        .child(self.footer(cx))
+        let conflicts = (!tree.warnings.is_empty())
+            .then(|| note(Tone::Warning, CONFLICT, tree.warnings.join("\n"), cx).flex_none());
+        let columns = pages::columns(cx)
+            .child(self.list(&found, chosen, cx))
+            .child(match (&self.adding, chosen) {
+                (Some(adding), _) => self.form(adding, tree, cx).into_any_element(),
+                (None, Some(device)) => self.detail(device, cx).into_any_element(),
+                (None, None) => div().flex_1().into_any_element(),
+            });
+        let board = match tree.board.is_empty() {
+            true => "the board".to_owned(),
+            false => format!("the board {}", tree.board),
+        };
+        let about = format!("What {board} has, such as its serial ports, and which pins they use.");
+        let page = page
+            .hint(about)
+            .problem(self.problem.clone())
+            .notices(conflicts.into_iter().collect())
+            .fill(self.search_line(cx))
+            .fill(columns);
+        self.footer(page, cx).show(cx)
     }
 }
 

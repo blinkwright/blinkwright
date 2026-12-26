@@ -1,5 +1,5 @@
 //! What a new project can be made for, from all lists on this computer.
-use std::path::Path;
+use std::{collections::HashMap, path::Path};
 
 use api::ChipEntry;
 use project::{CubeChip, STARTERS, Starter, System, hal_starters};
@@ -53,6 +53,8 @@ pub(super) fn framework(starter: &Starter) -> Framework {
 #[derive(Default)]
 pub(super) struct Found {
     pub boards: Vec<ZephyrBoard>,
+    /// In how many samples of Zephyr each of them is named.
+    pub mentions: HashMap<String, u32>,
     pub cubes: Vec<CubeChip>,
     pub chips: Vec<ChipEntry>,
 }
@@ -68,8 +70,12 @@ pub(super) fn look(folder: &Path) -> Found {
             ..Found::default()
         };
     }
+    let boards = client::setup::zephyr_boards(folder);
+    let workspace = tools::zephyr_workspace(folder);
+    let mentions = workspace.map(|one| client::samples::mentions(&one, &boards));
     Found {
-        boards: client::setup::zephyr_boards(folder),
+        mentions: mentions.unwrap_or_default(),
+        boards,
         cubes: project::cube_chips(),
         chips: client::setup::chips(folder),
     }
@@ -109,6 +115,7 @@ fn starter(starter: &'static Starter) -> Entry<Target> {
         &family,
     )
     .on(framework(starter))
+    .weighing(starter.board().is_some().into())
     .also(&words)
 }
 
@@ -123,6 +130,7 @@ fn hal(starter: &'static Starter) -> Entry<Target> {
         &tools::family(starter.chip),
     )
     .on(Framework::Hal)
+    .weighing(starter.board().is_some().into())
     .also(starter.id)
 }
 
@@ -140,6 +148,7 @@ fn board(board: &ZephyrBoard) -> Entry<Target> {
     .keyed(&board.id)
     .on(Framework::Zephyr)
     .also(&board.vendor)
+    .weighing(1)
     .ranked(if is_own { 1 } else { 3 })
 }
 
@@ -179,7 +188,7 @@ fn chip(chip: &ChipEntry, boards: &[ZephyrBoard]) -> Entry<Target> {
     )
     .ranked(2);
     match count {
-        0 => entry,
+        0 => entry.ranked(4),
         _ => entry.on(Framework::Zephyr),
     }
 }
@@ -196,7 +205,7 @@ pub(super) fn use_chip(folder: &Path, chip: &str) -> Result<(), String> {
             "This is a project of ESP-IDF, which cannot build for the {chip}. Choose another folder."
         ));
     }
-    let mut file = project::Project::load(folder).map_err(|error| error.to_string())?;
+    let mut file = project::Project::load(folder).map_err(|error| storage::explain(&error))?;
     let own = &file.target.chip;
     if own.eq_ignore_ascii_case(chip) {
         return Ok(());
@@ -208,7 +217,7 @@ pub(super) fn use_chip(folder: &Path, chip: &str) -> Result<(), String> {
         ));
     }
     file.target.chip = chip.into();
-    file.save(folder).map_err(|error| error.to_string())
+    file.save(folder).map_err(|error| storage::explain(&error))
 }
 
 #[cfg(test)]

@@ -10,28 +10,26 @@ use std::{collections::HashMap, path::Path, time::Duration};
 use api::{Config, ConfigChange, ConfigEntry, ReadConfig, SaveConfig};
 use gpui_kit::{
     component::{
-        ActiveTheme as _, Disableable as _, IconName, WindowExt as _,
+        Disableable as _, IconName, WindowExt as _,
         button::{Button, ButtonVariants as _},
         h_flex,
         input::{Input, InputEvent, InputState},
         notification::Notification,
-        v_flex,
     },
-    prelude::FluentBuilder as _,
     *,
 };
 use project::System;
 
 use crate::{
     debug::Session,
-    preferences::controls::{choice, muted},
-    question::{Answer, Question, Tone, notice},
+    pages::{self, Page},
+    preferences::controls::choice,
+    question::{Answer, Question, Tone},
     workbench::Workbench,
 };
 use changes::{key, values};
 pub(crate) use rows::{badge, flowing};
 
-const HEIGHT: f32 = 620.;
 /// More rows make the list slow, and nobody reads them.
 const MOST_ROWS: usize = 150;
 /// The typing pauses before options that are not available are searched too.
@@ -115,10 +113,10 @@ pub(crate) fn open(
         view
     });
     let content = view.clone();
-    window.open_dialog(cx, move |dialog, _, _| {
+    crate::pages::open(window, cx, move |dialog, _, _| {
         let view = content.clone();
         dialog
-            .w(px(980.))
+            .w(pages::WIDE)
             .centered()
             .p_0()
             .close_button(false)
@@ -366,11 +364,7 @@ impl ConfigView {
         self.change(vec![ConfigChange { name, value }], &[], cx);
     }
 
-    fn header(&self, cx: &mut Context<Self>) -> Div {
-        let system = match self.system {
-            System::EspIdf => "Options of ESP-IDF",
-            _ => "Options of Zephyr",
-        };
+    fn search_line(&self, cx: &mut Context<Self>) -> Div {
         let selected = Filter::ALL.iter().position(|one| *one == self.filter);
         let labels = [
             "All".to_owned(),
@@ -392,42 +386,26 @@ impl ConfigView {
                 });
             },
         );
-        v_flex()
-            .px_5()
-            .pt_5()
-            .pb_3()
-            .gap_3()
-            .child(
-                h_flex()
-                    .justify_between()
-                    .child(
-                        div()
-                            .text_lg()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(system),
-                    )
-                    .child(muted(if self.waits { "Checking…" } else { "" }, cx)),
-            )
-            .child(
-                h_flex()
-                    .gap_3()
-                    .child(
-                        div().flex_1().child(
-                            Input::new(&self.search)
-                                .prefix(IconName::Search)
-                                .cleanable(true),
-                        ),
-                    )
-                    .child(filter),
-            )
+        div().flex_none().child(
+            h_flex()
+                .gap_3()
+                .child(
+                    div().flex_1().child(
+                        Input::new(&self.search)
+                            .prefix(IconName::Search)
+                            .cleanable(true),
+                    ),
+                )
+                .child(filter),
+        )
     }
 
-    fn footer(&self, cx: &mut Context<Self>) -> Div {
+    fn footer(&self, page: Page, cx: &mut Context<Self>) -> Page {
         let effects = self.config.iter().flat_map(|config| &config.effects);
         let others = effects.filter(|effect| !effect.is_new).count();
         let count = self.changes.len();
         let changed = match (count, others) {
-            (0, _) => "No changes".to_owned(),
+            (0, _) => String::new(),
             (1, 0) => "1 change".to_owned(),
             (count, 0) => format!("{count} changes"),
             (1, 1) => "1 change, and 1 other option follows".to_owned(),
@@ -435,82 +413,48 @@ impl ConfigView {
             (count, 1) => format!("{count} changes, and 1 other option follows"),
             (count, others) => format!("{count} changes, and {others} other options follow"),
         };
-        h_flex()
-            .px_5()
-            .py_3()
-            .gap_2()
-            .border_t_1()
-            .border_color(cx.theme().border)
-            .child(
-                div()
-                    .flex_1()
-                    .text_sm()
-                    .when(count == 0, |text| {
-                        text.text_color(cx.theme().muted_foreground)
-                    })
-                    .child(changed),
-            )
-            .child(match count {
-                0 => Button::new("close-config")
-                    .label("Close")
-                    .on_click(|_, window, cx| window.close_dialog(cx)),
-                _ => Button::new("discard-config")
-                    .label("Discard")
-                    .on_click(cx.listener(|this, _, _, cx| this.undo_all(cx))),
-            })
-            .child(
-                Button::new("review-config")
-                    .primary()
-                    .label("Review and save…")
-                    .disabled(count == 0 || self.waits)
-                    .on_click(cx.listener(|this, _, window, cx| this.review(window, cx))),
-            )
-    }
-
-    /// Without a list there is only a reason.
-    fn nothing(&self, cx: &mut Context<Self>) -> Div {
-        let page = v_flex().p_5().gap_3();
-        let Some(problem) = &self.problem else {
-            return page.child(muted("Reading the options…", cx));
-        };
-        let workbench = self.workbench.clone();
-        page.child(notice(Tone::Warning, problem.clone(), cx))
-            .child(
-                h_flex().child(
-                    Button::new("build-first")
-                        .primary()
-                        .label("Build the project")
-                        .on_click(move |_, window, cx| {
-                            window.close_dialog(cx);
-                            workbench.update(cx, |this, cx| this.build(window, cx)).ok();
-                        }),
-                ),
-            )
+        let page = page.left(match (count, self.waits) {
+            (_, true) => "Checking…".to_owned(),
+            _ => changed,
+        });
+        // Without a change, there is nothing to save.
+        if count == 0 {
+            return page;
+        }
+        page.instead_of_close(
+            Button::new("discard-config")
+                .ghost()
+                .label("Discard")
+                .on_click(cx.listener(|this, _, _, cx| this.undo_all(cx))),
+        )
+        .button(
+            Button::new("review-config")
+                .primary()
+                .label("Review and save")
+                .disabled(self.waits)
+                .on_click(cx.listener(|this, _, window, cx| this.review(window, cx))),
+        )
     }
 }
 
 impl Render for ConfigView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let page = v_flex().h(px(HEIGHT)).child(self.header(cx));
-        let Some(config) = &self.config else {
-            return page.child(self.nothing(cx).flex_1()).child(self.footer(cx));
+        let title = match self.system {
+            System::EspIdf => "Options of ESP-IDF",
+            _ => "Options of Zephyr",
         };
-        page.child(
-            h_flex()
-                .flex_1()
-                .min_h_0()
-                .items_stretch()
-                .border_t_1()
-                .border_color(cx.theme().border)
-                .child(self.menus(config, cx))
-                .child(self.rows(config, cx)),
-        )
-        .children(self.problem.as_ref().map(|problem| {
-            div()
-                .px_5()
-                .py_2()
-                .child(notice(Tone::Warning, problem.clone(), cx))
-        }))
-        .child(self.footer(cx))
+        let page = Page::new(title).height(pages::HEIGHT);
+        let Some(config) = &self.config else {
+            return pages::unread(page, "Reading the options…", &self.problem, cx);
+        };
+        let columns = pages::columns(cx)
+            .child(self.menus(config, cx))
+            .child(self.rows(config, cx));
+        let page = page
+            .hint("What the program contains, such as drivers and protocols. Search for a word.")
+            .problem(self.problem.clone())
+            .fill(self.search_line(cx))
+            .fill(columns);
+        self.footer(page, cx).show(cx)
     }
 }

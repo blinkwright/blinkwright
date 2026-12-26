@@ -208,7 +208,7 @@ pub(crate) fn is_inside(folder: &Path, file: &Path) -> bool {
 }
 
 pub(crate) fn broken(file: &Path, error: &std::io::Error) -> Error {
-    Error(format!("{}: {error}", file.display()))
+    Error(format!("{}: {}", file.display(), storage::explain(error)))
 }
 
 pub(crate) fn shown(folder: &Path, file: &Path) -> String {

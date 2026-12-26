@@ -275,7 +275,8 @@ fn get(release: &Release, by_hand: Option<ByHand>) -> Button {
     let button = Button::new("get-update").primary();
     if by_hand.is_some() {
         return button
-            .label("Download…")
+            .icon(crate::pages::Act::Install.icon())
+            .label("Download")
             .on_click(|_, _, cx| cx.open_url(updates::PAGE));
     }
     let release = release.clone();

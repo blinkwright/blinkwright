@@ -357,3 +357,51 @@ A project with ST's HAL needs four facts about its chip: the core, the header, t
 Keep direct USB debug and ST's installed CLI for STM32 programming with verification. Hold the probe reservation while USB is released to the CLI. This also keeps external loaders and advanced device operations on a vendor path. Internal RAM loaders remain an evaluation item for specific tested devices. Do not silently switch programmers after a failure.
 
 [IAR C-SPY](https://docs.iar.com/ewarm/10.1x/en/c-spy-debugging/flash-loaders/using-flash-loaders.html) describes selecting device-specific flash loaders. [Keil MDK](https://www.keil.com/appnotes/files/apnt_333.pdf) configures algorithms separately from the debug driver. [ST UM2576](https://www.st.com/resource/en/user_manual/um2576-stm32cubeide-stlink-gdb-server-stmicroelectronics.pdf) documents CubeProgrammer for the ST-LINK GDB server.
+
+## 35. One dialog, and pages of one shape
+
+**Decided, 26 December 2026.** Only one dialog can be seen. What a dialog asks takes its place, and Back leads to it again. Two dialogs above each other hide what the question is about, and nobody knows which one Escape closes.
+
+- **One place opens dialogs.** `apps/gui/src/pages.rs` hides the one below, which keeps its state. Clippy refuses any other way, so nobody has to remember it.
+- **`Page` gives all of them one shape:** how things stand, the content, and one next step at the bottom right. There are two widths, for one column and for lists beside each other.
+- **Pages with a list keep their height, forms do not.** So buttons do not move while a list changes, and a form with two fields is not half empty.
+- **All pages close at the bottom right**, also the settings and the guide. The settings save at once and say so.
+- **Details are one setting for the whole app.** Who wants addresses and paths wants them on each page, and the others never see them.
+- **The colour of the main button means the next step**, so `Close` never has it.
+- **Buttons have no dots, and few have an icon.** Dots tell that a question follows, but few know that, and nearly every button had them. They stay in menus, where all systems use them. Six kinds of buttons have an icon, all from `Act` in the same file. If each had one, none would be found faster.
+
+## 36. A key of your own for updates
+
+**Decided, 26 December 2026.** Blinkwright makes the key with `imgtool` of MCUboot, and only if the user asks for it. The public key of MCUboot is fine to try things out, so it is a warning and no error.
+
+- **A key is never replaced.** Devices with its bootloader would accept no update any more.
+- **It stays out of Git**, and only the user can read the file. An assistant can make it, but is told not to read or show it.
+
+## 37. The order of boards is counted
+
+**Decided, 26 December 2026.** A new project shows some boards first. Their names are written nowhere in Blinkwright, because a list of names gets old with each version of Zephyr or of ST's files.
+
+- **What is installed decides.** A chip counts more if many boards carry it. Among the boards with it, the one wins that most samples of Zephyr are built for or have a file for. Only boards that the maker of the chip sells itself count.
+- **Two of each large manufacturer.** Otherwise the samples of the nRF Connect SDK would fill the list with boards of Nordic.
+- **It was tried with three versions**, Zephyr 4.5.1 and the nRF Connect SDK 3.4.2 and 2.9.1. In all of them well known development kits came first.
+- **Without Zephyr** the boards with most frameworks come first.
+- **The names of the large manufacturers are fixed**, in `FIRST_MAKERS` of `crates/tools`. They are those that Blinkwright supports best, which no file tells.
+
+## 38. Tests of Zephyr with Twister
+
+**Decided, 26 December 2026.** Zephyr has a program of its own for tests, which its projects already use. Blinkwright starts it and explains what comes out, instead of building and judging tests itself.
+
+- **An emulated board is the default.** It needs no hardware, and a beginner gets a result in one click. Which boards are emulated is read from the installed Zephyr.
+- **Only tests that ran count.** Zephyr 3.7 writes `passed` also for those that it only built. Blinkwright shows them as *Only built*, and a run without a passed test is never a success.
+- **Its Python packages go into Blinkwright's folder** and reach Twister through `PYTHONPATH`, so the user's Zephyr stays as it is.
+- **The first test is named `testcase.yaml`**, because only Zephyr 4.5 and newer know `tests.yaml`.
+
+## 39. Updates with our own MCUmgr
+
+**Decided, 26 December 2026.** `crates/mcumgr` speaks the protocol of MCUmgr itself, instead of starting one of the tools that exist for it.
+
+- **Nothing else to install.** The tool of the project is written in Go and has to be compiled by the user. The protocol is small and documented.
+- **An update is done only when the device says so.** After the restart Blinkwright asks which program runs, and compares its hash. Only then it tells MCUboot to keep it. A program that crashes or cannot answer is never kept.
+- **One way through all errors.** What the device refuses is explained with the option that is missing, and the old program keeps running until the restart.
+- **The project is prepared by adding lines**, and only those that are missing. What the user switched off is not changed. Blinkwright says it instead.
+- **Tested with an emulated device**: MCUboot and Zephyr 4.5.1 in QEMU. MCUboot was the one of Nordic, adapted for this. Real boards wait.

@@ -1,0 +1,53 @@
+/*
+ * The emulated board has no flash that a program can write. Its large memory
+ * keeps its content in a reset, so the simulated flash lies there: MCUboot,
+ * then two slots. The second has one sector more, which MCUboot needs to swap.
+ */
+/ {
+	chosen {
+		zephyr,flash = &slots_flash;
+		zephyr,flash-controller = &sim_flash_controller;
+		zephyr,uart-mcumgr = &uart0;
+	};
+
+	slots_memory: memory@21000000 {
+		compatible = "zephyr,memory-region", "mmio-sram";
+		reg = <0x21000000 0x80000>;
+		zephyr,memory-region = "SLOTS";
+	};
+};
+
+/delete-node/ &flash_sim0;
+
+&sim_flash_controller {
+	erase-value = <0xff>;
+	memory-region = <&slots_memory>;
+
+	slots_flash: flash@21000000 {
+		compatible = "soc-nv-flash";
+		reg = <0x21000000 0x80000>;
+		erase-block-size = <4096>;
+		write-block-size = <4>;
+
+		partitions {
+			compatible = "fixed-partitions";
+			#address-cells = <1>;
+			#size-cells = <1>;
+
+			boot_partition: partition@0 {
+				label = "mcuboot";
+				reg = <0x0 0x10000>;
+			};
+
+			slot0_partition: partition@10000 {
+				label = "image-0";
+				reg = <0x10000 0x30000>;
+			};
+
+			slot1_partition: partition@40000 {
+				label = "image-1";
+				reg = <0x40000 0x31000>;
+			};
+		};
+	};
+};

@@ -16,6 +16,7 @@ mod platforms;
 mod registers;
 mod sdk;
 mod sources;
+mod twister;
 mod version;
 mod workspaces;
 
@@ -52,11 +53,13 @@ pub use pico::{
     PicoBoard, missing_pico_sdk, pico, pico_boards, pico_sdk, pico_version, wants_pico_tools,
 };
 pub use platforms::{
-    NORDIC_ON_DISK, NORDIC_SIZE, NORDIC_VERSIONS, check_nordic, has_git, has_python, install_nordic,
+    NORDIC_ON_DISK, NORDIC_SIZE, NORDIC_VERSIONS, check_nordic, has_git, has_python,
+    install_nordic, process_family,
 };
 pub use registers::download_registers;
 pub use sdk::{idf_stable_target, idf_version, read_sdk_metadata, zephyr_version};
 pub use sources::Part;
+pub use twister::{install_twister, twister_packages};
 pub use version::{installed, version};
 pub use workspaces::{
     ZephyrInstallation, named_zephyr, output_folder, wanted_zephyr, zephyr_installations,
@@ -595,6 +598,14 @@ pub fn llvm_folder() -> Option<PathBuf> {
 
 fn program(folder: &Path, name: &str) -> PathBuf {
     folder.join(format!("{name}{}", env::consts::EXE_SUFFIX))
+}
+
+/// A program that a terminal finds by its name alone.
+pub fn by_name(name: &str) -> Option<PathBuf> {
+    let name = name.strip_suffix(env::consts::EXE_SUFFIX).unwrap_or(name);
+    search_path()
+        .map(|folder| program(&folder, name))
+        .find(|path| path.is_file())
 }
 
 fn search_path() -> impl Iterator<Item = PathBuf> {

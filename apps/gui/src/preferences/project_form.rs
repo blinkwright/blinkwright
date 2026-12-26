@@ -1,5 +1,6 @@
 //! The settings of a project: chip, probe, and how to build and start it.
 
+mod commands;
 mod parts;
 mod target;
 
@@ -82,12 +83,10 @@ pub struct ProjectForm {
     imports: Vec<Candidate>,
     probes: Loading<Vec<ProbeEntry>>,
     command: Entity<InputState>,
-    hook_root: Option<std::path::PathBuf>,
     /// A framework has its own way to set these options.
     has_cmake: bool,
-    before: Entity<InputState>,
-    after: Entity<InputState>,
-    hook_status: String,
+    /// Before and after a build.
+    commands: Entity<commands::Commands>,
     program: Entity<InputState>,
     extra: Entity<InputState>,
     stop_at: Entity<InputState>,
@@ -222,39 +221,7 @@ impl ProjectForm {
             Ok(None) => folder.as_deref().and_then(project::suggest_chip),
             Err(_) => None,
         };
-        let hook_root = folder.as_deref().and_then(|p| dunce::canonicalize(p).ok());
-        let mut hook_status = String::new();
-        let hooks = hook_root
-            .as_deref()
-            .and_then(|p| {
-                settings::hooks::Hooks::load(p)
-                    .map_err(|e| hook_status = e.to_string())
-                    .ok()
-            })
-            .unwrap_or_default();
-        let mut input = |stage: &settings::hooks::Stage| {
-            let value = if stage.is_empty() {
-                String::new()
-            } else {
-                serde_json::to_string(stage).unwrap_or_default()
-            };
-            cx.new(|cx| {
-                InputState::new(window, cx)
-                    .placeholder("Disabled")
-                    .default_value(value)
-            })
-        };
-        let before = input(&hooks.before);
-        let after = input(&hooks.after);
-        for field in [&before, &after] {
-            cx.subscribe(field, |this, _, event, cx| {
-                if matches!(event, InputEvent::Change) {
-                    this.hook_status = "Pending local approval".into();
-                    cx.notify();
-                }
-            })
-            .detach();
-        }
+        let commands = cx.new(|cx| commands::Commands::new(project.clone(), window, cx));
         let parts = Parts::read(folder.as_deref(), system);
         let sdks = (system == System::Zephyr).then(|| super::sdks::view(&project, cx));
         let drivers = folder.as_deref().and_then(client::drivers::inspect);
@@ -274,12 +241,9 @@ impl ProjectForm {
             parts,
             list: List::default(),
             sorting: None,
-            hook_root,
             has_cmake: system == System::Other
                 && folder.is_some_and(|f| f.join("CMakeLists.txt").is_file()),
-            before,
-            after,
-            hook_status,
+            commands,
             session,
             project,
             system,
@@ -510,7 +474,7 @@ impl ProjectForm {
             }))
             .child(row(
                 "Speed",
-                Some("Choose a lower one for long cables."),
+                Some("Lower for long cables."),
                 choice(
                     "speed",
                     SPEEDS_KHZ.map(speed_name),
@@ -545,30 +509,6 @@ impl ProjectForm {
                     cx,
                 )
             }))
-    }
-
-    fn authorize_hooks(&self, cx: &App) -> Result<(), String> {
-        use settings::hooks::Hooks;
-        let root = self
-            .hook_root
-            .as_ref()
-            .ok_or("Open a project folder first.")?;
-        if self
-            .project
-            .read(cx)
-            .folder()
-            .and_then(|p| dunce::canonicalize(p).ok())
-            .as_ref()
-            != Some(root)
-        {
-            return Err("Project changed. Reopen Build settings.".into());
-        }
-        Hooks {
-            before: Hooks::parse(&self.before.read(cx).value())?,
-            after: Hooks::parse(&self.after.read(cx).value())?,
-        }
-        .save(root)
-        .map_err(|e| e.to_string())
     }
 
     fn choose_profile(&self, profile: &BuildProfile, window: &mut Window, cx: &mut App) {
@@ -726,7 +666,8 @@ impl ProjectForm {
                     .child(
                         Button::new("own-loader")
                             .small()
-                            .label("Choose a file…")
+                            .icon(crate::pages::Act::Choose.icon())
+                            .label("Choose a file")
                             .on_click(
                                 cx.listener(|this, _, window, cx| this.own_loader(window, cx)),
                             ),
@@ -742,7 +683,10 @@ impl ProjectForm {
     fn known_loader(&self, loader: &LoaderEntry, cx: &App) -> Stateful<Div> {
         let suffix = format!("_{}", loader.board);
         let memory = loader.name.strip_suffix(&suffix).unwrap_or(&loader.name);
-        let name = format!("{memory} · {}", loader.board);
+        let name = match loader.board.is_empty() {
+            true => loader.name.clone(),
+            false => format!("{memory} · {}", loader.board),
+        };
         self.loader(&loader.name, name, Some(loader.place().into()), cx)
     }
 
@@ -812,7 +756,7 @@ impl ProjectForm {
                     Some("Which ones count, and which edition."),
                     h_flex().gap_3().child(div().text_sm().child(count)).child(
                         editor(
-                            "Choose rules…",
+                            "Choose rules",
                             Page::Analysis,
                             || Box::new(crate::ChooseMisraRules),
                             &self.session,
@@ -879,7 +823,7 @@ impl ProjectForm {
         let can_import = import_view::offers(&self.imports, self.project.read(cx));
         let import = (can_import && first.is_some()).then(|| {
             let (project, imports) = (self.project.clone(), self.imports.clone());
-            let label = format!("Import from {}…", import_view::tools(&imports));
+            let label = format!("Import from {}", import_view::tools(&imports));
             Button::new("import-first")
                 .primary()
                 .label(label)
@@ -907,12 +851,32 @@ impl ProjectForm {
     pub fn build(&self, cx: &mut Context<Self>) -> AnyElement {
         let profiles = self.build_profiles(cx);
         v_flex()
-            .when(!profiles.is_empty(), |view| view.child(heading("CMake profiles", cx)).children(profiles))
+            .when(!profiles.is_empty(), |view| {
+                view.child(heading("CMake profiles", cx)).children(profiles)
+            })
             .when(self.system == System::Zephyr, |page| {
                 page.child(row(
                     "Build profiles",
                     Some("Several builds side by side: for other boards, release and debug."),
-                    editor("Build profiles…", Page::Build, || Box::new(crate::ShowProfiles), &self.session).small(),
+                    editor(
+                        "Build profiles",
+                        Page::Build,
+                        || Box::new(crate::ShowProfiles),
+                        &self.session,
+                    )
+                    .small(),
+                    cx,
+                ))
+                .child(row(
+                    "Programs of the build",
+                    Some("A bootloader, programs for other cores, and the key that signs updates."),
+                    editor(
+                        "Programs",
+                        Page::Build,
+                        || Box::new(crate::ShowImages),
+                        &self.session,
+                    )
+                    .small(),
                     cx,
                 ))
             })
@@ -920,7 +884,13 @@ impl ProjectForm {
                 page.child(row(
                     "Compiler, linker, HEX and BIN",
                     Some("Optimization, warnings, libraries and the files for production."),
-                    editor("Build options…", Page::Build, || Box::new(crate::ShowBuildOptions), &self.session).small(),
+                    editor(
+                        "Build options",
+                        Page::Build,
+                        || Box::new(crate::ShowBuildOptions),
+                        &self.session,
+                    )
+                    .small(),
                     cx,
                 ))
             })
@@ -930,12 +900,7 @@ impl ProjectForm {
                 &self.command,
                 cx,
             ))
-            .child(text_field("Before build",r#"Enter a JSON array, for example ["python3", "generate.py"], or a list of hook objects."#,&self.before,cx))
-            .child(text_field("After successful build","Use the same JSON format. Clear both fields and apply to disable local hooks.",&self.after,cx))
-            .child(h_flex().gap_3().child(Button::new("save-hooks").label("Apply local hooks").disabled(self.hook_root.is_none()).on_click(cx.listener(|this,_,_,cx|{
-                this.hook_status=this.authorize_hooks(cx).map(|()|"Saved on this computer".to_string()).unwrap_or_else(|e|e);
-                cx.notify();
-            }))).child(muted(self.hook_status.clone(),cx)))
+            .child(self.commands.clone())
             .child(text_field(
                 "Program",
                 "The ELF file that the build makes. Usually found by itself.",

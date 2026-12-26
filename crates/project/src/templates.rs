@@ -573,8 +573,9 @@ fn create_folder(
     let folder = parent.join(name);
     fs::create_dir(&folder).map_err(|e| {
         format!(
-            "Cannot create {} ({e}). Choose a new name in a writable folder.",
-            folder.display()
+            "Cannot create {}. {}",
+            folder.display(),
+            storage::explain(&e)
         )
     })?;
     let mut files = Files {

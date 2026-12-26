@@ -35,12 +35,34 @@ pub(crate) struct Job {
     pub id: u64,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Kind {
+    Build,
+    /// Nobody else gets their results, so they end with their client.
+    Tests,
+    /// Asks or updates a device over its serial port. It goes on without its client: a device that
+    /// restarted must still be told to keep the new program.
+    Device,
+}
+
 pub(crate) struct Running {
     pub owner: ClientId,
     stop: Arc<AtomicBool>,
+    pub kind: Kind,
 }
 
 impl Running {
+    /// Also gives what tells the job to stop.
+    pub fn new(owner: ClientId, kind: Kind) -> (Self, Arc<AtomicBool>) {
+        let stop: Arc<AtomicBool> = Arc::default();
+        let running = Self {
+            owner,
+            stop: stop.clone(),
+            kind,
+        };
+        (running, stop)
+    }
+
     pub fn cancel(&self) {
         self.stop.store(true, Ordering::Release);
     }
@@ -64,6 +86,7 @@ impl Job {
         let job = Running {
             owner: self.client,
             stop: Arc::default(),
+            kind: Kind::Build,
         };
         let stop = job.stop.clone();
         thread::spawn(move || {
@@ -411,7 +434,7 @@ fn hint(problem: &Problem) -> Option<String> {
 }
 
 /// What the framework of the project needs.
-fn environment(
+pub(crate) fn environment(
     folder: &Path,
     compiler: Option<&Path>,
     stop: Option<&AtomicBool>,
@@ -490,6 +513,15 @@ fn brings_sdk(folder: &Path) -> bool {
     text.contains("PICO_SDK_FETCH_FROM_GIT") || text.contains("set(PICO_SDK_PATH")
 }
 
+/// The system looks in the search path of Blinkwright, not in that of a new
+/// command.
+pub(crate) fn west(environment: &Environment) -> PathBuf {
+    let name = format!("west{}", std::env::consts::EXE_SUFFIX);
+    let mut own = environment.folders.iter().map(|folder| folder.join(&name));
+    let program = own.find(|path| path.is_file());
+    program.unwrap_or_else(|| name.into())
+}
+
 /// Asks the framework for its boards.
 pub(crate) fn boards(folder: &Path, compiler: Option<&Path>) -> Result<Vec<BoardEntry>> {
     if project::system(folder) == System::Pico {
@@ -505,13 +537,7 @@ pub(crate) fn boards(folder: &Path, compiler: Option<&Path>) -> Result<Vec<Board
         return Ok(boards.collect());
     }
     let environment = tools::zephyr(folder, compiler)?;
-    // The system looks in the search path of Blinkwright, not in the new one.
-    let own = environment.folders.iter().map(|folder| {
-        let name = format!("west{}", std::env::consts::EXE_SUFFIX);
-        folder.join(name)
-    });
-    let program = own.into_iter().find(|path| path.is_file());
-    let program = program.unwrap_or_else(|| if cfg!(windows) { "west.exe" } else { "west" }.into());
+    let program = west(&environment);
     let workspace = tools::zephyr_workspace(folder);
     let ask = |with_own: bool| {
         let mut west = Command::new(&program);
@@ -623,7 +649,7 @@ fn shell(command: &str) -> Command {
     shell
 }
 
-fn run(
+pub(crate) fn run(
     folder: &Path,
     mut shell: Command,
     compiler: Option<&Path>,
@@ -740,8 +766,21 @@ impl<R: Read + std::os::fd::AsFd> Read for BuildPipe<'_, R> {
 
 #[cfg(unix)]
 pub(super) fn stop_tree(child: &mut Child) -> io::Result<()> {
-    use rustix::process::{Pid, Signal, kill_process_group};
-    match kill_process_group(Pid::from_child(child), Signal::KILL) {
+    use rustix::process::{Pid, Signal, getsid, kill_process, kill_process_group};
+    let leader = Pid::from_child(child);
+    // Ninja gives each of its commands a group of its own. While all stands
+    // still, it starts no other. What went to another session wants to stay.
+    kill_process_group(leader, Signal::STOP).ok();
+    let session = getsid(Some(leader)).ok();
+    let below = tools::process_family(child.id()).into_iter();
+    let below = below.filter_map(|id| Pid::from_raw(i32::try_from(id).ok()?));
+    let below = below.filter(|id| session.is_some() && getsid(Some(*id)).ok() == session);
+    let below: Vec<_> = below.collect();
+    let stopped = kill_process_group(leader, Signal::KILL);
+    for process in below {
+        kill_process(process, Signal::KILL).ok();
+    }
+    match stopped {
         Ok(()) | Err(rustix::io::Errno::SRCH) => Ok(()),
         Err(error) => Err(error.into()),
     }
@@ -776,9 +815,9 @@ const TEXT_BYTES: usize = 1024 * 1024;
 
 /// What a command wrote.
 #[derive(Default)]
-struct Output {
+pub(crate) struct Output {
     problems: Vec<Problem>,
-    text: String,
+    pub text: String,
 }
 
 /// Lines without the commands of the compiler, and only the end if it is long.

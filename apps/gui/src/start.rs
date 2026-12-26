@@ -386,6 +386,7 @@ pub fn drop_area(cx: &mut Context<Workbench>) -> impl IntoElement {
         .inset_0()
         .invisible()
         .drag_over::<ExternalPaths>(|area, _, _, _| area.visible())
+        .on_drag_move::<ExternalPaths>(cx.listener(|this, _, _, cx| this.hide_help(cx)))
         .on_drop(cx.listener(|this, dropped: &ExternalPaths, window, cx| {
             this.open_dropped(dropped.paths(), window, cx);
         }))

@@ -237,8 +237,14 @@ TRIED = "blinkwright-tried.dts"
 ROOT = Path(os.path.realpath(ask["folder"]))
 
 
+def binding(node):
+    """Newer versions of Zephyr have it as a public name, older ones do not."""
+    return getattr(node, "binding", None) or getattr(node, "_binding", None)
+
+
 def specs(node):
-    return node.binding.prop2specs if node.binding else {}
+    found = binding(node)
+    return found.prop2specs if found else {}
 
 
 def is_shown(name):
@@ -282,7 +288,7 @@ def is_device(node):
         if "pinctrl" in (above.matching_compat or "") or above.name.startswith("pin"):
             return False
         above = above.parent
-    return node.matching_compat is not None or (node.binding is not None and node.labels)
+    return node.matching_compat is not None or (binding(node) is not None and node.labels)
 
 
 def device(edt, node):

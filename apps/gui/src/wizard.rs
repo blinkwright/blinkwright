@@ -1,4 +1,5 @@
 //! One draft shared across target selection, examples, location and tool review.
+mod offer;
 mod samples;
 mod target;
 
@@ -49,9 +50,9 @@ pub enum Step {
     Review,
 }
 const STEPS: [(Step, &str); 4] = [
-    (Step::Target, "Target"),
-    (Step::Application, "Application"),
-    (Step::Details, "Project"),
+    (Step::Target, "Board or chip"),
+    (Step::Application, "First program"),
+    (Step::Details, "Name and place"),
     (Step::Review, "Tools"),
 ];
 /// A project was created in this folder.
@@ -72,7 +73,11 @@ pub struct Wizard {
     /// All that can be chosen, and the key of what is.
     list: List<Target>,
     chosen: String,
+    /// Chips that only a search shows.
+    hidden: usize,
     scan: Option<Task<()>>,
+    /// The last projects, whose boards are offered first.
+    projects: Vec<PathBuf>,
     finder: Entity<Finder>,
     /// Found before the lists were complete.
     connected: Option<client::FoundTarget>,
@@ -81,6 +86,8 @@ pub struct Wizard {
     profile: usize,
     optimization: usize,
     probe: usize,
+    /// Shows what most people never change.
+    advanced: bool,
     parent: Option<PathBuf>,
     /// The user wants a repository, which is only possible in some places.
     git: bool,
@@ -178,7 +185,9 @@ pub fn open(
             zephyr,
             list: List::default(),
             chosen: String::new(),
+            hidden: 0,
             scan: None,
+            projects: Vec::new(),
             board: None,
             blink: false,
             sample: None,
@@ -191,6 +200,7 @@ pub fn open(
             profile: 0,
             optimization: 0,
             probe: 0,
+            advanced: crate::pages::shows_details(cx),
             name,
             parent,
             git: true,
@@ -206,7 +216,7 @@ pub fn open(
     view.update(cx, |this, cx| {
         this.look_for_git(cx);
         if start != Start::Demo {
-            this.list.set(target::entries(&Found::default()));
+            this.show(&Found::default());
             this.refresh(cx);
             this.look(window, cx);
         }
@@ -214,9 +224,9 @@ pub fn open(
     let dialog_view = view.clone();
     // One dialog at a time, for example not above the first steps.
     window.close_all_dialogs(cx);
-    window.open_dialog(cx, move |dialog, _, _| {
+    crate::pages::open(window, cx, move |dialog, _, _| {
         dialog
-            .w(px(940.))
+            .w(crate::pages::WIDE)
             .p_0()
             .centered()
             .on_ok(|_, _, _| false)
@@ -309,8 +319,18 @@ impl Wizard {
         let query = self.query.read(cx).value();
         let kind = self.filter;
         let fits = fits(self.framework);
-        self.list
-            .filter(&query, |entry| entry.item.is_kind(kind) && fits(entry));
+        let shown = |entry: &Entry<Target>| entry.item.is_kind(kind) && fits(entry);
+        // A chip without any start would only be in the way of those who look
+        // around. Who knows its name finds it.
+        let starts = |entry: &Entry<Target>| shown(entry) && !entry.frameworks.is_empty();
+        self.hidden = 0;
+        if query.trim().is_empty() {
+            let all = self.list.all();
+            self.hidden = all.filter(|e| shown(e) && e.frameworks.is_empty()).count();
+            self.list.filter(&query, starts);
+        } else {
+            self.list.filter(&query, shown);
+        }
         cx.notify();
     }
 
@@ -528,17 +548,36 @@ impl Wizard {
     }
 
     /// Reads the lists of all programs that know chips or boards.
+    fn show(&mut self, found: &Found) {
+        let entries = target::entries(found);
+        self.list
+            .offer(offer::first(&entries, found, &self.projects));
+        self.list.set(entries);
+    }
+
+    /// The boards of these projects come first in the list.
+    pub fn used_lately(&mut self, projects: Vec<PathBuf>, window: &Window, cx: &mut Context<Self>) {
+        self.projects = projects;
+        if self.scan.is_some() {
+            self.look(window, cx);
+        }
+    }
+
     fn look(&mut self, window: &Window, cx: &mut Context<Self>) {
         let folder = self.parent.clone().unwrap_or_default();
+        let projects = self.projects.clone();
         let look = cx.background_executor().spawn(async move {
             let found = target::look(&folder);
-            (target::entries(&found), found.cubes)
+            let entries = target::entries(&found);
+            let first = offer::first(&entries, &found, &projects);
+            (entries, first, found.cubes)
         });
         self.scan = Some(cx.spawn_in(window, async move |this, cx| {
-            let (entries, cubes) = look.await;
+            let (entries, first, cubes) = look.await;
             this.update_in(cx, |this, window, cx| {
                 this.scan = None;
                 this.list.set(entries);
+                this.list.offer(first);
                 this.catalog = Rc::new(cubes);
                 this.refresh(cx);
                 if let Some(target) = this.connected.take() {
@@ -701,8 +740,13 @@ impl Wizard {
         if parent.is_dir() {
             return Ok(());
         }
-        std::fs::create_dir(parent)
-            .map_err(|error| format!("Cannot create {}: {error}", parent.display()))
+        std::fs::create_dir(parent).map_err(|error| {
+            format!(
+                "Cannot create {}. {}",
+                parent.display(),
+                storage::explain(&error)
+            )
+        })
     }
 
     fn create_from_sample(
@@ -887,8 +931,13 @@ impl Wizard {
         });
         let count = match self.scan.is_some() {
             true => "Reading the lists of chips and boards…".to_owned(),
-            false if self.list.len() == 1 => "1 target".to_owned(),
-            false => format!("{} targets", self.list.len()),
+            false if self.list.len() == 1 => "1 found".to_owned(),
+            false if self.hidden > 0 => format!(
+                "{} to start from · search for {} other chips",
+                self.list.len(),
+                self.hidden
+            ),
+            false => format!("{} found", self.list.len()),
         };
         let (view, other) = (cx.entity(), cx.entity());
         let list = self.list.view(
@@ -912,16 +961,23 @@ impl Wizard {
             .flex_1()
             .min_h_0()
             .gap_3()
-            .child(
-                h_flex()
-                    .gap_2()
-                    .child(div().flex_1().child(Input::new(&self.query).cleanable(true)))
-                    // Without a probe, the button could only disappoint.
-                    .when(self.finder.read(cx).has_probe(), |line| {
-                        line.child(Finder::button(&self.finder, cx))
-                    }),
-            )
+            // Without a probe, the button could only disappoint.
+            .when(self.finder.read(cx).has_probe(), |page| {
+                page.child(
+                    h_flex()
+                        .gap_3()
+                        .justify_between()
+                        .px_3()
+                        .py_2()
+                        .rounded(cx.theme().radius)
+                        .bg(cx.theme().muted)
+                        .text_sm()
+                        .child("A board is connected. You need not search for its name.")
+                        .child(Finder::button(&self.finder, cx)),
+                )
+            })
             .children(Finder::results(&self.finder, cx))
+            .child(Input::new(&self.query).cleanable(true))
             .child(
                 h_flex()
                     .justify_between()
@@ -1008,7 +1064,8 @@ impl Wizard {
         let boards: Vec<_> = boards.collect();
         let name = chip.name.clone();
         let existing = Button::new("existing-project")
-            .label("Open an existing project…")
+            .icon(crate::pages::Act::Choose.icon())
+            .label("Open an existing project")
             .on_click(cx.listener(move |this, _, _, cx| this.open_existing(name.clone(), cx)));
         v_flex()
             .gap_2()
@@ -1217,14 +1274,20 @@ impl Wizard {
                     .child(div().flex_1().truncate().child(folder))
                     .child(
                         Button::new("browse")
-                            .label("Browse…")
+                            .icon(crate::pages::Act::Choose.icon())
+                            .label("Choose")
                             .on_click(cx.listener(|this, _, window, cx| this.browse(window, cx))),
                     ),
             )
-            .child(muted(
-                "A new folder will be created. Existing files are preserved.",
-                cx,
-            ))
+            .when(!self.name.read(cx).value().is_empty(), |v| {
+                match self.destination(cx) {
+                    Ok(path) => {
+                        let text = format!("Creates the new folder {}", path.display());
+                        v.child(muted(text, cx).truncate())
+                    }
+                    Err(message) => v.child(div().text_color(cx.theme().danger).child(message)),
+                }
+            })
             .when(self.can_have_git, |v| {
                 let checkbox = Checkbox::new("project-git")
                     .label("Create a repository with a first commit")
@@ -1269,40 +1332,55 @@ impl Wizard {
                 )
             })
             .when(self.starter().is_some_and(|s| s.stm32()), |v| {
-                v.child(self.setting(
-                    "Build profile",
-                    &["Debug", "Release", "Debug + analysis", "Release + analysis"],
-                    |w| &mut w.profile,
-                    self.profile,
-                    cx,
-                ))
-                .child(self.setting(
-                    "Optimization",
-                    &["Default", "Og", "O0", "O1", "O2", "O3", "Os"],
-                    |w| &mut w.optimization,
-                    self.optimization,
-                    cx,
-                ))
-                .child(self.setting(
-                    "Debug probe",
-                    &["Auto", "ST-LINK", "J-Link"],
-                    |w| &mut w.probe,
-                    self.probe,
-                    cx,
-                ))
-                .child(
-                    h_flex()
-                        .gap_3()
-                        .child(div().w(px(144.)).child("Defines"))
-                        .child(div().flex_1().child(Input::new(&self.defines))),
-                )
+                let is_open = self.advanced;
+                let advanced = Button::new("advanced")
+                    .ghost()
+                    .debug_selector(|| "advanced".into())
+                    .icon(match is_open {
+                        true => gpui_kit::component::IconName::ChevronDown,
+                        false => gpui_kit::component::IconName::ChevronRight,
+                    })
+                    .label("Advanced")
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.advanced = !this.advanced;
+                        cx.notify();
+                    }));
+                let hint =
+                    "The defaults fit. All of this can be changed in the project settings later.";
+                v.child(h_flex().gap_2().child(advanced).child(muted(hint, cx)))
             })
-            .when(!self.name.read(cx).value().is_empty(), |v| {
-                match self.destination(cx) {
-                    Ok(path) => v.child(muted(path.display().to_string(), cx).truncate()),
-                    Err(message) => v.child(div().text_color(cx.theme().danger).child(message)),
-                }
-            })
+            .when(
+                self.advanced && self.starter().is_some_and(|s| s.stm32()),
+                |v| {
+                    v.child(self.setting(
+                        "Build profile",
+                        &["Debug", "Release", "Debug + analysis", "Release + analysis"],
+                        |w| &mut w.profile,
+                        self.profile,
+                        cx,
+                    ))
+                    .child(self.setting(
+                        "Optimization",
+                        &["Default", "Og", "O0", "O1", "O2", "O3", "Os"],
+                        |w| &mut w.optimization,
+                        self.optimization,
+                        cx,
+                    ))
+                    .child(self.setting(
+                        "Debug probe",
+                        &["Auto", "ST-LINK", "J-Link"],
+                        |w| &mut w.probe,
+                        self.probe,
+                        cx,
+                    ))
+                    .child(
+                        h_flex()
+                            .gap_3()
+                            .child(div().w(px(144.)).child("Defines"))
+                            .child(div().flex_1().child(Input::new(&self.defines))),
+                    )
+                },
+            )
     }
 }
 
@@ -1368,10 +1446,10 @@ impl Render for Wizard {
                 .as_ref()
                 .is_some_and(|tools| tools.read(cx).asks(cx));
         let title = [
-            "Choose a target",
-            "Choose an application",
-            "Configure your project",
-            "Check your tools",
+            "Which board or chip do you have?",
+            "How do you want to begin?",
+            "Name your project",
+            "What it needs on this computer",
         ][pos];
         let title = if asks { "Accept a licence" } else { title };
         let body = match self.step {
@@ -1394,15 +1472,17 @@ impl Render for Wizard {
                     } else {
                         &o.optimization
                     };
-                    v.child(muted(
-                        format!(
-                            "{profile}{} · -{opt} · Probe {} · {} defines",
-                            if o.analyze { " + GCC analysis" } else { "" },
-                            o.probe,
-                            o.defines.len()
-                        ),
-                        cx,
-                    ))
+                    let mut chosen = vec![format!("{profile} build, optimized with -{opt}")];
+                    if o.analyze {
+                        chosen.push("checked by GCC".into());
+                    }
+                    if o.probe != "auto" {
+                        chosen.push(format!("probe {}", o.probe));
+                    }
+                    if !o.defines.is_empty() {
+                        chosen.push(format!("definitions: {}", o.defines.join(", ")));
+                    }
+                    v.child(muted(chosen.join(" · "), cx))
                 })
                 .when_some(self.cube.as_ref().filter(|_| self.creating), |v, chip| {
                     let title = format!("{} creates the project", chip.tool.name());
@@ -1423,17 +1503,21 @@ impl Render for Wizard {
             .pt_3()
             .border_t_1()
             .border_color(border)
+            .child(div().flex_1())
             .child(
                 Button::new("cancel")
                     .ghost()
                     .label("Cancel")
                     .on_click(|_, window, cx| window.close_dialog(cx)),
             )
-            .child(div().flex_1())
             .when(pos > 0, |v| {
-                v.child(Button::new("back").label("Back").on_click(
-                    cx.listener(move |this, _, window, cx| this.go(STEPS[pos - 1].0, window, cx)),
-                ))
+                let go = move |this: &mut Self,
+                               _: &ClickEvent,
+                               window: &mut Window,
+                               cx: &mut Context<Self>| {
+                    this.go(STEPS[pos - 1].0, window, cx);
+                };
+                v.child(crate::pages::back_button(cx.listener(go)))
             })
             .map(|v| {
                 if self.step == Step::Review {
@@ -1486,6 +1570,8 @@ impl Render for Wizard {
                         .min_h_0()
                         .flex()
                         .flex_col()
+                        .m(-crate::pages::RING)
+                        .p(crate::pages::RING)
                         .when(pos != 0, |v| v.overflow_y_scroll())
                         .child(body),
                 )

@@ -50,6 +50,7 @@ impl Seen {
             Event::Output(output) => self.history.output(&output.text),
             Event::Serial(state) if !state.problem.is_empty() => self.history.line(&state.problem),
             Event::Serial(_)
+            | Event::Updating(_)
             | Event::Breakpoints(_)
             | Event::Watchpoints(_)
             | Event::Slots(_)
@@ -146,7 +147,8 @@ impl Chip {
         let client = self.client()?;
         let cancelled = || self.cancelled.contains(&self.request);
         let result = client.call_until(&request, cancelled);
-        if R::METHOD == api::RunBuild::METHOD && cancelled() && result.is_err() {
+        let is_job = [api::RunBuild::METHOD, api::RunTests::METHOD].contains(&R::METHOD);
+        if is_job && cancelled() && result.is_err() {
             // The server processes one tools/call at a time. Never cancel a
             // different client's build when this request lost the race.
             client.request(&api::CancelBuild { own_only: true }, |_| {});

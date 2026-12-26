@@ -192,7 +192,7 @@ pub fn difference(value: i64) -> String {
 
 /// The report of the program that the project builds.
 pub fn for_project(folder: &Path) -> Result<Report, String> {
-    let project = crate::Project::load(folder).map_err(|e| e.to_string())?;
+    let project = crate::Project::load(folder).map_err(|e| storage::explain(&e))?;
     let program = crate::resolve_program(folder, &project)?
         .ok_or("No built program found. Build the project first.")?;
     if !program.is_file() {
@@ -271,7 +271,7 @@ fn load(path: &Path, limit: u64) -> Result<Vec<u8>, String> {
     let mut data = Vec::new();
     fs::File::open(path)
         .and_then(|file| file.take(limit + 1).read_to_end(&mut data))
-        .map_err(|e| format!("Cannot read {} ({e}).", path.display()))?;
+        .map_err(|e| format!("Cannot read {}. {}", path.display(), storage::explain(&e)))?;
     if data.len() as u64 > limit {
         return Err(format!(
             "{} is larger than {}.",

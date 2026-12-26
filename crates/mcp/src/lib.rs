@@ -370,6 +370,12 @@ mod tests {
         assert!(control.contains(&"cancel_build".into()));
         assert!(observe.contains(&"list_chips".into()));
         assert!(observe.contains(&"list_build_profiles".into()));
+        assert!(observe.contains(&"list_images".into()));
+        assert!(!control.contains(&"create_signing_key".into()));
+        assert!(observe.contains(&"list_tests".into()));
+        assert!(!observe.contains(&"run_tests".into()));
+        assert!(control.contains(&"run_tests".into()));
+        assert!(!control.contains(&"create_test".into()));
         assert!(!control.contains(&"select_build_profile".into()));
         assert!(names(Level::Modify).contains(&"select_build_profile".into()));
         assert!(observe.contains(&"list_starters".into()));

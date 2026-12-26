@@ -160,7 +160,9 @@ impl PackagesView {
         };
         let button = if package.managed {
             let one = one.clone();
-            let button = Button::new(("remove-package", index)).label("Remove…");
+            let button = Button::new(("remove-package", index))
+                .icon(crate::pages::Act::Remove.icon())
+                .label("Remove");
             button
                 .disabled(self.removing.is_some() || self.tools.read(cx).is_busy())
                 .on_click(cx.listener(move |this, _, window, cx| {
@@ -210,6 +212,7 @@ impl PackagesView {
         let active = self.tools.read(cx).downloads.get(&tool).cloned();
         let button = Button::new(("add-package", tool as usize)).small();
         let button = button
+            .icon(crate::pages::Act::Install.icon())
             .label(format!("Install ({} MB)", megabytes(size)))
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.tools
@@ -233,7 +236,10 @@ impl PackagesView {
         let versions: Vec<_> = versions.filter(|version| !is_there(version)).collect();
         let tools = self.tools.clone();
         let setups = tools.read(cx).setups.clone();
-        let button = Button::new("add-nordic").small().label("Install a version");
+        let button = Button::new("add-nordic")
+            .small()
+            .icon(crate::pages::Act::Install.icon())
+            .label("Install a version");
         let button = button.disabled(!setups.is_empty()).dropdown_caret(true);
         let button = button.dropdown_menu(move |mut menu, _, _| {
             for version in &versions {

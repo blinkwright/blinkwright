@@ -64,7 +64,7 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
     let workbench = workbench.clone();
     let run = async move |cx: &mut AsyncWindowContext| {
         let wait = |cx: &AsyncWindowContext, time| cx.background_executor().timer(time);
-        let picture = async |name: &str, cx: &mut AsyncWindowContext| {
+        let photograph_now = async |name: &str, cx: &mut AsyncWindowContext| {
             let path = folder.join(name).with_extension("png");
             // Panels slide in, and some views need a second frame.
             for _ in 0..40 {
@@ -81,6 +81,23 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
             #[cfg(not(target_os = "linux"))]
             cx.update(|window, _| window.render_to_image())??
                 .save(path)?;
+            Ok::<_, Box<dyn std::error::Error>>(())
+        };
+        // With `BLINKWRIGHT_BOTH_THEMES`, each picture also in the other theme.
+        let both = env::var_os("BLINKWRIGHT_BOTH_THEMES").is_some();
+        let picture = async |name: &str, cx: &mut AsyncWindowContext| {
+            photograph_now(name, cx).await?;
+            if !both {
+                return Ok(());
+            }
+            let now = cx.update(|_, cx| Theme::global(cx).mode)?;
+            let other = match now {
+                ThemeMode::Dark => ThemeMode::Light,
+                ThemeMode::Light => ThemeMode::Dark,
+            };
+            cx.update(|window, cx| Theme::change(other, Some(window), cx))?;
+            photograph_now(&format!("{name}-other"), cx).await?;
+            cx.update(|window, cx| Theme::change(now, Some(window), cx))?;
             Ok::<_, Box<dyn std::error::Error>>(())
         };
         let keys = |text: &'static str, cx: &mut AsyncWindowContext| {
@@ -749,6 +766,112 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
             cx.update(|_, cx| cx.quit())?;
             return Ok(());
         }
+        if let Ok(port) = env::var("BLINKWRIGHT_DEVICE") {
+            // Updates what is at this port, so only for an emulated device.
+            cx.update(|window, cx| {
+                workbench.update(cx, |this, cx| this.update_device(window, cx));
+            })?;
+            wait(cx, RECORD).await;
+            picture("device", cx).await?;
+            let device = cx.update(|_, cx| workbench.read(cx).device.clone())?;
+            let Some(device) = device else { return Ok(()) };
+            if port.is_empty() {
+                // Changes the options, so only for a copy.
+                cx.update(|window, cx| device.update(cx, |view, cx| view.prepare(window, cx)))?;
+                wait(cx, RECORD).await;
+                picture("device-prepared", cx).await?;
+                cx.update(|_, cx| cx.quit())?;
+                return Ok(());
+            }
+            cx.update(|_, cx| device.update(cx, |view, cx| view.use_port(&port, cx)))?;
+            wait(cx, SETTLE).await;
+            picture("device-ready", cx).await?;
+            cx.update(|window, cx| {
+                cx.set_global(crate::pages::Details(true));
+                Theme::change(ThemeMode::Light, Some(window), cx);
+            })?;
+            wait(cx, SETTLE).await;
+            picture("device-details-light", cx).await?;
+            cx.update(|window, cx| {
+                cx.set_global(crate::pages::Details(false));
+                Theme::change(ThemeMode::Dark, Some(window), cx);
+                device.update(cx, |view, cx| view.send(cx));
+            })?;
+            for count in 0.. {
+                wait(cx, Duration::from_millis(400)).await;
+                if cx.update(|_, cx| device.read(cx).has_ended())? {
+                    break;
+                }
+                if count < 4 {
+                    picture(&format!("device-runs-{count}"), cx).await?;
+                }
+            }
+            wait(cx, SETTLE).await;
+            picture("device-done", cx).await?;
+            cx.update(|_, cx| cx.quit())?;
+            return Ok(());
+        }
+        if env::var_os("BLINKWRIGHT_TESTS").is_some() {
+            // Needs a project of Zephyr. Writes a test if it has none, so only
+            // for a copy.
+            cx.update(|window, cx| workbench.update(cx, |this, cx| this.show_tests(window, cx)))?;
+            wait(cx, RECORD).await;
+            picture("tests", cx).await?;
+            let tests = cx.update(|_, cx| workbench.read(cx).tests.clone())?;
+            let Some(tests) = tests else { return Ok(()) };
+            if !cx.update(|_, cx| tests.read(cx).has_tests())? {
+                cx.update(|window, cx| tests.update(cx, |view, cx| view.create(window, cx)))?;
+                wait(cx, RECORD).await;
+                picture("tests-first", cx).await?;
+            }
+            cx.update(|window, cx| tests.update(cx, |view, cx| view.run(window, cx)))?;
+            wait(cx, SETTLE).await;
+            picture("tests-run", cx).await?;
+            while !cx.update(|_, cx| tests.read(cx).has_report())? {
+                wait(cx, SETTLE).await;
+            }
+            wait(cx, SETTLE).await;
+            picture("tests-done", cx).await?;
+            cx.update(|window, cx| {
+                cx.set_global(crate::pages::Details(true));
+                Theme::change(ThemeMode::Light, Some(window), cx);
+            })?;
+            wait(cx, SETTLE).await;
+            picture("tests-details-light", cx).await?;
+            cx.update(|_, cx| cx.quit())?;
+            return Ok(());
+        }
+        if env::var_os("BLINKWRIGHT_IMAGES").is_some() {
+            // Needs a project of Zephyr that is built. Makes a key, so only
+            // for a copy.
+            let view = cx.update(|window, cx| crate::images_view::open(&workbench, window, cx))?;
+            wait(cx, RECORD).await;
+            picture("images", cx).await?;
+            cx.update(|window, cx| {
+                cx.set_global(crate::pages::Details(true));
+                window.refresh();
+            })?;
+            wait(cx, SETTLE).await;
+            picture("images-details", cx).await?;
+            cx.update(|window, cx| {
+                cx.set_global(crate::pages::Details(false));
+                Theme::change(ThemeMode::Light, Some(window), cx);
+            })?;
+            cx.update(|window, cx| Theme::change(ThemeMode::Light, Some(window), cx))?;
+            wait(cx, SETTLE).await;
+            picture("images-light", cx).await?;
+            cx.update(|window, cx| view.update(cx, |view, cx| view.ask_key(window, cx)))?;
+            wait(cx, SETTLE).await;
+            picture("images-key", cx).await?;
+            cx.update(|window, cx| {
+                window.close_dialog(cx);
+                view.update(cx, |view, cx| view.create_key(window, cx));
+            })?;
+            wait(cx, RECORD).await;
+            picture("images-key-made", cx).await?;
+            cx.update(|_, cx| cx.quit())?;
+            return Ok(());
+        }
         if env::var_os("BLINKWRIGHT_PARTITIONS").is_some() {
             // Needs a built project of Zephyr for a board with partitions.
             let view =
@@ -1133,6 +1256,30 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
                 cx.update(|window, cx| window.close_dialog(cx))?;
                 wait(cx, SETTLE).await;
             }
+            // The map with its details, and beside a newer one if it is given.
+            let map = cx.update(|window, cx| {
+                cx.set_global(crate::pages::Details(true));
+                workbench.update(cx, |view, cx| {
+                    let path = view.folder.as_ref().unwrap().join("build/firmware.map");
+                    let snapshot = crate::preview::Snapshot::new(&view.documents[view.active], cx);
+                    let text = files::read(&path).unwrap();
+                    let blocks = project::preview::blocks(&path, &text).unwrap();
+                    let session = view.session.clone();
+                    crate::preview::map::open(snapshot, blocks, &session, window, cx)
+                })
+            })?;
+            wait(cx, SETTLE).await;
+            picture("linker-map-details", cx).await?;
+            cx.update(|_, cx| cx.set_global(crate::pages::Details(false)))?;
+            if let Some(newer) = env::var_os("BLINKWRIGHT_NEWER_MAP").map(PathBuf::from) {
+                cx.update(|window, cx| {
+                    map.update(cx, |map, cx| map.compare(newer, window, cx));
+                })?;
+                wait(cx, SETTLE * 2).await;
+                picture("linker-map-compared", cx).await?;
+            }
+            cx.update(|window, cx| window.close_all_dialogs(cx))?;
+            wait(cx, SETTLE).await;
             let build = cx.update(|window, cx| {
                 workbench.update(cx, |view, cx| {
                     let path = view.folder.as_ref().unwrap().join("CMakeLists.txt");
@@ -1275,8 +1422,10 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
                     Theme::change(theme, Some(window), cx);
                     window.close_dialog(cx);
                     workbench.update(cx, |this, cx| {
-                        this.open(PathBuf::from(&file), window, cx);
-                        crate::preview::show(&this.documents[this.active], window, cx);
+                        // A file of bytes opens its own dialog.
+                        if this.open(PathBuf::from(&file), window, cx) {
+                            crate::preview::show(&this.documents[this.active], window, cx);
+                        }
                     });
                 })?;
                 wait(cx, SETTLE).await;
@@ -1733,6 +1882,11 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
             })?;
             wait(cx, SETTLE).await;
             picture("settings-tools-light", cx).await?;
+            cx.update(|window, cx| window.close_all_dialogs(cx))?;
+            wait(cx, SETTLE).await;
+            action(Box::new(OpenGuide), cx)?;
+            wait(cx, SETTLE * 2).await;
+            picture("guide", cx).await?;
             cx.update(|_, cx| cx.quit())?;
             return Ok(());
         }
@@ -1978,7 +2132,7 @@ async fn until(
 }
 
 /// One step of a script for pictures, such as `open src/main.c 42`, `debug`,
-/// `tab Plot` or `picture plot`.
+/// `tab Plot` or `picture plot`. `click` and `scroll` take a place in the window.
 async fn scene(
     line: &str,
     workbench: &Entity<Workbench>,
@@ -2156,6 +2310,54 @@ async fn scene(
             picture("new-project-tools", cx).await?;
         }
         "close" => cx.update(|window, cx| window.close_all_dialogs(cx))?,
+        "build-settings" => cx.update(|window, cx| {
+            workbench.update(cx, |this, cx| this.open_settings(Page::Build, window, cx));
+        })?,
+        "click" | "scroll" => {
+            let number = |index: usize| -> f32 {
+                let word = words.get(index).and_then(|word| word.parse().ok());
+                word.unwrap_or_default()
+            };
+            let position = point(px(number(0)), px(number(1)));
+            draw(workbench, cx)?;
+            let events = match verb {
+                "scroll" => vec![PlatformInput::Scroll(ScrollEvent {
+                    position,
+                    delta: ScrollDelta::Pixels(point(px(0.), px(-number(2)))),
+                    ..ScrollEvent::default()
+                })],
+                _ => vec![
+                    PlatformInput::MouseDown(MouseDownEvent {
+                        button: MouseButton::Left,
+                        position,
+                        click_count: 1,
+                        ..MouseDownEvent::default()
+                    }),
+                    PlatformInput::MouseUp(MouseUpEvent {
+                        button: MouseButton::Left,
+                        position,
+                        click_count: 1,
+                        ..MouseUpEvent::default()
+                    }),
+                ],
+            };
+            cx.update(|window, cx| {
+                for event in events {
+                    window.dispatch_event(event, cx);
+                }
+            })?;
+        }
+        "type" => {
+            for letter in rest.chars() {
+                draw(workbench, cx)?;
+                let key = Keystroke {
+                    key: letter.to_string(),
+                    key_char: Some(letter.to_string()),
+                    ..Keystroke::default()
+                };
+                cx.update(|window, cx| window.dispatch_keystroke(key, cx))?;
+            }
+        }
         _ => return Err("no such step".into()),
     }
     Ok(())

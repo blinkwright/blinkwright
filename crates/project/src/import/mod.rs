@@ -207,7 +207,7 @@ pub fn plan(folder: &Path, candidate: &Candidate, chip: Option<&str>) -> Result<
             candidate.device
         )
     })?;
-    let mut project = Project::load(folder).map_err(|error| error.to_string())?;
+    let mut project = Project::load(folder).map_err(|error| storage::explain(&error))?;
     let mut settings = Vec::new();
     if !project.target.chip.is_empty() && !project.target.chip.eq_ignore_ascii_case(chip) {
         return Err(format!(
@@ -299,15 +299,17 @@ pub fn apply(folder: &Path, plan: &Plan) -> Result<(), String> {
     let result = plan.files.iter().try_for_each(|(name, text)| {
         let path = folder.join(name);
         if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent).map_err(|error| format!("Cannot create {name}: {error}"))?;
+            fs::create_dir_all(parent)
+                .map_err(|error| format!("Cannot create {name}. {}", storage::explain(&error)))?;
         }
-        storage::create(&path, text).map_err(|error| format!("Cannot create {name}: {error}"))?;
+        storage::create(&path, text)
+            .map_err(|error| format!("Cannot create {name}. {}", storage::explain(&error)))?;
         written.push(path);
         Ok(())
     });
     let result = result.and_then(|()| {
         let saved = plan.project.save(folder);
-        saved.map_err(|error| format!("Cannot write {FILE_NAME}: {error}"))
+        saved.map_err(|error| format!("Cannot write {FILE_NAME}. {}", storage::explain(&error)))
     });
     if result.is_err() {
         // Half an import would be in the way of the next attempt.
@@ -411,7 +413,7 @@ fn project_files(folder: &Path) -> Result<Vec<PathBuf>, String> {
         paths.sort();
         Ok(paths)
     };
-    let here = entries(folder).map_err(|error| error.to_string())?;
+    let here = entries(folder).map_err(|error| storage::explain(&error))?;
     // CubeMX puts the projects for Keil and IAR into folders of their own.
     let inside = here.iter().filter(|path| {
         let name = path.file_name().unwrap_or_default().to_string_lossy();
@@ -431,12 +433,14 @@ fn project_files(folder: &Path) -> Result<Vec<PathBuf>, String> {
 }
 
 fn read(path: &Path) -> Result<String, String> {
-    let size = fs::metadata(path).map_err(|error| error.to_string())?.len();
+    let size = fs::metadata(path)
+        .map_err(|error| storage::explain(&error))?
+        .len();
     if size > LARGEST {
         return Err("The file is too large for a project.".into());
     }
     // Old tools write comments in the code page of the computer.
-    let bytes = fs::read(path).map_err(|error| error.to_string())?;
+    let bytes = fs::read(path).map_err(|error| storage::explain(&error))?;
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 

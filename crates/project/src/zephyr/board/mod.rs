@@ -148,7 +148,9 @@ pub fn write(project: &Path, draft: &Draft, is_chosen: bool) -> Result<PathBuf, 
     if crate::system(project) != crate::System::Zephyr {
         return Err("Only projects of Zephyr can have a board of their own.".into());
     }
-    let failed = |path: &Path, why: std::io::Error| format!("{}: {why}", path.display());
+    let failed = |path: &Path, why: std::io::Error| {
+        format!("{}: {}", path.display(), storage::explain(&why))
+    };
     let boards = project.join(FOLDER);
     let folder = boards.join(&draft.name);
     if folder.exists() {

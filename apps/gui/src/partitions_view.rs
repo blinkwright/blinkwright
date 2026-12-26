@@ -22,6 +22,7 @@ use project::linker::arrange::{size, size_text};
 
 use crate::{
     debug::Session,
+    pages::{self, shows_details},
     preferences::controls::{muted, text_field},
     preview::memory::{Click, Part, names, picture},
     question::{Tone, note, notice},
@@ -87,10 +88,10 @@ pub(crate) fn open(
         view
     });
     let content = view.clone();
-    window.open_dialog(cx, move |dialog, _, _| {
+    crate::pages::open(window, cx, move |dialog, _, _| {
         let view = content.clone();
         dialog
-            .w(px(820.))
+            .w(pages::WIDE)
             .centered()
             .p_0()
             .close_button(false)
@@ -101,26 +102,15 @@ pub(crate) fn open(
     view
 }
 
-/// What it is for, in words that need no manual.
-fn meaning(name: &str) -> Option<&'static str> {
-    let name = name.trim_end_matches("_partition");
-    Some(match name {
-        "boot" => "Bootloader",
-        "slot0" => "Program",
-        "slot1" => "Next version",
-        "storage" => "Settings",
-        name if name.starts_with("scratch") => "Room to swap",
-        _ => return None,
-    })
+fn called(part: &FlashPartition) -> String {
+    project::zephyr::partitions::called(&part.name, &part.title)
 }
 
-fn called(part: &FlashPartition) -> String {
-    let title = if part.title.is_empty() {
-        part.name.trim_end_matches("_partition")
-    } else {
-        &part.title
-    };
-    meaning(&part.name).unwrap_or(title).to_owned()
+/// The first sentence says enough to decide, the others explain it.
+fn warning(text: &str, cx: &App) -> Div {
+    let (headline, detail) = text.split_once(". ").unwrap_or((text, ""));
+    let headline = headline.trim_end_matches('.').to_owned();
+    note(Tone::Warning, headline, detail.to_owned(), cx).flex_none()
 }
 
 fn hint(name: &str) -> &'static str {
@@ -255,7 +245,7 @@ impl PartitionsView {
                 let presets = presets(most, memory.block);
                 let block = memory.block;
                 let mut form = self.form(page.clone(), now, window, cx);
-                form.title = format!("Size of {title}");
+                form.title = format!("{title}: size");
                 form.hint = hint(name);
                 self.slide(&mut form, now, most, block, window, cx);
                 form.presets = presets;
@@ -267,7 +257,7 @@ impl PartitionsView {
                 };
                 let (title, now, offset) = (called(part), part.size, part.offset);
                 let mut form = self.form(page.clone(), now, window, cx);
-                form.title = format!("Exact place of {title}");
+                form.title = format!("{title}: exact place");
                 form.hint = "The others stay where they are, so it has to fit between them.";
                 form.first = Some(self.input(format!("{offset:#x}"), window, cx));
                 form
@@ -478,20 +468,14 @@ impl PartitionsView {
             .map(|one| self.line(one, cx))
             .collect();
         let name = memory.name.clone();
-        let add = self.link(
-            format!("add-{name}"),
-            "Add a partition…",
-            Page::Add(name.clone()),
-            cx,
-        );
-        let divide = Button::new(SharedString::from(format!("divide-{name}")))
-            .small()
-            .primary()
-            .label("Divide it for updates")
-            .on_click(cx.listener(move |this, _, _, cx| {
-                let memory = name.clone();
-                this.change(PartitionChange::Divide { memory }, cx);
-            }));
+        let add = self
+            .link(
+                format!("add-{name}"),
+                "Add a partition",
+                Page::Add(name),
+                cx,
+            )
+            .icon(crate::pages::Act::Add.icon());
         v_flex()
             .flex_none()
             .gap_2()
@@ -516,20 +500,7 @@ impl PartitionsView {
             ))
             .children(names(memory.size, parts(memory, cx), cx))
             .children(lines)
-            .when(memory.can_divide && memory.is_main, |card| {
-                card.child(muted(
-                    "Room for a bootloader, two versions of the program and settings.",
-                    cx,
-                ))
-            })
-            .child(
-                h_flex()
-                    .gap_2()
-                    .when(memory.can_divide && memory.is_main, |line| {
-                        line.child(divide)
-                    })
-                    .when(memory.room > 0, |line| line.child(add)),
-            )
+            .when(memory.room > 0, |card| card.child(h_flex().child(add)))
     }
 
     /// Name, size and addresses of a partition.
@@ -541,15 +512,18 @@ impl PartitionsView {
             part.offset + part.size - 1
         );
         let mono = crate::debug::mono(cx);
+        let has_details = shows_details(cx);
         let line = h_flex()
             .h(px(28.))
             .gap_3()
             .text_sm()
             .child(div().w(px(120.)).truncate().child(called(part)))
             .child(div().w(px(80.)).child(size_text(part.size)))
-            .child(muted(place, cx).w(px(170.)).font_family(mono.clone()))
+            .when(has_details, |line| {
+                line.child(muted(place, cx).w(px(170.)).font_family(mono.clone()))
+            })
             .child(
-                muted(part.name.clone(), cx)
+                muted(if has_details { &part.name } else { "" }.to_owned(), cx)
                     .flex_1()
                     .min_w_0()
                     .truncate()
@@ -562,13 +536,14 @@ impl PartitionsView {
         let remove = Button::new(SharedString::from(id("remove")))
             .small()
             .ghost()
+            .icon(crate::pages::Act::Remove.icon())
             .label("Remove")
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.change(PartitionChange::Remove { name: name.clone() }, cx);
             }));
         let name = part.name.clone();
         line.when(!part.holds_program, |line| line.child(remove))
-            .child(self.link(id("size"), "Change size…", Page::Resize(name), cx))
+            .child(self.link(id("size"), "Change size", Page::Resize(name), cx))
     }
 
     fn main_page(&self, all: &Partitions, cx: &mut Context<Self>) -> Stateful<Div> {
@@ -632,7 +607,7 @@ impl PartitionsView {
             Page::Resize(name) => {
                 let page = Page::Place(name.clone());
                 Some(
-                    self.link("to-place".into(), "Exact place…", page, cx)
+                    self.link("to-place".into(), "Exact place", page, cx)
                         .ghost(),
                 )
             }
@@ -640,6 +615,9 @@ impl PartitionsView {
         };
         v_flex()
             .id("partition-form")
+            // Room for the frames of the fields, and yet in line with the rest.
+            .mx(-pages::RING)
+            .px(pages::RING)
             .flex_1()
             .min_h_0()
             .overflow_y_scroll()
@@ -653,16 +631,14 @@ impl PartitionsView {
                     .child(
                         h_flex()
                             .gap_4()
-                            // Room for the frame of the field.
-                            .px_1()
-                            .child(div().w(px(130.)).child(Input::new(&form.size).small()))
+                            .child(div().w(px(130.)).child(Input::new(&form.size)))
                             .children(
                                 form.slider
                                     .as_ref()
                                     .map(|slider| div().flex_1().child(Slider::new(slider))),
                             ),
                     )
-                    .child(h_flex().px_1().gap_2().flex_wrap().children(presets)),
+                    .child(h_flex().gap_2().flex_wrap().children(presets)),
             )
             .children(exact.map(|button| h_flex().flex_none().child(button)))
     }
@@ -687,131 +663,129 @@ impl PartitionsView {
         cx.notify();
     }
 
-    fn footer(&self, cx: &mut Context<Self>) -> Div {
-        let bar = h_flex()
-            .border_t_1()
-            .border_color(cx.theme().border)
-            .pt_3()
-            .gap_2();
-        if self.form.is_some() {
-            return bar
-                .child(
-                    Button::new("partitions-back")
-                        .label("← Back")
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.back(cx);
-                        })),
-                )
-                .child(div().flex_1())
-                .child(
-                    Button::new("partitions-apply")
-                        .primary()
-                        .label("Show the result")
-                        .disabled(self.waits)
-                        .on_click(cx.listener(|this, _, _, cx| this.apply(cx))),
-                );
-        }
-        let is_changed = !self.changes.is_empty();
-        let mut parts = self.partitions.iter().flat_map(|all| &all.memories);
-        let is_own = parts.any(|memory| memory.partitions.iter().any(|one| one.own));
-        let text = match (is_changed, self.waits) {
-            (_, true) => "Checking…",
-            (true, _) => "Not saved yet",
-            _ => "Click a part to change its size.",
+    /// The page of one change.
+    fn change_page(&self, form: &Form, cx: &mut Context<Self>) -> pages::Page {
+        pages::Page::new(form.title.clone())
+            .hint(form.hint)
+            .fill(self.form_page(form, cx))
+            .back(cx.listener(|this, _, _, cx| {
+                this.back(cx);
+            }))
+            .button(
+                Button::new("partitions-apply")
+                    .primary()
+                    .label("Show the result")
+                    .disabled(self.waits)
+                    .on_click(cx.listener(|this, _, _, cx| this.apply(cx))),
+            )
+    }
+
+    fn overview(&self, all: &Partitions, cx: &mut Context<Self>) -> pages::Page {
+        let page = pages::Page::new("Partitions of the flash");
+        let page = match self.changes.is_empty() {
+            true => self.saved(page, all, cx),
+            false => self.unsaved(page, cx),
         };
-        let bar =
-            bar.child(div().flex_1().child(muted(text, cx)))
-                .when(is_own && !is_changed, |bar| {
-                    bar.child(
-                        Button::new("partitions-reset")
-                            .ghost()
-                            .label("Back to those of the board")
-                            .disabled(self.waits)
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.change(PartitionChange::Reset {}, cx);
-                            })),
-                    )
-                });
-        if !is_changed {
-            return bar.child(
-                Button::new("partitions-close")
-                    .label("Close")
-                    .on_click(|_, window, cx| window.close_dialog(cx)),
-            );
+        let page = page.details(cx).fill(self.main_page(all, cx));
+        match self.waits {
+            true => page.left("Checking…"),
+            false => page,
         }
-        let save = |id: &'static str, label: &'static str, builds: bool, cx: &mut Context<Self>| {
+    }
+
+    fn unsaved(&self, page: pages::Page, cx: &mut Context<Self>) -> pages::Page {
+        let save = |id: &'static str, label: &'static str, builds: bool| {
             Button::new(id)
                 .label(label)
                 .disabled(self.waits)
                 .on_click(cx.listener(move |this, _, window, cx| this.save(builds, window, cx)))
         };
-        bar.child(
+        let (only_save, build) = (
+            save("partitions-save", "Save", false),
+            save("partitions-build", "Save and build", true).primary(),
+        );
+        page.status(
+            Tone::Info,
+            "This is how it would be. Nothing is saved yet",
+            "",
+            cx,
+        )
+        .instead_of_close(
             Button::new("partitions-discard")
+                .ghost()
                 .label("Discard")
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.problem = None;
                     this.ask(Vec::new(), cx);
                 })),
         )
-        .child(save("partitions-save", "Save", false, cx))
-        .child(save("partitions-build", "Save and build", true, cx).primary())
+        .button(only_save)
+        .button(build)
     }
 
-    /// Without partitions there is only a reason.
-    fn nothing(&self, cx: &mut Context<Self>) -> Div {
-        let page = v_flex().flex_1().gap_3();
-        if self.problem.is_none() {
-            return page.child(muted("Reading the partitions…", cx));
+    fn saved(&self, page: pages::Page, all: &Partitions, cx: &mut Context<Self>) -> pages::Page {
+        let mut memories = all.memories.iter();
+        if let Some(memory) = memories.find(|memory| memory.is_main && memory.can_divide) {
+            let memory = memory.name.clone();
+            return page
+                .status(
+                    Tone::Info,
+                    "The program has the whole flash",
+                    "Divide it if devices shall get updates without a cable. It then has room \
+                     for a bootloader, two versions of the program and settings.",
+                    cx,
+                )
+                .button(
+                    Button::new("divide")
+                        .primary()
+                        .label("Divide it for updates")
+                        .disabled(self.waits)
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            let memory = memory.clone();
+                            this.change(PartitionChange::Divide { memory }, cx);
+                        })),
+                );
         }
-        let workbench = self.workbench.clone();
-        let build = Button::new("build-first")
-            .primary()
-            .label("Build the project")
-            .on_click(move |_, window, cx| {
-                window.close_dialog(cx);
-                workbench.update(cx, |this, cx| this.build(window, cx)).ok();
-            });
-        page.child(h_flex().child(build))
+        let page = page.hint(
+            "Which part of the memory is for what, such as the program or its settings. Click a \
+             part to change its size.",
+        );
+        let mut parts = all.memories.iter().flat_map(|memory| &memory.partitions);
+        match parts.any(|one| one.own) {
+            true => page.button(
+                Button::new("partitions-reset")
+                    .label("Back to those of the board")
+                    .disabled(self.waits)
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.change(PartitionChange::Reset {}, cx);
+                    })),
+            ),
+            false => page,
+        }
     }
 }
 
 impl Render for PartitionsView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let (title, hint) = match &self.form {
-            Some(form) => (form.title.clone(), form.hint),
-            None => (
-                "Partitions of the flash".into(),
-                "Who gets how much. The devicetree of the project follows.",
-            ),
-        };
-        let body = match (&self.form, &self.partitions) {
-            (Some(form), _) => self.form_page(form, cx).into_any_element(),
-            (None, Some(all)) => self.main_page(all, cx).into_any_element(),
-            (None, None) => self.nothing(cx).into_any_element(),
+        let page = match (&self.form, &self.partitions) {
+            (Some(form), _) => self.change_page(form, cx),
+            (None, Some(all)) => self.overview(all, cx),
+            (None, None) => {
+                let page = pages::Page::new("Partitions of the flash");
+                return pages::unread(page, "Reading the partitions…", &self.problem, cx);
+            }
         };
         let warnings = self.partitions.iter().flat_map(|all| &all.warnings);
         let warnings = warnings.filter(|_| self.form.is_none());
-        let notes: Vec<_> = warnings
-            .map(|text| notice(Tone::Warning, text.clone(), cx).flex_none())
-            .chain(
-                self.problem
-                    .iter()
-                    .map(|text| notice(Tone::Danger, text.clone(), cx).flex_none()),
-            )
-            .collect();
-        v_flex()
-            .h(px(640.))
-            .p_5()
-            .gap_4()
-            .child(
-                v_flex()
-                    .gap_1()
-                    .child(div().text_lg().font_weight(FontWeight::MEDIUM).child(title))
-                    .child(muted(hint, cx)),
-            )
-            .child(body)
-            .children((!notes.is_empty()).then(|| v_flex().flex_none().gap_2().children(notes)))
-            .child(self.footer(cx))
+        let warnings: Vec<_> = warnings.map(|text| warning(text, cx).flex_none()).collect();
+        // A form is as tall as its few fields.
+        let page = match self.form {
+            Some(_) => page,
+            None => page.height(pages::HEIGHT),
+        };
+        page.problem(self.problem.clone())
+            .notices(warnings)
+            .show(cx)
     }
 }
 

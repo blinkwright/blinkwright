@@ -7,7 +7,7 @@ use api::{
 };
 use gpui_kit::{
     component::{
-        ActiveTheme as _, Disableable as _, Sizable as _, WindowExt as _,
+        Disableable as _, Sizable as _, WindowExt as _,
         button::{Button, ButtonVariants as _},
         h_flex,
         input::{Input, InputEvent, InputState},
@@ -22,8 +22,9 @@ use project::profiles::STANDARD;
 
 use crate::{
     debug::Session,
+    pages::{self, Page, shows_details},
     preferences::controls::{choice, muted, option, text_field},
-    question::{Question, Tone, notice},
+    question::{Question, Tone},
     workbench::Workbench,
 };
 
@@ -73,10 +74,10 @@ pub(crate) fn open(
         view
     });
     let content = view.clone();
-    window.open_dialog(cx, move |dialog, _, _| {
+    crate::pages::open(window, cx, move |dialog, _, _| {
         let view = content.clone();
         dialog
-            .w(px(720.))
+            .w(pages::WIDTH)
             .centered()
             .p_0()
             .close_button(false)
@@ -409,7 +410,9 @@ impl ProfilesView {
             None => "not built yet",
         };
         let mut about = vec![profile.board.clone(), state.into()];
-        about.extend(profile.files.iter().cloned());
+        if shows_details(cx) {
+            about.extend(profile.files.iter().cloned());
+        }
         about.retain(|text| !text.is_empty());
         let (view, name) = (cx.entity(), profile.name.clone());
         let choose = option(
@@ -426,7 +429,8 @@ impl ProfilesView {
         let remove = Button::new(("remove-profile", index))
             .small()
             .ghost()
-            .label("Remove…")
+            .icon(crate::pages::Act::Remove.icon())
+            .label("Remove")
             .disabled(self.waits)
             .on_click(cx.listener(move |this, _, window, cx| this.ask_remove(&own, window, cx)));
         h_flex()
@@ -543,8 +547,7 @@ impl ProfilesView {
                             )
                             .when(!is_own, |line| line.child(back)),
                     )
-                    // Room for the frame of the field.
-                    .child(div().px_1().child(Input::new(&form.search).small()))
+                    .child(Input::new(&form.search))
                     .children(found)
                     .children(own),
             )
@@ -559,86 +562,52 @@ impl ProfilesView {
             )
     }
 
-    fn footer(&self, cx: &mut Context<Self>) -> Div {
-        let bar = h_flex()
-            .flex_none()
-            .border_t_1()
-            .border_color(cx.theme().border)
-            .pt_3()
-            .gap_2();
-        if self.form.is_some() {
-            return bar
-                .child(
-                    Button::new("profiles-back")
-                        .label("← Back")
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.back(cx);
-                        })),
-                )
-                .child(div().flex_1())
-                .child(
-                    Button::new("add-profile")
-                        .label("Add")
-                        .disabled(self.waits)
-                        .on_click(cx.listener(|this, _, window, cx| this.add(false, window, cx))),
-                )
-                .child(
-                    Button::new("add-and-use")
-                        .primary()
-                        .label("Add and use it")
-                        .disabled(self.waits)
-                        .on_click(cx.listener(|this, _, window, cx| this.add(true, window, cx))),
-                );
-        }
-        bar.child(
-            Button::new("new-profile")
-                .label("Add a profile…")
-                .disabled(self.profiles.is_none())
-                .on_click(cx.listener(|this, _, window, cx| this.begin(window, cx))),
+    fn form_buttons(&self, page: Page, cx: &mut Context<Self>) -> Page {
+        page.back(cx.listener(|this, _, _, cx| {
+            this.back(cx);
+        }))
+        .button(
+            Button::new("add-profile")
+                .label("Add")
+                .disabled(self.waits)
+                .on_click(cx.listener(|this, _, window, cx| this.add(false, window, cx))),
         )
-        .child(div().flex_1())
-        .child(
-            Button::new("close-profiles")
-                .label("Close")
-                .on_click(|_, window, cx| window.close_dialog(cx)),
+        .button(
+            Button::new("add-and-use")
+                .primary()
+                .label("Add and use it")
+                .disabled(self.waits)
+                .on_click(cx.listener(|this, _, window, cx| this.add(true, window, cx))),
         )
     }
 }
 
 impl Render for ProfilesView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let (title, hint) = match &self.form {
-            Some(_) => (
-                "A new build profile",
-                "It has a folder and a file for options of its own.",
-            ),
-            None => (
-                "Build profiles",
-                "Builds side by side, for other boards or options. Click the one to use.",
-            ),
+        let page = match &self.form {
+            Some(form) => {
+                let page = Page::new("A new build profile")
+                    .hint("It has a folder and a file for options of its own.")
+                    .fill(self.form(form, cx));
+                self.form_buttons(page, cx)
+            }
+            None => Page::new("Build profiles")
+                .hint(
+                    "Each one builds the program for another board or with other options. Click \
+                     the one to use.",
+                )
+                .fill(self.list(cx))
+                .details(cx)
+                .button(
+                    Button::new("new-profile")
+                        .primary()
+                        .icon(crate::pages::Act::Add.icon())
+                        .label("Add a profile")
+                        .disabled(self.profiles.is_none())
+                        .on_click(cx.listener(|this, _, window, cx| this.begin(window, cx))),
+                ),
         };
-        let body = match &self.form {
-            Some(form) => self.form(form, cx),
-            None => self.list(cx),
-        };
-        v_flex()
-            .h(px(560.))
-            .p_5()
-            .gap_4()
-            .child(
-                v_flex()
-                    .flex_none()
-                    .gap_1()
-                    .child(div().text_lg().font_weight(FontWeight::MEDIUM).child(title))
-                    .child(muted(hint, cx)),
-            )
-            .child(body)
-            .children(
-                self.problem
-                    .iter()
-                    .map(|text| notice(Tone::Danger, text.clone(), cx).flex_none()),
-            )
-            .child(self.footer(cx))
+        page.problem(self.problem.clone()).show(cx)
     }
 }
 

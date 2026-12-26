@@ -51,7 +51,7 @@ impl ProjectFile {
                 cx.notify();
             }
             Ok(_) => {}
-            Err(error) => cx.emit(ProjectProblem(error.to_string())),
+            Err(error) => cx.emit(ProjectProblem(problem(&error))),
         }
     }
 
@@ -75,9 +75,18 @@ impl ProjectFile {
                 self.project = project;
                 self.exists = true;
             }
-            Err(error) => cx.emit(ProjectProblem(error.to_string())),
+            Err(error) => cx.emit(ProjectProblem(problem(&error))),
         }
         cx.notify();
+    }
+}
+
+fn problem(error: &std::io::Error) -> String {
+    let why = storage::explain(error);
+    // Mistakes in the file name it already.
+    match why.starts_with(project::FILE_NAME) {
+        true => why,
+        false => format!("Cannot use {}. {why}", project::FILE_NAME),
     }
 }
 

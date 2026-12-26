@@ -174,11 +174,7 @@ pub fn text_field(
         .text_sm()
         .child(title)
         .child(muted(description, cx))
-        .child(
-            Input::new(input)
-                .small()
-                .font_family(cx.theme().mono_font_family.clone()),
-        )
+        .child(Input::new(input).font_family(cx.theme().mono_font_family.clone()))
 }
 
 /// An entry of the list at the left of a dialog.
@@ -215,7 +211,7 @@ pub fn nav_item(
 pub fn two_columns(nav: impl IntoElement, content: impl IntoElement, cx: &App) -> Div {
     h_flex()
         .items_start()
-        .h(px(540.))
+        .h(px(580.))
         .child(
             div()
                 .w(px(200.))

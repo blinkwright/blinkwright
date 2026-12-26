@@ -117,12 +117,13 @@ pub fn open(
         guide.make_form(window, cx);
         guide
     });
-    window.open_dialog(cx, move |dialog, _, _| {
+    crate::pages::open(window, cx, move |dialog, _, _| {
         let (view, skipped) = (view.clone(), skipped.clone());
         dialog
-            .w(px(820.))
+            .w(crate::pages::WIDE)
             .p_0()
             .overlay_closable(false)
+            .close_button(false)
             .child(view.clone())
             .on_cancel(move |_, _, cx| {
                 if view.read(cx).project.read(cx).folder().is_some() {
@@ -311,46 +312,35 @@ impl Guide {
             .gap_2()
             .border_t_1()
             .border_color(cx.theme().border)
-            .when(!last, |bar| {
-                bar.child(
-                    Button::new("later")
-                        .ghost()
-                        .small()
-                        .label("Not now")
-                        .on_click(move |_, window, cx| {
-                            if has_folder {
-                                skipped(cx);
-                            }
-                            window.close_dialog(cx);
-                        }),
-                )
-            })
             .child(div().flex_1())
+            .when(!last, |bar| {
+                bar.child(Button::new("later").ghost().label("Not now").on_click(
+                    move |_, window, cx| {
+                        if has_folder {
+                            skipped(cx);
+                        }
+                        window.close_dialog(cx);
+                    },
+                ))
+            })
             .when(!first, |bar| {
-                bar.child(
-                    Button::new("back")
-                        .small()
-                        .label("Back")
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.current -= 1;
-                            cx.notify();
-                        })),
-                )
+                bar.child(crate::pages::back_button(cx.listener(|this, _, _, cx| {
+                    this.current -= 1;
+                    cx.notify();
+                })))
             })
             .map(|bar| {
                 if last {
                     bar.child(
                         Button::new("done")
-                            .small()
                             .label("Done")
                             .on_click(|_, window, cx| window.close_dialog(cx)),
                     )
                     .child(
                         Button::new("debug")
                             .primary()
-                            .small()
                             .icon(IconName::Play)
-                            .label("Debug")
+                            .label("Start debugging")
                             .on_click(move |_, window, cx| {
                                 window.close_dialog(cx);
                                 debug(window, cx);
@@ -361,7 +351,6 @@ impl Guide {
                         use gpui_kit::component::Disableable as _;
                         Button::new("next")
                             .primary()
-                            .small()
                             .label("Next")
                             .disabled(!can_go)
                             .on_click(cx.listener(|this, _, _, cx| {

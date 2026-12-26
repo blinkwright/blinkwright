@@ -1,11 +1,12 @@
 //! The memory of the chip as a picture. Who wants room for a bootloader says
 //! how much, and the addresses follow. All changes end in the linker script.
 use super::{Snapshot, linker, preview};
+use crate::pages;
 use crate::preferences::controls::{muted, text_field};
-use crate::question::{Tone, note, notice};
+use crate::question::{Tone, note};
 use gpui_kit::{
     component::{
-        ActiveTheme as _, Disableable as _, Sizable as _, WindowExt as _,
+        ActiveTheme as _, Disableable as _, Sizable as _,
         button::{Button, ButtonVariants as _},
         h_flex,
         input::{Input, InputEvent, InputState},
@@ -94,10 +95,10 @@ pub(crate) fn open(snapshot: Snapshot, window: &mut Window, cx: &mut App) -> Ent
         memory
     });
     let content = view.clone();
-    window.open_dialog(cx, move |dialog, _, _| {
+    crate::pages::open(window, cx, move |dialog, _, _| {
         let cancel = content.clone();
         dialog
-            .w(px(820.))
+            .w(pages::WIDE)
             .centered()
             .p_0()
             .close_button(false)
@@ -444,8 +445,7 @@ impl Memory {
             Page::Split => {
                 let Some(bank) = self.bank("RAM") else { return };
                 form.title = "Split the RAM".into();
-                form.hint =
-                    "A second region at the end. Place sections then puts variables into it.";
+                form.hint = "A second region at the end. Place variables then puts them into it.";
                 let most = bank.room_beside("RAM");
                 let presets = bank.sizes(Side::End);
                 form.fields
@@ -694,7 +694,7 @@ impl Memory {
             .children(self.sections(cx))
             .when(gap, |page| {
                 let page_of = Page::Exact(None);
-                let button = self.link("exact-range", "Keep an exact range free…", page_of, cx);
+                let button = self.link("exact-range", "Keep an exact range free", page_of, cx);
                 page.child(h_flex().flex_none().child(button.ghost()))
             })
     }
@@ -713,20 +713,20 @@ impl Memory {
                 let is_first = main.origin == bank.origin;
                 actions = actions
                     .when(is_first, |line| {
-                        let label = "Space for a bootloader…";
+                        let label = "Space for a bootloader";
                         line.child(self.link(id("boot"), label, aside(Side::Start), cx))
                     })
-                    .child(self.link(id("end"), "Space for settings…", aside(Side::End), cx));
+                    .child(self.link(id("end"), "Space for settings", aside(Side::End), cx));
             } else {
                 // Only of a script whose sizes are known.
                 let is_ram = main.name == "RAM" && linker::ram::sizes(&self.snapshot.text).is_ok();
                 actions = actions
                     .when(is_ram, |line| {
-                        line.child(self.link(id("heap"), "Heap and stack…", Page::Heap, cx))
+                        line.child(self.link(id("heap"), "Heap and stack", Page::Heap, cx))
                     })
-                    .child(self.link(id("keep"), "Keep a part free…", aside(Side::End), cx))
+                    .child(self.link(id("keep"), "Keep a part free", aside(Side::End), cx))
                     .when(is_ram && self.placement.is_some(), |line| {
-                        line.child(self.link(id("split"), "Split…", Page::Split, cx))
+                        line.child(self.link(id("split"), "Split", Page::Split, cx))
                     });
             }
         }
@@ -744,6 +744,11 @@ impl Memory {
     fn line(&self, region: &linker::Region, cx: &Context<Self>) -> Div {
         let name = region.name.clone();
         let id = |what: &str| SharedString::from(format!("{what}-{name}"));
+        let has_details = pages::shows_details(cx);
+        let place = match has_details {
+            true => format!("{} – {}", address(region.origin), address(region.last)),
+            false => String::new(),
+        };
         // Only what was made here can be taken away again.
         let marks = ["Reserved range", "RAM region"].map(|kind| format!("/* {kind} {name}. */"));
         let is_own = marks.iter().any(|mark| self.snapshot.text.contains(mark));
@@ -754,12 +759,9 @@ impl Memory {
             .child(div().w(px(110.)).truncate().child(name.clone()))
             .child(div().w(px(90.)).child(size_text(region.length)))
             .child(
-                muted(
-                    format!("{} – {}", address(region.origin), address(region.last)),
-                    cx,
-                )
-                .flex_1()
-                .font_family(crate::debug::mono(cx)),
+                muted(place, cx)
+                    .flex_1()
+                    .font_family(crate::debug::mono(cx)),
             )
             .when(is_own, |line| {
                 let name = name.clone();
@@ -768,16 +770,11 @@ impl Memory {
                     this.give_back(&name, window, cx);
                 })))
             })
-            .child(
-                self.link(
-                    id("exact"),
-                    "Exact values…",
-                    Page::Exact(Some(name.clone())),
-                    cx,
-                )
-                .ghost(),
-            )
-            .child(self.link(id("size"), "Change size…", Page::Resize(name.clone()), cx))
+            .when(has_details, |line| {
+                let page = Page::Exact(Some(name.clone()));
+                line.child(self.link(id("exact"), "Exact values", page, cx).ghost())
+            })
+            .child(self.link(id("size"), "Change size", Page::Resize(name.clone()), cx))
     }
 
     /// Which variables lie where. Only for scripts of the starters.
@@ -795,7 +792,7 @@ impl Memory {
             let page = Page::Custom(Some(one.name.clone()));
             line(one.name.clone(), &one.region).child(self.link(
                 ("custom", index),
-                "Change…",
+                "Change",
                 page,
                 cx,
             ))
@@ -817,8 +814,11 @@ impl Memory {
                     h_flex()
                         .gap_2()
                         .pt_1()
-                        .child(self.link("place", "Place variables…", Page::Place, cx))
-                        .child(self.link("section", "Add a section…", Page::Custom(None), cx)),
+                        .child(self.link("place", "Place variables", Page::Place, cx))
+                        .child(
+                            self.link("section", "Add a section", Page::Custom(None), cx)
+                                .icon(crate::pages::Act::Add.icon()),
+                        ),
                 ),
         )
     }
@@ -858,12 +858,10 @@ impl Memory {
             .child(
                 h_flex()
                     .gap_4()
-                    // Room for the frame of the field.
-                    .px_1()
-                    .child(div().w(px(130.)).child(Input::new(&field.input).small()))
+                    .child(div().w(px(130.)).child(Input::new(&field.input)))
                     .child(div().flex_1().child(Slider::new(slider))),
             )
-            .child(h_flex().px_1().gap_2().flex_wrap().children(presets))
+            .child(h_flex().gap_2().flex_wrap().children(presets))
     }
 
     fn form_page(
@@ -875,6 +873,8 @@ impl Memory {
         let fields = form.fields.iter().enumerate();
         let mut body = v_flex()
             .id("memory-fields")
+            .mx(-pages::RING)
+            .px(pages::RING)
             .flex_1()
             .min_h_0()
             .overflow_y_scroll()
@@ -982,7 +982,7 @@ impl Memory {
                     ));
             }
             if p.targets.len() == 1 {
-                body=body.child(muted("Only RAM is available. Go back and choose Split RAM to create another destination.",cx).pt_4());
+                body=body.child(muted("Only RAM is available. Go back and choose Split to create another destination.",cx).pt_4());
             }
             if p.targets.iter().any(|n| n == "CCMRAM") {
                 body = body.child(
@@ -1006,7 +1006,7 @@ impl Memory {
                 return body;
             };
             let page = Page::Exact(Some(name.clone()));
-            let button = self.link("to-exact", "Exact values…", page, cx).ghost();
+            let button = self.link("to-exact", "Exact values", page, cx).ghost();
             body.child(h_flex().flex_none().child(button))
         })
     }
@@ -1152,44 +1152,51 @@ impl Memory {
             })
     }
 
-    fn footer(&self, can_apply: bool, cx: &Context<Self>) -> Div {
-        let bar = h_flex()
-            .border_t_1()
-            .border_color(cx.theme().border)
-            .pt_3()
-            .gap_3()
-            .justify_between();
-        if self.form.is_none() {
-            let status = match self.changed {
-                true => "Changed in the editor. Build the project to use it. Undo works there.",
-                false => "Click a part to change its size.",
-            };
-            return bar.child(muted(status, cx)).child(
-                Button::new("memory-done")
+    fn overview(&self, cx: &Context<Self>) -> pages::Page {
+        let page = pages::Page::new("Memory").details(cx);
+        let page = match self.changed {
+            true => page
+                .status(
+                    Tone::Good,
+                    "The memory is changed. Build the project to use it",
+                    "The change is in the editor, where Undo takes it back.",
+                    cx,
+                )
+                .button(pages::build_button()),
+            false => page.hint(
+                "Which part of the memory is for what, such as the program or its data. Click a \
+                 part to change its size.",
+            ),
+        };
+        page.fill(self.main_page(cx))
+    }
+
+    /// The page of one change.
+    fn change_page(
+        &self,
+        form: &Form,
+        draft: &Result<String, String>,
+        can_apply: bool,
+        cx: &Context<Self>,
+    ) -> pages::Page {
+        pages::Page::new(form.title.clone())
+            .hint(form.hint)
+            .fill(self.form_page(form, draft, cx))
+            .back(cx.listener(|this, _, _, cx| {
+                this.back(cx);
+            }))
+            .button(
+                Button::new("memory-apply")
                     .primary()
-                    .label("Done")
-                    .on_click(|_, window, cx| window.close_dialog(cx)),
-            );
-        }
-        bar.child(
-            Button::new("memory-back")
-                .label("← Back")
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.back(cx);
-                })),
-        )
-        .child(
-            Button::new("memory-apply")
-                .primary()
-                .label("Change the memory")
-                .disabled(!can_apply)
-                .on_click(cx.listener(|this, _, window, cx| {
-                    if let Err(e) = this.apply(window, cx) {
-                        this.error = Some(e);
-                        cx.notify();
-                    }
-                })),
-        )
+                    .label("Change the memory")
+                    .disabled(!can_apply)
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        if let Err(e) = this.apply(window, cx) {
+                            this.error = Some(e);
+                            cx.notify();
+                        }
+                    })),
+            )
     }
 }
 
@@ -1216,37 +1223,16 @@ impl Render for Memory {
         let draft = self.form.as_ref().map(|form| self.draft(form, cx));
         let is_new = |draft: &String| draft != self.snapshot.text.as_ref();
         let can_apply = matches!(&draft, Some(Ok(draft)) if is_new(draft));
-        let (title, hint, body) = match (&self.form, &draft) {
-            (Some(form), Some(draft)) => (
-                form.title.as_str(),
-                form.hint,
-                self.form_page(form, draft, cx).into_any_element(),
-            ),
-            _ => (
-                "Memory",
-                "Who gets how much. The linker script follows.",
-                self.main_page(cx).into_any_element(),
-            ),
+        let page = match (&self.form, &draft) {
+            (Some(form), Some(draft)) => self.change_page(form, draft, can_apply, cx),
+            _ => self.overview(cx),
         };
         let wrong = draft.and_then(Result::err);
-        let error = self.error.clone().or(wrong);
-        v_flex()
-            .h(px(640.))
-            .p_5()
-            .gap_4()
-            .child(
-                v_flex()
-                    .gap_1()
-                    .child(
-                        div()
-                            .text_lg()
-                            .font_weight(FontWeight::MEDIUM)
-                            .child(title.to_owned()),
-                    )
-                    .child(muted(hint, cx)),
-            )
-            .child(body)
-            .children(error.map(|e| notice(Tone::Danger, e, cx).flex_none()))
-            .child(self.footer(can_apply, cx))
+        // A form is as tall as its few fields.
+        let page = match self.form {
+            Some(_) => page.most(pages::HEIGHT),
+            None => page.height(pages::HEIGHT),
+        };
+        page.problem(self.error.clone().or(wrong)).show(cx)
     }
 }

@@ -159,7 +159,7 @@ impl Sdks {
         let label = match (&versions.wanted, &versions.used) {
             (Some(id), _) => tools::zephyr_name(id),
             (None, Some(used)) => format!("Automatic: {}", used.name),
-            (None, None) => "Choose…".into(),
+            (None, None) => "Choose".into(),
         };
         let (view, versions) = (cx.entity(), versions.clone());
         let can_install = self.installing.is_none();

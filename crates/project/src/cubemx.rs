@@ -22,8 +22,8 @@ pub fn inspect(folder: &Path) -> Result<Option<CubeMx>, String> {
         return Ok(Some(info));
     }
     let mut selected = None;
-    for entry in fs::read_dir(folder).map_err(|e| e.to_string())? {
-        let entry = entry.map_err(|e| e.to_string())?;
+    for entry in fs::read_dir(folder).map_err(|e| storage::explain(&e))? {
+        let entry = entry.map_err(|e| storage::explain(&e))?;
         let path = entry.path();
         if !path
             .extension()
@@ -31,7 +31,11 @@ pub fn inspect(folder: &Path) -> Result<Option<CubeMx>, String> {
         {
             continue;
         }
-        if !entry.file_type().map_err(|e| e.to_string())?.is_file() {
+        if !entry
+            .file_type()
+            .map_err(|e| storage::explain(&e))?
+            .is_file()
+        {
             return Err("Open the folder containing the original .ioc file.".into());
         }
         if selected.replace(path).is_some() {
@@ -85,7 +89,7 @@ pub(super) fn part_number(value: &str) -> Option<String> {
 }
 
 pub(super) fn read_chip(path: &Path) -> Result<String, String> {
-    let file = fs::File::open(path).map_err(|e| e.to_string())?;
+    let file = fs::File::open(path).map_err(|e| storage::explain(&e))?;
     let mut bytes = Vec::new();
     const MAX: u64 = 2_000_000;
     file.take(MAX + 1)
@@ -148,7 +152,7 @@ pub fn configure(folder: &Path, chip: &str) -> Result<(), String> {
     project.target.chip = chip.to_owned();
     let text = toml::to_string_pretty(&project).map_err(|e| e.to_string())?;
     storage::create(&folder.join(FILE_NAME), &text)
-        .map_err(|e| format!("Cannot create {FILE_NAME}: {e}"))
+        .map_err(|e| format!("Cannot create {FILE_NAME}. {}", storage::explain(&e)))
 }
 
 #[cfg(test)]

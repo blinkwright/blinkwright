@@ -134,7 +134,7 @@ impl DriversView {
                 .child(
                     Button::new("newest-drivers")
                         .debug_selector(|| "newest-drivers".into())
-                        .label(format!("Change to {newer}…"))
+                        .label(format!("Change to {newer}"))
                         .on_click(cx.listener(move |this, _, window, cx| {
                             this.ask(&version, window, cx);
                         })),

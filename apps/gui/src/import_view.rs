@@ -2,22 +2,21 @@
 
 use gpui_kit::{
     component::{
-        ActiveTheme as _, Disableable as _, WindowExt as _,
+        Disableable as _,
         button::{Button, ButtonVariants as _},
         h_flex,
         input::{Input, InputEvent, InputState},
-        notification::Notification,
         v_flex,
     },
-    prelude::FluentBuilder as _,
     *,
 };
 use project::import::{self, Candidate, Plan};
 
 use crate::{
-    preferences::controls::{choice, heading, muted, option},
+    pages::{self, Page, facts, shows_details},
+    preferences::controls::{choice, muted, option, row},
     project_file::ProjectFile,
-    question::{Tone, notice},
+    question::{Tone, note},
 };
 
 /// More do not fit beside each other.
@@ -32,6 +31,7 @@ pub(crate) struct ImportView {
     /// For a project that does not name its chip exactly.
     chip: Entity<InputState>,
     plan: Result<Plan, String>,
+    is_done: bool,
 }
 
 /// Whether an import would add something to this folder.
@@ -72,14 +72,15 @@ pub(crate) fn open(
             debug_only: false,
             chip,
             plan: Err(String::new()),
+            is_done: false,
         };
         view.make_plan(cx);
         view
     });
     let content = view.clone();
-    window.open_dialog(cx, move |dialog, _, _| {
+    crate::pages::open(window, cx, move |dialog, _, _| {
         dialog
-            .w(px(640.))
+            .w(crate::pages::WIDTH)
             .centered()
             .p_0()
             .close_button(false)
@@ -163,6 +164,8 @@ impl ImportView {
             return false;
         }
         self.project.update(cx, ProjectFile::reload);
+        self.is_done = true;
+        cx.notify();
         true
     }
 
@@ -207,7 +210,57 @@ impl ImportView {
         )
     }
 
-    fn facts(&self, cx: &App) -> Div {
+    /// Only a missing chip needs the user.
+    fn chip(&self, cx: &App) -> Div {
+        let control = match &self.candidates[self.chosen].chip {
+            Some(chip) => div().text_sm().child(chip.clone()).into_any_element(),
+            None => Input::new(&self.chip).w(px(240.)).into_any_element(),
+        };
+        let is_known = self.candidates[self.chosen].chip.is_some();
+        let hint = (!is_known).then_some("It is printed on the chip, or on the box of the board.");
+        row("Chip", hint, control, cx)
+    }
+
+    /// Whether it can go on, in one sentence.
+    fn status(&self, page: Page, cx: &App) -> Page {
+        let tool = self.candidates[self.chosen].tool.name();
+        match &self.plan {
+            Err(problem) => page.status(
+                Tone::Warning,
+                "Something is missing for the import",
+                problem.clone(),
+                cx,
+            ),
+            Ok(plan) if plan.notes.is_empty() => {
+                let detail = format!("Your project of {tool} stays as it is.");
+                page.status(Tone::Good, "Ready to import", detail, cx)
+            }
+            Ok(_) => {
+                let detail = format!("Your project of {tool} stays as it is.");
+                page.status(Tone::Good, "Ready to import", detail, cx)
+            }
+        }
+    }
+
+    /// What to look at later is one note, so that it does not look like many
+    /// problems.
+    fn notes(&self, cx: &App) -> Option<Div> {
+        let candidate = self.candidate();
+        let notes = match &self.plan {
+            Ok(plan) => &plan.notes,
+            Err(_) => &candidate.notes,
+        };
+        let headline = match notes.len() {
+            0 => return None,
+            1 => "Look at this after the import".to_owned(),
+            count => format!("Look at these {count} things after the import"),
+        };
+        let lines: Vec<_> = notes.iter().map(|text| format!("•  {text}")).collect();
+        Some(note(Tone::Info, headline, lines.join("\n"), cx).flex_none())
+    }
+
+    /// What is read, and what is written.
+    fn details(&self, cx: &App) -> Div {
         let one = &self.candidates[self.chosen];
         let count = |count: usize, one: &str, many: &str| match count {
             1 => format!("1 {one}"),
@@ -218,108 +271,75 @@ impl ImportView {
             count(one.includes.len(), "include folder", "include folders"),
             count(one.defines.len(), "definition", "definitions"),
         ];
-        let line = |name: &'static str, value: AnyElement| {
-            h_flex()
-                .min_h(px(28.))
-                .text_sm()
-                .child(muted(name, cx).w(px(110.)).flex_none())
-                .child(value)
-        };
-        let chip = match &one.chip {
-            Some(chip) => div().child(chip.clone()).into_any_element(),
-            None => Input::new(&self.chip).w(px(240.)).into_any_element(),
-        };
-        v_flex()
-            .child(line("Project", one.file.clone().into_any_element()))
-            .child(line("Chip", chip))
-            .child(line("Contents", contents.join(", ").into_any_element()))
+        let written = self.plan.as_ref().map(|plan| {
+            let files = plan.files.iter().map(|(name, _)| name.clone());
+            let settings = plan.settings.join(", ");
+            let settings =
+                (!settings.is_empty()).then(|| format!("{} ({settings})", project::FILE_NAME));
+            files.chain(settings).collect::<Vec<_>>().join("\n")
+        });
+        let contents = contents.join(", ");
+        facts(
+            [
+                ("Project", one.file.as_str()),
+                ("Contents", &contents),
+                ("Writes", written.as_deref().unwrap_or_default()),
+            ],
+            cx,
+        )
     }
 
-    /// What is written, or why nothing can be.
-    fn result(&self, cx: &App) -> Div {
-        let one = &self.candidate();
-        let entry = |text: String| div().flex_none().text_sm().child(text);
-        let notes = match &self.plan {
-            Ok(plan) => &plan.notes,
-            Err(_) => &one.notes,
-        };
-        // What needs care comes before a list that nobody has to read.
-        v_flex()
-            .when(!notes.is_empty(), |view| {
-                view.child(heading("Please check", cx)).child(
-                    v_flex().gap_2().children(
-                        notes
-                            .iter()
-                            .map(|note| notice(Tone::Warning, note.clone(), cx)),
-                    ),
-                )
-            })
-            .map(|view| match &self.plan {
-                Ok(plan) => {
-                    let files = plan.files.iter().map(|(name, _)| entry(name.clone()));
-                    let settings = plan.settings.join(", ");
-                    view.child(heading("New or changed in this folder", cx))
-                        .children(files)
-                        .when(!settings.is_empty(), |view| {
-                            view.child(entry(format!("{} ({settings})", project::FILE_NAME)))
-                        })
-                }
-                Err(problem) => view.child(div().pt_3().child(notice(
-                    Tone::Warning,
-                    problem.clone(),
+    /// The import is done. What comes next?
+    fn done(&self, cx: &App) -> Div {
+        let candidate = self.candidate();
+        let page = Page::new("Import");
+        let tool = candidate.tool.name();
+        match candidate.builds() {
+            true => page
+                .status(
+                    Tone::Good,
+                    "The project is imported",
+                    "Build it now to see whether everything is there.",
                     cx,
-                ))),
-            })
+                )
+                .button(pages::build_button()),
+            false => page.status(
+                Tone::Good,
+                "The project is imported",
+                format!("Build it with {tool}, then debug it here."),
+                cx,
+            ),
+        }
+        .show(cx)
     }
 }
 
 impl Render for ImportView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.is_done {
+            return self.done(cx);
+        }
         let title = format!("Import from {}", self.candidates[self.chosen].tool.name());
-        v_flex()
-            .p_5()
-            .gap_3()
-            .child(
-                v_flex()
-                    .gap_1()
-                    .child(div().text_lg().font_weight(FontWeight::MEDIUM).child(title))
-                    .child(muted("The project of the other tool stays as it is.", cx)),
-            )
-            .children(self.configurations(cx))
-            .children(self.compiler(cx))
-            .child(self.facts(cx))
-            .child(
-                div()
-                    .id("import-result")
-                    .max_h(px(250.))
-                    .overflow_y_scroll()
-                    .child(self.result(cx)),
-            )
-            .child(
-                h_flex()
-                    .border_t_1()
-                    .border_color(cx.theme().border)
-                    .pt_3()
-                    .gap_2()
-                    .justify_end()
-                    .child(
-                        Button::new("import-cancel")
-                            .label("Cancel")
-                            .on_click(|_, window, cx| window.close_dialog(cx)),
-                    )
-                    .child(
-                        Button::new("import-apply")
-                            .primary()
-                            .label("Import")
-                            .disabled(self.plan.is_err())
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                if this.import(cx) {
-                                    window.close_dialog(cx);
-                                    let done = Notification::success("The project is imported.");
-                                    window.push_notification(done, cx);
-                                }
-                            })),
-                    ),
-            )
+        let import = Button::new("import-apply")
+            .primary()
+            .label("Import")
+            .disabled(self.plan.is_err())
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.import(cx);
+            }));
+        let choices = [self.configurations(cx)]
+            .into_iter()
+            .flatten()
+            .chain(self.compiler(cx).map(IntoElement::into_any_element));
+        let has_details = shows_details(cx);
+        self.status(Page::new(title), cx)
+            .body(choices)
+            .body([self.chip(cx)])
+            .body(self.notes(cx))
+            .body(has_details.then(|| self.details(cx)))
+            .details(cx)
+            .cancels()
+            .button(import)
+            .show(cx)
     }
 }

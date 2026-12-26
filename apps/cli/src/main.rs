@@ -17,8 +17,9 @@ use std::{
 
 use api::*;
 use arguments::{
-    Arguments, Break, Command, ConfigCommand, DevicesCommand, MemoryCommand, OptionsCommand,
-    PackagesCommand, PeripheralCommand, ProfileKind, ProfilesAction, SdkCommand, StateAction,
+    Arguments, Break, Command, ConfigCommand, DevicesCommand, ImagesCommand, MemoryCommand,
+    OptionsCommand, PackagesCommand, PeripheralCommand, ProfileKind, ProfilesAction, SdkCommand,
+    StateAction, TestsCommand,
 };
 use clap::Parser as _;
 use client::Client;
@@ -1828,6 +1829,73 @@ impl Session {
                 self.show(&tried, |tried| {
                     output::partitions(tried, (!shows).then_some(!only_try))
                 });
+            }
+            Command::Images { command: None } => {
+                let images = self.call(api::ListImages {})?;
+                self.show(&images, |images| output::images(images));
+            }
+            Command::Images {
+                command: Some(ImagesCommand::NewKey),
+            } => {
+                let key = self.call(api::CreateSigningKey {})?;
+                self.show(&serde_json::json!({ "key": key }), |_| {
+                    output::new_key(&key)
+                });
+            }
+            Command::Images {
+                command: Some(ImagesCommand::Prepare),
+            } => {
+                let files = self.call(api::TakeUpdates {})?;
+                self.show(&files, |files| output::takes_updates(files));
+            }
+            Command::Images {
+                command: Some(ImagesCommand::Device { port, keep }),
+            } => {
+                let images = self.call(api::ListDeviceImages {
+                    port: port.port.unwrap_or_default(),
+                    baud: port.baud,
+                    keep,
+                })?;
+                self.show(&images, |images| output::device_images(images));
+            }
+            Command::Images {
+                command:
+                    Some(ImagesCommand::Send {
+                        port,
+                        file,
+                        on_trial,
+                    }),
+            } => {
+                // The engine works in the folder of the project.
+                let file = file.map(std::path::absolute).transpose();
+                let file = file.map_err(|error| error.to_string())?;
+                let update = self.long_call(api::UpdateDevice {
+                    port: port.port.unwrap_or_default(),
+                    baud: port.baud,
+                    file: file.unwrap_or_default().display().to_string(),
+                    on_trial,
+                })?;
+                self.show(&update, output::device_update);
+            }
+            Command::Tests { command: None } => {
+                let tests = self.call(api::ListTests {})?;
+                self.show(&tests, output::tests);
+            }
+            Command::Tests {
+                command: Some(TestsCommand::New),
+            } => {
+                let source = self.call(api::CreateTest {})?;
+                self.show(&serde_json::json!({ "source": source }), |_| {
+                    format!("Made {source}. Run it with `blinkwright tests run`.")
+                });
+            }
+            Command::Tests {
+                command: Some(TestsCommand::Run { board, tests }),
+            } => {
+                let board = board.unwrap_or_default();
+                let report = self.long_call(api::RunTests { tests, board })?;
+                self.show(&report, output::test_report);
+                return Ok(report.success);
             }
             Command::Loaders => {
                 let loaders = self.call(ListFlashLoaders {})?;

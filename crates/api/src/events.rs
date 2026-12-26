@@ -30,8 +30,31 @@ pub enum Event {
     /// Text from the serial port. Lines that begin with `---` explain
     /// addresses in the line before.
     Received(Output),
+    /// How far the update of a device is.
+    Updating(UpdateProgress),
     /// The engine has ended or the connection is lost. Made by the client.
     Closed,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UpdateProgress {
+    pub step: UpdateStep,
+    /// Of the program that is sent.
+    pub percent: u8,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UpdateStep {
+    /// Reads what the device has.
+    Comparing,
+    Sending,
+    /// Tells the bootloader about the new program.
+    Preparing,
+    /// The bootloader installs the new program, which can take a minute.
+    Restarting,
+    /// Tells the bootloader not to go back.
+    Keeping,
 }
 
 /// A client of the engine. The number tells two with the same name apart.

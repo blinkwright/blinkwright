@@ -357,12 +357,12 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** Do everything that a Zephyr project needs in Blinkwright: first for Nordic, then for each chip that Zephyr knows.
 
-10 of 13 functions done, 0 in preview.
+11 of 15 functions done, 2 in preview.
 
 ### Work to do
 
-1. Images for several cores through sysbuild.
-2. Update over a serial port or Bluetooth through MCUmgr, and run the tests of a project with Twister, emulated and on the board.
+1. Write the images for a second core, and try them and signed updates on a real board.
+2. Try the update over a serial port on a real board, and add Bluetooth. Run the tests of a project with Twister on a real board.
 3. Try each function with a board of another manufacturer, and an own board on a real chip.
 
 ### Functions
@@ -373,13 +373,15 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [x] Zephyr: completion, explanations and errors in prj.conf
 - [x] Zephyr: divide the flash in partitions, with MCUboot and settings
 - [x] Zephyr: several builds side by side, with their own board, overlays and options
-- [ ] Zephyr: programs for several cores and with MCUboot through sysbuild, and signed images
+- [ ] Zephyr: programs for several cores and with MCUboot through sysbuild, and signed images *(preview)*
 - [x] Zephyr: explain errors of the devicetree and of Kconfig, and lead to the place
 - [x] Install and choose versions of the nRF Connect SDK for each project
 - [x] Find the modules of Zephyr that a project needs, and install a missing one with a button
 - [x] Start a project from a sample of Zephyr or of the nRF Connect SDK
-- [ ] Zephyr: update a program over a serial port or Bluetooth with MCUmgr
-- [ ] Zephyr: run tests with Twister, emulated and on a board
+- [ ] Zephyr: update a device over its serial port with MCUmgr, without a probe *(preview)*
+- [ ] Zephyr: update a device over Bluetooth
+- [x] Zephyr: write tests and run them with Twister on an emulated board
+- [ ] Zephyr: run tests with Twister on a real board
 
 ## 13. Open any project
 

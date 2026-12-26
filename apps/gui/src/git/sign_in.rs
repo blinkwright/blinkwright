@@ -203,7 +203,7 @@ impl Workbench {
         });
         let reply = Rc::new(RefCell::new(Some(asked.reply.clone())));
         let needs_focus = Cell::new(true);
-        let id = window.open_alert_dialog(cx, move |dialog, window, cx| {
+        let id = crate::pages::open_alert(window, cx, move |dialog, window, cx| {
             if needs_focus.replace(false)
                 && let Some(input) = name.as_ref().or(secret.as_ref())
             {

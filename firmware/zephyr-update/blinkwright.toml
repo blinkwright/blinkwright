@@ -1,0 +1,5 @@
+[target]
+board = "mps2/an385"
+
+[debug]
+probe = "emulator"

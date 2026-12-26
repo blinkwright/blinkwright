@@ -17,6 +17,7 @@ use gpui_kit::{
 pub(crate) type Answer = Box<dyn Fn(&mut Window, &mut App)>;
 
 const WIDTH: f32 = 500.;
+const CANCEL: &str = "Cancel";
 /// More would push the answers out of the window.
 const MOST_NAMES: usize = 12;
 
@@ -86,7 +87,7 @@ impl Question {
             title: title.into(),
             lead: SharedString::default(),
             parts: Vec::new(),
-            cancel: "Cancel",
+            cancel: CANCEL,
         }
     }
 
@@ -160,6 +161,7 @@ impl Question {
     fn body(&self, cx: &App) -> Div {
         let has_lead = !self.lead.is_empty();
         v_flex()
+            .debug_selector(|| "question".into())
             .gap_3()
             .when(has_lead, |body| {
                 body.child(div().text_sm().child(self.lead.clone()))
@@ -179,7 +181,9 @@ impl Question {
     /// Enter chooses it, unless something is lost. Then it is red.
     pub fn ask(self, answers: Vec<(&'static str, Answer)>, window: &mut Window, cx: &mut App) {
         let answers = Rc::new(answers);
-        window.open_alert_dialog(cx, move |dialog, _, cx| {
+        // It took the place of a page, and leads back there.
+        let leads_back = crate::pages::has_page_below(window, cx) && self.cancel == CANCEL;
+        crate::pages::open_alert(window, cx, move |dialog, _, cx| {
             let dangerous = self.is_dangerous();
             let last = answers.len().saturating_sub(1);
             let buttons = (0..answers.len()).map(|index| {
@@ -199,7 +203,11 @@ impl Question {
                     (all[index].1)(window, cx);
                 })
             });
-            let cancel = Button::new("cancel").label(self.cancel);
+            let cancel = Button::new("cancel");
+            let cancel = match leads_back {
+                true => cancel.icon(IconName::ArrowLeft).label("Back"),
+                false => cancel.label(self.cancel),
+            };
             let cancel = if answers.is_empty() {
                 cancel.primary()
             } else {

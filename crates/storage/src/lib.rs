@@ -1,4 +1,9 @@
-//! File replacement shared by the editor and configuration writers.
+//! File replacement shared by the editor and configuration writers, and what
+//! to say when a file cannot be used.
+
+mod problem;
+
+pub use problem::explain;
 
 use std::{
     fs,

@@ -196,7 +196,7 @@ impl MemoryView {
         let view = cx.weak_entity();
         dialogs::ask_values(
             "Save memory",
-            "Choose a file…",
+            "Choose a file",
             vec![
                 Field::new("From", "An address or a variable", &self.shown_address()),
                 Field::new("Length", "Number of bytes", "1024"),

@@ -27,7 +27,7 @@ fn begins_with(file: &str, name: &str) -> bool {
 
 fn read(folder: &Path, below: &Path, depth: usize, files: &mut Files) -> Result<(), String> {
     let place = folder.join(below);
-    let failed = |why: std::io::Error| format!("{}: {why}", place.display());
+    let failed = |why: std::io::Error| format!("{}: {}", place.display(), storage::explain(&why));
     for entry in fs::read_dir(&place).map_err(failed)? {
         let entry = entry.map_err(failed)?;
         let path = below.join(entry.file_name());

@@ -272,6 +272,8 @@ fn time_limit(method: &str) -> Duration {
     Duration::from_secs(match method {
         // 16 MiB of a slow external flash take many minutes.
         api::RunBuild::METHOD
+        | api::RunTests::METHOD
+        | api::UpdateDevice::METHOD
         | api::SaveMemory::METHOD
         | api::CompareMemory::METHOD
         | api::FindMemory::METHOD

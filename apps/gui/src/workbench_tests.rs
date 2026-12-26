@@ -818,6 +818,95 @@ fn every_settings_page_opens(cx: &mut TestAppContext) {
     }
 }
 
+/// Commands are typed as in a terminal, and run only after they were allowed.
+#[gpui_kit::test]
+fn commands_of_a_build_wait_until_they_are_allowed(cx: &mut TestAppContext) {
+    use crate::preferences::Page;
+    let project = Project::new("build-commands");
+    let folder = project.0.join("firmware/demo");
+    let (workbench, mut cx) = open(&project, cx);
+    cx.update(|window, cx| {
+        workbench.update(cx, |w, cx| w.open_settings(Page::Build, window, cx));
+    });
+    cx.run_until_parked();
+    let click = |name: &'static str, cx: &mut VisualTestContext| {
+        let place = cx.debug_bounds(name).expect(name).center();
+        cx.simulate_click(place, Modifiers::none());
+        cx.run_until_parked();
+    };
+    assert!(cx.debug_bounds("save-hooks").is_none());
+    click("command-add-0", &mut cx);
+    // An empty line is no change.
+    assert!(cx.debug_bounds("command-remove-0-0").is_some());
+    assert!(cx.debug_bounds("save-hooks").is_none());
+    cx.simulate_input("git \"a b\" c");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("save-hooks").is_some());
+    click("command-add-0", &mut cx);
+    click("command-remove-0-1", &mut cx);
+    assert!(cx.debug_bounds("command-remove-0-0").is_some());
+
+    // Only with a folder for the settings that is not the one of the user.
+    if std::env::var_os("BLINKWRIGHT_CONFIG").is_some() {
+        let stored = || settings::hooks::Hooks::load(&folder).unwrap();
+        assert!(stored().before.is_empty());
+        click("save-hooks", &mut cx);
+        assert!(cx.debug_bounds("save-hooks").is_none());
+        let programs = stored().before.programs();
+        assert!(Path::new(&programs[0].args[0]).is_absolute());
+        assert_eq!(programs[0].args[1..], ["a b", "c"]);
+        // Nothing gets lost on the way to the text and back.
+        click("commands-as-text", &mut cx);
+        click("commands-as-text", &mut cx);
+        assert!(cx.debug_bounds("save-hooks").is_none());
+    }
+    click("command-remove-0-0", &mut cx);
+    assert!(cx.debug_bounds("command-remove-0-0").is_none());
+}
+
+/// Empty sections are one line until somebody wants to see them.
+#[gpui_kit::test]
+fn a_linker_map_hides_empty_sections_and_compares(cx: &mut TestAppContext) {
+    let project = Project::new("map-view");
+    let folder = project.0.join("firmware/demo");
+    let text = "Memory Configuration\n\nName Origin Length Attributes\n\
+        FLASH 0x08000000 0x10000 xr\n*default* 0x0 0xffffffff\n\n\
+        Linker script and memory map\n\n\
+        .text 0x08000000 0x100\n.empty 0x08000100 0x0\n";
+    let (old, new) = (folder.join("old.map"), folder.join("new.map"));
+    fs::write(&old, text).unwrap();
+    fs::write(&new, text.replace("0x100\n", "0x180\n")).unwrap();
+    let (workbench, mut cx) = open(&project, cx);
+    let view = cx.update(|window, cx| {
+        workbench.update(cx, |w, cx| {
+            assert!(w.open(old.clone(), window, cx));
+            let snapshot = crate::preview::Snapshot::new(&w.documents[w.active], cx);
+            let blocks = project::preview::blocks(&old, text).unwrap();
+            crate::preview::map::open(snapshot, blocks, &w.session.clone(), window, cx)
+        })
+    });
+    cx.run_until_parked();
+    let height = |cx: &mut VisualTestContext| cx.debug_bounds("page").unwrap().size.height;
+    let before = height(&mut cx);
+    let fold = cx
+        .debug_bounds("fold-0")
+        .expect("one line for all empty sections");
+    cx.simulate_click(fold.center(), Modifiers::none());
+    cx.run_until_parked();
+    assert!(height(&mut cx) > before);
+
+    view.update_in(&mut cx, |view, window, cx| {
+        view.compare(new.clone(), window, cx)
+    });
+    cx.run_until_parked();
+    assert!(view.read_with(&cx, |view, _| view.is_comparing()));
+    // Escape leads back to the map first.
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    assert!(!view.read_with(&cx, |view, _| view.is_comparing()));
+    cx.update(|window, cx| assert!(window.has_active_dialog(cx)));
+}
+
 #[test]
 fn finds_the_expression_at_the_cursor() {
     let text = "x = motor.pid[2].gain + y;";
@@ -1077,6 +1166,143 @@ fn adds_and_uses_a_build_profile_of_zephyr(cx: &mut TestAppContext) {
         crate::profiles_view::choose(&workbench, "standard".into(), window, cx);
     });
     wait_for("nrf52840dk/nrf52840", &mut cx);
+}
+
+#[gpui_kit::test]
+fn shows_the_programs_of_a_zephyr_build(cx: &mut TestAppContext) {
+    let project = Project::new("images");
+    let folder = project.0.join("firmware/demo");
+    fs::write(folder.join("CMakeLists.txt"), "find_package(Zephyr)\n").unwrap();
+    let write = |name: &str, text: &str| {
+        let file = folder.join("build").join(name);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, text).unwrap();
+    };
+    write(
+        "domains.yaml",
+        "default: app\ndomains:\n  - name: app\n  - name: net\n",
+    );
+    write(
+        "app/zephyr/.config",
+        "CONFIG_BOARD_TARGET=\"nrf5340dk/nrf5340/cpuapp\"\nCONFIG_BOOTLOADER_MCUBOOT=y\n\
+         CONFIG_MCUBOOT_SIGNATURE_KEY_FILE=\"/mcuboot/root-rsa-2048.pem\"\n",
+    );
+    write(
+        "net/zephyr/.config",
+        "CONFIG_BOARD_TARGET=\"nrf5340dk/nrf5340/cpunet\"\n",
+    );
+    let (workbench, mut cx) = open(&project, cx);
+    let view = cx.update(|window, cx| crate::images_view::open(&workbench, window, cx));
+    wait(&workbench, &mut cx, "the images", |_, cx| {
+        view.read(cx).has_images()
+    });
+    cx.run_until_parked();
+    let page = |cx: &mut VisualTestContext| cx.debug_bounds("page").is_some();
+    let question = |cx: &mut VisualTestContext| cx.debug_bounds("question").is_some();
+    assert!(page(&mut cx) && !question(&mut cx));
+    // The question takes the place of the page, and Escape leads back.
+    cx.update(|window, cx| view.update(cx, |view, cx| view.ask_key(window, cx)));
+    cx.run_until_parked();
+    assert!(!page(&mut cx) && question(&mut cx));
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    assert!(page(&mut cx) && !question(&mut cx));
+}
+
+#[gpui_kit::test]
+fn an_update_that_fails_can_be_sent_again(cx: &mut TestAppContext) {
+    let project = Project::new("device-page");
+    let folder = project.0.join("firmware/demo");
+    fs::write(folder.join("CMakeLists.txt"), "find_package(Zephyr)\n").unwrap();
+    let (workbench, mut cx) = open(&project, cx);
+    cx.update(|window, cx| workbench.update(cx, |this, cx| this.update_device(window, cx)));
+    cx.run_until_parked();
+    let view = workbench.read_with(&cx, |this, _| this.device.clone().unwrap());
+    wait(&workbench, &mut cx, "the ports", |_, cx| {
+        view.read(cx).is_ready()
+    });
+    assert!(cx.debug_bounds("page").is_some());
+    // Nobody listens there.
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.use_port("socket://127.0.0.1:1", cx);
+            view.send(cx);
+        });
+    });
+    wait(&workbench, &mut cx, "the answer", |_, cx| {
+        view.read(cx).has_ended()
+    });
+    assert!(cx.debug_bounds("page").is_some());
+}
+
+#[gpui_kit::test]
+fn a_failed_test_leads_to_its_line(cx: &mut TestAppContext) {
+    use api::{ProjectTest, ProjectTests, SourceLine, TestBoard, TestCounts, TestOutcome};
+    let project = Project::new("tests-page");
+    let folder = project.0.join("firmware/demo");
+    fs::write(folder.join("CMakeLists.txt"), "find_package(Zephyr)\n").unwrap();
+    let (workbench, mut cx) = open(&project, cx);
+    let board = TestBoard {
+        name: "mps2/an386".into(),
+        runs: true,
+        note: String::new(),
+    };
+    let place = SourceLine {
+        file: "src/motor.c".into(),
+        line: 5,
+    };
+    let known = ProjectTests {
+        tests: vec![ProjectTest {
+            name: "app.first".into(),
+            folder: "tests/first".into(),
+        }],
+        board: Some(board.clone()),
+        problem: String::new(),
+        boards: vec![board.name.clone()],
+    };
+    let report = api::TestReport {
+        success: false,
+        cancelled: false,
+        seconds: 1.,
+        counts: TestCounts {
+            failed: 1,
+            ..TestCounts::default()
+        },
+        suites: vec![api::TestSuite {
+            name: "app.first".into(),
+            board: board.name.clone(),
+            outcome: TestOutcome::Failed,
+            reason: "one is not two".into(),
+            place: Some(place.clone()),
+            build_seconds: 1.,
+            run_seconds: 0.,
+            cases: Vec::new(),
+            log: String::new(),
+        }],
+        board,
+        problem: String::new(),
+        output: "twister-out".into(),
+    };
+    let show = |cx: &mut VisualTestContext| {
+        cx.update(|window, cx| workbench.update(cx, |this, cx| this.show_tests(window, cx)));
+        cx.run_until_parked();
+        workbench.read_with(cx, |this, _| this.tests.clone().unwrap())
+    };
+    let view = show(&mut cx);
+    cx.update(|_, cx| view.update(cx, |view, cx| view.show_for_test(known, report, cx)));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("page").is_some());
+    cx.update(|window, cx| view.update(cx, |view, cx| view.show(&place, window, cx)));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("page").is_none());
+    workbench.read_with(&cx, |this, cx| {
+        let document = &this.documents[this.active];
+        assert!(document.path().ends_with("src/motor.c"));
+        assert_eq!(document.editor.read(cx).cursor_position().line, 4);
+    });
+    // The results wait for the next look.
+    assert_eq!(show(&mut cx), view);
+    assert!(view.read_with(&cx, |view, _| view.is_ready()));
 }
 
 #[gpui_kit::test]
@@ -1708,6 +1934,59 @@ fn imports_a_project_after_a_look_at_it(cx: &mut TestAppContext) {
     });
 }
 
+/// It lies above everything, so it covered the dialog.
+#[gpui_kit::test]
+fn a_dialog_and_a_dragged_file_hide_the_help_of_the_editor(cx: &mut TestAppContext) {
+    use gpui_kit::{
+        App, Result, Task, Window,
+        component::input::{HoverProvider, Rope},
+    };
+    use language::lsp_types;
+    struct Help;
+    impl HoverProvider for Help {
+        fn hover(
+            &self,
+            _: &Rope,
+            _: usize,
+            _: &mut Window,
+            _: &mut App,
+        ) -> Task<Result<Option<lsp_types::Hover>>> {
+            let text = lsp_types::MarkedString::String("help".into());
+            Task::ready(Ok(Some(lsp_types::Hover {
+                contents: lsp_types::HoverContents::Scalar(text),
+                range: None,
+            })))
+        }
+    }
+    let project = Project::new("hover");
+    let (workbench, mut cx) = open(&project, cx);
+    let editor = workbench.read_with(&cx, |w, _| w.documents[w.active].editor.clone());
+    cx.update(|window, cx| {
+        editor.update(cx, |editor, cx| {
+            editor.lsp_mut().hover_provider = Some(std::rc::Rc::new(Help));
+            editor.show_hover(window, cx);
+        });
+    });
+    cx.run_until_parked();
+    let is_shown =
+        |cx: &VisualTestContext| editor.read_with(cx, |editor, _| editor.hover_popover().is_some());
+    assert!(is_shown(&cx));
+    // A file that is dragged into the window.
+    let position = gpui_kit::point(gpui_kit::px(300.), gpui_kit::px(300.));
+    let paths = gpui_kit::ExternalPaths([project.file("main.c")].into_iter().collect());
+    cx.simulate_event(gpui_kit::FileDropEvent::Entered { position, paths });
+    cx.simulate_event(gpui_kit::FileDropEvent::Pending { position });
+    cx.run_until_parked();
+    assert!(!is_shown(&cx));
+    cx.simulate_event(gpui_kit::FileDropEvent::Exited);
+    cx.update(|window, cx| editor.update(cx, |editor, cx| editor.show_hover(window, cx)));
+    cx.run_until_parked();
+    assert!(is_shown(&cx));
+    cx.update(|window, cx| crate::pages::open(window, cx, |dialog, _, _| dialog));
+    cx.run_until_parked();
+    assert!(!is_shown(&cx));
+}
+
 #[gpui_kit::test]
 fn binary_pages_do_not_create_editable_documents(cx: &mut TestAppContext) {
     let project = Project::new("bytes");
@@ -2083,7 +2362,7 @@ fn asks_before_it_changes_the_drivers_of_st(cx: &mut TestAppContext) {
     let view = cx.update(|window, cx| {
         let view = cx.new(|cx| DriversView::new(made.clone(), drivers.clone(), cx));
         let shown = view.clone();
-        window.open_dialog(cx, move |dialog, _, _| dialog.child(shown.clone()));
+        crate::pages::open(window, cx, move |dialog, _, _| dialog.child(shown.clone()));
         view
     });
     cx.run_until_parked();

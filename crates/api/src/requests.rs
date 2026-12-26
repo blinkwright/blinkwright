@@ -92,10 +92,65 @@ requests! {
     "build.profile.remove" RemoveBuildProfile { name: String, } -> Vec<String>;
     "build.profile" SelectBuildProfile { name: String, program: String, } -> Done;
 
+    /// What the last build of a Zephyr project made: its program, a bootloader
+    /// and those for other cores.
+    "build.images" ListImages {} -> Vec<ProgramImage>;
+    /// Makes a key of its own for the updates of a Zephyr project, and signs
+    /// with it from the next build on. Never replaces one. Answers with its file.
+    "build.key" CreateSigningKey {} -> String;
+
     /// Builds the project. The output arrives as events, the reply at the end.
     "build" RunBuild {} -> BuildReport;
 
-    /// Request cancellation of compilation. Never stops a flash operation.
+    /// The programs that a running device has, asked over its serial port with
+    /// MCUmgr. The port is that of the project, or the only one on USB.
+    "device.images" ListDeviceImages {
+        #[serde(default)]
+        port: String,
+        #[serde(default)]
+        baud: Option<u32>,
+        /// Also tells the bootloader to keep the one that runs.
+        #[serde(default)]
+        keep: bool,
+    } -> Vec<DeviceImage>;
+    /// Adds what a Zephyr project needs to take updates to its options: the
+    /// bootloader MCUboot, and MCUmgr over the serial port. Answers with the
+    /// files that changed, or none if all was there.
+    "device.prepare" TakeUpdates {} -> Vec<String>;
+    /// Sends the update of the last build to a running device, starts it and
+    /// looks whether it runs. How far it is arrives as events. [`CancelBuild`]
+    /// stops it.
+    "device.update" UpdateDevice {
+        #[serde(default)]
+        port: String,
+        #[serde(default)]
+        baud: Option<u32>,
+        /// Another file, seen from the project.
+        #[serde(default)]
+        file: String,
+        /// Only until the next restart. Then the old program is back.
+        #[serde(default)]
+        on_trial: bool,
+    } -> DeviceUpdate;
+
+    /// The tests of a Zephyr project, and the board that would run them.
+    "tests" ListTests {} -> ProjectTests;
+    /// Writes a small test that passes, to begin with. Never replaces a file.
+    /// Answers with its source, seen from the project.
+    "tests.create" CreateTest {} -> String;
+    /// Builds and runs tests with Zephyr's program Twister. The output arrives
+    /// as events, the reply at the end. [`CancelBuild`] stops it, and so does
+    /// the end of this client.
+    "tests.run" RunTests {
+        /// Their names, or all without this.
+        #[serde(default)]
+        tests: Vec<String>,
+        /// The one of the project without this, or an emulated one instead.
+        #[serde(default)]
+        board: String,
+    } -> TestReport;
+
+    /// Request cancellation of compilation, tests or the update of a device. Never stops a flash operation.
     "build.cancel" CancelBuild {
         /// Limit automatic cancellation to the client that started the job.
         #[serde(default)]
@@ -605,6 +660,174 @@ pub struct BuildProfile {
     /// What the profile adds to the files that Zephyr takes by itself.
     #[serde(default)]
     pub files: Vec<String>,
+}
+
+/// One of the programs that a build of Zephyr makes.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ProgramImage {
+    pub name: String,
+    pub role: ImageRole,
+    pub board: String,
+    /// Such as `cpunet`. Empty if the chip has only one.
+    pub core: String,
+    /// Seen from the project, as all files here.
+    pub file: Option<String>,
+    /// What a device takes as an update.
+    pub update: Option<String>,
+    /// Bytes of the update, or of the program in the flash.
+    pub size: Option<u64>,
+    /// Only if a bootloader starts this program.
+    pub signature: Option<ImageSignature>,
+    pub version: String,
+    /// Blinkwright cannot write it yet, because it needs the debug port of its
+    /// own core.
+    pub needs_own_port: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ImageRole {
+    Program,
+    Bootloader,
+    Other,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ImageSignature {
+    /// Comes with MCUboot, so everybody can sign an update with it.
+    PublicKey(String),
+    OwnKey(String),
+    /// The bootloader takes everything.
+    Nothing,
+}
+
+/// A program in one of the slots of a device with MCUboot.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DeviceImage {
+    /// Counts the cores that have a program of their own.
+    pub image: u64,
+    pub slot: u64,
+    pub version: String,
+    pub runs: bool,
+    /// The bootloader stays with it, or goes back to it.
+    pub confirmed: bool,
+    pub starts_next: bool,
+}
+
+/// How a device was after an update, as it said itself.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct DeviceUpdate {
+    pub version: String,
+    /// Otherwise the old program is back after the next restart.
+    pub kept: bool,
+    /// This very program ran before, so nothing was sent.
+    pub was_there: bool,
+    pub seconds: f32,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ProjectTests {
+    /// Empty if the project has none yet.
+    pub tests: Vec<ProjectTest>,
+    /// Where they run if nobody names a board. `None` if there is no such one.
+    pub board: Option<TestBoard>,
+    /// Why there is no board.
+    pub problem: String,
+    /// All that can run tests on this computer, the best one first.
+    pub boards: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProjectTest {
+    /// Such as `app.first`.
+    pub name: String,
+    /// Seen from the project.
+    pub folder: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TestBoard {
+    pub name: String,
+    /// Otherwise the tests are only built.
+    pub runs: bool,
+    /// Why it is not simply the board of the project. Empty if it is.
+    pub note: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct TestReport {
+    /// Only if at least one test passed, and nothing went wrong.
+    pub success: bool,
+    pub cancelled: bool,
+    pub seconds: f32,
+    pub board: TestBoard,
+    pub counts: TestCounts,
+    pub suites: Vec<TestSuite>,
+    /// Why nothing ran, or why Twister itself failed. Empty otherwise.
+    pub problem: String,
+    /// The folder with all logs, seen from the project.
+    pub output: String,
+}
+
+/// Cases, and tests that have none.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TestCounts {
+    pub passed: u32,
+    pub failed: u32,
+    pub errors: u32,
+    pub blocked: u32,
+    pub skipped: u32,
+    pub only_built: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TestOutcome {
+    Passed,
+    Failed,
+    /// It could not be built or started.
+    Error,
+    /// Something before it failed, so it never ran.
+    Blocked,
+    /// Not meant for this board, or switched off by its author.
+    Skipped,
+    /// For a board that is not emulated. It proves only that it can be built.
+    OnlyBuilt,
+}
+
+/// One entry of a `testcase.yaml`, which is a program of its own.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct TestSuite {
+    pub name: String,
+    pub board: String,
+    pub outcome: TestOutcome,
+    pub reason: String,
+    /// The first error of the compiler.
+    pub place: Option<SourceLine>,
+    pub build_seconds: f32,
+    pub run_seconds: f32,
+    pub cases: Vec<TestCase>,
+    /// The end of what it printed, or of its build. Only if it failed.
+    pub log: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct TestCase {
+    /// Such as `first.adds` for `ZTEST(first, test_adds)`.
+    pub name: String,
+    pub outcome: TestOutcome,
+    /// What was expected, if it failed.
+    pub reason: String,
+    /// Where it failed.
+    pub place: Option<SourceLine>,
+    pub seconds: f32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SourceLine {
+    pub file: PathBuf,
+    pub line: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

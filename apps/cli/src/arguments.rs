@@ -395,6 +395,17 @@ pub enum Command {
         #[command(subcommand)]
         command: Option<PartitionsCommand>,
     },
+    /// Show the programs that a Zephyr build made: the bootloader, those for
+    /// other cores, and who can sign an update
+    Images {
+        #[command(subcommand)]
+        command: Option<ImagesCommand>,
+    },
+    /// Show the tests of a Zephyr project, make a first one, or run them
+    Tests {
+        #[command(subcommand)]
+        command: Option<TestsCommand>,
+    },
     /// List ST's loaders for a flash memory beside the chip of the project
     Loaders,
     /// List the boards of Zephyr whose name contains a text
@@ -424,7 +435,7 @@ pub enum Command {
 
     /// Build the project
     Build,
-    /// Cancel the current project build, leaving any flash operation alone
+    /// Cancel the current project build or tests, leaving any flash operation alone
     CancelBuild,
     /// Build, write the program to the chip and stop at `main`
     Debug {
@@ -1209,6 +1220,61 @@ mod tests {
     fn commands_are_consistent() {
         Arguments::command().debug_assert();
     }
+}
+
+#[derive(Subcommand)]
+pub enum ImagesCommand {
+    /// Make a key of your own that signs updates. Never replaces one
+    NewKey,
+    /// Add what a program needs to take updates to the options of the project:
+    /// the bootloader MCUboot, and MCUmgr over the serial port
+    Prepare,
+    /// Send the update of the last build to a running device over its serial
+    /// port, start it, and look whether it runs
+    Send {
+        #[command(flatten)]
+        port: DevicePort,
+        /// Another file than that of the last build
+        #[arg(long)]
+        file: Option<PathBuf>,
+        /// Only until the next restart. Then the old program is back
+        #[arg(long = "try")]
+        on_trial: bool,
+    },
+    /// Show the programs that a running device has
+    Device {
+        #[command(flatten)]
+        port: DevicePort,
+        /// Keep the program that runs, so the bootloader does not go back
+        #[arg(long)]
+        keep: bool,
+    },
+}
+
+#[derive(clap::Args)]
+pub struct DevicePort {
+    /// The serial port. Without it, that of the project or the only one on USB
+    #[arg(long)]
+    pub port: Option<String>,
+    /// Bits per second. Without it, those of the project
+    #[arg(long)]
+    pub baud: Option<u32>,
+}
+
+#[derive(Subcommand)]
+pub enum TestsCommand {
+    /// Write a small test into tests/first, to begin with. Never replaces a file
+    New,
+    /// Build and run the tests on an emulated board. Fails if one fails, and
+    /// also if none ran
+    Run {
+        /// Zephyr's name of the board. Without it, that of the project if it is
+        /// emulated, or the emulated one that is most like it
+        #[arg(long)]
+        board: Option<String>,
+        /// Names of tests, such as app.first. All without this
+        tests: Vec<String>,
+    },
 }
 
 #[derive(Subcommand)]

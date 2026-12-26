@@ -6,8 +6,8 @@ use crate::{
 use client::build_plan::{Plan, Step};
 use gpui_kit::{
     component::{
-        ActiveTheme as _, Sizable as _, WindowExt as _,
-        button::{Button, ButtonVariants as _},
+        ActiveTheme as _, Sizable as _,
+        button::Button,
         h_flex,
         input::{Input, InputEvent, InputState},
         v_flex,
@@ -64,9 +64,9 @@ pub(crate) fn open(
         }
     });
     let content = view.clone();
-    window.open_dialog(cx, move |dialog, _, _| {
+    crate::pages::open(window, cx, move |dialog, _, _| {
         dialog
-            .w(px(792.))
+            .w(crate::pages::WIDE)
             .centered()
             .p_0()
             .close_button(false)
@@ -316,53 +316,28 @@ impl Render for PlanView {
                 });
             },
         );
-        let command = self.command();
-        v_flex()
-            .h(px(526.))
-            .p_5()
+        let copy = self.command().map(|command| {
+            Button::new("plan-copy")
+                .label("Copy command")
+                .on_click(move |_, _, cx| {
+                    cx.write_to_clipboard(ClipboardItem::new_string(command.clone()));
+                })
+        });
+        let notes = self.plan.notes.iter();
+        let notes = notes.map(|text| div().flex_none().text_sm().child(text.clone()));
+        let content = v_flex()
+            .size_full()
             .gap_3()
-            .child(
-                v_flex()
-                    .gap_1()
-                    .child(
-                        div()
-                            .text_lg()
-                            .font_weight(FontWeight::MEDIUM)
-                            .child("Build commands"),
-                    )
-                    .child(muted(
-                        "Nothing runs here. Compiler and linker calls are those of the last build.",
-                        cx,
-                    )),
-            )
-            .child(h_flex().child(pages))
-            .children(
-                self.plan
-                    .notes
-                    .iter()
-                    .map(|note| div().flex_none().text_sm().child(note.clone())),
-            )
-            .child(self.content(cx))
-            .child(
-                h_flex()
-                    .border_t_1()
-                    .border_color(cx.theme().border)
-                    .pt_3()
-                    .justify_between()
-                    .child(div().children(command.map(|command| {
-                        Button::new("plan-copy")
-                            .label("Copy command")
-                            .on_click(move |_, _, cx| {
-                                cx.write_to_clipboard(ClipboardItem::new_string(command.clone()));
-                            })
-                    })))
-                    .child(
-                        Button::new("plan-done")
-                            .primary()
-                            .label("Done")
-                            .on_click(|_, window, cx| window.close_dialog(cx)),
-                    ),
-            )
+            .child(h_flex().flex_none().child(pages))
+            .children(notes)
+            .child(self.content(cx));
+        let page = crate::pages::Page::new("Build commands")
+            .hint("What happens when you build, to look at or to copy. Nothing runs here.")
+            .height(crate::pages::HEIGHT)
+            .fill(content);
+        copy.into_iter()
+            .fold(page, crate::pages::Page::button)
+            .show(cx)
     }
 }
 

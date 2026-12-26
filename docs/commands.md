@@ -12,9 +12,9 @@ The icon takes folders only in the app, which `cargo xtask app` makes. `open -a 
 
 The program starts with a page that has the logo, what you can do first, and the recent projects. No project opens by itself. `blinkwright-gui FOLDER` opens one directly. Choose **Try the emulator** for a board-free project, **Board examples** for a development kit or **Open or import** for an existing folder. **File → New Project** and the command box open the same wizard from any workspace.
 
-1. Search for a part, board, framework or example. The list is grouped by manufacturer. Each line says whether a new project can start from it, or whether it is for a project that exists, and which probes work.
+1. Search for a part, board, framework or example. Above all others stand the boards of your last projects, some that are [good to start with](decisions.md#37-the-order-of-boards-is-counted) and the emulator. Then the list is grouped by manufacturer. Chips that only suit a project that exists appear when you search, and each line says which probes work.
 2. Choose a compatible application. Board-specific GPIO examples require the corresponding board.
-3. Enter a name and choose the parent with **Browse**. The wizard suggests the folder of the last new project. Before the first one, it is the folder around the open project, or `blinkwright_projects` in your home folder, which is then created with the project. The wizard shows the destination before writing. Use **Back** to revise an earlier choice.
+3. Enter a name and choose the parent with **Choose**. The wizard suggests the folder of the last new project. Before the first one, it is the folder around the open project, or `blinkwright_projects` in your home folder, which is then created with the project. The wizard shows the destination before writing. **Advanced** has the build profile, the optimization, the probe and definitions, with defaults that fit. Use **Back** to revise an earlier choice.
 4. Review the build tools and optional debug tools. **Create project** works offline. **Create and build** also compiles when build prerequisites are detected and a target is set. Neither option flashes a device.
 
 In Edit, **Upload** saves changes, builds the project and starts the program on the chip without a debug session. It uses the same operation as `blinkwright flash`.
@@ -26,7 +26,7 @@ out=$(mktemp -d)
 BLINKWRIGHT_CONFIG="$out/config" BLINKWRIGHT_MEASURE="$out" BLINKWRIGHT_ONBOARDING=1 cargo run -p gui --features measure -- --welcome
 ```
 
-For a visual check of Edit and all seven settings pages, replace `BLINKWRIGHT_ONBOARDING=1` with `BLINKWRIGHT_SETTINGS=1` and `--welcome` with the path to a project. With `BLINKWRIGHT_MENU_BAR=1` beside `BLINKWRIGHT_ONBOARDING=1`, a Mac shows the menus of Windows and Linux. `BLINKWRIGHT_EMPTY=1` with `firmware/demo` takes pictures of a project without open files, in Edit and in Debug. This mode exits without editing source files, building firmware or programming the chip. On Linux the pictures need `gnome-screenshot`, and so the desktop GNOME.
+For a visual check of Edit and all seven settings pages, replace `BLINKWRIGHT_ONBOARDING=1` with `BLINKWRIGHT_SETTINGS=1` and `--welcome` with the path to a project. `BLINKWRIGHT_BOTH_THEMES=1` beside any of these takes each picture in the dark and in the light theme. With `BLINKWRIGHT_MENU_BAR=1` beside `BLINKWRIGHT_ONBOARDING=1`, a Mac shows the menus of Windows and Linux. `BLINKWRIGHT_EMPTY=1` with `firmware/demo` takes pictures of a project without open files, in Edit and in Debug. This mode exits without editing source files, building firmware or programming the chip. On Linux the pictures need `gnome-screenshot`, and so the desktop GNOME.
 
 For pictures of a real board, write what the window shall do into a file, and name it in `BLINKWRIGHT_SCENES`. Each line is one command, and all of them stand in `scene` in `apps/gui/src/measure.rs`. This mode programs the chip of the project.
 
@@ -156,7 +156,7 @@ blinkwright new blinky --board zephyr --zephyr-board nrf52840dk/nrf52840 --blink
 
 MCP has `find_zephyr_boards`, and `create_project` takes `zephyr_board` and `blink`.
 
-A Zephyr project can have boards of its own in `boards/`. *Project settings → Target → Create your own board…*, `blinkwright new-board` and MCP `create_board` write one, name it in `CMakeLists.txt` and build for it from then on:
+A Zephyr project can have boards of its own in `boards/`. *Project settings → Target → Create your own board*, `blinkwright new-board` and MCP `create_board` write one, name it in `CMakeLists.txt` and build for it from then on:
 
 ```bash
 blinkwright new-board sensor --chip nRF52832_xxAA --console-tx P0.06 --led P0.17
@@ -340,7 +340,7 @@ CubeMX2 keeps a list of its files with their checksums in `.settings/exported-fi
 
 ## Importing a project of another tool
 
-Open the folder of an STM32CubeIDE, STM32CubeMX (makefile), Keil µVision (`.uvprojx`, `.uvproj`) or IAR (`.ewp`) project. The page *Target* of the project settings offers **Import from…**. The dialog shows the configurations, the files that are added and what to check. On the command line:
+Open the folder of an STM32CubeIDE, STM32CubeMX (makefile), Keil µVision (`.uvprojx`, `.uvproj`) or IAR (`.ewp`) project. The page *Target* of the project settings offers **Import from**. The dialog shows the configurations, the files that are added and what to check. On the command line:
 
 ```sh
 blinkwright import                                      # shows what an import writes
@@ -400,13 +400,13 @@ Open it with *Project settings → Memory*, **Project → Memory…** or the but
 
 | Button | What it does |
 | --- | --- |
-| **Space for a bootloader…** | Keeps the start of the flash free. The program moves up |
-| **Space for settings…** | Keeps the end of the flash free |
-| **Keep a part free…** | The same at the end of the RAM |
-| **Change size…** | The neighbour gives or gets the difference |
+| **Space for a bootloader** | Keeps the start of the flash free. The program moves up |
+| **Space for settings** | Keeps the end of the flash free |
+| **Keep a part free** | The same at the end of the RAM |
+| **Change size** | The neighbour gives or gets the difference |
 | **Give back** | Removes a space, and its neighbour grows again |
-| **Heap and stack…** | Sizes of both, also in the scripts of CubeMX |
-| **Exact values…** | Address and size as you type them. Nothing else moves |
+| **Heap and stack** | Sizes of both, also in the scripts of CubeMX |
+| **Exact values** | Address and size as you type them. Nothing else moves |
 
 Type a size such as `16 KB`, move the slider or choose a usual size. **Afterwards** shows the result before anything changes. A warning appears if the program starts at another address, so that something has to start it there, and if the space would be erased together with a part of the program. The size of these blocks is known only for the STM32F2 and F4 and three small F0. The change goes into the open editor, where Undo works.
 
@@ -416,7 +416,7 @@ For a script in a project with blinkwright.toml, exact STM32F031K6, STM32F401CC,
 
 The allocated ranges describe the MEMORY declarations, and the build log reports actual linked section usage. An explicitly declared BOOT or CONFIG region reserves address space from other MEMORY regions, but the section script determines how the linker uses it. Moving FLASH requires separate bootloader and vector handling. Editing the region alone cannot configure boot behavior. New STM32 templates also enforce FLASH and RAM bounds and alignment in GNU ld and print memory usage on each link. Older scripts are left unchanged.
 
-The edit commands print the complete proposed script and leave the original intact. After applying a change that frees part of a bank, use **Keep an exact range free…** in the memory editor or the `--reserve` command to declare an unassigned range such as BOOT. The draft adds a MEMORY region with `(!a)` attributes and GNU ld assertions for overlap with the existing regions and the bank bounds when known. This disallows automatic allocation of allocatable sections to the new region. An explicit section mapping can still use it, so review the section script and the generated map. MCP accepts either a `region` or `reserve` object with string fields `name`, `origin` and `length`.
+The edit commands print the complete proposed script and leave the original intact. After applying a change that frees part of a bank, use **Keep an exact range free** in the memory editor or the `--reserve` command to declare an unassigned range such as BOOT. The draft adds a MEMORY region with `(!a)` attributes and GNU ld assertions for overlap with the existing regions and the bank bounds when known. This disallows automatic allocation of allocatable sections to the new region. An explicit section mapping can still use it, so review the section script and the generated map. MCP accepts either a `region` or `reserve` object with string fields `name`, `origin` and `length`.
 
 ### Placing data in RAM
 
@@ -424,7 +424,7 @@ Open the [memory editor](#memory-of-a-linker-script). **Back** or Escape returns
 
 The STM32F407VG starter uses 1024 KiB of FLASH, 128 KiB of regular RAM and a separate 64 KiB CCMRAM bank at 0x10000000. The layout follows STM32CubeF4 1.28.3, `Projects/STM32F4-Discovery/Templates_LL/STM32CubeIDE/STM32F407VGTX_FLASH.ld`. Keep DMA buffers in regular RAM. CCMRAM is only accessible by the CPU, as described in [ST RM0090, section 2.1](https://www.st.com/resource/en/reference_manual/dm00031020-stm32f10x-microcontrollers-stmicroelectronics.pdf#page=59). The separate QEMU demo retains its original linker script.
 
-**Split…** takes a multiple of eight bytes from the end of RAM and gives it a new region name such as RAM2. The total capacity stays the same and the initial stack pointer moves down. **Place sections** chooses a writable destination for each whole section. Startup copies initialized variables (`.data`) from FLASH, then clears zero-initialized variables (`.bss`). The heap and stack stay in the original RAM region. Keep both sections in regular RAM if peripherals need access to those variables. Rebuild and inspect the map after changes.
+**Split** takes a multiple of eight bytes from the end of RAM and gives it a new region name such as RAM2. The total capacity stays the same and the initial stack pointer moves down. **Place variables** chooses a writable destination for each whole section. Startup copies initialized variables (`.data`) from FLASH, then clears zero-initialized variables (`.bss`). The heap and stack stay in the original RAM region. Keep both sections in regular RAM if peripherals need access to those variables. Rebuild and inspect the map after changes.
 
 For example, in a new `stm32f407vg` project, run each command separately and apply the first proposed script before requesting the second.
 
@@ -549,13 +549,13 @@ This reads the machine code of the ELF file. It works for programs with function
 
 ### Heap and stack reservations
 
-In a Blinkwright STM32 starter, or with a script of CubeMX, open the [memory editor](#memory-of-a-linker-script) and choose **Heap and stack…**. Enter the heap first and the stack second. Sizes accept decimal bytes, hexadecimal, K or M. Use multiples of eight bytes and a nonzero stack. A zero heap skips the heap reservation. Reopen the dialog to resize the reservations. Apply updates the editor with Undo and checks for external edits. The CLI prints the draft. MCP `preview_file` accepts `"heap_stack":{"heap":"1K","stack":"2K"}` as an alternative to other edit or pagination options.
+In a Blinkwright STM32 starter, or with a script of CubeMX, open the [memory editor](#memory-of-a-linker-script) and choose **Heap and stack**. Enter the heap first and the stack second. Sizes accept decimal bytes, hexadecimal, K or M. Use multiples of eight bytes and a nonzero stack. A zero heap skips the heap reservation. Reopen the dialog to resize the reservations. Apply updates the editor with Undo and checks for external edits. The CLI prints the draft. MCP `preview_file` accepts `"heap_stack":{"heap":"1K","stack":"2K"}` as an alternative to other edit or pagination options.
 
 The editor recognizes the original starter sections and intact generated reservations. It leaves custom section layouts to the source editor. The linker places `.bw_heap` after static RAM data and `.bw_stack` at the top of RAM. Both use NOLOAD. An assertion catches static data growing into the stack reservation at link time. Rebuild to verify the result. The symbols `__bw_heap_start`, `__bw_heap_end` and `__bw_stack_limit` expose the boundaries. Allocator integration and runtime overflow protection remain the firmware's responsibility.
 
 ### Reading a linker map
 
-Open a GNU ld .map file and select **Linker map** to inspect the named MEMORY regions and the output sections with their addresses and sizes. The load address is shown when GNU ld records one, for example for initialized data copied from flash to RAM. Region names are matches by address containment. Overlapping regions can have more than one match. Known debug metadata is excluded from that matching. The map describes a previous link. Use **Compare with…** to select a newer map and see the changed regions, section placements and size differences.
+Open a GNU ld .map file and select **Linker map**. It shows how full each memory is, including the first values in flash that are copied to RAM, and then the sections, the largest first. Empty sections and those for the debugger are folded. **Details** shows the addresses, and where a section is loaded from. Region names are matches by address containment. Overlapping regions can have more than one match. Known debug metadata is excluded from that matching. The map describes a previous link. **Compare with another** takes a newer map and shows what grew, shrank, is new or is gone.
 
 While a program is stopped in the debugger, the view also shows how much of the stack and the heap it has in use. The same numbers come from `blinkwright stack` and `blinkwright heap`.
 
@@ -569,13 +569,19 @@ To capture the build profiles of a Zephyr project, use `BLINKWRIGHT_PROFILES=nrf
 
 To capture the partitions of a built Zephyr project, use `BLINKWRIGHT_PARTITIONS=1`. Nothing is saved.
 
+To capture the programs of a Zephyr build, use `BLINKWRIGHT_IMAGES=1`. It makes a key for updates, so use a copy of the project.
+
+To capture the update of a device, use `BLINKWRIGHT_DEVICE=socket://127.0.0.1:4000` with the port of an emulated one. It is updated. Without a port, `BLINKWRIGHT_DEVICE=` prepares the project for updates, so use a copy.
+
+To capture the tests of a Zephyr project, use `BLINKWRIGHT_TESTS=1`. It runs them, and writes a first one if there is none, so use a copy of the project.
+
 To capture the arrows, the lists of functions, names and callers, and the message about long paths, use `BLINKWRIGHT_NAMES=main` with the name of a function. `BLINKWRIGHT_FIND=1` shows the frameworks and looks for the connected boards in a new project. Neither changes anything.
 
 To capture the version of ST's drivers, use `BLINKWRIGHT_DRIVERS=1.29.0` with another version. This changes the drivers of the project and builds it, so use a new project for it.
 
 To capture the options of a built Zephyr or ESP-IDF project, use `BLINKWRIGHT_CONFIGURE=SHELL` with the name of a switch. This turns the switch on, saves it and builds, so use a copy of the project.
 
-To capture the memory overview, forms, review and linker map with the native renderer, use the capture command above with `BLINKWRIGHT_MEMORY=1` in place of `BLINKWRIGHT_ONBOARDING=1` and the path to a built STM32 starter in place of `--welcome`. The project must contain a supported `memory.ld`, `blinkwright.toml` and `build/firmware.map`. The capture tests Escape navigation without applying a change. It also shows the build options, the build commands, the export and the firmware size, and builds the project once.
+To capture the memory overview, forms, review and linker map with the native renderer, use the capture command above with `BLINKWRIGHT_MEMORY=1` in place of `BLINKWRIGHT_ONBOARDING=1` and the path to a built STM32 starter in place of `--welcome`. The project must contain a supported `memory.ld`, `blinkwright.toml` and `build/firmware.map`. The capture tests Escape navigation without applying a change. It also shows the build options, the build commands, the export and the firmware size, and builds the project once. `BLINKWRIGHT_NEWER_MAP` names a second map to compare with.
 
 ```sh
 blinkwright preview build/firmware.map --json
@@ -595,7 +601,7 @@ blinkwright bytes image.bin --compare other.bin --offset 0x100
 
 Offsets are positions in the file. ELF sections and Intel HEX records are not decoded by this command. JSON includes offset, file size and a byte array. The MCP observer accepts workspace-relative paths with forward slashes and these extensions only: .bin, .elf, .axf, .o, .obj, .a, .uf2 and .img.
 
-Enter an exact hex pattern in the binary viewer and select **Find next** to search from the current offset. A search covers up to 16 MiB of start positions with enough lookahead to match across the boundary. Continue with the next offset to find overlapping matches or search larger files. The **Compare…** control compares matching file offsets in 256-byte pages, including bytes present in only one file. Use Previous and Next to inspect further pages. MCP provides `find_binary` and `compare_binary_pages` for the same operations.
+Enter an exact hex pattern in the binary viewer and select **Find next** to search from the current offset. A search covers up to 16 MiB of start positions with enough lookahead to match across the boundary. Continue with the next offset to find overlapping matches or search larger files. The **Compare** control compares matching file offsets in 256-byte pages, including bytes present in only one file. Use Previous and Next to inspect further pages. MCP provides `find_binary` and `compare_binary_pages` for the same operations.
 
 Use **Open in associated application** in the file menu for .ioc, .ewp, .eww, .uvprojx and .uvmpw. Save changes first and configure the file association in your operating system. Normal clicks open text in the editor.
 
@@ -633,7 +639,9 @@ Results are suggestions. Verify the exact device, memory layout and selected too
 
 ## Local build hooks
 
-Under project **Build** settings, enter either one argument array or an ordered JSON array of program objects for each stage and click **Apply local hooks**. The first element of each `args` array must be an absolute executable path (.exe on Windows). Each following element is one literal argument. For scripts choose an interpreter as the program. Only enable scripts you have reviewed, including after changing branches. Do not put credentials in the fields. Local settings are plain text and the CLI shows the arguments.
+Under **Project Settings → Build and start**, add the commands to run before a build and after a successful one, one per line, such as `python3 generate.py`. They run from top to bottom. Put what contains spaces in quotes. `&&`, `|`, `>` and `;` work only in a terminal: add another command instead. **Allow these commands** stores them for this project on this computer and writes the full path of each program. Until then nothing new runs. **Edit as text** shows them as JSON, with `cwd`, `timeout_seconds` and `on_failure`.
+
+The command line takes this JSON: one array of arguments, or an ordered array of program objects. The first element of each `args` array must be an absolute executable path (.exe on Windows). Each following element is one literal argument. For scripts choose an interpreter as the program. Only enable scripts you have reviewed, including after changing branches. Do not put credentials in the fields. Local settings are plain text and the CLI shows the arguments.
 
 ```sh
 blinkwright hooks --before '["/usr/bin/python3","generate.py"]' --after '["/usr/bin/python3","report.py"]'
@@ -750,7 +758,7 @@ For new STM32 projects select a profile with **+ analysis**, pass `new --analyze
 
 ## Deep folders on Windows
 
-Most programs for Windows take no path with 260 letters or more, so a build can fail in a deep folder. The output then says so. If a setting of Windows helps, which is so for STM32 and ESP32, *Problems* and *Output* show **Allow long paths…**. Windows asks for an administrator, the setting holds for the whole computer, and the project is built again. `blinkwright allow-long-paths` does the same. For Zephyr, and in the deepest folders, only a shorter folder helps. [Decision 24](decisions.md#24-short-folders-for-the-tools-on-windows) has what was tried.
+Most programs for Windows take no path with 260 letters or more, so a build can fail in a deep folder. The output then says so. If a setting of Windows helps, which is so for STM32 and ESP32, *Problems* and *Output* show **Allow long paths**. Windows asks for an administrator, the setting holds for the whole computer, and the project is built again. `blinkwright allow-long-paths` does the same. For Zephyr, and in the deepest folders, only a shorter folder helps. [Decision 24](decisions.md#24-short-folders-for-the-tools-on-windows) has what was tried.
 
 MCP has no tool for it, because it changes the computer and not the project.
 
@@ -776,7 +784,7 @@ On Windows and Linux, use Ctrl where macOS has Cmd. All of these are also in the
 | Duplicate lines | Cmd-D |
 | Move lines | Alt-Up, Alt-Down |
 | Fold or unfold this block | Cmd-Alt-[ |
-| Correct the problem in this line | Cmd-. or **Fix…** in the list of problems |
+| Correct the problem in this line | Cmd-. or **Fix** in the list of problems |
 | Search, replace in the project | Cmd-Shift-F, Cmd-Shift-H |
 | Two files side by side, or one | Cmd-\\ or **Open to the side** in the menu of a file |
 | Terminal, and back to the file | Alt-F12 or Ctrl-` |
@@ -852,7 +860,7 @@ blinkwright size [file.elf] [--top <n>]     Flash and RAM by region, file and sy
 blinkwright size --stack [file.elf]         Deepest path of calls and its stack, without running
 blinkwright changes                         Files changed since the last commit, with their cost
 blinkwright identify                        The commit of the program on the connected chip
-blinkwright cancel-build                    Request cancellation of this project’s build
+blinkwright cancel-build                    Request cancellation of this project’s build, tests or update of a device
 blinkwright debug [--no-build]              Build, write to the chip, stop at main
 blinkwright flash [--no-build]              Build, write to the chip, start without debugging
 blinkwright erase [--confirm <chip>]        Empty the whole flash of an STM32. Shows first what is lost
@@ -962,7 +970,7 @@ The options of a Zephyr or ESP-IDF project are in *Build Options…* of the wind
 
 `blinkwright devices set uart0.pin:UART_TX=P0.11` moves a signal to another pin. For an STM32 only the pins that ST allows are accepted. On chips of Nordic nearly every pin can do everything, but some, like the nRF54L15, have limits that Blinkwright does not check yet. For other vendors, write the pins in the overlay.
 
-A sensor or another part is connected with **Connect a part to i2c0…** at its bus, or on the command line:
+A sensor or another part is connected with **Connect a part to i2c0** at its bus, or on the command line:
 
 ```bash
 blinkwright devices find bme280
@@ -987,6 +995,58 @@ blinkwright partitions reset                  # as the board has it
 A name can leave out the end `_partition`. Sizes grow to whole blocks that the chip can erase. The changes stand in one marked part of the overlay, which Blinkwright writes anew each time, so write your own lines outside of it. If the project builds MCUboot through sysbuild, `sysbuild/mcuboot.overlay` gets the same part, and the next build begins from nothing once, or MCUboot would keep its old partitions. A chip that has MCUboot already needs the new one, and settings that move are lost. `partitions divide` gives an empty flash the usual partitions, if all of its blocks have the same size. The STM32F2 and F4 have blocks of 16, 64 and 128 KB, so there each partition needs its own size. Partitions that contain others, as for TF-M, can only be looked at. Nordic's Partition Manager ignores all of this, and Blinkwright says so.
 
 If a part of the program lies in a flash memory beside an STM32, ST's programmer needs a loader for it. Choose it in *Project settings → External flash*, or set `flash_loader = "N25Q128A_STM32F746G-DISCO"` under `[target]`. `blinkwright loaders` lists those of ST for the family of the chip. The name of a `.stldr` file, seen from the project folder, works too. A loader drives the pins of the board in its name, so it fits only the same wiring. Before anything is written, Blinkwright checks the family, the kind of memory, and whether all parts fit. It uses the loader only for files that need it. Each write erases whole sectors, so other data in the same sector is lost. A J-Link ignores this setting and uses SEGGER's loaders.
+
+### Programs of a build, and who can update a device
+
+A Zephyr project with a `sysbuild.conf` can build more than one program: a bootloader, and those for other cores. **Project → Programs of the Build…** shows them, and so does the command line:
+
+```bash
+blinkwright images            # each program with its files, size and version
+blinkwright images new-key    # a key of your own that signs updates
+```
+
+Without a key of your own, MCUboot signs with one that everybody can download, so anybody could put a program on your device. `new-key` writes `keys/signing.pem`, names it in `sysbuild.conf`, and keeps it out of Git. It never replaces a key. Keep a copy in a safe place: without it, nobody can update devices that have your bootloader. Devices with the old bootloader need the new one once.
+
+A program for a core with a debug port of its own is shown, but Blinkwright cannot write it yet. MCP has `list_images` and `create_signing_key`.
+
+### Update a device without a probe
+
+A device with MCUboot and a program of Zephyr takes a new version over its serial port. **Project → Update a Device…** does all of it, and so does the command line:
+
+```bash
+blinkwright images prepare           # adds MCUboot and MCUmgr to the options, once
+blinkwright images send              # sends the update of the last build
+blinkwright images send --try        # only until the next restart
+blinkwright images device            # which programs the device has
+blinkwright images device --keep     # keep the one that runs
+```
+
+1. `prepare` adds the missing lines to `prj.conf` and `sysbuild.conf`. Build, and write the program once with a debug probe.
+2. Change the program and its version, and build again. The version stands in the file `VERSION` of the project.
+3. `send` compares both programs, sends the new one, restarts the device and asks it what runs. It is done only when the device names the new program. If that never starts, MCUboot goes back to the old one.
+
+`--port` and `--baud` choose the serial port. Without them, it is that of the project or the only one on USB. If the port is open in Blinkwright, it is closed meanwhile and opened again. `blinkwright cancel-build` stops an update before the device restarts. The board needs `zephyr,uart-mcumgr` in its devicetree, which says on which port the device listens. Updates over Bluetooth are not possible yet.
+
+MCP has `prepare_updates`, `update_device`, `list_device_images` and `keep_device_image`.
+
+### Tests of a Zephyr project
+
+**Project → Tests…** lists the tests of a project, writes a first one, runs them and leads to the line where one failed. The command line does the same with Twister, Zephyr's own program for tests:
+
+```bash
+blinkwright tests                          # the tests, and the board that would run them
+blinkwright tests new                      # a small test in tests/first, to begin with
+blinkwright tests run                      # all of them
+blinkwright tests run --board mps2/an521/cpu0 app.first
+```
+
+- **They run on this computer.** If the board of the project is not emulated by QEMU, they run on an emulated one with an Arm chip, and Blinkwright says which. For another board that you name, the tests are only built. Real boards do not run them yet.
+- **Nothing that ran is no success.** If all tests were left out or only built, the command ends with 1, as if one had failed.
+- The first run installs the Python packages that Twister needs into Blinkwright's own folder. Zephyr itself stays as it is.
+- All logs are in `twister-out`, which Git ignores. `blinkwright cancel-build` stops the tests, and so does the end of the program that started them.
+- `native_sim` works only on Linux.
+
+MCP has `list_tests`, `run_tests` and `create_test`.
 
 ### Raspberry Pi Pico
 
@@ -1064,7 +1124,7 @@ blinkwright options set BOR_LEV=0                      Shows what would happen, 
 blinkwright options set BOR_LEV=0 --confirm <code>     Does it, and reads all of them again
 ```
 
-The plan shows the old and the new values, what the change does, and how to go back. The code is valid only for this change of these option bytes. If the chip erases its flash, `--erase` is needed too. In the window, **Change…** beside an option leads to the same plan.
+The plan shows the old and the new values, what the change does, and how to go back. The code is valid only for this change of these option bytes. If the chip erases its flash, `--erase` is needed too. In the window, **Change** beside an option leads to the same plan.
 
 Only options that are known to be reversible can be changed: the read protection between level 0 and 1, the write protection, the brown-out level, the watchdog and the resets in Stop and Standby. Protection level 2 locks a chip for ever, so it is always refused. Assistants cannot change option bytes.
 
@@ -1159,6 +1219,15 @@ The assistant works in the same session as the window, so you see each stop and 
 | `show_devicetree` | Observe | Devices of a Zephyr board by `search`, with pins, settings and what else uses a pin. Without it, those that are on |
 | `find_zephyr_parts` | Observe | Parts for I2C and SPI that Zephyr has a driver for, with what they need |
 | `change_devicetree` | Modify | Turns devices on or off, changes their settings, moves signals to other pins and connects new parts in the overlay, and warns about conflicts. `save: false` only tries |
+| `list_images` | Observe | The programs of the last build of a Zephyr project, with their files, sizes and versions, and which key signs updates |
+| `create_signing_key` | Modify | Makes a key for updates with MCUboot. Never replaces one |
+| `prepare_updates` | Modify | Adds MCUboot and MCUmgr to the options of a Zephyr project, where they are missing |
+| `update_device` | Modify | Sends the update of the last build to a running device over its serial port, and looks whether it runs. Optional `port`, `baud`, `file` and `on_trial` |
+| `list_device_images` | Observe | The programs that a running device has |
+| `keep_device_image` | Modify | Keeps the program that runs, so the bootloader does not go back |
+| `list_tests` | Observe | The tests of a Zephyr project, and the board that would run them |
+| `run_tests` | Control | Builds and runs `tests`, or all, with Twister on an emulated board or on `board`. What failed comes first, with its line |
+| `create_test` | Modify | Writes a first test. Never replaces a file |
 | `show_partitions` | Observe | How the flash of a Zephyr project is divided |
 | `change_partitions` | Modify | Resizes, places, adds or removes partitions, also for MCUboot, and tells what chips in use would lose. `save: false` only tries |
 | `find_project_options` | Observe | Kconfig options of a Zephyr or ESP-IDF project by `search`, with value, help and what they need. Without it, those that the project sets |
@@ -1184,7 +1253,7 @@ The assistant works in the same session as the window, so you see each stop and 
 | `recent_actions` | Observe | Who did what to the chip lately: the window, the command line or an assistant |
 | `identify_program` | Observe | The commit from which the program on the chip was built |
 | `git_stage`, `git_commit`, `git_create_branch` | Modify | Choose files, commit them, create a branch. Nothing is pushed |
-| `cancel_build` | Control | Request cancellation of the project build, even if another client started it. Cancelling an MCP request itself only targets its own build |
+| `cancel_build` | Control | Request cancellation of the project build or its tests, even if another client started it. Cancelling an MCP request itself only targets its own build |
 | `analyze_code` | Control | Looks for mistakes in the source with clang-tidy, returns findings with their place and rules. Optional `files`, `limit` |
 | `build_project` | Control | Runs the build command of the project, returns errors with their place |
 | `connect`, `disconnect` | Control | Without disturbing the program |

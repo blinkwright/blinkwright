@@ -108,7 +108,7 @@ pub fn edit_line(
     let title = SharedString::from(format!("Breakpoint at {}:{}", file_name(path), line + 1));
     let (breakpoints, path) = (breakpoints.clone(), path.to_owned());
     let needs_focus = Cell::new(true);
-    window.open_alert_dialog(cx, move |dialog, window, cx| {
+    crate::pages::open_alert(window, cx, move |dialog, window, cx| {
         if needs_focus.replace(false) {
             form.condition
                 .update(cx, |input, cx| input.focus(window, cx));
@@ -152,7 +152,7 @@ pub fn edit_variable(
     let access = Rc::new(Cell::new(start.access));
     let breakpoints = breakpoints.clone();
     let needs_focus = Cell::new(true);
-    window.open_alert_dialog(cx, move |dialog, window, cx| {
+    crate::pages::open_alert(window, cx, move |dialog, window, cx| {
         if needs_focus.replace(false) {
             expression.update(cx, |input, cx| input.focus(window, cx));
         }

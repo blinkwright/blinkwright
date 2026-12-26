@@ -3,6 +3,7 @@
 //! project show the same list.
 
 use std::{
+    cmp::Reverse,
     collections::{BTreeMap, BTreeSet, HashMap},
     rc::Rc,
 };
@@ -96,6 +97,8 @@ pub struct Entry<T> {
     pub family: SharedString,
     /// Lower ones stand first in their family.
     pub rank: u8,
+    /// Families with more of it stand first, such as those on many boards.
+    pub weight: u32,
     /// Shown as coloured labels. Empty if the list is for a project that exists.
     pub frameworks: Vec<Framework>,
     /// What the search looks through, in small letters.
@@ -115,6 +118,7 @@ impl<T> Entry<T> {
                 .into(),
             family: family.to_owned().into(),
             rank: 0,
+            weight: 0,
             frameworks: Vec::new(),
             text,
         }
@@ -127,6 +131,11 @@ impl<T> Entry<T> {
 
     pub fn ranked(mut self, rank: u8) -> Self {
         self.rank = rank;
+        self
+    }
+
+    pub fn weighing(mut self, weight: u32) -> Self {
+        self.weight = weight;
         self
     }
 
@@ -159,6 +168,8 @@ impl<T> Entry<T> {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Row {
+    /// Above entries that are offered first.
+    Title(&'static str),
     /// Names the family of the entry that follows.
     Family(usize),
     Entry(usize),
@@ -171,6 +182,8 @@ pub struct List<T> {
     /// `None` shows all.
     maker: Option<SharedString>,
     found: usize,
+    /// Keys that stand above all others, until somebody searches.
+    first: Vec<(&'static str, Vec<String>)>,
     scroll: UniformListScrollHandle,
 }
 
@@ -193,6 +206,7 @@ impl<T> Default for List<T> {
             makers: Vec::new(),
             maker: None,
             found: 0,
+            first: Vec::new(),
             scroll: UniformListScrollHandle::new(),
         }
     }
@@ -216,9 +230,16 @@ impl<T: 'static> List<T> {
             }
             None => false,
         });
+        let mut weights = HashMap::<_, u32>::new();
+        for entry in &entries {
+            let family = (entry.maker.clone(), entry.family.clone());
+            *weights.entry(family).or_default() += entry.weight;
+        }
         entries.sort_by_cached_key(|entry| {
-            let family = entry.family.to_string();
-            (place(&entry.maker), family, entry.rank, entry.key.clone())
+            let family = (entry.maker.clone(), entry.family.clone());
+            let weight = Reverse(weights[&family]);
+            let own = (entry.rank, entry.key.clone());
+            (place(&entry.maker), weight, entry.family.to_string(), own)
         });
         entries
     }
@@ -226,6 +247,30 @@ impl<T: 'static> List<T> {
     /// Takes what [`List::sorted`] returned. [`List::filter`] has to follow.
     pub fn set(&mut self, entries: Vec<Entry<T>>) {
         self.entries = Rc::new(entries);
+    }
+
+    /// Shows these above all others. [`List::filter`] has to follow.
+    pub fn offer(&mut self, first: Vec<(&'static str, Vec<String>)>) {
+        self.first = first;
+    }
+
+    /// The titles and entries at the top, of those that the filters leave.
+    fn offered(&self, keep: impl Fn(&Entry<T>) -> bool) -> Vec<Row> {
+        let mut rows = Vec::new();
+        for (title, keys) in &self.first {
+            let places = keys.iter().filter_map(|key| self.place_of(key));
+            let kept = places.filter(|index| keep(&self.entries[*index]));
+            let kept: Vec<_> = kept.map(Row::Entry).collect();
+            if !kept.is_empty() {
+                rows.push(Row::Title(title));
+                rows.extend(kept);
+            }
+        }
+        rows
+    }
+
+    fn place_of(&self, key: &str) -> Option<usize> {
+        self.entries.iter().position(|entry| entry.key == key)
     }
 
     pub fn choose_maker(&mut self, maker: Option<SharedString>) {
@@ -257,6 +302,9 @@ impl<T: 'static> List<T> {
             .filter(|(_, entry)| exact(entry))
             .map(|(index, _)| Row::Entry(*index))
             .collect();
+        if query.is_empty() && self.maker.is_none() {
+            rows = self.offered(&keep);
+        }
         let mut last = None;
         for (index, entry) in found.iter().filter(|(_, entry)| !exact(entry)) {
             let family = (&entry.maker, &entry.family);
@@ -291,7 +339,7 @@ impl<T: 'static> List<T> {
     pub fn shown(&self) -> impl Iterator<Item = &Entry<T>> {
         self.rows.iter().filter_map(|row| match row {
             Row::Entry(index) => self.entries.get(*index),
-            Row::Family(_) => None,
+            Row::Family(_) | Row::Title(_) => None,
         })
     }
 
@@ -376,6 +424,7 @@ impl<T: 'static> List<T> {
         let list = uniform_list("targets", rows.len(), move |range, _, cx| {
             range
                 .map(|row| match rows[row] {
+                    Row::Title(title) => heading(title.into(), cx),
                     Row::Family(index) => family(&entries[index], names_maker, cx),
                     Row::Entry(index) => {
                         let is_chosen = entries[index].key == chosen;
@@ -404,6 +453,10 @@ fn family<T>(entry: &Entry<T>, names_maker: bool, cx: &App) -> AnyElement {
         (true, false) => format!("{} · {}", entry.maker, entry.family),
         (false, false) => entry.family.to_string(),
     };
+    heading(name.into(), cx)
+}
+
+fn heading(name: SharedString, cx: &App) -> AnyElement {
     h_flex()
         .h(ROW)
         .items_end()

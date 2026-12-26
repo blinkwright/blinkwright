@@ -296,7 +296,7 @@ impl StarterTools {
                 line.child(
                     Button::new(("guide", index))
                         .small()
-                        .icon(IconName::ExternalLink)
+                        .icon(crate::pages::Act::Website.icon())
                         .label(if check.purpose == "build" {
                             "Open guide"
                         } else {
@@ -393,6 +393,7 @@ impl StarterTools {
                 .child(
                     Button::new("install-missing")
                         .primary()
+                        .icon(crate::pages::Act::Install.icon())
                         .label(label)
                         .on_click(cx.listener(|this, _, _, cx| this.install_missing(cx))),
                 )

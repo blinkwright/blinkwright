@@ -1,6 +1,9 @@
 //! What a project of Zephyr can bring itself.
 
 pub mod board;
+pub mod images;
+pub mod partitions;
+pub mod twister;
 
 /// The module of Zephyr that has this project inside, with its drivers, options
 /// and boards. Zephyr finds it by itself only in a workspace of west.

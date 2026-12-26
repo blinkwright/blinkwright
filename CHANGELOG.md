@@ -11,6 +11,23 @@ Each release and what it brings to those who use Blinkwright. The text of a vers
 - **New projects go where the last one went.** The first one is suggested in `blinkwright_projects` in your home folder, or beside the project that is open.
 - **No half projects of STM32CubeMX.** If the package for the chip is missing, the page tells so and has a button that opens STM32CubeMX.
 - **On the start page only the recent projects scroll**, so the actions always stay in sight.
+- **Only one dialog at a time.** A question takes the place of the page that asks it, and **Back** leads to it again, as you left it. The help of the editor no longer covers a dialog.
+- **Pages that say first what matters.** Each one begins with how things stand in plain words, and the next step is always at the bottom right. Paths, addresses and technical names are under **Details**, which stays open for those who open it.
+- **Buttons that are easier to read.** They no longer end with dots, and those that add, build, install, remove or choose a file have an icon. Only the next step has the strong colour.
+- **Update a device over its serial port**, without a debug probe: **Project → Update a Device**, `blinkwright images send`, or an assistant. For programs of Zephyr. One button adds what a project needs for it. Blinkwright sends the new version, restarts the device, and looks whether the new program really runs. So far this was tried only with an emulated device.
+- **Run the tests of a Zephyr project** with Twister, Zephyr's own program, under **Project → Tests**, with `blinkwright tests` and by an assistant. No board is needed, because they run on an emulated one. Blinkwright writes a first test, leads to the line where one failed, and never calls it a success if nothing ran.
+- **Commands before and after a build are written as in a terminal**, one per line, instead of JSON. They run only after **Allow these commands**.
+- **The linker map can be read.** It shows how full each memory is, then the largest sections. A comparison says what grew most.
+- **Errors with files tell what to do.** When a file cannot be opened, saved or deleted, the message says why, without a number of the system. Warnings about partitions use the names that the page shows.
+- **Cancelling a build stops all of it**, also the compiler calls that had just begun.
+- **A new project begins with boards that fit.** The ones you used lately come first, then two of each large manufacturer that most samples and boards of your installed Zephyr are made for, then the emulator. Chips without a start of their own appear when you search for them. If a board is connected, a button at the top finds out which one it is.
+- **Less to decide in a new project.** Optimization, defines, build profile and probe are under **Advanced**, with defaults that fit.
+- **Clearer names.** **Build** has its word, and **Start debugging** no longer looks like the view *Debug*. What the chip does stands in words beside its light.
+- **Easier to see.** Fields and switches have a stronger outline, and in the light theme the gold is darker.
+- **Every page closes at the same place**, at the bottom right. The settings tell that they save at once. An import shows in one note what to look at later.
+- **The Raspberry Pi Pico blinks with Zephyr too.** A new project did not offer it, because the board describes its light in a shared file.
+- **All programs of a Zephyr build**, such as the bootloader and those for other cores. *Project → Programs of the Build* also tells whether anybody could update your device, and makes a key of your own. On the command line it is `blinkwright images`.
+- **Devices and pins work with older versions of Zephyr too**, such as the one in the nRF Connect SDK 3.4.2.
 
 ## 0.3.1
 

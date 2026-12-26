@@ -12,8 +12,11 @@ mod built;
 mod byte_view;
 mod calls;
 mod config_view;
+#[cfg(test)]
+mod contrast;
 mod debug;
 mod desk;
+mod device_view;
 mod devices_view;
 mod dialogs;
 mod document;
@@ -23,6 +26,7 @@ mod export_view;
 mod files;
 mod finder;
 mod git;
+mod images_view;
 mod import_view;
 mod layout;
 mod led;
@@ -34,6 +38,7 @@ mod misra_view;
 mod names;
 mod option_view;
 mod own_board;
+mod pages;
 mod palette;
 mod partitions_view;
 mod places;
@@ -51,6 +56,7 @@ mod shell;
 mod size_view;
 mod start;
 mod targets;
+mod tests_view;
 mod turns;
 mod updating;
 mod vendor_tools;
@@ -119,6 +125,9 @@ actions!(
         ShowDevices,
         ShowMemory,
         ShowProfiles,
+        ShowImages,
+        ShowTests,
+        UpdateDevice,
         CreateBoard,
         ShowBuildPlan,
         AnalyzeCode,
@@ -225,6 +234,15 @@ const COMMANDS: &[NamedAction] = &[
     ("Build profiles: other boards, release and debug", || {
         Box::new(ShowProfiles)
     }),
+    (
+        "Programs of the build: bootloader, other cores, signing key",
+        || Box::new(ShowImages),
+    ),
+    ("Run the tests of a Zephyr project", || Box::new(ShowTests)),
+    (
+        "Update a device over its serial port, without a probe",
+        || Box::new(UpdateDevice),
+    ),
     ("Create your own board for Zephyr", || Box::new(CreateBoard)),
     ("Devices and pins of a Zephyr board (devicetree)", || {
         Box::new(ShowDevices)
@@ -492,6 +510,9 @@ fn menus(recent: Menu, misra: bool) -> Vec<Menu> {
                 MenuItem::action("Build Commands…", ShowBuildPlan),
                 MenuItem::action("Build Options…", ShowBuildOptions),
                 MenuItem::action("Build Profiles…", ShowProfiles),
+                MenuItem::action("Programs of the Build…", ShowImages),
+                MenuItem::action("Tests…", ShowTests),
+                MenuItem::action("Update a Device…", UpdateDevice),
                 MenuItem::action("Devices and Pins…", ShowDevices),
                 MenuItem::action("Memory…", ShowMemory),
                 MenuItem::action("Project Settings…", OpenProjectSettings),

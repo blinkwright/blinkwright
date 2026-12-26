@@ -61,6 +61,10 @@ pub(crate) enum Incoming {
     /// A line that is not a valid request.
     Wrong(ClientId, u64, Failure),
     Built(ClientId, u64, api::BuildReport),
+    Tested(ClientId, u64, crate::Result<api::TestReport>),
+    Updating(api::UpdateProgress),
+    /// What a device answered over its serial port.
+    Asked(ClientId, u64, crate::Result<serde_json::Value>),
     Chips(api::PreparedResult),
     Boards(ClientId, u64, crate::Result<Vec<api::BoardEntry>>),
     Configured(ClientId, u64, crate::Result<serde_json::Value>),

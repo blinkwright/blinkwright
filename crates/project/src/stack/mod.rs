@@ -136,7 +136,7 @@ impl Report {
 
 /// The report of the program that the project builds.
 pub fn for_project(folder: &Path) -> Result<Report, String> {
-    let project = crate::Project::load(folder).map_err(|e| e.to_string())?;
+    let project = crate::Project::load(folder).map_err(|e| storage::explain(&e))?;
     let program = crate::resolve_program(folder, &project)?
         .filter(|program| program.is_file())
         .ok_or("No built program found. Build the project first.")?;
@@ -144,8 +144,13 @@ pub fn for_project(folder: &Path) -> Result<Report, String> {
 }
 
 pub fn read(program: &Path) -> Result<Report, String> {
-    let data = fs::read(program)
-        .map_err(|error| format!("Cannot read {} ({error}).", program.display()))?;
+    let data = fs::read(program).map_err(|error| {
+        format!(
+            "Cannot read {}. {}",
+            program.display(),
+            storage::explain(&error)
+        )
+    })?;
     let mut report = analyze(&data)?;
     report.program = program.to_owned();
     Ok(report)

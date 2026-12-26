@@ -3,7 +3,7 @@
 use client::analysis::{MisraRule, PROFILES, choose_misra_profile, misra_rules, switch_misra_rule};
 use gpui_kit::{
     component::{
-        ActiveTheme as _, Disableable as _, IconName, Sizable as _, WindowExt as _,
+        ActiveTheme as _, IconName, Sizable as _, WindowExt as _,
         button::{Button, ButtonVariants as _},
         h_flex,
         input::{Input, InputEvent, InputState},
@@ -16,12 +16,12 @@ use project::Analysis;
 
 use crate::{
     debug::mono,
+    pages::{self, Page},
     preferences::controls::{choice, muted},
     project_file::ProjectFile,
     workbench::Workbench,
 };
 
-const HEIGHT: f32 = 620.;
 const EDITIONS: [&str; 3] = ["2012", "2023", "2025"];
 /// The groups of the rules, in our own words.
 const GROUPS: [&str; 22] = [
@@ -91,9 +91,9 @@ pub(crate) fn open(
         }
     });
     let content = view.clone();
-    window.open_dialog(cx, move |dialog, _, _| {
+    crate::pages::open(window, cx, move |dialog, _, _| {
         dialog
-            .w(px(760.))
+            .w(crate::pages::WIDTH)
             .centered()
             .p_0()
             .close_button(false)
@@ -139,20 +139,7 @@ impl MisraView {
         window.close_dialog(cx);
     }
 
-    fn header(&self, cx: &mut Context<Self>) -> Div {
-        let edition = EDITIONS.iter().position(|one| *one == self.wanted.misra);
-        let view = cx.entity();
-        let edition = choice(
-            "misra-edition",
-            EDITIONS.map(|edition| format!("C:{edition}")),
-            edition.unwrap_or(EDITIONS.len() - 1),
-            move |index, _, cx| {
-                view.update(cx, |this, cx| {
-                    this.wanted.misra = EDITIONS[index].into();
-                    cx.notify();
-                });
-            },
-        );
+    fn choices(&self, cx: &mut Context<Self>) -> Div {
         let view = cx.entity();
         let is_custom = !self.wanted.misra_on.is_empty() || !self.wanted.misra_off.is_empty();
         let profile = PROFILES
@@ -176,10 +163,6 @@ impl MisraView {
             1 => "Every rule that can be checked, also those about style.",
             _ => "Your own choice. Essential or All begins again.",
         };
-        let title = div()
-            .text_lg()
-            .font_weight(FontWeight::SEMIBOLD)
-            .child("Rules of MISRA C");
         let all = |id: &'static str, label: &'static str, on: bool| {
             Button::new(id)
                 .ghost()
@@ -191,11 +174,8 @@ impl MisraView {
             .prefix(IconName::Search)
             .cleanable(true);
         v_flex()
-            .px_5()
-            .pt_5()
-            .pb_3()
+            .flex_none()
             .gap_3()
-            .child(h_flex().justify_between().child(title).child(edition))
             .child(
                 h_flex()
                     .gap_3()
@@ -216,8 +196,6 @@ impl MisraView {
             .id("misra-rules")
             .flex_1()
             .min_h_0()
-            .px_5()
-            .pb_4()
             .border_t_1()
             .border_color(cx.theme().border)
             .overflow_y_scroll();
@@ -245,48 +223,49 @@ impl MisraView {
         list
     }
 
-    fn footer(&self, cx: &mut Context<Self>) -> Div {
-        let rules = misra_rules(&self.wanted);
-        let on = rules.iter().filter(|rule| rule.on).count();
-        let is_changed = self.project.read(cx).get().analysis != self.wanted;
-        h_flex()
-            .px_5()
-            .py_3()
-            .gap_2()
-            .border_t_1()
-            .border_color(cx.theme().border)
-            .child(
-                v_flex()
-                    .flex_1()
-                    .text_sm()
-                    .child(format!("{on} of {} rules are on", rules.len()))
-                    .child(muted(
-                        "The other rules of MISRA C cannot be checked yet.",
-                        cx,
-                    )),
-            )
-            .child(
-                Button::new("cancel-misra")
-                    .label("Cancel")
-                    .on_click(|_, window, cx| window.close_dialog(cx)),
-            )
-            .child(
-                Button::new("save-misra")
-                    .primary()
-                    .label("Save")
-                    .disabled(!is_changed)
-                    .on_click(cx.listener(|this, _, window, cx| this.save(window, cx))),
-            )
+    fn edition(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let edition = EDITIONS.iter().position(|one| *one == self.wanted.misra);
+        let view = cx.entity();
+        choice(
+            "misra-edition",
+            EDITIONS.map(|edition| format!("C:{edition}")),
+            edition.unwrap_or(EDITIONS.len() - 1),
+            move |index, _, cx| {
+                view.update(cx, |this, cx| {
+                    this.wanted.misra = EDITIONS[index].into();
+                    cx.notify();
+                });
+            },
+        )
     }
 }
 
 impl Render for MisraView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        v_flex()
-            .h(px(HEIGHT))
-            .child(self.header(cx))
-            .child(self.rows(cx))
-            .child(self.footer(cx))
+        let rules = misra_rules(&self.wanted);
+        let on = rules.iter().filter(|rule| rule.on).count();
+        let is_changed = self.project.read(cx).get().analysis != self.wanted;
+        let page = Page::new("Rules of MISRA C")
+            .hint(
+                "Rules for programs that must not fail, such as in cars. Those that cannot be \
+                 checked yet are not in this list.",
+            )
+            .control(self.edition(cx))
+            .height(pages::HEIGHT)
+            .fill(self.choices(cx))
+            .fill(self.rows(cx))
+            .left(format!("{on} of {} rules are on", rules.len()));
+        // Without a change, there is nothing to save.
+        let page = match is_changed {
+            true => page.cancels().button(
+                Button::new("save-misra")
+                    .primary()
+                    .label("Save")
+                    .on_click(cx.listener(|this, _, window, cx| this.save(window, cx))),
+            ),
+            false => page,
+        };
+        page.show(cx)
     }
 }
 

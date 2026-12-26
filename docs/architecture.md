@@ -87,6 +87,7 @@ Each change keeps these rules:
 3. Only `probe-*` crates may use a vendor library or USB, and only `serial` may open a serial port. No vendor type appears outside them.
 4. `git` starts no program that a repository names before the user trusts it. See [git.md](git.md). The window calls it directly, because it has nothing to do with the chip.
 5. `symbols` and `peripherals` know nothing about probes, so they can be tested from files.
+6. In `apps/gui`, only `pages.rs` opens dialogs, see [decision 35](decisions.md#35-one-dialog-and-pages-of-one-shape).
 
 ## 3. Probes
 
@@ -211,6 +212,9 @@ Operations belong to four levels. `blinkwright mcp --allow <level>` sets the lev
 - Zephyr and ESP-IDF projects are recognised by their main CMake file. They are built by the tools of the framework, `west` and `idf.py`, which also write an ESP32 that has no debug probe. `crates/tools/src/frameworks.rs` finds the installation and gives these tools the variables that their own scripts would set. `platforms.rs` beside it installs them, `modules.rs` finds and installs single modules of Zephyr, and `packages.rs` lists what is installed and removes it. It touches only folders that Blinkwright itself has named. `crates/client/src/needs.rs` puts all of this together into the list of what a project needs.
 - A build profile of Zephyr changes the board, the files and the build folder. The engine works with `Project::with_profile`, which is only for reading, and `tools::output_folder` tells the folder of the last build. Never write `folder.join("build")` for Zephyr. See [decision 31](decisions.md#31-builds-of-zephyr-side-by-side).
 - The options of Zephyr and ESP-IDF are read by the Kconfig library of the system itself, through a small script. The devicetree is read in the same way. We do not read these languages on our own, because their rules differ between systems and versions.
+- `crates/engine/src/twister.rs` runs the tests of a Zephyr project as a job like a build. `crates/project/src/zephyr/twister.rs` finds them, chooses the board and reads `twister.json`, and `crates/tools/src/twister.rs` installs what Twister needs. Tests end with the client that started them, because nobody else gets their results.
+- `crates/mcumgr` updates a running program of Zephyr with MCUmgr. It knows nothing of the engine. A connection is a `Transport`, and `Line` is the one over `crates/serial`. `crates/engine/src/device.rs` takes the serial port from the clients, runs the update as a job, and gives the port back. How far it is arrives as `Event::Updating`.
+- `storage::explain` turns an error of the system into words that tell what to do. Use it for each error with a file that a user can see.
 - Several files can belong to one program: all images of a Zephyr build with a bootloader, and the files in `extra`, such as a SoftDevice. They can be ELF or Intel HEX.
 - The engine owns the serial port, so the window, the command line and an assistant can use it together. It closes the port while a tool writes an ESP32, and opens it again. Ten seconds after the last client has left, it closes the port for good, so that other programs can open it. A connected chip it keeps for an hour, because a user of the command line comes back.
 - Toolchains are found on the system or downloaded after the user agrees, with a pinned version and checksum.

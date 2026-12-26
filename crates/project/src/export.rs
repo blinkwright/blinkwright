@@ -60,7 +60,7 @@ impl Image {
         if system(folder) == System::EspIdf {
             return Err("ESP-IDF already writes the BIN files that an ESP32 needs into the build folder. For a single file run `idf.py merge-bin`.".into());
         }
-        let project = Project::load(folder).map_err(|e| e.to_string())?;
+        let project = Project::load(folder).map_err(|e| storage::explain(&e))?;
         let program = resolve_program(folder, &project)?
             .ok_or("No built program found. Build the project first.")?;
         Self::read(&images(folder, &project, &program))
@@ -140,7 +140,9 @@ impl Image {
                     let folder = folder.unwrap_or(Path::new("."));
                     storage::replace(&folder.join(file.file_name().unwrap_or_default()), &content)
                 })
-                .map_err(|e| format!("Cannot write {} ({e}).", file.display()))?;
+                .map_err(|e| {
+                    format!("Cannot write {}. {}", file.display(), storage::explain(&e))
+                })?;
             written.push(Written {
                 file: file.clone(),
                 size: content.len() as u64,

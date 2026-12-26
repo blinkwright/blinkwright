@@ -26,8 +26,8 @@ pub(crate) fn can_generate(path: &Path) -> bool {
 /// Opens its window without a project.
 pub(crate) fn open_cubemx(window: &mut Window, cx: &mut App) {
     let program = client::cubemx::find_program(false);
-    let started =
-        program.and_then(|program| tools::start(&program).map_err(|error| error.to_string()));
+    let started = program
+        .and_then(|program| tools::start(&program).map_err(|error| storage::explain(&error)));
     if let Err(why) = started {
         window.push_notification(Notification::error(why), cx);
     }
@@ -81,7 +81,11 @@ impl Workbench {
             return cx.open_with_system(&path);
         };
         if let Err(error) = tools::open_with(&program, &path) {
-            let text = format!("{} does not start: {error}", program.display());
+            let text = format!(
+                "{} does not start. {}",
+                program.display(),
+                storage::explain(&error)
+            );
             window.push_notification(Notification::error(text), cx);
         }
     }

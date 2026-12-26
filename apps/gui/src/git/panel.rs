@@ -496,7 +496,7 @@ impl GitPanel {
                         Button::new("git-abort")
                             .xsmall()
                             .ghost()
-                            .label("Cancel it…")
+                            .label("Cancel it")
                             .on_click(abort),
                     ),
             )
@@ -648,9 +648,9 @@ impl GitPanel {
                                 .xsmall()
                                 .icon(icon(IconName::Undo2))
                                 .tooltip(if kind == Kind::New {
-                                    "Delete…"
+                                    "Delete"
                                 } else {
-                                    "Discard changes…"
+                                    "Discard changes"
                                 })
                                 .on_click(discard),
                         ),

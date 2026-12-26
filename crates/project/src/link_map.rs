@@ -42,7 +42,23 @@ pub struct OutputSection {
     pub load_regions: Vec<String>,
 }
 
+/// Parts of the RAM that no copy in the flash fills.
+const WITHOUT_CONTENT: [&str; 6] = ["bss", "noinit", "heap", "stack", "Heap", "Stack"];
+
 impl OutputSection {
+    /// Notes for the debugger and the linker, which never come into the chip.
+    pub fn is_metadata(&self) -> bool {
+        metadata(&self.name)
+    }
+
+    /// The memory with its first values, if that is another one. GNU ld also
+    /// prints one for parts that have no values, so those go by their name.
+    pub fn copied_from(&self) -> Option<&str> {
+        let is_empty = WITHOUT_CONTENT.iter().any(|word| self.name.contains(word));
+        let home = self.load_regions.first()?;
+        (!is_empty && !self.run_regions.contains(home)).then_some(home)
+    }
+
     pub fn label(&self) -> String {
         let mut line = format!(
             "{} · {:#010X} · {} bytes",
@@ -620,6 +636,12 @@ mod tests {
         assert_eq!(data.run_regions, ["RAM"]);
         assert_eq!(data.load_address, Some(0x08000100));
         assert_eq!(data.load_regions, ["FLASH"]);
+        assert_eq!(data.copied_from(), Some("FLASH"));
+        assert_eq!(map.sections[0].copied_from(), None);
+        let mut bss = data.clone();
+        bss.name = ".bss".into();
+        assert_eq!(bss.copied_from(), None);
+        assert!(map.sections[3].is_metadata() && !data.is_metadata());
         assert!(
             parse(&MAP.replace("0x80\n.debug_info", "0xffffffffffffffff\n.debug_info")).is_err()
         );

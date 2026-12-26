@@ -1,4 +1,5 @@
 //! A separate read-only view keeps binary data away from text saves and recovery.
+use crate::pages;
 use gpui_kit::{
     component::{
         Disableable as _, WindowExt as _,
@@ -15,6 +16,7 @@ use project::bytes::{self, Comparison, Difference, PAGE, Page};
 use std::path::PathBuf;
 
 struct Viewer {
+    name: SharedString,
     path: PathBuf,
     page: Page,
     jump: Entity<InputState>,
@@ -43,6 +45,7 @@ pub fn open(path: PathBuf, window: &mut Window, cx: &mut App) {
     let pattern = cx.new(|cx| InputState::new(window, cx).placeholder("DE AD BE EF"));
     let name = crate::palette::file_name(&path);
     let view = cx.new(|_| Viewer {
+        name,
         path,
         page,
         jump,
@@ -52,8 +55,14 @@ pub fn open(path: PathBuf, window: &mut Window, cx: &mut App) {
         message: String::new(),
         comparison: None,
     });
-    window.open_dialog(cx, move |dialog, _, _| {
-        dialog.title(name.clone()).w(px(750.)).child(view.clone())
+    crate::pages::open(window, cx, move |dialog, _, _| {
+        dialog
+            .w(pages::WIDTH)
+            .centered()
+            .p_0()
+            .close_button(false)
+            .on_ok(|_, _, _| false)
+            .child(view.clone())
     });
 }
 
@@ -223,9 +232,8 @@ impl Render for Viewer {
                 self.page.lines(),
             )
         };
-        v_flex()
+        let body = v_flex()
             .gap_3()
-            .child(format!("Read only · {label}"))
             .when_some(self.comparison.as_ref(), |view, other| {
                 view.child(format!(
                     "{} bytes before · {} bytes after ({}) · {} differences",
@@ -306,7 +314,8 @@ impl Render for Viewer {
                     })
                     .child(
                         Button::new("compare-bytes")
-                            .label("Compare…")
+                            .icon(crate::pages::Act::Choose.icon())
+                            .label("Compare with another")
                             .disabled(self.searching)
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.choose_comparison(window, cx)
@@ -320,6 +329,12 @@ impl Render for Viewer {
             )
             .when(!self.message.is_empty(), |view| {
                 view.child(self.message.clone())
-            })
+            });
+        pages::Page::new(self.name.clone())
+            .hint(format!("Only to look at · {label}"))
+            // The bytes and both rows below them, also with a message.
+            .most(px(680.))
+            .body([body])
+            .show(cx)
     }
 }

@@ -121,7 +121,8 @@ fn configured_chip(path: &Path) -> Result<String, String> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(String::new()),
         Err(e) => {
             return Err(format!(
-                "Check project settings before editing memory ({e})."
+                "Check the project settings before editing memory. {}",
+                storage::explain(&e)
             ));
         }
     };

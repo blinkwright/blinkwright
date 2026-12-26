@@ -168,7 +168,7 @@ fn configured_esp(folder: &Path) -> Option<String> {
 }
 
 /// A line such as `CONFIG_SOC="nrf51822"`.
-fn setting(file: &Path, name: &str) -> Option<String> {
+pub(crate) fn setting(file: &Path, name: &str) -> Option<String> {
     let text = fs::read_to_string(file).ok()?;
     let value = text
         .lines()
@@ -206,13 +206,13 @@ pub(crate) fn chip(folder: &Path, system: System) -> Option<String> {
 
 /// The folder with the output of the program itself. A build can have several
 /// images, such as a bootloader, and then `domains.yaml` lists them.
-fn main_output(build: &Path) -> PathBuf {
+pub(crate) fn main_output(build: &Path) -> PathBuf {
     let main = domains(build).into_iter().next();
     main.unwrap_or_else(|| build.to_owned()).join("zephyr")
 }
 
 /// The build folders of all images, the main one first.
-fn domains(build: &Path) -> Vec<PathBuf> {
+pub(crate) fn domains(build: &Path) -> Vec<PathBuf> {
     let text = fs::read_to_string(build.join("domains.yaml")).unwrap_or_default();
     let value = |line: &str, key: &str| {
         let line = line.trim().trim_start_matches("- ");
@@ -267,6 +267,15 @@ pub fn images(folder: &Path, project: &Project, program: &Path) -> Vec<PathBuf> 
         images.extend(files.into_iter().find(|file| file.is_file()));
     }
     images
+}
+
+/// Those of `images` that the debug port of the program cannot write, with the
+/// name of their core. They stay in the build and in exported files.
+pub fn out_of_reach(folder: &Path, project: &Project) -> Vec<(PathBuf, String)> {
+    let all = crate::zephyr::images::images(folder, project).into_iter();
+    all.filter(|one| one.needs_own_port)
+        .filter_map(|one| Some((one.file?, one.core)))
+        .collect()
 }
 
 #[cfg(test)]

@@ -1740,6 +1740,7 @@ dependencies = [
  "client",
  "dunce",
  "interprocess",
+ "mcumgr",
  "peripherals",
  "probe",
  "probe-emulator",
@@ -1753,8 +1754,10 @@ dependencies = [
  "serde_json",
  "serial",
  "settings",
+ "sha2",
  "storage",
  "symbols",
+ "tempfile",
  "toml 1.2.3+spec-1.1.0",
  "tools",
  "trace",
@@ -4649,6 +4652,17 @@ dependencies = [
  "tools",
  "updates",
  "versions",
+]
+
+[[package]]
+name = "mcumgr"
+version = "0.3.1"
+dependencies = [
+ "base64 0.23.1",
+ "ciborium",
+ "serial",
+ "sha2",
+ "tempfile",
 ]
 
 [[package]]

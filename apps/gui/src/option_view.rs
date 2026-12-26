@@ -5,12 +5,8 @@ use api::{
 };
 use gpui_kit::{
     component::{
-        ActiveTheme as _, Sizable as _, WindowExt as _,
-        button::{Button, ButtonVariants as _},
-        dialog::DialogFooter,
-        h_flex,
-        notification::Notification,
-        v_flex,
+        ActiveTheme as _, Sizable as _, WindowExt as _, button::Button, h_flex,
+        notification::Notification, v_flex,
     },
     prelude::FluentBuilder as _,
     *,
@@ -19,7 +15,8 @@ use gpui_kit::{
 use crate::{
     debug::mono,
     dialogs::ask_value,
-    preferences::controls::muted,
+    pages::{self, Page, shows_details},
+    preferences::controls,
     question::{self, Answer, Question, Tone},
     workbench::Workbench,
 };
@@ -79,13 +76,17 @@ impl Workbench {
                            cx: &mut Context<Self>| {
             let view = cx.entity();
             cx.defer(move |cx| {
-                let shown = handle.update(cx, |_, window, cx| match result {
-                    Ok(bytes) => {
-                        let text = "The chip has the new option bytes.";
-                        window.push_notification(Notification::success(text), cx);
-                        show(view, bytes, window, cx);
+                let shown = handle.update(cx, |_, window, cx| {
+                    // The list below has the values from before.
+                    window.close_all_dialogs(cx);
+                    match result {
+                        Ok(bytes) => {
+                            let text = "The chip has the new option bytes.";
+                            window.push_notification(Notification::success(text), cx);
+                            show(view, bytes, window, cx);
+                        }
+                        Err(failure) => tell(&failure, window, cx),
                     }
-                    Err(failure) => tell(&failure, window, cx),
                 });
                 shown.ok();
             });
@@ -156,23 +157,40 @@ fn change(view: &Entity<Workbench>, option: &OptionByte, window: &mut Window, cx
         return ask_number(view, option, window, cx);
     }
     let (view, option) = (view.clone(), option.clone());
-    window.open_dialog(cx, move |dialog, _, _| {
-        let others = option.choices.iter();
-        let others = others.filter(|choice| choice.value != option.value);
-        let buttons = others.map(|choice| {
+    pages::open(window, cx, move |dialog, _, cx| {
+        let choices = option.choices.iter().enumerate();
+        let choices = choices.map(|(index, choice)| {
             let (view, value, name) = (view.clone(), choice.value, option.name.clone());
-            Button::new(("choice", value))
-                .label(choice.meaning.clone())
-                .on_click(move |_, window, cx| {
+            let is_now = value == option.value;
+            controls::option(
+                ("choice", index),
+                choice.meaning.clone(),
+                is_now.then(|| "As it is now".into()),
+                is_now,
+                move |window, cx| {
+                    window.close_dialog(cx);
                     let name = name.clone();
                     let change = OptionChange { name, value };
-                    window.close_dialog(cx);
-                    view.update(cx, |this, cx| this.plan_option(change, window, cx));
-                })
+                    if !is_now {
+                        view.update(cx, |this, cx| this.plan_option(change, window, cx));
+                    }
+                },
+                cx,
+            )
         });
+        let choices: Vec<_> = choices.collect();
+        let page = Page::new(format!("New value of {}", option.name))
+            .hint("Choose one. Before anything happens, you see what it does.")
+            .body(choices)
+            .back(|_, window, cx| window.close_dialog(cx))
+            .show(cx);
         dialog
-            .title(format!("New value of {}", option.name))
-            .child(v_flex().gap_2().children(buttons))
+            .w(pages::WIDTH)
+            .centered()
+            .p_0()
+            .close_button(false)
+            .on_ok(|_, _, _| false)
+            .child(page)
     });
 }
 
@@ -205,36 +223,40 @@ fn show(view: Entity<Workbench>, bytes: OptionBytes, window: &mut Window, cx: &m
     } else {
         "Only shown. Blinkwright does not change the option bytes of this chip."
     };
-    window.open_dialog(cx, move |dialog, _, cx| {
-        let close = Button::new("options-close").primary().label("Close");
-        let close = close.on_click(|_, window, cx| window.close_dialog(cx));
-        let groups = bytes.groups.iter().map(|one| group(&view, one, cx));
-        dialog
-            .w(px(720.))
-            .title(format!("Option bytes of the {}", bytes.chip))
-            .child(
-                v_flex()
-                    .gap_3()
-                    .children(protection(&bytes, cx))
-                    .child(muted(note, cx))
-                    .when(bytes.incomplete, |view| {
-                        view.child(question::note(
+    pages::open(window, cx, move |dialog, _, cx| {
+        let groups: Vec<_> = bytes
+            .groups
+            .iter()
+            .map(|one| group(&view, one, cx))
+            .collect();
+        let page = Page::new(format!("Option bytes of the {}", bytes.chip))
+            .hint(format!(
+                "Settings of the chip that stay without power, such as its protection. {note}"
+            ))
+            .notices(
+                protection(&bytes, cx)
+                    .into_iter()
+                    .chain(bytes.incomplete.then(|| {
+                        question::note(
                             Tone::Warning,
                             "This list is not complete",
                             OptionBytes::INCOMPLETE,
                             cx,
-                        ))
-                    })
-                    .child(
-                        v_flex()
-                            .id("options")
-                            .max_h(px(420.))
-                            .gap_4()
-                            .overflow_y_scroll()
-                            .children(groups),
-                    ),
+                        )
+                    }))
+                    .map(Styled::flex_none)
+                    .collect(),
             )
-            .footer(DialogFooter::new().child(close))
+            .body(groups)
+            .details(cx)
+            .show(cx);
+        dialog
+            .w(pages::WIDTH)
+            .centered()
+            .p_0()
+            .close_button(false)
+            .on_ok(|_, _, _| false)
+            .child(page)
     });
 }
 
@@ -277,10 +299,9 @@ fn row(view: &Entity<Workbench>, option: &OptionByte, cx: &App) -> Div {
     };
     let (view, chosen) = (view.clone(), option.clone());
     let button = Button::new(SharedString::from(format!("change-{}", option.name)))
-        .xsmall()
-        .label("Change…")
+        .small()
+        .label("Change")
         .on_click(move |_, window, cx| {
-            window.close_dialog(cx);
             change(&view, &chosen, window, cx);
         });
     h_flex()
@@ -288,7 +309,9 @@ fn row(view: &Entity<Workbench>, option: &OptionByte, cx: &App) -> Div {
         .gap_4()
         .text_sm()
         .child(code(120., option.name.clone()).text_color(cx.theme().muted_foreground))
-        .child(code(64., option.hex()).text_color(cx.theme().muted_foreground))
+        .when(shows_details(cx), |row| {
+            row.child(code(64., option.hex()).text_color(cx.theme().muted_foreground))
+        })
         .child(
             div()
                 .flex_1()

@@ -186,7 +186,8 @@ fn single(mut chips: BTreeSet<String>, file: &str) -> Result<String, String> {
 }
 
 fn read(path: &Path) -> Result<String, String> {
-    let problem = |error: std::io::Error| format!("{}: {error}", path.display());
+    let problem =
+        |error: std::io::Error| format!("{}: {}", path.display(), storage::explain(&error));
     if fs::metadata(path).map_err(problem)?.len() > LARGEST {
         return Err(format!("{} is too large.", path.display()));
     }

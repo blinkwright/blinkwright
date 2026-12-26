@@ -133,7 +133,8 @@ impl Workbench {
                     .small()
                     .ghost()
                     .icon(IconName::Square)
-                    .tooltip_with_action("Cancel build", &crate::CancelBuild, None)
+                    .label("Cancel build")
+                    .tooltip_with_action("Stop building", &crate::CancelBuild, None)
                     .on_click(|_, window, cx| {
                         window.dispatch_action(Box::new(crate::CancelBuild), cx)
                     });
@@ -142,7 +143,8 @@ impl Workbench {
                 .small()
                 .ghost()
                 .icon(Icon::empty().path(assets::BUILD))
-                .tooltip_with_action("Build", &Build, None)
+                .label("Build")
+                .tooltip_with_action("Compile the project, without a chip", &Build, None)
                 .on_click(cx.listener(|this, _, window, cx| this.build(window, cx)))
         });
 
@@ -183,7 +185,7 @@ impl Workbench {
                             ),
                         })
                         .when_some(project, |left, project| {
-                            left.child(led(9., color, lit)).child(
+                            left.child(
                                 div()
                                     .text_sm()
                                     .font_weight(FontWeight::MEDIUM)
@@ -240,7 +242,11 @@ impl Workbench {
                         .flex_basis((before - after).max(px(0.)))
                         .justify_end()
                         .gap_2()
-                        .child(div().text_xs().text_color(muted).truncate().child(state))
+                        // The colour alone would tell nothing to many people.
+                        .when(lit, |bar| {
+                            let state = div().text_xs().text_color(muted).truncate().child(state);
+                            bar.child(led(9., color, true)).child(state)
+                        })
                         .children(steps)
                         .children(build)
                         .when(
@@ -357,7 +363,7 @@ impl Workbench {
         let (icon, label) = match session.state() {
             State::Running => (IconName::Pause, "Halt"),
             State::Halted(_) => (IconName::Play, "Run"),
-            _ => (IconName::Play, "Debug"),
+            _ => (IconName::Play, "Start debugging"),
         };
         Button::new("run")
             .small()
@@ -1634,6 +1640,15 @@ impl Render for Workbench {
             }))
             .on_action(cx.listener(|this, _: &crate::ShowProfiles, window, cx| {
                 this.show_profiles(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &crate::ShowImages, window, cx| {
+                this.show_images(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &crate::UpdateDevice, window, cx| {
+                this.update_device(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &crate::ShowTests, window, cx| {
+                this.show_tests(window, cx);
             }))
             .on_action(cx.listener(|this, _: &crate::ShowDevices, window, cx| {
                 this.show_devices(window, cx);

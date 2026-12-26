@@ -51,6 +51,11 @@ impl Partition {
         self.offset + self.size
     }
 
+    /// As the window calls it, with its label.
+    fn full_name(&self) -> String {
+        project::zephyr::partitions::full_name(&self.name, &self.title)
+    }
+
     fn is_slot(&self) -> bool {
         SLOTS.contains(&self.name.as_str())
     }
@@ -175,7 +180,7 @@ impl Memory {
 
     fn resize(&mut self, index: usize, size: u64) -> Result<(), String> {
         let before = self.partitions.clone();
-        let name = before[index].name.clone();
+        let name = before[index].full_name();
         if self.has_slots() {
             let size = size.max(1).next_multiple_of(self.block);
             if before[index].is_slot() {
@@ -463,7 +468,8 @@ pub fn change(
             if !new.partitions.contains(part) && !matches!(change, PartitionChange::Reset {}) {
                 return Err(format!(
                     "{} cannot be changed here. {}. Write it in the overlay",
-                    part.name, part.locked
+                    part.full_name(),
+                    part.locked
                 ));
             }
         }
@@ -476,7 +482,7 @@ fn check(before: &[Memory], memories: &[Memory]) -> Result<(), String> {
     for memory in memories {
         let mut last: Option<&Partition> = None;
         for part in &memory.partitions {
-            let name = &part.name;
+            let name = &part.full_name();
             if part.size == 0 {
                 return Err(format!("{name} needs a size"));
             }
@@ -495,7 +501,7 @@ fn check(before: &[Memory], memories: &[Memory]) -> Result<(), String> {
             // What the board itself has twice is its own matter.
             let last_one = last.filter(|last| last.end() > part.offset);
             if let Some(last) = last_one.filter(|last| !is_old || !is_same(last)) {
-                return Err(format!("{} and {name} overlap", last.name));
+                return Err(format!("{} and {name} overlap", last.full_name()));
             }
             if !is_old {
                 for place in [part.offset, part.end()] {
@@ -544,8 +550,8 @@ pub fn warnings(before: &[Memory], after: &[Memory], program: u64) -> Vec<String
     let has_boot = get(&new, BOOT).is_some();
     if has_boot && (differs(BOOT) || SLOTS.iter().any(|slot| differs(slot))) {
         result.push(
-            "Chips with MCUboot need a new one that was built with these partitions, or it does \
-             not find the program."
+            "Chips with a bootloader (MCUboot) need it built and written again. The old one \
+             looks for the program in its old place, and does not start it."
                 .into(),
         );
     }
@@ -553,35 +559,38 @@ pub fn warnings(before: &[Memory], after: &[Memory], program: u64) -> Vec<String
         let is_program = one.is_slot() || one.name == BOOT || one.name.starts_with("scratch");
         !is_program && differs(&one.name)
     });
-    let kept: Vec<_> = kept.map(|one| one.name.clone()).collect();
+    let kept: Vec<_> = kept.map(Partition::full_name).collect();
     if !kept.is_empty() {
         result.push(format!(
-            "Chips that are in use lose what is saved in {}.",
+            "What was saved in {} is lost on chips that are in use. Its place changes, so it is \
+             erased or no longer found.",
             kept.join(" and ")
         ));
     }
     let slots = SLOTS.map(|slot| get(&new, slot));
     if has_boot && new != old {
         match &slots {
-            [Some(first), Some(second)] if first.size != second.size => result.push(
-                "The two slots differ in size. The usual ways of MCUboot to update need two of \
-                 the same size."
-                    .into(),
-            ),
-            [Some(_), None] => result.push(
-                "Without a second slot, MCUboot needs its option for a single one, and an update \
-                 that fails leaves no program."
-                    .into(),
-            ),
+            [Some(first), Some(second)] if first.size != second.size => result.push(format!(
+                "{} and {} differ in size. The usual ways to install an update need both of \
+                     the same size.",
+                first.full_name(),
+                second.full_name()
+            )),
+            [Some(_), None] => result.push(format!(
+                "There is no place for the next version ({}). An update that fails then \
+                     leaves no program, and MCUboot needs its option for a single slot.",
+                SLOTS[1]
+            )),
             _ => {}
         }
     }
     let home = new.iter().find(|one| one.holds_program);
     if let Some(home) = home.filter(|home| program > home.size) {
         result.push(format!(
-            "The program of the last build has {}, more than fits into {}.",
+            "The program of the last build is too large for this. It has {}, and {} has {}.",
             size_text(program),
-            home.name
+            home.full_name(),
+            size_text(home.size)
         ));
     }
     result
@@ -939,7 +948,7 @@ mod tests {
         let mut locked = nordic();
         locked[0].partitions[1].locked = "It is divided again".into();
         let answer = after(&locked, &[resize("storage", 0x10000)]).unwrap_err();
-        assert!(answer.contains("slot0_partition cannot be changed here"));
+        assert!(answer.contains("Program (slot0_partition) cannot be changed here"));
         assert!(after(&locked, &[place("storage", 0x175000, 0x8000)]).is_ok());
     }
 
@@ -1004,13 +1013,13 @@ mod tests {
         change(&mut new, &base, &resize("storage", 0x10000)).unwrap();
         let found = warnings(&base, &new, 0xaf000);
         assert_eq!(found.len(), 3, "{found:?}");
-        assert!(found[0].contains("MCUboot") && found[1].contains("lose"));
+        assert!(found[0].contains("MCUboot") && found[1].contains("Settings (storage_partition)"));
         assert!(found[2].contains("700 KB"));
         change(&mut new, &base, &remove("slot1")).unwrap();
         assert!(
             warnings(&base, &new, 0)
                 .iter()
-                .any(|one| one.contains("Without a second slot"))
+                .any(|one| one.contains("no place for the next version"))
         );
     }
 

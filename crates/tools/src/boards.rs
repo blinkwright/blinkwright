@@ -129,14 +129,31 @@ fn in_folder(folder: &Path, makers: &HashMap<String, String>) -> Vec<ZephyrBoard
         .collect();
     if !boards.is_empty() {
         let mut sources = files.iter().filter(|file| has(file, &["dts", "dtsi"]));
-        let has_led = sources
-            .any(|file| read_sdk_metadata(file).is_some_and(|text| text.contains("led0 = ")));
+        let any_led = sources.any(|file| names_light(file, folder, 0));
         for board in &mut boards {
-            board.has_led = has_led;
+            // Of a Pico, the variant W has no light at a pin.
+            let own = folder.join(board.id.replace('/', "_") + ".dts");
+            board.has_led = match own.is_file() {
+                true => names_light(&own, folder, 0),
+                false => any_led,
+            };
             board.folder = folder.to_owned();
         }
     }
     boards
+}
+
+/// Boards of one family share files, which often lie in the folder beside theirs.
+fn names_light(file: &Path, folder: &Path, depth: usize) -> bool {
+    let Some(text) = read_sdk_metadata(file) else {
+        return false;
+    };
+    if text.contains("led0 = ") {
+        return true;
+    }
+    let lines = text.lines().map(str::trim_start);
+    let mut names = lines.filter_map(|line| line.strip_prefix("#include \"")?.split('"').next());
+    depth < 4 && names.any(|name| names_light(&folder.join(name), folder, depth + 1))
 }
 
 /// A file that describes one variant for Zephyr's own tests.
@@ -319,7 +336,29 @@ mod tests {
         ] {
             write(&format!("boards/acme/two/{name}.yaml"), text);
         }
-        let boards = zephyr_boards(&root);
+        write(
+            "boards/acme/three/three.yaml",
+            "identifier: three/nrf52840\narch: arm\n",
+        );
+        write(
+            "boards/acme/three/three_w.yaml",
+            "identifier: three/nrf52840/w\narch: arm\n",
+        );
+        write(
+            "boards/acme/three/three_nrf52840.dts",
+            "#include \"../common/light.dtsi\"\n",
+        );
+        write("boards/acme/three/three_nrf52840_w.dts", "/dts-v1/;\n");
+        write("boards/acme/common/light.dtsi", "aliases { led0 = &led; };");
+        let mut boards = zephyr_boards(&root);
+        let lights = boards.iter().filter(|board| board.id.starts_with("three"));
+        let lights: Vec<_> = lights.map(|board| board.has_led).collect();
+        assert_eq!(
+            lights,
+            [true, false],
+            "a shared file names the light of one"
+        );
+        boards.retain(|board| !board.id.starts_with("three"));
         let short: Vec<_> = boards
             .iter()
             .map(|b| (&*b.id, &*b.name, &*b.manufacturer, &*b.family, b.has_led))

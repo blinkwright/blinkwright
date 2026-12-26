@@ -48,6 +48,7 @@ use crate::{
     },
     line_edits::LineCommand,
     names::{self, Symbol},
+    pages::{Details, shows_details},
     palette::{self, Chosen, Content, file_name},
     partitions_view,
     places::{Place, Places},
@@ -186,6 +187,9 @@ pub struct Workbench {
     pub(crate) focus: FocusHandle,
     /// Of the last build that worked.
     pub(crate) size: Option<size_view::Sizes>,
+    /// Tests go on while their page is closed.
+    pub(crate) tests: Option<Entity<crate::tests_view::TestsView>>,
+    pub(crate) device: Option<Entity<crate::device_view::DeviceView>>,
     pub(crate) analysis: Analysis,
     /// macOS shows the menus at the top of the screen.
     pub(crate) menu_bar: Option<Entity<AppMenuBar>>,
@@ -325,6 +329,13 @@ impl Workbench {
                 this.save_history();
             }),
             cx.observe_global_in::<Preferences>(window, Self::settings_changed),
+            cx.observe_global::<crate::pages::Opened>(|this, cx| {
+                this.hide_help(cx);
+            }),
+            cx.observe_global::<Details>(|this, cx| {
+                this.history.show_details = shows_details(cx);
+                this.save_history();
+            }),
             cx.observe_window_activation(window, |this, window, cx| {
                 if window.is_window_active() {
                     this.refresh(window, cx);
@@ -386,6 +397,8 @@ impl Workbench {
             menu_bar: shows_menu_bar().then(|| AppMenuBar::new(cx)),
             window_title: String::new(),
             size: None,
+            tests: None,
+            device: None,
             analysis: Analysis::default(),
             may_close: false,
             generating: false,
@@ -393,6 +406,7 @@ impl Workbench {
             git_question: None,
             _subscriptions: subscriptions,
         };
+        cx.set_global(Details(this.history.show_details));
         let folded = this.history.folded_sections.clone();
         this.inspector
             .update(cx, |inspector, _| inspector.folded = folded);
@@ -441,6 +455,8 @@ impl Workbench {
         self.places.clear();
         self.closed.clear();
         self.size = None;
+        self.tests = None;
+        self.device = None;
         self.analysis.forget();
         self.breakpoints
             .update(cx, |breakpoints, _| breakpoints.reset());
@@ -591,7 +607,8 @@ impl Workbench {
                 Button::new("show-needs")
                     .primary()
                     .small()
-                    .label("Install…")
+                    .icon(crate::pages::Act::Install.icon())
+                    .label("Install")
                     .on_click(cx.listener(move |note, _, window, cx| {
                         note.dismiss(window, cx);
                         view.update(cx, |this, cx| this.open_settings(Page::Needs, window, cx));
@@ -631,6 +648,14 @@ impl Workbench {
         }
         if let Some(path) = &self.history_path {
             self.history.save(path).ok();
+        }
+    }
+
+    /// The help under the pointer lies above everything else.
+    pub(crate) fn hide_help(&self, cx: &mut Context<Self>) {
+        for document in &self.documents {
+            let editor = document.editor.clone();
+            editor.update(cx, |editor, cx| editor.clear_hover_state(cx));
         }
     }
 
@@ -909,6 +934,8 @@ impl Workbench {
             cx,
         );
         self.follow_wizard(&wizard, cx);
+        let projects = self.history.folders.clone();
+        wizard.update(cx, |wizard, cx| wizard.used_lately(projects, window, cx));
         wizard
     }
 
@@ -1222,7 +1249,7 @@ impl Workbench {
         } else {
             files::write(&file, &text)
                 .err()
-                .map(|error| error.to_string())
+                .map(|error| storage::explain(&error))
         };
         if let Some(problem) = problem {
             window.push_notification(Notification::warning(problem), cx);
@@ -1276,7 +1303,8 @@ impl Workbench {
             }
             Ok(text) => text,
             Err(error) => {
-                let message = format!("Cannot open {}: {error}", file_name(&path));
+                let why = storage::explain(&error);
+                let message = format!("Cannot open {}. {why}", file_name(&path));
                 window.push_notification(Notification::error(message), cx);
                 return false;
             }
@@ -1474,7 +1502,8 @@ impl Workbench {
                 {
                     window.push_notification(
                         Notification::warning(format!(
-                            "Cannot save a recovery copy ({error}). Save your work now."
+                            "Cannot save a recovery copy, so save your work now. {}",
+                            storage::explain(&error)
                         )),
                         cx,
                     );
@@ -1548,7 +1577,8 @@ impl Workbench {
         let path = document.path();
         let text = document.editor.read(cx).value();
         if let Err(error) = files::write(&path, &text) {
-            let message = format!("Cannot save {}: {error}", document.name());
+            let why = storage::explain(&error);
+            let message = format!("Cannot save {}. {why}", document.name());
             window.push_notification(Notification::error(message), cx);
             return false;
         }
@@ -1854,7 +1884,7 @@ impl Workbench {
             "",
             move |name, window, cx| {
                 let path = folder.join(name);
-                files::create(&path).map_err(|error| explain(name, &error))?;
+                files::create(&path).map_err(|error| problem(name, &error))?;
                 view.update(cx, |this, cx| {
                     let parents = path.ancestors().skip(1).map(Path::to_owned).collect();
                     this.read_folder(parents, false, cx);
@@ -1883,7 +1913,7 @@ impl Workbench {
                 if path.exists() {
                     return Err(format!("{name} already exists."));
                 }
-                std::fs::create_dir_all(&path).map_err(|error| explain(name, &error))?;
+                std::fs::create_dir_all(&path).map_err(|error| problem(name, &error))?;
                 view.update(cx, |this, cx| {
                     let parents = path.ancestors().map(Path::to_owned).collect();
                     this.read_folder(parents, false, cx);
@@ -1907,7 +1937,7 @@ impl Workbench {
                 if new == old {
                     return Ok(());
                 }
-                files::rename(&old, &new).map_err(|error| explain(name, &error))?;
+                files::rename(&old, &new).map_err(|error| problem(name, &error))?;
                 view.update(cx, |this, cx| this.renamed(&old, &new, cx));
                 Ok(())
             },
@@ -1955,7 +1985,8 @@ impl Workbench {
         let question = question.note(Tone::Safe, "You can restore it from the trash", "");
         let answer: Answer = Box::new(move |window, cx| {
             if let Err(error) = files::move_to_trash(&path) {
-                let message = format!("Cannot delete {}: {error}", file_name(&path));
+                let why = files::why_not_deleted(&error);
+                let message = format!("Cannot delete {}. {why}", file_name(&path));
                 window.push_notification(Notification::error(message), cx);
                 return;
             }
@@ -2281,7 +2312,10 @@ impl Workbench {
                     .and_then(|edit| this.replace_everywhere(edit, &old, window, cx));
                 let message = match result {
                     Ok(message) => Notification::success(message),
-                    Err(why) => Notification::error(format!("Nothing was renamed: {why}")),
+                    Err(why) => Notification::error(format!(
+                        "Nothing was renamed. {}.",
+                        why.trim_end_matches('.')
+                    )),
                 };
                 window.push_notification(message, cx);
             })
@@ -2352,8 +2386,7 @@ impl Workbench {
                 new,
             } = change;
             let Some(index) = index else {
-                files::write(&path, &new)
-                    .map_err(|error| format!("{}: {error}", file_name(&path)))?;
+                files::write(&path, &new).map_err(|error| problem(&file_name(&path), &error))?;
                 continue;
             };
             let document = &self.documents[index];
@@ -2377,7 +2410,7 @@ impl Workbench {
         let index = self.documents.iter().position(|d| d.is(path));
         let text = match index {
             Some(index) => self.documents[index].editor.read(cx).value().to_string(),
-            None => files::read(path).map_err(|error| format!("{}: {error}", file_name(path)))?,
+            None => files::read(path).map_err(|error| problem(&file_name(path), &error))?,
         };
         Ok((index, text))
     }
@@ -2421,7 +2454,10 @@ impl Workbench {
             let result = view.update(cx, |this, cx| this.replace_hits(&files, window, cx));
             let message = match result {
                 Ok(message) => Notification::success(message),
-                Err(why) => Notification::error(format!("Not everything was replaced: {why}.")),
+                Err(why) => Notification::error(format!(
+                    "Not everything was replaced. {}.",
+                    why.trim_end_matches('.')
+                )),
             };
             window.push_notification(message, cx);
         };
@@ -2752,6 +2788,58 @@ impl Workbench {
         let view = cx.entity();
         window.defer(cx, move |window, cx| {
             profiles_view::open(&view, window, cx);
+        });
+    }
+
+    pub fn show_images(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(folder) = self.folder.clone() else {
+            return;
+        };
+        if project::system(&folder) != project::System::Zephyr {
+            let message = "Only projects of Zephyr build several programs at once. Export \
+                           Firmware shows the files of this one.";
+            window.push_notification(Notification::info(message), cx);
+            return;
+        }
+        let view = cx.entity();
+        window.defer(cx, move |window, cx| {
+            crate::images_view::open(&view, window, cx);
+        });
+    }
+
+    pub fn update_device(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(folder) = self.folder.clone() else {
+            return;
+        };
+        if project::system(&folder) != project::System::Zephyr {
+            let message = "Only devices with a program of Zephyr are updated this way so far.";
+            window.push_notification(Notification::info(message), cx);
+            return;
+        }
+        let view = cx.entity();
+        window.defer(cx, move |window, cx| {
+            let known = view.read(cx).device.clone();
+            let device = known.unwrap_or_else(|| crate::device_view::new(&view, cx));
+            view.update(cx, |this, _| this.device = Some(device.clone()));
+            crate::device_view::open(&device, window, cx);
+        });
+    }
+
+    pub fn show_tests(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(folder) = self.folder.clone() else {
+            return;
+        };
+        if project::system(&folder) != project::System::Zephyr {
+            let message = "Only the tests of Zephyr projects run here so far.";
+            window.push_notification(Notification::info(message), cx);
+            return;
+        }
+        let view = cx.entity();
+        window.defer(cx, move |window, cx| {
+            let known = view.read(cx).tests.clone();
+            let tests = known.unwrap_or_else(|| crate::tests_view::new(&view, cx));
+            view.update(cx, |this, _| this.tests = Some(tests.clone()));
+            crate::tests_view::open(&tests, window, cx);
         });
     }
 
@@ -3146,10 +3234,12 @@ fn word_at(text: &str, position: usize) -> std::ops::Range<usize> {
     before.len()..end.map_or(text.len(), |length| position + length)
 }
 
-fn explain(name: &str, error: &std::io::Error) -> String {
+fn problem(name: &str, error: &std::io::Error) -> String {
     match error.kind() {
-        std::io::ErrorKind::AlreadyExists => format!("{name} already exists."),
-        _ => format!("{name}: {error}"),
+        std::io::ErrorKind::AlreadyExists => {
+            format!("{name} already exists. Choose another name.")
+        }
+        _ => format!("{name}: {}", storage::explain(error)),
     }
 }
 

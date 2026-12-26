@@ -1,6 +1,7 @@
 //! Draft compiler, linker and export settings without configuring or executing
 //! the project.
 use super::{Snapshot, memory::changed_lines};
+use crate::pages::Page;
 use crate::preferences::controls::{choice, muted, row, switch, text_field};
 use crate::question::{Tone, note, notice};
 use gpui_kit::{
@@ -81,10 +82,10 @@ pub(crate) fn open(
         error: None,
     });
     let handle = view.clone();
-    window.open_dialog(cx, move |dialog, _, _| {
+    crate::pages::open(window, cx, move |dialog, _, _| {
         let cancel = view.clone();
         dialog
-            .w(px(792.))
+            .w(crate::pages::WIDE)
             .centered()
             .p_0()
             .close_button(false)
@@ -668,77 +669,52 @@ impl Build {
 
 impl Render for Build {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let (title, hint, body, back, next) = if let Some(text) = &self.review {
-            (
-                "Review build options",
-                "Apply updates CMakeLists.txt in the editor. Auto-save and Undo follow your editor settings.",
-                self.changes(text, cx),
-                "← Back",
-                "Apply to editor",
-            )
-        } else {
-            let hint = match self.kind {
-                Kind::Starter => "CMakeLists.txt   ·   Settings apply to both Debug and Release.",
-                Kind::Own => {
-                    "They are added to what the project sets itself, for both Debug and Release."
-                }
-            };
-            (
-                "Build options",
-                hint,
-                self.fields(cx),
-                "Cancel",
-                "Review changes",
-            )
+        let next = |label: &'static str| {
+            Button::new("review")
+                .label(label)
+                .primary()
+                .on_click(cx.listener(|v, _, window, cx| {
+                    if let Err(e) = v.advance(window, cx) {
+                        v.error = Some(e);
+                        cx.notify();
+                    }
+                }))
         };
-        v_flex()
-            .h(px(526.))
-            .p_5()
-            .gap_3()
-            .child(
-                v_flex()
-                    .gap_1()
-                    .child(div().text_lg().font_weight(FontWeight::MEDIUM).child(title))
-                    .child(muted(hint, cx)),
-            )
-            .when(self.review.is_none(), |page| page.child(self.tabs(cx)))
-            .child(
-                div()
-                    .id(("options-scroll", self.tab as usize))
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scroll()
-                    .child(body),
-            )
-            .children(
-                self.error
-                    .as_ref()
-                    .map(|e| notice(Tone::Danger, e.clone(), cx).flex_none()),
-            )
-            .child(
-                h_flex()
-                    .border_t_1()
-                    .border_color(cx.theme().border)
-                    .pt_3()
-                    .justify_between()
-                    .child(Button::new("back").label(back).on_click(cx.listener(
-                        |v, _, window, cx| {
-                            if v.back(cx) {
-                                window.close_dialog(cx);
-                            }
-                        },
-                    )))
-                    .child(
-                        Button::new("review")
-                            .label(next)
-                            .primary()
-                            .on_click(cx.listener(|v, _, window, cx| {
-                                if let Err(e) = v.advance(window, cx) {
-                                    v.error = Some(e);
-                                    cx.notify();
-                                }
-                            })),
-                    ),
-            )
+        let body = |part: Div| {
+            div()
+                .id(("options-scroll", self.tab as usize))
+                .flex_1()
+                .min_h_0()
+                .overflow_y_scroll()
+                .child(part)
+        };
+        let page = match &self.review {
+            Some(text) => Page::new("Review build options")
+                .hint(
+                    "This changes CMakeLists.txt in the editor, where Undo takes it back. Build \
+                     the project to use it.",
+                )
+                .fill(body(self.changes(text, cx)))
+                .back(cx.listener(|v, _, _, cx| {
+                    v.back(cx);
+                }))
+                .button(next("Apply to editor")),
+            None => Page::new("Build options")
+                .hint(match self.kind {
+                    Kind::Starter => {
+                        "How the compiler makes the program. They count for Debug and Release."
+                    }
+                    Kind::Own => {
+                        "They are added to what the project sets itself, for Debug and Release."
+                    }
+                })
+                .fill(self.tabs(cx))
+                .fill(body(self.fields(cx)))
+                .cancels()
+                .button(next("Review changes")),
+        };
+        page.height(crate::pages::HEIGHT)
+            .problem(self.error.clone())
+            .show(cx)
     }
 }

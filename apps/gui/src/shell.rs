@@ -107,7 +107,8 @@ impl ShellView {
                 State::Running(terminal)
             }
             Err(error) => State::Failed(format!(
-                "The shell does not start: {error}. Check the default shell of your user."
+                "The shell does not start. {} Check the default shell of your user.",
+                storage::explain(&error)
             )),
         };
         cx.notify();

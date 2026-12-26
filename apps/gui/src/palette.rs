@@ -164,7 +164,7 @@ pub fn open(
     // Commands act on what had the focus before the dialog.
     let focus = window.focused(cx);
 
-    window.open_dialog(cx, move |dialog, _, _| {
+    crate::pages::open(window, cx, move |dialog, _, _| {
         let (palette, state) = (palette.clone(), state.clone());
         let (on_open, focus) = (on_open.clone(), focus.clone());
         let needs_focus = needs_focus.clone();

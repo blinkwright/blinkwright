@@ -3,6 +3,7 @@
 //! Only choices that users really make belong here. Everything else has one
 //! good default and no switch.
 
+pub mod command_line;
 pub mod hooks;
 use std::{
     collections::BTreeMap,
@@ -140,6 +141,8 @@ pub struct History {
     pub without_guide: Vec<PathBuf>,
     /// Sections of the debug panel that show only their title.
     pub folded_sections: Vec<String>,
+    /// Dialogs show paths, versions and technical names.
+    pub show_details: bool,
     /// Where the last new project was created.
     pub projects_folder: Option<PathBuf>,
     /// The program for files of other tools, by their ending.

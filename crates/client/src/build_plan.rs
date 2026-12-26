@@ -4,7 +4,10 @@
 //! It reads files that the last build left. Nothing is built or changed.
 use project::{Project, System};
 use serde::{Deserialize, Serialize};
-use settings::hooks::{FailurePolicy, Hooks, Program, Stage};
+use settings::{
+    command_line::join,
+    hooks::{FailurePolicy, Hooks, Program, Stage},
+};
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -112,28 +115,13 @@ fn plan(folder: &Path, compiler: Option<&Path>) -> Result<Plan, String> {
 fn stage(folder: &Path, kind: Kind, stage: &Stage) -> Vec<Step> {
     let step = |hook: Program| Step {
         kind,
-        command: line(&hook.args),
+        command: join(&hook.args),
         program: hook.args.first().cloned().unwrap_or_default(),
         folder: hook.directory(folder),
         timeout_seconds: Some(hook.timeout_seconds),
         may_fail: hook.on_failure == FailurePolicy::ContinueStage,
     };
     stage.programs().into_iter().map(step).collect()
-}
-
-/// Arguments as one line that a shell would split in the same way.
-fn line(args: &[String]) -> String {
-    let quoted = args.iter().map(|arg| {
-        let plain = |c: char| c.is_alphanumeric() || "-_./:=,+@%\\".contains(c);
-        if !arg.is_empty() && arg.chars().all(plain) {
-            arg.clone()
-        } else if cfg!(windows) {
-            format!("\"{}\"", arg.replace('"', "\\\""))
-        } else {
-            format!("'{}'", arg.replace('\'', r"'\''"))
-        }
-    });
-    quoted.collect::<Vec<_>>().join(" ")
 }
 
 impl Plan {
@@ -288,7 +276,7 @@ fn sources(folder: &Path, database: &Path) -> Result<Vec<Source>, String> {
                 folder: entry.directory,
                 command: entry
                     .command
-                    .unwrap_or_else(|| line(&entry.arguments.unwrap_or_default())),
+                    .unwrap_or_else(|| join(&entry.arguments.unwrap_or_default())),
             }
         })
         .collect();
@@ -351,16 +339,6 @@ mod tests {
         ] {
             assert_eq!(without_frame(text), "gcc a.o -o a.elf");
         }
-    }
-
-    #[test]
-    fn shows_arguments_as_a_shell_reads_them() {
-        let args = ["/bin/echo", "a b", "", "it's", "-DX=1"].map(String::from);
-        if cfg!(windows) {
-            return;
-        }
-        let line = line(&args);
-        assert_eq!(line, r"/bin/echo 'a b' '' 'it'\''s' -DX=1");
     }
 
     #[test]

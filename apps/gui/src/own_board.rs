@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use client::board::{Created, Start};
 use gpui_kit::{
     component::{
-        ActiveTheme as _, Disableable as _, WindowExt as _,
+        Disableable as _, WindowExt as _,
         button::{Button, ButtonVariants as _},
         h_flex,
         input::{Input, InputEvent, InputState},
@@ -19,13 +19,11 @@ use gpui_kit::{
 use project::zephyr::board::{self, CHIPS, Chip, Wiring};
 
 use crate::{
+    pages::{self, Page},
     preferences::controls::{heading, muted, row, switch},
     question::{self, Tone},
     targets::{Entry, List},
 };
-
-const WIDTH: Pixels = px(720.);
-const HEIGHT: Pixels = px(560.);
 
 #[derive(Clone, Debug, PartialEq)]
 enum Base {
@@ -94,11 +92,13 @@ pub(crate) fn open(
 ) -> Entity<OwnBoard> {
     let view = cx.new(|cx| OwnBoard::new(folder, current, Box::new(on_created), window, cx));
     let content = view.clone();
-    window.open_dialog(cx, move |dialog, _, _| {
+    crate::pages::open(window, cx, move |dialog, _, _| {
         let cancel = content.clone();
         dialog
-            .w(WIDTH)
-            .title("Create your own board")
+            .w(pages::WIDTH)
+            .centered()
+            .p_0()
+            .close_button(false)
             .on_ok(|_, _, _| false)
             .on_cancel(move |_, _, cx| {
                 // Escape leads back to the list first.
@@ -270,7 +270,7 @@ impl OwnBoard {
         cx.notify();
     }
 
-    fn first_step(&self, cx: &mut Context<Self>) -> Div {
+    fn first_step(&self, cx: &mut Context<Self>) -> Page {
         let (view, other) = (cx.entity(), cx.entity());
         let list = self.list.view(
             &self.chosen_name(),
@@ -288,35 +288,21 @@ impl OwnBoard {
             },
             cx,
         );
-        v_flex()
-            .h_full()
-            .gap_3()
-            .child(muted(
-                "Begin with the board that is closest to yours, or with only the chip.",
-                cx,
-            ))
-            .child(Input::new(&self.search).cleanable(true))
-            .child(match self.is_reading {
+        Page::new("Create your own board")
+            .hint("Begin with the board that is closest to yours, or with only the chip.")
+            .fill(Input::new(&self.search).cleanable(true))
+            .fill(match self.is_reading {
                 true => muted("Reading the boards of Zephyr…", cx).flex_1(),
                 false => list,
             })
-            .child(
-                h_flex()
-                    .gap_3()
-                    .child(
-                        div()
-                            .flex_1()
-                            .text_sm()
-                            .truncate()
-                            .child(self.chosen_name()),
-                    )
-                    .child(
-                        Button::new("own-board-next")
-                            .primary()
-                            .label("Continue")
-                            .disabled(self.chosen.is_none())
-                            .on_click(cx.listener(|this, _, window, cx| this.go_on(window, cx))),
-                    ),
+            .left(self.chosen_name())
+            .cancels()
+            .button(
+                Button::new("own-board-next")
+                    .primary()
+                    .label("Continue")
+                    .disabled(self.chosen.is_none())
+                    .on_click(cx.listener(|this, _, window, cx| this.go_on(window, cx))),
             )
     }
 
@@ -416,7 +402,7 @@ impl OwnBoard {
             ))
     }
 
-    fn second_step(&self, cx: &mut Context<Self>) -> Div {
+    fn second_step(&self, cx: &mut Context<Self>) -> Page {
         let name = Self::text(&self.name, cx);
         let wrong = (!name.is_empty())
             .then(|| board::check_name(&name).err())
@@ -431,78 +417,64 @@ impl OwnBoard {
             Some(Base::Chip(chip)) => format!("Begins with only {}", chip.name),
             _ => format!("Begins as a copy of {}", self.chosen_name()),
         };
-        v_flex()
-            .h_full()
-            .gap_3()
-            .child(
-                v_flex()
-                    .id("own-board-form")
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scroll()
-                    .gap_2()
-                    .child(div().font_weight(FontWeight::MEDIUM).child(begins))
-                    .child(
-                        h_flex()
-                            .gap_3()
-                            .items_start()
-                            .child(Self::field(
-                                "Name",
-                                "Small letters, digits and _",
-                                &self.name,
-                                cx,
-                            ))
-                            .child(Self::field(
-                                "Description",
-                                "Optional, one line",
-                                &self.title,
-                                cx,
-                            )),
-                    )
-                    .when_some(
-                        match &self.chosen {
-                            Some(Base::Chip(chip)) => Some(*chip),
-                            _ => None,
-                        },
-                        |page, chip| page.child(self.wiring(chip, cx)),
-                    )
-                    .when(matches!(self.chosen, Some(Base::Board(_))), |page| {
-                        page.child(question::note(
-                            Tone::Info,
-                            "The copy has the pins of that board",
-                            "Change them afterwards in Project settings → Devices and pins, or in \
-                             the files of the board.",
-                            cx,
-                        ))
-                    }),
-            )
-            .children(problem.map(|why| {
-                question::note(
-                    Tone::Warning,
-                    "The board cannot be created like this",
-                    why,
-                    cx,
-                )
-            }))
+        let form = v_flex()
+            .id("own-board-form")
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .gap_2()
+            .child(div().font_weight(FontWeight::MEDIUM).child(begins))
             .child(
                 h_flex()
-                    .gap_2()
-                    .child(div().flex_1().child(muted(place, cx)))
-                    .child(
-                        Button::new("own-board-back")
-                            .label("Back")
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.is_naming = false;
-                                cx.notify();
-                            })),
-                    )
-                    .child(
-                        Button::new("own-board-create")
-                            .primary()
-                            .label("Create the board")
-                            .disabled(!has_name)
-                            .on_click(cx.listener(|this, _, window, cx| this.create(window, cx))),
-                    ),
+                    .gap_3()
+                    .items_start()
+                    .child(Self::field(
+                        "Name",
+                        "Small letters, digits and _",
+                        &self.name,
+                        cx,
+                    ))
+                    .child(Self::field(
+                        "Description",
+                        "Optional, one line",
+                        &self.title,
+                        cx,
+                    )),
+            )
+            .when_some(
+                match &self.chosen {
+                    Some(Base::Chip(chip)) => Some(*chip),
+                    _ => None,
+                },
+                |page, chip| page.child(self.wiring(chip, cx)),
+            )
+            .when(matches!(self.chosen, Some(Base::Board(_))), |page| {
+                page.child(question::note(
+                    Tone::Info,
+                    "The copy has the pins of that board",
+                    "Change them afterwards in Project settings → Devices and pins, or in \
+                             the files of the board.",
+                    cx,
+                ))
+            });
+        let problem = problem.map(|why| {
+            let headline = "The board cannot be created like this";
+            question::note(Tone::Warning, headline, why, cx).flex_none()
+        });
+        Page::new("Create your own board")
+            .hint(place)
+            .notices(problem.into_iter().collect())
+            .fill(form)
+            .back(cx.listener(|this, _, _, cx| {
+                this.is_naming = false;
+                cx.notify();
+            }))
+            .button(
+                Button::new("own-board-create")
+                    .primary()
+                    .label("Create the board")
+                    .disabled(!has_name)
+                    .on_click(cx.listener(|this, _, window, cx| this.create(window, cx))),
             )
     }
 }
@@ -513,9 +485,6 @@ impl Render for OwnBoard {
             true => self.second_step(cx),
             false => self.first_step(cx),
         };
-        div()
-            .h(HEIGHT)
-            .text_color(cx.theme().foreground)
-            .child(page)
+        page.height(pages::HEIGHT).show(cx)
     }
 }

@@ -25,9 +25,10 @@ use crate::{
     actions::{self, Actions},
     arch, assembly,
     breakpoints::{Breakpoints, DataPlan, Plan, usable},
-    build::{self, Job},
+    build::{self, Job, Kind, Running},
     config,
     core::{changes, from_dwarf},
+    device::{self, Device},
     devicetree, error, identify, loaders, memory, open, option_plan, options,
     outbox::Outbox,
     peripheral,
@@ -245,7 +246,11 @@ impl Worker {
     fn work(&self, asking: ClientId) -> Option<&'static str> {
         let mut others = self.clients.keys().filter(|id| **id != asking);
         match () {
-            () if self.building.is_some() => Some("A program is being built"),
+            () if let Some(job) = &self.building => Some(match job.kind {
+                Kind::Tests => "Tests are running",
+                Kind::Device => "A device is being asked or updated",
+                Kind::Build => "A program is being built",
+            }),
             () if self.writing => Some("A program is being written to the chip"),
             () if self.session.is_some() => Some("A program is being debugged"),
             () if self.listing_boards || self.configuring > 0 || !self.chip_queries.is_empty() => {
@@ -361,6 +366,31 @@ impl Worker {
                 let value = serde_json::to_value(report).expect("valid JSON");
                 self.send(client, &Message::response(id, Ok(value)));
             }
+            Incoming::Updating(progress) => {
+                self.tell(&Event::Updating(progress));
+                if let Some(line) = device::line(progress) {
+                    self.output(line);
+                }
+            }
+            Incoming::Asked(client, id, result) => {
+                self.building = None;
+                self.give_port_back();
+                let result = result.map_err(|error| Failure::new(error.to_string()));
+                self.send(client, &Message::response(id, result));
+            }
+            Incoming::Tested(client, id, result) => {
+                let is_cancelled = self.building.take().is_some_and(|job| job.cancelled());
+                let result = result.map(|mut report| {
+                    if is_cancelled {
+                        report.cancelled = true;
+                        report.success = false;
+                        report.problem = "The tests were cancelled".into();
+                    }
+                    serde_json::to_value(report).expect("valid JSON")
+                });
+                let result = result.map_err(|error| Failure::new(error.to_string()));
+                self.send(client, &Message::response(id, result));
+            }
             // The reader can still have queued calls after an overloaded
             // client lost its permissions, watches and reply channel.
             Incoming::Call(client, ..) if !self.clients.contains_key(&client) => {}
@@ -444,6 +474,12 @@ impl Worker {
     fn leave(&mut self, client: ClientId) {
         if self.clients.remove(&client).is_none() {
             return;
+        }
+        if let Some(job) = &self.building
+            && job.kind == Kind::Tests
+            && job.owner == client
+        {
+            job.cancel();
         }
         self.watches.remove(&client);
         self.careful.remove(&client);
@@ -614,6 +650,40 @@ impl Worker {
             return error(state.problem);
         }
         Ok(state)
+    }
+
+    /// Takes the serial port away from all clients, because only one program can
+    /// use it. [`Self::give_port_back`] opens it again.
+    fn device(&mut self, port: String, baud: Option<u32>) -> Result<Device> {
+        if self.building.is_some() || self.writing {
+            return error("wait for the build to finish before asking the device");
+        }
+        let project = self.project()?;
+        let open = self.terminal.as_ref().map(|t| t.state.clone());
+        let open = open.and_then(|state| Some((state.port?, state.baud)));
+        let port = match (port.as_str(), &open) {
+            ("", Some((port, _))) => port.clone(),
+            ("", None) => terminal::choose(&project, self.probe_id())?,
+            _ => port,
+        };
+        let same = open.filter(|(name, _)| *name == port);
+        let usual = same.as_ref().map(|(_, baud)| *baud);
+        if same.is_some() {
+            self.reopen = same;
+            self.close_serial();
+        }
+        Ok(Device {
+            baud: baud.or(usual).unwrap_or(project.debug.baud),
+            port,
+        })
+    }
+
+    fn give_port_back(&mut self) {
+        if let Some((port, baud)) = self.reopen.take()
+            && let Err(error) = self.open_serial(port, baud, false)
+        {
+            self.output(format!("{error}\n"));
+        }
     }
 
     fn port_to_reopen(&self) -> Option<String> {
@@ -1032,6 +1102,15 @@ impl Worker {
                 }
                 reply(&request, &())
             }
+            Call::ListImages(request) => reply(
+                &request,
+                &crate::images::list(&self.folder, &self.project()?),
+            ),
+            Call::CreateSigningKey(_) => {
+                let (folder, project) = (self.folder.clone(), self.project()?);
+                let create = move || crate::images::create_key(&folder, &project);
+                self.ask_framework(client, id, true, create)?
+            }
             Call::AddBuildProfile(request) => {
                 let kind = match request.kind {
                     api::ProfileKind::Same => project::profiles::Kind::Same,
@@ -1074,6 +1153,49 @@ impl Worker {
                 self.build(client, id)?;
                 None
             }
+            Call::ListTests(_) => {
+                let (folder, project) = (self.folder.clone(), self.project()?);
+                let list = move || crate::twister::list(&folder, &project);
+                self.ask_framework(client, id, false, list)?
+            }
+            Call::CreateTest(request) => reply(&request, &crate::twister::create(&self.folder)?),
+            Call::RunTests(request) => {
+                if self.building.is_some() || self.writing {
+                    return error("a build is already running");
+                }
+                let wanted = crate::twister::Wanted {
+                    folder: self.folder.clone(),
+                    project: self.project()?,
+                    compiler: compiler(),
+                    names: request.tests,
+                    board: request.board,
+                };
+                self.building = Some(wanted.start(client, id, self.sender.clone()));
+                None
+            }
+            Call::ListDeviceImages(request) => {
+                let device = self.device(request.port, request.baud)?;
+                let ask = move |_: &_, _: &_| device.images(request.keep);
+                self.building = Some(device::start(ask, client, id, self.sender.clone()));
+                None
+            }
+            Call::TakeUpdates(request) => {
+                let changed = project::zephyr::images::take_updates(&self.folder, &self.project()?);
+                reply(&request, &changed.map_err(Error)?)
+            }
+            Call::UpdateDevice(request) => {
+                let file = device::file(&self.folder, &self.project()?, &request.file)?;
+                let update = device::Update {
+                    device: self.device(request.port, request.baud)?,
+                    file,
+                    keep: !request.on_trial,
+                };
+                // The device restarts, which a debugger takes for a loss.
+                self.end_session();
+                let run = move |worker: &_, stop: &_| update.run(worker, stop);
+                self.building = Some(device::start(run, client, id, self.sender.clone()));
+                None
+            }
             Call::ListBoards(_) => {
                 if self.listing_boards {
                     self.waiting_for_boards.push((client, id));
@@ -1098,6 +1220,10 @@ impl Worker {
                 reply(&request, &state.unwrap_or_default())
             }
             Call::OpenSerial(request) => {
+                let is_asked = |job: &Running| job.kind == Kind::Device;
+                if self.building.as_ref().is_some_and(is_asked) {
+                    return error("the port is in use while the device is asked or updated");
+                }
                 if self.writing {
                     return error("the port is in use while the program is written");
                 }
@@ -1795,6 +1921,22 @@ impl Worker {
         })
     }
 
+    /// Leaves out the programs of cores that this connection does not reach,
+    /// and says so: the user must not wonder why the radio does not answer.
+    fn images_to_write(&mut self, project: &Project, program: &Path) -> Vec<PathBuf> {
+        let mut files = project::images(&self.folder, project, program);
+        for (file, core) in project::out_of_reach(&self.folder, project) {
+            files.retain(|one| *one != file);
+            self.output(format!(
+                "The program for the core {core} is built, but not written: Blinkwright cannot \
+                 write to this core yet. It keeps its old program. Write {} with a tool of the \
+                 manufacturer.\n",
+                file.strip_prefix(&self.folder).unwrap_or(&file).display()
+            ));
+        }
+        files
+    }
+
     fn connect(&mut self, write: bool, stop: bool) -> Result<()> {
         if self.writing {
             return error("the program is being written");
@@ -1814,7 +1956,7 @@ impl Worker {
         self.failures = 0;
         self.busy("Connecting");
         let files = match (&file, write) {
-            (Some(file), true) => project::images(&self.folder, &project, file),
+            (Some(file), true) => self.images_to_write(&project, file),
             _ => Vec::new(),
         };
         if files.len() > 1 {

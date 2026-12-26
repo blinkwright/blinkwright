@@ -48,13 +48,18 @@ pub fn ask_value(
     let input = cx.new(|cx| InputState::new(window, cx).default_value(value));
     let needs_focus = Cell::new(true);
     let accept = Rc::new(accept);
-    window.open_alert_dialog(cx, move |dialog, window, cx| {
+    let cancel = match crate::pages::has_page_below(window, cx) {
+        true => "Back",
+        false => "Cancel",
+    };
+    crate::pages::open_alert(window, cx, move |dialog, window, cx| {
         if needs_focus.replace(false) {
             input.update(cx, |input, cx| input.focus(window, cx));
         }
         let (typed, accept) = (input.clone(), accept.clone());
         dialog
             .confirm()
+            .cancel_text(cancel)
             .title(title.clone())
             .ok_text(button)
             .child(Input::new(&input))
@@ -107,7 +112,11 @@ pub fn ask_values(
     let fields: Rc<Vec<_>> = Rc::new(fields.collect());
     let needs_focus = Cell::new(true);
     let accept = Rc::new(accept);
-    window.open_alert_dialog(cx, move |dialog, window, cx| {
+    let cancel = match crate::pages::has_page_below(window, cx) {
+        true => "Back",
+        false => "Cancel",
+    };
+    crate::pages::open_alert(window, cx, move |dialog, window, cx| {
         if needs_focus.replace(false)
             && let Some((_, _, input)) = fields.first()
         {
@@ -119,6 +128,7 @@ pub fn ask_values(
         let (typed, accept) = (fields.clone(), accept.clone());
         dialog
             .confirm()
+            .cancel_text(cancel)
             .title(title)
             .ok_text(button)
             .child(v_flex().children(rows))
@@ -166,7 +176,7 @@ pub fn unsaved(
     }
     let question = question.note(Tone::Warning, "Without saving, the changes are lost", "");
     let on_answer = Rc::new(on_answer);
-    window.open_alert_dialog(cx, move |dialog, _, cx| {
+    crate::pages::open_alert(window, cx, move |dialog, _, cx| {
         let answer = |save: bool| {
             let on_answer = on_answer.clone();
             move |_: &ClickEvent, window: &mut Window, cx: &mut App| {

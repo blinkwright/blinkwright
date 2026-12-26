@@ -174,6 +174,200 @@ pub fn profiles(profiles: &[api::BuildProfile]) -> String {
     profiles.iter().map(line).collect::<Vec<_>>().join("\n")
 }
 
+pub fn takes_updates(files: &[String]) -> String {
+    match files {
+        [] => "The project takes updates already. Build it, and write it once with a probe.".into(),
+        files => format!(
+            "Changed {}. Build the project, and write it once with a probe. From then on, send \
+             updates with `blinkwright images send`.",
+            files.join(" and ")
+        ),
+    }
+}
+
+pub fn device_update(update: &api::DeviceUpdate) -> String {
+    let version = &update.version;
+    let kept = match update.kept {
+        true => String::new(),
+        false => "\nIt is on trial: after the next restart the old program is back. Keep it with \
+                  `blinkwright images device --keep`."
+            .into(),
+    };
+    match update.was_there {
+        true => format!("The device already runs this program, version {version}.{kept}"),
+        false => format!(
+            "The device runs version {version} now. It took {:.0} s.{kept}",
+            update.seconds
+        ),
+    }
+}
+
+pub fn device_images(images: &[api::DeviceImage]) -> String {
+    if images.is_empty() {
+        return "The device lists no program.".into();
+    }
+    let lines = images.iter().map(|image| {
+        let state = match (image.runs, image.confirmed) {
+            (true, true) => "runs",
+            (true, false) => "runs on trial, until the next restart",
+            _ if image.starts_next => "starts at the next restart",
+            _ => "waits",
+        };
+        format!(
+            "Image {}, slot {}  {:<12} {state}",
+            image.image, image.slot, image.version
+        )
+    });
+    lines.collect::<Vec<_>>().join("\n")
+}
+
+pub fn images(images: &[api::ProgramImage]) -> String {
+    use api::{ImageRole, ImageSignature};
+    if images.is_empty() {
+        return "Nothing is built yet, or this is no project of Zephyr. Build it first.".into();
+    }
+    let mut lines = Vec::new();
+    for image in images {
+        let role = match image.role {
+            ImageRole::Program => "the program",
+            ImageRole::Bootloader => "the bootloader",
+            ImageRole::Other if image.core.is_empty() => "another program",
+            ImageRole::Other => "for another core",
+        };
+        let size = image.size.map(project::linker::arrange::size_text);
+        let mut about = vec![role.to_owned(), image.board.clone()];
+        about.extend(size);
+        about.extend((!image.version.is_empty()).then(|| format!("version {}", image.version)));
+        about.retain(|one| !one.is_empty());
+        lines.push(format!("{:<16} {}", image.name, about.join(" · ")));
+        lines.extend(image.file.iter().map(|file| format!("  {file}")));
+        lines.extend(
+            image
+                .update
+                .iter()
+                .map(|file| format!("  {file}  for updates")),
+        );
+        if image.needs_own_port {
+            lines.push("  ! Blinkwright builds it, but cannot write it to this core yet.".into());
+        }
+        match &image.signature {
+            Some(ImageSignature::PublicKey(_)) => lines.push(
+                "  ! Signed with the public key of MCUboot, so everybody can make an update for \
+                 it. Before you give devices away, run `blinkwright images new-key`."
+                    .into(),
+            ),
+            Some(ImageSignature::OwnKey(key)) => lines.push(format!("  Signed with {key}")),
+            Some(ImageSignature::Nothing) => {
+                lines.push("  ! Not signed. The bootloader takes every program.".into());
+            }
+            None => {}
+        }
+    }
+    lines.join("\n")
+}
+
+pub fn tests(found: &api::ProjectTests) -> String {
+    let mut lines: Vec<_> = found
+        .tests
+        .iter()
+        .map(|test| format!("{:<32} {}", test.name, test.folder))
+        .collect();
+    if lines.is_empty() {
+        lines.push("No tests yet. Make a first one with `blinkwright tests new`.".into());
+    }
+    match &found.board {
+        Some(board) if board.note.is_empty() => lines.push(format!("They run on {}.", board.name)),
+        Some(board) => lines.push(board.note.clone()),
+        None => lines.push(format!("! {}", found.problem)),
+    }
+    lines.join("\n")
+}
+
+pub fn test_report(report: &api::TestReport) -> String {
+    use api::TestOutcome;
+    let mut lines = Vec::new();
+    for suite in &report.suites {
+        let word = test_outcome(suite.outcome);
+        lines.push(format!("{word:<11} {}  {}", suite.name, suite.reason));
+        lines.extend(
+            suite
+                .place
+                .iter()
+                .map(|place| format!("  {}", source_line(place))),
+        );
+        for case in &suite.cases {
+            let word = test_outcome(case.outcome);
+            lines.push(format!("  {word:<11} {}  {}", case.name, case.reason));
+            lines.extend(
+                case.place
+                    .iter()
+                    .map(|place| format!("    {}", source_line(place))),
+            );
+        }
+        let is_bad = matches!(suite.outcome, TestOutcome::Failed | TestOutcome::Error);
+        // A place with its reason is enough.
+        let is_told = suite.place.is_some() || suite.cases.iter().any(|case| case.place.is_some());
+        if is_bad && !is_told {
+            lines.extend(suite.log.lines().map(|line| format!("    | {line}")));
+        }
+    }
+    let counts = &report.counts;
+    let counted = [
+        (counts.passed, "passed"),
+        (counts.failed, "failed"),
+        (counts.errors, "with errors"),
+        (counts.blocked, "blocked"),
+        (counts.skipped, "skipped"),
+        (counts.only_built, "only built"),
+    ];
+    let counted = counted.iter().filter(|(count, _)| *count > 0);
+    let counted: Vec<_> = counted
+        .map(|(count, word)| format!("{count} {word}"))
+        .collect();
+    if !report.problem.is_empty() {
+        lines.push(format!("! {}", report.problem));
+    }
+    let result = match (report.cancelled, report.success) {
+        (true, _) => "Cancelled",
+        (_, true) => "Passed",
+        (_, false) if counted.is_empty() || !report.problem.is_empty() => "Nothing proven",
+        _ => "Failed",
+    };
+    let counted = match counted.is_empty() {
+        true => String::new(),
+        false => format!(": {}", counted.join(", ")),
+    };
+    let (board, seconds) = (&report.board.name, report.seconds);
+    lines.push(format!("{result}{counted} on {board} in {seconds:.1} s"));
+    let lines: Vec<_> = lines.iter().map(|line| line.trim_end()).collect();
+    lines.join("\n")
+}
+
+fn test_outcome(outcome: api::TestOutcome) -> &'static str {
+    use api::TestOutcome;
+    match outcome {
+        TestOutcome::Passed => "passed",
+        TestOutcome::Failed => "FAILED",
+        TestOutcome::Error => "ERROR",
+        TestOutcome::Blocked => "blocked",
+        TestOutcome::Skipped => "skipped",
+        TestOutcome::OnlyBuilt => "only built",
+    }
+}
+
+fn source_line(place: &api::SourceLine) -> String {
+    format!("{}:{}", place.file.display(), place.line)
+}
+
+pub fn new_key(key: &str) -> String {
+    format!(
+        "Made {key}. Build the project: it signs with this key from now on.\n\
+         Keep a copy in a safe place. Without it, nobody can update devices with this \
+         bootloader. Git ignores it, so it is in no commit.\n\
+         Devices that have the old bootloader need the new one once, with a debug probe."
+    )
+}
+
 pub fn found_targets(all: &[client::FoundTarget]) -> String {
     if all.is_empty() {
         return "No debug probe is connected. Connect the board with its USB cable".into();

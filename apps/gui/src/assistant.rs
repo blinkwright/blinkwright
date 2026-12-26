@@ -872,7 +872,8 @@ impl HoverProvider for Provider {
         _: &mut Window,
         cx: &mut App,
     ) -> Task<Result<Option<Hover>>> {
-        if !preferences::get(cx).assistance.show_documentation {
+        // While something is dragged, it would lie above the area to drop it.
+        if !preferences::get(cx).assistance.show_documentation || cx.has_active_drag() {
             return Task::ready(Ok(None));
         }
         if let Some(zephyr) = self.zephyr(cx) {
