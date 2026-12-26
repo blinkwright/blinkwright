@@ -5,10 +5,11 @@
 //! STM32CubeProgrammer, which knows the flash of every STM32.
 
 mod programmer;
+mod shared;
 mod usb;
 
 pub use programmer::board_name;
-use std::{path::Path, thread, time::Duration};
+use std::{collections::BTreeSet, path::Path, thread, time::Duration};
 
 use probe::{
     Error, Halt, Interface, Options, Probe, ProbeInfo, ProbeKind, Register, Result, Watchpoint,
@@ -16,6 +17,7 @@ use probe::{
     cortex_m::{self, Words},
     nordic, option_bytes, swo,
 };
+use shared::Server;
 use usb::UsbTransport;
 
 const COMMAND_LEN: usize = 16;
@@ -123,6 +125,55 @@ trait Transport: Send {
 
     /// Reads what the chip has sent over its SWO pin.
     fn receive_trace(&mut self, data: &mut [u8]) -> Result<()>;
+
+    /// Whether other programs could use the probe at the same time.
+    fn is_shared(&self) -> bool {
+        false
+    }
+
+    /// Whether one of them does so now.
+    fn has_others(&mut self) -> bool {
+        false
+    }
+}
+
+impl Transport for Box<dyn Transport> {
+    fn transfer(
+        &mut self,
+        command: &[u8; COMMAND_LEN],
+        data: &[u8],
+        reply: &mut [u8],
+    ) -> Result<()> {
+        (**self).transfer(command, data, reply)
+    }
+
+    fn receive_trace(&mut self, data: &mut [u8]) -> Result<()> {
+        (**self).receive_trace(data)
+    }
+
+    fn is_shared(&self) -> bool {
+        (**self).is_shared()
+    }
+
+    fn has_others(&mut self) -> bool {
+        (**self).has_others()
+    }
+}
+
+/// Without a wish to share, the server is used only if it holds the probe for
+/// another program, and nothing has to be set for that.
+fn open_transport(info: &ProbeInfo, share: bool) -> Result<Box<dyn Transport>> {
+    if share {
+        return Ok(Box::new(Server::open(&info.serial, true)?));
+    }
+    let error = match UsbTransport::open(info) {
+        Ok(transport) => return Ok(Box::new(transport)),
+        Err(error) => error,
+    };
+    match Server::open(&info.serial, false) {
+        Ok(server) => Ok(Box::new(server)),
+        Err(_) => Err(error),
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -136,7 +187,7 @@ pub struct StLink {
     options: Options,
     version: Version,
     /// Absent only while ST's programmer uses the probe.
-    driver: Option<Driver<UsbTransport>>,
+    driver: Option<Driver<Box<dyn Transport>>>,
 }
 
 impl StLink {
@@ -145,7 +196,7 @@ impl StLink {
             ProbeKind::StLinkV2 | ProbeKind::StLinkV21 | ProbeKind::StLinkV3 => {}
             other => return Err(Error::Unsupported(other.name().into())),
         }
-        let driver = Driver::connect(UsbTransport::open(info)?, options)?;
+        let driver = Driver::connect(open_transport(info, options.share)?, options)?;
         Ok(Self {
             info: info.clone(),
             options: options.clone(),
@@ -154,9 +205,9 @@ impl StLink {
         })
     }
 
-    fn driver(&mut self) -> Result<&mut Driver<UsbTransport>> {
+    fn driver(&mut self) -> Result<&mut Driver<Box<dyn Transport>>> {
         if self.driver.is_none() {
-            let transport = UsbTransport::open(&self.info)?;
+            let transport = open_transport(&self.info, self.options.share)?;
             self.driver = Some(Driver::connect(transport, &self.options)?);
         }
         Ok(self.driver.as_mut().expect("connected above"))
@@ -214,11 +265,16 @@ impl Probe for StLink {
     }
 
     fn set_breakpoint(&mut self, address: u32) -> Result<()> {
-        cortex_m::set_breakpoint(self.driver()?, address)
+        let driver = self.driver()?;
+        cortex_m::set_breakpoint(driver, address)?;
+        driver.breakpoints.insert(address);
+        Ok(())
     }
 
     fn clear_breakpoint(&mut self, address: u32) -> Result<()> {
-        cortex_m::clear_breakpoint(self.driver()?, address)
+        let driver = self.driver()?;
+        driver.breakpoints.remove(&address);
+        cortex_m::clear_breakpoint(driver, address)
     }
 
     fn watchpoint_limits(&mut self) -> Result<WatchpointLimits> {
@@ -226,11 +282,16 @@ impl Probe for StLink {
     }
 
     fn set_watchpoint(&mut self, watchpoint: &Watchpoint) -> Result<()> {
-        cortex_m::set_watchpoint(self.driver()?, watchpoint)
+        let driver = self.driver()?;
+        cortex_m::set_watchpoint(driver, watchpoint)?;
+        driver.watchpoints.push(*watchpoint);
+        Ok(())
     }
 
     fn clear_watchpoint(&mut self, watchpoint: &Watchpoint) -> Result<()> {
-        cortex_m::clear_watchpoint(self.driver()?, watchpoint)
+        let driver = self.driver()?;
+        driver.watchpoints.retain(|one| one != watchpoint);
+        cortex_m::clear_watchpoint(driver, watchpoint)
     }
 
     fn watchpoint_hit(&mut self) -> Result<Option<u32>> {
@@ -308,12 +369,22 @@ impl StLink {
         work: impl FnOnce(&Path, &str, &Options) -> Result<()>,
     ) -> Result<()> {
         let program = programmer::find()?;
+        if self.driver()?.transport.has_others() {
+            return Err(Error::Usb(
+                "another program uses this ST-LINK too. Nothing was written. Disconnect it there, \
+                 because ST's programmer must have the chip alone, and try again"
+                    .into(),
+            ));
+        }
         let Version { hardware, firmware } = self.driver()?.version;
-        // Only one program at a time can use the probe.
+        // ST's program then uses the same server.
+        let mut options = self.options.clone();
+        options.share = self.driver()?.transport.is_shared();
+        // Only one program at a time can use the probe, or its server.
         self.driver = None;
         let serial = &self.info.serial;
-        let result = programmer::check_probe(&program, serial, hardware, firmware)
-            .and_then(|()| work(&program, serial, &self.options));
+        let result = programmer::check_probe(&program, serial, hardware, firmware, options.share)
+            .and_then(|()| work(&program, serial, &options));
         // Preserve the error even when the probe was unplugged.
         result?;
         cortex_m::reset_and_halt(self.driver()?)
@@ -328,6 +399,9 @@ struct Driver<T: Transport> {
     port: u8,
     /// With the speed that is in use.
     options: Options,
+    /// What was set here, and not by another program that shares the probe.
+    breakpoints: BTreeSet<u32>,
+    watchpoints: Vec<Watchpoint>,
 }
 
 /// While a program reads a slow memory all the time, the chip lets no access
@@ -348,6 +422,8 @@ impl<T: Transport> Driver<T> {
             connected: false,
             port: 0,
             options: options.clone(),
+            breakpoints: BTreeSet::new(),
+            watchpoints: Vec::new(),
         };
         driver.version = driver.read_version()?;
         let Version { hardware, firmware } = driver.version;
@@ -360,6 +436,9 @@ impl<T: Transport> Driver<T> {
             return Err(Error::Unsupported(format!(
                 "ST-LINK firmware J{firmware} is too old; update to J{minimum} or later with ST's tool"
             )));
+        }
+        if driver.joins()? {
+            return Ok(driver);
         }
         driver.leave_other_modes()?;
         driver.set_speed(options)?;
@@ -383,6 +462,35 @@ impl<T: Transport> Driver<T> {
         }
         cortex_m::enable(&mut driver)?;
         Ok(driver)
+    }
+
+    /// Takes away only what was set here, and lets the program go on. The
+    /// others keep their connection.
+    fn leave(&mut self) -> Result<()> {
+        for address in std::mem::take(&mut self.breakpoints) {
+            cortex_m::clear_breakpoint(self, address)?;
+        }
+        for watchpoint in std::mem::take(&mut self.watchpoints) {
+            cortex_m::clear_watchpoint(self, &watchpoint)?;
+        }
+        cortex_m::run(self)
+    }
+
+    /// Uses the connection to the chip that another program has made. Making it
+    /// again, with another speed or a reset, would disturb that program.
+    fn joins(&mut self) -> Result<bool> {
+        if !self.transport.has_others() {
+            return Ok(false);
+        }
+        let [mode, _] = self.command(&[cmd::GET_MODE])?;
+        if mode != MODE_DEBUG {
+            return Ok(false);
+        }
+        self.connected = true;
+        self.find_core()?;
+        // The breakpoints that are set belong to the other program.
+        cortex_m::join(self)?;
+        Ok(true)
     }
 
     fn catch_reset(&mut self) -> Result<()> {
@@ -515,6 +623,10 @@ impl<T: Transport> Driver<T> {
         };
         self.checked(&[cmd::ENTER, mode])?;
         self.connected = true;
+        self.find_core()
+    }
+
+    fn find_core(&mut self) -> Result<()> {
         let Version { hardware, firmware } = self.version;
         if hardware >= 3 || firmware >= ACCESS_PORT_FIRMWARE_V2 {
             self.checked(&[cmd::OPEN_ACCESS_PORT, 0])?;
@@ -523,7 +635,7 @@ impl<T: Transport> Driver<T> {
         if hardware < 3 && firmware < PORT_CHOICE_FIRMWARE_V2 {
             return Ok(());
         }
-        let chip = options.chip.to_uppercase();
+        let chip = self.options.chip.to_uppercase();
         let first = u8::from(SECOND_PORT.iter().any(|name| chip.starts_with(name)));
         let Err(error) = self.use_port(first) else {
             return Ok(());
@@ -686,7 +798,9 @@ impl<T: Transport> Words for Driver<T> {
 
 impl<T: Transport> Drop for Driver<T> {
     fn drop(&mut self) {
-        if self.connected {
+        if self.connected && self.transport.has_others() {
+            let _ = self.leave();
+        } else if self.connected {
             // Nothing useful can be done if the probe was unplugged.
             let _ = cortex_m::release(self);
             let _ = self.command::<0>(&[cmd::DEBUG, cmd::EXIT]);
@@ -756,6 +870,8 @@ mod tests {
         statuses: VecDeque<u8>,
         /// Access port of the core.
         port: u8,
+        /// Another program uses the probe too.
+        others: bool,
         log: Log,
     }
 
@@ -768,6 +884,7 @@ mod tests {
                 memory: HashMap::new(),
                 statuses: VecDeque::new(),
                 port: 0,
+                others: false,
                 log: Log::default(),
             }
         }
@@ -844,6 +961,10 @@ mod tests {
             data.fill(b'x');
             Ok(())
         }
+
+        fn has_others(&mut self) -> bool {
+            self.others
+        }
     }
 
     fn sent(log: &Log, command: &[u8]) -> bool {
@@ -861,6 +982,35 @@ mod tests {
         assert!(!sent(&log, &[0xF2, cmd::DRIVE_RESET]));
         let log = log.lock().unwrap();
         assert_eq!(log.last().unwrap()[..2], [0xF2, 0x21]);
+    }
+
+    #[test]
+    fn leaves_the_session_of_another_program_alone() {
+        const THEIRS: u32 = 0xE000_2008;
+        const OURS: u32 = 0xE000_200C;
+        let mut fake = Fake::new();
+        fake.others = true;
+        fake.mode = MODE_DEBUG;
+        // Two places for breakpoints, of which the other program uses the first.
+        let mut set = |address: u32, value: u32| {
+            fake.memory.extend((address..).zip(value.to_le_bytes()));
+        };
+        set(0xE000_2000, 0x20);
+        set(THEIRS, 0x4800_0101);
+        let (driver, log) = fake.connect();
+        let mut driver = driver.unwrap();
+        // A real unit keeps its number of places.
+        driver.write_word(0xE000_2000, 0x23).unwrap();
+        cortex_m::set_breakpoint(&mut driver, 0x0800_0200).unwrap();
+        driver.breakpoints.insert(0x0800_0200);
+        assert_ne!(driver.read_word(OURS).unwrap(), 0);
+        driver.leave().unwrap();
+        assert_eq!(driver.read_word(OURS).unwrap(), 0);
+        assert_eq!(driver.read_word(THEIRS).unwrap(), 0x4800_0101);
+        drop(driver);
+        for disturbs in [cmd::EXIT, cmd::ENTER, cmd::SET_SWD_DIVIDER] {
+            assert!(!sent(&log, &[cmd::DEBUG, disturbs]));
+        }
     }
 
     #[test]

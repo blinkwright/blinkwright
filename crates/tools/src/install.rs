@@ -329,6 +329,28 @@ fn package(tool: Tool, os: &str, arch: &str) -> Option<Download> {
             34_417_166,
             "768dd58b45edf33c05f8f16b9f39defbc199e2b70681d3205c60f7bc16e1b38e",
         ),
+        // For macOS, one package fits both processors.
+        (Tool::StlinkServer, "macos", _) => (
+            "stlink-server-2.1.2",
+            "bin",
+            st!("s/stlink-server-2.1.2%2Bst.2-darwin"),
+            162_317,
+            "85bf022988f73d6db6625813b60df2783ca3845193ca1a4c60c26aaaa92332f1",
+        ),
+        (Tool::StlinkServer, "linux", "x86_64") => (
+            "stlink-server-2.1.1",
+            "bin",
+            st!("s/stlink-server-2.1.1%2Bst.8-x86_64-linux"),
+            59_583,
+            "0c82f63dca5f82452001426d2fce2786ca7134bdd426f280cd43ec91f495b3af",
+        ),
+        (Tool::StlinkServer, "windows", _) => (
+            "stlink-server-2.1.1",
+            "bin",
+            st!("s/stlink-server-2.1.1%2Bst.8-x86_64-windows"),
+            1_149_766,
+            "1651c6b6d9fabb3619f33a025d6be259eca80a31c14bd7a59f24f2a25a0ad3c1",
+        ),
         _ => return None,
     };
     Some(Download {
@@ -363,7 +385,19 @@ pub(crate) fn folder(tool: Tool) -> Option<PathBuf> {
 /// The licence that the user must accept before a tool is downloaded. The
 /// others are free software.
 pub fn licence(tool: Tool) -> Option<&'static str> {
-    (tool == Tool::StProgrammer).then_some("STMicroelectronics SLA0048 Rev6")
+    match tool {
+        Tool::StProgrammer => Some("STMicroelectronics SLA0048 Rev6"),
+        Tool::StlinkServer => Some("STMicroelectronics SLA0048 Rev5"),
+        _ => None,
+    }
+}
+
+/// Its name on the command line, for those with a licence.
+pub fn licensed_name(tool: Tool) -> &'static str {
+    match tool {
+        Tool::StlinkServer => "stlink-server",
+        _ => "st-programmer",
+    }
 }
 
 /// The whole text of this licence, from the vendor.
@@ -411,7 +445,8 @@ pub fn install(
     if let Some(licence) = licence(tool).filter(|_| !accepted) {
         return Err(io::Error::other(format!(
             "its licence ({licence}) was not accepted. Read and accept it in Settings → Tools, or \
-             with `blinkwright install st-programmer --accept-licence`"
+             with `blinkwright install {} --accept-licence`",
+            licensed_name(tool)
         )));
     }
     let tools = tools_folder().ok_or_else(|| io::Error::other("there is no settings folder"))?;
@@ -883,7 +918,8 @@ mod tests {
     #[test]
     fn needs_the_licence_to_be_accepted() {
         for tool in Tool::ALL {
-            assert_eq!(licence(tool).is_some(), tool == Tool::StProgrammer);
+            let is_from_st = [Tool::StProgrammer, Tool::StlinkServer].contains(&tool);
+            assert_eq!(licence(tool).is_some(), is_from_st);
         }
         if download(Tool::StProgrammer).is_some() {
             let error = install(Tool::StProgrammer, false, |_| panic!()).unwrap_err();
@@ -973,10 +1009,13 @@ mod tests {
     #[test]
     #[ignore = "needs the internet"]
     fn the_vendor_has_the_licence() {
-        let text = licence_text(Tool::StProgrammer).unwrap();
         // Another revision must be shown under its own name.
-        assert!(text.contains("SLA0048 Rev6"));
-        assert!(text.len() > 10_000);
+        for tool in [Tool::StProgrammer, Tool::StlinkServer] {
+            let text = licence_text(tool).unwrap();
+            let name = licence(tool).unwrap();
+            assert!(name.split(' ').skip(1).all(|part| text.contains(part)));
+            assert!(text.len() > 5_000, "{tool:?}");
+        }
     }
 
     /// Without those whose licence a user must accept first.
@@ -993,11 +1032,16 @@ mod tests {
     fn has_packages_for_every_supported_system() {
         for os in ["macos", "linux", "windows"] {
             for arch in ["x86_64", "aarch64"] {
-                for tool in FREE.into_iter().chain([Tool::StProgrammer]) {
+                for tool in FREE
+                    .into_iter()
+                    .chain([Tool::StProgrammer, Tool::StlinkServer])
+                {
                     let found = package(tool, os, arch);
                     let expected = match tool {
                         Tool::Clangd => arch == "x86_64" || os == "macos",
-                        Tool::StProgrammer => arch == "x86_64" || os != "linux",
+                        Tool::StProgrammer | Tool::StlinkServer => {
+                            arch == "x86_64" || os != "linux"
+                        }
                         _ => true,
                     };
                     assert_eq!(found.is_some(), expected, "{tool:?} {os} {arch}");

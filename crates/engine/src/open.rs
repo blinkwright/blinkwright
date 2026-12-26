@@ -90,6 +90,7 @@ pub(crate) fn open(
         under_reset: project.debug.under_reset,
         unlock,
         monitor,
+        share: project.debug.share_probe,
         loader: None,
     };
     if project.debug.probe == EMULATOR {

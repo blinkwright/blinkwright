@@ -264,6 +264,9 @@ fn debuggers(folder: &Path, project: &Project) -> Vec<Check> {
     let mut list = Vec::new();
     if chip.starts_with("STM32") && !probe.starts_with("jlink") {
         list.push(host(Tool::StProgrammer, "ST-LINK flash"));
+        if project.debug.share_probe {
+            list.push(host(Tool::StlinkServer, "sharing"));
+        }
         list.extend(setup::rights(setup::ST));
     }
     if !probe.starts_with("stlink") {

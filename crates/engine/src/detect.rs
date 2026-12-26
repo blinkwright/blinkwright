@@ -142,6 +142,7 @@ fn arm(info: &ProbeInfo) -> probe::Result<FoundTarget> {
         under_reset: false,
         unlock: false,
         monitor: false,
+        share: false,
         loader: None,
     };
     let mut probe: Box<dyn Probe> = match info.kind {

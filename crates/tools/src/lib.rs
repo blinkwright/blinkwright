@@ -40,8 +40,8 @@ pub use frameworks::{
     Environment, EspIdf, esp_idf, framework_compilers, zephyr, zephyr_builds_for,
 };
 pub use install::{
-    Download, download, fetch_file, fetch_text, install, licence, licence_text, run, tools_folder,
-    unpack,
+    Download, download, fetch_file, fetch_text, install, licence, licence_text, licensed_name, run,
+    tools_folder, unpack,
 };
 pub use linux::{has_emulator_libraries, install_system_package, needs_probe_rules};
 pub use long_paths::{allow_long_paths, long_paths_allowed};
@@ -79,6 +79,8 @@ pub enum Tool {
     Clangd,
     JLink,
     StProgrammer,
+    /// Lets several programs use one ST-LINK.
+    StlinkServer,
     Emulator,
     /// Finds what the compiler does not, and checks MISRA C.
     Cppcheck,
@@ -154,13 +156,14 @@ impl Group {
 
 impl Tool {
     /// In the order of the groups.
-    pub const ALL: [Self; 40] = [
+    pub const ALL: [Self; 41] = [
         Self::Compiler,
         Self::Cmake,
         Self::Ninja,
         Self::Clangd,
         Self::JLink,
         Self::StProgrammer,
+        Self::StlinkServer,
         Self::ProbeRules,
         Self::CubeMx,
         Self::CubeMx2,
@@ -220,7 +223,9 @@ impl Tool {
         }
         match self {
             Self::Compiler | Self::Cmake | Self::Ninja | Self::Clangd => Group::Basics,
-            Self::JLink | Self::StProgrammer | Self::ProbeRules => Group::Probes,
+            Self::JLink | Self::StProgrammer | Self::StlinkServer | Self::ProbeRules => {
+                Group::Probes
+            }
             Self::CubeMx | Self::CubeMx2 => Group::St,
             Self::PicoSdk
             | Self::PicoTools
@@ -238,6 +243,7 @@ impl Tool {
             || matches!(
                 self,
                 Self::Llvm
+                    | Self::StlinkServer
                     | Self::Cppcheck
                     | Self::CubeMx
                     | Self::CubeMx2
@@ -260,6 +266,7 @@ impl Tool {
             Self::Clangd => "clangd",
             Self::JLink => "J-Link Software",
             Self::StProgrammer => "STM32CubeProgrammer",
+            Self::StlinkServer => "ST-LINK server",
             Self::Emulator => "QEMU",
             Self::Cppcheck => "Cppcheck",
             Self::CubeMx => "STM32CubeMX",
@@ -284,6 +291,7 @@ impl Tool {
             Self::Clangd => "Code completion, errors while typing, definitions",
             Self::JLink => "Needed for J-Link probes",
             Self::StProgrammer => "Writes programs through ST-LINK probes",
+            Self::StlinkServer => "Optional, lets several programs use one ST-LINK together",
             Self::Emulator => "Runs programs on an emulated chip, without a board",
             Self::Cppcheck => "Optional, checks the rules of MISRA C",
             Self::CubeMx => "Optional, sets up pins and clocks, for nearly all STM32",
@@ -310,6 +318,7 @@ impl Tool {
             Self::Clangd => "https://clangd.llvm.org/installation",
             Self::JLink => "https://www.segger.com/downloads/jlink/",
             Self::StProgrammer => "https://www.st.com/en/development-tools/stm32cubeprog.html",
+            Self::StlinkServer => "https://www.st.com/en/development-tools/st-link-server.html",
             Self::Emulator => "https://www.qemu.org/download/",
             Self::Cppcheck => "https://cppcheck.sourceforge.io",
             Self::CubeMx => "https://www.st.com/en/development-tools/stm32cubemx.html",
@@ -334,6 +343,8 @@ impl Tool {
             Self::Ninja => &["ninja"],
             Self::Clangd => &["clangd"],
             Self::StProgrammer => &["STM32_Programmer_CLI"],
+            // The first name is the one on Windows.
+            Self::StlinkServer => &["stlinkserver", "stlink-server"],
             Self::Emulator => &["qemu-system-arm"],
             Self::Cppcheck => &["cppcheck"],
             Self::CubeMx => &["STM32CubeMX"],
@@ -523,6 +534,13 @@ fn folders(tool: Tool) -> Vec<PathBuf> {
     match tool {
         Tool::Compiler => folders.extend(compilers()),
         Tool::StProgrammer => folders.extend(programmers()),
+        Tool::StlinkServer => {
+            // An app on macOS does not have the first in its search path.
+            folders.push("/usr/local/bin".into());
+            folders.push(r"C:\Program Files (x86)\STMicroelectronics\stlink_server".into());
+            folders.extend(install::folder(tool));
+            folders.extend(cube_bundles("stlink-server"));
+        }
         Tool::Emulator => folders.push(r"C:\Program Files\qemu".into()),
         Tool::Cmake => {
             folders.extend(install::folder(tool));

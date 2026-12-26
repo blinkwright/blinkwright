@@ -1160,6 +1160,21 @@ Only options that are known to be reversible can be changed: the read protection
 
 If a sector of an STM32F4 is write-protected, `flash` and `erase` refuse and change nothing, until you take the protection away. The library of SEGGER would remove it without a word.
 
+### Sharing an ST-LINK
+
+Only one program can hold an ST-LINK. To look at the same chip with STM32CubeProgrammer or STM32CubeMonitor while you debug, switch on *Project settings → Debug probe → Share the ST-LINK*, or write it into `blinkwright.toml`:
+
+```toml
+[debug]
+share_probe = true
+```
+
+- It needs the *ST-LINK server* of ST. Install it in *Settings → Tools* or with `blinkwright install stlink-server`. It has a licence of ST, which you read and accept first. Blinkwright starts it, and it listens only on your computer.
+- The other program must share too: in STM32CubeProgrammer switch *Shared* on, or add `shared` behind `-c port=SWD`.
+- If another program shares the probe already, Blinkwright finds that by itself, also without the setting. It uses the connection as it is, with the speed of the other program, and leaves its breakpoints alone.
+- While another program is connected, Blinkwright does not write programs or option bytes of the chips that ST's program writes. Disconnect the other one for that.
+- All programs see the same core: if one stops it, it is stopped for all.
+
 ### The SWO pin
 
 With a J-Link or an ST-LINK, a Cortex-M3 or newer can send text and its timing over one pin, without stopping. Connect SWO of the chip to the probe. The boards of ST have this connection already.

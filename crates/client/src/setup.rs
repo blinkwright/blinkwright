@@ -115,6 +115,9 @@ impl Check {
             (Some(_), Tool::StProgrammer) => {
                 Some("blinkwright install st-programmer --accept-licence")
             }
+            (Some(_), Tool::StlinkServer) => {
+                Some("blinkwright install stlink-server --accept-licence")
+            }
             _ => None,
         };
         Self {

@@ -101,6 +101,11 @@ pub fn clear_left_over(target: &mut impl Words) -> Result<()> {
 /// Allows halting, and stops the core when it crashes.
 pub fn enable(target: &mut impl Words) -> Result<()> {
     clear_left_over(target)?;
+    join(target)
+}
+
+/// The same beside another debugger, whose breakpoints stay.
+pub fn join(target: &mut impl Words) -> Result<()> {
     let status = target.read_word(DHCSR)?;
     if status & C_DEBUGEN == 0 {
         target.write_word(DHCSR, DBGKEY | C_DEBUGEN)?;

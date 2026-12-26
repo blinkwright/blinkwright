@@ -21,10 +21,17 @@ pub fn find() -> Result<PathBuf> {
 /// With an ST-LINK/V2-1 and an STLINK-V3 connected, version 2.24 on macOS lists
 /// only one of them, with the serial number of the other. It would write to the
 /// wrong board. The version of the firmware tells them apart.
-pub fn check_probe(program: &Path, serial: &str, hardware: u8, firmware: u8) -> Result<()> {
+pub fn check_probe(
+    program: &Path,
+    serial: &str,
+    hardware: u8,
+    firmware: u8,
+    share: bool,
+) -> Result<()> {
     let list = |what: &str| {
         let output = Command::new(program)
             .args(["-l", what])
+            .args(share.then_some("shared"))
             .stdin(Stdio::null())
             .output()
             .map_err(|e| Error::VendorLibrary(format!("{}: {e}", program.display())))?;
@@ -149,13 +156,15 @@ fn arguments(serial: &str, options: &Options) -> Vec<String> {
         Interface::Jtag => "JTAG",
     };
     let mode = if options.under_reset { "UR" } else { "NORMAL" };
-    vec![
+    let mut arguments = vec![
         "-c".into(),
         format!("port={interface}"),
         format!("sn={serial}"),
         format!("freq={}", options.speed_khz),
         format!("mode={mode}"),
-    ]
+    ];
+    arguments.extend(options.share.then(|| "shared".into()));
+    arguments
 }
 
 /// A loader takes over pins of the chip, so it is used only if it is needed.
@@ -236,7 +245,7 @@ mod tests {
         std::fs::write(&tool, script).unwrap();
         std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o755)).unwrap();
         let check = |serial, hardware, firmware| {
-            let result = check_probe(&tool, serial, hardware, firmware);
+            let result = check_probe(&tool, serial, hardware, firmware, false);
             result.map_err(|error| error.to_string())
         };
         let right = check("0027001B33", 2, 41);

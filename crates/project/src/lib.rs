@@ -143,6 +143,8 @@ pub struct Debug {
     pub interface: Interface,
     pub speed_khz: u32,
     pub under_reset: bool,
+    /// Other programs can use the ST-LINK at the same time.
+    pub share_probe: bool,
     /// Interrupts go on at a breakpoint, so that the radio stays connected.
     pub keep_radio: bool,
     /// Serial port of the board: `auto`, or its name, such as `COM3`.
@@ -178,6 +180,7 @@ impl Default for Debug {
             interface: Interface::Swd,
             speed_khz: 4000,
             under_reset: false,
+            share_probe: false,
             keep_radio: false,
             port: "auto".into(),
             baud: 115_200,
@@ -316,6 +319,12 @@ impl Project {
             "under_reset",
             new.under_reset != from.under_reset,
             value(new.under_reset),
+        );
+        set(
+            "debug",
+            "share_probe",
+            new.share_probe != from.share_probe,
+            value(new.share_probe),
         );
         set(
             "debug",

@@ -1472,7 +1472,8 @@ fn install(mut wanted: Vec<Tool>, accepted: bool, json: bool) -> Result<()> {
             }
             let next = format!(
                 "{name} was not installed. If you accept its licence ({licence}): \
-                 blinkwright install st-programmer --accept-licence"
+                 blinkwright install {} --accept-licence",
+                tools::licensed_name(tool)
             );
             if chosen {
                 return Err(next);

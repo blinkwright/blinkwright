@@ -419,7 +419,7 @@ pub enum Command {
         /// Install only missing managed build tools for a starter, then check again
         #[arg(long, conflicts_with = "tools")]
         board: Option<String>,
-        /// Accept the licence of STM32CubeProgrammer, which is shown without this
+        /// Accept the licence of STM32CubeProgrammer or the ST-LINK server, which is shown without this
         #[arg(long, alias = "accept-license")]
         accept_licence: bool,
         /// All missing ones without this or --board
@@ -1059,6 +1059,8 @@ pub enum Download {
     Clangd,
     /// STM32CubeProgrammer. Its licence must be accepted
     StProgrammer,
+    /// ST's program that lets several programs use one ST-LINK. Its licence must be accepted. Only installed if it is named here
+    StlinkServer,
     /// ST's drivers for the STM32F0. Only installed if it is named here
     CubeF0,
     /// ST's drivers for the STM32F4. Only installed if it is named here
@@ -1128,6 +1130,7 @@ impl From<Download> for tools::Tool {
             Download::Ninja => Self::Ninja,
             Download::Clangd => Self::Clangd,
             Download::StProgrammer => Self::StProgrammer,
+            Download::StlinkServer => Self::StlinkServer,
             Download::CubeF0 => Self::CubeF0,
             Download::CubeF4 => Self::CubeF4,
             Download::CubeC0 => Self::CubeC0,

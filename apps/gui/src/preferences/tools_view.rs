@@ -188,12 +188,13 @@ impl ToolsView {
         let (asking, free): (Vec<_>, Vec<_>) = tools
             .into_iter()
             .partition(|tool| tools::licence(*tool).is_some());
-        // So far, only one tool has a licence.
-        let Some(&tool) = asking.first() else {
+        // One licence after the other.
+        let Some((&tool, rest)) = asking.split_first() else {
             free.iter().for_each(|tool| self.start(*tool, false, cx));
             return self.set_up(setups, folder, cx);
         };
-        let others = !free.is_empty() || !setups.is_empty();
+        let rest = rest.to_vec();
+        let others = !(free.is_empty() && setups.is_empty() && rest.is_empty());
         let view = cx.new(|cx| Licence::new(tool, tools::licence_text, others, cx));
         cx.subscribe(&view, move |this, _, answer, cx| {
             this.licence = None;
@@ -203,6 +204,9 @@ impl ToolsView {
             }
             if *answer == Answer::Accept {
                 this.start(tool, true, cx);
+            }
+            if *answer != Answer::Back && !rest.is_empty() {
+                this.install(rest.clone(), cx);
             }
             cx.notify();
         })

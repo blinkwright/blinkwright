@@ -228,6 +228,7 @@ fn reason(check: &Check) -> &str {
         "editor" => "Completes your code and shows mistakes while you type",
         "ST-LINK flash" => "Writes the program with an ST-LINK",
         "J-Link alternative" | "J-Link debug" => "Only if you use a J-Link",
+        "sharing" => "Lets several programs use your ST-LINK at the same time",
         "debug" => "Runs and debugs the program",
         other => other,
     }

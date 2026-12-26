@@ -50,6 +50,9 @@ pub struct Options {
     /// monitor of SEGGER.
     #[serde(default)]
     pub monitor: bool,
+    /// Other programs use the probe at the same time. Only an ST-LINK.
+    #[serde(default)]
+    pub share: bool,
     /// Writes the parts of the program that lie outside of the chip.
     pub loader: Option<external::Loader>,
 }
@@ -63,6 +66,7 @@ impl Default for Options {
             under_reset: false,
             unlock: false,
             monitor: false,
+            share: false,
             loader: None,
         }
     }

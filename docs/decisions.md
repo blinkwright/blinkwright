@@ -29,7 +29,7 @@ ST's official programming API has no halt, step, breakpoint, register or SWO fun
 
 Vendor libraries are loaded from the user's installation, never bundled. Only the matching `probe-*` crate depends on them.
 
-To be measured on hardware: whether our driver and ST's API can share one ST-LINK without reconnecting.
+Our driver shares an ST-LINK with ST's programs through ST's `stlink-server`. Its messages are not documented, so they are the ones that OpenOCD uses. Without the setting, the driver takes the USB device alone, because nothing else has to be installed for that. While another program is connected, Blinkwright neither resets the connection nor lets ST's program write: a write that was disturbed left the flash half erased.
 
 ## 4. GUI toolkit
 

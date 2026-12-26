@@ -452,6 +452,10 @@ impl ProjectForm {
 
     /// An ESP32 needs JTAG, and has nothing to choose except the speed.
     fn connection(&self, debug: &project::Debug, is_esp: bool, cx: &App) -> Div {
+        let is_other = ["jlink", "emulator"]
+            .iter()
+            .any(|name| debug.probe.starts_with(name));
+        let can_share = !is_esp && (!is_other || debug.share_probe);
         let speed = SPEEDS_KHZ
             .iter()
             .position(|speed| *speed >= debug.speed_khz)
@@ -505,6 +509,18 @@ impl ProjectForm {
                         "under-reset",
                         debug.under_reset,
                         self.set(|project, on| project.debug.under_reset = on),
+                    ),
+                    cx,
+                )
+            }))
+            .children(can_share.then(|| {
+                row(
+                    "Share the ST-LINK",
+                    Some("Lets STM32CubeProgrammer, STM32CubeMonitor and others use it at the same time."),
+                    switch(
+                        "share-probe",
+                        debug.share_probe,
+                        self.set(|project, on| project.debug.share_probe = on),
                     ),
                     cx,
                 )
