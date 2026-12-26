@@ -2,7 +2,7 @@
 
 # Features
 
-**199 of 216 done**, 11 in preview. The order of work is in the [roadmap](roadmap.md).
+**200 of 216 done**, 10 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -92,7 +92,7 @@
 
 ## Probes and targets
 
-7 of 12 done
+8 of 12 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -105,7 +105,7 @@
 | Debug on an emulated chip, without a board<br><sub>QEMU, with a demo for the STM32F4. Also an nRF51, boards of Zephyr that QEMU knows, and the ESP32, C3 and S3 with the QEMU of Espressif</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Run control |
 | Raspberry Pi Pico: build, program and debug the RP2040<br><sub>Projects of the pico-sdk and a starter: build, choice of the board, registers, and upload over USB with picotool, which is installed with the SDK. A Pico with a J-Link passed the checks of `test-board` on Windows, where the upload over USB was tried too and needs no driver. The Debug Probe is not supported yet</sub> | [● Done](../apps/cli/tests/starters.rs) | More hardware |
 | Raspberry Pi Pico 2: build, program and debug the RP2350<br><sub>Built for pico2 and pico2_w, also on Windows. Not tried on a board yet</sub> | ◐ Preview | More hardware |
-| Share an ST-LINK with other ST programs<br><sub>Through ST's ST-LINK server, which is installed from the window. On a NUCLEO-F401RE with macOS, STM32CubeProgrammer read the chip while Blinkwright was connected. The way in which Blinkwright joins a connection that another program has made was tried only with an emulated probe</sub> | ◐ Preview | More hardware |
+| Share an ST-LINK with other ST programs<br><sub>Through ST's ST-LINK server, which is installed from the window. On a NUCLEO-F401RE with macOS, all checks of `test-board` passed through it, STM32CubeProgrammer read the chip beside Blinkwright, and a breakpoint worked beside a program that was there first. Not tried on Windows and Linux</sub> | [● Done](../crates/probe-stlink/src/lib.rs) | More hardware |
 | Several cores in one session | ○ Planned | More hardware |
 | RISC-V chips besides those of Espressif | ○ Planned | More hardware |
 

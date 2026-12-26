@@ -1171,9 +1171,10 @@ share_probe = true
 
 - It needs the *ST-LINK server* of ST. Install it in *Settings → Tools* or with `blinkwright install stlink-server`. It has a licence of ST, which you read and accept first. Blinkwright starts it, and it listens only on your computer.
 - The other program must share too: in STM32CubeProgrammer switch *Shared* on, or add `shared` behind `-c port=SWD`.
-- If another program shares the probe already, Blinkwright finds that by itself, also without the setting. It uses the connection as it is, with the speed of the other program, and leaves its breakpoints alone.
+- If another program shares the probe already, Blinkwright finds that by itself, also without the setting. It keeps the speed of the other program and leaves its breakpoints alone.
 - While another program is connected, Blinkwright does not write programs or option bytes of the chips that ST's program writes. Disconnect the other one for that.
 - All programs see the same core: if one stops it, it is stopped for all.
+- An ST-LINK/V2-1 has room for ten programs. Those that were ended by force still count until its cable is pulled.
 
 ### The SWO pin
 

@@ -292,7 +292,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** More chips, probes and existing projects.
 
-2 of 9 functions done, 3 in preview.
+3 of 9 functions done, 2 in preview.
 
 ### Work to do
 
@@ -304,7 +304,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 - [x] Raspberry Pi Pico: build, program and debug the RP2040
 - [ ] Raspberry Pi Pico 2: build, program and debug the RP2350 *(preview)*
-- [ ] Share an ST-LINK with other ST programs *(preview)*
+- [x] Share an ST-LINK with other ST programs
 - [ ] Several cores in one session
 - [ ] RISC-V chips besides those of Espressif
 - [ ] Create and open projects of STM32CubeMX2 *(preview)*

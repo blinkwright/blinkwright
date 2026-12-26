@@ -111,6 +111,9 @@ const FASTEST_TRACE_V3: u32 = 4_000_000;
 
 /// The address counter of the access port wraps at this size.
 const BLOCK: usize = 1024;
+/// An ST-LINK/V2-1 keeps ten sessions, and answers so to the next.
+const TOO_MANY: u8 = 0x31;
+
 /// Longest transfer of single bytes that all models accept.
 const BYTES: usize = 64;
 
@@ -437,7 +440,8 @@ impl<T: Transport> Driver<T> {
                 "ST-LINK firmware J{firmware} is too old; update to J{minimum} or later with ST's tool"
             )));
         }
-        if driver.joins()? {
+        if driver.transport.has_others() {
+            driver.join()?;
             return Ok(driver);
         }
         driver.leave_other_modes()?;
@@ -445,7 +449,7 @@ impl<T: Transport> Driver<T> {
         if options.under_reset {
             driver.checked(&[cmd::DRIVE_RESET, cmd::RESET_LOW])?;
         }
-        let connected = driver.enter(options).and_then(|()| {
+        let connected = driver.enter().and_then(|()| {
             let bus = probe::sleep::bus_clock(&options.chip);
             let bus = bus.filter(|_| !options.under_reset);
             bus.map_or(Ok(()), |bus| bus.wake(&mut driver))
@@ -476,21 +480,12 @@ impl<T: Transport> Driver<T> {
         cortex_m::run(self)
     }
 
-    /// Uses the connection to the chip that another program has made. Making it
-    /// again, with another speed or a reset, would disturb that program.
-    fn joins(&mut self) -> Result<bool> {
-        if !self.transport.has_others() {
-            return Ok(false);
-        }
-        let [mode, _] = self.command(&[cmd::GET_MODE])?;
-        if mode != MODE_DEBUG {
-            return Ok(false);
-        }
-        self.connected = true;
-        self.find_core()?;
+    /// Beside another program. The probe keeps a session for each of them, but
+    /// they share the speed and the core, so both stay as they are.
+    fn join(&mut self) -> Result<()> {
+        self.enter()?;
         // The breakpoints that are set belong to the other program.
-        cortex_m::join(self)?;
-        Ok(true)
+        cortex_m::join(self)
     }
 
     fn catch_reset(&mut self) -> Result<()> {
@@ -516,6 +511,13 @@ impl<T: Transport> Driver<T> {
         let [status, _] = self.command(&command)?;
         if status == STATUS_OK {
             return Ok(());
+        }
+        if status == TOO_MANY {
+            return Err(Error::Usb(
+                "the ST-LINK has no room for another program. Those that were ended by force \
+                 still count. Pull out its cable and connect it again"
+                    .into(),
+            ));
         }
         Err(Error::Target(format!(
             "no connection (status {status:#04x}); check power and wiring"
@@ -616,17 +618,13 @@ impl<T: Transport> Driver<T> {
         Ok(())
     }
 
-    fn enter(&mut self, options: &Options) -> Result<()> {
-        let mode = match options.interface {
+    fn enter(&mut self) -> Result<()> {
+        let mode = match self.options.interface {
             Interface::Swd => cmd::ENTER_SWD,
             Interface::Jtag => cmd::ENTER_JTAG,
         };
         self.checked(&[cmd::ENTER, mode])?;
         self.connected = true;
-        self.find_core()
-    }
-
-    fn find_core(&mut self) -> Result<()> {
         let Version { hardware, firmware } = self.version;
         if hardware >= 3 || firmware >= ACCESS_PORT_FIRMWARE_V2 {
             self.checked(&[cmd::OPEN_ACCESS_PORT, 0])?;
@@ -798,11 +796,13 @@ impl<T: Transport> Words for Driver<T> {
 
 impl<T: Transport> Drop for Driver<T> {
     fn drop(&mut self) {
-        if self.connected && self.transport.has_others() {
-            let _ = self.leave();
-        } else if self.connected {
+        if self.connected {
             // Nothing useful can be done if the probe was unplugged.
-            let _ = cortex_m::release(self);
+            let _ = match self.transport.has_others() {
+                true => self.leave(),
+                false => cortex_m::release(self),
+            };
+            // The probe has few sessions, and one that is not ended stays.
             let _ = self.command::<0>(&[cmd::DEBUG, cmd::EXIT]);
         }
     }
@@ -1007,10 +1007,12 @@ mod tests {
         driver.leave().unwrap();
         assert_eq!(driver.read_word(OURS).unwrap(), 0);
         assert_eq!(driver.read_word(THEIRS).unwrap(), 0x4800_0101);
+        assert!(!sent(&log, &[cmd::DEBUG, cmd::SET_SWD_DIVIDER]));
+        // Its own session, from the start to the end.
+        assert!(sent(&log, &[cmd::DEBUG, cmd::ENTER]));
+        assert!(!sent(&log, &[cmd::DEBUG, cmd::EXIT]));
         drop(driver);
-        for disturbs in [cmd::EXIT, cmd::ENTER, cmd::SET_SWD_DIVIDER] {
-            assert!(!sent(&log, &[cmd::DEBUG, disturbs]));
-        }
+        assert!(sent(&log, &[cmd::DEBUG, cmd::EXIT]));
     }
 
     #[test]
@@ -1167,6 +1169,14 @@ mod tests {
         let mut fake = Fake::new();
         fake.enter = 0x09;
         assert!(matches!(fake.connect().0, Err(Error::Target(_))));
+    }
+
+    #[test]
+    fn tells_how_to_free_a_full_probe() {
+        let mut fake = Fake::new();
+        fake.enter = TOO_MANY;
+        let error = fake.connect().0.err().unwrap().to_string();
+        assert!(error.contains("Pull out its cable"), "{error}");
     }
 
     #[test]
