@@ -179,9 +179,13 @@ fn named<'a>(all: &'a [Device], wanted: &str) -> Result<Option<&'a Device>, Stri
     }
 }
 
+/// What Linux says if a connection ended as soon as it began.
+const ENDED_AT_ONCE: &str = "le-connection-abort-by-local";
+
 fn told(error: btleplug::Error) -> io::Error {
     let kind = match error {
         btleplug::Error::NotConnected => io::ErrorKind::NotConnected,
+        _ if error.to_string().contains(ENDED_AT_ONCE) => io::ErrorKind::NotConnected,
         btleplug::Error::PermissionDenied => return permission::denied(),
         btleplug::Error::TimedOut(_) => io::ErrorKind::TimedOut,
         _ => io::ErrorKind::Other,
@@ -200,6 +204,13 @@ mod tests {
             strength: Some(strength),
             offers,
         }
+    }
+
+    #[test]
+    fn linux_tells_a_lost_connection_in_words() {
+        let kind = |text: &str| told(btleplug::Error::Other(text.into())).kind();
+        assert_eq!(kind(ENDED_AT_ONCE), io::ErrorKind::NotConnected);
+        assert_eq!(kind("something else"), io::ErrorKind::Other);
     }
 
     #[test]
