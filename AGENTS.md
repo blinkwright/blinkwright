@@ -167,6 +167,7 @@ The interface is what makes Blinkwright better than other IDEs, so clarity comes
 - The tests of the options and devices of Zephyr are skipped if `firmware/zephyr` was not built: `blinkwright -C firmware/zephyr build`. Build it once on each system.
 - On Windows, `recv_timeout` of a channel waits about 15 ms, also if asked for one. `thread::sleep` is exact. See `receive_within` in `crates/engine/src/worker.rs`.
 - On Windows, a child process stays when its parent crashes. Start programs of manufacturers only through `Process` in `crates/probe/src/process.rs`.
+- Windows refuses to rename a file while somebody uses it or the one that it replaces, with error 5 or 32, also if two threads replace the same file at once. Error 5 also means a missing right, so try again only for a moment. Write files through `storage::replace` or `storage::create`, which do so.
 - Tests of the window that let the emulated chip run must not use `run_until_parked`, `simulate_input` or `advance_clock`. Samples can arrive faster than a slow computer draws them, and it never returns. Use `settle` and `press`.
 - `west packages pip --install` fails on Linux without a C compiler and the headers of Python. It also brings what checks Zephyr itself. See `ZEPHYR_PACKAGES` in `crates/tools/src/platforms.rs`.
 - Espressif's emulator needs SDL2 on Linux, also without a picture. `idf_tools.py` deletes it again if it does not start, so the library comes first. See `crates/tools/src/linux.rs`.

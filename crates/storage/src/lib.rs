@@ -9,7 +9,16 @@ use std::{
     fs,
     io::{self, Write as _},
     path::Path,
+    thread,
+    time::{Duration, Instant},
 };
+
+use tempfile::{NamedTempFile, PersistError};
+
+/// Long enough for a virus scanner or another writer to let go of a file, short
+/// enough for a window that waits for the answer.
+const PATIENCE: Duration = Duration::from_millis(300);
+const PAUSE: Duration = Duration::from_millis(10);
 
 /// Publish a new, complete file only if no other writer has claimed its name.
 pub fn create(path: &Path, text: &str) -> io::Result<()> {
@@ -21,8 +30,7 @@ pub fn create(path: &Path, text: &str) -> io::Result<()> {
         .tempfile_in(folder)?;
     file.write_all(text.as_bytes())?;
     file.as_file().sync_all()?;
-    file.persist_noclobber(path).map_err(|e| e.error)?;
-    Ok(())
+    publish(file, |file| file.persist_noclobber(path))
 }
 
 /// Each writer owns a unique temporary file on the destination filesystem.
@@ -46,8 +54,30 @@ pub fn replace(path: &Path, content: impl AsRef<[u8]>) -> io::Result<()> {
     }
     temporary.write_all(content.as_ref())?;
     temporary.as_file().sync_all()?;
-    temporary.persist(path).map_err(|e| e.error)?;
-    Ok(())
+    publish(temporary, |file| file.persist(&path))
+}
+
+/// Windows refuses to rename a file while another program or thread uses it or
+/// the one that it replaces, often only for a moment.
+fn publish(
+    mut file: NamedTempFile,
+    rename: impl Fn(NamedTempFile) -> Result<fs::File, PersistError>,
+) -> io::Result<()> {
+    let start = Instant::now();
+    loop {
+        match rename(file) {
+            Ok(_) => return Ok(()),
+            Err(e) if may_be_busy(&e.error) && start.elapsed() < PATIENCE => file = e.file,
+            Err(e) => return Err(e.error),
+        }
+        thread::sleep(PAUSE);
+    }
+}
+
+/// "Access is denied" and "used by another process". The first can also stay
+/// forever, as for a read-only file, and Windows does not tell which it is.
+fn may_be_busy(error: &io::Error) -> bool {
+    cfg!(windows) && matches!(error.raw_os_error(), Some(5 | 32))
 }
 
 /// Reserve a distinct recovery file for every editor. Keep the original name
@@ -86,6 +116,71 @@ mod tests {
         assert!(texts.contains(&fs::read_to_string(file).unwrap()));
         assert_eq!(fs::read_to_string(other).unwrap(), "unrelated");
         assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 2);
+    }
+
+    /// Lets others read and write the file, but not replace, rename or delete it.
+    #[cfg(windows)]
+    fn block(path: &Path) -> fs::File {
+        use std::os::windows::fs::OpenOptionsExt as _;
+        const SHARE_READ_AND_WRITE: u32 = 1 | 2;
+        fs::OpenOptions::new()
+            .read(true)
+            .share_mode(SHARE_READ_AND_WRITE)
+            .open(path)
+            .unwrap()
+    }
+
+    #[cfg(windows)]
+    fn release_soon(blocker: fs::File) -> thread::JoinHandle<()> {
+        thread::spawn(move || {
+            thread::sleep(Duration::from_millis(50));
+            drop(blocker);
+        })
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn waits_for_a_file_that_is_used_for_a_moment() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("settings.toml");
+        fs::write(&file, "old").unwrap();
+        let release = release_soon(block(&file));
+        replace(&file, "new").unwrap();
+        release.join().unwrap();
+        assert_eq!(fs::read_to_string(&file).unwrap(), "new");
+        assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 1);
+    }
+
+    /// A virus scanner opens the temporary file as soon as it is written.
+    #[cfg(windows)]
+    #[test]
+    fn waits_for_a_new_file_that_is_scanned() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("settings.toml");
+        let mut temporary = tempfile::NamedTempFile::new_in(folder.path()).unwrap();
+        temporary.write_all(b"new").unwrap();
+        let release = release_soon(block(temporary.path()));
+        publish(temporary, |t| t.persist_noclobber(&file)).unwrap();
+        release.join().unwrap();
+        assert_eq!(fs::read_to_string(&file).unwrap(), "new");
+        assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 1);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn gives_up_soon_and_keeps_the_old_file() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("settings.toml");
+        fs::write(&file, "old").unwrap();
+        let blocker = block(&file);
+        let start = Instant::now();
+        let error = replace(&file, "new").unwrap_err();
+        let waited = start.elapsed();
+        drop(blocker);
+        assert!(may_be_busy(&error), "{error:?}");
+        assert!(waited < Duration::from_secs(2), "{waited:?}");
+        assert_eq!(fs::read_to_string(&file).unwrap(), "old");
+        assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 1);
     }
 
     #[cfg(unix)]

@@ -19,6 +19,7 @@ Each release and what it brings to those who use Blinkwright. The text of a vers
 - **Commands before and after a build are written as in a terminal**, one per line, instead of JSON. They run only after **Allow these commands**.
 - **The linker map can be read.** It shows how full each memory is, then the largest sections. A comparison says what grew most.
 - **Errors with files tell what to do.** When a file cannot be opened, saved or deleted, the message says why, without a number of the system. Warnings about partitions use the names that the page shows.
+- **Saving on Windows no longer fails because a file is busy for a moment**, for example while a virus scanner reads it. Blinkwright tries again for a fraction of a second, and the old content stays if it still cannot save.
 - **Cancelling a build stops all of it**, also the compiler calls that had just begun.
 - **A new project begins with boards that fit.** The ones you used lately come first, then two of each large manufacturer that most samples and boards of your installed Zephyr are made for, then the emulator. Chips without a start of their own appear when you search for them. If a board is connected, a button at the top finds out which one it is.
 - **Less to decide in a new project.** Optimization, defines, build profile and probe are under **Advanced**, with defaults that fit.
