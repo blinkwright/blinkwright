@@ -55,9 +55,11 @@ const CHECK: Duration = Duration::from_millis(100);
 const MB: u64 = 1_000_000;
 
 const UNPACKER: &str = "unpacker";
-const UNPACKER_URL: &str = "https://github.com/ip7z/7zip/releases/download/26.06/7zr.exe";
-const UNPACKER_SIZE: u64 = 600_064;
-const UNPACKER_SHA256: &str = "e80db2dad715a6c5adabe292d31ed54e11f4e9b99ca349827b50573b175891bc";
+pub(crate) const UNPACKER_URL: &str =
+    "https://github.com/ip7z/7zip/releases/download/26.06/7zr.exe";
+pub(crate) const UNPACKER_SIZE: u64 = 600_064;
+pub(crate) const UNPACKER_SHA256: &str =
+    "e80db2dad715a6c5adabe292d31ed54e11f4e9b99ca349827b50573b175891bc";
 
 /// Gets the bytes so far, and answers whether to go on.
 type Progress<'a> = &'a mut dyn FnMut(u64) -> bool;

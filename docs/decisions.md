@@ -422,7 +422,8 @@ Keep direct USB debug and ST's installed CLI for STM32 programming with verifica
 - **They are a package of their own in Blinkwright's folder**, with fixed versions and checksums. `west sdk install` would do the same, but changes the Zephyr of the user and does not put them where it is told.
 - **Only projects that need them use them.** What a project says about its cores, or its last build, decides. All others keep the compiler they had, so nothing about their programs changes.
 - **An SDK of the user comes first** if it can build for RISC-V.
-- **Not for Windows and Macs with Intel processors yet.** Zephyr has no files for these Macs any more, and those for Windows are 7z archives, which nothing in Blinkwright unpacks. There, the page says which SDK is needed.
+- **On Windows, 7-Zip unpacks them.** Zephyr's files for Windows are 7z archives. The `tar` of Windows 11 unpacks both compilers, but reports an error for the rest: OpenOCD has two files with Cyrillic names, and leaving them out does not help. So the small official `7zr.exe` is the first part of the package, with a fixed checksum.
+- **Not for Macs with Intel processors.** Zephyr has no files for them any more. There, the page says which SDK is needed.
 
 ## 42. Bluetooth with btleplug
 

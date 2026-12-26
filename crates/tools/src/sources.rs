@@ -2,6 +2,7 @@
 //! version and with a checksum. Most are source code.
 
 use std::{
+    ffi::OsString,
     fs, io,
     path::{Path, PathBuf},
     process::Command,
@@ -10,6 +11,10 @@ use std::{
 use serde::Serialize;
 
 use crate::install::run;
+
+/// Where a package with `.7z` archives has the program that unpacks them. It
+/// comes before them.
+pub(crate) const SEVEN_ZIP: &str = "zephyr-sdk-1.0.1/7zr.exe";
 
 /// Such a package.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -75,6 +80,14 @@ impl Part {
                 .arg(file)
                 .args(["--strip-components=1", "-C"])
                 .arg(&target));
+        }
+        if self.url.ends_with(".7z") {
+            // It cannot leave out the folder in the archive.
+            let mut folder = OsString::from("-o");
+            folder.push(&target);
+            let mut unpack = crate::background(package.join(SEVEN_ZIP));
+            unpack.args(["x", "-y", "-bso0", "-bsp0"]).arg(folder);
+            return run(unpack.arg(file));
         }
         if !self.url.contains("/zip/") && !self.url.ends_with(".zip") {
             fs::create_dir_all(target.parent().unwrap_or(package))?;

@@ -7,7 +7,11 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use crate::{Tool, find, output_folder, sources::Part, sources::Sources, workspaces};
+use crate::{
+    Tool, find, output_folder, platforms,
+    sources::{Part, SEVEN_ZIP, Sources},
+    workspaces,
+};
 
 /// The file that shows that it is there.
 pub(crate) const START: &str = "sdk_version";
@@ -16,11 +20,14 @@ const RELEASE: &str = "https://github.com/zephyrproject-rtos/sdk-ng/releases/tag
 
 macro_rules! part {
     ($file:literal, $size:literal, $sha256:literal, $to:literal) => {
+        part!($file, ".tar.xz", $size, $sha256, $to)
+    };
+    ($file:literal, $end:literal, $size:literal, $sha256:literal, $to:literal) => {
         Part {
             url: concat!(
                 "https://github.com/zephyrproject-rtos/sdk-ng/releases/download/v1.0.1/",
                 $file,
-                ".tar.xz"
+                $end
             ),
             size: $size,
             sha256: $sha256,
@@ -93,13 +100,50 @@ const LINUX_ON_ARM: [Part; 3] = [
     ),
 ];
 
+/// Each archive brings a folder of its own. That of the first one is the SDK,
+/// so the others go into it.
+const WINDOWS: [Part; 4] = [
+    UNPACKER,
+    part!(
+        "zephyr-sdk-1.0.1_windows-x86_64_minimal",
+        ".7z",
+        104_319_274,
+        "17a557e7c6cea5e5c589508fe45a3f26aca4fa2c6153fe3e7b03aeb4b93fea4b",
+        ""
+    ),
+    part!(
+        "toolchain_gnu_windows-x86_64_arm-zephyr-eabi",
+        ".7z",
+        79_217_349,
+        "d08df2e83378dc8d28d0c67ab72d021ca633344b7a2bc053ababf9b8e677aa8d",
+        "zephyr-sdk-1.0.1/gnu"
+    ),
+    part!(
+        "toolchain_gnu_windows-x86_64_riscv64-zephyr-elf",
+        ".7z",
+        130_298_572,
+        "8d816b4452c4e6e08630f7e9837a6cca7d80ec88584e26997f63a4442831003a",
+        "zephyr-sdk-1.0.1/gnu"
+    ),
+];
+
+/// The `tar` of Windows fails at two files with Cyrillic names.
+const UNPACKER: Part = Part {
+    url: platforms::UNPACKER_URL,
+    size: platforms::UNPACKER_SIZE,
+    sha256: platforms::UNPACKER_SHA256,
+    from: "",
+    to: SEVEN_ZIP,
+};
+
 /// None for Macs with Intel processors, which the project does not support any
-/// more, and for Windows, whose archives nothing here can unpack.
+/// more.
 pub(crate) fn sources(os: &str, arch: &str) -> Option<Sources> {
     let parts: &'static [Part] = match (os, arch) {
         ("macos", "aarch64") => &MAC,
         ("linux", "x86_64") => &LINUX,
         ("linux", "aarch64") => &LINUX_ON_ARM,
+        ("windows", "x86_64") => &WINDOWS,
         _ => return None,
     };
     Some(Sources {
@@ -178,6 +222,14 @@ pub fn can_have_riscv(folder: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn windows_can_unpack_its_archives() {
+        let parts = sources("windows", "x86_64").unwrap().parts;
+        assert_eq!(parts[0].to, SEVEN_ZIP);
+        assert!(parts[1..].iter().all(|part| part.url.ends_with(".7z")));
+        assert_eq!(sources("macos", "x86_64"), None);
+    }
 
     #[test]
     fn knows_which_projects_need_riscv() {

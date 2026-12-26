@@ -1007,7 +1007,7 @@ blinkwright images new-key    # a key of your own that signs updates
 
 Without a key of your own, MCUboot signs with one that everybody can download, so anybody could put a program on your device. `new-key` writes `keys/signing.pem`, names it in `sysbuild.conf`, and keeps it out of Git. It never replaces a key. Keep a copy in a safe place: without it, nobody can update devices that have your bootloader. Devices with the old bootloader need the new one once.
 
-The small RISC-V core of an nRF54L gets its program together with the main one. The compiler for Arm cannot build it, so *Project settings → What it needs* offers the *Zephyr compilers* if they are missing. They are 317 MB to download and need 2.5 GB. On Windows, and for a Zephyr that asks for an SDK before version 1, install the Zephyr SDK with the toolchain for RISC-V instead. The main program has to start the small core. If it does not, the build says so, and which line does it.
+The small RISC-V core of an nRF54L gets its program together with the main one. The compiler for Arm cannot build it, so *Project settings → What it needs* offers the *Zephyr compilers* if they are missing. They are about 315 MB to download and need up to 2.7 GB. On a Mac with an Intel processor, and for a Zephyr that asks for an SDK before version 1, install the Zephyr SDK with the toolchain for RISC-V instead. The main program has to start the small core. If it does not, the build says so, and which line does it.
 
 A program for a core with a debug port of its own, such as the network core of an nRF5340, is shown, but Blinkwright cannot write it yet. MCP has `list_images` and `create_signing_key`.
 
