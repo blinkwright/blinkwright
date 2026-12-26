@@ -99,7 +99,7 @@
 | Find connected probes<br><sub>Tested with J-Link, two ST-LINK/V2-1 at once and an ESP32-C6</sub> | [● Done](../crates/probe/src/discovery.rs) | Run control |
 | Identify an STM32 without reset or halt<br><sub>Tested on a NUCLEO-F401RE and a NUCLEO-F031K6 with their ST-LINK</sub> | [● Done](../crates/probe/src/target.rs) | Run control |
 | J-Link: full control<br><sub>SEGGER's library. Tested with the J-Link on an nRF52-DK and an nRF54L15-DK, and with the ST-LINK of three STM32 boards turned into a J-Link. An external J-Link was tried with a Raspberry Pi Pico, not with an STM32</sub> | [● Done](../crates/probe-jlink/src/transport.rs) | Run control |
-| ST-LINK/V2, V2-1, V3: full control<br><sub>Our own driver. ST-LINK/V2-1 passed all checks on three Nucleo and Discovery boards. V2 and V3 wait for a test</sub> | ◐ Preview | Run control |
+| ST-LINK/V2, V2-1, V3: full control<br><sub>Our own driver. ST-LINK/V2-1 passed all checks on three Nucleo and Discovery boards, and an STLINK-V3 on a NUCLEO-C5A3ZG. V2 waits for a test</sub> | ◐ Preview | Run control |
 | Attach to a running program without reset<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](../apps/cli/tests/debugging.rs) | Run control |
 | Window, command line and assistants share one session | [● Done](../apps/cli/tests/debugging.rs) | Run control |
 | Debug on an emulated chip, without a board<br><sub>QEMU, with a demo for the STM32F4. Also an nRF51, boards of Zephyr that QEMU knows, and the ESP32, C3 and S3 with the QEMU of Espressif</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Run control |

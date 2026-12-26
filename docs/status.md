@@ -33,7 +33,7 @@ Windows 11, without the rights of an administrator.
 - The tests of the workspace, the window, and all boards of the table.
 - The [installer](decisions.md#29-the-packages-for-windows-and-linux): it installs, installs over itself, refuses while the window is open, and leaves nothing behind. What it installed passed the checks of `test-board` on a NUCLEO-F401RE, a NUCLEO-F446RE, an nRF54L15-DK and an ESP32-C6 Feather.
 - Version 0.1.0 tells about newer ones on the command line. The installer of 0.2.0 replaced 0.1.0, that of 0.3.0 replaced 0.2.0, and that of 0.3.1 replaced 0.3.0 without its window, as an update starts it. The settings stayed, and 0.3.1 opened. What 0.3.0 installed passed the checks of `test-board` on an ESP32-C6 Feather and an nRF54L15-DK.
-- [Updates](commands.md#newer-versions-of-blinkwright) from a server on the same computer, in the window and on the command line. A changed list was refused, and the version before came back when the installer failed or the new window did not open. A small program took the place of the installer. The first version that 0.3.1 installs by itself is not published yet.
+- [Updates](commands.md#newer-versions-of-blinkwright) from a server on the same computer, in the window and on the command line. A changed list was refused, and the version before came back when the installer failed or the new window did not open. A small program took the place of the installer. The first version that 0.3.1 installs by itself is 0.4.0, which was not tried yet.
 - Blinkwright installed the Arm GNU compiler, CMake, Ninja, clangd, LLVM, ST's drivers for 22 families of STM32, the Pico SDK, ESP-IDF, Zephyr and the nRF Connect SDK. Projects were built with all of them.
 - The options, devices and pins of a Zephyr project were read, changed and built.
 - Zephyr's compilers for a RISC-V core were installed, and built a sample of the nRF Connect SDK 3.4.3 for both cores of an nRF54L15. Both ran on its DK.
@@ -69,8 +69,8 @@ Ten of such projects at fixed versions stand in `projects.toml`. `cargo xtask pr
 
 The [roadmap](roadmap.md) has the work that is left, step by step. The nearest:
 
-1. Try [updates](decisions.md#28-how-blinkwright-updates-itself) on Windows and Linux with the first release after 0.3.1. Sign the [package for Windows](decisions.md#29-the-packages-for-windows-and-linux), and try the one for Linux on a real computer.
-2. An ST-LINK/V2, an STLINK-V3 and an ESP32 with a debug probe on real boards. [hardware.md](hardware.md) lists the boards that wait.
+1. Try [updates](decisions.md#28-how-blinkwright-updates-itself) on Windows and Linux from 0.3.1 to 0.4.0. Sign the [package for Windows](decisions.md#29-the-packages-for-windows-and-linux), and try the one for Linux on a real computer.
+2. An ST-LINK/V2 and an ESP32 with a debug probe on real boards. [hardware.md](hardware.md) lists the boards that wait.
 3. Zephyr: write the program for a core with a debug port of its own, such as in an nRF5340, and try updates over Bluetooth with a paired device on macOS and Linux.
 4. Git with servers on the internet.
 5. Tests on boards by the community, guided by the window, the command line or an assistant, with a report that the user reads before sending it.

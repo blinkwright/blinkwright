@@ -354,7 +354,7 @@ checksum = "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902"
 
 [[package]]
 name = "api"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "probe",
  "serde",
@@ -870,7 +870,7 @@ dependencies = [
 
 [[package]]
 name = "bluetooth"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "btleplug",
  "dbus",
@@ -1217,7 +1217,7 @@ checksum = "e0921b3876b3a1df8a1c9f912e7f94342458022c2e84288015893d83c4d62a79"
 
 [[package]]
 name = "cli"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "api",
  "clap",
@@ -1236,7 +1236,7 @@ dependencies = [
 
 [[package]]
 name = "client"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "api",
  "dunce",
@@ -1839,7 +1839,7 @@ checksum = "66b7e2430c6dff6a955451e2cfc438f09cea1965a9d6f87f7e3b90decc014099"
 
 [[package]]
 name = "engine"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "api",
  "bluetooth",
@@ -2442,7 +2442,7 @@ dependencies = [
 
 [[package]]
 name = "git"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "dunce",
  "getrandom 0.4.4",
@@ -3511,7 +3511,7 @@ dependencies = [
 
 [[package]]
 name = "grammars"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "cc",
  "tree-sitter",
@@ -3533,7 +3533,7 @@ dependencies = [
 
 [[package]]
 name = "gui"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "api",
  "client",
@@ -4453,7 +4453,7 @@ dependencies = [
 
 [[package]]
 name = "language"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "dunce",
  "futures-channel",
@@ -4754,7 +4754,7 @@ dependencies = [
 
 [[package]]
 name = "mcp"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "api",
  "client",
@@ -4772,7 +4772,7 @@ dependencies = [
 
 [[package]]
 name = "mcumgr"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "base64 0.23.1",
  "bluetooth",
@@ -5787,7 +5787,7 @@ dependencies = [
 
 [[package]]
 name = "peripherals"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "roxmltree",
  "tools",
@@ -6118,7 +6118,7 @@ checksum = "e8cf8e6a8aa66ce33f63993ffc4ea4271eb5b0530a9002db8455ea6050c77bfa"
 
 [[package]]
 name = "probe"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "nusb",
  "object 0.41.1",
@@ -6129,7 +6129,7 @@ dependencies = [
 
 [[package]]
 name = "probe-emulator"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "probe",
  "serde_json",
@@ -6138,7 +6138,7 @@ dependencies = [
 
 [[package]]
 name = "probe-esp"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "nusb",
  "probe",
@@ -6147,7 +6147,7 @@ dependencies = [
 
 [[package]]
 name = "probe-jlink"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "libloading 0.9.1",
  "probe",
@@ -6158,7 +6158,7 @@ dependencies = [
 
 [[package]]
 name = "probe-stlink"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "nusb",
  "probe",
@@ -6204,7 +6204,7 @@ dependencies = [
 
 [[package]]
 name = "project"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "dunce",
  "markdown",
@@ -7264,7 +7264,7 @@ dependencies = [
 
 [[package]]
 name = "serial"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "serialport",
 ]
@@ -7289,7 +7289,7 @@ dependencies = [
 
 [[package]]
 name = "settings"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "dunce",
  "serde",
@@ -7533,7 +7533,7 @@ checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
 
 [[package]]
 name = "storage"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "dunce",
  "tempfile",
@@ -7647,7 +7647,7 @@ dependencies = [
 
 [[package]]
 name = "symbols"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "gimli",
  "object 0.41.1",
@@ -7804,7 +7804,7 @@ dependencies = [
 
 [[package]]
 name = "terminal"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "alacritty_terminal",
  "dunce",
@@ -8119,7 +8119,7 @@ checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
 
 [[package]]
 name = "tools"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "dunce",
  "serde",
@@ -8177,7 +8177,7 @@ checksum = "8df9b6e13f2d32c91b9bd719c00d1958837bc7dec474d94952798cc8e69eeec3"
 
 [[package]]
 name = "trace"
-version = "0.3.1"
+version = "0.4.0"
 
 [[package]]
 name = "tracing"
@@ -8443,7 +8443,7 @@ checksum = "8ecb6da28b8a351d773b68d5825ac39017e680750f980f3a1a85cd8dd28a47c1"
 
 [[package]]
 name = "updates"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "aws-lc-rs",
  "client",
@@ -8596,7 +8596,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "versions"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "api",
  "dunce",
@@ -9833,7 +9833,7 @@ checksum = "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9"
 
 [[package]]
 name = "xtask"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "aws-lc-rs",
  "regex",

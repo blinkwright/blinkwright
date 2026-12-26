@@ -2,54 +2,56 @@
 
 Each release and what it brings to those who use Blinkwright. The text of a version becomes its notes on GitHub.
 
-## Next
+## 0.4.0
 
 - **A locked chip is never erased without a question.** Newer chips of Nordic lock themselves when they get power. With a J-Link, only connecting to such a chip erased it: its program was gone, also with **Attach**. Now nothing changes, and Blinkwright asks. **Erase and unlock**, or `blinkwright erase`, opens it again, and an nRF52 then stays open.
-- **Functions come with their parameters.** Choose a suggested function, and its parameters are written too. Tab goes from one to the next.
-- **Problems in the code disturb less.** The explanation appears only when the pointer rests on the problem, and goes away when you type or click.
-- **Change the speed or the port while the serial port is open.** It counts at once, without **Close** and **Open**.
-- **Long texts no longer stop the serial port of a board.** The J-Link of an nRF52-DK left the USB port until its cable was pulled, if somebody sent it more than it could pass on. Blinkwright now sends only as fast as the port is.
-- **The serial port is free again after you close Blinkwright.** Before, other programs could not open it for up to an hour.
-- **New projects go where the last one went.** The first one is suggested in `blinkwright_projects` in your home folder, or beside the project that is open.
-- **No half projects of STM32CubeMX.** If the package for the chip is missing, the page tells so and has a button that opens STM32CubeMX.
-- **On the start page only the recent projects scroll**, so the actions always stay in sight.
-- **Only one dialog at a time.** A question takes the place of the page that asks it, and **Back** leads to it again, as you left it. The help of the editor no longer covers a dialog.
-- **Pages that say first what matters.** Each one begins with how things stand in plain words, and the next step is always at the bottom right. Paths, addresses and technical names are under **Details**, which stays open for those who open it.
-- **Buttons that are easier to read.** They no longer end with dots, and those that add, build, install, remove or choose a file have an icon. Only the next step has the strong colour.
+- **Debug both cores of a Raspberry Pi Pico together**, with a J-Link. They halt and run at the same time, a breakpoint stops both, and **Cores** in the window, or `blinkwright cores`, shows where each one stands. A click looks at the other one. The second core can also be debugged alone, as chip `RP2040_M0_1`.
 - **Update a device over its serial port**, without a debug probe: **Project → Update a Device**, `blinkwright images send`, or an assistant. For programs of Zephyr. One button adds what a project needs for it. Blinkwright sends the new version, restarts the device, and looks whether the new program really runs. Tested on an nRF52-DK and an nRF54L15-DK.
 - **Update a device over Bluetooth**, on the same page or with `blinkwright images send --bluetooth`. For programs of Zephyr that use Bluetooth already. **Take updates over Bluetooth** adds what is missing. An update that was cut off goes on where it stopped. If a connection ends as soon as it began, as it can on Windows and Linux, Blinkwright tries again. If a device answers only after pairing, or has forgotten its pairing, it says so. Tested with macOS, Windows and Linux on an nRF52-DK and an nRF54L15-DK, and with a paired nRF52-DK on Windows.
+- **Run the tests of a Zephyr project** with Twister, Zephyr's own program, under **Project → Tests**, with `blinkwright tests` and by an assistant. No board is needed, because they run on an emulated one. Blinkwright writes a first test, leads to the line where one failed, and never calls it a success if nothing ran.
+- **Run these tests on your own board too.** Choose **Connected board** on the page of the tests, or add `--device`. Blinkwright writes each test with your debug probe. If a test crashes, it says why.
 - **Keep the radio alive at a breakpoint**: a Bluetooth connection stays while the program waits. For projects of Zephyr with a J-Link, under *Project settings → Build and start* or with `blinkwright radio on`. Tested on an nRF52-DK. The probe on the nRF54L15-DK cannot do it.
-- The stack shows which line crashed, also when the crash handler of Zephyr runs already.
-- `blinkwright erase` and **Erase the Chip** open an STM32 with read protection level 1 through an ST-LINK. They promised it, but failed. With a J-Link it worked already. Debugging and uploading now say with both probes that the chip is locked, not that the connection is bad.
 - **Change the option bytes of a real STM32F4**, such as its read and write protection, the brown-out level and the watchdog, with an ST-LINK or a J-Link. Blinkwright first shows what the change does and how to go back, and reads everything again afterwards. Level 2, which locks a chip for ever, is always refused. Tested on an STM32F401RE and an STM32F446RE.
 - **Change the option bytes of nearly all other STM32 too**, with an ST-LINK. ST's own program makes the change. Blinkwright refuses what could lock the chip. Those of the STM32H5, L5, U3, U5 and WBA could not even be read before.
 - **Debug the STM32C5.** Blinkwright did not recognise the chip, and read wrong values while its program slept. Its option bytes can be read too. The STM32H5 has its name at the same place, so it is recognised as well, and names of newer STM32 were added.
-- **Debug both cores of a Raspberry Pi Pico together**, with a J-Link. They halt and run at the same time, a breakpoint stops both, and **Cores** in the window, or `blinkwright cores`, shows where each one stands. A click looks at the other one. The second core can also be debugged alone, as chip `RP2040_M0_1`.
-- **Measuring the stack of a Raspberry Pi Pico no longer disturbs its second core.** It filled the memory where the second core has its stack. The size of the stack is right now too: 2 KB for each core, not 8.
 - **Share an ST-LINK with other programs**, such as STM32CubeProgrammer, through ST's ST-LINK server. Switch it on in the project settings.
-- **Everything for a board also brings the help in the editor.** A computer without clangd got no suggestions and no errors while typing, and nothing said so. Now it is in the list of what a board or project needs.
-- **`printf` works in imported projects of Keil and IAR.** The program was built and ran, but often printed nothing: the text stayed in its memory, or had no way to the serial port. For a project that you imported before, move `CMakeLists.txt`, `CMakePresets.json`, `arm-none-eabi.cmake` and the folder `gcc` away, and import it again.
-- **Read serial ports with parity**, or with 7 data bits or 2 stop bits. Choose the format in the menu of the speed, or add `--format 7E1`. Before, such a text had wrong letters.
-- **Write-protected flash of an STM32F4 stays as it is.** With a J-Link, erasing took the protection away without a word. Now **Erase the Chip** and uploading stop and say which sector is protected.
-- **What you write with the probe is what runs**, also if the device had an update on trial or waiting. Before, MCUboot put another program in its place at the restart, although Blinkwright said `Written and started`. Now Blinkwright cancels that update, and says so.
-- **Run the tests of a Zephyr project** with Twister, Zephyr's own program, under **Project → Tests**, with `blinkwright tests` and by an assistant. No board is needed, because they run on an emulated one. Blinkwright writes a first test, leads to the line where one failed, and never calls it a success if nothing ran.
-- **Run these tests on your own board too.** Choose **Connected board** on the page of the tests, or add `--device`. Blinkwright writes each test with your debug probe. If a test crashes, it says why.
 - **Programs for the small RISC-V core of an nRF54L.** If the compiler for it is missing, the page **What it needs** installs it. Blinkwright writes the programs of both cores together, and says so if nothing starts the second one. Tested on an nRF54L15-DK.
-- **A change of `sysbuild.cmake` counts at the next build.** Zephyr ignored it without a word.
-- **Commands before and after a build are written as in a terminal**, one per line, instead of JSON. They run only after **Allow these commands**.
-- **The linker map can be read.** It shows how full each memory is, then the largest sections. A comparison says what grew most.
-- **Errors with files tell what to do.** When a file cannot be opened, saved or deleted, the message says why, without a number of the system. Warnings about partitions use the names that the page shows.
-- **Saving on Windows no longer fails because a file is busy for a moment**, for example while a virus scanner reads it. Blinkwright tries again for a fraction of a second, and the old content stays if it still cannot save. The message then says that another program may be using the file, not only that a right is missing.
-- **A Zephyr without MCUboot says so**, and has a button that installs it. After a first build that failed early, the next one begins anew.
-- **Cancelling a build stops all of it**, also the compiler calls that had just begun.
+- **All programs of a Zephyr build**, such as the bootloader and those for other cores. *Project → Programs of the Build* also tells whether anybody could update your device, and makes a key of your own. On the command line it is `blinkwright images`.
+- **Only one dialog at a time.** A question takes the place of the page that asks it, and **Back** leads to it again, as you left it. The help of the editor no longer covers a dialog.
+- **Pages that say first what matters.** Each one begins with how things stand in plain words, and the next step is always at the bottom right. Paths, addresses and technical names are under **Details**, which stays open for those who open it.
+- **Buttons that are easier to read.** They no longer end with dots, and those that add, build, install, remove or choose a file have an icon. Only the next step has the strong colour.
 - **A new project begins with boards that fit.** The ones you used lately come first, then two of each large manufacturer that most samples and boards of your installed Zephyr are made for, then the emulator. Chips without a start of their own appear when you search for them. If a board is connected, a button at the top finds out which one it is.
 - **Less to decide in a new project.** Optimization, defines, build profile and probe are under **Advanced**, with defaults that fit.
 - **Clearer names.** **Build** has its word, and **Start debugging** no longer looks like the view *Debug*. What the chip does stands in words beside its light.
 - **Easier to see.** Fields and switches have a stronger outline, and in the light theme the gold is darker.
 - **Every page closes at the same place**, at the bottom right. The settings tell that they save at once. An import shows in one note what to look at later.
+- **New projects go where the last one went.** The first one is suggested in `blinkwright_projects` in your home folder, or beside the project that is open.
+- **On the start page only the recent projects scroll**, so the actions always stay in sight.
+- **Everything for a board also brings the help in the editor.** A computer without clangd got no suggestions and no errors while typing, and nothing said so. Now it is in the list of what a board or project needs.
+- **Functions come with their parameters.** Choose a suggested function, and its parameters are written too. Tab goes from one to the next.
+- **Problems in the code disturb less.** The explanation appears only when the pointer rests on the problem, and goes away when you type or click.
+- **Change the speed or the port while the serial port is open.** It counts at once, without **Close** and **Open**.
+- **Read serial ports with parity**, or with 7 data bits or 2 stop bits. Choose the format in the menu of the speed, or add `--format 7E1`. Before, such a text had wrong letters.
+- **The linker map can be read.** It shows how full each memory is, then the largest sections. A comparison says what grew most.
+- **Commands before and after a build are written as in a terminal**, one per line, instead of JSON. They run only after **Allow these commands**.
+- **What you write with the probe is what runs**, also if the device had an update on trial or waiting. Before, MCUboot put another program in its place at the restart, although Blinkwright said `Written and started`. Now Blinkwright cancels that update, and says so.
+- **Write-protected flash of an STM32F4 stays as it is.** With a J-Link, erasing took the protection away without a word. Now **Erase the Chip** and uploading stop and say which sector is protected.
+- `blinkwright erase` and **Erase the Chip** open an STM32 with read protection level 1 through an ST-LINK. They promised it, but failed. With a J-Link it worked already. Debugging and uploading now say with both probes that the chip is locked, not that the connection is bad.
+- **Long texts no longer stop the serial port of a board.** The J-Link of an nRF52-DK left the USB port until its cable was pulled, if somebody sent it more than it could pass on. Blinkwright now sends only as fast as the port is.
+- **The serial port is free again after you close Blinkwright.** Before, other programs could not open it for up to an hour.
+- **No half projects of STM32CubeMX.** If the package for the chip is missing, the page tells so and has a button that opens STM32CubeMX.
+- The stack shows which line crashed, also when the crash handler of Zephyr runs already.
+- **Measuring the stack of a Raspberry Pi Pico no longer disturbs its second core.** It filled the memory where the second core has its stack. The size of the stack is right now too: 2 KB for each core, not 8.
+- **`printf` works in imported projects of Keil and IAR.** The program was built and ran, but often printed nothing: the text stayed in its memory, or had no way to the serial port. For a project that you imported before, move `CMakeLists.txt`, `CMakePresets.json`, `arm-none-eabi.cmake` and the folder `gcc` away, and import it again.
+- **A change of `sysbuild.cmake` counts at the next build.** Zephyr ignored it without a word.
+- **Errors with files tell what to do.** When a file cannot be opened, saved or deleted, the message says why, without a number of the system. Warnings about partitions use the names that the page shows.
+- **Saving on Windows no longer fails because a file is busy for a moment**, for example while a virus scanner reads it. Blinkwright tries again for a fraction of a second, and the old content stays if it still cannot save. The message then says that another program may be using the file, not only that a right is missing.
+- **A Zephyr without MCUboot says so**, and has a button that installs it. After a first build that failed early, the next one begins anew.
+- **Cancelling a build stops all of it**, also the compiler calls that had just begun.
 - **The Raspberry Pi Pico blinks with Zephyr too.** A new project did not offer it, because the board describes its light in a shared file.
-- **All programs of a Zephyr build**, such as the bootloader and those for other cores. *Project → Programs of the Build* also tells whether anybody could update your device, and makes a key of your own. On the command line it is `blinkwright images`.
 - **Devices and pins work with older versions of Zephyr too**, such as the one in the nRF Connect SDK 3.4.2.
+
+The [tested boards](https://github.com/blinkwright/blinkwright/blob/main/docs/status.md) are those that were really tried.
 
 ## 0.3.1
 
