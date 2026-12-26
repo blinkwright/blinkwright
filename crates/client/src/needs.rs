@@ -119,6 +119,7 @@ fn zephyr(folder: &Path, project: &Project, compiler: Option<&Path>) -> Needs {
         checks[0].name.clone_from(&used.name);
         checks[0].detected_version = None;
     }
+    checks.push(setup::editor());
     // Any other version may do, so this one is only an advice.
     let named = versions.named.as_ref().filter(|id| {
         let is_used = versions.used.as_ref().is_some_and(|used| used.id == **id);
@@ -226,6 +227,7 @@ fn other(folder: &Path, project: &Project, compiler: Option<&Path>) -> Needs {
         return needs;
     }
     needs.checks.extend(debuggers(folder, project));
+    needs.checks.push(setup::editor());
     needs
 }
 
@@ -400,9 +402,10 @@ mod tests {
             folder.write("blinkwright.toml", &text);
             let (tool, names) = folder.names();
             assert_eq!(tool, "a makefile");
+            assert_eq!(names.last().unwrap(), Tool::Clangd.name());
             // Depends on this computer.
             let rules = Tool::ProbeRules.name();
-            names[2..]
+            names[2..names.len() - 1]
                 .iter()
                 .filter(|name| *name != rules)
                 .cloned()

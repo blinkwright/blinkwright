@@ -455,5 +455,8 @@ Keep direct USB debug and ST's installed CLI for STM32 programming with verifica
 - **The watchdog is frozen first.** Started by an option, it resets the chip in the middle of the change.
 - **Write protection counts for every probe.** The library of SEGGER removes it by itself when it erases. Blinkwright looks before, and refuses.
 - **Other families get a list of what is allowed**, not of what is forbidden: supply level, watchdogs, resets in sleep, write protection. Read protection only where the chip has the three usual levels and no lock is set beside it. A test goes through all files of ST.
+- **Level 1 only where it opens again.** With TrustZone or a key of the manufacturer (OEM key), a protected chip stays closed for those who do not have the key. So Blinkwright reads both first. The rule comes from the drivers and headers of ST, not from its program, which does not show these keys.
+- **Two sources of ST are compared.** Place and width of 549 options of 46 chips stand in the files of STM32CubeProgrammer and in the headers of ST. They agree, except for the STM32G0B1, where two names are mixed up. These two are only shown.
+- **No warning that a chip was not tried.** Nobody can own all STM32, and the user cannot do anything with it. The question before a change says what is lost and how to go back. What was tried stands in [hardware.md](hardware.md), and only there.
 - **Nobody believes a report.** ST's program says that it succeeded also if it knows no such option, so Blinkwright reads all of them again.
 - **Not through a J-Link.** ST's program can use one, but SEGGER's library could then update the probe without a question.

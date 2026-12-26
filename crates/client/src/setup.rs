@@ -110,6 +110,7 @@ impl Check {
             (Some(_), Tool::ZephyrCompilers) => Some("blinkwright install zephyr-compilers"),
             (Some(_), Tool::PicoTools) => Some("blinkwright install pico-tools"),
             (Some(_), Tool::EspEmulator) => Some("blinkwright install esp-emulator"),
+            (Some(_), Tool::Clangd) => Some("blinkwright install clangd"),
             (Some(_), Tool::ProbeRules) => Some("blinkwright install probe-rules"),
             (Some(_), Tool::StProgrammer) => {
                 Some("blinkwright install st-programmer --accept-licence")
@@ -305,6 +306,7 @@ pub fn inspect_chip(chip: &CubeChip, compiler: Option<&Path>) -> Vec<Check> {
     list.push(host(Tool::StProgrammer, "ST-LINK flash"));
     list.push(host(Tool::JLink, "J-Link alternative"));
     list.extend(rights(ST));
+    list.push(editor());
     list
 }
 
@@ -449,16 +451,24 @@ fn missing_drivers(workspace: &Path, manufacturer: &str) -> Option<String> {
 }
 
 pub fn inspect(folder: &Path, starter: &Starter, compiler: Option<&Path>) -> Vec<Check> {
-    match starter.system() {
+    let mut list = match starter.system() {
         System::Other => bare(starter, compiler),
         System::Zephyr => zephyr(folder, compiler),
         System::Pico => pico(compiler),
         System::EspIdf => {
             let mut list = esp_idf(starter.chip);
             list.extend(rights(ESPRESSIF));
-            list
+            return list;
         }
-    }
+    };
+    list.push(editor());
+    list
+}
+
+/// Without it, the editor suggests nothing and shows no errors. A computer that
+/// has nothing yet lacks it too. ESP-IDF brings its own.
+pub(crate) fn editor() -> Check {
+    Check::host(Tool::Clangd, "editor", None)
 }
 
 fn bare(starter: &Starter, compiler: Option<&Path>) -> Vec<Check> {
@@ -659,6 +669,9 @@ mod tests {
         let board = checks("nucleo-f401re");
         assert!(board.iter().any(|c| c.name == "STM32CubeProgrammer"));
         assert!(!board.iter().any(|c| c.name == "QEMU"));
+        let editor = board.iter().find(|c| c.name == "clangd").unwrap();
+        assert!(!editor.is_missing(), "a project is built without it");
+        assert!(editor.found || editor.package.is_some());
         for (id, compiler) in [
             ("esp32", "xtensa-esp-elf-gcc"),
             ("esp32c6-feather", "riscv32-esp-elf-gcc"),

@@ -225,6 +225,7 @@ fn reason(check: &Check) -> &str {
         "build" if check.name == "Pico tools" => "Raspberry Pi’s programs that finish the build",
         "build" => "Builds your program",
         "rights" => "Lets you use the board without being an administrator",
+        "editor" => "Completes your code and shows mistakes while you type",
         "ST-LINK flash" => "Writes the program with an ST-LINK",
         "J-Link alternative" | "J-Link debug" => "Only if you use a J-Link",
         "debug" => "Runs and debugs the program",

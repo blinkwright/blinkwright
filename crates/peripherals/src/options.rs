@@ -55,6 +55,18 @@ impl Words<'_> {
             .entry(address)
             .or_insert_with(|| (self.read)(address))
     }
+
+    /// Some conditions name an address inside of a word.
+    fn anywhere(&mut self, address: u32) -> Option<u32> {
+        let shift = address % 4 * 8;
+        let low = self.get(address / 4 * 4)? >> shift;
+        if shift == 0 {
+            return Some(low);
+        }
+        // The mask may not need the next word, which can be missing.
+        let next = self.get((address / 4 + 1) * 4).unwrap_or(0);
+        Some(low | next << (32 - shift))
+    }
 }
 
 /// `read` gets a word of the chip, or nothing if that failed.
@@ -74,15 +86,24 @@ pub fn read_options(content: &str, read: &mut dyn FnMut(u32) -> Option<u32>) -> 
             .unwrap_or_default(),
         ..Options::default()
     };
-    let banks = root
-        .descendants()
-        .filter(|node| {
-            node.has_tag_name("Peripheral")
-                && text(*node, "Name").as_deref() == Some("Option Bytes")
-        })
-        .flat_map(|node| elements(node, "Bank"))
-        .filter(|bank| bank.attribute("interface") != Some("Bootloader"));
-    for category in banks.flat_map(|bank| elements(bank, "Category")) {
+    let places = root.descendants().filter(|node| {
+        node.has_tag_name("Peripheral") && text(*node, "Name").as_deref() == Some("Option Bytes")
+    });
+    let mut banks = Vec::new();
+    for place in places {
+        banks.extend(elements(place, "Bank"));
+        // Newer families have a list of banks for each variant, because with
+        // TrustZone the same registers are at another address.
+        for variant in elements(place, "Configuration") {
+            match applies(variant, kind.as_deref()) {
+                Some(true) => banks.extend(elements(variant, "Bank")),
+                Some(false) => {}
+                None => found.incomplete = true,
+            }
+        }
+    }
+    banks.retain(|bank| bank.attribute("interface") != Some("Bootloader"));
+    for category in banks.iter().flat_map(|bank| elements(*bank, "Category")) {
         let name = text(category, "Name").unwrap_or_default();
         for field in elements(category, "Field") {
             for bits in field.descendants().filter(|n| n.has_tag_name("Bit")) {
@@ -138,7 +159,7 @@ fn configuration(root: Node, words: &mut Words) -> Option<String> {
                     if mask? == 0 {
                         return None;
                     }
-                    fits &= words.get(address?)? & mask? == value?;
+                    fits &= words.anywhere(address?)? & mask? == value?;
                 }
                 _ => {}
             }
@@ -150,9 +171,9 @@ fn configuration(root: Node, words: &mut Words) -> Option<String> {
     None
 }
 
-/// Whether the variant has these bits. Nothing if the variant is not known.
-fn applies(bits: Node, kind: Option<&str>) -> Option<bool> {
-    let Some(list) = bits.attribute("config") else {
+/// Whether the variant has these bits, or this list of banks. Nothing if the variant is not known.
+fn applies(part: Node, kind: Option<&str>) -> Option<bool> {
+    let Some(list) = part.attribute("config") else {
         return Some(true);
     };
     let kind = kind?;
@@ -171,6 +192,8 @@ fn option(field: Node, bits: Node, words: &mut Words) -> Option<OptionByte> {
     }
     let value = (words.get(address)? >> bit) & (u32::MAX >> (32 - width));
     let name = text(bits, "Name")?;
+    // ST's program takes the name without the remark that some files have there.
+    let name = name.split(" (").next().unwrap_or_default().to_owned();
     let values = elements(bits, "Values").next();
     let per_bit = values.is_some_and(|v| v.attribute("ByBit") == Some("true"));
     let named = values.filter(|_| !per_bit).into_iter();
@@ -295,12 +318,12 @@ mod tests {
             <Configuration number="0x0"><Mode>{conditions}
               <ReadRegister address="0x100" mask="0x80000000" value="0x0"/></Mode></Configuration>
             <Configuration number="0xA"><Mode>
-              <ReadRegister address="0x100" mask="0x80000000" value="0x80000000"/></Mode></Configuration>
+              <ReadRegister address="0x102" mask="0x00008000" value="0x8000"/></Mode></Configuration>
             </Interface></Configurations>
             <Peripherals><Peripheral><Name>Option Bytes</Name>
             <Bank interface="JTAG_SWD"><Category><Name>Protection</Name>
             <Field><Parameters address="0x100"/><AssignedBits>
-              <Bit><Name>RDP</Name><BitOffset>0x8</BitOffset><BitWidth>0x8</BitWidth><Access>RW</Access>
+              <Bit><Name>RDP (Present only here)</Name><BitOffset>0x8</BitOffset><BitWidth>0x8</BitWidth><Access>RW</Access>
                 <Values><Val value="0xAA">Level 0,  no protection</Val><Val value="0xBB">or any value other than 0xAA and 0xCC: Level 1, x</Val><Val value="0xCC">Level 2</Val></Values></Bit>
               <Bit config="0,2"><Name>WRP</Name><BitOffset>0x10</BitOffset><BitWidth>0x4</BitWidth><Access>RW</Access>
                 <Values ByBit="true"><Val value="0x0">protected</Val><Val value="0x1">open</Val></Values></Bit>
@@ -311,6 +334,14 @@ mod tests {
               <Bit><Name>START</Name><BitOffset>0x0</BitOffset><BitWidth>0x10</BitWidth><Access>R</Access>
                 <Values><Equation multiplier="0x8" offset="0x08000000"/></Values></Bit>
             </AssignedBits></Field></Category></Bank>
+            <Configuration config="0"><Bank interface="JTAG_SWD"><Category><Name>Open</Name>
+            <Field><Parameters address="0x104"/><AssignedBits>
+              <Bit><Name>LEVEL</Name><BitOffset>0x4</BitOffset><BitWidth>0x4</BitWidth><Access>RW</Access></Bit>
+            </AssignedBits></Field></Category></Bank></Configuration>
+            <Configuration config="10"><Bank interface="JTAG_SWD"><Category><Name>Secure</Name>
+            <Field><Parameters address="0x200"/><AssignedBits>
+              <Bit><Name>LEVEL</Name><BitOffset>0x4</BitOffset><BitWidth>0x4</BitWidth><Access>RW</Access></Bit>
+            </AssignedBits></Field></Category></Bank></Configuration>
             <Bank interface="Bootloader"><Category><Name>Other</Name></Category></Bank>
             </Peripheral></Peripherals></Device></Root>"#
         )
@@ -338,6 +369,8 @@ mod tests {
         let all = options.groups[0].options.iter();
         let writable: Vec<_> = all.map(|option| option.writable).collect();
         assert_eq!(writable, [true, true, false]);
+        // With TrustZone, the other list counts, and its register is not here.
+        assert!(read("", 0x800D_AA00).incomplete);
         assert!(!options.incomplete);
         assert_eq!(
             list(&options),
@@ -345,6 +378,7 @@ mod tests {
                 ("RDP", 0xAA, "Level 0, no protection"),
                 ("WRP", 0xD, "protected: 1; open: 0, 2, 3"),
                 ("START", 0x20, "0x08000100"),
+                ("LEVEL", 2, ""),
             ]
         );
     }

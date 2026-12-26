@@ -275,9 +275,9 @@ Checks report `detected_version` from local Zephyr and ESP-IDF metadata when ava
 
 The check uses local paths and settings without running SDK scripts. Found tools may still need configuration or compatible versions. Missing tools do not block creation. The JSON report includes vendor links, known download sizes and available install commands.
 
-The last page of a new project lists what the board needs, with sizes. **Install all** brings the compiler, CMake, Ninja, STM32CubeProgrammer and, if the project needs them, ST's drivers or the Pico SDK in one step, for your user only. STM32CubeProgrammer has a licence of ST. Its text is shown first, and you can also install only the others. The page notices by itself when a program from a website, such as the J-Link software, is there. Then **Create and build** is ready.
+The last page of a new project lists what the board needs, with sizes. **Install all** brings the compiler, CMake, Ninja, clangd for the help in the editor, STM32CubeProgrammer and, if the project needs them, ST's drivers or the Pico SDK in one step, for your user only. STM32CubeProgrammer has a licence of ST. Its text is shown first, and you can also install only the others. The page notices by itself when a program from a website, such as the J-Link software, is there. Then **Create and build** is ready.
 
-On the command line, `blinkwright install --board nucleo-f446re` does the same. It leaves out STM32CubeProgrammer. Read its licence with `blinkwright install st-programmer`, and accept it with `blinkwright install st-programmer --accept-licence`. An assistant cannot accept it over MCP.
+On the command line, `blinkwright install --board nucleo-f446re` does the same. It leaves out STM32CubeProgrammer until you accept its licence: read it with `blinkwright install st-programmer`, and add `--accept-licence`. An assistant cannot accept it over MCP.
 
 `blinkwright install --board emulator` installs all missing managed packages for that starter. The command prints a fresh check. An empty managed list downloads nothing. The report can still show missing external dependencies. `starters --board ID --json` includes the managed package ID, source URL and SHA-256 digest.
 
@@ -1130,13 +1130,24 @@ If a program writes past the end of a block, it destroys the size of the next on
 
 To tell some variants of the STM32H7 apart, a register would have to be written first. Blinkwright does not do that, and says that some are missing.
 
-| Chip | What changes the option bytes | Tried on |
-| --- | --- | --- |
-| STM32F4 | Blinkwright, with an ST-LINK or a J-Link | STM32F401RE, STM32F446RE |
-| Emulated STM32F405 and F407 | Blinkwright. They are new after each start | |
-| Other STM32 | STM32CubeProgrammer, only with an ST-LINK | No chip of these families yet. The way itself was tried with an STM32F401RE |
+| Chip | What changes the option bytes |
+| --- | --- |
+| STM32F4 | Blinkwright, with an ST-LINK or a J-Link |
+| Emulated STM32F405 and F407 | Blinkwright. They are new after each start |
+| Other STM32 | STM32CubeProgrammer, only with an ST-LINK |
 
-Before each change of another family, Blinkwright says that it was not tried. What a chip does not have in the usual form can only be read. That is so for the read protection of the STM32F1, of the STM32H7, and of chips with TrustZone or an active boot lock, and for all options of the STM32WB0.
+[hardware.md](hardware.md) tells on which boards this was tried.
+
+| Family | Supply, watchdogs, resets | Write protection | Read protection |
+| --- | --- | --- | --- |
+| F0, F2, F3, F4, F7, G0, G4, C0, L0, L1, L4, U0, WB, WL | Yes | Yes, except some L0 and L1 | Yes, without an active boot lock |
+| L5, U3, U5, WBA | Yes | Yes, if it is not locked | Yes, if TrustZone is off and no OEM key is set |
+| H5, G5 | Yes, as long as the product state is *Open* | No | No |
+| H7, C5, V8, WL4 | Yes | Some | No |
+| F1 | Yes | Some | No |
+| WB0, WL3, N6, MP1, MP2 | No | No | No |
+
+On an STM32G0B1 and G0C1, the levels `BORR_LEV` and `BORF_LEV` are only shown, because ST's program has their names the wrong way round.
 
 ```
 blinkwright options set BOR_LEV=0                      Shows what would happen, and a code

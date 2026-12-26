@@ -14,6 +14,10 @@ use crate::{Result, error};
 const READ_PROTECTION: &str = "RDP";
 const OPEN: u32 = 0xAA;
 const PROTECTED: u32 = 0xBB;
+/// Level 1 in the files of ST for the families with TrustZone.
+const PROTECTED_LATER: u32 = 0xDC;
+/// The state of a new STM32H5 or a later family with states.
+const OPEN_PRODUCT: u32 = 0xED;
 const LOCKED: u32 = 0xCC;
 /// The STM32F4, whose option bytes ST describes in the same way for all chips.
 const FAMILY: [u16; 10] = [
@@ -43,9 +47,20 @@ pub(crate) fn way(device_id: u16) -> Way {
     }
 }
 
+/// ST's file for the STM32G0B1 has the names of these two the wrong way round.
+/// Its headers and all other STM32G0 say so. The program would set the other
+/// one, and reading back with the same file would not show it.
+pub(crate) fn is_mixed_up(device_id: u16, name: &str) -> bool {
+    device_id == 0x467 && ["BORR_LEV", "BORF_LEV"].contains(&name)
+}
+
 /// Whether an option of this chip may be changed at all.
 pub(crate) fn may_change(way: Way, chip: &OptionBytes, option: &OptionByte) -> bool {
     let name = option.name.as_str();
+    // Such a chip can be past the state in which a debugger may change it back.
+    if value(chip, "PRODUCT_STATE").is_some_and(|state| state != OPEN_PRODUCT) {
+        return false;
+    }
     match way {
         Way::Own => {
             name == READ_PROTECTION
@@ -63,9 +78,9 @@ pub(crate) fn may_change(way: Way, chip: &OptionBytes, option: &OptionByte) -> b
 
 /// The beginnings of the names of other families, without their underscores.
 /// ST writes the same option in several ways.
-const HARMLESS: [&str; 13] = [
+const HARMLESS: [&str; 14] = [
     "BORLEV", "BOREN", "BORFLEV", "BORRLEV", "WDGSW", "WWDGSW", "IWDGSW", "IWDG1SW", "IWDG2SW",
-    "IWDGST", "IWDGFZ", "NRSTST", "NRSTSHDW",
+    "IWDGST", "IWDG1ST", "IWDGFZ", "NRSTST", "NRSTSHDW",
 ];
 /// With one of these set, a protected chip may never open again, or ST has a
 /// protection of another kind for it.
@@ -86,23 +101,67 @@ fn all(chip: &OptionBytes) -> impl Iterator<Item = &OptionByte> {
     chip.groups.iter().flat_map(|group| &group.options)
 }
 
+fn has_locks(chip: &OptionBytes) -> bool {
+    all(chip).any(|other| {
+        let short = short(&other.name);
+        other.value != 0 && (short == "ESE" || LOCKS.iter().any(|lock| short.contains(lock)))
+    })
+}
+
 /// Levels 0, 1 and 2 as in most families, and nothing that makes level 1 worse.
 fn is_simple_protection(chip: &OptionBytes, option: &OptionByte) -> bool {
     let has = |value| option.choices.iter().any(|choice| choice.value == value);
-    let has_locks = all(chip).any(|other| {
-        let short = short(&other.name);
-        other.value != 0 && (short == "ESE" || LOCKS.iter().any(|lock| short.contains(lock)))
-    });
     let is_usual = option.width == 8 && has(OPEN) && has(PROTECTED) && option.choices.len() <= 3;
-    is_usual && !has_locks && !chip.incomplete
+    is_usual && !has_locks(chip) && !chip.incomplete
 }
 
-/// Such as `WRP0`, `nWRP8` or `WRP1A_STRT`.
+/// Families with TrustZone, whose level 1 opens again like that of the others
+/// while TrustZone is off and nobody has set a key. Compared with the drivers
+/// and headers of ST: STM32U3, U5, L5 and WBA.
+const WITH_KEYS: [u16; 13] = [
+    0x42A, 0x42B, 0x42C, 0x42D, 0x454, 0x455, 0x476, 0x481, 0x482, 0x472, 0x492, 0x4B0, 0x4B2,
+];
+/// The status of their flash. Two bits tell that a key is set, and an STM32L5
+/// has no keys and zeros there.
+pub(crate) const KEY_STATUS: u32 = 0x4002_2020;
+const KEYS: u32 = 0b11 << 18;
+
+pub(crate) fn can_have_keys(device_id: u16) -> bool {
+    WITH_KEYS.contains(&device_id)
+}
+
+/// Whether the read protection of such a family opens again. `status` is the
+/// word at [`KEY_STATUS`].
+pub(crate) fn opens_without_key(chip: &OptionBytes, option: &OptionByte, status: u32) -> bool {
+    option.name == READ_PROTECTION
+        && option.width == 8
+        && level_1(option) == PROTECTED_LATER
+        && status & KEYS == 0
+        && value(chip, "TZEN") == Some(0)
+        && !has_locks(chip)
+        && !chip.incomplete
+}
+
+/// Every value but those of the other levels is level 1. ST's program knows
+/// only the one in its file.
+fn level_1(option: &OptionByte) -> u32 {
+    let has = |value| option.choices.iter().any(|choice| choice.value == value);
+    if has(PROTECTED_LATER) && !has(PROTECTED) {
+        PROTECTED_LATER
+    } else {
+        PROTECTED
+    }
+}
+
+/// Such as `WRP0`, `nWRP8`, `WRP1A_STRT` or `WRPA_PEND`.
 fn is_write_protection(name: &str) -> bool {
     let rest = name.trim_start_matches('n').strip_prefix("WRP");
     rest.is_some_and(|rest| {
         let (start, end) = rest.split_once('_').unwrap_or((rest, ""));
-        start.starts_with(|c: char| c.is_ascii_digit())
+        let number = start.trim_end_matches(['A', 'B']);
+        !start.is_empty()
+            && number.len() + 1 >= start.len()
+            && number.chars().all(|c| c.is_ascii_digit())
             && ["", "STRT", "END", "PSTRT", "PEND"].contains(&end)
     })
 }
@@ -166,7 +225,7 @@ pub(crate) fn plan(
         erases: target == Some(OPEN),
         // A chip that was protected does not get its program back.
         back: back.collect(),
-        back_erases: target == Some(PROTECTED),
+        back_erases: target.is_some_and(|level| level != OPEN),
         steps,
     })
 }
@@ -202,12 +261,15 @@ fn check(now: &OptionBytes, option: &OptionByte, value: u32) -> Result<()> {
     }
     if name == READ_PROTECTION {
         return match value {
-            OPEN | PROTECTED => Ok(()),
+            _ if value == OPEN || value == level_1(option) => Ok(()),
             LOCKED => error(
                 "0xCC is protection level 2. It locks the chip for ever, so Blinkwright never \
                  sets it",
             ),
-            _ => error("use 0xAA for no protection, or 0xBB for level 1"),
+            _ => error(format!(
+                "use 0xAA for no protection, or {:#04X} for level 1",
+                level_1(option)
+            )),
         };
     }
     // With PCROP the same bits mean the opposite, and there is no simple way back.
@@ -295,14 +357,7 @@ fn effects(steps: &[OptionStep], way: Way) -> Vec<OptionEffect> {
             _ => continue,
         });
     }
-    if way == Way::Program {
-        list.push((
-            Warning,
-            "Not tried yet with this family of chips",
-            "ST's own program makes the change, and Blinkwright reads the result.",
-        ));
-    }
-    let protects = |step: &OptionStep| step.name == READ_PROTECTION && step.to == PROTECTED;
+    let protects = |step: &OptionStep| step.name == READ_PROTECTION && step.to != OPEN;
     if way == Way::Program && steps.iter().any(protects) {
         list.push((
             Note,
@@ -506,6 +561,8 @@ mod tests {
             ("nBOOT0", 1, 1),
             ("PCROP_RDP", 1, 0),
             ("WRPSGn1", 32, 0),
+            ("WRP1SGn1", 32, 0),
+            ("WRPB_PEND", 7, 0),
             ("BOOT_LOCK", 1, 0),
         ]);
         let can = [
@@ -515,6 +572,7 @@ mod tests {
             "nRST_SHDW",
             "WRP1A_STRT",
             "nWRP8",
+            "WRPB_PEND",
         ];
         assert_eq!(names(&chip), can);
         let refuse = super::plan(&chip, &change(&[("RDP", 0xCC)]), Way::Program, |_, _| None);
@@ -524,11 +582,6 @@ mod tests {
         });
         let plan = plan.unwrap();
         assert_eq!(plan.steps[0].to_meaning.as_deref(), Some("2.0 V"));
-        assert!(
-            plan.effects
-                .iter()
-                .any(|one| one.headline.contains("Not tried"))
-        );
     }
 
     #[test]
@@ -546,6 +599,49 @@ mod tests {
             names,
             [&parts[..], &[("WRP1A_END", 9), ("BOR_LEV", 2)]].concat()
         );
+    }
+
+    #[test]
+    fn a_chip_with_trustzone_is_protected_only_if_it_opens_without_a_key() {
+        let opens = |list: &[(&str, u32, u32)], status| {
+            let mut chip = other(list);
+            chip.groups[0].options[0].choices = [OPEN, PROTECTED_LATER]
+                .map(|value| OptionChoice {
+                    value,
+                    meaning: String::new(),
+                })
+                .to_vec();
+            opens_without_key(&chip, &chip.groups[0].options[0], status)
+        };
+        let new = [("RDP", 8, OPEN), ("TZEN", 1, 0), ("BOOT_LOCK", 1, 0)];
+        assert!(opens(&new, 0) && opens(&new, 1));
+        assert!(!opens(&new, 1 << 18) && !opens(&new, 1 << 19));
+        assert!(!opens(&[("RDP", 8, OPEN), ("TZEN", 1, 1)], 0));
+        assert!(!opens(&[("RDP", 8, OPEN)], 0), "TrustZone is not known");
+        let locked = [("RDP", 8, OPEN), ("TZEN", 1, 0), ("BOOT_LOCK", 1, 1)];
+        assert!(!opens(&locked, 0));
+
+        let mut chip = other(&new);
+        let option = &mut chip.groups[0].options[0];
+        (option.changeable, option.choices[1].value) = (true, PROTECTED_LATER);
+        let plan = |value| {
+            super::plan(&chip, &change(&[("RDP", value)]), Way::Program, |_, _| None)
+                .map_err(|error| error.to_string())
+        };
+        let protected = plan(PROTECTED_LATER).unwrap();
+        assert!(protected.back_erases && !protected.erases);
+        assert!(plan(PROTECTED).unwrap_err().contains("0xDC"));
+        assert!(plan(0x55).unwrap_err().contains("0xDC"));
+        assert!(plan(LOCKED).unwrap_err().contains("for ever"));
+    }
+
+    #[test]
+    fn a_product_that_is_not_open_stays_as_it_is() {
+        for (state, can) in [(OPEN_PRODUCT, true), (0x17, false), (0x72, false)] {
+            let chip = other(&[("PRODUCT_STATE", 8, state), ("BOR_LEV", 2, 0)]);
+            assert_eq!(chip.groups[0].options[1].changeable, can, "{state:#x}");
+            assert!(!chip.groups[0].options[0].changeable);
+        }
     }
 
     #[test]

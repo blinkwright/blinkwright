@@ -22,10 +22,11 @@ struct Look {
 const TRIES: usize = 20;
 
 impl Look {
-    /// The word with the read protection always has a bit that is set.
+    /// The word with the protection always has a bit that is set.
     fn is_asleep(&self) -> bool {
         let mut all = self.bytes.groups.iter().flat_map(|group| &group.options);
-        let protection = all.find(|option| option.name == "RDP");
+        let protection =
+            all.find(|option| ["RDP", "PRODUCT_STATE"].contains(&option.name.as_str()));
         protection.is_some_and(|option| self.words.get(&option.address) == Some(&0))
     }
 
@@ -134,8 +135,16 @@ fn look_once(probe: &mut dyn Probe) -> Result<Look> {
     };
     let mut bytes = answer(options);
     let before = bytes.clone();
+    let keys = option_plan::can_have_keys(id).then(|| key_status(probe, &before));
+    let keys = keys.flatten();
     for option in bytes.groups.iter_mut().flat_map(|group| &mut group.options) {
-        option.changeable &= can && option_plan::may_change(way, &before, option);
+        let opens = keys.is_some_and(|keys| option_plan::opens_without_key(&before, option, keys));
+        if opens {
+            // Level 0.5 is only for TrustZone.
+            option.choices.retain(|choice| choice.value != 0x55);
+        }
+        let may = opens || option_plan::may_change(way, &before, option);
+        option.changeable &= can && may && !option_plan::is_mixed_up(id, &option.name);
     }
     Ok(Look {
         bytes,
@@ -143,6 +152,16 @@ fn look_once(probe: &mut dyn Probe) -> Result<Look> {
         file: file_content,
         words,
     })
+}
+
+/// Asleep, a chip would say that no key is set. So the word with the read
+/// protection must still be there afterwards.
+fn key_status(probe: &mut dyn Probe, bytes: &OptionBytes) -> Option<u32> {
+    let mut all = bytes.groups.iter().flat_map(|group| &group.options);
+    let address = all.find(|option| option.name == "RDP")?.address;
+    let status = probe.read_u32(option_plan::KEY_STATUS).ok()?;
+    let word = probe.read_u32(address).ok()?;
+    (word != 0).then_some(status)
 }
 
 /// Refuses to write where the user has protected the flash. `files` are to be
@@ -228,7 +247,67 @@ fn one(option: peripherals::OptionByte) -> OptionByte {
 mod tests {
     use super::*;
 
-    /// Reads all files of ST as if a new chip had these options.
+    /// The words of a new chip in each of the variants that a file has.
+    fn new_chips(content: &str) -> Vec<HashMap<u32, u32>> {
+        let number = |text: &str| {
+            let text = text.trim();
+            match text.strip_prefix("0x") {
+                Some(digits) => u32::from_str_radix(digits, 16).ok(),
+                None => text.parse().ok(),
+            }
+        };
+        let document = roxmltree::Document::parse(content).unwrap();
+        let all = |name| document.descendants().filter(move |n| n.has_tag_name(name));
+        let mut factory = HashMap::new();
+        for field in all("Field") {
+            let place = field.children().find(|n| n.has_tag_name("Parameters"));
+            let address = place.and_then(|n| number(n.attribute("address")?));
+            for bits in field.descendants().filter(|n| n.has_tag_name("Bit")) {
+                let text = |name| {
+                    let node = bits.children().find(|n| n.has_tag_name(name));
+                    node.and_then(|n| n.text())
+                };
+                let open = match text("Name").unwrap_or_default().trim() {
+                    "RDP" => 0xAA,
+                    "PRODUCT_STATE" => 0xED,
+                    // Set, the write protection can be changed.
+                    name if name.starts_with("UNLOCK") => 1,
+                    _ => text("DefaultVal").and_then(number).unwrap_or(0),
+                };
+                if let (Some(address), Some(bit)) = (address, text("BitOffset").and_then(number)) {
+                    let word = factory.entry(address + bit / 32 * 4).or_insert(0);
+                    *word |= open.checked_shl(bit % 32).unwrap_or(0);
+                }
+            }
+        }
+        for condition in all("ReadRegister") {
+            if let Some(address) = condition.attribute("address").and_then(number) {
+                factory.entry(address / 4 * 4).or_insert(0);
+            }
+        }
+        let variants = all("Interface").filter(|n| n.attribute("name") != Some("Bootloader"));
+        let variants = variants.flat_map(|n| n.children().filter(|n| n.is_element()));
+        let mut chips: Vec<_> = variants
+            .map(|variant| {
+                let mut words = factory.clone();
+                for n in variant
+                    .descendants()
+                    .filter(|n| n.has_tag_name("ReadRegister"))
+                {
+                    let [address, mask, value] = ["address", "mask", "value"]
+                        .map(|name| n.attribute(name).and_then(number).unwrap_or(0));
+                    let word = words.entry(address / 4 * 4).or_insert(0);
+                    let shift = address % 4 * 8;
+                    *word = *word & !(mask << shift) | value << shift;
+                }
+                words
+            })
+            .collect();
+        chips.push(factory);
+        chips
+    }
+
+    /// Looks at each family of ST, with each of its variants, as a new chip.
     #[test]
     fn no_file_of_st_offers_what_is_for_ever() {
         for path in tools::option_byte_files() {
@@ -239,35 +318,63 @@ mod tests {
             let Ok(id) = u16::from_str_radix(number, 16) else {
                 continue;
             };
-            let way = option_plan::way(id);
-            let Ok(options) = peripherals::read_options(&content, &mut |_| Some(0xFFFF_AAAA))
-            else {
-                continue;
-            };
-            let bytes = answer(options);
-            let all = bytes.groups.iter().flat_map(|group| &group.options);
-            let mut names = Vec::new();
-            for option in
-                all.filter(|one| one.changeable && option_plan::may_change(way, &bytes, one))
-            {
-                assert!(option.name != "RDP" || option.choices.len() == 2, "{id:#x}");
-                names.push(option.name.as_str());
+            let mut seen = Vec::new();
+            for words in new_chips(&content) {
+                // The word of the keys lies beside the options, so it is not in the file.
+                let mut read = |address| words.get(&address).copied();
+                let Ok(options) = peripherals::read_options(&content, &mut read) else {
+                    continue;
+                };
+                let names = changeable(id, &answer(options));
+                if !seen.contains(&names) {
+                    println!("{id:#05x} {}", names.join(" "));
+                    seen.push(names);
+                }
             }
-            for name in [
-                "PRODUCT_STATE",
-                "BOOT_LOCK",
-                "TZEN",
-                "SECURITY",
-                "PCROP_RDP",
-            ] {
-                assert!(!names.contains(&name), "{id:#x} {name}");
-            }
-            println!(
-                "{id:#05x} {} {}: {}",
-                bytes.chip,
-                bytes.incomplete,
-                names.join(" ")
-            );
+            // Each of these families lost all its options once, because ST
+            // lists them for each variant.
+            let is_newer = option_plan::can_have_keys(id) || [0x474, 0x484].contains(&id);
+            let can = |name: &str| seen.iter().any(|names| names.iter().any(|one| one == name));
+            assert!(!is_newer || can("BOR_LEV") && can("IWDG_SW"), "{id:#x}");
+            assert!(!option_plan::can_have_keys(id) || can("RDP"), "{id:#x}");
+            assert!(id != 0x467 || can("BOR_EN") && !can("BORR_LEV"));
         }
+    }
+
+    fn changeable(id: u16, bytes: &OptionBytes) -> Vec<String> {
+        let way = option_plan::way(id);
+        let value = |name: &str| {
+            let mut all = bytes.groups.iter().flat_map(|group| &group.options);
+            all.find(|option| option.name == name)
+                .map(|option| option.value)
+        };
+        let all = bytes.groups.iter().flat_map(|group| &group.options);
+        let can = |option: &&OptionByte| {
+            let opens =
+                option_plan::can_have_keys(id) && option_plan::opens_without_key(bytes, option, 0);
+            let is_mixed_up = option_plan::is_mixed_up(id, &option.name);
+            let may = opens || option_plan::may_change(way, bytes, option);
+            option.changeable && may && !is_mixed_up
+        };
+        let mut names = Vec::new();
+        for option in all.filter(can) {
+            let is_for_ever = |choice: &OptionChoice| choice.value == 0xCC;
+            assert!(option.name != "RDP" || !option.choices.iter().any(is_for_ever));
+            names.push(option.name.clone());
+        }
+        for lock in ["TZEN", "BOOT_LOCK"] {
+            let is_set = value(lock) == Some(1);
+            assert!(!is_set || !names.contains(&"RDP".into()), "{id:#x} {lock}");
+        }
+        for name in [
+            "PRODUCT_STATE",
+            "BOOT_LOCK",
+            "TZEN",
+            "SECURITY",
+            "PCROP_RDP",
+        ] {
+            assert!(!names.contains(&name.into()), "{id:#x} {name}");
+        }
+        names
     }
 }
