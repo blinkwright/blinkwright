@@ -84,9 +84,9 @@ The [roadmap](roadmap.md) has the work that is left, step by step. The nearest:
 - The radio [stays alive at a breakpoint](commands.md#the-radio-at-a-breakpoint) only with a J-Link, and not with the one on the nRF54L15-DK. SEGGER's question about a licence was not seen yet, because the probe on the nRF52-DK does not ask.
 - The first 250 ms of text over SWO are lost if the program changes the speed of its core at the start.
 - If several interrupts come at the same moment, SWO loses some of them. `timing` tells the number of gaps.
-- A locked STM32 was tried only with an ST-LINK. Whether a J-Link leaves it alone too is open.
+- Locked STM32 were tried only with two of the F4 family, one with an ST-LINK and one with a J-Link.
 - With two probes that both suit the chip, Blinkwright asks to choose one in the project settings, but does not name them.
-- An ST-LINK of a board that was turned into a J-Link: SEGGER's library asks at each connection to accept its terms of use, unless this is switched off for the day in the same dialog. On Linux it can open behind the window. Blinkwright says so after 5 seconds, and gives up after 3 minutes. This was tested without a board so far.
+- An ST-LINK of a board that was turned into a J-Link: SEGGER's library asks at each connection to accept its terms of use, unless this is switched off for the day in the same dialog. On Linux it can open behind the window. Blinkwright says so after 5 seconds, and gives up after 3 minutes.
 - A computer that is busy with other work gets the text of the SWO pin and the timeline late, but complete. On an overloaded one, the J-Link of a NUCLEO-F446RE left the USB port.
 - The option bytes of a real STM32 can only be read.
 

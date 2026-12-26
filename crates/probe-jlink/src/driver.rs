@@ -337,6 +337,10 @@ impl Probe for JLink {
     }
 
     fn program(&mut self, elf: &Path) -> Result<()> {
+        // The library would only say that it failed.
+        if probe::target::is_read_protected(self) {
+            return Err(Error::Locked);
+        }
         self.library.reset()?;
         self.library.download(elf)?;
         self.reset_and_halt()
