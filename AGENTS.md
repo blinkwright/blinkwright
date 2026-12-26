@@ -102,6 +102,8 @@ The interface is what makes Blinkwright better than other IDEs, so clarity comes
 
 - The emulator hides what only real chips do. An STM32F4 switches its bus off while it sleeps, and then every read returns old bytes without an error. See `crates/probe/src/sleep.rs`.
 - Even with its bus kept on, about 3 of 10000 words read while an STM32F4 fell asleep or woke up were zero. Only `DBG_SLEEP` prevents that. A check of memory needs thousands of reads to find such errors.
+- The option registers of an STM32F4 read as zeros or as the word before while its bus is off, also after a reset by the watchdog, which cancels a halt too. Written back, zeros mean read protection. Read and write them only through `crates/probe/src/option_bytes.rs`.
+- SEGGER's library removes the write protection of an STM32F4 without a word when it erases, and already when it connects if it may unlock the chip. See `open_to_erase` in `crates/engine/src/worker.rs`. It also keeps old flash in a cache, which only its command `InvalidateCache` empties.
 - In an STM32F7 also the registers of the core are lost while it sleeps, so not even a halt arrives. A single access from the computer nearly never meets it awake. `BusClock::wake` lets the probe repeat it a few hundred times, and trusts only a word that differs from the one before.
 - The first Cortex-M7 (r0p1, as in an STM32F746) enters an interrupt that was already waiting when it halted, even with `C_MASKINTS`, PRIMASK or the interrupt switched off. `step` in `crates/probe/src/cortex_m.rs` lets it end and steps again.
 - While a program reads a slow external memory all the time, an STM32F7 lets no access of an ST-LINK through above 950 kHz. The driver slows down by itself.

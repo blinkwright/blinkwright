@@ -22,9 +22,13 @@ const FAMILY: [u16; 10] = [
 const REVERSIBLE: [&str; 4] = ["BOR_LEV", "WDG_SW", "nRST_STOP", "nRST_STDBY"];
 const WRITE_PROTECTION: [&str; 3] = ["WRP0", "nWRP0", "nWRP12"];
 
+pub(crate) fn is_known(device_id: u16) -> bool {
+    FAMILY.contains(&device_id)
+}
+
 /// Whether an option of this chip may be changed at all.
 pub(crate) fn may_change(device_id: u16, name: &str) -> bool {
-    FAMILY.contains(&device_id)
+    is_known(device_id)
         && (name == READ_PROTECTION
             || REVERSIBLE.contains(&name)
             || WRITE_PROTECTION.contains(&name))
@@ -211,24 +215,26 @@ fn code(now: &OptionBytes, steps: &[OptionStep]) -> String {
     format!("{:08x}", hasher.finish() as u32)
 }
 
-/// The words to write: what the chip has, with the new bits.
+/// The words to write: their address, what the chip has, and that with the new
+/// bits.
 pub(crate) fn words(
     now: &OptionBytes,
     plan: &OptionPlan,
     mut read: impl FnMut(u32) -> Result<u32>,
-) -> Result<Vec<(u32, u32)>> {
-    let mut words: Vec<(u32, u32)> = Vec::new();
+) -> Result<Vec<(u32, u32, u32)>> {
+    let mut words: Vec<(u32, u32, u32)> = Vec::new();
     for step in &plan.steps {
         let option = find(now, &step.name)?;
         let index = match words.iter().position(|word| word.0 == option.address) {
             Some(index) => index,
             None => {
-                words.push((option.address, read(option.address)?));
+                let word = read(option.address)?;
+                words.push((option.address, word, word));
                 words.len() - 1
             }
         };
         let mask = u32::MAX >> (32 - option.width) << option.bit;
-        let word = &mut words[index].1;
+        let word = &mut words[index].2;
         // The chip can have changed since it was read.
         if (*word & mask) >> option.bit != step.from {
             return error("the option bytes have changed in the meantime. Look at them again");
@@ -373,11 +379,12 @@ mod tests {
         let now = chip(FACTORY);
         let plan = plan(&now, &change(&[("BOR_LEV", 0), ("WRP0", 0xFD)])).unwrap();
         let new = words(&now, &plan, |_| Ok(FACTORY)).unwrap();
-        assert_eq!(new, [(0x4002_3C14, FACTORY & !(0b11 << 2) & !(1 << 17))]);
+        let wanted = FACTORY & !(0b11 << 2) & !(1 << 17);
+        assert_eq!(new, [(0x4002_3C14, FACTORY, wanted)]);
         assert!(words(&now, &plan, |_| Ok(FACTORY & !(1 << 2))).is_err());
-        assert!(verify(&now, &plan, &chip(new[0].1)).is_ok());
+        assert!(verify(&now, &plan, &chip(wanted)).is_ok());
         assert!(verify(&now, &plan, &now).is_err());
-        let other = chip(new[0].1 & !(1 << 5));
+        let other = chip(wanted & !(1 << 5));
         assert!(verify(&now, &plan, &other).is_err());
     }
 }

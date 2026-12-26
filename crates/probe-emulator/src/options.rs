@@ -2,7 +2,7 @@
 //! follow ST's reference manual RM0090, to try changes without a real chip.
 //! They are new after each start. What the program itself writes there is lost.
 
-use probe::{Error, Result, image::Part};
+use probe::{Error, Result, image::Part, option_bytes};
 
 const IDCODE: u32 = 0xE004_2000;
 /// `FLASH_OPTCR`.
@@ -13,9 +13,6 @@ pub const FLASH_SIZE: u32 = 1 << 20;
 const NEW: u32 = 0x0FFF_AAED;
 /// `OPTLOCK` and `OPTSTRT` are no options.
 const CONTROL: u32 = 0b11;
-/// Where the sectors end, in KiB.
-const SECTOR_ENDS: [u32; 12] = [16, 32, 48, 64, 128, 256, 384, 512, 640, 768, 896, 1024];
-
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Level {
     Open,
@@ -68,20 +65,8 @@ impl Options {
     pub fn allow_program(&self, parts: &[Part]) -> Result<()> {
         for part in parts.iter().filter(|part| part.address >= FLASH) {
             self.allow_read(part.address, part.data.len())?;
-            let first = part.address - FLASH;
-            let last = first + (part.data.len() as u32).saturating_sub(1);
-            let mut start = 0;
-            for (sector, end) in SECTOR_ENDS.map(|end| end * 1024).into_iter().enumerate() {
-                let is_protected = self.word >> (16 + sector) & 1 == 0;
-                if is_protected && first < end && last >= start {
-                    return Err(Error::Target(format!(
-                        "sector {sector} of the flash is write-protected by the option bytes"
-                    )));
-                }
-                start = end;
-            }
         }
-        Ok(())
+        option_bytes::check_program(self.word, FLASH_SIZE / 1024, parts)
     }
 
     /// Returns true if the chip erases its flash because of this.

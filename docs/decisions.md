@@ -22,7 +22,8 @@ Each entry says when it was decided, or that it is still **Open**.
 | Job | J-Link | ST-LINK/V2, V2-1 and V3 |
 | --- | --- | --- |
 | Run control, registers, live memory, SWO | SEGGER library | Our own USB driver |
-| Flash, erase, option bytes, protection | SEGGER library | ST's STM32CubeProgrammer |
+| Flash, erase, protection | SEGGER library | ST's STM32CubeProgrammer |
+| Option bytes of an STM32F4 | Own code, see [decision 44](#44-option-bytes-are-changed-by-our-own-code-one-family-at-a-time) | The same |
 
 ST's official programming API has no halt, step, breakpoint, register or SWO function, so it cannot drive a debugger alone. See [research](research.md#official-st-link-software).
 
@@ -444,3 +445,12 @@ Keep direct USB debug and ST's installed CLI for STM32 programming with verifica
 - **The user is told when it does not work.** SEGGER's library stops the whole core instead, and says nothing. Blinkwright looks at the core after each stop.
 - **SEGGER asks for its licence itself.** The library is usually silent, and could agree to an evaluation in the name of the user. For this, its windows are allowed, except with the probes of Nordic's boards, which do not ask.
 - **Not with an ST-LINK.** It could speak with the same monitor, but that needs a driver of our own for breakpoints and registers.
+
+## 44. Option bytes are changed by our own code, one family at a time
+
+**Decided, 26 December 2026.** For the STM32F4, Blinkwright writes the option registers of the flash itself, in the same way with an ST-LINK and a J-Link.
+
+- **A word is trusted only after a second look.** While the bus of the chip is off, reads return zeros or the word before, without an error. Written back, they would protect the chip. So a register that is never zero is read in between, and what was read is compared once more before writing.
+- **Level 2 is refused three times**: it is not offered, the plan refuses it, and the code that writes does too.
+- **The watchdog is frozen first.** Started by an option, it resets the chip in the middle of the change.
+- **Write protection counts for every probe.** The library of SEGGER removes it by itself when it erases. Blinkwright looks before, and refuses.

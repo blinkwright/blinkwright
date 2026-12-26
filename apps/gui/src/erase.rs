@@ -76,8 +76,8 @@ impl Workbench {
         } else {
             question.note(
                 Tone::Info,
-                "The option bytes stay",
-                "Memory beside the chip stays too.",
+                "Most option bytes stay",
+                "A locked chip is open afterwards, and a J-Link can take write protection away.",
             )
         };
         let question = question.note(

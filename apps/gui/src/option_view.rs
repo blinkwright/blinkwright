@@ -218,8 +218,7 @@ fn number(text: &str) -> Option<u32> {
 fn show(view: Entity<Workbench>, bytes: OptionBytes, window: &mut Window, cx: &mut App) {
     let changeable = |group: &OptionGroup| group.options.iter().any(|option| option.changeable);
     let note = if bytes.groups.iter().any(changeable) {
-        "This chip is emulated, so changes are safe to try. A new start brings back the first \
-         values."
+        "Before one changes, you see what that does."
     } else {
         "Only shown. Blinkwright does not change the option bytes of this chip."
     };

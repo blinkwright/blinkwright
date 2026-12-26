@@ -2,7 +2,7 @@
 
 # Features
 
-**199 of 216 done**, 9 in preview. The order of work is in the [roadmap](roadmap.md).
+**199 of 216 done**, 10 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -213,7 +213,7 @@
 | Write external flash of an STM32, with ST's loaders<br><sub>Through STM32CubeProgrammer with an ST-LINK. Tested on an STM32F746G-DISCO. J-Link uses SEGGER's own loaders, which were not tried</sub> | [● Done](../crates/probe-stlink/src/programmer.rs) | Build and projects |
 | Read the option bytes and protection of an STM32<br><sub>Never writes. All values of an STM32F401 and an STM32F031 were the same as in STM32CubeProgrammer. Other chips were not tried</sub> | [● Done](../crates/peripherals/src/options.rs) | Build and projects |
 | Change option bytes and protection of the emulated STM32F405 and F407 | [● Done](../crates/engine/tests/session.rs) | Build and projects |
-| Change option bytes and protection of real chips<br><sub>Always ask first. Never set protection level 2, which is for ever</sub> | ○ Planned | Build and projects |
+| Change option bytes and protection of real chips<br><sub>Only STM32F4, tried on an STM32F401RE with an ST-LINK and an STM32F446RE with a J-Link. Never sets protection level 2, which is for ever</sub> | ◐ Preview | Build and projects |
 | Install everything that the chosen board needs with one button<br><sub>With sizes, and with ST's licence, which the user accepts. ST's HAL and CMSIS for 22 families and the Pico SDK too. Several packages at once were installed with it on Windows. STM32CubeProgrammer was installed only on Ubuntu and on the command line, not yet with the button. J-Link from SEGGER's website, then found by itself</sub> | [● Done](../apps/cli/tests/starters.rs) | Build and projects |
 | Install missing build tools for a starter and recheck its SDK<br><sub>Versioned host packages, ST's drivers for each family of STM32, the Pico SDK, Zephyr 4.5.1 and ESP-IDF 6.1.1 in GUI, CLI and MCP. Zephyr and ESP-IDF were installed on macOS, Windows and Ubuntu</sub> | [● Done](../crates/tools/src/platforms.rs) | Build and projects |
 | Linux: install the rights for debug probes and the ESP32 emulator with a button<br><sub>The system asks for the password. Pressed on Ubuntu 24.04 in a virtual machine, with a stand-in for the password. The libraries of the emulator need apt</sub> | [● Done](../crates/tools/src/linux.rs) | Build and projects |

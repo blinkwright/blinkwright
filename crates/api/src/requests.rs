@@ -455,8 +455,8 @@ requests! {
     } -> OptionPlan;
 
     /// Changes option bytes, and answers with those that the chip has then.
-    /// `confirm` is the code of the plan for the same changes. So far only for
-    /// the emulated STM32F405 and F407.
+    /// `confirm` is the code of the plan for the same changes. Only for
+    /// the STM32F4, real or emulated.
     "options.set" SetOptionBytes {
         changes: Vec<OptionChange>,
         confirm: String,

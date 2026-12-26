@@ -327,13 +327,18 @@ impl Probe for Emulator {
         self.options.is_some()
     }
 
-    fn set_option_word(&mut self, address: u32, value: u32) -> Result<()> {
+    /// The emulated bus is never off.
+    fn read_option_word(&mut self, address: u32) -> Result<u32> {
+        self.read_u32(address)
+    }
+
+    fn set_option_word(&mut self, address: u32, _from: u32, to: u32) -> Result<()> {
         let Some(options) = &mut self.options else {
             return Err(Error::Unsupported(
                 "this emulated chip has no option bytes".into(),
             ));
         };
-        let erases = options.set(address, value)?;
+        let erases = options.set(address, to)?;
         self.qemu.gdb.halt()?;
         if erases {
             self.empty_flash()?;

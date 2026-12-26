@@ -614,8 +614,8 @@ impl Worker {
         }
         if to_change && !session.core.probe.can_set_options() {
             return error(
-                "Blinkwright changes option bytes only of the emulated STM32F405 and F407 so far. \
-                 Those of a real chip can only be read",
+                "option bytes can be changed only of an STM32F4, with an ST-LINK, a J-Link or \
+                 emulated as STM32F405 or F407",
             );
         }
         Ok(session)
@@ -814,11 +814,27 @@ impl Worker {
         self.end_session();
         self.busy("Erasing the flash");
         let result = self
-            .open(&project, &[], true)
+            .open_to_erase(&project)
             .and_then(|mut opened| erase(&mut *opened.probe, chip));
         self.tell_breakpoints();
         self.tell_state();
         result
+    }
+
+    /// Allowed to unlock a chip, SEGGER's library also takes its write
+    /// protection away as soon as it connects. So only a locked one gets that.
+    fn open_to_erase(&mut self, project: &Project) -> Result<open::Opened> {
+        match self.open(project, &[], false) {
+            Ok(mut opened) => {
+                if !probe::target::is_read_protected(&mut *opened.probe) {
+                    return Ok(opened);
+                }
+            }
+            Err(problem) if problem.0 != probe::LOCKED => return Err(problem),
+            Err(_) => {}
+        }
+        // The first connection has ended here.
+        self.open(project, &[], true)
     }
 
     fn job(&self, command: String, client: ClientId, id: u64) -> Job {
@@ -1560,6 +1576,12 @@ impl Worker {
                          changed",
                     );
                 }
+                self.busy(if plan.erases {
+                    "Erasing the flash and changing the option bytes"
+                } else {
+                    "Changing the option bytes"
+                });
+                let session = self.session_with_options(true)?;
                 let after = options::write(&mut *session.core.probe, &now, &plan);
                 // The chip was reset, even if something went wrong.
                 let state = self.control(Session::reset);
@@ -2202,6 +2224,7 @@ fn erase(probe: &mut dyn probe::Probe, chip: &str) -> Result<()> {
     } else {
         0x0800_0000
     };
+    options::check_protection(probe, None)?;
     probe.erase()?;
     let mut start = [0; 1024];
     probe.read_memory(flash, &mut start)?;

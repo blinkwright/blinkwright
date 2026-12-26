@@ -14,7 +14,7 @@ use probe::{
     Error, Halt, Interface, Options, Probe, ProbeInfo, ProbeKind, Register, Result, Watchpoint,
     WatchpointLimits,
     cortex_m::{self, Words},
-    nordic, swo,
+    nordic, option_bytes, swo,
 };
 use usb::UsbTransport;
 
@@ -235,6 +235,18 @@ impl Probe for StLink {
 
     fn watchpoint_hit(&mut self) -> Result<Option<u32>> {
         cortex_m::watchpoint_hit(self.driver()?)
+    }
+
+    fn can_set_options(&self) -> bool {
+        true
+    }
+
+    fn set_option_word(&mut self, address: u32, from: u32, to: u32) -> Result<()> {
+        self.halt()?;
+        let result = option_bytes::set_word(self.driver()?, address, from, to);
+        // Loads them, and ends what was begun.
+        let reset = self.reset_and_halt();
+        result.and(reset)
     }
 
     fn start_trace(&mut self, source_hz: u32) -> Result<u32> {

@@ -111,10 +111,20 @@ fn run(program: &Path, serial: &str, options: &Options, work: &[OsString]) -> Re
     }
     let stdout = String::from_utf8_lossy(&output.stdout);
     let stderr = String::from_utf8_lossy(&output.stderr);
-    Err(Error::Target(format!(
-        "{}. Check the connection and verify flash before retrying",
-        reason(&format!("{stdout}\n{stderr}"))
-    )))
+    Err(Error::Target(advice(&reason(&format!(
+        "{stdout}\n{stderr}"
+    )))))
+}
+
+/// ST's program does not say that the flash is protected.
+fn advice(reason: &str) -> String {
+    if reason.contains("failed to erase") {
+        return format!(
+            "{reason}. Parts of the flash can be write-protected: look at the option bytes. \
+             Otherwise check the connection"
+        );
+    }
+    format!("{reason}. Check the connection and verify flash before retrying")
 }
 
 fn arguments(serial: &str, options: &Options) -> Vec<String> {
@@ -231,6 +241,12 @@ mod tests {
             reason(output),
             "STM32CubeProgrammer: No debug probe detected."
         );
+    }
+
+    #[test]
+    fn a_flash_that_cannot_be_erased_leads_to_its_protection() {
+        assert!(advice("STM32CubeProgrammer: failed to erase memory").contains("option bytes"));
+        assert!(!advice("STM32CubeProgrammer: No USB device").contains("option bytes"));
     }
 
     #[test]

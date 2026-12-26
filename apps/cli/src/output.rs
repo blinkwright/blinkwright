@@ -716,7 +716,8 @@ pub fn stack(frames: &[Frame]) -> String {
 pub fn timing(timing: &Timing) -> String {
     if timing.samples == 0 && timing.interrupts.is_empty() {
         return "nothing was received. Is the SWO pin of the chip connected to the probe, and not \
-                used by the program for something else?"
+                used by the program for something else? If it worked before, pull the cable of the \
+                probe and connect it again."
             .into();
     }
     let percent = |share: f32| format!("{:>5.1} %", share * 100.0);
@@ -953,7 +954,7 @@ pub fn erase_plan(chip: &str) -> String {
     let rest = if project::erases_settings(chip) {
         "Its settings are lost too, such as the pin for the reset. A locked chip is open afterwards."
     } else {
-        "A locked chip is open afterwards. Its other option bytes and memory beside the chip stay."
+        "A locked chip is open afterwards, and a J-Link can take write protection away. The other option bytes and memory beside the chip stay."
     };
     format!(
         "This erases the whole flash of the {chip}: the program, and data that it keeps there.\n\

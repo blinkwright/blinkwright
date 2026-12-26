@@ -1089,6 +1089,10 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
                 })?;
                 wait(cx, SETTLE * 4).await;
                 picture(&format!("options-{name}"), cx).await?;
+                cx.update(|window, cx| Theme::change(ThemeMode::Light, Some(window), cx))?;
+                wait(cx, SETTLE).await;
+                picture(&format!("options-{name}-light"), cx).await?;
+                cx.update(|window, cx| Theme::change(ThemeMode::Dark, Some(window), cx))?;
             }
             for light in [false, true] {
                 let mode = if light {

@@ -45,6 +45,7 @@ enum Call {
     StartTrace(u32),
     StopTrace,
     ReadTrace,
+    SetOptionWord(u32, u32, u32),
     Program(PathBuf),
     Erase,
 }
@@ -83,6 +84,7 @@ fn dispatch(driver: &mut dyn Probe, call: Call) -> io::Result<Vec<u8>> {
         Call::StartTrace(source_hz) => encode(driver.start_trace(source_hz)),
         Call::StopTrace => encode(driver.stop_trace()),
         Call::ReadTrace => encode(driver.read_trace()),
+        Call::SetOptionWord(address, from, to) => encode(driver.set_option_word(address, from, to)),
         Call::Program(elf) => encode(driver.program(&elf)),
         Call::Erase => encode(driver.erase()),
         _ => Err(io::Error::other("invalid J-Link operation")),
@@ -248,6 +250,12 @@ impl Probe for JLink {
     }
     fn read_trace(&mut self) -> Result<Vec<u8>> {
         self.helper.call(Call::ReadTrace)
+    }
+    fn can_set_options(&self) -> bool {
+        true
+    }
+    fn set_option_word(&mut self, address: u32, from: u32, to: u32) -> Result<()> {
+        self.helper.call(Call::SetOptionWord(address, from, to))
     }
     fn program(&mut self, elf: &Path) -> Result<()> {
         self.helper.call(Call::Program(elf.to_owned()))

@@ -259,6 +259,11 @@ by = "hand"
 name = "Lock a chip of Nordic, or give an STM32 read protection level 1. Attaching, debugging and uploading change nothing, and what cannot work says why. `erase` with the name of the chip opens it"
 
 [[check]]
+id = "option-changes"
+by = "hand"
+name = "Change each reversible option byte of an STM32 and set it back, also while the watchdog resets the chip. Protected sectors are not written or erased, and level 2 is refused"
+
+[[check]]
 id = "serial-update"
 by = "hand"
 name = "Zephyr with MCUboot: send an update over the serial port, only to try it, to keep it, and cut off in the middle"
@@ -1226,3 +1231,27 @@ passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoi
 restart = "only for ESP32 so far"
 serial-reset = "only for the USB port of an ESP32"
 threads = "the program has no threads"
+
+[[result]]
+setup = "stm32-stlink-onboard"
+board = "NUCLEO-F401RE"
+date = "2026-12-26"
+version = "0.3.1+49"
+computer = "macos aarch64"
+chip = "STM32F401RE"
+probe = "ST-LINK/V2-1, ST-LINK/V2-1, firmware J40"
+speed_khz = 4000
+voltage_mv = 3260
+passed = ["option-changes"]
+
+[[result]]
+setup = "stm32-jlink-onboard"
+board = "NUCLEO-F446RE"
+date = "2026-12-26"
+version = "0.3.1+49"
+computer = "macos aarch64"
+chip = "STM32F446RE"
+probe = "J-Link, SEGGER library 10.14"
+speed_khz = 4000
+voltage_mv = 3300
+passed = ["option-changes"]

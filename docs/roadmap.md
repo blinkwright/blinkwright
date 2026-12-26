@@ -129,11 +129,11 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** From a new folder to a program running on the board, with nothing else installed by hand.
 
-39 of 41 functions done, 1 in preview.
+39 of 41 functions done, 2 in preview.
 
 ### Work to do
 
-1. Change option bytes on real chips, with a plan that the user confirms.
+1. Change option bytes of other families than the STM32F4.
 2. Install everything for a board with one button on a computer that has nothing yet, and STM32CubeProgrammer too.
 3. Show the compiler calls of a project that was never configured.
 4. More rules of CERT C, and exceptions of MISRA C with a reason.
@@ -151,7 +151,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [x] Write external flash of an STM32, with ST's loaders
 - [x] Read the option bytes and protection of an STM32
 - [x] Change option bytes and protection of the emulated STM32F405 and F407
-- [ ] Change option bytes and protection of real chips
+- [ ] Change option bytes and protection of real chips *(preview)*
 - [x] Install everything that the chosen board needs with one button
 - [x] Install missing build tools for a starter and recheck its SDK
 - [x] Linux: install the rights for debug probes and the ESP32 emulator with a button

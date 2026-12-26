@@ -1128,7 +1128,7 @@ If a program writes past the end of a block, it destroys the size of the next on
 
 To tell some variants of the STM32H7 apart, a register would have to be written first. Blinkwright does not do that, and says that some are missing.
 
-**Changes work only on the emulated STM32F405 and F407 so far.** The option bytes of a real chip can only be read, with every probe. The emulated ones are new after each start.
+**Changes work with the STM32F4**, through an ST-LINK or a J-Link, and on the emulated STM32F405 and F407, whose option bytes are new after each start. They were tried on an STM32F401RE and an STM32F446RE. Of other families, the option bytes can only be read.
 
 ```
 blinkwright options set BOR_LEV=0                      Shows what would happen, and a code
@@ -1138,6 +1138,8 @@ blinkwright options set BOR_LEV=0 --confirm <code>     Does it, and reads all of
 The plan shows the old and the new values, what the change does, and how to go back. The code is valid only for this change of these option bytes. If the chip erases its flash, `--erase` is needed too. In the window, **Change** beside an option leads to the same plan.
 
 Only options that are known to be reversible can be changed: the read protection between level 0 and 1, the write protection, the brown-out level, the watchdog and the resets in Stop and Standby. Protection level 2 locks a chip for ever, so it is always refused. Assistants cannot change option bytes.
+
+If a sector of an STM32F4 is write-protected, `flash` and `erase` refuse and change nothing, until you take the protection away. The library of SEGGER would remove it without a word.
 
 ### The SWO pin
 
@@ -1193,7 +1195,7 @@ A rule halts the core for a moment each time. The program runs much slower if th
 
 ### Erasing the whole flash
 
-**Debug → Erase the Chip…** and `blinkwright erase` empty the flash of an STM32 or a Nordic chip. The program is lost, and data that it keeps in the flash. The option bytes of an STM32 and memory beside the chip stay. The command line needs the name of the chip as confirmation, such as `--confirm STM32F446RE`. Afterwards Blinkwright reads the first 1024 bytes to see that they are empty.
+**Debug → Erase the Chip…** and `blinkwright erase` empty the flash of an STM32 or a Nordic chip. The program is lost, and data that it keeps in the flash. The option bytes of an STM32 and memory beside the chip stay, but a locked chip is open afterwards, and a J-Link can take write protection away. The command line needs the name of the chip as confirmation, such as `--confirm STM32F446RE`. Afterwards Blinkwright reads the first 1024 bytes to see that they are empty.
 
 Assistants have no tool for this. With an ST-LINK it goes through STM32CubeProgrammer. Both were tried.
 
@@ -1205,7 +1207,7 @@ A chip can lock debuggers out, so that nobody reads its program. Only erasing al
 
 Blinkwright never erases a chip to get in. It says that the chip is locked, and the window asks whether to erase it. On the command line it is `blinkwright erase`. Afterwards it writes the setting that keeps an nRF52 open (`UICR.APPROTECT = 0x5A`), but only to revisions that know it.
 
-An STM32 with read protection level 1 still shows its RAM and registers, so attaching works, but reading its flash does not. `erase` takes the protection away, and the other option bytes stay. Nothing opens level 2.
+An STM32 with read protection level 1 still shows its RAM and registers, so attaching works, but reading its flash does not. `erase` takes the protection away. The other option bytes stay, except that a J-Link can remove write protection too. Nothing opens level 2.
 
 Before you give devices away, lock those of Nordic with the options of your SDK, such as `CONFIG_NRF_APPROTECT_LOCK`.
 

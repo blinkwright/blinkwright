@@ -191,6 +191,7 @@ impl Session {
 
     /// Writes the program. The core waits before its first instruction.
     pub fn program(&mut self, files: &[PathBuf]) -> Result<()> {
+        crate::options::check_protection(&mut *self.core.probe, Some(files))?;
         for file in files {
             self.core.probe.program(file)?;
         }

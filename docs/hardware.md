@@ -90,6 +90,7 @@ Without `--record`, the exit code tells whether a check failed, for automated te
 | `serial` | Read and send text in the Serial panel |
 | `window` | An hour of work in the window: edit, build, debug, live values, plot |
 | `locked` | Lock a chip of Nordic, or give an STM32 read protection level 1. Attaching, debugging and uploading change nothing, and what cannot work says why. `erase` with the name of the chip opens it |
+| `option-changes` | Change each reversible option byte of an STM32 and set it back, also while the watchdog resets the chip. Protected sectors are not written or erased, and level 2 is refused |
 | `serial-update` | Zephyr with MCUboot: send an update over the serial port, only to try it, to keep it, and cut off in the middle |
 | `twister` | Run tests of a Zephyr project on the board: one that passes, one that fails and one that crashes |
 | `radio` | Keep a Bluetooth connection at breakpoints, watched variables, steps and pauses, and find the line of a crash |
@@ -101,6 +102,18 @@ No result has these yet: `unplug-probe`, `power-off`, `sleep`, `crash`, `serial`
 ## Results
 
 ● passed, ✗ failed, – not possible with this chip, probe or program
+
+### NUCLEO-F446RE, 2026-12-26
+
+`stm32-jlink-onboard` · STM32F446RE · J-Link, SEGGER library 10.14 at 4000 kHz, 3300 mV · version 0.3.1+49 · macos aarch64
+
+● option-changes
+
+### NUCLEO-F401RE, 2026-12-26
+
+`stm32-stlink-onboard` · STM32F401RE · ST-LINK/V2-1, ST-LINK/V2-1, firmware J40 at 4000 kHz, 3260 mV · version 0.3.1+49 · macos aarch64
+
+● option-changes
 
 ### NUCLEO-F446RE, 2026-12-26
 

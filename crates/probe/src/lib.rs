@@ -7,6 +7,7 @@ pub mod esp;
 pub mod external;
 pub mod image;
 pub mod nordic;
+pub mod option_bytes;
 pub mod process;
 mod register;
 pub mod sleep;
@@ -196,20 +197,24 @@ pub trait Probe: Send {
         ))
     }
 
-    /// Whether [`Probe::set_option_word`] works. Only the emulated chip says so:
-    /// wrong option bytes can lock a real one for ever, and no way to write
-    /// them was tested yet.
+    /// Whether [`Probe::set_option_word`] works. The engine knows which chips
+    /// and options it is for.
     fn can_set_options(&self) -> bool {
         false
     }
 
-    /// Changes a word with option bytes. The chip loads it and is halted after
-    /// a reset when this returns.
-    fn set_option_word(&mut self, address: u32, value: u32) -> Result<()> {
-        let _ = (address, value);
+    /// Reads a word with option bytes of an STM32F4, and refuses what a sleeping
+    /// chip makes up.
+    fn read_option_word(&mut self, address: u32) -> Result<u32> {
+        option_bytes::read_word(|address| self.read_u32(address), address)
+    }
+
+    /// Changes a word with option bytes, if the chip still has `from` there. The
+    /// chip loads it and is halted after a reset when this returns.
+    fn set_option_word(&mut self, address: u32, from: u32, to: u32) -> Result<()> {
+        let _ = (address, from, to);
         Err(Error::Unsupported(
-            "the option bytes of a real chip can only be read so far. Use STM32CubeProgrammer to \
-             change them"
+            "this probe can only read option bytes. Use an ST-LINK or a J-Link to change them"
                 .into(),
         ))
     }

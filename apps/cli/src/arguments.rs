@@ -655,8 +655,8 @@ pub enum Command {
 
 #[derive(Subcommand)]
 pub enum OptionsCommand {
-    /// Change option bytes. Shows first what would happen. So far only for the
-    /// emulated STM32F405 and F407
+    /// Change option bytes. Shows first what would happen. Only for an
+    /// STM32F4, real or emulated
     Set {
         /// For example `BOR_LEV=0`
         #[arg(required = true, value_name = "NAME=VALUE", value_parser = option_change)]
