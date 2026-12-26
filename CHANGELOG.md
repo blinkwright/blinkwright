@@ -34,7 +34,7 @@ The [tested boards](https://github.com/blinkwright/blinkwright/blob/main/docs/st
 ## 0.2.0
 
 - **Nearly every STM32 without STM32CubeMX.** A new project can begin with ST's HAL for 1563 chips of 22 families. Blinkwright brings the drivers of the family, and a light blinks on the pin that you name.
-- **The boards of ST are in the list of boards.** 195 Nucleo, Discovery and evaluation boards blink their own light at once. With STM32CubeMX installed, a project can also begin with all pins of the board set up, for the boards that STM32CubeMX knows.
+- **The boards of ST are in the list of boards.** It has 195 Nucleo, Discovery and evaluation boards, and most blink their own light at once. With STM32CubeMX installed, a project can also begin with all pins of the board set up, for the boards that STM32CubeMX knows.
 - **Partitions of the flash for Zephyr.** *Zephyr → Partitions* shows how the flash is divided, and changes it, also for MCUboot.
 - **Several builds of one Zephyr project**, for example for two boards or with and without a log, stay side by side. Choose one in the window or with `blinkwright profiles`.
 - **Clearer messages:** a project in a folder that is too deep for the compiler on Windows now tells so.

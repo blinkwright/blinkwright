@@ -67,7 +67,7 @@ The interface is what makes Blinkwright better than other IDEs, so clarity comes
 
 ## Rules for the documents
 
-- A function is `done` only with a test or a picture as proof. What debugs real chips stays `preview` until it was tested on them.
+- A function is `done` only with a test, a picture, or the script that tries a package as proof. What debugs real chips stays `preview` until it was tested on them.
 - Never write that something works on a chip or probe that was not tested.
 - Documents are part of the work. A change is finished only when the pages that it touches are true again, in the same commit:
 

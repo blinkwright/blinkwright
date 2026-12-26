@@ -36,7 +36,7 @@ This gives four useful properties:
 - A probe or driver crash does not take down the editor or lose unsaved files.
 - Every feature can be tested without a GUI.
 
-The engine starts on demand and exits when idle: after ten seconds without clients, or after an hour while a chip is connected, so that the command line can come back. It is the same program as its client, started with a hidden argument.
+The engine starts on demand and exits when idle: after ten seconds without clients, after ten minutes if breakpoints are set, or after an hour while a chip is connected, so that the command line can come back. It is the same program as its client, started with a hidden argument.
 
 ## 2. Repository layout
 
@@ -68,6 +68,7 @@ blinkwright/
     storage/           Atomic file replacement and recovery copies
     terminal/          A shell and what it shows, for the terminal of the window
     settings/          User settings and recent folders
+    updates/           Finds, checks and installs newer versions of Blinkwright
     versions/          Connects Git with the firmware: journal of builds, commit on the chip, cost of changes, new repositories
     git/               Starts the `git` of the user: status, history, commits, branches, servers, changed lines
   firmware/            Programs that the tests debug, emulated and on real boards
@@ -154,7 +155,7 @@ The protocol handshake is independent of the project file. A mismatch leaves the
 
 A physical session holds an OS file lock under the user configuration directory, keyed by probe ID. Release follows driver destruction. `crates/engine/src/detect.rs` looks for connected boards without an engine and takes the same lock. This coordinates cooperating engines that share a configuration root. Other applications, independent configuration roots and serial-only flashing are outside that lock.
 
-Protocol +11 gives each client a FIFO with up to 4096 entries and 64 MiB of serialized data, excluding the message being written. Above 256 entries or 2 MiB, the engine groups skipped live samples, logs, serial data, logpoints and compiler output into a `dropped` event with a count. State changes, stopped values and replies can use the remaining capacity. A client exceeding the hard limit loses its session permissions and pending calls. Unix sockets have a ten-second write timeout. Windows named pipes need separate supervision.
+Each client has a FIFO with up to 4096 entries and 64 MiB of serialized data, excluding the message being written. Above 256 entries or 2 MiB, the engine groups skipped live samples, logs, serial data, logpoints and compiler output into a `dropped` event with a count. State changes, stopped values and replies can use the remaining capacity. A client exceeding the hard limit loses its session permissions and pending calls. Unix sockets have a ten-second write timeout. Windows named pipes need separate supervision.
 
 GUI and CLI event readers reserve capacity for control events. Live data beyond 1024 entries or 4 MiB produces a gap count. Exhausting 2048 entries or 16 MiB ends the subscription. These budgets count text or serialized payload size, excluding allocator overhead. Client writers allow 64 queued requests and 256 outstanding callbacks. Each GUI console retains up to 4 MiB or 20000 lines. Watched variables share a million plot points. CLI serial input accepts eight queued lines of up to 64 KiB each.
 

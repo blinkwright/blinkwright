@@ -8,7 +8,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** Write and navigate firmware without needing another editor.
 
-35 of 36 functions done, 1 in preview.
+36 of 36 functions done, 0 in preview.
 
 ### Work to do
 
@@ -31,7 +31,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [x] Recover unsaved text after a crash
 - [x] Replace in the whole project
 - [x] Two files side by side
-- [ ] Application menu on Windows and Linux *(preview)*
+- [x] Application menu on Windows and Linux
 - [x] Colours for C, C++ and CMake
 - [x] Completion while typing
 - [x] Suggested functions come with their parameters, and Tab goes from one to the next
@@ -129,7 +129,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** From a new folder to a program running on the board, with nothing else installed by hand.
 
-36 of 41 functions done, 4 in preview.
+39 of 41 functions done, 1 in preview.
 
 ### Work to do
 
@@ -145,16 +145,16 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [x] Build with CMake and Ninja, errors linked to the source
 - [x] Cancel a build and prevent automatic programming
 - [x] Download the Arm GNU compiler, CMake and Ninja, with a fixed version
-- [ ] Download the LLVM compiler for Arm *(preview)*
+- [x] Download the LLVM compiler for Arm
 - [x] Program, verify and erase flash
 - [x] Write external flash of the emulated STM32F405 and F407
 - [x] Write external flash of an STM32, with ST's loaders
 - [x] Read the option bytes and protection of an STM32
 - [x] Change option bytes and protection of the emulated STM32F405 and F407
 - [ ] Change option bytes and protection of real chips
-- [ ] Install everything that the chosen board needs with one button *(preview)*
+- [x] Install everything that the chosen board needs with one button
 - [x] Install missing build tools for a starter and recheck its SDK
-- [ ] Linux: install the rights for debug probes and the ESP32 emulator with a button *(preview)*
+- [x] Linux: install the rights for debug probes and the ESP32 emulator with a button
 - [x] Check local tools before creating a project
 - [x] Board-independent firmware starters
 - [x] Discover MCU names from local vendor catalogs and SDKs
@@ -236,7 +236,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** Program and debug an nRF5x or an ESP32 board as easily as an STM32, with or without Zephyr.
 
-15 of 19 functions done, 2 in preview.
+16 of 19 functions done, 1 in preview.
 
 ### Work to do
 
@@ -263,7 +263,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [x] ESP32: find, explain and change the options of ESP-IDF
 - [x] Serial port of any board: read and write text
 - [x] Change the port and the speed while the serial port is open
-- [ ] ESP32-C, H and P: debugging *(preview)*
+- [x] ESP32-C, H and P: debugging
 - [ ] ESP32, S2 and S3: debugging *(preview)*
 
 ## 8. Trace and timing
@@ -292,7 +292,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** More chips, probes and existing projects.
 
-0 of 8 functions done, 3 in preview.
+2 of 9 functions done, 2 in preview.
 
 ### Work to do
 
@@ -303,12 +303,13 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 ### Functions
 
-- [ ] Raspberry Pi Pico: build, program and debug the RP2040 and RP2350 *(preview)*
+- [x] Raspberry Pi Pico: build, program and debug the RP2040
+- [ ] Raspberry Pi Pico 2: build, program and debug the RP2350 *(preview)*
 - [ ] Share an ST-LINK with other ST programs
 - [ ] Several cores in one session
 - [ ] RISC-V chips besides those of Espressif
 - [ ] Create and open projects of STM32CubeMX2 *(preview)*
-- [ ] Import STM32CubeIDE, Keil and IAR projects *(preview)*
+- [x] Import STM32CubeIDE, Keil and IAR projects
 - [ ] Power measurement
 - [ ] Instruction trace and code coverage
 
@@ -316,7 +317,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** Keep the IDE, command line and engine on the same version without interrupting work.
 
-3 of 6 functions done, 3 in preview.
+5 of 6 functions done, 1 in preview.
 
 ### Work to do
 
@@ -328,15 +329,15 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [x] Tell about a newer version once a day or on request, with a switch in the settings
 - [x] Download a newer version in the background and check its signature, on macOS
 - [x] Replace the window, the command line and the engine together at a restart, and bring the previous version back if the new one does not start, on macOS
-- [ ] Installer for Windows, without an administrator *(preview)*
-- [ ] Package for Debian and Ubuntu, with the rules for debug probes *(preview)*
+- [x] Installer for Windows, without an administrator
+- [x] Package for Debian and Ubuntu, with the rules for debug probes
 - [ ] The same on Windows, and on Debian and Ubuntu with the password of the user *(preview)*
 
 ## 11. Targets and project settings
 
 **Goal:** Choose any chip or board by its manufacturer, and find everything about a project in one place.
 
-6 of 7 functions done, 1 in preview.
+7 of 7 functions done, 0 in preview.
 
 ### Work to do
 
@@ -350,7 +351,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [x] Choose any target that J-Link, ST-LINK or an installed SDK knows, and see what works with it
 - [x] Divide flash and RAM without calculating: space for a bootloader or for settings, sizes, heap and stack
 - [x] New Zephyr project for any Nordic board of the installed Zephyr
-- [ ] New Zephyr projects for the boards of other manufacturers *(preview)*
+- [x] New Zephyr projects for the boards of other manufacturers
 
 ## 12. Zephyr without a second IDE
 
@@ -384,7 +385,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** Open a folder made with another tool, see what it needs, get that with one button, and build. For STM32, Nordic, Raspberry Pi Pico and ESP32.
 
-4 of 8 functions done, 2 in preview.
+6 of 8 functions done, 0 in preview.
 
 ### Work to do
 
@@ -395,9 +396,9 @@ The steps are in the order of work and have no dates. All functions by area are 
 ### Functions
 
 - [x] Recognise a project of another tool, and list what it needs and what is missing
-- [ ] Install everything that an opened project needs with one button *(preview)*
+- [x] Install everything that an opened project needs with one button
 - [x] One page for all packages and SDKs: install, see their size, keep several versions, remove
-- [ ] Build projects of Keil and IAR with the Arm GNU compiler *(preview)*
+- [x] Build projects of Keil and IAR with the Arm GNU compiler
 - [ ] Build projects of Keil and IAR with their own compiler, for those who have a licence
 - [x] Open projects with a makefile, such as those of STM32CubeMX, without a build command
 - [x] A list of real projects from GitHub that are opened and built as a test

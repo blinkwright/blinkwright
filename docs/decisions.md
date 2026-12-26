@@ -1,6 +1,6 @@
 # Decisions
 
-Each entry is marked **Decided** or **Open**.
+Each entry says when it was decided, or that it is still **Open**.
 
 ## 1. Name
 
@@ -49,15 +49,15 @@ ST-LINK/V1 is not supported. The stlink project lists it as obsolete since 2019.
 
 ## 6. First firmware language
 
-**Open.** Recommendation: C and C++ first. Rust firmware can be added later, as its debug information uses the same format.
+**Decided, 26 December 2026: C and C++ first.** Rust firmware can be added later, as its debug information uses the same format.
 
 ## 7. Intel Macs
 
-**Open.** Recommendation: Apple Silicon only. Arm's guide for its GNU toolchain lists no Intel Mac build, and Arm's LLVM toolchain has deprecated them.
+**Decided, 26 December 2026: Apple Silicon only.** Arm's guide for its GNU toolchain lists no Intel Mac build, and Arm's LLVM toolchain has deprecated them.
 
 ## 8. Default compiler
 
-**Open.** Recommendation: Arm GNU Toolchain by default, with Arm Toolchain for Embedded (LLVM) as the second option. It works like this now: starters use GCC, and LLVM is downloaded only when asked for, see [commands.md](commands.md#building-with-llvm).
+**Decided, 26 December 2026: Arm GNU Toolchain**, with Arm Toolchain for Embedded (LLVM) as the second option. Starters use GCC, and LLVM is downloaded only when asked for, see [commands.md](commands.md#building-with-llvm).
 
 ## 9. Code intelligence
 
@@ -71,7 +71,7 @@ It is the same program on all systems. If it is missing, Blinkwright downloads t
 
 ## 11. Version control
 
-**Accepted, 22 December 2026.** Use the `git` program of the user behind a crate of our own. Run no program that a repository names before the user trusts it. The reasons, the trials and the order of work are in [git.md](git.md).
+**Decided, 22 December 2026.** Use the `git` program of the user behind a crate of our own. Run no program that a repository names before the user trusts it. The reasons, the trials and the order of work are in [git.md](git.md).
 
 ## 12. Heap of new projects
 
@@ -86,15 +86,9 @@ It is the same program on all systems. If it is missing, Blinkwright downloads t
 - While the terminal has the cursor, Ctrl with a letter goes to the shell, also on Windows and Linux.
 - In the debug view, the text that the program sends is called *Program output*, so that *Terminal* always means the shell.
 
-## Project creation and ST-LINK programming
-
-**Decided, 19 December 2026.** Offer standalone projects through shared templates. Keep init for existing folders. Delegate pin and clock configuration to CubeMX. Generated projects must build with their standard tools outside Blinkwright.
-
-Keep direct USB debug and ST's installed CLI for STM32 programming with verification. Hold the probe reservation while USB is released to the CLI. This also keeps external loaders and advanced device operations on a vendor path. Internal RAM loaders remain an evaluation item for specific tested devices. Do not silently switch programmers after a failure.
-
-[IAR C-SPY](https://docs.iar.com/ewarm/10.1x/en/c-spy-debugging/flash-loaders/using-flash-loaders.html) describes selecting device-specific flash loaders. [Keil MDK](https://www.keil.com/appnotes/files/apnt_333.pdf) configures algorithms separately from the debug driver. [ST UM2576](https://www.st.com/resource/en/user_manual/um2576-stm32cubeide-stlink-gdb-server-stmicroelectronics.pdf) documents CubeProgrammer for the ST-LINK GDB server.
-
 ## 14. STM32CubeProgrammer comes from ST, with one click
+
+**Decided, 22 December 2026.**
 
 ST offers its tools as packages for its `cube` command, at `https://developer.st.com/bundles`, without a login. Blinkwright downloads this package itself instead of running ST's install script, which also changes the shell profile of the user. The version and its SHA-256 are fixed in `crates/tools/src/install.rs`, as for the other tools, and the program stays in the folder of Blinkwright.
 
@@ -103,6 +97,8 @@ Blinkwright does not distribute the package. The user sees the whole licence and
 A program that was installed with ST's own installer or with `cube` is found and used first.
 
 ## 15. The STM32Cube packages are put together from ST's repositories
+
+**Decided, 22 December 2026.**
 
 ST's package for the F4 has 1.7 GB, nearly all of it examples, and ST offers no download of it at a fixed address without a login that we know of. Its release on GitHub names the exact commits of the HAL and of the headers of the chips. Blinkwright downloads these, the CMSIS headers, the licence and `package.xml`, each with a fixed SHA-256, in `crates/tools/src/cube.rs` and `cube/packages.rs`, for 22 families. `sources.rs` beside it puts such packages together. The CMSIS headers come from ST's repository `cmsis-core`, at the version whose folder `Include` has the same Git hash as in the release.
 
@@ -115,11 +111,15 @@ A project can also have [another version](commands.md#the-version-of-sts-drivers
 
 ## 16. The Pico SDK without BTstack
 
+**Decided, 22 December 2026.**
+
 The Pico SDK is put together in the same way, from Raspberry Pi's release and the submodules that it names, in `crates/tools/src/pico.rs`. BTstack is left out: it has 71 of 90 MB, only Bluetooth needs it, and its licence has terms of its own. Who needs it clones the SDK, which is then found first.
 
 `picotool` and `pioasm` are a package of their own, with the programs that Raspberry Pi builds for its extension for VS Code. The SDK would compile them, but Windows has no compiler for that, and Visual Studio's has several GB. They are not part of the folder of the SDK, so that they also serve an SDK of the user.
 
 ## 17. Where QEMU comes from
+
+**Decided, 22 December 2026.**
 
 **The user installs it.** The emulator needs QEMU. The QEMU project itself publishes only its source, and refers to Homebrew and MacPorts on macOS and to MSYS2 or Stefan Weil's installers on Windows.
 
@@ -134,6 +134,8 @@ An emulator that hangs is worse than one that must be installed, so `blinkwright
 
 ## 18. MISRA C comes from Cppcheck
 
+**Decided, 23 December 2026.**
+
 A checker of our own would take years to become as good. Cppcheck is free, reads the calls of the compiler, and its addon knows most rules. The user installs it.
 
 - **Off until the project wants it.** Most users do not need MISRA C, and 156 rules at once hide the few findings that matter. So nothing shows it before it is switched on, and it begins with a small profile.
@@ -143,6 +145,8 @@ A checker of our own would take years to become as good. Cppcheck is free, reads
 - **GitHub's CodeQL queries** for coding standards are free, but the program that runs them is generally not for private code. This was not looked at in detail.
 
 ## 19. Zephyr and ESP-IDF are installed by their own programs
+
+**Decided, 23 December 2026.**
 
 Both consist of hundreds of parts that change with each version, and only `west` and `idf_tools.py` know them. So `crates/tools/src/platforms.rs` runs these in place of a list of our own. The versions of both are fixed. The package of ESP-IDF also has a fixed SHA-256, and `idf_tools.py` checks its tools. The Python packages come from PyPI in the version that fits on that day.
 
@@ -156,6 +160,8 @@ Both consist of hundreds of parts that change with each version, and only `west`
 
 ## 20. CubeMX creates projects with a file for pins and clocks
 
+**Decided, 23 December 2026.**
+
 Blinkwright does not copy the pages of CubeMX for pins and clocks. Who wants them lets ST's own programs create the project, and Blinkwright only drives them. For a project without them, see [decision 32](#32-hal-projects-come-from-a-table).
 
 - **STM32CubeMX** gets a script. First it writes only the `.ioc` file, which names the package that it needs, because generating without that package waits for ever. Only the exact version counts: CubeMX 6.19 ignored an older one.
@@ -167,6 +173,8 @@ Blinkwright does not copy the pages of CubeMX for pins and clocks. Who wants the
 
 ## 21. Projects of Keil and IAR get another compiler
 
+**Decided, 23 December 2026.**
+
 Their compilers cost money and run only on some systems. So the import converts a project for the Arm GNU compiler.
 
 - **The table of interrupts comes from the startup file of the project**, and the memory from its settings or its linker file. So no package of the manufacturer is needed, and a changed table stays changed.
@@ -176,9 +184,13 @@ Their compilers cost money and run only on some systems. So the import converts 
 
 ## 22. No PlatformIO
 
+**Decided, 23 December 2026.**
+
 PlatformIO is a framework of its own, with its own compilers, packages and boards. It is not supported: Blinkwright works with the software of the manufacturers. A folder with only a `platformio.ini` has no build command here. If it is also a project of ESP-IDF, it is opened as one.
 
 ## 23. Makefiles are built as they are
+
+**Decided, 23 December 2026.**
 
 - **`make` stays the build**, because many makefiles do more than compile. An import would lose that.
 - **Paths of another computer are replaced in the command**, such as `make GCC_PATH=`, and only if the compiler is not there. The makefile is not changed, and the command is visible in the output.
@@ -186,6 +198,8 @@ PlatformIO is a framework of its own, with its own compilers, packages and board
 - **Only the makefile of STM32CubeMX can be imported for CMake**, because it lists its files by name. This helps on Windows, which has no make, while Blinkwright installs CMake and Ninja itself.
 
 ## 24. Short folders for the tools on Windows
+
+**Decided, 23 December 2026.**
 
 Most programs for Windows take no path with 260 letters or more. An administrator can allow long paths, with `LongPathsEnabled` in the registry. We tried it with project folders of 163, 199 and 234 letters:
 
@@ -203,6 +217,8 @@ A project folder of 269 letters fails in both cases, because Windows starts no p
 
 ## 25. One row at the top of the window
 
+**Decided, 23 December 2026.**
+
 On Windows and Linux the menus are in the window. Beside the name of the project, the chip and the branch, they pushed *Edit* and *Debug* away from the middle. A second row would solve it, but takes height from the code on every screen.
 
 - **Where there is room, from 1620 pixels on, all menus stand in the bar.** Below that, they are in one button with the braces and the name of the program, one level deeper. Without a project they always stand in the bar, because a beginner looks for them there.
@@ -210,6 +226,8 @@ On Windows and Linux the menus are in the window. Beside the name of the project
 - **The braces are cut out of the wordmark** as a vector, and take the colour of the theme. The menu bar at the top of a Mac belongs to the system and shows only text, so there the braces stand in the window.
 
 ## 26. The system asks for the password on Linux
+
+**Decided, 24 December 2026.**
 
 Everything else is installed only for the user. Two things on Linux are not possible that way: the rules that let the user reach a probe, and SDL2 with the other libraries of the ESP32 emulator.
 
@@ -221,6 +239,8 @@ Everything else is installed only for the user. Two things on Linux are not poss
 - **Only `apt` is known.** For other package managers the message names the libraries, because nothing else was tried.
 
 ## 27. The package for macOS
+
+**Decided, 24 December 2026.**
 
 `cargo xtask package` makes a disk image with the app, for Apple Silicon. Without a certificate it is only for the own computer.
 
@@ -238,6 +258,8 @@ Everything else is installed only for the user. Two things on Linux are not poss
 
 ## 28. How Blinkwright updates itself
 
+**Decided, 24 December 2026.**
+
 - **The signature decides, not GitHub.** `update.json` of a release has the size and the checksum of each package, but whoever could replace the package could replace this file too. So the app inside must be signed with the certificate of Blinkwright, which Apple gives only to its owner. An older version is refused as well, because it could bring back a mistake that was corrected.
 - **Not The Update Framework.** It needs several keys of its own that somebody has to keep and renew. One signature answers who made a package, and nobody but the workflow for releases needs the key.
 - **One key of our own for Windows and Linux.** Their packages have no certificate, so `update.json` itself is signed, with Ed25519, and names the checksum of each package. The public half is in the programs. A certificate for Windows would only replace the warning at the first installation, not this key. If the key is lost, users have to install one version by hand, see [release.md](release.md#the-key-for-updates).
@@ -251,18 +273,22 @@ Everything else is installed only for the user. Two things on Linux are not poss
 
 ## 29. The packages for Windows and Linux
 
+**Decided, 24 December 2026.**
+
 `cargo xtask package` makes the package of the system it runs on. The workflow *Release* makes all three, and installs, starts and removes those for Windows and Linux before a draft gets them.
 
 - **Windows: an installer of Inno Setup for one user.** It needs no administrator, as nothing else that Blinkwright installs. It can put the command into `PATH` and takes it out again. MSI and MSIX suit companies that install on many computers, which nobody has asked for yet.
 - **It waits until Blinkwright has ended.** Windows cannot replace a program that runs, and the debug engine stays for some seconds after the last window. Ending it by force could cut off a chip that is being written.
 - **The runtime of C is in the programs.** Without `crt-static` in `.cargo/config.toml`, a Windows without Microsoft's redistributable package would not start them.
-- **It has no signature yet**, so Windows warns before it starts. SignPath signs open source without a price, but only projects that already have a release.
+- **It has no signature yet**, so Windows warns before it starts. SignPath signs open source without a price, but only projects that already have a release. Blinkwright has one now, so it can ask.
 - **Linux: a package for Debian and Ubuntu.** It brings the rules for debug probes, so nobody has to install them, and tells the system which libraries it needs. An AppImage could do neither. Flatpak closes a program off from compilers and probes.
 - **Built on Ubuntu 24.04**, so it needs at least the C library of that version.
 - **Only for processors of Intel and AMD with 64 bits**, because no other was tried.
 - **They install newer versions by themselves**, see [decision 28](#28-how-blinkwright-updates-itself).
 
 ## 30. What comes to `main` has passed on all systems
+
+**Decided, 24 December 2026.**
 
 The jobs `linux`, `windows` and `mac` of the workflow *Check* must pass before a commit comes to `main`. They run side by side. `linux` checks the format, clippy, the generated pages and all tests, also those with the emulated chip. The others run the tests for what only their system shows. So every commit of `main` can become a release, and an error is found before others build on it. The price is waiting: about as long as Windows needs, and longer if GitHub has no Mac free.
 
@@ -286,6 +312,8 @@ Compiled dependencies are kept between checks on Linux and macOS. Only `main` ca
 
 ## 31. Builds of Zephyr side by side
 
+**Decided, 25 December 2026.**
+
 A profile stands in `blinkwright.toml` and has a folder `build-<name>` beside `build`.
 
 - **Not inside of `build`.** `west` empties the whole folder when a build begins anew, and all other profiles with it.
@@ -296,6 +324,8 @@ A profile stands in `blinkwright.toml` and has a folder `build-<name>` beside `b
 - **Zephyr only.** Projects with CMake have their presets, which other tools read too.
 
 ## 32. HAL projects come from a table
+
+**Decided, 25 December 2026.**
 
 A project with ST's HAL needs four facts about its chip: the core, the header, the flash and the RAM. `crates/project/data/stm32.txt` has them for 1563 chips.
 
@@ -311,9 +341,19 @@ A project with ST's HAL needs four facts about its chip: the core, the header, t
 
 ## 33. How a connected board is recognised
 
+**Decided, 25 December 2026.**
+
 - **Only reads, and never halts.** The board can run something that must not stop. So the numbers come from the debug port, and nothing resets the chip.
 - **ST's program tells the name of a board**, because the ST-LINK keeps it. The chip itself tells only its family. The name counts only if the chip can be the one of that board, since the probe of a Nucleo can also be wired to another chip.
 - **An ESP32 is asked by OpenOCD without a target file**, which reads only the number that each chip gives over JTAG.
 - **A family is not a chip.** Where only the family is known, the list is filtered, and the user chooses. A guess could write a program for too much memory.
 - **It works without an engine**, since a new project has none yet. It takes the same lock for each probe, so it never disturbs a session.
 - **Only a click starts it.** The button in a new project appears when a probe is connected, which is seen without opening it.
+
+## 34. Project creation and ST-LINK programming
+
+**Decided, 19 December 2026.** Offer standalone projects through shared templates. Keep init for existing folders. Delegate pin and clock configuration to CubeMX. Generated projects must build with their standard tools outside Blinkwright.
+
+Keep direct USB debug and ST's installed CLI for STM32 programming with verification. Hold the probe reservation while USB is released to the CLI. This also keeps external loaders and advanced device operations on a vendor path. Internal RAM loaders remain an evaluation item for specific tested devices. Do not silently switch programmers after a failure.
+
+[IAR C-SPY](https://docs.iar.com/ewarm/10.1x/en/c-spy-debugging/flash-loaders/using-flash-loaders.html) describes selecting device-specific flash loaders. [Keil MDK](https://www.keil.com/appnotes/files/apnt_333.pdf) configures algorithms separately from the debug driver. [ST UM2576](https://www.st.com/resource/en/user_manual/um2576-stm32cubeide-stlink-gdb-server-stmicroelectronics.pdf) documents CubeProgrammer for the ST-LINK GDB server.

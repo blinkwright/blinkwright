@@ -68,7 +68,7 @@ ST offers several pieces, and none of them is a complete debug library.
 ### Probes
 
 - **J-Link library:** exports run control, flash, RTT, SWO, High-Speed Sampling and power trace functions. Version 7.88h, from 2023 and included in STM32CubeIDE for Mac, is Intel-only. Version 10.14 is native on Apple Silicon: our driver loads it and reads its version.
-- **J-Link SDK:** applications built with it may be used only inside the customer's company unless SEGGER authorises distribution. SEGGER allows redistribution of the library file itself, for use with genuine J-Links.
+- **J-Link SDK:** applications built with it may be used only inside the customer's company unless SEGGER authorises distribution. SEGGER allows redistribution of the library file itself, for use with genuine J-Links. Blinkwright contains neither the SDK nor the library. It loads the library that the user has installed, see [decision 3](decisions.md#3-probe-access).
 - **ST-LINK:** our driver accepts V2 firmware J26 or later and V3 firmware J3 or later. Windows needs ST's USB driver.
 - **Linux:** needs a udev rule, which Blinkwright can install.
 - **macOS:** needs no driver.

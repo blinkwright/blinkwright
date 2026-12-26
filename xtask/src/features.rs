@@ -162,9 +162,12 @@ impl Registry {
                     let picture = format!("docs/images/{proof}");
                     let file = if proof.ends_with(".png") && root.join(&picture).is_file() {
                         picture
+                    } else if proof.starts_with("assets/") && root.join(proof).is_file() {
+                        // A script that tries the package in each release.
+                        proof.clone()
                     } else {
                         let test = tests.get(proof);
-                        test.ok_or(format!("{id}: no test or picture {proof:?}"))?
+                        test.ok_or(format!("{id}: no test, picture or script {proof:?}"))?
                             .clone()
                     };
                     proofs.insert(proof.as_str(), file);

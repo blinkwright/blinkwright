@@ -2,7 +2,7 @@
 
 # Features
 
-**183 of 213 done**, 17 in preview. The order of work is in the [roadmap](roadmap.md).
+**195 of 214 done**, 6 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -12,7 +12,7 @@
 
 ## Files and workspace
 
-14 of 16 done
+15 of 16 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -30,7 +30,7 @@
 | Recover unsaved text after a crash<br><sub>It is back in the editor, unsaved. If somebody changed the file since then, the copy waits in a folder</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
 | Replace in the whole project | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
 | Two files side by side | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
-| Application menu on Windows and Linux<br><sub>Works on Windows 11, and on Ubuntu 24.04 in a virtual machine</sub> | ◐ Preview | Editor |
+| Application menu on Windows and Linux<br><sub>Works on Windows 11, and on Ubuntu 24.04 in a virtual machine</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
 | Built-in terminal<br><sub>Tested on macOS, and on Windows with PowerShell and cmd. On Linux only the tests with a real shell passed. Programs do not get mouse clicks yet</sub> | ◐ Preview | Build and projects |
 
 ## Version control
@@ -92,7 +92,7 @@
 
 ## Probes and targets
 
-6 of 11 done
+7 of 12 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -103,14 +103,15 @@
 | Attach to a running program without reset<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](../apps/cli/tests/debugging.rs) | Run control |
 | Window, command line and assistants share one session | [● Done](../apps/cli/tests/debugging.rs) | Run control |
 | Debug on an emulated chip, without a board<br><sub>QEMU, with a demo for the STM32F4. Also an nRF51, boards of Zephyr that QEMU knows, and the ESP32, C3 and S3 with the QEMU of Espressif</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Run control |
-| Raspberry Pi Pico: build, program and debug the RP2040 and RP2350<br><sub>Projects of the pico-sdk and a starter: build, choice of the board, registers, and upload over USB with picotool. Built for pico, pico2 and pico2_w, also on Windows. picotool and pioasm are installed with the SDK. Debugging with a J-Link and the upload over USB were tried on a Pico with Windows, where no driver is needed. The RP2350 was not tried, and the Debug Probe is not supported yet</sub> | ◐ Preview | More hardware |
+| Raspberry Pi Pico: build, program and debug the RP2040<br><sub>Projects of the pico-sdk and a starter: build, choice of the board, registers, and upload over USB with picotool, which is installed with the SDK. A Pico with a J-Link passed the checks of `test-board` on Windows, where the upload over USB was tried too and needs no driver. The Debug Probe is not supported yet</sub> | [● Done](../apps/cli/tests/starters.rs) | More hardware |
+| Raspberry Pi Pico 2: build, program and debug the RP2350<br><sub>Built for pico2 and pico2_w, also on Windows. Not tried on a board yet</sub> | ◐ Preview | More hardware |
 | Share an ST-LINK with other ST programs<br><sub>ST-LINK server protocol</sub> | ○ Planned | More hardware |
 | Several cores in one session | ○ Planned | More hardware |
 | RISC-V chips besides those of Espressif | ○ Planned | More hardware |
 
 ## Nordic, ESP32 and Zephyr
 
-25 of 32 done
+26 of 32 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -144,7 +145,7 @@
 | ESP32: find, explain and change the options of ESP-IDF<br><sub>Tried with ESP-IDF 6.1 on macOS. Older versions were not tried</sub> | [● Done](../crates/engine/src/config/mod.rs) | Nordic, ESP32 and Zephyr |
 | Serial port of any board: read and write text | [● Done](../crates/engine/tests/session.rs) | Nordic, ESP32 and Zephyr |
 | Change the port and the speed while the serial port is open | [● Done](../apps/gui/src/workbench_tests.rs) | Nordic, ESP32 and Zephyr |
-| ESP32-C, H and P: debugging<br><sub>RISC-V, through the USB port of the chip. Tested on an ESP32-C6, also in the window and over MCP. The H and P families were not tried, and the automated test needs the simulator Spike</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
+| ESP32-C, H and P: debugging<br><sub>RISC-V, through the USB port of the chip. Tested on an ESP32-C6, also in the window and over MCP. An ESP32-C3 is debugged only emulated. The H and P families were not tried</sub> | [● Done](../crates/probe-emulator/tests/emulator.rs) | Nordic, ESP32 and Zephyr |
 | ESP32, S2 and S3: debugging<br><sub>Xtensa, through JTAG or the USB port of the S3. Works on the emulated ESP32 and ESP32-S3. Waits for a test with a real board</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
 
 ## Run control
@@ -197,23 +198,23 @@
 
 ## Build and flash
 
-44 of 55 done
+51 of 55 done
 
 | Function | Status | Step |
 | --- | --- | --- |
 | Build with CMake and Ninja, errors linked to the source<br><sub>The wanted build command can be set in the project</sub> | [● Done](../crates/engine/tests/session.rs) | Build and projects |
 | Cancel a build and prevent automatic programming<br><sub>The tests pass on macOS, Windows and Linux. Those with an assistant over MCP do not run on Windows</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Build and projects |
 | Download the Arm GNU compiler, CMake and Ninja, with a fixed version | [● Done](../crates/tools/src/install.rs) | Build and projects |
-| Download the LLVM compiler for Arm<br><sub>Optional. A starter and the demo were built and debugged on the emulated chip, and the board program at -O2 passed all checks on a NUCLEO-F401RE. On Windows and Ubuntu the package built a starter for the NUCLEO-F401RE</sub> | ◐ Preview | Build and projects |
+| Download the LLVM compiler for Arm<br><sub>Optional. A starter and the demo were built and debugged on the emulated chip, and the board program at -O2 passed all checks on a NUCLEO-F401RE. On Windows and Ubuntu the package built a starter for the NUCLEO-F401RE</sub> | [● Done](../crates/engine/tests/stm32.rs) | Build and projects |
 | Program, verify and erase flash<br><sub>Tested on a NUCLEO-F446RE with J-Link. Only an STM32 can be erased as a whole, tested with J-Link and ST-LINK</sub> | [● Done](../crates/engine/tests/session.rs) | Build and projects |
 | Write external flash of the emulated STM32F405 and F407<br><sub>Only the debugger sees it. QEMU has no such memory for the program</sub> | [● Done](../crates/engine/tests/session.rs) | Build and projects |
 | Write external flash of an STM32, with ST's loaders<br><sub>Through STM32CubeProgrammer with an ST-LINK. Tested on an STM32F746G-DISCO. J-Link uses SEGGER's own loaders, which were not tried</sub> | [● Done](../crates/probe-stlink/src/programmer.rs) | Build and projects |
 | Read the option bytes and protection of an STM32<br><sub>Never writes. All values of an STM32F401 and an STM32F031 were the same as in STM32CubeProgrammer. Other chips were not tried</sub> | [● Done](../crates/peripherals/src/options.rs) | Build and projects |
 | Change option bytes and protection of the emulated STM32F405 and F407 | [● Done](../crates/engine/tests/session.rs) | Build and projects |
 | Change option bytes and protection of real chips<br><sub>Always ask first. Never set protection level 2, which is for ever</sub> | ○ Planned | Build and projects |
-| Install everything that the chosen board needs with one button<br><sub>With sizes, and with ST's licence, which the user accepts. ST's HAL and CMSIS for the F0 and F4 and the Pico SDK too. Several packages at once were installed with it on Windows. STM32CubeProgrammer was installed only on Ubuntu and on the command line, not yet with the button. J-Link from SEGGER's website, then found by itself</sub> | ◐ Preview | Build and projects |
+| Install everything that the chosen board needs with one button<br><sub>With sizes, and with ST's licence, which the user accepts. ST's HAL and CMSIS for 22 families and the Pico SDK too. Several packages at once were installed with it on Windows. STM32CubeProgrammer was installed only on Ubuntu and on the command line, not yet with the button. J-Link from SEGGER's website, then found by itself</sub> | [● Done](../apps/cli/tests/starters.rs) | Build and projects |
 | Install missing build tools for a starter and recheck its SDK<br><sub>Versioned host packages, ST's drivers for each family of STM32, the Pico SDK, Zephyr 4.5.1 and ESP-IDF 6.1.1 in GUI, CLI and MCP. Zephyr and ESP-IDF were installed on macOS, Windows and Ubuntu</sub> | [● Done](../crates/tools/src/platforms.rs) | Build and projects |
-| Linux: install the rights for debug probes and the ESP32 emulator with a button<br><sub>The system asks for the password. Pressed on Ubuntu 24.04 in a virtual machine, with a stand-in for the password. The libraries of the emulator need apt</sub> | ◐ Preview | Build and projects |
+| Linux: install the rights for debug probes and the ESP32 emulator with a button<br><sub>The system asks for the password. Pressed on Ubuntu 24.04 in a virtual machine, with a stand-in for the password. The libraries of the emulator need apt</sub> | [● Done](../crates/tools/src/linux.rs) | Build and projects |
 | Check local tools before creating a project<br><sub>Check Cube package versions, detect Zephyr and ESP-IDF versions and verify stable ESP-IDF targets offline.</sub> | [● Done](../crates/tools/src/sdk.rs) | Build and projects |
 | Board-independent firmware starters<br><sub>Six exact STM32 layouts including STM32F407VG with CCMRAM, local Nordic nRF52 suggestions for Zephyr and eleven ESP-IDF chip targets</sub> | [● Done](../crates/project/src/templates.rs) | Build and projects |
 | Discover MCU names from local vendor catalogs and SDKs<br><sub>Local CubeMX variants, Nordic Zephyr variants, ESP-IDF headers, starter and J-Link names with source versions when available</sub> | [● Done](../crates/engine/src/catalog.rs) | Build and projects |
@@ -236,9 +237,9 @@
 | Run external static analysis with MISRA C and other safety rule profiles<br><sub>clang-tidy for all own files of the last build, with findings in the list of problems, on the command line and over MCP. The GCC analyzer for STM32 starters. With Cppcheck, 157 of the 201 rules of MISRA C:2025, or 158 of those of 2012 and 2023, some only in part. Off until the project switches it on. The project chooses the edition and the rules. This is no proof that a program follows MISRA C</sub> | [● Done](../apps/cli/tests/starters.rs) | Build and projects |
 | New project from a chip or a board<br><sub>Welcome screen, searchable targets, compatible applications, destination validation and optional first build. For all other STM32, CubeMX or CubeMX2 creates it, tried for the STM32F411RE and the STM32C5A3ZG on macOS</sub> | [● Done](../apps/cli/tests/starters.rs) | Build and projects |
 | New Zephyr project for any Nordic board of the installed Zephyr<br><sub>An empty program or a blinking light. Built with Zephyr 4.5 on macOS for boards with an nRF51, nRF52, nRF53, nRF54L, nRF54H and nRF91, not run on them. A chip without a board needs a board of your own, which Blinkwright can make</sub> | [● Done](../crates/tools/src/boards.rs) | Targets and project settings |
-| New Zephyr projects for the boards of other manufacturers<br><sub>The same list and generator as for Nordic. Built only for the NUCLEO-F401RE, not run on it. The last page names drivers that the installed Zephyr lacks</sub> | ◐ Preview | Targets and project settings |
+| New Zephyr projects for the boards of other manufacturers<br><sub>The same list and generator as for Nordic. Built only for the NUCLEO-F401RE, not run on it. The last page names drivers that the installed Zephyr lacks</sub> | [● Done](../crates/tools/src/boards.rs) | Targets and project settings |
 | STM32 HAL blink starters with pinned CubeF0 and CubeF4 packages<br><sub>Those for the F031K6, F401RE and F446RE ran on their boards: the LED pin changed every 500 ms</sub> | [● Done](../crates/engine/tests/stm32.rs) | Build and projects |
-| STM32 HAL projects for all families, without STM32CubeMX<br><sub>1563 chips of 22 families, with ST's drivers at a fixed version, startup file and memory layout, and a blinking light on a pin of choice. The clock is the one after a reset. A program was built for each of the 262 headers. Those for four families ran on emulated chips, and one ran on a NUCLEO-F401RE. 198 boards of ST blink their own light, and a program was built for each. Left out: chips with a Cortex-M7 and M4, those without flash, the WB0, WL3 and N6, and families with ST's second HAL</sub> | [● Done](../crates/engine/tests/stm32.rs) | Build and projects |
+| STM32 HAL projects for all families, without STM32CubeMX<br><sub>1563 chips of 22 families, with ST's drivers at a fixed version, startup file and memory layout, and a blinking light on a pin of choice. The clock is the one after a reset. A program was built for each of the 262 headers. Those for four families ran on emulated chips, and one ran on a NUCLEO-F401RE. 198 boards of ST are in the list, 180 of them blink their own light, and a program was built for each. Left out: chips with a Cortex-M7 and M4, those without flash, the WB0, WL3 and N6, and families with ST's second HAL</sub> | [● Done](../crates/engine/tests/stm32.rs) | Build and projects |
 | Label and filter for the framework of each target in a new project | [● Done](../apps/gui/src/workbench_tests.rs) | Build and projects |
 | Find the connected board, for a new project and the settings of one<br><sub>Only reads. Tried with a NUCLEO-F401RE, an ESP32-C6 and an nRF54L15-DK</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Build and projects |
 | Allow long paths of Windows from the message of a failed build<br><sub>For STM32 and ESP32. It does not help with Zephyr</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Build and projects |
@@ -248,14 +249,14 @@
 | Stack use by call path, without running<br><sub>Arm Cortex-M and 32-bit RISC-V. Compared with GCC for M0, M4, M33 and six kinds of RISC-V. Calls through pointers, recursion and the ROM are named, not counted</sub> | [● Done](../crates/project/src/stack/tests.rs) | Trace and timing |
 | Create and open projects of STM32CubeMX2<br><sub>The CMake export, with its chip, build, registers and generated files. Generated again without its window. Tried on macOS and Windows with projects for the STM32C5A3ZG, also generated again, and on macOS with Debug and Release. They were built but not run on a chip. A project for the board NUCLEO-C5A3ZG was created and built on Windows. With TrustZone, projects for the STM32G564RE were built as secure and as non-secure, but not run. The export for Keil (CMSIS solution) cannot be opened</sub> | ◐ Preview | More hardware |
 | Recognise a project of another tool, and list what it needs and what is missing<br><sub>Zephyr, nRF Connect SDK, ESP-IDF, Pico SDK, STM32CubeMX, STM32CubeIDE, Keil, IAR, CMake and make. Compared with the builds of 14 real projects on macOS. A compiler that a makefile names by a path of another computer is replaced for the build</sub> | [● Done](../apps/cli/tests/starters.rs) | Open any project |
-| Install everything that an opened project needs with one button<br><sub>Tried on macOS with missing parts of Zephyr. On Windows it installed the Pico SDK with all its tools, Zephyr and ESP-IDF, and the projects were built. On Linux only the rules for probes and the ESP32 emulator were tried. The J-Link software, make, Git and Python come from their websites</sub> | ◐ Preview | Open any project |
+| Install everything that an opened project needs with one button<br><sub>Tried on macOS with missing parts of Zephyr. On Windows it installed the Pico SDK with all its tools, Zephyr and ESP-IDF, and the projects were built. On Linux only the rules for probes and the ESP32 emulator were tried. The J-Link software, make, Git and Python come from their websites</sub> | [● Done](../apps/cli/tests/starters.rs) | Open any project |
 | One page for all packages and SDKs: install, see their size, keep several versions, remove<br><sub>Only the nRF Connect SDK can be installed in a version of choice. SDKs of other programs are shown, not removed. Tried on macOS with small packages made for the test, not on Windows and Linux</sub> | [● Done](../crates/tools/src/packages.rs) | Open any project |
-| Build projects of Keil and IAR with the Arm GNU compiler<br><sub>The import writes a startup file and a linker script from those of the project. Two of the built programs were started with the emulated chip, none on a board. Compiled libraries and assembly are left out with a note. Chips other than STM32 only from Keil</sub> | ◐ Preview | Open any project |
+| Build projects of Keil and IAR with the Arm GNU compiler<br><sub>The import writes a startup file and a linker script from those of the project. Two of the built programs were started with the emulated chip, none on a board. Compiled libraries and assembly are left out with a note. Chips other than STM32 only from Keil</sub> | [● Done](../apps/cli/tests/debugging.rs) | Open any project |
 | Build projects of Keil and IAR with their own compiler, for those who have a licence | ○ Planned | Open any project |
 | Open projects with a makefile, such as those of STM32CubeMX, without a build command<br><sub>Tried by building real projects on macOS, none was run on a board. Windows has no make, so there the makefile of STM32CubeMX is imported for CMake. That was tried on Windows with a small project of ours. Projects of the nRF5 SDK were not built, because none was here with its SDK</sub> | [● Done](../apps/cli/tests/starters.rs) | Open any project |
 | A list of real projects from GitHub that are opened and built as a test<br><sub>`cargo xtask projects` with the ten of `projects.toml`: STM32CubeMX with CMake and with a makefile, STM32CubeIDE, Keil, IAR, the nRF Connect SDK, Zephyr, the Pico SDK and ESP-IDF. It needs the network and the SDKs, so nothing runs it by itself. All were built on Windows, and all but the one for the nRF Connect SDK on Linux. None was run on a board</sub> | [● Done](../xtask/src/projects.rs) | Open any project |
 | One clear next step for beginners, and all details one click away for professionals<br><sub>Tried with people of both kinds, or at least by walking through each path as one of them</sub> | ○ Planned | Open any project |
-| Import STM32CubeIDE, Keil and IAR projects<br><sub>STM32CubeIDE projects get CMake files: 55 of 56 from GitHub were built, none was run. Those of Keil and IAR get them too if possible, or only the settings to debug</sub> | ◐ Preview | More hardware |
+| Import STM32CubeIDE, Keil and IAR projects<br><sub>STM32CubeIDE projects get CMake files: 55 of 56 from GitHub were built, none was run. Those of Keil and IAR get them too if possible, or only the settings to debug</sub> | [● Done](../crates/project/src/import/tests.rs) | More hardware |
 
 ## Command line and assistants
 
@@ -289,13 +290,13 @@
 
 ## Application updates
 
-3 of 6 done
+5 of 6 done
 
 | Function | Status | Step |
 | --- | --- | --- |
 | Tell about a newer version once a day or on request, with a switch in the settings | [● Done](../apps/gui/src/workbench_tests.rs) | Automatic updates |
 | Download a newer version in the background and check its signature, on macOS | [● Done](../crates/updates/src/package.rs) | Automatic updates |
 | Replace the window, the command line and the engine together at a restart, and bring the previous version back if the new one does not start, on macOS | [● Done](../crates/engine/src/worker.rs) | Automatic updates |
-| Installer for Windows, without an administrator<br><sub>Installed, started, installed again and removed on a Windows machine of GitHub and on a computer with Windows 11, where it then tested real boards. Not signed yet, so Windows warns</sub> | ◐ Preview | Automatic updates |
-| Package for Debian and Ubuntu, with the rules for debug probes<br><sub>Installed, opened from the menu and removed in a clean Ubuntu 24.04 with GNOME, in a virtual machine. It then tested real boards</sub> | ◐ Preview | Automatic updates |
+| Installer for Windows, without an administrator<br><sub>Installed, started, installed again and removed on a Windows machine of GitHub and on a computer with Windows 11, where it then tested real boards. Not signed yet, so Windows warns</sub> | [● Done](../assets/windows/try-installer.ps1) | Automatic updates |
+| Package for Debian and Ubuntu, with the rules for debug probes<br><sub>Installed, opened from the menu and removed in a clean Ubuntu 24.04 with GNOME, in a virtual machine. It then tested real boards</sub> | [● Done](../assets/linux/try-package.sh) | Automatic updates |
 | The same on Windows, and on Debian and Ubuntu with the password of the user<br><sub>The signature and the way back are tested. Not tried yet with a published version. On Linux, the previous version does not come back by itself</sub> | ◐ Preview | Automatic updates |
