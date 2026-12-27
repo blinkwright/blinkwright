@@ -197,10 +197,11 @@ jobs:
         if: needs.changes.outputs.code == 'true'
         env:
           LINUX: ${{ needs.linux.outputs.cached != 'true' }}
+          WINDOWS: ${{ needs.windows.outputs.cached != 'true' }}
           MAC: ${{ needs.mac.outputs.cached != 'true' }}
         run: |
-          if [ "$LINUX$MAC" = falsefalse ]; then exit; fi
-          gh workflow run check.yml --ref main -f linux="$LINUX" -f windows=false -f mac="$MAC"
+          if [ "$LINUX$WINDOWS$MAC" = falsefalsefalse ]; then exit; fi
+          gh workflow run check.yml --ref main -f linux="$LINUX" -f windows="$WINDOWS" -f mac="$MAC"
           if [ "$MAC" = true ]; then
             gh workflow run macs.yml --ref main -f workflow=Check -f commit="$GITHUB_SHA"
           fi
@@ -262,11 +263,44 @@ jobs:
   windows:
     needs: changes
     if: github.event_name == 'workflow_dispatch' && inputs.windows || github.event_name != 'workflow_dispatch' && needs.changes.outputs.code == 'true'
+    outputs:
+      cached: ${{ steps.cache.outputs.cache-hit }}
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: cache
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: windows-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'rust-toolchain.toml') }}
+          restore-keys: windows-
       - run: cargo build --locked -p gui -p cli
-      - run: cargo test --locked --workspace --no-fail-fast
+      # They have packages of their own for Windows. The emulated chip is left
+      # to Linux.
+      - run: target/debug/blinkwright install compiler cmake ninja
+      # Not in Git Bash, whose programs and variables no user of Windows has.
+      - name: Run workspace and check for skipped tests
+        shell: pwsh
+        run: |
+          $log = "$env:RUNNER_TEMP/tests.log"
+          cargo test --locked --workspace --no-fail-fast -- --show-output 2>&1 | Tee-Object -FilePath $log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (Select-String -Path $log -Pattern 'skipped: (Ninja|CMake is missing|the compiler)') { exit 1 }
+      # Only what `main` saves can be read everywhere. The crates of the project
+      # are built again each time, so they would only make it larger.
+      - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
+        run: cargo clean --workspace
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ steps.cache.outputs.cache-primary-key }}

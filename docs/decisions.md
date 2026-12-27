@@ -309,7 +309,9 @@ A check that was started by hand under **Actions → Check** does not count for 
 
 If only documents changed, nothing but the generated pages is checked. `.github/code-changed` decides it, and takes any doubt for code. The job `linux` does that, and the other two are skipped. The rule of `main` asks for all three, also before a pull request can be merged by hand, but GitHub takes a skipped job for one that passed.
 
-Compiled dependencies are kept between checks on Linux and macOS. Only `main` can save them for all branches, so those two jobs run there once more when the dependencies have changed. *Release* does not use them, so packages are always built from nothing.
+Compiled dependencies are kept between checks. Only `main` can save them for all branches, so the jobs run there once more when the dependencies have changed. Windows compiled all of them each time until 27 December 2026, and was the slowest, with 10 to 13 minutes.
+
+Blinkwright installs the Arm compiler, CMake and Ninja on each system, and a test that is skipped without them lets the check fail. The SDKs of Zephyr, Nordic, Espressif and Raspberry Pi are not installed there, because they have several gigabytes. Their tests run only on a computer that has them. *Release* does not use them, so packages are always built from nothing.
 
 ## 31. Builds of Zephyr side by side
 
