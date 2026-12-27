@@ -1363,8 +1363,10 @@ fn builds_a_program_for_the_pico() {
         assert!(run(&["peripheral", "find", "GPIO_OUT"]).contains("SIO.GPIO_OUT"));
         let boards = run(&["boards", "pico2_w"]);
         assert!(boards.contains("RP2350A"), "{boards}");
-        let client = client::Client::connect_existing(&folder, |_| {}).unwrap();
-        client.call(&api::Shutdown {}).unwrap();
+        // It may have ended by itself: it does so after 10 seconds without a client.
+        if let Ok(client) = client::Client::connect_existing(&folder, |_| {}) {
+            client.call(&api::Shutdown {}).unwrap();
+        }
     }
     fs::remove_dir_all(root).ok();
 }
@@ -1561,8 +1563,10 @@ fn analysis_agrees_between_command_line_and_assistant() {
     .unwrap();
     let (success, text, _) = run(&["analyze"]);
     assert!(success && text.contains("Nothing found"), "{text}");
-    let client = client::Client::connect_existing(&folder, |_| {}).unwrap();
-    client.call(&api::Shutdown {}).unwrap();
+    // It may have ended by itself: it does so after 10 seconds without a client.
+    if let Ok(client) = client::Client::connect_existing(&folder, |_| {}) {
+        client.call(&api::Shutdown {}).unwrap();
+    }
     fs::remove_dir_all(root).ok();
 }
 
@@ -1623,9 +1627,10 @@ fn keeps_zephyr_profiles_side_by_side() {
     assert!(run(&["profiles", "remove", "release"]).0);
     assert!(folder.join("other.conf").is_file() && !folder.join("release.conf").exists());
     assert_eq!(list().len(), 1);
-    let client = client::Client::connect_existing(&folder, |_| {}).unwrap();
-    client.call(&api::Shutdown {}).unwrap();
-    drop(client);
+    // It may have ended by itself: it does so after 10 seconds without a client.
+    if let Ok(client) = client::Client::connect_existing(&folder, |_| {}) {
+        client.call(&api::Shutdown {}).unwrap();
+    }
     fs::remove_dir_all(root).ok();
 }
 
