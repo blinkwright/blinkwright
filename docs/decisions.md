@@ -512,3 +512,14 @@ Keep direct USB debug and ST's installed CLI for STM32 programming with verifica
 - **No version for all projects**, unlike [ESP-IDF and the Pico SDK](#47-the-copy-of-blinkwright-comes-first). The drivers are copied into the project, so nothing is "in use". One version of each family is recommended: it has checksums, and the projects were built with it.
 - **The list of versions is part of the program**, `crates/tools/data/cube.txt`. `cargo xtask boards` compares it with ST's and tells if one is newer than the recommended. To raise that stays a choice, after a try with the boards of the family. The program asks GitHub only when a user wants it, because GitHub answers only 60 questions in an hour.
 - **The families are sorted as ST does it**, because 22 do not fit into one menu.
+
+## 49. Build tool versions belong to the project
+
+**Decided, 27 December 2026.** Updating the default compiler for one project should leave a working setup available to another. The [usual search order](#47-the-copy-of-blinkwright-comes-first) stays in effect until a user saves versions. An explicit Zephyr choice that conflicts with the lock stops the build.
+
+- Format 1 of `blinkwright.lock` identifies a host, tool kinds, version labels and SHA-256 digests. The digest selects a binary or a set of SDK files. It does not cover every library, source or system dependency. A project cannot supply an executable path or an installer through this file.
+- A build checks installed files without running version queries. **Save versions** can run those queries. A managed package also has a folder identifier so that a future default can coexist with it.
+- A new Zephyr workspace starts with west 1.5.0 unless a matching lock specifies another version. Only literal package versions become pip constraints. The SDK still decides what to install. A first installation can depend on the packages available at that time.
+- The optional local copy preserves an installed package, including files an installer would otherwise download again. The package reservation serialises changes. Each copy is staged and checked before it becomes visible. A checksum stored beside it detects accidental changes. The local tools folder must be trusted. Virtual environments and links can refer to paths on this computer, so the copy stays local.
+
+See [Keeping build tool versions](commands.md#keeping-build-tool-versions) for commands and limits.

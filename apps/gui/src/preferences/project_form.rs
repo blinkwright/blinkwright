@@ -1,6 +1,7 @@
 //! The settings of a project: chip, probe, and how to build and start it.
 
 mod commands;
+mod locked;
 mod parts;
 mod target;
 
@@ -56,6 +57,7 @@ impl<T> From<Result<T, Failure>> for Loading<T> {
 pub struct ProjectForm {
     /// Looked for when its page opens.
     needs: Option<Entity<StarterTools>>,
+    locked: locked::State,
     /// Only a project of Zephyr can choose one.
     sdks: Option<Entity<super::sdks::Sdks>>,
     /// Only a project of Blinkwright with ST's HAL.
@@ -235,6 +237,7 @@ impl ProjectForm {
         let mut this = Self {
             finder,
             needs: None,
+            locked: locked::State::default(),
             drivers,
             versions: None,
             sdks,
@@ -868,6 +871,7 @@ impl ProjectForm {
         let Some(folder) = self.project.read(cx).folder().map(ToOwned::to_owned) else {
             return div().into_any_element();
         };
+        let locked = self.build_lock(&folder, cx);
         let needs = self.needs.get_or_insert_with(|| {
             let needs = starter_tools(folder, Subject::Project, true, cx);
             cx.observe(&needs, |_, _, cx| cx.notify()).detach();
@@ -907,6 +911,7 @@ impl ProjectForm {
             .children(first.map(|first| question::notice(Tone::Info, first, cx)))
             .children(import.map(|button| h_flex().child(button)))
             .child(needs)
+            .child(locked)
             .into_any_element()
     }
 

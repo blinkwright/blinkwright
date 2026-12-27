@@ -49,6 +49,16 @@ pub(crate) fn command(
     if let Some((before, now)) = other_sdk(entry("PICO_SDK_PATH"), environment, "PICO_SDK_PATH") {
         changes.push(("Pico SDK", before, now));
     }
+    // CMake keeps the previous Ninja even when it still exists but the lock
+    // selects a different copy.
+    if folder.join(tools::lock::FILE).is_file()
+        && entry("CMAKE_GENERATOR").is_some_and(|name| name.starts_with("Ninja"))
+        && let Some(old) = entry("CMAKE_MAKE_PROGRAM").map(Path::new)
+        && let Some(now) = tools::first_in(path, "ninja")
+        && real(old) != real(&now)
+    {
+        changes.push(("Ninja", old.to_owned(), now));
+    }
     let reason = if changes.is_empty() {
         let ninja = entry("CMAKE_MAKE_PROGRAM").map(Path::new)?;
         if !ninja.is_absolute() || ninja.is_file() || is_too_old(path) {
@@ -404,6 +414,25 @@ mod tests {
         ] {
             assert_eq!(build.next(text, "new"), None, "{text}");
         }
+    }
+
+    #[test]
+    fn only_a_locked_build_replaces_a_working_ninja() {
+        let build = Build::new("pinned-ninja");
+        let ninja = tools::program_name(tools::Tool::Ninja);
+        let old = build.0.join("old").join(&ninja);
+        fs::write(&old, "").unwrap();
+        fs::write(build.0.join("new").join(ninja), "").unwrap();
+        build.made_with("new", &old);
+        let file = build.0.join("build/CMakeCache.txt");
+        let cache = fs::read_to_string(&file)
+            .unwrap()
+            .replace("Unix Makefiles", "Ninja");
+        fs::write(file, cache).unwrap();
+        let command = "cmake -S . -B build && cmake --build build";
+        assert!(build.next(command, "new").is_none());
+        fs::write(build.0.join(tools::lock::FILE), "").unwrap();
+        assert!(build.next(command, "new").unwrap().contains("--fresh"));
     }
 
     #[test]

@@ -347,6 +347,11 @@ pub enum Command {
         #[arg(long, alias = "accept-license", requires = "install")]
         accept_licence: bool,
     },
+    /// Check the project's saved build tools, save them or keep a local offline copy
+    Lock {
+        #[arg(value_enum, default_value = "check")]
+        action: LockAction,
+    },
     /// Show installed packages and SDKs with their size on the disk
     Packages {
         #[command(subcommand)]
@@ -1378,4 +1383,14 @@ pub enum StateAction {
     Save { file: PathBuf },
     /// Open such a file in place of the chip. `detach` ends it
     Open { file: PathBuf },
+}
+
+#[derive(Clone, Copy, clap::ValueEnum)]
+pub enum LockAction {
+    Check,
+    Save,
+    Cache,
+    Restore,
+    Pause,
+    Resume,
 }

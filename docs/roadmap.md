@@ -129,7 +129,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** From a new folder to a program running on the board, with nothing else installed by hand.
 
-39 of 41 functions done, 2 in preview.
+42 of 44 functions done, 2 in preview.
 
 ### Work to do
 
@@ -165,6 +165,9 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [x] Show what a build runs, with the compiler and linker calls
 - [x] Edit defines, include paths, optimization, warnings and build profiles
 - [x] Configure map files, size reports and HEX and BIN export
+- [x] Save build tool versions for one project and check them before building
+- [x] Keep a local copy of installed packages and restore missing ones offline
+- [x] Reuse the saved Python package versions when installing the same Zephyr or nRF Connect SDK for a project
 - [x] Show the version of each tool, and choose which copy is used
 - [x] Show file type icons in the workspace and tabs
 - [x] Browse binary files by offset, hex bytes and ASCII

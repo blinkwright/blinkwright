@@ -24,6 +24,8 @@ An Adafruit ESP32 Feather was programmed and read over its serial port, but not 
 
 Most of the work is done on a Mac with Apple Silicon. Everything above but the ESP32 Feather was tried there.
 
+[Saved build versions](commands.md#keeping-build-tool-versions) were tried with the demo, the nRF Connect SDK, Pico SDK and ESP-IDF. The demo also built after restoring Arm GNU, CMake and Ninja from local copies.
+
 The [package](decisions.md#27-the-package-for-macos) passed Apple's check. The app from it passed the checks of `test-board` on a NUCLEO-F446RE and an nRF54L15-DK, both with a J-Link. It was not tried on another Mac yet. [Updates](commands.md#newer-versions-of-blinkwright) were tried with signed versions from a server on the same Mac, and from GitHub, where 0.2.0 became 0.3.1.
 
 ## Tried on Windows

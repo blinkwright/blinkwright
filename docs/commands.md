@@ -206,6 +206,27 @@ blinkwright needs --install         # installs it. `--accept-licence` for STM32C
 
 MCP has `list_project_needs`. Only the user installs.
 
+### Keeping build tool versions
+
+After a successful build, choose **Save versions** in *Project settings → What it needs*. Blinkwright creates `blinkwright.lock` beside the project files. It leaves `blinkwright.toml` alone. Without an active lock, builds follow the usual settings.
+
+```sh
+blinkwright lock save       # record the tools found for this project
+blinkwright lock check      # also "blinkwright lock", no download
+blinkwright lock cache      # Keep offline
+blinkwright lock restore    # Restore missing
+blinkwright lock pause      # move the file to blinkwright.lock.paused
+blinkwright lock resume     # use the saved versions again
+```
+
+**Check versions** compares the saved tools with installed copies. A locked build stops before the project's pre-build commands if the check fails. Install the matching version, restore a missing package or choose **Pause** to try another setup. To replace a lock, move the old file aside first. Neither **Save versions** nor **Resume** replaces an existing lock.
+
+- The file applies to one operating system and processor architecture. Share it through version control only if the other builders use a matching setup. Older versions of Blinkwright can ignore it.
+- CMake projects record CMake, Ninja and the Arm compiler when recognised. A makefile records Arm GNU. Pico, ESP-IDF and Zephyr projects also record their SDK. A Zephyr version chosen in the project must agree with the lock.
+- The check covers the selected programs and key SDK files. For supported Python environments it also compares installed package versions. Installing the matching Zephyr or nRF Connect SDK from the project passes the saved versions to pip. ESP-IDF keeps its own installer.
+- **Keep offline** copies installed Blinkwright packages into `.offline` in the tools folder. Allow several GB for an SDK. **Restore missing** verifies each saved package before putting it back on the same computer. It skips existing folders, even if a file inside has changed. If one package fails, earlier restored packages stay in place.
+- Keep separate backups of external tools, system Python, targets of links outside the packages and project dependencies. On Windows this includes ESP-IDF tools outside the SDK folder. Custom commands, absolute paths and downloads by the build itself remain under the project's control. A lock alone cannot guarantee an offline build or identical firmware bytes.
+
 ### Installed packages
 
 *Settings → Packages* has the SDKs and drivers on this computer, and *Settings → Tools* the programs, such as compilers and CMake. Nothing is in both. Each page installs what is missing, shows the room that it takes, and removes what Blinkwright has installed. A program with several copies is removed under **Version**. Before a removal, Blinkwright tells how much is freed, which of the projects opened lately ask for this version, and whether it can be installed again. Packages of other programs, such as those in `~/ncs` or of STM32CubeMX, are only shown.
@@ -877,6 +898,7 @@ blinkwright new <name> --board <id> [--sdk ID | --drivers VERSION]   Create a ne
 blinkwright new <name> --sample <id> --zephyr-board <id>
 blinkwright sdk [use <id> | install <version>]   Versions of Zephyr for this project
 blinkwright needs [--install [--accept-licence]]   What this project needs, and install what is missing
+blinkwright lock [save|check|cache|restore|pause|resume]   Keep build versions for this project
 blinkwright packages [remove <id>]          Installed packages with their size, and delete one
 blinkwright init [--chip <name> | --board <name>] [--probe <id>] [--interface swd|jtag] [--speed <kHz>]
 blinkwright doctor                          Which programs are installed, and their versions
@@ -1395,6 +1417,8 @@ The assistant works in the same session as the window, so you see each stop and 
 | `inspect_project_import` | Observe | Configurations of STM32CubeIDE, Keil and IAR projects in the current folder |
 | `import_project` | Modify | Import one `configuration`. Existing files stay |
 | `list_project_needs` | Observe | What the open project needs to be built, whichever tool made it, and what is missing |
+| `check_build_lock` | Observe | Compare the saved build tools with installed copies |
+| `manage_build_lock` | Modify | Set `action` to `save`, `cache`, `restore`, `pause` or `resume`. Restore reads local copies only |
 | `list_packages` | Observe | Installed packages and SDKs with their size, and the projects that ask for them |
 | `check_update` | Observe | Whether there is a newer version of Blinkwright, and how the user installs it |
 | `check_starter` | Observe | Check tools for a board ID without creating files |

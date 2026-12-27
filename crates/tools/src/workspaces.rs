@@ -154,10 +154,21 @@ fn version_at(text: &str) -> Option<&str> {
     (version.split('.').count() == 3).then_some(version)
 }
 
+/// An explicit project setting comes first. The build rejects conflicting locks.
+pub fn build_zephyr(folder: &Path) -> Option<String> {
+    wanted_zephyr(folder).or_else(|| {
+        let lock = crate::lock::read(folder).ok()??;
+        lock.tools
+            .into_iter()
+            .find(|entry| entry.tool == crate::Tool::Zephyr)
+            .map(|entry| entry.version)
+    })
+}
+
 /// The workspace with Zephyr for a project. `None` also if it asks for a
 /// version that is not installed: another one would fail with strange errors.
 pub fn zephyr_workspace(folder: &Path) -> Option<PathBuf> {
-    let wanted = wanted_zephyr(folder);
+    let wanted = build_zephyr(folder);
     let mut all = zephyr_installations(folder).into_iter();
     let fits = |one: &ZephyrInstallation| wanted.as_ref().is_none_or(|id| one.id == *id);
     all.find(fits).map(|one| one.folder)

@@ -15,6 +15,7 @@ pub mod hex;
 pub mod import;
 pub mod link_map;
 pub mod linker;
+pub mod lock;
 pub mod makefile;
 mod pico;
 pub mod preview;

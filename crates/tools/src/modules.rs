@@ -160,6 +160,10 @@ pub fn install_modules(
             new.push(workspace.join(path));
         }
     }
+    let pins = match crate::build_zephyr(folder) {
+        Some(id) => crate::lock::constraints(folder, &id)?,
+        None => None,
+    };
     let environment = frameworks::zephyr(folder, None)?;
     let command = |name: &str| {
         let own = environment
@@ -169,6 +173,11 @@ pub fn install_modules(
         let own = own.into_iter().find(|path| path.is_file());
         let mut command = Command::new(own.unwrap_or_else(|| PathBuf::from(name)));
         environment.apply(&mut command, search_path_for_builds(None));
+        if name == "python"
+            && let Some(file) = &pins
+        {
+            command.env("PIP_CONSTRAINT", file.path());
+        }
         command
             .current_dir(&workspace)
             .env("GIT_TERMINAL_PROMPT", "0")

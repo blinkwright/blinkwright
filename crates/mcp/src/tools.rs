@@ -1510,6 +1510,37 @@ const TOOLS: &[Tool] = &[
         },
     },
     Tool {
+        name: "check_build_lock",
+        title: "Check saved build tools",
+        level: Level::Observe,
+        description: "Check blinkwright.lock against local build tools without starting them or installing anything.",
+        properties: || json!({}),
+        required: &[],
+        run: |chip, _| {
+            to_json(&client::lock::run(
+                &chip.path("."),
+                client::lock::Action::Check,
+            )?)
+        },
+    },
+    Tool {
+        name: "manage_build_lock",
+        title: "Manage saved build tools",
+        level: Level::Modify,
+        description: "Save a new blinkwright.lock, cache installed managed tools locally, restore missing copies, pause or resume the lock. Never overwrites an existing lock or installation.",
+        properties: || json!({"action":{"type":"string","enum":["save","cache","restore","pause","resume"]}}),
+        required: &["action"],
+        run: |chip, arguments| {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct Change {
+                action: client::lock::Action,
+            }
+            let change: Change = read(arguments)?;
+            to_json(&client::lock::run(&chip.path("."), change.action)?)
+        },
+    },
+    Tool {
         name: "list_project_needs",
         title: "List what the project needs",
         level: Level::Observe,

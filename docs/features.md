@@ -2,7 +2,7 @@
 
 # Features
 
-**204 of 218 done**, 9 in preview. The order of work is in the [roadmap](roadmap.md).
+**207 of 221 done**, 9 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -200,7 +200,7 @@
 
 ## Build and flash
 
-54 of 57 done
+57 of 60 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -232,6 +232,9 @@
 | Show what a build runs, with the compiler and linker calls<br><sub>Compiler and linker calls are those of the last build. The linker call needs Ninja</sub> | [● Done](../apps/cli/tests/starters.rs) | Build and projects |
 | Edit defines, include paths, optimization, warnings and build profiles<br><sub>Choose profile, optimization, defines and probe for new STM32 firmware. Select existing explicit CMake preset pairs and corresponding image paths. Review STM32 starter optimization, debug information, warnings, LTO, definitions, include paths, unused code removal, newlib-nano, C library heap, libraries and linker options</sub> | [● Done](../crates/project/src/compiler.rs) | Build and projects |
 | Configure map files, size reports and HEX and BIN export<br><sub>STM32 starters choose HEX and BIN, their name, the fill byte, the map and the memory report of the linker for each build. Any other project exports its built program with its bootloader on request, except ESP-IDF, whose own tool does it</sub> | [● Done](../crates/project/src/export.rs) | Build and projects |
+| Save build tool versions for one project and check them before building<br><sub>Optional blinkwright.lock for one operating system and processor architecture. Pause to use the usual settings</sub> | [● Done](../apps/cli/tests/starters.rs) | Build and projects |
+| Keep a local copy of installed packages and restore missing ones offline<br><sub>Only packages managed by Blinkwright, on the same computer. Checks the saved files before restoring each package</sub> | [● Done](../crates/tools/src/lock/offline.rs) | Build and projects |
+| Reuse the saved Python package versions when installing the same Zephyr or nRF Connect SDK for a project | [● Done](../crates/tools/src/lock.rs) | Build and projects |
 | Show the version of each tool, and choose which copy is used<br><sub>The Arm compiler, CMake, Ninja, clangd, the Pico tools, ESP-IDF and the Pico SDK. The version of Blinkwright can be installed beside other copies</sub> | [● Done](../crates/tools/src/choice.rs) | Build and projects |
 | Show file type icons in the workspace and tabs | [● Done](../apps/gui/src/files.rs) | Build and projects |
 | Browse binary files by offset, hex bytes and ASCII<br><sub>Read-only 256-byte pages, exact resumable hex search and page comparison in GUI, CLI and MCP</sub> | [● Done](../crates/project/src/bytes.rs) | Build and projects |

@@ -22,7 +22,7 @@ pub struct Versions {
 
 pub fn versions(folder: &Path) -> Versions {
     let installed = tools::zephyr_installations(folder);
-    let wanted = tools::wanted_zephyr(folder);
+    let wanted = tools::build_zephyr(folder);
     let fits = |one: &&ZephyrInstallation| wanted.as_ref().is_none_or(|id| one.id == *id);
     let used = installed.iter().find(fits).cloned();
     let is_new = |id: &String| installed.iter().all(|one| one.id != *id);

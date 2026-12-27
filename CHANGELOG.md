@@ -4,6 +4,7 @@ Each release and what it brings to those who use Blinkwright. The text of a vers
 
 ## Next
 
+- **Keep the build tools of a working project.** In *Project settings → What it needs*, choose **Save versions**. Blinkwright checks the tools before each build. **Keep offline** saves local copies of packages installed by Blinkwright, and **Restore missing** puts them back without a download. Projects without `blinkwright.lock` keep their usual settings.
 - **An interrupted memory search tells you where it stopped.** A disconnected probe could make it look as though the bytes were missing. **Find next** stops at the first match and can show a match in the first row of RAM without trying to read before it. Comparing memory with a file or the compiled program uses less memory on the computer.
 - **Two projects can no longer install modules into the same Zephyr workspace at once.** If another installation is in progress, Blinkwright asks you to wait. If it cannot undo a cancelled installation, it tells you which files to check.
 

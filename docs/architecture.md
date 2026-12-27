@@ -211,6 +211,7 @@ Operations belong to four levels. `blinkwright mcp --allow <level>` sets the lev
 
 ## 8. Build and projects
 
+- `client::lock` serves the window, CLI and MCP. `project::lock` determines which tools a build needs. `tools::lock` reads the optional file, matches local installations and supplies the build environment. The engine repeats the check before build hooks. [Decision 49](decisions.md#49-build-tool-versions-belong-to-the-project) explains the scope.
 - The GUI, CLI and MCP call the same offline starter catalog in `project::templates`. File generation needs no engine. The client must open the resulting folder before interacting with its engine.
 - Explicit program paths win. Otherwise use the framework's application artifact or the only ELF/AXF in known generic build folders. Never guess by modification time.
 - `blinkwright.toml` describes targets, toolchain, probe and debug settings. It is small, readable and made for version control.

@@ -461,6 +461,23 @@ pub(crate) fn environment(
     compiler: Option<&Path>,
     stop: Option<&AtomicBool>,
 ) -> io::Result<Environment> {
+    let Some(lock) = tools::lock::read(folder)? else {
+        return framework(folder, compiler, stop, &tools::lock::Resolved::default());
+    };
+    let pinned = project::lock::check(folder, &lock, compiler)?;
+    let compiler = pinned.get(tools::Tool::Compiler).or(compiler);
+    let mut environment = framework(folder, compiler, stop, &pinned)?;
+    pinned.apply(&mut environment)?;
+    Ok(environment)
+}
+
+fn framework(
+    folder: &Path,
+    compiler: Option<&Path>,
+    stop: Option<&AtomicBool>,
+    pinned: &tools::lock::Resolved,
+) -> io::Result<Environment> {
+    use tools::Tool;
     match project::system(folder) {
         System::Zephyr => {
             let mut zephyr = tools::zephyr(folder, compiler)?;
@@ -476,13 +493,30 @@ pub(crate) fn environment(
             }
             Ok(zephyr)
         }
-        System::EspIdf => match tools::esp_idf() {
-            Some(idf) => idf.environment(|command| crate::discovery::query(command, stop)),
-            None => Err(io::Error::other(
-                "ESP-IDF was not found. Install it in Settings → Packages or with \
+        System::EspIdf => match pinned.get(Tool::EspIdf) {
+            Some(file) => {
+                let matches = |idf: &tools::EspIdf| idf.folder.join("tools/idf.py") == file;
+                let idf = tools::esp_idfs()
+                    .into_iter()
+                    .chain(tools::esp_idf())
+                    .find(matches)
+                    .ok_or_else(|| io::Error::other("Restore the locked ESP-IDF and its tools."))?;
+                idf.environment(|command| crate::discovery::query(command, stop))
+            }
+            None => match tools::esp_idf() {
+                Some(idf) => idf.environment(|command| crate::discovery::query(command, stop)),
+                None => Err(io::Error::other(
+                    "ESP-IDF was not found. Install it in Settings → Packages or with \
                  `blinkwright install esp-idf`",
-            )),
+                )),
+            },
         },
+        System::Pico if let Some(sdk) = pinned.get(Tool::PicoSdk).and_then(Path::parent) => {
+            Ok(tools::pico_with_tools(
+                sdk.to_owned(),
+                pinned.get(Tool::PicoTools).map(Path::to_owned),
+            ))
+        }
         System::Pico => match tools::pico_sdk() {
             Some(sdk) => Ok(tools::pico(sdk)),
             None if brings_sdk(folder) => Ok(Environment::default()),

@@ -1628,3 +1628,72 @@ fn keeps_zephyr_profiles_side_by_side() {
     drop(client);
     fs::remove_dir_all(root).ok();
 }
+
+#[cfg(unix)]
+#[test]
+fn locks_a_project_without_changing_legacy_builds() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = std::env::temp_dir().join(format!("blinkwright-lock-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let config = dir.join("config");
+    let cli = || {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_blinkwright"));
+        cmd.current_dir(&dir).env("BLINKWRIGHT_CONFIG", &config);
+        cmd
+    };
+    let run = |args: &[&str], success| {
+        let output = cli().args(args).output().unwrap();
+        assert_eq!(output.status.success(), success, "{args:?} {output:?}");
+    };
+    let install = |version: &str| {
+        let bin = config.join(format!("tools/arm-gnu-{version}/bin"));
+        fs::create_dir_all(&bin).unwrap();
+        let gcc = bin.join("arm-none-eabi-gcc");
+        fs::write(&gcc, format!("#!/bin/sh\necho {version}.0\n")).unwrap();
+        fs::set_permissions(&gcc, fs::Permissions::from_mode(0o755)).unwrap();
+    };
+    fs::write(dir.join("Makefile"), "CC = arm-none-eabi-gcc\n").unwrap();
+    fs::write(
+        dir.join("blinkwright.toml"),
+        "[build]\ncommand = \"arm-none-eabi-gcc > selected.txt\"\n",
+    )
+    .unwrap();
+    let selected = dir.join("selected.txt");
+    install("1.0");
+    run(&["lock", "save"], true);
+    run(&["lock", "save"], false);
+    run(&["lock", "cache"], true);
+    install("2.0");
+    let mut observer = cli()
+        .args(["mcp", "--allow", "observe"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let request = r#"{"id":1,"jsonrpc":"2.0","method":"tools/call","params":{"name":"check_build_lock","arguments":{}}}"#;
+    writeln!(observer.stdin.take().unwrap(), "{request}").unwrap();
+    let output = observer.wait_with_output().unwrap();
+    let reply: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let content = reply["result"]["content"][0]["text"].as_str().unwrap();
+    let report: Value = serde_json::from_str(content).unwrap();
+    assert_eq!(report["lock"]["tools"][0]["version"], "1.0.0");
+    run(&["build"], true);
+    assert_eq!(fs::read_to_string(&selected).unwrap().trim(), "1.0.0");
+    run(&["lock", "pause"], true);
+    run(&["lock", "save"], false);
+    run(&["build"], true);
+    assert_eq!(fs::read_to_string(&selected).unwrap().trim(), "2.0.0");
+    run(&["lock", "resume"], true);
+    fs::remove_dir_all(config.join("tools/arm-gnu-1.0")).unwrap();
+    fs::remove_file(&selected).unwrap();
+    run(&["build"], false);
+    assert!(!selected.exists());
+    run(&["lock", "restore"], true);
+    run(&["build"], true);
+    assert_eq!(fs::read_to_string(&selected).unwrap().trim(), "1.0.0");
+    fs::remove_file(&selected).unwrap();
+    fs::write(dir.join("blinkwright.lock"), "format = 999").unwrap();
+    run(&["build"], false);
+    assert!(!selected.exists());
+    fs::remove_dir_all(dir).unwrap();
+}

@@ -67,7 +67,7 @@ impl Setup {
         progress: impl Fn(Option<u64>) -> bool + Sync,
     ) -> Result<(), String> {
         let result = match self {
-            Self::Sdk(id) => tools::install_sdk(id, |bytes| {
+            Self::Sdk(id) => tools::install_project_sdk(folder, id, |bytes| {
                 progress(Some((bytes * 100 / tools::SDK_SIZE).min(100)))
             })
             .map(drop),
@@ -556,7 +556,7 @@ pub fn inspect_choice(
         list[0].detected_version = None;
         return list;
     }
-    let sdk = version(&choice.id);
+    let sdk = version(&choice.id, false);
     // It brings west and the compiler.
     let host = |tool, role| Check::host(tool, role, compiler);
     let mut list = vec![
@@ -571,13 +571,13 @@ pub fn inspect_choice(
 }
 
 /// A version of Zephyr that is not there.
-pub(crate) fn version(id: &str) -> Check {
+pub(crate) fn version(id: &str, locked: bool) -> Check {
     let mut check = Check::sdk("", "build", false, ZEPHYR_GUIDE);
     check.name = tools::zephyr_name(id);
     if id.starts_with("ncs-") {
         check.website = "https://docs.nordicsemi.com";
     }
-    if id == tools::ZEPHYR && tools::find(Tool::Zephyr, None).is_none() {
+    if !locked && id == tools::ZEPHYR && tools::find(Tool::Zephyr, None).is_none() {
         // The package that everybody gets who does not choose.
         check.offer(Tool::Zephyr, "blinkwright install zephyr");
     } else if crate::sdk::installable(id) {
@@ -824,6 +824,13 @@ pub(crate) fn esp_idf(chip: &'static str) -> Vec<Check> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_locked_default_sdk_uses_the_project_installer() {
+        let check = version(tools::ZEPHYR, true);
+        assert!(check.package.is_none());
+        assert_eq!(check.setup, Some(Setup::Sdk(tools::ZEPHYR.into())));
+    }
 
     #[test]
     fn names_the_drivers_that_zephyr_lacks() {

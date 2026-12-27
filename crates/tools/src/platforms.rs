@@ -19,6 +19,8 @@ use crate::{Tool, find, frameworks::scripts, install, program, search_path};
 /// The Zephyr that Blinkwright installs if nobody asks for another one.
 pub const ZEPHYR: &str = "zephyr-4.5.1";
 pub(crate) const ZEPHYR_URL: &str = "https://github.com/zephyrproject-rtos/zephyr";
+/// Bootstrap version for a new workspace without saved constraints.
+const WEST: &str = "west==1.5.0";
 /// What Nordic's chips need, and the parts that many programs use. The drivers
 /// of other vendors are large. The documents tell how to add them.
 const ZEPHYR_MODULES: &str = "-.*,+cmsis,+cmsis_6,+hal_nordic,+segger,+mcuboot,+littlefs,\
@@ -162,7 +164,27 @@ pub fn install_sdk(id: &str, progress: impl FnMut(u64) -> bool) -> io::Result<Pa
     sdk_into(&tools, id, progress)
 }
 
-fn sdk_into(tools: &Path, id: &str, mut progress: impl FnMut(u64) -> bool) -> io::Result<PathBuf> {
+pub fn install_project_sdk(
+    folder: &Path,
+    id: &str,
+    progress: impl FnMut(u64) -> bool,
+) -> io::Result<PathBuf> {
+    let tools =
+        install::tools_folder().ok_or_else(|| io::Error::other("there is no settings folder"))?;
+    let pins = crate::lock::constraints(folder, id)?;
+    install_version(&tools, id, pins.as_ref().map(|file| file.path()), progress)
+}
+
+fn sdk_into(tools: &Path, id: &str, progress: impl FnMut(u64) -> bool) -> io::Result<PathBuf> {
+    install_version(tools, id, None, progress)
+}
+
+fn install_version(
+    tools: &Path,
+    id: &str,
+    pins: Option<&Path>,
+    mut progress: impl FnMut(u64) -> bool,
+) -> io::Result<PathBuf> {
     let (kind, version) = check_sdk(id).map_err(io::Error::other)?;
     // The script of Zephyr's compilers ends there, and so does each build with
     // Nordic's SDK.
@@ -179,7 +201,7 @@ fn sdk_into(tools: &Path, id: &str, mut progress: impl FnMut(u64) -> bool) -> io
         _ => (ZEPHYR_URL, ZEPHYR_MODULES, ZEPHYR_PACKAGES),
     };
     complete(tools, id, true, |steps| {
-        steps.workspace(url, &release, modules, packages, &mut progress)
+        steps.workspace(url, &release, modules, packages, pins, &mut progress)
     })
 }
 
@@ -382,6 +404,7 @@ impl Steps<'_> {
         release: &str,
         modules: &str,
         packages: &[&str],
+        pins: Option<&Path>,
         progress: Progress<'_>,
     ) -> io::Result<()> {
         let folder = self.folder;
@@ -404,7 +427,16 @@ impl Steps<'_> {
         let mut environment = self.command(self.python);
         environment.args(["-m", "venv"]).arg(&venv);
         let mut pip = python();
-        pip.args(["-m", "pip", "install", "-q", "west"]);
+        let west_version = if let Some(path) = pins
+            && fs::read_to_string(path)?
+                .lines()
+                .any(|pin| pin.starts_with("west=="))
+        {
+            "west"
+        } else {
+            WEST
+        };
+        pip.args(["-m", "pip", "install", "-q", west_version]);
         let mut init = west();
         init.args(["init", "-m", url, "--mr", release, shallow])
             .arg(".");
@@ -413,7 +445,11 @@ impl Steps<'_> {
         let mut update = west();
         update.args(["update", "--narrow", shallow]);
         let mut lists = python();
-        lists.args(["-m", "pip", "install", "-q"]);
+        lists.args(["-m", "pip", "install", "-q", west_version]);
+        if let Some(path) = pins {
+            pip.arg("-c").arg(path);
+            lists.arg("-c").arg(path);
+        }
         lists.args(packages.iter().flat_map(|list| ["-r", list]));
         self.run_all(
             [

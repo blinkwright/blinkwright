@@ -1177,6 +1177,25 @@ fn run(arguments: Arguments) -> Result<bool> {
             packages(command, json)?;
             Ok(true)
         }
+        Command::Lock { action } => {
+            use arguments::LockAction;
+            use client::lock::Action;
+            let action = match action {
+                LockAction::Check => Action::Check,
+                LockAction::Save => Action::Save,
+                LockAction::Cache => Action::Cache,
+                LockAction::Restore => Action::Restore,
+                LockAction::Pause => Action::Pause,
+                LockAction::Resume => Action::Resume,
+            };
+            let report = client::lock::run(&folder, action)?;
+            if json {
+                print_json(&report);
+            } else {
+                print_line(&report.message);
+            }
+            Ok(true)
+        }
         Command::Needs {
             install,
             accept_licence,
@@ -1503,7 +1522,7 @@ fn sdk(folder: &Path, command: Option<SdkCommand>, json: bool) -> Result<()> {
             let name = tools::zephyr_name(&id);
             tools::check_sdk(&id)?;
             let place = with_percent(&name, |show| {
-                tools::install_sdk(&id, |bytes| {
+                tools::install_project_sdk(folder, &id, |bytes| {
                     show(Some(bytes * 100 / tools::SDK_SIZE));
                     true
                 })
@@ -1812,6 +1831,7 @@ impl Session {
             | Command::Init { .. }
             | Command::NewBoard { .. }
             | Command::Sdk { .. }
+            | Command::Lock { .. }
             | Command::Needs { .. }
             | Command::Packages { .. }
             | Command::Update { .. }

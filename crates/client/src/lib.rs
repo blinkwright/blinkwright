@@ -8,6 +8,7 @@ mod cubemx2;
 pub mod drivers;
 pub mod engines;
 pub mod events;
+pub mod lock;
 pub mod needs;
 pub mod packages;
 pub mod samples;

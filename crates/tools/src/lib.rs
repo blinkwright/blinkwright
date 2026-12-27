@@ -8,6 +8,7 @@ mod frameworks;
 mod install;
 mod known;
 mod linux;
+pub mod lock;
 mod long_paths;
 mod makers;
 mod modules;
@@ -60,11 +61,11 @@ pub use modules::{
 pub use packages::{Package, measure, packages, remove_package};
 pub use pico::{
     PicoBoard, missing_pico_sdk, pico, pico_boards, pico_sdk, pico_sdks, pico_version,
-    wants_pico_tools,
+    wants_pico_tools, with_tools as pico_with_tools,
 };
 pub use platforms::{
     NORDIC_VERSIONS, SDK_ON_DISK, SDK_SIZE, ZEPHYR, ZEPHYR_VERSIONS, check_sdk, has_git,
-    has_python, install_sdk, process_family, sdks, series,
+    has_python, install_project_sdk, install_sdk, process_family, sdks, series,
 };
 pub use registers::download_registers;
 pub use sdk::{idf_stable_target, idf_version, read_sdk_metadata, zephyr_version};
@@ -73,8 +74,8 @@ pub use sources::Part;
 pub use twister::{install_twister, twister_packages};
 pub use version::{installed, version};
 pub use workspaces::{
-    ZephyrInstallation, named_zephyr, output_folder, wanted_zephyr, zephyr_installations,
-    zephyr_name, zephyr_workspace,
+    ZephyrInstallation, build_zephyr, named_zephyr, output_folder, wanted_zephyr,
+    zephyr_installations, zephyr_name, zephyr_workspace,
 };
 pub use zephyr_compilers::{can_have_riscv, fits as takes_compilers, is_small_core, needs_riscv};
 

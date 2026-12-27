@@ -3,7 +3,10 @@
 
 use std::{fs, path::Path};
 
-use project::{Project, System};
+use project::{
+    Project, System,
+    lock::{cmake, compiler_in},
+};
 use serde::Serialize;
 use tools::Tool;
 
@@ -109,7 +112,7 @@ fn zephyr(folder: &Path, project: &Project, compiler: Option<&Path>) -> Needs {
             checks.remove(1);
             let wanted = versions.wanted.as_ref().or(versions.named.as_ref());
             if let Some(id) = wanted {
-                checks[0] = setup::version(id);
+                checks[0] = setup::version(id, folder.join(tools::lock::FILE).is_file());
             }
             checks.extend(setup::for_installers(true));
             checks
@@ -264,31 +267,6 @@ fn ends_with(folder: &Path, end: &str) -> bool {
     let files = fs::read_dir(folder).into_iter().flatten().flatten();
     let mut names = files.map(|file| file.file_name().to_string_lossy().into_owned());
     names.any(|name| name.ends_with(end))
-}
-
-/// The files that choose the compiler of a project for CMake.
-fn cmake(folder: &Path) -> String {
-    let mut text = String::new();
-    for place in [folder.to_owned(), folder.join("cmake")] {
-        let files = fs::read_dir(place).into_iter().flatten().flatten();
-        for path in files.map(|file| file.path()) {
-            let name = path.file_name().unwrap_or_default().to_string_lossy();
-            let fits = name.ends_with(".cmake")
-                || matches!(name.as_ref(), "CMakeLists.txt" | "CMakePresets.json");
-            if fits {
-                text += &fs::read_to_string(&path).unwrap_or_default();
-            }
-        }
-    }
-    text
-}
-
-/// CubeMX writes files for two compilers, and GCC is the one it uses first.
-fn compiler_in(text: &str) -> Option<Tool> {
-    if text.contains("arm-none-eabi") {
-        return Some(Tool::Compiler);
-    }
-    (text.contains("clang") && !text.contains("starm-clang")).then_some(Tool::Llvm)
 }
 
 fn st_clang() -> Check {

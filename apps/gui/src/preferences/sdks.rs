@@ -124,11 +124,16 @@ impl Sdks {
         self.installing = Some(installing.clone());
         self.problem = None;
         let (state, target) = (installing.clone(), self.folder.clone());
+        let project = target.clone();
         let work = cx.background_spawn(async move {
-            tools::install_sdk(&state.id, |bytes| {
+            let progress = |bytes| {
                 state.bytes.store(bytes, Ordering::Relaxed);
                 !state.is_cancelled.load(Ordering::Relaxed)
-            })
+            };
+            match project {
+                Some(folder) => tools::install_project_sdk(&folder, &state.id, progress),
+                None => tools::install_sdk(&state.id, progress),
+            }
         });
         let drawing = cx.spawn(async move |this, cx| {
             loop {

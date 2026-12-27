@@ -245,11 +245,25 @@ pub fn wants_pico_tools(sdk: Option<&Path>) -> bool {
 
 /// What a build needs.
 pub fn pico(sdk: PathBuf) -> Environment {
+    setup(sdk, find(Tool::PicoTools, None), false)
+}
+
+pub fn with_tools(sdk: PathBuf, picotool: Option<PathBuf>) -> Environment {
+    setup(sdk, picotool, true)
+}
+
+fn setup(sdk: PathBuf, picotool: Option<PathBuf>, locked: bool) -> Environment {
     let tools = tools_folder().and_then(|tools| {
+        if locked
+            && let Some(path) = &picotool
+            && let Some(id) = crate::lock::offline::managed(Tool::PicoTools, path)
+        {
+            return Some(tools.join(id));
+        }
         let own = pico_tools(env::consts::OS, env::consts::ARCH)?;
         Some(tools.join(own.folder))
     });
-    environment(sdk, own_picotools(), tools, find(Tool::PicoTools, None))
+    environment(sdk, own_picotools(), tools, picotool)
 }
 
 /// `tools` is Blinkwright's package, and `picotool` the one that is used.
