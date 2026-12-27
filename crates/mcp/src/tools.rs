@@ -2225,6 +2225,7 @@ const TOOLS: &[Tool] = &[
             } = read(arguments)?;
             let data = bytes(&data)?;
             let found = chip.ask(FindMemory {
+                first_only: false,
                 address,
                 length,
                 data,

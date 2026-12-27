@@ -1081,6 +1081,7 @@ fn searches_fills_saves_and_compares_memory() {
         data: vec![1, 2, 3],
     });
     let found = debugger.call(FindMemory {
+        first_only: false,
         address: address.clone(),
         length: 10_000,
         data: vec![2, 3],

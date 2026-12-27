@@ -2826,6 +2826,7 @@ impl Session {
             } => {
                 let data = bytes(&data)?;
                 let found = self.call(FindMemory {
+                    first_only: false,
                     address,
                     length,
                     data,

@@ -199,7 +199,7 @@ blinkwright needs                   # the list. The exit code is 1 if something 
 blinkwright needs --install         # installs it. `--accept-licence` for STM32CubeProgrammer
 ```
 
-- For Zephyr it also finds modules that the installation has left out, such as `segger` or `mcuboot`: by the options in `prj.conf` and `boards/*.conf`, and by what the last build missed. `west` installs them into the Zephyr that builds the project, and the rule in its `.west/config` is extended.
+- For Zephyr it also finds modules that the installation has left out, such as `segger` or `mcuboot`: by the options in `prj.conf` and `boards/*.conf`, and by what the last build missed. `west` installs them into the Zephyr that builds the project, and the rule in its `.west/config` is extended. If another Blinkwright window or command is installing modules in that workspace, wait for it to finish and check the project again. Cancelling restores the previous rule and removes new module folders. Check any paths reported if recovery fails.
 - If the project asks for a version of the nRF Connect SDK, it installs that one, from 2.8.0 on.
 - The J-Link software, QEMU, make, Git and Python come from their websites. The page sees by itself when they are there.
 - If a computer has no `make`, the list offers to import the makefile of STM32CubeMX. See [Projects with a makefile](#projects-with-a-makefile).
@@ -965,6 +965,10 @@ blinkwright log [--seconds <s>]             Text from the program over RTT, and 
 blinkwright serial [--port <p>] [--baud <n>] [--format <f>] [--reset] [--seconds <s>]   Text over a serial port, both ways
 blinkwright mcp [--allow observe|control|modify]
 ```
+
+In the debugger's **Memory** view, **Find next** looks ahead up to 2 MiB and stops at the first match. The command `memory find` and the MCP tool `find_in_memory` search the requested range (up to 16 MiB). The engine keeps the first 1,000 matches. The command line shows all of these. MCP shows the first 100 and counts the remaining saved matches in `left_out`. If a read fails, the search reports an error. Check the probe and choose a smaller range that stays inside readable memory.
+
+For `memory compare <address> <file>`, choose a file of at most 16 MiB. A failed read interrupts the comparison even if earlier bytes matched.
 
 Example for an automated test:
 

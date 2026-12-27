@@ -355,6 +355,9 @@ requests! {
 
     /// Where these bytes are.
     "memory.find" FindMemory {
+        /// Stop as soon as the first match is known, as for Find next.
+        #[serde(default)]
+        first_only: bool,
         address: String,
         length: u32,
         #[serde(with = "hex")]

@@ -382,6 +382,51 @@ mod tests {
     }
 
     #[test]
+    fn search_reports_an_interrupted_read_even_after_a_match() {
+        let chip = Chip {
+            registers: HashMap::new(),
+            parts: vec![(0, vec![1; 4096])],
+        };
+        let mut core = Core::new(Box::new(chip), None);
+        assert_eq!(
+            crate::memory::find(&mut core, 0, 8192, &[1], true).unwrap(),
+            [0]
+        );
+        for (pattern, first_only) in [(1, false), (2, false), (2, true)] {
+            let failure =
+                crate::memory::find(&mut core, 0, 8192, &[pattern], first_only).unwrap_err();
+            assert!(failure.0.contains("0x00001000"), "{failure}");
+        }
+    }
+
+    #[test]
+    fn compares_across_blocks_and_skips_only_the_program_checksum() {
+        let mut data = vec![0; 8200];
+        data[4094] = 1;
+        data[4099] = 2;
+        data[8199] = 3;
+        let chip = Chip {
+            registers: HashMap::new(),
+            parts: vec![(0, data)],
+        };
+        let mut core = Core::new(Box::new(chip), None);
+        let file = tempfile::NamedTempFile::new().unwrap();
+        file.as_file().set_len(8200).unwrap();
+        let result = crate::memory::compare_file(&mut core, 0, file.path()).unwrap();
+        assert_eq!(result.compared, 8200);
+        assert_eq!(result.differences.len(), 2);
+        assert_eq!(result.differences[0].found, [1, 0, 0, 0, 0, 2]);
+        assert_eq!(result.differences[0].wanted, [0; 6]);
+        let changes = crate::memory::compare_section(&mut core, 0, &[0; 8200], Some(4090)).unwrap();
+        assert_eq!(changes, result.differences[1..]);
+        file.as_file().set_len(8201).unwrap();
+        assert!(crate::memory::compare_file(&mut core, 0, file.path()).is_err());
+        file.as_file().set_len(16 * 1024 * 1024 + 1).unwrap();
+        let error = crate::memory::compare_file(&mut core, 0, file.path()).unwrap_err();
+        assert!(error.0.contains("16 MiB"));
+    }
+
+    #[test]
     fn other_files_are_refused() {
         let file = std::env::temp_dir().join(format!("blinkwright-saved-{}", std::process::id()));
         for content in [

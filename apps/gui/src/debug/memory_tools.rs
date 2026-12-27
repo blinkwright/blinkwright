@@ -12,10 +12,13 @@ use gpui_kit::{
     *,
 };
 
-use super::{memory::MemoryView, session::ask};
+use super::{
+    memory::{MemoryView, page_for_match},
+    session::ask,
+};
 use crate::dialogs::{self, Field};
 
-/// How far a search looks. It ends earlier where the memory ends.
+/// How far a search looks. Stop at the first match.
 const SEARCHED: u32 = 2 * 1024 * 1024;
 
 /// Bytes as `01 A0`, or a text as `"ready"`.
@@ -98,7 +101,7 @@ impl MemoryView {
         let view = cx.weak_entity();
         let start = match &self.found {
             // The same search goes on behind the last result.
-            Some((address, _)) => format!("{:#010x}", address + 1),
+            Some((address, _)) => format!("{:#010x}", address.saturating_add(1)),
             None => self.shown_address(),
         };
         dialogs::ask_values(
@@ -126,6 +129,7 @@ impl MemoryView {
     pub(crate) fn find(&mut self, address: String, data: Vec<u8>, cx: &mut Context<Self>) {
         let length = data.len();
         let request = FindMemory {
+            first_only: true,
             address,
             length: SEARCHED,
             data,
@@ -138,16 +142,19 @@ impl MemoryView {
                     Some(address) => {
                         this.found = Some((*address, length));
                         this.comparison = None;
-                        // With some bytes before it.
-                        let start = (address & !0xF).saturating_sub(0x20);
+                        let start = page_for_match(*address);
                         this.show(format!("{start:#010x}"), cx);
                     }
                     None => {
                         this.found = None;
-                        this.tell("These bytes are not in the memory from there on.", cx);
+                        this.tell("No match in the next 2 MiB. Try another address.", cx);
                     }
                 },
-                Err(failure) => this.tell(&failure.message, cx),
+                Err(failure) => {
+                    this.found = None;
+                    this.tell(&failure.message, cx);
+                    cx.notify();
+                }
             },
             cx,
         );
@@ -371,7 +378,15 @@ impl MemoryView {
 
 #[cfg(test)]
 mod tests {
-    use super::{parse_bytes, parse_length};
+    use super::{page_for_match, parse_bytes, parse_length};
+
+    #[test]
+    fn memory_search_keeps_the_page_inside_the_region() {
+        assert_eq!(page_for_match(0x2000_0008), 0x2000_0000);
+        assert_eq!(page_for_match(0x2000_0123), 0x2000_0100);
+        assert_eq!(page_for_match(0x2001_ffff), 0x2001_ff00);
+        assert_eq!(page_for_match(u32::MAX), 0xffff_ff00);
+    }
 
     #[test]
     fn bytes_can_be_numbers_or_text() {

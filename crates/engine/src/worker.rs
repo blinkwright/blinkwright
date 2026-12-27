@@ -1470,7 +1470,13 @@ impl Worker {
             Call::FindMemory(request) => {
                 let address = self.address(&request.address)?;
                 let core = &mut self.session()?.0.core;
-                let found = memory::find(core, address, request.length, &request.data)?;
+                let found = memory::find(
+                    core,
+                    address,
+                    request.length,
+                    &request.data,
+                    request.first_only,
+                )?;
                 reply(&request, &found)
             }
             Call::FillMemory(request) => {

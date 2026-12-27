@@ -4,6 +4,9 @@ Each release and what it brings to those who use Blinkwright. The text of a vers
 
 ## Next
 
+- **An interrupted memory search tells you where it stopped.** A disconnected probe could make it look as though the bytes were missing. **Find next** stops at the first match and can show a match in the first row of RAM without trying to read before it. Comparing memory with a file or the compiled program uses less memory on the computer.
+- **Two projects can no longer install modules into the same Zephyr workspace at once.** If another installation is in progress, Blinkwright asks you to wait. If it cannot undo a cancelled installation, it tells you which files to check.
+
 - **Builds with Zephyr no longer stand still on a Mac.** In the window, a build could stop after the line `Board: …` and show **Building** for ever. The installation of Zephyr's compilers could stand still in the same way. Git, the code analysis and STM32CubeMX are protected from it too.
 - **A build that goes on after you close the window is shown when you open it again.** You can wait for it or cancel it. Before, the window offered **Build** and then refused with "Wait for the build before building". It also shows a build that an assistant or the command line began.
 - **No emulator stays behind after a test that crashed.** If you ran the tests of a Zephyr project in the window on a Mac, QEMU went on unseen and kept a processor of your computer busy.

@@ -24,6 +24,15 @@ use crate::dialogs;
 
 const ROW: usize = 16;
 const PAGE: u32 = 256;
+/// Keep the context around a match inside the same 4 KiB region. The previous
+/// or next region may be outside the chip's RAM or flash.
+pub(super) fn page_for_match(address: u32) -> u32 {
+    let region = address & !0xfff;
+    let row = address & !(ROW as u32 - 1);
+    row.saturating_sub(2 * ROW as u32)
+        .clamp(region, region + (4096 - PAGE))
+}
+
 /// How often visible memory is read while the program runs.
 const REFRESH: Duration = Duration::from_millis(250);
 /// Addresses that every Cortex-M chip has, and the stack.

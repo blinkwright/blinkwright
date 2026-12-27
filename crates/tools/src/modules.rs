@@ -3,12 +3,12 @@
 
 use std::{
     collections::BTreeSet,
-    env, fs, io,
+    fs, io,
     path::{Path, PathBuf},
     process::{Command, Stdio},
 };
 
-use crate::{frameworks, platforms, program, search_path_for_builds, zephyr_workspace};
+use crate::{frameworks, install, platforms, program, search_path_for_builds, zephyr_workspace};
 
 /// What the last build of a project missed, one name in a line. Some modules
 /// are needed only by other options, which only Kconfig can tell.
@@ -113,6 +113,19 @@ fn defines(module: &Path, wanted: &BTreeSet<String>) -> bool {
     })
 }
 
+/// Use the same lock as replacement and removal of a managed SDK. A workspace
+/// installed elsewhere need only be writable inside its own folder.
+fn reserve_workspace(workspace: &Path, tools: Option<&Path>) -> io::Result<install::Installation> {
+    let path = dunce::canonicalize(workspace)?;
+    if let Some(tools) = tools.and_then(|folder| dunce::canonicalize(folder).ok())
+        && path.parent() == Some(tools.as_path())
+        && let Some(id) = path.file_name().and_then(|name| name.to_str())
+    {
+        return install::reserve(&tools, id);
+    }
+    install::reserve(&path.join(".west"), "blinkwright-modules")
+}
+
 /// Lets west get these modules for the Zephyr that builds this project.
 pub fn install_modules(
     folder: &Path,
@@ -124,13 +137,26 @@ pub fn install_modules(
     if let Some(name) = names.iter().find(|name| !is_name(name)) {
         return Err(io::Error::other(format!("{name} is no name of a module")));
     }
+    if names.is_empty() {
+        return Ok(());
+    }
+    let _installation = reserve_workspace(&workspace, install::tools_folder().as_deref())?;
     let mut new = Vec::new();
     for name in names {
         let path = module_path(&workspace, name);
         let path = path.ok_or_else(|| {
             io::Error::other(format!("This version of Zephyr has no module {name}"))
         })?;
-        if !workspace.join(&path).exists() {
+        if !Path::new(&path)
+            .components()
+            .all(|part| matches!(part, std::path::Component::Normal(_)))
+            || path.is_empty()
+        {
+            return Err(io::Error::other(format!(
+                "Check the path of {name} in zephyr/west.yml"
+            )));
+        }
+        if !workspace.join(&path).try_exists()? {
             new.push(workspace.join(path));
         }
     }
@@ -150,8 +176,20 @@ pub fn install_modules(
             .stdin(Stdio::null());
         command
     };
-    let log = env::temp_dir().join(format!("blinkwright-west-{}.log", std::process::id()));
+    let log = workspace.join(".west/blinkwright-modules.log");
     let mut run = |command: &mut Command| platforms::run(command, &log, &mut go_on);
+    let result = update(&workspace, names, new, command, &mut run);
+    fs::remove_file(&log).ok();
+    result
+}
+
+fn update(
+    workspace: &Path,
+    names: &[String],
+    new: Vec<PathBuf>,
+    command: impl Fn(&str) -> Command,
+    mut run: impl FnMut(&mut Command) -> io::Result<()>,
+) -> io::Result<()> {
     let config = workspace.join(".west/config");
     let before = fs::read_to_string(&config)?;
     let result = (|| {
@@ -173,12 +211,28 @@ pub fn install_modules(
         }
         Ok(())
     })();
-    fs::remove_file(&log).ok();
-    if result.is_err() {
-        // Half a module would look like a complete one.
-        fs::write(&config, before).ok();
+    if let Err(why) = &result {
+        // A directory left behind would be mistaken for an installed module.
+        let mut failed = Vec::new();
+        if storage::replace(&config, before).is_err() {
+            failed.push(config);
+        }
         for path in new {
-            fs::remove_dir_all(path).ok();
+            if let Err(error) = fs::remove_dir_all(&path)
+                && error.kind() != io::ErrorKind::NotFound
+            {
+                failed.push(path);
+            }
+        }
+        if !failed.is_empty() {
+            let paths = failed
+                .iter()
+                .map(|p| p.display().to_string())
+                .collect::<Vec<_>>();
+            return Err(io::Error::other(format!(
+                "{why}. Could not undo the installation. Check {} before retrying.",
+                paths.join(", ")
+            )));
         }
     }
     result
@@ -202,6 +256,7 @@ fn is_name(name: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::env;
 
     fn write(root: &Path, name: &str, text: &str) {
         let path = root.join(name);
@@ -255,6 +310,69 @@ mod tests {
         assert!(missing_modules(&app, &root).is_empty());
         write(&app, "sysbuild.conf", "SB_CONFIG_BOOTLOADER_MCUBOOT=y\n");
         assert_eq!(missing_modules(&app, &root), ["mcuboot"]);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn two_projects_cannot_install_modules_into_the_same_workspace_at_once() {
+        let root = env::temp_dir().join(format!("blinkwright-module-lock-{}", std::process::id()));
+        write(&root, ".west/config", "[manifest]\n");
+        write(
+            &root,
+            "zephyr/VERSION",
+            "VERSION_MAJOR = 4\nVERSION_MINOR = 5\nPATCHLEVEL = 1\n",
+        );
+        let busy = crate::install::reserve(&root.join(".west"), "blinkwright-modules").unwrap();
+        let install = || install_modules(&root, &["absent".into()], || true).unwrap_err();
+        assert!(install().to_string().contains("being installed"));
+        drop(busy);
+        assert!(install().to_string().contains("no module"));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn managed_modules_share_the_lock_for_replacing_the_sdk() {
+        let tools = env::temp_dir().join(format!("blinkwright-sdk-lock-{}", std::process::id()));
+        let workspace = tools.join("ncs-3.4.3");
+        write(&workspace, ".west/config", "");
+        let busy = reserve_workspace(&workspace, Some(&tools)).unwrap();
+        assert!(install::reserve(&tools, "ncs-3.4.3").is_err());
+        drop(busy);
+        install::reserve(&tools, "ncs-3.4.3").unwrap();
+        fs::remove_dir_all(tools).unwrap();
+    }
+
+    #[test]
+    fn cancelling_west_restores_the_filter_and_removes_only_new_modules() {
+        let root = env::temp_dir().join(format!("blinkwright-undo-{}", std::process::id()));
+        let config = "[manifest]\nproject-filter = -.*,+old\n";
+        write(&root, ".west/config", config);
+        write(&root, "modules/old/keep", "original");
+        let new = root.join("modules/new");
+        let result = update(
+            &root,
+            &["new".into()],
+            vec![new.clone()],
+            |name| Command::new(name),
+            |command| {
+                if command.get_args().next().unwrap() == "config" {
+                    write(&root, ".west/config", "changed");
+                    return Ok(());
+                }
+                write(&root, "modules/new/part", "incomplete");
+                Err(io::Error::new(io::ErrorKind::Interrupted, "cancelled"))
+            },
+        );
+        assert_eq!(result.unwrap_err().kind(), io::ErrorKind::Interrupted);
+        assert_eq!(
+            fs::read_to_string(root.join(".west/config")).unwrap(),
+            config
+        );
+        assert!(!new.exists());
+        assert_eq!(
+            fs::read_to_string(root.join("modules/old/keep")).unwrap(),
+            "original"
+        );
         fs::remove_dir_all(root).unwrap();
     }
 

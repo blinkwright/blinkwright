@@ -1061,6 +1061,11 @@ fn shows_assembly_memory_and_stack(cx: &mut TestAppContext) {
     wait(&workbench, &mut cx, "memory", |_, cx| {
         memory.read(cx).memory.is_some()
     });
+    let first_bytes = memory.read_with(&cx, |view, _| {
+        let page = view.memory.as_ref().unwrap();
+        assert_eq!(page.address, 0x2000_0000);
+        page.data[..8].to_vec()
+    });
     // The program keeps the name of its RTT channel in RAM or flash.
     cx.update(|_, cx| {
         memory.update(cx, |memory, cx| {
@@ -1074,6 +1079,20 @@ fn shows_assembly_memory_and_stack(cx: &mut TestAppContext) {
                 .memory
                 .as_ref()
                 .is_some_and(|m| m.address > 0x0800_0000)
+    });
+    // The row before the start of RAM is unreadable.
+    cx.update(|_, cx| {
+        memory.update(cx, |memory, cx| {
+            memory.find("0x20000000".into(), first_bytes, cx);
+        });
+    });
+    wait(&workbench, &mut cx, "the first row of RAM", |_, cx| {
+        let view = memory.read(cx);
+        view.found == Some((0x2000_0000, 8))
+            && view
+                .memory
+                .as_ref()
+                .is_some_and(|page| page.address == 0x2000_0000)
     });
     cx.update(|_, cx| {
         memory.update(cx, |memory, cx| {
