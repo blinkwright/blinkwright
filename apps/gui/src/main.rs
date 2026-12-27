@@ -401,11 +401,8 @@ fn ask_before_closing(workbench: &Entity<Workbench>, window: &mut Window, cx: &m
         let view = view.clone();
         cx.defer(move |cx| {
             let closed = window.update(cx, |_, window, cx| {
-                updating::forget_restart(cx);
-                let may_close = view
-                    .update(cx, |this, cx| this.window_may_close(window, cx))
-                    .unwrap_or(true);
-                if may_close {
+                let asked = view.update(cx, |this, cx| this.close_window(window, cx));
+                if asked.is_err() {
                     window.remove_window();
                 }
             });

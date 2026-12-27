@@ -176,6 +176,20 @@ mod tests {
     }
 
     #[test]
+    fn no_probe_is_taken_for_a_modem() {
+        let rules = include_str!("../../../assets/linux/70-blinkwright-probes.rules");
+        for vendor in [VENDOR_ST, VENDOR_ESPRESSIF, VENDOR_FTDI, VENDOR_SEGGER] {
+            let vendor_rule = format!("ATTRS{{idVendor}}==\"{vendor:04x}\"");
+            let mut lines = rules.lines().filter(|line| line.starts_with(&vendor_rule));
+            let ignored = |line: &str| line.ends_with("ENV{ID_MM_DEVICE_IGNORE}=\"1\"");
+            assert!(
+                lines.clone().count() > 0 && lines.all(ignored),
+                "{vendor:04x}"
+            );
+        }
+    }
+
+    #[test]
     fn recognises_known_probes() {
         assert_eq!(ProbeKind::from_usb(0x1366, 0x0101), Some(ProbeKind::JLink));
         assert_eq!(

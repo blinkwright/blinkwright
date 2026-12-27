@@ -52,6 +52,8 @@ Windows 11, without the rights of an administrator.
 Ubuntu 24.04 with GNOME, **only in a virtual machine**.
 
 - The tests of the workspace, the window, and the NUCLEO-F446RE and NUCLEO-F031K6.
+- The window, with the mouse and the keyboard, on an nRF54L15-DK and a NUCLEO-F401RE: a new project, the editor, Git, build, upload, the debugger, SWO and the serial port, also with both boards in two windows at once. The USB of the virtual machine is slow: the Live Watch got 80 to 200 samples in a second instead of about 1000, a breakpoint with a condition took about 0.4 s each time it was passed, and SWO lost data, so the times of interrupts can be wrong.
+- The package can be installed while a project is debugged. The window that is open works on with the old version.
 - The package, in a clean Ubuntu: it installs, its window opens from the menu, its rules give access to an ST-LINK and an ESP32, and it can be removed. In an Ubuntu that also has the tools of ST and SEGGER, it passed the checks of `test-board` on the same four boards as on Windows. Once, the timeline of the NUCLEO-F446RE stayed empty, probably because its data came too late for the check.
 - The installed 0.1.0 tells about 0.2.0 in the window and on the command line. The package of 0.2.0 replaced 0.1.0, and that of 0.3.0 replaced 0.2.0. The program of the 0.3.0 package passed the checks of `test-board` on a NUCLEO-F401RE.
 - Updates that install themselves are not tried yet, only their script, without `apt` and the question for the password.

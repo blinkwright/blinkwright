@@ -146,6 +146,27 @@ fn closing_a_changed_file_asks_first(cx: &mut TestAppContext) {
     assert!(!may_close);
 }
 
+/// Only on Linux the button belongs to the title bar and not to the system.
+#[cfg(target_os = "linux")]
+#[gpui_kit::test]
+fn the_close_button_asks_first(cx: &mut TestAppContext) {
+    use gpui_kit::{Decorations, Tiling};
+    let project = Project::new("close-button");
+    let (workbench, mut cx) = open(&project, cx);
+    let window = cx.update(|window, _| window.window_handle());
+    // As in a maximized window. Around others lies a shadow.
+    let tiling = Tiling::tiled();
+    cx.simulate_window_decorations_change(window, Decorations::Client { tiling });
+    focus_editor(&workbench, &mut cx);
+    cx.simulate_input("x");
+    cx.run_until_parked();
+    let width = cx.update(|window, _| window.viewport_size().width);
+    cx.simulate_click(point(width - px(17.), px(17.)), Modifiers::default());
+    cx.run_until_parked();
+    assert_eq!(cx.windows().len(), 1, "it closed without a question");
+    cx.update(|window, cx| assert!(window.has_active_dialog(cx)));
+}
+
 /// The tabs of three files, and which one is in front.
 fn tabs(workbench: &Entity<Workbench>, cx: &VisualTestContext) -> (Vec<String>, String) {
     workbench.read_with(cx, |w, _| {

@@ -36,8 +36,16 @@ const LIBRARIES: [(&str, &str); 4] = [
 
 /// The rules of Blinkwright, if they are installed and not of an older version.
 pub(crate) fn rules() -> Option<PathBuf> {
-    let mut places = RULES_FOLDERS.iter().map(|at| Path::new(at).join(RULES));
-    places.find(|path| fs::read_to_string(path).is_ok_and(|text| text == RULES_TEXT))
+    rules_in(&RULES_FOLDERS.map(PathBuf::from))
+}
+
+/// The system reads only the first of several files with the same name, so an
+/// old one of the user hides that of the package.
+fn rules_in(folders: &[PathBuf]) -> Option<PathBuf> {
+    let mut places = folders.iter().map(|at| at.join(RULES));
+    let path = places.find(|path| path.is_file())?;
+    let is_current = fs::read_to_string(&path).is_ok_and(|text| text == RULES_TEXT);
+    is_current.then_some(path)
 }
 
 /// Whether nothing on this computer gives the user the right to use probes of
@@ -249,6 +257,24 @@ mod tests {
         assert!(refusal(Some(127), "").unwrap().contains("administrator"));
         assert_eq!(refusal(Some(100), "a\nb\n\nc\nd").unwrap(), "b\nc\nd");
         assert!(refusal(None, "").is_some());
+    }
+
+    #[test]
+    fn old_rules_hide_those_of_the_package() {
+        let name = format!("blinkwright-rules-{}", std::process::id());
+        let folder = std::env::temp_dir().join(name);
+        let folders = ["etc", "lib"].map(|at| folder.join(at));
+        for at in &folders {
+            fs::create_dir_all(at).unwrap();
+        }
+        let [own, package] = folders.each_ref().map(|at| at.join(RULES));
+        fs::write(&package, RULES_TEXT).unwrap();
+        assert_eq!(rules_in(&folders), Some(package));
+        fs::write(&own, "# old").unwrap();
+        assert_eq!(rules_in(&folders), None);
+        fs::write(&own, RULES_TEXT).unwrap();
+        assert_eq!(rules_in(&folders), Some(own));
+        fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]

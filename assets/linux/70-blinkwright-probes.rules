@@ -17,5 +17,9 @@ ATTRS{idVendor}=="0483", ATTRS{idProduct}=="374d|374e|374f|3753|3754|3757", TAG+
 ATTRS{idVendor}=="303a", ATTRS{idProduct}=="1001|1002", TAG+="uaccess", ENV{ID_MM_DEVICE_IGNORE}="1"
 # ESP-Prog
 ATTRS{idVendor}=="0403", ATTRS{idProduct}=="6010", TAG+="uaccess", ENV{ID_MM_DEVICE_IGNORE}="1"
+# J-Link. The rules of SEGGER keep ModemManager away only when it is plugged in,
+# not when rules are loaded again. It takes the serial ports for a modem then,
+# changes their speed and writes to them, also while others use them.
+ATTRS{idVendor}=="1366", ENV{ID_MM_DEVICE_IGNORE}="1"
 
 LABEL="blinkwright_end"

@@ -271,7 +271,7 @@ Linux lets only the administrator use a debug probe and its serial port. The pac
 blinkwright install probe-rules
 ```
 
-Linux asks for the password of an administrator, in a window of its own or in the terminal. Blinkwright does not see it. The rules give the rights to whoever sits at the computer, and to no one else.
+Linux asks for the password of an administrator, in a window of its own or in the terminal. Blinkwright does not see it. The rules give the rights to whoever sits at the computer, and to no one else. They also keep ModemManager, a service of Ubuntu and others, away from the serial ports of all probes, the J-Link too. It takes them for modems, changes their speed and writes to them.
 
 If the system has no `pkexec`, which asks for the password, do the same by hand from the source folder:
 

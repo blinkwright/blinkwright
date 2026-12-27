@@ -163,7 +163,12 @@ impl Workbench {
         // Without a project nothing stands in the middle.
         let all_menus = self.folder.is_none() || window.viewport_size().width >= ALL_MENUS;
 
-        TitleBar::new().h(TITLE_BAR_HEIGHT).child(
+        let bar = TitleBar::new()
+            .h(TITLE_BAR_HEIGHT)
+            // On Linux the library draws this button, and it would close the
+            // window without the question about what is not saved.
+            .on_close_window(cx.listener(|this, _, window, cx| this.close_window(window, cx)));
+        bar.child(
             h_flex()
                 .flex_1()
                 .min_w_0()

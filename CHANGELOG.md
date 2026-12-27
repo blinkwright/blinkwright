@@ -14,7 +14,9 @@ Each release and what it brings to those who use Blinkwright. The text of a vers
 - **No black windows on Windows.** Debugging the emulated chip opened an empty console in front of Blinkwright, and closing it ended the emulator. Writing a program with an ST-LINK, debugging an ESP32 and reading the options of Zephyr could show one for a moment.
 - **A serial port that does not open says why.** With several ports and none chosen, **Open** did nothing, without a word.
 - **Ports have their name only once** in the list of serial ports. On Windows, the list showed names such as `STLink (COM6) (COM6)`.
+- **The close button asks about unsaved text on Linux too.** The window closed at once. The text came back when the project was opened again, but not if the history was switched off.
 - **Linux shows only serial ports that exist.** The list had up to 32 names, `ttyS0` to `ttyS31`, also on a computer without any such port.
+- **The serial port of a J-Link stays readable on Linux.** Ubuntu took it for a modem after Blinkwright was installed or updated, changed its speed and wrote to the board, so that the text turned into signs without a meaning. If you installed the rules for probes by hand, *Settings → Tools* now offers the new ones.
 - **A new project offers only boards that exist.** A board with the name `NONE` stood among the suggestions.
 - **Type at once to search for something else.** **Search in the project** proposes the selected word, and what you typed was added to its end.
 - **The installer says how long to wait** if a project was debugged a moment ago and Blinkwright still works in the background.

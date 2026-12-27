@@ -1847,6 +1847,14 @@ impl Workbench {
         .detach();
     }
 
+    /// Closes the window, after a question if something is not saved.
+    pub(crate) fn close_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        updating::forget_restart(cx);
+        if self.window_may_close(window, cx) {
+            window.remove_window();
+        }
+    }
+
     /// Answers whether the window may close now.
     pub fn window_may_close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let modified = self.modified();
