@@ -1420,7 +1420,10 @@ fn adds_and_uses_a_build_profile_of_zephyr(cx: &mut TestAppContext) {
     fs::write(folder.join(project::FILE_NAME), file).unwrap();
     let (workbench, mut cx) = open(&project, cx);
     let view = cx.update(|window, cx| crate::profiles_view::open(&workbench, window, cx));
-    cx.run_until_parked();
+    // Until then its buttons are off, and `add` does nothing.
+    wait(&workbench, &mut cx, "the profiles", |_, cx| {
+        view.read(cx).is_ready()
+    });
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             view.begin(window, cx);

@@ -211,6 +211,11 @@ impl ProfilesView {
         cx.notify();
     }
 
+    #[cfg(test)]
+    pub(crate) fn is_ready(&self) -> bool {
+        self.profiles.is_some() && !self.waits
+    }
+
     /// Whether the dialog may close.
     fn back(&mut self, cx: &mut Context<Self>) -> bool {
         self.problem = None;
