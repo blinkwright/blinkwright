@@ -575,7 +575,7 @@ passed = ["program", "verify", "step"]
             .iter()
             .find(|s| s.framework == "stm32-hal")
             .unwrap();
-        assert_eq!(hal.required_sdk_version.as_deref(), Some("1.28.3"));
+        assert_eq!(hal.required_sdk_version.as_deref(), Some("1.29.0"));
         assert_eq!(
             chips
                 .iter()

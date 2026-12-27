@@ -121,45 +121,45 @@ pub const CUBE_F4: CubePackage = cube_of!(
     CubeF4,
     "F4",
     "f4",
-    "1.28.3",
+    "1.29.0",
     "cm4",
     "STM32F401xE",
     &[
         Part {
             url: archive!(
                 "STMicroelectronics/stm32f4xx-hal-driver",
-                "b6f0ed3829f3829eb358a2e7417d80bba1a42db7"
+                "6ef30cf0ef6cc29ad518f37b9e6de89b6b815f90"
             ),
-            size: 1_496_391,
-            sha256: "db48e624fd80cc87d1ac4c2797c3e8dbba87710297c39e99e9b6db6005d4d181",
+            size: 1_504_905,
+            sha256: "1d494608c79644efd4c7f86a4c6812e39c9e526781c14ba0517816eaced542ae",
             from: "",
             to: "Drivers/STM32F4xx_HAL_Driver",
         },
         Part {
             url: archive!(
                 "STMicroelectronics/cmsis-device-f4",
-                "3c77349ce04c8af401454cc51f85ea9a50e34fc1"
+                "8c79dcf2f1d866d139a5d66240083ae6194b6dd1"
             ),
-            size: 3_110_433,
-            sha256: "a6d6001845f236d17dc5aa721a0e8a1bc011739a055095a40f37164e8e71ce79",
+            size: 3_121_958,
+            sha256: "98ecf33456d824b9e52c90488a8c1b17bc2ae4158db7cda7b48fc228bd745ee7",
             from: "",
             to: "Drivers/CMSIS/Device/ST/STM32F4xx",
         },
-        // Version 5.9.0, whose headers are those of the release.
+        // Version 5.9.0_20250520, whose headers are those of the release.
         Part {
             url: archive!(
                 "STMicroelectronics/cmsis-core",
-                "1a2f783395dd72778a98ebe7771f36ca1c30a35e"
+                "b7487de1303e2eb77c402432e368691e9dcfb5f0"
             ),
-            size: 23_312_752,
-            sha256: "4a5e146a7141891c1d47a19418b9231159fde9f299079851313b23990afda51f",
+            size: 4_802_288,
+            sha256: "86a675d5666ef607d82ec331654b702cb65089ca71fc252a63fee44a5ec95862",
             from: "Include",
             to: "Drivers/CMSIS/Include",
         },
         Part {
             url: file!(
                 "STMicroelectronics/STM32CubeF4",
-                "94cae6e83f00e276a11957e7833c01ac3d0bd7af",
+                "94895b5f5f42522741f49d902ad9b8af32ded191",
                 "Drivers/CMSIS/LICENSE.txt"
             ),
             size: 11_357,
@@ -170,11 +170,11 @@ pub const CUBE_F4: CubePackage = cube_of!(
         Part {
             url: file!(
                 "STMicroelectronics/STM32CubeF4",
-                "94cae6e83f00e276a11957e7833c01ac3d0bd7af",
+                "94895b5f5f42522741f49d902ad9b8af32ded191",
                 "package.xml"
             ),
-            size: 252,
-            sha256: "2ca0b2176def28e82823a90254da021ca0de0e42e3bac6822a3c02480bde36d4",
+            size: 198,
+            sha256: "5d573c5e7e84482db817c9596e823c9215546a7deb8c96d74a9647b38bc37333",
             from: "",
             to: MANIFEST,
         },

@@ -235,14 +235,14 @@ fn offers_the_cube_package_until_it_is_there() {
     assert_eq!(missing["found"], false);
     assert_eq!(missing["install"], "blinkwright install cube-f4");
     let package = &missing["package"];
-    assert_eq!(package["id"], "stm32cube-f4-1.28.3");
+    assert_eq!(package["id"], "stm32cube-f4-1.29.0");
     assert!(package.get("licence").is_none() && package.get("sha256").is_none());
     assert_eq!(package["parts"].as_array().unwrap().len(), 5);
     // The user's own folder wins, so a download would not help.
     let wrong = check(dir.to_str().unwrap());
     assert!(wrong["package"].is_null() && wrong["instructions"].is_string());
 
-    let package = dir.join("config/tools/stm32cube-f4-1.28.3");
+    let package = dir.join("config/tools/stm32cube-f4-1.29.0");
     for file in [
         "CMSIS/Include/core_cm4.h",
         "CMSIS/Device/ST/STM32F4xx/Include/stm32f401xe.h",
@@ -256,7 +256,7 @@ fn offers_the_cube_package_until_it_is_there() {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(path, "").unwrap();
     }
-    let manifest = r#"<PackDescription Release="FW.F4.1.28.0" Patch="FW.F4.1.28.3"/>"#;
+    let manifest = r#"<PackDescription Release="FW.F4.1.29.0"/>"#;
     fs::write(package.join("package.xml"), manifest).unwrap();
     let found = check("");
     assert_eq!(found["found"], true);
@@ -288,7 +288,7 @@ fn offers_the_cube_package_until_it_is_there() {
     let cubemx = dir.join("STM32Cube/Repository/STM32Cube_FW_F4_V1.27.1");
     fs::create_dir_all(&cubemx).unwrap();
     fs::rename(package.join("Drivers"), cubemx.join("Drivers")).unwrap();
-    let manifest = manifest.replace("1.28.3", "1.27.1");
+    let manifest = manifest.replace("1.29.0", "1.27.1");
     fs::write(cubemx.join("package.xml"), manifest).unwrap();
     assert_eq!(needs().unwrap()["found"], true);
     fs::remove_dir_all(dir).unwrap();
