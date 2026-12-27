@@ -179,7 +179,7 @@ fn installing_for_an_external_sdk_cannot_fall_back_to_installing_every_tool() {
     let needs: Vec<Value> = serde_json::from_slice(&needs.stdout).unwrap();
     if needs.iter().any(|check| !check["package"].is_null()) {
         // The next command would download all of it.
-        eprintln!("skipped: ESP-IDF is not installed by another program");
+        eprintln!("skipped: no ESP-IDF outside of Blinkwright");
         return fs::remove_dir_all(dir).unwrap();
     }
     let report = cli()

@@ -366,10 +366,54 @@ fn package(tool: Tool, os: &str, arch: &str) -> Option<Download> {
 /// Where all downloaded tools are. Most programs for Windows take no path with
 /// 260 letters or more, and those of ESP-IDF alone have up to 202.
 pub fn tools_folder() -> Option<PathBuf> {
-    if cfg!(windows) && env::var_os("BLINKWRIGHT_CONFIG").is_none() {
-        return Some(env::home_dir()?.join(".blinkwright"));
+    let beside_settings = settings::folder()?.join("tools");
+    if env::var_os("BLINKWRIGHT_CONFIG").is_some() {
+        return Some(beside_settings);
     }
-    Some(settings::folder()?.join("tools"))
+    let short = env::home_dir()?.join(".blinkwright");
+    if cfg!(windows) {
+        return Some(short);
+    }
+    if cfg!(target_os = "linux") {
+        let data = env::var_os("XDG_DATA_HOME").map(PathBuf::from);
+        return Some(on_linux(beside_settings, data, &env::home_dir()?));
+    }
+    Some(on_mac(beside_settings, short))
+}
+
+/// The SDK of Nordic and the compilers of Zephyr do not work in a folder with a
+/// space, such as `Application Support`, where all tools were up to 0.4.0. They
+/// move, and a link stays, because projects and Python name the old folder.
+fn on_mac(old: PathBuf, short: PathBuf) -> PathBuf {
+    let is_there = fs::symlink_metadata(&old).is_ok_and(|data| data.is_dir());
+    if !is_there || short.exists() {
+        return short;
+    }
+    match fs::rename(&old, &short) {
+        Ok(()) => {
+            #[cfg(unix)]
+            std::os::unix::fs::symlink(&short, &old).ok();
+            short
+        }
+        // Another process of Blinkwright was faster.
+        Err(_) if short.is_dir() => short,
+        Err(_) => old,
+    }
+}
+
+/// Linux has a folder for settings, which many people copy or save, and another
+/// one for what is large. Up to 0.4.0 all went into the first. What is there
+/// stays in use, because Python and CMake write down where they are.
+fn on_linux(old: PathBuf, data: Option<PathBuf>, home: &Path) -> PathBuf {
+    // The files that lock an installation stay after a tool was removed.
+    let is_used = fs::read_dir(&old)
+        .is_ok_and(|entries| entries.flatten().any(|entry| entry.path().is_dir()));
+    if is_used {
+        return old;
+    }
+    let data = data.filter(|folder| folder.is_absolute());
+    let data = data.unwrap_or_else(|| home.join(".local/share"));
+    data.join("Blinkwright/tools")
 }
 
 /// Where the programs of a downloaded tool are, or would be.
@@ -1113,5 +1157,47 @@ mod tests {
             }
         }
         fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn linux_keeps_the_tools_apart_from_the_settings() {
+        let home = env::temp_dir().join(format!("blinkwright-linux-{}", std::process::id()));
+        let old = home.join(".config/Blinkwright/tools");
+        fs::create_dir_all(&old).unwrap();
+        let place = |data: Option<&str>| on_linux(old.clone(), data.map(PathBuf::from), &home);
+        let usual = home.join(".local/share/Blinkwright/tools");
+        assert_eq!(place(None), usual);
+        assert_eq!(place(Some("")), usual);
+        let own = env::temp_dir().join("data");
+        let there = on_linux(old.clone(), Some(own.clone()), &home);
+        assert_eq!(there, own.join("Blinkwright/tools"));
+        // An installation of an older version is not lost.
+        fs::write(old.join("cmake-4.lock"), "").unwrap();
+        assert_eq!(place(None), usual);
+        fs::create_dir(old.join("cmake-4")).unwrap();
+        assert_eq!(place(None), old);
+        fs::remove_dir_all(&home).unwrap();
+    }
+
+    #[test]
+    #[cfg(target_os = "macos")]
+    fn a_mac_moves_the_tools_out_of_the_folder_with_a_space() {
+        let home = env::temp_dir().join(format!("blinkwright-mac-{}", std::process::id()));
+        let (old, short) = (
+            home.join("Application Support/tools"),
+            home.join(".blinkwright"),
+        );
+        assert_eq!(on_mac(old.clone(), short.clone()), short);
+        assert!(!short.exists());
+        fs::create_dir_all(old.join("cmake-4")).unwrap();
+        fs::write(old.join("cmake-4/program"), "cmake").unwrap();
+        for _ in 0..2 {
+            assert_eq!(on_mac(old.clone(), short.clone()), short);
+            // Projects still find it at the old place.
+            for folder in [&old, &short] {
+                assert_eq!(fs::read(folder.join("cmake-4/program")).unwrap(), b"cmake");
+            }
+        }
+        fs::remove_dir_all(&home).unwrap();
     }
 }

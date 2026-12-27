@@ -231,7 +231,7 @@ impl PackagesView {
         let projects: Vec<_> = projects.map(|name| name.to_string_lossy()).collect();
         let from = match package.managed {
             true => "",
-            false => " · installed by another program",
+            false => " · not installed by Blinkwright",
         };
         let state = match () {
             () if package.left_over => "An installation that was cut off".to_owned(),

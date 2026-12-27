@@ -16,10 +16,13 @@ Each release and what it brings to those who use Blinkwright. The text of a vers
 - **A turning hourglass shows that something is going on**, in place of three dots. It stands still if your system asks for less motion.
 - **The installation of an SDK shows that it goes on.** Before, it could stay at 3% for many minutes, although files came in.
 - **Only options that fit your debug probe are shown**: sharing an ST-LINK when an ST-LINK is chosen, and keeping the radio alive when a J-Link is chosen.
+- **Zephyr and the nRF Connect SDK can be installed on a Mac.** At the end, the installation failed with "GNU toolchain download failed", because it does not work in a folder with a space, such as `Application Support`. Compilers and SDKs are now in `.blinkwright` in your home folder, as on Windows. What you have already moves there by itself, and your projects still find it.
 - **The nRF Connect SDK from 2.8 to 3.3 can be installed on a Mac.** The installation of its compiler ended with "Please install wget". The same held for Zephyr before 4.4.
 - **No board is treated in a special way any more.** Boards such as the nRF52-DK or three Nucleos had an entry of their own, and now come from the same lists as all others. So there are 160 boards for the Pico SDK instead of two, and an empty project without drivers for nearly every STM32 instead of six.
 - **One search for all chips and boards** on the command line, `blinkwright starters --find nrf54l15`. `new --board` takes each name that it finds. An assistant has `find_boards`.
 - **A project that asks for Zephyr 4.5.1 can install it.** The page **What it needs** said that Blinkwright could not.
+- **On Linux, compilers and SDKs go to `~/.local/share/Blinkwright`**, and no longer between your settings in `~/.config`. What you have installed already stays where it is, and in use.
+- **Settings → Packages says "not installed by Blinkwright"** for copies that you put there yourself. It said "by another program", which Blinkwright cannot know.
 
 ## 0.4.0
 

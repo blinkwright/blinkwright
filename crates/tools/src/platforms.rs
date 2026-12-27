@@ -167,6 +167,15 @@ pub fn install_sdk(id: &str, progress: impl FnMut(u64) -> bool) -> io::Result<Pa
 
 fn sdk_into(tools: &Path, id: &str, mut progress: impl FnMut(u64) -> bool) -> io::Result<PathBuf> {
     let (kind, version) = check_sdk(id).map_err(io::Error::other)?;
+    // The script of Zephyr's compilers ends there, and so does each build with
+    // Nordic's SDK.
+    if cfg!(unix) && tools.to_string_lossy().contains(char::is_whitespace) {
+        return Err(io::Error::other(format!(
+            "Zephyr does not work in a folder with a space, such as {}. Let BLINKWRIGHT_CONFIG \
+             name another folder",
+            tools.display()
+        )));
+    }
     let release = format!("v{version}");
     let (url, modules, packages) = match kind {
         "ncs" => (NORDIC_URL, NORDIC_MODULES, NORDIC_PACKAGES),
