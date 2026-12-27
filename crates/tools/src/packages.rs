@@ -24,8 +24,11 @@ pub struct Package {
     pub folder: PathBuf,
     /// Installed by Blinkwright, which can remove only these.
     pub managed: bool,
-    /// Blinkwright works with this copy now.
+    /// Blinkwright works with this copy now. Never for ST's drivers, because each
+    /// project has its own copy of them.
     pub used: bool,
+    /// The version of ST's drivers that new projects get if nobody chooses.
+    pub recommended: bool,
     /// This version can be installed again from here.
     pub available: bool,
     /// What an installation left that was cut off.
@@ -43,6 +46,17 @@ impl Package {
     /// Such as CMake, and not something that projects are made with.
     pub fn is_program(&self) -> bool {
         self.tool().is_some_and(|tool| !tool.is_sdk())
+    }
+
+    /// ST's drivers for a family, from Blinkwright or from STM32CubeMX.
+    pub fn is_cube(&self) -> bool {
+        self.name.starts_with("STM32Cube") && !self.is_program()
+    }
+
+    /// Such as `F4`, for ST's drivers.
+    pub fn family(&self) -> Option<&str> {
+        let family = self.name.strip_prefix("STM32Cube")?;
+        self.is_cube().then_some(family)
     }
 
     pub fn title(&self) -> String {
@@ -63,7 +77,10 @@ pub fn packages(settings: &settings::Tools) -> Vec<Package> {
     let mut list = tools.as_deref().map_or_else(Vec::new, managed);
     list.extend(others(tools.as_deref()));
     for package in &mut list {
-        package.used = !package.left_over && used.iter().any(|at| at.starts_with(&package.folder));
+        let is_found = used.iter().any(|at| at.starts_with(&package.folder));
+        package.used = is_found && !package.left_over && !package.is_cube();
+        let cube = package.family().and_then(cube::cube_package);
+        package.recommended = cube.is_some_and(|cube| cube.version == package.version);
     }
     list
 }
@@ -95,7 +112,11 @@ fn one(folder: PathBuf) -> Option<Package> {
         "zephyr" => ("Zephyr", platforms::check_sdk(base).is_ok()),
         _ => {
             let tool = Tool::ALL.into_iter().find(same)?;
-            (tool.name(), current(&tool) == Some(base))
+            let is_known = cube::package(tool).is_some_and(|cube| {
+                let all = cube::known_cube_versions(cube.family);
+                all.iter().any(|one| one == version)
+            });
+            (tool.name(), is_known || current(&tool) == Some(base))
         }
     };
     is_version.then(|| Package {
@@ -103,6 +124,7 @@ fn one(folder: PathBuf) -> Option<Package> {
         version: version.into(),
         managed: true,
         used: false,
+        recommended: false,
         available,
         left_over: end.is_some() || !platforms::is_finished(&folder, kind),
         size: None,
@@ -120,6 +142,7 @@ fn others(tools: Option<&Path>) -> Vec<Package> {
         folder,
         managed: false,
         used: false,
+        recommended: false,
         available: false,
         left_over: false,
         size: None,

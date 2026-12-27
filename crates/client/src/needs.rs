@@ -299,11 +299,15 @@ fn st_clang() -> Check {
 
 /// The drivers of ST that a starter of Blinkwright copies at the first build.
 fn cube(text: &str) -> Option<Check> {
-    let cubes = project::starters().filter_map(|starter| starter.cube);
+    let mut cubes = project::starters().filter_map(|starter| starter.cube);
+    if let Some(own) = crate::drivers::read(text) {
+        let cube = cubes.find(|cube| cube.family == own.family && cube.device == own.device)?;
+        return Some(Check::cube(cube, &own.version));
+    }
     let mut cubes = cubes.filter(|cube| {
         text.contains(&format!("STM32CUBE_{}_ROOT", cube.family)) && text.contains(cube.version)
     });
-    cubes.next().map(Check::cube)
+    cubes.next().map(|cube| Check::cube(cube, cube.version))
 }
 
 #[cfg(test)]

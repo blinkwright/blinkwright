@@ -261,6 +261,36 @@ fn offers_the_cube_package_until_it_is_there() {
     let found = check("");
     assert_eq!(found["found"], true);
     assert!(found["package"].is_null() && found["install"].is_null());
+
+    // Another version is one more package. STM32CubeMX can have it too.
+    let run = |arguments: &[&str]| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_blinkwright"));
+        command.current_dir(&dir).args(arguments);
+        command.env("HOME", &dir).env("USERPROFILE", &dir);
+        command.env("BLINKWRIGHT_CONFIG", dir.join("config"));
+        command.env("STM32CUBE_F4_ROOT", "").output().unwrap()
+    };
+    let new = ["new", "own", "--board", "nucleo-f401re-hal"];
+    assert!(
+        run(&[&new[..], &["--drivers", "1.27.1"]].concat())
+            .status
+            .success()
+    );
+    let needs = || {
+        let output = run(&["-C", "own", "needs", "--json"]);
+        let needs: Value = serde_json::from_slice(&output.stdout).unwrap();
+        let mut checks = needs["checks"].as_array().unwrap().iter();
+        checks.find(|check| check["name"] == "STM32CubeF4").cloned()
+    };
+    let missing = needs().unwrap();
+    assert_eq!(missing["required_version"], "1.27.1");
+    assert!(missing["found"] == false && !missing["setup"].is_null());
+    let cubemx = dir.join("STM32Cube/Repository/STM32Cube_FW_F4_V1.27.1");
+    fs::create_dir_all(&cubemx).unwrap();
+    fs::rename(package.join("Drivers"), cubemx.join("Drivers")).unwrap();
+    let manifest = manifest.replace("1.28.3", "1.27.1");
+    fs::write(cubemx.join("package.xml"), manifest).unwrap();
+    assert_eq!(needs().unwrap()["found"], true);
     fs::remove_dir_all(dir).unwrap();
 }
 

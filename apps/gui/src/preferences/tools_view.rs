@@ -67,6 +67,8 @@ pub struct ToolsView {
     /// Only the last look counts.
     looking: Task<()>,
     removing: Option<String>,
+    /// GitHub is asked for the versions of ST's drivers.
+    asks_st: bool,
     downloads: HashMap<Tool, Arc<Progressing>>,
     /// Parts for one project, which are installed one after the other.
     setups: Vec<(Setup, Arc<Progressing>)>,
@@ -119,6 +121,7 @@ pub fn view(cx: &mut App) -> Entity<ToolsView> {
                 measures_sdks: false,
                 looking: Task::ready(()),
                 removing: None,
+                asks_st: false,
                 downloads: HashMap::new(),
                 setups: Vec::new(),
                 problem: None,
@@ -235,6 +238,24 @@ impl ToolsView {
         list
     }
 
+    /// Newer ones than this release of Blinkwright knows.
+    fn ask_st(&mut self, cx: &mut Context<Self>) {
+        self.asks_st = true;
+        self.problem = None;
+        let asking = cx.background_spawn(async { tools::renew_cube_versions() });
+        cx.spawn(async move |this, cx| {
+            let result = asking.await;
+            this.update(cx, |this, cx| {
+                this.asks_st = false;
+                this.problem = result.err().map(|why| why.to_string());
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+        cx.notify();
+    }
+
     fn ask_to_remove(&self, one: &Installed, window: &mut Window, cx: &mut Context<Self>) {
         let package = &one.package;
         let title = package.title();
@@ -242,15 +263,25 @@ impl ToolsView {
         if let Some(size) = package.size {
             question = question.lead(format!("This frees {} on the disk.", size_name(size)));
         }
-        if !one.projects.is_empty() {
-            let count = match one.projects.len() {
+        let mut projects = one.projects.clone();
+        if package.is_cube() {
+            // The others have a copy of their own already.
+            projects.retain(|folder| !folder.join("Drivers/package.xml").is_file());
+            if projects.is_empty() && !package.left_over {
+                let what = "Your projects keep their drivers";
+                let detail = "Each has a copy in its folder Drivers.";
+                question = question.note(Tone::Safe, what, detail);
+            }
+        }
+        if !projects.is_empty() {
+            let count = match projects.len() {
                 1 => "A project asks for this version".to_owned(),
                 count => format!("{count} projects ask for this version"),
             };
             let detail = "They cannot be built until it is installed again.";
             question = question
                 .note(Tone::Warning, count, detail)
-                .names(one.projects.iter().map(|path| path.display().to_string()));
+                .names(projects.iter().map(|path| path.display().to_string()));
         } else if package.used {
             let detail = "Projects then use another copy on this computer, if there is one.";
             question = question.note(Tone::Warning, "Blinkwright works with it now", detail);
@@ -356,7 +387,14 @@ impl ToolsView {
         let watching = Self::redraw(cx);
         cx.spawn(async move |this, cx| {
             let _watching = watching;
-            Self::wait_for_cmake(&this, cx).await;
+            // Drivers of ST are only files.
+            let needs_cmake = |this: &mut Self, _: &mut Context<Self>| {
+                let mut setups = this.setups.iter();
+                setups.any(|(setup, _)| !matches!(setup, Setup::Drivers { .. }))
+            };
+            if this.update(cx, needs_cmake).unwrap_or(false) {
+                Self::wait_for_cmake(&this, cx).await;
+            }
             loop {
                 let next = this.update(cx, |this, _| this.setups.first().cloned());
                 let Ok(Some((setup, progress))) = next else {
@@ -618,10 +656,11 @@ fn progress_line(tool: Tool, progress: &Arc<Progressing>, cx: &App) -> impl Into
 /// The same for a part of a project. Nobody knows the size of a module.
 fn setup_line(index: usize, setup: &Setup, progress: &Arc<Progressing>, cx: &App) -> Div {
     let percent = progress.bytes.load(Ordering::Relaxed);
-    let is_known = matches!(setup, Setup::Sdk(_));
-    let text = match is_known {
-        true => format!("{percent}%, about {} on the disk", tools::SDK_ON_DISK),
-        false => "Getting it with west".to_owned(),
+    let is_known = !matches!(setup, Setup::Module(_));
+    let text = match setup {
+        Setup::Sdk(_) => format!("{percent}%, about {} on the disk", tools::SDK_ON_DISK),
+        Setup::Drivers { .. } => format!("{percent}%"),
+        Setup::Module(_) => "Getting it with west".to_owned(),
     };
     let cancel = progress.clone();
     h_flex()

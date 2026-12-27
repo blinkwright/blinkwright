@@ -5,7 +5,7 @@ A tag such as `v0.1.0` makes a draft on GitHub with the packages, their checksum
 ## Make a release
 
 1. Raise `version` in `Cargo.toml`, run `cargo check`, and write what is new for users under the same number in `CHANGELOG.md`. What is finished before that is collected there under *Next*, which now gets the number. Compare it with `git log` since the last tag, so that nothing is missing.
-2. Run `cargo xtask boards`. It compares the boards of ST, Zephyr, the nRF Connect SDK and the Pico SDK with the newest files, and tells about newer versions of the SDKs. `cargo xtask boards --write` takes changes over and builds a program for each new board of ST. Look at the difference, and correct the numbers in [commands.md](commands.md) and `features.toml`.
+2. Run `cargo xtask boards`. It compares the boards of ST, Zephyr, the nRF Connect SDK and the Pico SDK with the newest files, and the versions of ST's drivers with those on GitHub, and tells about newer versions of the SDKs and drivers. `cargo xtask boards --write` takes changes over and builds a program for each new board of ST. Look at the difference, and correct the numbers in [commands.md](commands.md) and `features.toml`.
 3. Correct the pages that tell about versions, such as [status.md](status.md), run `cargo xtask check`, and bring all of it to `main`.
 4. When it is there, it has passed on all systems. Set the tag:
 

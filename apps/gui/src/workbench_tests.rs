@@ -2489,6 +2489,7 @@ fn asks_before_it_changes_the_drivers_of_st(cx: &mut TestAppContext) {
     let versions = |newest: &str| Versions {
         drivers: drivers.clone(),
         versions: vec![newest.into(), old.clone()],
+        problem: None,
     };
     view.update(&mut cx, |view, cx| {
         view.show(Own::None, Ok(versions("99.0.0")), cx);

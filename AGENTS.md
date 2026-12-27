@@ -34,7 +34,7 @@ cargo xtask package                             # package of this system in targ
 cargo xtask check                               # before every commit
 cargo xtask features                            # after a change of features.toml
 cargo xtask hardware                            # after a change of hardware.toml
-cargo xtask boards                              # compares the lists of boards with ST, Zephyr, Nordic and the Pico SDK
+cargo xtask boards                              # compares the lists of boards, and of the versions of ST's drivers, with their makers
 cargo xtask projects                            # opens and builds real projects from GitHub, see projects.toml
 cargo xtask clean                               # when target/debug takes too much space
 blinkwright -C firmware/boards/f446re test-board   # tests a real board

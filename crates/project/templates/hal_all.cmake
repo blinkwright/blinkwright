@@ -17,6 +17,8 @@ list(FILTER drivers EXCLUDE REGEX "_template[.]c$")
 list(APPEND drivers
   "${device}/Source/Templates/system_stm32@LOWER@xx.c"
   "${device}/Source/Templates/gcc/@STARTUP@")
-# Warnings in files of ST are not yours to correct.
-set_source_files_properties(${drivers} PROPERTIES COMPILE_OPTIONS -w)
+# Warnings in files of ST are not yours to correct. In older versions, compilers of
+# today refuse what they only warned about at that time.
+set_source_files_properties(${drivers} PROPERTIES COMPILE_OPTIONS
+  "-w;-Wno-error=implicit-function-declaration;-Wno-error=int-conversion;-Wno-error=incompatible-pointer-types")
 target_sources(firmware PRIVATE ${drivers})

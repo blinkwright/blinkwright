@@ -16,13 +16,16 @@ use packages::package as cube_of;
 mod packages;
 mod versions;
 
-pub use versions::{cube_versions, install_cube, is_cube_version};
+pub use versions::{
+    cube_versions, install_cube, install_own_cube, is_cube_version, known_cube_versions,
+    renew_cube_versions,
+};
 
 /// The file that names the version of a package.
 pub(crate) const MANIFEST: &str = "package.xml";
 
 /// Tells a build where the packages are that Blinkwright has downloaded.
-/// `hal.cmake` looks there after the folder of STM32CubeMX.
+/// `hal.cmake` looks there before the folder of STM32CubeMX.
 pub const TOOLS_VARIABLE: &str = "BLINKWRIGHT_TOOLS";
 
 /// The package of one family of chips that the starters use.
@@ -319,8 +322,8 @@ pub fn cube_available(family: &str, version: &str, device: &str) -> bool {
     cube_root(family, version, device).is_some()
 }
 
-/// The folder that the user names wins, then that of STM32CubeMX, then the one
-/// that Blinkwright has downloaded.
+/// The folder that the user names wins, then the one that Blinkwright has
+/// downloaded, then that of STM32CubeMX.
 pub fn cube_root(family: &str, version: &str, device: &str) -> Option<PathBuf> {
     let fits =
         |root: &PathBuf| root.is_absolute() && matches_package(root, family, version, device);
@@ -332,9 +335,14 @@ pub fn cube_root(family: &str, version: &str, device: &str) -> Option<PathBuf> {
         home.join("STM32Cube/Repository")
             .join(format!("STM32Cube_FW_{family}_V{version}"))
     });
+    own_cube(family, version, device).or_else(|| installed.filter(fits))
+}
+
+/// The one that Blinkwright has downloaded.
+fn own_cube(family: &str, version: &str, device: &str) -> Option<PathBuf> {
     let folder = format!("stm32cube-{}-{version}", family.to_ascii_lowercase());
-    let downloaded = tools_folder().map(|tools| tools.join(folder));
-    installed.into_iter().chain(downloaded).find(fits)
+    let folder = tools_folder()?.join(folder);
+    matches_package(&folder, family, version, device).then_some(folder)
 }
 
 fn matches_package(root: &Path, family: &str, version: &str, device: &str) -> bool {

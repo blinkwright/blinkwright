@@ -120,6 +120,12 @@ impl DriversView {
 
     fn list(&self, all: &Versions, cx: &Context<Self>) -> Div {
         let news = match all.newer() {
+            _ if all.problem.is_some() => question::note(
+                Tone::Warning,
+                "Newer versions can be missing here",
+                all.problem.clone().unwrap_or_default(),
+                cx,
+            ),
             None => question::note(Tone::Good, "This is the newest version", "", cx),
             Some(newer) => question::note(
                 Tone::Info,

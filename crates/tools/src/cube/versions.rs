@@ -6,6 +6,7 @@
 //! GitHub's encryption and the commit that ST's release names vouch for the files.
 
 use std::{
+    collections::BTreeMap,
     fs, io,
     path::{Component, Path, PathBuf},
     sync::{
@@ -18,8 +19,13 @@ use std::{
 
 use serde::Deserialize;
 
-use super::{MANIFEST, cube_package, cube_root, matches_package};
-use crate::install::{agent, fetch_text, publish, recover, reserve, tools_folder};
+use super::{MANIFEST, all_cubes, cube_package, cube_root, matches_package, own_cube};
+use crate::install::{agent, fetch_text, install, publish, recover, reserve, tools_folder};
+
+/// Written by `cargo xtask boards`: a family, and its versions, newest first.
+const LIST: &str = include_str!("../../data/cube.txt");
+/// What GitHub has told since this program began.
+static NEWS: Mutex<BTreeMap<String, Vec<String>>> = Mutex::new(BTreeMap::new());
 
 const OWNER: &str = "STMicroelectronics";
 const MOST_LIST: u64 = 16 * 1024 * 1024;
@@ -80,6 +86,33 @@ fn known(family: &str) -> io::Result<()> {
     is_known.then_some(()).ok_or_else(why)
 }
 
+/// The versions of a family, newest first, without a question to anybody. Those
+/// that ST has published after this release of Blinkwright are missing until
+/// [`cube_versions`] has asked.
+pub fn known_cube_versions(family: &str) -> Vec<String> {
+    if let Some(news) = NEWS.lock().unwrap().get(family) {
+        return news.clone();
+    }
+    let lines = LIST.lines().map(|line| line.split(' '));
+    let mut own = lines.filter_map(|mut words| (words.next() == Some(family)).then_some(words));
+    own.next()
+        .into_iter()
+        .flatten()
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Asks for the versions of all families at once.
+pub fn renew_cube_versions() -> io::Result<()> {
+    thread::scope(|scope| {
+        let all: Vec<_> = all_cubes()
+            .map(|package| scope.spawn(|| cube_versions(package.family).map(drop)))
+            .collect();
+        let mut all = all.into_iter().map(|one| one.join());
+        all.try_for_each(|one| one.unwrap_or_else(|_| Err(problem("a question crashed"))))
+    })
+}
+
 /// All versions that ST has published for a family, newest first. The list for
 /// Git has no limit of requests, unlike GitHub's own interface.
 pub fn cube_versions(family: &str) -> io::Result<Vec<String>> {
@@ -92,7 +125,11 @@ pub fn cube_versions(family: &str) -> io::Result<Vec<String>> {
     let versions = versions_in(&list);
     match versions.is_empty() {
         true => Err(problem("GitHub gave no list of versions. Try again later.")),
-        false => Ok(versions),
+        false => {
+            let mut news = NEWS.lock().unwrap();
+            news.insert(family.to_owned(), versions.clone());
+            Ok(versions)
+        }
     }
 }
 
@@ -107,6 +144,20 @@ fn versions_in(list: &str) -> Vec<String> {
     versions
 }
 
+/// Downloads a version beside those of STM32CubeMX, unless Blinkwright has it.
+pub fn install_own_cube(
+    family: &str,
+    version: &str,
+    progress: impl Fn(u64, u64) -> bool + Sync,
+) -> io::Result<PathBuf> {
+    known(family)?;
+    let device = cube_package(family).map_or("", |package| package.device);
+    match own_cube(family, version, device) {
+        Some(folder) => Ok(folder),
+        None => download(family, version, device, progress),
+    }
+}
+
 /// Downloads a version, unless it is on this computer. `progress` gets the bytes
 /// so far and all of them, and stops the download by returning false. Returns
 /// the folder of the package.
@@ -117,11 +168,27 @@ pub fn install_cube(
     progress: impl Fn(u64, u64) -> bool + Sync,
 ) -> io::Result<PathBuf> {
     known(family)?;
+    match cube_root(family, version, device) {
+        Some(root) => Ok(root),
+        None => download(family, version, device, progress),
+    }
+}
+
+fn download(
+    family: &str,
+    version: &str,
+    device: &str,
+    progress: impl Fn(u64, u64) -> bool + Sync,
+) -> io::Result<PathBuf> {
     if !is_cube_version(version) {
         return Err(problem(format!("{version} is no version, such as 1.28.3")));
     }
-    if let Some(root) = cube_root(family, version, device) {
-        return Ok(root);
+    // Blinkwright knows the checksums of this one.
+    if let Some(package) = cube_package(family).filter(|package| package.version == version) {
+        let size = crate::download(package.tool).map_or(0, |download| download.size);
+        install(package.tool, false, |bytes| progress(bytes, size))?;
+        let missing = || problem("the drivers are not complete. Try again");
+        return own_cube(family, version, device).ok_or_else(missing);
     }
     let tools = tools_folder().ok_or_else(|| problem("there is no settings folder"))?;
     fs::create_dir_all(&tools)?;
@@ -349,6 +416,22 @@ mod tests {
         for wrong in ["", "1.2", "1.2.3.4", "../1.2.3", "1.2.x", "+1.2.3"] {
             assert!(!is_cube_version(wrong), "{wrong}");
         }
+    }
+
+    #[test]
+    fn brings_the_versions_of_all_families() {
+        for package in all_cubes() {
+            let all = known_cube_versions(package.family);
+            assert!(
+                all.iter().any(|one| one == package.version),
+                "{}: run `cargo xtask boards --write`",
+                package.name
+            );
+            let mut sorted = all.clone();
+            sorted.sort_by_key(|version| std::cmp::Reverse(numbers(version)));
+            assert_eq!(all, sorted);
+        }
+        assert_eq!(LIST.lines().count(), all_cubes().count() + 1);
     }
 
     #[test]

@@ -91,6 +91,13 @@ impl Wizard {
             true => format!("Made for this board · {version}"),
             false => format!("Does not name this board · {version}"),
         };
+        // Such as `central`, which three folders have.
+        let mut all = self.samples.iter().flatten();
+        let has_twin = all.any(|one| one.name == sample.name && one.id != sample.id);
+        let origin = match has_twin || sample.description.is_empty() {
+            true => format!("{}\n{origin}", sample.id),
+            false => origin,
+        };
         let about = match sample.description.is_empty() {
             true => origin,
             false => format!("{}\n{origin}", sample.description),

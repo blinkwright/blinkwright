@@ -206,6 +206,12 @@ pub enum Command {
         /// Such as 1.28.3. Can be newer or older. Build the project after it
         #[arg(long = "use", value_name = "VERSION")]
         version: Option<String>,
+        /// The versions of a family such as F4, without a project
+        #[arg(long, value_name = "NAME", conflicts_with = "version")]
+        family: Option<String>,
+        /// Install this version of the family for new projects, beside the others
+        #[arg(long, value_name = "VERSION", requires = "family")]
+        install: Option<String>,
     },
     /// Read a project of STM32CubeIDE, Keil or IAR, and show what an import writes
     Import {
@@ -277,6 +283,10 @@ pub enum Command {
         /// one for the board
         #[arg(long, default_value = "", value_name = "VERSION", conflicts_with_all = ["chip", "sample"])]
         sdk: String,
+        /// Another version of ST's drivers than the recommended one, such as 1.27.1. See
+        /// `drivers --family`
+        #[arg(long, default_value = "", value_name = "VERSION", conflicts_with_all = ["chip", "sample"])]
+        drivers: String,
         /// Let the light of the Zephyr board blink. Without it the program is empty
         #[arg(long)]
         blink: bool,

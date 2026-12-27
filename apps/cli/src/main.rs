@@ -11,7 +11,10 @@ use std::{
     io::{IsTerminal as _, Write as _},
     path::{Path, PathBuf},
     process::ExitCode,
-    sync::mpsc::{Receiver, RecvTimeoutError, channel},
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        mpsc::{Receiver, RecvTimeoutError, channel},
+    },
     time::{Duration, Instant},
 };
 
@@ -768,7 +771,15 @@ fn run(arguments: Arguments) -> Result<bool> {
             }
             Ok(true)
         }
-        Command::Drivers { version: None } => {
+        Command::Drivers {
+            family: Some(family),
+            install,
+            ..
+        } => {
+            family_drivers(&family, install, json)?;
+            Ok(true)
+        }
+        Command::Drivers { version: None, .. } => {
             let found = client::drivers::versions(&folder)?;
             if json {
                 print_json(&found);
@@ -779,6 +790,7 @@ fn run(arguments: Arguments) -> Result<bool> {
         }
         Command::Drivers {
             version: Some(version),
+            ..
         } => {
             let done = client::drivers::change(&folder, &version, |_, _| true)?;
             if json {
@@ -1096,6 +1108,7 @@ fn run(arguments: Arguments) -> Result<bool> {
             sample: None,
             zephyr_board,
             sdk,
+            drivers,
             blink,
             light,
             probe,
@@ -1108,6 +1121,7 @@ fn run(arguments: Arguments) -> Result<bool> {
             let mut options = project::Creation {
                 zephyr_board,
                 zephyr: sdk,
+                drivers,
                 blink,
                 probe,
                 release,
@@ -1134,7 +1148,14 @@ fn run(arguments: Arguments) -> Result<bool> {
                     let name = tools::zephyr_name(&options.zephyr);
                     print_line(&format!("Builds with {name}"));
                 }
-                if !target.check(&start).iter().all(|check| !check.is_missing()) {
+                let is_missing = match options.drivers.is_empty() {
+                    true => target.check(&start).iter().any(|check| check.is_missing()),
+                    false => client::needs::inspect(&path, None)
+                        .missing()
+                        .next()
+                        .is_some(),
+                };
+                if is_missing {
                     let command = format!("blinkwright -C {name} needs --install");
                     print_line(&format!("Something is not installed yet: {command}"));
                 }
@@ -1403,23 +1424,69 @@ fn install_checks(
 }
 
 /// Tells what is installed now, and how far it is if somebody looks.
-fn with_percent<T>(name: &str, work: impl FnOnce(&mut dyn FnMut(Option<u64>)) -> T) -> T {
+fn with_percent<T>(name: &str, work: impl FnOnce(&(dyn Fn(Option<u64>) + Sync)) -> T) -> T {
     let is_seen = std::io::stderr().is_terminal();
     eprintln!("Installing {name}");
-    let mut shown = None;
-    let result = work(&mut |percent| {
-        if is_seen && percent.is_some() && percent != shown {
-            eprint!("\r{}%", percent.unwrap_or_default().min(100));
-            shown = percent;
+    // Above 100 nothing was shown yet.
+    let shown = AtomicU64::new(u64::MAX);
+    let result = work(&|percent| {
+        let Some(percent) = percent.map(|percent| percent.min(100)).filter(|_| is_seen) else {
+            return;
+        };
+        if shown.swap(percent, Ordering::Relaxed) != percent {
+            eprint!("\r{percent}%");
         }
     });
-    if shown.is_some() {
+    if shown.into_inner() <= 100 {
         eprintln!();
     }
     result
 }
 
-/// Downloads these tools, or all that are missing.
+/// The versions of ST's drivers for new projects.
+fn family_drivers(family: &str, install: Option<String>, json: bool) -> Result<()> {
+    let family = family.to_ascii_uppercase();
+    let package = tools::cube_package(&family).ok_or_else(|| {
+        let all: Vec<_> = tools::all_cubes().map(|package| package.family).collect();
+        format!(
+            "Blinkwright has no family {family}. Choose one of these: {}.",
+            all.join(", ")
+        )
+    })?;
+    let Some(version) = install else {
+        let versions = tools::cube_versions(&family).map_err(|why| why.to_string())?;
+        if json {
+            print_json(&serde_json::json!({
+                "family": family, "recommended": package.version, "versions": versions
+            }));
+            return Ok(());
+        }
+        for version in &versions {
+            let mark = match version == package.version {
+                true => "  recommended",
+                false => "",
+            };
+            print_line(&format!("{version}{mark}"));
+        }
+        return Ok(());
+    };
+    client::drivers::check_version(&family, &version)?;
+    let name = format!("{} {version}", package.name);
+    let place = with_percent(&name, |show| {
+        tools::install_own_cube(&family, &version, |bytes, all| {
+            show(Some(bytes * 100 / all.max(1)));
+            true
+        })
+    });
+    let place = place.map_err(|why| format!("{name}: {why}"))?;
+    if json {
+        print_json(&serde_json::json!({"name": name, "folder": place}));
+    } else {
+        print_line(&format!("Installed in {}", place.display()));
+    }
+    Ok(())
+}
+
 fn sdk(folder: &Path, command: Option<SdkCommand>, json: bool) -> Result<()> {
     let versions = match command {
         None => client::sdk::versions(folder),
@@ -1479,6 +1546,7 @@ fn sdk(folder: &Path, command: Option<SdkCommand>, json: bool) -> Result<()> {
     Ok(())
 }
 
+/// Downloads these tools, or all that are missing.
 fn install(mut wanted: Vec<Tool>, accepted: bool, json: bool) -> Result<()> {
     let chosen = !wanted.is_empty();
     if wanted.is_empty() {

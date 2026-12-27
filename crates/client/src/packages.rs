@@ -5,11 +5,14 @@ use std::path::PathBuf;
 use serde::Serialize;
 use settings::{History, Settings};
 
+use crate::drivers::{self, Drivers};
+
 #[derive(Clone, Debug, Serialize)]
 pub struct Installed {
     #[serde(flatten)]
     pub package: tools::Package,
-    /// Projects opened lately that ask for exactly this version.
+    /// Projects opened lately that ask for exactly this version, or that have
+    /// these drivers of ST.
     pub projects: Vec<PathBuf>,
 }
 
@@ -25,13 +28,29 @@ pub fn list(with_sizes: bool) -> Vec<Installed> {
     }
     let history = folder.map(|folder| History::load(&folder.join("history.toml")));
     let folders = history.unwrap_or_default().folders;
+    let with_drivers = folders.iter();
+    let with_drivers: Vec<_> = with_drivers
+        .filter_map(|folder| Some((drivers::inspect(folder)?, folder.clone())))
+        .collect();
     let wanted: Vec<_> = folders
         .into_iter()
         .filter_map(|folder| Some((tools::wanted_zephyr(&folder)?, folder)))
         .collect();
     let with_projects = |package: tools::Package| {
-        let same = wanted.iter().filter(|(id, _)| *id == package.id);
-        let projects = same.map(|(_, folder)| folder.clone()).collect();
+        let has_drivers = |(drivers, _): &&(Drivers, PathBuf)| {
+            let is_it = drivers.name() == package.name && drivers.version == package.version;
+            is_it && package.managed
+        };
+        let projects = match package.is_cube() {
+            true => {
+                let same = with_drivers.iter().filter(has_drivers);
+                same.map(|(_, folder)| folder.clone()).collect()
+            }
+            false => {
+                let same = wanted.iter().filter(|(id, _)| *id == package.id);
+                same.map(|(_, folder)| folder.clone()).collect()
+            }
+        };
         Installed { package, projects }
     };
     packages.into_iter().map(with_projects).collect()

@@ -1726,6 +1726,48 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
             cx.update(|_, cx| cx.quit())?;
             return Ok(());
         }
+        // The last page of a new project with ST's HAL. The value is the board.
+        if let Ok(board) = env::var("BLINKWRIGHT_HAL") {
+            let wizard = cx.update(|window, cx| {
+                let folder = env::temp_dir();
+                let start = crate::wizard::Start::New;
+                crate::wizard::open(start, Some(folder), |_, _, _, _| {}, window, cx)
+            })?;
+            wait(cx, SETTLE * 10).await;
+            cx.update(|window, cx| {
+                wizard.update(cx, |view, cx| view.search(&board, window, cx));
+            })?;
+            wait(cx, SETTLE * 4).await;
+            picture("hal-board", cx).await?;
+            while cx.update(|_, cx| wizard.read(cx).step() != crate::wizard::Step::Review)? {
+                cx.update(|window, cx| wizard.update(cx, |view, cx| view.next(window, cx)))?;
+                wait(cx, SETTLE * 2).await;
+            }
+            wait(cx, SETTLE * 10).await;
+            for version in [None, Some("1.26.0")] {
+                if let Some(version) = version {
+                    cx.update(|_, cx| {
+                        let tools = wizard.read(cx).tools.clone();
+                        let tools = tools.expect("the last page has its tools");
+                        tools.update(cx, |tools, cx| tools.use_version(version, cx));
+                    })?;
+                    wait(cx, SETTLE * 6).await;
+                }
+                for theme in [ThemeMode::Light, ThemeMode::Dark] {
+                    cx.update(|window, cx| Theme::change(theme, Some(window), cx))?;
+                    wait(cx, SETTLE).await;
+                    let theme = if theme == ThemeMode::Light {
+                        "-light"
+                    } else {
+                        ""
+                    };
+                    let name = format!("hal{}{theme}", version.map_or("", |_| "-other"));
+                    picture(&name, cx).await?;
+                }
+            }
+            cx.update(|_, cx| cx.quit())?;
+            return Ok(());
+        }
         // A new project for a board of Nordic. With an empty HOME as on a new
         // computer, where nothing is installed.
         if env::var_os("BLINKWRIGHT_FIRST").is_some() {
@@ -1884,6 +1926,26 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
                 wait(cx, SETTLE).await;
                 picture(name, cx).await?;
             }
+            // The families of ST, and the versions of one of them.
+            click(MouseButton::Left, point(px(1095.), px(557.)), cx)?;
+            wait(cx, SETTLE).await;
+            for (x, y, name) in [
+                (1100., 647., "packages-families"),
+                (1263., 702., "packages-family"),
+            ] {
+                cx.update(|window, cx| {
+                    let over = MouseMoveEvent {
+                        position: point(px(x), px(y)),
+                        ..MouseMoveEvent::default()
+                    };
+                    window.dispatch_event(PlatformInput::MouseMove(over), cx);
+                })?;
+                wait(cx, SETTLE).await;
+                picture(name, cx).await?;
+            }
+            keys("escape", cx)?;
+            keys("escape", cx)?;
+            click(MouseButton::Left, point(px(560.), px(252.)), cx)?;
             // The versions of the first SDK, then the sections further down.
             click(MouseButton::Left, point(px(1069.), px(310.)), cx)?;
             wait(cx, SETTLE).await;

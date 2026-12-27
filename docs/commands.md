@@ -105,18 +105,24 @@ MCP has `find_hal_starters`, and `light` in the options of `create_project`.
 
 ### The version of ST's drivers
 
-A HAL project starts with the version that Blinkwright was tested with. *Project settings → ST's drivers* shows it, tells whether ST has published a newer one, and changes to any other, newer or older. Nothing changes by itself.
+A new HAL project gets the recommended version, unless you choose **Another version** on its last page. Each project has a copy of its own in `Drivers/`. *Project settings → ST's drivers* shows it, tells whether ST has published a newer one, and changes to any other, newer or older. Nothing changes by itself.
 
 ```sh
+blinkwright drivers --family f4                      # the versions for new projects
+blinkwright new lamp --board nucleo-f401re-hal --drivers 1.27.1
+blinkwright drivers --family f4 --install 1.27.1     # only for later, beside the others
 blinkwright drivers                                  # the version of this project, and all others
 blinkwright drivers --use 1.29.0                     # then build, and try it on the board
 ```
 
-MCP has `show_drivers` and `change_drivers`.
+MCP has `show_drivers` and `change_drivers`, and `drivers` in the options of `create_project`.
 
 - The window builds the project after the change. The command line and MCP leave that to you.
 - If you have changed files in `Drivers/`, or Blinkwright cannot tell, the old folder stays beside it, for example as `Drivers-1.28.3`. Bring your changes over, then delete it.
 - `src/stm32…_hal_conf.h` becomes that of the new version if you have not changed it. If you have, it stays, and only parts that the version does not have are switched off. Blinkwright names them.
+- *Settings → Packages → STM32 HAL drivers* installs several versions side by side and removes them. Projects keep their copy.
+- Blinkwright knows the versions that were there at its release. **Look for newer versions** in that menu asks GitHub, and so does the page of a project.
+- Blinkwright builds its recommended version of each family. Others can need changes in your program.
 - Each version is a download of a few MB from ST's repositories on GitHub, and stays for other projects. GitHub answers only a limited number of questions in an hour without an account. After some downloads you may have to wait.
 - This is for projects that Blinkwright has made with all drivers. In those of STM32CubeMX, choose the version in its Project Manager and generate the code again.
 
@@ -142,11 +148,11 @@ MCP has `find_cube_chips`, and `chip` in `create_project`.
 
 Add `--git` to also create a [Git repository](git.md) with a first commit. MCP `create_project` has `git` for it.
 
-MCP `create_project` accepts an optional `options` object with `release`, `analyze`, `optimization`, `defines` (array), `probe` and `zephyr_board`. The latter applies to the generic Zephyr starter only. Choose a board supported by the installed workspace. Name validation does not check SDK availability.
+MCP `create_project` accepts an optional `options` object with `release`, `analyze`, `optimization`, `defines` (array), `probe`, `drivers` and `zephyr_board`. The latter applies to the generic Zephyr starter only. Choose a board supported by the installed workspace. Name validation does not check SDK availability.
 
 HAL projects need the drivers of their family. The last page of a new project installs them, and so does `blinkwright install`, for example with `cube-g0` or `cube-l4`. This gets only the drivers of ST's release, a download of 1 to 9 MB, without its examples and middleware. They stay in the folder of Blinkwright, where STM32CubeMX does not see them.
 
-A package that is already there is used first. Install it with CubeMX, or get [CubeF0 v1.12.0](https://github.com/STMicroelectronics/STM32CubeF0/tree/v1.12.0) or [CubeF4 v1.28.3](https://github.com/STMicroelectronics/STM32CubeF4/tree/v1.28.3) with the HAL and CMSIS device submodules. Blinkwright checks `package.xml` in the matching `STM32Cube/Repository/STM32Cube_FW_F4_V1.28.3` or `STM32Cube/Repository/STM32Cube_FW_F0_V1.12.0` folder under your home directory. All other families work the same way, with their own version and name. For another location set `STM32CUBE_F4_ROOT`, or the same with the name of another family, to the absolute package directory before starting Blinkwright. The templates use reset clocks and contain no pin configuration file for CubeMX.
+Without a download of Blinkwright, the same version of STM32CubeMX is used, also without the internet. *Settings → Packages* shows those in a section of their own, because only STM32CubeMX adds and removes them. Install it with CubeMX, or get [CubeF0 v1.12.0](https://github.com/STMicroelectronics/STM32CubeF0/tree/v1.12.0) or [CubeF4 v1.28.3](https://github.com/STMicroelectronics/STM32CubeF4/tree/v1.28.3) with the HAL and CMSIS device submodules. Blinkwright checks `package.xml` in the matching `STM32Cube/Repository/STM32Cube_FW_F4_V1.28.3` or `STM32Cube/Repository/STM32Cube_FW_F0_V1.12.0` folder under your home directory. All other families work the same way, with their own version and name. For another location set `STM32CUBE_F4_ROOT`, or the same with the name of another family, to the absolute package directory before starting Blinkwright. The templates use reset clocks and contain no pin configuration file for CubeMX.
 
 A HAL starter copies the headers and sources of ST, their licences and the package manifest into `Drivers/`. If the package is missing at creation, install it before the first CMake configure. A build by Blinkwright finds its own download through the variable `BLINKWRIGHT_TOOLS`. Outside of Blinkwright, set `STM32CUBE_F4_ROOT`, or that of your family, for this first configure. That configure populates the folder. CMake checks the pinned version and leaves existing drivers alone. To move a project, keep `Drivers/` under version control and leave out `build/`. The destination needs Arm GNU, CMake and Ninja.
 
@@ -618,6 +624,8 @@ To capture the tests of a Zephyr project, use `BLINKWRIGHT_TESTS=1`. It runs the
 
 To capture the arrows, the lists of functions, names and callers, and the message about long paths, use `BLINKWRIGHT_NAMES=main` with the name of a function. `BLINKWRIGHT_FIND=1` shows the frameworks and looks for the connected boards in a new project. Neither changes anything.
 
+To capture the last page of a new HAL project, use `BLINKWRIGHT_HAL=nucleo-f401re` with the name of a board. Nothing is installed.
+
 To capture the version of ST's drivers, use `BLINKWRIGHT_DRIVERS=1.29.0` with another version. This changes the drivers of the project and builds it, so use a new project for it.
 
 To capture the options of a built Zephyr or ESP-IDF project, use `BLINKWRIGHT_CONFIGURE=SHELL` with the name of a switch. This turns the switch on, saves it and builds, so use a copy of the project.
@@ -865,7 +873,7 @@ blinkwright starters [--board ID]           List templates or check local tools
 blinkwright starters --find <words>         Chips and boards of all manufacturers
 blinkwright starters --zephyr <words>       Boards of Zephyr and the nRF Connect SDK
 blinkwright starters --samples <words> [--for-board ID]   Samples of the installed SDKs
-blinkwright new <name> --board <id> [--sdk ID]   Create a new child folder
+blinkwright new <name> --board <id> [--sdk ID | --drivers VERSION]   Create a new child folder
 blinkwright new <name> --sample <id> --zephyr-board <id>
 blinkwright sdk [use <id> | install <version>]   Versions of Zephyr for this project
 blinkwright needs [--install [--accept-licence]]   What this project needs, and install what is missing

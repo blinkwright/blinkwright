@@ -44,6 +44,8 @@ impl Package {
 pub enum Setup {
     /// This version of an SDK, such as `ncs-3.4.3`, which the project then uses.
     Sdk(String),
+    /// This version of ST's drivers, beside the others.
+    Drivers { family: String, version: String },
     /// This module, into the Zephyr that builds the project.
     Module(String),
 }
@@ -52,6 +54,7 @@ impl Setup {
     pub fn name(&self) -> String {
         match self {
             Self::Sdk(id) => tools::zephyr_name(id),
+            Self::Drivers { family, version } => format!("STM32Cube{family} {version}"),
             Self::Module(name) => format!("the part {name} of Zephyr"),
         }
     }
@@ -61,13 +64,19 @@ impl Setup {
     pub fn install(
         &self,
         folder: &Path,
-        mut progress: impl FnMut(Option<u64>) -> bool,
+        progress: impl Fn(Option<u64>) -> bool + Sync,
     ) -> Result<(), String> {
         let result = match self {
             Self::Sdk(id) => tools::install_sdk(id, |bytes| {
                 progress(Some((bytes * 100 / tools::SDK_SIZE).min(100)))
             })
             .map(drop),
+            Self::Drivers { family, version } => {
+                tools::install_own_cube(family, version, |bytes, all| {
+                    progress(Some((bytes * 100 / all.max(1)).min(100)))
+                })
+                .map(drop)
+            }
             Self::Module(name) => {
                 tools::install_modules(folder, std::slice::from_ref(name), || progress(None))
             }
@@ -84,7 +93,7 @@ pub struct Check {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub detected_version: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub required_version: Option<&'static str>,
+    pub required_version: Option<String>,
     pub instructions: Option<&'static str>,
     pub package: Option<Package>,
     pub name: String,
@@ -173,19 +182,25 @@ impl Check {
         }
     }
 
-    pub(crate) fn cube(cube: project::Cube) -> Self {
+    /// `version` can be another one than the recommended.
+    pub fn cube(cube: project::Cube, version: &str) -> Self {
         let Some(package) = tools::cube_package(cube.family) else {
             return Self::sdk("", "build", true, "");
         };
         let tool = package.tool;
-        let found = tools::cube_available(cube.family, cube.version, cube.device);
+        let found = tools::cube_available(cube.family, version, cube.device);
         let mut check = Self::sdk(tool.name(), "build", found, tool.website());
-        check.required_version = Some(cube.version);
+        check.required_version = Some(version.to_owned());
         // The folder that the user names wins, so another one would not help.
         if std::env::var_os(package.variable).is_some_and(|value| !value.is_empty()) {
             check.instructions = (!found).then_some(package.wrong_variable);
-        } else if !found {
+        } else if !found && version == cube.version {
             check.offer(tool, package.command);
+        } else if !found {
+            check.setup = Some(Setup::Drivers {
+                family: cube.family.into(),
+                version: version.into(),
+            });
         }
         check
     }
@@ -215,7 +230,11 @@ impl Check {
     pub fn summary(&self) -> String {
         let state = if self.found { "Found" } else { "Missing" };
         let mut line = format!("{state} · {} ({})", self.name, self.purpose);
-        if let Some(version) = self.detected_version.as_deref().or(self.required_version) {
+        if let Some(version) = self
+            .detected_version
+            .as_ref()
+            .or(self.required_version.as_ref())
+        {
             line.push_str(&format!(" · {version}"));
         }
         let size = self.download_bytes.filter(|size| *size > 0);
@@ -299,7 +318,12 @@ impl Target {
                 let mut boards = all_zephyr_boards(folder).into_iter();
                 (*starter, boards.find(|board| board.id == named))
             }
-            Self::Starter(starter) => return Ok(starter),
+            Self::Starter(starter) => {
+                if let Some(cube) = starter.cube.filter(|_| !options.drivers.is_empty()) {
+                    crate::drivers::check_version(cube.family, &options.drivers)?;
+                }
+                return Ok(starter);
+            }
             Self::Zephyr(board) if named.is_empty() => {
                 options.zephyr_board.clone_from(&board.id);
                 options.blink |= board.has_led;
@@ -667,7 +691,7 @@ fn bare(starter: &Starter, compiler: Option<&Path>) -> Vec<Check> {
     list.push(host(Tool::Cmake, "build"));
     list.push(host(Tool::Ninja, "build"));
     if let Some(cube) = starter.cube {
-        list.push(Check::cube(cube));
+        list.push(Check::cube(cube, cube.version));
     }
     if starter.emulated() {
         list.push(host(Tool::Emulator, "debug"));

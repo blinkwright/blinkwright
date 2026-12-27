@@ -55,13 +55,19 @@ pub struct Versions {
     pub drivers: Drivers,
     /// All that ST has published, newest first.
     pub versions: Vec<String>,
+    /// Why GitHub did not answer. The list is then the one of this release of
+    /// Blinkwright, and newer versions can be missing.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub problem: Option<String>,
 }
 
 impl Versions {
     /// A version that is newer than the one of the project.
     pub fn newer(&self) -> Option<&str> {
         let newest = self.versions.first()?;
-        (*newest != self.drivers.version).then_some(newest)
+        // The project can be newer than a list that is old.
+        let is_in_list = self.versions.contains(&self.drivers.version);
+        (is_in_list && *newest != self.drivers.version).then_some(newest)
     }
 }
 
@@ -97,7 +103,7 @@ pub fn inspect(folder: &Path) -> Option<Drivers> {
     read(&fs::read_to_string(folder.join(FILE)).ok()?)
 }
 
-fn read(text: &str) -> Option<Drivers> {
+pub(crate) fn read(text: &str) -> Option<Drivers> {
     let after = |start: &str| text.split_once(start).map(|(_, rest)| rest);
     let version = after("set(cube_version \"")?.split('"').next()?;
     let family = after("$ENV{STM32CUBE_")?.split("_ROOT").next()?;
@@ -116,11 +122,36 @@ fn read(text: &str) -> Option<Drivers> {
     })
 }
 
-/// Asks GitHub for the versions of ST.
+/// Asks GitHub for the versions of ST. Without an answer, it gives those that are
+/// known.
 pub fn versions(folder: &Path) -> Result<Versions, String> {
     let drivers = inspect(folder).ok_or(OTHERS)?;
-    let versions = tools::cube_versions(&drivers.family).map_err(|error| error.to_string())?;
-    Ok(Versions { drivers, versions })
+    let (versions, problem) = match tools::cube_versions(&drivers.family) {
+        Ok(versions) => (versions, None),
+        Err(why) => (
+            tools::known_cube_versions(&drivers.family),
+            Some(why.to_string()),
+        ),
+    };
+    Ok(Versions {
+        drivers,
+        versions,
+        problem,
+    })
+}
+
+/// Whether a new project can have this version. ST may have published it after
+/// this release of Blinkwright.
+pub fn check_version(family: &str, version: &str) -> Result<(), String> {
+    let has = |all: &[String]| all.iter().any(|one| one == version);
+    let known = tools::known_cube_versions(family);
+    if has(&known) || tools::cube_versions(family).is_ok_and(|all| has(&all)) {
+        return Ok(());
+    }
+    Err(format!(
+        "ST has no STM32Cube{family} {version}. Choose one of these: {}.",
+        known.join(", ")
+    ))
 }
 
 /// Which files of the drivers the user has changed or added.

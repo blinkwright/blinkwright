@@ -11,6 +11,7 @@ mod notes;
 mod package;
 mod projects;
 mod sdk_boards;
+mod st_versions;
 mod update_file;
 mod update_key;
 

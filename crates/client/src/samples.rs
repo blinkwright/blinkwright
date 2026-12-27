@@ -215,24 +215,35 @@ fn knows(folder: &Path, board: &str) -> bool {
 /// The name and one sentence, from the page that explains the sample.
 fn describe(text: &str) -> (Option<String>, String) {
     let lines: Vec<_> = text.lines().collect();
-    let option = lines
-        .iter()
-        .find_map(|line| line.trim().strip_prefix(":name:"));
+    // Zephyr names it in one way, and newer pages of Nordic in another one.
+    // Without them, the first headline of the page is the name.
+    let names = [
+        ("zephyr:code-sample::", ":name:"),
+        ("ncs-sample::", ":title:"),
+    ];
+    let place = names.iter().find_map(|(block, key)| {
+        let start = lines
+            .iter()
+            .position(|line| line.to_ascii_lowercase().contains(block))?;
+        let mut rest = lines[start..].iter();
+        let at = rest.position(|line| line.trim().starts_with(key))?;
+        Some((start + at, *key))
+    });
+    let option = place.and_then(|(at, key)| lines[at].trim().strip_prefix(key));
     let is_rule = |line: &&str| line.len() > 2 && line.chars().all(|c| "#=*-~".contains(c));
     let rule = lines.iter().position(is_rule);
     let title = rule.and_then(|at| lines.get(at.checked_sub(1)?));
     let name = option.or(title.copied()).map(|name| name.trim().to_owned());
     // The first text that is no option and no mark.
-    let after = match option {
-        Some(_) => lines.iter().position(|line| line.contains(":name:")),
-        None => rule,
-    };
+    let after = place.map(|(at, _)| at).or(rule);
     let rest = &lines[after.map_or(0, |at| at + 1)..];
     let is_text = |line: &&&str| {
         let line = line.trim();
         !line.is_empty() && !line.starts_with([':', '.', '|', '*', '#', '='])
     };
-    let begin = rest.iter().position(|line| is_text(&line));
+    // A headline has its rule in the next line.
+    let begin =
+        (0..rest.len()).find(|at| is_text(&&rest[*at]) && !rest.get(at + 1).is_some_and(is_rule));
     let words = begin.map_or(&[][..], |at| &rest[at..]);
     let words = words.iter().take_while(|line| !line.trim().is_empty());
     let text: Vec<_> = words.map(|line| line.trim()).collect();
@@ -246,7 +257,14 @@ fn describe(text: &str) -> (Option<String>, String) {
 fn plain(text: &str) -> String {
     let mut parts = text.split('`');
     let mut plain = String::new();
+    let mut is_after_quote = false;
     while let Some(part) = parts.next() {
+        // The end of a link, such as `text <address>`_.
+        let part = match is_after_quote {
+            true => part.trim_start_matches('_'),
+            false => part,
+        };
+        is_after_quote = true;
         let role = part.rfind(' ').map_or(0, |at| at + 1);
         let is_role = part.len() > role + 1 && part[role..].starts_with(':') && part.ends_with(':');
         plain.push_str(if is_role { &part[..role] } else { part });
@@ -329,6 +347,16 @@ mod tests {
         let (name, about) = describe(nordic);
         assert_eq!(name.as_deref(), Some("Bluetooth: Peripheral UART"));
         assert_eq!(about, "The sample uses the nus_service.");
+        // Its first headline is not the name.
+        let newer = ".. _tfm_psa_template:\n\n.. ncs-sample::\n   :title: TF-M: PSA template\n\n   \
+                     A template for Arm's `Security (PSA)`_ practices.\n\nRequirements\n************\n\n\
+                     The sample supports the following development kits:\n";
+        let (name, about) = describe(newer);
+        assert_eq!(name.as_deref(), Some("TF-M: PSA template"));
+        assert_eq!(about, "A template for Arm's Security (PSA) practices.");
+        let bare =
+            ".. zephyr:Code-sample:: simple\n   :name: Simple\n\nOverview\n********\n\nIt waits.\n";
+        assert_eq!(describe(bare), (Some("Simple".into()), "It waits.".into()));
         assert_eq!(describe(""), (None, String::new()));
     }
 

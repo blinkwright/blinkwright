@@ -32,6 +32,9 @@ pub(crate) fn command(
     if command.starts_with("idf.py ") {
         return with_other_idf(folder, command, environment);
     }
+    if command.starts_with("west build") {
+        return without_zephyr(folder, command);
+    }
     let (configure, rest) = match command.split_once("&&") {
         Some((configure, rest)) => (configure.trim_end(), format!(" &&{rest}")),
         None => (command.trim_end(), String::new()),
@@ -137,6 +140,33 @@ fn with_other_idf(folder: &Path, command: &str, environment: &Environment) -> Op
             "The last build used ESP-IDF in {}. Now it is {}. The build begins anew.\n",
             before.display(),
             now.display()
+        ),
+    })
+}
+
+/// west cleans a build folder with a script of the Zephyr that made it, and
+/// fails if that one was removed. Then only a new folder helps.
+fn without_zephyr(folder: &Path, command: &str) -> Option<Fresh> {
+    if command.contains(['|', ';', '&', '<', '>', '`', '$', '"', '\'']) {
+        return None;
+    }
+    let words: Vec<_> = command.split_whitespace().collect();
+    let at = words
+        .iter()
+        .position(|word| ["-d", "--build-dir"].contains(word));
+    let build = at.and_then(|at| words.get(at + 1)).unwrap_or(&"build");
+    let build = folder.join(build);
+    let cache = fs::read_to_string(build.join("CMakeCache.txt")).ok()?;
+    let used = Path::new(entry(&cache, "ZEPHYR_BASE")?);
+    if !used.is_absolute() || used.exists() {
+        return None;
+    }
+    fs::remove_dir_all(&build).ok()?;
+    Some(Fresh {
+        command: command.to_owned(),
+        reason: format!(
+            "The last build used Zephyr in {}, which is no longer there. The build begins anew.\n",
+            used.display()
         ),
     })
 }
@@ -274,6 +304,24 @@ mod tests {
         fn drop(&mut self) {
             fs::remove_dir_all(&self.0).ok();
         }
+    }
+
+    #[test]
+    fn a_removed_zephyr_does_not_stop_a_build() {
+        let build = Build::new("zephyr");
+        let cache = build.0.join("build/CMakeCache.txt");
+        let made_with = |folder: &str| {
+            let base = build.0.join(folder).display().to_string();
+            fs::write(&cache, format!("ZEPHYR_BASE:PATH={base}\n")).unwrap();
+        };
+        let west = "west build -p auto -b mps2/an386";
+        made_with("old");
+        assert_eq!(build.next(west, "new"), None);
+        made_with("gone");
+        assert_eq!(build.next(&format!("{west} -d other"), "new"), None);
+        assert!(cache.is_file());
+        assert_eq!(build.next(west, "new").as_deref(), Some(west));
+        assert!(!build.0.join("build").exists());
     }
 
     #[test]

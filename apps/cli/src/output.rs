@@ -450,11 +450,15 @@ pub fn drivers(all: &client::drivers::Versions) -> String {
         Some(newer) => {
             text += &format!("ST has published {newer}: {}\n", own.notes(newer));
         }
-        None => text += "This is the newest version\n",
+        None if all.problem.is_none() => text += "This is the newest version\n",
+        None => {}
     }
     if !own.has_all {
         let (what, help) = client::drivers::ONLY_PINS;
         text += &format!("{what}. {help}\n");
+    }
+    if let Some(why) = &all.problem {
+        text += &format!("Newer versions can be missing. {why}\n");
     }
     text += &format!("\nAll versions: {}\n", all.versions.join(", "));
     text += "Change with `blinkwright drivers --use VERSION`";

@@ -112,7 +112,7 @@ pub struct Wizard {
     catalog: Rc<Vec<CubeChip>>,
     /// CubeMX creates the project for this chip, in place of a starter.
     cube: Option<CubeChip>,
-    tools: Option<Entity<StarterTools>>,
+    pub tools: Option<Entity<StarterTools>>,
     watching: Option<Subscription>,
     problem: Option<String>,
     open: Open,
@@ -510,6 +510,9 @@ impl Wizard {
         } else if entry.stm32() {
             if entry.has_free_light() {
                 options.light = self.light.read(cx).value().trim().to_owned();
+            }
+            if let Some(tools) = self.tools.as_ref().filter(|_| self.step == Step::Review) {
+                options.drivers = tools.read(cx).drivers();
             }
             options.probe = ["auto", "stlink", "jlink"][self.probe].into();
             options.release = self.profile % 2 == 1;

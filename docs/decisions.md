@@ -502,3 +502,13 @@ Keep direct USB debug and ST's installed CLI for STM32 programming with verifica
 - **ESP-IDF and the Pico SDK follow the same rule**, with the same menu. Only Zephyr does not: there each project names its version, and several of them stand side by side.
 - **Programs are under Tools, SDKs and drivers under Packages, and nothing is in both.** The same line in two places made people look for a difference.
 - **Who installs a version wants it.** The installation ends an older choice, and removing the chosen copy makes the choice automatic again.
+
+## 48. ST's drivers are chosen for each project
+
+**Decided, 27 December 2026.** ST's packages have two uses. STM32CubeMX needs whole ones for its `.ioc` files, and Blinkwright only the drivers, for HAL projects. One list for both offered nothing for a family that STM32CubeMX had already.
+
+- **Two sections.** STM32CubeMX does not see the packages of Blinkwright, and Blinkwright does not change those of STM32CubeMX.
+- **Blinkwright's copy first, then that of STM32CubeMX.** So a project can be made without the internet if one of them is there.
+- **No version for all projects**, unlike [ESP-IDF and the Pico SDK](#47-the-copy-of-blinkwright-comes-first). The drivers are copied into the project, so nothing is "in use". One version of each family is recommended: it has checksums, and the projects were built with it.
+- **The list of versions is part of the program**, `crates/tools/data/cube.txt`. `cargo xtask boards` compares it with ST's and tells if one is newer than the recommended. To raise that stays a choice, after a try with the boards of the family. The program asks GitHub only when a user wants it, because GitHub answers only 60 questions in an hour.
+- **The families are sorted as ST does it**, because 22 do not fit into one menu.

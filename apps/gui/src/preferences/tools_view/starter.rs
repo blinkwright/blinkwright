@@ -26,7 +26,7 @@ use super::{Preferences, ToolsView, get, megabytes, progress_line, setup_line};
 use crate::{
     preferences::{
         controls::{muted, option},
-        versions::{Pick, versions_menu},
+        versions::{Pick, drivers_menu, versions_menu},
     },
     question::{Tone, note, notice},
     vendor_tools,
@@ -191,7 +191,13 @@ impl StarterTools {
             let compiler = compiler.as_deref();
             let mut found = Versions::default();
             let checks = match subject {
-                Subject::Starter(entry) => inspect(&parent, entry, compiler),
+                Subject::Starter(entry) => {
+                    let mut checks = inspect(&parent, entry, compiler);
+                    if let (Some(cube), Some(version)) = (entry.cube, wanted.as_deref()) {
+                        use_drivers(&mut checks, cube, version);
+                    }
+                    checks
+                }
                 Subject::Zephyr { board, version } => {
                     found = versions.look(&parent, board.as_deref());
                     if let Some(version) = version {
@@ -255,6 +261,76 @@ impl StarterTools {
     pub fn use_version(&mut self, id: &str, cx: &mut Context<Self>) {
         self.wanted = Some(id.to_owned());
         self.search(cx);
+    }
+
+    /// The version of ST's drivers that the project gets, if it has them.
+    fn cube(&self) -> Option<(project::Cube, &str)> {
+        let Subject::Starter(entry) = &self.subject else {
+            return None;
+        };
+        let cube = entry.cube?;
+        Some((cube, self.wanted.as_deref().unwrap_or(cube.version)))
+    }
+
+    /// Another version of ST's drivers than the recommended one, or nothing.
+    pub fn drivers(&self) -> String {
+        let other = self
+            .cube()
+            .filter(|(cube, version)| cube.version != *version);
+        other.map_or_else(String::new, |(_, version)| version.to_owned())
+    }
+
+    fn drivers_list(&self, cx: &Context<Self>) -> Option<Div> {
+        let (cube, chosen) = self.cube()?;
+        let mut listed = vec![cube.version.to_owned()];
+        if chosen != cube.version {
+            listed.push(chosen.to_owned());
+        }
+        let lines = listed.iter().map(|version| {
+            let is_there = tools::cube_available(cube.family, version, cube.device);
+            let (what, state) = (
+                match version == cube.version {
+                    true => "Recommended",
+                    false => "Another version, which Blinkwright was not tried with",
+                },
+                match is_there {
+                    true => "installed",
+                    false => "to install",
+                },
+            );
+            let (view, own) = (cx.entity(), version.clone());
+            option(
+                SharedString::from(version.clone()),
+                format!("STM32Cube{} {version}", cube.family),
+                Some(format!("{what} · {state}").into()),
+                version == chosen,
+                move |_, cx| view.update(cx, |this, cx| this.use_version(&own, cx)),
+                cx,
+            )
+        });
+        let lines: Vec<_> = lines.collect();
+        let view = cx.entity();
+        let pick: Pick = Rc::new(move |version, cx| {
+            view.update(cx, |this, cx| this.use_version(version, cx));
+        });
+        let more = Button::new("other-drivers")
+            .small()
+            .ghost()
+            .label("Another version")
+            .dropdown_caret(true)
+            .dropdown_menu(move |menu, _, _| {
+                let versions = tools::known_cube_versions(cube.family);
+                let is_there =
+                    |version: &str| tools::cube_available(cube.family, version, cube.device);
+                drivers_menu(menu, &versions, cube.version, is_there, &pick)
+            });
+        let title = div()
+            .flex_1()
+            .text_sm()
+            .font_weight(FontWeight::SEMIBOLD)
+            .child("ST’s drivers");
+        let head = h_flex().child(title).child(more);
+        Some(v_flex().gap_1().child(head).children(lines))
     }
 
     /// Without another version there is nothing to ask.
@@ -352,6 +428,14 @@ impl StarterTools {
     }
 }
 
+/// The check of ST's drivers, for another version than the recommended one.
+fn use_drivers(checks: &mut [Check], cube: project::Cube, version: &str) {
+    let name = format!("STM32Cube{}", cube.family);
+    if let Some(check) = checks.iter_mut().find(|check| check.name == name) {
+        *check = Check::cube(cube, version);
+    }
+}
+
 /// Enough to choose without knowing either of them.
 fn about(version: &Choice, is_best: bool) -> String {
     let what = match (version.is_nordic(), is_best) {
@@ -374,6 +458,9 @@ fn reason(check: &Check) -> &str {
         }
         "build" if check.name.starts_with("nRF Connect SDK") => {
             "Nordic’s Zephyr with its tools and compiler"
+        }
+        "build" if matches!(check.setup, Some(Setup::Drivers { .. })) => {
+            "ST’s drivers for your program"
         }
         "build" if matches!(check.setup, Some(Setup::Sdk(_))) => {
             "The system that your program uses, with its tools and compiler"
@@ -424,12 +511,15 @@ impl StarterTools {
             false if optional => (IconName::Minus, theme.muted_foreground),
             false => (IconName::CircleAlert, theme.warning),
         };
-        let version = check.detected_version.as_deref().or(check.required_version);
+        let version = check
+            .detected_version
+            .as_ref()
+            .or(check.required_version.as_ref());
         let size = check.download_bytes.map(megabytes);
         let state = match (check.found, size) {
-            (true, _) => version.unwrap_or("Installed").to_owned(),
+            (true, _) => version.map_or("Installed", String::as_str).to_owned(),
             (false, Some(size)) if size > 0 => format!("{size} MB"),
-            (false, _) => version.unwrap_or_default().to_owned(),
+            (false, _) => version.cloned().unwrap_or_default(),
         };
         let link = check.website;
         let guide = !check.found
@@ -665,6 +755,7 @@ impl Render for StarterTools {
         v_flex()
             .gap_3()
             .children(self.version_list(cx))
+            .children(self.drivers_list(cx))
             .child(self.head(cx))
             .children(problem.map(|text| notice(Tone::Danger, text, cx)))
             .child(

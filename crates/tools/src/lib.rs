@@ -41,7 +41,7 @@ pub use choice::{
 pub use cube::{
     CUBE_F0, CUBE_F4, CubePackage, TOOLS_VARIABLE, all_cubes, cube_available, cube_database,
     cube_mx, cube_mx2, cube_package, cube_packages, cube_repository, cube_root, cube_versions,
-    install_cube, is_cube_version,
+    install_cube, install_own_cube, is_cube_version, known_cube_versions, renew_cube_versions,
 };
 pub use frameworks::{
     Environment, EspIdf, esp_idf, esp_idfs, framework_compilers, zephyr, zephyr_builds_for,

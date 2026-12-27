@@ -26,7 +26,7 @@ use super::{ToolsView, megabytes, progress_line, purpose, setup_line, version_bu
 use crate::{
     preferences::{
         controls::muted,
-        versions::{Pick, versions_menu},
+        versions::{Pick, drivers_menu, versions_menu},
     },
     question::{Tone, notice},
 };
@@ -37,18 +37,27 @@ enum Section {
     Nordic,
     Zephyr,
     St,
+    CubeMx,
     Esp,
     Pico,
 }
 
 impl Section {
-    const ALL: [Self; 5] = [Self::Nordic, Self::Zephyr, Self::St, Self::Esp, Self::Pico];
+    const ALL: [Self; 6] = [
+        Self::Nordic,
+        Self::Zephyr,
+        Self::St,
+        Self::CubeMx,
+        Self::Esp,
+        Self::Pico,
+    ];
 
     fn name(self) -> &'static str {
         match self {
             Self::Nordic => "nRF Connect SDK",
             Self::Zephyr => "Zephyr",
-            Self::St => "STM32",
+            Self::St => "STM32 HAL drivers",
+            Self::CubeMx => "STM32CubeMX packages",
             Self::Esp => "ESP32",
             Self::Pico => "Raspberry Pi Pico",
         }
@@ -60,7 +69,10 @@ impl Section {
             Self::Zephyr => {
                 "For the chips of all manufacturers. Each project can use another version"
             }
-            Self::St => "ST’s drivers, a package for each family",
+            Self::St => "For new projects with ST’s HAL, which get a copy of their own",
+            Self::CubeMx => {
+                "For projects with an .ioc file. Only STM32CubeMX adds and removes them"
+            }
             Self::Esp => "Espressif’s SDK with its compilers",
             Self::Pico => "The SDK for the RP2040 and the RP2350",
         }
@@ -99,9 +111,10 @@ impl Section {
     /// By the name of a package, also of one from another program.
     fn with(package: &tools::Package) -> Option<Self> {
         match package.tool() {
+            Some(tool) if tool.is_cube_package() && !package.managed => Some(Self::CubeMx),
             Some(tool) => Self::of(tool),
             None if package.name == Self::Nordic.name() => Some(Self::Nordic),
-            None => Some(Self::St),
+            None => Some(Self::CubeMx),
         }
     }
 }
@@ -122,24 +135,85 @@ pub(crate) fn packages_view(cx: &mut App) -> Entity<PackagesView> {
     })
 }
 
+/// ST sorts its families like this. All in one menu would not fit into the window.
+const LINES: [&str; 4] = ["Mainstream", "High performance", "Low power", "Wireless"];
+
+fn line_of(family: &str) -> &'static str {
+    match family {
+        "C0" | "F0" | "F1" | "F3" | "G0" | "G4" => LINES[0],
+        _ if family.starts_with(['L', 'U']) => LINES[2],
+        _ if family.starts_with('W') => LINES[3],
+        _ => LINES[1],
+    }
+}
+
+/// The families of one line, each with the versions that `own` does not have.
+fn families(
+    mut menu: PopupMenu,
+    line: &str,
+    own: &[(String, String)],
+    tools: &Entity<ToolsView>,
+    window: &mut Window,
+    cx: &mut Context<PopupMenu>,
+) -> PopupMenu {
+    let mut packages: Vec<_> = tools::all_cubes()
+        .filter(|package| line_of(package.family) == line)
+        .collect();
+    packages.sort_by_key(|package| package.family);
+    for package in packages {
+        let mut versions = tools::known_cube_versions(package.family);
+        versions.retain(|version| {
+            let is_it =
+                |(family, own): &(String, String)| family == package.family && own == version;
+            !own.iter().any(is_it)
+        });
+        if versions.is_empty() {
+            continue;
+        }
+        let tools = tools.clone();
+        let pick: Pick = Rc::new(move |version, cx| {
+            let setup = Setup::Drivers {
+                family: package.family.into(),
+                version: version.into(),
+            };
+            tools.update(cx, |tools, cx| {
+                tools.install_with(Vec::new(), vec![setup], PathBuf::new(), cx);
+            });
+        });
+        menu = menu.submenu(package.name, window, cx, move |menu, _, _| {
+            drivers_menu(menu, &versions, package.version, |_| false, &pick)
+        });
+    }
+    menu
+}
+
 impl PackagesView {
     fn row(&self, index: usize, one: &Installed, cx: &mut Context<Self>) -> Div {
         let package = &one.package;
         let theme = cx.theme();
-        let (icon, color) = match (package.left_over, package.used) {
+        let is_known = package.used || package.recommended && package.managed;
+        let (icon, color) = match (package.left_over, is_known) {
             (true, _) => (IconName::CircleAlert, theme.warning),
             (_, true) => (IconName::CircleCheck, theme.success),
             _ => (IconName::Minus, theme.muted_foreground),
         };
         let projects = one.projects.iter().filter_map(|path| path.file_name());
         let projects: Vec<_> = projects.map(|name| name.to_string_lossy()).collect();
-        let from = match package.managed {
+        // The section says already whose packages these are.
+        let is_of_cubemx = package.is_cube() && !package.managed;
+        let from = match package.managed || is_of_cubemx {
             true => "",
             false => " · not installed by Blinkwright",
         };
         let state = match () {
+            () if is_of_cubemx => String::new(),
             () if package.left_over => "An installation that was cut off".to_owned(),
+            () if !projects.is_empty() && package.recommended => {
+                format!("Recommended · for {}", projects.join(", "))
+            }
             () if !projects.is_empty() => format!("For {}", projects.join(", ")),
+            () if package.recommended => "Recommended".to_owned(),
+            () if package.is_cube() => "Another version".to_owned(),
             () if package.used => "In use".to_owned(),
             () => "Not in use".to_owned(),
         } + from;
@@ -201,9 +275,22 @@ impl PackagesView {
         let version = section
             .versions()
             .map(|kind| self.offer_versions(kind, list, cx).into_any_element());
-        let version =
-            version.or_else(|| Some(self.choose_copy(section.tool()?, cx)?.into_any_element()));
-        let is_empty = rows.is_empty() && section != Section::St;
+        let version = match section {
+            Section::St => Some(self.offer_drivers(list, cx).into_any_element()),
+            Section::CubeMx => self.open_cubemx(cx).map(IntoElement::into_any_element),
+            _ => {
+                version.or_else(|| Some(self.choose_copy(section.tool()?, cx)?.into_any_element()))
+            }
+        };
+        let is_empty = rows.is_empty();
+        if is_empty && section == Section::CubeMx && version.is_none() {
+            return div();
+        }
+        let none = match section {
+            Section::St => "A new project installs what it needs",
+            Section::CubeMx => "No package is installed",
+            _ => "No version is installed",
+        };
         let running = self.running(section, cx);
         let title = v_flex()
             .flex_1()
@@ -225,9 +312,8 @@ impl PackagesView {
             .child(head)
             .children(rows)
             .children(running)
-            .children(is_empty.then(|| muted("No version is installed", cx).py_2()))
+            .children(is_empty.then(|| muted(none, cx).py_2()))
             .children(offers)
-            .children(self.cube_mx(section, cx))
     }
 
     /// The same menu as that of a program.
@@ -245,12 +331,9 @@ impl PackagesView {
     }
 
     /// Only STM32CubeMX can add or remove its own packages.
-    fn cube_mx(&self, section: Section, cx: &App) -> Option<Div> {
+    fn open_cubemx(&self, cx: &App) -> Option<Button> {
         let mut found = self.tools.read(cx).found.iter();
         let has_cube = found.any(|one| one.tool == Tool::CubeMx && one.path.is_some());
-        if section != Section::St || !has_cube {
-            return None;
-        }
         let open = |_: &ClickEvent, window: &mut Window, cx: &mut App| {
             let program = client::cubemx::find_program(false);
             let started = program
@@ -263,18 +346,13 @@ impl PackagesView {
             };
             window.push_notification(note, cx);
         };
-        let about = "Adds and removes its own ones";
-        let button = Button::new("cube-packages")
-            .small()
-            .icon(crate::pages::Act::Website.icon())
-            .label("Open STM32CubeMX")
-            .on_click(open);
-        Some(
-            line(cx)
-                .child(div().flex_none().child("Packages of STM32CubeMX"))
-                .child(muted(about, cx).flex_1().truncate())
-                .child(button),
-        )
+        has_cube.then(|| {
+            Button::new("cube-packages")
+                .small()
+                .icon(crate::pages::Act::Website.icon())
+                .label("Open STM32CubeMX")
+                .on_click(open)
+        })
     }
 
     /// What this section can have and does not, or gets just now.
@@ -286,46 +364,45 @@ impl PackagesView {
             .filter(|one| one.path.is_none() || view.downloads.contains_key(&one.tool));
         let missing = missing.map(|one| one.tool).filter(|tool| {
             // Its versions have a menu of their own.
-            let is_shown = *tool != Tool::Zephyr || view.downloads.contains_key(tool);
+            let has_menu = *tool == Tool::Zephyr || tool.is_cube_package();
+            let is_shown = !has_menu || view.downloads.contains_key(tool);
             is_shown && tool.is_for_this_system() && Section::of(*tool) == Some(section)
         });
         let missing = missing.filter_map(|tool| Some((tool, tools::download(tool)?.size)));
-        // One line for each family of STM32 would hide everything else.
-        let (drivers, others): (Vec<_>, Vec<_>) = missing
-            .partition(|(tool, _)| tool.is_cube_package() && !view.downloads.contains_key(tool));
-        let mut rows: Vec<_> = others
+        let missing: Vec<_> = missing.collect();
+        missing
             .into_iter()
             .map(|(tool, size)| self.offer(tool, size, cx).into_any_element())
-            .collect();
-        if !drivers.is_empty() {
-            rows.push(self.offer_drivers(drivers, cx).into_any_element());
-        }
-        rows
+            .collect()
     }
 
-    fn offer_drivers(&self, drivers: Vec<(Tool, u64)>, cx: &App) -> Div {
+    /// Each family with its versions. What STM32CubeMX has does not matter here.
+    fn offer_drivers(&self, list: &[Installed], cx: &App) -> impl IntoElement + use<> {
+        let own = list.iter().map(|one| &one.package);
+        let own = own.filter(|one| one.managed && !one.left_over);
+        let own: Vec<_> = own
+            .filter_map(|one| Some((one.family()?.to_owned(), one.version.clone())))
+            .collect();
         let tools = self.tools.clone();
-        let button = Button::new("add-drivers")
+        let is_busy = !tools.read(cx).setups.is_empty() || tools.read(cx).asks_st;
+        Button::new("add-drivers")
             .small()
             .icon(crate::pages::Act::Install.icon())
             .label("Install a family")
+            .disabled(is_busy)
             .dropdown_caret(true)
-            .dropdown_menu(move |menu, _, _| {
-                let items = drivers.iter().map(|&(tool, size)| {
-                    let label = format!("{} ({} MB)", tool.name(), megabytes(size));
-                    let tools = tools.clone();
-                    PopupMenuItem::new(label).on_click(move |_, _, cx| {
-                        tools.update(cx, |tools, cx| tools.install(vec![tool], cx));
-                    })
-                });
-                let menu = menu.scrollable(true).max_h(px(320.));
-                items.fold(menu, PopupMenu::item)
-            });
-        let about = "A new project installs those that it needs";
-        line(cx)
-            .child(div().flex_none().child("ST’s drivers"))
-            .child(muted(about, cx).flex_1().truncate())
-            .child(button)
+            .dropdown_menu(move |mut menu, window, cx| {
+                for line in LINES {
+                    let (own, tools) = (own.clone(), tools.clone());
+                    menu = menu.submenu(line, window, cx, move |menu, window, cx| {
+                        families(menu, line, &own, &tools, window, cx)
+                    });
+                }
+                let tools = tools.clone();
+                let ask = PopupMenuItem::new("Look for newer versions")
+                    .on_click(move |_, _, cx| tools.update(cx, ToolsView::ask_st));
+                menu.separator().item(ask)
+            })
     }
 
     fn offer(&self, tool: Tool, size: u64, cx: &mut Context<Self>) -> Div {
@@ -376,11 +453,15 @@ impl PackagesView {
 
     /// Versions that are being installed now.
     fn running(&self, section: Section, cx: &App) -> Vec<Div> {
+        if section == Section::St && self.tools.read(cx).asks_st {
+            return vec![busy("Asking GitHub for the versions of ST", cx).py_2()];
+        }
         let kind = section.versions().unwrap_or("none");
         let setups = self.tools.read(cx).setups.iter().enumerate();
         let own = setups.filter(|(_, (setup, _))| match setup {
             Setup::Sdk(id) => id.starts_with(kind),
             Setup::Module(_) => section == Section::Zephyr,
+            Setup::Drivers { .. } => section == Section::St,
         });
         own.map(|(at, (setup, progress))| {
             v_flex()

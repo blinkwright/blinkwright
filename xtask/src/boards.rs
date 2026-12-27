@@ -13,7 +13,7 @@ use regex::Regex;
 
 use crate::{
     projects::{build_blinkwright, output, target},
-    sdk_boards,
+    sdk_boards, st_versions,
 };
 
 const SOURCE: &str = "https://github.com/STMicroelectronics/STM32_open_pin_data";
@@ -54,7 +54,8 @@ pub fn run(root: &Path, option: Option<&str>) -> Result<String, String> {
     };
     let sdks = sdk_boards::run(root, writes)?;
     let st = of_st(root, writes)?;
-    Ok([sdks, st].concat().join("\n"))
+    let versions = st_versions::run(root, writes)?;
+    Ok([sdks, st, versions].concat().join("\n"))
 }
 
 fn of_st(root: &Path, writes: bool) -> Result<Vec<String>, String> {

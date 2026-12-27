@@ -353,6 +353,8 @@ pub struct Creation {
     pub blink: bool,
     /// The pin of a light, such as `PA5`, for a chip with ST's HAL.
     pub light: String,
+    /// Another version of ST's drivers than the recommended one, such as `1.27.1`.
+    pub drivers: String,
     pub probe: String,
     pub release: bool,
     pub analyze: bool,
@@ -391,6 +393,17 @@ impl Creation {
                 );
             }
             hal::pin(&self.light)?;
+        }
+        if !self.drivers.is_empty() {
+            if s.cube.is_none() {
+                return Err("Only a project with ST's HAL has a version of ST's drivers.".into());
+            }
+            if !tools::is_cube_version(&self.drivers) {
+                let drivers = &self.drivers;
+                return Err(format!(
+                    "{drivers} is no version of ST's drivers, such as 1.28.3."
+                ));
+            }
         }
         if !s.stm32()
             && (self.release
@@ -517,7 +530,7 @@ impl Files<'_> {
 
 impl Cube {
     /// Copies all drivers. `startup` names the file of ST that starts the chip.
-    fn drivers(self, files: &mut Files<'_>, startup: &str) -> io::Result<String> {
+    fn drivers(self, version: &str, files: &mut Files<'_>, startup: &str) -> io::Result<String> {
         let family = self.family;
         let lower = family.to_ascii_lowercase();
         let hal = format!("Drivers/STM32{family}xx_HAL_Driver");
@@ -532,7 +545,7 @@ impl Cube {
             format!("{chip}/Include/{}.h", self.device.to_ascii_lowercase()),
             format!("{chip}/Source/Templates/system_stm32{lower}xx.c"),
         ];
-        if let Some(root) = tools::cube_root(family, self.version, self.device) {
+        if let Some(root) = tools::cube_root(family, version, self.device) {
             for path in &paths {
                 files.copy_driver(&root, Path::new(path))?;
             }
@@ -673,10 +686,10 @@ fn arm_cmake(name: &str, core: &str, options: &Creation) -> String {
 }
 
 /// How a build finds ST's drivers and brings them into the project.
-fn hal_cmake(cube: Cube, drivers: &str, rest: &str) -> String {
+fn hal_cmake(cube: Cube, version: &str, drivers: &str, rest: &str) -> String {
     let text = include_str!("../templates/hal.cmake").to_owned() + rest;
     text.replace("@DRIVERS@", drivers)
-        .replace("@VERSION@", cube.version)
+        .replace("@VERSION@", version)
         .replace("@FAMILY@", cube.family)
         .replace("@LOWER@", &cube.family.to_ascii_lowercase())
         .replace("@DEVICE@", cube.device)
@@ -703,7 +716,11 @@ fn generate_hal(
     let linker = serde_json::json!({ "c_heap": true, "gc_sections": true, "nano": true });
     let cmake = crate::compiler::patch(Path::new("CMakeLists.txt"), &cmake, linker)
         .map_err(io::Error::other)?;
-    let drivers = cube.drivers(files, &startup)?;
+    let version = match options.drivers.as_str() {
+        "" => cube.version,
+        wanted => wanted,
+    };
+    let drivers = cube.drivers(version, files, &startup)?;
     let note = match chip.supply(board) {
         Some(_) => "",
         None => {
@@ -718,7 +735,7 @@ fn generate_hal(
         .replace("@SUPPLY_NOTE@", note)
         .replace("@STARTUP@", &startup)
         .replace("@MISSING@", &chip.missing().join(" "));
-    let cmake = cmake + &hal_cmake(cube, &drivers, &rest);
+    let cmake = cmake + &hal_cmake(cube, version, &drivers, &rest);
     files.add("CMakeLists.txt", &cmake)?;
     let settings = format!("Inc/stm32{lower}xx_hal_conf_template.h");
     let settings = files
@@ -967,6 +984,23 @@ mod tests {
         }
         assert!(count > 100, "{count}");
         fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn a_hal_project_can_have_another_version_of_the_drivers() {
+        let root = crate::tests::folder("drivers");
+        let options = |version: &str| Creation {
+            drivers: version.into(),
+            ..Default::default()
+        };
+        let path = options("1.0.7").create(&root, "own", "nucleo-f401re-hal");
+        let cmake = fs::read_to_string(path.unwrap().join("CMakeLists.txt")).unwrap();
+        assert!(cmake.contains("set(cube_version \"1.0.7\")"));
+        for (version, id) in [("newest", "nucleo-f401re-hal"), ("1.27.1", "stm32f401cc")] {
+            assert!(options(version).create(&root, "bad", id).is_err());
+        }
+        assert!(!root.join("bad").exists());
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

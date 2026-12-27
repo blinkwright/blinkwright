@@ -18,6 +18,31 @@ pub fn copy_label(version: &str, copy: &Path, folder: &Path) -> String {
     }
 }
 
+/// The versions of ST's drivers for one family, the recommended one first.
+pub fn drivers_menu(
+    menu: PopupMenu,
+    versions: &[String],
+    recommended: &str,
+    is_there: impl Fn(&str) -> bool,
+    pick: &Pick,
+) -> PopupMenu {
+    let new = |version: &String| {
+        let (pick, own) = (pick.clone(), version.clone());
+        let more = match (version == recommended, is_there(version)) {
+            (true, _) => "   recommended",
+            (_, true) => "   installed",
+            _ => "",
+        };
+        PopupMenuItem::new(format!("{version}{more}")).on_click(move |_, _, cx| pick(&own, cx))
+    };
+    let (best, others): (Vec<_>, Vec<_>) = versions.iter().partition(|one| *one == recommended);
+    let menu = menu.scrollable(true).max_h(px(320.));
+    best.into_iter()
+        .chain(others)
+        .map(new)
+        .fold(menu, PopupMenu::item)
+}
+
 /// The last release of each series is what most people want. The others are one
 /// step further, for projects that need exactly one of them.
 pub fn versions_menu(
