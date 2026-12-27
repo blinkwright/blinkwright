@@ -173,7 +173,7 @@ pub fn measure(list: &mut [Package]) {
 }
 
 /// Without following links, which can lead anywhere.
-fn size(folder: &Path) -> u64 {
+pub(crate) fn size(folder: &Path) -> u64 {
     let entries = fs::read_dir(folder).into_iter().flatten().flatten();
     let sizes = entries.map(|entry| match entry.metadata() {
         Ok(data) if data.is_dir() => size(&entry.path()),

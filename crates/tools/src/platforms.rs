@@ -11,7 +11,7 @@ use std::{
     path::{Path, PathBuf},
     process::{Command, Stdio},
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use crate::{Tool, find, frameworks::scripts, install, program, search_path};
@@ -52,6 +52,8 @@ const IDF_SHA256: &str = "07572e75dd4ea96aea493af1614f3314ea90c5e205259b485d2c80
 /// Written last. A folder without it was cut off.
 const COMPLETE: &str = "blinkwright-complete";
 const CHECK: Duration = Duration::from_millis(100);
+/// How often a folder is measured while it fills.
+const LOOK: Duration = Duration::from_secs(2);
 const MB: u64 = 1_000_000;
 
 const UNPACKER: &str = "unpacker";
@@ -409,12 +411,12 @@ impl Steps<'_> {
         lists.args(packages.iter().flat_map(|list| ["-r", list]));
         self.run_all(
             [
-                (environment, 5),
-                (pip, 10),
-                (init, 150),
-                (filter, 0),
-                (update, 45),
-                (lists, 190),
+                (environment, 5, 30),
+                (pip, 10, 20),
+                (init, 100, 400),
+                (filter, 0, 0),
+                (update, 235, 1200),
+                (lists, 50, 150),
             ],
             0,
             &mut *progress,
@@ -433,7 +435,7 @@ impl Steps<'_> {
             compiler.env("PATH", env::join_paths(folders).map_err(io::Error::other)?);
         }
         let hidden = HiddenList::new(folder)?;
-        let result = self.run_all([(compiler, 100)], 400 * MB, progress);
+        let result = self.run_all([(compiler, 100, 1100)], 400 * MB, progress);
         forget_cmake_package(&sdk);
         result?;
         hidden.show()?;
@@ -502,8 +504,8 @@ impl Steps<'_> {
             command
         };
         let steps = [
-            (program(&["install", "--targets=all"]), 700),
-            (program(&["install-python-env"]), 70),
+            (program(&["install", "--targets=all"]), 700, 3000),
+            (program(&["install-python-env"]), 70, 200),
         ];
         self.run_all(steps, IDF_SIZE, progress)?;
         // The packages, which are unpacked now.
@@ -534,22 +536,66 @@ impl Steps<'_> {
         command
     }
 
-    /// Runs these commands with the number of megabytes that each gets.
+    /// Runs these commands with the number of megabytes that each gets in the
+    /// progress, and about how many it brings to the disk.
     fn run_all<const N: usize>(
         &self,
-        steps: [(Command, u64); N],
+        steps: [(Command, u64, u64); N],
         mut done: u64,
         progress: Progress<'_>,
     ) -> io::Result<()> {
-        for (mut command, megabytes) in steps {
+        for (mut command, megabytes, brings) in steps {
+            let mut growth = Growth::new(self.folder);
             run(&mut command, &self.folder.join("install.log"), || {
-                progress(done)
+                progress(done + part(growth.look(), brings * MB, megabytes * MB))
             })?;
             done += megabytes * MB;
         }
         progress(done);
         fs::remove_file(self.folder.join("install.log")).ok();
         Ok(())
+    }
+}
+
+/// How much a folder grew. The programs of the manufacturers do not tell how
+/// far they are, and a single step of them can take many minutes.
+struct Growth<'a> {
+    folder: &'a Path,
+    before: u64,
+    now: u64,
+    next: Instant,
+}
+
+impl<'a> Growth<'a> {
+    fn new(folder: &'a Path) -> Self {
+        let before = crate::packages::size(folder);
+        Self {
+            folder,
+            before,
+            now: before,
+            next: Instant::now() + LOOK,
+        }
+    }
+
+    fn look(&mut self) -> u64 {
+        let start = Instant::now();
+        if start >= self.next {
+            // A step may also remove something, and nobody wants to go back.
+            self.now = self.now.max(crate::packages::size(self.folder));
+            // A folder with many files takes long, so look at it less often.
+            self.next = Instant::now() + LOOK.max(start.elapsed() * 10);
+        }
+        self.now - self.before
+    }
+}
+
+/// The part of `whole` for what came until now. Versions differ in their size,
+/// so it only comes closer to the whole, and never stands still before.
+fn part(grown: u64, expected: u64, whole: u64) -> u64 {
+    let rest = expected / 4;
+    match grown {
+        0 => 0,
+        _ => (whole as f64 * (grown as f64 / (grown + rest) as f64)) as u64,
     }
 }
 
@@ -912,5 +958,28 @@ mod tests {
             \x20   77aabb    REG_SZ    C:/Users/me/.blinkwright/zephyr-4.5.1/zephyr-sdk-1.0.10/cmake\r\n";
         let sdk = Path::new(r"C:\Users\Me\.blinkwright\zephyr-4.5.1\zephyr-sdk-1.0.1");
         assert_eq!(names_of_entries(list, sdk), ["141a77"]);
+    }
+
+    #[test]
+    fn a_step_moves_while_its_folder_grows() {
+        let folder = env::temp_dir().join(format!("blinkwright-growth-{}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join("old"), vec![1; 100_000]).unwrap();
+        let mut growth = Growth::new(&folder);
+        growth.next = Instant::now();
+        assert_eq!(growth.look(), 0);
+        fs::write(folder.join("new"), vec![1; 300_000]).unwrap();
+        growth.next = Instant::now();
+        assert!(growth.look() >= 300_000);
+        // Not back again.
+        fs::remove_file(folder.join("new")).unwrap();
+        growth.next = Instant::now();
+        assert!(growth.look() >= 300_000);
+        fs::remove_dir_all(&folder).unwrap();
+
+        assert_eq!(part(0, 1200, 100), 0);
+        assert!(part(300, 1200, 100) < part(600, 1200, 100));
+        // Also a version that is much larger ends below the whole.
+        assert!(part(5000, 1200, 100) < 100);
     }
 }

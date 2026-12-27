@@ -831,6 +831,15 @@ fn the_radio_stays_alive_with_one_switch(cx: &mut TestAppContext) {
         workbench.update(cx, |w, cx| w.open_settings(Page::Build, window, cx));
     });
     cx.run_until_parked();
+    // Only a J-Link can do it.
+    assert!(cx.debug_bounds("keep-radio").is_none());
+    cx.update(|_, cx| {
+        let project = workbench.read(cx).project.clone();
+        project.update(cx, |file, cx| {
+            file.change(|project| project.debug.probe = "jlink".into(), cx);
+        });
+    });
+    cx.run_until_parked();
     let options = || fs::read_to_string(folder.join("prj.conf")).unwrap();
     for on in [true, false] {
         let place = cx.debug_bounds("keep-radio").unwrap().center();

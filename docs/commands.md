@@ -1192,7 +1192,7 @@ If a sector of an STM32F4 is write-protected, `flash` and `erase` refuse and cha
 
 ### Sharing an ST-LINK
 
-Only one program can hold an ST-LINK. To look at the same chip with STM32CubeProgrammer or STM32CubeMonitor while you debug, switch on *Project settings → Debug probe → Share the ST-LINK*, or write it into `blinkwright.toml`:
+Only one program can hold an ST-LINK. To look at the same chip with STM32CubeProgrammer or STM32CubeMonitor while you debug, choose the ST-LINK under *Project settings → Debug probe* and switch on *Share the ST-LINK*, or write it into `blinkwright.toml`:
 
 ```toml
 [debug]
@@ -1233,7 +1233,7 @@ blinkwright radio on      # then build, and start debugging again
 blinkwright radio off
 ```
 
-In the window, it is under *Project settings → Build and start*, and MCP has `keep_radio`. In a project of Zephyr it adds SEGGER's monitor to `prj.conf`, a small piece of code that takes the orders of the debugger, and removes it again. Other projects need the files of SEGGER's [Monitor Mode Debugging](https://kb.segger.com/Monitor_Mode_Debugging), and `keep_radio = true` under `[debug]`.
+In the window, it is under *Project settings → Build and start* once a J-Link is chosen under *Debug probe*, and MCP has `keep_radio`. In a project of Zephyr it adds SEGGER's monitor to `prj.conf`, a small piece of code that takes the orders of the debugger, and removes it again. Other projects need the files of SEGGER's [Monitor Mode Debugging](https://kb.segger.com/Monitor_Mode_Debugging), and `keep_radio = true` under `[debug]`.
 
 - It needs a J-Link and a Cortex-M3 or larger. An nRF52 works with the probe on its board. For a Cortex-M33, SEGGER supports only some models, and not the probe on the nRF54L15-DK. Blinkwright says so when the program stops.
 - Most J-Links need a licence of SEGGER for more than an evaluation. SEGGER's library then asks in a window of its own. The probe on the nRF52-DK does not ask.

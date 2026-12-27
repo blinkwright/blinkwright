@@ -178,6 +178,7 @@ The interface is what makes Blinkwright better than other IDEs, so clarity comes
 - A virtual machine may not get the Bluetooth of its computer to work: an Intel AX201 lost its connection each time it loaded its firmware. A board with Zephyr's `hci_uart` and `btattach -P h4 -S 1000000` is a radio too. On an nRF52-DK it answered only without `hw-flow-control`, and with `btattach -N`.
 - Zephyr finds the module around a project only in a workspace of west. The build names it in `EXTRA_ZEPHYR_MODULES`, or options and drivers of the module are missing.
 - A message that is pushed while the window is still being made ends the program: `push_notification` needs the finished window. Push it from a task, as `start` in `apps/gui/src/updating.rs` does.
+- An animation of the component library draws the whole window with each picture of the screen, and kept 90% of a core busy while an SDK was installed. What turns for minutes draws itself again with a timer, as `hourglass` in `apps/gui/src/busy.rs` does.
 - `open` of macOS gives an app none of the variables of the program that calls it. Name them with `--env`.
 - The pictures of the window need `cargo build -p gui --features measure`. Without it, the window opens and nothing happens.
 - QEMU does not emulate the clocks of most Zephyr boards. Use `qemu_cortex_m0`, `mps2/an386` or `mps2/an521/cpu0`.

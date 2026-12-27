@@ -14,6 +14,8 @@ Each release and what it brings to those who use Blinkwright. The text of a vers
 - **Install any of these versions of Zephyr**, side by side, in *Settings → Packages*, in the project settings, or with `blinkwright sdk install zephyr-4.4.3`. Before, only 4.5.1 could be installed, and of the nRF Connect SDK only the last release of each series.
 - **Packages in clear sections**: the nRF Connect SDK, Zephyr, STM32, ESP32, Raspberry Pi Pico, and the compilers and tools. Each shows what you have and what you can add.
 - **A turning hourglass shows that something is going on**, in place of three dots. It stands still if your system asks for less motion.
+- **The installation of an SDK shows that it goes on.** Before, it could stay at 3% for many minutes, although files came in.
+- **Only options that fit your debug probe are shown**: sharing an ST-LINK when an ST-LINK is chosen, and keeping the radio alive when a J-Link is chosen.
 - **The nRF Connect SDK from 2.8 to 3.3 can be installed on a Mac.** The installation of its compiler ended with "Please install wget". The same held for Zephyr before 4.4.
 - **No board is treated in a special way any more.** Boards such as the nRF52-DK or three Nucleos had an entry of their own, and now come from the same lists as all others. So there are 160 boards for the Pico SDK instead of two, and an empty project without drivers for nearly every STM32 instead of six.
 - **One search for all chips and boards** on the command line, `blinkwright starters --find nrf54l15`. `new --board` takes each name that it finds. An assistant has `find_boards`.

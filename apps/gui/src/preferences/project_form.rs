@@ -455,10 +455,7 @@ impl ProjectForm {
 
     /// An ESP32 needs JTAG, and has nothing to choose except the speed.
     fn connection(&self, debug: &project::Debug, is_esp: bool, cx: &App) -> Div {
-        let is_other = ["jlink", "emulator"]
-            .iter()
-            .any(|name| debug.probe.starts_with(name));
-        let can_share = !is_esp && (!is_other || debug.share_probe);
+        let can_share = !is_esp && offers_sharing(debug);
         let speed = SPEEDS_KHZ
             .iter()
             .position(|speed| *speed >= debug.speed_khz)
@@ -537,7 +534,7 @@ impl ProjectForm {
         let keep = file.get().debug.keep_radio;
         let chip = file.folder().map(|folder| file.get().chip(folder));
         if chip.is_some_and(|chip| chip.to_ascii_uppercase().starts_with("ESP"))
-            || self.system != System::Zephyr && !keep
+            || !offers_radio(&file.get().debug, self.system == System::Zephyr)
         {
             return None;
         }
@@ -1009,6 +1006,29 @@ type ProbeChoice = (String, SharedString, Option<SharedString>);
 
 /// The probes that can debug a chip: automatic, any of a kind, then each one that
 /// is connected. `connected` is `None` while nobody knows.
+/// What only one kind of probe can do is offered when that kind is chosen. With
+/// `Automatic`, what is on can still be switched off.
+fn offers_sharing(debug: &project::Debug) -> bool {
+    match kind(&debug.probe) {
+        "stlink" => true,
+        "auto" => debug.share_probe,
+        _ => false,
+    }
+}
+
+/// It changes the program itself, so the way back stays with every probe.
+fn offers_radio(debug: &project::Debug, is_zephyr: bool) -> bool {
+    debug.keep_radio || is_zephyr && kind(&debug.probe) == "jlink"
+}
+
+/// Without the number of a single probe.
+fn kind(probe: &str) -> &str {
+    match probe.split(':').next() {
+        None | Some("") => "auto",
+        Some(kind) => kind,
+    }
+}
+
 fn probe_choices(connected: Option<&[ProbeEntry]>, chosen: &str, chip: &str) -> Vec<ProbeChoice> {
     let fits = |id: &str| project::probe_fits(id, chip);
     let kinds: Vec<_> = [("jlink", "J-Link"), ("stlink", "ST-LINK")]
@@ -1067,8 +1087,9 @@ fn probe_choices(connected: Option<&[ProbeEntry]>, chosen: &str, chip: &str) -> 
 #[cfg(test)]
 mod tests {
     use api::ProbeEntry;
+    use project::Debug;
 
-    use super::{probe_choices, probe_name, speed_name};
+    use super::{offers_radio, offers_sharing, probe_choices, probe_name, speed_name};
 
     #[test]
     fn offers_only_probes_that_fit() {
@@ -1105,5 +1126,31 @@ mod tests {
         assert_eq!(probe_name("jlink:260112345"), "J-Link 260112345");
         assert_eq!(speed_name(1800), "1.8 MHz");
         assert_eq!(speed_name(480), "480 kHz");
+    }
+
+    #[test]
+    fn options_of_one_kind_of_probe_need_that_probe() {
+        let with = |probe: &str, on: bool| Debug {
+            probe: probe.into(),
+            share_probe: on,
+            keep_radio: on,
+            ..Debug::default()
+        };
+        for (probe, shares, radio) in [
+            ("stlink", true, false),
+            ("stlink:0670FF", true, false),
+            ("jlink", false, true),
+            ("jlink:260112345", false, true),
+            ("auto", false, false),
+            ("", false, false),
+            ("emulator", false, false),
+        ] {
+            assert_eq!(offers_sharing(&with(probe, false)), shares, "{probe}");
+            assert_eq!(offers_radio(&with(probe, false), true), radio, "{probe}");
+        }
+        assert!(!offers_radio(&with("jlink", false), false));
+        // What is on can be switched off.
+        assert!(offers_sharing(&with("auto", true)) && offers_radio(&with("stlink", true), true));
+        assert!(!offers_sharing(&with("jlink", true)));
     }
 }
