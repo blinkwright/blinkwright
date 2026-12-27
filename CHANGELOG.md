@@ -2,61 +2,58 @@
 
 Each release and what it brings to those who use Blinkwright. The text of a version becomes its notes on GitHub.
 
-## Next
-
-- **The buttons at the top of the window work on Windows.** **Build**, **Upload**, **Start debugging**, the steps and the button with the name of the board did nothing when they were clicked. Only the menus and the keys, such as F5, worked.
-- **A stop shows your line, not a header of the SDK.** With Zephyr and the nRF Connect SDK, the debugger stopped in `device.h` or `gpio.h` in place of `main.c`, because the compiler puts small functions into yours. **Step into** still goes into them.
-- **Step out of such a small function comes back to your line.** Before, the program ran away.
-- **Upload stays in Edit.** It changed to the page of the debugger, although nobody asked for it.
-- **The line where the program stopped is always in view**, also if the panels of the debugger take a part of the editor.
-- **No false errors in the headers of an SDK.** A look at one of them added up to 30 errors and warnings to the list of problems.
-- **The command line finds the files of the project from any folder**, such as `blinkwright -C my-project break add src/main.c:42`.
-- **No black windows on Windows.** Debugging the emulated chip opened an empty console in front of Blinkwright, and closing it ended the emulator. Writing a program with an ST-LINK, debugging an ESP32 and reading the options of Zephyr could show one for a moment.
-- **A serial port that does not open says why.** With several ports and none chosen, **Open** did nothing, without a word.
-- **Ports have their name only once** in the list of serial ports. On Windows, the list showed names such as `STLink (COM6) (COM6)`.
-- **The close button asks about unsaved text on Linux too.** The window closed at once. The text came back when the project was opened again, but not if the history was switched off.
-- **Linux shows only serial ports that exist.** The list had up to 32 names, `ttyS0` to `ttyS31`, also on a computer without any such port.
-- **The serial port of a J-Link stays readable on Linux.** Ubuntu took it for a modem after Blinkwright was installed or updated, changed its speed and wrote to the board, so that the text turned into signs without a meaning. If you installed the rules for probes by hand, *Settings → Tools* now offers the new ones.
-- **A new project offers only boards that exist.** A board with the name `NONE` stood among the suggestions.
-- **Type at once to search for something else.** **Search in the project** proposes the selected word, and what you typed was added to its end.
-- **The installer says how long to wait** if a project was debugged a moment ago and Blinkwright still works in the background.
-
-- **Keep the build tools of a working project.** In *Project settings → What it needs*, choose **Save versions**. Blinkwright checks the tools before each build. **Keep offline** saves local copies of packages installed by Blinkwright, and **Restore missing** puts them back without a download. Projects without `blinkwright.lock` keep their usual settings.
-- **An interrupted memory search tells you where it stopped.** A disconnected probe could make it look as though the bytes were missing. **Find next** stops at the first match and can show a match in the first row of RAM without trying to read before it. Comparing memory with a file or the compiled program uses less memory on the computer.
-- **Two projects can no longer install modules into the same Zephyr workspace at once.** If another installation is in progress, Blinkwright asks you to wait. If it cannot undo a cancelled installation, it tells you which files to check.
-
-- **Builds with Zephyr no longer stand still on a Mac.** In the window, a build could stop after the line `Board: …` and show **Building** for ever. The installation of Zephyr's compilers could stand still in the same way. Git, the code analysis and STM32CubeMX are protected from it too.
-- **A build that goes on after you close the window is shown when you open it again.** You can wait for it or cancel it. Before, the window offered **Build** and then refused with "Wait for the build before building". It also shows a build that an assistant or the command line began.
-- **No emulator stays behind after a test that crashed.** If you ran the tests of a Zephyr project in the window on a Mac, QEMU went on unseen and kept a processor of your computer busy.
-- **A board of your own can be built with the nRF Connect SDK.** Blinkwright made the board, and the build then said that Zephyr has no board of this name. It worked only with Zephyr alone.
+## 0.5.0
 
 - **All boards are there before anything is installed.** A new project shows the boards of Zephyr, of the nRF Connect SDK, of ST and of the Pico SDK on a new computer too, such as the nRF54L15-DK. What the chosen one needs is installed on the last page.
 - **Choose between the nRF Connect SDK and Zephyr, and their version.** The last page of a new project explains both, and what you have already comes first. **Another version** has all releases that know your board, from the nRF Connect SDK 2.8.0 and from Zephyr 4.1.0 on. The project remembers its version. On the command line it is `blinkwright new --sdk`.
 - **Install any of these versions of Zephyr**, side by side, in *Settings → Packages*, in the project settings, or with `blinkwright sdk install zephyr-4.4.3`. Before, only 4.5.1 could be installed, and of the nRF Connect SDK only the last release of each series.
-- **Packages in clear sections**: the nRF Connect SDK, Zephyr, ST's HAL drivers, the packages of STM32CubeMX, ESP32 and Raspberry Pi Pico. Each shows what you have and what you can add.
-- **A turning hourglass shows that something is going on**, in place of three dots. It stands still if your system asks for less motion.
-- **The installation of an SDK shows that it goes on.** Before, it could stay at 3% for many minutes, although files came in.
-- **Only options that fit your debug probe are shown**: sharing an ST-LINK when an ST-LINK is chosen, and keeping the radio alive when a J-Link is chosen.
 - **Zephyr and the nRF Connect SDK can be installed on a Mac.** At the end, the installation failed with "GNU toolchain download failed", because it does not work in a folder with a space, such as `Application Support`. Compilers and SDKs are now in `.blinkwright` in your home folder, as on Windows. What you have already moves there by itself, and your projects still find it.
 - **The nRF Connect SDK from 2.8 to 3.3 can be installed on a Mac.** The installation of its compiler ended with "Please install wget". The same held for Zephyr before 4.4.
-- **No board is treated in a special way any more.** Boards such as the nRF52-DK or three Nucleos had an entry of their own, and now come from the same lists as all others. So there are 160 boards for the Pico SDK instead of two, and an empty project without drivers for nearly every STM32 instead of six.
-- **One search for all chips and boards** on the command line, `blinkwright starters --find nrf54l15`. `new --board` takes each name that it finds. An assistant has `find_boards`.
-- **A project that asks for Zephyr 4.5.1 can install it.** The page **What it needs** said that Blinkwright could not.
-- **On Linux, compilers and SDKs go to `~/.local/share/Blinkwright`**, and no longer between your settings in `~/.config`. What you have installed already stays where it is, and in use.
-- **Nothing stands in two places any more.** *Settings → Tools* has only programs, and *Settings → Packages* only SDKs and drivers. Before, Zephyr, ESP-IDF, the Pico SDK and the compilers were in both. A program shows the room that it takes, and is removed where you choose its version.
+- **Builds with Zephyr no longer stand still on a Mac.** In the window, a build could stop after the line `Board: …` and show **Building** for ever. The installation of Zephyr's compilers could stand still in the same way. Git, the code analysis and STM32CubeMX are protected from it too.
+- **The buttons at the top of the window work on Windows.** **Build**, **Upload**, **Start debugging**, the steps and the button with the name of the board did nothing when they were clicked. Only the menus and the keys, such as F5, worked.
+- **Keep the build tools of a working project.** In *Project settings → What it needs*, choose **Save versions**. Blinkwright checks the tools before each build. **Keep offline** saves local copies of packages installed by Blinkwright, and **Restore missing** puts them back without a download. Projects without `blinkwright.lock` keep their usual settings.
 - **Install any version of ST's HAL drivers**, for each family and side by side, in *Settings → Packages*. A family that STM32CubeMX already had could not be installed at all. The packages of STM32CubeMX have a section of their own now.
 - **Choose the version of ST's drivers for a new project**, on its last page under **Another version**, with `blinkwright new --drivers 1.27.1`, or by an assistant. The versions are listed without the internet too.
 - **New HAL projects for the STM32F4 get ST's drivers 1.29.0**, in place of 1.28.3, with a third of the download. Your projects keep the version that they have. If a bootloader starts your program at another address, define `USER_VECT_TAB_ADDRESS` and `VECT_TAB_OFFSET` before you change to it.
-- **Older versions of ST's drivers can be built with today's compilers.** Some, such as those for the STM32H7 1.5.0, ended with "implicit declaration of function".
-- **A project can be built after you removed the Zephyr that it was built with.** The build ended with "Not a file: …/pristine.cmake". Now it begins anew with the version that you have, and says why.
-- **The code analysis names files in the same way on Windows** as on macOS and Linux, such as `src/main.c`, on the command line and for assistants. It wrote `src\main.c`.
-- **Samples of the nRF Connect SDK 3.4 have their right names.** Many of them were called "Requirements" or "Overview". Samples with the same name now show their folder.
-- **Choose which copy of ESP-IDF and of the Pico SDK is used**, in *Settings → Packages* under **Version**, as for the programs. If a project was built with another copy, its next build begins anew, and says why.
+- **Packages in clear sections**: the nRF Connect SDK, Zephyr, ST's HAL drivers, the packages of STM32CubeMX, ESP32 and Raspberry Pi Pico. Each shows what you have and what you can add.
+- **Nothing stands in two places any more.** *Settings → Tools* has only programs, and *Settings → Packages* only SDKs and drivers. Before, Zephyr, ESP-IDF, the Pico SDK and the compilers were in both. A program shows the room that it takes, and is removed where you choose its version.
 - **Choose which copy of a tool is used**, in *Settings → Tools* under **Version**: for the Arm compiler, CMake, Ninja, clangd and the Pico tools. Each copy says where it is from, such as Homebrew or STM32CubeIDE. **Install** puts the version of Blinkwright beside them, without a change to the others. Before, it was offered only if there was no copy at all.
+- **Choose which copy of ESP-IDF and of the Pico SDK is used**, in *Settings → Packages* under **Version**, as for the programs. If a project was built with another copy, its next build begins anew, and says why.
 - **Automatic now takes the version that Blinkwright installed, if there is one.** Before, a copy of Homebrew or of another program came first. If you have both, your next build can use another version. Choose the other copy under **Version** to go back.
 - **Another compiler is really used.** A project that was built before kept its old compiler, also after you chose another one, and nothing said so. Now its next build begins anew, and says why.
+- **A stop shows your line, not a header of the SDK.** With Zephyr and the nRF Connect SDK, the debugger stopped in `device.h` or `gpio.h` in place of `main.c`, because the compiler puts small functions into yours. **Step into** still goes into them.
+- **Step out of such a small function comes back to your line.** Before, the program ran away.
+- **A build that goes on after you close the window is shown when you open it again.** You can wait for it or cancel it. Before, the window offered **Build** and then refused with "Wait for the build before building". It also shows a build that an assistant or the command line began.
+- **A board of your own can be built with the nRF Connect SDK.** Blinkwright made the board, and the build then said that Zephyr has no board of this name. It worked only with Zephyr alone.
+- **No board is treated in a special way any more.** Boards such as the nRF52-DK or three Nucleos had an entry of their own, and now come from the same lists as all others. So there are 160 boards for the Pico SDK instead of two, and an empty project without drivers for nearly every STM32 instead of six.
+- **One search for all chips and boards** on the command line, `blinkwright starters --find nrf54l15`. `new --board` takes each name that it finds. An assistant has `find_boards`.
+- **Only options that fit your debug probe are shown**: sharing an ST-LINK when an ST-LINK is chosen, and keeping the radio alive when a J-Link is chosen.
+- **A turning hourglass shows that something is going on**, in place of three dots. It stands still if your system asks for less motion.
+- **The installation of an SDK shows that it goes on.** Before, it could stay at 3% for many minutes, although files came in.
+- **Upload stays in Edit.** It changed to the page of the debugger, although nobody asked for it.
+- **The line where the program stopped is always in view**, also if the panels of the debugger take a part of the editor.
+- **No false errors in the headers of an SDK.** A look at one of them added up to 30 errors and warnings to the list of problems.
+- **The command line finds the files of the project from any folder**, such as `blinkwright -C my-project break add src/main.c:42`.
+- **An interrupted memory search tells you where it stopped.** A disconnected probe could make it look as though the bytes were missing. **Find next** stops at the first match and can show a match in the first row of RAM without trying to read before it. Comparing memory with a file or the compiled program uses less memory on the computer.
+- **No black windows on Windows.** Debugging the emulated chip opened an empty console in front of Blinkwright, and closing it ended the emulator. Writing a program with an ST-LINK, debugging an ESP32 and reading the options of Zephyr could show one for a moment.
+- **The serial port of a J-Link stays readable on Linux.** Ubuntu took it for a modem after Blinkwright was installed or updated, changed its speed and wrote to the board, so that the text turned into signs without a meaning. If you installed the rules for probes by hand, *Settings → Tools* now offers the new ones.
+- **Linux shows only serial ports that exist.** The list had up to 32 names, `ttyS0` to `ttyS31`, also on a computer without any such port.
+- **A serial port that does not open says why.** With several ports and none chosen, **Open** did nothing, without a word.
+- **Ports have their name only once** in the list of serial ports. On Windows, the list showed names such as `STLink (COM6) (COM6)`.
+- **The close button asks about unsaved text on Linux too.** The window closed at once. The text came back when the project was opened again, but not if the history was switched off.
+- **On Linux, compilers and SDKs go to `~/.local/share/Blinkwright`**, and no longer between your settings in `~/.config`. What you have installed already stays where it is, and in use.
+- **No emulator stays behind after a test that crashed.** If you ran the tests of a Zephyr project in the window on a Mac, QEMU went on unseen and kept a processor of your computer busy.
+- **Older versions of ST's drivers can be built with today's compilers.** Some, such as those for the STM32H7 1.5.0, ended with "implicit declaration of function".
+- **A project can be built after you removed the Zephyr that it was built with.** The build ended with "Not a file: …/pristine.cmake". Now it begins anew with the version that you have, and says why.
+- **A project that asks for Zephyr 4.5.1 can install it.** The page **What it needs** said that Blinkwright could not.
 - **A missing compiler can always be installed from the page What it needs.** If you had chosen a copy that is gone, the page only told you to correct its path.
+- **Samples of the nRF Connect SDK 3.4 have their right names.** Many of them were called "Requirements" or "Overview". Samples with the same name now show their folder.
+- **A new project offers only boards that exist.** A board with the name `NONE` stood among the suggestions.
+- **Type at once to search for something else.** **Search in the project** proposes the selected word, and what you typed was added to its end.
+- **The code analysis names files in the same way on Windows** as on macOS and Linux, such as `src/main.c`, on the command line and for assistants. It wrote `src\main.c`.
+- **Two projects can no longer install modules into the same Zephyr workspace at once.** If another installation is in progress, Blinkwright asks you to wait. If it cannot undo a cancelled installation, it tells you which files to check.
 - **Settings → Packages says "not installed by Blinkwright"** for copies that you put there yourself. It said "by another program", which Blinkwright cannot know.
+- **The installer says how long to wait** if a project was debugged a moment ago and Blinkwright still works in the background.
 
 ## 0.4.0
 
