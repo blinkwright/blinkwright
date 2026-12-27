@@ -363,8 +363,9 @@ impl Worker {
                     self.load_program();
                     self.tell_breakpoints();
                 }
-                let value = serde_json::to_value(report).expect("valid JSON");
+                let value = serde_json::to_value(&report).expect("valid JSON");
                 self.send(client, &Message::response(id, Ok(value)));
+                self.tell_others(client, &Event::Built(report));
             }
             Incoming::Updating(progress) => {
                 self.tell(&Event::Updating(progress));
@@ -518,6 +519,15 @@ impl Worker {
         let clients: Vec<_> = self.clients.keys().copied().collect();
         for client in clients {
             self.deliver(client, line.clone(), streaming);
+        }
+    }
+
+    /// For what one client learns from the reply to its request.
+    fn tell_others(&mut self, but: ClientId, event: &Event) {
+        let line: Arc<str> = Message::event(event).to_line().into();
+        let others: Vec<_> = self.clients.keys().copied().collect();
+        for client in others.into_iter().filter(|client| *client != but) {
+            self.deliver(client, line.clone(), false);
         }
     }
 
@@ -1781,6 +1791,7 @@ impl Worker {
             program: self.loaded.as_ref().map(|(path, _)| path.clone()),
             connection: self.session.as_ref().map(|s| s.connection.clone()),
             state: self.state(),
+            building: matches!(&self.building, Some(job) if job.kind == Kind::Build),
         })
     }
 
@@ -1794,6 +1805,9 @@ impl Worker {
     }
 
     fn build(&mut self, client: ClientId, id: u64) -> Result<()> {
+        if matches!(&self.building, Some(job) if job.kind == Kind::Build) {
+            return error("this project is already being built. Wait for it, or cancel the build");
+        }
         if self.building.is_some() || self.writing {
             return error(self.wait_before("building"));
         }
@@ -1829,6 +1843,7 @@ impl Worker {
             }
         }
         self.building = Some(self.job(command, client, id).build(self.sender.clone()));
+        self.tell_others(client, &Event::Building);
         Ok(())
     }
 

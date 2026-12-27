@@ -255,11 +255,11 @@ impl TestsView {
                 .label("Stop")
                 .on_click(cx.listener(|this, _, _, cx| this.stop(cx)));
             let headline = match self.stops {
-                true => "Stopping…",
-                false => "Building and running the tests…",
+                true => "Stopping",
+                false => "Building and running the tests",
             };
             let detail = "It can take some minutes. You can close this page and work on.";
-            let page = page.status(Tone::Info, headline, detail, cx);
+            let page = page.status(Tone::Busy, headline, detail, cx);
             return match self.stops {
                 true => page,
                 false => page.button(stop),
@@ -490,7 +490,7 @@ fn result(outcome: TestOutcome, cx: &App) -> Div {
         Tone::Good | Tone::Safe => (IconName::Check, theme.success),
         Tone::Danger => (IconName::Close, theme.danger),
         Tone::Warning => (IconName::TriangleAlert, theme.warning),
-        Tone::Info => (IconName::Minus, theme.muted_foreground),
+        Tone::Info | Tone::Busy => (IconName::Minus, theme.muted_foreground),
     };
     h_flex()
         .flex_none()
@@ -534,7 +534,7 @@ impl Render for TestsView {
         let page = Page::new("Tests");
         let Some(known) = self.known.clone() else {
             return match &self.problem {
-                None => page.left("Looking for tests…"),
+                None => page.busy("Looking for tests"),
                 // Mostly Zephyr itself is missing, and it is installed there.
                 Some(why) => page
                     .status(Tone::Warning, "Tests cannot run yet", why.clone(), cx)

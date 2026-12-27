@@ -16,7 +16,7 @@ fn cli_and_mcp_share_offline_starters() {
         cmd
     };
     let result = cli()
-        .args(["starters", "--board", "esp32c6-feather", "--json"])
+        .args(["starters", "--board", "esp32c6", "--json"])
         .output()
         .unwrap();
     assert!(result.status.success());
@@ -34,7 +34,7 @@ fn cli_and_mcp_share_offline_starters() {
         .stdout(Stdio::piped())
         .spawn()
         .unwrap();
-    let request = r#"{"id":1,"jsonrpc":"2.0","method":"tools/call","params":{"name":"check_starter","arguments":{"board":"esp32c6-feather"}}}"#;
+    let request = r#"{"id":1,"jsonrpc":"2.0","method":"tools/call","params":{"name":"check_starter","arguments":{"board":"esp32c6"}}}"#;
     writeln!(observer.stdin.take().unwrap(), "{request}").unwrap();
     let output = observer.wait_with_output().unwrap();
     let reply: Value = serde_json::from_slice(&output.stdout).unwrap();

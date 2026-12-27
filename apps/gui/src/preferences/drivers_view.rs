@@ -1,6 +1,7 @@
 //! The version of ST's drivers in a project: which one it has, which ones ST has
 //! published, and the way to another one.
 
+use crate::busy::busy;
 use std::path::PathBuf;
 
 use client::drivers::{self, Drivers, Own, Versions};
@@ -175,7 +176,7 @@ impl Render for DriversView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let own = &self.drivers;
         let below = match &self.versions {
-            None => muted("Asking GitHub for the versions of ST…", cx),
+            None => busy("Asking GitHub for the versions of ST", cx),
             Some(Ok(all)) => self.list(all, cx),
             Some(Err(why)) => v_flex()
                 .gap_3()

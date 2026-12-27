@@ -413,10 +413,10 @@ impl ConfigView {
             (count, 1) => format!("{count} changes, and 1 other option follows"),
             (count, others) => format!("{count} changes, and {others} other options follow"),
         };
-        let page = page.left(match (count, self.waits) {
-            (_, true) => "Checking…".to_owned(),
-            _ => changed,
-        });
+        let page = match self.waits {
+            true => page.busy("Checking"),
+            false => page.left(changed),
+        };
         // Without a change, there is nothing to save.
         if count == 0 {
             return page;
@@ -445,7 +445,7 @@ impl Render for ConfigView {
         };
         let page = Page::new(title).height(pages::HEIGHT);
         let Some(config) = &self.config else {
-            return pages::unread(page, "Reading the options…", &self.problem, cx);
+            return pages::unread(page, "Reading the options", &self.problem, cx);
         };
         let columns = pages::columns(cx)
             .child(self.menus(config, cx))

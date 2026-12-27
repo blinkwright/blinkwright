@@ -31,13 +31,15 @@ pub(crate) enum Tone {
     Safe,
     /// All is as it should be.
     Good,
+    /// Something goes on, and the user only has to wait.
+    Busy,
 }
 
 impl Tone {
     fn icon(self) -> IconName {
         match self {
             Self::Danger | Self::Warning => IconName::TriangleAlert,
-            Self::Info => IconName::Info,
+            Self::Info | Self::Busy => IconName::Info,
             Self::Safe => IconName::Undo,
             Self::Good => IconName::CircleCheck,
         }
@@ -48,7 +50,7 @@ impl Tone {
         match self {
             Self::Danger => theme.danger,
             Self::Warning => theme.warning,
-            Self::Info => theme.muted_foreground,
+            Self::Info | Self::Busy => theme.muted_foreground,
             Self::Safe | Self::Good => theme.success,
         }
     }
@@ -320,7 +322,11 @@ pub(crate) fn note(
 ) -> Div {
     let (headline, detail) = (headline.into(), detail.into());
     let color = tone.color(cx);
-    let quiet = tone == Tone::Info;
+    let quiet = matches!(tone, Tone::Info | Tone::Busy);
+    let icon = match tone {
+        Tone::Busy => crate::busy::hourglass().into_any_element(),
+        _ => Icon::new(tone.icon()).small().into_any_element(),
+    };
     h_flex()
         .items_start()
         .gap_3()
@@ -330,12 +336,7 @@ pub(crate) fn note(
         .border_1()
         .border_color(color.opacity(if quiet { 0.25 } else { 0.5 }))
         .when(!quiet, |view| view.bg(color.opacity(0.1)))
-        .child(
-            div()
-                .flex_none()
-                .pt(px(2.))
-                .child(Icon::new(tone.icon()).small().text_color(color)),
-        )
+        .child(div().flex_none().pt(px(2.)).text_color(color).child(icon))
         .child(
             v_flex()
                 .flex_1()

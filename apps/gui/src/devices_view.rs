@@ -539,10 +539,10 @@ impl DevicesView {
             count => format!("{count} changes"),
         };
         let count = self.count();
-        let page = page.left(match (count, self.waits) {
-            (_, true) => "Checking…".to_owned(),
-            _ => text,
-        });
+        let page = match self.waits {
+            true => page.busy("Checking"),
+            false => page.left(text),
+        };
         // Without a change, there is nothing to save.
         if count == 0 {
             return page;
@@ -567,7 +567,7 @@ impl Render for DevicesView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let page = Page::new("Devices and pins").height(pages::HEIGHT);
         let Some(tree) = &self.tree else {
-            return pages::unread(page, "Reading the devices…", &self.problem, cx);
+            return pages::unread(page, "Reading the devices", &self.problem, cx);
         };
         let found = self.found(tree, cx);
         let is_chosen = |device: &&&Device| Some(&device.path) == self.chosen.as_ref();

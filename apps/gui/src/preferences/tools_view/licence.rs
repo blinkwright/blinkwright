@@ -1,6 +1,7 @@
 //! Shows the licence of a vendor, in the place of the list of tools and not in
 //! a dialog above it. Only the user can accept it.
 
+use crate::busy::working;
 use gpui_kit::{
     component::{
         ActiveTheme as _, Disableable as _,
@@ -113,7 +114,7 @@ impl Render for Licence {
             cx,
         );
         let text = match &self.text {
-            None => v_flex().text_sm().child("Loading the licence…"),
+            None => v_flex().text_sm().child(working("Loading the licence")),
             Some(Err(error)) => v_flex()
                 .gap_2()
                 .items_start()

@@ -104,12 +104,13 @@ impl Finder {
         Button::new("find-target")
             .icon(Icon::new(Symbol::CircuitBoard))
             .label(match searching {
-                true => "Looking…",
+                true => "Looking",
                 false => "Find the connected board",
             })
             .tooltip(
                 "Asks each debug probe which chip it is connected to. The program on it goes on",
             )
+            .loading_icon(Symbol::Hourglass)
             .loading(searching)
             .disabled(searching)
             .on_click(move |_, _, cx| view.update(cx, |this, cx| this.search(cx)))

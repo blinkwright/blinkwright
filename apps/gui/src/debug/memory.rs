@@ -364,7 +364,7 @@ impl Render for MemoryView {
                 let memory = memory.clone();
                 self.bytes(&memory, cx).into_any_element()
             }
-            (None, None) => text_note("Reading…", cx),
+            (None, None) => super::busy_note(cx),
         };
         v_flex().size_full().child(self.bar(connected, cx)).child(
             div()

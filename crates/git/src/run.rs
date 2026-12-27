@@ -136,6 +136,8 @@ pub fn run(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     let asked = cancel.count();
+    // A hook of the repository can start anything, also CMake.
+    tools::let_signals_through();
     let mut child = command.spawn()?;
     if let (Some(mut stdin), Some(input)) = (child.stdin.take(), input) {
         // Git can end before it has read everything, and then says why.
@@ -272,4 +274,28 @@ pub fn joined(prefix: &str, path: &Path) -> std::ffi::OsString {
         all.push(path);
     }
     all
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    /// The window of macOS calls Git from threads that block signals. A hook
+    /// that runs CMake would then never end.
+    #[test]
+    fn hooks_get_their_signals() {
+        // SAFETY: the set is filled before it is used, and stays here. Only the
+        // thread of this test blocks the signal.
+        unsafe {
+            let mut set = std::mem::zeroed();
+            libc::sigemptyset(&raw mut set);
+            libc::sigaddset(&raw mut set, libc::SIGUSR1);
+            libc::pthread_sigmask(libc::SIG_BLOCK, &raw const set, std::ptr::null_mut());
+        }
+        let mut shell = Command::new("/bin/sh");
+        shell.args(["-c", "trap 'echo arrived' USR1; kill -USR1 $$; exit 0"]);
+        let limit = Duration::from_secs(10);
+        let output = run(shell, None, limit, &Cancel::default()).unwrap();
+        assert_eq!(output.text(), "arrived");
+    }
 }

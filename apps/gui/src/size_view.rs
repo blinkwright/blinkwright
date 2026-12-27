@@ -1,4 +1,5 @@
 //! What takes the flash and the RAM of the built program.
+use crate::busy::busy;
 use crate::{
     debug::mono,
     pages,
@@ -514,9 +515,7 @@ impl Render for SizeView {
             }
             (None, Page::Stack) => (
                 div(),
-                muted("Reading the program…", cx)
-                    .flex_1()
-                    .into_any_element(),
+                busy("Reading the program", cx).flex_1().into_any_element(),
             ),
             _ => (self.overview(cx), self.list(cx).into_any_element()),
         };

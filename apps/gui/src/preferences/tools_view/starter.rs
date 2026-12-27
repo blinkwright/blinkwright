@@ -1,13 +1,21 @@
 //! A starter uses the same downloads and cancellation controls as Settings.
-use std::{path::PathBuf, time::Duration};
+use crate::busy::{hourglass, working};
+use std::{
+    path::{Path, PathBuf},
+    rc::Rc,
+    time::Duration,
+};
 
 use client::needs::Needs;
-use client::setup::{Check, Package, Setup, inspect, inspect_board, inspect_chip};
+use client::sdk::{self, Choice};
+use client::setup::{Check, Package, Setup, inspect, inspect_chip, inspect_choice};
 use gpui_kit::{
     component::{
         ActiveTheme as _, Icon, IconName, Sizable as _,
         button::{Button, ButtonVariants as _},
-        h_flex, v_flex,
+        h_flex,
+        menu::DropdownMenu as _,
+        v_flex,
     },
     prelude::FluentBuilder as _,
     *,
@@ -16,7 +24,10 @@ use project::{CubeChip, Starter};
 
 use super::{Preferences, ToolsView, get, megabytes, progress_line, setup_line};
 use crate::{
-    preferences::controls::muted,
+    preferences::{
+        controls::{muted, option},
+        versions::{Pick, versions_menu},
+    },
     question::{Tone, note, notice},
     vendor_tools,
 };
@@ -28,8 +39,12 @@ const LOOK_AGAIN: Duration = Duration::from_secs(3);
 #[derive(Clone)]
 pub(crate) enum Subject {
     Starter(&'static Starter),
-    /// An application of Zephyr for it.
-    Board(tools::ZephyrBoard),
+    /// An application of Zephyr for it, or for a board that only the user knows. A
+    /// sample belongs to the version that it comes from.
+    Zephyr {
+        board: Option<Box<tools::ZephyrBoard>>,
+        version: Option<String>,
+    },
     /// CubeMX creates it.
     Cube(CubeChip),
     /// The one that is open, in the parent folder.
@@ -42,12 +57,55 @@ pub(crate) struct StarterTools {
     subject: Subject,
     target_set: bool,
     checks: Vec<Check>,
+    /// The versions of Zephyr that can build it, and the one that shall.
+    versions: Versions,
+    wanted: Option<String>,
     scan: Option<Task<()>>,
     /// What the page shows is older than the last installation or setting.
     is_old: bool,
     /// Only for a project that is open: what made it, and what to do first.
     made_with: String,
     first: Option<String>,
+}
+
+/// Searching the boards of all installations takes a moment, so it is done again
+/// only after another one was added.
+#[derive(Clone, Default)]
+struct Versions {
+    installed: Vec<PathBuf>,
+    choices: Vec<Choice>,
+    /// All others that can be installed for it.
+    others: Vec<Choice>,
+}
+
+impl Versions {
+    fn look(self, folder: &Path, board: Option<&tools::ZephyrBoard>) -> Self {
+        let installed = tools::zephyr_installations(folder).into_iter();
+        let installed: Vec<_> = installed.map(|one| one.folder).collect();
+        if !self.choices.is_empty() && self.installed == installed {
+            return self;
+        }
+        let choices = sdk::choices(folder, board);
+        Self {
+            others: sdk::others(&choices, board),
+            choices,
+            installed,
+        }
+    }
+
+    fn chosen(&self, wanted: Option<&str>) -> Option<&Choice> {
+        let mut all = self.choices.iter().chain(&self.others);
+        let own = wanted.and_then(|id| all.find(|one| one.id == id));
+        own.or(self.choices.first())
+    }
+
+    /// What the page lists: the good ones, and what the user took of the others.
+    fn listed(&self, wanted: Option<&str>) -> Vec<Choice> {
+        let mut all = self.choices.clone();
+        let chosen = self.chosen(wanted);
+        all.extend(chosen.filter(|one| !self.choices.contains(one)).cloned());
+        all
+    }
 }
 
 pub(crate) fn starter_tools(
@@ -67,6 +125,8 @@ pub(crate) fn starter_tools(
             subject,
             target_set,
             checks: Vec::new(),
+            versions: Versions::default(),
+            wanted: None,
             scan: None,
             is_old: false,
             made_with: String::new(),
@@ -122,21 +182,36 @@ impl StarterTools {
         self.scan.is_none() && self.checks.iter().all(|c| c.found || c.purpose != "create")
     }
 
-    fn inspect(&self, cx: &App) -> Task<Needs> {
+    fn inspect(&self, cx: &App) -> Task<(Needs, Versions)> {
         let parent = self.parent.clone();
         let subject = self.subject.clone();
+        let (versions, wanted) = (self.versions.clone(), self.wanted.clone());
         let compiler = get(cx).tools.compiler.clone();
         cx.background_executor().spawn(async move {
+            let compiler = compiler.as_deref();
+            let mut found = Versions::default();
             let checks = match subject {
-                Subject::Starter(entry) => inspect(&parent, entry, compiler.as_deref()),
-                Subject::Board(board) => inspect_board(&parent, &board, compiler.as_deref()),
-                Subject::Cube(chip) => inspect_chip(&chip, compiler.as_deref()),
-                Subject::Project => return client::needs::inspect(&parent, compiler.as_deref()),
+                Subject::Starter(entry) => inspect(&parent, entry, compiler),
+                Subject::Zephyr { board, version } => {
+                    found = versions.look(&parent, board.as_deref());
+                    if let Some(version) = version {
+                        found.choices.retain(|one| one.id == version);
+                        found.others.clear();
+                    }
+                    let chosen = found.chosen(wanted.as_deref());
+                    let checks = chosen.map(|one| inspect_choice(one, board.as_deref(), compiler));
+                    checks.unwrap_or_default()
+                }
+                Subject::Cube(chip) => inspect_chip(&chip, compiler),
+                Subject::Project => {
+                    return (client::needs::inspect(&parent, compiler), found);
+                }
             };
-            Needs {
+            let needs = Needs {
                 checks,
                 ..Needs::default()
-            }
+            };
+            (needs, found)
         })
     }
 
@@ -144,9 +219,9 @@ impl StarterTools {
         let result = self.inspect(cx);
         self.is_old = !self.checks.is_empty();
         self.scan = Some(cx.spawn(async move |this, cx| {
-            let needs = result.await;
+            let found = result.await;
             this.update(cx, |this, cx| {
-                this.show(needs);
+                this.show(found);
                 this.scan = None;
                 this.is_old = false;
                 cx.notify();
@@ -156,14 +231,83 @@ impl StarterTools {
         cx.notify();
     }
 
-    fn show(&mut self, needs: Needs) {
+    fn show(&mut self, (needs, versions): (Needs, Versions)) {
         self.checks = needs.checks;
+        self.versions = versions;
         if matches!(self.subject, Subject::Project) {
             // What is missing comes first.
             self.checks.sort_by_key(|check| !check.is_missing());
         }
         self.made_with = needs.made_with;
         self.first = needs.first;
+    }
+
+    fn version(&self) -> Option<&Choice> {
+        self.versions.chosen(self.wanted.as_deref())
+    }
+
+    /// The version that the project file has to name. Empty if there is only one.
+    pub fn remembered(&self) -> String {
+        let all = self.versions.listed(self.wanted.as_deref());
+        sdk::remembered(&self.parent, &all, self.version())
+    }
+
+    pub fn use_version(&mut self, id: &str, cx: &mut Context<Self>) {
+        self.wanted = Some(id.to_owned());
+        self.search(cx);
+    }
+
+    /// Without another version there is nothing to ask.
+    fn version_list(&self, cx: &Context<Self>) -> Option<Div> {
+        let all = self.versions.listed(self.wanted.as_deref());
+        if all.len() < 2 && self.versions.others.is_empty() {
+            return None;
+        }
+        let is_nordic = match &self.subject {
+            Subject::Zephyr { board, .. } => board
+                .as_ref()
+                .is_some_and(|board| board.manufacturer == tools::FIRST_MAKERS[0]),
+            _ => false,
+        };
+        let chosen = self.version().map(|one| one.id.clone());
+        let lines = all.iter().enumerate().map(|(index, one)| {
+            let is_best = index == 0 && is_nordic;
+            let (view, id) = (cx.entity(), one.id.clone());
+            let is_chosen = chosen.as_ref() == Some(&id);
+            option(
+                SharedString::from(id.clone()),
+                one.name.clone(),
+                Some(about(one, is_best).into()),
+                is_chosen,
+                move |_, cx| view.update(cx, |this, cx| this.use_version(&id, cx)),
+                cx,
+            )
+        });
+        let title = div()
+            .flex_1()
+            .text_sm()
+            .font_weight(FontWeight::SEMIBOLD)
+            .child("Build it with");
+        let ids: Vec<_> = self
+            .versions
+            .others
+            .iter()
+            .map(|one| one.id.clone())
+            .collect();
+        let view = cx.entity();
+        let pick: Pick = Rc::new(move |id, cx| {
+            view.update(cx, |this, cx| this.use_version(id, cx));
+        });
+        let more = (!ids.is_empty()).then(|| {
+            Button::new("other-versions")
+                .small()
+                .ghost()
+                .label("Another version")
+                .dropdown_caret(true)
+                .dropdown_menu(move |menu, window, cx| versions_menu(menu, &ids, &pick, window, cx))
+        });
+        let head = h_flex().child(title).children(more);
+        Some(v_flex().gap_1().child(head).children(lines))
     }
 
     pub fn made_with(&self) -> &str {
@@ -191,13 +335,13 @@ impl StarterTools {
                 let Some(looking) = looking else {
                     continue;
                 };
-                let needs = looking.await;
+                let (needs, versions) = looking.await;
                 this.update(cx, |this, cx| {
                     let found = |checks: &[Check]| -> Vec<bool> {
                         checks.iter().map(|check| check.found).collect()
                     };
                     if this.scan.is_none() && found(&needs.checks) != found(&this.checks) {
-                        this.show(needs);
+                        this.show((needs, versions));
                         cx.notify();
                     }
                 })
@@ -208,6 +352,20 @@ impl StarterTools {
     }
 }
 
+/// Enough to choose without knowing either of them.
+fn about(version: &Choice, is_best: bool) -> String {
+    let what = match (version.is_nordic(), is_best) {
+        (true, true) => "Recommended for Nordic’s chips: Zephyr with Nordic’s own libraries",
+        (true, false) => "Zephyr with Nordic’s own libraries, only for Nordic’s chips",
+        (false, _) => "Zephyr as its makers publish it, the same for all manufacturers",
+    };
+    let state = match &version.folder {
+        Some(_) => "installed".to_owned(),
+        None => format!("to install, {} on the disk", tools::SDK_ON_DISK),
+    };
+    format!("{what} · {state}")
+}
+
 /// What a program is for, in words for somebody who has never seen it.
 fn reason(check: &Check) -> &str {
     match check.purpose {
@@ -216,6 +374,9 @@ fn reason(check: &Check) -> &str {
         }
         "build" if check.name.starts_with("nRF Connect SDK") => {
             "Nordic’s Zephyr with its tools and compiler"
+        }
+        "build" if matches!(check.setup, Some(Setup::Sdk(_))) => {
+            "The system that your program uses, with its tools and compiler"
         }
         "install" => "Needed to install the SDK",
         _ if is_cubemx_package(check) => "ST’s drivers, from which the project is made",
@@ -257,9 +418,9 @@ impl StarterTools {
         let setup = setups
             .iter()
             .position(|(setup, _)| check.setup.as_ref() == Some(setup));
+        let is_running = !check.found && (active.is_some() || setup.is_some());
         let (icon, color) = match check.found {
             true => (IconName::CircleCheck, theme.success),
-            false if active.is_some() || setup.is_some() => (IconName::LoaderCircle, theme.primary),
             false if optional => (IconName::Minus, theme.muted_foreground),
             false => (IconName::CircleAlert, theme.warning),
         };
@@ -277,7 +438,10 @@ impl StarterTools {
             && !is_cubemx_package(check);
         let line = h_flex()
             .gap_3()
-            .child(Icon::new(icon).small().text_color(color))
+            .child(match is_running {
+                true => div().text_color(theme.primary).child(hourglass()),
+                false => div().child(Icon::new(icon).small().text_color(color)),
+            })
             .child(
                 h_flex()
                     .flex_1()
@@ -336,7 +500,11 @@ impl StarterTools {
 
     fn install_missing(&mut self, cx: &mut Context<Self>) {
         let tools = self.missing(cx).iter().map(|one| one.tool).collect();
-        let (setups, folder) = (self.missing_setups(cx), self.parent.clone());
+        let place = self.version().and_then(|one| one.folder.clone());
+        let (setups, folder) = (
+            self.missing_setups(cx),
+            place.unwrap_or_else(|| self.parent.clone()),
+        );
         self.tools.update(cx, |view, cx| {
             view.install_with(tools, setups, folder, cx);
         });
@@ -368,7 +536,7 @@ impl StarterTools {
     fn head(&self, cx: &mut Context<Self>) -> Div {
         if self.looks_again(cx) {
             let detail = "This page then shows what is installed now.";
-            return note(Tone::Info, "Looking again", detail, cx);
+            return note(Tone::Busy, "Looking again", detail, cx);
         }
         let missing = self.missing(cx);
         let setups = self.missing_setups(cx);
@@ -407,7 +575,7 @@ impl StarterTools {
                 true => "You can close this and go on working. The installation goes on.",
                 false => "You can create the project now. The installation goes on.",
             };
-            return note(Tone::Info, "Installing", detail, cx);
+            return note(Tone::Busy, "Installing", detail, cx);
         }
         if is_open {
             return self.state_of_project(cx);
@@ -424,7 +592,7 @@ impl StarterTools {
             let copied = "HAL and CMSIS will be copied into the project’s Drivers folder.";
             let has_drivers = match &self.subject {
                 Subject::Starter(entry) => entry.cube.is_some(),
-                Subject::Board(_) | Subject::Cube(_) | Subject::Project => false,
+                Subject::Zephyr { .. } | Subject::Cube(_) | Subject::Project => false,
             };
             let detail = if has_drivers { copied } else { "" };
             return note(Tone::Good, "Ready for the first build", detail, cx);
@@ -489,13 +657,14 @@ impl Render for StarterTools {
         if self.scan.is_some() && self.checks.is_empty() {
             return v_flex()
                 .text_sm()
-                .child("Looking for what this project needs…");
+                .child(working("Looking for what this project needs"));
         }
         let checks = self.checks.iter().enumerate();
         let rows: Vec<_> = checks.map(|(i, check)| self.row(i, check, cx)).collect();
         let problem = self.tools.read(cx).problem.clone();
         v_flex()
             .gap_3()
+            .children(self.version_list(cx))
             .child(self.head(cx))
             .children(problem.map(|text| notice(Tone::Danger, text, cx)))
             .child(
@@ -550,6 +719,55 @@ mod tests {
             panel.checks[0].found = false;
             assert!(panel.needs_cubemx().is_none());
         });
+    }
+
+    #[gpui_kit::test]
+    fn a_board_of_nordic_lets_choose_its_sdk(cx: &mut TestAppContext) {
+        cx.executor().allow_parking();
+        let folder = std::env::temp_dir().join(format!("blinkwright-sdks-{}", std::process::id()));
+        let id = "nrf54l15dk/nrf54l15/cpuapp";
+        let write = |name: &str, text: &str| {
+            let path = folder.join(name);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        };
+        write(".west/config", "");
+        let version = "VERSION_MAJOR = 4\nVERSION_MINOR = 1\nPATCHLEVEL = 0\n";
+        write("zephyr/VERSION", version);
+        let board = "zephyr/boards/nordic/nrf54l15dk/a.yaml";
+        write(board, &format!("identifier: {id}\narch: arm\n"));
+        let panel = cx.update(|cx| {
+            crate::preferences::init(None, cx);
+            let board = tools::known_board(id).unwrap().board.clone();
+            let subject = super::Subject::Zephyr {
+                board: Some(Box::new(board)),
+                version: None,
+            };
+            starter_tools(folder.clone(), subject, true, cx)
+        });
+        cx.run_until_parked();
+        let nordic = panel.read_with(cx, |panel, _| {
+            assert_eq!(panel.remembered(), "zephyr-4.1.0", "it is there already");
+            let mut all = panel.versions.choices.iter();
+            all.find(|one| one.is_nordic()).unwrap().clone()
+        });
+        // An older one can be taken too, and is then in the list.
+        panel.update(cx, |panel, cx| panel.use_version("ncs-2.9.0", cx));
+        cx.run_until_parked();
+        panel.read_with(cx, |panel, _| {
+            assert_eq!(panel.remembered(), "ncs-2.9.0");
+            let listed = panel.versions.listed(Some("ncs-2.9.0"));
+            assert!(listed.iter().any(|one| one.id == "ncs-2.9.0"));
+        });
+        panel.update(cx, |panel, cx| panel.use_version(&nordic.id, cx));
+        cx.run_until_parked();
+        panel.read_with(cx, |panel, _| {
+            assert_eq!(panel.remembered(), nordic.id);
+            assert_eq!(panel.checks[0].name, nordic.name);
+            // One click installs it, unless this computer has it.
+            assert_eq!(panel.checks[0].setup.is_some(), nordic.folder.is_none());
+        });
+        std::fs::remove_dir_all(folder).unwrap();
     }
 
     #[gpui_kit::test]

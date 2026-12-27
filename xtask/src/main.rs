@@ -10,6 +10,7 @@ mod licences;
 mod notes;
 mod package;
 mod projects;
+mod sdk_boards;
 mod update_file;
 mod update_key;
 

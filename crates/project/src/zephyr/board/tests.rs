@@ -87,7 +87,7 @@ fn finds_the_board_of_an_old_project() {
 
     let lists = "list(APPEND BOARD_ROOT ${CMAKE_CURRENT_LIST_DIR})\nfind_package(Zephyr)\n";
     project.write("CMakeLists.txt", lists);
-    assert!(!needs_root(&project.0));
+    assert!(needs_root(&project.0), "sysbuild does not read this line");
     project.write("boards/second/board.yml", "board:\n  name: second\n");
     assert_eq!(only(&project.0), None);
 }

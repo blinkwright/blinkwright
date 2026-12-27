@@ -361,6 +361,7 @@ fn finish_with(
     // It writes more than fits into a pipe.
     let output = fs::File::create(log).map_err(fails)?;
     let errors = output.try_clone().map_err(fails)?;
+    tools::let_signals_through();
     let mut child = command
         .stdin(Stdio::null())
         .stdout(output)

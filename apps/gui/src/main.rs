@@ -9,6 +9,7 @@ mod assets;
 mod assistant;
 mod breakpoints;
 mod built;
+mod busy;
 mod byte_view;
 mod calls;
 mod config_view;

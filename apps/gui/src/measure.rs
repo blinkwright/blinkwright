@@ -1726,6 +1726,46 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
             cx.update(|_, cx| cx.quit())?;
             return Ok(());
         }
+        // A new project for a board of Nordic. With an empty HOME as on a new
+        // computer, where nothing is installed.
+        if env::var_os("BLINKWRIGHT_FIRST").is_some() {
+            let wizard = cx.update(|window, cx| {
+                let folder = env::temp_dir();
+                let start = crate::wizard::Start::New;
+                crate::wizard::open(start, Some(folder), |_, _, _, _| {}, window, cx)
+            })?;
+            wait(cx, SETTLE * 10).await;
+            picture("first-targets", cx).await?;
+            for (text, name) in [("nrf54l15 dk", "first-board"), ("pico", "first-pico")] {
+                cx.update(|window, cx| {
+                    wizard.update(cx, |view, cx| view.search(text, window, cx));
+                })?;
+                picture(name, cx).await?;
+            }
+            cx.update(|window, cx| {
+                wizard.update(cx, |view, cx| {
+                    view.search("nrf54l15dk/nrf54l15/cpuapp", window, cx);
+                    view.show_samples("", window, cx);
+                    view.sample(window, cx);
+                });
+            })?;
+            wait(cx, SETTLE * 10).await;
+            picture("first-application", cx).await?;
+            while cx.update(|_, cx| wizard.read(cx).step() != crate::wizard::Step::Review)? {
+                cx.update(|window, cx| wizard.update(cx, |view, cx| view.next(window, cx)))?;
+            }
+            wait(cx, SETTLE * 20).await;
+            for (theme, name) in [
+                (ThemeMode::Dark, "first-tools"),
+                (ThemeMode::Light, "first-tools-light"),
+            ] {
+                cx.update(|window, cx| Theme::change(theme, Some(window), cx))?;
+                wait(cx, SETTLE).await;
+                picture(name, cx).await?;
+            }
+            cx.update(|_, cx| cx.quit())?;
+            return Ok(());
+        }
         if env::var_os("BLINKWRIGHT_SDK").is_some() {
             cx.update(|window, cx| {
                 workbench.update(cx, |this, cx| this.open_settings(Page::Target, window, cx));
@@ -1794,6 +1834,11 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
                     this.open_settings(Page::Packages, window, cx)
                 });
             })?;
+            // The sizes come later, and an hourglass turns until then.
+            picture("packages-busy", cx).await?;
+            cx.update(|window, cx| Theme::change(ThemeMode::Light, Some(window), cx))?;
+            picture("packages-busy-light", cx).await?;
+            cx.update(|window, cx| Theme::change(ThemeMode::Dark, Some(window), cx))?;
             wait(cx, Duration::from_secs(12)).await;
             for (theme, name) in [
                 (ThemeMode::Light, "packages-light"),
@@ -1803,9 +1848,42 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
                 wait(cx, SETTLE).await;
                 picture(name, cx).await?;
             }
+            // The versions of the first SDK, then the sections further down.
+            click(MouseButton::Left, point(px(1069.), px(310.)), cx)?;
+            wait(cx, SETTLE).await;
+            picture("packages-versions", cx).await?;
+            // The menu beside it opens under the pointer.
+            cx.update(|window, cx| {
+                let over = MouseMoveEvent {
+                    position: point(px(1110.), px(539.)),
+                    ..MouseMoveEvent::default()
+                };
+                window.dispatch_event(PlatformInput::MouseMove(over), cx);
+            })?;
+            wait(cx, SETTLE).await;
+            picture("packages-earlier", cx).await?;
+            cx.update(|window, cx| {
+                window.dispatch_keystroke(Keystroke::parse("escape").unwrap(), cx)
+            })?;
+            click(MouseButton::Left, point(px(560.), px(252.)), cx)?;
+            for (at, way) in [
+                ("packages-middle", -480.),
+                ("packages-end", -3000.),
+                ("packages-top", 5000.),
+            ] {
+                cx.update(|window, cx| {
+                    let scroll = ScrollEvent {
+                        position: point(px(820.), px(500.)),
+                        delta: ScrollDelta::Pixels(point(px(0.), px(way))),
+                        ..ScrollEvent::default()
+                    };
+                    window.dispatch_event(PlatformInput::Scroll(scroll), cx);
+                })?;
+                picture(at, cx).await?;
+            }
             // The first button that removes something. It asks, and with `remove`
             // it does it, so only with settings of its own.
-            click(MouseButton::Left, point(px(1072.), px(262.)), cx)?;
+            click(MouseButton::Left, point(px(1126.), px(474.)), cx)?;
             wait(cx, SETTLE).await;
             picture("packages-remove", cx).await?;
             if env::var_os("BLINKWRIGHT_PACKAGES").is_some_and(|value| value == "remove") {

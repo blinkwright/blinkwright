@@ -1,6 +1,7 @@
 //! Creates a board of your own in a Zephyr project: first what it begins with,
 //! then its name and, for a chip alone, what is connected to it.
 
+use crate::busy::busy;
 use std::path::PathBuf;
 
 use client::board::{Created, Start};
@@ -292,7 +293,7 @@ impl OwnBoard {
             .hint("Begin with the board that is closest to yours, or with only the chip.")
             .fill(Input::new(&self.search).cleanable(true))
             .fill(match self.is_reading {
-                true => muted("Reading the boards of Zephyr…", cx).flex_1(),
+                true => busy("Reading the boards of Zephyr", cx).flex_1(),
                 false => list,
             })
             .left(self.chosen_name())

@@ -84,6 +84,7 @@ impl Client {
         initialize: Value,
         on_event: impl Fn(Event) + Send + 'static,
     ) -> io::Result<Self> {
+        tools::let_signals_through();
         let mut child = command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())

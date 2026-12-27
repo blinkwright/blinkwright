@@ -1,5 +1,6 @@
-//! Compares the list of ST's boards with the files that ST publishes, and brings
-//! it up to date. A program is built for each board that is new or changed.
+//! Compares the lists of boards with the files that ST, Zephyr, Nordic and
+//! Raspberry Pi publish, and brings them up to date. For each board of ST that is
+//! new or changed, a program is built.
 
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
@@ -10,7 +11,10 @@ use std::{
 
 use regex::Regex;
 
-use crate::projects::{build_blinkwright, output, target};
+use crate::{
+    projects::{build_blinkwright, output, target},
+    sdk_boards,
+};
 
 const SOURCE: &str = "https://github.com/STMicroelectronics/STM32_open_pin_data";
 const LIST: &str = "crates/project/data/boards.txt";
@@ -48,6 +52,12 @@ pub fn run(root: &Path, option: Option<&str>) -> Result<String, String> {
         Some("--write") => true,
         Some(_) => return Err("usage: cargo xtask boards [--write]".into()),
     };
+    let sdks = sdk_boards::run(root, writes)?;
+    let st = of_st(root, writes)?;
+    Ok([sdks, st].concat().join("\n"))
+}
+
+fn of_st(root: &Path, writes: bool) -> Result<Vec<String>, String> {
     let read = |name: &str| {
         fs::read_to_string(root.join(name)).map_err(|error| format!("{name}: {error}"))
     };
@@ -71,13 +81,10 @@ pub fn run(root: &Path, option: Option<&str>) -> Result<String, String> {
         println!("{line}");
     }
     if changes.is_empty() {
-        return Ok(format!("{LIST} has all {} boards of ST", new.len()));
+        return Ok(vec![format!("{LIST} has all {} boards of ST", new.len())]);
     }
     if !writes {
-        return Ok(format!(
-            "{} differences. `cargo xtask boards --write` takes them over",
-            changes.len()
-        ));
+        return Ok(vec![advice(LIST, changes.len())]);
     }
     let head = own.lines().filter(|line| line.starts_with('#'));
     let head = head.map(str::to_owned);
@@ -87,10 +94,14 @@ pub fn run(root: &Path, option: Option<&str>) -> Result<String, String> {
     let changed = changes.iter().map(|(name, _)| *name);
     let changed: Vec<_> = changed.filter(|name| new.contains_key(*name)).collect();
     build_each(root, &changed)?;
-    Ok(format!(
+    Ok(vec![format!(
         "{LIST} has {} boards now. Correct the numbers in docs/commands.md and features.toml",
         new.len()
-    ))
+    )])
+}
+
+pub(crate) fn advice(list: &str, count: usize) -> String {
+    format!("{list} has {count} differences. `cargo xtask boards --write` takes them over")
 }
 
 /// Only the folder with the boards. The others have hundreds of megabytes.

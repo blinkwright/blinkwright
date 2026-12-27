@@ -46,12 +46,9 @@ pub fn chip(folder: &Path) -> Option<String> {
     let board = board.unwrap_or_else(|| USUAL_BOARD.into());
     let boards = tools::pico_sdk().map(|sdk| tools::pico_boards(&sdk));
     let known = boards.unwrap_or_default();
-    let known = known.into_iter().find(|one| one.id == board);
-    let chip = known.map(|board| board.chip).or(match board.as_str() {
-        "pico" | "pico_w" => Some("RP2040_M0_0"),
-        "pico2" | "pico2_w" => Some("RP2350A_M33_0"),
-        _ => None,
-    })?;
+    // Without the SDK, or if it is an old one.
+    let mut known = known.iter().chain(tools::known_pico_boards());
+    let chip = known.find(|one| one.id == board)?.chip;
     // The same chip can also run its RISC-V cores.
     let is_risc_v = cached(folder, "PICO_PLATFORM").is_some_and(|name| name == "rp2350-riscv");
     Some(match is_risc_v {

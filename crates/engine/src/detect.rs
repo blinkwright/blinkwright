@@ -205,7 +205,7 @@ fn known_board(name: &str) -> Option<(String, &'static str)> {
         name.replace("DISCOVERY", "DISCO")
     };
     let wanted = plain(name);
-    let mut all = project::STARTERS.iter().chain(project::hal_starters());
+    let mut all = project::starters();
     all.find_map(|starter| {
         let board = starter.board()?;
         let is_it = !wanted.is_empty() && plain(board) == wanted;

@@ -2,8 +2,13 @@
 //! Discovery never runs SDK scripts, including those in an unfamiliar workspace.
 use project::{CubeChip, CubeTool, Starter, System};
 use serde::Serialize;
-use std::path::Path;
+use std::{
+    collections::HashSet,
+    path::{Path, PathBuf},
+};
 use tools::{Tool, ZephyrBoard};
+
+use crate::sdk::Choice;
 
 #[derive(Clone, Copy, Debug, Serialize)]
 pub struct Package {
@@ -37,8 +42,8 @@ impl Package {
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Setup {
-    /// This version of the nRF Connect SDK, which the project then uses.
-    Nordic(String),
+    /// This version of an SDK, such as `ncs-3.4.3`, which the project then uses.
+    Sdk(String),
     /// This module, into the Zephyr that builds the project.
     Module(String),
 }
@@ -46,7 +51,7 @@ pub enum Setup {
 impl Setup {
     pub fn name(&self) -> String {
         match self {
-            Self::Nordic(version) => tools::zephyr_name(&format!("ncs-{version}")),
+            Self::Sdk(id) => tools::zephyr_name(id),
             Self::Module(name) => format!("the part {name} of Zephyr"),
         }
     }
@@ -59,8 +64,8 @@ impl Setup {
         mut progress: impl FnMut(Option<u64>) -> bool,
     ) -> Result<(), String> {
         let result = match self {
-            Self::Nordic(version) => tools::install_nordic(version, |bytes| {
-                progress(Some((bytes * 100 / tools::NORDIC_SIZE).min(100)))
+            Self::Sdk(id) => tools::install_sdk(id, |bytes| {
+                progress(Some((bytes * 100 / tools::SDK_SIZE).min(100)))
             })
             .map(drop),
             Self::Module(name) => {
@@ -231,6 +236,9 @@ impl Check {
     }
 }
 
+const ZEPHYR_GUIDE: &str =
+    "https://docs.zephyrproject.org/latest/develop/getting_started/index.html";
+
 /// USB vendors of the probes that a board has or needs.
 pub(crate) const ST: &str = "0483";
 pub(crate) const ESPRESSIF: &str = "303a";
@@ -238,6 +246,78 @@ pub(crate) const ESPRESSIF: &str = "303a";
 /// The rules without which Linux keeps a probe of this vendor for itself.
 pub(crate) fn rights(vendor: &str) -> Option<Check> {
     tools::needs_probe_rules(vendor).then(|| Check::host(Tool::ProbeRules, "rights", None))
+}
+
+/// Something for which a new project can be made, by the name that a user, a
+/// script or an assistant gives.
+pub enum Target {
+    Starter(&'static Starter),
+    Zephyr(ZephyrBoard),
+}
+
+/// Boards of ST, Raspberry Pi and Zephyr are all found in the same way.
+pub fn target(folder: &Path, id: &str) -> Result<Target, String> {
+    let why = match project::starter(id) {
+        Ok(starter) => return Ok(Target::Starter(starter)),
+        Err(why) => why,
+    };
+    let mut boards = all_zephyr_boards(folder).into_iter();
+    let board = boards.find(|board| board.id == id);
+    board.map(Target::Zephyr).ok_or(why)
+}
+
+impl Target {
+    pub fn check(&self, folder: &Path) -> Vec<Check> {
+        match self {
+            Self::Starter(starter) => check(folder, starter),
+            Self::Zephyr(board) => {
+                let choices = crate::sdk::choices(folder, Some(board));
+                let choice = choices.first();
+                let compiler = compiler();
+                choice.map_or_else(
+                    || inspect_board(folder, board, compiler.as_deref()),
+                    |one| inspect_choice(one, Some(board), compiler.as_deref()),
+                )
+            }
+        }
+    }
+
+    /// The folder whose Zephyr gets the parts that are missing.
+    pub fn place(&self, folder: &Path) -> PathBuf {
+        let best = match self {
+            Self::Starter(_) => None,
+            Self::Zephyr(board) => crate::sdk::choices(folder, Some(board)).into_iter().next(),
+        };
+        best.and_then(|one| one.folder)
+            .unwrap_or_else(|| folder.to_owned())
+    }
+
+    /// The starter that writes the project, and what the board adds to the
+    /// options.
+    pub fn complete(
+        &self,
+        folder: &Path,
+        options: &mut project::Creation,
+    ) -> Result<&'static Starter, String> {
+        let named = options.zephyr_board.clone();
+        let (starter, board) = match self {
+            Self::Starter(starter) if starter.id == "zephyr" => {
+                let mut boards = all_zephyr_boards(folder).into_iter();
+                (*starter, boards.find(|board| board.id == named))
+            }
+            Self::Starter(starter) => return Ok(starter),
+            Self::Zephyr(board) if named.is_empty() => {
+                options.zephyr_board.clone_from(&board.id);
+                options.blink |= board.has_led;
+                (project::starter("zephyr")?, Some(board.clone()))
+            }
+            Self::Zephyr(_) => return Err("Name only one board.".into()),
+        };
+        if let Some(board) = board {
+            options.zephyr = crate::sdk::chosen(folder, &board, &options.zephyr)?;
+        }
+        Ok(starter)
+    }
 }
 
 pub fn check(folder: &Path, starter: &Starter) -> Vec<Check> {
@@ -346,15 +426,76 @@ pub fn zephyr_boards(folder: &Path) -> Vec<ZephyrBoard> {
     })
 }
 
+/// The boards of all installed versions, those of the project first, and then
+/// the ones for which Blinkwright can install an SDK. So a new computer shows the
+/// same boards as any other.
+pub fn all_zephyr_boards(folder: &Path) -> Vec<ZephyrBoard> {
+    let installed = tools::zephyr_installations(folder);
+    let mut boards = match tools::zephyr_workspace(folder) {
+        Some(workspace) => tools::own_boards(folder, &workspace),
+        None => Vec::new(),
+    };
+    let found = std::thread::scope(|threads| {
+        let read = |one| threads.spawn(move || tools::zephyr_boards(one));
+        let all: Vec<_> = installed.iter().map(|one| read(&one.folder)).collect();
+        let all = all.into_iter().map(|one| one.join().unwrap_or_default());
+        all.collect::<Vec<_>>()
+    });
+    let known = tools::known_boards().iter().map(|one| one.board.clone());
+    let mut ids: HashSet<String> = boards.iter().map(|board| board.id.clone()).collect();
+    let others = found.into_iter().flatten().chain(known);
+    boards.extend(others.filter(|board| ids.insert(board.id.clone())));
+    boards
+}
+
 /// Those that have all the words in their name, chip or manufacturer.
 pub fn find_zephyr_boards(folder: &Path, words: &str) -> Vec<ZephyrBoard> {
     let words = words.to_lowercase();
-    let mut boards = zephyr_boards(folder);
+    let mut boards = all_zephyr_boards(folder);
     boards.retain(|board| {
         let text = format!("{} {} {}", board.id, board.name, board.manufacturer).to_lowercase();
         words.split_whitespace().all(|word| text.contains(word))
     });
     boards
+}
+
+/// A line in the list of everything that a new project can be made for.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct FoundBoard {
+    /// For `blinkwright new --board`, or `board` of the tool `create_project`.
+    pub id: String,
+    pub name: String,
+    pub framework: &'static str,
+}
+
+/// Chips and boards of all manufacturers that have all the words, also those
+/// whose SDK is not installed yet.
+pub fn find_boards(folder: &Path, words: &str) -> Vec<FoundBoard> {
+    let words = words.to_lowercase();
+    let starters = project::starters().map(|one| {
+        let maker = tools::maker_of(one.chip).unwrap_or_default();
+        let text = format!("{} {} {} {maker}", one.id, one.label, one.framework);
+        let name = format!("{} · {}", one.target_name(), one.hardware());
+        (text, one.id.to_owned(), name, one.framework)
+    });
+    let boards = all_zephyr_boards(folder).into_iter().map(|one| {
+        let text = format!("{} {} {} zephyr", one.id, one.name, one.manufacturer);
+        let name = one.hardware();
+        (text, one.id, name, "zephyr")
+    });
+    let fits = |text: &str| {
+        let text = text.to_lowercase();
+        words.split_whitespace().all(|word| text.contains(word))
+    };
+    starters
+        .chain(boards)
+        .filter(|(text, ..)| fits(text))
+        .map(|(_, id, name, framework)| FoundBoard {
+            id,
+            name,
+            framework,
+        })
+        .collect()
 }
 
 /// As [`inspect`], for one board of Zephyr. Its core can need a compiler that is
@@ -378,6 +519,57 @@ pub fn inspect_board(folder: &Path, board: &ZephyrBoard, compiler: Option<&Path>
     let module = workspace.and_then(|zephyr| missing_drivers(&zephyr, &board.manufacturer));
     list.extend(module.map(self::module));
     list
+}
+
+/// As [`inspect_board`], with the version that was chosen for a new project.
+pub fn inspect_choice(
+    choice: &Choice,
+    board: Option<&ZephyrBoard>,
+    compiler: Option<&Path>,
+) -> Vec<Check> {
+    if let Some(folder) = &choice.folder {
+        // The first installation that is found from its own folder is itself.
+        let any = || project::starter("zephyr").expect("a starter for Zephyr");
+        let mut list = match board {
+            Some(board) => inspect_board(folder, board, compiler),
+            None => inspect(folder, any(), compiler),
+        };
+        list[0].name.clone_from(&choice.name);
+        list[0].detected_version = None;
+        return list;
+    }
+    let sdk = version(&choice.id);
+    // It brings west and the compiler.
+    let host = |tool, role| Check::host(tool, role, compiler);
+    let mut list = vec![
+        sdk,
+        host(Tool::Cmake, "build"),
+        host(Tool::Ninja, "build"),
+        host(Tool::JLink, "J-Link debug"),
+    ];
+    list.extend(for_installers(true));
+    list.push(editor());
+    list
+}
+
+/// A version of Zephyr that is not there.
+pub(crate) fn version(id: &str) -> Check {
+    let mut check = Check::sdk("", "build", false, ZEPHYR_GUIDE);
+    check.name = tools::zephyr_name(id);
+    if id.starts_with("ncs-") {
+        check.website = "https://docs.nordicsemi.com";
+    }
+    if id == tools::ZEPHYR && tools::find(Tool::Zephyr, None).is_none() {
+        // The package that everybody gets who does not choose.
+        check.offer(Tool::Zephyr, "blinkwright install zephyr");
+    } else if crate::sdk::installable(id) {
+        check.setup = Some(Setup::Sdk(id.into()));
+    } else {
+        check.instructions = Some(
+            "Blinkwright cannot install this version. Choose another one in Project settings → Target.",
+        );
+    }
+    check
 }
 
 /// The compilers for a small RISC-V core beside an Arm one, if they are missing.
@@ -496,7 +688,7 @@ fn bare(starter: &Starter, compiler: Option<&Path>) -> Vec<Check> {
 pub(crate) fn zephyr(folder: &Path, compiler: Option<&Path>) -> Vec<Check> {
     let host = |tool, role| Check::host(tool, role, compiler);
     let mut list = Vec::new();
-    const GUIDE: &str = "https://docs.zephyrproject.org/latest/develop/getting_started/index.html";
+    const GUIDE: &str = ZEPHYR_GUIDE;
     let workspace = tools::zephyr_workspace(folder);
     list.push(Check::sdk(
         "Zephyr workspace",
@@ -677,7 +869,7 @@ mod tests {
         assert!(editor.found || editor.package.is_some());
         for (id, compiler) in [
             ("esp32", "xtensa-esp-elf-gcc"),
-            ("esp32c6-feather", "riscv32-esp-elf-gcc"),
+            ("esp32c6", "riscv32-esp-elf-gcc"),
         ] {
             let esp = checks(id);
             assert!(esp.iter().any(|c| c.name == compiler));

@@ -54,6 +54,8 @@ impl Seen {
             | Event::Breakpoints(_)
             | Event::Watchpoints(_)
             | Event::Slots(_)
+            | Event::Building
+            | Event::Built(_)
             | Event::Action(_) => {}
             Event::Dropped(count) => {
                 self.history.gap(count);

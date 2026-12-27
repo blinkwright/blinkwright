@@ -369,7 +369,7 @@ Keep direct USB debug and ST's installed CLI for STM32 programming with verifica
 - **All pages close at the bottom right**, also the settings and the guide. The settings save at once and say so.
 - **Details are one setting for the whole app.** Who wants addresses and paths wants them on each page, and the others never see them.
 - **The colour of the main button means the next step**, so `Close` never has it.
-- **Buttons have no dots, and few have an icon.** Dots tell that a question follows, but few know that, and nearly every button had them. They stay in menus, where all systems use them. Six kinds of buttons have an icon, all from `Act` in the same file. If each had one, none would be found faster.
+- **Buttons have no dots, and few have an icon.** Dots tell that a question follows, but few know that, and nearly every button had them. They stay in menus, where all systems use them. What is going on has a turning hourglass instead, because dots looked the same as a text that was cut off. Six kinds of buttons have an icon, all from `Act` in the same file. If each had one, none would be found faster.
 
 ## 36. A key of your own for updates
 
@@ -382,10 +382,10 @@ Keep direct USB debug and ST's installed CLI for STM32 programming with verifica
 
 **Decided, 26 December 2026.** A new project shows some boards first. Their names are written nowhere in Blinkwright, because a list of names gets old with each version of Zephyr or of ST's files.
 
-- **What is installed decides.** A chip counts more if many boards carry it. Among the boards with it, the one wins that most samples of Zephyr are built for or have a file for. Only boards that the maker of the chip sells itself count.
+- **What is installed decides**, and without it the [list that Blinkwright brings with it](#46-no-board-has-an-entry-of-its-own), so a new computer shows the same. A chip counts more if many boards carry it. Among the boards with it, the one wins that most samples of Zephyr are built for or have a file for. Only boards that the maker of the chip sells itself count.
 - **Two of each large manufacturer.** Otherwise the samples of the nRF Connect SDK would fill the list with boards of Nordic.
 - **It was tried with three versions**, Zephyr 4.5.1 and the nRF Connect SDK 3.4.2 and 2.9.1. In all of them well known development kits came first.
-- **Without Zephyr** the boards with most frameworks come first.
+- **Of a board with several chips or cores**, the one with most samples comes first. An nRF54L15-DK can also imitate an nRF54L05, which nobody looks for first.
 - **The names of the large manufacturers are fixed**, in `FIRST_MAKERS` of `crates/tools`. They are those that Blinkwright supports best, which no file tells.
 
 ## 38. Tests of Zephyr with Twister
@@ -473,3 +473,17 @@ Keep direct USB debug and ST's installed CLI for STM32 programming with verifica
 - **Steps are for one core.** A breakpoint that belongs to a step is set only in the core that makes it, or another one that comes by would end the step.
 - **Nobody has to know about it.** There is no setting, and a program that uses one core looks as before.
 - **Not for chips with a program for each core**, such as the nRF5340 or the STM32H745. They need two programs in one session, which is more work.
+
+## 46. No board has an entry of its own
+
+**Decided, 27 December 2026.** Some boards, such as the nRF52-DK and three Nucleos, were written by hand into Blinkwright, and all others appeared only after an SDK was installed. Now every board comes from a list, and all go the same way.
+
+- **The lists are part of the program.** `crates/tools/data` has 1463 boards of Zephyr and of the nRF Connect SDK, and 160 of the Pico SDK. `crates/project/data` has those of ST. So a beginner finds the board first, and downloads gigabytes only when it is clear which ones.
+- **What is installed counts more.** It can be another version, or have boards of your own. The list only adds what is missing.
+- **The lists fit the versions that Blinkwright installs.** A test fails if one was raised without the other. `cargo xtask boards` compares all lists with the newest files of their makers, and tells about newer versions.
+- **For Nordic's chips the user chooses the SDK**, on the last page, when the board is known. The nRF Connect SDK is recommended, because Nordic makes it for them. If only Zephyr is installed, that is chosen, because it works at once.
+- **Any release can be chosen, from Zephyr 4.1 and the nRF Connect SDK 2.8 on.** Older ones have no command that installs their compiler. The last release of each series stands first in the menus, because it has all corrections, and the others are one step further.
+- **The list knows since which series a board is there.** Otherwise a user could install 3 GB, and only then learn that this version is too old for the board.
+- **What is no board stays written down:** the emulator, a board of your own, and the chips of ESP-IDF, which knows no boards.
+- **A project without drivers is for the chip, not for the board.** The three Nucleos had a blinking light without drivers. Their project with ST's HAL blinks too, as that of every other board of ST.
+- **Not for the STM32H7.** Its supply must be set before its RAM is used, which needs drivers.

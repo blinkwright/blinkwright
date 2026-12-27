@@ -467,7 +467,7 @@ impl Render for ThreadsView {
                     .into_any_element()
             }
             (None, Some(problem)) => text_note(problem.clone(), cx),
-            _ if self.session.read(cx).state().is_halted() => text_note("Reading…", cx),
+            _ if self.session.read(cx).state().is_halted() => super::busy_note(cx),
             _ => text_note("Halt the program to see its threads.", cx),
         };
         div().size_full().child(content)

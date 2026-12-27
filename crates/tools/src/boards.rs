@@ -32,6 +32,8 @@ pub struct ZephyrBoard {
     pub architecture: String,
     /// The board names a light, so a program can let it blink.
     pub has_led: bool,
+    /// No installed Zephyr has it, but one that Blinkwright installs does.
+    pub to_install: bool,
     /// Where its files lie.
     #[serde(skip)]
     pub folder: PathBuf,
@@ -86,6 +88,11 @@ pub fn zephyr_boards(workspace: &Path) -> Vec<ZephyrBoard> {
     boards.sort_by(|a, b| a.id.cmp(&b.id));
     boards.dedup_by(|a, b| a.id == b.id);
     boards
+}
+
+/// Whether this installation can build for a board.
+pub fn zephyr_has_board(workspace: &Path, id: &str) -> bool {
+    zephyr_boards(workspace).iter().any(|board| board.id == id)
 }
 
 /// The boards that a project brings itself, in `boards/`.
@@ -202,6 +209,7 @@ fn board(
         ram_kib: number("ram"),
         architecture: architecture.into(),
         has_led: false,
+        to_install: false,
         vendor: String::new(),
         folder: PathBuf::new(),
     })

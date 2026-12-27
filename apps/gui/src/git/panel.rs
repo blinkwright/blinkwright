@@ -1,5 +1,6 @@
 //! The list of changes and the commit, beside the editor.
 
+use crate::busy::working;
 use std::{ops::Range, path::PathBuf, sync::Arc};
 
 use git::{Change, Kind, Operation, Problem};
@@ -12,7 +13,6 @@ use gpui_kit::{
         h_flex,
         input::{InputEvent, Textarea, TextareaState},
         menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem},
-        spinner::Spinner,
         v_flex,
     },
     prelude::FluentBuilder as _,
@@ -319,8 +319,7 @@ impl GitPanel {
                     .gap_2()
                     .text_xs()
                     .text_color(muted)
-                    .child(Spinner::new().xsmall())
-                    .child(div().flex_1().child(format!("{busy}…")))
+                    .child(working(busy.to_string()).flex_1())
                     .child(
                         Button::new("git-cancel")
                             .ghost()

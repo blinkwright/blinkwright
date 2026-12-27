@@ -90,7 +90,8 @@ fn one(folder: PathBuf) -> Option<Package> {
             .is_some_and(|(own, _)| own == kind)
     };
     let (name, available) = match kind {
-        "ncs" => ("nRF Connect SDK", platforms::check_nordic(version).is_ok()),
+        "ncs" => ("nRF Connect SDK", platforms::check_sdk(base).is_ok()),
+        "zephyr" => ("Zephyr", platforms::check_sdk(base).is_ok()),
         _ => {
             let tool = Tool::ALL.into_iter().find(same)?;
             (tool.name(), current(&tool) == Some(base))

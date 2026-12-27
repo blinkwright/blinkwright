@@ -51,25 +51,30 @@ blinkwright -C first detach
 
 Project names start with an ASCII letter and contain up to 64 ASCII letters, digits, hyphens or underscores. Use a portable name. With `-C`, creation starts in that exact directory.
 
+`blinkwright starters --find` searches the chips and boards of all manufacturers, and `new --board` takes each name that it finds. No SDK has to be installed for that: Blinkwright brings the lists of ST, Zephyr, the nRF Connect SDK and the Pico SDK with it, see [decision 46](decisions.md#46-no-board-has-an-entry-of-its-own).
+
+```sh
+blinkwright starters --find "nrf54l15 dk"
+blinkwright new sensor --board nrf54l15dk/nrf54l15/cpuapp
+```
+
 | ID | Example | Independent build inside the new folder |
 | --- | --- | --- |
 | `emulator` | STM32F407 motor control | `cmake --preset debug && cmake --build --preset debug` |
-| `stm32f031k6`, `stm32f401cc`, `stm32f401ce`, `stm32f401re`, `stm32f407vg`, `stm32f446re` | Empty firmware, reset clocks, no GPIO setup | Same CMake commands |
-| `zephyr` | No preset chip or board, no LED required | `west build -b <board>` |
-| `esp32c2`, `esp32c3`, `esp32c5`, `esp32c6`, `esp32c61`, `esp32h2`, `esp32p4`, `esp32s2`, `esp32s3`, `esp32s31` | ESP-IDF greeting, default console | `idf.py set-target <id>` then `idf.py build` |
-| `nucleo-f031k6`, `nucleo-f401re`, `nucleo-f446re` | Bare-metal LED blink with reset clocks | Same CMake commands |
-| `stm32g071rb-hal`, `nucleo-g071rb-hal` and 1759 more | HAL with all drivers, see [any STM32 with ST's HAL](#any-stm32-with-sts-hal) | Same CMake commands |
-| `nrf52dk/nrf52832` | Zephyr LED blink | `west build -b nrf52dk/nrf52832` |
-| `pico`, `pico2` | Pico SDK LED blink, see [Raspberry Pi Pico](#raspberry-pi-pico) | `cmake -B build -G Ninja -DPICO_BOARD=<id> && cmake --build build`, with `PICO_SDK_PATH` set |
-| `esp32c6-feather`, `esp32` | ESP-IDF serial greeting | `idf.py build` with the ESP-IDF environment active |
+| `stm32g071rb` and each other STM32 of the next line, except the STM32H7 | Empty firmware without drivers, reset clocks, no GPIO setup | Same CMake commands |
+| `stm32g071rb-hal`, `nucleo-g071rb-hal` and 1759 more | HAL with all drivers, see [any STM32 with ST's HAL](#any-stm32-with-sts-hal). For a board, `-hal` can be left out | Same CMake commands |
+| `nrf52dk/nrf52832` and each other board of Zephyr | Zephyr LED blink if the board has a light, otherwise an empty program | `west build -b <board>` |
+| `zephyr` | A board of your own, no LED required | `west build -b <board>` |
+| `pico`, `pico2` and each other board of the Pico SDK | Pico SDK LED blink, see [Raspberry Pi Pico](#raspberry-pi-pico) | `cmake -B build -G Ninja -DPICO_BOARD=<id> && cmake --build build`, with `PICO_SDK_PATH` set |
+| `esp32`, `esp32c2`, `esp32c3`, `esp32c5`, `esp32c6`, `esp32c61`, `esp32h2`, `esp32p4`, `esp32s2`, `esp32s3`, `esp32s31` | ESP-IDF greeting, default console | `idf.py set-target <id>` then `idf.py build` |
 
-The `--board` argument accepts any starter ID, including chip IDs. For example, run `blinkwright new sensor --board stm32f401cc`. Select the exact part and check memory.ld against your hardware, especially when using a bootloader. Changing the debug chip does not regenerate the linker script. For `zephyr`, select a board in project settings before building or use `west build -b` with your own board.
+Select the exact part and check memory.ld against your hardware, especially when using a bootloader. Changing the debug chip does not regenerate the linker script. An STM32H7 has no project without drivers, because its supply must be set before its RAM is used. For `zephyr`, select a board in project settings before building or use `west build -b` with your own board.
 
 STM32 starters offer Debug and Release presets, a probe choice and space-separated C definitions. Debug uses `-Og` in `build`, Release uses `-O2` in `build/release`. Explicit optimization and definitions apply to both. The generated CMake targets emit firmware.elf, firmware.map, firmware.bin and firmware.hex. To build outside Blinkwright use `cmake --preset release && cmake --build --preset release` or the debug equivalent. Existing projects keep their files.
 
 ```sh
 blinkwright new sensor --board stm32f401cc --release --optimization Os --define USE_UART --define LEVEL=2 --probe stlink
-blinkwright new radio --board zephyr --zephyr-board nrf52840dk/nrf52840
+blinkwright new radio --board nrf52840dk/nrf52840
 ```
 
 ### Any STM32 with ST's HAL
@@ -147,14 +152,22 @@ A HAL starter copies the headers and sources of ST, their licences and the packa
 
 For older HAL starters, create a fresh starter for the same board. Copy its `Drivers/` folder and replace the old Cube lookup in `CMakeLists.txt` with the new HAL block, preserving custom sources and flags. Configure in a clean build directory.
 
-Every board of the installed Zephyr is in the list, grouped by the manufacturer of its chip. Choose one, then an empty program or a blinking light. Boards without a light offer only the empty one. The list is read from the files of Zephyr and of the nRF Connect SDK, without starting west.
+Every board of Zephyr and of the nRF Connect SDK is in the list, grouped by the manufacturer of its chip, also before one of them is installed. Choose one, then an empty program or a blinking light. Boards without a light offer only the empty one. The boards of an installed Zephyr are read from its files, without starting west. All others come from the list that Blinkwright brings with it. Of a board with several chips or cores, the one that most samples are made for comes first.
+
+For a board of Nordic, the last page asks what to build it with, if there is more than one way:
+
+- **nRF Connect SDK** is Zephyr with Nordic's own libraries, and what Nordic recommends for its chips. It has no drivers for the chips of others.
+- **Zephyr** as its makers publish it is the same for the chips of all manufacturers.
+
+What is installed comes first. **Another version** beside it offers all releases that Blinkwright can install and that know this board. `new --sdk` chooses on the command line. The project remembers the [version](#versions-of-the-nrf-connect-sdk), which can be changed later.
 
 ```sh
 blinkwright starters --zephyr nrf54                 # boards with this word in name, chip or manufacturer
-blinkwright new blinky --board zephyr --zephyr-board nrf52840dk/nrf52840 --blink
+blinkwright new blinky --board nrf52840dk/nrf52840 --blink
+blinkwright new plain --board nrf52840dk/nrf52840 --sdk zephyr-4.5.1
 ```
 
-MCP has `find_zephyr_boards`, and `create_project` takes `zephyr_board` and `blink`.
+MCP has `find_boards` for all manufacturers and `find_zephyr_boards`. `create_project` takes `blink`, and `zephyr` for the version.
 
 A Zephyr project can have boards of its own in `boards/`. *Project settings → Target → Create your own board*, `blinkwright new-board` and MCP `create_board` write one, name it in `CMakeLists.txt` and build for it from then on:
 
@@ -189,7 +202,7 @@ MCP has `list_project_needs`. Only the user installs.
 
 ### Installed packages
 
-*Settings → Packages* lists the compilers and SDKs on this computer with the room they take. It installs others, also several versions of the nRF Connect SDK, and removes what Blinkwright has installed. Before that it tells how much is freed, which of the projects opened lately ask for this version, and whether it can be installed again. Packages of other programs, such as those in `~/ncs` or of STM32CubeMX, are only shown.
+*Settings → Packages* lists the compilers and SDKs on this computer with the room they take. It installs others, also several versions of the nRF Connect SDK and of Zephyr, and removes what Blinkwright has installed. Before that it tells how much is freed, which of the projects opened lately ask for this version, and whether it can be installed again. Packages of other programs, such as those in `~/ncs` or of STM32CubeMX, are only shown.
 
 ```sh
 blinkwright packages                    # `*` is in use
@@ -240,11 +253,11 @@ sudo udevadm control --reload-rules && sudo udevadm trigger
 
 ### Versions of the nRF Connect SDK
 
-Several versions of Zephyr and of the nRF Connect SDK can stay side by side. *Project settings → Target → Version of Zephyr* chooses the one for this project, and installs others from 2.8.0 on. An SDK takes about 3 GB on the disk and some minutes. If `west.yml` or the settings of VS Code in the project name a version, the page offers it.
+Several versions of Zephyr and of the nRF Connect SDK can stay side by side. *Project settings → Target → Version of Zephyr* chooses the one for this project, and installs others: all releases of the nRF Connect SDK from 2.8.0 and of Zephyr from 4.1.0 on. An SDK takes about 3 GB on the disk and some minutes. If `west.yml` or the settings of VS Code in the project name a version, the page offers it.
 
 ```sh
 blinkwright sdk                     # all versions, `*` builds this project
-blinkwright sdk install 2.9.2       # beside the others
+blinkwright sdk install ncs-2.9.2   # beside the others, or zephyr-4.4.3
 blinkwright sdk use ncs-2.9.2       # `auto` leaves the choice to Blinkwright
 ```
 
@@ -764,7 +777,7 @@ MCP has no tool for it, because it changes the computer and not the project.
 
 ## Cancelling a build
 
-Use **Project → Cancel Build**, the square button during a local build, or `blinkwright cancel-build` from another terminal in the project. The command acknowledges the request. Wait for the original build to finish before starting a replacement. A cancelled build returns a failure exit code and its JSON report contains `"cancelled": true`. Automatic debugging and programming stop at that point. On Unix, cancellation stops waiting for output from detached processes. Detached tools may keep changing build files. Check that they have finished and rebuild successfully before flashing.
+Use **Project → Cancel Build**, the square button during a local build, or `blinkwright cancel-build` from another terminal in the project. The command acknowledges the request. Wait for the original build to finish before starting a replacement. A build goes on if you close the window, and the window shows it again, also if another program began it. A cancelled build returns a failure exit code and its JSON report contains `"cancelled": true`. Automatic debugging and programming stop at that point. On Unix, cancellation stops waiting for output from detached processes. Detached tools may keep changing build files. Check that they have finished and rebuild successfully before flashing.
 
 The engine can stop a compiler process group on Unix or request termination of the Windows process tree. Independently detached tools may survive. The command only targets builds. It never interrupts the IDE's flash operation. Keep flashing outside custom build commands.
 
@@ -821,16 +834,17 @@ The window and the command line share one session: halt in one, and read a varia
 
 ```text
 blinkwright starters [--board ID]           List templates or check local tools
-blinkwright starters --zephyr <words>       Boards of the installed Zephyr
+blinkwright starters --find <words>         Chips and boards of all manufacturers
+blinkwright starters --zephyr <words>       Boards of Zephyr and the nRF Connect SDK
 blinkwright starters --samples <words> [--for-board ID]   Samples of the installed SDKs
-blinkwright new <name> --board <id>         Create a new child folder
+blinkwright new <name> --board <id> [--sdk ID]   Create a new child folder
 blinkwright new <name> --sample <id> --zephyr-board <id>
 blinkwright sdk [use <id> | install <version>]   Versions of Zephyr for this project
 blinkwright needs [--install [--accept-licence]]   What this project needs, and install what is missing
 blinkwright packages [remove <id>]          Installed packages with their size, and delete one
 blinkwright init [--chip <name> | --board <name>] [--probe <id>] [--interface swd|jtag] [--speed <kHz>]
 blinkwright doctor                          Which programs are installed, and their versions
-blinkwright install --board ID              Install missing managed tools for this starter
+blinkwright install --board ID              Install what this chip or board still needs
 blinkwright install [tool]...               Download the missing ones: compiler, cmake, ninja, clangd. `llvm`, `zephyr`, `zephyr-compilers`, `esp-idf`, `pico-sdk`, `pico-tools`, `cube-f0` and `cube-f4` only by name, and on Linux `esp-emulator` and `probe-rules`
 blinkwright probes
 blinkwright find-target                     Which boards and chips are connected
@@ -1071,7 +1085,7 @@ With the SDK come Raspberry Pi's own builds of `picotool` and `pioasm`, about 2 
 An SDK that is already there is used first. Blinkwright finds it through `PICO_SDK_PATH`, in the folder of Raspberry Pi's extension for VS Code, and as `pico-sdk` or `pico-sdk-…` in the home folder, `~/pico` and `~/opt`.
 
 ```bash
-blinkwright new blink --board pico2     # or pico
+blinkwright new blink --board pico2     # or pico, or another one of `starters --find rp2040`
 blinkwright boards pimoroni             # all boards of the SDK
 blinkwright flash                       # writes over USB with picotool
 ```
@@ -1344,6 +1358,7 @@ The assistant works in the same session as the window, so you see each stop and 
 | `list_packages` | Observe | Installed packages and SDKs with their size, and the projects that ask for them |
 | `check_update` | Observe | Whether there is a newer version of Blinkwright, and how the user installs it |
 | `check_starter` | Observe | Check tools for a board ID without creating files |
+| `find_boards` | Observe | Chips and boards of all manufacturers by words, with the ID for `create_project`. No SDK has to be installed |
 | `list_starters` | Observe | Offline starter IDs, frameworks and tool requirements |
 | `create_project` | Modify | Create a new child directory using `name` and either `board` or `chip` (with CubeMX) without changing the active project. `git` also creates a repository |
 | `git_changes`, `git_diff`, `git_history` | Observe | Changed files with their cost in flash and RAM, submodules that need an update and what CubeMX has generated or removed, the changed lines of one file, and commits |

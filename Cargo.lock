@@ -1242,7 +1242,6 @@ dependencies = [
  "dunce",
  "engine",
  "interprocess",
- "libc",
  "project",
  "regex",
  "roxmltree",
@@ -2447,10 +2446,12 @@ version = "0.4.0"
 dependencies = [
  "dunce",
  "getrandom 0.4.4",
+ "libc",
  "rustix",
  "serde",
  "sha2",
  "similar",
+ "tools",
 ]
 
 [[package]]
@@ -8123,6 +8124,7 @@ name = "tools"
 version = "0.4.0"
 dependencies = [
  "dunce",
+ "libc",
  "serde",
  "serde_json",
  "settings",

@@ -18,16 +18,18 @@ fn nucleo_vectors_and_sdk_versions() {
     let root = std::env::temp_dir().join(format!("blinkwright Arm {}", std::process::id()));
     fs::create_dir(&root).unwrap();
     let path = tools::search_path_for_builds(None);
-    let hal = [
+    let wanted = [
+        "stm32f031k6",
+        "stm32f401cc",
+        "stm32f401ce",
+        "stm32f401re",
+        "stm32f407vg",
+        "stm32f446re",
         "nucleo-f031k6-hal",
         "nucleo-f401re-hal",
         "nucleo-f446re-hal",
     ];
-    for starter in project::STARTERS
-        .iter()
-        .chain(hal.map(|id| project::starter(id).unwrap()))
-        .filter(|s| s.id.starts_with("nucleo-") || s.id.starts_with("stm32"))
-    {
+    for starter in wanted.map(|id| project::starter(id).unwrap()) {
         let folder = project::create_project(&root, starter.id, starter.id).unwrap();
         fs::remove_file(folder.join(project::FILE_NAME)).unwrap();
         let command = || {
@@ -455,6 +457,51 @@ fn builds_a_hal_project_for_each_family() {
     fs::remove_dir_all(root).unwrap();
 }
 
+/// The same few lines have to start on every core that ST uses.
+#[test]
+fn builds_a_project_without_drivers_for_each_family() {
+    let Some(cmake) = tools::find(Tool::Cmake, None) else {
+        return eprintln!("skipped: CMake is missing");
+    };
+    let others = [Tool::Ninja, Tool::Compiler];
+    if others.map(|tool| tools::find(tool, None)).contains(&None) {
+        return eprintln!("skipped: Ninja or the Arm compiler is missing");
+    }
+    let root = std::env::temp_dir().join(format!("blinkwright-bare-{}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    let path = tools::search_path_for_builds(None);
+    let mut families = std::collections::BTreeSet::new();
+    for starter in project::starters().filter(|one| one.framework == "bare-metal") {
+        if starter.emulated() || !families.insert(tools::family(starter.chip)) {
+            continue;
+        }
+        let folder = project::create_project(&root, starter.id, starter.id).unwrap();
+        for args in [
+            &["--preset", "debug"][..],
+            &["--build", "--preset", "debug"],
+        ] {
+            let mut command = Command::new(&cmake);
+            command.current_dir(&folder).env("PATH", &path).args(args);
+            let output = command.output().unwrap();
+            let text = String::from_utf8_lossy(&output.stdout).into_owned()
+                + &String::from_utf8_lossy(&output.stderr);
+            assert!(output.status.success(), "{}: {text}", starter.id);
+        }
+        let bytes = fs::read(folder.join("build/firmware.bin")).unwrap();
+        let word = |at: usize| u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap());
+        let (program, _) = Program::load(&folder.join("build/firmware.elf")).unwrap();
+        let start = program.symbol("Reset_Handler").unwrap() | 1;
+        assert_eq!(word(4), start, "{}", starter.id);
+        assert!(
+            (0x1000_0000..0x3010_0000).contains(&word(0)),
+            "{}",
+            starter.id
+        );
+    }
+    assert!(families.len() > 18, "{families:?}");
+    fs::remove_dir_all(root).unwrap();
+}
+
 fn check_vectors(folder: &Path, starter: &project::Starter) {
     let program = Program::load(&folder.join("build/firmware.elf")).unwrap().0;
     let (_, bytes) = program
@@ -489,7 +536,7 @@ fn builds_a_starter_with_llvm() {
     };
     let root = std::env::temp_dir().join(format!("blinkwright LLVM {}", std::process::id()));
     fs::create_dir(&root).unwrap();
-    let folder = project::create_project(&root, "llvm", "nucleo-f401re").unwrap();
+    let folder = project::create_project(&root, "llvm", "stm32f401re").unwrap();
     // The same text as in docs/commands.md.
     let text = include_str!("../../../docs/commands.md").replace("\r\n", "\n");
     let start = "```cmake\n# arm-llvm.cmake\n";

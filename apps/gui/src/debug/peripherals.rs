@@ -1092,7 +1092,10 @@ impl Render for PeripheralsView {
         };
         if self.list.is_empty() {
             let text = self.problem.clone();
-            return note(text.unwrap_or_else(|| "Reading…".into()).into());
+            return match text {
+                Some(text) => note(text.into()),
+                None => super::busy_note(cx),
+            };
         }
         let content = match (&self.problem, &self.chosen) {
             (Some(problem), _) => note(problem.clone().into()),

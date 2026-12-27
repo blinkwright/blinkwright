@@ -16,9 +16,9 @@ use std::{
 
 use crate::{Tool, find, frameworks::scripts, install, program, search_path};
 
-pub(crate) const ZEPHYR: &str = "zephyr-4.5.1";
+/// The Zephyr that Blinkwright installs if nobody asks for another one.
+pub const ZEPHYR: &str = "zephyr-4.5.1";
 pub(crate) const ZEPHYR_URL: &str = "https://github.com/zephyrproject-rtos/zephyr";
-const ZEPHYR_RELEASE: &str = "v4.5.1";
 /// What Nordic's chips need, and the parts that many programs use. The drivers
 /// of other vendors are large. The documents tell how to add them.
 const ZEPHYR_MODULES: &str = "-.*,+cmsis,+cmsis_6,+hal_nordic,+segger,+mcuboot,+littlefs,\
@@ -55,6 +55,14 @@ const CHECK: Duration = Duration::from_millis(100);
 const MB: u64 = 1_000_000;
 
 const UNPACKER: &str = "unpacker";
+/// Called as `wget -q --show-progress -N -O <file> <address>`.
+const WGET: &str = r#"#!/bin/sh
+while [ $# -gt 1 ]; do
+  [ "$1" = -O ] && file=$2
+  shift
+done
+exec curl --fail --silent --show-error --location --retry 3 --output "$file" "$1"
+"#;
 pub(crate) const UNPACKER_URL: &str =
     "https://github.com/ip7z/7zip/releases/download/26.06/7zr.exe";
 pub(crate) const UNPACKER_SIZE: u64 = 600_064;
@@ -80,12 +88,22 @@ pub(crate) fn is_finished(folder: &Path, kind: &str) -> bool {
     !["ncs", "zephyr", "esp-idf"].contains(&kind) || folder.join(COMPLETE).is_file()
 }
 
-/// The versions of Nordic's SDK that Blinkwright installed, the newest first.
-pub(crate) fn nordic() -> Vec<PathBuf> {
+/// The versions of one SDK that Blinkwright installed, the newest first.
+/// `kind` is `ncs` or `zephyr`.
+pub(crate) fn installed(kind: &str) -> Vec<PathBuf> {
     let tools = install::tools_folder();
-    let folders = tools.map_or_else(Vec::new, |tools| crate::children(&tools, "ncs-"));
+    tools.map_or_else(Vec::new, |tools| installed_in(&tools, kind))
+}
+
+fn installed_in(tools: &Path, kind: &str) -> Vec<PathBuf> {
+    // Such as `zephyr-4.5.1`, and not `zephyr-compilers-1.0.1`.
+    let is_version = |folder: &PathBuf| {
+        let name = folder.file_name().unwrap_or_default().to_string_lossy();
+        check_sdk(&name).is_ok()
+    };
+    let folders = crate::children(tools, &format!("{kind}-")).into_iter();
+    let folders = folders.filter(is_version);
     let mut folders: Vec<_> = folders
-        .into_iter()
         .filter(|folder| folder.join(COMPLETE).is_file())
         .collect();
     folders.sort_by_key(|folder| std::cmp::Reverse(crate::workspaces::numbers(folder)));
@@ -103,51 +121,81 @@ pub(crate) fn set_up(
     mut progress: impl FnMut(u64) -> bool,
 ) -> io::Result<PathBuf> {
     let folder = match tool {
-        Tool::Zephyr => complete(tools, ZEPHYR, true, |steps| steps.zephyr(&mut progress)),
+        Tool::Zephyr => sdk_into(tools, ZEPHYR, &mut progress),
         _ => complete(tools, IDF, false, |steps| steps.idf(&mut progress)),
     };
     Ok(folder?.join(tool.programs()[0]))
 }
 
-/// Versions of the nRF Connect SDK to choose from: the last of each series.
-pub const NORDIC_VERSIONS: [&str; 7] = [
-    "3.4.3", "3.3.5", "3.2.6", "3.1.1", "3.0.2", "2.9.2", "2.8.0",
+/// All releases of the nRF Connect SDK that Blinkwright can install.
+pub const NORDIC_VERSIONS: [&str; 27] = [
+    "3.4.3", "3.4.2", "3.4.1", "3.4.0", "3.3.5", "3.3.4", "3.3.3", "3.3.2", "3.3.1", "3.3.0",
+    "3.2.6", "3.2.5", "3.2.4", "3.2.3", "3.2.2", "3.2.1", "3.2.0", "3.1.1", "3.1.0", "3.0.2",
+    "3.0.1", "3.0.0", "2.9.3", "2.9.2", "2.9.1", "2.9.0", "2.8.0",
+];
+/// The same for Zephyr.
+pub const ZEPHYR_VERSIONS: [&str; 13] = [
+    "4.5.1", "4.5.0", "4.4.3", "4.4.2", "4.4.1", "4.4.0", "4.3.2", "4.3.1", "4.3.0", "4.2.2",
+    "4.2.1", "4.2.0", "4.1.0",
 ];
 /// What `progress` counts to for one of them. Its steps have no exact size.
-pub const NORDIC_SIZE: u64 = 500 * MB;
-/// What 3.4.3 took on the disk.
-pub const NORDIC_ON_DISK: &str = "3 GB";
+pub const SDK_SIZE: u64 = 500 * MB;
+/// What the nRF Connect SDK 3.4.3 and Zephyr 4.5.1 took on the disk.
+pub const SDK_ON_DISK: &str = "3 GB";
 
-/// Installs a version of the nRF Connect SDK beside the others, and gives its
-/// folder.
-pub fn install_nordic(version: &str, progress: impl FnMut(u64) -> bool) -> io::Result<PathBuf> {
-    let tools = install::tools_folder();
-    let tools = tools.ok_or_else(|| io::Error::other("there is no settings folder"))?;
-    nordic_into(&tools, version, progress)
+/// The names of all versions that can be installed, such as `ncs-3.4.3`. The
+/// newest of each SDK first.
+pub fn sdks() -> Vec<String> {
+    let nordic = NORDIC_VERSIONS.iter().map(|one| format!("ncs-{one}"));
+    let zephyr = ZEPHYR_VERSIONS.iter().map(|one| format!("zephyr-{one}"));
+    nordic.chain(zephyr).collect()
 }
 
-fn nordic_into(
-    tools: &Path,
-    version: &str,
-    mut progress: impl FnMut(u64) -> bool,
-) -> io::Result<PathBuf> {
-    check_nordic(version).map_err(io::Error::other)?;
-    let id = format!("ncs-{version}");
-    complete(tools, &id, true, |steps| {
-        steps.nordic(version, &mut progress)
+/// `ncs-3.4.3` belongs to `ncs-3.4`. Most people want the last of a series.
+pub fn series(id: &str) -> &str {
+    id.rsplit_once('.').map_or(id, |(series, _)| series)
+}
+
+/// Installs a version of an SDK beside the others, and gives its folder.
+pub fn install_sdk(id: &str, progress: impl FnMut(u64) -> bool) -> io::Result<PathBuf> {
+    let tools = install::tools_folder();
+    let tools = tools.ok_or_else(|| io::Error::other("there is no settings folder"))?;
+    sdk_into(&tools, id, progress)
+}
+
+fn sdk_into(tools: &Path, id: &str, mut progress: impl FnMut(u64) -> bool) -> io::Result<PathBuf> {
+    let (kind, version) = check_sdk(id).map_err(io::Error::other)?;
+    let release = format!("v{version}");
+    let (url, modules, packages) = match kind {
+        "ncs" => (NORDIC_URL, NORDIC_MODULES, NORDIC_PACKAGES),
+        _ => (ZEPHYR_URL, ZEPHYR_MODULES, ZEPHYR_PACKAGES),
+    };
+    complete(tools, id, true, |steps| {
+        steps.workspace(url, &release, modules, packages, &mut progress)
     })
 }
 
-/// The version becomes part of a path and of a command.
-pub fn check_nordic(version: &str) -> Result<(), String> {
+/// Whether Blinkwright can install it, with its kind and its version. The
+/// version becomes part of a path and of a command. Those that are newer than
+/// the lists are accepted too.
+pub fn check_sdk(id: &str) -> Result<(&str, &str), String> {
+    let (kind, version) = id.split_once('-').unwrap_or(("", id));
     let numbers: Vec<Option<u32>> = version.split('.').map(|part| part.parse().ok()).collect();
-    match numbers[..] {
-        [Some(major), Some(minor), Some(_)] if (major, minor) >= (2, 8) => Ok(()),
-        [Some(_), Some(_), Some(_)] => Err(format!(
+    let is_number = version.chars().all(|c| c.is_ascii_digit() || c == '.');
+    let ([Some(major), Some(minor), Some(_)], true) = (&numbers[..], is_number) else {
+        return Err("Write the version with three numbers, such as 2.9.2".into());
+    };
+    match (kind, (*major, *minor)) {
+        ("ncs", (2, 8..) | (3.., _)) | ("zephyr", (4, 1..) | (5.., _)) => Ok((kind, version)),
+        ("ncs", _) => Err(format!(
             "Blinkwright installs the nRF Connect SDK from version 2.8.0 on. Install {version} with \
              Nordic's nRF Connect for Desktop. Blinkwright finds it by itself"
         )),
-        _ => Err("Write the version with three numbers, such as 2.9.2".into()),
+        ("zephyr", _) => Err(format!(
+            "Blinkwright installs Zephyr from version 4.1.0 on. Install {version} as its \
+             documentation tells. Blinkwright finds it in zephyrproject in your home folder"
+        )),
+        _ => Err("Write which SDK it is, such as ncs-3.4.3 or zephyr-4.5.1".into()),
     }
 }
 
@@ -319,27 +367,6 @@ struct Steps<'a> {
 }
 
 impl Steps<'_> {
-    fn zephyr(&self, progress: Progress<'_>) -> io::Result<()> {
-        self.workspace(
-            ZEPHYR_URL,
-            ZEPHYR_RELEASE,
-            ZEPHYR_MODULES,
-            ZEPHYR_PACKAGES,
-            progress,
-        )
-    }
-
-    fn nordic(&self, version: &str, progress: Progress<'_>) -> io::Result<()> {
-        let release = format!("v{version}");
-        self.workspace(
-            NORDIC_URL,
-            &release,
-            NORDIC_MODULES,
-            NORDIC_PACKAGES,
-            progress,
-        )
-    }
-
     /// Lets west get Zephyr with some of its modules, and the compiler for Arm.
     fn workspace(
         &self,
@@ -420,9 +447,10 @@ impl Steps<'_> {
 
     /// On Windows, the compiler of Zephyr installs itself only with a program
     /// named `7z`. The small official one takes its place if 7-Zip is missing.
+    /// Elsewhere it can be `wget`, which no Mac has.
     fn unpacker(&self) -> io::Result<Option<PathBuf>> {
         if cfg!(not(windows)) {
-            return Ok(None);
+            return stand_in_for_wget(&self.folder.join(UNPACKER));
         }
         let usual = [r"C:\Program Files\7-Zip", r"C:\Program Files (x86)\7-Zip"];
         let folders = search_path().chain(usual.map(PathBuf::from));
@@ -538,6 +566,8 @@ pub(crate) fn run(
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         command.creation_flags(CREATE_NO_WINDOW);
     }
+    // `west` runs CMake.
+    crate::let_signals_through();
     let mut child = command.stdout(file.try_clone()?).stderr(file).spawn()?;
     let status = loop {
         if let Some(status) = child.try_wait()? {
@@ -615,6 +645,28 @@ fn path(programs: &[PathBuf]) -> io::Result<OsString> {
 /// What the installation of Zephyr and ESP-IDF needs of the computer.
 pub fn has_git() -> bool {
     git().is_ok()
+}
+
+/// Zephyr's compilers before 1.0 are downloaded with `wget`, on Linux also the
+/// newer ones. `curl` does the same, and is a part of macOS.
+fn stand_in_for_wget(folder: &Path) -> io::Result<Option<PathBuf>> {
+    let has = |name: &str| search_path().any(|folder| program(&folder, name).is_file());
+    if has("wget") || !has("curl") {
+        return Ok(None);
+    }
+    write_wget(folder).map(Some)
+}
+
+fn write_wget(folder: &Path) -> io::Result<PathBuf> {
+    fs::create_dir_all(folder)?;
+    let file = folder.join("wget");
+    fs::write(&file, WGET)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o755))?;
+    }
+    Ok(file)
 }
 
 /// Zephyr needs a newer Python than ESP-IDF.
@@ -706,6 +758,9 @@ mod tests {
             command
         };
         assert!(run(&mut shell("echo fine"), &log, || true).is_ok());
+        // The window installs from a thread that blocks signals.
+        crate::signals::tests::block(&[libc::SIGUSR1]);
+        assert!(run(&mut shell("kill -USR1 $$; exit 0"), &log, || true).is_err());
         let error = run(&mut shell("echo no space left; exit 3"), &log, || true);
         assert_eq!(error.unwrap_err().to_string(), "no space left");
         // The child of the shell must end too.
@@ -721,28 +776,95 @@ mod tests {
     }
 
     #[test]
-    fn nordic_versions_are_checked_before_anything_is_downloaded() {
-        for version in NORDIC_VERSIONS {
-            check_nordic(version).unwrap();
+    fn versions_are_checked_before_anything_is_downloaded() {
+        for id in sdks() {
+            check_sdk(&id).unwrap();
         }
-        assert!(
-            check_nordic("2.7.0")
-                .unwrap_err()
-                .contains("nRF Connect for Desktop")
-        );
-        for bad in ["", "3", "../x", "3.0.x", "3.0.0; ls"] {
-            assert!(check_nordic(bad).is_err(), "{bad}");
+        // Newest first, because the first one is offered to those who do not choose.
+        for list in [&NORDIC_VERSIONS[..], &ZEPHYR_VERSIONS] {
+            let numbers = |one: &&str| crate::workspaces::numbers(Path::new(one));
+            assert!(list.iter().is_sorted_by(|a, b| numbers(a) > numbers(b)));
+        }
+        assert_eq!(ZEPHYR, format!("zephyr-{}", ZEPHYR_VERSIONS[0]));
+        assert_eq!(series("ncs-3.4.3"), "ncs-3.4");
+        let old = check_sdk("ncs-2.7.0").unwrap_err();
+        assert!(old.contains("nRF Connect for Desktop"));
+        let old = check_sdk("zephyr-3.7.2").unwrap_err();
+        assert!(old.contains("from version 4.1.0"));
+        for bad in [
+            "",
+            "ncs-3",
+            "ncs-../x",
+            "ncs-3.0.x",
+            "zephyr-4.4.0; ls",
+            "zephyr-+4.4.0",
+            "3.4.3",
+        ] {
+            assert!(check_sdk(bad).is_err(), "{bad}");
         }
     }
 
-    /// Takes 3 GB on the disk: `cargo test -p tools -- --ignored installs_nordic`.
+    /// Without the internet: `curl` also reads files.
+    #[cfg(unix)]
+    #[test]
+    fn curl_takes_the_place_of_wget() {
+        let name = format!("blinkwright wget {}", std::process::id());
+        let folder = env::temp_dir().join(name);
+        let wget = write_wget(&folder).unwrap();
+        fs::write(folder.join("source"), "compiler").unwrap();
+        let get = |address: &Path| {
+            let mut command = Command::new(&wget);
+            command.args(["-q", "--show-progress", "-N", "-O"]);
+            command.arg(folder.join("a file"));
+            let url = format!("file://{}", address.display()).replace(' ', "%20");
+            command.arg(url).status().unwrap().success()
+        };
+        assert!(get(&folder.join("source")));
+        assert_eq!(fs::read(folder.join("a file")).unwrap(), b"compiler");
+        assert!(!get(&folder.join("missing")));
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn finds_all_versions_that_were_installed() {
+        let tools = env::temp_dir().join(format!("blinkwright-versions-{}", std::process::id()));
+        for name in [
+            "zephyr-4.4.3",
+            "zephyr-4.5.1",
+            "zephyr-compilers-1.0.1",
+            "ncs-2.9.2",
+        ] {
+            fs::create_dir_all(tools.join(name)).unwrap();
+            fs::write(tools.join(name).join(COMPLETE), "").unwrap();
+        }
+        // Cut off.
+        fs::create_dir(tools.join("zephyr-4.3.2")).unwrap();
+        let names = |kind| {
+            let found = installed_in(&tools, kind).into_iter();
+            found
+                .map(|path| path.file_name().unwrap().to_str().unwrap().to_owned())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(names("zephyr"), ["zephyr-4.5.1", "zephyr-4.4.3"]);
+        assert_eq!(names("ncs"), ["ncs-2.9.2"]);
+        fs::remove_dir_all(tools).unwrap();
+    }
+
+    /// Takes 3 GB on the disk: `cargo test -p tools -- --ignored installs_an_sdk`.
+    /// `BLINKWRIGHT_SDK=zephyr-4.4.3` tries another one.
     #[test]
     #[ignore = "needs the internet"]
-    fn installs_nordics_sdk() {
-        let tools = env::temp_dir().join(format!("blinkwright-nordic-{}", std::process::id()));
-        let version = env::var("BLINKWRIGHT_NORDIC").unwrap_or(NORDIC_VERSIONS[0].into());
-        let folder = nordic_into(&tools, &version, |_| true).unwrap();
-        assert_eq!(crate::nordic::version(&folder).as_deref(), Some(&*version));
+    fn installs_an_sdk() {
+        let tools = env::temp_dir().join(format!("blinkwright-sdk-{}", std::process::id()));
+        let own = format!("ncs-{}", NORDIC_VERSIONS[0]);
+        let id = env::var("BLINKWRIGHT_SDK").unwrap_or(own);
+        let folder = sdk_into(&tools, &id, |_| true).unwrap();
+        let (kind, version) = check_sdk(&id).unwrap();
+        let found = match kind {
+            "ncs" => crate::nordic::version(&folder),
+            _ => crate::zephyr_version(&folder),
+        };
+        assert_eq!(found.as_deref(), Some(version));
         if env::var_os("BLINKWRIGHT_KEEP").is_none() {
             fs::remove_dir_all(&tools).unwrap();
         }

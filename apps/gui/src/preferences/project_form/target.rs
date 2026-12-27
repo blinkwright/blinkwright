@@ -1,6 +1,7 @@
 //! The chip or the board of a project, from the same list as for a new one.
 
 use super::*;
+use crate::busy::busy;
 use crate::{
     finder,
     targets::{Entry, List},
@@ -309,7 +310,7 @@ impl ProjectForm {
                     why,
                     cx,
                 )),
-                (None, true) => page.child(muted("Reading the lists…", cx)),
+                (None, true) => page.child(busy("Reading the lists", cx)),
                 (None, false) => page.child(list),
             })
             .into_any_element()

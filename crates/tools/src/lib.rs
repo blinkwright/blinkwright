@@ -5,6 +5,7 @@ mod boards;
 mod cube;
 mod frameworks;
 mod install;
+mod known;
 mod linux;
 mod long_paths;
 mod makers;
@@ -15,6 +16,7 @@ mod pico;
 mod platforms;
 mod registers;
 mod sdk;
+mod signals;
 mod sources;
 mod twister;
 mod version;
@@ -30,7 +32,7 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
-pub use boards::{ZephyrBoard, own_boards, zephyr_boards};
+pub use boards::{ZephyrBoard, own_boards, zephyr_boards, zephyr_has_board};
 pub use cube::{
     CUBE_F0, CUBE_F4, CubePackage, TOOLS_VARIABLE, all_cubes, cube_available, cube_database,
     cube_mx, cube_mx2, cube_package, cube_packages, cube_repository, cube_root, cube_versions,
@@ -43,6 +45,7 @@ pub use install::{
     Download, download, fetch_file, fetch_text, install, licence, licence_text, licensed_name, run,
     tools_folder, unpack,
 };
+pub use known::{KnownBoard, known_board, known_boards, known_pico_boards};
 pub use linux::{has_emulator_libraries, install_system_package, needs_probe_rules};
 pub use long_paths::{allow_long_paths, long_paths_allowed};
 pub use makers::{FIRST_MAKERS, GENERIC_MAKER, family, maker, maker_of};
@@ -54,11 +57,12 @@ pub use pico::{
     PicoBoard, missing_pico_sdk, pico, pico_boards, pico_sdk, pico_version, wants_pico_tools,
 };
 pub use platforms::{
-    NORDIC_ON_DISK, NORDIC_SIZE, NORDIC_VERSIONS, check_nordic, has_git, has_python,
-    install_nordic, process_family,
+    NORDIC_VERSIONS, SDK_ON_DISK, SDK_SIZE, ZEPHYR, ZEPHYR_VERSIONS, check_sdk, has_git,
+    has_python, install_sdk, process_family, sdks, series,
 };
 pub use registers::download_registers;
 pub use sdk::{idf_stable_target, idf_version, read_sdk_metadata, zephyr_version};
+pub use signals::let_signals_through;
 pub use sources::Part;
 pub use twister::{install_twister, twister_packages};
 pub use version::{installed, version};
@@ -477,6 +481,7 @@ fn cppcheck_folders(path: impl Iterator<Item = PathBuf>) -> impl Iterator<Item =
 /// A program that works in the background. Without this, Windows opens a black
 /// console for each one that the window starts.
 pub fn background(program: impl AsRef<std::ffi::OsStr>) -> std::process::Command {
+    let_signals_through();
     #[cfg_attr(not(windows), expect(unused_mut))]
     let mut command = std::process::Command::new(program);
     #[cfg(windows)]
@@ -922,6 +927,7 @@ fn open_with_all(program: &Path, file: Option<&Path>) -> std::io::Result<()> {
         .stdin(null())
         .stdout(null())
         .stderr(null());
+    let_signals_through();
     let mut child = command.spawn()?;
     // Nobody waits for the program itself, but `open` ends at once.
     if app.is_some() && cfg!(target_os = "macos") && !child.wait()?.success() {

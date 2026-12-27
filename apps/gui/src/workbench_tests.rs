@@ -1762,6 +1762,40 @@ fn cancel_build_stops_debug_before_programming(cx: &mut TestAppContext) {
         == api::State::Disconnected));
 }
 
+#[cfg(unix)]
+#[gpui_kit::test]
+fn shows_and_cancels_a_build_that_began_before_the_window(cx: &mut TestAppContext) {
+    let project = Project::new("earlier-build");
+    let folder = project.0.join("firmware/demo");
+    let mut config = project::Project::default();
+    config.build.command = "touch building; sleep 20".into();
+    config.save(&folder).unwrap();
+    let served = dunce::canonicalize(&folder).unwrap();
+    std::thread::spawn(move || engine::serve(&served));
+    let begin = Instant::now();
+    while engine::connect_socket(&folder).is_err() && begin.elapsed() < Duration::from_secs(5) {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    // The window that began the build was closed.
+    let earlier = client::Client::connect_existing(&folder, |_| {}).unwrap();
+    earlier.request(&api::RunBuild {}, |_| {});
+    while !folder.join("building").exists() {
+        assert!(begin.elapsed() < Duration::from_secs(10), "no build");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    drop(earlier);
+
+    let (workbench, mut cx) = open(&project, cx);
+    wait(&workbench, &mut cx, "the earlier build", |w, cx| {
+        w.session.read(cx).is_building()
+    });
+    cx.update(|window, cx| window.dispatch_action(Box::new(crate::CancelBuild), cx));
+    wait(&workbench, &mut cx, "its end", |w, cx| {
+        let session = w.session.read(cx);
+        !session.is_busy() && session.last_build().is_some_and(|report| report.cancelled)
+    });
+}
+
 #[gpui_kit::test]
 fn wizard_suggests_only_board_ids_from_the_selected_workspace(cx: &mut TestAppContext) {
     let project = Project::new("nordic-wizard");
@@ -3372,7 +3406,7 @@ fn a_new_project_can_be_limited_to_one_framework(cx: &mut TestAppContext) {
         crate::wizard::open(start, None, |_, _, _, _| {}, window, cx)
     });
     cx.run_until_parked();
-    cx.simulate_input("nucleo-f401re");
+    cx.simulate_input("stm32f401re");
     let limit = |framework, cx: &mut gpui_kit::VisualTestContext| {
         cx.update(|window, cx| {
             wizard.update(cx, |wizard, cx| {
@@ -3381,16 +3415,18 @@ fn a_new_project_can_be_limited_to_one_framework(cx: &mut TestAppContext) {
         });
         wizard.read_with(cx, |wizard, _| (wizard.starter_id(), wizard.target_names()))
     };
-    let board = || vec!["NUCLEO-F401RE".to_owned()];
-    assert_eq!(limit(Some(Framework::Hal), &mut cx), (None, board()));
-    // The first starter of this name has no HAL.
+    let chip = "STM32F401RE".to_owned();
+    let (chosen, names) = limit(Some(Framework::Hal), &mut cx);
+    assert_eq!((chosen, names.first()), (None, Some(&chip)));
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
     cx.update(|window, cx| wizard.update(cx, |wizard, cx| wizard.go_back(window, cx)));
-    let hal = Some("nucleo-f401re-hal");
-    assert_eq!(limit(Some(Framework::Hal), &mut cx), (hal, board()));
-    let bare = Some("nucleo-f401re");
-    assert_eq!(limit(Some(Framework::BareMetal), &mut cx), (bare, board()));
+    let (chosen, names) = limit(Some(Framework::Hal), &mut cx);
+    assert_eq!(chosen, Some("stm32f401re-hal"));
+    // The board with this chip has no project without drivers.
+    assert!(names.contains(&"NUCLEO-F401RE".to_owned()), "{names:?}");
+    let (chosen, names) = limit(Some(Framework::BareMetal), &mut cx);
+    assert_eq!((chosen, names), (Some("stm32f401re"), vec![chip]));
     // What is no longer shown is not chosen either.
     assert_eq!(limit(Some(Framework::EspIdf), &mut cx), (None, vec![]));
 }

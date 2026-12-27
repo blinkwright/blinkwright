@@ -1,6 +1,7 @@
 //! Sends the update of a Zephyr project to a running device, over its serial
 //! port or Bluetooth, and without a debug probe.
 
+use crate::busy::busy;
 use api::{
     BluetoothDevice, DeviceUpdate, GetUpdateWays, ImageRole, ListBluetooth, ListDeviceImages,
     ListImages, ListPorts, PortEntry, ProgramImage, TakeUpdates, UpdateDevice, UpdateProgress,
@@ -97,17 +98,17 @@ pub(crate) fn open(view: &Entity<DeviceView>, window: &mut Window, cx: &mut App)
 /// What happens now, in words for those who never saw a bootloader.
 fn words(progress: UpdateProgress) -> (&'static str, &'static str) {
     match progress.step {
-        UpdateStep::Comparing => ("Asking the device what it has…", ""),
+        UpdateStep::Comparing => ("Asking the device what it has", ""),
         UpdateStep::Sending => (
-            "Sending the new program…",
+            "Sending the new program",
             "The old one still runs. If the connection breaks now, nothing is lost.",
         ),
-        UpdateStep::Preparing => ("Telling the bootloader about the new program…", ""),
+        UpdateStep::Preparing => ("Telling the bootloader about the new program", ""),
         UpdateStep::Restarting => (
-            "The device restarts and installs the new program…",
+            "The device restarts and installs the new program",
             "This can take a minute. Do not take its power away.",
         ),
-        UpdateStep::Keeping => ("The new program runs. Telling the device to keep it…", ""),
+        UpdateStep::Keeping => ("The new program runs. Telling the device to keep it", ""),
     }
 }
 
@@ -331,7 +332,7 @@ impl DeviceView {
 
     fn running(&self, page: Page, cx: &mut Context<Self>) -> Page {
         let progress = self.session.read(cx).updating();
-        let (headline, detail) = progress.map_or(("Asking the device…", ""), words);
+        let (headline, detail) = progress.map_or(("Asking the device", ""), words);
         let sent = progress.filter(|now| now.step == UpdateStep::Sending);
         let bar = sent.map(|now| {
             h_flex()
@@ -341,8 +342,8 @@ impl DeviceView {
                 .child(div().text_sm().child(format!("{} %", now.percent)))
         });
         let page = match self.stops {
-            true => page.status(Tone::Info, "Stopping…", "", cx),
-            false => page.status(Tone::Info, headline, detail, cx),
+            true => page.status(Tone::Busy, "Stopping", "", cx),
+            false => page.status(Tone::Busy, headline, detail, cx),
         };
         // After the restart was ordered, the device goes on by itself.
         let can_stop = progress
@@ -424,7 +425,7 @@ impl DeviceView {
     /// Looks for devices without a cable.
     fn around(&self, cx: &mut Context<Self>) -> Div {
         let hint = match &self.nearby {
-            _ if self.looks_around => "Looking for a few seconds…",
+            _ if self.looks_around => "Looking for a few seconds",
             Some(devices) if devices.is_empty() => {
                 "None is near. Look whether it has power, and is not connected with a phone."
             }
@@ -440,7 +441,10 @@ impl DeviceView {
             .flex_none()
             .gap_3()
             .child(button)
-            .child(muted(hint, cx))
+            .child(match self.looks_around {
+                true => busy(hint, cx),
+                false => muted(hint, cx),
+            })
     }
 
     fn choice(&self, all: Vec<PortEntry>, cx: &Context<Self>) -> Div {
@@ -507,7 +511,7 @@ impl Render for DeviceView {
         let (Some(update), Some(_)) = (self.update.clone(), &self.ports) else {
             let is_reading = self.problem.is_none();
             return match is_reading {
-                true => page.left("Looking for the device…"),
+                true => page.busy("Looking for the device"),
                 false => page,
             }
             .show(cx);

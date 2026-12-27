@@ -25,10 +25,10 @@ void SysTick_Handler(void) __attribute__((weak, alias("Default_Handler")));
 
 /* Replace individual entries when enabling interrupts. */
 __attribute__((section(".vectors"), used))
-static const uintptr_t vectors[128] = {
+static const uintptr_t vectors[@COUNT@] = {
     [0] = (uintptr_t)&_stack_top,
     [1] = (uintptr_t)Reset_Handler,
     [2 ... 14] = (uintptr_t)Default_Handler,
     [15] = (uintptr_t)SysTick_Handler,
-    [16 ... 127] = (uintptr_t)Default_Handler,
+    [16 ... @LAST@] = (uintptr_t)Default_Handler,
 };

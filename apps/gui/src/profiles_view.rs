@@ -1,6 +1,7 @@
 //! The builds of a Zephyr project that lie side by side: which one is used,
 //! new ones for another board or with other options, and their end.
 
+use crate::busy::busy;
 use api::{
     AddBuildProfile, BoardEntry, BuildProfile, ListBoards, ListBuildProfiles, ProfileKind,
     RemoveBuildProfile, SelectBuildProfile,
@@ -453,7 +454,7 @@ impl ProfilesView {
             .overflow_y_scroll()
             .gap_1()
             .when(self.profiles.is_none() && self.problem.is_none(), |page| {
-                page.child(muted("Reading the profiles…", cx))
+                page.child(busy("Reading the profiles", cx))
             })
             .children(lines)
     }

@@ -336,7 +336,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** Choose any chip or board by its manufacturer, and find everything about a project in one place.
 
-7 of 7 functions done, 0 in preview.
+9 of 9 functions done, 0 in preview.
 
 ### Work to do
 
@@ -346,10 +346,12 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 - [x] Settings of the IDE and of the project in separate windows
 - [x] Everything about the project in one window: target, probe, memory, build, options, devices and analysis
+- [x] All boards of Zephyr, the nRF Connect SDK, ST and the Pico SDK before an SDK is installed
+- [x] Choose between the nRF Connect SDK and Zephyr for a new project, and which version
 - [x] Chips and boards grouped by manufacturer and family, in a new project and in the project settings
 - [x] Choose any target that J-Link, ST-LINK or an installed SDK knows, and see what works with it
 - [x] Divide flash and RAM without calculating: space for a bootloader or for settings, sizes, heap and stack
-- [x] New Zephyr project for any Nordic board of the installed Zephyr
+- [x] New Zephyr project for any Nordic board of Zephyr
 - [x] New Zephyr projects for the boards of other manufacturers
 
 ## 12. Zephyr without a second IDE

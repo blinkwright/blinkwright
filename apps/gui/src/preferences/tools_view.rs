@@ -7,6 +7,7 @@ mod starter;
 pub(crate) use packages::{PackagesView, packages_view};
 pub(crate) use starter::{StarterTools, Subject, starter_tools};
 
+use crate::busy::busy;
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
@@ -477,9 +478,9 @@ fn progress_line(tool: Tool, progress: &Arc<Progressing>, cx: &App) -> impl Into
     let size = tools::download(tool).map_or(1, |download| download.size);
     let bytes = progress.bytes.load(Ordering::Relaxed);
     let text = if tool.may_ask_for_password() {
-        "Linux may ask for your password…".to_owned()
+        "Linux may ask for your password".to_owned()
     } else if bytes >= size {
-        "Unpacking…".to_owned()
+        "Unpacking".to_owned()
     } else {
         format!("{} of {} MB", megabytes(bytes), megabytes(size))
     };
@@ -490,7 +491,7 @@ fn progress_line(tool: Tool, progress: &Arc<Progressing>, cx: &App) -> impl Into
         .child(div().flex_1().child(
             Progress::new(("download", tool as usize)).value(bytes as f32 * 100. / size as f32),
         ))
-        .child(muted(text, cx))
+        .child(busy(text, cx))
         .child(
             Button::new(("cancel-download", tool as usize))
                 .ghost()
@@ -503,10 +504,10 @@ fn progress_line(tool: Tool, progress: &Arc<Progressing>, cx: &App) -> impl Into
 /// The same for a part of a project. Nobody knows the size of a module.
 fn setup_line(index: usize, setup: &Setup, progress: &Arc<Progressing>, cx: &App) -> Div {
     let percent = progress.bytes.load(Ordering::Relaxed);
-    let is_known = matches!(setup, Setup::Nordic(_));
+    let is_known = matches!(setup, Setup::Sdk(_));
     let text = match is_known {
-        true => format!("{percent}%, about {} on the disk", tools::NORDIC_ON_DISK),
-        false => "Getting it with west…".to_owned(),
+        true => format!("{percent}%, about {} on the disk", tools::SDK_ON_DISK),
+        false => "Getting it with west".to_owned(),
     };
     let cancel = progress.clone();
     h_flex()
@@ -516,7 +517,7 @@ fn setup_line(index: usize, setup: &Setup, progress: &Arc<Progressing>, cx: &App
             let bar = Progress::new(("setup", index)).value(percent as f32);
             line.child(div().flex_1().child(bar))
         })
-        .child(muted(text, cx))
+        .child(busy(text, cx))
         .child(
             Button::new(("cancel-setup", index))
                 .ghost()

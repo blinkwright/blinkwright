@@ -1,8 +1,12 @@
 //! What a new project can be made for, from all lists on this computer.
-use std::{collections::HashMap, path::Path};
+use std::{
+    cmp::Reverse,
+    collections::{HashMap, HashSet},
+    path::Path,
+};
 
 use api::ChipEntry;
-use project::{CubeChip, STARTERS, Starter, System, hal_starters};
+use project::{CubeChip, STARTERS, Starter, System, starters};
 use tools::ZephyrBoard;
 
 use crate::targets::{Entry, Framework, List};
@@ -70,11 +74,17 @@ pub(super) fn look(folder: &Path) -> Found {
             ..Found::default()
         };
     }
-    let boards = client::setup::zephyr_boards(folder);
-    let workspace = tools::zephyr_workspace(folder);
-    let mentions = workspace.map(|one| client::samples::mentions(&one, &boards));
+    let boards = client::setup::all_zephyr_boards(folder);
+    // What is installed can be newer than our list, or an older version.
+    let known = tools::known_boards().iter();
+    let mut mentions: HashMap<_, _> = known
+        .map(|one| (one.board.id.clone(), one.samples))
+        .collect();
+    if let Some(workspace) = tools::zephyr_workspace(folder) {
+        mentions.extend(client::samples::mentions(&workspace, &boards));
+    }
     Found {
-        mentions: mentions.unwrap_or_default(),
+        mentions,
         boards,
         cubes: project::cube_chips(),
         chips: client::setup::chips(folder),
@@ -83,9 +93,17 @@ pub(super) fn look(folder: &Path) -> Found {
 
 /// Of several entries for one target, the first one wins.
 pub(super) fn entries(found: &Found) -> Vec<Entry<Target>> {
-    let mut entries: Vec<_> = found.boards.iter().map(board).collect();
+    let main = main_variants(found);
+    let boards = found.boards.iter();
+    let mut entries: Vec<_> = boards
+        .map(|one| board(one, main.contains(&*one.id)))
+        .collect();
     entries.extend(STARTERS.iter().map(starter));
-    entries.extend(hal_starters().iter().map(hal));
+    // With drivers and a light first. The empty project for the same chip follows
+    // under the same name.
+    let mut generated: Vec<_> = starters().skip(STARTERS.len()).collect();
+    generated.sort_by_key(|one| framework(one));
+    entries.extend(generated.into_iter().map(listed));
     entries.extend(found.cubes.iter().map(cube));
     entries.extend(found.chips.iter().map(|one| chip(one, &found.boards)));
     List::sorted(entries)
@@ -96,17 +114,14 @@ fn starter(starter: &'static Starter) -> Entry<Target> {
         "" => (tools::GENERIC_MAKER, "Zephyr".to_owned()),
         chip => (tools::maker_of(chip).unwrap_or(""), tools::family(chip)),
     };
-    let own = STARTERS.iter();
-    let own = own.filter(|other| other.target_name() == starter.target_name());
-    let words = own.fold(starter.chip.to_owned(), |text, one| {
-        format!(
-            "{text} {} {} {} {}",
-            one.id,
-            one.label,
-            one.framework,
-            one.example().0
-        )
-    });
+    let words = format!(
+        "{} {} {} {} {}",
+        starter.chip,
+        starter.id,
+        starter.label,
+        starter.framework,
+        starter.example().0
+    );
     Entry::new(
         Target::Starter(starter),
         starter.target_name(),
@@ -115,13 +130,11 @@ fn starter(starter: &'static Starter) -> Entry<Target> {
         &family,
     )
     .on(framework(starter))
-    .weighing(starter.board().is_some().into())
     .also(&words)
 }
 
-/// Any STM32 or board of ST. A starter above can have the same name, and then it
-/// leads to both.
-fn hal(starter: &'static Starter) -> Entry<Target> {
+/// One of the lists that `cargo xtask boards` keeps.
+fn listed(starter: &'static Starter) -> Entry<Target> {
     Entry::new(
         Target::Starter(starter),
         starter.target_name(),
@@ -129,12 +142,26 @@ fn hal(starter: &'static Starter) -> Entry<Target> {
         tools::maker_of(starter.chip).unwrap_or(""),
         &tools::family(starter.chip),
     )
-    .on(Framework::Hal)
+    .on(framework(starter))
     .weighing(starter.board().is_some().into())
     .also(starter.id)
 }
 
-fn board(board: &ZephyrBoard) -> Entry<Target> {
+/// Of a board with several chips, cores or ways to build, the one for which most
+/// samples are made. An nRF54L15 DK is also there as an nRF54L05.
+fn main_variants(found: &Found) -> HashSet<&str> {
+    let mut best = HashMap::<&str, (Reverse<u32>, usize, &str)>::new();
+    for board in &found.boards {
+        let name = board.id.split(['/', '@']).next().unwrap_or(&board.id);
+        let samples = found.mentions.get(&board.id).copied().unwrap_or(0);
+        let own = (Reverse(samples), board.id.len(), board.id.as_str());
+        let known = best.entry(name).or_insert(own);
+        *known = own.min(*known);
+    }
+    best.into_values().map(|(.., id)| id).collect()
+}
+
+fn board(board: &ZephyrBoard, is_main: bool) -> Entry<Target> {
     let is_own = tools::maker(&board.vendor) == board.manufacturer;
     let about = board.hardware();
     let about = about.strip_prefix(&board.name).unwrap_or_default();
@@ -149,7 +176,12 @@ fn board(board: &ZephyrBoard) -> Entry<Target> {
     .on(Framework::Zephyr)
     .also(&board.vendor)
     .weighing(1)
-    .ranked(if is_own { 1 } else { 3 })
+    .ranked(match (is_own, is_main) {
+        (true, true) => 0,
+        (true, false) => 1,
+        (false, true) => 3,
+        (false, false) => 4,
+    })
 }
 
 fn cube(chip: &CubeChip) -> Entry<Target> {
@@ -188,7 +220,7 @@ fn chip(chip: &ChipEntry, boards: &[ZephyrBoard]) -> Entry<Target> {
     )
     .ranked(2);
     match count {
-        0 => entry.ranked(4),
+        0 => entry.ranked(5),
         _ => entry.on(Framework::Zephyr),
     }
 }
@@ -244,11 +276,11 @@ mod tests {
     fn search_distinguishes_custom_pcbs_boards_and_emulated_targets() {
         assert_eq!(first_id(1, "esp32-c6"), Some("esp32c6"));
         assert_eq!(first_id(1, "ESP32-S3"), Some("esp32s3"));
-        assert_eq!(first_id(2, "401re"), Some("nucleo-f401re"));
-        assert_eq!(first_id(2, "401re hal"), Some("nucleo-f401re"));
+        assert_eq!(first_id(2, "401re"), Some("nucleo-f401re-hal"));
+        assert_eq!(first_id(2, "401re hal"), Some("nucleo-f401re-hal"));
         assert_eq!(first_id(2, "g071rb"), Some("nucleo-g071rb-hal"));
         assert_eq!(first_id(2, "f407g-disc1"), Some("stm32f407g-disc1-hal"));
-        assert_eq!(first_id(1, "401re"), Some("stm32f401re"));
+        assert_eq!(first_id(1, "401re"), Some("stm32f401re-hal"));
         // One entry for a chip, also if it has two starters.
         assert_eq!(first_id(1, "g071rb"), Some("stm32g071rb-hal"));
         let list = list(&Found::default());
@@ -257,6 +289,35 @@ mod tests {
         assert_eq!(first_id(1, "blink"), None);
         assert_eq!(first_id(3, ""), Some("emulator"));
         assert_eq!(first_id(0, "no-such-part"), None);
+    }
+
+    #[test]
+    fn boards_are_there_before_their_sdk() {
+        let boards = tools::known_boards().iter().map(|one| one.board.clone());
+        let chip = api::ChipEntry {
+            name: "nRF54L15_M33".into(),
+            manufacturer: "Nordic Semiconductor".into(),
+            family: "nRF54L".into(),
+            ..Default::default()
+        };
+        let mut list = list(&Found {
+            boards: boards.collect(),
+            chips: vec![chip],
+            mentions: tools::known_boards()
+                .iter()
+                .map(|one| (one.board.id.clone(), one.samples))
+                .collect(),
+            ..Default::default()
+        });
+        // The chip that is on the board comes before those that it can imitate.
+        for text in ["nrf54l15 dk", "nrf54l15"] {
+            list.filter(text, |entry| entry.item.is_kind(2));
+            let first = list.shown().next().unwrap();
+            assert_eq!(first.key, "nrf54l15dk/nrf54l15/cpuapp", "{text}");
+        }
+        // Also who looks for the chip finds a way.
+        let chip = list.get("nrf54l15_m33").unwrap();
+        assert!(chip.about.contains("boards of Zephyr to start from"));
     }
 
     #[test]
@@ -273,7 +334,9 @@ mod tests {
         });
         let of = |key: &str| list.get(key).unwrap().frameworks.clone();
         // Two starters with one name are one line.
-        assert_eq!(of("nucleo-f401re"), [Hal, BareMetal]);
+        assert_eq!(of("nucleo-f401re"), [Hal]);
+        assert_eq!(of("stm32f401re"), [Hal, BareMetal]);
+        assert_eq!(of("stm32g071rb"), [Hal, BareMetal]);
         assert_eq!(of("nucleo_f401re/stm32f401xe"), [Zephyr]);
         assert_eq!(of("nucleo-g071rb"), [Hal]);
         assert_eq!(of("esp32-c6"), [EspIdf]);

@@ -14,6 +14,9 @@ pub struct Chip {
     /// For the command line, such as `stm32g071rb-hal`.
     pub id: String,
     pub label: String,
+    /// The same for a project without ST's drivers, such as `stm32g071rb`.
+    pub bare_id: String,
+    pub bare_label: String,
     /// Such as `G0`.
     pub family: &'static str,
     /// Chooses the header of ST, such as `STM32G071xx`.
@@ -84,6 +87,8 @@ fn read(table: &'static str) -> Vec<Chip> {
                     name: (*name).into(),
                     id: format!("{}-hal", name.to_ascii_lowercase()),
                     label: format!("{name} · HAL"),
+                    bare_id: name.to_ascii_lowercase(),
+                    bare_label: format!("{name} · Empty"),
                     family: group.0,
                     device,
                     cpu: group.1,
@@ -113,6 +118,20 @@ impl Chip {
             "cortex-m4" => "Cortex-M4",
             "cortex-m33" => "Cortex-M33",
             _ => "Cortex-M7",
+        }
+    }
+
+    /// Whether a program can use the RAM at once. An STM32H7 first has to be told
+    /// how its board feeds the core, which ST's drivers do.
+    pub(crate) fn starts_alone(&self) -> bool {
+        self.supply(None) == Some("")
+    }
+
+    /// Entries of the table with the interrupts. No chip of a family has more.
+    pub(crate) fn vectors(&self) -> u32 {
+        match self.cpu {
+            "cortex-m33" | "cortex-m7" => 256,
+            _ => 128,
         }
     }
 

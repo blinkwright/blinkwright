@@ -1,6 +1,6 @@
 //! Which boards stand first in a new project. No list of names is kept here:
-//! the order comes from what is installed, so a later version of Zephyr or of
-//! ST's files changes it by itself.
+//! the order is counted in the files of Zephyr and of ST, so a later version of
+//! them changes it by itself.
 use std::{
     cmp::Reverse,
     collections::{BTreeMap, HashMap, HashSet},
@@ -89,10 +89,10 @@ fn merit(one: &Candidate) -> (u32, usize, Reverse<usize>) {
 }
 
 fn candidates(entries: &[Entry<Target>], found: &Found) -> Vec<Candidate> {
-    let mut carriers = HashMap::<&str, HashSet<&Path>>::new();
+    let mut carriers = HashMap::<&str, HashSet<String>>::new();
     for board in &found.boards {
-        let folders = carriers.entry(&board.soc).or_default();
-        folders.insert(&board.folder);
+        let names = carriers.entry(&board.soc).or_default();
+        names.insert(plain(&board.id));
     }
     let samples = |board: &ZephyrBoard| found.mentions.get(&board.id).copied().unwrap_or(0);
     let mut twins = HashMap::<String, &ZephyrBoard>::new();
@@ -186,9 +186,31 @@ mod tests {
     }
 
     #[test]
-    fn without_zephyr_there_is_still_something_to_start_with() {
-        let found = Found::default();
-        assert!(keys(&found, "Good to start with").contains(&"nucleo-f401re".to_owned()));
+    fn a_new_computer_has_something_to_start_with() {
+        let known = tools::known_boards();
+        let found = Found {
+            boards: known.iter().map(|one| one.board.clone()).collect(),
+            mentions: known
+                .iter()
+                .map(|one| (one.board.id.clone(), one.samples))
+                .collect(),
+            ..Found::default()
+        };
+        let entries = target::entries(&found);
+        let keys_of = keys(&found, "Good to start with");
+        println!("{keys_of:?}");
+        // Two chips of each main manufacturer, whatever the lists say.
+        for maker in tools::FIRST_MAKERS {
+            let own = |key: &&String| {
+                let entry = entries.iter().find(|entry| entry.key == **key);
+                entry.is_some_and(|entry| entry.maker == maker)
+            };
+            assert_eq!(
+                keys_of.iter().filter(own).count(),
+                2,
+                "{maker}: {keys_of:?}"
+            );
+        }
         assert_eq!(keys(&found, "No board at hand"), ["qemu · stm32f407"]);
     }
 

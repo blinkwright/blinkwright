@@ -65,8 +65,8 @@ pub fn zephyr_installations(folder: &Path) -> Vec<ZephyrInstallation> {
         .collect();
     nordic.sort_by_key(|folder| std::cmp::Reverse(numbers(folder)));
     places.extend(nordic);
-    places.extend(platforms::own(platforms::ZEPHYR));
-    places.extend(platforms::nordic());
+    places.extend(platforms::installed("zephyr"));
+    places.extend(platforms::installed("ncs"));
     let mut found: Vec<ZephyrInstallation> = Vec::new();
     for folder in places.into_iter().filter(is_workspace) {
         if !found.iter().any(|one| one.folder == folder) {

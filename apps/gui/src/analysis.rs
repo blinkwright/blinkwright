@@ -1,5 +1,6 @@
 //! Looks for mistakes with clang-tidy or Cppcheck, and lists them with the other problems.
 
+use crate::busy::working;
 use std::{
     fs,
     path::Path,
@@ -153,7 +154,7 @@ impl Workbench {
     pub(crate) fn analysis_line(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let is_running = self.analysis.is_running();
         let text: SharedString = match &self.analysis.summary {
-            _ if is_running => "Analyzing the source…".into(),
+            _ if is_running => "Analyzing the source".into(),
             Some(summary) => summary.clone(),
             None => "The analysis finds mistakes that the compiler does not report.".into(),
         };
@@ -193,7 +194,10 @@ impl Workbench {
             .gap_3()
             .text_xs()
             .text_color(cx.theme().muted_foreground)
-            .child(div().flex_1().truncate().child(text))
+            .child(match is_running {
+                true => working(text).flex_1(),
+                false => div().flex_1().truncate().child(text),
+            })
             .children(buttons)
             .children(misra.into_iter().flatten())
     }

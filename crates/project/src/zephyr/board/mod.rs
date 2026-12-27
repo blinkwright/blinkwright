@@ -74,11 +74,12 @@ pub fn own(project: &Path) -> Vec<PathBuf> {
     boards
 }
 
-/// Whether Zephyr finds the boards of the project only if it is told where they
-/// are. The extension of VS Code does that, so many projects do not.
+/// Whether a build must be told where the boards of the project are. A line in
+/// `CMakeLists.txt` is not enough: sysbuild, which the nRF Connect SDK always
+/// uses, looks for the board before it reads that file. Zephyr leaves out a
+/// folder that is named twice.
 pub fn needs_root(project: &Path) -> bool {
-    let lists = fs::read_to_string(project.join("CMakeLists.txt")).unwrap_or_default();
-    !own(project).is_empty() && matches!(with_board_root(&lists), Ok(Some(_)))
+    !own(project).is_empty()
 }
 
 /// What `west build -b` takes, if the project has one board with one variant.

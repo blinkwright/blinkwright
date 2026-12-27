@@ -26,7 +26,7 @@ mod templates;
 pub mod zephyr;
 pub use templates::{
     Creation, Cube, OPTIMIZATIONS, STARTERS, Starter, StarterMemoryLayout, create_project,
-    esp_compiler, find_hal_starters, hal_starters, starter, validate_name,
+    esp_compiler, find_hal_starters, hal_starters, starter, starters, validate_name,
 };
 
 use std::{

@@ -69,6 +69,7 @@ gpui_kit::assets::icon_assets!(
         GitMerge,
         GitMergeConflict,
         GitPullRequestArrow,
+        Hourglass,
         Info,
         Pencil,
         Plug,

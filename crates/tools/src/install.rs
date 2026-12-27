@@ -807,6 +807,7 @@ pub fn unpack(package: &Path, folder: &Path) -> io::Result<()> {
 
 /// Runs a program of the system, and gives what it complains about.
 pub fn run(command: &mut Command) -> io::Result<()> {
+    crate::let_signals_through();
     let output = command.stdin(Stdio::null()).output()?;
     if output.status.success() {
         return Ok(());

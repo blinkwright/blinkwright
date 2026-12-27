@@ -1,6 +1,7 @@
 //! Dialogs. There is never more than one to see: a dialog that opens above
 //! another takes its place, and the one below comes back as it was left.
 
+use crate::busy::working;
 use std::{cell::RefCell, rc::Rc, rc::Weak};
 
 use gpui_kit::{
@@ -143,6 +144,8 @@ pub(crate) struct Page {
     most: Pixels,
     details: Option<Button>,
     left: SharedString,
+    /// What stands there goes on now.
+    is_busy: bool,
     close: Close,
     buttons: Vec<Button>,
 }
@@ -168,6 +171,7 @@ impl Page {
             most: MOST_HEIGHT,
             details: None,
             left: SharedString::default(),
+            is_busy: false,
             close: Close::Page("Close"),
             buttons: Vec::new(),
         }
@@ -254,6 +258,12 @@ impl Page {
     pub fn left(mut self, text: impl Into<SharedString>) -> Self {
         self.left = text.into();
         self
+    }
+
+    /// What goes on now, at the same place.
+    pub fn busy(mut self, text: impl Into<SharedString>) -> Self {
+        self.is_busy = true;
+        self.left(text)
     }
 
     /// Closing gives up what was begun.
@@ -345,18 +355,25 @@ impl Page {
                     .border_t_1()
                     .border_color(border)
                     .children(self.details)
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .text_sm()
-                            .child(self.left),
-                    )
+                    .child(div().flex_1().min_w_0().truncate().text_sm().child(
+                        match self.is_busy {
+                            true => working(self.left).into_any_element(),
+                            false => self.left.into_any_element(),
+                        },
+                    ))
                     .child(close)
                     .children(self.buttons),
             )
     }
+}
+
+/// A message about something that takes a moment.
+pub(crate) fn going_on(
+    text: impl Into<SharedString>,
+) -> gpui_kit::component::notification::Notification {
+    let text = text.into();
+    gpui_kit::component::notification::Notification::new()
+        .content(move |_, _, _| working(text.clone()).text_sm().into_any_element())
 }
 
 /// Looks the same wherever something leads back.
@@ -437,7 +454,7 @@ pub(crate) fn unread(
         page.height = None;
     }
     match problem {
-        None => page.left(reading),
+        None => page.busy(reading),
         Some(why) => page
             .status(
                 Tone::Warning,

@@ -227,6 +227,10 @@ pub enum Command {
     },
     /// List standalone project templates and required tools
     Starters {
+        /// Find chips and boards of all manufacturers for `new --board`, by words such as
+        /// "nucleo g071" or nrf54l15
+        #[arg(long, value_name = "WORDS", conflicts_with_all = ["board", "chips", "hal", "zephyr", "samples"])]
+        find: Option<String>,
         /// Find chips and boards for `new --chip`, by a part of the name such as G071
         #[arg(long, value_name = "NAME", conflicts_with = "board")]
         chips: Option<String>,
@@ -251,8 +255,8 @@ pub enum Command {
     /// Create a new firmware project in a new child folder
     New {
         name: String,
-        /// Board ID from starters, such as emulator, or stm32g071rb-hal for a chip and
-        /// nucleo-g071rb-hal for a board of ST
+        /// Name from `starters --find`, such as nucleo-g071rb, stm32g071rb-hal, pico or
+        /// nrf54l15dk/nrf54l15/cpuapp
         #[arg(long, required_unless_present_any = ["chip", "sample"])]
         board: Option<String>,
         /// Copy a sample from `starters --samples`, for the board in --zephyr-board
@@ -269,6 +273,10 @@ pub enum Command {
         /// Board ID for the generic Zephyr starter
         #[arg(long, default_value = "")]
         zephyr_board: String,
+        /// Which Zephyr builds it, such as ncs-3.4.3 or zephyr-4.5.1. Without it, the best
+        /// one for the board
+        #[arg(long, default_value = "", value_name = "VERSION", conflicts_with_all = ["chip", "sample"])]
+        sdk: String,
         /// Let the light of the Zephyr board blink. Without it the program is empty
         #[arg(long)]
         blink: bool,
@@ -416,7 +424,7 @@ pub enum Command {
     /// Download missing tools: the official packages of the compiler, CMake,
     /// Ninja, clangd, STM32CubeProgrammer, ST's drivers and the Pico SDK, for your user only
     Install {
-        /// Install only missing managed build tools for a starter, then check again
+        /// Install what is missing for a chip or board of `starters --find`, then check again
         #[arg(long, conflicts_with = "tools")]
         board: Option<String>,
         /// Accept the licence of STM32CubeProgrammer or the ST-LINK server, which is shown without this
@@ -1039,9 +1047,9 @@ pub enum SdkCommand {
         /// Such as ncs-2.9.2 or zephyr-4.5.1, or `auto` for any
         version: String,
     },
-    /// Install a version of the nRF Connect SDK beside the others
+    /// Install a version of the nRF Connect SDK or of Zephyr beside the others
     Install {
-        /// Such as 2.9.2
+        /// Such as ncs-2.9.2 or zephyr-4.4.3
         version: String,
     },
 }

@@ -1,4 +1,5 @@
 //! A separate read-only view keeps binary data away from text saves and recovery.
+use crate::busy::working;
 use crate::pages;
 use gpui_kit::{
     component::{
@@ -156,7 +157,7 @@ impl Viewer {
             _ => self.page.offset,
         };
         self.searching = true;
-        self.message = format!("Searching from {start:#X}…");
+        self.message = format!("Searching from {start:#X}");
         cx.notify();
         let path = self.path.clone();
         let task = cx
@@ -328,7 +329,10 @@ impl Render for Viewer {
                     }),
             )
             .when(!self.message.is_empty(), |view| {
-                view.child(self.message.clone())
+                view.child(match self.searching {
+                    true => working(self.message.clone()).into_any_element(),
+                    false => self.message.clone().into_any_element(),
+                })
             });
         pages::Page::new(self.name.clone())
             .hint(format!("Only to look at · {label}"))

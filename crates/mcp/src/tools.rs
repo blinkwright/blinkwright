@@ -13,7 +13,7 @@ use crate::{
 };
 
 /// Long lists cost an assistant a lot and help it little.
-const BOARD: &str = "An ID of list_starters, or of find_hal_starters such as stm32g071rb-hal";
+const BOARD: &str = "An ID of find_boards, such as nucleo-g071rb, stm32g071rb-hal, pico or nrf54l15dk/nrf54l15/cpuapp";
 const MOST_OPTIONS: usize = 60;
 const MOST_DEVICES: usize = 20;
 const MOST_ENTRIES: usize = 100;
@@ -1371,12 +1371,32 @@ const TOOLS: &[Tool] = &[
         name: "list_starters",
         title: "List firmware templates",
         level: Level::Observe,
-        description: "Board IDs and tools needed for new standalone firmware projects. Chips with ST's HAL are not in it: use find_hal_starters.",
+        description: "The emulator, the chips of ESP-IDF, and Zephyr for a board of your own. All other chips and boards are found with find_boards.",
         properties: || json!({}),
         required: &[],
         run: |_, arguments| {
             let Nothing {} = read(arguments)?;
             to_json(&project::STARTERS)
+        },
+    },
+    Tool {
+        name: "find_boards",
+        title: "Find a chip or board",
+        level: Level::Observe,
+        description: "Chips and boards of all manufacturers for which a new project can be made, by words from the name, chip, framework or manufacturer. Give `id` to create_project as board. One board can be there for several frameworks. Its SDK may not be installed yet: check_starter tells that. Returns up to 50.",
+        properties: || json!({"search":{"type":"string","description":"Such as nrf54l15, nucleo g071 or pico"}}),
+        required: &["search"],
+        run: |chip, arguments| {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct Find {
+                search: String,
+            }
+            let Find { search } = read(arguments)?;
+            let mut boards = client::setup::find_boards(&chip.path("."), &search);
+            let count = boards.len();
+            boards.truncate(50);
+            Ok(json!({ "count": count, "boards": boards }))
         },
     },
     Tool {
@@ -1421,7 +1441,7 @@ const TOOLS: &[Tool] = &[
         name: "find_zephyr_boards",
         title: "Find boards of Zephyr",
         level: Level::Observe,
-        description: "Boards for which the installed Zephyr can build, by words from their name, chip or manufacturer. Give `id` to create_project as zephyr_board, with the starter zephyr. With `has_led`, the blink example works. Returns up to 50.",
+        description: "Boards for which Zephyr or the nRF Connect SDK can build, by words from their name, chip or manufacturer. With `to_install`, no installed version has it yet. Give `id` to create_project as zephyr_board, with the starter zephyr. With `has_led`, the blink example works. Returns up to 50.",
         properties: || json!({"search":{"type":"string","description":"Such as nrf54l15 or Adafruit"}}),
         required: &["search"],
         run: |chip, arguments| {
@@ -1467,7 +1487,7 @@ const TOOLS: &[Tool] = &[
         name: "list_zephyr_versions",
         title: "List versions of Zephyr",
         level: Level::Observe,
-        description: "Installed versions of Zephyr and of Nordic's nRF Connect SDK, the one that builds this project (`used`), the one it asks for (`wanted`), the one that files of VS Code or west name (`named`), and those that the user can install (`available`). An old project often builds only with the version it was made with. Only the user installs one: in the project settings under Target, or with `blinkwright sdk install 2.9.2`.",
+        description: "Installed versions of Zephyr and of Nordic's nRF Connect SDK, the one that builds this project (`used`), the one it asks for (`wanted`), the one that files of VS Code or west name (`named`), and those that the user can install (`available`). An old project often builds only with the version it was made with. Only the user installs one: in the project settings under Target, or with `blinkwright sdk install ncs-2.9.2` or `zephyr-4.4.3`.",
         properties: || json!({}),
         required: &[],
         run: |chip, _| to_json(&client::sdk::versions(&chip.path("."))),
@@ -1530,10 +1550,8 @@ const TOOLS: &[Tool] = &[
                 board: String,
             }
             let Check { board } = read(arguments)?;
-            to_json(&client::setup::check(
-                &chip.path("."),
-                project::starter(&board)?,
-            ))
+            let folder = chip.path(".");
+            to_json(&client::setup::target(&folder, &board)?.check(&folder))
         },
     },
     Tool {
@@ -1699,13 +1717,13 @@ const TOOLS: &[Tool] = &[
         name: "create_project",
         title: "Create firmware project",
         level: Level::Modify,
-        description: "Create a new child folder of the current workspace, either from a starter with `board`, or with `chip` by STM32CubeMX or STM32CubeMX2, which then writes a file for pins and clocks. Search the names of chips with find_cube_chips and boards of Zephyr with find_zephyr_boards. Does not install tools, switch projects or program a chip.",
+        description: "Create a new child folder of the current workspace, either from a starter with `board`, or with `chip` by STM32CubeMX or STM32CubeMX2, which then writes a file for pins and clocks. Search the names for `board` with find_boards, and those for `chip` with find_cube_chips. Does not install tools, switch projects or program a chip.",
         properties: || {
             json!({"name":{"type":"string"},
             "chip":{"type":"string","description":"In place of board, such as STM32G071RB or STM32G071RBTx, or a board of ST from find_cube_chips such as NUCLEO-G071RB. Without options"},
             "board":{"type":"string","description":BOARD},
             "options":{"type":"object","additionalProperties":false,"properties":{
-                "zephyr_board":{"type":"string","description":"For the starter zephyr. Search it with find_zephyr_boards"},"blink":{"type":"boolean","description":"Let the light of the Zephyr board blink"},"light":{"type":"string","description":"Pin of a light that blinks, such as PA5, for a starter of find_hal_starters. Ask the user or read the schematic, do not guess"},"release":{"type":"boolean"},"probe":{"enum":["auto","jlink","stlink"]},
+                "zephyr_board":{"type":"string","description":"For the starter zephyr. Search it with find_zephyr_boards"},"zephyr":{"type":"string","description":"Which Zephyr builds it, such as ncs-3.4.3 or zephyr-4.5.1. Without it, the best one for the board. For chips of Nordic that is its own nRF Connect SDK"},"blink":{"type":"boolean","description":"Let the light of the Zephyr board blink"},"light":{"type":"string","description":"Pin of a light that blinks, such as PA5, for a starter of find_hal_starters. Ask the user or read the schematic, do not guess"},"release":{"type":"boolean"},"probe":{"enum":["auto","jlink","stlink"]},
                 "analyze":{"type":"boolean"},"optimization":{"enum":project::OPTIMIZATIONS},"defines":{"type":"array","items":{"type":"string"}}
             }},
             "sample":{"type":"string","description":"In place of board and chip, from find_zephyr_samples. Needs options.zephyr_board and takes no other option"},
@@ -1755,11 +1773,13 @@ const TOOLS: &[Tool] = &[
                 }
                 _ => return Err("Give either board, or chip without options.".into()),
             };
-            let path = options
-                .unwrap_or_default()
-                .create(&chip.path("."), &name, &board)?;
+            let parent = chip.path(".");
+            let mut options = options.unwrap_or_default();
+            let target = client::setup::target(&parent, &board)?;
+            let starter = target.complete(&parent, &mut options)?;
+            let path = options.create(&parent, &name, starter.id)?;
             let note = git.then(|| ::versions::start_project(&path)).flatten();
-            Ok(json!({"folder":path,"starter":project::starter(&board)?,"git_note":note}))
+            Ok(json!({"folder":path,"starter":starter,"zephyr":options.zephyr,"git_note":note}))
         },
     },
     Tool {

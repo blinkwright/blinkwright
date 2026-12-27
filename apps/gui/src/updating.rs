@@ -1,6 +1,7 @@
 //! Tells about newer versions of Blinkwright, and installs them if the user
 //! wants it.
 
+use crate::busy::hourglass;
 use std::{path::PathBuf, time::Duration};
 
 use gpui_kit::{
@@ -401,7 +402,7 @@ fn state(cx: &App) -> Div {
     };
     let (text, buttons) = match &step {
         Step::Unknown => ("".into(), vec![check("Check now")]),
-        Step::Looking => ("Looking…".into(), vec![check("Check now").disabled(true)]),
+        Step::Looking => ("Looking".into(), vec![check("Check now").disabled(true)]),
         Step::Newest => (
             "This is the newest version".into(),
             vec![check("Check again")],
@@ -414,8 +415,8 @@ fn state(cx: &App) -> Div {
             let size = release.package().map_or(0, |package| package.size);
             let percent = (bytes * 100).checked_div(size).unwrap_or(0).min(100);
             let text = match percent {
-                100 => format!("Checking version {}…", release.version),
-                _ => format!("Downloading version {}… {percent} %", release.version),
+                100 => format!("Checking version {}", release.version),
+                _ => format!("Downloading version {}, {percent} %", release.version),
             };
             (text, Vec::new())
         }
@@ -429,6 +430,7 @@ fn state(cx: &App) -> Div {
         Step::Failed(_) => ("".into(), vec![check("Try again")]),
     };
     let is_newest = matches!(step, Step::Newest);
+    let is_busy = matches!(step, Step::Looking | Step::Loading(..));
     let problem = match &step {
         Step::Failed(why) => Some(note(Tone::Warning, "", why.clone(), cx)),
         Step::Found(_, Some(why)) => Some(note(Tone::Info, "", why.advice(), cx)),
@@ -468,6 +470,7 @@ fn state(cx: &App) -> Div {
                                             component::Icon::new(IconName::CircleCheck).small(),
                                         )
                                     })
+                                    .when(is_busy, |line| line.child(hourglass()))
                                     .child(text),
                             )
                         }),

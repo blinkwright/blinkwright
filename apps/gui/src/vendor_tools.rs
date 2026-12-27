@@ -209,7 +209,7 @@ impl Workbench {
             return;
         }
         self.generating = true;
-        window.push_notification(Notification::info("CubeMX generates the code…"), cx);
+        window.push_notification(crate::pages::going_on("CubeMX generates the code"), cx);
         let work = cx
             .background_executor()
             .spawn(async move { client::cubemx::generate(&folder, &|| false) });
@@ -267,8 +267,8 @@ impl Workbench {
         }
         self.generating = true;
         let version = action.0.clone();
-        let text = format!("Getting ST's drivers {version}…");
-        window.push_notification(Notification::info(text), cx);
+        let text = format!("Getting ST's drivers {version}");
+        window.push_notification(crate::pages::going_on(text), cx);
         let root = folder.clone();
         let work = cx
             .background_executor()

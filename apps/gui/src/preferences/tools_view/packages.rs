@@ -1,7 +1,8 @@
-//! All packages and SDKs: how much room they take, how to remove one, and how
-//! to add another version.
+//! All packages and SDKs, by what they are for: how much room they take, how to
+//! remove one, and how to add another one or another version.
 
-use std::path::PathBuf;
+use crate::busy::{busy, working};
+use std::{path::PathBuf, rc::Rc};
 
 use client::{
     packages::{Installed, list, size_name},
@@ -12,18 +13,100 @@ use gpui_kit::{
         ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _,
         button::{Button, ButtonVariants as _},
         h_flex,
-        menu::{DropdownMenu as _, PopupMenuItem},
+        menu::{DropdownMenu as _, PopupMenu, PopupMenuItem},
         v_flex,
     },
     *,
 };
-use tools::Tool;
+use tools::{Group, Tool};
 
 use super::{Preferences, ToolsView, megabytes, progress_line, purpose, setup_line};
 use crate::{
-    preferences::controls::{heading, muted},
+    preferences::{
+        controls::muted,
+        versions::{Pick, versions_menu},
+    },
     question::{Question, Tone, notice},
 };
+
+/// What the packages of a section have in common for the user.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Section {
+    Nordic,
+    Zephyr,
+    St,
+    Esp,
+    Pico,
+    Build,
+}
+
+impl Section {
+    const ALL: [Self; 6] = [
+        Self::Nordic,
+        Self::Zephyr,
+        Self::St,
+        Self::Esp,
+        Self::Pico,
+        Self::Build,
+    ];
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Nordic => "nRF Connect SDK",
+            Self::Zephyr => "Zephyr",
+            Self::St => "STM32",
+            Self::Esp => "ESP32",
+            Self::Pico => "Raspberry Pi Pico",
+            Self::Build => "Compilers and tools",
+        }
+    }
+
+    fn about(self) -> &'static str {
+        match self {
+            Self::Nordic => "For Nordic’s chips. Each project can use another version",
+            Self::Zephyr => {
+                "For the chips of all manufacturers. Each project can use another version"
+            }
+            Self::St => "ST’s drivers and programs",
+            Self::Esp => "Espressif’s SDK and its emulator",
+            Self::Pico => "The SDK for the RP2040 and the RP2350",
+            Self::Build => "Shared by all projects",
+        }
+    }
+
+    /// The versions of an SDK begin with this.
+    fn versions(self) -> Option<&'static str> {
+        match self {
+            Self::Nordic => Some("ncs-"),
+            Self::Zephyr => Some("zephyr-"),
+            _ => None,
+        }
+    }
+
+    fn of(tool: Tool) -> Self {
+        match tool {
+            Tool::Zephyr | Tool::ZephyrCompilers => Self::Zephyr,
+            Tool::EspIdf | Tool::EspEmulator => Self::Esp,
+            Tool::PicoSdk | Tool::PicoTools => Self::Pico,
+            Tool::StProgrammer | Tool::StlinkServer => Self::St,
+            _ if tool.group() == Group::St => Self::St,
+            _ => Self::Build,
+        }
+    }
+
+    /// By the name of a package, also of one from another program.
+    fn with(name: &str) -> Self {
+        if name == Self::Nordic.name() {
+            return Self::Nordic;
+        }
+        let tool = Tool::ALL.into_iter().find(|tool| tool.name() == name);
+        match tool {
+            Some(tool) => Self::of(tool),
+            None if name.starts_with("STM32Cube") => Self::St,
+            None => Self::Build,
+        }
+    }
+}
 
 pub(crate) struct PackagesView {
     tools: Entity<ToolsView>,
@@ -146,17 +229,21 @@ impl PackagesView {
         };
         let projects = one.projects.iter().filter_map(|path| path.file_name());
         let projects: Vec<_> = projects.map(|name| name.to_string_lossy()).collect();
+        let from = match package.managed {
+            true => "",
+            false => " · installed by another program",
+        };
         let state = match () {
             () if package.left_over => "An installation that was cut off".to_owned(),
             () if !projects.is_empty() => format!("For {}", projects.join(", ")),
             () if package.used => "In use".to_owned(),
             () => "Not in use".to_owned(),
-        };
+        } + from;
         let is_removing = self.removing.as_ref() == Some(&package.id);
         let size = match package.size {
-            _ if is_removing => "Removing…".to_owned(),
-            Some(size) => size_name(size),
-            None => "…".to_owned(),
+            _ if is_removing => working("Removing"),
+            Some(size) => div().child(size_name(size)),
+            None => working(""),
         };
         let button = if package.managed {
             let one = one.clone();
@@ -188,24 +275,99 @@ impl PackagesView {
                     )
                     .child(muted(package.folder.display().to_string(), cx).truncate()),
             )
-            .child(div().flex_none().child(size))
+            .child(size.flex_none())
             .child(button.small().ghost())
     }
 
-    /// What can be added: programs that are missing, and more SDKs.
-    fn available(&self, list: &[Installed], cx: &mut Context<Self>) -> Vec<AnyElement> {
+    /// What is on the disk first, then what can be added.
+    fn section(&self, section: Section, list: &[Installed], cx: &mut Context<Self>) -> Div {
+        let own = list.iter().enumerate();
+        let own = own.filter(|(_, one)| Section::with(&one.package.name) == section);
+        let mut own: Vec<_> = own.collect();
+        own.sort_by_key(|(_, one)| {
+            let package = &one.package;
+            (package.left_over, !package.managed)
+        });
+        let rows: Vec<_> = own
+            .into_iter()
+            .map(|(index, one)| self.row(index, one, cx).into_any_element())
+            .collect();
+        let offers = self.offers(section, cx);
+        let version = section
+            .versions()
+            .map(|kind| self.offer_versions(kind, list, cx));
+        let is_empty = rows.is_empty() && section.versions().is_some();
+        let running = self.running(section, cx);
+        let title = v_flex()
+            .flex_1()
+            .child(
+                div()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(section.name()),
+            )
+            .child(muted(section.about(), cx));
+        let head = h_flex()
+            .pb_1()
+            .gap_3()
+            .border_b_1()
+            .border_color(cx.theme().border)
+            .child(title)
+            .children(version);
+        v_flex()
+            .pt_5()
+            .child(head)
+            .children(rows)
+            .children(running)
+            .children(is_empty.then(|| muted("No version is installed.", cx).py_2()))
+            .children(offers)
+    }
+
+    /// Programs of this section that are missing.
+    fn offers(&self, section: Section, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let view = self.tools.read(cx);
         let missing = view.found.iter().filter(|one| one.path.is_none());
-        let missing: Vec<_> = missing.map(|one| one.tool).collect();
-        let missing = missing.into_iter().filter_map(|tool| {
-            let size = tools::download(tool)?.size;
-            Some((tool, size))
+        let missing = missing.map(|one| one.tool).filter(|tool| {
+            // Its versions have a menu of their own.
+            let is_shown = *tool != Tool::Zephyr || view.downloads.contains_key(tool);
+            is_shown && tool.is_for_this_system() && Section::of(*tool) == section
         });
-        let mut rows: Vec<_> = missing
+        let missing = missing.filter_map(|tool| Some((tool, tools::download(tool)?.size)));
+        // One line for each family of STM32 would hide everything else.
+        let (drivers, others): (Vec<_>, Vec<_>) = missing
+            .partition(|(tool, _)| tool.is_cube_package() && !view.downloads.contains_key(tool));
+        let mut rows: Vec<_> = others
+            .into_iter()
             .map(|(tool, size)| self.offer(tool, size, cx).into_any_element())
             .collect();
-        rows.push(self.offer_nordic(list, cx).into_any_element());
+        if !drivers.is_empty() {
+            rows.push(self.offer_drivers(drivers, cx).into_any_element());
+        }
         rows
+    }
+
+    fn offer_drivers(&self, drivers: Vec<(Tool, u64)>, cx: &App) -> Div {
+        let tools = self.tools.clone();
+        let button = Button::new("add-drivers")
+            .small()
+            .icon(crate::pages::Act::Install.icon())
+            .label("Install a family")
+            .dropdown_caret(true)
+            .dropdown_menu(move |menu, _, _| {
+                let items = drivers.iter().map(|&(tool, size)| {
+                    let label = format!("{} ({} MB)", tool.name(), megabytes(size));
+                    let tools = tools.clone();
+                    PopupMenuItem::new(label).on_click(move |_, _, cx| {
+                        tools.update(cx, |tools, cx| tools.install(vec![tool], cx));
+                    })
+                });
+                let menu = menu.scrollable(true).max_h(px(320.));
+                items.fold(menu, PopupMenu::item)
+            });
+        let about = "A new project installs those that it needs";
+        line(cx)
+            .child(div().flex_none().child("ST’s drivers"))
+            .child(muted(about, cx).flex_1().truncate())
+            .child(button)
     }
 
     fn offer(&self, tool: Tool, size: u64, cx: &mut Context<Self>) -> Div {
@@ -227,52 +389,49 @@ impl PackagesView {
     }
 
     /// Several versions can stay side by side.
-    fn offer_nordic(&self, list: &[Installed], cx: &mut Context<Self>) -> Div {
-        let is_there = |version: &str| {
+    fn offer_versions(&self, kind: &str, list: &[Installed], cx: &App) -> impl IntoElement + use<> {
+        let is_there = |id: &String| {
             let mut all = list.iter().map(|one| &one.package);
-            all.any(|one| one.name == "nRF Connect SDK" && one.version == version && !one.left_over)
+            all.any(|one| one.managed && one.id == *id && !one.left_over)
         };
-        let versions = tools::NORDIC_VERSIONS.into_iter();
-        let versions: Vec<_> = versions.filter(|version| !is_there(version)).collect();
+        let ids = tools::sdks().into_iter();
+        let ids: Vec<_> = ids
+            .filter(|id| id.starts_with(kind) && !is_there(id))
+            .collect();
         let tools = self.tools.clone();
-        let setups = tools.read(cx).setups.clone();
-        let button = Button::new("add-nordic")
+        let is_busy = !tools.read(cx).setups.is_empty();
+        let pick: Pick = Rc::new(move |id, cx| {
+            let setup = Setup::Sdk(id.to_owned());
+            tools.update(cx, |tools, cx| {
+                tools.install_with(Vec::new(), vec![setup], PathBuf::new(), cx);
+            });
+        });
+        let name = SharedString::from(format!("add-{kind}"));
+        Button::new(name)
             .small()
             .icon(crate::pages::Act::Install.icon())
-            .label("Install a version");
-        let button = button.disabled(!setups.is_empty()).dropdown_caret(true);
-        let button = button.dropdown_menu(move |mut menu, _, _| {
-            for version in &versions {
-                let (tools, version) = (tools.clone(), (*version).to_owned());
-                let item = PopupMenuItem::new(version.clone()).on_click(move |_, _, cx| {
-                    let setup = Setup::Nordic(version.clone());
-                    tools.update(cx, |tools, cx| {
-                        tools.install_with(Vec::new(), vec![setup], PathBuf::new(), cx);
-                    });
-                });
-                menu = menu.item(item);
-            }
-            menu
+            .label(format!("Install a version ({})", tools::SDK_ON_DISK))
+            .disabled(is_busy)
+            .dropdown_caret(true)
+            .dropdown_menu(move |menu, window, cx| versions_menu(menu, &ids, &pick, window, cx))
+    }
+
+    /// Versions that are being installed now.
+    fn running(&self, section: Section, cx: &App) -> Vec<Div> {
+        let kind = section.versions().unwrap_or("none");
+        let setups = self.tools.read(cx).setups.iter().enumerate();
+        let own = setups.filter(|(_, (setup, _))| match setup {
+            Setup::Sdk(id) => id.starts_with(kind),
+            Setup::Module(_) => section == Section::Zephyr,
         });
-        let about = format!(
-            "For Nordic’s chips. {} each, side by side",
-            tools::NORDIC_ON_DISK
-        );
-        let active = setups.iter().enumerate();
-        let active = active.map(|(at, (setup, progress))| {
+        own.map(|(at, (setup, progress))| {
             v_flex()
+                .py_2()
+                .text_sm()
                 .child(div().pl(px(28.)).child(setup.name()))
                 .child(setup_line(at, setup, progress, cx))
-        });
-        let active: Vec<_> = active.collect();
-        v_flex()
-            .child(
-                line(cx)
-                    .child(div().flex_none().child("nRF Connect SDK"))
-                    .child(muted(about, cx).flex_1().truncate())
-                    .child(button),
-            )
-            .children(active)
+        })
+        .collect()
     }
 }
 
@@ -291,7 +450,7 @@ impl Render for PackagesView {
             return v_flex().child(licence.clone());
         }
         let Some(mut list) = self.list.clone() else {
-            return v_flex().child(muted("Looking for packages…", cx));
+            return v_flex().child(busy("Looking for packages", cx));
         };
         if self.tools.read(cx).is_busy() {
             // It is not cut off, but being installed.
@@ -299,37 +458,47 @@ impl Render for PackagesView {
         }
         let sizes = list.iter().filter(|one| one.package.managed);
         let sizes: Option<Vec<_>> = sizes.map(|one| one.package.size).collect();
-        let total = sizes.map_or("…".to_owned(), |sizes| size_name(sizes.iter().sum()));
-        let indexed = || list.iter().enumerate();
-        let own: Vec<_> = indexed()
-            .filter(|(_, one)| one.package.managed)
-            .map(|(index, one)| self.row(index, one, cx))
+        let total = match sizes {
+            Some(sizes) => div().child(size_name(sizes.iter().sum())),
+            None => working(""),
+        };
+        let sections: Vec<_> = Section::ALL
+            .into_iter()
+            .map(|section| self.section(section, &list, cx))
             .collect();
-        let others: Vec<_> = indexed()
-            .filter(|(_, one)| !one.package.managed)
-            .map(|(index, one)| self.row(index, one, cx))
-            .collect();
-        let nothing = own.is_empty().then(|| muted("Nothing yet.", cx).py_2());
         let problem = self.problem.clone();
         let problem = problem.or_else(|| self.tools.read(cx).problem.clone());
-        let has_others = !others.is_empty();
-        let about =
-            "Blinkwright uses these, but only the program that installed them removes them.";
         v_flex()
             .children(problem.map(|why| notice(Tone::Danger, why, cx)))
             .child(
                 h_flex()
                     .gap_2()
-                    .child(div().text_xl().child(total))
+                    // As high with the hourglass as with the number.
+                    .h(px(32.))
+                    .child(total.text_xl())
                     .child(muted("on the disk, installed by Blinkwright", cx)),
             )
-            .child(heading("Installed by Blinkwright", cx))
-            .children(nothing)
-            .children(own)
-            .child(heading("Add", cx))
-            .children(self.available(&list, cx))
-            .children(has_others.then(|| heading("From other programs", cx)))
-            .children(has_others.then(|| muted(about, cx)))
-            .children(others)
+            .children(sections)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Section, Tool};
+
+    #[test]
+    fn each_package_has_a_section() {
+        for (name, section) in [
+            ("nRF Connect SDK", Section::Nordic),
+            ("Zephyr", Section::Zephyr),
+            ("STM32CubeF4", Section::St),
+            ("ESP-IDF", Section::Esp),
+            ("Pico SDK", Section::Pico),
+            ("CMake", Section::Build),
+        ] {
+            assert_eq!(Section::with(name), section, "{name}");
+        }
+        assert_eq!(Section::of(Tool::StProgrammer), Section::St);
+        assert_eq!(Section::of(Tool::ZephyrCompilers), Section::Zephyr);
     }
 }

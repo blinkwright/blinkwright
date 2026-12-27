@@ -1,5 +1,6 @@
 //! Commits, branches and what each commit changed, in a tab.
 
+use crate::busy::working;
 use std::{ops::Range, path::PathBuf, sync::Arc, time::Duration};
 
 use git::{
@@ -551,9 +552,9 @@ impl History {
         });
         let rows: Vec<_> = rows.collect();
         let title = if self.details.is_some() {
-            count(files.len(), "changed file")
+            div().child(count(files.len(), "changed file"))
         } else {
-            "Reading…".into()
+            working("Reading")
         };
         h_flex()
             .size_full()

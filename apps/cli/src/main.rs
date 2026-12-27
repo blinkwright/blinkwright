@@ -921,6 +921,26 @@ fn run(arguments: Arguments) -> Result<bool> {
             Ok(true)
         }
         Command::Starters {
+            find: Some(words), ..
+        } => {
+            let boards = client::setup::find_boards(&start, &words);
+            if json {
+                print_json(&boards);
+                return Ok(true);
+            }
+            for board in &boards {
+                let (name, framework) = (&board.name, board.framework);
+                print_line(&format!("{:<44} {framework:<10} {name}", board.id));
+            }
+            if boards.is_empty() {
+                return Err(format!(
+                    "No chip or board fits {words}. Try fewer letters. More chips of ST are in \
+                     STM32CubeMX: `blinkwright starters --chips`"
+                ));
+            }
+            Ok(true)
+        }
+        Command::Starters {
             zephyr: Some(words),
             ..
         } => {
@@ -931,12 +951,16 @@ fn run(arguments: Arguments) -> Result<bool> {
             }
             for board in &boards {
                 let blink = if board.has_led { " · --blink" } else { "" };
-                print_line(&format!("{:<44} {}{blink}", board.id, board.hardware()));
+                let missing = match board.to_install {
+                    true => " · its SDK is not installed yet",
+                    false => "",
+                };
+                let hardware = board.hardware();
+                print_line(&format!("{:<44} {hardware}{blink}{missing}", board.id));
             }
             if boards.is_empty() {
                 return Err(format!(
-                    "No board of an installed Zephyr fits {words}. Try fewer letters, or \
-                     install it with `blinkwright install zephyr`."
+                    "No board of Zephyr or of the nRF Connect SDK fits {words}. Try fewer letters."
                 ));
             }
             Ok(true)
@@ -966,37 +990,28 @@ fn run(arguments: Arguments) -> Result<bool> {
         | Command::Install {
             board: Some(board), ..
         } => {
-            let entry = project::starter(&board)?;
+            let target = client::setup::target(&start, &board)?;
             if install_board {
-                for package in client::setup::check(&start, entry)
-                    .into_iter()
-                    .filter_map(|c| c.package)
-                {
-                    if package.licence.is_some() && !accepted {
-                        // The list below tells how to accept it.
-                        continue;
-                    }
-                    if client::setup::needs_the_user(package.tool).is_some() {
-                        // The list below tells how to install it.
-                        continue;
-                    }
-                    if !json {
-                        eprintln!("Installing {}", package.id);
-                    }
-                    client::setup::install_package(&start, entry, package.id, accepted, |_| true)?;
-                }
+                let command = format!("blinkwright install --board {board}");
+                let place = || target.place(&start);
+                install_checks(place, accepted, &command, || target.check(&start))?;
             }
-            let checks = client::setup::check(&start, entry);
+            let checks = target.check(&start);
             if json {
                 print_json(&checks)
             } else {
-                print_line(entry.label);
+                print_line(&match &target {
+                    client::setup::Target::Starter(starter) => starter.label.to_owned(),
+                    client::setup::Target::Zephyr(board) => board.hardware(),
+                });
                 for check in checks {
                     print_line(&check.summary());
                     if let Some(help) = check.instructions {
                         print_line(&format!("  {help}"));
                     }
-                    if !check.found {
+                    if check.setup.is_some() {
+                        print_line(&format!("  blinkwright install --board {board}"));
+                    } else if !check.found {
                         print_line(&format!("  {}", check.install.unwrap_or(check.website)));
                     }
                 }
@@ -1013,10 +1028,10 @@ fn run(arguments: Arguments) -> Result<bool> {
                         entry.id, entry.label, entry.tools
                     ));
                 }
+                let count = client::setup::find_boards(&start, "").len();
                 print_line(&format!(
-                    "\nAnd {} STM32 and boards of ST with the HAL. Find yours with \
-                     `blinkwright starters --hal G071`",
-                    project::hal_starters().len()
+                    "\nAnd all others, {count} together. Find yours with \
+                     `blinkwright starters --find nrf54l15`"
                 ));
             }
             Ok(true)
@@ -1080,6 +1095,7 @@ fn run(arguments: Arguments) -> Result<bool> {
             chip: None,
             sample: None,
             zephyr_board,
+            sdk,
             blink,
             light,
             probe,
@@ -1089,8 +1105,9 @@ fn run(arguments: Arguments) -> Result<bool> {
             defines,
             git,
         } => {
-            let options = project::Creation {
+            let mut options = project::Creation {
                 zephyr_board,
+                zephyr: sdk,
                 blink,
                 probe,
                 release,
@@ -1100,8 +1117,9 @@ fn run(arguments: Arguments) -> Result<bool> {
                 light,
             };
             let board = board.ok_or("Name a board with --board or a chip with --chip.")?;
-            let path = options.create(&start, &name, &board)?;
-            let entry = project::starter(&board)?;
+            let target = client::setup::target(&start, &board)?;
+            let entry = target.complete(&start, &mut options)?;
+            let path = options.create(&start, &name, entry.id)?;
             // The project is there, so a problem with Git is only a note.
             let note = git.then(|| versions::start_project(&path)).flatten();
             if json {
@@ -1112,6 +1130,14 @@ fn run(arguments: Arguments) -> Result<bool> {
                     path.display(),
                     entry.tools
                 ));
+                if !options.zephyr.is_empty() {
+                    let name = tools::zephyr_name(&options.zephyr);
+                    print_line(&format!("Builds with {name}"));
+                }
+                if !target.check(&start).iter().all(|check| !check.is_missing()) {
+                    let command = format!("blinkwright -C {name} needs --install");
+                    print_line(&format!("Something is not installed yet: {command}"));
+                }
                 if let Some(note) = note {
                     print_line(&note);
                 }
@@ -1282,7 +1308,9 @@ fn packages(command: Option<PackagesCommand>, json: bool) -> Result<()> {
 /// Shows the parts that the project needs. False if one for the build is missing.
 fn needs(folder: &Path, wants_install: bool, accepted: bool, json: bool) -> Result<bool> {
     if wants_install {
-        install_needs(folder, accepted)?;
+        let command = "blinkwright needs --install";
+        let checks = || client::needs::needs(folder).checks;
+        install_checks(|| folder.to_owned(), accepted, command, checks)?;
     }
     let needs = client::needs::needs(folder);
     let is_complete = needs.missing().next().is_none();
@@ -1323,10 +1351,15 @@ fn needs(folder: &Path, wants_install: bool, accepted: bool, json: bool) -> Resu
 
 /// Some needs are only known after others were installed, such as the modules
 /// of a Zephyr that was not there.
-fn install_needs(folder: &Path, accepted: bool) -> Result<()> {
+fn install_checks(
+    place: impl Fn() -> PathBuf,
+    accepted: bool,
+    command: &str,
+    checks: impl Fn() -> Vec<client::setup::Check>,
+) -> Result<()> {
     let mut tried = Vec::new();
     loop {
-        let checks = client::needs::needs(folder).checks;
+        let checks = checks();
         let packages = checks.iter().filter_map(|check| check.package).collect();
         let mut is_done = true;
         for package in client::setup::in_order(packages) {
@@ -1337,7 +1370,7 @@ fn install_needs(folder: &Path, accepted: bool) -> Result<()> {
             if let Some(licence) = package.licence.filter(|_| !accepted) {
                 eprintln!(
                     "{} was not installed. If you accept its licence ({licence}): \
-                     blinkwright needs --install --accept-licence",
+                     {command} --accept-licence",
                     package.tool.name()
                 );
                 continue;
@@ -1363,7 +1396,7 @@ fn install_needs(folder: &Path, accepted: bool) -> Result<()> {
             }
             is_done = false;
             with_percent(&name, |show| {
-                setup.install(folder, |percent| {
+                setup.install(&place(), |percent| {
                     show(percent);
                     true
                 })
@@ -1402,25 +1435,25 @@ fn sdk(folder: &Path, command: Option<SdkCommand>, json: bool) -> Result<()> {
             client::sdk::choose(folder, id)?
         }
         Some(SdkCommand::Install { version }) => {
-            let version = version.trim_start_matches("ncs-").trim_start_matches('v');
-            let mut shown = None;
-            let place = tools::install_nordic(version, |bytes| {
-                let percent = (bytes * 100 / tools::NORDIC_SIZE).min(100);
-                if shown != Some(percent) && std::io::stderr().is_terminal() {
-                    eprint!("\rnRF Connect SDK {version}: {percent}%");
-                    shown = Some(percent);
-                }
-                true
+            // Only numbers have always meant the nRF Connect SDK.
+            let id = match version.trim_start_matches('v') {
+                own if own.starts_with(|c: char| c.is_ascii_digit()) => format!("ncs-{own}"),
+                _ => version,
+            };
+            let name = tools::zephyr_name(&id);
+            tools::check_sdk(&id)?;
+            let place = with_percent(&name, |show| {
+                tools::install_sdk(&id, |bytes| {
+                    show(Some(bytes * 100 / tools::SDK_SIZE));
+                    true
+                })
             });
-            if shown.is_some() {
-                eprintln!();
-            }
-            let place = place.map_err(|why| format!("nRF Connect SDK {version}: {why}"))?;
+            let place = place.map_err(|why| format!("{name}: {why}"))?;
             if json {
-                print_json(&serde_json::json!({"id": format!("ncs-{version}"), "folder": place}));
+                print_json(&serde_json::json!({"id": id, "folder": place}));
             } else {
                 print_line(&format!("Installed in {}", place.display()));
-                print_line(&format!("Use it with `blinkwright sdk use ncs-{version}`"));
+                print_line(&format!("Use it with `blinkwright sdk use {id}`"));
             }
             return Ok(());
         }
@@ -1434,8 +1467,12 @@ fn sdk(folder: &Path, command: Option<SdkCommand>, json: bool) -> Result<()> {
         let mark = if is_used { "*" } else { " " };
         print_line(&format!("{mark} {:<16} {}", one.id, one.folder.display()));
     }
-    for id in &versions.available {
-        print_line(&format!("  {id:<16} not installed"));
+    for kind in ["ncs-", "zephyr-"] {
+        let ids = versions.available.iter().filter(|id| id.starts_with(kind));
+        let ids: Vec<_> = ids.map(String::as_str).collect();
+        if !ids.is_empty() {
+            print_line(&format!("  To install: {}", ids.join(" ")));
+        }
     }
     if let (Some(wanted), None) = (&versions.wanted, &versions.used) {
         let name = tools::zephyr_name(wanted);

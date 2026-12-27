@@ -126,7 +126,7 @@ jobs:
             test -x "$program"
             export PATH="$(dirname "$program"):$PATH"
           done
-          for board in emulator nucleo-f031k6 nucleo-f401re nucleo-f446re; do
+          for board in emulator stm32f031k6 stm32f401re stm32f446re; do
             "$cli" -C "$root" new "$board" --board "$board"
             (
               cd "$root/$board"

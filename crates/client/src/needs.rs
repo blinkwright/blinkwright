@@ -9,7 +9,7 @@ use tools::Tool;
 
 use crate::{
     sdk,
-    setup::{self, Check, Setup},
+    setup::{self, Check},
 };
 
 #[derive(Debug, Default, Serialize)]
@@ -109,7 +109,7 @@ fn zephyr(folder: &Path, project: &Project, compiler: Option<&Path>) -> Needs {
             checks.remove(1);
             let wanted = versions.wanted.as_ref().or(versions.named.as_ref());
             if let Some(id) = wanted {
-                checks[0] = version(id);
+                checks[0] = setup::version(id);
             }
             checks.extend(setup::for_installers(true));
             checks
@@ -148,21 +148,6 @@ fn zephyr(folder: &Path, project: &Project, compiler: Option<&Path>) -> Needs {
         first_command: first.is_some().then_some("blinkwright sdk"),
         first,
     }
-}
-
-/// A version of Zephyr that the project asks for and that is not there.
-fn version(id: &str) -> Check {
-    let mut check = Check::sdk("", "build", false, "https://docs.nordicsemi.com");
-    check.name = tools::zephyr_name(id);
-    match sdk::installable(id) {
-        Some(version) => check.setup = Some(Setup::Nordic(version.into())),
-        None => {
-            check.instructions = Some(
-                "Blinkwright cannot install this version. Choose another one in Project settings → Target.",
-            );
-        }
-    }
-    check
 }
 
 /// Projects for CMake or make, and those of other tools.
@@ -314,8 +299,7 @@ fn st_clang() -> Check {
 
 /// The drivers of ST that a starter of Blinkwright copies at the first build.
 fn cube(text: &str) -> Option<Check> {
-    let starters = project::STARTERS.iter().chain(project::hal_starters());
-    let cubes = starters.filter_map(|starter| starter.cube);
+    let cubes = project::starters().filter_map(|starter| starter.cube);
     let mut cubes = cubes.filter(|cube| {
         text.contains(&format!("STM32CUBE_{}_ROOT", cube.family)) && text.contains(cube.version)
     });
@@ -327,6 +311,7 @@ mod tests {
     use std::path::PathBuf;
 
     use super::*;
+    use crate::setup::Setup;
 
     struct Folder(PathBuf);
 
@@ -439,7 +424,7 @@ mod tests {
         let needs = inspect(&app.0, None);
         assert_eq!(needs.checks[0].name, "nRF Connect SDK 2.9.1");
         if !needs.checks[0].found {
-            assert_eq!(needs.checks[0].setup, Some(Setup::Nordic("2.9.1".into())));
+            assert_eq!(needs.checks[0].setup, Some(Setup::Sdk("ncs-2.9.1".into())));
             assert!(needs.missing().count() >= 1);
         }
 

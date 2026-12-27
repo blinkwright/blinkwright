@@ -382,19 +382,6 @@ fn start(folder: &Path) -> io::Result<Stream> {
     }
 }
 
-/// The window of macOS starts the engine from a thread that blocks nearly all
-/// signals, and each new process takes that over: the engine, and all that it
-/// starts. Zephyr's Twister then cannot end QEMU.
-#[cfg(unix)]
-fn listen_to_requests_to_end() {
-    // SAFETY: the set is filled before it is used, and stays in this function.
-    unsafe {
-        let mut none = std::mem::zeroed();
-        libc::sigemptyset(&raw mut none);
-        libc::pthread_sigmask(libc::SIG_SETMASK, &raw const none, std::ptr::null_mut());
-    }
-}
-
 /// Runs the engine if this program was started for that. Returns `None` in a
 /// normal start.
 pub fn run_engine() -> Option<io::Result<()>> {
@@ -413,8 +400,7 @@ pub fn run_engine() -> Option<io::Result<()>> {
         return None;
     }
     let folder = arguments.next()?;
-    #[cfg(unix)]
-    listen_to_requests_to_end();
+    tools::let_signals_through();
     Some(engine::serve(Path::new(&folder)))
 }
 
@@ -440,27 +426,6 @@ mod tests {
         }
         let busy = client.call(&GetStatus {}).unwrap_err();
         assert!(busy.message.contains("pending requests"));
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn what_the_engine_starts_can_be_asked_to_end() {
-        use std::os::unix::process::ExitStatusExt as _;
-        let asked = || {
-            let mut shell = Command::new("/bin/sh");
-            let status = shell.args(["-c", "kill -TERM $$; exit 0"]).status();
-            status.unwrap().signal()
-        };
-        // SAFETY: as above. Only the thread of this test blocks the signal.
-        unsafe {
-            let mut term = std::mem::zeroed();
-            libc::sigemptyset(&raw mut term);
-            libc::sigaddset(&raw mut term, libc::SIGTERM);
-            libc::pthread_sigmask(libc::SIG_BLOCK, &raw const term, std::ptr::null_mut());
-        }
-        assert_eq!(asked(), None);
-        listen_to_requests_to_end();
-        assert_eq!(asked(), Some(libc::SIGTERM));
     }
 
     #[test]

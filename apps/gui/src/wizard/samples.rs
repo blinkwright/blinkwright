@@ -2,6 +2,7 @@
 //! with.
 
 use super::*;
+use crate::busy::busy;
 
 /// More are found by typing.
 const MOST_SHOWN: usize = 30;
@@ -48,12 +49,12 @@ impl Wizard {
 
     pub(super) fn sample_list(&self, cx: &Context<Self>) -> Div {
         let Some(samples) = &self.samples else {
-            return v_flex()
-                .pt_3()
-                .child(muted("Looking for more examples…", cx));
+            return v_flex().pt_3().child(busy("Looking for more examples", cx));
         };
         if samples.is_empty() {
-            return v_flex();
+            let is_new = self.board.as_ref().is_some_and(|board| board.to_install);
+            let hint = "More examples come with the SDK, which the last page installs.";
+            return v_flex().when(is_new, |page| page.pt_3().child(muted(hint, cx)));
         }
         let found = fitting(samples, &self.sample_query.read(cx).value());
         let count = match found.len() {

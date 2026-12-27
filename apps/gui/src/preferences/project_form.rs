@@ -4,6 +4,7 @@ mod commands;
 mod parts;
 mod target;
 
+use crate::busy::busy;
 use crate::question::{self, Tone};
 use api::{
     BoardEntry, BuildProfile, ChipEntry, Failure, Interface, KeepRadio, ListBoards,
@@ -332,8 +333,8 @@ impl ProjectForm {
         )];
         let (ports, note) = match &self.ports {
             Loading::Done(ports) => (ports.as_slice(), None),
-            Loading::Waiting => (&[][..], Some("Looking for ports…".to_owned())),
-            Loading::Failed(why) => (&[][..], Some(why.clone())),
+            Loading::Waiting => (&[][..], Some(busy("Looking for ports", cx))),
+            Loading::Failed(why) => (&[][..], Some(muted(why.clone(), cx))),
         };
         let port = |port: &PortEntry| {
             let place = Some(SharedString::from(port.id.clone()));
@@ -368,7 +369,7 @@ impl ProjectForm {
             .into_any_element()
     }
 
-    fn again_button(&self, note: Option<String>, cx: &mut Context<Self>) -> Div {
+    fn again_button(&self, note: Option<Div>, cx: &mut Context<Self>) -> Div {
         let waits = matches!(self.probes, Loading::Waiting);
         h_flex()
             .pt_2()
@@ -382,7 +383,7 @@ impl ProjectForm {
                     .disabled(waits)
                     .on_click(cx.listener(|this, _, _, cx| this.look_again(cx))),
             )
-            .children(note.map(|note| muted(note, cx)))
+            .children(note)
     }
 
     pub fn probe(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -403,14 +404,16 @@ impl ProjectForm {
         let wrong = !project::probe_fits(&debug.probe, &chip);
         let boards = entries.iter().filter(|(id, ..)| id.contains(':')).count();
         let note = match &self.probes {
-            Loading::Waiting => Some("Looking for probes…".to_owned()),
-            Loading::Failed(why) => Some(why.clone()),
-            Loading::Done(_) if boards == 0 && is_esp => {
-                Some("No probe is connected. Use the port marked USB, not UART.".into())
-            }
-            Loading::Done(_) if boards == 0 => {
-                Some("No J-Link or ST-LINK is connected to this computer.".into())
-            }
+            Loading::Waiting => Some(busy("Looking for probes", cx)),
+            Loading::Failed(why) => Some(muted(why.clone(), cx)),
+            Loading::Done(_) if boards == 0 && is_esp => Some(muted(
+                "No probe is connected. Use the port marked USB, not UART.",
+                cx,
+            )),
+            Loading::Done(_) if boards == 0 => Some(muted(
+                "No J-Link or ST-LINK is connected to this computer.",
+                cx,
+            )),
             Loading::Done(_) => None,
         };
         let list = entries
@@ -678,8 +681,8 @@ impl ProjectForm {
         );
         let (loaders, note) = match &self.loaders {
             Loading::Done(loaders) => (loaders.as_slice(), None),
-            Loading::Waiting => (&[][..], Some("Looking for loaders…".to_owned())),
-            Loading::Failed(why) => (&[][..], Some(why.clone())),
+            Loading::Waiting => (&[][..], Some(busy("Looking for loaders", cx))),
+            Loading::Failed(why) => (&[][..], Some(muted(why.clone(), cx))),
         };
         let (own, others): (Vec<_>, Vec<_>) = loaders.iter().partition(|one| one.for_chip);
         let is_own_file = !chosen.is_empty() && loaders.iter().all(|one| one.name != chosen);
@@ -720,7 +723,7 @@ impl ProjectForm {
                     cx,
                 )))
             })
-            .children(note.map(|note| muted(note, cx).py_2()))
+            .children(note.map(|note| note.py_2()))
             .child(
                 h_flex()
                     .pt_3()

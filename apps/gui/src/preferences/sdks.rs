@@ -1,8 +1,10 @@
 //! The version of Zephyr that builds a project: choose one that is installed,
 //! or install another one.
 
+use crate::busy::{busy, working};
 use std::{
     path::PathBuf,
+    rc::Rc,
     sync::{
         Arc,
         atomic::{AtomicBool, AtomicU64, Ordering},
@@ -23,14 +25,18 @@ use gpui_kit::{
     *,
 };
 
-use super::controls::{muted, row};
+use super::{
+    controls::{muted, row},
+    versions::{Pick, versions_menu},
+};
 use crate::{
     project_file::ProjectFile,
     question::{self, Tone},
 };
 
 struct Installing {
-    version: String,
+    /// Such as `ncs-3.4.3`.
+    id: String,
     bytes: AtomicU64,
     is_cancelled: AtomicBool,
 }
@@ -106,12 +112,12 @@ impl Sdks {
         cx.notify();
     }
 
-    fn install(&mut self, version: &str, cx: &mut Context<Self>) {
+    fn install(&mut self, id: &str, cx: &mut Context<Self>) {
         if self.installing.is_some() {
             return;
         }
         let installing = Arc::new(Installing {
-            version: version.into(),
+            id: id.into(),
             bytes: AtomicU64::new(0),
             is_cancelled: AtomicBool::new(false),
         });
@@ -119,7 +125,7 @@ impl Sdks {
         self.problem = None;
         let (state, target) = (installing.clone(), self.folder.clone());
         let work = cx.background_spawn(async move {
-            tools::install_nordic(&state.version, |bytes| {
+            tools::install_sdk(&state.id, |bytes| {
                 state.bytes.store(bytes, Ordering::Relaxed);
                 !state.is_cancelled.load(Ordering::Relaxed)
             })
@@ -141,7 +147,7 @@ impl Sdks {
                 match result {
                     // It was installed for this project, not for the next one.
                     Ok(_) if this.folder == target => {
-                        this.choose(&format!("ncs-{}", installing.version), cx);
+                        this.choose(&installing.id, cx);
                     }
                     Ok(_) => this.look(cx),
                     Err(_) if installing.is_cancelled.load(Ordering::Relaxed) => {}
@@ -167,7 +173,7 @@ impl Sdks {
             .small()
             .label(label)
             .dropdown_caret(true)
-            .dropdown_menu(move |menu, _, _| {
+            .dropdown_menu(move |menu, window, cx| {
                 let choose = |id: String| {
                     let view = view.clone();
                     move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
@@ -185,19 +191,17 @@ impl Sdks {
                         .on_click(choose(one.id.clone()));
                     menu = menu.item(item);
                 }
-                menu = menu.item(PopupMenuItem::separator());
-                let installable = versions.available.iter().filter(|_| can_install);
-                for version in installable.filter_map(|id| sdk::installable(id)) {
-                    let (view, version) = (view.clone(), version.to_owned());
-                    let label = format!(
-                        "Install nRF Connect SDK {version} ({})",
-                        tools::NORDIC_ON_DISK
-                    );
-                    menu = menu.item(PopupMenuItem::new(label).on_click(move |_, _, cx| {
-                        view.update(cx, |this, cx| this.install(&version, cx));
-                    }));
+                if !can_install || versions.available.is_empty() {
+                    return menu;
                 }
-                menu
+                let view = view.clone();
+                let pick: Pick = Rc::new(move |id, cx| {
+                    view.update(cx, |this, cx| this.install(id, cx));
+                });
+                menu = menu
+                    .item(PopupMenuItem::separator())
+                    .label(format!("Install, {} each", tools::SDK_ON_DISK));
+                versions_menu(menu, &versions.available, &pick, window, cx)
             })
     }
 
@@ -216,21 +220,18 @@ impl Sdks {
             ),
         };
         let is_there = versions.installed.iter().any(|one| one.id == *id);
-        let button = match (is_there, sdk::installable(id)) {
-            (true, _) => Some(("Use this version".to_owned(), None)),
-            (false, Some(version)) => Some((
-                format!("Install ({} on the disk)", tools::NORDIC_ON_DISK),
-                Some(version.to_owned()),
-            )),
-            (false, None) => None,
+        let label = match (is_there, sdk::installable(id)) {
+            (true, _) => Some("Use this version".to_owned()),
+            (false, true) => Some(format!("Install ({} on the disk)", tools::SDK_ON_DISK)),
+            (false, false) => None,
         };
         let id = id.to_owned();
-        let button = button.map(|(label, version)| {
+        let button = label.map(|label| {
             let button = Button::new("wanted-zephyr").small().primary().label(label);
             h_flex().child(
-                button.on_click(cx.listener(move |this, _, _, cx| match &version {
-                    Some(version) => this.install(version, cx),
-                    None => this.choose(&id, cx),
+                button.on_click(cx.listener(move |this, _, _, cx| match is_there {
+                    true => this.choose(&id, cx),
+                    false => this.install(&id, cx),
                 })),
             )
         });
@@ -265,12 +266,12 @@ fn advice(versions: &Versions) -> Option<Advice<'_>> {
 
 fn progress(installing: &Arc<Installing>, cx: &App) -> Div {
     let bytes = installing.bytes.load(Ordering::Relaxed);
-    let percent = (bytes as f32 * 100. / tools::NORDIC_SIZE as f32).min(100.);
+    let percent = (bytes as f32 * 100. / tools::SDK_SIZE as f32).min(100.);
     let cancel = installing.clone();
-    let about = format!("Installing nRF Connect SDK {}", installing.version);
+    let about = format!("Installing {}", tools::zephyr_name(&installing.id));
     v_flex()
         .gap_1()
-        .child(div().text_sm().child(about))
+        .child(working(about).text_sm())
         .child(
             h_flex()
                 .gap_3()
@@ -299,7 +300,7 @@ fn progress(installing: &Arc<Installing>, cx: &App) -> Div {
 impl Render for Sdks {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let Some(versions) = &self.versions else {
-            return v_flex().child(muted("Looking for versions of Zephyr…", cx));
+            return v_flex().child(busy("Looking for versions of Zephyr", cx));
         };
         let danger = cx.theme().danger;
         let problem = self.problem.clone();

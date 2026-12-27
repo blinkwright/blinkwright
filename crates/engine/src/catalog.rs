@@ -361,10 +361,7 @@ fn cube_version(database: &Path) -> Option<String> {
 
 pub fn chips(folder: &Path) -> Vec<ChipEntry> {
     let mut catalog = Catalog::default();
-    for starter in project::STARTERS {
-        catalog.starter(*starter);
-    }
-    for starter in project::hal_starters() {
+    for starter in project::starters() {
         catalog.starter(*starter);
     }
     for chip in project::ESP_CHIPS {
@@ -541,7 +538,16 @@ passed = ["program", "verify", "step"]
     fn reviewed_ranges_survive_conflicting_vendor_totals() {
         let mut catalog = Catalog::default();
         let hal = project::starter("nucleo-f401re-hal").unwrap();
-        for starter in project::STARTERS.iter().chain([hal]) {
+        let bare = [
+            "stm32f031k6",
+            "stm32f401cc",
+            "stm32f401ce",
+            "stm32f401re",
+            "stm32f407vg",
+            "stm32f446re",
+        ];
+        let bare = bare.map(|id| project::starter(id).unwrap());
+        for starter in bare.into_iter().chain([hal]) {
             catalog.starter(*starter);
         }
         catalog.cube(r#"<Family>

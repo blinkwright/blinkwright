@@ -61,6 +61,8 @@ pub struct Session {
     connection: Option<Connection>,
     connected_at: Option<Instant>,
     building: bool,
+    /// Somebody else builds, or this window did before it was closed.
+    other_build: bool,
     /// Writes the program without debugging.
     writing: bool,
     serial: SerialState,
@@ -127,6 +129,7 @@ impl Session {
             connection: None,
             connected_at: None,
             building: false,
+            other_build: false,
             writing: false,
             serial: SerialState::default(),
             updating: None,
@@ -192,11 +195,11 @@ impl Session {
 
     /// Building or connecting, so nothing else can start.
     pub fn is_busy(&self) -> bool {
-        self.building || self.writing || matches!(self.state, State::Busy { .. })
+        self.is_building() || self.writing || matches!(self.state, State::Busy { .. })
     }
 
     pub fn is_building(&self) -> bool {
-        self.building
+        self.building || self.other_build
     }
 
     #[cfg(test)]
@@ -236,6 +239,7 @@ impl Session {
             self.lost();
             self.last_build = None;
             self.building = false;
+            self.other_build = false;
             self.writing = false;
             self.serial = SerialState::default();
             self.serial_text.clear();
@@ -298,6 +302,7 @@ impl Session {
                 self.sent_breakpoints = 0;
                 self.changes = 0;
                 self.own_number = None;
+                self.other_build = false;
                 self.ask(
                     Introduce {
                         name: "the window".into(),
@@ -314,6 +319,12 @@ impl Session {
                     GetStatus {},
                     |this, result, cx| {
                         if let Ok(status) = result {
+                            if status.building {
+                                this.other_build = true;
+                                let text = "A build that began earlier is still running.\n";
+                                this.output.push_line(text, None);
+                                cx.notify();
+                            }
                             this.connected(status.connection, cx);
                             if this.changes == 0 && status.state != State::Disconnected {
                                 this.state_changed(status.state, cx);
@@ -463,6 +474,15 @@ impl Session {
             Event::Updating(progress) => self.updating = Some(progress),
             Event::Received(output) => self.serial_text.push(&output.text, None),
             Event::Output(output) => self.output.push(&output.text, None),
+            Event::Building => self.other_build = true,
+            Event::Built(report) => {
+                self.other_build = false;
+                self.last_build = Some(report.clone());
+                // A failure of somebody else must not move the user to another file.
+                if report.success {
+                    cx.emit(SessionEvent::Built(report));
+                }
+            }
             Event::Action(action) if self.is_other(&action.by) => {
                 let line = format!("{} {}", action.by.name, action.what);
                 self.output
@@ -483,6 +503,7 @@ impl Session {
             Event::Closed => {
                 self.engine = Engine::Off;
                 self.building = false;
+                self.other_build = false;
                 self.writing = false;
                 self.serial = SerialState::default();
                 self.lost();

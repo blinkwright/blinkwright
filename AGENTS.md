@@ -34,7 +34,7 @@ cargo xtask package                             # package of this system in targ
 cargo xtask check                               # before every commit
 cargo xtask features                            # after a change of features.toml
 cargo xtask hardware                            # after a change of hardware.toml
-cargo xtask boards                              # compares the list of ST's boards with ST's files
+cargo xtask boards                              # compares the lists of boards with ST, Zephyr, Nordic and the Pico SDK
 cargo xtask projects                            # opens and builds real projects from GitHub, see projects.toml
 cargo xtask clean                               # when target/debug takes too much space
 blinkwright -C firmware/boards/f446re test-board   # tests a real board
@@ -67,7 +67,8 @@ The interface is what makes Blinkwright better than other IDEs, so clarity comes
 - What the user looks for has the strongest contrast. Grey is for names and hints that can be skipped.
 - A button says what it does. It is red only if something is lost, and then Enter does not choose it.
 - The colour of the main button belongs to the next step, and there is one at most. `Close`, `Cancel` and `Back` never have it.
-- A button has no dots at its end. They stay in menus, and in texts that say what is going on, such as `Checking…`.
+- A button has no dots at its end. They stay in menus.
+- What is going on, such as reading or installing, has the turning hourglass of `apps/gui/src/busy.rs` and no dots: `busy` or `working` for a line, `Page::busy` at the bottom of a page, `Tone::Busy` for a note.
 - Only a button of the kinds in `Act` of `pages.rs` has an icon beside its word: add, build, choose a file, install, remove, open a website. A new kind goes there first. What stands in each line, such as `Change size`, has none, except `Remove`.
 - Look at a picture in the dark and in the light theme before it is done.
 
@@ -142,7 +143,7 @@ The interface is what makes Blinkwright better than other IDEs, so clarity comes
 - macOS kills every new process of a program that was overwritten in place while it ran, also after it ended. The J-Link helper then dies at once. Replace a program with a new file and a rename, as `assemble` in `xtask/src/app.rs` does.
 - SEGGER's functions have nearly the same names: `JLINKARM_GetNumBPs` counts the breakpoints that are set, not the free ones.
 - An engine keeps running after its window or command ends. Stop the old one after a new build, or it still answers: `pkill -f "blinkwright engine"` and `pkill -f "blinkwright-gui engine"`.
-- The window of macOS starts the engine from a thread that blocks `SIGTERM`, and each program below takes that over. `ps` does not show it, only `pthread_sigmask` inside the process does. Twister then could not end QEMU, which stayed with a whole core. `listen_to_requests_to_end` in `crates/client` corrects it for the engine and all below it. Up to 0.4.0, only `pkill -9` ends the engine of the window.
+- The window of macOS works on threads that block nearly all signals, and each program that they start takes that over. `ps` does not show it, only `pthread_sigmask` inside the process does. Without `SIGCHLD`, `cmake_host_system_information` of CMake waits forever for `sw_vers`, so builds with Zephyr stood still after `Board:`. Without `SIGTERM`, Twister could not end QEMU, which stayed with a whole core. `let_signals_through` in `crates/tools` corrects it for the engine, and in the window where Git, clangd, STM32CubeMX, analyses and installations start. `tools::background` calls it too. Call it on the same thread before a new place starts a program. Tests from a terminal do not show the problem. Up to 0.4.0, only `pkill -9` ends the engine of the window.
 - `blinkwright run --wait` waits forever if the program never stops. Scripts need a time limit.
 - An icon that is not listed in `icon_assets!` of `apps/gui/src/assets.rs` stays invisible, without a word.
 - A hidden dialog still has its `debug_bounds`, only its content has none. Tests that look whether a dialog is seen ask for something inside it.
@@ -165,6 +166,7 @@ The interface is what makes Blinkwright better than other IDEs, so clarity comes
 - Zephyr 3.7 writes `passed` into `twister.json` also for tests that it only built. Look at `runnable`. Only Zephyr 4.5 and newer know `tests.yaml`, the older ones want `testcase.yaml`.
 - Ninja gives each of its commands a process group of its own, so killing the group of a build leaves them. See `stop_tree` in `crates/engine/src/build.rs`.
 - The test with Twister is skipped until `blinkwright tests run` has installed its packages once.
+- Sysbuild, which the nRF Connect SDK always uses, looks for the board before it reads `CMakeLists.txt` of the project. `BOARD_ROOT` in there is enough only for Zephyr alone. `needs_root` in `crates/project/src/zephyr/board` lets each build name the folder as a variable too. Try boards of a project with both.
 - `west build --sysbuild` changes nothing in a build folder that was made without it, and says nothing. Only `-p always` does. See `west` in `crates/project/src/profiles.rs`.
 - Sysbuild hands `<program>_SNIPPET` and the like to its programs only once. A plain `set` in `sysbuild.cmake` does nothing, only `CACHE STRING "" FORCE` does, and only in a new build folder. See `is_sysbuild_newer` in `crates/engine/src/build.rs`.
 - Neither Arm's nor Espressif's compiler can build for the small core of an nRF54L (`rv32emc`, `ilp32e`). And if the main program does not switch the core on, its program is written and never runs, without an error. See `never_started` in `crates/project/src/zephyr/images.rs`.
@@ -199,5 +201,6 @@ The interface is what makes Blinkwright better than other IDEs, so clarity comes
 - Tests of the window that let the emulated chip run must not use `run_until_parked`, `simulate_input` or `advance_clock`. Samples can arrive faster than a slow computer draws them, and it never returns. Use `settle` and `press`.
 - `west packages pip --install` fails on Linux without a C compiler and the headers of Python. It also brings what checks Zephyr itself. See `ZEPHYR_PACKAGES` in `crates/tools/src/platforms.rs`.
 - Espressif's emulator needs SDL2 on Linux, also without a picture. `idf_tools.py` deletes it again if it does not start, so the library comes first. See `crates/tools/src/linux.rs`.
+- Zephyr's compilers before 1.0, as in the nRF Connect SDK up to 3.3, are set up with `wget`, which no Mac has. A small script with `curl` takes its place, see `stand_in_for_wget` in `crates/tools/src/platforms.rs`. After a change there, install an old version too, not only the newest.
 - `west sdk install` ignores `-d` if it finds the same version of the compiler anywhere, on Windows also through the registry. `HiddenList` in `crates/tools/src/platforms.rs` hides them during an installation.
 - GitHub does not count a check that was started by hand for the rule of a branch, and maintainers get past the rule with only a remark in the output of `git push`. Push to a branch `check/...`, and it comes to `main` by itself, see [decision 30](docs/decisions.md#30-what-comes-to-main-has-passed-on-all-systems).

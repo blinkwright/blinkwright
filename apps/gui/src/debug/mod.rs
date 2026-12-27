@@ -52,6 +52,12 @@ fn text_note(text: impl Into<SharedString>, cx: &App) -> AnyElement {
         .into_any_element()
 }
 
+/// The same while the chip is asked.
+fn busy_note(cx: &App) -> AnyElement {
+    let line = crate::busy::busy("Reading", cx).px_4();
+    line.text_size(px(12.5)).into_any_element()
+}
+
 pub(crate) fn mono(cx: &App) -> SharedString {
     cx.theme().mono_font_family.clone()
 }

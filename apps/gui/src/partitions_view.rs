@@ -688,7 +688,7 @@ impl PartitionsView {
         };
         let page = page.details(cx).fill(self.main_page(all, cx));
         match self.waits {
-            true => page.left("Checking…"),
+            true => page.busy("Checking"),
             false => page,
         }
     }
@@ -772,7 +772,7 @@ impl Render for PartitionsView {
             (None, Some(all)) => self.overview(all, cx),
             (None, None) => {
                 let page = pages::Page::new("Partitions of the flash");
-                return pages::unread(page, "Reading the partitions…", &self.problem, cx);
+                return pages::unread(page, "Reading the partitions", &self.problem, cx);
             }
         };
         let warnings = self.partitions.iter().flat_map(|all| &all.warnings);

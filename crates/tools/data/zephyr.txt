@@ -1,0 +1,1464 @@
+# zephyr-4.5.1, ncs-3.4.3
+32f967_dv	ELAN EM32F967	em32f967	Elan Microelectronic	elan	arm	536	272	-	0	zephyr-4.4
+3r_tnh_sensor_lite	ThirdReality Temperature and Humidity Sensor Lite	bl704l10q2iw	Bouffalo Lab	thirdreality	riscv	1008	80	light	3	zephyr-4.4
+96b_aerocore2	Aerocore2	stm32f427xx	STMicroelectronics	96boards	arm	2048	256	light	0	zephyr-4.1
+96b_argonkey	Argonkey	stm32f412cx	STMicroelectronics	96boards	arm	1024	256	light	3	zephyr-4.1
+96b_avenger96	Avenger96	stm32mp157cxx	STMicroelectronics	96boards	arm	64	256	light	0	zephyr-4.1
+96b_carbon/nrf51822	Carbon	nrf51822	Nordic Semiconductor	96boards	arm	256	32	-	1	zephyr-4.1,ncs-2.8
+96b_carbon/stm32f401xe	Carbon	stm32f401xe	STMicroelectronics	96boards	arm	512	96	light	1	zephyr-4.1
+96b_meerkat96/mcimx7d/m4	Meerkat96	mcimx7d	NXP	96boards	arm	32	32	light	0	zephyr-4.1
+96b_neonkey	Neonkey	stm32f411xe	STMicroelectronics	96boards	arm	512	128	light	1	zephyr-4.1
+96b_nitrogen	Nitrogen	nrf52832	Nordic Semiconductor	96boards	arm	512	64	light	3	zephyr-4.1,ncs-2.8
+96b_stm32_sensor_mez	STM32 Sensor Mezzanine	stm32f446xx	STMicroelectronics	96boards	arm	0	0	light	0	zephyr-4.1
+96b_wistrio	WisTrio	stm32l151xba	STMicroelectronics	96boards	arm	128	16	light	0	zephyr-4.1
+acn52832	acn52832	nrf52832	Nordic Semiconductor	aconno	arm	512	64	light	0	zephyr-4.1,ncs-2.8
+acp_6_0_adsp/acp_6_0	ACP 6.0 Xtensa Audio DSP	acp_6_0	AMD	amd	xtensa	0	0	-	0	zephyr-4.1
+actinius_icarus@1.4.0/nrf9160	Icarus	nrf9160	Nordic Semiconductor	actinius	arm	256	88	light	0	zephyr-4.1,ncs-2.8
+actinius_icarus@1.4.0/nrf9160/ns	Icarus	nrf9160	Nordic Semiconductor	actinius	arm	192	128	light	0	zephyr-4.1,ncs-2.8
+actinius_icarus@2.0.0/nrf9160	Icarus	nrf9160	Nordic Semiconductor	actinius	arm	256	88	light	0	zephyr-4.1,ncs-2.8
+actinius_icarus@2.0.0/nrf9160/ns	Icarus	nrf9160	Nordic Semiconductor	actinius	arm	192	128	light	0	zephyr-4.1,ncs-2.8
+actinius_icarus_bee/nrf9160	Icarus Bee	nrf9160	Nordic Semiconductor	actinius	arm	256	88	light	1	zephyr-4.1,ncs-2.8
+actinius_icarus_bee/nrf9160/ns	Icarus Bee	nrf9160	Nordic Semiconductor	actinius	arm	192	128	light	0	zephyr-4.1,ncs-2.8
+actinius_icarus_som/nrf9160	Icarus SoM	nrf9160	Nordic Semiconductor	actinius	arm	256	88	-	0	zephyr-4.1,ncs-2.8
+actinius_icarus_som/nrf9160/ns	Icarus SoM	nrf9160	Nordic Semiconductor	actinius	arm	192	128	-	0	zephyr-4.1,ncs-2.8
+actinius_icarus_som_dk/nrf9160	Icarus SoM DK	nrf9160	Nordic Semiconductor	actinius	arm	256	88	light	0	zephyr-4.1,ncs-2.8
+actinius_icarus_som_dk/nrf9160/ns	Icarus SoM DK	nrf9160	Nordic Semiconductor	actinius	arm	192	128	light	0	zephyr-4.1,ncs-2.8
+ad_swiot1l_sl	AD-SWIOT1L-SL	max32650	Analog Devices	adi	arm	3072	32	light	0	zephyr-4.1
+adafruit_feather_adalogger_rp2040	Feather RP2040 Adalogger	rp2040	Raspberry Pi	adafruit	arm	8192	264	light	0	zephyr-4.3
+adafruit_feather_canbus_rp2040	Feather RP2040 CAN bus	rp2040	Raspberry Pi	adafruit	arm	8192	264	light	0	zephyr-4.3
+adafruit_feather_esp32/esp32/appcpu	Adafruit Feather ESP32	esp32	Espressif	adafruit	xtensa	0	0	-	0	zephyr-4.3
+adafruit_feather_esp32/esp32/procpu	Adafruit Feather ESP32	esp32	Espressif	adafruit	xtensa	0	0	-	1	zephyr-4.3
+adafruit_feather_esp32c6/esp32c6/hpcore	Adafruit Feather ESP32C6	esp32c6	Espressif	adafruit	riscv	0	0	light	0	zephyr-4.5
+adafruit_feather_esp32c6/esp32c6/lpcore	Adafruit Feather ESP32C6	esp32c6	Espressif	adafruit	riscv	0	0	light	0	zephyr-4.5
+adafruit_feather_esp32s2@B	Adafruit Feather ESP32S2	esp32s2	Espressif	adafruit	xtensa	0	0	light	1	zephyr-4.2
+adafruit_feather_esp32s2@C	Adafruit Feather ESP32S2	esp32s2	Espressif	adafruit	xtensa	0	0	light	1	zephyr-4.2
+adafruit_feather_esp32s2_tft	Adafruit Feather ESP32S2 TFT	esp32s2	Espressif	adafruit	xtensa	0	0	light	4	zephyr-4.2
+adafruit_feather_esp32s2_tft_reverse/esp32s2	Adafruit Feather ESP32S2 TFT Reverse	esp32s2	Espressif	adafruit	xtensa	0	0	light	4	zephyr-4.2
+adafruit_feather_esp32s3/esp32s3/appcpu	Adafruit Feather ESP32S3	esp32s3	Espressif	adafruit	xtensa	0	0	light	0	zephyr-4.2
+adafruit_feather_esp32s3/esp32s3/procpu	Adafruit Feather ESP32S3	esp32s3	Espressif	adafruit	xtensa	0	0	light	2	zephyr-4.2
+adafruit_feather_esp32s3_tft/esp32s3/appcpu	Adafruit Feather ESP32S3 TFT	esp32s3	Espressif	adafruit	xtensa	0	0	light	0	zephyr-4.2
+adafruit_feather_esp32s3_tft/esp32s3/procpu	Adafruit Feather ESP32S3 TFT	esp32s3	Espressif	adafruit	xtensa	0	0	light	1	zephyr-4.2
+adafruit_feather_esp32s3_tft_reverse/esp32s3/appcpu	Adafruit ESP32-S3 Reverse TFT Feather	esp32s3	Espressif	adafruit	xtensa	0	0	light	0	zephyr-4.2
+adafruit_feather_esp32s3_tft_reverse/esp32s3/procpu	Adafruit ESP32-S3 Reverse TFT Feather	esp32s3	Espressif	adafruit	xtensa	0	0	light	3	zephyr-4.2
+adafruit_feather_m0_basic_proto	Feather M0 Basic Proto	samd21g18a	Microchip	adafruit	arm	232	32	light	1	zephyr-4.1
+adafruit_feather_m0_lora	Feather M0 LoRa	samd21g18a	Microchip	adafruit	arm	232	32	light	0	zephyr-4.1
+adafruit_feather_m4_express	Feather M4 Express	samd51j19a	Microchip	adafruit	arm	512	192	light	0	zephyr-4.1
+adafruit_feather_nrf52840/nrf52840	Feather nRF52840 (Express, Sense)	nrf52840	Nordic Semiconductor	adafruit	arm	0	0	light	0	zephyr-4.1,ncs-2.8
+adafruit_feather_nrf52840/nrf52840/sense	Feather nRF52840 (Express, Sense)	nrf52840	Nordic Semiconductor	adafruit	arm	0	0	light	1	zephyr-4.1,ncs-2.8
+adafruit_feather_nrf52840/nrf52840/sense/uf2	Feather nRF52840 (Express, Sense)	nrf52840	Nordic Semiconductor	adafruit	arm	0	0	light	0	zephyr-4.1,ncs-2.8
+adafruit_feather_nrf52840/nrf52840/uf2	Feather nRF52840 (Express, Sense)	nrf52840	Nordic Semiconductor	adafruit	arm	0	0	light	0	zephyr-4.1,ncs-2.8
+adafruit_feather_propmaker_rp2040	RP2040 Prop-Maker Feather	rp2040	Raspberry Pi	adafruit	arm	8192	264	light	1	zephyr-4.4
+adafruit_feather_rfm95_rp2040	Feather RP2040 RFM95 Lora	rp2040	Raspberry Pi	adafruit	arm	8192	264	light	0	zephyr-4.3
+adafruit_feather_rp2040	Feather RP2040	rp2040	Raspberry Pi	adafruit	arm	8192	264	light	0	zephyr-4.3
+adafruit_feather_scorpio_rp2040	RP2040 Scorpio Feather	rp2040	Raspberry Pi	adafruit	arm	8192	264	light	0	zephyr-4.4
+adafruit_feather_stm32f405	Feather STM32F405 Express	stm32f405xx	STMicroelectronics	adafruit	arm	1024	128	light	1	zephyr-4.1
+adafruit_grand_central_m4_express	Grand Central M4 Express	samd51p20a	Microchip	adafruit	arm	1024	256	light	0	zephyr-4.1
+adafruit_itsybitsy/nrf52840	ItsyBitsy nRF52840	nrf52840	Nordic Semiconductor	adafruit	arm	1024	256	light	0	zephyr-4.1,ncs-2.8
+adafruit_itsybitsy_m4_express	ItsyBitsy M4 Express	samd51g19a	Microchip	adafruit	arm	512	192	light	0	zephyr-4.1
+adafruit_itsybitsy_rp2040	Itsybitsy RP2040	rp2040	Raspberry Pi	adafruit	arm	8192	264	light	0	zephyr-4.3
+adafruit_kb2040	KB2040	rp2040	Raspberry Pi	adafruit	arm	8192	264	-	0	zephyr-4.1
+adafruit_macropad_rp2040	Adafruit MacroPad RP2040	rp2040	Raspberry Pi	adafruit	arm	8192	264	light	0	zephyr-4.1
+adafruit_metro_rp2040	Metro RP2040	rp2040	Raspberry Pi	adafruit	arm	16384	264	light	0	zephyr-4.3
+adafruit_metro_rp2350/rp2350b/m33_0	Adafruit Metro RP2350	rp2350b	Raspberry Pi	adafruit	arm	16384	520	light	0	zephyr-4.5
+adafruit_qt_py_esp32s3/esp32s3/appcpu	QT Py ESP32-S3	esp32s3	Espressif	adafruit	xtensa	0	0	-	0	zephyr-4.1
+adafruit_qt_py_esp32s3/esp32s3/procpu	QT Py ESP32-S3	esp32s3	Espressif	adafruit	xtensa	0	0	-	1	zephyr-4.1
+adafruit_qt_py_esp32s3@psram/esp32s3/appcpu	QT Py ESP32-S3	esp32s3	Espressif	adafruit	xtensa	0	0	-	0	zephyr-4.1
+adafruit_qt_py_esp32s3@psram/esp32s3/procpu	QT Py ESP32-S3	esp32s3	Espressif	adafruit	xtensa	0	0	-	0	zephyr-4.1
+adafruit_qt_py_rp2040	QT Py RP2040	rp2040	Raspberry Pi	adafruit	arm	8192	264	-	1	zephyr-4.1
+adafruit_trinket_m0	Trinket M0	samd21e18a	Microchip	adafruit	arm	256	32	light	0	zephyr-4.1
+adafruit_trinkey_qt2040	Trinkey QT2040	rp2040	Raspberry Pi	adafruit	arm	8192	264	-	0	zephyr-4.3
+adafruit_trrs_trinkey	TRRS Trinkey	samd21e18a	Microchip	adafruit	arm	256	32	-	0	zephyr-4.5
+adi_eval_adin1110ebz	EVAL-ADIN1110EVB Evaluation board	stm32l4s5xx	STMicroelectronics	adi	arm	2048	192	light	2	zephyr-4.1
+adi_eval_adin1140d1z/max32690/m4	EVAL-ADIN1140D1Z	max32690	Analog Devices	adi	arm	3072	128	light	2	zephyr-4.5
+adi_eval_adin2111d1z/max32690/m4	EVAL-ADIN2111D1Z	max32690	Analog Devices	adi	arm	3072	1024	light	0	zephyr-4.4
+adi_eval_adin2111ebz	EVAL-ADIN2111EVB Evaluation board	stm32l4s5xx	STMicroelectronics	adi	arm	2048	192	light	0	zephyr-4.1
+adi_sdp_k1	SDP-K1	stm32f469xx	STMicroelectronics	adi	arm	2048	320	light	0	zephyr-4.1
+adp_xc7k/ae350	ADP-XC7K AE350	ae350	Andes Technology	andestech	riscv	0	512	light	3	zephyr-4.1
+adp_xc7k/ae350/clic	ADP-XC7K AE350	ae350	Andes Technology	andestech	riscv	0	512	light	1	zephyr-4.3
+ai_m61_32s_kit	Ai-Thinker M61-32S development board	bl618m05q2i	Bouffalo Lab	aithinker	riscv	0	480	light	3	zephyr-4.4
+ai_m62_12f_kit	Ai-Thinker M62-12F development board	bl616c50q2i	Bouffalo Lab	aithinker	riscv	0	480	light	4	zephyr-4.4
+ai_m64p_32s_kit	Ai-Thinker M64P-32S Development Board	bl616cl4855	Bouffalo Lab	aithinker	riscv	0	384	light	0	zephyr-4.5
+ai_wb2_12f_kit	Ai-Thinker WB2-12F development board	bl602c00q2i	Bouffalo Lab	aithinker	riscv	0	176	light	4	zephyr-4.4
+aik_ra8d1	RA8D1 AI Kit Development Platform	r7fa8d1bhecbd	Renesas	renesas	arm	2048	1024	light	0	zephyr-4.4
+aipi_eyes_s2	AiPi-Eyes-S2 Multi-Functional Development Board	bl618m05q2i	Bouffalo Lab	aithinker	riscv	0	480	-	1	zephyr-4.5
+aipi_eyes_s2/bl618m05q2i	AiPi-Eyes-S2 Multi-Functional Development Board	bl618m05q2i	Bouffalo Lab	aithinker	riscv	2040	480	-	0	zephyr-4.5
+am243x_evm/am2434/m4	TI AM243x-EVM	am2434	Texas Instruments	ti	arm	0	192	light	0	zephyr-4.2
+am243x_evm/am2434/r5f0_0	TI AM243x-EVM	am2434	Texas Instruments	ti	arm	0	256	light	1	zephyr-4.2
+am62x_m4_bl350/am6254/m4	BLIIoT ARMxy BL350 AM62x M4	am6254	Texas Instruments	bliiot	arm	0	192	-	0	zephyr-4.5
+apard32690/max32690/m4	AD-APARD32690-SL	max32690	Analog Devices	adi	arm	3072	128	light	8	zephyr-4.1
+apard32690/max32690/rv32	AD-APARD32690-SL	max32690	Analog Devices	adi	riscv	96	128	light	1	zephyr-4.5
+apex_pro_mini	Apex Pro Mini	stm32l412xx	STMicroelectronics	steelseries	arm	64	40	light	0	zephyr-4.3
+apollo2_evb	Apollo2 EVB	apollo2	Ambiq	ambiq	arm	1024	256	-	0	zephyr-4.3
+apollo3_evb	Apollo3 Blue EVB	apollo3_blue	Ambiq	ambiq	arm	976	384	light	6	zephyr-4.1
+apollo3p_evb	Apollo3 Blue Plus EVB	apollo3p_blue	Ambiq	ambiq	arm	2000	768	light	9	zephyr-4.1
+apollo4p_blue_kxr_evb	Apollo4 Blue Plus KXR EVB	apollo4p_blue	Ambiq	ambiq	arm	1952	2816	light	5	zephyr-4.1
+apollo4p_evb	Apollo4P EVB	apollo4p	Ambiq	ambiq	arm	1952	2816	light	6	zephyr-4.1
+apollo510_evb	Apollo510 SOC Evaluation Board	apollo510	Ambiq	ambiq	arm	4096	3072	light	12	zephyr-4.2
+arduino_due	Arduino Due	sam3x8e	Microchip	arduino	arm	512	96	light	4	zephyr-4.1
+arduino_giga_r1/stm32h747xx/m4	Arduino GIGA R1 WiFi	stm32h747xx	STMicroelectronics	arduino	arm	1024	288	light	0	zephyr-4.1
+arduino_giga_r1/stm32h747xx/m7	Arduino GIGA R1 WiFi	stm32h747xx	STMicroelectronics	arduino	arm	1024	512	light	3	zephyr-4.1
+arduino_mkrzero	Arduino MKR Zero	samd21g18a	Microchip	arduino	arm	256	32	light	0	zephyr-4.1
+arduino_nano_33_ble	Arduino Nano 33 BLE (Sense)	nrf52840	Nordic Semiconductor	arduino	arm	0	0	light	0	ncs-2.8
+arduino_nano_33_ble/nrf52840/sense	Arduino Nano 33 BLE (Sense)	nrf52840	Nordic Semiconductor	arduino	arm	0	0	light	0	ncs-3.1
+arduino_nano_33_ble@rev1	Arduino Nano 33 BLE (Sense)	nrf52840	Nordic Semiconductor	arduino	arm	0	0	light	0	zephyr-4.5
+arduino_nano_33_ble@rev1/nrf52840/sense	Arduino Nano 33 BLE (Sense)	nrf52840	Nordic Semiconductor	arduino	arm	0	0	light	0	zephyr-4.5
+arduino_nano_33_ble@rev2	Arduino Nano 33 BLE (Sense)	nrf52840	Nordic Semiconductor	arduino	arm	0	0	light	0	zephyr-4.5
+arduino_nano_33_ble@rev2/nrf52840/sense	Arduino Nano 33 BLE (Sense)	nrf52840	Nordic Semiconductor	arduino	arm	0	0	light	0	zephyr-4.5
+arduino_nano_33_iot	Arduino Nano 33 IOT	samd21g18a	Microchip	arduino	arm	256	32	light	0	zephyr-4.1
+arduino_nano_connect	Arduino Nano RP2040 Connect	rp2040	Raspberry Pi	arduino	arm	16384	264	light	0	zephyr-4.5
+arduino_nano_matter	Arduino Nano Matter	mgm240sd22vna	Silicon Labs	arduino	arm	1536	256	light	1	zephyr-4.2
+arduino_nano_r4	Arduino Nano R4	r7fa4m1ab3cfm	Renesas	arduino	arm	0	32	light	0	zephyr-4.5
+arduino_nesso_n1/esp32c6/hpcore	Arduino Nesso N1	esp32c6	Espressif	arduino	riscv	0	0	-	0	zephyr-4.5
+arduino_nesso_n1/esp32c6/lpcore	Arduino Nesso N1	esp32c6	Espressif	arduino	riscv	0	0	-	0	zephyr-4.5
+arduino_nicla_sense_me	Arduino Nicla Sense ME	nrf52832	Nordic Semiconductor	arduino	arm	512	64	-	1	zephyr-4.1,ncs-2.8
+arduino_nicla_vision/stm32h747xx/m4	Arduino Nicla Vision	stm32h747xx	STMicroelectronics	arduino	arm	1024	288	light	0	zephyr-4.1
+arduino_nicla_vision/stm32h747xx/m7	Arduino Nicla Vision	stm32h747xx	STMicroelectronics	arduino	arm	1024	512	light	3	zephyr-4.1
+arduino_opta/stm32h747xx/m4	Arduino OPTA	stm32h747xx	STMicroelectronics	arduino	arm	512	288	light	0	zephyr-4.1
+arduino_opta/stm32h747xx/m7	Arduino OPTA	stm32h747xx	STMicroelectronics	arduino	arm	768	512	light	5	zephyr-4.1
+arduino_portenta_c33	Arduino Portenta C33	r7fa6m5bh3cfc	Renesas	arduino	arm	2048	512	light	0	zephyr-4.2
+arduino_portenta_h7/stm32h747xx/m4	Arduino Portenta H7	stm32h747xx	STMicroelectronics	arduino	arm	1024	288	light	0	zephyr-4.1
+arduino_portenta_h7@1.0.0/stm32h747xx/m7	Arduino Portenta H7	stm32h747xx	STMicroelectronics	arduino	arm	1024	512	light	0	zephyr-4.2
+arduino_portenta_h7@4.10.0/stm32h747xx/m7	Arduino Portenta H7	stm32h747xx	STMicroelectronics	arduino	arm	1024	512	light	0	zephyr-4.2
+arduino_uno_q	Arduino UNO Q	stm32u585xx	STMicroelectronics	arduino	arm	2048	786	light	5	zephyr-4.3
+arduino_uno_r4@minima	Arduino UNO R4 Minima/WiFi	r7fa4m1ab3cfm	Renesas	arduino	arm	0	32	-	0	zephyr-4.2
+arduino_uno_r4@wifi	Arduino UNO R4 Minima/WiFi	r7fa4m1ab3cfm	Renesas	arduino	arm	0	32	-	0	zephyr-4.2
+arduino_zero	Arduino/Genuino Zero	samd21g18a	Microchip	arduino	arm	256	32	light	1	zephyr-4.1
+aries_v3	ARIES v3.0 Development Board	thejas32	Centre for Development of Advanced Computing	cdac	riscv	0	256	light	0	zephyr-4.5
+armfly_stm32h743xih6	Armfly STM32H743XIH6	stm32h743xx	STMicroelectronics	armfly	arm	2048	512	-	0	zephyr-4.5
+art_pi	ART-Pi	stm32h750xx	STMicroelectronics	ruiside	arm	128	1024	light	0	zephyr-4.3
+art_pi2	ART-Pi2	stm32h7r7xx	STMicroelectronics	ruiside	arm	64	640	light	0	zephyr-4.2
+arty_a7/designstart_fpga_cortex_m1	Arty	designstart_fpga_cortex_m1	Arm	digilent	arm	64	32	-	0	zephyr-4.1
+arty_a7/designstart_fpga_cortex_m3	Arty	designstart_fpga_cortex_m3	Arm	digilent	arm	32	32	-	0	zephyr-4.1
+ast1030_evb	AST1030_EVB	ast1030	ASPEED Technology	aspeed	arm	1024	768	-	0	zephyr-4.1
+az3166_iotdevkit	AZ3166 MXChip IoT DevKit	stm32f412rx	STMicroelectronics	mxchip	arm	0	0	light	0	zephyr-4.1
+b_g474e_dpow1	B-G474E-DPOW1 Discovery	stm32g474xx	STMicroelectronics	st	arm	512	128	light	1	zephyr-4.1
+b_l072z_lrwan1	B-L072Z-LRWAN1 Discovery kit	stm32l072xx	STMicroelectronics	st	arm	192	20	light	2	zephyr-4.1
+b_l4s5i_iot01a	B-L4S5I-IOT01A Discovery kit	stm32l4s5xx	STMicroelectronics	st	arm	2048	192	light	2	zephyr-4.1
+b_u585i_iot02a	B-U585I-IOT02A Discovery kit	stm32u585xx	STMicroelectronics	st	arm	2048	768	light	18	zephyr-4.1
+b_u585i_iot02a/stm32u585xx/ns	B-U585I-IOT02A Discovery kit	stm32u585xx	STMicroelectronics	st	arm	1024	512	light	1	zephyr-4.1
+balletto_b1_dk/ab1c1f4m51820ph0	Alif Balletto B1 Development Kit	ab1c1f4m51820ph0	Alif Semiconductor	alif	arm	0	0	light	0	zephyr-4.5
+balletto_b1_sk/ab1c1f4m51820ph0	Alif Balletto B1 StartKit	ab1c1f4m51820ph0	Alif Semiconductor	alif	arm	0	0	-	0	zephyr-4.5
+bbc_microbit	micro:bit	nrf51822	Nordic Semiconductor	bbc	arm	0	16	-	17	zephyr-4.1,ncs-2.8
+bbc_microbit_v2	micro:bit V2	nrf52833	Nordic Semiconductor	bbc	arm	0	128	-	4	zephyr-4.1,ncs-2.8
+bcm958401m2	BCM958401M2	bcm58400	Broadcom	brcm	arm	0	0	-	0	zephyr-4.1
+bcm958402m2/bcm58402/m7	BCM958402M2 (Cortex-M7)	bcm58402	Broadcom	brcm	arm	0	0	-	0	zephyr-4.1
+beaglebone_ai64/j721e/main_r5f0_0	BeagleBone AI-64	j721e	Texas Instruments	beagle	arm	0	32	-	0	zephyr-4.1
+beaglebone_ai64/j721e/main_r5f0_1	BeagleBone AI-64	j721e	Texas Instruments	beagle	arm	0	32	-	0	zephyr-4.5
+beaglebone_ai64/j721e/main_r5f1_0	BeagleBone AI-64	j721e	Texas Instruments	beagle	arm	0	32	-	0	zephyr-4.5
+beaglebone_ai64/j721e/main_r5f1_1	BeagleBone AI-64	j721e	Texas Instruments	beagle	arm	0	32	-	0	zephyr-4.5
+beaglebone_ai64/j721e/mcu_r5f0_0	BeagleBone AI-64	j721e	Texas Instruments	beagle	arm	0	32	-	0	zephyr-4.5
+beaglebone_ai64/j721e/mcu_r5f0_1	BeagleBone AI-64	j721e	Texas Instruments	beagle	arm	0	32	-	0	zephyr-4.5
+beagleconnect_freedom@C5/cc1352p	BeagleConnect Freedom	cc1352p	Texas Instruments	beagle	arm	352	80	light	8	zephyr-4.5
+beagleconnect_freedom@C7/cc1352p7	BeagleConnect Freedom	cc1352p7	Texas Instruments	beagle	arm	704	144	light	8	zephyr-4.5
+beagleconnect_zepto/mspm0l1117	BeagleConnect Zepto	mspm0l1117	Texas Instruments	beagle	arm	128	16	light	0	zephyr-4.5
+beagleplay/am6254/m4	BeaglePlay	am6254	Texas Instruments	beagle	arm	0	192	-	1	zephyr-4.4
+beagleplay/cc1352p7	BeaglePlay	cc1352p7	Texas Instruments	beagle	arm	704	144	light	0	zephyr-4.1
+beaglev_fire/polarfire/e51	BeagleV®-Fire	polarfire	Microchip	beagle	riscv	0	2048000	-	0	zephyr-4.1
+beaglev_fire/polarfire/u54	BeagleV®-Fire	polarfire	Microchip	beagle	riscv	0	2048000	-	0	zephyr-4.1
+beaglev_fire/polarfire/u54/smp	BeagleV®-Fire	polarfire	Microchip	beagle	riscv	0	2048000	-	0	zephyr-4.1
+beagley_ai/j722s/main_r5f0_0	BeagleY-AI	j722s	Texas Instruments	beagle	arm	0	32	-	0	zephyr-4.1
+beagley_ai/j722s/mcu_r5f0_0	BeagleY-AI	j722s	Texas Instruments	beagle	arm	0	32	-	0	zephyr-4.1
+beetle_esp32c3	DFRobot Beetle ESP32-C3	esp32c3	Espressif	dfrobot	riscv	0	0	light	0	zephyr-4.4
+beetle_esp32c3@1.0.0	DFRobot Beetle ESP32-C3	esp32c3	Espressif	dfrobot	riscv	0	0	light	0	zephyr-4.4
+beetle_rp2040	DFRobot Beetle RP2040	rp2040	Raspberry Pi	dfrobot	arm	2048	264	light	0	zephyr-4.3
+beetle_rp2350/rp2350a/hazard3_0	Beetle RP2350	rp2350a	Raspberry Pi	dfrobot	riscv	2048	520	light	0	zephyr-4.5
+beetle_rp2350/rp2350a/m33_0	Beetle RP2350	rp2350a	Raspberry Pi	dfrobot	arm	2048	520	light	0	zephyr-4.5
+bl5340_dvk/nrf5340/cpuapp	BL5340 DVK	nrf5340	Nordic Semiconductor	ezurio	arm	1024	448	light	4	zephyr-4.1,ncs-2.8
+bl5340_dvk/nrf5340/cpuapp/ns	BL5340 DVK	nrf5340	Nordic Semiconductor	ezurio	arm	192	192	light	4	zephyr-4.1,ncs-2.8
+bl5340_dvk/nrf5340/cpunet	BL5340 DVK	nrf5340	Nordic Semiconductor	ezurio	arm	256	64	-	0	zephyr-4.1,ncs-2.8
+bl54l15_dvk/nrf54l10/cpuapp	BL54L15 DVK	nrf54l10	Nordic Semiconductor	ezurio	arm	1012	192	light	1	zephyr-4.2,ncs-3.1
+bl54l15_dvk/nrf54l10/cpuapp/ns	BL54L15 DVK	nrf54l10	Nordic Semiconductor	ezurio	arm	1012	192	light	1	zephyr-4.2,ncs-3.1
+bl54l15_dvk/nrf54l10/cpuflpr	BL54L15 DVK	nrf54l10	Nordic Semiconductor	ezurio	riscv	64	64	light	0	zephyr-4.5
+bl54l15_dvk/nrf54l15/cpuapp	BL54L15 DVK	nrf54l15	Nordic Semiconductor	ezurio	arm	1428	188	light	11	zephyr-4.2,ncs-3.1
+bl54l15_dvk/nrf54l15/cpuapp/ns	BL54L15 DVK	nrf54l15	Nordic Semiconductor	ezurio	arm	1524	256	light	1	zephyr-4.2,ncs-3.1
+bl54l15_dvk/nrf54l15/cpuflpr	BL54L15 DVK	nrf54l15	Nordic Semiconductor	ezurio	riscv	96	96	light	3	zephyr-4.2,ncs-3.1
+bl54l15_dvk/nrf54l15/cpuflpr/xip	BL54L15 DVK	nrf54l15	Nordic Semiconductor	ezurio	riscv	96	68	light	2	zephyr-4.2,ncs-3.1
+bl54l15u_dvk/nrf54l15/cpuapp	BL54L15u DVK	nrf54l15	Nordic Semiconductor	ezurio	arm	1428	188	light	11	ncs-3.1
+bl54l15u_dvk/nrf54l15/cpuapp/ns	BL54L15u DVK	nrf54l15	Nordic Semiconductor	ezurio	arm	1524	256	light	1	ncs-3.1
+bl54l15u_dvk/nrf54l15/cpuflpr	BL54L15u DVK	nrf54l15	Nordic Semiconductor	ezurio	riscv	96	96	light	3	ncs-3.1
+bl54l15u_dvk/nrf54l15/cpuflpr/xip	BL54L15u DVK	nrf54l15	Nordic Semiconductor	ezurio	riscv	96	68	light	2	ncs-3.1
+bl652_dvk	BL652 DVK	nrf52832	Nordic Semiconductor	ezurio	arm	512	64	light	2	zephyr-4.1,ncs-2.8
+bl653_dvk	BL653 DVK	nrf52833	Nordic Semiconductor	ezurio	arm	0	0	light	1	zephyr-4.1,ncs-2.8
+bl654_dvk	BL654 DVK	nrf52840	Nordic Semiconductor	ezurio	arm	0	0	light	2	zephyr-4.1,ncs-2.8
+bl654_dvk/nrf52840/pa	BL654 DVK	nrf52840	Nordic Semiconductor	ezurio	arm	0	0	light	1	zephyr-4.1,ncs-2.8
+bl654_sensor_board	BL654 Sensor Board	nrf52840	Nordic Semiconductor	ezurio	arm	1024	256	light	0	zephyr-4.1,ncs-2.8
+bl654_usb	BL654 USB (451-00004)	nrf52840	Nordic Semiconductor	ezurio	arm	1024	256	light	0	zephyr-4.1,ncs-2.8
+bl654_usb/nrf52840/bare	BL654 USB (451-00004)	nrf52840	Nordic Semiconductor	ezurio	arm	1024	256	light	0	zephyr-4.3,ncs-3.2
+bl704l_dvk	BL704L Development Board	bl704l20q2iw	Bouffalo Lab	others	riscv	1520	80	light	1	zephyr-4.5
+black_f407ve	Black STM32 F407VE Development Board	stm32f407xx	STMicroelectronics	others	arm	512	192	light	0	zephyr-4.1
+black_f407zg_pro	Black STM32 F407ZG Pro Development Board	stm32f407xx	STMicroelectronics	others	arm	1024	192	light	0	zephyr-4.1
+blackpill_f401cc	Black Pill V1.2	stm32f401xc	STMicroelectronics	weact	arm	0	0	light	0	zephyr-4.1
+blackpill_f401ce	Black Pill V3.0	stm32f401xe	STMicroelectronics	weact	arm	0	0	light	0	zephyr-4.1
+blackpill_f411ce	Black Pill V2.0	stm32f411xe	STMicroelectronics	weact	arm	0	0	light	4	zephyr-4.1
+blackpill_h523ce	Black Pill STM32H523	stm32h523xx	STMicroelectronics	weact	arm	512	272	light	1	zephyr-4.3
+blackpill_u585ci	Black Pill STM32U585	stm32u585xx	STMicroelectronics	weact	arm	2048	784	light	0	zephyr-4.3
+blueclover_plt_demo_v2/nrf52832	Blue Clover PLT Demo V2 nRF52832	nrf52832	Nordic Semiconductor	bcdevices	arm	512	64	-	2	zephyr-4.1,ncs-2.8
+bluepillplus_ch32v203	BluePill Plus CH32V203	ch32v203	WCH	weact	riscv	224	20	light	1	zephyr-4.2
+bt510	Sentrius BT510 Sensor	nrf52840	Nordic Semiconductor	ezurio	arm	0	0	light	0	zephyr-4.1,ncs-2.8
+bt610	Sentrius BT610 Sensor	nrf52840	Nordic Semiconductor	ezurio	arm	1024	256	light	0	zephyr-4.1,ncs-2.8
+bytesensi_l	byteSENSI-L	nrf52832	Nordic Semiconductor	bytesatwork	arm	512	64	-	1	zephyr-4.1,ncs-2.8
+can485dbv1/esp32/appcpu	CAN485 DevBoard V1	esp32	Espressif	weact	xtensa	0	0	-	0	zephyr-4.4
+can485dbv1/esp32/procpu	CAN485 DevBoard V1	esp32	Espressif	weact	xtensa	0	0	-	0	zephyr-4.4
+canbardo/same70n20b	CANbardo	same70n20b	Microchip	others	arm	1024	384	light	0	zephyr-4.1
+canbed_rp2040	CANBed RP2040	rp2040	Raspberry Pi	longan	arm	2048	264	light	0	zephyr-4.4
+canbridge_g473	CANBRIDGE G473	stm32g473xx	STMicroelectronics	canmodule	arm	128	128	light	0	zephyr-4.5
+candlelight	candleLight	stm32f072xb	STMicroelectronics	others	arm	128	16	light	0	zephyr-4.1
+candlelightfd/stm32g0b1xx	candleLightFD	stm32g0b1xx	STMicroelectronics	others	arm	128	144	light	0	zephyr-4.1
+candlelightfd/stm32g0b1xx/dual	candleLightFD	stm32g0b1xx	STMicroelectronics	others	arm	128	144	light	0	zephyr-4.1
+cc1312r1_launchxl	CC1312R1 LaunchXL	cc1312r	Texas Instruments	ti	arm	352	80	light	0	zephyr-4.4
+cc1352p1_launchxl	CC1352P1 LaunchXL	cc1352p	Texas Instruments	ti	arm	352	80	light	0	zephyr-4.1
+cc1352p7_lp	CC1352P7 LaunchPad	cc1352p7	Texas Instruments	ti	arm	704	144	light	2	zephyr-4.1
+cc1352r1_launchxl	CC1352R1 LaunchXL	cc1352r	Texas Instruments	ti	arm	352	80	light	3	zephyr-4.1
+cc1352r_sensortag	CC1352R SensorTag	cc1352r	Texas Instruments	ti	arm	352	80	light	3	zephyr-4.1
+cc26x2r1_launchxl	CC26x2R1 LaunchXL	cc2652r	Texas Instruments	ti	arm	352	80	light	2	zephyr-4.1
+cc3220sf_launchxl	CC3220SF LaunchXL	cc3220sf	Texas Instruments	ti	arm	0	0	light	8	zephyr-4.1
+cc3235sf_launchxl	CC3235SF LaunchXL	cc3235sf	Texas Instruments	ti	arm	0	0	light	6	zephyr-4.1
+ch32h417evt/ch32h417/v3f	WCH CH32H417EVT	ch32h417	WCH	wch	riscv	64	447	-	0	zephyr-4.5
+ch32h417evt/ch32h417/v5f	WCH CH32H417EVT	ch32h417	WCH	wch	riscv	480	255	light	0	zephyr-4.5
+ch32v003evt	WCH CH32V003EVT	ch32v003	WCH	wch	riscv	16	2	light	4	zephyr-4.1
+ch32v003f4p6_dev_board	WCH CH32V003F4P6 Development Board	ch32v003	WCH	wch	riscv	16	2	light	0	zephyr-4.2
+ch32v006evt	WCH CH32V006EVT	ch32v006	WCH	wch	riscv	62	8	light	3	zephyr-4.2
+ch32v00x_core	WeActStudio CH32V00xCoreBoard	ch32v006	WCH	weact	riscv	62	8	light	3	zephyr-4.5
+ch32v103evt	WCH CH32V103EVT	ch32v103	WCH	wch	riscv	64	20	-	0	zephyr-4.5
+ch32v203c8t6evt	WCH CH32V203EVT	ch32v203	WCH	wch	riscv	224	20	-	0	zephyr-4.5
+ch32v303vct6_evt	WCH CH32V303VCT6_EVT	ch32v303	WCH	wch	riscv	480	32	-	0	zephyr-4.2
+ch32v305f_evt_r0	WCH CH32V305F-EVT-R0	ch32v305	WCH	wch	riscv	128	32	light	0	zephyr-4.5
+ch32v307v_evt_r1	WCH CH32V307V-EVT-R1	ch32v307	WCH	wch	riscv	480	32	light	0	zephyr-4.4
+ch32v307v_evt_r1/ch32v307/ram_128k	WCH CH32V307V-EVT-R1	ch32v307	WCH	wch	riscv	480	128	light	0	zephyr-4.4
+ch32v307v_evt_r1/ch32v307/ram_192k	WCH CH32V307V-EVT-R1	ch32v307	WCH	wch	riscv	480	192	light	0	zephyr-4.4
+ch32v307v_evt_r1/ch32v307/ram_64k	WCH CH32V307V-EVT-R1	ch32v307	WCH	wch	riscv	480	64	light	0	zephyr-4.4
+ch32v307v_evt_r1/ch32v307/ram_96k	WCH CH32V307V-EVT-R1	ch32v307	WCH	wch	riscv	480	96	light	0	zephyr-4.4
+circuitdojo_feather/nrf9160	nRF9160 Feather	nrf9160	Nordic Semiconductor	circuitdojo	arm	256	64	light	2	zephyr-4.1,ncs-2.8
+circuitdojo_feather/nrf9160/ns	nRF9160 Feather	nrf9160	Nordic Semiconductor	circuitdojo	arm	192	128	light	0	zephyr-4.1,ncs-2.8
+colibri_imx7d/mcimx7d/m4	i.MX 7 Computer on Module - Colibri iMX7	mcimx7d	NXP	toradex	arm	32	32	light	2	zephyr-4.1
+contextualelectronics_abc	Advanced BLE Cell	nrf52840	Nordic Semiconductor	contextualelectronics	arm	1024	256	-	0	zephyr-4.1,ncs-2.8
+core2350b/rp2350b/hazard3_0	Waveshare Core2350B	rp2350b	Raspberry Pi	waveshare	riscv	16384	520	light	0	zephyr-4.5
+core2350b/rp2350b/m33_0	Waveshare Core2350B	rp2350b	Raspberry Pi	waveshare	arm	16384	520	light	0	zephyr-4.5
+cortex_r8_virtual	Cortex-R8 Virtual	cortex_r8_virtual	Renode	renode	arm	0	131072	-	1	zephyr-4.1
+cpkcor_ra8d1b	CPKCOR RA8D1B board	r7fa8d1bhecbd	Renesas	renesas	arm	2016	1024	light	0	zephyr-4.4
+crd40l26	CRD40L26-POC-C	stm32f401xd	STMicroelectronics	cirrus	arm	64	96	light	1	zephyr-4.5
+crd40l50	CRD40L50-POC-Q	stm32f401xd	STMicroelectronics	cirrus	arm	64	96	light	1	zephyr-4.4
+croxel_cx1825/nrf52840	CX1825 nRF52840	nrf52840	Nordic Semiconductor	croxel	arm	1024	256	light	0	zephyr-4.1,ncs-2.8
+ctcc/nrf52840	CTHINGS.CO Connectivity Card	nrf52840	Nordic Semiconductor	ct	arm	0	0	light	0	zephyr-4.1,ncs-2.8
+ctcc/nrf9161	CTHINGS.CO Connectivity Card	nrf9161	Nordic Semiconductor	ct	arm	1024	88	light	0	zephyr-4.1,ncs-3.0
+ctcc/nrf9161/ns	CTHINGS.CO Connectivity Card	nrf9161	Nordic Semiconductor	ct	arm	192	128	light	0	zephyr-4.1,ncs-3.0
+cv32a6_genesys_2	Digilent CV32A6 on Genesys 2	cv32a6	OpenHW Group	openhwgroup	riscv	0	1048576	-	0	zephyr-4.2
+cv64a6_genesys_2	Digilent CV64A6 on Genesys 2	cv64a6	OpenHW Group	openhwgroup	riscv	0	1048576	-	0	zephyr-4.2
+cy8ckit_041s_max	PSOC™ 4100S Max pioneer kit	cy8c4149azi_s598	Infineon	infineon	arm	384	32	light	5	zephyr-4.4
+cy8ckit_062_ble@0.0.0/cy8c6347/m0	PSOC 63 BLE Pioneer Kit	cy8c6347	Infineon	cypress	arm	1024	288	light	0	zephyr-4.1
+cy8ckit_062_ble@0.0.0/cy8c6347/m4	PSOC 63 BLE Pioneer Kit	cy8c6347	Infineon	cypress	arm	1024	288	light	0	zephyr-4.1
+cy8ckit_062_ble@1.0.0/cy8c6347/m0	PSOC 63 BLE Pioneer Kit	cy8c6347	Infineon	cypress	arm	1024	288	light	0	zephyr-4.1
+cy8ckit_062_ble@1.0.0/cy8c6347/m4	PSOC 63 BLE Pioneer Kit	cy8c6347	Infineon	cypress	arm	1024	288	light	0	zephyr-4.1
+cy8ckit_062_wifi_bt/cy8c6247/m0	PSOC 6 WiFi-BT Pioneer Kit	cy8c6247	Infineon	cypress	arm	1024	288	light	0	zephyr-4.1
+cy8ckit_062_wifi_bt/cy8c6247/m4	PSOC 6 WiFi-BT Pioneer Kit	cy8c6247	Infineon	cypress	arm	1024	288	-	0	zephyr-4.1
+cy8ckit_062s2_ai	PSOC™ 6 AI Evaluation Kit	cy8c624abzi_s2d44	Infineon	infineon	arm	2048	1024	light	1	zephyr-4.1
+cy8ckit_062s4	PSOC™ 62S4 Pioneer Kit	cy8c6244lqi_s4d92	Infineon	infineon	arm	256	128	light	0	zephyr-4.1
+cy8cproto_040t	PSOC™ 4000T	cy8c4046lqi_t452	Infineon	infineon	arm	64	8	light	1	zephyr-4.5
+cy8cproto_040t_auto	PSOC™ 4000T AUTO	cy8c4046lqe_t1	Infineon	infineon	arm	64	8	light	1	zephyr-4.5
+cy8cproto_041tp	CY8CPROTO-041TP	cy8c4147azq_t495	Infineon	infineon	arm	128	32	light	5	zephyr-4.4
+cy8cproto_062_4343w	CY8CPROTO-062-4343W	cy8c624abzi_s2d44	Infineon	infineon	arm	2048	1024	light	7	zephyr-4.1
+cy8cproto_063_ble	CY8CPROTO-063-BLE	cyble_416045_02	Infineon	infineon	arm	1024	288	light	7	zephyr-4.1
+cygnet	Cygnet	stm32l433xx	STMicroelectronics	blues	arm	256	64	light	0	zephyr-4.2
+cyw920829m2evk_02/cyw20829b0lkml	CYW920829M2EVK-02	cyw20829b0lkml	Infineon	infineon	arm	2048	1024	light	14	zephyr-4.4
+cyw920829m2evk_02/cyw20829b1010	CYW920829M2EVK-02	cyw20829b1010	Infineon	infineon	arm	2048	1024	light	7	zephyr-4.4
+cyw920829m2evk_02/cyw20829b1340	CYW920829M2EVK-02	cyw20829b1340	Infineon	infineon	arm	2048	1024	light	7	zephyr-4.4
+da14695_dk_usb	DA14695 Development Kit USB	da14695	Renesas	renesas	arm	0	512	light	0	zephyr-4.1
+da1469x_dk_pro	DA1469x Development Kit Pro	da14699	Renesas	renesas	arm	0	512	light	3	zephyr-4.1
+decawave_dwm1001_dev	Decawave DWM1001	nrf52832	Nordic Semiconductor	qorvo	arm	512	64	light	1	zephyr-4.1,ncs-2.8
+decawave_dwm3001cdk	Decawave DWM3001CDK	nrf52833	Nordic Semiconductor	qorvo	arm	512	128	light	0	zephyr-4.1,ncs-3.0
+dect_nr_plus_usb_dongle/nrf9151	DECT NR+ USB Dongle	nrf9151	Nordic Semiconductor	norik	arm	448	88	light	0	zephyr-4.5
+dect_nr_plus_usb_dongle/nrf9151/ns	DECT NR+ USB Dongle	nrf9151	Nordic Semiconductor	norik	arm	192	128	light	0	zephyr-4.5
+degu_evk	Degu Evaluation Kit	nrf52840	Nordic Semiconductor	atmarktechno	arm	0	0	light	0	zephyr-4.1,ncs-2.8
+disco_l475_iot1	Disco L475 IOT01 (B-L475E-IOT01A)	stm32l475xx	STMicroelectronics	st	arm	1024	96	light	22	zephyr-4.1
+dnesp32s3b/esp32s3/appcpu	DNESP32S3B	esp32s3	Espressif	alientek	xtensa	0	0	light	0	zephyr-4.4
+dnesp32s3b/esp32s3/procpu	DNESP32S3B	esp32s3	Espressif	alientek	xtensa	0	0	light	0	zephyr-4.4
+doit_esp32_devkit_v1/esp32/appcpu	DOIT ESP32-DevKit-V1	esp32	Espressif	others	xtensa	0	0	light	0	zephyr-4.4
+doit_esp32_devkit_v1/esp32/procpu	DOIT ESP32-DevKit-V1	esp32	Espressif	others	xtensa	0	0	light	0	zephyr-4.4
+dragino_lsn50	LSN50 LoRA Sensor Node	stm32l072xx	STMicroelectronics	dragino	arm	192	20	-	0	zephyr-4.1
+dragino_nbsn95	NBSN95 NB-IoT Sensor Node	stm32l072xx	STMicroelectronics	dragino	arm	192	20	light	0	zephyr-4.1
+dt_bl10_devkit	DT-BL10 coexistence Module Development Kit	bl602c20q2i	Bouffalo Lab	doiting	riscv	0	64	-	0	zephyr-4.2
+dt_xt_zb1_devkit	XT-ZB1 Zigbee 3.0 and BLE 5.0 Coexistence Module Development Kit	bl702c10q2h	Bouffalo Lab	doiting	riscv	0	132	-	2	zephyr-4.3
+e80_900mbl_01	Ebyte E80 Module Development Board (HF)	stm32f103x8	STMicroelectronics	ebyte	arm	64	20	light	0	zephyr-4.5
+ebyte_e73_tbb/nrf52832	E73-TBB	nrf52832	Nordic Semiconductor	ebyte	arm	512	64	light	0	zephyr-4.1,ncs-2.8
+ec4l15ba1/nrf54l15/cpuapp	EC4L15BA1-EVB	nrf54l15	Nordic Semiconductor	kaga-fei	arm	712	256	light	0	zephyr-4.5
+ec4l15ba1/nrf54l15/cpuapp/ns	EC4L15BA1-EVB	nrf54l15	Nordic Semiconductor	kaga-fei	arm	940	256	light	0	zephyr-4.5
+ec4l15ba1/nrf54l15/cpuflpr	EC4L15BA1-EVB	nrf54l15	Nordic Semiconductor	kaga-fei	riscv	0	96	light	0	zephyr-4.5
+ec4l15ba1/nrf54l15/cpuflpr/xip	EC4L15BA1-EVB	nrf54l15	Nordic Semiconductor	kaga-fei	riscv	96	68	light	0	zephyr-4.5
+egis_et171	ET171 Development Board	et171	Egis Technology	egis	riscv	0	384	light	0	zephyr-4.3
+ek_ra2a1	RA2A1 Evaluation Kit	r7fa2a1ab3cfm	Renesas	renesas	arm	256	32	light	4	zephyr-4.1
+ek_ra2l1	RA2L1 Evaluation Kit	r7fa2l1abxxfp	Renesas	renesas	arm	256	32	light	2	zephyr-4.1
+ek_ra4c1	RA4C1 Evaluation Kit	r7fa4c1bd3cfp	Renesas	renesas	arm	512	96	light	2	zephyr-4.3
+ek_ra4e2	RA4E2 Evaluation Kit	r7fa4e2b93cfm	Renesas	renesas	arm	128	40	light	3	zephyr-4.1
+ek_ra4l1	RA4L1 Evaluation Kit	r7fa4l1bd4cfp	Renesas	renesas	arm	512	64	light	5	zephyr-4.1
+ek_ra4m1	RA4M1 Evaluation Kit	r7fa4m1ab3cfp	Renesas	renesas	arm	256	32	light	3	zephyr-4.1
+ek_ra4m2	RA4M2 Evaluation Kit	r7fa4m2ad3cfp	Renesas	renesas	arm	512	128	light	3	zephyr-4.1
+ek_ra4m3	RA4M3 Evaluation Kit	r7fa4m3af3cfb	Renesas	renesas	arm	1024	128	light	3	zephyr-4.1
+ek_ra4w1	RA4W1 Evaluation Kit	r7fa4w1ad2cng	Renesas	renesas	arm	512	96	light	3	zephyr-4.1
+ek_ra6e2	RA6E2 Evaluation Kit	r7fa6e2bb3cfm	Renesas	renesas	arm	256	40	light	3	zephyr-4.1
+ek_ra6m1	RA6M1 Evaluation Kit	r7fa6m1ad3cfp	Renesas	renesas	arm	512	256	light	3	zephyr-4.1
+ek_ra6m2	RA6M2 Evaluation Kit	r7fa6m2af3cfb	Renesas	renesas	arm	1024	384	light	3	zephyr-4.1
+ek_ra6m3	RA6M3 Evaluation Kit	r7fa6m3ah3cfc	Renesas	renesas	arm	2048	640	light	3	zephyr-4.1
+ek_ra6m4	RA6M4 Evaluation Kit	r7fa6m4af3cfb	Renesas	renesas	arm	1024	256	light	4	zephyr-4.1
+ek_ra6m5	RA6M5 Evaluation Kit	r7fa6m5bh3cfc	Renesas	renesas	arm	2048	512	light	3	zephyr-4.1
+ek_ra8d1	RA8D1 Evaluation Kit	r7fa8d1bhecbd	Renesas	renesas	arm	2048	1024	light	11	zephyr-4.1
+ek_ra8d2/r7ka8d2kflcac/cm33	RA8D2 Evaluation Kit	r7ka8d2kflcac	Renesas	renesas	arm	1024	1664	light	2	zephyr-4.4
+ek_ra8d2/r7ka8d2kflcac/cm85	RA8D2 Evaluation Kit	r7ka8d2kflcac	Renesas	renesas	arm	1024	1664	light	6	zephyr-4.3
+ek_ra8m1	RA8M1 Evaluation Kit	r7fa8m1ahecbd	Renesas	renesas	arm	2048	1024	light	11	zephyr-4.1
+ek_ra8m2/r7ka8m2jflcac/cm33	RA8M2 Evaluation Kit	r7ka8m2jflcac	Renesas	renesas	arm	1024	1664	light	2	zephyr-4.4
+ek_ra8m2/r7ka8m2jflcac/cm85	RA8M2 Evaluation Kit	r7ka8m2jflcac	Renesas	renesas	arm	1024	1664	light	5	zephyr-4.3
+ek_ra8p1/r7ka8p1kflcac/cm33	RA8P1 Evaluation Kit	r7ka8p1kflcac	Renesas	renesas	arm	1024	1664	light	8	zephyr-4.2
+ek_ra8p1/r7ka8p1kflcac/cm85	RA8P1 Evaluation Kit	r7ka8p1kflcac	Renesas	renesas	arm	1024	1664	light	13	zephyr-4.2
+ek_ra8t2/r7ka8t2lflcac/cm33	RA8T2 Evaluation Kit	r7ka8t2lflcac	Renesas	renesas	arm	256	640	light	2	zephyr-4.4
+ek_ra8t2/r7ka8t2lflcac/cm85	RA8T2 Evaluation Kit	r7ka8t2lflcac	Renesas	renesas	arm	768	1024	light	2	zephyr-4.4
+elemrv_flask_h	ElemRV Flask-H	elemrv_h	Aesc Silicon	aesc	riscv	512	8	light	0	zephyr-4.5
+elemrv_flask_n	ElemRV Flask-N	elemrv_n	Aesc Silicon	aesc	riscv	32	32	light	0	zephyr-4.5
+emsbc_neon_cm7	emSBC-NEON-CM7	stm32f769xx	STMicroelectronics	emtrion	arm	2048	384	light	3	zephyr-4.5
+ensemble_e1c_dk/ae1c1f4051920ph0/rtss_he	Alif Ensemble E1C Development Kit	ae1c1f4051920ph0	Alif Semiconductor	alif	arm	0	0	light	0	zephyr-4.4
+ensemble_e1c_sk/ae1c1f4051920ph0/rtss_he	Alif Ensemble E1C StartKit	ae1c1f4051920ph0	Alif Semiconductor	alif	arm	0	0	-	0	zephyr-4.5
+ensemble_e8_ak/ae822fa0e5597bs0/apss	Alif Ensemble E8 AI/ML AppKit	ae822fa0e5597bs0	Alif Semiconductor	alif	arm	0	0	light	0	zephyr-4.5
+ensemble_e8_ak/ae822fa0e5597bs0/rtss_he	Alif Ensemble E8 AI/ML AppKit	ae822fa0e5597bs0	Alif Semiconductor	alif	arm	0	0	light	0	zephyr-4.5
+ensemble_e8_ak/ae822fa0e5597bs0/rtss_hp	Alif Ensemble E8 AI/ML AppKit	ae822fa0e5597bs0	Alif Semiconductor	alif	arm	0	0	light	0	zephyr-4.5
+ensemble_e8_dk/ae402fa0e5597le0/rtss_he	Alif Ensemble E8 Development Kit	ae402fa0e5597le0	Alif Semiconductor	alif	arm	0	0	light	0	zephyr-4.4
+ensemble_e8_dk/ae402fa0e5597le0/rtss_hp	Alif Ensemble E8 Development Kit	ae402fa0e5597le0	Alif Semiconductor	alif	arm	0	0	light	0	zephyr-4.4
+ensemble_e8_dk/ae612fa0e5597ls0/rtss_he	Alif Ensemble E8 Development Kit	ae612fa0e5597ls0	Alif Semiconductor	alif	arm	0	0	light	0	zephyr-4.4
+ensemble_e8_dk/ae612fa0e5597ls0/rtss_hp	Alif Ensemble E8 Development Kit	ae612fa0e5597ls0	Alif Semiconductor	alif	arm	0	0	light	0	zephyr-4.4
+ensemble_e8_dk/ae822fa0e5597ls0/apss	Alif Ensemble E8 Development Kit	ae822fa0e5597ls0	Alif Semiconductor	alif	arm	0	0	light	0	zephyr-4.5
+ensemble_e8_dk/ae822fa0e5597ls0/rtss_he	Alif Ensemble E8 Development Kit	ae822fa0e5597ls0	Alif Semiconductor	alif	arm	0	0	light	0	zephyr-4.4
+ensemble_e8_dk/ae822fa0e5597ls0/rtss_hp	Alif Ensemble E8 Development Kit	ae822fa0e5597ls0	Alif Semiconductor	alif	arm	0	0	light	0	zephyr-4.4
+eora_hub_900tb/esp32s3/appcpu	Ebyte EoRa-HUB-900TB Module Test Kit	esp32s3	Espressif	ebyte	xtensa	0	0	light	0	zephyr-4.5
+eora_hub_900tb/esp32s3/procpu	Ebyte EoRa-HUB-900TB Module Test Kit	esp32s3	Espressif	ebyte	xtensa	0	0	light	0	zephyr-4.5
+esp32_cam/esp32/appcpu	Ai-Thinker ESP32-CAM	esp32	Espressif	aithinker	xtensa	0	0	light	0	zephyr-4.3
+esp32_cam/esp32/procpu	Ai-Thinker ESP32-CAM	esp32	Espressif	aithinker	xtensa	0	0	light	0	zephyr-4.3
+esp32_devkitc/esp32/appcpu	ESP32-DevKitC	esp32	Espressif	espressif	xtensa	0	0	-	3	zephyr-4.2
+esp32_devkitc/esp32/procpu	ESP32-DevKitC	esp32	Espressif	espressif	xtensa	0	8192	-	31	zephyr-4.2
+esp32_devkitc/esp32/procpu/qemu	ESP32-DevKitC	esp32	Espressif	espressif	xtensa	0	8192	-	0	zephyr-4.5
+esp32_ethernet_kit/esp32/appcpu	ESP32-Ethernet-Kit	esp32	Espressif	espressif	xtensa	0	0	-	0	zephyr-4.1
+esp32_ethernet_kit/esp32/procpu	ESP32-Ethernet-Kit	esp32	Espressif	espressif	xtensa	0	0	-	0	zephyr-4.1
+esp32c3_042_oled	ESP32C3 0.42 OLED	esp32c3	Espressif	01space	riscv	0	0	-	0	zephyr-4.1
+esp32c3_devkitc	ESP32-C3-DevKitC	esp32c3	Espressif	espressif	riscv	0	0	-	13	zephyr-4.1
+esp32c3_devkitc/esp32c3/qemu	ESP32-C3-DevKitC	esp32c3	Espressif	espressif	riscv	0	0	-	0	zephyr-4.5
+esp32c3_devkitm	ESP32-C3-DevKitM	esp32c3	Espressif	espressif	riscv	0	0	-	3	zephyr-4.1
+esp32c3_lckfb	ESP32-C3 Development Board (LCKFB)	esp32c3	Espressif	others	riscv	0	0	-	0	zephyr-4.4
+esp32c3_luatos_core/esp32c3	ESP32C3_LUATOS_CORE	esp32c3	Espressif	luatos	riscv	0	0	light	1	zephyr-4.1
+esp32c3_luatos_core/esp32c3/usb	ESP32C3_LUATOS_CORE	esp32c3	Espressif	luatos	riscv	0	0	light	1	zephyr-4.1
+esp32c3_rust	ESP32-C3-DevKit-RUST	esp32c3	Espressif	espressif	riscv	0	0	light	0	zephyr-4.1
+esp32c3_supermini	ESP32-C3-SUPERMINI	esp32c3	Espressif	others	riscv	0	0	light	1	zephyr-4.1
+esp32c5_devkitc/esp32c5/hpcore	ESP32-C5-DevKitC-1	esp32c5	Espressif	espressif	riscv	0	0	-	15	zephyr-4.4
+esp32c5_devkitc/esp32c5/lpcore	ESP32-C5-DevKitC-1	esp32c5	Espressif	espressif	riscv	0	0	-	1	zephyr-4.4
+esp32c61_devkitc	ESP32-C61-DevKitC	esp32c61	Espressif	espressif	riscv	0	0	-	1	zephyr-4.5
+esp32c6_devkitc/esp32c6/hpcore	ESP32-C6-DevKitC	esp32c6	Espressif	espressif	riscv	0	0	-	27	zephyr-4.2
+esp32c6_devkitc/esp32c6/hpcore/qemu	ESP32-C6-DevKitC	esp32c6	Espressif	espressif	riscv	0	0	-	0	zephyr-4.5
+esp32c6_devkitc/esp32c6/lpcore	ESP32-C6-DevKitC	esp32c6	Espressif	espressif	riscv	0	0	-	3	zephyr-4.2
+esp32c6_lcd_1_47/esp32c6/hpcore	ESP32-C6 LCD 1.47	esp32c6	Espressif	waveshare	riscv	0	0	light	0	zephyr-4.5
+esp32c6_lcd_1_47/esp32c6/lpcore	ESP32-C6 LCD 1.47	esp32c6	Espressif	waveshare	riscv	0	0	light	0	zephyr-4.5
+esp32h2_devkitm/esp32h2	ESP32-H2-DevKitM	esp32h2	Espressif	espressif	riscv	0	0	-	12	zephyr-4.3
+esp32h2_supermini	ESP32-H2-SUPERMINI	esp32h2	Espressif	others	riscv	4096	320	light	0	zephyr-4.5
+esp32p4_function_ev_board/esp32p4/hpcore	ESP32-P4-Function-EV-Board	esp32p4	Espressif	espressif	riscv	0	0	-	1	zephyr-4.5
+esp32p4_function_ev_board/esp32p4/lpcore	ESP32-P4-Function-EV-Board	esp32p4	Espressif	espressif	riscv	0	0	-	0	zephyr-4.5
+esp32p4_pc/esp32p4/hpcore	ESP32-P4-PC	esp32p4	Espressif	olimex	riscv	0	0	light	0	zephyr-4.5
+esp32p4_pc/esp32p4/lpcore	ESP32-P4-PC	esp32p4	Espressif	olimex	riscv	0	0	-	0	zephyr-4.5
+esp32p4_wifi6/esp32p4/hpcore	ESP32-P4-WIFI6	esp32p4	Espressif	waveshare	riscv	0	0	-	0	zephyr-4.5
+esp32p4_wifi6/esp32p4/lpcore	ESP32-P4-WIFI6	esp32p4	Espressif	waveshare	riscv	0	0	-	0	zephyr-4.5
+esp32p4_wifi6_dev_kit/esp32p4/hpcore	ESP32-P4-WIFI6-Dev-Kit	esp32p4	Espressif	waveshare	riscv	0	0	-	0	zephyr-4.5
+esp32p4_wifi6_dev_kit/esp32p4/lpcore	ESP32-P4-WIFI6-Dev-Kit	esp32p4	Espressif	waveshare	riscv	0	0	-	0	zephyr-4.5
+esp32p4x_function_ev_board/esp32p4/hpcore	ESP32-P4X-Function-EV-Board	esp32p4	Espressif	espressif	riscv	0	0	-	14	zephyr-4.5
+esp32p4x_function_ev_board/esp32p4/lpcore	ESP32-P4X-Function-EV-Board	esp32p4	Espressif	espressif	riscv	0	0	-	2	zephyr-4.5
+esp32s2_devkitc	ESP32-S2-DevKitC	esp32s2	Espressif	espressif	xtensa	0	0	-	12	zephyr-4.1
+esp32s2_franzininho	ESP32-S2 Franzininho	esp32s2	Espressif	franzininho	xtensa	0	0	light	0	zephyr-4.1
+esp32s2_lolin_mini	ESP32-S2 Lolin Mini	esp32s2	Espressif	wemos	xtensa	0	0	light	0	zephyr-4.1
+esp32s2_saola	ESP32-S2-Saola	esp32s2	Espressif	espressif	xtensa	0	0	-	7	zephyr-4.1
+esp32s3_box3/esp32s3/appcpu	ESP32-S3-BOX-3	esp32s3	Espressif	espressif	xtensa	0	0	-	0	zephyr-4.5
+esp32s3_box3/esp32s3/procpu	ESP32-S3-BOX-3	esp32s3	Espressif	espressif	xtensa	0	0	-	0	zephyr-4.5
+esp32s3_devkitc/esp32s3/appcpu	ESP32-S3-DevKitC	esp32s3	Espressif	espressif	xtensa	0	0	-	3	zephyr-4.1
+esp32s3_devkitc/esp32s3/procpu	ESP32-S3-DevKitC	esp32s3	Espressif	espressif	xtensa	0	0	-	31	zephyr-4.1
+esp32s3_devkitc/esp32s3/procpu/qemu	ESP32-S3-DevKitC	esp32s3	Espressif	espressif	xtensa	0	0	-	0	zephyr-4.5
+esp32s3_eye/esp32s3/appcpu	ESP32-S3-EYE	esp32s3	Espressif	espressif	xtensa	0	0	light	0	zephyr-4.1
+esp32s3_eye/esp32s3/procpu	ESP32-S3-EYE	esp32s3	Espressif	espressif	xtensa	0	0	light	1	zephyr-4.1
+esp32s3_geek/esp32s3/appcpu	ESP32-S3-GEEK	esp32s3	Espressif	waveshare	xtensa	0	0	-	0	zephyr-4.4
+esp32s3_geek/esp32s3/procpu	ESP32-S3-GEEK	esp32s3	Espressif	waveshare	xtensa	0	0	-	0	zephyr-4.4
+esp32s3_luatos_core/esp32s3/appcpu	ESP32S3-Luatos-Core	esp32s3	Espressif	luatos	xtensa	0	0	light	0	zephyr-4.1
+esp32s3_luatos_core/esp32s3/appcpu/usb	ESP32S3-Luatos-Core	esp32s3	Espressif	luatos	xtensa	0	0	light	0	zephyr-4.1
+esp32s3_luatos_core/esp32s3/procpu	ESP32S3-Luatos-Core	esp32s3	Espressif	luatos	xtensa	0	0	light	2	zephyr-4.1
+esp32s3_luatos_core/esp32s3/procpu/usb	ESP32S3-Luatos-Core	esp32s3	Espressif	luatos	xtensa	0	0	light	0	zephyr-4.1
+esp32s3_matrix/esp32s3/appcpu	ESP32-S3-Matrix	esp32s3	Espressif	waveshare	xtensa	0	0	-	0	zephyr-4.2
+esp32s3_matrix/esp32s3/procpu	ESP32-S3-Matrix	esp32s3	Espressif	waveshare	xtensa	0	0	-	0	zephyr-4.2
+esp32s3_rlcd_4_2/esp32s3/appcpu	ESP32-S3-RLCD-4.2	esp32s3	Espressif	waveshare	xtensa	0	0	-	0	zephyr-4.4
+esp32s3_rlcd_4_2/esp32s3/procpu	ESP32-S3-RLCD-4.2	esp32s3	Espressif	waveshare	xtensa	0	0	-	0	zephyr-4.4
+esp32s3_touch_lcd_1_28/esp32s3/appcpu	ESP32-S3-Touch-LCD-1.28	esp32s3	Espressif	waveshare	xtensa	0	0	-	0	zephyr-4.1
+esp32s3_touch_lcd_1_28/esp32s3/procpu	ESP32-S3-Touch-LCD-1.28	esp32s3	Espressif	waveshare	xtensa	0	0	-	0	zephyr-4.1
+esp8684_devkitm	ESP8684-DevKitM	esp32c2	Espressif	espressif	riscv	0	0	-	6	zephyr-4.1
+esp_threadbr/esp32s3/appcpu	ESP Thread Border Router / ZigBee Gateway	esp32s3	Espressif	espressif	xtensa	0	0	-	0	zephyr-4.4
+esp_threadbr/esp32s3/procpu	ESP Thread Border Router / ZigBee Gateway	esp32s3	Espressif	espressif	xtensa	0	0	-	1	zephyr-4.4
+esp_threadbr/esp32s3/procpu/ethernet	ESP Thread Border Router / ZigBee Gateway	esp32s3	Espressif	espressif	xtensa	0	0	-	1	zephyr-4.5
+esp_wrover_kit/esp32/appcpu	ESP-WROVER-KIT	esp32	Espressif	espressif	xtensa	0	0	light	0	zephyr-4.1
+esp_wrover_kit/esp32/procpu	ESP-WROVER-KIT	esp32	Espressif	espressif	xtensa	0	0	light	1	zephyr-4.1
+eurovibes_stm32g431_sertest-ng	STM32G431 based Sertest-NG board	stm32g431xx	STMicroelectronics	eurovibes	arm	128	32	light	0	zephyr-4.5
+ev11l78a	UPD301C Basic Sink Application Example	samd20e16	Microchip	microchip	arm	64	32	light	1	zephyr-4.1
+faze	FireCuda Gaming SSD (FaZe) board	lpc11u67	NXP	seagate	arm	128	16	light	0	zephyr-4.1
+fk723m1_zgt6	FK723M1-ZGT6	stm32h723xx	STMicroelectronics	fanke	arm	1024	432	light	0	zephyr-4.3
+fk743m5_xih6	FK743M5-XIH6	stm32h743xx	STMicroelectronics	fanke	arm	2048	1024	light	0	zephyr-4.2
+fk750m1_vbt6	FK750M1-VBT6	stm32h750xx	STMicroelectronics	fanke	arm	128	1024	light	0	zephyr-4.1
+fk7b0m1_vbt6	FK7B0M1-VBT6	stm32h7b0xx	STMicroelectronics	fanke	arm	128	1376	light	1	zephyr-4.1
+fpb_ra0e1	RA0E1 Fast Prototype Board	r7fa0e1073cfj	Renesas	renesas	arm	64	12	light	1	zephyr-4.4
+fpb_ra4e1	RA4E1 Fast Prototyping Board	r7fa4e10d2cfm	Renesas	renesas	arm	512	128	light	3	zephyr-4.1
+fpb_ra6e1	RA6E1 Fast Prototyping Board	r7fa6e10f2cfp	Renesas	renesas	arm	1024	256	light	3	zephyr-4.1
+fpb_ra6e2	RA6E2 Fast Prototyping Board	r7fa6e2bb3cfm	Renesas	renesas	arm	256	40	light	3	zephyr-4.1
+fpb_ra8e1	Fast Prototyping Board for RA8E1 MCU Group	r7fa8e1afdcfb	Renesas	renesas	arm	1024	512	light	5	zephyr-4.4
+framework_laptop16_keyboard	Framework Laptop 16 Keyboard	rp2040	Raspberry Pi	framework	arm	1024	264	light	0	zephyr-4.4
+framework_ledmatrix	Framework LED Matrix	rp2040	Raspberry Pi	framework	arm	1024	264	-	0	zephyr-4.4
+frdm_imx93/mimx9352/m33	FRDM-IMX93	mimx9352	NXP	nxp	arm	128	128	light	0	zephyr-4.4
+frdm_imx93/mimx9352/m33/ddr	FRDM-IMX93	mimx9352	NXP	nxp	arm	0	4096	light	0	zephyr-4.4
+frdm_imxrt1152/mimxrt1152	FRDM-IMXRT1152	mimxrt1152	NXP	nxp	arm	65536	32768	light	0	zephyr-4.5
+frdm_imxrt1186/mimxrt1186/cm33	FRDM-iMXRT1186	mimxrt1186	NXP	nxp	arm	16384	8192	light	12	zephyr-4.4
+frdm_imxrt1186/mimxrt1186/cm7	FRDM-iMXRT1186	mimxrt1186	NXP	nxp	arm	256	256	light	11	zephyr-4.4
+frdm_imxrt1186/mimxrt1186/cm7/extmem	FRDM-iMXRT1186	mimxrt1186	NXP	nxp	arm	16384	8192	light	1	zephyr-4.4
+frdm_imxrt700/mimxrt798s/cm33_cpu0	FRDM-IMXRT700	mimxrt798s	NXP	nxp	arm	32768	512	light	0	zephyr-4.5
+frdm_imxrt700/mimxrt798s/cm33_cpu1	FRDM-IMXRT700	mimxrt798s	NXP	nxp	arm	512	256	light	0	zephyr-4.5
+frdm_k22f	FRDM-K22F	mk22f51212	NXP	nxp	arm	0	64	light	5	zephyr-4.1
+frdm_k32l2b3	FRDM-K32L2B3	k32l2b31a	NXP	nxp	arm	256	32	light	0	zephyr-4.3
+frdm_k64f	FRDM-K64F	mk64f12	NXP	nxp	arm	1024	192	light	57	zephyr-4.1
+frdm_k82f	FRDM-K82F	mk82f25615	NXP	nxp	arm	256	192	light	3	zephyr-4.1
+frdm_ke15z	FRDM-KE15Z	mke15z7	NXP	nxp	arm	256	24	light	3	zephyr-4.1
+frdm_ke16z	FRDM-KE16Z	mke16z4	NXP	nxp	arm	64	8	light	0	zephyr-4.4
+frdm_ke17z	FRDM-KE17Z	mke17z7	NXP	nxp	arm	256	32	light	5	zephyr-4.1
+frdm_ke17z512	FRDM-KE17Z512	mke17z9	NXP	nxp	arm	512	64	light	5	zephyr-4.1
+frdm_kl25z	FRDM-KL25Z	mkl25z4	NXP	nxp	arm	128	16	light	2	zephyr-4.1
+frdm_kw41z	FRDM-KW41Z	mkw41z4	NXP	nxp	arm	512	96	light	4	zephyr-4.1
+frdm_mcxa153	FRDM-MCXA153	mcxa153	NXP	nxp	arm	128	24	light	11	zephyr-4.2
+frdm_mcxa156	FRDM-MCXA156	mcxa156	NXP	nxp	arm	1024	128	light	13	zephyr-4.1
+frdm_mcxa266	FRDM-MCXA266	mcxa266	NXP	nxp	arm	1024	240	light	10	zephyr-4.3
+frdm_mcxa344	FRDM-MCXA344	mcxa344	NXP	nxp	arm	244	48	light	9	zephyr-4.3
+frdm_mcxa346	FRDM-MCXA346	mcxa346	NXP	nxp	arm	1024	240	light	9	zephyr-4.3
+frdm_mcxa366	FRDM-MCXA366	mcxa366	NXP	nxp	arm	1024	240	light	11	zephyr-4.3
+frdm_mcxa577	FRDM-MCXA577	mcxa577	NXP	nxp	arm	2048	640	light	10	zephyr-4.4
+frdm_mcxa577/mcxa577/ns	FRDM-MCXA577	mcxa577	NXP	nxp	arm	2048	640	light	1	zephyr-4.4
+frdm_mcxa577/mcxa577/t1s	FRDM-MCXA577	mcxa577	NXP	nxp	arm	2048	640	light	1	zephyr-4.4
+frdm_mcxc242	FRDM-MCXC242	mcxc242	NXP	nxp	arm	64	16	light	7	zephyr-4.1
+frdm_mcxc444	FRDM-MCXC444	mcxc444	NXP	nxp	arm	256	32	light	5	zephyr-4.1
+frdm_mcxe247	FRDM-MCXE247	mcxe247	NXP	nxp	arm	1536	128	light	4	zephyr-4.3
+frdm_mcxe247@w25q64	FRDM-MCXE247	mcxe247	NXP	nxp	arm	1536	128	light	1	zephyr-4.5
+frdm_mcxe31b	FRDM-MCXE31B	mcxe31b	NXP	nxp	arm	4096	288	light	7	zephyr-4.3
+frdm_mcxe31b@w25q64	FRDM-MCXE31B	mcxe31b	NXP	nxp	arm	4096	288	light	1	zephyr-4.5
+frdm_mcxl255/mcxl255/cpu0	FRDM-MCXL255	mcxl255	NXP	nxp	arm	512	128	light	4	zephyr-4.4
+frdm_mcxl255/mcxl255/cpu1	FRDM-MCXL255	mcxl255	NXP	nxp	arm	32	32	-	0	zephyr-4.5
+frdm_mcxn236	FRDM-MCXN236	mcxn236	NXP	nxp	arm	1024	256	light	16	zephyr-4.1
+frdm_mcxn236/mcxn236/ns	FRDM-MCXN236	mcxn236	NXP	nxp	arm	432	160	light	0	zephyr-4.5
+frdm_mcxn947/mcxn947/cpu0	FRDM-MCXN947	mcxn947	NXP	nxp	arm	2048	320	light	29	zephyr-4.1
+frdm_mcxn947/mcxn947/cpu0/ns	FRDM-MCXN947	mcxn947	NXP	nxp	arm	512	128	light	4	zephyr-4.4
+frdm_mcxn947/mcxn947/cpu0/qspi	FRDM-MCXN947	mcxn947	NXP	nxp	arm	8192	320	light	4	zephyr-4.1
+frdm_mcxn947/mcxn947/cpu1	FRDM-MCXN947	mcxn947	NXP	nxp	arm	200	64	light	6	zephyr-4.1
+frdm_mcxw23	FRDM-MCXW23	mcxw236	NXP	nxp	arm	1016	128	light	4	zephyr-4.3
+frdm_mcxw70	FRDM-MCXW70	mcxw70ac	NXP	nxp	arm	1536	256	light	1	zephyr-4.4
+frdm_mcxw71	FRDM-MCXW71	mcxw716c	NXP	nxp	arm	1024	64	light	7	zephyr-4.1
+frdm_mcxw72	FRDM-MCXW72	mcxw727c	NXP	nxp	arm	2048	264	light	5	zephyr-4.4
+frdm_rw612	FRDM-RW612	rw612	NXP	nxp	arm	65536	960	light	26	zephyr-4.1
+fs_i6s	FlySky FS-i6S	stm32f072xb	STMicroelectronics	flysky	arm	128	16	light	0	zephyr-4.5
+ft9001_eval	FocalTech FT9001 Evaluation Board	ft9001	FocalTech Systems	focaltech	arm	2048	256	-	0	zephyr-4.4
+ganymed_bob/sy120_gbm	Ganymed Break-Out-Board (BOB)	sy120_gbm	sensry.io	sensry	riscv	0	0	-	0	zephyr-4.1
+ganymed_bob/sy120_gen1	Ganymed Break-Out-Board (BOB)	sy120_gen1	sensry.io	sensry	riscv	0	0	-	0	zephyr-4.1
+ganymed_sk/sy120_gbm	Ganymed Starter Kit (SK)	sy120_gbm	sensry.io	sensry	riscv	0	0	light	0	zephyr-4.2
+ganymed_sk/sy120_gen1	Ganymed Starter Kit (SK)	sy120_gen1	sensry.io	sensry	riscv	0	0	light	0	zephyr-4.2
+gd32a503v_eval	GD32A503V-EVAL	gd32a503	GigaDevice	gd	arm	384	48	light	3	zephyr-4.1
+gd32c231c_eval	GD32C231C-EVAL	gd32c231	GigaDevice	gd	arm	64	12	light	0	zephyr-4.5
+gd32e103v_eval	GD32E103V-EVAL	gd32e103	GigaDevice	gd	arm	128	32	light	4	zephyr-4.1
+gd32e507v_start	GD32E507V-START	gd32e507	GigaDevice	gd	arm	512	128	light	2	zephyr-4.1
+gd32e507z_eval	GD32E507Z-EVAL	gd32e507	GigaDevice	gd	arm	512	128	light	1	zephyr-4.1
+gd32f350r_eval	GD32F350R-EVAL	gd32f350	GigaDevice	gd	arm	128	16	-	4	zephyr-4.1
+gd32f403z_eval	GD32F403Z-EVAL	gd32f403	GigaDevice	gd	arm	512	96	light	3	zephyr-4.1
+gd32f407v_start	GD32F407V-START	gd32f407	GigaDevice	gd	arm	3072	192	light	1	zephyr-4.1
+gd32f450i_eval	GD32F450I-EVAL	gd32f450	GigaDevice	gd	arm	3072	112	light	6	zephyr-4.1
+gd32f450v_start	GD32F450V-START	gd32f450	GigaDevice	gd	arm	3072	112	light	1	zephyr-4.1
+gd32f450z_eval	GD32F450Z-EVAL	gd32f450	GigaDevice	gd	arm	3072	256	light	2	zephyr-4.1
+gd32f470i_eval	GD32F470I-EVAL	gd32f470	GigaDevice	gd	arm	3072	112	light	2	zephyr-4.1
+gd32f470zit6_core	GD32F470ZIT6 Core Board	gd32f470	GigaDevice	waiken-smart	arm	2048	704	light	0	zephyr-4.5
+gd32l233r_eval	GD32L233R-EVA	gd32l233	GigaDevice	gd	arm	256	32	light	1	zephyr-4.1
+gd32vf103c_starter	GD32VF103C-STARTER	gd32vf103	GigaDevice	gd	riscv	128	32	light	2	zephyr-4.1
+gd32vf103v_eval	GD32VF103V-EVAL	gd32vf103	GigaDevice	gd	riscv	128	32	light	3	zephyr-4.1
+glyph_c3/esp32c3	Glyph-C3	esp32c3	Espressif	pcbcupid	riscv	0	0	light	0	zephyr-4.4
+glyph_c6/esp32c6/hpcore	Glyph-C6	esp32c6	Espressif	pcbcupid	riscv	0	0	light	0	zephyr-4.3
+glyph_c6/esp32c6/lpcore	Glyph-C6	esp32c6	Espressif	pcbcupid	riscv	0	0	light	0	zephyr-4.3
+glyph_h2/esp32h2	Glyph-H2	esp32h2	Espressif	pcbcupid	riscv	0	0	light	0	zephyr-4.4
+google_dragonclaw	Dragonclaw Development Board	stm32f412cx	STMicroelectronics	google	arm	1024	256	-	0	zephyr-4.1
+google_icetower	Icetower Development Board	stm32h743xx	STMicroelectronics	google	arm	2048	1024	-	0	zephyr-4.1
+google_quincy	Quincy	npcx9mfp	Nuvoton	google	arm	1024	512	-	0	zephyr-4.1
+google_twinkie_v2	Twinkie V2	stm32g0b1xx	STMicroelectronics	google	arm	512	144	light	1	zephyr-4.1
+heltec_t114_v2/nrf52840	Heltec T114 v2	nrf52840	Nordic Semiconductor	heltec	arm	1024	256	light	0	zephyr-4.5
+heltec_t114_v2/nrf52840/uf2	Heltec T114 v2	nrf52840	Nordic Semiconductor	heltec	arm	796	256	light	0	zephyr-4.5
+heltec_wifi_lora32_v2/esp32/appcpu	WiFi LoRa 32 (V2)	esp32	Espressif	heltec	xtensa	0	0	light	0	zephyr-4.1
+heltec_wifi_lora32_v2/esp32/procpu	WiFi LoRa 32 (V2)	esp32	Espressif	heltec	xtensa	0	0	light	0	zephyr-4.1
+heltec_wifi_lora32_v3/esp32s3/appcpu	WiFi LoRa 32 (V3)	esp32s3	Espressif	heltec	xtensa	0	0	light	0	zephyr-4.4
+heltec_wifi_lora32_v3/esp32s3/procpu	WiFi LoRa 32 (V3)	esp32s3	Espressif	heltec	xtensa	0	0	light	0	zephyr-4.4
+heltec_wireless_stick_lite_v3/esp32s3/appcpu	Wireless Stick Lite (V3)	esp32s3	Espressif	heltec	xtensa	0	0	light	0	zephyr-4.1
+heltec_wireless_stick_lite_v3/esp32s3/procpu	Wireless Stick Lite (V3)	esp32s3	Espressif	heltec	xtensa	0	0	light	0	zephyr-4.1
+heltec_wireless_tracker/esp32s3/appcpu	Wireless Tracker (V1.1)	esp32s3	Espressif	heltec	xtensa	0	0	-	0	zephyr-4.4
+heltec_wireless_tracker/esp32s3/procpu	Wireless Tracker (V1.1)	esp32s3	Espressif	heltec	xtensa	0	0	-	0	zephyr-4.4
+hexiwear/mk64f12	Hexiwear	mk64f12	NXP	mikroe	arm	0	0	light	2	zephyr-4.1
+hexiwear/mkw40z4	Hexiwear	mkw40z4	NXP	mikroe	arm	512	16	-	0	zephyr-4.1
+hifive1	HiFive1	fe310_g000	SiFive	sifive	riscv	0	16	light	1	zephyr-4.1
+hifive1_revb	HiFive1 Rev B	fe310_g002	SiFive	sifive	riscv	0	16	light	3	zephyr-4.2
+hifive_unleashed/fu540/e51	HiFive Unleashed	fu540	SiFive	sifive	riscv	0	3840	-	1	zephyr-4.1
+hifive_unleashed/fu540/u54	HiFive Unleashed	fu540	SiFive	sifive	riscv	0	3840	-	1	zephyr-4.1
+hifive_unmatched/fu740/s7	HiFive Unmatched	fu740	SiFive	sifive	riscv	0	3840	-	5	zephyr-4.1
+hifive_unmatched/fu740/u74	HiFive Unmatched	fu740	SiFive	sifive	riscv	0	3840	-	4	zephyr-4.1
+holyiot_21014	21014 Module	nrf52810	Nordic Semiconductor	holyiot	arm	192	24	light	0	zephyr-4.4,ncs-3.3
+holyiot_25008/nrf54l15/cpuapp	HOLYIOT 25008	nrf54l15	Nordic Semiconductor	holyiot	arm	1428	188	light	0	zephyr-4.4,ncs-3.3
+holyiot_yj16019	YJ-16019	nrf52832	Nordic Semiconductor	holyiot	arm	512	64	light	0	zephyr-4.1,ncs-2.8
+holyiot_yj17095	YJ-17095	nrf52832	Nordic Semiconductor	holyiot	arm	512	64	light	0	zephyr-4.3,ncs-3.2
+htpa_eval/same70q20b	Heimann HTPA Eval Board (rev0)	same70q20b	Microchip	heimann	arm	448	384	light	0	zephyr-4.5
+htpa_eval/same70q21	Heimann HTPA Eval Board (rev0)	same70q21	Microchip	heimann	arm	896	384	light	0	zephyr-4.5
+htpa_eval/same70q21b	Heimann HTPA Eval Board (rev0)	same70q21b	Microchip	heimann	arm	896	384	light	0	zephyr-4.5
+icev_wireless	ICE-V Wireless	esp32c3	Espressif	others	riscv	0	0	light	0	zephyr-4.1
+imx8mm_evk/mimx8mm6/m4	i.MX8MM EVK	mimx8mm6	NXP	nxp	arm	128	128	-	0	zephyr-4.1
+imx8mp_evk/mimx8ml8/adsp	i.MX8MP EVK	mimx8ml8	NXP	nxp	xtensa	0	0	-	2	zephyr-4.1
+imx8mp_evk/mimx8ml8/m7	i.MX8MP EVK	mimx8ml8	NXP	nxp	arm	128	128	-	1	zephyr-4.1
+imx8mp_evk/mimx8ml8/m7/ddr	i.MX8MP EVK	mimx8ml8	NXP	nxp	arm	2048	2048	-	0	zephyr-4.1
+imx8mp_var_dart/mimx8ml8/m7	DART-MX8M-PLUS	mimx8ml8	NXP	variscite	arm	128	128	light	0	zephyr-4.2
+imx8mp_var_dart/mimx8ml8/m7/ddr	DART-MX8M-PLUS	mimx8ml8	NXP	variscite	arm	2048	2048	light	0	zephyr-4.2
+imx8mp_var_som/mimx8ml8/m7	VAR-SOM-MX8M-PLUS	mimx8ml8	NXP	variscite	arm	128	128	light	0	zephyr-4.2
+imx8mp_var_som/mimx8ml8/m7/ddr	VAR-SOM-MX8M-PLUS	mimx8ml8	NXP	variscite	arm	2048	2048	light	0	zephyr-4.2
+imx8mq_evk/mimx8mq6/m4	MIMX8MQ EVK	mimx8mq6	NXP	nxp	arm	128	128	-	0	zephyr-4.1
+imx8qm_mek/mimx8qm6/adsp	i.MX 8QuadMax Multisensory Enablement Kit (MEK)	mimx8qm6	NXP	nxp	xtensa	0	0	-	1	zephyr-4.1
+imx8qxp_mek/mimx8qx6/adsp	i.MX 8QuadXPlus Multisensory Enablement Kit (MEK)	mimx8qx6	NXP	nxp	xtensa	0	0	-	1	zephyr-4.1
+imx8ulp_evk/mimx8ud7/adsp	i.MX 8ULP Evaluation Kit	mimx8ud7	NXP	nxp	xtensa	0	0	-	1	zephyr-4.1
+imx93_evk/mimx9352/m33	i.MX93 EVK	mimx9352	NXP	nxp	arm	128	128	light	1	zephyr-4.1
+imx93_evk/mimx9352/m33/ddr	i.MX93 EVK	mimx9352	NXP	nxp	arm	0	4096	light	0	zephyr-4.1
+imx93_var_dart/mimx9352/m33	DART-MX93	mimx9352	NXP	variscite	arm	128	128	light	0	zephyr-4.2
+imx93_var_som/mimx9352/m33	VAR-SOM-MX93	mimx9352	NXP	variscite	arm	128	128	light	0	zephyr-4.2
+imx943_evk/mimx94398/m33	i.MX943 EVK	mimx94398	NXP	nxp	arm	256	256	-	10	zephyr-4.2
+imx943_evk/mimx94398/m33/ddr	i.MX943 EVK	mimx94398	NXP	nxp	arm	0	4096	-	4	zephyr-4.2
+imx943_evk/mimx94398/m7_0	i.MX943 EVK	mimx94398	NXP	nxp	arm	256	256	-	8	zephyr-4.3
+imx943_evk/mimx94398/m7_1	i.MX943 EVK	mimx94398	NXP	nxp	arm	256	256	-	8	zephyr-4.3
+imx952_evk/mimx9529/m7	i.MX952 EVK	mimx9529	NXP	nxp	arm	256	256	-	0	zephyr-4.5
+imx952_evk/mimx9529/m7/ddr	i.MX952 EVK	mimx9529	NXP	nxp	arm	0	4096	-	0	zephyr-4.5
+imx95_evk/mimx9596/m7	i.MX95 EVK	mimx9596	NXP	nxp	arm	256	256	-	4	zephyr-4.1
+imx95_evk/mimx9596/m7/ddr	i.MX95 EVK	mimx9596	NXP	nxp	arm	0	43008	-	1	zephyr-4.1
+imx95_evk/mimx9596/m7/flash	i.MX95 EVK	mimx9596	NXP	nxp	arm	256	256	-	1	zephyr-4.3
+imx95_evk_15x15/mimx9596/m7	i.MX95 15x15 EVK	mimx9596	NXP	nxp	arm	256	256	-	0	zephyr-4.4
+inkplate_6color/esp32/appcpu	Inkplate 6Color	esp32	Espressif	solderedelectronics	xtensa	0	0	-	0	zephyr-4.4
+inkplate_6color/esp32/procpu	Inkplate 6Color	esp32	Espressif	solderedelectronics	xtensa	0	0	-	1	zephyr-4.4
+innblue21/nrf9160	nRF9160 INNBLUE21	nrf9160	Nordic Semiconductor	innblue	arm	256	64	light	0	zephyr-4.1,ncs-2.8
+innblue21/nrf9160/ns	nRF9160 INNBLUE21	nrf9160	Nordic Semiconductor	innblue	arm	192	128	light	0	zephyr-4.1,ncs-2.8
+innblue22/nrf9160	nRF9160 INNBLUE22	nrf9160	Nordic Semiconductor	innblue	arm	256	64	light	1	zephyr-4.1,ncs-2.8
+innblue22/nrf9160/ns	nRF9160 INNBLUE22	nrf9160	Nordic Semiconductor	innblue	arm	192	128	light	0	zephyr-4.1,ncs-2.8
+ip_k66f	IP Switch Board	mk66f18	NXP	segger	arm	2048	256	light	2	zephyr-4.1
+it51xxx_evb/it51526aw	IT51XXX series	it51526aw	ITE Tech.	ite	riscv	0	128	light	4	zephyr-4.4
+it82xx2_evb	IT82XX2 series	it82202ax	ITE Tech.	ite	riscv	0	256	light	1	zephyr-4.1
+it8xxx2_evb	IT8XXX2 series	it81302bx	ITE Tech.	ite	riscv	0	60	light	0	zephyr-4.1
+jz_f407vet6	JZ-F407VET6 Industrial Control Board	stm32f407xx	STMicroelectronics	others	arm	512	192	light	0	zephyr-4.5
+kb1062_evb	ENE KB1062_EVB	kb1062	ENE Technology	ene	arm	256	64	light	0	zephyr-4.2
+kb1200_evb	ENE KB1200_EVB	kb1200	ENE Technology	ene	arm	256	64	light	0	zephyr-4.1
+kincony_kc868_a32/esp32/appcpu	KC868-A32	esp32	Espressif	kincony	xtensa	0	0	-	0	zephyr-4.1
+kincony_kc868_a32/esp32/procpu	KC868-A32	esp32	Espressif	kincony	xtensa	0	0	-	0	zephyr-4.1
+kincony_kc868_a8/esp32/appcpu	KC868-A8	esp32	Espressif	kincony	xtensa	0	0	-	0	zephyr-4.5
+kincony_kc868_a8/esp32/procpu	KC868-A8	esp32	Espressif	kincony	xtensa	0	0	-	0	zephyr-4.5
+kit_psc3m5_cc2	PSOC™ Control C3M5 Connectivity Card 2	psc3m5fds2afq1	Infineon	infineon	arm	256	64	light	0	zephyr-4.5
+kit_psc3m5_evk	PSOC™ Control C3M5 Evaluation Kit	psc3m5fds2afq1	Infineon	infineon	arm	256	64	light	6	zephyr-4.3
+kit_psc3m5_evk/psc3m5fds2afq1/norflash	PSOC™ Control C3M5 Evaluation Kit	psc3m5fds2afq1	Infineon	infineon	arm	256	64	light	0	zephyr-4.5
+kit_psc3m6_eval	PSOC™ Control C3M6 Evaluation Kit	psc3m6ges3ahq1	Infineon	infineon	arm	512	128	light	1	zephyr-4.5
+kit_pse84_ai/pse846gps2dbzc4a/m33	PSOC™ Edge E84 AI Evaluation Kit	pse846gps2dbzc4a	Infineon	infineon	arm	0	5120	light	4	zephyr-4.3
+kit_pse84_ai/pse846gps2dbzc4a/m33/ns	PSOC™ Edge E84 AI Evaluation Kit	pse846gps2dbzc4a	Infineon	infineon	arm	0	5120	light	0	zephyr-4.5
+kit_pse84_ai/pse846gps2dbzc4a/m55	PSOC™ Edge E84 AI Evaluation Kit	pse846gps2dbzc4a	Infineon	infineon	arm	0	5120	light	6	zephyr-4.3
+kit_pse84_eval/pse846gps2dbzc4a/m33	PSOC™ Edge E84 Evaluation Kit	pse846gps2dbzc4a	Infineon	infineon	arm	0	5120	light	9	zephyr-4.3
+kit_pse84_eval/pse846gps2dbzc4a/m33/ns	PSOC™ Edge E84 Evaluation Kit	pse846gps2dbzc4a	Infineon	infineon	arm	0	5120	light	4	zephyr-4.4
+kit_pse84_eval/pse846gps2dbzc4a/m55	PSOC™ Edge E84 Evaluation Kit	pse846gps2dbzc4a	Infineon	infineon	arm	0	5120	light	19	zephyr-4.3
+kit_t2g_b_h_evk/cyt4bfbche/m0p	T2G Body High Evaluation Kit	cyt4bfbche	Infineon	infineon	arm	8192	1024	light	0	zephyr-4.4
+kit_t2g_b_h_evk/cyt4bfbche/m7_0	T2G Body High Evaluation Kit	cyt4bfbche	Infineon	infineon	arm	8192	1024	light	0	zephyr-4.4
+kit_t2g_b_h_evk/cyt4bfbche/m7_1	T2G Body High Evaluation Kit	cyt4bfbche	Infineon	infineon	arm	8192	1024	light	0	zephyr-4.4
+kit_t2g_b_h_lite/cyt4bf8cds/m0p	T2G Body High Lite Evaluation Kit	cyt4bf8cds	Infineon	infineon	arm	8192	1024	light	0	zephyr-4.4
+kit_t2g_b_h_lite/cyt4bf8cds/m7_0	T2G Body High Lite Evaluation Kit	cyt4bf8cds	Infineon	infineon	arm	8192	1024	light	0	zephyr-4.4
+kit_t2g_b_h_lite/cyt4bf8cds/m7_1	T2G Body High Lite Evaluation Kit	cyt4bf8cds	Infineon	infineon	arm	8192	1024	light	0	zephyr-4.4
+kit_t2g_c2d6m_lite/cyt4dnjbzs/m0p	Kit T2G-C2-D-6M Lite	cyt4dnjbzs	Infineon	infineon	arm	512	30	light	0	zephyr-4.5
+kit_t2g_c2d6m_lite/cyt4dnjbzs/m7_0	Kit T2G-C2-D-6M Lite	cyt4dnjbzs	Infineon	infineon	arm	2656	224	light	0	zephyr-4.5
+kit_t2g_c2d6m_lite/cyt4dnjbzs/m7_1	Kit T2G-C2-D-6M Lite	cyt4dnjbzs	Infineon	infineon	arm	3168	256	light	0	zephyr-4.5
+kit_xmc72_evk/xmc7200d_e272k8384/m0p	XMC7200 Evaluation Kit	xmc7200d_e272k8384	Infineon	infineon	arm	512	16	light	0	zephyr-4.2
+kit_xmc72_evk/xmc7200d_e272k8384/m7_0	XMC7200 Evaluation Kit	xmc7200d_e272k8384	Infineon	infineon	arm	8384	1024	light	0	zephyr-4.2
+kit_xmc72_evk/xmc7200d_e272k8384/m7_1	XMC7200 Evaluation Kit	xmc7200d_e272k8384	Infineon	infineon	arm	2048	1024	light	0	zephyr-4.2
+kv260_r5	KV260 Development Board RPU Cortex-R5	zynqmp_rpu	AMD	amd	arm	32768	65536	-	1	zephyr-4.1
+legend@25hdd	Legend	stm32f070xb	STMicroelectronics	seagate	arm	128	16	-	0	zephyr-4.1
+legend@25ssd	Legend	stm32f070xb	STMicroelectronics	seagate	arm	128	16	-	0	zephyr-4.1
+legend@35	Legend	stm32f070xb	STMicroelectronics	seagate	arm	128	16	-	0	zephyr-4.1
+linkw	WCH LinkW	ch32v208	WCH	wch	riscv	128	64	light	2	zephyr-4.2
+linum	Linum Board	stm32h753xx	STMicroelectronics	witte	arm	2048	512	light	0	zephyr-4.1
+litex_vexiiriscv	LiteX VexiiRiscv	litex_vexiiriscv	LiteX SoC builder	enjoydigital	riscv	0	262144	-	0	zephyr-4.5
+litex_vexriscv	LiteX VexRiscv	litex_vexriscv	LiteX SoC builder	enjoydigital	riscv	0	262144	-	4	zephyr-4.1
+lolin32_lite/esp32/appcpu	Wemos Lolin32 Lite	esp32	Espressif	wemos	xtensa	0	0	light	0	zephyr-4.4
+lolin32_lite/esp32/procpu	Wemos Lolin32 Lite	esp32	Espressif	wemos	xtensa	0	0	light	0	zephyr-4.4
+longan_nano	Longan Nano	gd32vf103	GigaDevice	sipeed	riscv	128	32	light	3	zephyr-4.1
+longan_nano/gd32vf103/lite	Longan Nano	gd32vf103	GigaDevice	sipeed	riscv	64	20	light	2	zephyr-4.1
+lora_e5_dev_board	LoRa-E5 Dev Board	stm32wle5xx	STMicroelectronics	seeed	arm	256	64	light	0	zephyr-4.1
+lora_e5_mini	LoRa-E5 mini	stm32wle5xx	STMicroelectronics	seeed	arm	256	64	light	0	zephyr-4.1
+lp_am13e230	AM13E230X Launchpad	am13e23019	Texas Instruments	ti	arm	512	96	-	0	zephyr-4.5
+lp_am243/am2434/m4	TI AM243x LaunchPad	am2434	Texas Instruments	ti	arm	0	192	light	0	zephyr-4.5
+lp_am243/am2434/r5f0_0	TI AM243x LaunchPad	am2434	Texas Instruments	ti	arm	0	256	light	0	zephyr-4.5
+lp_em_cc2340r5	CC2340R5 LaunchPad	cc2340r5	Texas Instruments	ti	arm	512	80	light	5	zephyr-4.1
+lp_mspm0g3507	MSPM0G3507 Launchpad	mspm0g3507	Texas Instruments	ti	arm	128	32	light	6	zephyr-4.2
+lp_mspm0g3519	MSPM0G3519 Launchpad	mspm0g3519	Texas Instruments	ti	arm	512	128	light	1	zephyr-4.3
+lp_mspm0l2228	MSPM0L2228 Launchpad	mspm0l2228	Texas Instruments	ti	arm	256	32	light	3	zephyr-4.3
+lp_mspm33c321a	MSPM33C321A Launchpad	mspm33c321a	Texas Instruments	ti	arm	1024	256	-	0	zephyr-4.5
+lpc845brk	LPC845-BRK	lpc845	NXP	nxp	arm	64	16	-	0	zephyr-4.5
+lpcxpresso11u68	LPCXpresso11U68	lpc11u68	NXP	nxp	arm	256	32	light	1	zephyr-4.1
+lpcxpresso51u68	LPCXPRESSO51U68	lpc51u68	NXP	nxp	arm	256	64	light	0	zephyr-4.1
+lpcxpresso54114/lpc54114/m0	LPCXPRESSO54114	lpc54114	NXP	nxp	arm	64	32	light	2	zephyr-4.1
+lpcxpresso54114/lpc54114/m4	LPCXPRESSO54114	lpc54114	NXP	nxp	arm	256	64	light	3	zephyr-4.1
+lpcxpresso54628	LPCXpresso54628	lpc54628	NXP	nxp	arm	512	160	light	0	zephyr-4.5
+lpcxpresso55s06	LPCXpresso55S06	lpc55s06	NXP	nxp	arm	256	96	light	2	zephyr-4.1
+lpcxpresso55s16	LPCXpresso55S16	lpc55s16	NXP	nxp	arm	256	96	light	8	zephyr-4.1
+lpcxpresso55s28	LPCXpresso55S28	lpc55s28	NXP	nxp	arm	512	192	light	6	zephyr-4.1
+lpcxpresso55s36	LPCXpresso55S36	lpc55s36	NXP	nxp	arm	246	112	light	5	zephyr-4.1
+lpcxpresso55s69/lpc55s69/cpu0	LPCXPRESSO55S69	lpc55s69	NXP	nxp	arm	256	64	light	16	zephyr-4.1
+lpcxpresso55s69/lpc55s69/cpu0/ns	LPCXPRESSO55S69	lpc55s69	NXP	nxp	arm	96	136	light	4	zephyr-4.1
+lpcxpresso55s69/lpc55s69/cpu1	LPCXPRESSO55S69	lpc55s69	NXP	nxp	arm	256	64	light	6	zephyr-4.1
+lyra_24_dvk_p10	Lyra 24 P10 DVK	bgm240pb22vna	Silicon Labs	ezurio	arm	728	256	light	0	zephyr-4.4
+lyra_24_dvk_p20	Lyra 24 P20 DVK	bgm240pb32vna	Silicon Labs	ezurio	arm	728	256	light	0	zephyr-4.4
+lyra_24_dvk_p20rf	Lyra 24 P20RF DVK	bgm240pb32vnn	Silicon Labs	ezurio	arm	728	256	light	0	zephyr-4.4
+lyra_24_dvk_s10	Lyra 24 S10 DVK	bgm240sb22vna	Silicon Labs	ezurio	arm	728	256	light	0	zephyr-4.4
+lyra_dvk_p	Lyra P DVK	bgm220pc22hna	Silicon Labs	ezurio	arm	224	32	light	0	zephyr-4.4
+lyra_dvk_s	Lyra S DVK	bgm220sc22hna	Silicon Labs	ezurio	arm	224	32	light	0	zephyr-4.4
+m0sense	Sipeed M0Sense	bl702sa0q2i	Bouffalo Lab	sipeed	riscv	376	88	light	2	zephyr-4.5
+m1s_dock	Sipeed M1S Dock	bl808c09q2i	Bouffalo Lab	sipeed	riscv	8128	224	light	2	zephyr-4.5
+m2gl025_miv	M2GL025 Mi-V	miv	Microchip	microchip	riscv	0	64	-	1	zephyr-4.1
+m2s010_mkr_kit/m2s010	Microchip M2S010 MKR Kit	m2s010	Microchip	microchip	arm	256	64	light	0	zephyr-4.5
+m2s_hello_fpga_kit/m2s010	Microchip M2S Hello FPGA Kit	m2s010	Microchip	microchip	arm	256	64	light	0	zephyr-4.5
+m5stack_atom_lite/esp32/appcpu	ATOM Lite	esp32	Espressif	m5stack	xtensa	0	0	-	0	zephyr-4.1
+m5stack_atom_lite/esp32/procpu	ATOM Lite	esp32	Espressif	m5stack	xtensa	0	0	-	0	zephyr-4.1
+m5stack_atoms3/esp32s3/appcpu	AtomS3	esp32s3	Espressif	m5stack	xtensa	0	0	-	0	zephyr-4.1
+m5stack_atoms3/esp32s3/procpu	AtomS3	esp32s3	Espressif	m5stack	xtensa	0	0	-	1	zephyr-4.1
+m5stack_atoms3_lite/esp32s3/appcpu	AtomS3 Lite	esp32s3	Espressif	m5stack	xtensa	0	0	-	0	zephyr-4.1
+m5stack_atoms3_lite/esp32s3/procpu	AtomS3 Lite	esp32s3	Espressif	m5stack	xtensa	0	0	-	0	zephyr-4.1
+m5stack_core2/esp32/appcpu	Core2	esp32	Espressif	m5stack	xtensa	0	0	light	0	zephyr-4.1
+m5stack_core2/esp32/procpu	Core2	esp32	Espressif	m5stack	xtensa	0	0	light	0	zephyr-4.1
+m5stack_cores3/esp32s3/appcpu	CoreS3	esp32s3	Espressif	m5stack	xtensa	0	0	light	0	zephyr-4.1
+m5stack_cores3/esp32s3/procpu	CoreS3	esp32s3	Espressif	m5stack	xtensa	0	0	light	1	zephyr-4.1
+m5stack_cores3/esp32s3/procpu/se	CoreS3	esp32s3	Espressif	m5stack	xtensa	0	0	light	1	zephyr-4.1
+m5stack_fire/esp32/appcpu	Fire	esp32	Espressif	m5stack	xtensa	0	0	-	0	zephyr-4.2
+m5stack_fire/esp32/procpu	Fire	esp32	Espressif	m5stack	xtensa	0	0	-	0	zephyr-4.2
+m5stack_nanoc6/esp32c6/hpcore	NanoC6	esp32c6	Espressif	m5stack	riscv	0	0	light	0	zephyr-4.4
+m5stack_nanoc6/esp32c6/lpcore	NanoC6	esp32c6	Espressif	m5stack	riscv	0	0	light	0	zephyr-4.4
+m5stack_paper_color/esp32s3/appcpu	PaperColor	esp32s3	Espressif	m5stack	xtensa	0	0	-	0	zephyr-4.5
+m5stack_paper_color/esp32s3/procpu	PaperColor	esp32s3	Espressif	m5stack	xtensa	0	0	-	0	zephyr-4.5
+m5stack_stackchan/esp32s3/appcpu	M5Stack StackChan	esp32s3	Espressif	m5stack	xtensa	0	0	-	0	zephyr-4.5
+m5stack_stackchan/esp32s3/procpu	M5Stack StackChan	esp32s3	Espressif	m5stack	xtensa	0	0	-	0	zephyr-4.5
+m5stack_stamps3/esp32s3/appcpu	StampS3	esp32s3	Espressif	m5stack	xtensa	0	0	-	0	zephyr-4.1
+m5stack_stamps3/esp32s3/procpu	StampS3	esp32s3	Espressif	m5stack	xtensa	0	0	-	0	zephyr-4.1
+m5stack_sticks3/esp32s3/appcpu	M5Stack StickS3	esp32s3	Espressif	m5stack	xtensa	0	0	-	0	zephyr-4.5
+m5stack_sticks3/esp32s3/procpu	M5Stack StickS3	esp32s3	Espressif	m5stack	xtensa	0	0	-	0	zephyr-4.5
+m5stack_unitc6l/esp32c6/hpcore	Unit C6L	esp32c6	Espressif	m5stack	riscv	0	0	-	0	zephyr-4.5
+m5stack_unitc6l/esp32c6/lpcore	Unit C6L	esp32c6	Espressif	m5stack	riscv	0	0	-	0	zephyr-4.5
+m5stickc_plus/esp32/appcpu	M5StickC PLUS	esp32	Espressif	m5stack	xtensa	0	0	light	0	zephyr-4.1
+m5stickc_plus/esp32/procpu	M5StickC PLUS	esp32	Espressif	m5stack	xtensa	0	0	light	0	zephyr-4.1
+maix_m0s_dock	Sipeed M0S Dock	bl616c50q2i	Bouffalo Lab	sipeed	riscv	0	480	light	2	zephyr-4.4
+maker_nano_rp2040	Cytron Maker Nano RP2040	rp2040	Raspberry Pi	cytron	arm	2048	264	light	0	zephyr-4.4
+maker_pi_rp2040	Cytron Maker Pi RP2040	rp2040	Raspberry Pi	cytron	arm	2048	264	light	1	zephyr-4.4
+maker_uno_rp2040	Cytron Maker Uno RP2040	rp2040	Raspberry Pi	cytron	arm	2048	264	light	1	zephyr-4.4
+matouch_mtro128g/esp32s3/appcpu	Matouch MTRO128G	esp32s3	Espressif	makerfabs	xtensa	0	0	-	0	zephyr-4.5
+matouch_mtro128g/esp32s3/procpu	Matouch MTRO128G	esp32s3	Espressif	makerfabs	xtensa	0	0	-	0	zephyr-4.5
+max32650evkit	MAX32650EVKIT	max32650	Analog Devices	adi	arm	3072	256	light	0	zephyr-4.1
+max32650fthr	MAX32650FTHR	max32650	Analog Devices	adi	arm	3072	256	light	0	zephyr-4.1
+max32651evkit	MAX32651EVKIT	max32651	Analog Devices	adi	arm	3072	256	light	0	zephyr-4.5
+max32655evkit/max32655/m4	MAX32655EVKIT	max32655	Analog Devices	adi	arm	352	48	light	5	zephyr-4.1
+max32655evkit/max32655/rv32	MAX32655EVKIT	max32655	Analog Devices	adi	riscv	256	16	light	0	zephyr-4.4
+max32655fthr/max32655/m4	MAX32655FTHR	max32655	Analog Devices	adi	arm	352	64	light	6	zephyr-4.1
+max32655fthr/max32655/rv32	MAX32655FTHR	max32655	Analog Devices	adi	riscv	128	64	light	0	zephyr-4.5
+max32657evkit/max32657	MAX32657EVKIT	max32657	Analog Devices	adi	arm	960	256	light	2	zephyr-4.2
+max32657evkit/max32657/ns	MAX32657EVKIT	max32657	Analog Devices	adi	arm	576	192	light	3	zephyr-4.2
+max32658evkit/max32658	MAX32658EVKIT	max32658	Analog Devices	adi	arm	960	256	light	1	zephyr-4.3
+max32658evkit/max32658/ns	MAX32658EVKIT	max32658	Analog Devices	adi	arm	576	192	light	0	zephyr-4.3
+max32660evsys	MAX32660EVSYS	max32660	Analog Devices	adi	arm	256	32	light	0	zephyr-4.1
+max32662evkit	MAX32662EVKIT	max32662	Analog Devices	adi	arm	256	16	light	2	zephyr-4.1
+max32666evkit/max32666/cpu0	MAX32666EVKIT	max32666	Analog Devices	adi	arm	512	128	light	3	zephyr-4.1
+max32666evkit/max32666/cpu1	MAX32666EVKIT	max32666	Analog Devices	adi	arm	512	128	light	0	zephyr-4.5
+max32666fthr/max32666/cpu0	MAX32666FTHR	max32666	Analog Devices	adi	arm	1024	128	light	3	zephyr-4.1
+max32670evkit	MAX32670EVKIT	max32670	Analog Devices	adi	arm	384	64	light	1	zephyr-4.1
+max32672evkit	MAX32672EVKIT	max32672	Analog Devices	adi	arm	1024	64	light	2	zephyr-4.1
+max32672fthr	MAX32672FTHR	max32672	Analog Devices	adi	arm	1024	64	light	1	zephyr-4.1
+max32675evkit	MAX32675EVKIT	max32675	Analog Devices	adi	arm	384	64	light	0	zephyr-4.1
+max32680evkit/max32680/m4	MAX32680EVKIT	max32680	Analog Devices	adi	arm	512	48	light	1	zephyr-4.1
+max32690evkit/max32690/m4	MAX32690EVKIT	max32690	Analog Devices	adi	arm	3072	128	light	8	zephyr-4.1
+max32690evkit/max32690/rv32	MAX32690EVKIT	max32690	Analog Devices	adi	riscv	256	128	-	0	zephyr-4.4
+max32690fthr/max32690/m4	MAX32690FTHR	max32690	Analog Devices	adi	arm	3072	128	light	3	zephyr-4.1
+max78000evkit/max78000/m4	MAX78000EVKIT	max78000	Analog Devices	adi	arm	512	48	light	2	zephyr-4.1
+max78000fthr/max78000/m4	MAX78000FTHR	max78000	Analog Devices	adi	arm	512	64	light	5	zephyr-4.1
+max78000fthr/max78000/rv32	MAX78000FTHR	max78000	Analog Devices	adi	riscv	64	64	light	0	zephyr-4.5
+max78002evkit/max78002/m4	MAX78002EVKIT	max78002	Analog Devices	adi	arm	1024	64	light	3	zephyr-4.1
+max78002evkit/max78002/rv32	MAX78002EVKIT	max78002	Analog Devices	adi	riscv	1024	112	light	0	zephyr-4.4
+mck_ra4t1	RA4T1 Motor Control Kit	r7fa4t1bb3cfm	Renesas	renesas	arm	256	40	light	5	zephyr-4.4
+mck_ra8t1	RA8T1 Motor Control Kit	r7fa8t1ahecbd	Renesas	renesas	arm	2048	1024	light	4	zephyr-4.1
+mck_ra8t2/r7ka8t2lflcac/cm33	RA8T2 Motor Control Kit	r7ka8t2lflcac	Renesas	renesas	arm	256	768	light	2	zephyr-4.5
+mck_ra8t2/r7ka8t2lflcac/cm85	RA8T2 Motor Control Kit	r7ka8t2lflcac	Renesas	renesas	arm	768	1024	light	2	zephyr-4.4
+mcx_n5xx_evk/mcxn547/cpu0	MCX-N5XX-EVK	mcxn547	NXP	nxp	arm	2048	320	light	9	zephyr-4.3
+mcx_n5xx_evk/mcxn547/cpu0/ns	MCX-N5XX-EVK	mcxn547	NXP	nxp	arm	512	128	light	0	zephyr-4.5
+mcx_n5xx_evk/mcxn547/cpu1	MCX-N5XX-EVK	mcxn547	NXP	nxp	arm	200	64	light	1	zephyr-4.5
+mcx_n9xx_evk/mcxn947/cpu0	MCX-N9XX-EVK	mcxn947	NXP	nxp	arm	2048	320	light	18	zephyr-4.2
+mcx_n9xx_evk/mcxn947/cpu0/ns	MCX-N9XX-EVK	mcxn947	NXP	nxp	arm	512	128	light	0	zephyr-4.5
+mcx_n9xx_evk/mcxn947/cpu0/qspi	MCX-N9XX-EVK	mcxn947	NXP	nxp	arm	8192	320	light	4	zephyr-4.2
+mcx_n9xx_evk/mcxn947/cpu1	MCX-N9XX-EVK	mcxn947	NXP	nxp	arm	200	64	light	6	zephyr-4.2
+mcxw23_evk	MCXW23-EVK	mcxw236	NXP	nxp	arm	1016	128	light	0	zephyr-4.3
+mcxw72_evk	MCXW72-EVK	mcxw727c	NXP	nxp	arm	2048	264	light	1	zephyr-4.4
+mec1501modular_assy6885	MEC1501 Modular card ASSY6885	mec1501_hsz	Microchip	microchip	arm	224	32	-	3	zephyr-4.1
+mec15xxevb_assy6853	MEC15xxEVB ASSY6853	mec1501_hsz	Microchip	microchip	arm	224	32	light	10	zephyr-4.1
+mec172xevb_assy6906	MEC172xEVB ASSY6906	mec172x_nsz	Microchip	microchip	arm	352	64	light	12	zephyr-4.1
+mec172xmodular_assy6930	MEC172x Modular Card ASSY6930 (Rev. B)	mec172x_nsz	Microchip	microchip	arm	352	64	-	3	zephyr-4.1
+mec_assy6941/mec1653b_nsz	MEC17xxEVB ASSY6941	mec1653b_nsz	Microchip	microchip	arm	352	60	-	1	zephyr-4.4
+mec_assy6941/mec1743_qlj	MEC17xxEVB ASSY6941	mec1743_qlj	Microchip	microchip	arm	416	60	-	1	zephyr-4.2
+mec_assy6941/mec1743_qsz	MEC17xxEVB ASSY6941	mec1743_qsz	Microchip	microchip	arm	416	60	-	0	zephyr-4.2
+mec_assy6941/mec1753_qlj	MEC17xxEVB ASSY6941	mec1753_qlj	Microchip	microchip	arm	416	60	-	4	zephyr-4.2
+mec_assy6941/mec1753_qsz	MEC17xxEVB ASSY6941	mec1753_qsz	Microchip	microchip	arm	416	60	-	6	zephyr-4.2
+mercury_xu	MERCURY-XU	zynqmp_rpu	AMD	enclustra	arm	0	0	-	0	zephyr-4.1
+mg100	Sentrius™ MG100 Gateway	nrf52840	Nordic Semiconductor	ezurio	arm	1024	256	light	9	zephyr-4.1,ncs-2.8
+micromod/nrf52840	MicroMod board Processor	nrf52840	Nordic Semiconductor	sparkfun	arm	1024	256	light	0	zephyr-4.1,ncs-2.8
+mikroe_clicker_2	Clicker 2 for STM32	stm32f407xx	STMicroelectronics	mikroe	arm	1024	192	light	0	zephyr-4.1
+mikroe_clicker_ra4m1	Clicker RA4M1	r7fa4m1ab3cfm	Renesas	mikroe	arm	256	32	light	2	zephyr-4.1
+mikroe_mini_m4_for_stm32	MINI-M4 for STM32	stm32f415xx	STMicroelectronics	mikroe	arm	1024	128	light	0	zephyr-4.1
+mikroe_quail	MikroE Quail	stm32f427xx	STMicroelectronics	mikroe	arm	2048	256	light	0	zephyr-4.2
+mikroe_stm32_m4_clicker	STM32 M4 Clicker	stm32f415xx	STMicroelectronics	mikroe	arm	1024	128	light	0	zephyr-4.1
+mimxrt1010_evk	MIMXRT1010-EVK	mimxrt1011	NXP	nxp	arm	16384	64	light	9	zephyr-4.1
+mimxrt1015_evk	MIMXRT1015-EVK	mimxrt1015	NXP	nxp	arm	16384	32	light	2	zephyr-4.1
+mimxrt1020_evk	MIMXRT1020-EVK	mimxrt1021	NXP	nxp	arm	8192	32768	light	4	zephyr-4.1
+mimxrt1024_evk	MIMXRT1024-EVK	mimxrt1024	NXP	nxp	arm	4096	32768	light	2	zephyr-4.1
+mimxrt1040_evk	MIMXRT1040-EVK	mimxrt1042	NXP	nxp	arm	8192	32768	light	7	zephyr-4.1
+mimxrt1050_evk/mimxrt1052/hyperflash	MIMXRT1050-EVK	mimxrt1052	NXP	nxp	arm	65536	32768	light	12	zephyr-4.1
+mimxrt1050_evk/mimxrt1052/qspi	MIMXRT1050-EVK	mimxrt1052	NXP	nxp	arm	8192	32768	light	1	zephyr-4.1
+mimxrt1060_evk/mimxrt1062/hyperflash	MIMXRT1060-EVK	mimxrt1062	NXP	nxp	arm	65536	32768	light	6	zephyr-4.1
+mimxrt1060_evk@A/mimxrt1062/qspi	MIMXRT1060-EVK	mimxrt1062	NXP	nxp	arm	8192	32768	light	2	zephyr-4.1
+mimxrt1060_evk@B/mimxrt1062/qspi	MIMXRT1060-EVK	mimxrt1062	NXP	nxp	arm	8192	32768	light	3	zephyr-4.1
+mimxrt1060_evk@C/mimxrt1062/qspi	MIMXRT1060-EVK	mimxrt1062	NXP	nxp	arm	8192	32768	light	7	zephyr-4.1
+mimxrt1062_fmurt6	MIMXRT1062-FMURT6	mimxrt1062	NXP	nxp	arm	65536	768	light	4	zephyr-4.1
+mimxrt1064_evk	MIMXRT1064-EVK	mimxrt1064	NXP	nxp	arm	4096	32768	light	12	zephyr-4.1
+mimxrt1160_evk/mimxrt1166/cm4	MIMXRT1160-EVK	mimxrt1166	NXP	nxp	arm	128	128	light	7	zephyr-4.1
+mimxrt1160_evk/mimxrt1166/cm7	MIMXRT1160-EVK	mimxrt1166	NXP	nxp	arm	16384	256	light	11	zephyr-4.1
+mimxrt1170_evk@A/mimxrt1176/cm4	MIMXRT1170-EVK	mimxrt1176	NXP	nxp	arm	128	128	light	2	zephyr-4.1
+mimxrt1170_evk@A/mimxrt1176/cm7	MIMXRT1170-EVK	mimxrt1176	NXP	nxp	arm	16384	256	light	2	zephyr-4.1
+mimxrt1170_evk@B/mimxrt1176/cm4	MIMXRT1170-EVK	mimxrt1176	NXP	nxp	arm	128	128	light	3	zephyr-4.1
+mimxrt1170_evk@B/mimxrt1176/cm7	MIMXRT1170-EVK	mimxrt1176	NXP	nxp	arm	65536	65536	light	8	zephyr-4.1
+mimxrt1180_evk/mimxrt1189/cm33	MIMXRT1180-EVK	mimxrt1189	NXP	nxp	arm	16384	128	light	17	zephyr-4.1
+mimxrt1180_evk/mimxrt1189/cm7	MIMXRT1180-EVK	mimxrt1189	NXP	nxp	arm	256	256	light	11	zephyr-4.1
+mimxrt2660_evk/mimxrt2663/cm85	MIMXRT2660-EVK	mimxrt2663	NXP	nxp	arm	65536	32768	light	0	zephyr-4.5
+mimxrt595_evk/mimxrt595s/cm33	MIMXRT595-EVK	mimxrt595s	NXP	nxp	arm	65536	4608	light	13	zephyr-4.1
+mimxrt595_evk/mimxrt595s/f1	MIMXRT595-EVK	mimxrt595s	NXP	nxp	xtensa	0	0	-	1	zephyr-4.1
+mimxrt685_aud_evk/mimxrt685s/cm33	MIMXRT685-AUD-EVK	mimxrt685s	NXP	nxp	arm	3072	4608	light	1	zephyr-4.5
+mimxrt685_evk/mimxrt685s/cm33	MIMXRT685-EVK	mimxrt685s	NXP	nxp	arm	65536	4608	light	23	zephyr-4.1
+mimxrt685_evk/mimxrt685s/hifi4	MIMXRT685-EVK	mimxrt685s	NXP	nxp	xtensa	64	64	light	2	zephyr-4.2
+mimxrt700_evk/mimxrt798s/cm33_cpu0	MIMXRT700-EVK	mimxrt798s	NXP	nxp	arm	65536	512	light	23	zephyr-4.1
+mimxrt700_evk/mimxrt798s/cm33_cpu1	MIMXRT700-EVK	mimxrt798s	NXP	nxp	arm	512	256	light	11	zephyr-4.1
+mimxrt700_evk/mimxrt798s/hifi1	MIMXRT700-EVK	mimxrt798s	NXP	nxp	xtensa	0	0	-	0	zephyr-4.2
+mimxrt700_evk/mimxrt798s/hifi4	MIMXRT700-EVK	mimxrt798s	NXP	nxp	xtensa	0	0	-	4	zephyr-4.2
+mimxrt700_evk@w25q512nw/mimxrt798s/cm33_cpu0	MIMXRT700-EVK	mimxrt798s	NXP	nxp	arm	65536	512	light	0	zephyr-4.5
+mini_stm32h743	MiniSTM32H743 Core Board	stm32h743xx	STMicroelectronics	weact	arm	2048	512	light	1	zephyr-4.1
+mini_stm32h7b0	MiniSTM32H7B0 Core Board	stm32h7b0xx	STMicroelectronics	weact	arm	2048	512	light	0	zephyr-4.1
+mks_canable_v10	MKS CANable V1.0	stm32f072x8	STMicroelectronics	makerbase	arm	64	16	light	0	zephyr-4.4
+mks_canable_v20	MKS CANable V2.0	stm32g431xx	STMicroelectronics	makerbase	arm	64	32	light	0	zephyr-4.1
+mm_feather	SwiftIO Feather	mimxrt1062	NXP	madmachine	arm	8192	32768	light	0	zephyr-4.1
+mm_swiftio	SwiftIO	mimxrt1052	NXP	madmachine	arm	8192	32768	light	1	zephyr-4.1
+motion_2350_pro/rp2350a/hazard3_0	Motion 2350 Pro	rp2350a	Raspberry Pi	cytron	riscv	2048	520	light	0	zephyr-4.5
+motion_2350_pro/rp2350a/m33_0	Motion 2350 Pro	rp2350a	Raspberry Pi	cytron	arm	2048	520	light	2	zephyr-4.5
+mpfs_icicle/polarfire/e51	PolarFire SoC Icicle Kit	polarfire	Microchip	microchip	riscv	0	3840	light	0	zephyr-4.1
+mpfs_icicle/polarfire/u54	PolarFire SoC Icicle Kit	polarfire	Microchip	microchip	riscv	0	3840	light	1	zephyr-4.1
+mpfs_icicle/polarfire/u54/smp	PolarFire SoC Icicle Kit	polarfire	Microchip	microchip	riscv	0	3840	light	0	zephyr-4.1
+mps2/an383	V2M MPS2	an383	Arm	arm	arm	4096	4096	light	0	zephyr-4.1
+mps2/an385	V2M MPS2	an385	Arm	arm	arm	4096	4096	light	20	zephyr-4.1
+mps2/an386	V2M MPS2	an386	Arm	arm	arm	0	0	light	0	zephyr-4.1
+mps2/an500	V2M MPS2	an500	Arm	arm	arm	0	0	light	0	zephyr-4.1
+mps2/an521/cpu0	V2M MPS2	an521	Arm	arm	arm	4096	4096	light	5	zephyr-4.1
+mps2/an521/cpu0/ns	V2M MPS2	an521	Arm	arm	arm	512	512	light	7	zephyr-4.1
+mps2/an521/cpu1	V2M MPS2	an521	Arm	arm	arm	468	512	light	2	zephyr-4.1
+mps3/an536/cpu0	MPS3 FPGA/Corstone FVP	an536	Arm	arm	arm	0	512	-	0	zephyr-4.5
+mps3/corstone300/an547	MPS3 FPGA/Corstone FVP	corstone300	Arm	arm	arm	512	512	light	0	zephyr-4.1
+mps3/corstone300/an547/ns	MPS3 FPGA/Corstone FVP	corstone300	Arm	arm	arm	3072	3968	light	0	zephyr-4.1
+mps3/corstone300/an552	MPS3 FPGA/Corstone FVP	corstone300	Arm	arm	arm	512	512	light	0	zephyr-4.1
+mps3/corstone300/an552/ns	MPS3 FPGA/Corstone FVP	corstone300	Arm	arm	arm	3072	1920	light	0	zephyr-4.1
+mps3/corstone300/fvp	MPS3 FPGA/Corstone FVP	corstone300	Arm	arm	arm	512	512	light	2	zephyr-4.1
+mps3/corstone300/fvp/ns	MPS3 FPGA/Corstone FVP	corstone300	Arm	arm	arm	3072	1920	light	0	zephyr-4.1
+mps3/corstone310/an555	MPS3 FPGA/Corstone FVP	corstone310	Arm	arm	arm	32	32	light	0	zephyr-4.1
+mps3/corstone310/an555/ns	MPS3 FPGA/Corstone FVP	corstone310	Arm	arm	arm	3072	3968	light	0	zephyr-4.1
+mps3/corstone310/fvp	MPS3 FPGA/Corstone FVP	corstone310	Arm	arm	arm	32	32	light	0	zephyr-4.1
+mps3/corstone310/fvp/ns	MPS3 FPGA/Corstone FVP	corstone310	Arm	arm	arm	3072	3968	light	0	zephyr-4.1
+mps4/corstone315/fvp	MPS4 Corstone FVP	corstone315	Arm	arm	arm	4096	2048	light	0	zephyr-4.2
+mps4/corstone315/fvp/ns	MPS4 Corstone FVP	corstone315	Arm	arm	arm	512	1024	light	0	zephyr-4.2
+mps4/corstone320/fvp	MPS4 Corstone FVP	corstone320	Arm	arm	arm	4096	2048	light	1	zephyr-4.2
+mps4/corstone320/fvp/ns	MPS4 Corstone FVP	corstone320	Arm	arm	arm	512	1024	light	0	zephyr-4.2
+mr_canhubk3	MR-CANHUBK3	s32k344	NXP	nxp	arm	1024	1024	light	8	zephyr-4.1
+mr_canhubk3/s32k344/mcuboot	MR-CANHUBK3	s32k344	NXP	nxp	arm	1919	320	light	0	zephyr-4.4
+mr_mcxn_t1/mcxn947/cpu0	MR-MCXN-T1	mcxn947	NXP	nxp	arm	2048	320	-	0	zephyr-4.5
+mr_mcxn_t1/mcxn947/cpu1	MR-MCXN-T1	mcxn947	NXP	nxp	arm	200	64	-	0	zephyr-4.5
+mr_navq95b/mimx9596/m7	MR-NavQ95B	mimx9596	NXP	nxp	arm	256	256	-	0	zephyr-4.5
+mr_navq95b/mimx9596/m7/ddr	MR-NavQ95B	mimx9596	NXP	nxp	arm	0	256	-	0	zephyr-4.5
+mr_navq95b/mimx9596/m7/flash	MR-NavQ95B	mimx9596	NXP	nxp	arm	7168	256	-	0	zephyr-4.5
+msp_exp432p401r_launchxl	MSP-EXP432P401R LaunchXL	msp432p401r	Texas Instruments	ti	arm	256	64	-	0	zephyr-4.1
+mt8186/mt8186/adsp	MT8186 ADSP	mt8186	MediaTek	mediatek	xtensa	0	0	-	0	zephyr-4.3
+mt8188/mt8188/adsp	MT8188 ADSP	mt8188	MediaTek	mediatek	xtensa	0	0	-	0	zephyr-4.3
+mt8195/mt8195/adsp	MT8195 ADSP	mt8195	MediaTek	mediatek	xtensa	0	0	-	0	zephyr-4.3
+mt8196/mt8196/adsp	MT8196 ADSP	mt8196	MediaTek	mediatek	xtensa	0	0	-	0	zephyr-4.4
+mt8365/mt8365/adsp	MT8365 ADSP	mt8365	MediaTek	mediatek	xtensa	0	0	-	0	zephyr-4.4
+myra_sip_baseboard	Myra SiP Baseboard	myra	Antmicro	antmicro	arm	512	128	light	1	zephyr-4.1
+nandeval_h743zi	NAND Flash Evaluator	stm32h743xx	STMicroelectronics	segger	arm	2048	512	light	0	zephyr-4.5
+nano_ch32v317	MuseLab nanoCH32V317	ch32v317	WCH	muselab	riscv	480	32	light	1	zephyr-4.5
+nano_ch32v317/ch32v317/ram_128k	MuseLab nanoCH32V317	ch32v317	WCH	muselab	riscv	480	128	light	0	zephyr-4.5
+nano_ch32v317/ch32v317/ram_192k	MuseLab nanoCH32V317	ch32v317	WCH	muselab	riscv	480	192	light	0	zephyr-4.5
+nano_ch32v317/ch32v317/ram_64k	MuseLab nanoCH32V317	ch32v317	WCH	muselab	riscv	480	64	light	0	zephyr-4.5
+nano_ch32v317/ch32v317/ram_96k	MuseLab nanoCH32V317	ch32v317	WCH	muselab	riscv	480	96	light	0	zephyr-4.5
+nano_ch57x/ch570	MuseLab nanoCH57x	ch570	WCH	muselab	riscv	256	12	light	0	zephyr-4.5
+nano_ch57x/ch572	MuseLab nanoCH57x	ch572	WCH	muselab	riscv	256	12	light	0	zephyr-4.5
+neorv32/neorv32/minimalboot	NEORV32	neorv32	NEORV32 RISC-V Processor	others	riscv	64	64	light	0	zephyr-4.2
+neorv32/neorv32/up5kdemo	NEORV32	neorv32	NEORV32 RISC-V Processor	others	riscv	64	64	light	0	zephyr-4.2
+niosv_g	INTEL FPGA niosv_g	niosv_g	Intel	intel	riscv	0	256	-	0	zephyr-4.1
+niosv_m	INTEL FPGA niosv_m	niosv_m	Intel	intel	riscv	0	256	-	0	zephyr-4.1
+npck3m8k_evb	NPCK3M8K_EVB	npck3m8k	Nuvoton	nuvoton	arm	192	64	light	0	zephyr-4.2
+npcm400_evb	NPCM400_EVB	npcm400	Nuvoton	nuvoton	arm	1024	768	-	0	zephyr-4.1
+npcx4m8f_evb	NPCX4M8F_EVB	npcx4m8f	Nuvoton	nuvoton	arm	384	114	light	7	zephyr-4.1
+npcx7m6fb_evb	NPCX7M6FB_EVB	npcx7m6fb	Nuvoton	nuvoton	arm	192	64	light	2	zephyr-4.1
+npcx9m6f_evb	NPCX9M6F_EVB	npcx9m6f	Nuvoton	nuvoton	arm	256	64	light	4	zephyr-4.1
+nrf21540dk/nrf52840	nRF21540 DK	nrf52840	Nordic Semiconductor	nordic	arm	1024	256	light	33	zephyr-4.1,ncs-2.8
+nrf51_ble400	BLE400	nrf51822	Nordic Semiconductor	waveshare	arm	0	32	light	2	zephyr-4.1,ncs-2.8
+nrf51_blenano	Redbear Labs Nano	nrf51822	Nordic Semiconductor	particle	arm	0	16	light	1	zephyr-4.1,ncs-2.8
+nrf51_vbluno51	nRF51-VBLUno51	nrf51822	Nordic Semiconductor	vngiotlab	arm	0	32	light	0	zephyr-4.1,ncs-2.8
+nrf51dk/nrf51822	nRF51 DK	nrf51822	Nordic Semiconductor	nordic	arm	256	32	light	19	zephyr-4.1,ncs-2.8
+nrf51dongle/nrf51822	nRF51 Dongle	nrf51822	Nordic Semiconductor	nordic	arm	256	32	light	1	zephyr-4.1,ncs-2.8
+nrf52820dongle/nrf52820	nRF52820 Dongle	nrf52820	Nordic Semiconductor	nordic	arm	256	32	light	0	ncs-2.8
+nrf52832_mdk	nRF52832-mdk	nrf52832	Nordic Semiconductor	makerdiary	arm	512	64	light	0	zephyr-4.1,ncs-2.8
+nrf52833dk/nrf52820	nRF52833 DK	nrf52820	Nordic Semiconductor	nordic	arm	256	32	light	18	zephyr-4.1,ncs-2.8
+nrf52833dk/nrf52833	nRF52833 DK	nrf52833	Nordic Semiconductor	nordic	arm	512	128	light	58	zephyr-4.1,ncs-2.8
+nrf52833dongle/nrf52833	nRF52833 Dongle	nrf52833	Nordic Semiconductor	nordic	arm	512	128	light	0	ncs-2.8
+nrf52840_blip	Labs Blip	nrf52840	Nordic Semiconductor	electronut	arm	0	0	light	1	zephyr-4.1,ncs-2.8
+nrf52840_mdk	nRF52840-mdk	nrf52840	Nordic Semiconductor	makerdiary	arm	0	0	light	1	zephyr-4.1,ncs-2.8
+nrf52840_mdk_usb_dongle	nRF52840 MDK USB Dongle	nrf52840	Nordic Semiconductor	makerdiary	arm	1024	256	light	0	zephyr-4.1,ncs-2.8
+nrf52840_papyr	Labs Papyr	nrf52840	Nordic Semiconductor	electronut	arm	0	0	light	0	zephyr-4.1,ncs-2.8
+nrf52840dk/nrf52811	nRF52840 DK	nrf52811	Nordic Semiconductor	nordic	arm	56	24	light	2	zephyr-4.1,ncs-2.8
+nrf52840dk/nrf52840	nRF52840 DK	nrf52840	Nordic Semiconductor	nordic	arm	472	256	light	257	zephyr-4.1,ncs-2.8
+nrf52840dongle/nrf52840	nRF52840 Dongle	nrf52840	Nordic Semiconductor	nordic	arm	1024	256	light	17	zephyr-4.1,ncs-2.8
+nrf52840dongle/nrf52840/bare	nRF52840 Dongle	nrf52840	Nordic Semiconductor	nordic	arm	1024	256	light	0	zephyr-4.3,ncs-3.2
+nrf52840gmouse/nrf52840	nRF52840 Gaming Mouse	nrf52840	Nordic Semiconductor	nordic	arm	1024	256	-	0	ncs-2.8
+nrf52_adafruit_feather	nRF52 Adafruit Feather	nrf52832	Nordic Semiconductor	adafruit	arm	512	64	light	0	zephyr-4.1,ncs-2.8
+nrf52_blenano2	Redbear Labs Nano v2	nrf52832	Nordic Semiconductor	particle	arm	512	64	light	2	zephyr-4.1,ncs-2.8
+nrf52_sparkfun	nRF52832 breakout	nrf52832	Nordic Semiconductor	sparkfun	arm	512	64	light	0	zephyr-4.1,ncs-2.8
+nrf52_vbluno52	nRF52-VBLUno52	nrf52832	Nordic Semiconductor	vngiotlab	arm	512	64	light	0	zephyr-4.1,ncs-2.8
+nrf52dk/nrf52805	nRF52 DK	nrf52805	Nordic Semiconductor	nordic	arm	192	24	light	1	zephyr-4.1,ncs-2.8
+nrf52dk/nrf52810	nRF52 DK	nrf52810	Nordic Semiconductor	nordic	arm	192	24	light	5	zephyr-4.1,ncs-2.8
+nrf52dk/nrf52832	nRF52 DK	nrf52832	Nordic Semiconductor	nordic	arm	512	64	light	112	zephyr-4.1,ncs-2.8
+nrf52dmouse/nrf52832	nRF52 Desktop Mouse	nrf52832	Nordic Semiconductor	nordic	arm	512	64	-	0	ncs-2.8
+nrf52kbd/nrf52832	nRF52 Keyboard	nrf52832	Nordic Semiconductor	nordic	arm	512	64	-	0	ncs-2.8
+nrf5340_audio_dk/nrf5340/cpuapp	nRF5340 Audio DK	nrf5340	Nordic Semiconductor	nordic	arm	1024	448	light	22	zephyr-4.1,ncs-2.8
+nrf5340_audio_dk/nrf5340/cpuapp/ns	nRF5340 Audio DK	nrf5340	Nordic Semiconductor	nordic	arm	192	192	light	0	zephyr-4.1,ncs-2.8
+nrf5340_audio_dk/nrf5340/cpunet	nRF5340 Audio DK	nrf5340	Nordic Semiconductor	nordic	arm	256	64	light	1	zephyr-4.1,ncs-2.8
+nrf5340dk/nrf5340/cpuapp	nRF5340 DK	nrf5340	Nordic Semiconductor	nordic	arm	464	448	light	211	zephyr-4.1,ncs-2.8
+nrf5340dk/nrf5340/cpuapp/ns	nRF5340 DK	nrf5340	Nordic Semiconductor	nordic	arm	192	192	light	86	zephyr-4.1,ncs-2.8
+nrf5340dk/nrf5340/cpunet	nRF5340 DK	nrf5340	Nordic Semiconductor	nordic	arm	256	64	light	64	zephyr-4.1,ncs-2.8
+nrf54h20dk/nrf54h20/cpuapp	nRF54H20 DK	nrf54h20	Nordic Semiconductor	nordic	arm	392	760	light	157	zephyr-4.1,ncs-2.8
+nrf54h20dk/nrf54h20/cpuflpr	nRF54H20 DK	nrf54h20	Nordic Semiconductor	nordic	riscv	46	46	-	4	zephyr-4.1,ncs-2.8
+nrf54h20dk/nrf54h20/cpuflpr/xip	nRF54H20 DK	nrf54h20	Nordic Semiconductor	nordic	riscv	48	46	-	0	zephyr-4.1,ncs-2.8
+nrf54h20dk/nrf54h20/cpuppr	nRF54H20 DK	nrf54h20	Nordic Semiconductor	nordic	riscv	62	62	-	17	zephyr-4.1,ncs-2.8
+nrf54h20dk/nrf54h20/cpuppr/xip	nRF54H20 DK	nrf54h20	Nordic Semiconductor	nordic	riscv	64	62	-	1	zephyr-4.1,ncs-2.8
+nrf54h20dk/nrf54h20/cpurad	nRF54H20 DK	nrf54h20	Nordic Semiconductor	nordic	arm	328	192	-	40	zephyr-4.1,ncs-2.8
+nrf54l15dk/nrf54l05/cpuapp	nRF54L15 DK	nrf54l05	Nordic Semiconductor	nordic	arm	200	96	light	97	zephyr-4.1,ncs-2.9
+nrf54l15dk/nrf54l05/cpuflpr	nRF54L15 DK	nrf54l05	Nordic Semiconductor	nordic	riscv	32	32	light	0	zephyr-4.4,ncs-3.4
+nrf54l15dk/nrf54l10/cpuapp	nRF54L15 DK	nrf54l10	Nordic Semiconductor	nordic	arm	456	191	light	110	zephyr-4.1,ncs-2.9
+nrf54l15dk/nrf54l10/cpuapp/ns	nRF54L15 DK	nrf54l10	Nordic Semiconductor	nordic	arm	556	96	light	26	zephyr-4.2,ncs-3.1
+nrf54l15dk/nrf54l10/cpuflpr	nRF54L15 DK	nrf54l10	Nordic Semiconductor	nordic	riscv	64	64	light	0	zephyr-4.4,ncs-3.4
+nrf54l15dk/nrf54l15/cpuapp	nRF54L15 DK	nrf54l15	Nordic Semiconductor	nordic	arm	712	255	light	201	zephyr-4.1,ncs-2.8
+nrf54l15dk/nrf54l15/cpuapp/ns	nRF54L15 DK	nrf54l15	Nordic Semiconductor	nordic	arm	940	128	light	57	zephyr-4.2,ncs-2.8
+nrf54l15dk/nrf54l15/cpuflpr	nRF54L15 DK	nrf54l15	Nordic Semiconductor	nordic	riscv	96	96	light	10	zephyr-4.1,ncs-2.8
+nrf54l15dk/nrf54l15/cpuflpr/xip	nRF54L15 DK	nrf54l15	Nordic Semiconductor	nordic	riscv	96	68	light	1	zephyr-4.1,ncs-2.8
+nrf54l15tag/nrf54l15/cpuapp	nRF54L15 TAG	nrf54l15	Nordic Semiconductor	nordic	arm	712	255	light	15	zephyr-4.4,ncs-3.3
+nrf54l15tag/nrf54l15/cpuapp/ns	nRF54L15 TAG	nrf54l15	Nordic Semiconductor	nordic	arm	940	128	light	1	zephyr-4.4,ncs-3.3
+nrf54l15tag/nrf54l15/cpuflpr	nRF54L15 TAG	nrf54l15	Nordic Semiconductor	nordic	riscv	96	96	light	1	zephyr-4.4,ncs-3.3
+nrf54l15tag/nrf54l15/cpuflpr/xip	nRF54L15 TAG	nrf54l15	Nordic Semiconductor	nordic	riscv	96	68	light	1	zephyr-4.4,ncs-3.3
+nrf54lc10dk@0.8.0/nrf54lc10a/cpuapp	nRF54LC10 DK	nrf54lc10a	Nordic Semiconductor	nordic	arm	212	191	light	0	ncs-3.4
+nrf54lc10dk@0.8.0/nrf54lc10a/cpuapp/ns	nRF54LC10 DK	nrf54lc10a	Nordic Semiconductor	nordic	arm	504	72	light	0	ncs-3.4
+nrf54lc10dk@0.8.0/nrf54lc10a/cpuflpr	nRF54LC10 DK	nrf54lc10a	Nordic Semiconductor	nordic	riscv	64	64	light	0	ncs-3.4
+nrf54lm20dk/nrf54lm20a/cpuapp	nRF54LM20 DK	nrf54lm20a	Nordic Semiconductor	nordic	arm	968	511	light	193	zephyr-4.2,ncs-3.1
+nrf54lm20dk/nrf54lm20a/cpuapp/ns	nRF54LM20 DK	nrf54lm20a	Nordic Semiconductor	nordic	arm	1452	252	light	53	zephyr-4.3,ncs-3.2
+nrf54lm20dk/nrf54lm20a/cpuflpr	nRF54LM20 DK	nrf54lm20a	Nordic Semiconductor	nordic	riscv	96	96	light	9	zephyr-4.2,ncs-3.1
+nrf54lm20dk/nrf54lm20b/cpuapp	nRF54LM20 DK	nrf54lm20b	Nordic Semiconductor	nordic	arm	968	511	light	178	zephyr-4.4,ncs-3.3
+nrf54lm20dk/nrf54lm20b/cpuapp/ns	nRF54LM20 DK	nrf54lm20b	Nordic Semiconductor	nordic	arm	1452	252	light	51	zephyr-4.4,ncs-3.3
+nrf54lm20dk/nrf54lm20b/cpuflpr	nRF54LM20 DK	nrf54lm20b	Nordic Semiconductor	nordic	riscv	96	96	light	5	zephyr-4.4,ncs-3.3
+nrf54lm20dongle/nrf54lm20b/cpuapp	nRF54LM20 Dongle	nrf54lm20b	Nordic Semiconductor	nordic	arm	449	512	light	9	ncs-3.3
+nrf54lm20dongle/nrf54lm20b/cpuapp/ns	nRF54LM20 Dongle	nrf54lm20b	Nordic Semiconductor	nordic	arm	1356	208	light	0	ncs-3.3
+nrf54lm20dongle/nrf54lm20b/cpuflpr	nRF54LM20 Dongle	nrf54lm20b	Nordic Semiconductor	nordic	riscv	96	96	light	0	ncs-3.3
+nrf54ls05dk@0.2.0/nrf54ls05a/cpuapp	nRF54LS05B DK	nrf54ls05a	Nordic Semiconductor	nordic	arm	444	64	light	0	ncs-3.3
+nrf54ls05dk@0.2.0/nrf54ls05b/cpuapp	nRF54LS05B DK	nrf54ls05b	Nordic Semiconductor	nordic	arm	444	96	light	0	ncs-3.3
+nrf54lv10dk/nrf54lv10a/cpuapp	nRF54LV10 DK	nrf54lv10a	Nordic Semiconductor	nordic	arm	452	191	light	0	zephyr-4.5
+nrf54lv10dk/nrf54lv10a/cpuapp/ns	nRF54LV10 DK	nrf54lv10a	Nordic Semiconductor	nordic	arm	556	72	light	73	zephyr-4.5,ncs-3.2
+nrf54lv10dk/nrf54lv10a/cpuflpr	nRF54LV10 DK	nrf54lv10a	Nordic Semiconductor	nordic	riscv	64	64	light	0	zephyr-4.5
+nrf54lv10dk@0.7.0/nrf54lv10a/cpuapp	nRF54LV10 DK	nrf54lv10a	Nordic Semiconductor	nordic	arm	212	191	light	0	ncs-3.2
+nrf54lv10dk@0.7.0/nrf54lv10a/cpuflpr	nRF54LV10 DK	nrf54lv10a	Nordic Semiconductor	nordic	riscv	64	64	light	0	ncs-3.2
+nrf7002dk/nrf5340/cpuapp	nRF7002 DK	nrf5340	Nordic Semiconductor	nordic	arm	1024	448	light	40	zephyr-4.1,ncs-2.8
+nrf7002dk/nrf5340/cpuapp/nrf7001	nRF7002 DK	nrf5340	Nordic Semiconductor	nordic	arm	1024	448	light	12	zephyr-4.1,ncs-2.8
+nrf7002dk/nrf5340/cpuapp/nrf7001/ns	nRF7002 DK	nrf5340	Nordic Semiconductor	nordic	arm	192	192	light	0	ncs-2.8
+nrf7002dk/nrf5340/cpuapp/ns	nRF7002 DK	nrf5340	Nordic Semiconductor	nordic	arm	192	192	light	12	ncs-2.8
+nrf7002dk/nrf5340/cpunet	nRF7002 DK	nrf5340	Nordic Semiconductor	nordic	arm	256	64	light	3	zephyr-4.1,ncs-2.8
+nrf7120dk/nrf7120/cpuapp	nRF7120 DK	nrf7120	Nordic Semiconductor	nordic	arm	1988	1015	light	67	zephyr-4.4,ncs-3.3
+nrf7120dk/nrf7120/cpuapp/ns	nRF7120 DK	nrf7120	Nordic Semiconductor	nordic	arm	3780	920	light	33	zephyr-4.4,ncs-3.3
+nrf7120dk/nrf7120/cpuflpr	nRF7120 DK	nrf7120	Nordic Semiconductor	nordic	riscv	0	120	light	4	zephyr-4.4,ncs-3.3
+nrf7120dk/nrf7120/cpuflpr/xip	nRF7120 DK	nrf7120	Nordic Semiconductor	nordic	riscv	116	120	light	0	zephyr-4.4,ncs-3.3
+nrf7120dk/nrf7120e/cpuapp	nRF7120 DK	nrf7120e	Nordic Semiconductor	nordic	arm	1988	1015	light	0	zephyr-4.5
+nrf7120dk/nrf7120e/cpuapp/ns	nRF7120 DK	nrf7120e	Nordic Semiconductor	nordic	arm	3780	920	light	0	zephyr-4.5
+nrf7120dk/nrf7120e/cpuflpr	nRF7120 DK	nrf7120e	Nordic Semiconductor	nordic	riscv	0	120	light	0	zephyr-4.5
+nrf7120dk/nrf7120e/cpuflpr/xip	nRF7120 DK	nrf7120e	Nordic Semiconductor	nordic	riscv	116	120	light	0	zephyr-4.5
+nrf9131ek/nrf9131	nRF9131 EK	nrf9131	Nordic Semiconductor	nordic	arm	1024	88	light	0	zephyr-4.1,ncs-2.8
+nrf9131ek/nrf9131/ns	nRF9131 EK	nrf9131	Nordic Semiconductor	nordic	arm	212	128	light	1	zephyr-4.1,ncs-2.8
+nrf9151dk/nrf9151	nRF9151 DK	nrf9151	Nordic Semiconductor	nordic	arm	448	88	light	32	zephyr-4.1,ncs-2.8
+nrf9151dk/nrf9151/ns	nRF9151 DK	nrf9151	Nordic Semiconductor	nordic	arm	192	128	light	75	zephyr-4.1,ncs-2.8
+nrf9160dk/nrf52840	nRF9160 DK	nrf52840	Nordic Semiconductor	nordic	arm	472	256	-	4	zephyr-4.1,ncs-2.8
+nrf9160dk/nrf9160	nRF9160 DK	nrf9160	Nordic Semiconductor	nordic	arm	448	88	light	45	zephyr-4.1,ncs-2.8
+nrf9160dk/nrf9160/ns	nRF9160 DK	nrf9160	Nordic Semiconductor	nordic	arm	192	128	light	80	zephyr-4.1,ncs-2.8
+nrf9160dk@0.7.0/nrf52840	nRF9160 DK	nrf52840	Nordic Semiconductor	nordic	arm	472	256	light	0	zephyr-4.1,ncs-2.8
+nrf9160dk@0.7.0/nrf9160	nRF9160 DK	nrf9160	Nordic Semiconductor	nordic	arm	448	88	light	0	zephyr-4.1,ncs-2.8
+nrf9160dk@0.7.0/nrf9160/ns	nRF9160 DK	nrf9160	Nordic Semiconductor	nordic	arm	192	128	light	0	zephyr-4.1,ncs-2.8
+nrf9161dk/nrf9161	nRF9161 DK	nrf9161	Nordic Semiconductor	nordic	arm	448	88	light	32	zephyr-4.1,ncs-2.8
+nrf9161dk/nrf9161/ns	nRF9161 DK	nrf9161	Nordic Semiconductor	nordic	arm	192	128	light	74	zephyr-4.1,ncs-2.8
+nrf9161dk@0.7.0/nrf9161	nRF9161 DK	nrf9161	Nordic Semiconductor	nordic	arm	448	88	light	0	zephyr-4.1,ncs-2.8
+nrf9161dk@0.7.0/nrf9161/ns	nRF9161 DK	nrf9161	Nordic Semiconductor	nordic	arm	192	128	light	0	zephyr-4.1,ncs-2.8
+nrf9251dk@0.1.0/nrf9251/cpuapp	nrf9251dk	nrf9251	Nordic Semiconductor	nordic	arm	336	320	light	0	ncs-3.4
+nrf9251dk@0.1.0/nrf9251/cpuflpr	nrf9251dk	nrf9251	Nordic Semiconductor	nordic	riscv	48	48	light	0	ncs-3.4
+nrf9251dk@0.1.0/nrf9251/cpuflpr/xip	nrf9251dk	nrf9251	Nordic Semiconductor	nordic	riscv	48	48	light	0	ncs-3.4
+nrf9251dk@0.1.0/nrf9251/cpuppr	nrf9251dk	nrf9251	Nordic Semiconductor	nordic	riscv	64	64	light	0	ncs-3.4
+nrf9251dk@0.1.0/nrf9251/cpuppr/xip	nrf9251dk	nrf9251	Nordic Semiconductor	nordic	riscv	64	64	light	0	ncs-3.4
+nrf9280pdk/nrf9280/cpuapp	nRF9280 PDK	nrf9280	Nordic Semiconductor	nordic	arm	1024	512	light	1	zephyr-4.1,ncs-2.8
+nrf9280pdk/nrf9280/cpuppr	nRF9280 PDK	nrf9280	Nordic Semiconductor	nordic	riscv	22	22	-	0	zephyr-4.1,ncs-2.8
+nrf9280pdk/nrf9280/cpuppr/xip	nRF9280 PDK	nrf9280	Nordic Semiconductor	nordic	riscv	64	22	-	0	zephyr-4.1,ncs-2.8
+nrf9280pdk/nrf9280/cpurad	nRF9280 PDK	nrf9280	Nordic Semiconductor	nordic	arm	256	32	-	0	zephyr-4.1,ncs-2.8
+nrf93m1dk/nrf54l15/cpuapp	nRF93M1 DK	nrf54l15	Nordic Semiconductor	nordic	arm	712	256	light	0	zephyr-4.5
+nrf93m1dk/nrf54l15/cpuapp/ns	nRF93M1 DK	nrf54l15	Nordic Semiconductor	nordic	arm	940	256	light	0	zephyr-4.5
+nrf93m1dk/nrf54l15/cpuflpr	nRF93M1 DK	nrf54l15	Nordic Semiconductor	nordic	riscv	96	96	light	0	zephyr-4.5
+nrf93m1dk/nrf54l15/cpuflpr/xip	nRF93M1 DK	nrf54l15	Nordic Semiconductor	nordic	riscv	96	68	light	0	zephyr-4.5
+nucleo_c031c6	Nucleo C031C6	stm32c031xx	STMicroelectronics	st	arm	32	12	light	5	zephyr-4.1
+nucleo_c071rb	Nucleo C071RB	stm32c071xx	STMicroelectronics	st	arm	128	24	light	7	zephyr-4.1
+nucleo_c092rc	Nucleo C092RC	stm32c092xx	STMicroelectronics	st	arm	256	30	light	1	zephyr-4.3
+nucleo_c542rc	Nucleo C542RC	stm32c542xx	STMicroelectronics	st	arm	256	64	light	0	zephyr-4.4
+nucleo_c562re	Nucleo C562RE	stm32c562xx	STMicroelectronics	st	arm	512	128	light	4	zephyr-4.4
+nucleo_c5a3zg	Nucleo C5A3ZG	stm32c5a3xx	STMicroelectronics	st	arm	1024	256	light	9	zephyr-4.4
+nucleo_f030r8	Nucleo F030R8	stm32f030x8	STMicroelectronics	st	arm	64	8	light	1	zephyr-4.1
+nucleo_f030r8@2	Nucleo F030R8	stm32f030x8	STMicroelectronics	st	arm	64	8	light	0	zephyr-4.1
+nucleo_f031k6	Nucleo F031K6	stm32f031x6	STMicroelectronics	st	arm	32	4	light	0	zephyr-4.1
+nucleo_f042k6	Nucleo F042K6	stm32f042x6	STMicroelectronics	st	arm	32	6	light	0	zephyr-4.1
+nucleo_f070rb	Nucleo F070RB	stm32f070xb	STMicroelectronics	st	arm	128	16	light	2	zephyr-4.1
+nucleo_f072rb	Nucleo F072RB	stm32f072xb	STMicroelectronics	st	arm	128	16	light	2	zephyr-4.1
+nucleo_f091rc	Nucleo F091RC	stm32f091xc	STMicroelectronics	st	arm	256	32	light	10	zephyr-4.1
+nucleo_f103rb	Nucleo F103RB	stm32f103xb	STMicroelectronics	st	arm	128	20	light	5	zephyr-4.1
+nucleo_f207zg	Nucleo F207ZG	stm32f207xx	STMicroelectronics	st	arm	1024	128	light	5	zephyr-4.1
+nucleo_f302r8	Nucleo F302R8	stm32f302x8	STMicroelectronics	st	arm	64	16	light	0	zephyr-4.1
+nucleo_f303k8	Nucleo F303K8	stm32f303x8	STMicroelectronics	st	arm	64	12	light	1	zephyr-4.1
+nucleo_f303re	Nucleo F303RE	stm32f303xe	STMicroelectronics	st	arm	512	64	light	0	zephyr-4.1
+nucleo_f334r8	Nucleo F334R8	stm32f334x8	STMicroelectronics	st	arm	64	12	light	1	zephyr-4.1
+nucleo_f401re	Nucleo F401RE	stm32f401xe	STMicroelectronics	st	arm	512	96	light	17	zephyr-4.1
+nucleo_f410rb	Nucleo F410RB	stm32f410rx	STMicroelectronics	st	arm	128	32	light	0	zephyr-4.1
+nucleo_f411re	Nucleo F411RE	stm32f411xe	STMicroelectronics	st	arm	512	128	light	6	zephyr-4.1
+nucleo_f412zg	Nucleo F412ZG	stm32f412zx	STMicroelectronics	st	arm	1024	256	light	0	zephyr-4.1
+nucleo_f413zh	Nucleo F413ZH	stm32f413xx	STMicroelectronics	st	arm	1536	320	light	9	zephyr-4.1
+nucleo_f429zi	Nucleo F429ZI	stm32f429xx	STMicroelectronics	st	arm	2048	192	light	16	zephyr-4.1
+nucleo_f439zi	Nucleo F439ZI	stm32f439xx	STMicroelectronics	st	arm	2048	192	light	0	zephyr-4.2
+nucleo_f446re	Nucleo F446RE	stm32f446xx	STMicroelectronics	st	arm	512	128	light	0	zephyr-4.1
+nucleo_f446ze	Nucleo F446ZE	stm32f446xx	STMicroelectronics	st	arm	512	128	light	1	zephyr-4.1
+nucleo_f722ze	Nucleo F722ZE	stm32f722xx	STMicroelectronics	st	arm	512	192	light	0	zephyr-4.1
+nucleo_f746zg	Nucleo F746ZG	stm32f746xx	STMicroelectronics	st	arm	1024	256	light	10	zephyr-4.1
+nucleo_f756zg	Nucleo F756ZG	stm32f756xx	STMicroelectronics	st	arm	1024	256	light	2	zephyr-4.1
+nucleo_f767zi	Nucleo F767ZI	stm32f767xx	STMicroelectronics	st	arm	2048	384	light	9	zephyr-4.1
+nucleo_g031k8	Nucleo G031K8	stm32g031xx	STMicroelectronics	st	arm	64	8	light	1	zephyr-4.1
+nucleo_g070rb	Nucleo G070RB	stm32g070xx	STMicroelectronics	st	arm	128	36	light	1	zephyr-4.1
+nucleo_g071rb	Nucleo G071RB	stm32g071xx	STMicroelectronics	st	arm	128	36	light	13	zephyr-4.1
+nucleo_g0b1re	Nucleo G0B1RE	stm32g0b1xx	STMicroelectronics	st	arm	512	144	light	4	zephyr-4.1
+nucleo_g431kb	Nucleo G431KB	stm32g431xx	STMicroelectronics	st	arm	128	32	light	1	zephyr-4.1
+nucleo_g431rb	Nucleo G431RB	stm32g431xx	STMicroelectronics	st	arm	128	32	light	2	zephyr-4.1
+nucleo_g474re	Nucleo G474RE	stm32g474xx	STMicroelectronics	st	arm	512	128	light	12	zephyr-4.1
+nucleo_g491re	Nucleo G491RE	stm32g491xx	STMicroelectronics	st	arm	512	112	light	0	zephyr-4.5
+nucleo_h503rb	Nucleo H503RB	stm32h503xx	STMicroelectronics	st	arm	128	32	light	3	zephyr-4.1
+nucleo_h533re	Nucleo H533RE	stm32h533xx	STMicroelectronics	st	arm	512	128	light	0	zephyr-4.1
+nucleo_h563zi	Nucleo H563ZI	stm32h563xx	STMicroelectronics	st	arm	2048	256	light	10	zephyr-4.1
+nucleo_h723zg	Nucleo H723ZG	stm32h723xx	STMicroelectronics	st	arm	1024	320	light	4	zephyr-4.1
+nucleo_h743zi	Nucleo H743ZI	stm32h743xx	STMicroelectronics	st	arm	2048	512	light	7	zephyr-4.1
+nucleo_h745zi_q/stm32h745xx/m4	Nucleo H745ZI-Q	stm32h745xx	STMicroelectronics	st	arm	1024	128	light	1	zephyr-4.1
+nucleo_h745zi_q/stm32h745xx/m7	Nucleo H745ZI-Q	stm32h745xx	STMicroelectronics	st	arm	1024	512	light	3	zephyr-4.1
+nucleo_h753zi	Nucleo H753ZI	stm32h753xx	STMicroelectronics	st	arm	2048	512	light	11	zephyr-4.1
+nucleo_h755zi_q/stm32h755xx/m4	Nucleo H755ZI-Q	stm32h755xx	STMicroelectronics	st	arm	1024	128	light	3	zephyr-4.1
+nucleo_h755zi_q/stm32h755xx/m7	Nucleo H755ZI-Q	stm32h755xx	STMicroelectronics	st	arm	1024	512	light	3	zephyr-4.1
+nucleo_h7a3zi_q	Nucleo H7A3ZI-Q	stm32h7a3xxq	STMicroelectronics	st	arm	2048	256	light	5	zephyr-4.1
+nucleo_l011k4	Nucleo L011K4	stm32l011xx	STMicroelectronics	st	arm	16	2	light	0	zephyr-4.1
+nucleo_l031k6	Nucleo L031K6	stm32l031xx	STMicroelectronics	st	arm	32	8	light	1	zephyr-4.1
+nucleo_l053r8	Nucleo L053R8	stm32l053xx	STMicroelectronics	st	arm	64	8	light	2	zephyr-4.1
+nucleo_l073rz	Nucleo L073RZ	stm32l073xx	STMicroelectronics	st	arm	192	20	light	7	zephyr-4.1
+nucleo_l152re	Nucleo L152RE	stm32l152xe	STMicroelectronics	st	arm	512	80	light	7	zephyr-4.1
+nucleo_l412rb_p	Nucleo L412RB-P	stm32l412xx	STMicroelectronics	st	arm	128	40	light	0	zephyr-4.1
+nucleo_l432kc	Nucleo L432KC	stm32l432xx	STMicroelectronics	st	arm	256	64	light	2	zephyr-4.1
+nucleo_l433rc_p	Nucleo L433RC	stm32l433xx	STMicroelectronics	st	arm	256	64	light	0	zephyr-4.1
+nucleo_l452re	Nucleo L452RE	stm32l452xx	STMicroelectronics	st	arm	512	160	light	0	zephyr-4.1
+nucleo_l452re/stm32l452xx/p	Nucleo L452RE	stm32l452xx	STMicroelectronics	st	arm	512	160	light	0	zephyr-4.1
+nucleo_l476rg	Nucleo L476RG	stm32l476xx	STMicroelectronics	st	arm	1024	96	light	5	zephyr-4.1
+nucleo_l496zg	Nucleo L496ZG	stm32l496xx	STMicroelectronics	st	arm	1024	256	light	0	zephyr-4.1
+nucleo_l4a6zg	Nucleo L4A6ZG	stm32l4a6xx	STMicroelectronics	st	arm	1024	256	light	1	zephyr-4.1
+nucleo_l4r5zi	Nucleo L4R5ZI	stm32l4r5xx	STMicroelectronics	st	arm	2048	192	light	5	zephyr-4.1
+nucleo_l552ze_q	Nucleo L552ZE Q	stm32l552xx	STMicroelectronics	st	arm	512	192	light	3	zephyr-4.1
+nucleo_l552ze_q/stm32l552xx/ns	Nucleo L552ZE Q	stm32l552xx	STMicroelectronics	st	arm	36	128	light	1	zephyr-4.1
+nucleo_u031r8	Nucleo U031R8	stm32u031xx	STMicroelectronics	st	arm	64	8	light	0	zephyr-4.1
+nucleo_u083rc	Nucleo U083RC	stm32u083xx	STMicroelectronics	st	arm	256	32	light	2	zephyr-4.1
+nucleo_u385rg_q	Nucleo U385RG Q	stm32u385xx	STMicroelectronics	st	arm	1024	256	light	10	zephyr-4.2
+nucleo_u3c5zi_q	Nucleo U3C5ZI Q	stm32u3c5xx	STMicroelectronics	st	arm	512	192	light	2	zephyr-4.4
+nucleo_u545re_q	Nucleo U545RE Q	stm32u545xx	STMicroelectronics	st	arm	512	256	light	8	zephyr-4.5
+nucleo_u575zi_q	Nucleo U575ZI Q	stm32u575xx	STMicroelectronics	st	arm	2048	768	light	14	zephyr-4.1
+nucleo_u5a5zj_q	Nucleo U5A5ZJ Q	stm32u5a5xx	STMicroelectronics	st	arm	4096	2496	light	2	zephyr-4.1
+nucleo_wb05kz	Nucleo WB05KZ	stm32wb05	STMicroelectronics	st	arm	192	24	light	0	zephyr-4.1
+nucleo_wb07cc	Nucleo WB07CC	stm32wb07	STMicroelectronics	st	arm	256	64	light	0	zephyr-4.1
+nucleo_wb09ke	Nucleo WB09KE	stm32wb09	STMicroelectronics	st	arm	512	64	light	2	zephyr-4.1
+nucleo_wb55rg	Nucleo WB55RG	stm32wb55xx	STMicroelectronics	st	arm	876	192	light	12	zephyr-4.1
+nucleo_wba25ce1	Nucleo WBA25CE1	stm32wba25xx	STMicroelectronics	st	arm	512	64	light	0	zephyr-4.4
+nucleo_wba55cg	Nucleo WBA55CG	stm32wba55xx	STMicroelectronics	st	arm	1024	128	light	14	zephyr-4.1
+nucleo_wba65ri	Nucleo WBA65RI	stm32wba65xx	STMicroelectronics	st	arm	2048	448	light	5	zephyr-4.2
+nucleo_wba65ri/stm32wba65xx/ns	Nucleo WBA65RI	stm32wba65xx	STMicroelectronics	st	arm	512	384	light	0	zephyr-4.3
+nucleo_wl33cc1	Nucleo WL33CC1	stm32wl33xx	STMicroelectronics	st	arm	256	32	light	0	zephyr-4.5
+nucleo_wl55jc	Nucleo WL55JC	stm32wl55xx	STMicroelectronics	st	arm	256	64	light	13	zephyr-4.1
+nucode_nu32/nrf52832	NUCODE NU32	nrf52832	Nordic Semiconductor	nucode	arm	512	64	-	1	zephyr-4.5
+nucode_nu40/nrf52840	NUCODE NU40	nrf52840	Nordic Semiconductor	nucode	arm	408	256	light	0	zephyr-4.5
+nucode_nu40/nrf52840/bare	NUCODE NU40	nrf52840	Nordic Semiconductor	nucode	arm	468	256	light	0	zephyr-4.5
+numaker_gai_m55m1	NUMAKER NUGESTUREAI M55M1	m55m1xxx	Nuvoton	nuvoton	arm	2048	1536	light	0	zephyr-4.4
+numaker_m031ki	NUMAKER M031KI	m031xxx	Nuvoton	nuvoton	arm	512	96	light	0	zephyr-4.5
+numaker_m2l31ki	NUMAKER M2L31KI	m2l31xxx	Nuvoton	nuvoton	arm	512	168	light	1	zephyr-4.1
+numaker_m3334ki	NUMAKER M3334KI	m333xxx	Nuvoton	nuvoton	arm	512	320	light	0	zephyr-4.3
+numaker_m3351ki	NUMAKER M3351KI	m335xxx	Nuvoton	nuvoton	arm	1024	128	light	0	zephyr-4.5
+numaker_m5531	NUMAKER M5531	m55m1xxx	Nuvoton	nuvoton	arm	2048	1536	light	0	zephyr-4.3
+numaker_m55m1	NUMAKER M55M1	m55m1xxx	Nuvoton	nuvoton	arm	2048	1536	light	1	zephyr-4.2
+numaker_pfm_m467	NUMAKER PFM M467	m467	Nuvoton	nuvoton	arm	1024	512	light	0	zephyr-4.1
+numaker_pfm_m487	NUMAKER PFM M487	m487	Nuvoton	nuvoton	arm	512	160	light	1	zephyr-4.1
+octopus_io_board/nrf9160	Octopus IO-Board	nrf9160	Nordic Semiconductor	norik	arm	1024	88	light	0	zephyr-4.1,ncs-3.0
+octopus_io_board/nrf9160/ns	Octopus IO-Board	nrf9160	Nordic Semiconductor	norik	arm	192	128	light	0	zephyr-4.1,ncs-3.0
+octopus_som/nrf9160	Octopus SoM	nrf9160	Nordic Semiconductor	norik	arm	1024	88	light	0	zephyr-4.1,ncs-3.0
+octopus_som/nrf9160/ns	Octopus SoM	nrf9160	Nordic Semiconductor	norik	arm	192	128	light	0	zephyr-4.1,ncs-3.0
+odroid_go/esp32/appcpu	ODROID-GO	esp32	Espressif	hardkernel	xtensa	0	0	light	0	zephyr-4.1
+odroid_go/esp32/procpu	ODROID-GO	esp32	Espressif	hardkernel	xtensa	0	0	light	0	zephyr-4.1
+olimex_esp32_evb/esp32/appcpu	ESP32-EVB	esp32	Espressif	olimex	xtensa	0	0	-	0	zephyr-4.1
+olimex_esp32_evb/esp32/procpu	ESP32-EVB	esp32	Espressif	olimex	xtensa	0	0	-	0	zephyr-4.1
+olimex_lora_stm32wl_devkit	LoRa STM32WL DevKit	stm32wle5xx	STMicroelectronics	olimex	arm	256	64	light	0	zephyr-4.1
+olimex_lora_stm32wl_devkit@D	LoRa STM32WL DevKit	stm32wle5xx	STMicroelectronics	olimex	arm	256	64	light	0	zephyr-4.1
+olimex_stm32_e407	OLIMEX-STM32-E407	stm32f407xx	STMicroelectronics	olimex	arm	1024	128	light	3	zephyr-4.1
+olimex_stm32_h103	OLIMEX-STM32-H103	stm32f103xb	STMicroelectronics	olimex	arm	128	20	light	0	zephyr-4.1
+olimex_stm32_h405	OLIMEX-STM32-H405	stm32f405xx	STMicroelectronics	olimex	arm	1024	128	light	0	zephyr-4.1
+olimex_stm32_h407	OLIMEX-STM32-H407	stm32f407xx	STMicroelectronics	olimex	arm	1024	128	light	0	zephyr-4.1
+olimex_stm32_p405	OLIMEX-STM32-P405	stm32f405xx	STMicroelectronics	olimex	arm	1024	128	light	0	zephyr-4.1
+olimexino_stm32	OLIMEXINO-STM32	stm32f103xb	STMicroelectronics	olimex	arm	0	20	light	1	zephyr-4.1
+opentitan_earlgrey	OpenTitan Earl Grey	opentitan	lowRISC Community Interest Company	lowrisc	riscv	0	128	-	1	zephyr-4.1
+ophelia4ev/nrf54l15/cpuapp	Ophelia-IV EV	nrf54l15	Nordic Semiconductor	we	arm	1428	188	light	16	zephyr-4.2,ncs-3.1
+ophelia4ev/nrf54l15/cpuflpr	Ophelia-IV EV	nrf54l15	Nordic Semiconductor	we	riscv	96	96	light	1	zephyr-4.2,ncs-3.1
+opi_zero	Orange Pi Zero	sun8i_h3	Allwinner Technology	xunlong	arm	0	0	-	0	zephyr-4.4
+osd32mp1_brk	OSD32MP1-BRK	osd32mp15x	Octavo Systems	oct	arm	64	256	light	0	zephyr-4.2
+p2d	Pebble 2 Duo	nrf52840	Nordic Semiconductor	coredevices	arm	1024	256	-	0	zephyr-4.3,ncs-3.3
+pan1770_evb	PAN1770 Evaluation Board	nrf52840	Nordic Semiconductor	panasonic	arm	1024	256	light	2	zephyr-4.1,ncs-2.8
+pan1780_evb	PAN1780 Evaluation Board	nrf52840	Nordic Semiconductor	panasonic	arm	1024	256	light	2	zephyr-4.1,ncs-2.8
+pan1781_evb	PAN1781 Evaluation Board	nrf52820	Nordic Semiconductor	panasonic	arm	256	32	light	9	zephyr-4.1,ncs-2.8
+pan1782_evb	PAN1782 Evaluation Board	nrf52833	Nordic Semiconductor	panasonic	arm	512	128	light	9	zephyr-4.1,ncs-2.8
+pan1783_evb/nrf5340/cpuapp	PAN1783 Evaluation Board	nrf5340	Nordic Semiconductor	panasonic	arm	1024	448	light	0	zephyr-4.1,ncs-2.8
+pan1783_evb/nrf5340/cpunet	PAN1783 Evaluation Board	nrf5340	Nordic Semiconductor	panasonic	arm	256	64	light	0	zephyr-4.1,ncs-2.8
+pan1783a_evb/nrf5340/cpuapp	PAN1783A Evaluation Board	nrf5340	Nordic Semiconductor	panasonic	arm	1024	448	light	0	zephyr-4.1,ncs-2.8
+pan1783a_evb/nrf5340/cpunet	PAN1783A Evaluation Board	nrf5340	Nordic Semiconductor	panasonic	arm	256	64	light	0	zephyr-4.1,ncs-2.8
+pan1783a_pa_evb/nrf5340/cpuapp	PAN1783A-PA Evaluation Board	nrf5340	Nordic Semiconductor	panasonic	arm	1024	448	light	0	zephyr-4.1,ncs-2.8
+pan1783a_pa_evb/nrf5340/cpunet	PAN1783A-PA Evaluation Board	nrf5340	Nordic Semiconductor	panasonic	arm	256	64	light	0	zephyr-4.1,ncs-2.8
+panb611evb/nrf54l15/cpuapp	PAN B611 Evaluation Board	nrf54l15	Nordic Semiconductor	panasonic	arm	1428	188	light	2	zephyr-4.3,ncs-3.2
+panb611evb/nrf54l15/cpuapp/ns	PAN B611 Evaluation Board	nrf54l15	Nordic Semiconductor	panasonic	arm	1524	256	light	1	zephyr-4.3,ncs-3.2
+panb611evb/nrf54l15/cpuflpr	PAN B611 Evaluation Board	nrf54l15	Nordic Semiconductor	panasonic	riscv	96	96	light	1	zephyr-4.3,ncs-3.2
+panb611evb/nrf54l15/cpuflpr/xip	PAN B611 Evaluation Board	nrf54l15	Nordic Semiconductor	panasonic	riscv	96	68	light	1	zephyr-4.3,ncs-3.2
+pandora_stm32l475	STM32L475 Pandora	stm32l475xx	STMicroelectronics	alientek	arm	512	128	light	0	zephyr-4.1
+particle_argon	Argon	nrf52840	Nordic Semiconductor	particle	arm	1024	512	-	0	zephyr-4.1,ncs-2.8
+particle_boron	Boron	nrf52840	Nordic Semiconductor	particle	arm	1024	512	-	0	zephyr-4.1,ncs-2.8
+particle_xenon	Xenon	nrf52840	Nordic Semiconductor	particle	arm	1024	512	-	5	zephyr-4.1,ncs-2.8
+phyboard_atlas/mimxrt1176/cm7	phyBOARD-Atlas i.MX RT1170	mimxrt1176	NXP	phytec	arm	16384	256	light	1	zephyr-4.4
+phyboard_electra/am6442/m4	phyBOARD-Electra AM64x M4F Core	am6442	Texas Instruments	phytec	arm	0	192	light	0	zephyr-4.1
+phyboard_lyra/am6234/m4	phyBOARD-Lyra AM62x A53 Core	am6234	Texas Instruments	phytec	arm	0	256	light	0	zephyr-4.1
+phyboard_nash/mimx9352/m33	phyBOARD-Nash i.MX93	mimx9352	NXP	phytec	arm	128	128	-	0	zephyr-4.1
+phyboard_polis/mimx8mm6/m4	phyBOARD-Polis i.MX8M Mini	mimx8mm6	NXP	phytec	arm	128	128	light	0	zephyr-4.1
+phyboard_pollux/mimx8ml8/m7	phyBOARD-Pollux i.MX8M Plus	mimx8ml8	NXP	phytec	arm	128	128	-	0	zephyr-4.1
+pic64gx_curiosity_kit/pic64gx1000/e51	PIC64GX1000 Curiosity kit	pic64gx1000	Microchip	microchip	riscv	0	1024	light	0	zephyr-4.4
+pic64gx_curiosity_kit/pic64gx1000/u54	PIC64GX1000 Curiosity kit	pic64gx1000	Microchip	microchip	riscv	0	1024	light	0	zephyr-4.4
+pic64gx_curiosity_kit/pic64gx1000/u54/smp	PIC64GX1000 Curiosity kit	pic64gx1000	Microchip	microchip	riscv	0	1024	light	0	zephyr-4.4
+pico2_spe/rp2350a/m33_0	Pico2-SPE	rp2350a	Raspberry Pi	kws	arm	4096	520	-	0	zephyr-4.5
+pico_pi/mcimx7d/m4	Pico-Pi i.MX7D - Android Things IoT Development Platform	mcimx7d	NXP	technexion	arm	32	32	-	0	zephyr-4.1
+pico_plus2/rp2350b/hazard3_0	Pimoroni Pico Plus2	rp2350b	Raspberry Pi	pimoroni	riscv	16384	8192	light	2	zephyr-4.5
+pico_plus2/rp2350b/m33_0	Pimoroni Pico Plus2	rp2350b	Raspberry Pi	pimoroni	arm	16384	8192	light	2	zephyr-4.5
+pico_spe	Pico-SPE	rp2040	Raspberry Pi	kws	arm	2048	264	light	0	zephyr-4.2
+pico_ultra	Pico Ultra	rv1106	Fuzhou Rockchip Electronics	luckfox	arm	0	0	-	0	zephyr-4.5
+pinecone	PineCone BL602 Evaluation Board	bl602c20q2i	Bouffalo Lab	pine64	riscv	0	176	light	0	zephyr-4.5
+pinetime_devkit0	PineTime DevKit0	nrf52832	Nordic Semiconductor	pine64	arm	512	64	light	0	zephyr-4.1,ncs-2.8
+pinnacle_100_dvk	Pinnacle 100 DVK	nrf52840	Nordic Semiconductor	ezurio	arm	1024	256	light	9	zephyr-4.1,ncs-2.8
+pke8721daf_c13_f10	RTL8721Dx Evaluation Board	rtl8721dx	Realtek	realtek	arm	1968	512	-	0	zephyr-4.5
+pocketbeagle_2/am6232/m4	PocketBeagle 2	am6232	Texas Instruments	beagle	arm	0	256	-	1	zephyr-4.2
+pocketbeagle_2/am6254/m4	PocketBeagle 2	am6254	Texas Instruments	beagle	arm	0	256	-	1	zephyr-4.3
+pocketbeagle_2/mspm0l1105	PocketBeagle 2	mspm0l1105	Texas Instruments	beagle	arm	32	4	-	0	zephyr-4.3
+pocketbeagle_2_industrial/am6254/m4	PocketBeagle 2 Industrial	am6254	Texas Instruments	beagle	arm	0	256	-	1	zephyr-4.5
+pocketbeagle_2_industrial/mspm0l1105	PocketBeagle 2 Industrial	mspm0l1105	Texas Instruments	beagle	arm	32	4	-	0	zephyr-4.5
+pr2	Pebble Round 2	sf32lb52jud6	SiFli Technologies	coredevices	arm	32704	512	-	1	zephyr-4.5
+promicro_nrf52840/nrf52840	Pro Micro nRF52840	nrf52840	Nordic Semiconductor	others	arm	1024	256	light	0	zephyr-4.1,ncs-3.0
+promicro_nrf52840/nrf52840/uf2	Pro Micro nRF52840	nrf52840	Nordic Semiconductor	others	arm	1024	256	light	0	zephyr-4.1,ncs-3.0
+pt2	Pebble Time 2	sf32lb52jud6	SiFli Technologies	coredevices	arm	32704	512	-	1	zephyr-4.3
+qcc744m_evk	QCC744M Evaluation Kit	bl618m05q2i	Bouffalo Lab	qcom	riscv	0	320	-	0	zephyr-4.4
+qomu	Qomu	quicklogic_eos_s3	QuickLogic	quicklogic	arm	0	0	light	0	zephyr-4.1
+quick_feather	QuickFeather	quicklogic_eos_s3	QuickLogic	quicklogic	arm	0	0	light	1	zephyr-4.1
+quill_nrf52840_mesh	Quill nRF52840 Mesh	nrf52840	Nordic Semiconductor	fobe	arm	1024	256	light	0	zephyr-4.3,ncs-3.2
+ra8d1_vision_board	RA8D1 Vision Board	r7fa8d1bhecbd	Renesas	ruiside	arm	2048	1024	light	0	zephyr-4.2
+ra8p1_titan/r7ka8p1kflcac/cm33	RA8P1 Titan	r7ka8p1kflcac	Renesas	ruiside	arm	1024	1664	light	0	zephyr-4.5
+ra8p1_titan/r7ka8p1kflcac/cm85	RA8P1 Titan	r7ka8p1kflcac	Renesas	ruiside	arm	344	1664	light	0	zephyr-4.5
+ra8p1_titan_mini/r7ka8p1kflcac/cm33	RA8P1 Titan Mini	r7ka8p1kflcac	Renesas	ruiside	arm	1024	1664	light	0	zephyr-4.5
+ra8p1_titan_mini/r7ka8p1kflcac/cm85	RA8P1 Titan Mini	r7ka8p1kflcac	Renesas	ruiside	arm	344	1664	light	0	zephyr-4.5
+rak11160	RAK11160	stm32wle5xx	STMicroelectronics	rakwireless	arm	256	64	light	0	zephyr-4.4
+rak11720	RAK11720	apollo3_blue	Ambiq	rakwireless	arm	976	384	light	2	zephyr-4.1
+rak3112/esp32s3/appcpu	RAK3112	esp32s3	Espressif	rakwireless	xtensa	0	0	-	0	zephyr-4.3
+rak3112/esp32s3/procpu	RAK3112	esp32s3	Espressif	rakwireless	xtensa	0	0	-	0	zephyr-4.3
+rak3172	RAK3172	stm32wle5xx	STMicroelectronics	rakwireless	arm	256	64	light	0	zephyr-4.1
+rak4631/nrf52840	RAK4631 WisBlock Core Module	nrf52840	Nordic Semiconductor	rakwireless	arm	1024	256	-	0	zephyr-4.1,ncs-2.8
+rak5010/nrf52840	RAK5010	nrf52840	Nordic Semiconductor	rakwireless	arm	1024	256	light	2	zephyr-4.1,ncs-2.8
+raytac_an54lq_db_15/nrf54l15/cpuapp	AN54LQ-DB-15	nrf54l15	Nordic Semiconductor	raytac	arm	1428	188	light	3	zephyr-4.3,ncs-3.3
+raytac_an54lq_db_15/nrf54l15/cpuapp/ns	AN54LQ-DB-15	nrf54l15	Nordic Semiconductor	raytac	arm	1524	256	light	1	zephyr-4.3,ncs-3.3
+raytac_an54lq_db_15/nrf54l15/cpuflpr	AN54LQ-DB-15	nrf54l15	Nordic Semiconductor	raytac	riscv	96	96	light	1	zephyr-4.3,ncs-3.3
+raytac_an54lq_db_15/nrf54l15/cpuflpr/xip	AN54LQ-DB-15	nrf54l15	Nordic Semiconductor	raytac	riscv	96	68	light	1	zephyr-4.3,ncs-3.3
+raytac_an54lv_db_15/nrf54l15/cpuapp	AN54LV-DB-15	nrf54l15	Nordic Semiconductor	raytac	arm	712	256	light	2	zephyr-4.5
+raytac_an54lv_db_15/nrf54l15/cpuapp/ns	AN54LV-DB-15	nrf54l15	Nordic Semiconductor	raytac	arm	512	256	light	1	zephyr-4.5
+raytac_an54lv_db_15/nrf54l15/cpuflpr	AN54LV-DB-15	nrf54l15	Nordic Semiconductor	raytac	riscv	0	96	light	0	zephyr-4.5
+raytac_an54lv_db_15/nrf54l15/cpuflpr/xip	AN54LV-DB-15	nrf54l15	Nordic Semiconductor	raytac	riscv	96	68	light	0	zephyr-4.5
+raytac_an7002q_db/nrf5340/cpuapp	AN7002Q-DB-5340	nrf5340	Nordic Semiconductor	raytac	arm	1024	448	light	0	zephyr-4.2,ncs-3.2
+raytac_an7002q_db/nrf5340/cpunet	AN7002Q-DB-5340	nrf5340	Nordic Semiconductor	raytac	arm	256	64	light	0	zephyr-4.2,ncs-3.2
+raytac_mdbt50q_cx_40_dongle/nrf52840	MDBT50Q-CX-40 Dongle	nrf52840	Nordic Semiconductor	raytac	arm	1024	256	light	0	zephyr-4.2,ncs-3.2
+raytac_mdbt50q_db_33/nrf52833	MDBT50Q-DB-33	nrf52833	Nordic Semiconductor	raytac	arm	512	128	light	0	zephyr-4.1,ncs-2.8
+raytac_mdbt50q_db_40/nrf52840	MDBT50Q-DB-40	nrf52840	Nordic Semiconductor	raytac	arm	1024	256	light	0	zephyr-4.1,ncs-2.8
+raytac_mdbt53_db_40/nrf5340/cpuapp	MDBT53-DB-40	nrf5340	Nordic Semiconductor	raytac	arm	1024	448	light	1	zephyr-4.1,ncs-2.8
+raytac_mdbt53_db_40/nrf5340/cpuapp/ns	MDBT53-DB-40	nrf5340	Nordic Semiconductor	raytac	arm	192	192	light	1	zephyr-4.1,ncs-2.8
+raytac_mdbt53_db_40/nrf5340/cpunet	MDBT53-DB-40	nrf5340	Nordic Semiconductor	raytac	arm	256	64	-	0	zephyr-4.1,ncs-2.8
+raytac_mdbt53v_db_40/nrf5340/cpuapp	MDBT53V-DB-40	nrf5340	Nordic Semiconductor	raytac	arm	1024	448	light	0	zephyr-4.1,ncs-2.8
+raytac_mdbt53v_db_40/nrf5340/cpuapp/ns	MDBT53V-DB-40	nrf5340	Nordic Semiconductor	raytac	arm	192	192	light	0	zephyr-4.1,ncs-2.8
+raytac_mdbt53v_db_40/nrf5340/cpunet	MDBT53V-DB-40	nrf5340	Nordic Semiconductor	raytac	arm	256	64	-	0	zephyr-4.1,ncs-2.8
+rcar_h3ulcb/r8a77951/r7	R-Car H3ULCB	r8a77951	Renesas	renesas	arm	0	0	light	1	zephyr-4.1
+rcar_ironhide_x5h/r8a78000/r52	R-Car Ironhide	r8a78000	Renesas	renesas	arm	0	0	light	0	zephyr-4.5
+rcar_salvator_x/r8a77951/r7	R-Car Salvator-X	r8a77951	Renesas	renesas	arm	0	0	light	0	zephyr-4.1
+rcar_spider_s4/r8a779f0/r52	R-Car Spider	r8a779f0	Renesas	renesas	arm	0	0	light	0	zephyr-4.1
+rd_rw612_bga	RD-RW612-BGA	rw612	NXP	nxp	arm	65536	960	-	22	zephyr-4.1
+rd_rw612_bga/rw612/ethernet	RD-RW612-BGA	rw612	NXP	nxp	arm	65536	960	-	0	zephyr-4.1
+rddrone_fmuk66	RDDRONE-FMUK66	mk66f18	NXP	nxp	arm	2048	256	light	2	zephyr-4.1
+reel_board	reel board	nrf52840	Nordic Semiconductor	phytec	arm	1024	512	-	11	zephyr-4.1,ncs-2.8
+reel_board@2	reel board	nrf52840	Nordic Semiconductor	phytec	arm	1024	512	-	0	zephyr-4.1,ncs-2.8
+reterminal_e1001/esp32s3/appcpu	reTerminal E1001	esp32s3	Espressif	seeed	xtensa	0	0	light	0	zephyr-4.5
+reterminal_e1001/esp32s3/procpu	reTerminal E1001	esp32s3	Espressif	seeed	xtensa	0	0	light	0	zephyr-4.5
+reterminal_e1002/esp32s3/appcpu	reTerminal E1002	esp32s3	Espressif	seeed	xtensa	0	0	light	0	zephyr-4.4
+reterminal_e1002/esp32s3/procpu	reTerminal E1002	esp32s3	Espressif	seeed	xtensa	0	0	light	2	zephyr-4.4
+reterminal_e1003/esp32s3/appcpu	reTerminal E1003	esp32s3	Espressif	seeed	xtensa	0	0	light	0	zephyr-4.5
+reterminal_e1003/esp32s3/procpu	reTerminal E1003	esp32s3	Espressif	seeed	xtensa	0	0	light	0	zephyr-4.5
+rh02	RH02	stm32f072xb	STMicroelectronics	jhoinrch	arm	64	16	light	0	zephyr-4.5
+rh02_plus_2026	RH02 Plus (2026)	stm32g431xx	STMicroelectronics	jhoinrch	arm	128	32	light	0	zephyr-4.5
+riscv32_virtual	RISCV32 Virtual	riscv_virtual_renode	Renode	renode	riscv	4096	4096	-	0	zephyr-4.1
+rm126x_dvk_rm1261	RM1261 DVK	efr32bg22c224f512im40	Silicon Labs	ezurio	arm	224	32	light	0	zephyr-4.4
+rm126x_dvk_rm1262	RM1262 DVK	efr32bg22c224f512im40	Silicon Labs	ezurio	arm	224	32	light	0	zephyr-4.4
+rm1xx_dvk	RM1xx DVK	nrf51822	Nordic Semiconductor	ezurio	arm	0	32	-	0	zephyr-4.1,ncs-2.8
+robokit1	RoboKit 1	same70q21b	Microchip	tdk	arm	2048	384	light	3	zephyr-4.1
+ronoth_lodev	LoDev	stm32l073xx	STMicroelectronics	ronoth	arm	192	20	light	1	zephyr-4.1
+rp2040_geek	RP2040-GEEK	rp2040	Raspberry Pi	waveshare	arm	4096	264	-	0	zephyr-4.3
+rp2040_keyboard_3	RP2040-Keyboard-3	rp2040	Raspberry Pi	waveshare	arm	2048	264	-	0	zephyr-4.3
+rp2040_matrix	RP2040-Matrix	rp2040	Raspberry Pi	waveshare	arm	2048	264	-	0	zephyr-4.3
+rp2040_plus	RP2040-Plus	rp2040	Raspberry Pi	waveshare	arm	4096	264	light	0	zephyr-4.2
+rp2040_zero	RP2040-Zero	rp2040	Raspberry Pi	waveshare	arm	2048	264	-	0	zephyr-4.1
+rp2350_zero/rp2350a/hazard3_0	RP2350-Zero	rp2350a	Raspberry Pi	waveshare	riscv	4096	520	-	0	zephyr-4.5
+rp2350_zero/rp2350a/m33_0	RP2350-Zero	rp2350a	Raspberry Pi	waveshare	arm	4096	520	-	0	zephyr-4.5
+rp2350b_core/rp2350b/hazard3_0	WeAct RP2350B Core	rp2350b	Raspberry Pi	weact	riscv	4096	520	light	0	zephyr-4.5
+rp2350b_core/rp2350b/m33_0	WeAct RP2350B Core	rp2350b	Raspberry Pi	weact	arm	4096	520	light	0	zephyr-4.5
+rp2350b_plus_w/rp2350b/hazard3_0	Waveshare RP2350B Plus W	rp2350b	Raspberry Pi	waveshare	riscv	16384	520	light	0	zephyr-4.5
+rp2350b_plus_w/rp2350b/m33_0	Waveshare RP2350B Plus W	rp2350b	Raspberry Pi	waveshare	arm	16384	520	light	0	zephyr-4.5
+rpi_debug_probe	Raspberry Pi Debug Probe	rp2040	Raspberry Pi	raspberrypi	arm	2048	264	light	1	zephyr-4.3
+rpi_pico	Raspberry Pi Pico	rp2040	Raspberry Pi	raspberrypi	arm	2048	264	light	11	zephyr-4.1
+rpi_pico/rp2040/mcuboot	Raspberry Pi Pico	rp2040	Raspberry Pi	raspberrypi	arm	2048	264	light	0	zephyr-4.3
+rpi_pico/rp2040/w	Raspberry Pi Pico	rp2040	Raspberry Pi	raspberrypi	arm	2048	264	-	2	zephyr-4.1
+rpi_pico/rp2040/w/mcuboot	Raspberry Pi Pico	rp2040	Raspberry Pi	raspberrypi	arm	2048	264	-	0	zephyr-4.3
+rpi_pico2/rp2350a/hazard3_0	Raspberry Pi Pico 2	rp2350a	Raspberry Pi	raspberrypi	riscv	4096	520	light	3	zephyr-4.5
+rpi_pico2/rp2350a/m33_0	Raspberry Pi Pico 2	rp2350a	Raspberry Pi	raspberrypi	arm	4096	520	light	3	zephyr-4.5
+rpi_pico2/rp2350a/m33_0/mcuboot	Raspberry Pi Pico 2	rp2350a	Raspberry Pi	raspberrypi	arm	4096	520	light	0	zephyr-4.5
+rpi_pico2/rp2350a/m33_0/w	Raspberry Pi Pico 2	rp2350a	Raspberry Pi	raspberrypi	arm	4096	520	-	1	zephyr-4.5
+rpi_pico2/rp2350a/m33_0/w/mcuboot	Raspberry Pi Pico 2	rp2350a	Raspberry Pi	raspberrypi	arm	4096	520	-	0	zephyr-4.5
+rssk_ra2l1	Capacitive Touch Evaluation System for RA2L1	r7fa2l1abxxfp	Renesas	renesas	arm	256	32	light	1	zephyr-4.3
+rtl8721f_evb	RTL8721F Evaluation Board	rtl8721f	Realtek	realtek	arm	4096	512	-	1	zephyr-4.4
+rtl872xd_evb	RTL872xD Evaluation Board	rtl872xd	Realtek	realtek	arm	4096	512	-	0	zephyr-4.4
+rtl872xda_evb	RTL8721Dx Evaluation Board	rtl8721dx	Realtek	realtek	arm	4096	512	-	0	zephyr-4.4
+rtl8752h_evb/rtl8752hjf	RTL8752H Evaluation Board	rtl8752hjf	Realtek	realtek	arm	924	57	light	0	zephyr-4.4
+rtl8752h_evb/rtl8752hjl	RTL8752H Evaluation Board	rtl8752hjl	Realtek	realtek	arm	412	57	light	3	zephyr-4.4
+rtl8752h_evb/rtl8752hkf	RTL8752H Evaluation Board	rtl8752hkf	Realtek	realtek	arm	924	57	light	0	zephyr-4.4
+rtl8752h_evb/rtl8752hmf	RTL8752H Evaluation Board	rtl8752hmf	Realtek	realtek	arm	412	57	light	0	zephyr-4.4
+rtl87x2g_evb_a/rtl8762gkh	RTL87x2G Model A Evaluation Board	rtl8762gkh	Realtek	realtek	arm	828	176	light	0	zephyr-4.4
+rtl87x2g_evb_a/rtl8762gku	RTL87x2G Model A Evaluation Board	rtl8762gku	Realtek	realtek	arm	828	176	light	3	zephyr-4.4
+rtl87x2g_evb_a/rtl8762grh	RTL87x2G Model A Evaluation Board	rtl8762grh	Realtek	realtek	arm	316	176	light	0	zephyr-4.4
+rtl87x2g_evb_a/rtl8762gru	RTL87x2G Model A Evaluation Board	rtl8762gru	Realtek	realtek	arm	316	176	light	0	zephyr-4.4
+rts5817_maa_evb	RTS5817 MAA Evaluation Board	rts5817	Realtek	realtek	arm	2048	256	-	0	zephyr-4.4
+rts5912_evb	RTS5912 Evaluation Board	rts5912	Realtek	realtek	arm	320	64	-	0	zephyr-4.1
+ruuvi_ruuvitag	RuuviTag	nrf52832	Nordic Semiconductor	ruuvi	arm	512	64	light	0	zephyr-4.1,ncs-2.8
+rv32m1_vega/openisa_rv32m1/ri5cy	OpenISA VEGAboard	openisa_rv32m1	open-isa.org	openisa	riscv	0	0	light	19	zephyr-4.1
+rv32m1_vega/openisa_rv32m1/zero_riscy	OpenISA VEGAboard	openisa_rv32m1	open-isa.org	openisa	riscv	0	0	light	0	zephyr-4.1
+rza2m_evk	RZ/A2M Evaluation Kit	r7s921053vcbg	Renesas	renesas	arm	0	0	light	4	zephyr-4.2
+rzg2l_smarc/r9a07g044l23gbg/cm33	RZ/G2L SMARC Evaluation Board Kit	r9a07g044l23gbg	Renesas	renesas	arm	0	0	-	5	zephyr-4.2
+rzg2lc_smarc/r9a07g044c22gbg/cm33	RZ/G2LC SMARC Evaluation Board Kit	r9a07g044c22gbg	Renesas	renesas	arm	0	0	-	3	zephyr-4.2
+rzg2ul_smarc/r9a07g043u11gbg/cm33	RZ/G2UL SMARC Evaluation Board Kit	r9a07g043u11gbg	Renesas	renesas	arm	0	0	-	5	zephyr-4.2
+rzg3e_smarc/r9a09g047e57gbg/cm33	RZ/G3E Evaluation Board Kit	r9a09g047e57gbg	Renesas	renesas	arm	0	0	-	0	zephyr-4.4
+rzg3s_smarc/r9a08g045s33gbg/cm33	RZ/G3S SMARC Evaluation Board Kit	r9a08g045s33gbg	Renesas	renesas	arm	0	0	-	7	zephyr-4.1
+rzn2h_evb/r9a09g087m44gbg/cr52_0	RZ/N2H Evaluation Board Kit	r9a09g087m44gbg	Renesas	renesas	arm	0	0	light	0	zephyr-4.4
+rzn2l_rsk	Renesas Starter Kit+ for RZ/N2L	r9a07g084m04gbg	Renesas	renesas	arm	0	0	light	3	zephyr-4.2
+rzt2h_evb/r9a09g077m44gbg/cr52_0	RZ/T2H Evaluation Board Kit	r9a09g077m44gbg	Renesas	renesas	arm	0	0	light	0	zephyr-4.4
+rzt2l_rsk	Renesas Starter Kit+ for RZ/T2L	r9a07g074m04gbg	Renesas	renesas	arm	0	0	light	4	zephyr-4.2
+rzt2m_rsk/r9a07g075m24gbg/cr520	Renesas Starter Kit+ for RZ/T2M	r9a07g075m24gbg	Renesas	renesas	arm	0	2048	light	4	zephyr-4.2
+rzv2h_evk/r9a09g057h44gbg/cm33	RZ/V2H Evaluation Board Kit	r9a09g057h44gbg	Renesas	renesas	arm	0	0	light	4	zephyr-4.2
+rzv2h_evk/r9a09g057h44gbg/cr8_0	RZ/V2H Evaluation Board Kit	r9a09g057h44gbg	Renesas	renesas	arm	0	0	light	3	zephyr-4.2
+rzv2l_smarc/r9a07g054l23gbg/cm33	RZ/V2L SMARC Evaluation Board Kit	r9a07g054l23gbg	Renesas	renesas	arm	0	0	-	5	zephyr-4.2
+rzv2n_evk/r9a09g056n48gbg/cm33	RZ/V2N Evaluation Board Kit	r9a09g056n48gbg	Renesas	renesas	arm	0	0	light	4	zephyr-4.2
+s32k148_evb	S32K148EVB-Q176	s32k148	NXP	nxp	arm	1536	256	light	2	zephyr-4.2
+s32k5xxcvb/s32k566/m7	S32K5XXCVB	s32k566	NXP	nxp	arm	32768	512	light	5	zephyr-4.4
+s32k5xxcvb/s32k566/r52	S32K5XXCVB	s32k566	NXP	nxp	arm	32768	1024	light	6	zephyr-4.4
+s32z2xxdc2/s32z270/rtu0	X-S32Z27X-DC (DC2)	s32z270	NXP	nxp	arm	0	1024	-	12	zephyr-4.1
+s32z2xxdc2/s32z270/rtu1	X-S32Z27X-DC (DC2)	s32z270	NXP	nxp	arm	0	1024	-	11	zephyr-4.1
+s32z2xxdc2@D/s32z270/rtu0	X-S32Z27X-DC (DC2)	s32z270	NXP	nxp	arm	0	1024	-	6	zephyr-4.1
+s32z2xxdc2@D/s32z270/rtu1	X-S32Z27X-DC (DC2)	s32z270	NXP	nxp	arm	0	1024	-	5	zephyr-4.1
+sam4l_wm400_cape	SAM4L WM-400 Cape Board	sam4lc4b	Microchip	peregrine	arm	256	32	light	1	zephyr-4.1
+scobc_a1	SC-OBC Module A1	designstart_fpga_cortex_m3	Arm	sc	arm	0	0	-	0	zephyr-4.2
+scobc_v1/miv	SC-OBC Module V1	miv	Microchip	sc	riscv	0	0	-	0	zephyr-4.5
+scobc_v1/versal_rpu	SC-OBC Module V1	versal_rpu	AMD	sc	arm	0	0	-	1	zephyr-4.5
+seeeduino_xiao	Seeeduino XIAO	samd21g18a	Microchip	seeed	arm	256	32	light	0	zephyr-4.1
+segger_trb_stm32f407	Cortex-M Trace Reference Board V1.2	stm32f407xx	STMicroelectronics	segger	arm	512	192	light	1	zephyr-4.1
+sensortile_box	SensorTile.box	stm32l4r9xx	STMicroelectronics	st	arm	2048	192	light	5	zephyr-4.1
+sensortile_box_pro	SensorTile.box PRO	stm32u585xx	STMicroelectronics	st	arm	2048	768	light	5	zephyr-4.1
+serpente	Arturo182 Serpente	samd21e18a	Microchip	others	arm	256	32	light	1	zephyr-4.1
+sf32lb52_devkit_lcd	SF32LB52-DevKit-LCD	sf32lb525uc6	SiFli Technologies	sifli	arm	16320	512	light	5	zephyr-4.3
+sgrm	Smart Garden Radio Module	sim3u167	Silicon Labs	gardena	arm	256	32	-	0	zephyr-4.1
+shrike_fi/esp32s3/appcpu	Shrike-fi	esp32s3	Espressif	vicharak	xtensa	0	0	light	0	zephyr-4.5
+shrike_fi/esp32s3/procpu	Shrike-fi	esp32s3	Espressif	vicharak	xtensa	0	0	light	0	zephyr-4.5
+shrike_lite	Shrike-lite	rp2040	Raspberry Pi	vicharak	arm	4096	264	light	0	zephyr-4.4
+sk_am62/am6254/m4	SK-AM62 Evaluation board	am6254	Texas Instruments	ti	arm	0	256	-	0	zephyr-4.4
+sk_am64/am6442/m4	SK-AM64	am6442	Texas Instruments	ti	arm	0	192	light	0	zephyr-4.2
+sk_am64/am6442/r5f0_0	SK-AM64	am6442	Texas Instruments	ti	arm	0	32	-	0	zephyr-4.2
+sk_am64/am6442/r5f0_1	SK-AM64	am6442	Texas Instruments	ti	arm	0	32	-	0	zephyr-4.2
+sk_am64/am6442/r5f1_0	SK-AM64	am6442	Texas Instruments	ti	arm	0	32	-	0	zephyr-4.2
+sk_am64/am6442/r5f1_1	SK-AM64	am6442	Texas Instruments	ti	arm	0	32	-	0	zephyr-4.2
+skystar_gd32f407vet6	SkyStar GD32F407VET6	gd32f407	GigaDevice	jlc	arm	512	192	light	0	zephyr-4.5
+sparkfun_pro_micro_rp2040	Pro Micro RP2040	rp2040	Raspberry Pi	sparkfun	arm	16384	264	-	0	zephyr-4.1
+sparkfun_red_v_things_plus	RED-V Things Plus	fe310_g002	SiFive	sparkfun	riscv	0	16	light	0	zephyr-4.1
+sparkfun_rp2040_mikrobus	Sparkfun RP2040 mikroBUS Development Board	rp2040	Raspberry Pi	sparkfun	arm	1024	264	light	0	zephyr-4.4
+sparkfun_samd21_breakout	Sparkfun SAMD21 Dev Breakout	samd21g18a	Microchip	sparkfun	arm	256	32	light	0	zephyr-4.3
+sparkfun_thing_plus/nrf9160	nRF9160 Thing Plus	nrf9160	Nordic Semiconductor	sparkfun	arm	256	64	light	2	zephyr-4.1,ncs-2.8
+sparkfun_thing_plus/nrf9160/ns	nRF9160 Thing Plus	nrf9160	Nordic Semiconductor	sparkfun	arm	192	128	light	0	zephyr-4.1,ncs-2.8
+sparkfun_thing_plus_matter_mgm240p	Thing Plus Matter	mgm240pb32vna	Silicon Labs	sparkfun	arm	1536	256	light	0	zephyr-4.1
+sparrowhawk_rcar_v4h/r8a779g0/r52	Sparrow Hawk R-Car V4H SBC	r8a779g0	Renesas	retronix	arm	0	0	-	0	zephyr-4.4
+sr100_rdk	SR100 RDK	sr100	Synaptics	syna	arm	0	0	-	0	zephyr-4.4
+st25dv_mb1283_disco	ST25DV Discovery, MB1283 version	stm32f405xx	STMicroelectronics	st	arm	1024	128	light	2	zephyr-4.1
+stamp_c3	STAMP-C3	esp32c3	Espressif	m5stack	riscv	0	0	-	0	zephyr-4.1
+steval_fcu001v1	STM32 Flight Controller Unit	stm32f401xc	STMicroelectronics	st	arm	256	64	light	0	zephyr-4.1
+steval_stwinbx1	STEVAL STWINBX1 Development kit	stm32u585xx	STMicroelectronics	st	arm	2048	768	light	1	zephyr-4.1
+stg_800	STG-800 lococube mini-PLC	stm32f091xc	STMicroelectronics	barth	arm	100	32	light	0	zephyr-4.5
+stm3210c_eval	STM3210C Evaluation	stm32f107xc	STMicroelectronics	st	arm	256	64	light	0	zephyr-4.1
+stm32373c_eval	STM32373C Evaluation	stm32f373xc	STMicroelectronics	st	arm	256	32	light	0	zephyr-4.1
+stm32_micrium	STM32-MICRIUM	stm32f107xc	STMicroelectronics	st	arm	256	64	light	0	zephyr-4.5
+stm32c0116_dk	STM32C0116-DK Discovery Kit	stm32c011xx	STMicroelectronics	st	arm	32	6	light	0	zephyr-4.1
+stm32f030_demo	STM32F030 DEMO BOARD	stm32f030x6	STMicroelectronics	others	arm	16	4	light	0	zephyr-4.1
+stm32f072_eval	STM32F072 Evaluation	stm32f072xb	STMicroelectronics	st	arm	128	16	light	0	zephyr-4.1
+stm32f072b_disco	STM32F072B Discovery	stm32f072xb	STMicroelectronics	st	arm	128	16	light	2	zephyr-4.1
+stm32f0_disco	STM32F0 Discovery	stm32f051x8	STMicroelectronics	st	arm	64	8	light	1	zephyr-4.1
+stm32f103_mini	STM32F103 Mini	stm32f103xe	STMicroelectronics	others	arm	256	48	light	0	zephyr-4.1
+stm32f3_disco	STM32F3 Discovery	stm32f303xc	STMicroelectronics	st	arm	256	40	light	13	zephyr-4.1
+stm32f3_disco@E	STM32F3 Discovery	stm32f303xc	STMicroelectronics	st	arm	256	40	light	1	zephyr-4.1
+stm32f3_seco_d23	SECO SBC-3.5-PX30 (JUNO - D23) (STM32F302)	stm32f302xc	STMicroelectronics	seco	arm	0	40	light	0	zephyr-4.1
+stm32f401_mini	STM32 Mini F401	stm32f401xc	STMicroelectronics	others	arm	0	0	light	0	zephyr-4.1
+stm32f411e_disco	STM32F411E Discovery	stm32f411xe	STMicroelectronics	st	arm	512	128	light	4	zephyr-4.1
+stm32f411e_disco@B	STM32F411E Discovery	stm32f411xe	STMicroelectronics	st	arm	512	128	light	0	zephyr-4.1
+stm32f412g_disco	STM32F412G Discovery	stm32f412zx	STMicroelectronics	st	arm	1024	256	light	0	zephyr-4.1
+stm32f413h_disco	STM32F413H Discovery	stm32f413xx	STMicroelectronics	st	arm	1536	320	light	0	zephyr-4.1
+stm32f429i_disc1	STM32F429I Discovery	stm32f429xx	STMicroelectronics	st	arm	2048	192	light	2	zephyr-4.1
+stm32f429ii_aca	STM32F429II-ACA	stm32f429xx	STMicroelectronics	iar	arm	2048	192	light	0	zephyr-4.2
+stm32f469i_disco	STM32F469I Discovery	stm32f469xx	STMicroelectronics	st	arm	2048	320	light	1	zephyr-4.1
+stm32f4_disco	STM32F4 Discovery	stm32f407xx	STMicroelectronics	st	arm	1024	128	light	3	zephyr-4.1
+stm32f723e_disco	STM32F723E Discovery	stm32f723xx	STMicroelectronics	st	arm	512	192	light	8	zephyr-4.1
+stm32f746g_disco	STM32F746G Discovery	stm32f746xx	STMicroelectronics	st	arm	1024	256	light	5	zephyr-4.1
+stm32f7508_dk	STM32F7508-DK Discovery Kit	stm32f750xx	STMicroelectronics	st	arm	64	256	light	0	zephyr-4.1
+stm32f769i_disco	STM32F769I Discovery	stm32f769xx	STMicroelectronics	st	arm	2048	384	light	3	zephyr-4.1
+stm32g0316_disco	STM32G0316 Discovery	stm32g031xx	STMicroelectronics	st	arm	32	8	light	0	zephyr-4.1
+stm32g071b_disco	STM32G071B Discovery	stm32g071xx	STMicroelectronics	st	arm	128	36	light	0	zephyr-4.1
+stm32g081b_eval	STM32G081B Evaluation	stm32g081xx	STMicroelectronics	st	arm	128	36	light	3	zephyr-4.1
+stm32h5f5j_dk	STM32H5F5J-DK Discovery	stm32h5f5xx	STMicroelectronics	st	arm	4096	1536	light	6	zephyr-4.4
+stm32h735g_disco	STM32H735G Discovery	stm32h735xx	STMicroelectronics	st	arm	1024	320	light	10	zephyr-4.1
+stm32h745i_disco/stm32h745xx/m4	STM32H745I Discovery	stm32h745xx	STMicroelectronics	st	arm	1024	128	light	1	zephyr-4.1
+stm32h745i_disco/stm32h745xx/m7	STM32H745I Discovery	stm32h745xx	STMicroelectronics	st	arm	1024	512	light	2	zephyr-4.1
+stm32h747i_disco/stm32h747xx/m4	STM32H747I Discovery	stm32h747xx	STMicroelectronics	st	arm	1024	128	light	5	zephyr-4.1
+stm32h747i_disco/stm32h747xx/m7	STM32H747I Discovery	stm32h747xx	STMicroelectronics	st	arm	1024	512	light	11	zephyr-4.1
+stm32h757i_eval/stm32h757xx/m4	STM32H757I Eval	stm32h757xx	STMicroelectronics	st	arm	1024	128	light	0	zephyr-4.2
+stm32h757i_eval/stm32h757xx/m7	STM32H757I Eval	stm32h757xx	STMicroelectronics	st	arm	1024	512	light	0	zephyr-4.2
+stm32h7_hdmi_board/stm32h747xx/m4	STM32H7 HDMI Board	stm32h747xx	STMicroelectronics	antmicro	arm	1024	128	light	0	zephyr-4.5
+stm32h7_hdmi_board/stm32h747xx/m7	STM32H7 HDMI Board	stm32h747xx	STMicroelectronics	antmicro	arm	1024	512	light	0	zephyr-4.5
+stm32h7_renode_reference_board	STM32H7 Renode Reference Platform	stm32h753xx	STMicroelectronics	antmicro	arm	2048	512	light	0	zephyr-4.5
+stm32h7b3i_dk	STM32H7B3I Discovery kit	stm32h7b3xxq	STMicroelectronics	st	arm	2048	256	light	5	zephyr-4.1
+stm32l152c_disco	STM32L152C Discovery	stm32l152xc	STMicroelectronics	st	arm	256	32	light	0	zephyr-4.1
+stm32l1_disco	STM32L1 Discovery	stm32l151xb	STMicroelectronics	st	arm	128	16	light	1	zephyr-4.1
+stm32l476g_disco	STM32L476G Discovery	stm32l476xx	STMicroelectronics	st	arm	1024	96	light	1	zephyr-4.1
+stm32l496g_disco	STM32L496G Discovery	stm32l496xx	STMicroelectronics	st	arm	1024	256	light	2	zephyr-4.1
+stm32l4r9i_disco	STM32L4R9I Discovery	stm32l4r9xx	STMicroelectronics	st	arm	2048	192	light	0	zephyr-4.1
+stm32mp135f_dk	STM32MP135F-DK Discovery	stm32mp135fxx	STMicroelectronics	st	arm	262144	262144	light	3	zephyr-4.2
+stm32mp157x_dk2/stm32mp157cxx	STM32MP157x-DK2 Discovery	stm32mp157cxx	STMicroelectronics	st	arm	64	320	light	6	zephyr-4.5
+stm32mp157x_dk2/stm32mp157fxx	STM32MP157x-DK2 Discovery	stm32mp157fxx	STMicroelectronics	st	arm	64	320	light	5	zephyr-4.5
+stm32mp215f_dk/stm32mp215fxx/m33	STM32MP215F-DK Evaluation Board	stm32mp215fxx	STMicroelectronics	st	arm	8192	8192	light	0	zephyr-4.4
+stm32mp255c_dhsbc/stm32mp255cxx/m33	DHSBC STM32MP255C	stm32mp255cxx	STMicroelectronics	dh	arm	8192	8192	-	0	zephyr-4.5
+stm32mp257f_dk/stm32mp257fxx/m33	STM32MP257F-DK Discovery Kit	stm32mp257fxx	STMicroelectronics	st	arm	8192	8192	light	2	zephyr-4.3
+stm32mp257f_ev1/stm32mp257fxx/m33	STM32MP257F-EV1 Evaluation Board	stm32mp257fxx	STMicroelectronics	st	arm	8192	8192	light	1	zephyr-4.2
+stm32u083c_dk	STM32U083C-DK	stm32u083xx	STMicroelectronics	st	arm	256	32	light	3	zephyr-4.1
+stm32u5a9j_dk	STM32U5A9J Discovery Kit	stm32u5a9xx	STMicroelectronics	st	arm	4096	2496	light	0	zephyr-4.1
+stm32u5g9j_dk1	STM32U5G9J Discovery Kit 1	stm32u5g9xx	STMicroelectronics	st	arm	4096	3008	light	0	zephyr-4.2
+stm32u5g9j_dk2	STM32U5G9J Discovery Kit	stm32u5g9xx	STMicroelectronics	st	arm	4096	3008	light	2	zephyr-4.2
+stm32vl_disco	STM32VL Discovery	stm32f100xb	STMicroelectronics	st	arm	128	8	light	0	zephyr-4.1
+stm32wb5mm_dk	STM32WB5MM-DK	stm32wb55xx	STMicroelectronics	st	arm	808	192	-	2	zephyr-4.1
+stm32wb5mmg	STM32WB5MMG	stm32wb55xx	STMicroelectronics	st	arm	876	192	-	0	zephyr-4.1
+stm32wba65i_dk1/stm32wba65xx	STM32WBA65I Discovery kit	stm32wba65xx	STMicroelectronics	st	arm	2048	448	light	1	zephyr-4.3
+stm32wba65i_dk1/stm32wba65xx/ns	STM32WBA65I Discovery kit	stm32wba65xx	STMicroelectronics	st	arm	512	384	light	0	zephyr-4.3
+swan_r5	Swan	stm32l4r5xx	STMicroelectronics	blues	arm	2048	640	light	0	zephyr-4.1
+t3_gem_o1/j722s/main_r5f0_0	T3 Gemstone O1	j722s	Texas Instruments	t3gemstone	arm	0	32	-	0	zephyr-4.5
+t3_gem_o1/j722s/mcu_r5f0_0	T3 Gemstone O1	j722s	Texas Instruments	t3gemstone	arm	0	32	-	0	zephyr-4.5
+t_deck/esp32s3/appcpu	LilyGO T-Deck / T-Deck Plus	esp32s3	Espressif	lilygo	xtensa	0	0	-	0	zephyr-4.5
+t_deck/esp32s3/procpu	LilyGO T-Deck / T-Deck Plus	esp32s3	Espressif	lilygo	xtensa	0	0	-	0	zephyr-4.5
+t_deck@plus/esp32s3/procpu	LilyGO T-Deck / T-Deck Plus	esp32s3	Espressif	lilygo	xtensa	0	0	-	0	zephyr-4.5
+tang_mega_138k_pro_dock/ae350	Tang Mega 138K Pro Dock	ae350	Andes Technology	sipeed	riscv	0	0	-	0	zephyr-4.5
+tang_mega_138k_pro_dock/ae350/demo	Tang Mega 138K Pro Dock	ae350	Andes Technology	sipeed	riscv	0	262144	light	0	zephyr-4.5
+tdongle_s3/esp32s3/appcpu	T-Dongle S3	esp32s3	Espressif	lilygo	xtensa	0	0	-	0	zephyr-4.2
+tdongle_s3/esp32s3/procpu	T-Dongle S3	esp32s3	Espressif	lilygo	xtensa	0	0	-	0	zephyr-4.2
+te0950	Trenz Electronic TE0950	versal_rpu	AMD	trenz	arm	0	0	-	0	zephyr-4.5
+teensy40	Teensy 4.0	mimxrt1062	NXP	pjrc	arm	2048	768	light	0	zephyr-4.1
+teensy41	Teensy 4.1	mimxrt1062	NXP	pjrc	arm	8192	768	light	0	zephyr-4.1
+teensymm	Teensy MicroMod	mimxrt1062	NXP	pjrc	arm	8192	768	light	0	zephyr-4.2
+thingy52/nrf52832	Thingy:52	nrf52832	Nordic Semiconductor	nordic	arm	512	64	light	5	zephyr-4.1,ncs-2.8
+thingy53/nrf5340/cpuapp	Thingy:53	nrf5340	Nordic Semiconductor	nordic	arm	1024	448	light	35	zephyr-4.1,ncs-2.8
+thingy53/nrf5340/cpuapp/ns	Thingy:53	nrf5340	Nordic Semiconductor	nordic	arm	192	192	light	5	zephyr-4.1,ncs-2.8
+thingy53/nrf5340/cpunet	Thingy:53	nrf5340	Nordic Semiconductor	nordic	arm	256	64	light	17	zephyr-4.1,ncs-2.8
+thingy91/nrf52840	Thingy:91	nrf52840	Nordic Semiconductor	nordic	arm	1024	256	-	1	ncs-2.8
+thingy91/nrf9160	Thingy:91	nrf9160	Nordic Semiconductor	nordic	arm	256	64	light	3	ncs-2.8
+thingy91/nrf9160/ns	Thingy:91	nrf9160	Nordic Semiconductor	nordic	arm	256	128	light	14	ncs-2.8
+thingy91x/nrf5340/cpuapp	Thingy:91 X	nrf5340	Nordic Semiconductor	nordic	arm	1024	448	light	7	ncs-2.8
+thingy91x/nrf5340/cpunet	Thingy:91 X	nrf5340	Nordic Semiconductor	nordic	arm	256	64	-	2	ncs-2.8
+thingy91x/nrf9151	Thingy:91 X	nrf9151	Nordic Semiconductor	nordic	arm	256	64	light	5	ncs-2.8
+thingy91x/nrf9151/ns	Thingy:91 X	nrf9151	Nordic Semiconductor	nordic	arm	256	128	light	24	ncs-2.8
+tiny2040	Pimoroni Tiny 2040	rp2040	Raspberry Pi	pimoroni	arm	8192	264	light	0	zephyr-4.4
+titanium_ti60_f225	Titanium Ti60 F225	efinix_sapphire	Efinix	efinix	riscv	0	196608	light	0	zephyr-4.1
+tlsr9518adk80d	TLSR9518ADK80D	tlsr9518	Telink	telink	riscv	1024	128	light	4	zephyr-4.1
+tm4c123gxl	TI Tiva C Series TM4C123G LaunchPad	ti_tm4c123gh6pm	Texas Instruments	ti	arm	256	32	-	0	zephyr-4.5
+tomu	Tomu	efm32hg309f64	Silicon Labs	kosagi	arm	64	8	light	0	zephyr-4.5
+tq_h503a	TQ H503A	stm32h503xx	STMicroelectronics	embedsky	arm	128	32	light	0	zephyr-4.3
+ttgo_lora32/esp32/appcpu	TTGO LoRa32	esp32	Espressif	lilygo	xtensa	0	0	-	0	zephyr-4.1
+ttgo_lora32/esp32/procpu	TTGO LoRa32	esp32	Espressif	lilygo	xtensa	0	0	light	0	zephyr-4.1
+ttgo_t7v1_5/esp32/appcpu	TTGO T7 Mini32 V1.5	esp32	Espressif	lilygo	xtensa	0	0	-	0	zephyr-4.1
+ttgo_t7v1_5/esp32/procpu	TTGO T7 Mini32 V1.5	esp32	Espressif	lilygo	xtensa	0	0	light	0	zephyr-4.1
+ttgo_t8c3	TTGO T8-C3	esp32c3	Espressif	lilygo	riscv	0	0	light	0	zephyr-4.1
+ttgo_t8s3/esp32s3/appcpu	TTGO T8-S3	esp32s3	Espressif	lilygo	xtensa	0	0	-	0	zephyr-4.1
+ttgo_t8s3/esp32s3/procpu	TTGO T8-S3	esp32s3	Espressif	lilygo	xtensa	0	0	-	0	zephyr-4.1
+ttgo_tbeam/esp32/appcpu	TTGO TBeam	esp32	Espressif	lilygo	xtensa	0	0	-	0	zephyr-4.2
+ttgo_tbeam/esp32/procpu	TTGO TBeam	esp32	Espressif	lilygo	xtensa	0	0	light	0	zephyr-4.2
+ttgo_toiplus	TTGO T-OI-PLUS	esp32c3	Espressif	lilygo	riscv	0	0	light	0	zephyr-4.2
+twatch_s3/esp32s3/appcpu	T-Watch S3	esp32s3	Espressif	lilygo	xtensa	0	0	light	0	zephyr-4.2
+twatch_s3/esp32s3/procpu	T-Watch S3	esp32s3	Espressif	lilygo	xtensa	0	0	light	0	zephyr-4.2
+twr_ke18f	TWR-KE18F	mke18f16	NXP	nxp	arm	512	32	light	6	zephyr-4.1
+twr_kv58f220m	TWR-KV58F220M	mkv58f24	NXP	nxp	arm	1024	128	light	3	zephyr-4.1
+tyzs3	TYZS3	efr32mg13p732f512gm48	Silicon Labs	tuya	arm	512	64	-	0	zephyr-4.5
+ubx_bmd300eval/nrf52832	EVK-BMD-30/35: BMD-300-EVAL, BMD-301-EVAL, and BMD-350-EVAL	nrf52832	Nordic Semiconductor	u-blox	arm	512	64	light	0	zephyr-4.1,ncs-2.8
+ubx_bmd330eval/nrf52810	EVK-BMD-330: BMD-330-EVAL	nrf52810	Nordic Semiconductor	u-blox	arm	192	24	light	0	zephyr-4.1,ncs-2.8
+ubx_bmd340eval/nrf52840	EVK-BMD-34/38: BMD-340-EVAL and BMD-341-EVAL	nrf52840	Nordic Semiconductor	u-blox	arm	1024	256	light	0	zephyr-4.1,ncs-2.8
+ubx_bmd345eval/nrf52840	EVK-BMD-34/38: BMD-345-EVAL	nrf52840	Nordic Semiconductor	u-blox	arm	1024	256	light	1	zephyr-4.1,ncs-2.8
+ubx_bmd360eval/nrf52811	EVK-BMD-360: BMD-360-EVAL	nrf52811	Nordic Semiconductor	u-blox	arm	192	24	light	0	zephyr-4.1,ncs-2.8
+ubx_bmd380eval/nrf52840	EVK-BMD-34/48: BMD-380-EVAL	nrf52840	Nordic Semiconductor	u-blox	arm	1024	256	light	0	zephyr-4.1,ncs-2.8
+ubx_evk_iris_w1/rw612	EVK-IRIS-W106-RW612	rw612	NXP	u-blox	arm	8192	960	light	1	zephyr-4.2
+ubx_evk_iris_w1/rw612/ethernet	EVK-IRIS-W106-RW612	rw612	NXP	u-blox	arm	8192	960	light	0	zephyr-4.5
+ubx_evkannab1/nrf52832	EVK-ANNA-B11x	nrf52832	Nordic Semiconductor	u-blox	arm	512	64	light	1	zephyr-4.1,ncs-2.8
+ubx_evkninab1/nrf52832	EVK NINA-B11x	nrf52832	Nordic Semiconductor	u-blox	arm	512	64	light	0	zephyr-4.1,ncs-2.8
+ubx_evkninab3/nrf52840	EVK-NINA-B3	nrf52840	Nordic Semiconductor	u-blox	arm	1024	256	light	0	zephyr-4.1,ncs-2.8
+ubx_evkninab4/nrf52833	EVK NINA-B40x	nrf52833	Nordic Semiconductor	u-blox	arm	0	0	light	0	zephyr-4.1,ncs-2.8
+ubx_evkninab5	EVK-NINA-B5-MCXW716C	mcxw716c	NXP	u-blox	arm	1024	64	light	0	zephyr-4.4
+ubx_evknorab2/nrf54l05/cpuapp	EVK-NORA-B2	nrf54l05	Nordic Semiconductor	u-blox	arm	200	96	light	0	zephyr-4.5,ncs-3.4
+ubx_evknorab2/nrf54l05/cpuflpr	EVK-NORA-B2	nrf54l05	Nordic Semiconductor	u-blox	riscv	32	32	light	0	zephyr-4.5,ncs-3.4
+ubx_evknorab2/nrf54l10/cpuapp	EVK-NORA-B2	nrf54l10	Nordic Semiconductor	u-blox	arm	456	191	light	0	zephyr-4.5,ncs-3.4
+ubx_evknorab2/nrf54l10/cpuapp/ns	EVK-NORA-B2	nrf54l10	Nordic Semiconductor	u-blox	arm	556	96	light	0	zephyr-4.5,ncs-3.4
+ubx_evknorab2/nrf54l10/cpuflpr	EVK-NORA-B2	nrf54l10	Nordic Semiconductor	u-blox	riscv	64	64	light	0	zephyr-4.5,ncs-3.4
+ubx_evknorab2/nrf54l15/cpuapp	EVK-NORA-B2	nrf54l15	Nordic Semiconductor	u-blox	arm	712	255	light	0	zephyr-4.5,ncs-3.4
+ubx_evknorab2/nrf54l15/cpuapp/ns	EVK-NORA-B2	nrf54l15	Nordic Semiconductor	u-blox	arm	940	128	light	0	zephyr-4.5,ncs-3.4
+ubx_evknorab2/nrf54l15/cpuflpr	EVK-NORA-B2	nrf54l15	Nordic Semiconductor	u-blox	riscv	0	96	light	0	zephyr-4.5,ncs-3.4
+ubx_evknorab2/nrf54l15/cpuflpr/xip	EVK-NORA-B2	nrf54l15	Nordic Semiconductor	u-blox	riscv	96	68	light	0	zephyr-4.5,ncs-3.4
+ucan	UCAN	stm32f072xb	STMicroelectronics	fysetc	arm	128	16	light	0	zephyr-4.1
+ucans32k1sic	UCANS32K1SIC	s32k146	NXP	nxp	arm	1024	124	light	8	zephyr-4.1
+udoo_key/esp32/appcpu	UDOO KEY	esp32	Espressif	udoo	xtensa	0	0	-	0	zephyr-4.5
+udoo_key/esp32/procpu	UDOO KEY	esp32	Espressif	udoo	xtensa	0	8192	light	0	zephyr-4.5
+udoo_key/rp2040	UDOO KEY	rp2040	Raspberry Pi	udoo	arm	8192	264	light	0	zephyr-4.5
+udoo_neo_full/mcimx6x/m4	Neo Full	mcimx6x	NXP	udoo	arm	512	32	light	1	zephyr-4.1
+uedx24320028e_wb_a/esp32s3/appcpu	VIEWE UEDX24320028E-WB-A	esp32s3	Espressif	viewe	xtensa	0	0	-	0	zephyr-4.4
+uedx24320028e_wb_a/esp32s3/procpu	VIEWE UEDX24320028E-WB-A	esp32s3	Espressif	viewe	xtensa	0	0	-	1	zephyr-4.4
+uedx32480035e_wb_a/esp32s3/appcpu	VIEWE UEDX32480035E-WB-A	esp32s3	Espressif	viewe	xtensa	0	0	-	0	zephyr-4.5
+uedx32480035e_wb_a/esp32s3/procpu	VIEWE UEDX32480035E-WB-A	esp32s3	Espressif	viewe	xtensa	0	0	-	1	zephyr-4.5
+uiapduino_pro_micro_ch32v003	UIAPduino Pro Micro CH32V003	ch32v003	WCH	uiap	riscv	16	2	light	0	zephyr-4.5
+usb2canfdv1	USB2CANFDV1	stm32g0b1xx	STMicroelectronics	weact	arm	128	144	light	0	zephyr-4.1
+usb2canfdv2	USB2CANFDV2	stm32g431xx	STMicroelectronics	weact	arm	128	32	light	0	zephyr-4.5
+usb_kw24d512	USB-KW24D512	mkw24d5	NXP	nxp	arm	512	32	light	1	zephyr-4.1
+usbcan_iso	USBCAN ISO	stm32f072xb	STMicroelectronics	canmodule	arm	128	16	light	0	zephyr-4.5
+usbcanfd_dual	USBCANFD DUAL	stm32g473xx	STMicroelectronics	canmodule	arm	128	128	light	0	zephyr-4.5
+usbcanfd_solo	USBCANFD SOLO	stm32g431xx	STMicroelectronics	canmodule	arm	64	32	light	0	zephyr-4.5
+v2m_beetle	V2M Beetle	beetle_r0	Arm	arm	arm	0	0	-	0	zephyr-4.1
+v2m_musca_b1/musca_b1	V2M Musca B1	musca_b1	Arm	arm	arm	0	0	light	3	zephyr-4.1
+v2m_musca_b1/musca_b1/ns	V2M Musca B1	musca_b1	Arm	arm	arm	1663	64	-	3	zephyr-4.1
+v2m_musca_s1/musca_s1	V2M Musca-S1	musca_s1	Arm	arm	arm	0	0	light	0	zephyr-4.1
+verdin_am62/am6234/m4	Verdin AM62	am6234	Texas Instruments	toradex	arm	0	192	-	0	zephyr-4.3
+verdin_imx8mm/mimx8mm6/m4	Verdin iMX8M Mini	mimx8mm6	NXP	toradex	arm	128	128	light	0	zephyr-4.1
+verdin_imx8mp/mimx8ml8/m7	Verdin iMX8M Plus SoM	mimx8ml8	NXP	toradex	arm	128	128	-	0	zephyr-4.1
+verdin_imx8mp/mimx8ml8/m7/ddr	Verdin iMX8M Plus SoM	mimx8ml8	NXP	toradex	arm	2048	2048	-	0	zephyr-4.1
+versal2_rpu	Versal 2 RPU development board	amd_versal2_rpu	AMD	amd	arm	0	0	-	5	zephyr-4.2
+versal_rpu	AMD Versal RPU Cortex-R5	versal_rpu	AMD	amd	arm	32768	65536	-	0	zephyr-4.4
+versalnet_rpu	Versal NET RPU development board	amd_versalnet_rpu	AMD	amd	arm	0	0	-	5	zephyr-4.2
+visionfive2	VisionFive 2 JH7110	jh7110	StarFive Technology Co. Ltd.	starfive	riscv	0	0	-	0	zephyr-4.1
+vmu_rt1170/mimxrt1176/cm4	VMU RT1170	mimxrt1176	NXP	nxp	arm	128	128	light	0	zephyr-4.4
+vmu_rt1170/mimxrt1176/cm7	VMU RT1170	mimxrt1176	NXP	nxp	arm	65536	256	light	3	zephyr-4.1
+voice_ra4e1	RA4E1 Voice User Reference Kit	r7fa4e10d2cne	Renesas	renesas	arm	512	128	light	3	zephyr-4.1
+w5500_evb_pico	W5500-EVB-Pico	rp2040	Raspberry Pi	wiznet	arm	2048	264	light	0	zephyr-4.1
+w5500_evb_pico2/rp2350a/m33_0	W5500-EVB-Pico2	rp2350a	Raspberry Pi	wiznet	arm	2048	520	light	0	zephyr-4.5
+w55rp20_evb_pico	W55RP20-EVB-Pico	rp2040	Raspberry Pi	wiznet	arm	2048	264	light	0	zephyr-4.5
+w6100_evb_pico	W6100-EVB-Pico	rp2040	Raspberry Pi	wiznet	arm	2048	264	light	0	zephyr-4.5
+w6100_evb_pico2/rp2350a/m33_0	W6100-EVB-Pico2	rp2350a	Raspberry Pi	wiznet	arm	2048	520	light	0	zephyr-4.5
+w6300_evb_pico2/rp2350a/m33_0	W6300-EVB-Pico2	rp2350a	Raspberry Pi	wiznet	arm	2048	520	light	0	zephyr-4.5
+walter/esp32s3/appcpu	Walter	esp32s3	Espressif	dptechnics	xtensa	0	0	-	0	zephyr-4.1
+walter/esp32s3/procpu	Walter	esp32s3	Espressif	dptechnics	xtensa	0	0	-	0	zephyr-4.1
+warp7/mcimx7d/m4	WaRP7 - Next Generation IoT and Wearable Development Platform	mcimx7d	NXP	element14	arm	32	32	-	1	zephyr-4.1
+waveshare_esp32p4_eth/esp32p4/hpcore	Waveshare ESP32-P4-ETH	esp32p4	Espressif	waveshare	riscv	0	0	-	0	zephyr-4.5
+waveshare_esp32p4_eth/esp32p4/lpcore	Waveshare ESP32-P4-ETH	esp32p4	Espressif	waveshare	riscv	0	0	-	0	zephyr-4.5
+waveshare_open103z	Open103Z	stm32f103xe	STMicroelectronics	waveshare	arm	512	64	light	0	zephyr-4.1
+we_oceanus1ev@1.1.0	Oceanus-I EV	stm32wle5xx	STMicroelectronics	we	arm	256	64	light	0	zephyr-4.1
+we_ophelia1ev/nrf52805	Ophelia-I EV NRF52805	nrf52805	Nordic Semiconductor	we	arm	192	24	light	0	zephyr-4.1,ncs-2.8
+we_orthosie1ev	Orthosie-I-EV	esp32c3	Espressif	we	riscv	0	0	-	0	zephyr-4.1
+we_proteus2ev/nrf52832	Proteus-II-EV	nrf52832	Nordic Semiconductor	we	arm	512	64	light	0	zephyr-4.1,ncs-2.8
+we_proteus3ev/nrf52840	Proteus-III-EV	nrf52840	Nordic Semiconductor	we	arm	1024	256	light	0	zephyr-4.1,ncs-2.8
+weact_esp32c3_mini	ESP32-C3-Mini	esp32c3	Espressif	weact	riscv	0	0	light	0	zephyr-4.3
+weact_esp32c6_mini/esp32c6/hpcore	ESP32-C6-Mini	esp32c6	Espressif	weact	riscv	0	0	-	0	zephyr-4.3
+weact_esp32c6_mini/esp32c6/lpcore	ESP32-C6-Mini	esp32c6	Espressif	weact	riscv	0	0	-	0	zephyr-4.3
+weact_esp32s3_b/esp32s3/appcpu	ESP32-S3-B	esp32s3	Espressif	weact	xtensa	0	0	-	0	zephyr-4.3
+weact_esp32s3_b/esp32s3/procpu	ESP32-S3-B	esp32s3	Espressif	weact	xtensa	0	0	-	1	zephyr-4.3
+weact_esp32s3_mini/esp32s3/appcpu	ESP32-S3-Mini	esp32s3	Espressif	weact	xtensa	0	0	-	0	zephyr-4.3
+weact_esp32s3_mini/esp32s3/procpu	ESP32-S3-Mini	esp32s3	Espressif	weact	xtensa	0	0	-	0	zephyr-4.3
+weact_ra4m1_core	WeAct RA4M1 Core Board	r7fa4m1ab3cfm	Renesas	weact	arm	256	32	light	0	zephyr-4.5
+weact_stm32f405_core	STM32F405 Core Board V1.0	stm32f405xx	STMicroelectronics	weact	arm	1024	128	light	0	zephyr-4.1
+weact_stm32f446_core	STM32F446 Core Board V1.1	stm32f446xx	STMicroelectronics	weact	arm	512	128	light	0	zephyr-4.2
+weact_stm32g030_core	STM32G030 Core Board 1.0	stm32g030xx	STMicroelectronics	weact	arm	32	8	light	0	zephyr-4.3
+weact_stm32g0b1_core	STM32G0B1 Core Board	stm32g0b1xx	STMicroelectronics	weact	arm	144	128	light	0	zephyr-4.4
+weact_stm32g431_core	STM32G431 Core Board	stm32g431xx	STMicroelectronics	weact	arm	128	32	light	1	zephyr-4.1
+weact_stm32h562_core	STM32H562 Core Board	stm32h562xx	STMicroelectronics	weact	arm	1024	640	light	0	zephyr-4.4
+weact_stm32wb55_core	STM32WB55 Core Board V1.0	stm32wb55xx	STMicroelectronics	weact	arm	872	192	light	1	zephyr-4.3
+wio_terminal	Wio Terminal	samd51p19a	Microchip	seeed	arm	512	192	light	2	zephyr-4.1
+wio_tracker_l1	Wio Tracker L1	nrf52840	Nordic Semiconductor	seeed	arm	788	256	light	0	zephyr-4.5
+wio_wm1110_dev_kit	Wio-WM1110 Dev Kit	nrf52840	Nordic Semiconductor	seeed	arm	1024	256	light	0	zephyr-4.3,ncs-3.2
+xiao_ble	XIAO BLE (Sense)	nrf52840	Nordic Semiconductor	seeed	arm	1024	256	light	1	zephyr-4.1,ncs-2.8
+xiao_ble/nrf52840/sense	XIAO BLE (Sense)	nrf52840	Nordic Semiconductor	seeed	arm	1024	256	light	1	zephyr-4.1,ncs-2.8
+xiao_esp32c3	XIAO ESP32C3	esp32c3	Espressif	seeed	riscv	0	0	-	0	zephyr-4.1
+xiao_esp32c5/esp32c5/hpcore	XIAO ESP32C5	esp32c5	Espressif	seeed	riscv	0	0	light	0	zephyr-4.5
+xiao_esp32c5/esp32c5/lpcore	XIAO ESP32C5	esp32c5	Espressif	seeed	riscv	0	0	light	0	zephyr-4.5
+xiao_esp32c6/esp32c6/hpcore	XIAO ESP32C6	esp32c6	Espressif	seeed	riscv	0	0	light	1	zephyr-4.2
+xiao_esp32c6/esp32c6/lpcore	XIAO ESP32C6	esp32c6	Espressif	seeed	riscv	0	0	light	0	zephyr-4.2
+xiao_esp32s3/esp32s3/appcpu	XIAO ESP32S3	esp32s3	Espressif	seeed	xtensa	0	0	light	0	zephyr-4.1
+xiao_esp32s3/esp32s3/procpu	XIAO ESP32S3	esp32s3	Espressif	seeed	xtensa	0	0	light	2	zephyr-4.1
+xiao_esp32s3/esp32s3/procpu/sense	XIAO ESP32S3	esp32s3	Espressif	seeed	xtensa	0	0	light	0	zephyr-4.1
+xiao_mg24	XIAO MG24	efr32mg24b220f1536im48	Silicon Labs	seeed	arm	1536	256	light	0	zephyr-4.2
+xiao_nrf54l15/nrf54l15/cpuapp	XIAO NRF54L15	nrf54l15	Nordic Semiconductor	seeed	arm	1428	188	light	2	zephyr-4.3,ncs-3.2
+xiao_nrf54l15/nrf54l15/cpuflpr	XIAO NRF54L15	nrf54l15	Nordic Semiconductor	seeed	riscv	96	96	light	1	zephyr-4.3,ncs-3.2
+xiao_nrf54lm20a/nrf54lm20a/cpuapp	XIAO nRF54LM20A	nrf54lm20a	Nordic Semiconductor	seeed	arm	449	512	light	0	zephyr-4.5
+xiao_nrf54lm20a/nrf54lm20a/cpuflpr	XIAO nRF54LM20A	nrf54lm20a	Nordic Semiconductor	seeed	riscv	64	32	light	0	zephyr-4.5
+xiao_nrf54lm20b/nrf54lm20b/cpuapp	XIAO nRF54LM20B	nrf54lm20b	Nordic Semiconductor	seeed	arm	1784	511	light	0	zephyr-4.5
+xiao_ra4m1	XIAO RA4M1	r7fa4m1ab3cne	Renesas	seeed	arm	256	32	light	0	zephyr-4.2
+xiao_rp2040	XIAO RP2040	rp2040	Raspberry Pi	seeed	arm	2048	264	light	3	zephyr-4.1
+xiao_rp2350/rp2350a/hazard3_0	XIAO RP2350	rp2350a	Raspberry Pi	seeed	riscv	1024	520	light	0	zephyr-4.5
+xiao_rp2350/rp2350a/m33_0	XIAO RP2350	rp2350a	Raspberry Pi	seeed	arm	1024	520	light	0	zephyr-4.5
+xiao_stm32c5	XIAO STM32C5	stm32c5a3xx	STMicroelectronics	seeed	arm	488	256	light	0	zephyr-4.5
+xmc45_relax_kit	XMC45-RELAX-KIT	xmc4500	Infineon	infineon	arm	1024	160	light	5	zephyr-4.1
+xmc47_relax_kit	XMC47-RELAX-KIT	xmc4700	Infineon	infineon	arm	2048	352	light	4	zephyr-4.1
+yd_esp32/esp32/appcpu	YD-ESP32	esp32	Espressif	vcc-gnd	xtensa	0	0	-	0	zephyr-4.1
+yd_esp32/esp32/procpu	YD-ESP32	esp32	Espressif	vcc-gnd	xtensa	0	0	-	4	zephyr-4.1
+yd_stm32h750vb	YD-STM32H750VB	stm32h750xx	STMicroelectronics	vcc-gnd	arm	128	1024	light	0	zephyr-4.1
+zedboard	ZedBoard	xc7z020	AMD	digilent	arm	0	524288	light	0	zephyr-4.5
+zybo	Zybo	xc7z010	AMD	digilent	arm	0	524288	light	0	zephyr-4.1
+zynqmp_rpu	AMD Zynq UltraScale+ MPSoC RPU	zynqmp_rpu	AMD	amd	arm	524288	262144	-	0	zephyr-4.5

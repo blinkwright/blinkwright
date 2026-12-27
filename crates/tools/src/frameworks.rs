@@ -164,10 +164,10 @@ fn zephyr_sdk() -> Option<PathBuf> {
     let installed = places
         .iter()
         .flat_map(|place| children(place, "zephyr-sdk-"));
-    let own = platforms::own(platforms::ZEPHYR);
+    let own = platforms::installed("zephyr").into_iter();
     let own = own.map(|own| children(&own, "zephyr-sdk-"));
     let all = chosen.into_iter().chain(installed);
-    let all = all.chain(own.into_iter().flatten());
+    let all = all.chain(own.flatten());
     all.into_iter()
         .find(|folder| folder.join("sdk_version").is_file())
 }

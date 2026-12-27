@@ -61,7 +61,7 @@ blinkwright/
     trace/             Decodes what a Cortex-M sends over its SWO pin
     serial/            Serial ports, and sockets in their place
     project/           Project file `blinkwright.toml`, build command, makefiles, import of other projects
-    tools/             Finds compilers, Zephyr, ESP-IDF and other programs, and downloads them
+    tools/             Finds compilers, Zephyr, ESP-IDF and other programs, and downloads them. Lists of boards in `data/`
     mcp/               Tools for AI assistants
     language/          Language server client and clangd
     grammars/          Colours for assembly and linker scripts
@@ -77,6 +77,8 @@ blinkwright/
   hardware.toml        Tests on real boards and their results
   xtask/               Development tasks, such as `cargo xtask check` and `package`
 ```
+
+`crates/client` joins the lists of boards with what is installed: `setup.rs` finds a target and what it lacks, `sdk.rs` the versions of Zephyr that can build for it. The window, the command line and MCP all ask there. `cargo xtask boards` writes the lists in `crates/tools/data` with `crates/client/examples/boards.rs`, so that they are read in the same way as an installed SDK.
 
 ### Dependency rules
 
@@ -166,7 +168,7 @@ Each client has a FIFO with up to 4096 entries and 64 MiB of serialized data, ex
 
 GUI and CLI event readers reserve capacity for control events. Live data beyond 1024 entries or 4 MiB produces a gap count. Exhausting 2048 entries or 16 MiB ends the subscription. These budgets count text or serialized payload size, excluding allocator overhead. Client writers allow 64 queued requests and 256 outstanding callbacks. Each GUI console retains up to 4 MiB or 20000 lines. Watched variables share a million plot points. CLI serial input accepts eight queued lines of up to 64 KiB each.
 
-Each session has one command queue. Commands run in order, and each resulting event goes to all clients. Each client tells its name with `introduce`. An `action` event tells all clients who did what to the chip, and a halted state says who halted it, if somebody did. The engine keeps the last 200 actions until it ends. The names come from the clients, so they are information and no protection.
+Each session has one command queue. Commands run in order, and each resulting event goes to all clients. Each client tells its name with `introduce`. An `action` event tells all clients who did what to the chip, and a halted state says who halted it, if somebody did. The engine keeps the last 200 actions until it ends. A build goes on without the client that began it: `status` tells that one is running, and the events `building` and `built` tell the other clients when it begins and ends. The names come from the clients, so they are information and no protection.
 
 ## 6. Live data
 

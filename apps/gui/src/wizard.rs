@@ -3,6 +3,7 @@ mod offer;
 mod samples;
 mod target;
 
+use crate::busy::busy;
 use crate::finder::{self, Finder, Picked};
 use crate::preferences::{
     StarterTools, Subject,
@@ -28,7 +29,7 @@ use gpui_kit::{
     prelude::FluentBuilder as _,
     *,
 };
-use project::{CubeChip, CubeTool, STARTERS, Starter, hal_starters};
+use project::{CubeChip, CubeTool, Starter, starters};
 use std::{
     path::{Path, PathBuf},
     rc::Rc,
@@ -356,7 +357,7 @@ impl Wizard {
     /// One name can have several starters. The one that was asked for wins.
     fn wanted_starter(&self, entry: &'static Starter) -> &'static Starter {
         let name = entry.target_name();
-        let mut all = STARTERS.iter().chain(hal_starters());
+        let mut all = starters();
         let wanted = self.framework.and_then(|framework| {
             all.find(|one| target::framework(one) == framework && one.target_name() == name)
         });
@@ -503,6 +504,9 @@ impl Wizard {
         if entry.id == "zephyr" {
             options.zephyr_board = self.zephyr.read(cx).value().trim().to_owned();
             options.blink = self.blink && self.board.is_some();
+            if let Some(tools) = self.tools.as_ref().filter(|_| self.step == Step::Review) {
+                options.zephyr = tools.read(cx).remembered();
+            }
         } else if entry.stm32() {
             if entry.has_free_light() {
                 options.light = self.light.read(cx).value().trim().to_owned();
@@ -673,14 +677,17 @@ impl Wizard {
                 }
                 let (subject, target_set) = match (&self.cube, self.selected) {
                     (Some(chip), _) => (Subject::Cube(chip.clone()), true),
-                    (None, Some(_)) if self.board.is_some() => {
-                        (Subject::Board(self.board.clone().unwrap()), true)
+                    (None, Some(entry)) if entry.id == "zephyr" => {
+                        let id = self.options(cx).zephyr_board;
+                        let known = || tools::known_board(&id).map(|one| one.board.clone());
+                        let board = self.board.clone().or_else(known);
+                        let subject = Subject::Zephyr {
+                            board: board.map(Box::new),
+                            version: self.sample.as_ref().map(|sample| sample.version.clone()),
+                        };
+                        (subject, !id.is_empty())
                     }
-                    (None, Some(entry)) => {
-                        let board = self.options(cx).zephyr_board;
-                        let is_set = !entry.chip.is_empty() || !board.is_empty();
-                        (Subject::Starter(entry), is_set)
-                    }
+                    (None, Some(entry)) => (Subject::Starter(entry), true),
                     (None, None) => return,
                 };
                 let tools = starter_tools(self.parent.clone().unwrap(), subject, target_set, cx);
@@ -930,7 +937,7 @@ impl Wizard {
             });
         });
         let count = match self.scan.is_some() {
-            true => "Reading the lists of chips and boards…".to_owned(),
+            true => "Reading the lists of chips and boards".to_owned(),
             false if self.list.len() == 1 => "1 found".to_owned(),
             false if self.hidden > 0 => format!(
                 "{} to start from · search for {} other chips",
@@ -987,7 +994,10 @@ impl Wizard {
                             .child(tabs)
                             .child(self.framework_menu(cx)),
                     )
-                    .child(muted(count, cx)),
+                    .child(match self.scan.is_some() {
+                        true => busy(count, cx),
+                        false => muted(count, cx),
+                    }),
             )
             .child(list)
             .when(without_cube, |page| {
@@ -1131,8 +1141,12 @@ impl Wizard {
     fn application(&self, cx: &Context<Self>) -> Div {
         let entry = self.selected.filter(|_| self.board.is_none());
         let name = entry.map(|entry| entry.target_name());
-        let starters = STARTERS.iter().chain(hal_starters());
-        let starters = starters.filter(|s| Some(s.target_name()) == name);
+        let mut starters: Vec<_> = starters()
+            .filter(|s| Some(s.target_name()) == name)
+            .collect();
+        // The one with drivers and a light is the easier beginning.
+        starters.sort_by_key(|one| target::framework(one));
+        let starters = starters.into_iter();
         let starters = starters.map(|s| {
             let view = cx.entity();
             let (title, description) = s.example();
@@ -1529,6 +1543,7 @@ impl Render for Wizard {
                         Button::new("create")
                             .label("Create project")
                             .when(!ready && !installs, |button| button.primary())
+                            .loading_icon(gpui_kit::assets::IconName::Hourglass)
                             .loading(self.creating)
                             .disabled(!self.can_create(cx))
                             .on_click(

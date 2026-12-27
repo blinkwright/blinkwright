@@ -1352,7 +1352,14 @@ fn cancels_build_descendants_without_programming_an_old_image() {
         Event::Output(line) if line.text.trim() == "started" => Some(()),
         _ => None,
     });
-    let other = Client::connect_existing(&debugger.folder, |_| {}).unwrap();
+    let (told, events) = channel();
+    let other = Client::connect_existing(&debugger.folder, move |event| {
+        told.send(event).ok();
+    })
+    .unwrap();
+    assert!(other.call(&GetStatus {}).unwrap().building);
+    let refused = other.call(&RunBuild {}).unwrap_err().message;
+    assert!(refused.contains("already being built"), "{refused}");
     assert!(other.call(&CancelBuild { own_only: true }).is_err());
     other.call(&CancelBuild { own_only: false }).unwrap();
     let report = receiver
@@ -1360,6 +1367,14 @@ fn cancels_build_descendants_without_programming_an_old_image() {
         .unwrap()
         .unwrap();
     assert!(report.cancelled && !report.success);
+    let limit = Duration::from_secs(5);
+    let seen = std::iter::from_fn(|| events.recv_timeout(limit).ok());
+    let mut ended = seen.filter_map(|event| match event {
+        Event::Built(report) => Some(report),
+        _ => None,
+    });
+    assert_eq!(ended.next(), Some(report));
+    assert!(!other.call(&GetStatus {}).unwrap().building);
     assert!(
         debugger
             .fails(WriteProgram {})

@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Halt, Interface, Location, Slots, Variable};
+use crate::{BuildReport, Halt, Interface, Location, Slots, Variable};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "event", content = "data", rename_all = "snake_case")]
@@ -23,6 +23,10 @@ pub enum Event {
     Log(Log),
     /// Text from the compiler and from the engine itself.
     Output(Output),
+    /// Another client builds the project. Who builds gets a reply instead.
+    Building,
+    /// The build of another client has ended.
+    Built(BuildReport),
     /// A client did something to the chip.
     Action(Action),
     /// The serial port was opened, closed or lost.
@@ -98,6 +102,9 @@ pub struct Status {
     /// Set while a chip is connected.
     pub connection: Option<Connection>,
     pub state: State,
+    /// The project is being built, by whoever started it.
+    #[serde(default)]
+    pub building: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

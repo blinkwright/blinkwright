@@ -7,6 +7,7 @@ mod guide;
 mod project_form;
 mod sdks;
 mod tools_view;
+mod versions;
 
 use std::{fs, path::PathBuf};
 
