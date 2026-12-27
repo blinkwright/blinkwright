@@ -489,3 +489,14 @@ Keep direct USB debug and ST's installed CLI for STM32 programming with verifica
 - **What is no board stays written down:** the emulator, a board of your own, and the chips of ESP-IDF, which knows no boards.
 - **A project without drivers is for the chip, not for the board.** The three Nucleos had a blinking light without drivers. Their project with ST's HAL blinks too, as that of every other board of ST.
 - **Not for the STM32H7.** Its supply must be set before its RAM is used, which needs drivers.
+
+## 47. The copy of Blinkwright comes first
+
+**Decided, 27 December 2026.** Many computers have several copies of CMake, Ninja or the Arm compiler. Blinkwright's own one was used last, and could not be installed beside another. So a user with STM32CubeIDE got its old compiler, without being asked.
+
+- **Automatic takes the package of Blinkwright, if it is installed.** Its version is known and tested, and the same on each computer. Nobody has it who did not ask for it.
+- **Nothing has to be downloaded by those who have a tool.** Without a package of Blinkwright, the search path decides as before.
+- **The other copies stay.** They belong to other programs, such as Xcode or STM32CubeIDE, so Blinkwright never offers to delete them.
+- **Only the copy of the chosen program moves forward** in the search path of a build. All others, such as Python, keep the order of the user.
+- **A build folder with another compiler begins anew by itself.** To ask would help nobody: who chose a compiler wants it used, and only generated files are made again.
+- **SDKs are not a part of this.** A project names its version of Zephyr, and the Pico SDK and ESP-IDF of the user are still used first.

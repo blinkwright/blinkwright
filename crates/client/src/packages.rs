@@ -19,7 +19,7 @@ pub fn list(with_sizes: bool) -> Vec<Installed> {
     let settings = folder.as_ref().map(|folder| folder.join("settings.toml"));
     let settings = settings.and_then(|path| Settings::load(&path).ok());
     let chosen = settings.unwrap_or_default().tools;
-    let mut packages = tools::packages(chosen.compiler.as_deref(), chosen.clangd.as_deref());
+    let mut packages = tools::packages(&chosen);
     if with_sizes {
         tools::measure(&mut packages);
     }

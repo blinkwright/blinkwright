@@ -1243,14 +1243,7 @@ fn find_tools() -> [(Tool, Option<PathBuf>); Tool::ALL.len()] {
     let settings = settings::folder().map(|folder| folder.join("settings.toml"));
     let settings = settings.and_then(|path| Settings::load(&path).ok());
     let chosen = settings.unwrap_or_default().tools;
-    Tool::ALL.map(|tool| {
-        let configured = match tool {
-            Tool::Clangd => chosen.clangd.as_deref(),
-            Tool::Compiler => chosen.compiler.as_deref(),
-            _ => None,
-        };
-        (tool, tools::find(tool, configured))
-    })
+    Tool::ALL.map(|tool| (tool, tools::find(tool, tools::chosen(tool, &chosen))))
 }
 
 fn packages(command: Option<PackagesCommand>, json: bool) -> Result<()> {

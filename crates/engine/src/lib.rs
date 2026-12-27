@@ -20,6 +20,7 @@ mod devicetree;
 mod discovery;
 mod explain;
 mod fault;
+mod fresh;
 mod heap;
 mod identify;
 mod images;

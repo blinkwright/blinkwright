@@ -220,12 +220,21 @@ impl Job {
                 ..Outcome::default()
             };
         }
-        worker
-            .send(Incoming::Output(format!("$ {}\n", self.command)))
-            .ok();
+        let mut command = self.command.clone();
+        if stop.is_some()
+            && let Some(fresh) = crate::fresh::command(
+                &self.folder,
+                &command,
+                &env.search_path(self.compiler.as_deref()),
+            )
+        {
+            worker.send(Incoming::Output(fresh.reason)).ok();
+            command = fresh.command;
+        }
+        worker.send(Incoming::Output(format!("$ {command}\n"))).ok();
         let (built, output) = run(
             &self.folder,
-            shell(&self.command),
+            shell(&command),
             self.compiler.as_deref(),
             env,
             worker,

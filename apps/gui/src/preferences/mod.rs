@@ -75,22 +75,28 @@ pub fn get(cx: &App) -> &Settings {
 }
 
 pub fn change(window: &mut Window, cx: &mut App, change: impl FnOnce(&mut Settings)) {
-    let preferences = cx.global_mut::<Preferences>();
-    let mut settings = preferences.settings.clone();
-    change(&mut settings);
-    if settings == preferences.settings {
+    let before = get(cx).clone();
+    let problem = store(cx, change);
+    if *get(cx) == before {
         return;
     }
-    let result = match &preferences.path {
-        Some(path) => settings.save(path),
-        None => Ok(()),
-    };
-    preferences.settings = settings;
-    if let Err(error) = result {
-        let message = format!("Cannot save the settings. {}", storage::explain(&error));
+    if let Some(message) = problem {
         window.push_notification(Notification::error(message), cx);
     }
     apply_theme(window, cx);
+}
+
+/// Changes and saves the settings, and tells all who follow them, also if they
+/// stay as they are. Returns why they were not saved.
+fn store(cx: &mut App, change: impl FnOnce(&mut Settings)) -> Option<String> {
+    let preferences = cx.global_mut::<Preferences>();
+    let before = preferences.settings.clone();
+    change(&mut preferences.settings);
+    let path = preferences.path.as_ref();
+    let path = path.filter(|_| preferences.settings != before)?;
+    let error = preferences.settings.save(path).err()?;
+    let why = storage::explain(&error);
+    Some(format!("Cannot save the settings. {why}"))
 }
 
 pub fn apply_theme(window: &mut Window, cx: &mut App) {

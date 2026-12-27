@@ -28,9 +28,9 @@ pub struct Download {
     sha256: &'static str,
     pub parts: &'static [Part],
     /// The folder that it becomes.
-    folder: &'static str,
+    pub(crate) folder: &'static str,
     /// Where the programs are in it.
-    programs: &'static str,
+    pub(crate) programs: &'static str,
 }
 
 impl Download {

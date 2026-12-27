@@ -22,6 +22,9 @@ Each release and what it brings to those who use Blinkwright. The text of a vers
 - **One search for all chips and boards** on the command line, `blinkwright starters --find nrf54l15`. `new --board` takes each name that it finds. An assistant has `find_boards`.
 - **A project that asks for Zephyr 4.5.1 can install it.** The page **What it needs** said that Blinkwright could not.
 - **On Linux, compilers and SDKs go to `~/.local/share/Blinkwright`**, and no longer between your settings in `~/.config`. What you have installed already stays where it is, and in use.
+- **Choose which copy of a tool is used**, in *Settings → Tools* under **Version**: for the Arm compiler, CMake, Ninja, clangd and the Pico tools. Each copy says where it is from, such as Homebrew or STM32CubeIDE. **Install** puts the version of Blinkwright beside them, without a change to the others. Before, it was offered only if there was no copy at all.
+- **Automatic now takes the version that Blinkwright installed, if there is one.** Before, a copy of Homebrew or of another program came first. If you have both, your next build can use another version. Choose the other copy under **Version** to go back.
+- **Another compiler is really used.** A project that was built before kept its old compiler, also after you chose another one, and nothing said so. Now its next build begins anew, and says why.
 - **Settings → Packages says "not installed by Blinkwright"** for copies that you put there yourself. It said "by another program", which Blinkwright cannot know.
 
 ## 0.4.0

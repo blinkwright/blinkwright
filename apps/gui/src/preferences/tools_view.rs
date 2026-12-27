@@ -41,7 +41,7 @@ use licence::{Answer, Licence};
 use super::{
     Preferences, change,
     controls::{heading, muted},
-    get,
+    get, store,
 };
 
 #[derive(Default)]
@@ -74,7 +74,7 @@ struct Found {
 impl Found {
     fn search(tool: Tool, configured: Option<PathBuf>) -> Self {
         let path = tools::find(tool, configured.as_deref());
-        let copies = match can_choose(tool) {
+        let copies = match tools::can_choose(tool) {
             true => tools::installed(tool),
             false => Vec::new(),
         };
@@ -89,12 +89,6 @@ impl Found {
             path,
         }
     }
-}
-
-/// The version of these changes the program or the help while typing. For the
-/// others, the newest one is right.
-fn can_choose(tool: Tool) -> bool {
-    matches!(tool, Tool::Compiler | Tool::Clangd)
 }
 
 struct Shared(Entity<ToolsView>);
@@ -133,12 +127,14 @@ pub fn installing(cx: &App) -> (bool, Option<String>) {
     (view.is_busy(), view.problem.clone())
 }
 
+fn use_installed(tool: Tool, cx: &mut App) -> Option<String> {
+    store(cx, |settings| {
+        tools::choose(tool, None, &mut settings.tools)
+    })
+}
+
 fn configured(tool: Tool, settings: &Settings) -> Option<PathBuf> {
-    match tool {
-        Tool::Clangd => settings.tools.clangd.clone(),
-        Tool::Compiler => settings.tools.compiler.clone(),
-        _ => None,
-    }
+    tools::chosen(tool, &settings.tools).map(Path::to_owned)
 }
 
 impl ToolsView {
@@ -299,7 +295,12 @@ impl ToolsView {
         let installing = {
             let progress = progress.clone();
             async move {
-                if let Some(path) = tools::find(tool, configured.as_deref()) {
+                // Of the others, a copy of another program is as good.
+                let is_there = match tools::own_version(tool) {
+                    Some((_, is_there)) if tools::can_choose(tool) => is_there,
+                    _ => true,
+                };
+                if let Some(path) = tools::find(tool, configured.as_deref()).filter(|_| is_there) {
                     return Ok(path);
                 }
                 tools::install(tool, accepted, |bytes| {
@@ -318,8 +319,9 @@ impl ToolsView {
             this.update(cx, |this, cx| {
                 this.downloads.remove(&tool);
                 match result {
-                    // Starts the code assistance too.
-                    Ok(_) => cx.update_global::<Preferences, _>(|_, _| {}),
+                    // Who installs a version wants it, also if another one was
+                    // chosen before. This starts the code assistance too.
+                    Ok(_) => this.problem = use_installed(tool, cx),
                     Err(_) if progress.cancelled.load(Ordering::Relaxed) => {}
                     Err(error) => {
                         this.problem = Some(format!(
@@ -364,8 +366,9 @@ impl ToolsView {
             .when(path.is_none() && downloading.is_none(), |buttons| {
                 buttons.child(self.get_button(tool, cx))
             })
-            .when(can_choose(tool), |buttons| {
-                buttons.child(version_button(found, configured))
+            .when(tools::can_choose(tool), |buttons| {
+                let can_install = path.is_some() && downloading.is_none();
+                buttons.child(version_button(found, configured, can_install, cx))
             });
         v_flex()
             .py(px(6.))
@@ -527,9 +530,22 @@ fn setup_line(index: usize, setup: &Setup, progress: &Arc<Progressing>, cx: &App
         )
 }
 
-/// Lists the copies on this computer, the chosen one with a mark.
-fn version_button(found: &Found, configured: bool) -> impl IntoElement + use<> {
+/// Lists the copies on this computer, the chosen one with a mark, and offers to
+/// install the one of Blinkwright beside them.
+fn version_button(
+    found: &Found,
+    configured: bool,
+    can_install: bool,
+    cx: &mut Context<ToolsView>,
+) -> impl IntoElement + use<> {
     let (tool, path, copies) = (found.tool, found.path.clone(), found.copies.clone());
+    let own = tools::own_version(tool).filter(|(_, is_there)| can_install && !is_there);
+    let own = own
+        .zip(tools::download(tool))
+        .map(|((version, _), download)| {
+            format!("Install {version} ({} MB)", megabytes(download.size))
+        });
+    let view = cx.entity();
     Button::new(("choose", tool as usize))
         .ghost()
         .small()
@@ -541,9 +557,7 @@ fn version_button(found: &Found, configured: bool) -> impl IntoElement + use<> {
                 automatic.on_click(move |_, window, cx| set_path(tool, None, window, cx));
             let mut menu = menu.item(automatic).item(PopupMenuItem::separator());
             for (copy, version) in &copies {
-                let version = version.as_deref().unwrap_or("Unknown version");
-                let folder = copy.parent().unwrap_or(Path::new("")).display();
-                let label = format!("{version}   {folder}");
+                let label = copy_label(copy, version.as_deref());
                 let is_chosen = configured && path.as_ref() == Some(copy);
                 let copy = copy.clone();
                 menu =
@@ -551,18 +565,51 @@ fn version_button(found: &Found, configured: bool) -> impl IntoElement + use<> {
                         move |_, window, cx| set_path(tool, Some(copy.clone()), window, cx),
                     ));
             }
-            menu.item(PopupMenuItem::separator()).item(
+            if !copies.is_empty() {
+                menu = menu.item(PopupMenuItem::separator());
+            }
+            if let Some(own) = &own {
+                let view = view.clone();
+                let install = move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
+                    view.update(cx, |this, cx| this.install(vec![tool], cx));
+                };
+                menu = menu.item(PopupMenuItem::new(own.clone()).on_click(install));
+            }
+            menu.item(
                 PopupMenuItem::new("Choose a file…")
                     .on_click(move |_, window, cx| choose(tool, window, cx)),
             )
         })
 }
 
+/// Who brought a copy says more than its path, which the page shows for the one
+/// that is used.
+fn copy_label(copy: &Path, version: Option<&str>) -> String {
+    let version = version.unwrap_or("Unknown version");
+    match tools::origin(copy) {
+        Some(origin) => format!("{version}   {origin}"),
+        None => {
+            let folder = copy.parent().unwrap_or(Path::new("")).display();
+            format!("{version}   {folder}")
+        }
+    }
+}
+
 fn set_path(tool: Tool, path: Option<PathBuf>, window: &mut Window, cx: &mut App) {
-    change(window, cx, |settings| match tool {
-        Tool::Clangd => settings.tools.clangd = path,
-        Tool::Compiler => settings.tools.compiler = path,
-        _ => {}
+    if let Some(path) = path
+        .as_ref()
+        .filter(|path| !tools::has_right_name(tool, path))
+    {
+        let name = path.file_name().unwrap_or_default().display();
+        let message = format!(
+            "{name} is another program. Choose the file {} of {}.",
+            tools::program_name(tool),
+            tool.name()
+        );
+        return window.push_notification(Notification::error(message), cx);
+    }
+    change(window, cx, |settings| {
+        tools::choose(tool, path, &mut settings.tools)
     });
 }
 

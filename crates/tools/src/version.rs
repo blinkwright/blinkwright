@@ -9,9 +9,9 @@ use std::{
 };
 
 use crate::{
-    Tool, compilers, cube, folders, idf_version,
+    Tool, cube, folders, idf_version,
     pico::{pico_tools_version, pico_version},
-    program, search_path, zephyr_version,
+    program, zephyr_version,
 };
 
 /// A program that does not answer by then is not asked again.
@@ -24,7 +24,13 @@ pub fn version(tool: Tool, path: &Path) -> Option<String> {
     }
     match tool {
         Tool::PicoSdk => pico_version(path.parent()?),
-        Tool::PicoTools => pico_tools_version(path.parent()?),
+        Tool::PicoTools => pico_tools_version(path.parent()?).or_else(|| {
+            // Answers `picotool v2.3.1 (Darwin, …)`.
+            let answer = ask(path, "version")?;
+            answer
+                .split_whitespace()
+                .find_map(|word| number(word.strip_prefix('v')?))
+        }),
         Tool::Zephyr => zephyr_version(path.parent()?.parent()?),
         Tool::ZephyrCompilers => crate::zephyr_compilers::version(path),
         Tool::EspIdf => idf_version(path.parent()?.parent()?),
@@ -42,10 +48,7 @@ pub fn version(tool: Tool, path: &Path) -> Option<String> {
 /// All copies of a program that `find` could choose, best first. A link and
 /// its target count once.
 pub fn installed(tool: Tool) -> Vec<PathBuf> {
-    let mut places = folders(tool);
-    if tool == Tool::Compiler {
-        places = search_path().chain(compilers()).collect();
-    }
+    let places = folders(tool);
     let mut known = Vec::new();
     let mut found = Vec::new();
     for name in tool.programs() {

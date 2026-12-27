@@ -243,12 +243,26 @@ fn environment(
     picotool: Option<PathBuf>,
 ) -> Environment {
     let mut variables = Vec::new();
+    // One that the user chose somewhere else. CMake looks into the search path
+    // too, where another one can come first.
+    let is_own = |picotool: &PathBuf| tools.as_ref().is_some_and(|at| picotool.starts_with(at));
+    if let Some(picotool) = picotool.as_ref().filter(|picotool| !is_own(picotool))
+        && let Some(package) = cmake_package(picotool)
+    {
+        variables.push(("picotool_DIR".into(), package.into()));
+        // Those of the extension would hide it from commands.
+        let is_there = |folder: &PathBuf| picotool.starts_with(folder);
+        match folders.iter().position(is_there) {
+            Some(at) => folders.swap(0, at),
+            None => folders.clear(),
+        }
+    }
     if let Some(tools) = tools.filter(|_| wants_pico_tools(Some(&sdk))) {
         // CMake takes these variables as places of its packages.
         if picotool.is_some_and(|picotool| picotool.starts_with(&tools)) {
             let folder = tools.join(PICOTOOL);
             variables.push(("picotool_DIR".into(), folder.clone().into()));
-            folders.push(folder);
+            folders.insert(0, folder);
         }
         // The SDK compiles its own one if this has another version.
         let pioasm = tools.join("pioasm");
@@ -258,6 +272,18 @@ fn environment(
     }
     variables.push(("PICO_SDK_PATH".into(), sdk.into()));
     Environment { folders, variables }
+}
+
+/// Where a `picotool` tells CMake about itself: beside the program, or as
+/// Homebrew and Linux do it.
+fn cmake_package(picotool: &Path) -> Option<PathBuf> {
+    let folder = picotool.parent()?;
+    let places = [
+        folder.to_owned(),
+        folder.parent()?.join("lib/cmake/picotool"),
+    ];
+    let has_package = |place: &PathBuf| place.join("picotoolConfig.cmake").is_file();
+    places.into_iter().find(has_package)
 }
 
 pub fn missing_pico_sdk() -> io::Error {
@@ -327,11 +353,21 @@ mod tests {
         assert_eq!(names("2.3.1", &own), all);
         assert_eq!(names("2.1.0", &own), all);
         // The picotool of the user stays the one that is used.
-        assert_eq!(names("2.3.1", Path::new("/usr/bin/picotool")), all[1..]);
+        assert_eq!(names("2.3.1", &root.join("bin/picotool")), all[1..]);
         // An older picotool would end the build with an error.
         assert_eq!(names("2.4.0", &own), all[2..]);
         assert_eq!(names("1.5.1", &own), all[2..]);
         assert!(wants_pico_tools(None));
+        // One that brings its description for CMake is named, also if another
+        // one comes first in the search path.
+        let package = root.join("lib/cmake/picotool");
+        fs::create_dir_all(&package).unwrap();
+        fs::write(package.join("picotoolConfig.cmake"), "").unwrap();
+        let chosen = Some(root.join("bin/picotool"));
+        let extension = vec![root.join("extension")];
+        let found = environment(root.clone(), extension, Some(tools), chosen);
+        assert_eq!(found.variables[0], ("picotool_DIR".into(), package.into()));
+        assert!(found.folders.is_empty());
         fs::remove_dir_all(root).unwrap();
     }
 

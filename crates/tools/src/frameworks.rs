@@ -30,6 +30,13 @@ pub struct Environment {
 }
 
 impl Environment {
+    /// What `apply` with the usual tools gives a build as its search path.
+    pub fn search_path(&self, compiler: Option<&Path>) -> OsString {
+        let path = crate::search_path_for_builds(compiler);
+        let all = self.folders.iter().cloned().chain(env::split_paths(&path));
+        env::join_paths(all).unwrap_or(path)
+    }
+
     /// Changes a command, whose search path is `path` without this.
     pub fn apply(&self, command: &mut Command, path: OsString) {
         let folders = self.folders.iter().cloned();

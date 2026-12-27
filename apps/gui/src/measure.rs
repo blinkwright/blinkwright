@@ -1827,6 +1827,25 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
             cx.update(|_, cx| cx.quit())?;
             return Ok(());
         }
+        // The copies of a tool, where the button of its line is.
+        if let Ok(line) = env::var("BLINKWRIGHT_TOOL_VERSIONS") {
+            cx.update(|window, cx| {
+                window.close_dialog(cx);
+                workbench.update(cx, |this, cx| this.open_settings(Page::Tools, window, cx));
+            })?;
+            wait(cx, SETTLE * 6).await;
+            click(MouseButton::Left, point(px(1125.), px(line.parse()?)), cx)?;
+            for (theme, name) in [
+                (ThemeMode::Dark, "tool-versions"),
+                (ThemeMode::Light, "tool-versions-light"),
+            ] {
+                cx.update(|window, cx| Theme::change(theme, Some(window), cx))?;
+                wait(cx, SETTLE).await;
+                picture(name, cx).await?;
+            }
+            cx.update(|_, cx| cx.quit())?;
+            return Ok(());
+        }
         if env::var_os("BLINKWRIGHT_PACKAGES").is_some() {
             cx.update(|window, cx| {
                 window.close_dialog(cx);

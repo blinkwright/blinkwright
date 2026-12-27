@@ -319,6 +319,27 @@ To install them on your own, use **Open guide** to follow the [Zephyr setup for 
 
 For an ambiguous output, specify `program = "build/app.elf"` under `[build]` in `blinkwright.toml`. A framework build must supply its application metadata. A failed build blocks programming until a successful build in the current engine. A client timeout stops waiting locally. Inspect the running operation before retrying.
 
+### Which copy of a tool is used
+
+A computer can have several copies of the Arm compiler, CMake, Ninja, clangd and the Pico tools, for example of Homebrew and of STM32CubeIDE. **Version** in *Settings → Tools* lists them, and says who brought each one:
+
+- **Automatic** takes the one that Blinkwright installed, if there is one, and then the first in the search path. If you have a tool already, you need not install anything.
+- **Install** gets the version that Blinkwright was made with. It comes beside the others, and is used from then on. `blinkwright install cmake` does the same.
+- **Choose a file** is for a copy that is not in the list.
+
+A choice is kept in `settings.toml` in the settings folder, where the command line reads it too. `blinkwright doctor` shows what is used:
+
+```toml
+[tools]
+compiler = "/opt/homebrew/bin/arm-none-eabi-gcc"
+cmake = "/opt/homebrew/bin/cmake"
+ninja = "/opt/homebrew/bin/ninja"
+clangd = "/opt/homebrew/opt/llvm/bin/clangd"
+pico-tools = "/opt/homebrew/bin/picotool"
+```
+
+CMake keeps the first compiler of a build folder. If you choose another Arm compiler, Blinkwright adds `--fresh` to the next build, and says so in the output. With a CMake older than 3.24, which cannot do that, it asks you to delete the build folder. Values that you gave CMake by hand, outside of the build command, are then lost. With a makefile, run its `clean` yourself.
+
 ## Importing a CubeMX project
 
 Open the folder containing one original `.ioc` file and `CMakeLists.txt`. Review the chip in project settings and choose **Import**. On the command line, inspect first and confirm the reported part number.
@@ -1082,7 +1103,7 @@ MCP has `list_tests`, `run_tests` and `create_test`.
 
 A project belongs to the Pico SDK if its `CMakeLists.txt` includes `pico_sdk_import.cmake`. The last page of a new project installs the SDK, and so do *Settings → Tools* and `blinkwright install pico-sdk`. This gets version 2.3.1 with its libraries, 19 MB, but without BTstack. For Bluetooth, clone the SDK with its submodules instead. The driver for the radio of the W boards has a licence of its own, `lib/cyw43-driver/LICENSE.RP`, which allows its use with chips of Raspberry Pi.
 
-With the SDK come Raspberry Pi's own builds of `picotool` and `pioasm`, about 2 MB. Without them, the SDK compiles both for your computer, which needs a second compiler. `blinkwright install pico-tools` gets them for an SDK that you have already, from version 2.0.0 to 2.3.1. A `picotool` of your own is used first.
+With the SDK come Raspberry Pi's own builds of `picotool` and `pioasm`, about 2 MB. Without them, the SDK compiles both for your computer, which needs a second compiler. `blinkwright install pico-tools` gets them for an SDK that you have already, from version 2.0.0 to 2.3.1. If you have several, choose one in *Settings → Tools*, see [Which copy of a tool is used](#which-copy-of-a-tool-is-used).
 
 An SDK that is already there is used first. Blinkwright finds it through `PICO_SDK_PATH`, in the folder of Raspberry Pi's extension for VS Code, and as `pico-sdk` or `pico-sdk-…` in the home folder, `~/pico` and `~/opt`.
 

@@ -44,19 +44,10 @@ impl Package {
     }
 }
 
-/// All packages, without their size. `compiler` and `clangd` are those of the
-/// settings.
-pub fn packages(compiler: Option<&Path>, clangd: Option<&Path>) -> Vec<Package> {
-    let found = Tool::ALL.into_iter().filter_map(|tool| {
-        find(
-            tool,
-            match tool {
-                Tool::Compiler => compiler,
-                Tool::Clangd => clangd,
-                _ => None,
-            },
-        )
-    });
+/// All packages, without their size.
+pub fn packages(settings: &settings::Tools) -> Vec<Package> {
+    let found = Tool::ALL.into_iter();
+    let found = found.filter_map(|tool| find(tool, crate::chosen(tool, settings)));
     let used: Vec<PathBuf> = found.collect();
     let tools = install::tools_folder();
     let mut list = tools.as_deref().map_or_else(Vec::new, managed);

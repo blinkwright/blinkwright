@@ -2,6 +2,7 @@
 //! missing ones.
 
 mod boards;
+mod choice;
 mod cube;
 mod frameworks;
 mod install;
@@ -33,6 +34,9 @@ use std::{
 use serde::{Deserialize, Serialize};
 
 pub use boards::{ZephyrBoard, own_boards, zephyr_boards, zephyr_has_board};
+pub use choice::{
+    can_choose, choose, chosen, first_in, has_right_name, origin, own_version, program_name,
+};
 pub use cube::{
     CUBE_F0, CUBE_F4, CubePackage, TOOLS_VARIABLE, all_cubes, cube_available, cube_database,
     cube_mx, cube_mx2, cube_package, cube_packages, cube_repository, cube_root, cube_versions,
@@ -417,7 +421,9 @@ pub fn find(tool: Tool, configured: Option<&Path>) -> Option<PathBuf> {
         _ => {}
     }
     let variable = || env::var_os(tool.variable()?).map(PathBuf::from);
-    if let Some(path) = configured.map(Path::to_owned).or_else(variable) {
+    let configured = configured.map(Path::to_owned);
+    let settings = || choice::from_settings(tool);
+    if let Some(path) = configured.or_else(variable).or_else(settings) {
         return path.is_file().then_some(path);
     }
     let names = tool.programs().iter().map(|name| match tool {
@@ -498,21 +504,22 @@ pub fn is_in_path(name: &str) -> bool {
     search_path().any(|folder| program(&folder, name).is_file())
 }
 
-/// Where to look, best first.
+/// Where to look, best first. Blinkwright's own packages have known versions,
+/// and nobody has them who did not ask for them.
 fn folders(tool: Tool) -> Vec<PathBuf> {
-    let mut folders = Vec::new();
+    let mut folders = match can_choose(tool) {
+        true => choice::own_folders(tool),
+        false => Vec::new(),
+    };
     match tool {
-        Tool::Clangd => {
-            folders.extend(install::folder(tool));
-            folders.extend(
-                [
-                    "/opt/homebrew/opt/llvm/bin",
-                    "/usr/local/opt/llvm/bin",
-                    r"C:\Program Files\LLVM\bin",
-                ]
-                .map(PathBuf::from),
-            );
-        }
+        Tool::Clangd => folders.extend(
+            [
+                "/opt/homebrew/opt/llvm/bin",
+                "/usr/local/opt/llvm/bin",
+                r"C:\Program Files\LLVM\bin",
+            ]
+            .map(PathBuf::from),
+        ),
         Tool::JLink if cfg!(target_os = "macos") => {
             return vec!["/Applications/SEGGER/JLink".into()];
         }
@@ -525,10 +532,8 @@ fn folders(tool: Tool) -> Vec<PathBuf> {
         }
         Tool::JLink => return vec!["/opt/SEGGER/JLink".into()],
         Tool::PicoTools => {
-            // The user's own ones are used first, as with the SDK.
             folders.extend(pico::own_picotools());
             folders.extend(search_path());
-            folders.extend(install::folder(tool));
             return folders;
         }
         // Another `clang` in the search path has no libraries for Arm chips.
@@ -548,15 +553,11 @@ fn folders(tool: Tool) -> Vec<PathBuf> {
         }
         Tool::Emulator => folders.push(r"C:\Program Files\qemu".into()),
         Tool::Cmake => {
-            folders.extend(install::folder(tool));
             folders.push("/Applications/CMake.app/Contents/bin".into());
             folders.push(r"C:\Program Files\CMake\bin".into());
             folders.extend(cube_tools("cmake"));
         }
-        Tool::Ninja => {
-            folders.extend(install::folder(tool));
-            folders.extend(cube_tools("ninja"));
-        }
+        Tool::Ninja => folders.extend(cube_tools("ninja")),
         // On macOS, /usr/bin/clangd is a stub that offers to install Xcode if
         // it is absent. Use the real programs only.
         Tool::Clangd if cfg!(target_os = "macos") => {
@@ -584,8 +585,7 @@ pub fn compiler_folders(configured: Option<&Path>) -> Vec<PathBuf> {
         .and_then(Path::parent)
         .map(Path::to_owned)
         .into_iter()
-        .chain(search_path())
-        .chain(compilers())
+        .chain(folders(Tool::Compiler))
         .filter(has_compiler)
         .collect();
     // A link such as Homebrew's leads to the folder that clangd will see.
@@ -614,19 +614,20 @@ pub fn disassembler(name: &str, compiler: Option<&Path>) -> Option<PathBuf> {
     programs.find(|path| path.is_file())
 }
 
-/// The search path for build commands, with the tools found here in it. The
-/// user's own order stays first.
+/// The search path for build commands, with the tools found here in it. For all
+/// other programs, the order of the user stays.
 pub fn search_path_for_builds(compiler: Option<&Path>) -> OsString {
     let mut folders: Vec<PathBuf> = Vec::new();
     folders.extend(compiler.and_then(Path::parent).map(Path::to_owned));
     folders.extend(search_path());
-    for tool in [Tool::Compiler, Tool::Cmake, Tool::Ninja] {
-        if let Some(folder) = find(tool, None).and_then(|p| Some(p.parent()?.to_owned()))
-            && !folders.contains(&folder)
-        {
-            folders.push(folder);
-        }
-    }
+    let wanted = [Tool::Compiler, Tool::Cmake, Tool::Ninja].into_iter();
+    let wanted = wanted
+        .filter(|tool| *tool != Tool::Compiler || compiler.is_none())
+        .filter_map(|tool| {
+            let folder = find(tool, None)?.parent()?.to_owned();
+            Some((tool.programs()[0], folder))
+        });
+    choice::put_first(&mut folders, wanted.collect());
     env::join_paths(folders).unwrap_or_else(|_| env::var_os("PATH").unwrap_or_default())
 }
 
@@ -674,10 +675,7 @@ fn compilers() -> Vec<PathBuf> {
     parents.extend(env::home_dir().map(|home| home.join("opt")));
     let installed = parents.iter().flat_map(|parent| children(parent, ""));
     let installed = installed.flat_map(|f| [f.join("bin"), f.join("arm-none-eabi/bin")]);
-    let downloaded = install::folder(Tool::Compiler);
-    downloaded
-        .into_iter()
-        .chain(installed)
+    installed
         .filter(|folder| program(folder, "arm-none-eabi-gcc").is_file())
         .chain(cube_tools("gnu-tools-for-stm32"))
         .collect()

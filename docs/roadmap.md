@@ -165,7 +165,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [x] Show what a build runs, with the compiler and linker calls
 - [x] Edit defines, include paths, optimization, warnings and build profiles
 - [x] Configure map files, size reports and HEX and BIN export
-- [x] Show the version of each tool, and choose the compiler and clangd
+- [x] Show the version of each tool, and choose which copy is used
 - [x] Show file type icons in the workspace and tabs
 - [x] Browse binary files by offset, hex bytes and ASCII
 - [x] Inspect Intel HEX addresses, gaps, records and checksums

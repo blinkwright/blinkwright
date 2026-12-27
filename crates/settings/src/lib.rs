@@ -99,6 +99,10 @@ pub struct Tools {
     pub clangd: Option<PathBuf>,
     /// `arm-none-eabi-gcc`.
     pub compiler: Option<PathBuf>,
+    pub cmake: Option<PathBuf>,
+    pub ninja: Option<PathBuf>,
+    /// `picotool`.
+    pub pico_tools: Option<PathBuf>,
 }
 
 impl Settings {
