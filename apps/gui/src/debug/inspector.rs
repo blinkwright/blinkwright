@@ -1037,6 +1037,7 @@ fn point_row(
     let target = point.target;
     h_flex()
         .group(group.clone())
+        .debug_selector(move || format!("point-{index}"))
         .min_h(px(28.))
         .px_4()
         .gap_2()
@@ -1078,6 +1079,7 @@ fn point_row(
             h_flex()
                 .invisible()
                 .group_hover(group, |buttons| buttons.visible())
+                .child(div().debug_selector(move || format!("point-buttons-{index}")))
                 .child(
                     Button::new(("edit", index))
                         .ghost()

@@ -66,6 +66,10 @@ pub struct Session {
     /// Writes the program without debugging.
     writing: bool,
     serial: SerialState,
+    /// Why the port did not open, if the user knows it already.
+    told_serial: Option<String>,
+    /// How many answers about opening the port are still on their way.
+    opening_serial: usize,
     /// How far the update of a device is, or was at the end.
     updating: Option<api::UpdateProgress>,
     last_build: Option<BuildReport>,
@@ -132,6 +136,8 @@ impl Session {
             other_build: false,
             writing: false,
             serial: SerialState::default(),
+            told_serial: None,
+            opening_serial: 0,
             updating: None,
             last_build: None,
             moving: false,
@@ -208,6 +214,21 @@ impl Session {
         cx.emit(SessionEvent::Built(report));
     }
 
+    /// As if the program stood there.
+    #[cfg(test)]
+    pub fn show_stop(&mut self, place: api::Location, cx: &mut Context<Self>) {
+        self.state = State::Halted(api::Stop {
+            reason: api::Reason::Breakpoint,
+            address: 0,
+            function: None,
+            location: Some(place),
+            core: None,
+            explanation: Vec::new(),
+            by: None,
+        });
+        cx.notify();
+    }
+
     pub fn last_build(&self) -> Option<&BuildReport> {
         self.last_build.as_ref()
     }
@@ -242,6 +263,7 @@ impl Session {
             self.other_build = false;
             self.writing = false;
             self.serial = SerialState::default();
+            self.opening_serial = 0;
             self.serial_text.clear();
             self.log.clear();
             self.output.clear();
@@ -376,6 +398,7 @@ impl Session {
                 true
             }
             Err(error) => {
+                self.opening_serial = 0;
                 self.building = false;
                 let message = format!("Cannot reach the debug engine: {error}");
                 cx.emit(SessionEvent::Failed(message));
@@ -466,8 +489,12 @@ impl Session {
                 self.log.push(&log.text, time);
             }
             Event::Serial(state) => {
-                if !state.problem.is_empty() {
-                    cx.emit(SessionEvent::Failed(sentence(&state.problem)));
+                if state.problem.is_empty() {
+                    self.told_serial = None;
+                } else if self.opening_serial == 0
+                    && self.told_serial.as_ref() != Some(&state.problem)
+                {
+                    self.serial_failed(&state.problem, cx);
                 }
                 self.serial = state;
             }
@@ -506,6 +533,7 @@ impl Session {
                 self.other_build = false;
                 self.writing = false;
                 self.serial = SerialState::default();
+                self.opening_serial = 0;
                 self.lost();
             }
         }
@@ -894,15 +922,36 @@ impl Session {
     }
 
     pub fn open_serial(&mut self, cx: &mut Context<Self>) {
+        // The first lines of the program are the most interesting ones.
+        self.ask_for_serial(self.is_esp(cx), cx);
+    }
+
+    fn ask_for_serial(&mut self, reset: bool, cx: &mut Context<Self>) {
+        self.opening_serial += 1;
         let request = OpenSerial {
             port: String::new(),
             baud: None,
             format: None,
-            // The first lines of the program are the most interesting ones.
-            reset: self.is_esp(cx),
+            reset,
         };
-        // The event tells a failure.
-        self.ask(request, |_, _, _| {}, cx);
+        self.ask(
+            request,
+            |this, result, cx| {
+                this.opening_serial = this.opening_serial.saturating_sub(1);
+                if let Err(failure) = result {
+                    this.serial_failed(&failure.message, cx);
+                }
+            },
+            cx,
+        );
+    }
+
+    /// If a port does not open, the event and the answer tell it, in any order.
+    /// If none could be chosen, only the answer does. So the event counts only
+    /// if no answer is on its way, and if it does not repeat the last one.
+    fn serial_failed(&mut self, why: &str, cx: &mut Context<Self>) {
+        self.told_serial = Some(why.to_owned());
+        cx.emit(SessionEvent::Failed(sentence(why)));
     }
 
     /// An open port takes other settings of the project only when it opens
@@ -911,14 +960,7 @@ impl Session {
         if self.serial.port.is_none() || self.writing {
             return;
         }
-        let request = OpenSerial {
-            port: String::new(),
-            baud: None,
-            format: None,
-            reset: false,
-        };
-        // The event tells a failure.
-        self.ask(request, |_, _, _| {}, cx);
+        self.ask_for_serial(false, cx);
     }
 
     pub fn close_serial(&mut self, cx: &mut Context<Self>) {

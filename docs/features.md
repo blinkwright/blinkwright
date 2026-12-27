@@ -2,7 +2,7 @@
 
 # Features
 
-**207 of 221 done**, 9 in preview. The order of work is in the [roadmap](roadmap.md).
+**207 of 222 done**, 9 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -12,11 +12,12 @@
 
 ## Files and workspace
 
-15 of 16 done
+15 of 17 done
 
 | Function | Status | Step |
 | --- | --- | --- |
 | Open any folder, with a list of recent ones | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
+| Several projects at once, each in a window of its own<br><sub>Works if Blinkwright is started twice: a NUCLEO-F401RE and an nRF54L15-DK were debugged at the same time on Windows. A command for it is missing, and the windows do not share changed settings yet</sub> | ○ Planned | Editor |
 | Page of a project without open files, with its files in Edit and the ways to start in Debug | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
 | Start page with the logo and the recent projects, also in File → Open Recent | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
 | Open a folder by dropping it on the window or, on macOS, on the icon of the app | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |

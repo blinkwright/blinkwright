@@ -1,10 +1,6 @@
 //! Runs a script of ours in the Python of the framework.
 
-use std::{
-    io::Write as _,
-    path::Path,
-    process::{Command, Stdio},
-};
+use std::{io::Write as _, path::Path, process::Stdio};
 
 use serde::{Serialize, de::DeserializeOwned};
 
@@ -20,7 +16,7 @@ pub fn run<T: DeserializeOwned>(
     folder: &Path,
 ) -> Result<T, String> {
     let question = serde_json::to_vec(question).map_err(|e| e.to_string())?;
-    let mut child = Command::new(python)
+    let mut child = tools::background(python)
         // With `-I`, Python does not look at `PYTHONUTF8`.
         .args(["-I", "-X", "utf8", "-c", START])
         .current_dir(folder)

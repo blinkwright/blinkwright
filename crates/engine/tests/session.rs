@@ -1302,6 +1302,59 @@ fn knows_the_stack_of_a_program_without_variables() {
 }
 
 #[test]
+fn shows_the_line_that_calls_an_inlined_function() {
+    let Some(program) = compile("inlined") else {
+        eprintln!("skipped: the compiler is missing");
+        return;
+    };
+    let path = program.to_str().unwrap();
+    let Some(mut debugger) = Debugger::open("demo", path, "STM32F407VG") else {
+        return;
+    };
+    debugger.sources = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data");
+    let place = |stop: &Stop| {
+        let file = &stop.location.as_ref().unwrap().file;
+        let file = file.file_name().unwrap().to_string_lossy().into_owned();
+        (file, line(stop), stop.function.clone().unwrap())
+    };
+    let at = |file: &str, text: &str, function: &str| {
+        (file.to_owned(), debugger.line(file, text), function.into())
+    };
+    let ready = at("inlined.c", "is_ready(3)", "main");
+    let toggle = at("inlined.c", "toggle(&value)", "main");
+    let after = at("inlined.c", "after the call", "main");
+
+    assert_eq!(place(&debugger.start()), ready);
+    assert_eq!(debugger.call(GetStack {})[0].function, "main");
+    // Into it nothing has to run, and out of it no instruction returns.
+    let inside = debugger.step(StepKind::Into);
+    assert_eq!(
+        place(&inside),
+        at("inlined.h", "value = wanted", "is_ready")
+    );
+    assert_eq!(debugger.call(GetStack {})[1].function, "main");
+    assert_eq!(place(&debugger.step(StepKind::Out)), ready);
+
+    debugger.set("inlined.c", &[toggle.1]);
+    debugger.call(Run {});
+    assert_eq!(place(&debugger.stop()), toggle);
+    assert_eq!(place(&debugger.step(StepKind::Over)), after);
+    debugger.call(Run {});
+    assert_eq!(place(&debugger.stop()), toggle);
+
+    // A breakpoint inside of one shows that place.
+    let write = at("inlined.h", "*place = number;", "write_twice");
+    debugger.set("inlined.c", &[]);
+    debugger.set("inlined.h", &[write.1]);
+    debugger.call(Run {});
+    assert_eq!(place(&debugger.stop()), write);
+    let next = at("inlined.h", "*place = number + 1;", "write_twice");
+    assert_eq!(place(&debugger.step(StepKind::Over)), next);
+    assert_eq!(place(&debugger.step(StepKind::Over)), after);
+    fs::remove_file(program).unwrap();
+}
+
+#[test]
 fn erases_the_chip_only_with_its_name() {
     let Some(debugger) = Debugger::new() else {
         return;

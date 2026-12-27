@@ -212,22 +212,24 @@ impl Workbench {
                                 .label(chip);
                             if has_profiles {
                                 let view = cx.entity();
-                                return bar.child(
+                                return bar.child(in_title_bar(
+                                    "title-target",
                                     button
                                         .dropdown_caret(true)
                                         .tooltip("Build profile and project settings")
                                         .dropdown_menu(move |menu, _, cx| {
                                             crate::profiles_view::menu(menu, &view, cx)
                                         }),
-                                );
+                                ));
                             }
-                            bar.child(
+                            bar.child(in_title_bar(
+                                "title-target",
                                 button
                                     .tooltip("Project settings: target, probe, memory and build")
                                     .on_click(cx.listener(|this, _, window, cx| {
                                         this.open_settings(Page::Target, window, cx);
                                     })),
-                            )
+                            ))
                         })
                         .children(self.branch_button(cx)),
                 )
@@ -258,12 +260,13 @@ impl Workbench {
                             let state = div().text_xs().text_color(muted).truncate().child(state);
                             bar.child(led(9., color, true)).child(state)
                         })
-                        .children(steps)
-                        .children(build)
+                        .children(steps.map(|steps| in_title_bar("title-steps", steps)))
+                        .children(build.map(|build| in_title_bar("title-build", build)))
                         .when(
                             self.mode == Mode::Edit && !connected && self.folder.is_some(),
                             |bar| {
-                                bar.child(
+                                bar.child(in_title_bar(
+                                    "title-upload",
                                     Button::new("upload")
                                         .small()
                                         .icon(Icon::empty().path("icons/upload.svg"))
@@ -277,10 +280,12 @@ impl Workbench {
                                         .on_click(cx.listener(|this, _, window, cx| {
                                             this.write_program(window, cx)
                                         })),
-                                )
+                                ))
                             },
                         )
-                        .when(self.folder.is_some(), |bar| bar.child(self.run_button(cx))),
+                        .when(self.folder.is_some(), |bar| {
+                            bar.child(in_title_bar("title-run", self.run_button(cx)))
+                        }),
                 ),
         )
     }
@@ -1736,6 +1741,17 @@ impl Render for Workbench {
             .child(self.status_bar(cx))
             .child(drop_area(cx))
     }
+}
+
+/// A control of the title bar. Windows moves the window with this bar: if nobody
+/// takes the press of the mouse, it keeps the release for itself, and the button
+/// never hears of a click.
+fn in_title_bar(name: &'static str, control: impl IntoElement) -> impl IntoElement {
+    div()
+        .flex_none()
+        .debug_selector(move || name.into())
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .child(control)
 }
 
 /// What the title bar keeps free on its left and on its right: for the buttons

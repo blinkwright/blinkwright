@@ -116,7 +116,7 @@ begin
 end;
 
 const
-  Busy = 'Blinkwright is still running. Disconnect the chip, close all windows of Blinkwright and the AI assistants that use it. Then try again.';
+  Busy = 'Blinkwright is still running. Disconnect the chip, close all windows of Blinkwright and the AI assistants that use it. Then try again. After a project with breakpoints, its debug engine stays for ten more minutes.';
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin

@@ -2239,7 +2239,7 @@ impl Session {
                 self.show(&state, output::state);
             }
             Command::RunTo { place } => {
-                let (file, line) = parse_place(&place)?;
+                let (file, line) = parse_place(&place, &self.folder)?;
                 self.forget_events();
                 self.call(RunTo { file, line })?;
                 let state = self.wait_for_stop(None)?;
@@ -2659,7 +2659,7 @@ impl Session {
             Break::Add { places, rule } => {
                 let rule = Rule::from(rule);
                 for place in places {
-                    let (file, line) = parse_place(&place)?;
+                    let (file, line) = parse_place(&place, &self.folder)?;
                     let rule = rule.clone();
                     let lines = files.entry(file.clone()).or_default();
                     lines.retain(|known| known.line != line);
@@ -2687,7 +2687,7 @@ impl Session {
                         continue;
                     }
                     let unknown = || format!("there is no breakpoint at {place}");
-                    let (file, line) = parse_place(&place).map_err(|_| unknown())?;
+                    let (file, line) = parse_place(&place, &self.folder).map_err(|_| unknown())?;
                     let lines = files.entry(file.clone()).or_default();
                     let count = lines.len();
                     lines.retain(|known| known.line != line);
@@ -2998,15 +2998,35 @@ fn csv(text: &str) -> String {
     }
 }
 
-/// `src/main.c:42`, seen from the current folder.
-fn parse_place(text: &str) -> Result<(PathBuf, u32)> {
+/// `src/main.c:42`, seen from the current folder, or else from the project.
+fn parse_place(text: &str, project: &Path) -> Result<(PathBuf, u32)> {
     let wrong = || format!("`{text}` is not a place such as src/main.c:42");
     let (file, line) = text.rsplit_once(':').ok_or_else(wrong)?;
     let line = line.parse().ok().filter(|line| *line > 0);
     let line = line.ok_or_else(wrong)?;
     let file = Path::new(file);
-    let path = dunce::canonicalize(file).map_err(|error| format!("{}: {error}", file.display()))?;
-    Ok((path, line))
+    let path = dunce::canonicalize(file).or_else(|_| dunce::canonicalize(project.join(file)));
+    let missing = |_| {
+        format!(
+            "There is no file {} in this folder or in the project {}.",
+            file.display(),
+            project.display()
+        )
+    };
+    Ok((path.map_err(missing)?, line))
+}
+
+#[test]
+fn finds_files_of_the_project() {
+    let project = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../firmware/demo");
+    let (file, line) = parse_place("src/startup.c:7", &project).unwrap();
+    let wanted = dunce::canonicalize(project.join("src/startup.c")).unwrap();
+    assert_eq!((file, line), (wanted, 7));
+    // A file of the current folder comes first.
+    let (file, _) = parse_place("src/main.rs:1", &project).unwrap();
+    assert!(file.ends_with("cli/src/main.rs"), "{}", file.display());
+    let error = parse_place("src/nothing.c:7", &project).unwrap_err();
+    assert!(error.contains("src/nothing.c"), "{error}");
 }
 
 #[test]

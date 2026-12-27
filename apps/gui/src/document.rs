@@ -75,6 +75,17 @@ pub struct Document {
     resting: Option<Task<()>>,
 }
 
+fn scroll_to(editor: &mut EditorState, row: usize, cx: &mut Context<EditorState>) {
+    let shown = editor.visible_row_range();
+    let is_shown = |rows: &Range<usize>| rows.start < row && row + 1 < rows.end;
+    if let (Some(height), false) = (editor.line_height(), shown.as_ref().is_some_and(is_shown)) {
+        // A small editor has fewer lines than usually stay above.
+        let above = shown.map_or(LINES_ABOVE, |rows| rows.len() / 3);
+        let top = row.saturating_sub(above.min(LINES_ABOVE));
+        editor.set_scroll_offset(point(px(0.), -height * top as f32), cx);
+    }
+}
+
 impl Document {
     pub fn new(
         path: PathBuf,
@@ -364,15 +375,14 @@ impl Document {
                 let range = text.position_to_offset(&start)..text.position_to_offset(&end);
                 editor.set_selected_range(range, cx);
             }
-            let row = start.line as usize;
-            let visible = editor
-                .visible_row_range()
-                .is_some_and(|rows| rows.start < row && row + 1 < rows.end);
-            if let (Some(height), false) = (editor.line_height(), visible) {
-                let top = row.saturating_sub(LINES_ABOVE);
-                editor.set_scroll_offset(point(px(0.), -height * top as f32), cx);
-            }
+            scroll_to(editor, start.line as usize, cx);
         });
+    }
+
+    /// Scrolls only if the line is outside of what was drawn last.
+    pub fn bring_into_view(&self, row: usize, cx: &mut App) {
+        self.editor
+            .update(cx, |editor, cx| scroll_to(editor, row, cx));
     }
 
     /// Folds the block around the cursor, or unfolds it.

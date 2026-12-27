@@ -6,6 +6,8 @@ Both share an engine. See the [hardware log](hardware.md) for the combinations e
 
 Click a project on the start page, or choose it in **File → Open Recent**. You can also drop a folder on the window, and on macOS on the icon of the app in the Dock or in the Finder. A file that you drop opens in the editor. If there are unsaved changes, Blinkwright asks before it opens another project. To take a project out of the list, use the **×** beside it. The project stays on the disk.
 
+A window holds one project. To debug two boards at once, start Blinkwright a second time and open the other project there: each window has its own debug engine and its own probe. This was tried on Windows, with an ST-LINK and a J-Link. Change settings in one of the windows only, because the last one that saves them wins. A command for a new window is on the [roadmap](roadmap.md#1-editor).
+
 The icon takes folders only in the app, which `cargo xtask app` makes. `open -a "target/Blinkwright.app" FOLDER` does the same.
 
 ## Creating a project

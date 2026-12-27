@@ -7,8 +7,8 @@ use std::{
 };
 
 use gpui_kit::{
-    AppContext as _, Entity, ExternalPaths, FileDropEvent, Modifiers, MouseButton, OwnedMenuItem,
-    TestAppContext, VisualTestContext,
+    AppContext as _, Entity, ExternalPaths, FileDropEvent, InputEvent as _, Modifiers, MouseButton,
+    MouseDownEvent, OwnedMenuItem, TestAppContext, VisualTestContext,
     component::{
         WindowExt as _,
         input::{InputState, Position},
@@ -214,6 +214,63 @@ fn closing_other_tabs_asks_once_and_keeps_this_one(cx: &mut TestAppContext) {
 fn the_title_bar_says_the_name(cx: &mut TestAppContext) {
     let (_workbench, mut cx) = start(None, None, cx);
     assert!(cx.debug_bounds("name").is_some());
+}
+
+/// Windows moves the window with its title bar. If a press is not taken there,
+/// it never tells that the mouse was released, and the button does nothing.
+#[gpui_kit::test]
+fn the_buttons_of_the_title_bar_take_the_press(cx: &mut TestAppContext) {
+    let project = Project::new("title-bar");
+    let (_workbench, mut cx) = open(&project, cx);
+    cx.update(|window, cx| window.close_all_dialogs(cx));
+    cx.run_until_parked();
+    let taken = |name: &'static str, cx: &mut VisualTestContext| {
+        let position = cx.debug_bounds(name).expect(name).center();
+        cx.simulate_mouse_move(position, None, Modifiers::default());
+        let press = MouseDownEvent {
+            position,
+            button: MouseButton::Left,
+            click_count: 1,
+            ..Default::default()
+        };
+        cx.update(|window, cx| {
+            !window
+                .dispatch_event(press.to_platform_input(), cx)
+                .propagate
+        })
+    };
+    for name in ["title-target", "title-build", "title-upload", "title-run"] {
+        assert!(taken(name, &mut cx), "{name}");
+    }
+}
+
+#[gpui_kit::test]
+fn typing_replaces_the_suggested_search(cx: &mut TestAppContext) {
+    let project = Project::new("search-again");
+    let (workbench, mut cx) = open(&project, cx);
+    let field = |cx: &VisualTestContext| {
+        let input = workbench.read_with(cx, |w, cx| w.search.read(cx).input.clone());
+        input.read_with(cx, |input, _| input.value().to_string())
+    };
+    workbench.update_in(&mut cx, |w, window, cx| {
+        let editor = w.documents[0].editor.clone();
+        editor.update(cx, |editor, cx| editor.set_selected_range(0..2, cx));
+        w.search_project(window, cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(field(&cx).len(), 2);
+    cx.simulate_input("speed");
+    assert_eq!(field(&cx), "speed");
+    // The same without a selected word: the last search is replaced.
+    workbench.update_in(&mut cx, |w, window, cx| {
+        let editor = w.documents[0].editor.clone();
+        editor.update(cx, |editor, cx| editor.set_selected_range(0..0, cx));
+        w.search_project(window, cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(field(&cx), "speed");
+    cx.simulate_input("motor");
+    assert_eq!(field(&cx), "motor");
 }
 
 #[gpui_kit::test]
@@ -668,6 +725,85 @@ fn debugs_the_demo(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn writing_a_program_keeps_the_page(cx: &mut TestAppContext) {
+    let Some((project, _)) = debug_project("write") else {
+        return;
+    };
+    let (workbench, mut cx) = open(&project, cx);
+    workbench.update(&mut cx, |w, cx| {
+        assert!(w.mode == Mode::Edit);
+        w.session
+            .update(cx, |session, cx| session.write_program(cx));
+    });
+    let was_busy = std::cell::Cell::new(false);
+    wait(&workbench, &mut cx, "the program", |w, cx| {
+        assert!(w.mode == Mode::Edit);
+        let session = w.session.read(cx);
+        let is_busy = matches!(session.state(), api::State::Busy { .. });
+        was_busy.set(was_busy.get() || is_busy);
+        !session.is_writing()
+    });
+    assert!(was_busy.get());
+}
+
+#[gpui_kit::test]
+fn the_halted_line_stays_in_view_beside_the_debugger(cx: &mut TestAppContext) {
+    let project = Project::new("view");
+    let lines: Vec<_> = (1..=200).map(|line| format!("int v{line};")).collect();
+    fs::write(project.file("main.c"), lines.join("\n")).unwrap();
+    let (workbench, mut cx) = open(&project, cx);
+    let rows = |cx: &VisualTestContext| {
+        workbench.read_with(cx, |w, cx| {
+            let editor = w.documents[w.active].editor.read(cx);
+            editor.visible_row_range().unwrap()
+        })
+    };
+    cx.simulate_resize(gpui_kit::size(px(1200.), px(900.)));
+    cx.run_until_parked();
+    // Still seen without the panels of the debugger.
+    let row = rows(&cx).end - 3;
+    let place = api::Location {
+        file: project.file("main.c"),
+        line: row as u32 + 1,
+    };
+    workbench.update_in(&mut cx, |w, window, cx| {
+        w.session
+            .update(cx, |session, cx| session.show_stop(place, cx));
+        w.mode = Mode::Debug;
+        w.show_halted_line(window, cx);
+    });
+    cx.run_until_parked();
+    assert!(!rows(&cx).contains(&row), "{:?} {row}", rows(&cx));
+    for _ in 0..3 {
+        cx.update(|window, cx| window.simulate_next_frame(cx));
+        cx.run_until_parked();
+    }
+    assert!(rows(&cx).contains(&row), "{:?} {row}", rows(&cx));
+}
+
+#[gpui_kit::test]
+fn the_buttons_of_a_breakpoint_appear_under_the_pointer(cx: &mut TestAppContext) {
+    let project = Project::new("point-buttons");
+    let (workbench, mut cx) = open(&project, cx);
+    cx.simulate_resize(gpui_kit::size(px(1200.), px(900.)));
+    workbench.update_in(&mut cx, |w, window, cx| {
+        w.breakpoints.update(cx, |breakpoints, cx| {
+            breakpoints.toggle(&project.file("main.c"), 3);
+            cx.notify();
+        });
+        w.mode = Mode::Debug;
+        window.close_all_dialogs(cx);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let row = cx.debug_bounds("point-0").unwrap().center();
+    assert!(cx.debug_bounds("point-buttons-0").is_none());
+    cx.simulate_mouse_move(row, None, Modifiers::default());
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("point-buttons-0").is_some());
+}
+
+#[gpui_kit::test]
 fn stops_by_rules_and_variables(cx: &mut TestAppContext) {
     let Some((project, main)) = debug_project("rules") else {
         return;
@@ -1115,6 +1251,41 @@ fn shows_assembly_memory_and_stack(cx: &mut TestAppContext) {
         let result = &memory.read(cx).comparison;
         result.as_ref().is_some_and(|r| r.differences.is_empty())
     });
+}
+
+#[gpui_kit::test]
+fn tells_once_why_the_serial_port_does_not_open(cx: &mut TestAppContext) {
+    let project = Project::new("no-serial");
+    let folder = project.0.join("firmware/demo");
+    let mut file = project::Project::default();
+    file.debug.port = "socket://127.0.0.1:1".into();
+    file.save(&folder).unwrap();
+    let (workbench, mut cx) = open(&project, cx);
+    let told = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    cx.update(|_, cx| {
+        let (session, told) = (workbench.read(cx).session.clone(), told.clone());
+        cx.subscribe(&session, move |_, event, _| {
+            if let crate::debug::SessionEvent::Failed(why) = event {
+                told.borrow_mut().push(why.to_string());
+            }
+        })
+        .detach();
+    });
+    let mut press = |what: &str, count: usize| {
+        cx.update(|_, cx| {
+            let session = workbench.read(cx).session.clone();
+            session.update(cx, |session, cx| session.open_serial(cx));
+        });
+        wait(&workbench, &mut cx, what, |_, _| {
+            told.borrow().len() == count
+        });
+    };
+    // The event and the answer tell it, and the user reads it once.
+    press("the first failure", 1);
+    press("the second failure", 2);
+    // No port can be chosen, which only the answer tells.
+    std::fs::write(folder.join("blinkwright.toml"), "[debug").unwrap();
+    press("the failure without an event", 3);
 }
 
 /// A socket takes the place of the board.

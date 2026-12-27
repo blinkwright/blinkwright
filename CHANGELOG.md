@@ -4,6 +4,20 @@ Each release and what it brings to those who use Blinkwright. The text of a vers
 
 ## Next
 
+- **The buttons at the top of the window work on Windows.** **Build**, **Upload**, **Start debugging**, the steps and the button with the name of the board did nothing when they were clicked. Only the menus and the keys, such as F5, worked.
+- **A stop shows your line, not a header of the SDK.** With Zephyr and the nRF Connect SDK, the debugger stopped in `device.h` or `gpio.h` in place of `main.c`, because the compiler puts small functions into yours. **Step into** still goes into them.
+- **Step out of such a small function comes back to your line.** Before, the program ran away.
+- **Upload stays in Edit.** It changed to the page of the debugger, although nobody asked for it.
+- **The line where the program stopped is always in view**, also if the panels of the debugger take a part of the editor.
+- **No false errors in the headers of an SDK.** A look at one of them added up to 30 errors and warnings to the list of problems.
+- **The command line finds the files of the project from any folder**, such as `blinkwright -C my-project break add src/main.c:42`.
+- **No black windows on Windows.** Debugging the emulated chip opened an empty console in front of Blinkwright, and closing it ended the emulator. Writing a program with an ST-LINK, debugging an ESP32 and reading the options of Zephyr could show one for a moment.
+- **A serial port that does not open says why.** With several ports and none chosen, **Open** did nothing, without a word.
+- **Ports have their name only once** in the list of serial ports. On Windows, the list showed names such as `STLink (COM6) (COM6)`.
+- **A new project offers only boards that exist.** A board with the name `NONE` stood among the suggestions.
+- **Type at once to search for something else.** **Search in the project** proposes the selected word, and what you typed was added to its end.
+- **The installer says how long to wait** if a project was debugged a moment ago and Blinkwright still works in the background.
+
 - **Keep the build tools of a working project.** In *Project settings → What it needs*, choose **Save versions**. Blinkwright checks the tools before each build. **Keep offline** saves local copies of packages installed by Blinkwright, and **Restore missing** puts them back without a download. Projects without `blinkwright.lock` keep their usual settings.
 - **An interrupted memory search tells you where it stopped.** A disconnected probe could make it look as though the bytes were missing. **Find next** stops at the first match and can show a match in the first row of RAM without trying to read before it. Comparing memory with a file or the compiled program uses less memory on the computer.
 - **Two projects can no longer install modules into the same Zephyr workspace at once.** If another installation is in progress, Blinkwright asks you to wait. If it cannot undo a cancelled installation, it tells you which files to check.

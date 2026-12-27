@@ -8,16 +8,18 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** Write and navigate firmware without needing another editor.
 
-36 of 36 functions done, 0 in preview.
+36 of 37 functions done, 0 in preview.
 
 ### Work to do
 
-1. Look at the menus and at everyday editing on a computer with Linux of its own. So far only a virtual machine was used.
-2. Names for screen readers on all buttons and fields.
+1. **New Window** in the File menu and in Open Recent, so that two firmwares on two boards can be debugged beside each other on each system. Settings and the list of recent projects are then read again before they are saved, because now the last window that saves wins.
+2. Look at the menus and at everyday editing on a computer with Linux of its own. So far only a virtual machine was used.
+3. Names for screen readers on all buttons and fields.
 
 ### Functions
 
 - [x] Open any folder, with a list of recent ones
+- [ ] Several projects at once, each in a window of its own
 - [x] Page of a project without open files, with its files in Edit and the ways to start in Debug
 - [x] Start page with the logo and the recent projects, also in File → Open Recent
 - [x] Open a folder by dropping it on the window or, on macOS, on the icon of the app

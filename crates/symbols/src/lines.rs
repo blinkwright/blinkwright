@@ -105,6 +105,29 @@ impl Program {
         function.inlined.iter().filter(around).count()
     }
 
+    /// How many of them begin exactly there. Nothing of these ran yet, so for
+    /// the user the program is still at the line that calls them.
+    pub fn inline_begins(&self, address: u32) -> usize {
+        let Some(function) = self.function_at(address) else {
+            return 0;
+        };
+        let around = |i: &&crate::Inlined| i.ranges.iter().any(|r| r.contains(&address));
+        let begins = |i: &&crate::Inlined| i.ranges.first().is_some_and(|r| r.start == address);
+        let inlined = function.inlined.iter().rev().filter(around);
+        inlined.take_while(begins).count()
+    }
+
+    /// The line at an address, without the innermost `hidden` inlined functions.
+    pub fn outer_location(&self, address: u32, hidden: usize) -> Option<Location> {
+        let function = self.function_at(address);
+        let around = |i: &&crate::Inlined| i.ranges.iter().any(|r| r.contains(&address));
+        let inlined = function.into_iter().flat_map(|f| f.inlined.iter().rev());
+        match hidden.checked_sub(1) {
+            Some(last) => inlined.filter(around).nth(last)?.call.clone(),
+            None => self.location(address),
+        }
+    }
+
     /// Where the next line starts, going down through the code from an address
     /// to the end of its function.
     pub fn next_line(&self, address: u32) -> Option<u32> {

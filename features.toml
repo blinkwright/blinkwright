@@ -16,6 +16,7 @@ id = "editor"
 name = "Editor"
 goal = "Write and navigate firmware without needing another editor."
 work = [
+  "**New Window** in the File menu and in Open Recent, so that two firmwares on two boards can be debugged beside each other on each system. Settings and the list of recent projects are then read again before they are saved, because now the last window that saves wins.",
   "Look at the menus and at everyday editing on a computer with Linux of its own. So far only a virtual machine was used.",
   "Names for screen readers on all buttons and fields.",
 ]
@@ -135,6 +136,7 @@ work = [
 name = "Files and workspace"
 features = [
   { id = "open-folder", step = "editor", status = "done", proof = "edits_and_saves_a_file", name = "Open any folder, with a list of recent ones" },
+  { id = "project-windows", step = "editor", name = "Several projects at once, each in a window of its own", note = "Works if Blinkwright is started twice: a NUCLEO-F401RE and an nRF54L15-DK were debugged at the same time on Windows. A command for it is missing, and the windows do not share changed settings yet" },
   { id = "project-page", step = "editor", status = "done", proof = "offers_the_last_file_and_how_to_debug", name = "Page of a project without open files, with its files in Edit and the ways to start in Debug" },
   { id = "start-page", step = "editor", status = "done", proof = "starts_with_the_recent_projects", name = "Start page with the logo and the recent projects, also in File → Open Recent" },
   { id = "drop-folder", step = "editor", status = "done", proof = "opens_a_dropped_folder", name = "Open a folder by dropping it on the window or, on macOS, on the icon of the app" },

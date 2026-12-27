@@ -173,6 +173,14 @@ pub struct PicoBoard {
     pub chip: &'static str,
 }
 
+impl PicoBoard {
+    /// Whether it can be offered. `none` of the SDK describes no board and no
+    /// pins, for projects that bring their own.
+    pub fn is_real(&self) -> bool {
+        self.id != "none"
+    }
+}
+
 /// The one that the user chose, or else the first. A wrong choice is not
 /// replaced by another copy.
 pub fn pico_sdk() -> Option<PathBuf> {

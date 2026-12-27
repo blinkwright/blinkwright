@@ -51,10 +51,7 @@ pub fn list() -> io::Result<Vec<PortInfo>> {
             let short = port.port_name.rsplit('/').next();
             let short = short.unwrap_or_default().trim_start_matches("cu.");
             PortInfo {
-                name: match product {
-                    Some(product) => format!("{product} ({short})"),
-                    None => short.to_owned(),
-                },
+                name: full_name(product, short),
                 id: port.port_name,
                 usb,
                 esp,
@@ -64,6 +61,15 @@ pub fn list() -> io::Result<Vec<PortInfo>> {
         .collect();
     ports.sort_by_key(|port| (!port.usb, port.id.clone()));
     Ok(ports)
+}
+
+/// Windows already puts the name of the port behind that of the product.
+fn full_name(product: Option<String>, short: &str) -> String {
+    match product {
+        Some(product) if product.ends_with(&format!("({short})")) => product,
+        Some(product) => format!("{product} ({short})"),
+        None => short.to_owned(),
+    }
 }
 
 /// Whether to say that somebody listens. Chips with USB of their own, such as
@@ -296,6 +302,14 @@ mod tests {
     use std::net::TcpListener;
 
     use super::*;
+
+    #[test]
+    fn names_a_port_once() {
+        let name = |product: &str, short| full_name(Some(product.into()), short);
+        assert_eq!(name("STLink (COM6)", "COM6"), "STLink (COM6)");
+        assert_eq!(name("STLink", "ttyACM0"), "STLink (ttyACM0)");
+        assert_eq!(full_name(None, "COM3"), "COM3");
+    }
 
     #[test]
     fn reads_the_format_of_a_port() {

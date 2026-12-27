@@ -24,6 +24,7 @@ mod fresh;
 mod heap;
 mod identify;
 mod images;
+mod inlined;
 mod loaders;
 mod mcuboot;
 mod memory;

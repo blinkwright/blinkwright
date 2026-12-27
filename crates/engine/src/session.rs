@@ -67,6 +67,9 @@ pub(crate) struct Session {
     pub(crate) explanation: Vec<String>,
     /// The answer of the breakpoints where the core stands.
     pub(crate) judged: Option<(u32, bool)>,
+    /// Where the core stands, and how many inlined functions that begin there
+    /// the user does not see yet.
+    pub(crate) hidden: (u32, usize),
     /// When the program last passed a breakpoint without stopping.
     pub(crate) passed: Option<Instant>,
     /// Breakpoints of a step, removed when the core halts.
@@ -182,6 +185,7 @@ impl Session {
             features_read: 0,
             explanation: Vec::new(),
             judged: None,
+            hidden: (0, 0),
             passed: None,
             temporary: Vec::new(),
             stepping_core: 0,
@@ -588,9 +592,22 @@ impl Session {
 
     /// Describes where the core stands.
     pub(crate) fn stopped(&mut self, program: &Program, reason: Reason) -> Result<()> {
+        let pc = self.core.pc()?;
+        let hidden = self.not_begun(program, pc, reason);
+        self.stopped_in(program, reason, hidden)
+    }
+
+    /// The same without the innermost `hidden` inlined functions.
+    pub(crate) fn stopped_in(
+        &mut self,
+        program: &Program,
+        reason: Reason,
+        hidden: usize,
+    ) -> Result<()> {
         self.changed();
         self.selected = None;
         let pc = self.core.pc()?;
+        self.hidden = (pc, hidden);
         let mut explanation =
             fault::explain(&mut self.core, self.traps.contains(&pc)).unwrap_or_default();
         let faulty = !explanation.is_empty();
@@ -705,11 +722,13 @@ impl Session {
         if self.frames.is_none() {
             let pc = self.core.pc()?;
             let is_arm = self.core.architecture == Architecture::Arm;
-            let frames = if self.traps.contains(&pc) && !is_arm {
+            let mut frames = if self.traps.contains(&pc) && !is_arm {
                 program.unwind(&mut fault::Crashed::new(&mut self.core))
             } else {
                 program.unwind(&mut self.core)
             };
+            let hidden = self.hidden_at(pc).min(frames.len().saturating_sub(1));
+            frames.drain(..hidden);
             self.frames = Some(frames);
         }
         Ok(self.frames.as_deref().unwrap_or_default())

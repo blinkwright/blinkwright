@@ -68,6 +68,14 @@ kill $guard
 fn command(program: &Path) -> Command {
     let mut command = Command::new(program);
     command.stdin(Stdio::null());
+    // The engine of the window has no console. Windows would open a black one
+    // for the program.
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt as _;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
     command
 }
 
@@ -137,13 +145,19 @@ mod job {
 #[cfg(all(test, windows))]
 mod tests_of_windows {
     use std::{
-        env, fs, process, thread,
+        env, fs,
+        os::windows::process::CommandExt as _,
+        process, thread,
         time::{Duration, Instant},
     };
+
+    use windows_sys::Win32::System::Console::GetConsoleWindow;
 
     use super::*;
 
     const FILE: &str = "BLINKWRIGHT_TEST_CRASH";
+    const CONSOLE: &str = "BLINKWRIGHT_TEST_CONSOLE";
+    const DETACHED_PROCESS: u32 = 0x0000_0008;
 
     fn ping() -> Process {
         let root = env::var("SystemRoot").unwrap();
@@ -168,6 +182,47 @@ mod tests_of_windows {
             fs::write(file, process.0.id().to_string()).unwrap();
             process::abort();
         }
+    }
+
+    /// Tells whether it has a console that can be seen, if asked.
+    #[test]
+    fn tells_of_its_console_if_asked() {
+        if let Some(file) = env::var_os(CONSOLE) {
+            // SAFETY: It only returns a handle, which is not used.
+            let has_window = !unsafe { GetConsoleWindow() }.is_null();
+            fs::write(file, has_window.to_string()).unwrap();
+        }
+    }
+
+    /// Stands for the engine of the window, which has no console.
+    #[test]
+    fn starts_a_program_if_asked() {
+        if env::var_os(CONSOLE).is_some() {
+            let own = env::current_exe().unwrap();
+            let test = "process::tests_of_windows::tells_of_its_console_if_asked";
+            let mut process = Process::start(&own, &["--exact".into(), test.into()]).unwrap();
+            while process.is_running() {
+                thread::sleep(Duration::from_millis(10));
+            }
+        }
+    }
+
+    #[test]
+    fn opens_no_window_for_a_program() {
+        let file = env::temp_dir().join(format!("blinkwright-console-{}", process::id()));
+        let ended = Command::new(env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "process::tests_of_windows::starts_a_program_if_asked",
+            ])
+            .env(CONSOLE, &file)
+            .creation_flags(DETACHED_PROCESS)
+            .output()
+            .unwrap();
+        assert!(ended.status.success());
+        let has_window = fs::read_to_string(&file).unwrap();
+        fs::remove_file(&file).unwrap();
+        assert_eq!(has_window, "false");
     }
 
     #[test]

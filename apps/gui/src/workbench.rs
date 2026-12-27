@@ -3025,7 +3025,9 @@ impl Workbench {
                 }
             }
             SessionEvent::Place => {
-                if *self.session.read(cx).state() != State::Disconnected {
+                let session = self.session.read(cx);
+                // Nobody asked for the debugger to write a program.
+                if *session.state() != State::Disconnected && !session.is_writing() {
                     self.mode = Mode::Debug;
                 }
                 self.show_halted_line(window, cx);
@@ -3062,9 +3064,22 @@ impl Workbench {
             && let Some(document) = self.front()
         {
             document.show(Position::new(row as u32, 0), 0, window, cx);
+            // The panels of the debugger can take a part of the editor, which it
+            // knows only after the next picture.
+            cx.on_next_frame(window, |_, window, cx| {
+                cx.on_next_frame(window, |this, _, cx| this.keep_halted_line_in_view(cx));
+            });
         }
         self.update_halted_line(cx);
         cx.notify();
+    }
+
+    fn keep_halted_line_in_view(&self, cx: &mut Context<Self>) {
+        if let Some((path, row)) = self.halted_place(cx)
+            && let Some(document) = self.front().filter(|document| document.is(&path))
+        {
+            document.bring_into_view(row, cx);
+        }
     }
 
     fn update_halted_line(&mut self, cx: &mut Context<Self>) {

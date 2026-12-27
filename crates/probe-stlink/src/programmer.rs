@@ -3,7 +3,7 @@
 use std::{
     ffi::OsString,
     path::{Path, PathBuf},
-    process::{Command, Stdio},
+    process::Stdio,
 };
 
 use probe::{Error, Interface, Options, Result, external, image};
@@ -29,7 +29,7 @@ pub fn check_probe(
     share: bool,
 ) -> Result<()> {
     let list = |what: &str| {
-        let output = Command::new(program)
+        let output = tools::background(program)
             .args(["-l", what])
             .args(share.then_some("shared"))
             .stdin(Stdio::null())
@@ -123,7 +123,7 @@ pub fn option_arguments(changes: &[(String, u32)]) -> Result<Vec<OsString>> {
 }
 
 pub fn run(program: &Path, serial: &str, options: &Options, work: &[OsString]) -> Result<()> {
-    let output = Command::new(program)
+    let output = tools::background(program)
         .args(arguments(serial, options))
         .args(work)
         .stdin(Stdio::null())

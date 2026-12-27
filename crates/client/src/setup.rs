@@ -265,7 +265,7 @@ pub(crate) fn rights(vendor: &str) -> Option<Check> {
 /// script or an assistant gives.
 pub enum Target {
     Starter(&'static Starter),
-    Zephyr(ZephyrBoard),
+    Zephyr(Box<ZephyrBoard>),
 }
 
 /// Boards of ST, Raspberry Pi and Zephyr are all found in the same way.
@@ -276,7 +276,9 @@ pub fn target(folder: &Path, id: &str) -> Result<Target, String> {
     };
     let mut boards = all_zephyr_boards(folder).into_iter();
     let board = boards.find(|board| board.id == id);
-    board.map(Target::Zephyr).ok_or(why)
+    board
+        .map(|board| Target::Zephyr(Box::new(board)))
+        .ok_or(why)
 }
 
 impl Target {
@@ -327,7 +329,7 @@ impl Target {
             Self::Zephyr(board) if named.is_empty() => {
                 options.zephyr_board.clone_from(&board.id);
                 options.blink |= board.has_led;
-                (project::starter("zephyr")?, Some(board.clone()))
+                (project::starter("zephyr")?, Some((**board).clone()))
             }
             Self::Zephyr(_) => return Err("Name only one board.".into()),
         };

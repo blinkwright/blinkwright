@@ -65,7 +65,7 @@ enum Listed {
 }
 
 pub struct SearchPanel {
-    input: Entity<InputState>,
+    pub(crate) input: Entity<InputState>,
     folder: PathBuf,
     files: Arc<Vec<PathBuf>>,
     rows: Arc<Vec<Row>>,
@@ -140,13 +140,15 @@ impl SearchPanel {
         self.files = Arc::new(files);
     }
 
-    /// Puts the cursor in the field, with the selected text of the editor.
+    /// Puts the cursor in the field, with the selected text of the editor. What
+    /// the user types takes its place.
     pub fn focus(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
         self.input.update(cx, |input, cx| {
             if !text.is_empty() && !text.contains('\n') {
                 input.set_value(text, window, cx);
             }
             input.focus(window, cx);
+            input.select_all(window, cx);
         });
         // Setting the text does not count as a change by the user.
         self.start(cx);

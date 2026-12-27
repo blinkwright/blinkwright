@@ -40,10 +40,11 @@ pub(crate) enum Goal {
 
 #[derive(Clone, Debug)]
 pub(crate) struct LineStep {
-    into: bool,
+    kind: StepKind,
     line: Option<Location>,
     /// Start of the function.
     function: Option<u32>,
+    /// How many inlined functions the user was in.
     depth: usize,
     /// Where the function returns to.
     caller: Option<u32>,
@@ -103,27 +104,37 @@ impl Session {
             StepKind::Out => self.step_out(program),
             StepKind::Over | StepKind::Into => {
                 let pc = self.core.pc()?;
-                let line = program.location(pc);
-                if line.is_none() {
+                let hidden = self.hidden_at(pc);
+                if program.location(pc).is_none() {
                     return self.step_instruction(program);
                 }
-                let step = LineStep {
-                    into: kind == StepKind::Into,
-                    line,
-                    function: program.function_range(pc).map(|range| range.start),
-                    depth: program.inline_depth(pc),
-                    caller: self.caller(program)?,
-                    stack: self.core.sp()?,
-                    count: 0,
-                    waits: None,
-                    moved: false,
-                };
-                self.goal = Some(Goal::Line(step));
-                self.remember_contents(program);
-                self.advance(program)?;
-                Ok(())
+                if kind == StepKind::Into && hidden > 0 {
+                    // The core is there already.
+                    return self.stopped_in(program, Reason::Step, hidden - 1);
+                }
+                self.step_lines(program, kind)
             }
         }
+    }
+
+    fn step_lines(&mut self, program: &Program, kind: StepKind) -> Result<()> {
+        let pc = self.core.pc()?;
+        let hidden = self.hidden_at(pc);
+        let step = LineStep {
+            kind,
+            line: program.outer_location(pc, hidden),
+            function: program.function_range(pc).map(|range| range.start),
+            depth: program.inline_depth(pc).saturating_sub(hidden),
+            caller: self.caller(program)?,
+            stack: self.core.sp()?,
+            count: 0,
+            waits: None,
+            moved: false,
+        };
+        self.goal = Some(Goal::Line(step));
+        self.remember_contents(program);
+        self.advance(program)?;
+        Ok(())
     }
 
     fn step_instruction(&mut self, program: &Program) -> Result<()> {
@@ -148,6 +159,11 @@ impl Session {
     }
 
     fn step_out(&mut self, program: &Program) -> Result<()> {
+        let pc = self.core.pc()?;
+        if program.inline_depth(pc) > self.hidden_at(pc) {
+            // No instruction returns from it.
+            return self.step_lines(program, StepKind::Out);
+        }
         let Some(caller) = self.caller(program)? else {
             return error("no function has called this one");
         };
@@ -259,7 +275,7 @@ impl Session {
             return Ok(run_to(vec![pc + length]));
         }
         if let Some(length) = call_length(core, instruction)
-            && !step.into
+            && step.kind != StepKind::Into
         {
             return Ok(run_to(vec![pc + length]));
         }
@@ -279,7 +295,7 @@ impl Session {
     }
 
     /// Decides whether a step ends here.
-    fn judge(&mut self, program: &Program, step: &LineStep) -> Result<Next> {
+    fn judge(&mut self, program: &Program, step: &mut LineStep) -> Result<Next> {
         let pc = self.core.pc()?;
         if Some(pc) == step.caller {
             return Ok(Next::Done(Reason::Step));
@@ -295,8 +311,21 @@ impl Session {
         if new_line && self.has_breakpoint(pc) && self.stops_at(program, pc) {
             return Ok(Next::Done(Reason::Breakpoint));
         }
-        let deeper = !step.into && program.inline_depth(pc) > step.depth;
-        Ok(if new_line && !deeper && program.starts_statement(pc) {
+        let begins = program.inline_begins(pc);
+        let depth = program.inline_depth(pc).saturating_sub(begins);
+        if step.kind == StepKind::Out {
+            return Ok(if depth < step.depth {
+                Next::Done(Reason::Step)
+            } else {
+                Next::Continue
+            });
+        }
+        // The next inlined function is not the one that it has left.
+        step.depth = step.depth.min(depth);
+        let deeper = step.kind == StepKind::Over && depth > step.depth;
+        let starts = begins > 0 || program.starts_statement(pc);
+        let new_line = program.outer_location(pc, begins) != step.line;
+        Ok(if new_line && !deeper && starts {
             Next::Done(Reason::Step)
         } else {
             Next::Continue
@@ -306,7 +335,7 @@ impl Session {
     /// The core is in a function that was called.
     fn entered(&mut self, program: &Program, step: &LineStep, pc: u32) -> Result<Next> {
         let stack = self.core.sp()?;
-        if step.into
+        if step.kind == StepKind::Into
             && let Some(function) = program.function_range(pc)
             && program.location(pc).is_some()
         {

@@ -135,7 +135,8 @@ static GENERATED: LazyLock<Vec<Starter>> = LazyLock::new(|| {
     let chips = chips.map(|chip| hal(chip.id.as_str(), chip.label.as_str(), chip, None));
     let boards = hal::boards().iter();
     let boards = boards.map(|one| hal(&one.id, &one.label, one.chip, Some(one)));
-    let pico = tools::known_pico_boards().iter().map(|one| {
+    let pico = tools::known_pico_boards().iter();
+    let pico = pico.filter(|one| one.is_real()).map(|one| {
         Some(Starter {
             id: &one.id,
             label: &one.id,
@@ -876,6 +877,16 @@ pub(crate) fn validate_defines(defines: &[String]) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn offers_only_boards_that_exist() {
+        let offered: Vec<_> = starters().map(|one| one.id).collect();
+        assert!(offered.contains(&"pico2"));
+        assert!(!offered.contains(&"none"), "a file of the Pico SDK");
+        // A project that names it still finds its chip.
+        assert!(tools::known_pico_boards().iter().any(|one| !one.is_real()));
+    }
+
     #[test]
     fn rejects_invalid_customization_before_creating_a_folder() {
         let root = crate::tests::folder("create-options");

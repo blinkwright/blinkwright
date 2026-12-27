@@ -263,7 +263,12 @@ impl Assistant {
                 if version.is_some_and(|version| version != file.version) {
                     return;
                 }
-                if diagnostics.is_empty() {
+                let project = self.clangd.as_ref().map(|clangd| clangd.folder.as_path());
+                let build = self.build_information.as_deref().and_then(Path::parent);
+                let build = build.filter(|build| Some(*build) != project);
+                if diagnostics.is_empty()
+                    || is_not_own(&path, tools::tools_folder().as_deref(), build)
+                {
                     self.problems.remove(&path);
                 } else {
                     self.problems.insert(path.clone(), diagnostics);
@@ -980,9 +985,33 @@ impl DefinitionProvider for Provider {
     }
 }
 
+/// Files of an SDK and those that a build made. Alone, most of their headers do
+/// not compile, so clangd finds errors that nobody can or has to correct.
+fn is_not_own(path: &Path, tools: Option<&Path>, build: Option<&Path>) -> bool {
+    [tools, build]
+        .into_iter()
+        .flatten()
+        .any(|folder| path.starts_with(folder))
+}
+
 #[cfg(test)]
 mod tests {
-    use super::starts_suggestions;
+    use super::{is_not_own, starts_suggestions};
+    use std::path::Path;
+
+    #[test]
+    fn headers_of_an_sdk_have_no_problems() {
+        let (tools, build) = (Path::new("/home/.tools"), Path::new("/app/build/app"));
+        let is_not_own = |path: &str| is_not_own(Path::new(path), Some(tools), Some(build));
+        assert!(is_not_own(
+            "/home/.tools/ncs/zephyr/include/zephyr/device.h"
+        ));
+        assert!(is_not_own(
+            "/app/build/app/zephyr/include/generated/device.h"
+        ));
+        assert!(!is_not_own("/app/src/main.c"));
+        assert!(!is_not_own("/common/main.h"));
+    }
 
     #[test]
     fn suggestions_start_at_names_and_members() {

@@ -618,6 +618,7 @@ pub(crate) fn boards(folder: &Path, compiler: Option<&Path>) -> Result<Vec<Board
         let sdk = tools::pico_sdk().ok_or_else(tools::missing_pico_sdk)?;
         let boards = tools::pico_boards(&sdk)
             .into_iter()
+            .filter(tools::PicoBoard::is_real)
             .map(|board| BoardEntry {
                 id: board.id,
                 name: board.chip.split('_').next().unwrap_or_default().into(),
