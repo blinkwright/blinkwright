@@ -147,6 +147,10 @@ pub enum State {
     /// Connecting or writing the program.
     Busy {
         action: String,
+        /// Debugging follows. Otherwise the program is only written, or the
+        /// chip erased.
+        #[serde(default)]
+        debugs: bool,
     },
     Running,
     Halted(Stop),

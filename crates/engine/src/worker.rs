@@ -105,6 +105,8 @@ pub(crate) struct Worker {
     profile_changed: bool,
     /// Other tools write the program.
     writing: bool,
+    /// Whether the newest connection is for debugging.
+    debugs: bool,
     /// Failed requests in a row.
     failures: u32,
     next_poll: Instant,
@@ -180,6 +182,7 @@ impl Worker {
             last_build_failed: false,
             profile_changed: false,
             writing: false,
+            debugs: false,
             failures: 0,
             next_poll: now,
             next_log: now,
@@ -539,6 +542,7 @@ impl Worker {
         if self.writing {
             return State::Busy {
                 action: WRITING.into(),
+                debugs: false,
             };
         }
         let session = self.session.as_ref();
@@ -834,6 +838,7 @@ impl Worker {
             ));
         }
         self.end_session();
+        self.debugs = false;
         self.busy("Erasing the flash");
         let result = self
             .open_to_erase(&project)
@@ -1006,8 +1011,8 @@ impl Worker {
     }
 
     fn busy(&mut self, action: &str) {
-        let action = action.to_owned();
-        self.tell(&Event::State(State::Busy { action }));
+        let (action, debugs) = (action.to_owned(), self.debugs);
+        self.tell(&Event::State(State::Busy { action, debugs }));
     }
 
     fn session(&mut self) -> Result<(&mut Session, &Program)> {
@@ -1607,6 +1612,7 @@ impl Worker {
                          changed",
                     );
                 }
+                self.debugs = true;
                 self.busy(if plan.erases {
                     "Erasing the flash and changing the option bytes"
                 } else {
@@ -2075,6 +2081,7 @@ impl Worker {
         }
         let mut other = false;
         self.failures = 0;
+        self.debugs = stop;
         self.busy("Connecting");
         let files = match (&file, write) {
             (Some(file), true) => self.images_to_write(&project, file),
@@ -2099,10 +2106,7 @@ impl Worker {
                 session.connection.device.as_deref(),
                 &project.chip(&self.folder),
             )?;
-            let event = Event::State(State::Busy {
-                action: WRITING.into(),
-            });
-            self.tell(&event);
+            self.busy(WRITING);
             let program = &self.program;
             let slots = project::zephyr::slots::slots(&project.output_folder(&self.folder));
             let cancelled = session.program(&files, &slots)?;

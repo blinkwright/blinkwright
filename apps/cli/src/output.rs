@@ -586,7 +586,7 @@ pub fn actions(actions: &[Action]) -> String {
 pub fn state(state: &State) -> String {
     match state {
         State::Disconnected => "Not connected".into(),
-        State::Busy { action } => action.clone(),
+        State::Busy { action, .. } => action.clone(),
         State::Running => "Running".into(),
         State::Halted(stop) => stopped(stop),
     }

@@ -4,6 +4,7 @@
 use std::{
     io::{self, Read, Write},
     net::TcpStream,
+    path::Path,
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -38,6 +39,7 @@ pub fn list() -> io::Result<Vec<PortInfo>> {
         .into_iter()
         // macOS has each port twice. This one waits for a modem.
         .filter(|port| !port.port_name.starts_with("/dev/tty.") || !cfg!(target_os = "macos"))
+        .filter(|port| has_hardware(Path::new("/sys/class/tty"), &port.port_name))
         .map(|port| {
             let (usb, esp, product, serial_number) = match &port.port_type {
                 SerialPortType::UsbPort(usb) => (
@@ -61,6 +63,14 @@ pub fn list() -> io::Result<Vec<PortInfo>> {
         .collect();
     ports.sort_by_key(|port| (!port.usb, port.id.clone()));
     Ok(ports)
+}
+
+/// Linux has 32 ports of old computers, `ttyS0` to `ttyS31`, also without any.
+/// Those that nobody built in have the type 0.
+fn has_hardware(system: &Path, port: &str) -> bool {
+    let name = port.rsplit('/').next().unwrap_or_default();
+    let kind = std::fs::read_to_string(system.join(name).join("type"));
+    !kind.is_ok_and(|kind| kind.trim() == "0")
 }
 
 /// Windows already puts the name of the port behind that of the product.
@@ -302,6 +312,22 @@ mod tests {
     use std::net::TcpListener;
 
     use super::*;
+
+    #[test]
+    fn leaves_out_ports_without_hardware() {
+        let system = std::env::temp_dir().join(format!("blinkwright-tty-{}", std::process::id()));
+        for (name, kind) in [("ttyS0", "4\n"), ("ttyS1", "0\n")] {
+            std::fs::create_dir_all(system.join(name)).unwrap();
+            std::fs::write(system.join(name).join("type"), kind).unwrap();
+        }
+        let is_there = |port| has_hardware(&system, port);
+        assert!(is_there("/dev/ttyS0"));
+        assert!(!is_there("/dev/ttyS1"));
+        // Those on USB have no type, and neither have those of other systems.
+        assert!(is_there("/dev/ttyACM0"));
+        assert!(is_there("COM3"));
+        std::fs::remove_dir_all(system).unwrap();
+    }
 
     #[test]
     fn names_a_port_once() {

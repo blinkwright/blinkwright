@@ -1272,6 +1272,17 @@ fn writes_a_program_without_debugging() {
         return;
     };
     debugger.call(WriteProgram {});
+    // The window goes to the debugger only if debugging follows.
+    let mut purposes = Vec::new();
+    debugger.event(|event| {
+        if let Event::State(State::Busy { debugs, .. }) = event {
+            purposes.push(debugs);
+            return None;
+        }
+        let is_end = event == Event::State(State::Disconnected) && !purposes.is_empty();
+        is_end.then_some(())
+    });
+    assert!(!purposes.contains(&true), "{purposes:?}");
     assert_eq!(debugger.call(GetStatus {}).state, State::Disconnected);
 
     // A bootloader that is not there, and one in the place of the program.

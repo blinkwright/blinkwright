@@ -735,15 +735,25 @@ fn writing_a_program_keeps_the_page(cx: &mut TestAppContext) {
         w.session
             .update(cx, |session, cx| session.write_program(cx));
     });
-    let was_busy = std::cell::Cell::new(false);
     wait(&workbench, &mut cx, "the program", |w, cx| {
         assert!(w.mode == Mode::Edit);
-        let session = w.session.read(cx);
-        let is_busy = matches!(session.state(), api::State::Busy { .. });
-        was_busy.set(was_busy.get() || is_busy);
-        !session.is_writing()
+        !w.session.read(cx).is_writing()
     });
-    assert!(was_busy.get());
+}
+
+/// The answer can arrive before the events, so only they can tell what follows.
+#[gpui_kit::test]
+fn only_debugging_opens_its_page(cx: &mut TestAppContext) {
+    let (workbench, mut cx) = open(&Project::new("purpose"), cx);
+    for (debugs, mode) in [(false, Mode::Edit), (true, Mode::Debug)] {
+        let action = "Connecting".into();
+        let event = api::Event::State(api::State::Busy { action, debugs });
+        workbench.update(&mut cx, |w, cx| {
+            w.session
+                .update(cx, |session, cx| session.receive(event, cx));
+        });
+        assert!(workbench.read_with(&cx, |w, _| w.mode == mode));
+    }
 }
 
 #[gpui_kit::test]

@@ -193,7 +193,7 @@ impl Workbench {
                 "Building".to_owned(),
                 "The messages of the compiler are below.".to_owned(),
             ),
-            State::Busy { action } => (action.clone(), String::new()),
+            State::Busy { action, .. } => (action.clone(), String::new()),
             State::Disconnected if !project.has_target() => {
                 actions.push(self.settings_card("Choose the chip", "And the probe.", cx));
                 (

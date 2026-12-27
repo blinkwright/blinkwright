@@ -62,7 +62,7 @@ impl Workbench {
         }
         match session.state() {
             State::Disconnected => (theme.success, String::new()),
-            State::Busy { action } => (theme.warning, action.clone()),
+            State::Busy { action, .. } => (theme.warning, action.clone()),
             State::Running => (theme.success, "Running".into()),
             State::Halted(stop) => {
                 let (color, text) = match stop.reason {

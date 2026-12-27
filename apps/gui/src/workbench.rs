@@ -3025,9 +3025,13 @@ impl Workbench {
                 }
             }
             SessionEvent::Place => {
-                let session = self.session.read(cx);
                 // Nobody asked for the debugger to write a program.
-                if *session.state() != State::Disconnected && !session.is_writing() {
+                let debugs = match self.session.read(cx).state() {
+                    State::Disconnected => false,
+                    State::Busy { debugs, .. } => *debugs,
+                    State::Running | State::Halted(_) => true,
+                };
+                if debugs {
                     self.mode = Mode::Debug;
                 }
                 self.show_halted_line(window, cx);

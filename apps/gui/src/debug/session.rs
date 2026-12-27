@@ -468,7 +468,7 @@ impl Session {
         cx.notify();
     }
 
-    fn receive(&mut self, event: Event, cx: &mut Context<Self>) {
+    pub(crate) fn receive(&mut self, event: Event, cx: &mut Context<Self>) {
         match event {
             Event::State(state) => self.state_changed(state, cx),
             Event::Breakpoints(breakpoints) => self.show_breakpoints(breakpoints, cx),
@@ -982,6 +982,7 @@ impl Session {
         }
         self.state = State::Busy {
             action: "Connecting".into(),
+            debugs: true,
         };
         self.ask(
             Connect { program: write },
