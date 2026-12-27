@@ -45,7 +45,7 @@ Windows 11, without the rights of an administrator.
 - STM32CubeMX and STM32CubeMX2 created projects, which were built. One of STM32CubeMX ran on its board, and one of STM32CubeMX2 on a NUCLEO-C5A3ZG, with breakpoints, steps and variables.
 - `blinkwright find-target` recognised a NUCLEO-F401RE, an ESP32-C6 and the nRF54L15 of a DK at the same time, while their programs ran.
 - A HAL project for the NUCLEO-F401RE sent text over its serial port with ST's driver.
-- HAL projects for the STM32F4 with the drivers 1.29.0, which are recommended now, were built for each header of the family, but not run on a board. Those with 1.28.3 ran.
+- HAL projects for the STM32F4 with the drivers 1.29.0, which are recommended now, were built for each header of the family. One ran on a NUCLEO-F401RE: the light, a timer with its interrupt and the serial port with ST's drivers, and it passed the checks of `test-board`.
 - HAL projects for four families were changed to other versions of ST's drivers and built, but not run on a board.
 
 ## Tried on Linux
