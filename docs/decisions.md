@@ -499,4 +499,6 @@ Keep direct USB debug and ST's installed CLI for STM32 programming with verifica
 - **The other copies stay.** They belong to other programs, such as Xcode or STM32CubeIDE, so Blinkwright never offers to delete them.
 - **Only the copy of the chosen program moves forward** in the search path of a build. All others, such as Python, keep the order of the user.
 - **A build folder with another compiler begins anew by itself.** To ask would help nobody: who chose a compiler wants it used, and only generated files are made again.
-- **SDKs are not a part of this.** A project names its version of Zephyr, and the Pico SDK and ESP-IDF of the user are still used first.
+- **ESP-IDF and the Pico SDK follow the same rule**, with the same menu. Only Zephyr does not: there each project names its version, and several of them stand side by side.
+- **Programs are under Tools, SDKs and drivers under Packages, and nothing is in both.** The same line in two places made people look for a difference.
+- **Who installs a version wants it.** The installation ends an older choice, and removing the chosen copy makes the choice automatic again.

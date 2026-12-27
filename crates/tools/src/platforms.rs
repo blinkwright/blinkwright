@@ -79,12 +79,6 @@ type Progress<'a> = &'a mut dyn FnMut(u64) -> bool;
 pub(crate) const ZEPHYR_SIZE: u64 = 500 * MB;
 pub(crate) const IDF_TOTAL: u64 = 1_100 * MB;
 
-/// The folder of an installation by Blinkwright.
-pub(crate) fn own(id: &str) -> Option<PathBuf> {
-    let folder = install::tools_folder()?.join(id);
-    folder.join(COMPLETE).is_file().then_some(folder)
-}
-
 /// Whether nothing of a package is missing. Others are put in place at once.
 pub(crate) fn is_finished(folder: &Path, kind: &str) -> bool {
     !["ncs", "zephyr", "esp-idf"].contains(&kind) || folder.join(COMPLETE).is_file()
@@ -112,9 +106,12 @@ fn installed_in(tools: &Path, kind: &str) -> Vec<PathBuf> {
     folders
 }
 
-pub(crate) fn own_idf() -> Option<(PathBuf, PathBuf)> {
-    let folder = own(IDF)?;
-    Some((folder.join("esp-idf"), idf_tools(&folder)))
+/// ESP-IDF of Blinkwright and the folder with its compilers, newest first.
+pub(crate) fn own_idfs() -> Vec<(PathBuf, PathBuf)> {
+    let all = crate::choice::own_folders(Tool::EspIdf).into_iter();
+    let all = all.filter(|folder| is_finished(folder, "esp-idf"));
+    all.map(|folder| (folder.join("esp-idf"), idf_tools(&folder)))
+        .collect()
 }
 
 pub(crate) fn set_up(

@@ -13,8 +13,8 @@ use std::{
 use serde_json::Value;
 
 use crate::{
-    Tool, children, find, needs_riscv, nordic, platforms, program, search_path, wanted_zephyr,
-    zephyr_compilers, zephyr_name, zephyr_workspace,
+    Tool, children, choice, find, needs_riscv, nordic, platforms, program, search_path,
+    wanted_zephyr, zephyr_compilers, zephyr_name, zephyr_workspace,
 };
 
 /// Git Bash sets it. ESP-IDF then refuses to work, although its programs for
@@ -194,17 +194,38 @@ pub struct EspIdf {
     pub tools: PathBuf,
 }
 
+/// The one that the user chose, or else the first. A wrong choice is not
+/// replaced by another copy.
 pub fn esp_idf() -> Option<EspIdf> {
+    let mut all = esp_idfs();
+    let Some(folder) = choice::from_settings(Tool::EspIdf) else {
+        return (!all.is_empty()).then(|| all.swap_remove(0));
+    };
+    let real = dunce::canonicalize(&folder).ok()?;
+    let is_it = |idf: &EspIdf| dunce::canonicalize(&idf.folder).is_ok_and(|own| own == real);
+    all.into_iter().find(is_it).or_else(|| {
+        let tools = env::var_os("IDF_TOOLS_PATH").map(PathBuf::from);
+        let tools = tools.or_else(|| homes(&[".espressif"]).pop())?;
+        let is_idf = folder.join("tools/idf.py").is_file();
+        is_idf.then_some(EspIdf { folder, tools })
+    })
+}
+
+/// All copies of ESP-IDF, best first.
+pub fn esp_idfs() -> Vec<EspIdf> {
     let is_idf = |folder: &PathBuf| folder.join("tools/idf.py").is_file();
     let tools = env::var_os("IDF_TOOLS_PATH").map(PathBuf::from);
-    let usual = homes(&[".espressif"]).pop()?;
-    if let Some(folder) = env::var_os("IDF_PATH").map(PathBuf::from).filter(is_idf) {
-        let tools = tools.unwrap_or(usual);
-        return Some(EspIdf { folder, tools });
+    let Some(usual) = homes(&[".espressif"]).pop() else {
+        return Vec::new();
+    };
+    let mut all = Vec::new();
+    if let Some(folder) = env::var_os("IDF_PATH").map(PathBuf::from) {
+        let tools = tools.clone().unwrap_or_else(|| usual.clone());
+        all.push(EspIdf { folder, tools });
     }
-    if let Some(installed) = from_installer(&usual).filter(|idf| is_idf(&idf.folder)) {
-        return Some(installed);
-    }
+    let own = platforms::own_idfs().into_iter();
+    all.extend(own.map(|(folder, tools)| EspIdf { folder, tools }));
+    all.extend(from_installer(&usual));
     let mut places = homes(&["esp/esp-idf", "opt/esp-idf", "esp-idf"]);
     let mut versions = homes(&["esp", ".espressif", ".espressif/frameworks"]);
     versions.extend([r"C:\Espressif\frameworks", r"C:\esp"].map(PathBuf::from));
@@ -214,11 +235,20 @@ pub fn esp_idf() -> Option<EspIdf> {
     }
     let windows = PathBuf::from(r"C:\Espressif");
     let tools = tools.unwrap_or(if windows.is_dir() { windows } else { usual });
-    if let Some(folder) = places.into_iter().find(is_idf) {
-        return Some(EspIdf { folder, tools });
-    }
-    let (folder, tools) = platforms::own_idf()?;
-    Some(EspIdf { folder, tools })
+    all.extend(places.into_iter().map(|folder| EspIdf {
+        folder,
+        tools: tools.clone(),
+    }));
+    let mut known = Vec::new();
+    all.retain(|idf| {
+        let Some(real) = dunce::canonicalize(&idf.folder).ok().filter(is_idf) else {
+            return false;
+        };
+        let is_new = !known.contains(&real);
+        known.push(real);
+        is_new
+    });
+    all
 }
 
 /// Espressif's installation manager writes down what it has installed.

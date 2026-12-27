@@ -48,6 +48,17 @@ pub fn version(tool: Tool, path: &Path) -> Option<String> {
 /// All copies of a program that `find` could choose, best first. A link and
 /// its target count once.
 pub fn installed(tool: Tool) -> Vec<PathBuf> {
+    match tool {
+        Tool::PicoSdk => {
+            let all = crate::pico_sdks().into_iter();
+            return all.map(|sdk| sdk.join(crate::pico::START)).collect();
+        }
+        Tool::EspIdf => {
+            let all = crate::esp_idfs().into_iter();
+            return all.map(|idf| idf.folder.join("tools/idf.py")).collect();
+        }
+        _ => {}
+    }
     let places = folders(tool);
     let mut known = Vec::new();
     let mut found = Vec::new();

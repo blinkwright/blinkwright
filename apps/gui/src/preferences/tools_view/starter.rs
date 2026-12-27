@@ -788,9 +788,10 @@ mod tests {
         cx.run_until_parked();
         cx.update(|cx| {
             let compiler = &panel.read(cx).checks[0];
-            assert!(
-                !compiler.found && compiler.instructions.is_some() && compiler.package.is_none()
-            );
+            // Another copy is not taken without a word, but one can be installed.
+            assert!(!compiler.found);
+            let can_install = tools::download(tools::Tool::Compiler).is_some();
+            assert_eq!(compiler.package.is_some(), can_install);
             cx.update_global::<Preferences, _>(|prefs, _| {
                 prefs.settings.tools.compiler = Some(std::env::current_exe().unwrap());
             });

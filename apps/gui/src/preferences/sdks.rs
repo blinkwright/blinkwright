@@ -27,7 +27,7 @@ use gpui_kit::{
 
 use super::{
     controls::{muted, row},
-    versions::{Pick, versions_menu},
+    versions::{Pick, copy_label, versions_menu},
 };
 use crate::{
     project_file::ProjectFile,
@@ -185,7 +185,7 @@ impl Sdks {
                     .on_click(choose(String::new()));
                 let mut menu = menu.item(automatic).item(PopupMenuItem::separator());
                 for one in &versions.installed {
-                    let label = format!("{}   {}", one.name, one.folder.display());
+                    let label = copy_label(&one.name, &one.folder, &one.folder);
                     let item = PopupMenuItem::new(label)
                         .checked(versions.wanted.as_ref() == Some(&one.id))
                         .on_click(choose(one.id.clone()));

@@ -173,9 +173,20 @@ pub struct PicoBoard {
     pub chip: &'static str,
 }
 
+/// The one that the user chose, or else the first. A wrong choice is not
+/// replaced by another copy.
 pub fn pico_sdk() -> Option<PathBuf> {
+    match crate::choice::from_settings(Tool::PicoSdk) {
+        Some(folder) => folder.join(START).is_file().then_some(folder),
+        None => pico_sdks().into_iter().next(),
+    }
+}
+
+/// All copies of the Pico SDK, best first.
+pub fn pico_sdks() -> Vec<PathBuf> {
     let chosen = env::var_os("PICO_SDK_PATH").map(PathBuf::from);
     let mut places: Vec<_> = chosen.into_iter().collect();
+    places.extend(crate::choice::own_folders(Tool::PicoSdk));
     // Raspberry Pi's extension for VS Code has one folder for each version.
     for folder in homes(&[".pico-sdk/sdk"]) {
         places.extend(children(&folder, ""));
@@ -184,10 +195,16 @@ pub fn pico_sdk() -> Option<PathBuf> {
     for folder in homes(&["opt", "pico", ""]) {
         places.extend(children(&folder, "pico-sdk"));
     }
-    // The user's own installation is used first.
-    places.extend(tools_folder().map(|tools| tools.join(PICO_SDK.folder)));
-    let is_sdk = |folder: &PathBuf| folder.join(START).is_file();
-    places.into_iter().find(is_sdk)
+    let mut known = Vec::new();
+    places.retain(|folder| {
+        let Ok(real) = dunce::canonicalize(folder.join(START)) else {
+            return false;
+        };
+        let is_new = !known.contains(&real);
+        known.push(real);
+        is_new
+    });
+    places
 }
 
 pub fn pico_version(sdk: &Path) -> Option<String> {
@@ -288,7 +305,7 @@ fn cmake_package(picotool: &Path) -> Option<PathBuf> {
 
 pub fn missing_pico_sdk() -> io::Error {
     io::Error::other(
-        "The Pico SDK was not found. Install it in Settings → Tools or with \
+        "The Pico SDK was not found. Install it in Settings → Packages or with \
          `blinkwright install pico-sdk`, or set PICO_SDK_PATH to your own",
     )
 }

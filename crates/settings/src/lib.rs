@@ -103,6 +103,10 @@ pub struct Tools {
     pub ninja: Option<PathBuf>,
     /// `picotool`.
     pub pico_tools: Option<PathBuf>,
+    /// The folder of the SDK, as in `PICO_SDK_PATH`.
+    pub pico_sdk: Option<PathBuf>,
+    /// The folder of ESP-IDF, as in `IDF_PATH`.
+    pub esp_idf: Option<PathBuf>,
 }
 
 impl Settings {

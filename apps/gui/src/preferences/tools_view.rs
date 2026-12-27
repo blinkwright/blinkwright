@@ -7,7 +7,10 @@ mod starter;
 pub(crate) use packages::{PackagesView, packages_view};
 pub(crate) use starter::{StarterTools, Subject, starter_tools};
 
-use crate::busy::busy;
+use crate::{
+    busy::{busy, working},
+    question::{Question, Tone},
+};
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
@@ -19,13 +22,16 @@ use std::{
     time::Duration,
 };
 
-use client::setup::Setup;
+use client::{
+    packages::{Installed, list, measure, size_name},
+    setup::Setup,
+};
 use gpui_kit::{
     component::{
         ActiveTheme as _, Icon, IconName, Sizable as _, WindowExt as _,
         button::{Button, ButtonVariants as _},
         h_flex,
-        menu::{DropdownMenu as _, PopupMenuItem},
+        menu::{DropdownMenu as _, PopupMenu, PopupMenuItem},
         notification::Notification,
         progress::Progress,
         v_flex,
@@ -42,6 +48,7 @@ use super::{
     Preferences, change,
     controls::{heading, muted},
     get, store,
+    versions::copy_label,
 };
 
 #[derive(Default)]
@@ -52,8 +59,14 @@ struct Progressing {
 
 pub struct ToolsView {
     found: Vec<Found>,
-    /// What STM32CubeMX has installed for itself, such as `F4 1.28.3`.
-    packages: Vec<String>,
+    /// What is on the disk, also what Blinkwright has not installed. `None` until
+    /// the first look.
+    installed: Option<Vec<Installed>>,
+    /// Whether the page that shows the sizes of SDKs is open.
+    measures_sdks: bool,
+    /// Only the last look counts.
+    looking: Task<()>,
+    removing: Option<String>,
     downloads: HashMap<Tool, Arc<Progressing>>,
     /// Parts for one project, which are installed one after the other.
     setups: Vec<(Setup, Arc<Progressing>)>,
@@ -102,7 +115,10 @@ pub fn view(cx: &mut App) -> Entity<ToolsView> {
             cx.observe_global::<Preferences>(ToolsView::search).detach();
             ToolsView {
                 found: Vec::new(),
-                packages: Vec::new(),
+                installed: None,
+                measures_sdks: false,
+                looking: Task::ready(()),
+                removing: None,
                 downloads: HashMap::new(),
                 setups: Vec::new(),
                 problem: None,
@@ -115,6 +131,7 @@ pub fn view(cx: &mut App) -> Entity<ToolsView> {
     view.update(cx, |view, cx| {
         // A question that was left open is asked again.
         view.licence = None;
+        view.measures_sdks = false;
         view.search(cx);
     });
     view
@@ -140,6 +157,7 @@ fn configured(tool: Tool, settings: &Settings) -> Option<PathBuf> {
 impl ToolsView {
     /// Looks for all programs again.
     fn search(&mut self, cx: &mut Context<Self>) {
+        self.look(cx);
         let settings = get(cx).clone();
         let searching = cx.background_executor().spawn(async move {
             // Each program is started to ask for its version.
@@ -150,14 +168,13 @@ impl ToolsView {
                 };
                 let searches = Tool::ALL.map(search);
                 let found = searches.into_iter().filter_map(|search| search.join().ok());
-                (found.collect::<Vec<_>>(), tools::cube_packages())
+                found.collect::<Vec<_>>()
             })
         });
         cx.spawn(async move |this, cx| {
-            let (found, packages) = searching.await;
+            let found = searching.await;
             this.update(cx, |this, cx| {
                 this.found = found;
-                this.packages = packages;
                 cx.notify();
             })
             .ok();
@@ -166,7 +183,123 @@ impl ToolsView {
     }
 
     fn is_busy(&self) -> bool {
-        !self.downloads.is_empty() || !self.setups.is_empty()
+        !self.downloads.is_empty() || !self.setups.is_empty() || self.removing.is_some()
+    }
+
+    /// The names are there at once, and the sizes later. Those of SDKs take some
+    /// seconds, so only if they are shown.
+    fn look(&mut self, cx: &mut Context<Self>) {
+        let executor = cx.background_executor().clone();
+        let measures_sdks = self.measures_sdks;
+        self.looking = cx.spawn(async move |this, cx| {
+            for with_sizes in [false, true] {
+                let looking = executor.spawn(async move {
+                    let mut found = list(false);
+                    if with_sizes {
+                        measure(&mut found, |one| measures_sdks || one.is_program());
+                    }
+                    found
+                });
+                let mut found = looking.await;
+                let shown = this.update(cx, |this, cx| {
+                    let known = this.installed.take().unwrap_or_default();
+                    for one in &mut found {
+                        let same = known.iter().find(|old| old.package.id == one.package.id);
+                        let size = same.and_then(|old| old.package.size);
+                        one.package.size = one.package.size.or(size);
+                    }
+                    this.installed = Some(found);
+                    cx.notify();
+                });
+                if shown.is_err() {
+                    return;
+                }
+            }
+        });
+    }
+
+    /// What is on the disk, `None` before the first look.
+    fn installed(&self) -> Option<Vec<Installed>> {
+        let mut list = self.installed.clone()?;
+        if !self.downloads.is_empty() || !self.setups.is_empty() {
+            // It is not cut off, but being installed.
+            list.retain(|one| !one.package.left_over);
+        }
+        Some(list)
+    }
+
+    /// The versions of a program that Blinkwright has installed.
+    fn own_copies(&self, tool: Tool) -> Vec<Installed> {
+        let mut list = self.installed().unwrap_or_default();
+        list.retain(|one| one.package.managed && one.package.tool() == Some(tool));
+        list
+    }
+
+    fn ask_to_remove(&self, one: &Installed, window: &mut Window, cx: &mut Context<Self>) {
+        let package = &one.package;
+        let title = package.title();
+        let mut question = Question::new(format!("Remove {title}?"));
+        if let Some(size) = package.size {
+            question = question.lead(format!("This frees {} on the disk.", size_name(size)));
+        }
+        if !one.projects.is_empty() {
+            let count = match one.projects.len() {
+                1 => "A project asks for this version".to_owned(),
+                count => format!("{count} projects ask for this version"),
+            };
+            let detail = "They cannot be built until it is installed again.";
+            question = question
+                .note(Tone::Warning, count, detail)
+                .names(one.projects.iter().map(|path| path.display().to_string()));
+        } else if package.used {
+            let detail = "Projects then use another copy on this computer, if there is one.";
+            question = question.note(Tone::Warning, "Blinkwright works with it now", detail);
+        }
+        if !package.left_over {
+            question = match package.available {
+                true => question.note(Tone::Safe, "You can install it again here", ""),
+                false => question.note(
+                    Tone::Danger,
+                    "This version cannot be installed again from here",
+                    "Blinkwright now installs another one.",
+                ),
+            };
+        }
+        let (view, id) = (cx.entity(), package.id.clone());
+        let remove = move |_: &mut Window, cx: &mut App| {
+            view.update(cx, |this, cx| this.remove(id.clone(), cx));
+        };
+        question.ask(vec![("Remove", Box::new(remove))], window, cx);
+    }
+
+    fn remove(&mut self, id: String, cx: &mut Context<Self>) {
+        self.removing = Some(id.clone());
+        self.problem = None;
+        let mut list = self.installed.iter().flatten();
+        let folder = list.find(|one| one.package.id == id);
+        let folder = folder.map(|one| one.package.folder.clone());
+        let work = cx
+            .background_executor()
+            .spawn(async move { tools::remove_package(&id) });
+        cx.spawn(async move |this, cx| {
+            let result = work.await;
+            this.update(cx, |this, cx| {
+                this.removing = None;
+                this.problem = match (result, folder) {
+                    (Err(why), _) => Some(why.to_string()),
+                    (Ok(()), Some(folder)) => store(cx, |settings| {
+                        tools::forget_folder(&folder, &mut settings.tools);
+                    }),
+                    (Ok(()), None) => None,
+                };
+                // Everybody who shows programs looks again, also this page.
+                cx.update_global::<Preferences, _>(|_, _| {});
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+        cx.notify();
     }
 
     /// Installs these programs. If one has a licence, the user sees it first.
@@ -285,7 +418,9 @@ impl ToolsView {
             return;
         }
         // Nobody could build with the SDK alone.
-        if tool == Tool::PicoSdk {
+        let mut found = self.found.iter();
+        let lacks_tools = found.any(|one| one.tool == Tool::PicoTools && one.path.is_none());
+        if tool == Tool::PicoSdk && lacks_tools {
             self.start(Tool::PicoTools, accepted, cx);
         }
         let progress = Arc::new(Progressing::default());
@@ -360,15 +495,22 @@ impl ToolsView {
             None => "Not found".into(),
         };
         let downloading = self.downloads.get(&tool);
+        let own = self.own_copies(tool);
         let buttons = h_flex()
             .flex_none()
             .gap_1()
+            .children(self.size_of_used(&own, cx))
             .when(path.is_none() && downloading.is_none(), |buttons| {
                 buttons.child(self.get_button(tool, cx))
             })
-            .when(tools::can_choose(tool), |buttons| {
-                let can_install = path.is_some() && downloading.is_none();
-                buttons.child(version_button(found, configured, can_install, cx))
+            .map(|buttons| {
+                let own = if self.is_busy() { Vec::new() } else { own };
+                if tools::can_choose(tool) {
+                    let can_install = path.is_some() && downloading.is_none();
+                    let view = cx.entity();
+                    return buttons.child(version_button(found, can_install, own, &view, cx));
+                }
+                buttons.children(remove_button(tool, own, &cx.entity()))
             });
         v_flex()
             .py(px(6.))
@@ -403,45 +545,14 @@ impl ToolsView {
             .children(downloading.map(|progress| progress_line(tool, progress, cx)))
     }
 
-    /// Only STM32CubeMX can add or remove them.
-    fn cube_packages(&self, cx: &App) -> Div {
-        let packages = match self.packages.is_empty() {
-            true => "None yet. Each family needs one before CubeMX generates code.".to_owned(),
-            false => self.packages.join(" · "),
-        };
-        let open = |_: &ClickEvent, window: &mut Window, cx: &mut App| {
-            let program = client::cubemx::find_program(false);
-            let started = program
-                .and_then(|program| tools::start(&program).map_err(|e| storage::explain(&e)));
-            let note = match started {
-                Ok(()) => Notification::info(
-                    "In STM32CubeMX, choose Help → Manage embedded software packages.",
-                ),
-                Err(why) => Notification::error(why),
-            };
-            window.push_notification(note, cx);
-        };
-        h_flex()
-            .py(px(6.))
-            .pl(px(28.))
-            .gap_3()
-            .border_b_1()
-            .border_color(cx.theme().border)
-            .child(
-                v_flex()
-                    .flex_1()
-                    .overflow_hidden()
-                    .text_sm()
-                    .child("Packages of STM32CubeMX")
-                    .child(muted(packages, cx)),
-            )
-            .child(
-                Button::new("cube-packages")
-                    .small()
-                    .icon(crate::pages::Act::Website.icon())
-                    .label("Open STM32CubeMX")
-                    .on_click(open),
-            )
+    /// How much room the copy takes that is used, if it is Blinkwright's.
+    fn size_of_used(&self, own: &[Installed], cx: &App) -> Option<Div> {
+        let is_removing = |one: &&Installed| self.removing.as_ref() == Some(&one.package.id);
+        if own.iter().any(|one| is_removing(&one)) {
+            return Some(working("Removing"));
+        }
+        let used = own.iter().find(|one| one.package.used)?;
+        Some(muted(size_name(used.package.size?), cx).pr_2())
     }
 
     fn get_button(&self, tool: Tool, cx: &mut Context<Self>) -> Button {
@@ -534,18 +645,20 @@ fn setup_line(index: usize, setup: &Setup, progress: &Arc<Progressing>, cx: &App
 /// install the one of Blinkwright beside them.
 fn version_button(
     found: &Found,
-    configured: bool,
     can_install: bool,
-    cx: &mut Context<ToolsView>,
+    own_copies: Vec<Installed>,
+    view: &Entity<ToolsView>,
+    cx: &App,
 ) -> impl IntoElement + use<> {
     let (tool, path, copies) = (found.tool, found.path.clone(), found.copies.clone());
+    let configured = configured(tool, get(cx)).is_some();
     let own = tools::own_version(tool).filter(|(_, is_there)| can_install && !is_there);
     let own = own
         .zip(tools::download(tool))
         .map(|((version, _), download)| {
             format!("Install {version} ({} MB)", megabytes(download.size))
         });
-    let view = cx.entity();
+    let view = view.clone();
     Button::new(("choose", tool as usize))
         .ghost()
         .small()
@@ -557,7 +670,9 @@ fn version_button(
                 automatic.on_click(move |_, window, cx| set_path(tool, None, window, cx));
             let mut menu = menu.item(automatic).item(PopupMenuItem::separator());
             for (copy, version) in &copies {
-                let label = copy_label(copy, version.as_deref());
+                let version = version.as_deref().unwrap_or("Unknown version");
+                let folder = copy.parent().unwrap_or(copy);
+                let label = copy_label(version, copy, folder);
                 let is_chosen = configured && path.as_ref() == Some(copy);
                 let copy = copy.clone();
                 menu =
@@ -575,37 +690,77 @@ fn version_button(
                 };
                 menu = menu.item(PopupMenuItem::new(own.clone()).on_click(install));
             }
-            menu.item(
-                PopupMenuItem::new("Choose a file…")
-                    .on_click(move |_, window, cx| choose(tool, window, cx)),
-            )
+            let name = match tool.is_sdk() {
+                true => "Choose a folder…",
+                false => "Choose a file…",
+            };
+            menu = menu.item(
+                PopupMenuItem::new(name).on_click(move |_, window, cx| choose(tool, window, cx)),
+            );
+            if !own_copies.is_empty() {
+                menu = menu.item(PopupMenuItem::separator());
+            }
+            let items = own_copies.iter().map(|one| remove_item(one, &view));
+            items.fold(menu, PopupMenu::item)
         })
 }
 
-/// Who brought a copy says more than its path, which the page shows for the one
-/// that is used.
-fn copy_label(copy: &Path, version: Option<&str>) -> String {
-    let version = version.unwrap_or("Unknown version");
-    match tools::origin(copy) {
-        Some(origin) => format!("{version}   {origin}"),
-        None => {
-            let folder = copy.parent().unwrap_or(Path::new("")).display();
-            format!("{version}   {folder}")
-        }
+/// Asks before it removes one of Blinkwright's copies.
+fn remove_item(one: &Installed, view: &Entity<ToolsView>) -> PopupMenuItem {
+    let package = &one.package;
+    let mut label = match package.left_over {
+        true => format!("Remove the rest of {}", package.version),
+        false => format!("Remove {}", package.version),
+    };
+    if let Some(size) = package.size {
+        label += &format!(" ({})", size_name(size));
     }
+    let (one, view) = (one.clone(), view.clone());
+    PopupMenuItem::new(label).on_click(move |_, window, cx| {
+        view.update(cx, |this, cx| this.ask_to_remove(&one, window, cx));
+    })
+}
+
+/// For programs whose copy cannot be chosen.
+fn remove_button(tool: Tool, own: Vec<Installed>, view: &Entity<ToolsView>) -> Option<AnyElement> {
+    let button = Button::new(("remove-tool", tool as usize))
+        .ghost()
+        .small()
+        .icon(crate::pages::Act::Remove.icon())
+        .label("Remove");
+    let view = view.clone();
+    if let [one] = &own[..] {
+        let one = one.clone();
+        let remove = move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
+            view.update(cx, |this, cx| this.ask_to_remove(&one, window, cx));
+        };
+        return Some(button.on_click(remove).into_any_element());
+    }
+    (!own.is_empty()).then(|| {
+        let menu = button
+            .dropdown_caret(true)
+            .dropdown_menu(move |menu, _, _| {
+                let items = own.iter().map(|one| remove_item(one, &view));
+                items.fold(menu, PopupMenu::item)
+            });
+        menu.into_any_element()
+    })
 }
 
 fn set_path(tool: Tool, path: Option<PathBuf>, window: &mut Window, cx: &mut App) {
-    if let Some(path) = path
-        .as_ref()
-        .filter(|path| !tools::has_right_name(tool, path))
-    {
+    if let Some(path) = path.as_ref().filter(|path| !tools::is_copy_of(tool, path)) {
         let name = path.file_name().unwrap_or_default().display();
-        let message = format!(
-            "{name} is another program. Choose the file {} of {}.",
-            tools::program_name(tool),
-            tool.name()
-        );
+        let message = match tool.is_sdk() {
+            true => format!(
+                "{name} has no {} in it. Choose its own folder.",
+                tool.name()
+            ),
+            false => format!(
+                "{name} is another program. Choose the file {} of {}.",
+                tools::program_name(tool),
+                tool.name()
+            ),
+        };
         return window.push_notification(Notification::error(message), cx);
     }
     change(window, cx, |settings| {
@@ -615,8 +770,8 @@ fn set_path(tool: Tool, path: Option<PathBuf>, window: &mut Window, cx: &mut App
 
 fn choose(tool: Tool, window: &mut Window, cx: &mut App) {
     let answer = cx.prompt_for_paths(PathPromptOptions {
-        files: true,
-        directories: false,
+        files: !tool.is_sdk(),
+        directories: tool.is_sdk(),
         multiple: false,
         prompt: Some("Choose".into()),
     });
@@ -641,10 +796,8 @@ impl Render for ToolsView {
             .any(|one| one.tool == Tool::EspIdf && one.path.is_some());
         // The emulator is a part of ESP-IDF.
         let is_shown = |one: &Found| {
-            // There are drivers for many families, and a project tells which it needs.
-            let is_wanted = one.path.is_some() || !one.tool.is_cube_package();
             let has_place = one.tool != Tool::EspEmulator || has_idf;
-            one.tool.is_for_this_system() && is_wanted && has_place
+            one.tool.is_for_this_system() && !one.tool.is_sdk() && has_place
         };
         let mut rows = v_flex();
         for group in Group::ALL {
@@ -658,12 +811,6 @@ impl Render for ToolsView {
             rows = rows.child(heading(group.name(), cx));
             for one in own {
                 rows = rows.child(self.row(one, cx));
-            }
-            let has_cube = found
-                .iter()
-                .any(|one| one.tool == Tool::CubeMx && one.path.is_some());
-            if group == Group::St && has_cube {
-                rows = rows.child(self.cube_packages(cx));
             }
         }
         let missing: Vec<_> = found

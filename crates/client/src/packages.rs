@@ -37,6 +37,12 @@ pub fn list(with_sizes: bool) -> Vec<Installed> {
     packages.into_iter().map(with_projects).collect()
 }
 
+/// Adds the sizes of some packages. Those of SDKs take some seconds.
+pub fn measure(list: &mut [Installed], is_wanted: impl Fn(&tools::Package) -> bool) {
+    let packages = list.iter_mut().map(|one| &mut one.package);
+    tools::measure(packages.filter(|package| is_wanted(package)));
+}
+
 /// `2.5 GB` or `18 MB`.
 pub fn size_name(bytes: u64) -> String {
     match bytes {

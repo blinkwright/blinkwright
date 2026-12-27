@@ -1843,6 +1843,23 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
                 wait(cx, SETTLE).await;
                 picture(name, cx).await?;
             }
+            keys("escape", cx)?;
+            cx.update(|window, cx| {
+                let down = ScrollEvent {
+                    position: point(px(900.), px(500.)),
+                    delta: ScrollDelta::Pixels(point(px(0.), px(-2000.))),
+                    ..ScrollEvent::default()
+                };
+                window.dispatch_event(PlatformInput::Scroll(down), cx);
+            })?;
+            for (theme, name) in [
+                (ThemeMode::Light, "tools-end-light"),
+                (ThemeMode::Dark, "tools-end"),
+            ] {
+                cx.update(|window, cx| Theme::change(theme, Some(window), cx))?;
+                wait(cx, SETTLE).await;
+                picture(name, cx).await?;
+            }
             cx.update(|_, cx| cx.quit())?;
             return Ok(());
         }
@@ -1885,11 +1902,7 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
                 window.dispatch_keystroke(Keystroke::parse("escape").unwrap(), cx)
             })?;
             click(MouseButton::Left, point(px(560.), px(252.)), cx)?;
-            for (at, way) in [
-                ("packages-middle", -480.),
-                ("packages-end", -3000.),
-                ("packages-top", 5000.),
-            ] {
+            for (at, way) in [("packages-middle", -480.), ("packages-end", -3000.)] {
                 cx.update(|window, cx| {
                     let scroll = ScrollEvent {
                         position: point(px(820.), px(500.)),
@@ -1900,13 +1913,24 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
                 })?;
                 picture(at, cx).await?;
             }
-            // The first button that removes something. It asks, and with `remove`
+            // The copies of the Pico SDK, which must be the only one.
+            click(MouseButton::Left, point(px(1126.), px(573.)), cx)?;
+            for (theme, name) in [
+                (ThemeMode::Light, "packages-copies-light"),
+                (ThemeMode::Dark, "packages-copies"),
+            ] {
+                cx.update(|window, cx| Theme::change(theme, Some(window), cx))?;
+                wait(cx, SETTLE).await;
+                picture(name, cx).await?;
+            }
+            keys("escape", cx)?;
+            // The button that removes it. It asks, and with `remove`
             // it does it, so only with settings of its own.
-            click(MouseButton::Left, point(px(1126.), px(474.)), cx)?;
+            click(MouseButton::Left, point(px(1126.), px(628.)), cx)?;
             wait(cx, SETTLE).await;
             picture("packages-remove", cx).await?;
             if env::var_os("BLINKWRIGHT_PACKAGES").is_some_and(|value| value == "remove") {
-                click(MouseButton::Left, point(px(916.), px(280.)), cx)?;
+                click(MouseButton::Left, point(px(916.), px(555.)), cx)?;
                 wait(cx, Duration::from_secs(8)).await;
                 picture("packages-removed", cx).await?;
             }

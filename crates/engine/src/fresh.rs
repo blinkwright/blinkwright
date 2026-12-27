@@ -1,5 +1,6 @@
-//! CMake keeps the first compiler of a build folder for ever, also if the user
-//! chose another one since then, and says nothing about it.
+//! CMake keeps the first compiler and the first Pico SDK of a build folder for
+//! ever, also if the user chose others since then, and says nothing about it.
+//! ESP-IDF ends the build with an error.
 
 use std::{
     ffi::OsStr,
@@ -8,9 +9,10 @@ use std::{
 };
 
 use project::Project;
+use tools::Environment;
 
-/// Which compiler began a build folder anew. `--fresh` leaves this file.
-const NOTE: &str = ".blinkwright-compiler";
+/// What began a build folder anew. `--fresh` leaves this file.
+const NOTE: &str = ".blinkwright-tools";
 const COMPILER: &str = "arm-none-eabi-gcc";
 
 pub(crate) struct Fresh {
@@ -20,56 +22,68 @@ pub(crate) struct Fresh {
 }
 
 /// The build command that lets CMake look for its programs again, if the build
-/// folder has others than those in the search path `path`.
-pub(crate) fn command(folder: &Path, command: &str, path: &OsStr) -> Option<Fresh> {
+/// folder has others than those in the search path `path`, or another SDK.
+pub(crate) fn command(
+    folder: &Path,
+    command: &str,
+    path: &OsStr,
+    environment: &Environment,
+) -> Option<Fresh> {
+    if command.starts_with("idf.py ") {
+        return with_other_idf(folder, command, environment);
+    }
     let (configure, rest) = match command.split_once("&&") {
         Some((configure, rest)) => (configure.trim_end(), format!(" &&{rest}")),
         None => (command.trim_end(), String::new()),
     };
     let build = build_folder(folder, configure)?;
     let cache = fs::read_to_string(build.join("CMakeCache.txt")).ok()?;
-    let entry = |name: &str| {
-        let mut entries = cache.lines().filter_map(|line| line.split_once('='));
-        entries.find_map(|(key, value)| (key.split(':').next() == Some(name)).then_some(value))
-    };
-    let reason = match other_compiler(&build, entry, path) {
-        Some((before, now)) => {
-            if is_too_old(path) {
-                return Some(Fresh {
-                    command: command.to_owned(),
-                    reason: format!(
-                        "This build still uses the compiler {}. To build with {}, delete the \
-                         folder {}, which only has generated files.\n",
-                        before.display(),
-                        now.display(),
-                        build.display()
-                    ),
-                });
-            }
-            let note = build.join(NOTE);
-            let text = now.to_string_lossy().into_owned();
-            // A project can name a compiler with its whole path. It would get
-            // the same again, with each build.
-            if fs::read_to_string(&note).is_ok_and(|before| before == text) {
-                return None;
-            }
-            storage::replace(&note, &text).ok()?;
+    let entry = |name: &str| entry(&cache, name);
+    let mut changes = Vec::new();
+    if let Some((before, now)) = other_compiler(&build, entry, path) {
+        changes.push(("compiler", before, now));
+    }
+    if let Some((before, now)) = other_sdk(entry("PICO_SDK_PATH"), environment, "PICO_SDK_PATH") {
+        changes.push(("Pico SDK", before, now));
+    }
+    let reason = if changes.is_empty() {
+        let ninja = entry("CMAKE_MAKE_PROGRAM").map(Path::new)?;
+        if !ninja.is_absolute() || ninja.is_file() || is_too_old(path) {
+            return None;
+        }
+        format!(
+            "{} is no longer there. CMake begins anew.\n",
+            ninja.display()
+        )
+    } else {
+        let tell = |(what, before, now): &(&str, PathBuf, PathBuf)| {
             format!(
-                "The last build used the compiler {}. CMake begins anew with {}.\n",
+                "The last build used the {what} {}. Now it is {}.\n",
                 before.display(),
                 now.display()
             )
+        };
+        let told: String = changes.iter().map(tell).collect();
+        if is_too_old(path) {
+            return Some(Fresh {
+                command: command.to_owned(),
+                reason: format!(
+                    "{told}For this change, delete the folder {}, which only has generated \
+                     files.\n",
+                    build.display()
+                ),
+            });
         }
-        None => {
-            let ninja = entry("CMAKE_MAKE_PROGRAM").map(Path::new)?;
-            if !ninja.is_absolute() || ninja.is_file() || is_too_old(path) {
-                return None;
-            }
-            format!(
-                "{} is no longer there. CMake begins anew.\n",
-                ninja.display()
-            )
+        let note = build.join(NOTE);
+        let now = changes.iter().map(|(_, _, now)| now.display().to_string());
+        let text = now.collect::<Vec<_>>().join("\n");
+        // A project can name one with its whole path. It would get the same
+        // again, with each build.
+        if fs::read_to_string(&note).is_ok_and(|before| before == text) {
+            return None;
         }
+        storage::replace(&note, &text).ok()?;
+        format!("{told}CMake begins anew.\n")
     };
     let mut fresh = format!("{configure} --fresh");
     // It also forgets which generator it used. A preset names it.
@@ -82,6 +96,48 @@ pub(crate) fn command(folder: &Path, command: &str, path: &OsStr) -> Option<Fres
     Some(Fresh {
         command: fresh + &rest,
         reason,
+    })
+}
+
+fn entry<'a>(cache: &'a str, name: &str) -> Option<&'a str> {
+    let mut entries = cache.lines().filter_map(|line| line.split_once('='));
+    entries.find_map(|(key, value)| (key.split(':').next() == Some(name)).then_some(value))
+}
+
+fn real(path: &Path) -> PathBuf {
+    dunce::canonicalize(path).unwrap_or_else(|_| path.to_owned())
+}
+
+/// The SDK of the last build and the one of the next, if they differ.
+fn other_sdk(
+    before: Option<&str>,
+    environment: &Environment,
+    variable: &str,
+) -> Option<(PathBuf, PathBuf)> {
+    let before = PathBuf::from(before.filter(|before| !before.is_empty())?);
+    let mut variables = environment.variables.iter();
+    let (_, now) = variables.find(|(name, _)| name == variable)?;
+    let now = PathBuf::from(now);
+    (real(&before) != real(&now)).then_some((before, now))
+}
+
+/// `idf.py` refuses a build folder of another ESP-IDF, and asks for this
+/// command. The settings of the project stay, because they are not in there.
+fn with_other_idf(folder: &Path, command: &str, environment: &Environment) -> Option<Fresh> {
+    let words = || command.split_whitespace();
+    if words().any(|word| ["fullclean", "-B", "--build-dir"].contains(&word)) {
+        return None;
+    }
+    let cache = fs::read_to_string(folder.join("build/CMakeCache.txt")).ok()?;
+    let used = entry(&cache, "esp-idf_SOURCE_DIR");
+    let (before, now) = other_sdk(used, environment, "IDF_PATH")?;
+    Some(Fresh {
+        command: format!("idf.py fullclean && {command}"),
+        reason: format!(
+            "The last build used ESP-IDF in {}. Now it is {}. The build begins anew.\n",
+            before.display(),
+            now.display()
+        ),
     })
 }
 
@@ -156,7 +212,6 @@ fn other_compiler<'a>(
         return None;
     }
     let now = tools::first_in(path, COMPILER)?;
-    let real = |path: &Path| dunce::canonicalize(path).unwrap_or_else(|_| path.to_owned());
     (real(&before) != real(&now)).then_some((before, now))
 }
 
@@ -204,7 +259,14 @@ mod tests {
 
         fn next(&self, text: &str, compiler: &str) -> Option<String> {
             let path = self.0.join(compiler).into_os_string();
-            command(&self.0, text, &path).map(|fresh| fresh.command)
+            let environment = Environment {
+                variables: vec![
+                    ("PICO_SDK_PATH".into(), self.0.join("sdk").into()),
+                    ("IDF_PATH".into(), self.0.join("sdk").into()),
+                ],
+                ..Environment::default()
+            };
+            command(&self.0, text, &path, &environment).map(|fresh| fresh.command)
         }
     }
 
@@ -237,6 +299,33 @@ mod tests {
         ] {
             assert_eq!(lacks_fresh(version), lacks, "{version}");
         }
+    }
+
+    #[test]
+    fn another_sdk_begins_the_build_folder_anew() {
+        let build = Build::new("sdk");
+        let cache = build.0.join("build/CMakeCache.txt");
+        let add = |line: String| {
+            let text = fs::read_to_string(&cache).unwrap();
+            fs::write(&cache, format!("{text}{line}\n")).unwrap();
+        };
+        let sdk = |name: &str| build.0.join(name).display().to_string().replace('\\', "/");
+        let usual = "cmake -S . -B build -G Ninja && cmake --build build";
+        add(format!("PICO_SDK_PATH:PATH={}", sdk("sdk")));
+        assert_eq!(build.next(usual, "old"), None);
+        build.made_with("old", &build.compiler("old"));
+        add(format!("PICO_SDK_PATH:PATH={}", sdk("gone")));
+        assert_eq!(
+            build.next(usual, "old").as_deref(),
+            Some("cmake -S . -B build -G Ninja --fresh && cmake --build build")
+        );
+
+        add(format!("esp-idf_SOURCE_DIR:STATIC={}", sdk("gone")));
+        assert_eq!(
+            build.next("idf.py build", "old").as_deref(),
+            Some("idf.py fullclean && idf.py build")
+        );
+        assert_eq!(build.next("idf.py -B other build", "old"), None);
     }
 
     #[test]

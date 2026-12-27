@@ -35,7 +35,8 @@ use serde::{Deserialize, Serialize};
 
 pub use boards::{ZephyrBoard, own_boards, zephyr_boards, zephyr_has_board};
 pub use choice::{
-    can_choose, choose, chosen, first_in, has_right_name, origin, own_version, program_name,
+    can_choose, choose, chosen, first_in, forget_folder, is_copy_of, origin, own_version,
+    program_name,
 };
 pub use cube::{
     CUBE_F0, CUBE_F4, CubePackage, TOOLS_VARIABLE, all_cubes, cube_available, cube_database,
@@ -43,7 +44,7 @@ pub use cube::{
     install_cube, is_cube_version,
 };
 pub use frameworks::{
-    Environment, EspIdf, esp_idf, framework_compilers, zephyr, zephyr_builds_for,
+    Environment, EspIdf, esp_idf, esp_idfs, framework_compilers, zephyr, zephyr_builds_for,
 };
 pub use install::{
     Download, download, fetch_file, fetch_text, install, licence, licence_text, licensed_name, run,
@@ -58,7 +59,8 @@ pub use modules::{
 };
 pub use packages::{Package, measure, packages, remove_package};
 pub use pico::{
-    PicoBoard, missing_pico_sdk, pico, pico_boards, pico_sdk, pico_version, wants_pico_tools,
+    PicoBoard, missing_pico_sdk, pico, pico_boards, pico_sdk, pico_sdks, pico_version,
+    wants_pico_tools,
 };
 pub use platforms::{
     NORDIC_VERSIONS, SDK_ON_DISK, SDK_SIZE, ZEPHYR, ZEPHYR_VERSIONS, check_sdk, has_git,
@@ -243,6 +245,16 @@ impl Tool {
             | Self::EspEmulator => Group::Frameworks,
             _ => Group::Extras,
         }
+    }
+
+    /// What projects are built with, such as drivers. The window has these under
+    /// Packages, and programs under Tools.
+    pub fn is_sdk(self) -> bool {
+        self.is_cube_package()
+            || matches!(
+                self,
+                Self::PicoSdk | Self::Zephyr | Self::ZephyrCompilers | Self::EspIdf
+            )
     }
 
     /// Only some projects want it, so nothing is wrong without it.

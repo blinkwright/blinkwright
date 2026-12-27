@@ -11,10 +11,17 @@ use settings::Settings;
 use crate::{Tool, children, install, program};
 
 /// Tools whose copy the user can choose. For the others, the newest is right.
+/// A project itself names its version of Zephyr or of the nRF Connect SDK.
 pub fn can_choose(tool: Tool) -> bool {
     matches!(
         tool,
-        Tool::Compiler | Tool::Cmake | Tool::Ninja | Tool::Clangd | Tool::PicoTools
+        Tool::Compiler
+            | Tool::Cmake
+            | Tool::Ninja
+            | Tool::Clangd
+            | Tool::PicoTools
+            | Tool::PicoSdk
+            | Tool::EspIdf
     )
 }
 
@@ -27,23 +34,50 @@ pub fn chosen(tool: Tool, tools: &settings::Tools) -> Option<&Path> {
         Tool::Ninja => tools.ninja.as_deref(),
         Tool::Clangd => tools.clangd.as_deref(),
         Tool::PicoTools => tools.pico_tools.as_deref(),
+        Tool::PicoSdk => tools.pico_sdk.as_deref(),
+        Tool::EspIdf => tools.esp_idf.as_deref(),
         _ => None,
     }
 }
 
+/// Of an SDK, `path` is its folder or the file that `installed` names.
 pub fn choose(tool: Tool, path: Option<PathBuf>, tools: &mut settings::Tools) {
+    let path = path.map(|path| sdk_folder(tool, &path).unwrap_or(path));
     match tool {
         Tool::Compiler => tools.compiler = path,
         Tool::Cmake => tools.cmake = path,
         Tool::Ninja => tools.ninja = path,
         Tool::Clangd => tools.clangd = path,
         Tool::PicoTools => tools.pico_tools = path,
+        Tool::PicoSdk => tools.pico_sdk = path,
+        Tool::EspIdf => tools.esp_idf = path,
         _ => {}
     }
 }
 
-/// Builds call these by their names, so another name would never be used.
-pub fn has_right_name(tool: Tool, path: &Path) -> bool {
+/// A file by which an SDK is known, inside of its folder.
+fn start(tool: Tool) -> Option<&'static str> {
+    match tool {
+        Tool::PicoSdk => Some(crate::pico::START),
+        Tool::EspIdf => Some("tools/idf.py"),
+        _ => None,
+    }
+}
+
+fn sdk_folder(tool: Tool, path: &Path) -> Option<PathBuf> {
+    let start = Path::new(start(tool)?);
+    let folder = match path.ends_with(start) {
+        true => path.ancestors().nth(start.components().count())?,
+        false => path,
+    };
+    folder.join(start).is_file().then(|| folder.to_owned())
+}
+
+/// Builds call programs by their names, so another name would never be used.
+pub fn is_copy_of(tool: Tool, path: &Path) -> bool {
+    if start(tool).is_some() {
+        return sdk_folder(tool, path).is_some();
+    }
     let is_name = |name: &&str| path.file_name() == program(Path::new(""), name).file_name();
     tool == Tool::Clangd || tool.programs().iter().any(is_name)
 }
@@ -56,19 +90,72 @@ pub fn program_name(tool: Tool) -> String {
 
 /// For the programs that nobody passes on to those who look for them.
 pub(crate) fn from_settings(tool: Tool) -> Option<PathBuf> {
-    if !matches!(tool, Tool::Cmake | Tool::Ninja | Tool::PicoTools) {
+    if !matches!(
+        tool,
+        Tool::Cmake | Tool::Ninja | Tool::PicoTools | Tool::PicoSdk | Tool::EspIdf
+    ) {
         return None;
     }
     let settings = Settings::load(&settings::folder()?.join("settings.toml")).ok()?;
     chosen(tool, &settings.tools).map(Path::to_owned)
 }
 
+/// Who installs a version wants it, also if another copy was chosen before.
+pub(crate) fn forget(tool: Tool) -> std::io::Result<()> {
+    match settings::folder() {
+        Some(folder) => forget_in(&folder.join("settings.toml"), tool),
+        None => Ok(()),
+    }
+}
+
+fn forget_in(file: &Path, tool: Tool) -> std::io::Result<()> {
+    let mut settings = Settings::load(file)?;
+    if chosen(tool, &settings.tools).is_none() {
+        return Ok(());
+    }
+    choose(tool, None, &mut settings.tools);
+    settings.save(file)
+}
+
+/// Whatever was chosen in a folder that is removed is automatic again.
+pub fn forget_folder(folder: &Path, tools: &mut settings::Tools) {
+    for tool in Tool::ALL {
+        if chosen(tool, tools).is_some_and(|path| path.starts_with(folder)) {
+            choose(tool, None, tools);
+        }
+    }
+}
+
+/// The same in the settings of the user.
+pub(crate) fn forget_removed(folder: &Path) -> std::io::Result<()> {
+    let Some(file) = settings::folder().map(|folder| folder.join("settings.toml")) else {
+        return Ok(());
+    };
+    let mut settings = Settings::load(&file)?;
+    let before = settings.clone();
+    forget_folder(folder, &mut settings.tools);
+    match settings == before {
+        true => Ok(()),
+        false => settings.save(&file),
+    }
+}
+
 /// The version that `install` brings, and whether it is already there.
 pub fn own_version(tool: Tool) -> Option<(&'static str, bool)> {
     let (_, version) = install::download(tool)?.folder.rsplit_once('-')?;
+    if start(tool).is_some() {
+        let own = own_folders(tool).into_iter().next()?;
+        // ESP-IDF has a folder beside its compilers.
+        let is_there = is_copy_of(tool, &own) || is_copy_of(tool, &own.join("esp-idf"));
+        return Some((version, is_there && is_finished(&own, tool)));
+    }
     let folder = install::folder(tool)?;
     let is_there = |name: &&str| program(&folder, name).is_file();
     Some((version, tool.programs().iter().any(is_there)))
+}
+
+fn is_finished(folder: &Path, tool: Tool) -> bool {
+    tool != Tool::EspIdf || crate::platforms::is_finished(folder, "esp-idf")
 }
 
 /// The folders of Blinkwright's own packages: the version that it installs now,
@@ -93,7 +180,11 @@ fn own_in(tools: &Path, current: &str, programs: &str) -> Vec<PathBuf> {
     others.retain(|folder| version(folder).is_some() && !folder.ends_with(current));
     others.sort_by_cached_key(|folder| Reverse(version(folder)));
     let all = [tools.join(current)].into_iter().chain(others);
-    all.map(|folder| folder.join(programs)).collect()
+    all.map(|folder| match programs {
+        "" => folder,
+        _ => folder.join(programs),
+    })
+    .collect()
 }
 
 /// Puts the folders of these programs into a search path, each just before
@@ -140,7 +231,7 @@ pub fn origin(path: &Path) -> Option<&'static str> {
         ("/chocolatey/", "Chocolatey"),
         ("/scoop/", "Scoop"),
         ("/snap/", "Snap"),
-        ("/.espressif/", "ESP-IDF"),
+        ("/.espressif/", "Espressif"),
         ("/armgnutoolchain/", "Arm"),
     ];
     let known = PLACES.iter().find(|(part, _)| text.contains(part));
@@ -265,10 +356,55 @@ mod tests {
     }
 
     #[test]
+    fn an_installation_ends_an_older_choice() {
+        let root = folder("forget");
+        let file = root.join("settings.toml");
+        let mut settings = Settings::default();
+        settings.tools.cmake = Some("/gone/cmake".into());
+        settings.tools.ninja = Some("/my/ninja".into());
+        settings.save(&file).unwrap();
+        forget_in(&file, Tool::Cmake).unwrap();
+        settings.tools.cmake = None;
+        assert_eq!(Settings::load(&file).unwrap(), settings);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_removed_copy_is_no_longer_chosen() {
+        let mut tools = settings::Tools {
+            cmake: Some("/own/cmake-4.5.2/bin/cmake".into()),
+            pico_sdk: Some("/own/pico-sdk-2.3.1".into()),
+            ..settings::Tools::default()
+        };
+        forget_folder(Path::new("/own/pico-sdk-2.3.1"), &mut tools);
+        assert_eq!(tools.pico_sdk, None);
+        assert!(tools.cmake.is_some(), "another one stays");
+        forget_folder(Path::new("/own/cmake-4.5.2"), &mut tools);
+        assert_eq!(tools, settings::Tools::default());
+    }
+
+    #[test]
+    fn an_sdk_is_kept_as_its_folder() {
+        let root = folder("chosen-sdk");
+        fs::create_dir_all(root.join("tools")).unwrap();
+        fs::write(root.join("tools/idf.py"), "").unwrap();
+        let mut tools = settings::Tools::default();
+        for path in [root.clone(), root.join("tools/idf.py")] {
+            assert!(is_copy_of(Tool::EspIdf, &path));
+            choose(Tool::EspIdf, Some(path), &mut tools);
+            assert_eq!(chosen(Tool::EspIdf, &tools), Some(root.as_path()));
+        }
+        assert!(!is_copy_of(Tool::PicoSdk, &root));
+        choose(Tool::EspIdf, None, &mut tools);
+        assert_eq!(tools, settings::Tools::default());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn a_program_with_another_name_is_refused() {
         let named = |name| program(Path::new("/tools"), name);
-        assert!(has_right_name(Tool::Cmake, &named("cmake")));
-        assert!(!has_right_name(Tool::Cmake, &named("cmake-gui")));
-        assert!(has_right_name(Tool::Clangd, &named("clangd-20")));
+        assert!(is_copy_of(Tool::Cmake, &named("cmake")));
+        assert!(!is_copy_of(Tool::Cmake, &named("cmake-gui")));
+        assert!(is_copy_of(Tool::Clangd, &named("clangd-20")));
     }
 }

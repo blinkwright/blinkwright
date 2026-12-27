@@ -103,11 +103,8 @@ impl Check {
             None
         };
         let found = tools::find(tool, custom).is_some();
-        let package = if found || custom.is_some() {
-            None
-        } else {
-            tools::download(tool)
-        };
+        // An installation takes the place of a chosen copy that is gone.
+        let package = (!found).then(|| tools::download(tool)).flatten();
         let install = match (package, tool) {
             (Some(_), Tool::Compiler) => Some("blinkwright install compiler"),
             (Some(_), Tool::Cmake) => Some("blinkwright install cmake"),
@@ -133,9 +130,6 @@ impl Check {
                 None
             } else {
                 match tool {
-                    Tool::Compiler if custom.is_some() => Some(
-                        "Correct the compiler path in Settings → Tools or reset it to automatic detection.",
-                    ),
                     Tool::Emulator => Some(
                         "Install QEMU with Arm system emulation and make qemu-system-arm available on PATH.",
                     ),
@@ -853,8 +847,10 @@ mod tests {
             )
         };
         let demo = checks("emulator");
-        assert!(!demo[0].found && demo[0].install.is_none());
-        assert!(demo[0].instructions.is_some() && demo[0].package.is_none());
+        // Another copy is not taken without a word, but one can be installed.
+        assert!(!demo[0].found);
+        let can_install = tools::download(Tool::Compiler).is_some();
+        assert_eq!(demo[0].package.is_some(), can_install);
         let esp = project::starter("esp32").unwrap();
         assert!(install_package(&folder, esp, "ninja-1.13.2", true, |_| panic!()).is_err());
         assert!(

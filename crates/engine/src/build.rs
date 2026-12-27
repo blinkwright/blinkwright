@@ -226,6 +226,7 @@ impl Job {
                 &self.folder,
                 &command,
                 &env.search_path(self.compiler.as_deref()),
+                env,
             )
         {
             worker.send(Incoming::Output(fresh.reason)).ok();
@@ -478,8 +479,8 @@ pub(crate) fn environment(
         System::EspIdf => match tools::esp_idf() {
             Some(idf) => idf.environment(|command| crate::discovery::query(command, stop)),
             None => Err(io::Error::other(
-                "ESP-IDF was not found. Install it first, see \
-                 https://docs.espressif.com/projects/esp-idf/",
+                "ESP-IDF was not found. Install it in Settings → Packages or with \
+                 `blinkwright install esp-idf`",
             )),
         },
         System::Pico => match tools::pico_sdk() {

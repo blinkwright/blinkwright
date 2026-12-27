@@ -202,10 +202,10 @@ MCP has `list_project_needs`. Only the user installs.
 
 ### Installed packages
 
-*Settings → Packages* lists the compilers and SDKs on this computer with the room they take. It installs others, also several versions of the nRF Connect SDK and of Zephyr, and removes what Blinkwright has installed. Before that it tells how much is freed, which of the projects opened lately ask for this version, and whether it can be installed again. Packages of other programs, such as those in `~/ncs` or of STM32CubeMX, are only shown.
+*Settings → Packages* has the SDKs and drivers on this computer, and *Settings → Tools* the programs, such as compilers and CMake. Nothing is in both. Each page installs what is missing, shows the room that it takes, and removes what Blinkwright has installed. A program with several copies is removed under **Version**. Before a removal, Blinkwright tells how much is freed, which of the projects opened lately ask for this version, and whether it can be installed again. Packages of other programs, such as those in `~/ncs` or of STM32CubeMX, are only shown.
 
 ```sh
-blinkwright packages                    # `*` is in use
+blinkwright packages                    # SDKs and programs, `*` is in use
 blinkwright packages remove ncs-2.9.2   # deletes it at once, without a question
 ```
 
@@ -296,7 +296,7 @@ On the command line, `blinkwright install --board nucleo-f446re` does the same. 
 
 ### Zephyr and ESP-IDF
 
-*Settings → Tools*, the last page of a new project, `blinkwright install zephyr` and `blinkwright install esp-idf` install them, for you and for all projects. An installation that is already there is used first.
+*Settings → Packages*, the last page of a new project, `blinkwright install zephyr` and `blinkwright install esp-idf` install them, for you and for all projects. Several versions of Zephyr can be there, and each project names its own. Of several copies of ESP-IDF, you [choose one](#which-copy-of-a-tool-is-used) for all projects.
 
 | | Zephyr 4.5.1 | ESP-IDF 6.1.1 |
 | --- | --- | --- |
@@ -321,11 +321,14 @@ For an ambiguous output, specify `program = "build/app.elf"` under `[build]` in 
 
 ### Which copy of a tool is used
 
-A computer can have several copies of the Arm compiler, CMake, Ninja, clangd and the Pico tools, for example of Homebrew and of STM32CubeIDE. **Version** in *Settings → Tools* lists them, and says who brought each one:
+A computer can have several copies of the Arm compiler, CMake, Ninja, clangd and the Pico tools, for example of Homebrew and of STM32CubeIDE. The same is true for ESP-IDF and the Pico SDK. **Version** lists them, and says who brought each one. For programs it is in *Settings → Tools*, and for the two SDKs in *Settings → Packages*:
 
 - **Automatic** takes the one that Blinkwright installed, if there is one, and then the first in the search path. If you have a tool already, you need not install anything.
 - **Install** gets the version that Blinkwright was made with. It comes beside the others, and is used from then on. `blinkwright install cmake` does the same.
-- **Choose a file** is for a copy that is not in the list.
+- **Choose a file**, or **Choose a folder** for an SDK, is for a copy that is not in the list.
+- **Remove** deletes a copy of Blinkwright, after a question. An SDK has this button in its own line. If you had chosen this copy, the choice is automatic again.
+
+Zephyr and the nRF Connect SDK have no such choice, because each project names its version, see *Build and start* in the project settings.
 
 A choice is kept in `settings.toml` in the settings folder, where the command line reads it too. `blinkwright doctor` shows what is used:
 
@@ -336,9 +339,11 @@ cmake = "/opt/homebrew/bin/cmake"
 ninja = "/opt/homebrew/bin/ninja"
 clangd = "/opt/homebrew/opt/llvm/bin/clangd"
 pico-tools = "/opt/homebrew/bin/picotool"
+pico-sdk = "/home/me/pico/pico-sdk"
+esp-idf = "/home/me/esp/esp-idf"
 ```
 
-CMake keeps the first compiler of a build folder. If you choose another Arm compiler, Blinkwright adds `--fresh` to the next build, and says so in the output. With a CMake older than 3.24, which cannot do that, it asks you to delete the build folder. Values that you gave CMake by hand, outside of the build command, are then lost. With a makefile, run its `clean` yourself.
+CMake keeps the first compiler and the first Pico SDK of a build folder. If you choose another one, Blinkwright adds `--fresh` to the next build, and says so in the output. With a CMake older than 3.24, which cannot do that, it asks you to delete the build folder. Values that you gave CMake by hand, outside of the build command, are then lost. For another ESP-IDF, it runs `idf.py fullclean` first. With a makefile, run its `clean` yourself.
 
 ## Importing a CubeMX project
 
@@ -1101,11 +1106,11 @@ MCP has `list_tests`, `run_tests` and `create_test`.
 
 ### Raspberry Pi Pico
 
-A project belongs to the Pico SDK if its `CMakeLists.txt` includes `pico_sdk_import.cmake`. The last page of a new project installs the SDK, and so do *Settings → Tools* and `blinkwright install pico-sdk`. This gets version 2.3.1 with its libraries, 19 MB, but without BTstack. For Bluetooth, clone the SDK with its submodules instead. The driver for the radio of the W boards has a licence of its own, `lib/cyw43-driver/LICENSE.RP`, which allows its use with chips of Raspberry Pi.
+A project belongs to the Pico SDK if its `CMakeLists.txt` includes `pico_sdk_import.cmake`. The last page of a new project installs the SDK, and so do *Settings → Packages* and `blinkwright install pico-sdk`. This gets version 2.3.1 with its libraries, 19 MB, but without BTstack. For Bluetooth, clone the SDK with its submodules instead. The driver for the radio of the W boards has a licence of its own, `lib/cyw43-driver/LICENSE.RP`, which allows its use with chips of Raspberry Pi.
 
 With the SDK come Raspberry Pi's own builds of `picotool` and `pioasm`, about 2 MB. Without them, the SDK compiles both for your computer, which needs a second compiler. `blinkwright install pico-tools` gets them for an SDK that you have already, from version 2.0.0 to 2.3.1. If you have several, choose one in *Settings → Tools*, see [Which copy of a tool is used](#which-copy-of-a-tool-is-used).
 
-An SDK that is already there is used first. Blinkwright finds it through `PICO_SDK_PATH`, in the folder of Raspberry Pi's extension for VS Code, and as `pico-sdk` or `pico-sdk-…` in the home folder, `~/pico` and `~/opt`.
+The SDK that Blinkwright installed is used first, and you can [choose another copy](#which-copy-of-a-tool-is-used). Blinkwright finds yours through `PICO_SDK_PATH`, in the folder of Raspberry Pi's extension for VS Code, and as `pico-sdk` or `pico-sdk-…` in the home folder, `~/pico` and `~/opt`.
 
 ```bash
 blinkwright new blink --board pico2     # or pico, or another one of `starters --find rp2040`

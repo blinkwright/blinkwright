@@ -1,6 +1,6 @@
 //! The menu with the versions of an SDK, the same wherever one is installed.
 
-use std::rc::Rc;
+use std::{path::Path, rc::Rc};
 
 use gpui_kit::{
     component::menu::{PopupMenu, PopupMenuItem},
@@ -8,6 +8,15 @@ use gpui_kit::{
 };
 
 pub type Pick = Rc<dyn Fn(&str, &mut App)>;
+
+/// Who brought a copy says more than its path, which the pages show for the one
+/// that is used. Only an unknown place needs its `folder`.
+pub fn copy_label(version: &str, copy: &Path, folder: &Path) -> String {
+    match tools::origin(copy) {
+        Some(origin) => format!("{version}   {origin}"),
+        None => format!("{version}   {}", folder.display()),
+    }
+}
 
 /// The last release of each series is what most people want. The others are one
 /// step further, for projects that need exactly one of them.

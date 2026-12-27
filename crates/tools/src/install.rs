@@ -494,13 +494,14 @@ pub fn install(
         )));
     }
     let tools = tools_folder().ok_or_else(|| io::Error::other("there is no settings folder"))?;
-    match tool {
-        Tool::Zephyr | Tool::EspIdf => return platforms::set_up(&tools, tool, progress),
-        Tool::EspEmulator => return linux::install_emulator(&tools, progress),
-        Tool::ProbeRules => return linux::install_rules(),
-        _ => {}
-    }
-    install_into(&tools, tool, &download, env::consts::EXE_SUFFIX, progress)
+    let installed = match tool {
+        Tool::Zephyr | Tool::EspIdf => platforms::set_up(&tools, tool, progress),
+        Tool::EspEmulator => linux::install_emulator(&tools, progress),
+        Tool::ProbeRules => linux::install_rules(),
+        _ => install_into(&tools, tool, &download, env::consts::EXE_SUFFIX, progress),
+    }?;
+    crate::choice::forget(tool)?;
+    Ok(installed)
 }
 
 // Never unlink the lock file. Competing installers must use the same inode.

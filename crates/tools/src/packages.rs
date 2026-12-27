@@ -35,6 +35,16 @@ pub struct Package {
 }
 
 impl Package {
+    /// Those with several versions, such as the nRF Connect SDK, are no tool.
+    pub fn tool(&self) -> Option<Tool> {
+        Tool::ALL.into_iter().find(|tool| tool.name() == self.name)
+    }
+
+    /// Such as CMake, and not something that projects are made with.
+    pub fn is_program(&self) -> bool {
+        self.tool().is_some_and(|tool| !tool.is_sdk())
+    }
+
     pub fn title(&self) -> String {
         match (self.left_over, self.version.is_empty()) {
             (true, _) => format!("Rest of {} {}", self.name, self.version),
@@ -131,11 +141,12 @@ fn others(tools: Option<&Path>) -> Vec<Package> {
             new(name, version, one.folder)
         })
         .collect();
-    list.extend(frameworks::esp_idf().map(|idf| {
+    list.extend(frameworks::esp_idfs().into_iter().map(|idf| {
         let version = crate::idf_version(&idf.folder);
         new("ESP-IDF", version, idf.folder)
     }));
-    list.extend(pico::pico_sdk().map(|sdk| new("Pico SDK", pico::pico_version(&sdk), sdk)));
+    let sdks = pico::pico_sdks().into_iter();
+    list.extend(sdks.map(|sdk| new("Pico SDK", pico::pico_version(&sdk), sdk)));
     for package in cube::cube_packages() {
         if let Some((family, version)) = package.split_once(' ') {
             let folder = format!("STM32Cube_FW_{family}_V{version}");
@@ -152,7 +163,7 @@ fn others(tools: Option<&Path>) -> Vec<Package> {
 }
 
 /// Adds the sizes. Large SDKs take some seconds.
-pub fn measure(list: &mut [Package]) {
+pub fn measure<'a>(list: impl IntoIterator<Item = &'a mut Package>) {
     thread::scope(|scope| {
         for package in list {
             scope.spawn(|| {
@@ -188,7 +199,8 @@ fn on_disk(data: &fs::Metadata) -> u64 {
 pub fn remove_package(id: &str) -> io::Result<()> {
     let tools = install::tools_folder();
     let tools = tools.ok_or_else(|| io::Error::other("there is no settings folder"))?;
-    remove_from(&tools, id)
+    remove_from(&tools, id)?;
+    crate::choice::forget_removed(&tools.join(id))
 }
 
 fn remove_from(tools: &Path, id: &str) -> io::Result<()> {

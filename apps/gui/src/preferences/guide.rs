@@ -44,7 +44,9 @@ impl Step {
 
     fn description(self) -> &'static str {
         match self {
-            Self::Tools => "Most of it is found by itself. You can add the rest later.",
+            Self::Tools => {
+                "Most of it is found by itself. A new project installs the SDK that it needs."
+            }
             Self::Folder => "Choose the folder that contains your firmware.",
             Self::Chip => Page::Target.description(),
             Self::Probe => Page::Probe.description(),

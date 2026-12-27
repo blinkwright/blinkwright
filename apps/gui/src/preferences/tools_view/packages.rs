@@ -1,32 +1,34 @@
-//! All packages and SDKs, by what they are for: how much room they take, how to
-//! remove one, and how to add another one or another version.
+//! All SDKs and drivers, by what they are for: how much room they take, how to
+//! remove one, and how to add another one or another version. Programs are on the
+//! page Tools.
 
 use crate::busy::{busy, working};
 use std::{path::PathBuf, rc::Rc};
 
 use client::{
-    packages::{Installed, list, size_name},
+    packages::{Installed, size_name},
     setup::Setup,
 };
 use gpui_kit::{
     component::{
-        ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _,
+        ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, WindowExt as _,
         button::{Button, ButtonVariants as _},
         h_flex,
         menu::{DropdownMenu as _, PopupMenu, PopupMenuItem},
+        notification::Notification,
         v_flex,
     },
     *,
 };
-use tools::{Group, Tool};
+use tools::Tool;
 
-use super::{Preferences, ToolsView, megabytes, progress_line, purpose, setup_line};
+use super::{ToolsView, megabytes, progress_line, purpose, setup_line, version_button};
 use crate::{
     preferences::{
         controls::muted,
         versions::{Pick, versions_menu},
     },
-    question::{Question, Tone, notice},
+    question::{Tone, notice},
 };
 
 /// What the packages of a section have in common for the user.
@@ -37,18 +39,10 @@ enum Section {
     St,
     Esp,
     Pico,
-    Build,
 }
 
 impl Section {
-    const ALL: [Self; 6] = [
-        Self::Nordic,
-        Self::Zephyr,
-        Self::St,
-        Self::Esp,
-        Self::Pico,
-        Self::Build,
-    ];
+    const ALL: [Self; 5] = [Self::Nordic, Self::Zephyr, Self::St, Self::Esp, Self::Pico];
 
     fn name(self) -> &'static str {
         match self {
@@ -57,7 +51,6 @@ impl Section {
             Self::St => "STM32",
             Self::Esp => "ESP32",
             Self::Pico => "Raspberry Pi Pico",
-            Self::Build => "Compilers and tools",
         }
     }
 
@@ -67,10 +60,9 @@ impl Section {
             Self::Zephyr => {
                 "For the chips of all manufacturers. Each project can use another version"
             }
-            Self::St => "ST’s drivers and programs",
-            Self::Esp => "Espressif’s SDK and its emulator",
+            Self::St => "ST’s drivers, a package for each family",
+            Self::Esp => "Espressif’s SDK with its compilers",
             Self::Pico => "The SDK for the RP2040 and the RP2350",
-            Self::Build => "Shared by all projects",
         }
     }
 
@@ -83,142 +75,54 @@ impl Section {
         }
     }
 
-    fn of(tool: Tool) -> Self {
+    /// The tool whose copy is chosen for all projects of this section. For the
+    /// others, each project names its version.
+    fn tool(self) -> Option<Tool> {
+        match self {
+            Self::Esp => Some(Tool::EspIdf),
+            Self::Pico => Some(Tool::PicoSdk),
+            _ => None,
+        }
+    }
+
+    /// `None` for a program.
+    fn of(tool: Tool) -> Option<Self> {
         match tool {
-            Tool::Zephyr | Tool::ZephyrCompilers => Self::Zephyr,
-            Tool::EspIdf | Tool::EspEmulator => Self::Esp,
-            Tool::PicoSdk | Tool::PicoTools => Self::Pico,
-            Tool::StProgrammer | Tool::StlinkServer => Self::St,
-            _ if tool.group() == Group::St => Self::St,
-            _ => Self::Build,
+            Tool::Zephyr | Tool::ZephyrCompilers => Some(Self::Zephyr),
+            Tool::EspIdf => Some(Self::Esp),
+            Tool::PicoSdk => Some(Self::Pico),
+            _ if tool.is_cube_package() => Some(Self::St),
+            _ => None,
         }
     }
 
     /// By the name of a package, also of one from another program.
-    fn with(name: &str) -> Self {
-        if name == Self::Nordic.name() {
-            return Self::Nordic;
-        }
-        let tool = Tool::ALL.into_iter().find(|tool| tool.name() == name);
-        match tool {
+    fn with(package: &tools::Package) -> Option<Self> {
+        match package.tool() {
             Some(tool) => Self::of(tool),
-            None if name.starts_with("STM32Cube") => Self::St,
-            None => Self::Build,
+            None if package.name == Self::Nordic.name() => Some(Self::Nordic),
+            None => Some(Self::St),
         }
     }
 }
 
 pub(crate) struct PackagesView {
     tools: Entity<ToolsView>,
-    /// `None` until the first look.
-    list: Option<Vec<Installed>>,
-    /// Only the last look counts.
-    looking: Task<()>,
-    removing: Option<String>,
-    problem: Option<String>,
 }
 
 pub(crate) fn packages_view(cx: &mut App) -> Entity<PackagesView> {
     let tools = super::view(cx);
+    tools.update(cx, |tools, cx| {
+        tools.measures_sdks = true;
+        tools.look(cx);
+    });
     cx.new(|cx| {
         cx.observe(&tools, |_, _, cx| cx.notify()).detach();
-        // Also changes when something was installed.
-        cx.observe_global::<Preferences>(PackagesView::look)
-            .detach();
-        let mut view = PackagesView {
-            tools,
-            list: None,
-            looking: Task::ready(()),
-            removing: None,
-            problem: None,
-        };
-        view.look(cx);
-        view
+        PackagesView { tools }
     })
 }
 
 impl PackagesView {
-    /// The names are there at once, and the sizes some seconds later.
-    fn look(&mut self, cx: &mut Context<Self>) {
-        let executor = cx.background_executor().clone();
-        self.looking = cx.spawn(async move |this, cx| {
-            for with_sizes in [false, true] {
-                let mut found = executor.spawn(async move { list(with_sizes) }).await;
-                let shown = this.update(cx, |this, cx| {
-                    let known = this.list.take().unwrap_or_default();
-                    for one in &mut found {
-                        let same = known.iter().find(|old| old.package.id == one.package.id);
-                        let size = same.and_then(|old| old.package.size);
-                        one.package.size = one.package.size.or(size);
-                    }
-                    this.list = Some(found);
-                    cx.notify();
-                });
-                if shown.is_err() {
-                    return;
-                }
-            }
-        });
-    }
-
-    fn ask_to_remove(&self, one: &Installed, window: &mut Window, cx: &mut Context<Self>) {
-        let package = &one.package;
-        let title = package.title();
-        let mut question = Question::new(format!("Remove {title}?"));
-        if let Some(size) = package.size {
-            question = question.lead(format!("This frees {} on the disk.", size_name(size)));
-        }
-        if !one.projects.is_empty() {
-            let count = match one.projects.len() {
-                1 => "A project asks for this version".to_owned(),
-                count => format!("{count} projects ask for this version"),
-            };
-            let detail = "They cannot be built until it is installed again.";
-            question = question
-                .note(Tone::Warning, count, detail)
-                .names(one.projects.iter().map(|path| path.display().to_string()));
-        } else if package.used {
-            let detail = "Projects then use another copy on this computer, if there is one.";
-            question = question.note(Tone::Warning, "Blinkwright works with it now", detail);
-        }
-        if !package.left_over {
-            question = match package.available {
-                true => question.note(Tone::Safe, "You can install it again here", ""),
-                false => question.note(
-                    Tone::Danger,
-                    "This version cannot be installed again from here",
-                    "Blinkwright now installs another one.",
-                ),
-            };
-        }
-        let (view, id) = (cx.entity(), package.id.clone());
-        let remove = move |_: &mut Window, cx: &mut App| {
-            view.update(cx, |this, cx| this.remove(id.clone(), cx));
-        };
-        question.ask(vec![("Remove", Box::new(remove))], window, cx);
-    }
-
-    fn remove(&mut self, id: String, cx: &mut Context<Self>) {
-        self.removing = Some(id.clone());
-        self.problem = None;
-        let work = cx
-            .background_executor()
-            .spawn(async move { tools::remove_package(&id) });
-        cx.spawn(async move |this, cx| {
-            let result = work.await;
-            this.update(cx, |this, cx| {
-                this.removing = None;
-                this.problem = result.err().map(|why| why.to_string());
-                // Everybody who shows programs looks again.
-                cx.update_global::<Preferences, _>(|_, _| {});
-                cx.notify();
-            })
-            .ok();
-        })
-        .detach();
-        cx.notify();
-    }
-
     fn row(&self, index: usize, one: &Installed, cx: &mut Context<Self>) -> Div {
         let package = &one.package;
         let theme = cx.theme();
@@ -239,7 +143,7 @@ impl PackagesView {
             () if package.used => "In use".to_owned(),
             () => "Not in use".to_owned(),
         } + from;
-        let is_removing = self.removing.as_ref() == Some(&package.id);
+        let is_removing = self.tools.read(cx).removing.as_ref() == Some(&package.id);
         let size = match package.size {
             _ if is_removing => working("Removing"),
             Some(size) => div().child(size_name(size)),
@@ -251,9 +155,10 @@ impl PackagesView {
                 .icon(crate::pages::Act::Remove.icon())
                 .label("Remove");
             button
-                .disabled(self.removing.is_some() || self.tools.read(cx).is_busy())
+                .disabled(self.tools.read(cx).is_busy())
                 .on_click(cx.listener(move |this, _, window, cx| {
-                    this.ask_to_remove(&one, window, cx);
+                    this.tools
+                        .update(cx, |tools, cx| tools.ask_to_remove(&one, window, cx));
                 }))
         } else {
             let folder = package.folder.clone();
@@ -282,7 +187,7 @@ impl PackagesView {
     /// What is on the disk first, then what can be added.
     fn section(&self, section: Section, list: &[Installed], cx: &mut Context<Self>) -> Div {
         let own = list.iter().enumerate();
-        let own = own.filter(|(_, one)| Section::with(&one.package.name) == section);
+        let own = own.filter(|(_, one)| Section::with(&one.package) == Some(section));
         let mut own: Vec<_> = own.collect();
         own.sort_by_key(|(_, one)| {
             let package = &one.package;
@@ -295,8 +200,10 @@ impl PackagesView {
         let offers = self.offers(section, cx);
         let version = section
             .versions()
-            .map(|kind| self.offer_versions(kind, list, cx));
-        let is_empty = rows.is_empty() && section.versions().is_some();
+            .map(|kind| self.offer_versions(kind, list, cx).into_any_element());
+        let version =
+            version.or_else(|| Some(self.choose_copy(section.tool()?, cx)?.into_any_element()));
+        let is_empty = rows.is_empty() && section != Section::St;
         let running = self.running(section, cx);
         let title = v_flex()
             .flex_1()
@@ -318,18 +225,69 @@ impl PackagesView {
             .child(head)
             .children(rows)
             .children(running)
-            .children(is_empty.then(|| muted("No version is installed.", cx).py_2()))
+            .children(is_empty.then(|| muted("No version is installed", cx).py_2()))
             .children(offers)
+            .children(self.cube_mx(section, cx))
     }
 
-    /// Programs of this section that are missing.
+    /// The same menu as that of a program.
+    fn choose_copy(&self, tool: Tool, cx: &App) -> Option<impl IntoElement + use<>> {
+        let view = self.tools.read(cx);
+        let found = view.found.iter().find(|one| one.tool == tool)?;
+        let can_install = found.path.is_some() && !view.downloads.contains_key(&tool);
+        Some(version_button(
+            found,
+            can_install,
+            Vec::new(),
+            &self.tools,
+            cx,
+        ))
+    }
+
+    /// Only STM32CubeMX can add or remove its own packages.
+    fn cube_mx(&self, section: Section, cx: &App) -> Option<Div> {
+        let mut found = self.tools.read(cx).found.iter();
+        let has_cube = found.any(|one| one.tool == Tool::CubeMx && one.path.is_some());
+        if section != Section::St || !has_cube {
+            return None;
+        }
+        let open = |_: &ClickEvent, window: &mut Window, cx: &mut App| {
+            let program = client::cubemx::find_program(false);
+            let started = program
+                .and_then(|program| tools::start(&program).map_err(|e| storage::explain(&e)));
+            let note = match started {
+                Ok(()) => Notification::info(
+                    "In STM32CubeMX, choose Help → Manage embedded software packages.",
+                ),
+                Err(why) => Notification::error(why),
+            };
+            window.push_notification(note, cx);
+        };
+        let about = "Adds and removes its own ones";
+        let button = Button::new("cube-packages")
+            .small()
+            .icon(crate::pages::Act::Website.icon())
+            .label("Open STM32CubeMX")
+            .on_click(open);
+        Some(
+            line(cx)
+                .child(div().flex_none().child("Packages of STM32CubeMX"))
+                .child(muted(about, cx).flex_1().truncate())
+                .child(button),
+        )
+    }
+
+    /// What this section can have and does not, or gets just now.
     fn offers(&self, section: Section, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let view = self.tools.read(cx);
-        let missing = view.found.iter().filter(|one| one.path.is_none());
+        let missing = view
+            .found
+            .iter()
+            .filter(|one| one.path.is_none() || view.downloads.contains_key(&one.tool));
         let missing = missing.map(|one| one.tool).filter(|tool| {
             // Its versions have a menu of their own.
             let is_shown = *tool != Tool::Zephyr || view.downloads.contains_key(tool);
-            is_shown && tool.is_for_this_system() && Section::of(*tool) == section
+            is_shown && tool.is_for_this_system() && Section::of(*tool) == Some(section)
         });
         let missing = missing.filter_map(|tool| Some((tool, tools::download(tool)?.size)));
         // One line for each family of STM32 would hide everything else.
@@ -449,13 +407,10 @@ impl Render for PackagesView {
         if let Some(licence) = &self.tools.read(cx).licence {
             return v_flex().child(licence.clone());
         }
-        let Some(mut list) = self.list.clone() else {
+        let Some(mut list) = self.tools.read(cx).installed() else {
             return v_flex().child(busy("Looking for packages", cx));
         };
-        if self.tools.read(cx).is_busy() {
-            // It is not cut off, but being installed.
-            list.retain(|one| !one.package.left_over);
-        }
+        list.retain(|one| !one.package.is_program());
         let sizes = list.iter().filter(|one| one.package.managed);
         let sizes: Option<Vec<_>> = sizes.map(|one| one.package.size).collect();
         let total = match sizes {
@@ -466,8 +421,7 @@ impl Render for PackagesView {
             .into_iter()
             .map(|section| self.section(section, &list, cx))
             .collect();
-        let problem = self.problem.clone();
-        let problem = problem.or_else(|| self.tools.read(cx).problem.clone());
+        let problem = self.tools.read(cx).problem.clone();
         v_flex()
             .children(problem.map(|why| notice(Tone::Danger, why, cx)))
             .child(
@@ -487,18 +441,26 @@ mod tests {
     use super::{Section, Tool};
 
     #[test]
-    fn each_package_has_a_section() {
-        for (name, section) in [
-            ("nRF Connect SDK", Section::Nordic),
-            ("Zephyr", Section::Zephyr),
-            ("STM32CubeF4", Section::St),
-            ("ESP-IDF", Section::Esp),
-            ("Pico SDK", Section::Pico),
-            ("CMake", Section::Build),
-        ] {
-            assert_eq!(Section::with(name), section, "{name}");
+    fn each_sdk_has_a_section_and_no_program_has_one() {
+        for tool in Tool::ALL {
+            assert_eq!(
+                Section::of(tool).is_some(),
+                tool.is_sdk(),
+                "{}",
+                tool.name()
+            );
         }
-        assert_eq!(Section::of(Tool::StProgrammer), Section::St);
-        assert_eq!(Section::of(Tool::ZephyrCompilers), Section::Zephyr);
+        assert_eq!(Section::of(Tool::ZephyrCompilers), Some(Section::Zephyr));
+        assert_eq!(Section::of(Tool::CubeF4), Some(Section::St));
+        assert_eq!(Section::of(Tool::Cmake), None);
+    }
+
+    #[test]
+    fn what_the_user_chooses_for_all_projects_has_the_same_menu() {
+        for section in Section::ALL {
+            let tool = section.tool();
+            assert!(tool.is_none_or(tools::can_choose));
+            assert!(tool.is_none() || section.versions().is_none());
+        }
     }
 }
