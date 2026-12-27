@@ -27,6 +27,7 @@ Each release and what it brings to those who use Blinkwright. The text of a vers
 - **Choose the version of ST's drivers for a new project**, on its last page under **Another version**, with `blinkwright new --drivers 1.27.1`, or by an assistant. The versions are listed without the internet too.
 - **Older versions of ST's drivers can be built with today's compilers.** Some, such as those for the STM32H7 1.5.0, ended with "implicit declaration of function".
 - **A project can be built after you removed the Zephyr that it was built with.** The build ended with "Not a file: …/pristine.cmake". Now it begins anew with the version that you have, and says why.
+- **The code analysis names files in the same way on Windows** as on macOS and Linux, such as `src/main.c`, on the command line and for assistants. It wrote `src\main.c`.
 - **Samples of the nRF Connect SDK 3.4 have their right names.** Many of them were called "Requirements" or "Overview". Samples with the same name now show their folder.
 - **Choose which copy of ESP-IDF and of the Pico SDK is used**, in *Settings → Packages* under **Version**, as for the programs. If a project was built with another copy, its next build begins anew, and says why.
 - **Choose which copy of a tool is used**, in *Settings → Tools* under **Version**: for the Arm compiler, CMake, Ninja, clangd and the Pico tools. Each copy says where it is from, such as Homebrew or STM32CubeIDE. **Install** puts the version of Blinkwright beside them, without a change to the others. Before, it was offered only if there was no copy at all.

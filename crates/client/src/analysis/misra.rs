@@ -191,7 +191,7 @@ impl Job<'_> {
                 // Without the texts, all messages of the addon are the same.
                 let own = hint(rule).filter(|_| message.starts_with("misra violation"));
                 report.findings.push(Finding {
-                    file: name.display().to_string(),
+                    file: super::in_project(name),
                     line,
                     column: at("column").parse().unwrap_or(1),
                     error: class == "Mandatory",

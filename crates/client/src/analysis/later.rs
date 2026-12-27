@@ -47,9 +47,7 @@ fn look(
         let finding = Finding {
             file: file
                 .strip_prefix(folder)
-                .unwrap_or(file)
-                .display()
-                .to_string(),
+                .map_or_else(|_| file.display().to_string(), super::in_project),
             line: statement.line,
             column: 1,
             error: false,

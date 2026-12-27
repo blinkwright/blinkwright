@@ -281,7 +281,7 @@ fn choose(
             continue;
         }
         let inside = path.strip_prefix(folder).ok();
-        let name = inside.unwrap_or(&path).display().to_string();
+        let name = inside.map_or_else(|| path.display().to_string(), in_project);
         let is_foreign = inside.is_some_and(is_foreign);
         if wanted.remove(&path) || (takes_all && inside.is_some() && !is_foreign) {
             own.entry(path.clone()).or_insert((path, name, entry));
@@ -675,6 +675,14 @@ fn is_linker_symbol(message: &str) -> bool {
     message.starts_with("Out of bound access") && message.contains(" of '_")
 }
 
+/// The name of a file seen from the project, with `/` on each system. Scripts and
+/// assistants compare it with those that they know.
+fn in_project(file: &Path) -> String {
+    let parts = file.components().map(|part| part.as_os_str());
+    let parts: Vec<_> = parts.map(|part| part.to_string_lossy()).collect();
+    parts.join("/")
+}
+
 fn add(report: &mut Report, folder: &Path, name: String, text: &str) {
     let mut problem = None;
     for found in FINDING.captures_iter(text) {
@@ -690,7 +698,7 @@ fn add(report: &mut Report, folder: &Path, name: String, text: &str) {
             continue;
         }
         let name = match real.strip_prefix(folder) {
-            Ok(short) => short.display().to_string(),
+            Ok(short) => in_project(short),
             Err(_) if real.ends_with(&name) => name.clone(),
             Err(_) => continue,
         };
@@ -715,6 +723,12 @@ fn add(report: &mut Report, folder: &Path, name: String, text: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_file_has_the_same_name_on_each_system() {
+        let file: PathBuf = ["src", "drivers", "main.c"].iter().collect();
+        assert_eq!(in_project(&file), "src/drivers/main.c");
+    }
 
     #[test]
     fn splits_commands_like_the_shell_of_each_system() {
