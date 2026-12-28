@@ -3,7 +3,7 @@
 <h1>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/brand/readme-dark.png">
-    <img src="assets/brand/readme-light.png" alt="Blinkwright IDE" width="430">
+    <img src="assets/brand/readme-light.png" alt="Blinkwright™" width="430">
   </picture>
 </h1>
 
@@ -189,11 +189,11 @@ watch = ["motor.speed_rpm", "motor.current_ma", "motor.duty"]
 ## Development status
 
 <!-- progress: written by `cargo xtask features` -->
-**209 of 223 functions are done** and 9 can be tried as a preview.
+**210 of 224 functions are done** and 9 can be tried as a preview.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/progress-dark.svg">
-  <img src="docs/images/progress-light.svg" alt="Functions done in each step: Editor 37 of 37, Run control 16 of 17, Live inspection 27 of 27, Build and projects 43 of 45, Version control 18 of 18, Automation 4 of 4, Nordic, ESP32 and Zephyr 17 of 19, Trace and timing 9 of 9, More hardware 5 of 9, Automatic updates 5 of 6, Targets and project settings 9 of 9, Zephyr without a second IDE 13 of 15, Open any project 6 of 8">
+  <img src="docs/images/progress-light.svg" alt="Functions done in each step: Editor 38 of 38, Run control 16 of 17, Live inspection 27 of 27, Build and projects 43 of 45, Version control 18 of 18, Automation 4 of 4, Nordic, ESP32 and Zephyr 17 of 19, Trace and timing 9 of 9, More hardware 5 of 9, Automatic updates 5 of 6, Targets and project settings 9 of 9, Zephyr without a second IDE 13 of 15, Open any project 6 of 8">
 </picture>
 <!-- /progress -->
 
@@ -230,11 +230,15 @@ Build outputs and caches are local development artifacts. Cargo's `target/` and 
 - [Research and vendor references](docs/research.md)
 - [Decisions and their reasons](docs/decisions.md)
 
+You can also [support Blinkwright](https://www.blinkwright.com/#support).
+
 ## License
 
-Blinkwright IDE is free software under either of these licences, at your option:
+Blinkwright is free software under either of these licences, at your option:
 
 - [MIT](LICENSE-MIT)
 - [Apache License, Version 2.0](LICENSE-APACHE)
 
-The [grammar for linker scripts](crates/grammars/linkerscript/README.md) is a copy of another project under the MIT licence. Software of the chip vendors, which Blinkwright IDE uses or downloads, has its own licences.
+See the [Blinkwright™ trademark policy](TRADEMARK.md) for using the name and logo in forks, distributions and reviews.
+
+The [grammar for linker scripts](crates/grammars/linkerscript/README.md) is a copy of another project under the MIT licence. Software of the chip vendors, which Blinkwright uses or downloads, has its own licences.

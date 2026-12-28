@@ -9,7 +9,7 @@ use std::{
 
 use git::{
     Content, Done, Error, Kind, Operation, Problem, Pull, Push, Repository, Scope, Side, Snapshot,
-    lines,
+    Versions, lines,
 };
 
 const INSIDE: &str = "BLINKWRIGHT_GIT_TEST";
@@ -388,6 +388,44 @@ fn line_endings_that_git_converts_are_no_change() {
         assert_eq!(compare(), windows);
         fs::remove_file(place.path("r/.gitattributes")).unwrap();
         assert_eq!(compare(), text(stored.clone()));
+        let versions = repository.versions(file, file, Some(windows.clone()));
+        assert_eq!(text(versions.unwrap().now), text(stored.clone()));
+    });
+}
+
+#[test]
+fn all_versions_of_a_file_are_read_together() {
+    isolated(|place| {
+        let repository = place.repository("r");
+        let first = place.read("r/main.c");
+        place.write("r/main.c", "next\n");
+        repository.stage(&paths(&["main.c"])).unwrap();
+        place.write("r/main.c", "now\n");
+        let read = |name: &str, text: Option<&str>| {
+            let text = text.map(str::to_owned);
+            repository
+                .versions(Path::new(name), Path::new("main.c"), text)
+                .unwrap()
+        };
+        let known = |committed: &str, index: &str, now: &str| Versions {
+            committed: Content::Text(committed.into()),
+            index: Content::Text(index.into()),
+            now: Content::Text(now.into()),
+        };
+        assert_eq!(read("main.c", None), known(&first, "next\n", "now\n"));
+        let unsaved = known(&first, "next\n", "unsaved\n");
+        assert_eq!(read("main.c", Some("unsaved\n")), unsaved);
+        // A new name is known only on the disk, and the old one in the commit.
+        place.write("r/moved.c", "moved\n");
+        let moved = read("moved.c", None);
+        assert_eq!(moved.committed, Content::Text(first.clone()));
+        assert_eq!(moved.index, Content::Missing);
+
+        let commit = &repository.log(&Scope::All, "", 0, 1).unwrap()[0];
+        let file = repository.files(commit).unwrap();
+        let file = file.iter().find(|file| file.path == Path::new("main.c"));
+        let (before, after) = repository.versions_in(commit, file.unwrap()).unwrap();
+        assert_eq!((before, text(after)), (Content::Missing, first));
     });
 }
 

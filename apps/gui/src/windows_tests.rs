@@ -2,7 +2,7 @@
 
 use std::{
     fs,
-    path::PathBuf,
+    path::{Path, PathBuf},
     time::{Duration, Instant},
 };
 
@@ -11,7 +11,9 @@ use gpui_kit::{
     VisualTestContext, WeakEntity, component::WindowExt as _, point, px, size,
 };
 
-use super::{NewWindow, OpenInNewWindow, Windows, bring_forward, close_all, open, shifted};
+use super::{
+    NewWindow, OpenInNewWindow, Windows, bring_forward, close_all, open, open_from_outside, shifted,
+};
 use crate::{
     DebugMode, NewProject, OpenSettings, QuickOpen, Quit, SearchProject, ShowGit, ShowMemory,
     SplitEditor, ToggleProblems,
@@ -21,7 +23,10 @@ use crate::{
     updating::{self, Step},
     workbench::{
         Workbench,
-        tests::{Project, debug_project, focus_editor, press, remember, settle, shortcut, wait},
+        tests::{
+            Project, debug_project, drop_on_window, focus_editor, press, remember, settle,
+            shortcut, wait,
+        },
     },
 };
 
@@ -35,15 +40,8 @@ fn begin_with(project: Project, cx: &mut TestAppContext) -> (Project, PathBuf, P
     fs::create_dir(&other).unwrap();
     fs::write(other.join("main.c"), "int other;\n").unwrap();
     let history = remember(&project, &["firmware/demo", "other"]);
-    cx.executor().allow_parking();
+    prepare(&history, cx);
     cx.update(|cx| {
-        gpui_kit::init(cx);
-        crate::preferences::init(None, cx);
-        crate::updating::init(cx);
-        crate::preferences::use_clangd("/missing/clangd".as_ref(), cx);
-        crate::load_theme(cx);
-        crate::bind_keys(cx);
-        super::init(Some(history.clone()), cx);
         open(Some(project.0.join("firmware/demo")), cx);
         assert!(
             cx.global::<Windows>().has_first,
@@ -52,6 +50,20 @@ fn begin_with(project: Project, cx: &mut TestAppContext) -> (Project, PathBuf, P
     });
     cx.run_until_parked();
     (project, other, history)
+}
+
+/// The program without a window.
+fn prepare(history: &Path, cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    cx.update(|cx| {
+        gpui_kit::init(cx);
+        crate::preferences::init(None, cx);
+        crate::updating::init(cx);
+        crate::preferences::use_clangd("/missing/clangd".as_ref(), cx);
+        crate::load_theme(cx);
+        crate::bind_keys(cx);
+        super::init(Some(history.to_owned()), cx);
+    });
 }
 
 /// The windows in the order in which they were opened.
@@ -226,6 +238,96 @@ fn a_missing_project_opens_no_empty_window(cx: &mut TestAppContext) {
     assert_eq!(folders(cx).len(), 1);
     let told = window.update(|window, cx| window.notifications(cx).len());
     assert_eq!(told, 1);
+}
+
+fn from_outside(paths: &[&Path], cx: &mut TestAppContext) {
+    let paths = paths.iter().map(|path| path.to_path_buf()).collect();
+    cx.update(|cx| open_from_outside(paths, cx));
+    cx.run_until_parked();
+}
+
+#[gpui_kit::test]
+fn a_folder_on_the_icon_takes_no_window_from_a_project(cx: &mut TestAppContext) {
+    let (project, other, _) = begin("icon", cx);
+    let demo = project.0.join("firmware/demo");
+    from_outside(&[&other], cx);
+    let both = [Some(demo.clone()), Some(other.clone())];
+    assert_eq!(folders(cx), both);
+    // One that is open already only comes to the front.
+    from_outside(&[&demo], cx);
+    assert_eq!(folders(cx), both);
+    assert!(is_in_front(0, cx));
+
+    // The start page has nothing to lose, also behind another window.
+    let third = project.0.join("third");
+    let fourth = project.0.join("fourth");
+    fs::create_dir(&third).unwrap();
+    fs::create_dir(&fourth).unwrap();
+    cx.update(|cx| open(None, cx));
+    cx.run_until_parked();
+    from_outside(&[&demo], cx);
+    from_outside(&[&third, &fourth], cx);
+    let all = [demo, other, third, fourth].map(Some);
+    assert_eq!(folders(cx), all);
+}
+
+/// Who chooses a board there would lose what is chosen.
+#[gpui_kit::test]
+fn a_folder_on_the_icon_does_not_disturb_a_new_project(cx: &mut TestAppContext) {
+    let (project, other, _) = begin("icon-wizard", cx);
+    cx.update(|cx| open(None, cx));
+    cx.run_until_parked();
+    let mut window = view(1, cx).1;
+    window.dispatch_action(NewProject);
+    window.run_until_parked();
+    assert!(asks(1, cx));
+    from_outside(&[&other], cx);
+    let demo = project.0.join("firmware/demo");
+    assert_eq!(folders(cx), [Some(demo), None, Some(other)]);
+}
+
+#[gpui_kit::test]
+fn a_folder_that_starts_the_program_is_not_lost(cx: &mut TestAppContext) {
+    let project = Project::new("icon-start");
+    let demo = project.0.join("firmware/demo");
+    prepare(&remember(&project, &["firmware/demo"]), cx);
+    // The system names it before there is a window.
+    from_outside(&[&demo], cx);
+    assert!(folders(cx).is_empty());
+    cx.update(|cx| open(None, cx));
+    cx.run_until_parked();
+    assert_eq!(folders(cx), [Some(demo)]);
+}
+
+#[gpui_kit::test]
+fn a_file_from_outside_opens_in_the_window_of_its_project(cx: &mut TestAppContext) {
+    let (project, other, _) = begin("icon-file", cx);
+    cx.update(|cx| open(Some(other.clone()), cx));
+    cx.run_until_parked();
+    // The test platform brings no new window to the front by itself.
+    from_outside(&[&other], cx);
+    assert!(is_in_front(1, cx));
+    from_outside(&[&project.file("motor.c")], cx);
+    let (first, _) = view(0, cx);
+    let front = first.read_with(cx, |w, _| w.front().unwrap().path());
+    assert_eq!(front, project.file("motor.c"));
+    assert!(is_in_front(0, cx));
+    assert_eq!(folders(cx).len(), 2);
+}
+
+/// Its session with the chip would end.
+#[gpui_kit::test]
+fn a_folder_dropped_on_a_project_opens_beside_it(cx: &mut TestAppContext) {
+    let (project, other, _) = begin("drop-beside", cx);
+    let demo = project.0.join("firmware/demo");
+    let (first, mut window) = view(0, cx);
+    focus_editor(&first, &mut window);
+    window.simulate_input("x");
+    // A hand moves the pointer before. Without it, GPUI finds nothing below it.
+    window.simulate_mouse_move(point(px(200.), px(300.)), None, Modifiers::default());
+    drop_on_window(std::slice::from_ref(&other), &mut window);
+    assert_eq!(folders(cx), [Some(demo), Some(other)]);
+    assert!(!asks(0, cx), "nothing is lost, so nothing is asked");
 }
 
 /// What still holds a closed window would keep its connection to the engine and

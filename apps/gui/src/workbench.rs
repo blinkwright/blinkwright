@@ -429,7 +429,7 @@ impl Workbench {
                 window.push_notification(Notification::warning(problem).autohide(false), cx);
             });
         }
-        windows::add(window, cx);
+        windows::add(folder.as_deref(), window, cx);
         this.show_menus(cx);
         if let Some(folder) = folder {
             // Opening can bring notices, which also need the complete window.

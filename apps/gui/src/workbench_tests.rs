@@ -230,11 +230,31 @@ fn closing_other_tabs_asks_once_and_keeps_this_one(cx: &mut TestAppContext) {
     assert_eq!(tabs(&workbench, &cx).0, left);
 }
 
+/// In full screen, macOS takes its buttons out of the window.
 #[cfg(target_os = "macos")]
 #[gpui_kit::test]
-fn the_title_bar_says_the_name(cx: &mut TestAppContext) {
-    let (_workbench, mut cx) = start(None, None, cx);
-    assert!(cx.debug_bounds("name").is_some());
+fn the_name_moves_to_the_edge_in_full_screen(cx: &mut TestAppContext) {
+    let project = Project::new("full-screen");
+    let (_workbench, mut cx) = open(&project, cx);
+    let places = |cx: &mut VisualTestContext| {
+        let middle = cx.update(|window, _| window.viewport_size().width / 2.);
+        let mode = cx.debug_bounds("mode").unwrap().center().x;
+        let name = cx.debug_bounds("name").unwrap().left();
+        (name, (mode - middle).abs() <= px(1.))
+    };
+    let change = |cx: &mut VisualTestContext| {
+        cx.update(|window, cx| {
+            window.toggle_fullscreen();
+            // The system reports another size, the test platform does not.
+            window.refresh();
+            window.draw(cx).clear(cx);
+        });
+    };
+    assert_eq!(places(&mut cx), (px(80.), true));
+    change(&mut cx);
+    assert_eq!(places(&mut cx), (px(12.), true));
+    change(&mut cx);
+    assert_eq!(places(&mut cx), (px(80.), true));
 }
 
 /// Windows moves the window with its title bar. If a press is not taken there,
@@ -3593,7 +3613,7 @@ fn recent_menu(cx: &VisualTestContext) -> Vec<String> {
     names.collect()
 }
 
-fn drop_on_window(paths: &[PathBuf], cx: &mut VisualTestContext) {
+pub(crate) fn drop_on_window(paths: &[PathBuf], cx: &mut VisualTestContext) {
     let position = point(px(300.), px(300.));
     let paths = ExternalPaths(paths.iter().cloned().collect());
     cx.simulate_event(FileDropEvent::Entered { position, paths });
@@ -3649,10 +3669,6 @@ fn opens_a_dropped_folder(cx: &mut TestAppContext) {
     drop_on_window(&[project.file("motor.c")], &mut cx);
     let front = workbench.read_with(&cx, |w, _| w.front().unwrap().path());
     assert_eq!(front, project.file("motor.c"));
-    assert_eq!(folder(&cx), Some(demo.clone()));
-    focus_editor(&workbench, &mut cx);
-    cx.simulate_input("x");
-    drop_on_window(std::slice::from_ref(&project.0), &mut cx);
     assert_eq!(folder(&cx), Some(demo));
 }
 

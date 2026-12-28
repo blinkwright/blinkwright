@@ -51,6 +51,8 @@ pub const TITLE_BAR_HEIGHT: Pixels = px(44.);
 /// From here on there is room for all menus beside the project.
 pub(crate) const ALL_MENUS: Pixels = px(1620.);
 const END_OF_TITLE_BAR: Pixels = px(12.);
+/// Of the folders in the file tree.
+const ARROW: Pixels = px(12.);
 
 impl Workbench {
     /// Color and text for what the program does.
@@ -165,6 +167,8 @@ impl Workbench {
 
         let bar = TitleBar::new()
             .h(TITLE_BAR_HEIGHT)
+            // The library keeps the place of the buttons also in full screen.
+            .pl(before)
             // On Linux the library draws this button, and it would close the
             // window without the question about what is not saved.
             .on_close_window(cx.listener(|this, _, window, cx| this.close_window(window, cx)));
@@ -471,11 +475,16 @@ impl Workbench {
             let path = PathBuf::from(item.id.as_str());
             let is_active = active.as_ref() == Some(&path);
             let is_folder = entry.is_folder();
-            let icon = match (is_folder, entry.is_expanded()) {
-                (true, true) => gpui_kit::assets::IconName::ChevronDown,
-                (true, false) => gpui_kit::assets::IconName::ChevronRight,
-                _ => crate::files::icon(&path),
+            let (arrow, icon) = match (is_folder, entry.is_expanded()) {
+                (true, true) => (Some(Symbol::ChevronDown), Symbol::FolderOpen),
+                (true, false) => (Some(Symbol::ChevronRight), Symbol::Folder),
+                _ => (None, crate::files::icon(&path)),
             };
+            // Files have none, but stand in line with the folders beside them.
+            let arrow = div()
+                .flex_none()
+                .size(ARROW)
+                .children(arrow.map(|arrow| Icon::new(arrow).size(ARROW)));
             let view = view.clone();
             let git = git.upgrade();
             let git = git.as_ref().map(|git| git.read(cx));
@@ -504,13 +513,20 @@ impl Workbench {
                 .h(px(27.))
                 .py_0()
                 .px_3()
-                .pl(px(14. + 14. * entry.depth() as f32))
+                .pl(px(10. + 14. * entry.depth() as f32))
                 .when(is_active, |row| row.bg(theme.sidebar_accent))
                 .child(
                     h_flex()
                         .gap_2()
                         .text_size(px(13.))
-                        .child(Icon::new(icon).xsmall().text_color(theme.muted_foreground))
+                        .child(
+                            h_flex()
+                                .flex_none()
+                                .gap(px(3.))
+                                .text_color(theme.muted_foreground)
+                                .child(arrow)
+                                .child(Icon::new(icon).xsmall()),
+                        )
                         .child(
                             div()
                                 .flex_1()
@@ -1756,7 +1772,7 @@ impl Render for Workbench {
             .child(self.title_bar(window, cx))
             .child(div().flex_1().overflow_hidden().child(self.body(cx)))
             .child(self.status_bar(cx))
-            .child(drop_area(cx))
+            .child(drop_area(self.folder.is_some(), cx))
     }
 }
 
@@ -1774,13 +1790,20 @@ fn in_title_bar(name: &'static str, control: impl IntoElement) -> impl IntoEleme
 /// What the title bar keeps free on its left and on its right: for the buttons
 /// of the window and as a margin.
 fn beside_title_bar(window: &Window) -> (Pixels, Pixels) {
+    let margin = px(12.);
     if cfg!(target_os = "macos") {
-        return (px(80.), END_OF_TITLE_BAR);
+        // In full screen, the system shows its buttons in a bar of its own.
+        let buttons = if window.is_fullscreen() {
+            margin
+        } else {
+            px(80.)
+        };
+        return (buttons, END_OF_TITLE_BAR);
     }
     let own = cfg!(windows) || matches!(window.window_decorations(), Decorations::Client { .. });
     // Minimize, maximize and close.
     let buttons = if own { px(3. * 34.) } else { px(0.) };
-    (px(12.), END_OF_TITLE_BAR + buttons)
+    (margin, END_OF_TITLE_BAR + buttons)
 }
 
 /// All menus in one, where a whole menu bar would push the middle away.

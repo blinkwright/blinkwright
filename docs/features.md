@@ -2,7 +2,7 @@
 
 # Features
 
-**209 of 223 done**, 9 in preview. The order of work is in the [roadmap](roadmap.md).
+**210 of 224 done**, 9 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -12,7 +12,7 @@
 
 ## Files and workspace
 
-16 of 17 done
+17 of 18 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -21,6 +21,7 @@
 | Page of a project without open files, with its files in Edit and the ways to start in Debug | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
 | Start page with the logo and the recent projects, also in File → Open Recent | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
 | Open a folder by dropping it on the window or, on macOS, on the icon of the app | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
+| A folder from outside opens beside the open project, not in its place<br><sub>Tried with the icon of the app on macOS</sub> | [● Done](../apps/gui/src/windows_tests.rs) | Editor |
 | File tree: create, rename, delete to the trash | [● Done](../apps/gui/src/files.rs) | Editor |
 | Open a file or run a command from one box | [● Done](../apps/gui/src/palette.rs) | Editor |
 | Search in the whole project | [● Done](../apps/gui/src/search.rs) | Editor |

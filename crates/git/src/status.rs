@@ -5,7 +5,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use crate::{Error, Repository, Result, Submodule, run};
+use crate::{Commit, Error, File, Repository, Result, Submodule, run};
 
 const MAX_TEXT: u64 = 4 * 1024 * 1024;
 
@@ -191,6 +191,25 @@ impl Content {
         }
         String::from_utf8(bytes).map_or(Self::Binary, Self::Text)
     }
+
+    /// With the line ends that Git would store. Those of `stored` stay.
+    fn like(self, stored: &Self, converts: bool) -> Self {
+        let stored_crlf = matches!(stored, Self::Text(text) if text.contains("\r\n"));
+        match self {
+            Self::Text(text) if converts && !stored_crlf && text.contains("\r\n") => {
+                Self::Text(text.replace("\r\n", "\n"))
+            }
+            content => content,
+        }
+    }
+}
+
+/// One file in the last commit, in the next one, and now.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Versions {
+    pub committed: Content,
+    pub index: Content,
+    pub now: Content,
 }
 
 impl Repository {
@@ -280,22 +299,59 @@ impl Repository {
     /// The file on the disk, or `text` from an editor, as Git would store it.
     /// `stored` is the version to compare with.
     pub fn working(&self, path: &Path, text: Option<String>, stored: &Content) -> Result<Content> {
+        let (now, converts) = self.now(path, text)?;
+        Ok(now.like(stored, converts))
+    }
+
+    /// All versions of a file. `from` is its name in the last commit, and
+    /// `text` what an editor has.
+    pub fn versions(&self, path: &Path, from: &Path, text: Option<String>) -> Result<Versions> {
+        let head = Side::Commit("HEAD".into());
+        let ((committed, index), now) = run::both(
+            || {
+                run::both(
+                    || self.content(&head, from),
+                    || self.content(&Side::Index, path),
+                )
+            },
+            || self.now(path, text),
+        );
+        let (committed, (now, converts)) = (committed?, now?);
+        Ok(Versions {
+            now: now.like(&committed, converts),
+            index: index?,
+            committed,
+        })
+    }
+
+    /// A file before a commit and in it.
+    pub fn versions_in(&self, commit: &Commit, file: &File) -> Result<(Content, Content)> {
+        let before = || match commit.parents.first() {
+            Some(parent) => {
+                let from = file.from.as_ref().unwrap_or(&file.path);
+                self.content(&Side::Commit(parent.clone()), from)
+            }
+            None => Ok(Content::Missing),
+        };
+        let side = Side::Commit(commit.id.clone());
+        let (before, after) = run::both(before, || self.content(&side, &file.path));
+        Ok((before?, after?))
+    }
+
+    /// The present file, and whether Git stores its lines with LF only.
+    fn now(&self, path: &Path, text: Option<String>) -> Result<(Content, bool)> {
         let content = match text {
             Some(text) => Content::Text(text),
             None => on_disk(&self.root.join(path))?,
         };
-        let Content::Text(text) = content else {
-            return Ok(content);
-        };
+        if !matches!(content, Content::Text(_)) {
+            return Ok((content, false));
+        }
         let rules = self.attributes(path)?;
         if rules.filtered {
-            return Ok(Content::Filtered);
+            return Ok((Content::Filtered, false));
         }
-        let stored_crlf = matches!(stored, Content::Text(text) if text.contains("\r\n"));
-        if rules.converts && !stored_crlf && text.contains("\r\n") {
-            return Ok(Content::Text(text.replace("\r\n", "\n")));
-        }
-        Ok(Content::Text(text))
+        Ok((content, rules.converts))
     }
 
     fn attributes(&self, path: &Path) -> Result<Rules> {
@@ -304,7 +360,9 @@ impl Repository {
         arguments.extend(names.map(std::ffi::OsString::from));
         arguments.push("--".into());
         arguments.push(run::joined("", path));
-        let output = self.read(arguments)?;
+        // Most files have no rule, and then the settings decide.
+        let (output, settings) = run::both(|| self.read(arguments), || self.settings());
+        let output = output?;
         let parts: Vec<_> = output.stdout.split(|byte| *byte == 0).collect();
         let value = |name: &str| {
             let found = parts
@@ -319,7 +377,7 @@ impl Repository {
             Some(_) => true,
             None if value("eol").is_some() => true,
             None => {
-                let settings = self.settings()?;
+                let settings = settings?;
                 let found = settings.iter().rfind(|s| s.key == "core.autocrlf");
                 found.is_some_and(|s| !matches!(s.value.as_str(), "false" | "no" | "off" | "0"))
             }

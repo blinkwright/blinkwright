@@ -55,7 +55,7 @@ impl RenderOnce for Hourglass {
 }
 
 /// Once for each view, also if it has many of them.
-fn draw_again(wait: Duration, view: EntityId, cx: &mut App) {
+pub(crate) fn draw_again(wait: Duration, view: EntityId, cx: &mut App) {
     if !cx.default_global::<Turning>().0.insert(view) {
         return;
     }

@@ -1,6 +1,6 @@
 # Status
 
-Blinkwright IDE is a development preview. This page tells what was tried, what comes next and which problems are known. [features.md](features.md) has the state of every function, and [hardware.md](hardware.md) the results on real boards.
+Blinkwright is a development preview. This page tells what was tried, what comes next and which problems are known. [features.md](features.md) has the state of every function, and [hardware.md](hardware.md) the results on real boards.
 
 ## Tested boards
 
@@ -110,6 +110,7 @@ The [roadmap](roadmap.md) has the work that is left, step by step. The nearest:
 ### Computer
 
 - [**New Window**](commands.md#opening-a-project) was tried with two boards only on macOS. On Windows and Linux, Blinkwright was started twice instead.
+- On Windows and Linux, a folder dropped on the icon starts Blinkwright once more. That one does not know what the others have open, so the same project can be open twice.
 - QEMU before version 10 stops at the first data breakpoint, so Blinkwright refuses it for Arm chips.
 - A build for an ESP32 ends with "SDK discovery timed out" if the search for ESP-IDF takes more than 45 seconds. Build again.
 - The installation of Zephyr on Windows failed once with `PermissionError`, while other programs used the computer. The second one worked.

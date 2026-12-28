@@ -8,7 +8,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** Write and navigate firmware without needing another editor.
 
-37 of 37 functions done, 0 in preview.
+38 of 38 functions done, 0 in preview.
 
 ### Work to do
 
@@ -23,6 +23,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [x] Page of a project without open files, with its files in Edit and the ways to start in Debug
 - [x] Start page with the logo and the recent projects, also in File → Open Recent
 - [x] Open a folder by dropping it on the window or, on macOS, on the icon of the app
+- [x] A folder from outside opens beside the open project, not in its place
 - [x] File tree: create, rename, delete to the trash
 - [x] Open a file or run a command from one box
 - [x] Search in the whole project

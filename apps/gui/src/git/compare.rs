@@ -1,8 +1,11 @@
 //! Two versions of a file, in a tab.
 
-use std::path::{Path, PathBuf};
+use std::{
+    path::{Path, PathBuf},
+    time::Instant,
+};
 
-use git::{Commit, Content, File, Kind, Repository, Side, lines, lines::Hunk};
+use git::{Commit, Content, File, Kind, Repository, lines, lines::Hunk};
 use gpui_kit::{
     assets::IconName,
     component::{
@@ -18,8 +21,8 @@ use gpui_kit::{
     *,
 };
 
-use super::{Action, Git, Refreshed, file_label, icon};
-use crate::{palette::file_name, workbench::Workbench};
+use super::{Action, Git, Refreshed, file_label, icon, loading};
+use crate::{busy::busy, palette::file_name, workbench::Workbench};
 
 /// Below this width, two columns are too narrow for code.
 const SPLIT_FROM: Pixels = px(1200.);
@@ -58,6 +61,15 @@ struct Loaded {
     chosen: Vec<bool>,
 }
 
+impl Loaded {
+    fn has_texts_of(&self, other: &Self) -> bool {
+        self.old == other.old && self.new == other.new
+    }
+}
+
+/// The lines for the component, or why it cannot show them.
+type Lines = Result<Vec<DiffFile>, String>;
+
 pub struct Compare {
     subject: Subject,
     git: Entity<Git>,
@@ -67,6 +79,7 @@ pub struct Compare {
     problem: Option<SharedString>,
     current: usize,
     loading: Task<()>,
+    since: Instant,
     _subscription: Subscription,
 }
 
@@ -92,6 +105,9 @@ fn select(old: &str, new: &str, hunks: &[Hunk], chosen: &[bool]) -> String {
 
 /// Which changes are in the index, or `None` if it has another text.
 fn chosen(old: &str, new: &str, index: &str, hunks: &[Hunk]) -> Option<Vec<bool>> {
+    if index == new {
+        return Some(vec![true; hunks.len()]);
+    }
     let part = |text: &str, hunk: &Hunk| -> Vec<String> {
         let lines = text
             .split_inclusive('\n')
@@ -115,55 +131,35 @@ fn load(
     change: Option<git::Change>,
     unsaved: Option<String>,
 ) -> git::Result<Loaded> {
-    match subject {
+    let (old, new, index, kind) = match subject {
         Subject::Working(path) => {
-            let from = change
-                .as_ref()
-                .and_then(|change| change.from.as_ref())
-                .unwrap_or(path);
-            let old = git.content(&Side::Commit("HEAD".into()), from)?;
-            let new = git.working(path, unsaved, &old)?;
-            let mut loaded = Loaded {
-                kind: change.as_ref().map_or(Kind::Modified, git::Change::kind),
-                index: None,
-                hunks: Vec::new(),
-                chosen: Vec::new(),
-                old,
-                new,
-            };
-            if let (Some(old), Some(new)) = (text(&loaded.old), text(&loaded.new)) {
-                loaded.hunks = lines::changes(old, new);
-                if let Content::Text(index) = git.content(&Side::Index, path)?
-                    && let Some(chosen) = chosen(old, new, &index, &loaded.hunks)
-                {
-                    (loaded.index, loaded.chosen) = (Some(index), chosen);
-                }
-            }
-            Ok(loaded)
+            let from = change.as_ref().and_then(|change| change.from.as_ref());
+            let versions = git.versions(path, from.unwrap_or(path), unsaved)?;
+            let kind = change.as_ref().map_or(Kind::Modified, git::Change::kind);
+            (versions.committed, versions.now, Some(versions.index), kind)
         }
         Subject::Commit { commit, file } => {
-            let old = match commit.parents.first() {
-                Some(parent) => git.content(
-                    &Side::Commit(parent.clone()),
-                    file.from.as_ref().unwrap_or(&file.path),
-                )?,
-                None => Content::Missing,
-            };
-            let new = git.content(&Side::Commit(commit.id.clone()), &file.path)?;
-            let hunks = match (text(&old), text(&new)) {
-                (Some(old), Some(new)) => lines::changes(old, new),
-                _ => Vec::new(),
-            };
-            Ok(Loaded {
-                old,
-                new,
-                kind: file.kind,
-                index: None,
-                hunks,
-                chosen: Vec::new(),
-            })
+            let (old, new) = git.versions_in(commit, file)?;
+            (old, new, None, file.kind)
+        }
+    };
+    let mut loaded = Loaded {
+        old,
+        new,
+        kind,
+        index: None,
+        hunks: Vec::new(),
+        chosen: Vec::new(),
+    };
+    if let (Some(old), Some(new)) = (text(&loaded.old), text(&loaded.new)) {
+        loaded.hunks = lines::changes(old, new);
+        if let Some(Content::Text(index)) = index
+            && let Some(chosen) = chosen(old, new, &index, &loaded.hunks)
+        {
+            (loaded.index, loaded.chosen) = (Some(index), chosen);
         }
     }
+    Ok(loaded)
 }
 
 impl Compare {
@@ -198,6 +194,7 @@ impl Compare {
             problem: None,
             current: 0,
             loading: Task::ready(()),
+            since: cx.background_executor().now(),
             _subscription: subscription,
         };
         this.load(unsaved, cx);
@@ -228,6 +225,17 @@ impl Compare {
         loaded.hunks.iter().cloned().zip(chosen).collect()
     }
 
+    #[cfg(test)]
+    pub fn state(&self) -> &Entity<DiffState> {
+        &self.state
+    }
+
+    /// As if Git needed very long.
+    #[cfg(test)]
+    pub fn never_loads(&mut self) {
+        self.loading = Task::ready(());
+    }
+
     fn load(&mut self, unsaved: Option<String>, cx: &mut Context<Self>) {
         let git = self.git.read(cx);
         let Some(repository) = git.repository().cloned() else {
@@ -239,14 +247,14 @@ impl Compare {
         );
         let task = cx.background_executor().spawn(async move {
             let loaded = load(&repository, &subject, change, unsaved)?;
-            let patch = patch(&loaded);
-            Ok::<_, git::Error>((loaded, patch))
+            let lines = lines_of(&loaded, subject.path());
+            Ok::<_, git::Error>((loaded, lines))
         });
         self.loading = cx.spawn(async move |this, cx| {
             let result = task.await;
             this.update(cx, |this, cx| {
                 match result {
-                    Ok((loaded, patch)) => this.show(loaded, patch, cx),
+                    Ok((loaded, lines)) => this.show(loaded, lines, cx),
                     Err(error) => this.problem = Some(error.to_string().into()),
                 }
                 cx.notify();
@@ -255,29 +263,20 @@ impl Compare {
         });
     }
 
-    fn show(&mut self, loaded: Loaded, patch: Option<String>, cx: &mut Context<Self>) {
-        self.problem = None;
-        let language = crate::files::language(self.subject.path());
-        let files = match patch.map(|patch| DiffFile::parse(&patch)) {
-            Some(Ok(files)) => files,
-            Some(Err(error)) => {
-                self.problem = Some(format!("Cannot show the changes: {}", error.message()).into());
-                Vec::new()
-            }
-            None => Vec::new(),
-        };
-        let files: Vec<_> = files
-            .into_iter()
-            .map(|file| file.with_language(language))
-            .collect();
+    fn show(&mut self, loaded: Loaded, lines: Lines, cx: &mut Context<Self>) {
+        let known = self.loaded.as_ref().filter(|_| self.problem.is_none());
+        let is_same = known.is_some_and(|known| known.has_texts_of(&loaded));
+        self.current = self.current.min(loaded.hunks.len().saturating_sub(1));
+        self.loaded = Some(loaded);
+        // The same lines again would lose their colours and the place.
+        if is_same {
+            return;
+        }
+        self.problem = lines.as_ref().err().map(SharedString::from);
+        let files = lines.unwrap_or_default();
         self.state
             .update(cx, |state, cx| state.set_files(files, cx));
-        self.current = self.current.min(loaded.hunks.len().saturating_sub(1));
-        let first = self.loaded.is_none();
-        self.loaded = Some(loaded);
-        if first {
-            self.go_to(0, cx);
-        }
+        self.go_to(self.current, cx);
     }
 
     /// Where a change is on the screen.
@@ -376,7 +375,7 @@ impl Compare {
 
     // Drawing
 
-    fn header(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn header(&self, is_waiting: bool, cx: &mut Context<Self>) -> impl IntoElement {
         let hunks = self.loaded.as_ref().map_or(0, |loaded| loaded.hunks.len());
         let kind = self
             .loaded
@@ -421,6 +420,7 @@ impl Compare {
             .bg(theme.sidebar)
             .text_size(px(13.))
             .child(file_label(self.subject.path(), kind, cx).overflow_hidden())
+            .when(is_waiting, |row| row.child(busy("Reading the changes", cx)))
             .when(added + removed > 0, |row| {
                 row.child(
                     h_flex()
@@ -560,22 +560,36 @@ impl Compare {
     }
 }
 
-/// The complete texts for the component. `None` if there is nothing to show.
-fn patch(loaded: &Loaded) -> Option<String> {
-    let known = |content: &Content| matches!(content, Content::Text(_) | Content::Missing);
-    let (old, new) = (text(&loaded.old), text(&loaded.new));
-    let differs = known(&loaded.old)
-        && known(&loaded.new)
-        && old.unwrap_or_default() != new.unwrap_or_default();
-    differs.then(|| lines::patch(NAME, old, new))
+/// The complete texts for the component. Empty if there is nothing to show.
+fn lines_of(loaded: &Loaded, path: &Path) -> Lines {
+    let patch = match (&loaded.old, &loaded.new) {
+        (Content::Text(old), Content::Text(new)) if old != new => {
+            lines::patch_with(NAME, Some(old), Some(new), &loaded.hunks)
+        }
+        (Content::Text(old), Content::Missing) if !old.is_empty() => {
+            lines::patch(NAME, Some(old), None)
+        }
+        (Content::Missing, Content::Text(new)) if !new.is_empty() => {
+            lines::patch(NAME, None, Some(new))
+        }
+        _ => return Ok(Vec::new()),
+    };
+    let files = DiffFile::parse(&patch)
+        .map_err(|error| format!("Cannot show the changes: {}", error.message()))?;
+    let language = crate::files::language(path);
+    let files = files.into_iter();
+    Ok(files.map(|file| file.with_language(language)).collect())
 }
 
 impl Render for Compare {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let is_waiting = self.loaded.is_none()
+            && self.problem.is_none()
+            && loading::is_long(self.since, cx.entity_id(), cx);
         let page = v_flex()
             .size_full()
             .bg(cx.theme().background)
-            .child(self.header(cx));
+            .child(self.header(is_waiting, cx));
         if let Some(notice) = self.notice() {
             return page.child(
                 v_flex()
@@ -590,7 +604,11 @@ impl Render for Compare {
             );
         }
         let Some(loaded) = &self.loaded else {
-            return page;
+            let is_split = self.state.read(cx).mode() == DiffMode::Split;
+            let columns = if is_split { 2 } else { 1 };
+            return page
+                .child(self.sides(cx))
+                .when(is_waiting, |page| page.child(loading::bars(columns, cx)));
         };
         let choosable = loaded.index.is_some();
         let markers = loaded.chosen.iter().enumerate().map(|(index, chosen)| {

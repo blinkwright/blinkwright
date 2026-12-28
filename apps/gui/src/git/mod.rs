@@ -5,6 +5,7 @@ mod commands;
 mod compare;
 mod conflict;
 mod history;
+mod loading;
 mod panel;
 mod sign_in;
 mod state;

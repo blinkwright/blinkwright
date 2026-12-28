@@ -1,4 +1,4 @@
-//! Blinkwright IDE.
+//! Blinkwright.
 
 // Otherwise Windows opens a black console beside the window. A debug build
 // keeps it for its messages.
@@ -330,8 +330,13 @@ fn main() {
         return;
     }
     // `--welcome` is from the time when the last project opened by itself.
-    let folder = env::args_os().nth(1).filter(|a| a != "--welcome");
-    let folder = folder.map(PathBuf::from);
+    let named = env::args_os().skip(1).filter(|a| a != "--welcome");
+    // Windows starts the program with all that was dropped on its icon.
+    let (files, folders): (Vec<_>, Vec<_>) =
+        named.map(PathBuf::from).partition(|path| path.is_file());
+    let mut folders = folders.into_iter();
+    let folder = folders.next();
+    let more: Vec<_> = folders.chain(files).collect();
     if updates::install_ready(folder.as_deref()) {
         return;
     }
@@ -358,6 +363,7 @@ fn main() {
         windows::init(history, cx);
         windows::open_from_the_system(dropped, cx);
         windows::open(folder, cx);
+        windows::open_from_outside(more, cx);
         for folder in others {
             windows::open(Some(folder), cx);
         }
