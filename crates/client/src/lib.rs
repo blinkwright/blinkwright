@@ -67,6 +67,21 @@ impl Client {
     /// The calling program must call [`engine::serve`] when it is started with
     /// [`ENGINE_ARGUMENT`], see [`run_engine`].
     pub fn connect(folder: &Path, on_event: impl Fn(Event) + Send + 'static) -> io::Result<Self> {
+        Self::connect_sized(folder, move |event, _| on_event(event))
+    }
+
+    /// Keep a bounded event queue, using the size already known to the socket reader.
+    pub fn connect_buffered(
+        folder: &Path,
+        send: impl Fn(events::Pending) + Send + 'static,
+    ) -> io::Result<Self> {
+        Self::connect_sized(folder, events::buffered_with_size(send))
+    }
+
+    fn connect_sized(
+        folder: &Path,
+        on_event: impl Fn(Event, usize) + Send + 'static,
+    ) -> io::Result<Self> {
         let folder = dunce::canonicalize(folder)?;
         let stream = match engine::connect_socket(&folder) {
             Ok(stream) => stream,
@@ -94,11 +109,22 @@ impl Client {
     ) -> io::Result<Self> {
         Ok(Self::new(
             engine::connect_socket(&dunce::canonicalize(folder)?)?,
-            on_event,
+            move |event, _| on_event(event),
         ))
     }
 
-    fn new(stream: Stream, on_event: impl Fn(Event) + Send + 'static) -> Self {
+    /// Tests and callers with an existing server must never start another one.
+    pub fn connect_existing_buffered(
+        folder: &Path,
+        send: impl Fn(events::Pending) + Send + 'static,
+    ) -> io::Result<Self> {
+        Ok(Self::new(
+            engine::connect_socket(&dunce::canonicalize(folder)?)?,
+            events::buffered_with_size(send),
+        ))
+    }
+
+    fn new(stream: Stream, on_event: impl Fn(Event, usize) + Send + 'static) -> Self {
         let stream = Arc::new(stream);
         let (lines, queue) = sync_channel::<String>(REQUEST_QUEUE);
         let writer = stream.clone();
@@ -111,7 +137,7 @@ impl Client {
                 let Ok(message) = serde_json::from_str::<Message>(&line) else {
                     continue;
                 };
-                receive(message, &answers, &on_event);
+                receive(message, &answers, &|event| on_event(event, line.len()));
             }
             let left = answers
                 .lock()
@@ -120,7 +146,7 @@ impl Client {
             for answer in left.into_iter().flat_map(HashMap::into_values) {
                 answer(Err(closed()));
             }
-            on_event(Event::Closed);
+            on_event(Event::Closed, 0);
         });
         Self {
             writer: lines,

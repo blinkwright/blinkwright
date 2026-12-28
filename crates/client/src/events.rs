@@ -29,10 +29,24 @@ impl Pending {
     }
 }
 
+/// Also available for callers that supply their own event source.
 pub fn buffered(send: impl Fn(Pending) + Send + 'static) -> impl Fn(Event) + Send {
+    let enqueue = buffered_with_size(send);
+    move |event| {
+        let bytes = match &event {
+            Event::Output(_) | Event::Received(_) | Event::Log(_) => 0,
+            _ => serde_json::to_vec(&event).map_or(TOTAL_BYTES + 1, |v| v.len()),
+        };
+        enqueue(event, bytes);
+    }
+}
+
+pub(crate) fn buffered_with_size(
+    send: impl Fn(Pending) + Send + 'static,
+) -> impl Fn(Event, usize) + Send {
     let queue = Arc::new(Mutex::new(Queue::default()));
     let sender = Mutex::new(Some(send));
-    move |event| {
+    move |event, wire_bytes| {
         let mut q = queue.lock().unwrap_or_else(PoisonError::into_inner);
         if q.closed {
             return;
@@ -40,7 +54,7 @@ pub fn buffered(send: impl Fn(Pending) + Send + 'static) -> impl Fn(Event) + Sen
         let bytes = match &event {
             Event::Output(o) | Event::Received(o) => o.text.len(),
             Event::Log(log) => log.text.len(),
-            _ => serde_json::to_vec(&event).map_or(TOTAL_BYTES + 1, |v| v.len()),
+            _ => wire_bytes,
         };
         let streaming = matches!(
             &event,
@@ -114,6 +128,16 @@ mod tests {
         push(output());
         assert_eq!(rx.recv().unwrap().take(), Event::Dropped(1));
         assert_eq!(rx.recv().unwrap().take(), output());
+    }
+
+    #[test]
+    fn large_event_budgets_use_the_received_bytes() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let send = buffered_with_size(move |item| tx.send(item).unwrap());
+        send(Event::Messages(vec![]), STREAM_BYTES + 1);
+        assert_eq!(rx.recv().unwrap().take(), Event::Dropped(1));
+        send(Event::State(State::Running), TOTAL_BYTES + 1);
+        assert_eq!(rx.recv().unwrap().take(), Event::Closed);
     }
 
     #[test]

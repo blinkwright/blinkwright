@@ -30,7 +30,11 @@ pub fn list(with_sizes: bool, projects: &[PathBuf]) -> Vec<Installed> {
         tools::measure(&mut packages);
     }
     let needs = lately::ask(projects, |folder| {
-        Some((drivers::inspect(folder), tools::wanted_zephyr(folder)))
+        Some((
+            drivers::inspect(folder),
+            tools::wanted_zephyr(folder),
+            tools::lock::read(folder).ok().flatten(),
+        ))
     });
     let with_projects = |package: tools::Package| {
         let has = |drivers: &Drivers| {
@@ -44,7 +48,11 @@ pub fn list(with_sizes: bool, projects: &[PathBuf]) -> Vec<Installed> {
         };
         let projects = needs.iter();
         let projects = projects
-            .filter(|(_, (drivers, zephyr))| needs_it(drivers, zephyr))
+            .filter(|(_, (drivers, zephyr, lock))| {
+                needs_it(drivers, zephyr)
+                    || (package.managed
+                        && lock.as_ref().is_some_and(|lock| lock.requires(&package.id)))
+            })
             .map(|(folder, _)| folder.clone())
             .collect();
         Installed { package, projects }
@@ -65,3 +73,5 @@ pub fn size_name(bytes: u64) -> String {
         _ => format!("{} MB", bytes.div_ceil(1_000_000)),
     }
 }
+
+pub use tools::archives::catalog as archive_catalog;

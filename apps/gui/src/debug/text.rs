@@ -1,6 +1,7 @@
 //! Text that grows at its end: messages of the program and of the compiler.
 
 use std::{collections::VecDeque, rc::Rc};
+use tools::without_colors;
 
 use gpui_kit::{component::ActiveTheme as _, *};
 
@@ -101,20 +102,6 @@ impl Text {
         let (offset, most) = (scroll.offset().y, scroll.max_offset().y);
         -offset + px(30.) >= most
     }
-}
-
-/// Removes the color codes that many logging libraries send.
-fn without_colors(text: &str) -> String {
-    let mut result = String::with_capacity(text.len());
-    let mut rest = text;
-    while let Some(start) = rest.find("\x1b[") {
-        result.push_str(&rest[..start]);
-        rest = &rest[start + 2..];
-        let end = rest.find(|c: char| ('@'..='~').contains(&c));
-        rest = end.map_or("", |end| &rest[end + 1..]);
-    }
-    result.push_str(rest);
-    result
 }
 
 pub fn text_view(id: &'static str, text: &Text, cx: &App) -> impl IntoElement + use<> {

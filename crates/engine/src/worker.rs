@@ -267,10 +267,14 @@ impl Worker {
     }
 
     fn list_boards(&mut self, client: ClientId, id: u64) -> std::io::Result<()> {
+        let Some(outbox) = self.clients.get(&client) else {
+            return Ok(());
+        };
+        let stop = outbox.disconnected();
         let folder = self.folder.clone();
         let sender = self.sender.clone();
         std::thread::Builder::new().spawn(move || {
-            let result = build::boards(&folder, compiler().as_deref());
+            let result = build::boards(&folder, compiler().as_deref(), &stop);
             sender.send(Incoming::Boards(client, id, result)).ok();
         })?;
         self.listing_boards = true;
@@ -401,6 +405,18 @@ impl Worker {
             Incoming::Call(client, ..) if !self.clients.contains_key(&client) => {}
             Incoming::Call(client, id, call) => {
                 self.protect(client);
+                if matches!(
+                    &call,
+                    Call::FindMemory(_)
+                        | Call::SaveMemory(_)
+                        | Call::CompareMemory(_)
+                        | Call::ReadMemory(_)
+                        | Call::DescribeMemory(_)
+                ) && let Some(session) = &mut self.session
+                {
+                    session.core.read_cancelled =
+                        self.clients.get(&client).map(Outbox::disconnected);
+                }
                 let result = self.act(client, id, call);
                 let refused = self.session.as_ref().and_then(|s| s.core.refused());
                 let result = result.map_err(|error| match refused {
@@ -408,6 +424,7 @@ impl Worker {
                     None => error.failure(),
                 });
                 if let Some(session) = &mut self.session {
+                    session.core.read_cancelled = None;
                     session.core.forbid(None);
                 }
                 if let Some(result) = result.transpose() {
@@ -486,6 +503,8 @@ impl Worker {
         {
             job.cancel();
         }
+        self.waiting_for_boards
+            .retain(|(owner, _)| *owner != client);
         self.watches.remove(&client);
         self.careful.remove(&client);
         if self.temporary.remove(&client) && self.breakpoints.leave(client) {
@@ -1487,9 +1506,12 @@ impl Worker {
             Call::FillMemory(request) => {
                 let address = self.address(&request.address)?;
                 let (session, _) = self.session()?;
-                memory::fill(&mut session.core, address, request.length, &request.data)?;
+                let result =
+                    memory::fill(&mut session.core, address, request.length, &request.data);
+                // Even a failed write may have changed an earlier block.
                 session.changed();
                 self.tell_values();
+                result?;
                 reply(&request, &())
             }
             Call::SaveMemory(request) => {
@@ -1693,9 +1715,8 @@ impl Worker {
                     return error("too much memory at once");
                 }
                 let address = self.address(&request.address)?;
-                let mut data = vec![0; request.length as usize];
                 let (session, _) = self.session()?;
-                session.core.read_memory(address, &mut data)?;
+                let data = memory::read(&mut session.core, address, request.length)?;
                 reply(&request, &api::Memory { address, data })
             }
             Call::DescribeMemory(request) => {
@@ -1703,9 +1724,8 @@ impl Worker {
                     return error("too much memory at once");
                 }
                 let address = self.address(&request.address)?;
-                let mut data = vec![0; request.length as usize];
                 let (session, program) = self.session()?;
-                session.core.read_memory(address, &mut data)?;
+                let data = memory::read(&mut session.core, address, request.length)?;
                 let cells = program.cells(address, &data, request.format, &mut session.core);
                 reply(&request, &cells)
             }
@@ -2418,6 +2438,7 @@ mod tests {
         let (slow, _blocked) = outbox::channel();
         worker.receive(Incoming::Joined(1, slow));
         worker.careful.insert(1, Arc::default());
+        worker.waiting_for_boards.extend([(1, 15), (2, 16)]);
         let (fast, reader) = outbox::channel();
         worker.receive(Incoming::Joined(2, fast));
         for _ in 0..5000 {
@@ -2436,6 +2457,7 @@ mod tests {
         }
         assert!(!worker.clients.contains_key(&1));
         assert!(!worker.careful.contains_key(&1));
+        assert_eq!(worker.waiting_for_boards, [(2, 16)]);
         worker.receive(Incoming::Call(1, 5000, Call::Shutdown(api::Shutdown {})));
         assert!(!worker.ends);
         worker.receive(Incoming::Call(2, 1, Call::GetProtocol(api::GetProtocol {})));

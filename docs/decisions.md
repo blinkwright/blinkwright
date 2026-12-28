@@ -534,3 +534,11 @@ See [Keeping build tool versions](commands.md#keeping-build-tool-versions) for c
 - **A new window begins with the start page**, as the first one does, and stands a little beside the one in front.
 - **Quit asks before anything closes.** The windows with unsaved text ask one after the other, and who cancels keeps those that are still open.
 - **What comes from the system goes to the window in front**, such as a folder dropped on the icon.
+
+## 51. Portable archives are optional
+
+**Decided, 28 December 2026.** A user may want to prepare a compiler or driver for a computer with no internet access. Keeping every download would increase disk use even for users who never need a second copy.
+
+- The IDE carries package metadata, including the checksums of selected earlier versions. [Save archive](commands.md#taking-a-package-offline) writes one chosen package to a folder selected by the user. Startup and ordinary installations never populate it. The folder uses a versioned name and files identified by SHA-256 so packages can share parts.
+- Only the built-in catalog supplies the expected identity, sizes, digests and unpacking instructions. An external folder cannot select a command or change a checksum. The installer checks a temporary copy before unpacking it and refuses to replace an installed package.
+- The [local copy of an installed package](#49-build-tool-versions-belong-to-the-project) serves a different purpose. A workspace can contain paths specific to the machine, including a Python environment. It stays on that computer.

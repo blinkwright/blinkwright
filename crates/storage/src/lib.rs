@@ -35,26 +35,55 @@ pub fn create(path: &Path, text: &str) -> io::Result<()> {
 
 /// Each writer owns a unique temporary file on the destination filesystem.
 pub fn replace(path: &Path, content: impl AsRef<[u8]>) -> io::Result<()> {
-    let path = match fs::symlink_metadata(path) {
-        Ok(meta) if meta.is_symlink() => dunce::canonicalize(path)?,
-        Ok(_) => path.to_owned(),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => path.to_owned(),
-        Err(e) => return Err(e),
-    };
-    let folder = path
-        .parent()
-        .ok_or_else(|| io::Error::other("choose a file inside a writable folder"))?;
-    let mut temporary = tempfile::Builder::new()
-        .prefix(".blinkwright-")
-        .tempfile_in(folder)?;
-    match fs::metadata(&path) {
-        Ok(meta) => temporary.as_file().set_permissions(meta.permissions())?,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-        Err(e) => return Err(e),
+    let mut output = Replacement::begin(path)?;
+    output.file().write_all(content.as_ref())?;
+    output.commit()
+}
+
+/// A streamed replacement. Dropping this without committing removes the temporary file.
+pub struct Replacement {
+    target: std::path::PathBuf,
+    temporary: NamedTempFile,
+}
+
+impl Replacement {
+    pub fn begin(path: &Path) -> io::Result<Self> {
+        let path = match fs::symlink_metadata(path) {
+            Ok(meta) if meta.is_symlink() => dunce::canonicalize(path)?,
+            Ok(_) => path.to_owned(),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => path.to_owned(),
+            Err(e) => return Err(e),
+        };
+        let folder = path
+            .parent()
+            .ok_or_else(|| io::Error::other("choose a file inside a writable folder"))?;
+        let temporary = tempfile::Builder::new()
+            .prefix(".blinkwright-")
+            .tempfile_in(folder)?;
+        match fs::metadata(&path) {
+            Ok(meta) if !meta.is_file() => {
+                return Err(io::Error::other(
+                    "Choose a regular file in a writable folder.",
+                ));
+            }
+            Ok(meta) => temporary.as_file().set_permissions(meta.permissions())?,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e),
+        }
+        Ok(Self {
+            target: path,
+            temporary,
+        })
     }
-    temporary.write_all(content.as_ref())?;
-    temporary.as_file().sync_all()?;
-    publish(temporary, |file| file.persist(&path))
+
+    pub fn file(&mut self) -> &mut fs::File {
+        self.temporary.as_file_mut()
+    }
+
+    pub fn commit(self) -> io::Result<()> {
+        self.temporary.as_file().sync_all()?;
+        publish(self.temporary, |file| file.persist(&self.target))
+    }
 }
 
 /// Windows refuses to rename a file while another program or thread uses it or
@@ -100,6 +129,16 @@ pub fn snapshot(folder: &Path, name: &str, text: &str) -> io::Result<std::path::
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_stream_cannot_replace_a_directory() {
+        let folder = tempfile::tempdir().unwrap();
+        let target = folder.path().join("keep");
+        fs::create_dir(&target).unwrap();
+        assert!(Replacement::begin(&target).is_err());
+        assert!(target.is_dir());
+        assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 1);
+    }
+
     #[test]
     fn concurrent_replacements_leave_complete_files() {
         let folder = tempfile::tempdir().unwrap();

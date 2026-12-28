@@ -514,6 +514,7 @@ impl Render for PackagesView {
                     .child(muted("on the disk, installed by Blinkwright", cx)),
             )
             .children(sections)
+            .child(self.tools.update(cx, |tools, cx| tools.archives(true, cx)))
     }
 }
 

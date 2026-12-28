@@ -21,7 +21,10 @@ pub(crate) struct Explained {
 
 /// `workspace` is the folder with `zephyr` and its modules.
 pub(crate) fn zephyr(folder: &Path, workspace: Option<&Path>, output: &str) -> Explained {
-    let reader = Reader { folder, workspace };
+    let reader = Reader {
+        folder,
+        modules: workspace.map(tools::ModuleIndex::new),
+    };
     let mut explained = Explained::default();
     let mut add = |problem: Problem| {
         if !explained.problems.contains(&problem) {
@@ -276,7 +279,7 @@ fn problem(is_error: bool, file: PathBuf, line: u32, message: String) -> Problem
 
 struct Reader<'a> {
     folder: &'a Path,
-    workspace: Option<&'a Path>,
+    modules: Option<tools::ModuleIndex<'a>>,
 }
 
 impl Reader<'_> {
@@ -361,7 +364,7 @@ impl Reader<'_> {
     /// nothing can turn them on.
     fn missing_module(&self, place: &str) -> Option<String> {
         let name = place.strip_prefix("modules/")?.split('/').next()?;
-        if !tools::is_missing_module(self.workspace?, name) {
+        if !self.modules.as_ref()?.missing(name) {
             return None;
         }
         Some(name.to_owned())

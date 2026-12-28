@@ -47,7 +47,7 @@ pub fn end() -> Result<(), String> {
 fn ask(address: &Path, only_ask: bool) -> Option<String> {
     // Nobody is there if this fails.
     let stream = engine::connect_address(address).ok()?;
-    let client = Client::new(stream, |_| {});
+    let client = Client::new(stream, |_, _| {});
     match client.wait(&api::EndIfIdle { only_ask }, ANSWER, || false) {
         Ok(work) => work,
         Err(_) => Some("A project is in use".into()),

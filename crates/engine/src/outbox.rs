@@ -2,7 +2,10 @@
 //! but leave room for control traffic even if the client stops reading.
 use std::{
     collections::VecDeque,
-    sync::{Arc, Condvar, Mutex, PoisonError},
+    sync::{
+        Arc, Condvar, Mutex, PoisonError,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use api::{Event, Message};
@@ -29,6 +32,7 @@ struct Queue {
 struct Shared {
     queue: Mutex<Queue>,
     ready: Condvar,
+    disconnected: Arc<AtomicBool>,
 }
 
 pub(crate) struct Outbox(Arc<Shared>);
@@ -40,6 +44,11 @@ pub(crate) fn channel() -> (Outbox, Reader) {
 }
 
 impl Outbox {
+    /// The socket threads can signal a disconnect while the worker is reading memory.
+    pub fn disconnected(&self) -> Arc<AtomicBool> {
+        self.0.disconnected.clone()
+    }
+
     /// False retires this client. Never continue a session without its replies.
     pub fn push(&self, line: Arc<str>, streaming: bool) -> bool {
         let mut q = self.0.queue.lock().unwrap_or_else(PoisonError::into_inner);
@@ -91,6 +100,7 @@ impl Reader {
 
 impl Drop for Outbox {
     fn drop(&mut self) {
+        self.0.disconnected.store(true, Ordering::Release);
         self.0
             .queue
             .lock()
@@ -102,6 +112,7 @@ impl Drop for Outbox {
 
 impl Drop for Reader {
     fn drop(&mut self) {
+        self.0.disconnected.store(true, Ordering::Release);
         self.0
             .queue
             .lock()
@@ -113,6 +124,19 @@ impl Drop for Reader {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn closing_either_side_cancels_only_its_own_queries() {
+        let (one, reader) = channel();
+        let (two, _other) = channel();
+        let first = one.disconnected();
+        let second = two.disconnected();
+        drop(reader);
+        assert!(first.load(Ordering::Acquire));
+        assert!(!second.load(Ordering::Acquire));
+        drop(two);
+        assert!(second.load(Ordering::Acquire));
+    }
 
     #[test]
     fn slow_reader_gets_gap_before_reply_and_recovers() {

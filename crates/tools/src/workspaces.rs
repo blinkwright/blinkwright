@@ -117,31 +117,14 @@ pub fn named_zephyr(folder: &Path) -> Option<String> {
 }
 
 fn in_manifest(text: &str) -> Option<String> {
-    let (mut name, mut revision) = ("", "");
-    for line in text.lines() {
-        let line = line.trim();
-        let line = match line.strip_prefix("- ") {
-            Some(first) => {
-                (name, revision) = ("", "");
-                first.trim()
-            }
-            None => line,
-        };
-        if let Some((key, value)) = line.split_once(':') {
-            let value = value.trim().trim_matches(['"', '\'']);
-            match key.trim() {
-                "name" => name = value,
-                "revision" => revision = value,
-                _ => {}
-            }
-        }
-        let kind = match name {
+    for project in crate::west_manifest::projects(text) {
+        let kind = match project.name {
             "nrf" | "sdk-nrf" => "ncs",
             "zephyr" => "zephyr",
             _ => continue,
         };
         // A branch or a commit tells no version.
-        if let Some(version) = revision.strip_prefix('v').and_then(version_at) {
+        if let Some(version) = project.revision.strip_prefix('v').and_then(version_at) {
             return Some(format!("{kind}-{version}"));
         }
     }
@@ -177,6 +160,33 @@ pub fn zephyr_workspace(folder: &Path) -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sdk_selection_and_module_discovery_agree_on_west_manifests() {
+        for (text, id) in [
+            (
+                include_str!("../tests/fixtures/west/zephyr-3.7.yml"),
+                "zephyr-3.7.0",
+            ),
+            (
+                include_str!("../tests/fixtures/west/ncs-3.4.yml"),
+                "ncs-3.4.3",
+            ),
+        ] {
+            let workspace = tempfile::tempdir().unwrap();
+            let root = workspace.path();
+            fs::create_dir(root.join("zephyr")).unwrap();
+            fs::write(root.join("zephyr/west.yml"), text.replace('\n', "\r\n")).unwrap();
+            assert_eq!(in_manifest(text).as_deref(), Some(id));
+            assert_eq!(
+                crate::module_path(root, "mcuboot").as_deref(),
+                Some("bootloader/mcuboot")
+            );
+            for unrelated in ["nrf", "another"] {
+                assert_eq!(crate::module_path(root, unrelated), None);
+            }
+        }
+    }
 
     #[test]
     fn other_tools_tell_the_version_of_a_project() {

@@ -1,6 +1,10 @@
 //! Work on larger parts of the memory: search, fill, save and compare.
 
-use std::{fs, io::Read, path::Path};
+use std::{
+    fs,
+    io::{Read, Write as _},
+    path::Path,
+};
 
 use api::{Comparison, Difference};
 use symbols::Program;
@@ -105,26 +109,65 @@ fn search(
 
 /// Writes the same bytes again and again.
 pub(crate) fn fill(core: &mut Core, address: u32, length: u32, bytes: &[u8]) -> Result<()> {
+    fill_with(address, length, bytes, |at, part| {
+        Ok(core.probe.write_memory(at, part)?)
+    })
+}
+
+fn fill_with(
+    address: u32,
+    length: u32,
+    bytes: &[u8],
+    mut write: impl FnMut(u32, &[u8]) -> Result<()>,
+) -> Result<()> {
     check(address, length)?;
     if bytes.is_empty() {
         return error("say which bytes to write");
     }
-    let data: Vec<u8> = bytes
-        .iter()
-        .copied()
-        .cycle()
-        .take(length as usize)
-        .collect();
-    for (index, part) in data.chunks(PART).enumerate() {
-        let at = address + (index * PART) as u32;
-        core.probe.write_memory(at, part)?;
+    let mut block = [0; PART];
+    // Most fills repeat one byte or one word. Build that block only once.
+    let reuse = PART.is_multiple_of(bytes.len());
+    for offset in (0..length).step_by(PART) {
+        let count = PART.min((length - offset) as usize);
+        let part = &mut block[..count];
+        if offset == 0 || !reuse {
+            let from = offset as usize % bytes.len();
+            let first = count.min(bytes.len() - from);
+            part[..first].copy_from_slice(&bytes[from..from + first]);
+            let mut used = count.min(bytes.len());
+            part[first..used].copy_from_slice(&bytes[..used - first]);
+            while used < count {
+                let next = used.min(count - used);
+                part.copy_within(..next, used);
+                used += next;
+            }
+        }
+        let at = address + offset;
+        write(at, part).map_err(|why| {
+            if offset == 0 || why.0 == probe::LOCKED {
+                return why;
+            }
+            Error(format!(
+                "Fill stopped at {at:#010x} after {offset} bytes. \
+                 Check the written range before retrying. {why}"
+            ))
+        })?;
     }
     Ok(())
 }
 
 pub(crate) fn save(core: &mut Core, address: u32, length: u32, file: &Path) -> Result<()> {
-    let data = read(core, address, length)?;
-    fs::write(file, data).map_err(|error| Error(format!("{}: {error}", file.display())))
+    check(address, length)?;
+    let failure = |why| Error(format!("{}: {why}", file.display()));
+    let mut output = storage::Replacement::begin(file).map_err(failure)?;
+    let mut block = [0; PART];
+    for offset in (0..length).step_by(PART) {
+        let count = PART.min((length - offset) as usize);
+        let part = &mut block[..count];
+        core.read_memory(address + offset, part)?;
+        output.file().write_all(part).map_err(failure)?;
+    }
+    output.commit().map_err(failure)
 }
 
 /// Compares the memory from an address with a file.
@@ -262,6 +305,58 @@ impl Differences {
 #[cfg(test)]
 mod tests {
     use super::{Differences, MOST_RESULTS, PART, SHOWN, search};
+
+    #[test]
+    fn filling_uses_bounded_blocks_and_keeps_the_pattern() {
+        for size in [1, 3, 67, PART + 1] {
+            let pattern = (0..size).map(|i| i as u8).collect::<Vec<_>>();
+            let mut written = 0;
+            let length = PART * 3 + 15;
+            let base = u32::MAX - (length as u32 - 1);
+            super::fill_with(base, length as u32, &pattern, |at, part| {
+                assert_eq!(at - base, written as u32);
+                assert!(part.len() <= PART);
+                for byte in part {
+                    assert_eq!(*byte, pattern[written % size]);
+                    written += 1;
+                }
+                Ok(())
+            })
+            .unwrap();
+            assert_eq!(written, length);
+        }
+        let mut calls = 0;
+        let failure = super::fill_with(0, 9000, &[1], |_, _| {
+            calls += 1;
+            if calls == 2 {
+                crate::error("unplugged")
+            } else {
+                Ok(())
+            }
+        })
+        .unwrap_err();
+        assert_eq!(calls, 2);
+        assert!(failure.0.contains("after 4096 bytes"));
+        assert!(super::fill_with(u32::MAX, 2, &[1], |_, _| panic!()).is_err());
+    }
+
+    #[test]
+    fn a_full_range_fill_has_a_fixed_transfer_budget() {
+        let mut calls = 0;
+        let mut largest = 0;
+        let start = std::time::Instant::now();
+        super::fill_with(0, super::MOST, &[0x55, 0xaa, 0x33], |_, part| {
+            calls += 1;
+            largest = largest.max(std::hint::black_box(part).len());
+            Ok(())
+        })
+        .unwrap();
+        eprintln!(
+            "16 MiB fill in {calls} transfers took {:?}",
+            start.elapsed()
+        );
+        assert_eq!((calls, largest), (4096, 4096));
+    }
 
     #[test]
     fn unplugging_the_probe_during_a_search_is_an_error() {

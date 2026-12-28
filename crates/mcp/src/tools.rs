@@ -1510,6 +1510,15 @@ const TOOLS: &[Tool] = &[
         },
     },
     Tool {
+        name: "list_offline_archives",
+        title: "List available offline packages",
+        level: Level::Observe,
+        description: "List package IDs, sizes and checksums supported by the local archive catalog. Only the user downloads or installs them.",
+        properties: || json!({}),
+        required: &[],
+        run: |_, _| to_json(client::packages::archive_catalog()),
+    },
+    Tool {
         name: "check_build_lock",
         title: "Check saved build tools",
         level: Level::Observe,

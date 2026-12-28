@@ -6,6 +6,7 @@ mod choice;
 mod cube;
 mod frameworks;
 mod install;
+pub use install::archives;
 mod known;
 mod linux;
 pub mod lock;
@@ -22,6 +23,7 @@ mod signals;
 mod sources;
 mod twister;
 mod version;
+mod west_manifest;
 mod workspaces;
 mod zephyr_compilers;
 
@@ -56,7 +58,8 @@ pub use linux::{has_emulator_libraries, install_system_package, needs_probe_rule
 pub use long_paths::{allow_long_paths, long_paths_allowed};
 pub use makers::{FIRST_MAKERS, GENERIC_MAKER, family, maker, maker_of};
 pub use modules::{
-    install_modules, is_missing_module, missing_modules, module_path, note_missing_modules,
+    ModuleIndex, install_modules, is_missing_module, missing_modules, module_path,
+    note_missing_modules,
 };
 pub use packages::{Package, measure, packages, remove_package};
 pub use pico::{
@@ -962,6 +965,23 @@ fn children(folder: &Path, prefix: &str) -> Vec<PathBuf> {
     found.sort();
     found.reverse();
     found
+}
+
+/// Removes the color codes that many logging libraries send.
+pub fn without_colors(text: &str) -> std::borrow::Cow<'_, str> {
+    if !text.contains("\x1b[") {
+        return text.into();
+    }
+    let mut result = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(start) = rest.find("\x1b[") {
+        result.push_str(&rest[..start]);
+        rest = &rest[start + 2..];
+        let end = rest.find(|c: char| ('@'..='~').contains(&c));
+        rest = end.map_or("", |end| &rest[end + 1..]);
+    }
+    result.push_str(rest);
+    result.into()
 }
 
 #[cfg(test)]

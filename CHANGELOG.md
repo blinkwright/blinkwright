@@ -5,6 +5,11 @@ Each release and what it brings to those who use Blinkwright. The text of a vers
 ## Next
 
 - **Restart now installs an update also while the settings are open.** In *Settings → Updates*, and in the message beside it, the button did nothing and said nothing. With 0.5.0 and older, close the settings first and choose it in the message, or close Blinkwright and open it again.
+- **Take a package with you.** Choose a version under *Settings → Tools* or *Settings → Packages*. Save it to a folder or USB drive, check it and install it offline on a matching computer. No downloads are kept automatically.
+- **See which projects need a package** before removing it, including projects that saved its version in `blinkwright.lock`. A changed Python environment now names a missing or unexpected package.
+- **Keep the previous memory dump if a read fails.** Saving and filling memory now use small blocks. If a fill stops partway through, check the written range before trying again.
+- **Browse the boards of a local Zephyr workspace** even if west or the compiler is missing. Build errors printed in color link to their source files.
+- The first window opens even when no update check runs at startup.
 
 ## 0.5.0
 

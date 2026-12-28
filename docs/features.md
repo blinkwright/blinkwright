@@ -2,7 +2,7 @@
 
 # Features
 
-**208 of 222 done**, 9 in preview. The order of work is in the [roadmap](roadmap.md).
+**209 of 223 done**, 9 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -122,7 +122,7 @@
 | Nordic nRF5x: program a SoftDevice or a bootloader together with the program<br><sub>`extra` in the project file, and MCUboot of a Zephyr build by itself. Tested on an nRF52832 with J-Link: the SoftDevice S132 7.0.0, enabled by the program, and MCUboot without a signature key. Parts that meet are refused</sub> | [● Done](../crates/engine/tests/session.rs) | Nordic, ESP32 and Zephyr |
 | Nordic nRF5x: keep the radio alive at a breakpoint<br><sub>Zephyr, with the monitor of SEGGER. Tested on an nRF52-DK: a Bluetooth connection survived breakpoints, steps and pauses, also with MCUboot, with macOS and Windows. The probe on the nRF54L15-DK cannot do it, and Blinkwright says so</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
 | Zephyr: open, build and program projects<br><sub>Through `west`. Tested on an nRF52-DK and an nRF54L15-DK. The toolchain bundle of the nRF Connect SDK is found by itself, tried only with files made by hand</sub> | [● Done](../crates/engine/tests/session.rs) | Nordic, ESP32 and Zephyr |
-| Zephyr: choose the board from a list | [● Done](../crates/engine/src/build.rs) | Nordic, ESP32 and Zephyr |
+| Zephyr: choose the board from a list<br><sub>Without west or a compiler, reads board identifiers from the selected workspace and project</sub> | [● Done](../crates/engine/src/build/boards.rs) | Nordic, ESP32 and Zephyr |
 | Zephyr: find, explain and change the options of Kconfig<br><sub>Shows what else changes before it saves. Tried with Zephyr 4.5 on macOS</sub> | [● Done](../crates/engine/src/config/mod.rs) | Nordic, ESP32 and Zephyr |
 | Zephyr: devices, pins and settings of the devicetree<br><sub>Warns if two devices share pins or hardware. Saves in an overlay. Tried with Zephyr 4.5 on macOS</sub> | [● Done](../crates/engine/src/devicetree/mod.rs) | Nordic, ESP32 and Zephyr |
 | Zephyr: connect parts to I2C and SPI and choose pins in the devicetree<br><sub>Also turns on the options of the driver. Pins of STM32 and nRF. Built with Zephyr 4.5 on macOS, not yet tried with a real sensor</sub> | [● Done](../crates/engine/src/devicetree/mod.rs) | Nordic, ESP32 and Zephyr |
@@ -190,8 +190,8 @@
 | Warn before reading a register that changes when read<br><sub>Tested on a NUCLEO-F446RE in the window: the data register of the serial port was read only when asked for by hand</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Live inspection |
 | Memory view with changed bytes marked<br><sub>Tested in the window on a NUCLEO-F401RE and a NUCLEO-F031K6</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Live inspection |
 | Any address: RAM, flash, peripherals, external memory<br><sub>RAM, flash and peripherals of a NUCLEO-F401RE. The external flash of an STM32F746G-DISCO was the same as in the ELF file</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
-| Edit, fill and search memory<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK. Interrupted searches tested with a saved state and a simulated disconnection</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
-| Save memory to a file, compare it with a file or the program<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK. Comparisons in 4 KiB blocks tested with a saved state and QEMU</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
+| Edit, fill and search memory<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK. Interrupted searches tested with a saved state and a simulated disconnection. Fill patterns tested across 4 KiB blocks and with QEMU</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
+| Save memory to a file, compare it with a file or the program<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK. Comparisons in 4 KiB blocks tested with a saved state and QEMU. Interrupted exports tested with a saved state</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
 | Memory shown as variables with names and types<br><sub>Tested on a NUCLEO-F446RE in the window</sub> | [● Done](../crates/symbols/tests/sample.rs) | Live inspection |
 | Stack content and highest use, with a limit<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
 | Explain a fault in words, with the line that caused it<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK, in the window too</sub> | [● Done](../apps/cli/tests/debugging.rs) | Live inspection |
@@ -201,7 +201,7 @@
 
 ## Build and flash
 
-57 of 60 done
+58 of 61 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -234,6 +234,7 @@
 | Edit defines, include paths, optimization, warnings and build profiles<br><sub>Choose profile, optimization, defines and probe for new STM32 firmware. Select existing explicit CMake preset pairs and corresponding image paths. Review STM32 starter optimization, debug information, warnings, LTO, definitions, include paths, unused code removal, newlib-nano, C library heap, libraries and linker options</sub> | [● Done](../crates/project/src/compiler.rs) | Build and projects |
 | Configure map files, size reports and HEX and BIN export<br><sub>STM32 starters choose HEX and BIN, their name, the fill byte, the map and the memory report of the linker for each build. Any other project exports its built program with its bootloader on request, except ESP-IDF, whose own tool does it</sub> | [● Done](../crates/project/src/export.rs) | Build and projects |
 | Save build tool versions for one project and check them before building<br><sub>Optional blinkwright.lock for one operating system and processor architecture. Pause to use the usual settings</sub> | [● Done](../apps/cli/tests/starters.rs) | Build and projects |
+| Save, check and install a selected package from a folder or USB drive<br><sub>Only files with known sizes and SHA-256 checksums. Tested offline on macOS with Ninja and STM32CubeF4</sub> | [● Done](../crates/tools/src/install/archives.rs) | Build and projects |
 | Keep a local copy of installed packages and restore missing ones offline<br><sub>Only packages managed by Blinkwright, on the same computer. Checks the saved files before restoring each package</sub> | [● Done](../crates/tools/src/lock/offline.rs) | Build and projects |
 | Reuse the saved Python package versions when installing the same Zephyr or nRF Connect SDK for a project | [● Done](../crates/tools/src/lock.rs) | Build and projects |
 | Show the version of each tool, and choose which copy is used<br><sub>The Arm compiler, CMake, Ninja, clangd, the Pico tools, ESP-IDF and the Pico SDK. The version of Blinkwright can be installed beside other copies</sub> | [● Done](../crates/tools/src/choice.rs) | Build and projects |

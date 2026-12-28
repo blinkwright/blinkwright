@@ -180,6 +180,8 @@ blinkwright new plain --board nrf52840dk/nrf52840 --sdk zephyr-4.5.1
 
 MCP has `find_boards` for all manufacturers and `find_zephyr_boards`. `create_project` takes `blink`, and `zephyr` for the version.
 
+In an existing Zephyr project, `blinkwright boards` and the target picker can read board identifiers from the selected workspace and project when west or the compiler is missing. Only variants with local metadata appear. Building still needs west and a compiler.
+
 A Zephyr project can have boards of its own in `boards/`. *Project settings → Target → Create your own board*, `blinkwright new-board` and MCP `create_board` write one, name it in `CMakeLists.txt` and build for it from then on:
 
 ```bash
@@ -232,9 +234,27 @@ blinkwright lock resume     # use the saved versions again
 - **Keep offline** copies installed Blinkwright packages into `.offline` in the tools folder. Allow several GB for an SDK. **Restore missing** verifies each saved package before putting it back on the same computer. It skips existing folders, even if a file inside has changed. If one package fails, earlier restored packages stay in place.
 - Keep separate backups of external tools, system Python, targets of links outside the packages and project dependencies. On Windows this includes ESP-IDF tools outside the SDK folder. Custom commands, absolute paths and downloads by the build itself remain under the project's control. A lock alone cannot guarantee an offline build or identical firmware bytes.
 
+### Taking a package offline
+
+At the bottom of *Settings → Tools*, choose a program under **Offline tools**. For SDKs and drivers, use *Settings → Packages → Offline SDKs and drivers*. The list shows the version and download size. Select **Save archive** and choose an existing folder on a disk or USB drive. Saving does not install anything.
+
+Carry the whole `blinkwright-archives-v1` folder to a computer with a matching catalog. Select the same package and choose **Check archive** or **Install offline**. Choose the folder itself or its parent. Both actions work without the internet. Installation checks the files again and leaves existing installations and explicit version choices alone. The usual [automatic selection](decisions.md#47-the-copy-of-blinkwright-comes-first) still applies.
+
+```sh
+blinkwright archives                     # available IDs and sizes on this computer
+blinkwright archives --json              # includes host and SHA-256 for each file
+blinkwright archives save ninja-1.13.2 "/Volumes/My Drive"
+blinkwright archives check ninja-1.13.2 "/Volumes/My Drive"
+blinkwright archives install ninja-1.13.2 "/Volumes/My Drive"
+```
+
+- Use an ID from the list on both computers. Compare the file checksums if the computers or Blinkwright versions differ. The list depends on the system and processor. A new release may offer different versions. For example, STM32CubeF4 1.28.3 is still available for existing projects alongside the recommended 1.29.0.
+- Files with the same checksum share one copy. If a file is missing or damaged, save the package again in an empty folder. You can delete the archive folder after installation. Keep it if you want to install again without downloading.
+- Only packages with known checksums for every file and no license prompt appear here. For an installed Zephyr workspace, nRF Connect SDK or ESP-IDF, use [Keep offline](#keeping-build-tool-versions) on the same computer. A portable archive of the Zephyr compilers alone does not include a workspace.
+
 ### Installed packages
 
-*Settings → Packages* has the SDKs and drivers on this computer, and *Settings → Tools* the programs, such as compilers and CMake. Nothing is in both. Each page installs what is missing, shows the room that it takes, and removes what Blinkwright has installed. A program with several copies is removed under **Version**. Before a removal, Blinkwright tells how much is freed, which of the projects opened lately ask for this version, and whether it can be installed again. Packages of other programs, such as those in `~/ncs` or of STM32CubeMX, are only shown.
+*Settings → Packages* has the SDKs and drivers on this computer, and *Settings → Tools* the programs, such as compilers and CMake. Nothing is in both. Each page installs what is missing, shows the room that it takes, and removes what Blinkwright has installed. A program with several copies is removed under **Version**. Before a removal, Blinkwright tells how much is freed, which recent projects request this version through their settings or an active build lock, and whether it can be installed again. Packages of other programs, such as those in `~/ncs` or of STM32CubeMX, are only shown.
 
 ```sh
 blinkwright packages                    # SDKs and programs, `*` is in use
@@ -904,6 +924,7 @@ blinkwright new <name> --sample <id> --zephyr-board <id>
 blinkwright sdk [use <id> | install <version>]   Versions of Zephyr for this project
 blinkwright needs [--install [--accept-licence]]   What this project needs, and install what is missing
 blinkwright lock [save|check|cache|restore|pause|resume]   Keep build versions for this project
+blinkwright archives [save|check|install <id> <folder>]    List packages or work with one archive
 blinkwright packages [remove <id>]          Installed packages with their size, and delete one
 blinkwright init [--chip <name> | --board <name>] [--probe <id>] [--interface swd|jtag] [--speed <kHz>]
 blinkwright doctor                          Which programs are installed, and their versions
@@ -981,7 +1002,7 @@ blinkwright memory read <address> [length] [--output <file>]
 blinkwright memory variables <address> [length] [--format hex|binary]    The variables in it, with members and elements
 blinkwright memory write <address> <bytes>
 blinkwright memory find <address> <length> <bytes>
-blinkwright memory fill <address> <length> [byte]
+blinkwright memory fill <address> <length> [hex-bytes]   Repeat a pattern such as 0123AB, default 00
 blinkwright memory compare [<address> <file>]    The compiled program without an address
 blinkwright peripheral list
 blinkwright peripheral read <peripheral>[.<register>]
@@ -994,6 +1015,8 @@ blinkwright mcp [--allow observe|control|modify]
 ```
 
 In the debugger's **Memory** view, **Find next** looks ahead up to 2 MiB and stops at the first match. The command `memory find` and the MCP tool `find_in_memory` search the requested range (up to 16 MiB). The engine keeps the first 1,000 matches. The command line shows all of these. MCP shows the first 100 and counts the remaining saved matches in `left_out`. If a read fails, the search reports an error. Check the probe and choose a smaller range that stays inside readable memory.
+
+`memory read <address> <length> --output <file>` replaces a regular file only after the entire range was read. A disconnected client stops further reads between blocks. A failed `memory fill` can leave part of the range changed. Read it back before trying again.
 
 For `memory compare <address> <file>`, choose a file of at most 16 MiB. A failed read interrupts the comparison even if earlier bytes matched.
 
@@ -1422,6 +1445,7 @@ The assistant works in the same session as the window, so you see each stop and 
 | `inspect_project_import` | Observe | Configurations of STM32CubeIDE, Keil and IAR projects in the current folder |
 | `import_project` | Modify | Import one `configuration`. Existing files stay |
 | `list_project_needs` | Observe | What the open project needs to be built, whichever tool made it, and what is missing |
+| `list_offline_archives` | Observe | List package IDs, file sizes and checksums for this host. Only the user saves and installs archives |
 | `check_build_lock` | Observe | Compare the saved build tools with installed copies |
 | `manage_build_lock` | Modify | Set `action` to `save`, `cache`, `restore`, `pause` or `resume`. Restore reads local copies only |
 | `list_packages` | Observe | Installed packages and SDKs with their size, and the projects that ask for them |

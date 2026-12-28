@@ -1,0 +1,16 @@
+manifest:
+  remotes:
+    - name: nrf
+      revision: v1.0.0
+      path: ignore
+  projects:
+    - revision: 'v3.4.3' # the project comes after the revision
+      name: "sdk-nrf"
+      path: nrf
+    - name: mcuboot
+      import:
+        path: ignore
+      path: "bootloader/mcuboot" # module
+    - name: another
+  self:
+    path: ignore
