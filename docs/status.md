@@ -26,7 +26,7 @@ Most of the work is done on a Mac with Apple Silicon. Everything above but the E
 
 [Saved build versions](commands.md#keeping-build-tool-versions) were tried with the demo, the nRF Connect SDK, Pico SDK and ESP-IDF. The demo also built after restoring Arm GNU, CMake and Ninja from local copies.
 
-The [package](decisions.md#27-the-package-for-macos) passed Apple's check. The app from it passed the checks of `test-board` on a NUCLEO-F446RE and an nRF54L15-DK, both with a J-Link. It was not tried on another Mac yet. [Updates](commands.md#newer-versions-of-blinkwright) were tried with signed versions from a server on the same Mac, and from GitHub, where 0.2.0 became 0.3.1, and 0.3.1 became 0.4.0.
+The [package](decisions.md#27-the-package-for-macos) passed Apple's check. The app from it passed the checks of `test-board` on a NUCLEO-F446RE and an nRF54L15-DK, both with a J-Link. It was not tried on another Mac yet. [Updates](commands.md#newer-versions-of-blinkwright) were tried with signed versions from a server on the same Mac, and from GitHub, where 0.2.0 became 0.3.1, 0.3.1 became 0.4.0, and 0.4.0 became 0.5.0.
 
 An nRF52-DK and a NUCLEO-C5A3ZG were debugged at the same time in [two windows](commands.md#opening-a-project), each with its own probe and serial port. A breakpoint or the end of one did not disturb the other.
 
@@ -38,7 +38,7 @@ Windows 11, without the rights of an administrator.
 - The window by hand, on a NUCLEO-F401RE and an nRF54L15-DK: a new project, its first build, upload, debugging, plots, the timeline, memory, peripherals, the serial port, search, Git, the terminal, the settings and the emulated chip. With Blinkwright started twice, both were debugged at the same time.
 - The [installer](decisions.md#29-the-packages-for-windows-and-linux): it installs, installs over itself, refuses while the window is open, and leaves nothing behind. What it installed passed the checks of `test-board` on a NUCLEO-F401RE, a NUCLEO-F446RE, an nRF54L15-DK and an ESP32-C6 Feather.
 - Version 0.1.0 tells about newer ones on the command line. The installer of 0.2.0 replaced 0.1.0, that of 0.3.0 replaced 0.2.0, and that of 0.3.1 replaced 0.3.0 without its window, as an update starts it. The settings stayed, and 0.3.1 opened. What 0.3.0 installed passed the checks of `test-board` on an ESP32-C6 Feather and an nRF54L15-DK.
-- [Updates](commands.md#newer-versions-of-blinkwright) from a server on the same computer, in the window and on the command line. A changed list was refused, and the version before came back when the installer failed or the new window did not open. A small program took the place of the installer. The first version that 0.3.1 installs by itself is 0.4.0, which was not tried yet.
+- [Updates](commands.md#newer-versions-of-blinkwright) from a server on the same computer, in the window and on the command line. A changed list was refused, and the version before came back when the installer failed or the new window did not open. A small program took the place of the installer. An update from GitHub was not tried there yet.
 - Blinkwright installed the Arm GNU compiler, CMake, Ninja, clangd, LLVM, ST's drivers for 22 families of STM32, the Pico SDK, ESP-IDF, Zephyr and the nRF Connect SDK. Projects were built with all of them.
 - The options, devices and pins of a Zephyr project were read, changed and built.
 - Zephyr's compilers for a RISC-V core were installed, and built a sample of the nRF Connect SDK 3.4.3 for both cores of an nRF54L15. Both ran on its DK.
@@ -77,7 +77,7 @@ Ten of such projects at fixed versions stand in `projects.toml`. `cargo xtask pr
 
 The [roadmap](roadmap.md) has the work that is left, step by step. The nearest:
 
-1. Try [updates](decisions.md#28-how-blinkwright-updates-itself) on Windows and Linux from 0.3.1 to 0.4.0. Sign the [package for Windows](decisions.md#29-the-packages-for-windows-and-linux), and try the one for Linux on a real computer.
+1. Try [updates](decisions.md#28-how-blinkwright-updates-itself) from GitHub on Windows and Linux, such as from 0.4.0 to 0.5.0. Sign the [package for Windows](decisions.md#29-the-packages-for-windows-and-linux), and try the one for Linux on a real computer.
 2. An ST-LINK/V2 and an ESP32 with a debug probe on real boards. [hardware.md](hardware.md) lists the boards that wait.
 3. Zephyr: write the program for a core with a debug port of its own, such as in an nRF5340, and try updates over Bluetooth with a paired device on macOS and Linux.
 4. Git with servers on the internet.
@@ -105,6 +105,7 @@ The [roadmap](roadmap.md) has the work that is left, step by step. The nearest:
 
 ### Computer
 
+- While **Settings → Updates** is open, **Restart now** did nothing in 0.4.0, also in the message at the side. The code for it is the same in 0.5.0. Close the page and choose it in the message, or close Blinkwright and open it again.
 - [**New Window**](commands.md#opening-a-project) was tried with two boards only on macOS. On Windows and Linux, Blinkwright was started twice instead.
 - QEMU before version 10 stops at the first data breakpoint, so Blinkwright refuses it for Arm chips.
 - A build for an ESP32 ends with "SDK discovery timed out" if the search for ESP-IDF takes more than 45 seconds. Build again.
