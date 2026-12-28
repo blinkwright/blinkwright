@@ -296,6 +296,7 @@ fn get(release: &Release, by_hand: Option<ByHand>) -> Button {
 
 fn restart_button() -> Button {
     Button::new("restart-to-update")
+        .debug_selector(|| "restart-to-update".into())
         .primary()
         .label("Restart now")
         .on_click(|_, window, cx| window.dispatch_action(Box::new(RestartToUpdate), cx))

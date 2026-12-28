@@ -9,7 +9,7 @@ use futures_channel::mpsc::UnboundedReceiver;
 use gpui_kit::{component::TitleBar, *};
 use settings::History;
 
-use crate::{Quit, preferences, updating, workbench::Workbench};
+use crate::{Quit, RestartToUpdate, preferences, updating, workbench::Workbench};
 
 actions!(
     blinkwright,
@@ -74,6 +74,10 @@ pub fn init(history: Option<PathBuf>, cx: &mut App) {
         cx.defer(move |cx| {
             in_front(cx, |this, window, cx| this.open_recent(&folder, window, cx));
         });
+    });
+    // Its button is also in a page, which keeps actions from the window behind it.
+    cx.on_action(|_: &RestartToUpdate, cx| {
+        cx.defer(|cx| in_front(cx, |this, window, cx| this.restart_to_update(window, cx)));
     });
     cx.on_action(|_: &MinimizeWindow, cx| with_front(cx, Window::minimize_window));
     cx.on_action(|_: &ZoomWindow, cx| with_front(cx, Window::zoom_window));

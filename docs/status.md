@@ -105,7 +105,6 @@ The [roadmap](roadmap.md) has the work that is left, step by step. The nearest:
 
 ### Computer
 
-- While **Settings → Updates** is open, **Restart now** did nothing in 0.4.0, also in the message at the side. The code for it is the same in 0.5.0. Close the page and choose it in the message, or close Blinkwright and open it again.
 - [**New Window**](commands.md#opening-a-project) was tried with two boards only on macOS. On Windows and Linux, Blinkwright was started twice instead.
 - QEMU before version 10 stops at the first data breakpoint, so Blinkwright refuses it for Arm chips.
 - A build for an ESP32 ends with "SDK discovery timed out" if the search for ESP-IDF takes more than 45 seconds. Build again.

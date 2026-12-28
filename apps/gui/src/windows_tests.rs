@@ -1,10 +1,14 @@
 //! Two projects in two windows of one program.
 
-use std::{fs, path::PathBuf};
+use std::{
+    fs,
+    path::PathBuf,
+    time::{Duration, Instant},
+};
 
 use gpui_kit::{
-    Action, AnyWeakEntity, AnyWindowHandle, Bounds, Entity, TestAppContext, VisualTestContext,
-    WeakEntity, component::WindowExt as _, point, px, size,
+    Action, AnyWeakEntity, AnyWindowHandle, Bounds, Entity, Modifiers, TestAppContext,
+    VisualTestContext, WeakEntity, component::WindowExt as _, point, px, size,
 };
 
 use super::{NewWindow, OpenInNewWindow, Windows, bring_forward, close_all, open, shifted};
@@ -12,6 +16,8 @@ use crate::{
     DebugMode, NewProject, OpenSettings, QuickOpen, Quit, SearchProject, ShowGit, ShowMemory,
     SplitEditor, ToggleProblems,
     debug::Tab,
+    preferences::Page,
+    updating::{self, Step},
     workbench::{
         Workbench,
         tests::{Project, debug_project, focus_editor, press, remember, settle, shortcut, wait},
@@ -415,6 +421,34 @@ fn an_update_opens_all_projects_again(cx: &mut TestAppContext) {
     // Only once, and the recent projects are still there.
     assert!(super::closed_by_an_update(Some(&history)).is_empty());
     assert!(!settings::History::load(&history).folders.is_empty());
+}
+
+/// The page has the focus then, and not what is behind it.
+#[gpui_kit::test]
+fn restarts_for_an_update_from_its_page(cx: &mut TestAppContext) {
+    let (_project, ..) = begin("restart-from-page", cx);
+    let (workbench, mut window) = view(0, cx);
+    window.update(|window, cx| {
+        updating::set(Step::Ready("9.0.0".into()), cx);
+        workbench.update(cx, |w, cx| w.open_settings(Page::Updates, window, cx));
+    });
+    window.run_until_parked();
+    let button = window.debug_bounds("restart-to-update").unwrap();
+    window.simulate_click(button.center(), Modifiers::default());
+    drop((workbench, window));
+    // If another project of this computer is at work, a message tells it.
+    let is_answered = |cx: &mut TestAppContext| {
+        folders(cx).is_empty() || {
+            let mut window = view(0, cx).1;
+            window.update(|window, cx| !window.notifications(cx).is_empty())
+        }
+    };
+    let begin = Instant::now();
+    while !is_answered(cx) {
+        assert!(begin.elapsed() < Duration::from_secs(20), "nothing happens");
+        std::thread::sleep(Duration::from_millis(5));
+        cx.run_until_parked();
+    }
 }
 
 #[gpui_kit::test]

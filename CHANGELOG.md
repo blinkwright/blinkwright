@@ -2,6 +2,10 @@
 
 Each release and what it brings to those who use Blinkwright. The text of a version becomes its notes on GitHub.
 
+## Next
+
+- **Restart now installs an update also while the settings are open.** In *Settings → Updates*, and in the message beside it, the button did nothing and said nothing. With 0.5.0 and older, close the settings first and choose it in the message, or close Blinkwright and open it again.
+
 ## 0.5.0
 
 - **Several projects at once, each in a window of its own**: **File → New Window**, or **In a New Window** under **Open Recent**. Two boards can be debugged beside each other, and all windows use the same settings. A project that is open already comes to the front instead of a second time. If you drop several folders on a window, each gets its own. Quitting asks about unsaved text in all windows, and after an update all your projects open again.

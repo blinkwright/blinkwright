@@ -31,10 +31,10 @@ use crate::{
     EditBreakpoint, EditMode, FileChanges, FileHistory, FindCallers, FindUses, FormatFile,
     GitFetch, GitPull, GitPush, GoBack, GoForward, GoToFunction, GoToSymbol, NewBranch, NewFile,
     OpenGuide, OpenProjectSettings, OpenSettings, OpenState, QuickOpen, RenameSymbol, Restart,
-    RestartToUpdate, RunOrHalt, RunToCursor, Save, SaveAll, SaveState, SearchProject, ShowGit,
-    ShowHistory, ShowSerial, SplitEditor, StashChanges, StepInto, StepOut, StepOver,
-    StopAtVariable, StopDebugging, SwitchHeader, ToggleBreakpoint, ToggleProblems, ToggleTerminal,
-    ToggleTheme, WatchSelection, WhoWrote, WriteProgram, assets, assistant,
+    RunOrHalt, RunToCursor, Save, SaveAll, SaveState, SearchProject, ShowGit, ShowHistory,
+    ShowSerial, SplitEditor, StashChanges, StepInto, StepOut, StepOver, StopAtVariable,
+    StopDebugging, SwitchHeader, ToggleBreakpoint, ToggleProblems, ToggleTerminal, ToggleTheme,
+    WatchSelection, WhoWrote, WriteProgram, assets, assistant,
     debug::output_view,
     files,
     git::{Action as GitAction, Subject, branch_menu, color, entry, icon as git_icon, letter},
@@ -1622,9 +1622,6 @@ impl Render for Workbench {
                 cx.listener(|this, _, window, cx| this.go_forward(window, cx)),
             )
             .on_action(cx.listener(|this, _: &ToggleProblems, _, cx| this.toggle_problems(cx)))
-            .on_action(cx.listener(|this, _: &RestartToUpdate, window, cx| {
-                this.restart_to_update(window, cx);
-            }))
             .on_action(cx.listener(|this, _: &CheckForUpdates, window, cx| {
                 updating::look(cx);
                 this.open_settings(Page::Updates, window, cx);
