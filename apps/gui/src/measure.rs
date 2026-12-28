@@ -414,21 +414,20 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
         if let Some(script) = env::var_os("BLINKWRIGHT_SCENES") {
             // A text file with one step in each line, see `scene`.
             let script = files::read(script.as_ref())?;
+            let mut opened = SceneConnections::default();
             for line in script.lines().map(str::trim) {
                 if line.is_empty() || line.starts_with('#') {
                     continue;
                 }
                 println!("{line}");
-                if let Err(error) = scene(line, &workbench, &picture, cx).await {
+                if let Err(error) = scene(line, &workbench, &picture, &mut opened, cx).await {
                     println!("FAILED {line}: {error}");
                     break;
                 }
             }
             workbench.update(cx, |this, cx| {
-                this.session.update(cx, |session, cx| {
-                    session.close_serial(cx);
-                    session.disconnect(cx);
-                });
+                this.session
+                    .update(cx, |session, cx| opened.close(session, cx));
             });
             wait(cx, SETTLE * 3).await;
             cx.update(|_, cx| cx.quit())?;
@@ -2363,12 +2362,31 @@ async fn until(
     Ok(())
 }
 
+// A second process can take pictures of the same project while the first debugs.
+#[derive(Default)]
+struct SceneConnections {
+    debug: bool,
+    serial: bool,
+}
+
+impl SceneConnections {
+    fn close(self, session: &mut crate::debug::Session, cx: &mut Context<crate::debug::Session>) {
+        if self.serial {
+            session.close_serial(cx);
+        }
+        if self.debug {
+            session.disconnect(cx);
+        }
+    }
+}
+
 /// One step of a script for pictures, such as `open src/main.c 42`, `debug`,
 /// `tab Plot` or `picture plot`. `click` and `scroll` take a place in the window.
 async fn scene(
     line: &str,
     workbench: &Entity<Workbench>,
     picture: &impl AsyncFn(&str, &mut AsyncWindowContext) -> Outcome,
+    opened: &mut SceneConnections,
     cx: &mut AsyncWindowContext,
 ) -> Outcome {
     let (verb, rest) = line.split_once(' ').unwrap_or((line, ""));
@@ -2427,6 +2445,7 @@ async fn scene(
         "debug" => {
             cx.update(|window, cx| {
                 workbench.update(cx, |this, cx| {
+                    opened.debug |= session.read(cx).state() == &api::State::Disconnected;
                     this.start_debugging(window, cx);
                     this.set_mode(Mode::Debug, cx);
                 });
@@ -2512,7 +2531,10 @@ async fn scene(
                 view.record(names, cx);
             });
         }
-        "serial" => session.update(cx, |session, cx| session.open_serial(cx)),
+        "serial" => session.update(cx, |session, cx| {
+            opened.serial |= session.serial().port.is_none();
+            session.open_serial(cx);
+        }),
         "devices" => {
             let view = cx.update(|window, cx| crate::devices_view::open(workbench, window, cx))?;
             cx.background_executor().timer(RECORD).await;
@@ -3188,5 +3210,44 @@ fn example() -> api::Timing {
             interrupt(44, "TIM2_IRQHandler", 10_000., 4.2),
             interrupt(15, "SysTick", 1000., 1.9),
         ],
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::SceneConnections;
+
+    #[gpui_kit::test]
+    fn an_observing_scene_leaves_the_debugger_connected(cx: &mut gpui_kit::TestAppContext) {
+        use crate::workbench::tests::{debug_project, open, wait};
+        use std::{cell::Cell, rc::Rc};
+
+        let Some((project, _)) = debug_project("scene-observer") else {
+            return;
+        };
+        let (workbench, mut cx) = open(&project, cx);
+        cx.update(|window, cx| workbench.update(cx, |w, cx| w.run_or_halt(window, cx)));
+        wait(&workbench, &mut cx, "main", |w, cx| {
+            w.session.read(cx).stop().is_some()
+        });
+        let connected = Rc::new(Cell::new(None));
+        let answer = connected.clone();
+        cx.update(|_, cx| {
+            let session = workbench.read(cx).session.clone();
+            session.update(cx, |session, cx| {
+                SceneConnections::default().close(session, cx);
+                session.ask(
+                    api::GetStatus {},
+                    move |_, reply, _| {
+                        answer.set(Some(reply.unwrap().state.is_connected()));
+                    },
+                    cx,
+                );
+            });
+        });
+        wait(&workbench, &mut cx, "status", |_, _| {
+            connected.get().is_some()
+        });
+        assert_eq!(connected.get(), Some(true));
     }
 }

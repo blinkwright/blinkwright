@@ -32,7 +32,7 @@ BLINKWRIGHT_CONFIG="$out/config" BLINKWRIGHT_MEASURE="$out" BLINKWRIGHT_ONBOARDI
 
 For a visual check of Edit and all seven settings pages, replace `BLINKWRIGHT_ONBOARDING=1` with `BLINKWRIGHT_SETTINGS=1` and `--welcome` with the path to a project. `BLINKWRIGHT_BOTH_THEMES=1` beside any of these takes each picture in the dark and in the light theme. With `BLINKWRIGHT_MENU_BAR=1` beside `BLINKWRIGHT_ONBOARDING=1`, a Mac shows the menus of Windows and Linux. `BLINKWRIGHT_EMPTY=1` with `firmware/demo` takes pictures of a project without open files, in Edit and in Debug. This mode exits without editing source files, building firmware or programming the chip. On Linux the pictures need `gnome-screenshot`, and so the desktop GNOME.
 
-For pictures of a real board, write what the window shall do into a file, and name it in `BLINKWRIGHT_SCENES`. Each line is one command, and all of them stand in `scene` in `apps/gui/src/measure.rs`. This mode programs the chip of the project.
+For pictures of a real board, write what the window shall do into a file, and name it in `BLINKWRIGHT_SCENES`. Each line is one command, and all of them stand in `scene` in `apps/gui/src/measure.rs`. The `debug` command programs the chip of the project. A script that only takes pictures leaves an existing debug session and serial port open when it ends.
 
 ```text
 debug

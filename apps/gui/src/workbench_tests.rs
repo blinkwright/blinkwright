@@ -970,6 +970,30 @@ fn debugging_needs_a_chip(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn checking_versions_shows_the_whole_error(cx: &mut TestAppContext) {
+    let project = Project::new("lock-error");
+    let folder = project.0.join("firmware/demo");
+    fs::write(folder.join("blinkwright.lock"), "format = [").unwrap();
+    fs::write(folder.join("CMakeLists.txt"), "project(demo)").unwrap();
+    let (workbench, mut cx) = open(&project, cx);
+    cx.update(|window, cx| {
+        workbench.update(cx, |w, cx| {
+            w.open_settings(crate::preferences::Page::Needs, window, cx)
+        });
+    });
+    cx.run_until_parked();
+    let button = cx.debug_bounds("Check versions").unwrap();
+    cx.simulate_click(button.center(), Modifiers::none());
+    cx.run_until_parked();
+    let result = cx.debug_bounds("lock-result").unwrap();
+    let viewport = cx.debug_bounds("settings-viewport").unwrap();
+    assert!(
+        result.bottom() <= viewport.bottom(),
+        "{result:?} in {viewport:?}"
+    );
+}
+
+#[gpui_kit::test]
 fn every_settings_page_opens(cx: &mut TestAppContext) {
     use crate::preferences::Page;
     let project = Project::new("settings");

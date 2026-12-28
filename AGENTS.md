@@ -192,6 +192,7 @@ The interface is what makes Blinkwright better than other IDEs, so clarity comes
 - A message that is pushed while the window is still being made ends the program: `push_notification` needs the finished window. Push it from a task, as `start` in `apps/gui/src/updating.rs` does.
 - An animation of the component library draws the whole window with each picture of the screen, and kept 90% of a core busy while an SDK was installed. What turns for minutes draws itself again with a timer, as `hourglass` in `apps/gui/src/busy.rs` does.
 - `open` of macOS gives an app none of the variables of the program that calls it. Name them with `--env`.
+- Two processes taking pictures of the same project share its engine. A script that ended with an unconditional disconnect stopped QEMU for the other process. See `SceneConnections` in `apps/gui/src/measure.rs`.
 - The pictures of the window need `cargo build -p gui --features measure`. Without it, the window opens and nothing happens.
 - QEMU does not emulate the clocks of most Zephyr boards. Use `qemu_cortex_m0`, `mps2/an386` or `mps2/an521/cpu0`.
 - STM32CubeMX without its window waits forever, without a word, if the path of its script is relative, if a second one starts at the same time, if the package is missing, or if the chip has a Cortex-M7, M33, M55 or two cores. On Windows it also waits if its `.exe` is started instead of the Java beside it, see `without_launcher` in `crates/client/src/cubemx.rs`. See [decision 20](docs/decisions.md).

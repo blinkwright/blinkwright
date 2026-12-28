@@ -594,10 +594,9 @@ fn install_from(
     let backup = tools.join(format!("{}.previous", download.folder));
     recover(&folder, &backup)?;
     if archive.is_some() && folder.try_exists()? {
-        return Err(io::Error::other(format!(
-            "{} is already installed. Check it in Settings before removing it.",
-            download.id()
-        )));
+        return Err(io::Error::other(
+            "This package is already installed. Check it in Settings before removing it.",
+        ));
     }
     let end = match download.url.rsplit('.').next() {
         Some("zip" | "bundle") => "zip",

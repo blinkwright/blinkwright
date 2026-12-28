@@ -1,5 +1,6 @@
 //! The user selects a package and a folder for every operation.
 use super::{Progressing, ToolsView, busy, heading, muted, size_name};
+use crate::preferences::{Page, dialog::RevealResult};
 use crate::question::{Tone, notice};
 use gpui_kit::{
     component::{
@@ -22,7 +23,13 @@ pub(super) struct State {
 }
 
 impl ToolsView {
-    fn archive(&mut self, action: Action, id: &'static str, cx: &mut Context<Self>) {
+    fn archive(
+        &mut self,
+        action: Action,
+        id: &'static str,
+        reveal: RevealResult,
+        cx: &mut Context<Self>,
+    ) {
         if self.archives.working.is_some() {
             return;
         }
@@ -81,6 +88,7 @@ impl ToolsView {
                         .map(|path| format!("{verb} {id} in {}", path.display()))
                         .map_err(|why| format!("{id}. {}", storage::explain(&why))),
                 );
+                cx.emit(reveal);
                 cx.notify();
             })
             .ok();
@@ -162,12 +170,13 @@ impl ToolsView {
                 ("Check archive", Action::Check),
                 ("Install offline", Action::Install),
             ] {
-                row = row.child(
-                    Button::new(name)
-                        .small()
-                        .label(name)
-                        .on_click(cx.listener(move |this, _, _, cx| this.archive(action, id, cx))),
-                );
+                row = row.child(Button::new(name).small().label(name).on_click(cx.listener(
+                    move |this, _, window, cx| {
+                        let page = if sdk { Page::Packages } else { Page::Tools };
+                        let reveal = RevealResult(page, window.window_handle().window_id());
+                        this.archive(action, id, reveal, cx)
+                    },
+                )));
             }
         }
         view.child(muted("Choose one package to save to a folder or USB drive. You can install it later without internet access.", cx))

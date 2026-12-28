@@ -384,7 +384,9 @@ mod tests {
         let installed = install().unwrap();
         assert_eq!(fs::read(&installed).unwrap(), b"tool");
         fs::write(&installed, b"keep").unwrap();
-        assert!(install().is_err());
+        let why = install().unwrap_err();
+        let message = format!("{}: {why}", package.id());
+        assert_eq!(message.matches(package.id()).count(), 1, "{message}");
         assert_eq!(fs::read(installed).unwrap(), b"keep");
         assert_eq!(fs::read(saved).unwrap(), bytes);
     }

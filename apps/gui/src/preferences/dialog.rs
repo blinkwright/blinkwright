@@ -133,7 +133,14 @@ impl Page {
     }
 }
 
+/// Results appear below the last controls, which can be at the edge of the page.
+pub(super) struct RevealResult(pub Page, pub WindowId);
+
+impl EventEmitter<RevealResult> for ProjectForm {}
+impl EventEmitter<RevealResult> for ToolsView {}
+
 struct SettingsView {
+    scroll: ScrollHandle,
     page: Page,
     session: Entity<Session>,
     /// `None` for the settings of Blinkwright.
@@ -167,12 +174,25 @@ pub fn open(page: Page, session: &Entity<Session>, window: &mut Window, cx: &mut
     }
     let tools = tools_view::view(cx);
     let session = session.clone();
+    let id = window.window_handle().window_id();
     let view = cx.new(|cx| {
+        if let Some((_, form)) = &project {
+            cx.subscribe(form, move |this: &mut SettingsView, _, result, cx| {
+                this.reveal(id, result, cx);
+            })
+            .detach();
+        } else {
+            cx.subscribe(&tools, move |this: &mut SettingsView, _, result, cx| {
+                this.reveal(id, result, cx);
+            })
+            .detach();
+        }
         cx.observe_global::<super::Preferences>(|_, cx| cx.notify())
             .detach();
         cx.observe_global::<updating::Updating>(|_, cx| cx.notify())
             .detach();
         SettingsView {
+            scroll: ScrollHandle::new(),
             page,
             session,
             project,
@@ -191,6 +211,14 @@ pub fn open(page: Page, session: &Entity<Session>, window: &mut Window, cx: &mut
 }
 
 impl SettingsView {
+    fn reveal(&self, id: WindowId, result: &RevealResult, cx: &mut Context<Self>) {
+        // ToolsView is shared by all windows.
+        if self.page == result.0 && id == result.1 {
+            self.scroll.scroll_to_bottom();
+            cx.notify();
+        }
+    }
+
     fn nav(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let (title, name) = match &self.project {
             Some((name, _)) => ("Project settings", name.clone()),
@@ -246,7 +274,10 @@ impl SettingsView {
     fn nav_page(&self, page: Page, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         nav_item(page.name(), page.icon(), page.name(), page == self.page, cx).on_click(
             cx.listener(move |this, _, _, cx| {
-                this.page = page;
+                if this.page != page {
+                    this.scroll = ScrollHandle::new();
+                    this.page = page;
+                }
                 if let (Page::ExternalFlash, Some((_, form))) = (page, &this.project) {
                     // The chip can have changed.
                     form.update(cx, ProjectForm::find_loaders);
@@ -299,11 +330,14 @@ impl Render for SettingsView {
             .child(
                 div()
                     .id("settings-page")
+                    .debug_selector(|| "settings-viewport".into())
                     .flex_1()
                     .min_h_0()
                     .mx(-crate::pages::RING)
                     .px(crate::pages::RING)
-                    .when(scrolls, |page| page.overflow_y_scroll())
+                    .when(scrolls, |page| {
+                        page.overflow_y_scroll().track_scroll(&self.scroll)
+                    })
                     .child(content),
             )
             .child(
