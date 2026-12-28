@@ -366,8 +366,10 @@ impl Guide {
 }
 
 impl Render for Guide {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let step = self.step();
+        let scroll = window.use_keyed_state(step.name(), cx, |_, _| ScrollHandle::new());
+        let scroll = scroll.read(cx).clone();
         let content = match (step, self.form.clone()) {
             (Step::Chip, Some(form)) => form.update(cx, |form, cx| form.target(cx)),
             (Step::Probe, Some(form)) => form.update(cx, |form, cx| form.probe(cx)),
@@ -390,7 +392,9 @@ impl Render for Guide {
                             .id(step.name())
                             .flex_1()
                             .min_h_0()
-                            .when(step != Step::Chip, |page| page.overflow_y_scroll())
+                            .when(step != Step::Chip, |page| {
+                                crate::pages::scrolls(page, &scroll)
+                            })
                             .child(content),
                     ),
             )

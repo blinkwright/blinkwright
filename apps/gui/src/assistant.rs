@@ -211,6 +211,15 @@ impl Assistant {
         self.launch(cx);
     }
 
+    /// Ends clangd with its window. On Linux it stayed after a click into the
+    /// text, as if something still held that text.
+    pub fn end(&mut self) {
+        self.clangd = None;
+        self.client = None;
+        self.events = Task::ready(());
+        self.state = State::Off;
+    }
+
     fn launch(&mut self, cx: &mut Context<Self>) {
         self.client = None;
         self.open.clear();

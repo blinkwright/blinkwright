@@ -250,7 +250,7 @@ pub fn origin(path: &Path) -> Option<&'static str> {
 /// The first program with this name in a search path.
 pub fn first_in(path: &std::ffi::OsStr, name: &str) -> Option<PathBuf> {
     let mut programs = env::split_paths(path).map(|folder| program(&folder, name));
-    programs.find(|path| path.is_file())
+    programs.find(|path| crate::can_start(path))
 }
 
 #[cfg(test)]
@@ -283,6 +283,26 @@ mod tests {
         fs::remove_dir_all(root).unwrap();
     }
 
+    /// Ninja of the build goes on to the next one too.
+    #[cfg(unix)]
+    #[test]
+    fn a_program_without_the_right_to_run_is_passed_over() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let root = folder("no-right-to-run");
+        let (first, second) = (root.join("first"), root.join("second"));
+        for folder in [&first, &second] {
+            fs::create_dir_all(folder).unwrap();
+            crate::write_program(&program(folder, "ninja"));
+        }
+        let path = env::join_paths([&first, &second]).unwrap();
+        assert_eq!(first_in(&path, "ninja"), Some(first.join("ninja")));
+        let closed = first.join("ninja");
+        fs::set_permissions(&closed, fs::Permissions::from_mode(0o644)).unwrap();
+        assert_eq!(first_in(&path, "ninja"), Some(second.join("ninja")));
+        assert_eq!(crate::find(Tool::Ninja, Some(&closed)), None);
+        fs::remove_dir_all(root).unwrap();
+    }
+
     #[test]
     fn each_chosen_program_comes_before_its_other_copies() {
         let root = folder("search-path");
@@ -290,7 +310,7 @@ mod tests {
             let folder = root.join(name);
             fs::create_dir_all(&folder).unwrap();
             for name in programs {
-                fs::write(program(&folder, name), "").unwrap();
+                crate::write_program(&program(&folder, name));
             }
             folder
         };

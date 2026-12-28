@@ -2381,7 +2381,8 @@ impl SceneConnections {
 }
 
 /// One step of a script for pictures, such as `open src/main.c 42`, `debug`,
-/// `tab Plot` or `picture plot`. `click` and `scroll` take a place in the window.
+/// `tab Plot` or `picture plot`. `click` and `scroll` take a place in the window,
+/// and `key` takes keys, such as `key shift-tab down enter`.
 async fn scene(
     line: &str,
     workbench: &Entity<Workbench>,
@@ -2612,6 +2613,20 @@ async fn scene(
                     window.dispatch_event(event, cx);
                 }
             })?;
+        }
+        "key" => {
+            let system = cx.update(|_, cx| cx.platform_info().os)?;
+            for word in words {
+                draw(workbench, cx)?;
+                let keystroke = Keystroke::parse_with_os(word, system)?;
+                let up = PlatformInput::KeyUp(gpui_kit::KeyUpEvent {
+                    keystroke: keystroke.clone(),
+                });
+                cx.update(|window, cx| {
+                    window.dispatch_keystroke(keystroke, cx);
+                    window.dispatch_event(up, cx);
+                })?;
+            }
         }
         "type" => {
             for letter in rest.chars() {

@@ -41,7 +41,19 @@ fn perform(folder: &Path, action: Action) -> io::Result<Report> {
         };
         let from = folder.join(from);
         let to = folder.join(to);
-        if !fs::symlink_metadata(&from)?.is_file() || to.try_exists()? {
+        let is_there = |file: &Path| fs::symlink_metadata(file).is_ok_and(|meta| meta.is_file());
+        if !is_there(&from) && is_there(&to) {
+            return Err(io::Error::other(match action {
+                Action::Pause => "The saved versions are paused already. Resume them to use them.",
+                _ => "The saved versions are in use already.",
+            }));
+        }
+        if !is_there(&from) && !to.try_exists()? {
+            return Err(io::Error::other(
+                "This project has no saved versions. Save the build tools first.",
+            ));
+        }
+        if !is_there(&from) || to.try_exists()? {
             return Err(io::Error::other(
                 "Check the two lock files. Move the one you want to keep aside first.",
             ));
@@ -100,4 +112,33 @@ fn perform(folder: &Path, action: Action) -> io::Result<Report> {
         message,
         lock: Some(lock),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pausing_twice_says_so() {
+        let folder = tempfile::tempdir().unwrap();
+        let folder = folder.path();
+        let run = |action| run(folder, action).map(|report| report.message);
+        assert!(
+            run(Action::Pause)
+                .unwrap_err()
+                .contains("no saved versions")
+        );
+        fs::write(folder.join(FILE), "").unwrap();
+        assert!(run(Action::Resume).unwrap_err().contains("in use already"));
+        run(Action::Pause).unwrap();
+        assert!(!folder.join(FILE).exists());
+        assert!(run(Action::Pause).unwrap_err().contains("paused already"));
+
+        // Neither of two files may get lost.
+        fs::write(folder.join(FILE), "other").unwrap();
+        for action in [Action::Pause, Action::Resume] {
+            assert!(run(action).unwrap_err().contains("two lock files"));
+        }
+        assert_eq!(fs::read(folder.join(FILE)).unwrap(), b"other");
+    }
 }

@@ -370,6 +370,15 @@ pub struct StackUse {
     pub highest: Option<u32>,
 }
 
+/// Where the bytes of a search are.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Matches {
+    pub found: Vec<u32>,
+    /// The first address that cannot be read, if the search came that far. It
+    /// saw nothing behind it.
+    pub end: Option<u32>,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Comparison {
     /// Number of bytes.

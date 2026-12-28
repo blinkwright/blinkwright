@@ -79,6 +79,11 @@ fn debugs_from_the_command_line() {
     assert!(compared.contains("bytes are equal"), "{compared}");
     let found = project.text(&["memory", "find", "&ticks_ms", "64", "00"]);
     assert!(found.starts_with("0x200"), "{found}");
+    // The emulated chip has 128 KiB of RAM, which end inside of a block.
+    let end = project.run(&["memory", "find", "0x2001fff8", "65536", "00"]);
+    let words = String::from_utf8_lossy(&end.stderr).into_owned();
+    assert!(words.contains("ends at 0x20020000"), "{words}");
+    saves_memory(&project);
     project.text(&["run"]);
     let stack = project.text(&["stack", "--use"]);
     assert!(stack.contains("since the measurement"), "{stack}");
@@ -93,6 +98,28 @@ fn debugs_from_the_command_line() {
     let wrong = project.run(&["get", "nothing"]);
     assert!(!wrong.status.success());
     assert!(String::from_utf8_lossy(&wrong.stderr).contains("no variable"));
+}
+
+/// Into a file, and into what takes the bytes as they come.
+fn saves_memory(project: &Project) {
+    let (start, length) = ("0x20000000", "70001");
+    let file = project.0.join("memory.bin");
+    let save = ["memory", "read", start, length, "--output"];
+    let to = |place: &str| project.run(&[&save[..], &[place]].concat());
+    assert!(to(file.to_str().unwrap()).status.success());
+    let saved = fs::read(&file).unwrap();
+    assert_eq!(saved.len(), 70001);
+    if cfg!(windows) {
+        let nothing = to("NUL");
+        assert!(nothing.status.success() && nothing.stdout.is_empty());
+    } else {
+        assert!(to("/dev/null").status.success());
+        let piped = to("/dev/stdout");
+        assert!(piped.status.success() && piped.stdout == saved);
+    }
+    let folder = to(project.0.to_str().unwrap());
+    let words = String::from_utf8_lossy(&folder.stderr).into_owned();
+    assert!(words.contains("Choose a regular file"), "{words}");
 }
 
 #[cfg(unix)]

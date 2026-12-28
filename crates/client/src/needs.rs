@@ -122,7 +122,10 @@ fn zephyr(folder: &Path, project: &Project, compiler: Option<&Path>) -> Needs {
         checks[0].name.clone_from(&used.name);
         checks[0].detected_version = None;
     }
-    checks.push(setup::editor());
+    // A known board brings it already.
+    if !checks.iter().any(|check| check.name == Tool::Clangd.name()) {
+        checks.push(setup::editor());
+    }
     // Any other version may do, so this one is only an advice.
     let named = versions.named.as_ref().filter(|id| {
         let is_used = versions.used.as_ref().is_some_and(|used| used.id == **id);
@@ -416,5 +419,15 @@ mod tests {
         let module = needs.checks.iter().find(|check| check.name == "segger");
         let setup = Setup::Module("segger".into());
         assert_eq!(module.unwrap().setup, Some(setup));
+
+        // clangd stands there once, also if the board is known.
+        folder.write(
+            "zephyr/boards/acme/one/one.yaml",
+            "identifier: one/nrf52840\narch: arm\n",
+        );
+        app.write("blinkwright.toml", "[target]\nboard = \"one/nrf52840\"\n");
+        assert_eq!(setup::zephyr_boards(&app.0).len(), 1);
+        let names = app.names().1;
+        assert_eq!(names.iter().filter(|name| *name == "clangd").count(), 1);
     }
 }

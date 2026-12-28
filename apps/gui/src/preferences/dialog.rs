@@ -16,7 +16,7 @@ use settings::{FONT_SIZES, Settings, TAB_WIDTHS, Theme as ThemeChoice};
 
 use super::{
     change,
-    controls::{choice, muted, nav_item, row, setting, title, two_columns},
+    controls::{choice, muted, nav_item, nav_list, row, setting, title, two_columns},
     get,
     project_form::ProjectForm,
     tools_view::{self, PackagesView, ToolsView, packages_view},
@@ -206,6 +206,7 @@ pub fn open(page: Page, session: &Entity<Session>, window: &mut Window, cx: &mut
             .centered()
             .p_0()
             .close_button(false)
+            .on_ok(crate::pages::leave_enter)
             .child(view.clone())
     });
 }
@@ -232,9 +233,7 @@ impl SettingsView {
             }
             None => Page::USER.to_vec(),
         };
-        v_flex()
-            .size_full()
-            .gap(px(2.))
+        nav_list("settings-pages")
             .child(
                 v_flex()
                     .px_2()
@@ -324,6 +323,7 @@ impl Render for SettingsView {
         let scrolls = self.page != Page::Target;
         let page = v_flex()
             .id(self.page.name())
+            .debug_selector(|| format!("page-{}", self.page.name()))
             .size_full()
             .p_5()
             .child(title(self.page.name(), self.page.description(), cx))
@@ -335,9 +335,7 @@ impl Render for SettingsView {
                     .min_h_0()
                     .mx(-crate::pages::RING)
                     .px(crate::pages::RING)
-                    .when(scrolls, |page| {
-                        page.overflow_y_scroll().track_scroll(&self.scroll)
-                    })
+                    .when(scrolls, |page| crate::pages::scrolls(page, &self.scroll))
                     .child(content),
             )
             .child(

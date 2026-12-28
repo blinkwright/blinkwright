@@ -187,10 +187,20 @@ fn correctable(assistant: &Assistant) -> HashSet<(PathBuf, u32)> {
     places.collect()
 }
 
+/// Not every error names a line, such as a memory that is full.
+fn nothing(build_failed: bool) -> &'static str {
+    if build_failed {
+        "The last build failed, but no line of a file is to blame. Build output tells why."
+    } else {
+        "No problems."
+    }
+}
+
 /// `on_open` is told whether to offer the corrections there.
 pub fn panel(
     assistant: &Assistant,
     found: &[api::Problem],
+    build_failed: bool,
     on_open: impl Fn(&Path, Position, bool, &mut Window, &mut App) + 'static,
     cx: &App,
 ) -> impl IntoElement {
@@ -225,7 +235,7 @@ pub fn panel(
                     .px_4()
                     .text_size(px(12.5))
                     .text_color(cx.theme().muted_foreground)
-                    .child("No problems."),
+                    .child(nothing(build_failed)),
             )
         })
         .child(

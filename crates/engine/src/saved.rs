@@ -382,21 +382,25 @@ mod tests {
     }
 
     #[test]
-    fn search_reports_an_interrupted_read_even_after_a_match() {
+    fn a_search_ends_with_the_memory_and_keeps_what_it_found() {
         let chip = Chip {
             registers: HashMap::new(),
             parts: vec![(0, vec![1; 4096])],
         };
         let mut core = Core::new(Box::new(chip), None);
-        assert_eq!(
-            crate::memory::find(&mut core, 0, 8192, &[1], true).unwrap(),
-            [0]
-        );
-        for (pattern, first_only) in [(1, false), (2, false), (2, true)] {
-            let failure =
-                crate::memory::find(&mut core, 0, 8192, &[pattern], first_only).unwrap_err();
-            assert!(failure.0.contains("0x00001000"), "{failure}");
+        let mut find = |from, pattern: &[u8], first_only| {
+            crate::memory::find(&mut core, from, 8192, pattern, first_only)
+        };
+        let first = find(0, &[1], true).unwrap();
+        assert_eq!((first.found, first.end), (vec![0], None));
+        for (pattern, first_only, count) in [(1, false, 1000), (2, false, 0), (2, true, 0)] {
+            let all = find(0, &[pattern], first_only).unwrap();
+            assert_eq!((all.found.len(), all.end), (count, Some(4096)));
         }
+        // The last bytes are not lost because the block goes on behind them.
+        let last = find(5, &[1; 4091], false).unwrap();
+        assert_eq!((last.found, last.end), (vec![5], Some(4096)));
+        assert!(find(4096, &[1], false).is_err());
     }
 
     #[test]

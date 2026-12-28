@@ -6,7 +6,7 @@ use std::{
     path::Path,
 };
 
-use api::{Comparison, Difference};
+use api::{Comparison, Difference, Matches};
 use symbols::Program;
 
 use probe::external::is_outside;
@@ -42,16 +42,17 @@ fn check(address: u32, length: u32) -> Result<()> {
     }
 }
 
-/// Search only the new windows, including those spanning two reads.
+/// Search only the new windows, including those spanning two reads. The end of
+/// the memory also ends the search.
 pub(crate) fn find(
     core: &mut Core,
     address: u32,
     length: u32,
     bytes: &[u8],
     first_only: bool,
-) -> Result<Vec<u32>> {
+) -> Result<Matches> {
     search(address, length, bytes, first_only, |at, part| {
-        core.read_memory(at, part)
+        core.read_available(at, part)
     })
 }
 
@@ -60,13 +61,13 @@ fn search(
     length: u32,
     bytes: &[u8],
     first_only: bool,
-    mut read_part: impl FnMut(u32, &mut [u8]) -> Result<()>,
-) -> Result<Vec<u32>> {
+    mut read: impl FnMut(u32, &mut [u8]) -> Result<(usize, Option<Error>)>,
+) -> Result<Matches> {
     if bytes.is_empty() {
         return error("say which bytes to search");
     }
     check(address, length)?;
-    let mut found = Vec::new();
+    let mut matches = Matches::default();
     let mut data = Vec::new();
     let mut start = 0;
     let mut offset = 0;
@@ -75,25 +76,27 @@ fn search(
         let at = address + offset as u32;
         let count = PART.min(length as usize - offset);
         data.resize(before + count, 0);
-        if let Err(why) = read_part(at, &mut data[before..]) {
-            if offset == 0 || why.0 == probe::LOCKED {
-                return Err(why);
+        let (count, end) = read(at, &mut data[before..]).map_err(|why| stopped(at, offset, why))?;
+        if let Some(why) = end {
+            // Without the byte before it, the chip is gone and not its memory.
+            let is_end = count > 0 || (offset > 0 && matches!(read(at - 1, &mut [0]), Ok((1, _))));
+            if !is_end {
+                return Err(stopped(at, offset, why));
             }
-            return error(format!(
-                "Search stopped at {at:#010x} after {offset} bytes. Check the memory range and the probe, then try again. {why}"
-            ));
+            matches.end = Some(at + count as u32);
+            data.truncate(before + count);
         }
-        let matches = data[start..]
+        let places = data[start..]
             .windows(bytes.len())
             .enumerate()
             .filter(|(_, window)| *window == bytes)
             .map(|(index, _)| address + (offset - before + start + index) as u32);
-        found.extend(matches.take(if first_only {
+        matches.found.extend(places.take(if first_only {
             1
         } else {
-            MOST_RESULTS - found.len()
+            MOST_RESULTS - matches.found.len()
         }));
-        if first_only && !found.is_empty() {
+        if matches.end.is_some() || (first_only && !matches.found.is_empty()) {
             break;
         }
         offset += count;
@@ -104,7 +107,17 @@ fn search(
             start = 0;
         }
     }
-    Ok(found)
+    Ok(matches)
+}
+
+fn stopped(at: u32, offset: usize, why: Error) -> Error {
+    if offset == 0 || why.0 == probe::LOCKED {
+        return why;
+    }
+    Error(format!(
+        "Search stopped at {at:#010x} after {offset} bytes. Check the probe and its cable, then \
+         try again. {why}"
+    ))
 }
 
 /// Writes the same bytes again and again.
@@ -158,7 +171,7 @@ fn fill_with(
 
 pub(crate) fn save(core: &mut Core, address: u32, length: u32, file: &Path) -> Result<()> {
     check(address, length)?;
-    let failure = |why| Error(format!("{}: {why}", file.display()));
+    let failure = |why| Error(format!("{}: {}", file.display(), storage::explain(&why)));
     let mut output = storage::Replacement::begin(file).map_err(failure)?;
     let mut block = [0; PART];
     for offset in (0..length).step_by(PART) {
@@ -172,7 +185,7 @@ pub(crate) fn save(core: &mut Core, address: u32, length: u32, file: &Path) -> R
 
 /// Compares the memory from an address with a file.
 pub(crate) fn compare_file(core: &mut Core, address: u32, file: &Path) -> Result<Comparison> {
-    let failure = |why| Error(format!("{}: {why}", file.display()));
+    let failure = |why| Error(format!("{}: {}", file.display(), storage::explain(&why)));
     let mut input = fs::File::open(file).map_err(failure)?;
     let size = input.metadata().map_err(failure)?.len();
     if size > u64::from(MOST) {
@@ -360,15 +373,30 @@ mod tests {
 
     #[test]
     fn unplugging_the_probe_during_a_search_is_an_error() {
-        let failure = search(0x1000, 8192, &[1], false, |at, _| {
+        let failure = search(0x1000, 8192, &[1], false, |at, part| {
             if at == 0x1000 {
-                Ok(())
+                Ok((part.len(), None))
             } else {
                 Err(probe::Error::Usb("disconnected".into()).into())
             }
         })
         .unwrap_err();
         assert!(failure.0.contains("0x00002000") && failure.0.contains("disconnected"));
+    }
+
+    #[test]
+    fn a_chip_that_stops_answering_is_not_the_end_of_its_memory() {
+        let mut is_gone = false;
+        let failure = search(0x1000, 8192, &[1], false, |at, part| {
+            is_gone |= at > 0x1000;
+            let why = || probe::Error::Target("no answer".into()).into();
+            match is_gone {
+                true => Ok((0, Some(why()))),
+                false => Ok((part.len(), None)),
+            }
+        })
+        .unwrap_err();
+        assert!(failure.0.contains("0x00002000") && failure.0.contains("no answer"));
     }
 
     #[test]
@@ -392,10 +420,10 @@ mod tests {
                 .collect::<Vec<_>>();
             let all = search(0, data.len() as u32, pattern, false, |at, part| {
                 part.copy_from_slice(&data[at as usize..][..part.len()]);
-                Ok(())
+                Ok((part.len(), None))
             })
             .unwrap();
-            assert_eq!(all, expected);
+            assert_eq!(all.found, expected);
         }
     }
 

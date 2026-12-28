@@ -9,17 +9,85 @@ use std::{
     process::{Command, Stdio},
 };
 
+use serde::{Deserialize, Serialize};
+
 use crate::{frameworks, install, platforms, program, search_path_for_builds, zephyr_workspace};
 
 /// What the last build of a project missed, one name in a line. Some modules
 /// are needed only by other options, which only Kconfig can tell.
 const NOTED: &str = "blinkwright-modules.txt";
 
+/// What an installation has begun, in the workspace. It stays there only if
+/// Blinkwright was killed: the folders look installed then, but may be empty.
+const BEGUN: &str = ".west/blinkwright-modules.toml";
+
+#[derive(Default, Serialize, Deserialize)]
+struct Begun {
+    /// The configuration of west before.
+    config: String,
+    /// The folders that were not there before.
+    folders: Vec<String>,
+}
+
+impl Begun {
+    fn read(workspace: &Path) -> Option<Self> {
+        let begun: Self = toml::from_str(&fs::read_to_string(workspace.join(BEGUN)).ok()?).ok()?;
+        begun
+            .folders
+            .iter()
+            .all(|path| is_inside(path))
+            .then_some(begun)
+    }
+
+    fn write(&self, workspace: &Path) -> io::Result<()> {
+        let text = toml::to_string(self).map_err(io::Error::other)?;
+        storage::replace(&workspace.join(BEGUN), text)
+    }
+
+    /// Everything is as it was before, or an error tells what is left.
+    fn undo(&self, workspace: &Path) -> io::Result<()> {
+        let config = workspace.join(".west/config");
+        let mut failed = Vec::new();
+        if storage::replace(&config, &self.config).is_err() {
+            failed.push(config);
+        }
+        for path in self.folders.iter().map(|path| workspace.join(path)) {
+            if let Err(error) = fs::remove_dir_all(&path)
+                && error.kind() != io::ErrorKind::NotFound
+            {
+                failed.push(path);
+            }
+        }
+        if failed.is_empty() {
+            return finished(workspace);
+        }
+        let paths: Vec<_> = failed.iter().map(|p| p.display().to_string()).collect();
+        Err(io::Error::other(format!(
+            "Could not undo the installation. Check {} before retrying.",
+            paths.join(", ")
+        )))
+    }
+}
+
+fn finished(workspace: &Path) -> io::Result<()> {
+    match fs::remove_file(workspace.join(BEGUN)) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
+    }
+}
+
+/// Whether a path of `west.yml` stays below the workspace.
+fn is_inside(path: &str) -> bool {
+    let is_name = |part| matches!(part, std::path::Component::Normal(_));
+    !path.is_empty() && Path::new(path).components().all(is_name)
+}
+
 /// A short-lived index. A new check sees a changed SDK, and a check that
 /// never looks for a module never opens the manifest.
 pub struct ModuleIndex<'a> {
     workspace: &'a Path,
     paths: OnceCell<HashMap<String, String>>,
+    begun: OnceCell<Vec<String>>,
 }
 
 impl<'a> ModuleIndex<'a> {
@@ -27,6 +95,7 @@ impl<'a> ModuleIndex<'a> {
         Self {
             workspace,
             paths: OnceCell::new(),
+            begun: OnceCell::new(),
         }
     }
 
@@ -41,7 +110,15 @@ impl<'a> ModuleIndex<'a> {
 
     pub fn missing(&self, name: &str) -> bool {
         self.path(name)
-            .is_some_and(|path| !self.workspace.join(path).is_dir())
+            .is_some_and(|path| !self.workspace.join(path).is_dir() || self.has_begun(path))
+    }
+
+    /// Its folder is there, but the installation never came to its end.
+    fn has_begun(&self, path: &str) -> bool {
+        let begun = self
+            .begun
+            .get_or_init(|| Begun::read(self.workspace).unwrap_or_default().folders);
+        begun.iter().any(|one| one == path)
     }
 }
 
@@ -171,6 +248,9 @@ pub fn install_modules(
         return Ok(());
     }
     let _installation = reserve_workspace(&workspace, install::tools_folder().as_deref())?;
+    if let Some(begun) = Begun::read(&workspace) {
+        begun.undo(&workspace)?;
+    }
     let index = ModuleIndex::new(&workspace);
     let mut new = Vec::new();
     for name in names {
@@ -178,17 +258,13 @@ pub fn install_modules(
         let path = path.ok_or_else(|| {
             io::Error::other(format!("This version of Zephyr has no module {name}"))
         })?;
-        if !Path::new(path)
-            .components()
-            .all(|part| matches!(part, std::path::Component::Normal(_)))
-            || path.is_empty()
-        {
+        if !is_inside(path) {
             return Err(io::Error::other(format!(
                 "Check the path of {name} in zephyr/west.yml"
             )));
         }
         if !workspace.join(path).try_exists()? {
-            new.push(workspace.join(path));
+            new.push(path.to_owned());
         }
     }
     let pins = match crate::build_zephyr(folder) {
@@ -226,15 +302,19 @@ pub fn install_modules(
 fn update(
     workspace: &Path,
     names: &[String],
-    new: Vec<PathBuf>,
+    new: Vec<String>,
     command: impl Fn(&str) -> Command,
     mut run: impl FnMut(&mut Command) -> io::Result<()>,
 ) -> io::Result<()> {
-    let config = workspace.join(".west/config");
-    let before = fs::read_to_string(&config)?;
+    let begun = Begun {
+        config: fs::read_to_string(workspace.join(".west/config"))?,
+        folders: new,
+    };
+    // A folder left behind would be mistaken for an installed module.
+    begun.write(workspace)?;
     let result = (|| {
         // Without this, west gets the parts but does not use them.
-        if let Some(filter) = filter(&before, names) {
+        if let Some(filter) = filter(&begun.config, names) {
             let mut west = command("west");
             run(west.args(["config", "manifest.project-filter", "--", &filter]))?;
         }
@@ -243,7 +323,8 @@ fn update(
             .args(["update", "--narrow", "-o=--depth=1"])
             .args(names))?;
         // MCUboot signs programs with a script that needs more of Python.
-        for list in new.iter().map(|path| path.join("scripts/requirements.txt")) {
+        for path in &begun.folders {
+            let list = workspace.join(path).join("scripts/requirements.txt");
             if list.is_file() {
                 let mut python = command("python");
                 run(python.args(["-m", "pip", "install", "-q", "-r"]).arg(list))?;
@@ -251,31 +332,13 @@ fn update(
         }
         Ok(())
     })();
-    if let Err(why) = &result {
-        // A directory left behind would be mistaken for an installed module.
-        let mut failed = Vec::new();
-        if storage::replace(&config, before).is_err() {
-            failed.push(config);
-        }
-        for path in new {
-            if let Err(error) = fs::remove_dir_all(&path)
-                && error.kind() != io::ErrorKind::NotFound
-            {
-                failed.push(path);
-            }
-        }
-        if !failed.is_empty() {
-            let paths = failed
-                .iter()
-                .map(|p| p.display().to_string())
-                .collect::<Vec<_>>();
-            return Err(io::Error::other(format!(
-                "{why}. Could not undo the installation. Check {} before retrying.",
-                paths.join(", ")
-            )));
-        }
+    match result {
+        Ok(()) => finished(workspace),
+        Err(why) => match begun.undo(workspace) {
+            Ok(()) => Err(why),
+            Err(left) => Err(io::Error::other(format!("{why}. {left}"))),
+        },
     }
-    result
 }
 
 /// The rule of west that chooses modules, with these added. `None` if there is
@@ -414,7 +477,7 @@ mod tests {
         let result = update(
             &root,
             &["new".into()],
-            vec![new.clone()],
+            vec!["modules/new".into()],
             |name| Command::new(name),
             |command| {
                 if command.get_args().next().unwrap() == "config" {
@@ -436,6 +499,67 @@ mod tests {
             "original"
         );
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_killed_installation_is_missing_and_begins_anew() {
+        let root = tempfile::tempdir().unwrap();
+        let root = root.path();
+        let config = "[manifest]\nproject-filter = -.*\n";
+        write(root, ".west/config", config);
+        write(
+            root,
+            "zephyr/west.yml",
+            "- name: new\n  path: modules/new\n- name: old\n  path: modules/old\n",
+        );
+        write(root, "modules/old/keep", "original");
+        // Nothing after this line runs if Blinkwright is killed here.
+        let killed = std::panic::AssertUnwindSafe(|| {
+            update(
+                root,
+                &["new".into()],
+                vec!["modules/new".into()],
+                |name| Command::new(name),
+                |command| {
+                    if command.get_args().next().unwrap() == "config" {
+                        write(root, ".west/config", "changed");
+                        return Ok(());
+                    }
+                    write(root, "modules/new/.git/HEAD", "ref: refs/heads/main");
+                    panic!("killed")
+                },
+            )
+        });
+        assert!(std::panic::catch_unwind(killed).is_err());
+        assert!(root.join("modules/new").is_dir());
+        assert!(is_missing_module(root, "new") && !is_missing_module(root, "old"));
+
+        Begun::read(root).unwrap().undo(root).unwrap();
+        assert!(!root.join("modules/new").exists() && Begun::read(root).is_none());
+        let text = |name: &str| fs::read_to_string(root.join(name)).unwrap();
+        assert_eq!(text(".west/config"), config);
+        assert_eq!(text("modules/old/keep"), "original");
+
+        let bring = |_: &mut Command| {
+            fs::create_dir_all(root.join("modules/new")).unwrap();
+            Ok(())
+        };
+        let new = vec!["modules/new".into()];
+        update(root, &["new".into()], new, |name| Command::new(name), bring).unwrap();
+        assert!(!is_missing_module(root, "new"));
+    }
+
+    #[test]
+    fn only_folders_of_the_workspace_are_removed() {
+        let root = tempfile::tempdir().unwrap();
+        for path in ["../other", "/other", "", "."] {
+            let begun = Begun {
+                config: String::new(),
+                folders: vec![path.into()],
+            };
+            write(root.path(), BEGUN, &toml::to_string(&begun).unwrap());
+            assert!(Begun::read(root.path()).is_none(), "{path:?}");
+        }
     }
 
     #[test]

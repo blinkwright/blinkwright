@@ -123,7 +123,8 @@ fn candidates(folder: &Path, tool: Tool, compiler: Option<&Path>) -> Vec<PathBuf
     } else {
         None
     };
-    let first = find(tool, configured);
+    let configured = configured.map(Path::to_owned);
+    let first = configured.or_else(|| find(tool, None));
     let mut paths: Vec<_> = first.into_iter().collect();
     for file in installed(tool) {
         if !paths.contains(&file) {
@@ -131,6 +132,15 @@ fn candidates(folder: &Path, tool: Tool, compiler: Option<&Path>) -> Vec<PathBuf
         }
     }
     paths
+}
+
+/// Whether a build runs the file that stands for this tool. For the others, it
+/// only shows the version.
+fn starts(tool: Tool) -> bool {
+    matches!(
+        tool,
+        Tool::Compiler | Tool::Llvm | Tool::Cmake | Tool::Ninja | Tool::PicoTools
+    )
 }
 
 fn valid_pin(pin: &str) -> bool {
@@ -442,6 +452,14 @@ impl Lock {
                     entry.tool.name(), entry.version
                 ))
             })?;
+            if starts(entry.tool) && !crate::can_start(&file) {
+                return Err(io::Error::other(format!(
+                    "{} {} from blinkwright.lock is there, but the system may not start it. Allow it with `chmod +x {}`, or install this version again in Settings.",
+                    entry.tool.name(),
+                    entry.version,
+                    file.display()
+                )));
+            }
             paths.push((entry.tool, file));
         }
         Ok(Resolved(paths))
@@ -540,6 +558,27 @@ mod tests {
         let mut duplicate = lock;
         duplicate.tools.push(duplicate.tools[0].clone());
         assert!(duplicate.validate().is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_tool_that_may_not_start_says_so() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let dir = tempfile::tempdir().unwrap();
+        let compiler = dir.path().join("arm-none-eabi-gcc");
+        crate::write_program(&compiler);
+        let mut lock = example();
+        lock.tools = vec![Entry {
+            tool: Tool::Compiler,
+            version: "16.2".into(),
+            sha256: identity(Tool::Compiler, &compiler).unwrap().0,
+            package: None,
+            python: Vec::new(),
+        }];
+        assert!(lock.resolve(dir.path(), Some(&compiler)).is_ok());
+        fs::set_permissions(&compiler, fs::Permissions::from_mode(0o644)).unwrap();
+        let why = lock.resolve(dir.path(), Some(&compiler)).err().unwrap();
+        assert!(why.to_string().contains("chmod +x"), "{why}");
     }
 
     #[test]

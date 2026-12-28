@@ -780,7 +780,8 @@ fn verified_copy(
     }
     let found: String = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
     if found != sha256 {
-        return Err(io::Error::other(
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
             "The file does not match the expected SHA-256 checksum. Obtain a fresh copy",
         ));
     }

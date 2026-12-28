@@ -1009,6 +1009,104 @@ fn every_settings_page_opens(cx: &mut TestAppContext) {
     }
 }
 
+/// Presses and releases keys, as a hand does. Where the Tab key stops is known
+/// only after a picture, and a control reacts when the key is released.
+fn type_keys(keys: &'static str, cx: &mut VisualTestContext) {
+    for key in keys.split(' ') {
+        cx.update(|window, cx| window.simulate_next_frame(cx));
+        cx.run_until_parked();
+        cx.simulate_keystrokes(key);
+        let keystroke = gpui_kit::Keystroke::parse(key).unwrap();
+        cx.simulate_event(gpui_kit::KeyUpEvent { keystroke });
+    }
+    cx.run_until_parked();
+}
+
+/// The Tab key reaches the list of pages, and Enter belongs to what has the focus.
+#[gpui_kit::test]
+fn the_settings_need_no_mouse(cx: &mut TestAppContext) {
+    use crate::preferences::Page;
+    let project = Project::new("settings-keys");
+    let (workbench, mut cx) = open(&project, cx);
+    cx.update(|window, cx| {
+        workbench.update(cx, |w, cx| w.open_settings(Page::Appearance, window, cx));
+    });
+    cx.run_until_parked();
+    let is_open = |cx: &mut VisualTestContext| cx.update(|w, cx| w.has_active_dialog(cx));
+    let shows = |name: &'static str, cx: &mut VisualTestContext| cx.debug_bounds(name).is_some();
+    assert!(shows("page-Appearance", &mut cx));
+    // A page begins with the focus on one of its controls. The list and the
+    // colours stand before it.
+    type_keys("shift-tab shift-tab down enter", &mut cx);
+    assert!(shows("page-Editing", &mut cx), "the arrow and Enter choose");
+    type_keys("up space", &mut cx);
+    assert!(shows("page-Appearance", &mut cx));
+
+    // The colours come next. Enter closed the page there.
+    let theme = |cx: &mut VisualTestContext| cx.update(|_, cx| crate::preferences::get(cx).theme);
+    let before = theme(&mut cx);
+    type_keys("tab right enter", &mut cx);
+    assert!(is_open(&mut cx));
+    assert_ne!(theme(&mut cx), before);
+    type_keys("escape", &mut cx);
+    assert!(!is_open(&mut cx));
+}
+
+/// The Tab key went on to fields below the visible part, and nobody saw them.
+#[gpui_kit::test]
+fn a_page_scrolls_to_what_the_tab_key_reaches(cx: &mut TestAppContext) {
+    use crate::preferences::Page;
+    let project = Project::new("settings-scroll");
+    let (workbench, mut cx) = open(&project, cx);
+    cx.simulate_resize(gpui_kit::size(px(960.), px(600.)));
+    cx.update(|window, cx| {
+        workbench.update(cx, |w, cx| w.open_settings(Page::Build, window, cx));
+    });
+    cx.run_until_parked();
+    let is_seen = |cx: &mut VisualTestContext| {
+        let page = cx.debug_bounds("settings-viewport").unwrap();
+        let field = cx.debug_bounds("field-Stop at").unwrap();
+        page.top() <= field.top() && field.bottom() <= page.bottom()
+    };
+    assert!(!is_seen(&mut cx), "the window is too large for this test");
+    let was_reached = (0..12).any(|_| {
+        type_keys("tab", &mut cx);
+        is_seen(&mut cx)
+    });
+    assert!(was_reached);
+}
+
+/// Its tools were cut off, and the address had no room at all.
+#[gpui_kit::test]
+fn all_tools_of_the_memory_fit_into_a_small_window(cx: &mut TestAppContext) {
+    let project = Project::new("narrow-memory");
+    let (workbench, mut cx) = open(&project, cx);
+    workbench.update_in(&mut cx, |w, window, cx| {
+        w.mode = Mode::Debug;
+        window.close_all_dialogs(cx);
+        let bottom = w.bottom.clone();
+        bottom.update(cx, |bottom, cx| bottom.select(Tab::Memory, cx));
+        cx.notify();
+    });
+    for width in [960., 1214., 1600.] {
+        cx.simulate_resize(gpui_kit::size(px(width), px(600.)));
+        cx.run_until_parked();
+        let address = cx.debug_bounds("memory-address").unwrap();
+        assert!(address.size.width >= px(200.), "{address:?} at {width}");
+        for tool in [
+            "memory-Search",
+            "memory-Fill",
+            "memory-Save",
+            "memory-Compare",
+            "memory-Check flash",
+        ] {
+            let tool = cx.debug_bounds(tool).expect(tool);
+            assert!(tool.right() <= px(width), "{tool:?} at {width}");
+            assert!(tool.bottom() <= px(600.), "{tool:?} at {width}");
+        }
+    }
+}
+
 /// The switch also changes the options of the program, and takes them back.
 #[gpui_kit::test]
 fn the_radio_stays_alive_with_one_switch(cx: &mut TestAppContext) {

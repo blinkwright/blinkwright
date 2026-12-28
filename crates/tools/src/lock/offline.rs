@@ -93,6 +93,17 @@ fn tree_hash(source: &Path, target: Option<&Path>) -> io::Result<String> {
     Ok(super::hex(&hash.finalize()))
 }
 
+/// An empty folder for a copy that is not complete. Only the owner of the lock
+/// of this package uses it, so what is there was left when Blinkwright ended.
+fn part(folder: &Path, id: &str) -> io::Result<std::path::PathBuf> {
+    let part = folder.join(format!(".{id}.part"));
+    if part.try_exists()? {
+        fs::remove_dir_all(&part)?;
+    }
+    fs::create_dir(&part)?;
+    Ok(part)
+}
+
 fn transfer(root: &Path, entry: &Entry, restore: bool) -> io::Result<()> {
     let Some(id) = &entry.package else {
         return Ok(());
@@ -111,14 +122,18 @@ fn transfer(root: &Path, entry: &Entry, restore: bool) -> io::Result<()> {
             )));
         }
         let expected = fs::read_to_string(stored.join("sha256"))?;
-        let temp = tempfile::tempdir_in(root)?;
-        let staged = temp.path().join("package");
-        if tree_hash(&stored.join("package"), Some(&staged))? != expected {
-            return Err(io::Error::other(format!(
-                "The saved copy of {id} changed. Restore it from a trusted backup."
-            )));
-        }
-        fs::rename(staged, active)
+        let part = part(root, id)?;
+        let staged = part.join("package");
+        let result = tree_hash(&stored.join("package"), Some(&staged)).and_then(|found| {
+            if found != expected {
+                return Err(io::Error::other(format!(
+                    "The saved copy of {id} changed. Restore it from a trusted backup."
+                )));
+            }
+            fs::rename(staged, active)
+        });
+        fs::remove_dir_all(part).ok();
+        result
     } else {
         fs::create_dir_all(&cache)?;
         if stored.try_exists()? {
@@ -132,10 +147,14 @@ fn transfer(root: &Path, entry: &Entry, restore: bool) -> io::Result<()> {
             }
             return Ok(());
         }
-        let temp = tempfile::tempdir_in(&cache)?;
-        let hash = tree_hash(&active, Some(&temp.path().join("package")))?;
-        fs::write(temp.path().join("sha256"), hash)?;
-        fs::rename(temp.path(), stored)
+        let part = part(&cache, id)?;
+        let result = tree_hash(&active, Some(&part.join("package")))
+            .and_then(|hash| fs::write(part.join("sha256"), hash))
+            .and_then(|()| fs::rename(&part, stored));
+        if result.is_err() {
+            fs::remove_dir_all(part).ok();
+        }
+        result
     }
 }
 
@@ -166,7 +185,13 @@ impl Lock {
             transfer(&root, entry, restore)?;
         }
         if restore {
-            self.resolve(folder, compiler)?;
+            // What is there already was not replaced.
+            self.resolve(folder, compiler).map_err(|why| {
+                io::Error::other(format!(
+                    "{why} To restore a changed package, move its folder in {} aside first.",
+                    root.display()
+                ))
+            })?;
         }
         Ok(ids)
     }
@@ -193,10 +218,18 @@ mod tests {
             package: Some(id.into()),
             python: vec!["west==1.5.0".into()],
         };
+        // What an earlier copy left when it was ended by force.
+        let cache = root.path().join(".offline");
+        for folder in [&cache, root.path()] {
+            fs::create_dir_all(folder.join(".zephyr-4.5.1.part/package/half")).unwrap();
+        }
         transfer(root.path(), &entry, false).unwrap();
+        assert_eq!(fs::read_dir(&cache).unwrap().count(), 1);
         fs::remove_dir_all(&sdk).unwrap();
         transfer(root.path(), &entry, true).unwrap();
         assert_eq!(fs::read_to_string(metadata).unwrap(), package);
+        assert!(!root.path().join(".zephyr-4.5.1.part").exists());
+        assert!(!sdk.join("half").exists());
         fs::remove_dir_all(&sdk).unwrap();
         let saved = root
             .path()

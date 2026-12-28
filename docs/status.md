@@ -51,6 +51,7 @@ Windows 11, without the rights of an administrator.
 - A HAL project for the NUCLEO-F401RE sent text over its serial port with ST's driver.
 - HAL projects for the STM32F4 with the drivers 1.29.0, which are recommended now, were built for each header of the family. One ran on a NUCLEO-F401RE: the light, a timer with its interrupt and the serial port with ST's drivers, and it passed the checks of `test-board`.
 - HAL projects for four families were changed to other versions of ST's drivers and built, but not run on a board.
+- [Offline archives](commands.md#taking-a-package-offline) from a folder with spaces and accents in its name, with damaged and missing files, and the removal of packages that projects need.
 
 ## Tried on Linux
 
@@ -66,6 +67,7 @@ Ubuntu 24.04 with GNOME, **only in a virtual machine**.
 - Zephyr's compilers for a RISC-V core were installed, and built a sample of the nRF Connect SDK 3.4.3 for both cores of an nRF54L15. Both ran on its DK.
 - Updates over Bluetooth to an nRF52-DK and an nRF54L15-DK, on the command line. The virtual machine could not use the Bluetooth of its computer, so one board ran Zephyr's `hci_uart` and was the radio for the other. The Bluetooth of a real computer with Linux was not tried. Without any, Blinkwright says so.
 - The buttons for the [rights of probes](commands.md#rights-on-linux) and for the ESP32 emulator work with `apt`. Other package managers were not tried.
+- [Offline archives](commands.md#taking-a-package-offline) on a computer without the internet, with damaged and missing files.
 - Ubuntu 24.04 has QEMU 8.2, which is too old. Version 10.2.1 and 11.2 work.
 - The tests of the workspace, also those with the emulated chip, pass on Ubuntu 26.04 on GitHub's machines. Each release also installs, starts and removes its package there, in a container.
 

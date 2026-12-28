@@ -1015,9 +1015,12 @@ impl Workbench {
             self.shell.clone().into_any_element()
         } else {
             let view = cx.entity();
+            let last = self.session.read(cx).last_build();
+            let build_failed = last.is_some_and(|last| !last.success && !last.cancelled);
             problems::panel(
                 self.assistant.read(cx),
                 &self.found_problems(cx),
+                build_failed,
                 move |path, start, correct, window, cx| {
                     view.update(cx, |this, cx| {
                         this.open_at(path.to_owned(), start, 0, window, cx);

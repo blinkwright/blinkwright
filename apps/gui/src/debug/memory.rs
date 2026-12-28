@@ -213,6 +213,19 @@ impl MemoryView {
         self.show(wanted, cx);
     }
 
+    /// The same for an answer of the engine, which has no window.
+    pub(super) fn show_later(&mut self, wanted: String, cx: &mut Context<Self>) {
+        let (input, text, window) = (self.input.clone(), wanted.clone(), self.window);
+        cx.defer(move |cx| {
+            window
+                .update(cx, |_, window, cx| {
+                    input.update(cx, |input, cx| input.set_value(text, window, cx));
+                })
+                .ok();
+        });
+        self.show(wanted, cx);
+    }
+
     fn turn(&mut self, forward: bool, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(memory) = &self.memory {
             let address = if forward {
@@ -270,12 +283,17 @@ impl MemoryView {
                 .disabled(self.memory.is_none())
                 .on_click(cx.listener(move |this, _, window, cx| this.turn(forward, window, cx)))
         };
+        // In a narrow window, the tools come below the address.
         h_flex()
+            .flex_none()
+            .flex_wrap()
             .px_4()
             .pb_2()
             .gap_2()
             .child(
                 div()
+                    .debug_selector(|| "memory-address".into())
+                    .flex_none()
                     .w(px(220.))
                     .child(Input::new(&self.input).small().font_family(mono(cx))),
             )

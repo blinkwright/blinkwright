@@ -1896,6 +1896,7 @@ impl Workbench {
         if self.may_close || modified.is_empty() {
             self.remember(cx);
             self.session.update(cx, |session, _| session.close());
+            self.assistant.update(cx, |assistant, _| assistant.end());
             return true;
         }
         self.ask_before_closing(|_| {}, window, cx);

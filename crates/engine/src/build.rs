@@ -17,7 +17,6 @@ mod boards;
 mod diagnostics;
 
 use api::{BoardEntry, BuildReport, Problem};
-use diagnostics::problem;
 use project::{Project, System};
 use settings::hooks::{FailurePolicy, Stage};
 use tools::Environment;
@@ -849,6 +848,7 @@ impl Text {
 fn follow(folder: &Path, stream: impl Read, worker: &SyncSender<Incoming>) -> Output {
     let (mut problems, mut kept) = (Vec::new(), Text::default());
     let mut budget = Some(PROBLEM_BYTES);
+    let mut diagnostics = diagnostics::Reader::default();
     let mut reader = BufReader::new(stream);
     let mut line = Vec::new();
     loop {
@@ -867,7 +867,7 @@ fn follow(folder: &Path, stream: impl Read, worker: &SyncSender<Incoming>) -> Ou
         }
         let text = String::from_utf8_lossy(&line).into_owned();
         if let Some(remaining) = budget
-            && let Some(problem) = problem(folder, text.trim_end())
+            && let Some(problem) = diagnostics.problem(folder, text.trim_end())
             && !problems.contains(&problem)
         {
             let bytes = problem.message.len() + problem.file.as_os_str().len();

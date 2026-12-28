@@ -15,6 +15,7 @@ use super::{NewWindow, OpenInNewWindow, Windows, bring_forward, close_all, open,
 use crate::{
     DebugMode, NewProject, OpenSettings, QuickOpen, Quit, SearchProject, ShowGit, ShowMemory,
     SplitEditor, ToggleProblems,
+    assistant::State,
     debug::Tab,
     preferences::Page,
     updating::{self, Step},
@@ -288,6 +289,27 @@ fn a_closed_window_ends_its_clangd(cx: &mut TestAppContext) {
     });
     let left = close(second, window, cx);
     assert!(left.is_empty(), "{left:?}");
+}
+
+/// On Linux, the system holds the text that was clicked last.
+#[gpui_kit::test]
+fn clangd_ends_with_its_window_also_if_somebody_holds_the_text(cx: &mut TestAppContext) {
+    let Some(clangd) = tools::find(tools::Tool::Clangd, None) else {
+        eprintln!("skipped: clangd is missing");
+        return;
+    };
+    let (_project, other, _) = begin("held-clangd", cx);
+    cx.update(|cx| {
+        crate::preferences::use_clangd(&clangd, cx);
+        open(Some(other), cx);
+    });
+    cx.run_until_parked();
+    let (second, window) = view(1, cx);
+    let assistant = second.read_with(&window, |w, _| w.assistant.clone());
+    let runs = |cx: &TestAppContext| assistant.read_with(cx, |a, _| a.state() == State::Running);
+    assert!(runs(cx));
+    close(second, window, cx);
+    assert!(!runs(cx));
 }
 
 /// Of the chip, of clangd or of the pages of the debugger, nothing holds it either.

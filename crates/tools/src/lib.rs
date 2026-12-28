@@ -440,7 +440,7 @@ pub fn find(tool: Tool, configured: Option<&Path>) -> Option<PathBuf> {
     let configured = configured.map(Path::to_owned);
     let settings = || choice::from_settings(tool);
     if let Some(path) = configured.or_else(variable).or_else(settings) {
-        return path.is_file().then_some(path);
+        return is_usable(tool, &path).then_some(path);
     }
     let names = tool.programs().iter().map(|name| match tool {
         Tool::JLink => (*name).to_owned(),
@@ -450,8 +450,40 @@ pub fn find(tool: Tool, configured: Option<&Path>) -> Option<PathBuf> {
     let found = folders(tool)
         .iter()
         .flat_map(|folder| names.iter().map(move |name| folder.join(name)))
-        .find(|path| path.is_file());
+        .find(|path| is_usable(tool, path));
     found.or_else(|| numbered(tool))
+}
+
+fn is_usable(tool: Tool, path: &Path) -> bool {
+    match tool {
+        // A library, which nobody starts.
+        Tool::JLink => path.is_file(),
+        _ => can_start(path),
+    }
+}
+
+/// Whether the system starts this file. A terminal and Ninja go on to the next
+/// one with the same name if somebody took its right to run.
+pub(crate) fn can_start(path: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        fs::metadata(path)
+            .is_ok_and(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0)
+    }
+    #[cfg(not(unix))]
+    path.is_file()
+}
+
+/// A program for tests, which the system may start.
+#[cfg(test)]
+pub(crate) fn write_program(path: &Path) {
+    fs::write(path, "").unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+    }
 }
 
 /// Linux distributions can install `clangd-20` without a plain `clangd`.

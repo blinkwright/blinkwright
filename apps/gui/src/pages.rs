@@ -32,6 +32,27 @@ pub(crate) const HEIGHT: Pixels = px(620.);
 /// Room for the ring around what has the focus, which would be cut off.
 pub(crate) const RING: Pixels = px(4.);
 
+/// Scrolls also to what the Tab key reaches. With `overflow_y_scroll` alone,
+/// the focus goes where nobody sees it.
+pub(crate) fn scrolls(area: Stateful<Div>, scroll: &ScrollHandle) -> Stateful<Div> {
+    let area = area.overflow_y_scroll().track_scroll(scroll);
+    let axis = base::ScrollbarAxis::Vertical;
+    base::Scrollbar::bind_scroll_parent(area, Rc::new(scroll.clone()), axis)
+}
+
+/// The middle of a page, which scrolls.
+#[derive(IntoElement)]
+struct Body(Vec<AnyElement>);
+
+impl RenderOnce for Body {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let scroll = window.use_keyed_state("page-scroll", cx, |_, _| ScrollHandle::new());
+        let body = v_flex().id("page-body").flex_1().min_h_0();
+        let body = body.mx(-RING).px(RING).gap_3().children(self.0);
+        scrolls(body, scroll.read(cx))
+    }
+}
+
 type Click = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
 thread_local! {
@@ -108,6 +129,13 @@ where
         }
         dialog
     })
+}
+
+/// For pages without a next step: Enter belongs to the control that has the
+/// focus, and closes nothing.
+pub(crate) fn leave_enter(_: &ClickEvent, _: &mut Window, cx: &mut App) -> bool {
+    cx.propagate();
+    false
 }
 
 /// The same for a short question, which only its buttons close.
@@ -332,16 +360,7 @@ impl Page {
             .children(self.status)
             .children(problem.map(|why| notice(Tone::Danger, why, cx).flex_none()))
             .children(self.notices)
-            .when(!self.body.is_empty(), |page| {
-                let body = v_flex().id("page-body").flex_1().min_h_0();
-                page.child(
-                    body.mx(-RING)
-                        .px(RING)
-                        .overflow_y_scroll()
-                        .gap_3()
-                        .children(self.body),
-                )
-            })
+            .when(!self.body.is_empty(), |page| page.child(Body(self.body)))
             .when(!self.fill.is_empty(), |page| {
                 let room = v_flex().flex_1().min_h_0().overflow_hidden();
                 let room = room.m(-RING).p(RING);

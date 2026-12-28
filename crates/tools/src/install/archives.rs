@@ -150,11 +150,19 @@ pub(super) fn read(
     )
     .map_err(|why| match why.kind() {
         io::ErrorKind::Interrupted => why,
+        io::ErrorKind::InvalidData => io::Error::new(
+            why.kind(),
+            format!(
+                "{} is damaged or was changed. Delete it and save it again. {why}",
+                path.display()
+            ),
+        ),
         _ => io::Error::new(
             why.kind(),
             format!(
-                "Cannot verify {}. Check free space and save a new copy if needed. {why}",
-                path.display()
+                "Cannot verify {}. {}",
+                path.display(),
+                storage::explain(&why)
             ),
         ),
     })
@@ -178,7 +186,7 @@ fn store(
     input: impl io::Read,
     progress: impl FnMut(u64) -> bool,
 ) -> io::Result<()> {
-    let mut temp = tempfile::NamedTempFile::new_in(folder)?;
+    let mut temp = storage::temporary(folder)?;
     verified_copy(input, file.size, file.sha256, &mut temp, progress)?;
     if temp.as_file().metadata()?.len() != file.size {
         return Err(io::Error::other(

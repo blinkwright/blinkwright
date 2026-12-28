@@ -12,6 +12,15 @@ Each release and what it brings to those who use Blinkwright. The text of a vers
 - **Keep the previous memory dump if a read fails.** Saving and filling memory now use small blocks. If a fill stops partway through, check the written range before trying again.
 - **Browse the boards of a local Zephyr workspace** even if west or the compiler is missing. Build errors printed in color link to their source files.
 - The first window opens even when no update check runs at startup.
+- **Errors of the linker are listed too**, such as a function that is called but exists nowhere, or one that exists twice. A click opens the line that needs it. Before, **Problems** said "No problems." beside "Build failed", and `build --json` listed nothing. If an error belongs to no file, **Problems** says that the output of the build has the reason.
+- **A search in memory ends where the memory ends**, and keeps what it found until then. Before, a range that went beyond the RAM ended with an error and showed nothing. After a search, the address of the match stands in the field of the **Memory** view. A comparison that fails no longer leaves the result of the one before.
+- **All buttons of the Memory view fit into a small window.** **Compare** and **Check flash** were cut off, and the field for the address had no room.
+- **The settings can be used without a mouse.** The Tab key reaches the list at the left, the arrows go through it, and Enter chooses. Enter closed the page before, wherever you were. These pages, and most others, now scroll to the field that the Tab key reaches. It was often below the visible part.
+- **An installation of Zephyr modules that was cut off begins anew.** If Blinkwright was ended in the middle, an empty folder stayed, and the module counted as installed.
+- **Save memory where you like**: `memory read --output` also writes into a pipe or to `/dev/stdout`, through a link, and over a file in a folder that takes no new ones. A file that is read-only stays as it is. New files have the usual rights, so that others on the computer can read an archive for offline use.
+- **On Linux and macOS, a tool without the right to run is passed over**, as a terminal does. Before, Blinkwright chose it, and the build used another one or failed. For a saved version, the message tells how to allow it.
+- **On Linux, clangd ends with its window** also if you clicked into the text. It stayed until the last window was closed.
+- Pausing saved versions twice, a changed file in an offline archive, and a package that cannot be restored are explained in clear words. **What it needs** lists clangd once.
 
 ## 0.5.0
 

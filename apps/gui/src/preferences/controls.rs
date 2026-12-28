@@ -3,6 +3,7 @@
 use std::rc::Rc;
 
 use gpui_kit::{
+    base,
     component::{
         ActiveTheme as _, Icon, IconName, Sizable as _, h_flex,
         input::{Input, InputEvent, InputState},
@@ -181,7 +182,11 @@ pub fn text_field(
         .text_sm()
         .child(title)
         .child(muted(description, cx))
-        .child(Input::new(input).font_family(cx.theme().mono_font_family.clone()))
+        .child(
+            div()
+                .debug_selector(|| format!("field-{title}"))
+                .child(Input::new(input).font_family(cx.theme().mono_font_family.clone())),
+        )
 }
 
 /// An entry of the list at the left of a dialog.
@@ -191,18 +196,25 @@ pub fn nav_item(
     name: &'static str,
     chosen: bool,
     cx: &App,
-) -> Stateful<Div> {
+) -> base::Tab {
     let theme = cx.theme();
     let (accent, muted, foreground) = (
         theme.sidebar_accent,
         theme.muted_foreground,
         theme.foreground,
     );
-    h_flex()
-        .id(id)
-        .role(Role::Tab)
-        .aria_label(name)
-        .aria_selected(chosen)
+    let ring = BoxShadow {
+        color: theme.ring,
+        offset: point(px(0.), px(0.)),
+        blur_radius: px(0.),
+        spread_radius: px(2.),
+        inset: true,
+    };
+    base::Tab::new(id)
+        .selected(chosen)
+        .accessibility_label(name)
+        .focus_visible(|item| item.shadow(vec![ring]))
+        .justify_start()
         .h(px(30.))
         .px_2()
         .gap_2()
@@ -214,6 +226,12 @@ pub fn nav_item(
         .when(chosen, |item| item.bg(accent))
         .child(icon.into().small())
         .child(name)
+}
+
+/// Holds these lines. The Tab key enters it, and the arrows go through it.
+pub fn nav_list(id: impl Into<ElementId>) -> base::Tabs {
+    let list = base::Tabs::new(id).axis(Axis::Vertical);
+    list.flex().flex_col().size_full().gap(px(2.))
 }
 
 /// The common shape of the settings and of the guide: a list at the left, the

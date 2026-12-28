@@ -282,11 +282,16 @@ impl ToolsView {
             }
         }
         if !projects.is_empty() {
-            let count = match projects.len() {
-                1 => "A project asks for this version".to_owned(),
-                count => format!("{count} projects ask for this version"),
+            let (count, detail) = match projects.len() {
+                1 => (
+                    "A project needs this version".to_owned(),
+                    "It cannot be built until the version is installed again.",
+                ),
+                count => (
+                    format!("{count} projects need this version"),
+                    "They cannot be built until the version is installed again.",
+                ),
             };
-            let detail = "They cannot be built until it is installed again.";
             question = question
                 .note(Tone::Warning, count, detail)
                 .names(projects.iter().map(|path| path.display().to_string()));

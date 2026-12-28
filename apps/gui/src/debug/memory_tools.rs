@@ -43,6 +43,15 @@ fn parse_length(text: &str) -> Result<u32, String> {
         .ok_or_else(|| "The length must be a number of bytes, for example 256 or 0x100.".into())
 }
 
+fn no_match(end: Option<u32>) -> String {
+    match end {
+        Some(end) => {
+            format!("No match up to {end:#010x}, where the memory ends. Try an earlier address.")
+        }
+        None => "No match in the next 2 MiB. Try another address.".into(),
+    }
+}
+
 const WRONG_BYTES: &str = "Write hexadecimal bytes such as 01 A0, or a text in quotes.";
 
 impl MemoryView {
@@ -54,6 +63,7 @@ impl MemoryView {
         type Run = fn(&mut MemoryView, &mut Window, &mut Context<MemoryView>);
         let button = |name: &'static str, about: &'static str, run: Run, cx: &mut Context<Self>| {
             Button::new(name)
+                .debug_selector(|| format!("memory-{name}"))
                 .ghost()
                 .small()
                 .label(name)
@@ -62,6 +72,7 @@ impl MemoryView {
                 .on_click(cx.listener(move |this, _, window, cx| run(this, window, cx)))
         };
         h_flex()
+            .flex_wrap()
             .gap_1()
             .child(button("Search", "Find bytes or a text", Self::search, cx))
             .child(button(
@@ -138,16 +149,16 @@ impl MemoryView {
             &self.session,
             request,
             move |this: &mut Self, result, cx| match result {
-                Ok(found) => match found.first() {
-                    Some(address) => {
+                Ok(matches) => match (matches.found.first(), matches.end) {
+                    (Some(address), _) => {
                         this.found = Some((*address, length));
                         this.comparison = None;
                         let start = page_for_match(*address);
-                        this.show(format!("{start:#010x}"), cx);
+                        this.show_later(format!("{start:#010x}"), cx);
                     }
-                    None => {
+                    (None, end) => {
                         this.found = None;
-                        this.tell("No match in the next 2 MiB. Try another address.", cx);
+                        this.tell(&no_match(end), cx);
                     }
                 },
                 Err(failure) => {
@@ -286,7 +297,12 @@ impl MemoryView {
                     this.comparison = Some(result);
                     cx.notify();
                 }
-                Err(failure) => this.tell(&failure.message, cx),
+                Err(failure) => {
+                    // It would belong to another file or address.
+                    this.comparison = None;
+                    this.tell(&failure.message, cx);
+                    cx.notify();
+                }
             },
             cx,
         );

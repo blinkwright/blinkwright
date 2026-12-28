@@ -73,6 +73,17 @@ fn print_line(text: &str) {
     }
 }
 
+/// Whether nothing can be replaced here. The engine could not write there
+/// either: its `/dev/stdout` is another one.
+fn takes_a_stream(file: &Path) -> bool {
+    const OWN: [&str; 4] = ["/dev/stdout", "/dev/stderr", "/dev/fd", "/proc/self"];
+    // Windows makes `\\.\NUL` of `NUL`, and tells nothing about it.
+    let is_device = cfg!(windows) && file.to_string_lossy().starts_with(r"\\.\");
+    let is_own = cfg!(unix) && OWN.iter().any(|own| file.starts_with(own));
+    let is_other = |meta: std::fs::Metadata| !meta.is_file() && !meta.is_dir();
+    is_device || is_own || std::fs::metadata(file).is_ok_and(is_other)
+}
+
 fn serial_input(
     mut input: impl std::io::BufRead,
     sender: std::sync::mpsc::SyncSender<Result<String>>,
@@ -2871,6 +2882,10 @@ impl Session {
             } => {
                 // The engine has another working folder.
                 let file = std::path::absolute(file).map_err(|error| error.to_string())?;
+                if takes_a_stream(&file) {
+                    self.copy_memory(address, length, &file)?;
+                    return Ok(true);
+                }
                 self.call(SaveMemory {
                     address,
                     length,
@@ -2912,11 +2927,14 @@ impl Session {
                     length,
                     data,
                 })?;
-                self.show(&found, |found| {
+                self.show(&found.found, |found| {
                     let lines = found.iter().map(|address| format!("{address:#010x}"));
                     lines.collect::<Vec<_>>().join("\n")
                 });
-                return Ok(!found.is_empty());
+                if let Some(end) = found.end {
+                    eprintln!("The memory ends at {end:#010x}, and with it the search.");
+                }
+                return Ok(!found.found.is_empty());
             }
             MemoryCommand::Fill {
                 address,
@@ -2940,6 +2958,28 @@ impl Session {
             }
         }
         Ok(true)
+    }
+
+    /// A pipe or a device takes the bytes as they come.
+    fn copy_memory(&self, address: String, length: u32, file: &Path) -> Result<()> {
+        const PART: u32 = 64 * 1024;
+        let failure = |why| format!("{}: {}", file.display(), storage::explain(&why));
+        // Behind what a redirection with `>>` has written before.
+        let output = std::fs::OpenOptions::new().append(true).open(file);
+        let mut output = output.map_err(failure)?;
+        let (mut address, mut left) = (address, length);
+        while left > 0 {
+            let length = left.min(PART);
+            let memory = self.call(ReadMemory { address, length })?;
+            match output.write_all(&memory.data) {
+                // The reader, for example `head`, has enough.
+                Err(why) if why.kind() == std::io::ErrorKind::BrokenPipe => return Ok(()),
+                result => result.map_err(failure)?,
+            }
+            address = format!("{:#x}", memory.address.wrapping_add(length));
+            left -= length;
+        }
+        Ok(())
     }
 
     fn peripheral(&self, command: PeripheralCommand) -> Result<()> {

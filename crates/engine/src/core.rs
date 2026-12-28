@@ -13,7 +13,7 @@ use std::{
 use probe::{Architecture, Halt, Probe, Register, sleep::BusClock};
 use symbols::{Context, register};
 
-use crate::{Result, error};
+use crate::{Error, Result, error};
 
 pub(crate) struct Core {
     pub probe: Box<dyn Probe>,
@@ -82,6 +82,39 @@ impl Core {
 
     /// Reads for a client, so it keeps away from the forbidden places.
     pub fn read_memory(&mut self, address: u32, data: &mut [u8]) -> Result<()> {
+        self.may_read(address, data.len())?;
+        Ok(self.probe.read_memory(address, data)?)
+    }
+
+    /// Reads up to the end of the memory: how many bytes there were, and what
+    /// the chip said about the next one.
+    pub fn read_available(
+        &mut self,
+        address: u32,
+        data: &mut [u8],
+    ) -> Result<(usize, Option<Error>)> {
+        self.may_read(address, data.len())?;
+        let why = match self.probe.read_memory(address, data) {
+            Ok(()) => return Ok((data.len(), None)),
+            Err(why @ probe::Error::Target(_)) => why,
+            Err(why) => return Err(why.into()),
+        };
+        let (mut read, mut step) = (0, data.len().next_power_of_two());
+        while step > 1 {
+            step /= 2;
+            let Some(part) = data.get_mut(read..read + step) else {
+                continue;
+            };
+            match self.probe.read_memory(address + read as u32, part) {
+                Ok(()) => read += step,
+                Err(probe::Error::Target(_)) => {}
+                Err(why) => return Err(why.into()),
+            }
+        }
+        Ok((read, Some(why.into())))
+    }
+
+    fn may_read(&mut self, address: u32, length: usize) -> Result<()> {
         if self
             .read_cancelled
             .as_ref()
@@ -90,7 +123,7 @@ impl Core {
             return error("Memory read cancelled because the client disconnected.");
         }
         if let Some(places) = &self.forbidden {
-            let end = u64::from(address) + data.len() as u64;
+            let end = u64::from(address) + length as u64;
             let touched = places
                 .iter()
                 .chain(&CORE_EFFECTS)
@@ -100,8 +133,7 @@ impl Core {
                 return error(changes(place.start.max(address)));
             }
         }
-        self.keep_bus()?;
-        Ok(self.probe.read_memory(address, data)?)
+        self.keep_bus()
     }
 
     /// Without this, some chips return wrong bytes while the program sleeps.

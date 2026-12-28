@@ -1228,6 +1228,7 @@ dependencies = [
  "serde",
  "serde_json",
  "settings",
+ "storage",
  "toml 1.2.3+spec-1.1.0",
  "tools",
  "updates",
@@ -1249,6 +1250,7 @@ dependencies = [
  "serde_json",
  "settings",
  "sha2",
+ "tempfile",
  "tools",
  "windows-sys 0.61.2",
 ]

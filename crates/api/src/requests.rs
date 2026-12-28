@@ -7,8 +7,8 @@ use serde_json::Value;
 
 use crate::{
     Access, Action, Assembly, Breakpoint, Cell, Comparison, Failure, Format, Frame, LineBreakpoint,
-    Location, Problem, Request, SerialState, StackUse, State, Static, Status, Variable, Watchpoint,
-    WatchpointStatus, hex,
+    Location, Matches, Problem, Request, SerialState, StackUse, State, Static, Status, Variable,
+    Watchpoint, WatchpointStatus, hex,
 };
 
 /// Defines the requests, and [`Call`], which is any of them.
@@ -362,7 +362,7 @@ requests! {
         length: u32,
         #[serde(with = "hex")]
         data: Vec<u8>,
-    } -> Vec<u32>;
+    } -> Matches;
 
     /// Writes the same bytes again and again.
     "memory.fill" FillMemory {

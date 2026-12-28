@@ -2244,7 +2244,8 @@ const TOOLS: &[Tool] = &[
         name: "find_in_memory",
         title: "Find in memory",
         level: Level::Observe,
-        description: "Addresses in RAM or flash where some bytes are.",
+        description: "Addresses in RAM or flash where some bytes are. The search ends where the \
+                      memory does, which `memory_ends_at` then tells.",
         properties: || {
             json!({
                 "address": text("Where to begin, a number or an expression"),
@@ -2270,8 +2271,12 @@ const TOOLS: &[Tool] = &[
                 length,
                 data,
             })?;
-            let found: Vec<_> = found.iter().map(|a| format!("{a:#010x}")).collect();
-            list(found, |_| true)
+            let places: Vec<_> = found.found.iter().map(|a| format!("{a:#010x}")).collect();
+            let mut result = list(places, |_| true)?;
+            if let Some(end) = found.end {
+                result["memory_ends_at"] = format!("{end:#010x}").into();
+            }
+            Ok(result)
         },
     },
     Tool {

@@ -1093,7 +1093,7 @@ fn searches_fills_saves_and_compares_memory() {
         length: 10_000,
         data: vec![2, 3],
     });
-    assert_eq!(found, [0x2000_3001]);
+    assert_eq!((found.found, found.end), (vec![0x2000_3001], None));
 
     let file = debugger.folder.join("memory.bin");
     debugger.call(SaveMemory {

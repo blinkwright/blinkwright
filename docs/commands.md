@@ -206,7 +206,7 @@ blinkwright needs                   # the list. The exit code is 1 if something 
 blinkwright needs --install         # installs it. `--accept-licence` for STM32CubeProgrammer
 ```
 
-- For Zephyr it also finds modules that the installation has left out, such as `segger` or `mcuboot`: by the options in `prj.conf` and `boards/*.conf`, and by what the last build missed. `west` installs them into the Zephyr that builds the project, and the rule in its `.west/config` is extended. If another Blinkwright window or command is installing modules in that workspace, wait for it to finish and check the project again. Cancelling restores the previous rule and removes new module folders. Check any paths reported if recovery fails.
+- For Zephyr it also finds modules that the installation has left out, such as `segger` or `mcuboot`: by the options in `prj.conf` and `boards/*.conf`, and by what the last build missed. `west` installs them into the Zephyr that builds the project, and the rule in its `.west/config` is extended. If another Blinkwright window or command is installing modules in that workspace, wait for it to finish and check the project again. Cancelling restores the previous rule and removes new module folders. If Blinkwright was ended in the middle, the module counts as missing, and the next installation cleans up first. Check any paths reported if recovery fails.
 - If the project asks for a version of the nRF Connect SDK, it installs that one, from 2.8.0 on.
 - The J-Link software, QEMU, make, Git and Python come from their websites. The page sees by itself when they are there.
 - If a computer has no `make`, the list offers to import the makefile of STM32CubeMX. See [Projects with a makefile](#projects-with-a-makefile).
@@ -1014,9 +1014,9 @@ blinkwright serial [--port <p>] [--baud <n>] [--format <f>] [--reset] [--seconds
 blinkwright mcp [--allow observe|control|modify]
 ```
 
-In the debugger's **Memory** view, **Find next** looks ahead up to 2 MiB and stops at the first match. The command `memory find` and the MCP tool `find_in_memory` search the requested range (up to 16 MiB). The engine keeps the first 1,000 matches. The command line shows all of these. MCP shows the first 100 and counts the remaining saved matches in `left_out`. If a read fails, the search reports an error. Check the probe and choose a smaller range that stays inside readable memory.
+In the debugger's **Memory** view, **Find next** looks ahead up to 2 MiB and stops at the first match. The command `memory find` and the MCP tool `find_in_memory` search the requested range (up to 16 MiB). The engine keeps the first 1,000 matches. The command line shows all of these. MCP shows the first 100 and counts the remaining saved matches in `left_out`. If the range goes beyond the memory, the search ends there and keeps its matches: the command line says so beside them, and MCP in `memory_ends_at`. If the chip stops answering, the search reports an error. Check the probe and its cable, then try again.
 
-`memory read <address> <length> --output <file>` replaces a regular file only after the entire range was read. A disconnected client stops further reads between blocks. A failed `memory fill` can leave part of the range changed. Read it back before trying again.
+`memory read <address> <length> --output <file>` replaces a regular file only after the entire range was read. A link stays, and the file that it names is replaced. Another name of the same file, a hard link, keeps the old content. A file without the right to write is refused. If the folder takes no new file, the old one is written in place after everything was read. A pipe or a device such as `/dev/stdout` gets the bytes while they are read. A disconnected client stops further reads between blocks. A failed `memory fill` can leave part of the range changed. Read it back before trying again.
 
 For `memory compare <address> <file>`, choose a file of at most 16 MiB. A failed read interrupts the comparison even if earlier bytes matched.
 

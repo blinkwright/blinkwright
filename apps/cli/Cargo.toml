@@ -20,6 +20,7 @@ project.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 settings.workspace = true
+storage.workspace = true
 toml.workspace = true
 tools.workspace = true
 updates.workspace = true

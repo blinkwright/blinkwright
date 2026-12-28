@@ -261,6 +261,16 @@ mod tests {
 
     struct Build(PathBuf);
 
+    /// A tool without the right to run is passed over.
+    fn write_program(path: &Path) {
+        fs::write(path, "").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+        }
+    }
+
     impl Build {
         fn new(name: &str) -> Self {
             let root = std::env::temp_dir();
@@ -271,7 +281,7 @@ mod tests {
             }
             let build = Self(root);
             for folder in ["old", "new"] {
-                fs::write(build.compiler(folder), "").unwrap();
+                write_program(&build.compiler(folder));
             }
             build.made_with("old", &build.compiler("old"));
             build
@@ -421,8 +431,8 @@ mod tests {
         let build = Build::new("pinned-ninja");
         let ninja = tools::program_name(tools::Tool::Ninja);
         let old = build.0.join("old").join(&ninja);
-        fs::write(&old, "").unwrap();
-        fs::write(build.0.join("new").join(ninja), "").unwrap();
+        write_program(&old);
+        write_program(&build.0.join("new").join(ninja));
         build.made_with("new", &old);
         let file = build.0.join("build/CMakeCache.txt");
         let cache = fs::read_to_string(&file)
