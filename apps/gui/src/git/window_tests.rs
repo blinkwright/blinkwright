@@ -5,7 +5,10 @@ use std::{fs, path::PathBuf, process::Command, time::Duration};
 use git::Kind;
 use gpui_kit::{
     Entity, TestAppContext, VisualTestContext,
-    component::{WindowExt as _, diff::DiffConflictResolution},
+    component::{
+        WindowExt as _,
+        diff::{DiffConflictResolution, DiffLinePosition, DiffSide},
+    },
 };
 
 use super::{Action, Compare, Conflict, Subject, Target};
@@ -79,12 +82,21 @@ fn compare(
     path: &str,
     cx: &mut VisualTestContext,
 ) -> Entity<Compare> {
+    let view = begin_to_compare(workbench, path, cx);
+    cx.run_until_parked();
+    view
+}
+
+fn begin_to_compare(
+    workbench: &Entity<Workbench>,
+    path: &str,
+    cx: &mut VisualTestContext,
+) -> Entity<Compare> {
     cx.update(|window, cx| {
         workbench.update(cx, |w, cx| {
             w.compare(Subject::Working(path.into()), window, cx)
         });
     });
-    cx.run_until_parked();
     workbench.read_with(cx, |w, _| match &w.sheets[w.sheet.unwrap()] {
         Sheet::Compare(view) => view.clone(),
         _ => panic!("expected a comparison"),
@@ -155,6 +167,65 @@ fn a_chosen_new_file_stays_where_it_is(cx: &mut TestAppContext) {
         "{kinds:?}"
     );
     assert_eq!(titles(&cx), before);
+}
+
+/// An empty page looks broken, and bars that only flash disturb.
+#[gpui_kit::test]
+fn a_slow_comparison_tells_that_it_reads(cx: &mut TestAppContext) {
+    let project = repository("git-slow");
+    replace(&project, "motor.c", "#include", "// first\n#include");
+    let (workbench, mut cx) = open(&project, cx);
+    let view = begin_to_compare(&workbench, "src/motor.c", &mut cx);
+    view.update(&mut cx, |view, _| view.never_loads());
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("code-comes").is_none());
+    cx.executor().advance_clock(Duration::from_millis(200));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("code-comes").is_some());
+    refresh(&workbench, &mut cx);
+    assert!(cx.debug_bounds("code-comes").is_none());
+    view.read_with(&cx, |view, _| assert_eq!(view.hunks().len(), 1));
+}
+
+/// To choose a change once moved the page back to the first one.
+#[gpui_kit::test]
+fn a_comparison_stays_at_its_place(cx: &mut TestAppContext) {
+    let project = repository("git-scroll");
+    let mut lines: Vec<_> = (1..=4000).map(|n| format!("int v{n};")).collect();
+    let write = |lines: &[String]| fs::write(project.file("long.c"), lines.join("\n")).unwrap();
+    write(&lines);
+    run(&project, &["add", "."]);
+    run(&project, &["commit", "--quiet", "--message", "Long"]);
+    // What has not changed is folded, so only many changes need more than a page.
+    for line in lines.iter_mut().skip(19).step_by(20) {
+        line.push_str(" // new");
+    }
+    write(&lines);
+    let (workbench, mut cx) = open(&project, cx);
+    let view = compare(&workbench, "src/long.c", &mut cx);
+    let state = view.read_with(&cx, |view, _| view.state().clone());
+    let top = |cx: &VisualTestContext| {
+        let line = state.read_with(cx, |state, _| state.top_visible_line(DiffSide::Modified));
+        line.map_or(0, |line| line.line())
+    };
+    state.update(&mut cx, |state, cx| {
+        state.scroll_to_line(DiffLinePosition::new("file", DiffSide::Modified, 2000), cx);
+    });
+    cx.run_until_parked();
+    let place = top(&cx);
+    assert!((1990..=2000).contains(&place), "{place}");
+    view.update(&mut cx, |view, cx| view.toggle(99, cx));
+    cx.run_until_parked();
+    assert!(view.read_with(&cx, |view, _| view.hunks()[99].1));
+    assert_eq!(top(&cx), place);
+
+    // Other lines come at the change that was looked at.
+    lines[3990].push_str(" // newer");
+    write(&lines);
+    refresh(&workbench, &mut cx);
+    assert_eq!(view.read_with(&cx, |view, _| view.hunks().len()), 201);
+    let place = top(&cx);
+    assert!((1990..=2000).contains(&place), "{place}");
 }
 
 #[gpui_kit::test]

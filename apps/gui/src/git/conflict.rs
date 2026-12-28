@@ -1,6 +1,6 @@
 //! A file that both sides have changed, in a tab.
 
-use std::path::PathBuf;
+use std::{path::PathBuf, time::Instant};
 
 use git::{Content, Operation, Side};
 use gpui_kit::{
@@ -15,8 +15,8 @@ use gpui_kit::{
     *,
 };
 
-use super::{Action, Git, Refreshed, count, file_label, icon};
-use crate::{palette::file_name, workbench::Workbench};
+use super::{Action, Git, Refreshed, count, file_label, icon, loading};
+use crate::{busy::busy, palette::file_name, workbench::Workbench};
 
 const NAME: &str = "file";
 
@@ -43,6 +43,7 @@ pub struct Conflict {
     text: String,
     diff: Entity<DiffState>,
     loading: Task<()>,
+    since: Instant,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -66,6 +67,7 @@ impl Conflict {
             text: String::new(),
             diff,
             loading: Task::ready(()),
+            since: cx.background_executor().now(),
             _subscriptions: subscriptions,
         };
         this.load(cx);
@@ -178,7 +180,7 @@ impl Conflict {
         }
     }
 
-    fn header(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn header(&self, is_waiting: bool, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         let (done, all) = self.progress(cx);
         let marked = self.state == State::Marked;
@@ -203,6 +205,9 @@ impl Conflict {
                 h_flex()
                     .gap_3()
                     .child(file_label(&self.path, git::Kind::Conflict, cx).overflow_hidden())
+                    .when(is_waiting, |row| {
+                        row.child(busy("Reading the conflicts", cx))
+                    })
                     .when(marked, |row| {
                         row.child(
                             div()
@@ -324,13 +329,15 @@ impl Conflict {
 
 impl Render for Conflict {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let is_waiting =
+            self.state == State::Loading && loading::is_long(self.since, cx.entity_id(), cx);
         let page = v_flex()
             .size_full()
             .bg(cx.theme().background)
-            .child(self.header(cx));
+            .child(self.header(is_waiting, cx));
         let size = crate::preferences::get(cx).editor.font_size;
         match self.state {
-            State::Loading => page,
+            State::Loading => page.when(is_waiting, |page| page.child(loading::bars(1, cx))),
             State::Whole { ours, theirs } => page.child(self.whole(ours, theirs, cx)),
             State::Resolved => page.child(
                 v_flex()

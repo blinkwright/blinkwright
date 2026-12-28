@@ -74,6 +74,13 @@ pub fn undo(old: &str, new: &str, hunk: &Hunk) -> String {
 /// Both texts complete, in the format of a patch. `None` stands for a file
 /// that does not exist.
 pub fn patch(name: &str, old: Option<&str>, new: Option<&str>) -> String {
+    let hunks = changes(old.unwrap_or_default(), new.unwrap_or_default());
+    patch_with(name, old, new, &hunks)
+}
+
+/// The same with the changes that are already known, because to find them can
+/// take longer than everything else.
+pub fn patch_with(name: &str, old: Option<&str>, new: Option<&str>, hunks: &[Hunk]) -> String {
     let name: String = name
         .chars()
         .map(|c| if c.is_control() { '�' } else { c })
@@ -84,7 +91,6 @@ pub fn patch(name: &str, old: Option<&str>, new: Option<&str>) -> String {
     };
     let mut patch = format!("--- {}\n+++ {}\n", header("a", old), header("b", new));
     let (old, new) = (old.unwrap_or_default(), new.unwrap_or_default());
-    let hunks = changes(old, new);
     let (old, new) = (split(old), split(new));
     // An empty side counts from 0.
     let start = |lines: &[&str]| usize::from(!lines.is_empty());
@@ -103,7 +109,7 @@ pub fn patch(name: &str, old: Option<&str>, new: Option<&str>) -> String {
         }
     };
     let mut at = 0;
-    for hunk in &hunks {
+    for hunk in hunks {
         old[at..hunk.old.start]
             .iter()
             .for_each(|line| add(' ', line));

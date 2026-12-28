@@ -25,7 +25,7 @@ use std::{
 pub use history::{Branch, Commit, File, Origin, Scope, Stash};
 pub use run::{Cancel, Output};
 pub use sources::Sources;
-pub use status::{Change, Content, Head, Kind, Operation, Side, Snapshot};
+pub use status::{Change, Content, Head, Kind, Operation, Side, Snapshot, Versions};
 pub use submodules::{Problem, Submodule};
 pub use trust::Programs;
 pub use write::{Done, Pull, Push, clone, init};

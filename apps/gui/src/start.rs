@@ -374,19 +374,25 @@ impl Workbench {
         cx.notify();
     }
 
-    /// Opens what was dropped on the window or on the icon of the program.
+    /// Opens what was dropped on the window. A project keeps its window, because
+    /// its session with the chip would end: a folder then gets another one.
     pub(crate) fn open_dropped(
         &mut self,
         paths: &[PathBuf],
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let mut folders = paths.iter().filter(|path| path.is_dir());
-        if let Some(folder) = folders.next() {
-            for other in folders.cloned() {
+        let mut folders = paths.iter().filter(|path| path.is_dir()).cloned();
+        if paths.iter().any(|path| path.is_dir()) {
+            if self.folder.is_none()
+                && let Some(folder) = folders.next()
+            {
+                self.switch_folder(folder, window, cx);
+            }
+            for other in folders {
                 cx.defer(move |cx| windows::open(Some(other), cx));
             }
-            return self.switch_folder(folder.clone(), window, cx);
+            return;
         }
         for path in paths {
             // A file needs a project around it.
@@ -401,8 +407,12 @@ impl Workbench {
 }
 
 /// Takes files from outside, and covers the window while they are above it.
-pub fn drop_area(cx: &mut Context<Workbench>) -> impl IntoElement {
+pub fn drop_area(has_project: bool, cx: &mut Context<Workbench>) -> impl IntoElement {
     let theme = cx.theme();
+    let what_happens = match has_project {
+        true => "A folder opens in a new window, a file in the editor.",
+        false => "A folder opens as the project, a file in the editor.",
+    };
     div()
         .absolute()
         .inset_0()
@@ -432,7 +442,7 @@ pub fn drop_area(cx: &mut Context<Workbench>) -> impl IntoElement {
                     div()
                         .text_sm()
                         .text_color(theme.muted_foreground)
-                        .child("A folder opens as the project, a file in the editor."),
+                        .child(what_happens),
                 ),
         )
 }

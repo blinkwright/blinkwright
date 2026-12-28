@@ -227,6 +227,7 @@ On Windows and Linux the menus are in the window. Beside the name of the project
 - **Where there is room, from 1620 pixels on, all menus stand in the bar.** Below that, they are in one button with the braces and the name of the program, one level deeper. Without a project they always stand in the bar, because a beginner looks for them there.
 - **The middle is the middle of the window**, not of the place that the buttons of the system leave. A test checks it at four widths.
 - **The braces are cut out of the wordmark** as a vector, and take the colour of the theme. The menu bar at the top of a Mac belongs to the system and shows only text, so there the braces stand in the window.
+- **On a Mac, the row begins after the three buttons of the system**, and at the edge in full screen, where they are hidden.
 
 ## 26. The system asks for the password on Linux
 
@@ -535,4 +536,5 @@ See [Keeping build tool versions](commands.md#keeping-build-tool-versions) for c
 - **Settings and recent projects are read again before each change is saved**, because Blinkwright can still be started twice, and an editor can change the files. Only the changed part is written over what is there. A file that cannot be read is not taken over.
 - **A new window begins with the start page**, as the first one does, and stands a little beside the one in front.
 - **Quit asks before anything closes.** The windows with unsaved text ask one after the other, and who cancels keeps those that are still open.
-- **What comes from the system goes to the window in front**, such as a folder dropped on the icon.
+- **What comes from outside never takes the window of a project**, such as a folder dropped on the icon or on the window. It opens in a new one, or on a start page that nobody uses. Who drops a folder there wants it beside the project, and unsaved text would need a question. What is chosen inside a window, such as **File → Open Folder**, opens in it.
+- **A file goes to the window of its project**, and to the one in front if no window has it.

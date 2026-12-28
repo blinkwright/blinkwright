@@ -6,7 +6,10 @@ use std::env;
 use std::path::{Path, PathBuf};
 
 use futures_channel::mpsc::UnboundedReceiver;
-use gpui_kit::{component::TitleBar, *};
+use gpui_kit::{
+    component::{TitleBar, WindowExt as _},
+    *,
+};
 use settings::History;
 
 use crate::{Quit, RestartToUpdate, preferences, updating, workbench::Workbench};
@@ -40,6 +43,8 @@ struct Windows {
     opening: Option<Bounds<Pixels>>,
     /// Where each window remembers the recent projects, if anywhere.
     history: Option<PathBuf>,
+    /// What came from the system before the first window was there.
+    waiting: Vec<PathBuf>,
     all: Vec<Shown>,
 }
 
@@ -106,6 +111,10 @@ pub fn open(folder: Option<PathBuf>, cx: &mut App) {
         .is_some_and(|folder| bring_forward(folder, None, cx))
     {
         return;
+    }
+    // While the program starts, nobody does what is deferred.
+    if !cx.global::<Windows>().has_first {
+        return open_beside(folder, cx);
     }
     // The window that sent the action is still at work, but tells its place.
     cx.defer(move |cx| open_beside(folder, cx));
@@ -198,15 +207,22 @@ fn ask_before_closing(workbench: &Entity<Workbench>, window: &mut Window, cx: &m
     });
 }
 
-/// A window begins. Tests may have none of this.
-pub fn add(window: &Window, cx: &mut Context<Workbench>) {
-    if cx.has_global::<Windows>() {
-        let shown = Shown {
-            window: window.window_handle(),
-            workbench: cx.weak_entity(),
-            folder: None,
-        };
-        cx.global_mut::<Windows>().all.push(shown);
+/// A window begins, and will show this project. Tests may have none of this.
+pub fn add(folder: Option<&Path>, window: &Window, cx: &mut Context<Workbench>) {
+    if !cx.has_global::<Windows>() {
+        return;
+    }
+    let shown = Shown {
+        window: window.window_handle(),
+        workbench: cx.weak_entity(),
+        folder: folder.map(crate::workbench::real_folder),
+    };
+    let windows = cx.global_mut::<Windows>();
+    windows.all.push(shown);
+    let waiting = std::mem::take(&mut windows.waiting);
+    if !waiting.is_empty() {
+        // The window is not complete yet.
+        cx.defer(|cx| open_from_outside(waiting, cx));
     }
 }
 
@@ -295,14 +311,31 @@ fn in_front(cx: &mut App, what: impl FnOnce(&mut Workbench, &mut Window, &mut Co
     };
     let front = front(cx);
     let one = windows.all.iter().find(|one| Some(one.window) == front);
-    let Some(one) = one.or(windows.all.last()).cloned() else {
-        return;
-    };
-    let done = one.window.update(cx, |_, window, cx| {
-        let view = &one.workbench;
-        view.update(cx, |this, cx| what(this, window, cx)).ok();
-    });
-    done.ok();
+    if let Some(one) = one.or(windows.all.last()).cloned() {
+        one.update(cx, what);
+    }
+}
+
+impl Shown {
+    fn update<T>(
+        &self,
+        cx: &mut App,
+        what: impl FnOnce(&mut Workbench, &mut Window, &mut Context<Workbench>) -> T,
+    ) -> Option<T> {
+        let done = self.window.update(cx, |_, window, cx| {
+            let view = &self.workbench;
+            view.update(cx, |this, cx| what(this, window, cx)).ok()
+        });
+        done.ok().flatten()
+    }
+
+    /// It shows the start page, and nobody makes a new project in it.
+    fn is_free(&self, cx: &mut App) -> bool {
+        let is_free = |_: &mut Workbench, window: &mut Window, cx: &mut Context<Workbench>| {
+            !window.has_active_dialog(cx)
+        };
+        self.folder.is_none() && self.update(cx, is_free) == Some(true)
+    }
 }
 
 /// Closes all windows. If files in one are not saved, it asks and the others
@@ -340,19 +373,76 @@ pub fn close_all(cx: &mut App) {
     });
 }
 
-/// Folders and files that come from the system go to the window in front.
+/// Follows what the system gives to the program.
 pub fn open_from_the_system(mut paths: UnboundedReceiver<Vec<PathBuf>>, cx: &App) {
     cx.spawn(async move |cx| {
         while let Ok(paths) = paths.recv().await {
-            cx.update(|cx| {
-                in_front(cx, |this, window, cx| {
-                    window.activate_window();
-                    this.open_dropped(&paths, window, cx);
-                });
-            });
+            cx.update(|cx| open_from_outside(paths, cx));
         }
     })
     .detach();
+}
+
+/// Opens what was dropped on the icon, or named at the start. No window loses
+/// its project for that: a folder gets a window without one, or a new one.
+pub fn open_from_outside(paths: Vec<PathBuf>, cx: &mut App) {
+    let windows = cx.global_mut::<Windows>();
+    if windows.all.is_empty() {
+        return windows.waiting.extend(paths);
+    }
+    for path in paths {
+        if path.is_dir() {
+            open_folder(path, cx);
+        } else {
+            open_file(path, cx);
+        }
+    }
+}
+
+fn open_folder(folder: PathBuf, cx: &mut App) {
+    if bring_forward(&folder, None, cx) {
+        return;
+    }
+    match free(cx) {
+        Some(one) => {
+            one.update(cx, |this, window, cx| {
+                window.activate_window();
+                this.switch_folder(folder, window, cx);
+            });
+        }
+        None => open(Some(folder), cx),
+    }
+}
+
+/// The window in front if it has no project, or another one like that.
+fn free(cx: &mut App) -> Option<Shown> {
+    let front = front(cx);
+    let mut all = cx.global::<Windows>().all.clone();
+    all.sort_by_key(|one| Some(one.window) != front);
+    all.into_iter().find(|one| one.is_free(cx))
+}
+
+/// In the window with the project around it, or in the one in front.
+fn open_file(path: PathBuf, cx: &mut App) {
+    let path = dunce::canonicalize(&path).unwrap_or(path);
+    let all = cx.global::<Windows>().all.iter();
+    let around = all.filter_map(|one| {
+        let folder = one.folder.as_ref()?;
+        let depth = folder.components().count();
+        path.starts_with(folder).then_some((depth, one))
+    });
+    let around = around.max_by_key(|(depth, _)| *depth);
+    let around = around.map(|(_, one)| one.clone());
+    let show = |this: &mut Workbench, window: &mut Window, cx: &mut Context<Workbench>| {
+        window.activate_window();
+        this.open_dropped(&[path], window, cx);
+    };
+    match around {
+        Some(one) => {
+            one.update(cx, show);
+        }
+        None => in_front(cx, show),
+    }
 }
 
 #[cfg(test)]

@@ -2,6 +2,7 @@
 
 use std::{
     io::{Read, Write as _},
+    panic::resume_unwind,
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     sync::{
@@ -22,6 +23,9 @@ const OUTPUT: u64 = 64 * 1024 * 1024;
 const MESSAGES: u64 = 256 * 1024;
 /// A program that a hook left behind can hold the output open forever.
 const LAST_OUTPUT: Duration = Duration::from_secs(2);
+/// Between two looks whether Git has ended.
+const SHORTEST_PAUSE: Duration = Duration::from_millis(1);
+const LONGEST_PAUSE: Duration = Duration::from_millis(20);
 
 /// Stops the commands that are running when it is used, and no later ones.
 #[derive(Clone, Debug, Default)]
@@ -146,7 +150,6 @@ pub fn run(
     let stdout = collect(child.stdout.take(), OUTPUT);
     let stderr = collect(child.stderr.take(), MESSAGES);
     let started = Instant::now();
-    let mut pause = Duration::from_millis(1);
     let status = loop {
         if let Some(status) = child.try_wait()? {
             break status;
@@ -160,8 +163,8 @@ pub fn run(
             stop(&mut child);
             return Err(reason);
         }
-        thread::sleep(pause);
-        pause = (pause * 2).min(Duration::from_millis(20));
+        // Never much later than Git, whether it needs 10 ms or an hour.
+        thread::sleep((started.elapsed() / 8).clamp(SHORTEST_PAUSE, LONGEST_PAUSE));
     };
     let (stdout, complete) = stdout.recv_timeout(LAST_OUTPUT).unwrap_or_default();
     if !complete && status.success() {
@@ -174,6 +177,16 @@ pub fn run(
         code: status.code(),
         stdout,
         messages: String::from_utf8_lossy(&messages).into_owned(),
+    })
+}
+
+/// Both at once. To start Git takes longer than what it does for one file.
+pub fn both<A: Send, B>(first: impl FnOnce() -> A + Send, second: impl FnOnce() -> B) -> (A, B) {
+    thread::scope(|scope| {
+        let first = scope.spawn(first);
+        let second = second();
+        let first = first.join().unwrap_or_else(|panic| resume_unwind(panic));
+        (first, second)
     })
 }
 

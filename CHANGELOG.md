@@ -4,6 +4,13 @@ Each release and what it brings to those who use Blinkwright. The text of a vers
 
 ## Next
 
+- **A folder on the icon of the app opens in a new window** if a project is open, as you know it from other editors. Before, it took the place of the project in the window in front. The same holds for a folder that you drop on the window of a project. An empty start page is used first. A file opens in the window of its project.
+- **A folder dropped on the icon also opens if Blinkwright was not running yet.** On a Mac it was lost, and only the start page appeared.
+- **Several folders and files that are dropped together on the icon all open.** On Windows and Linux only the first one did.
+- **Folders have an icon in the list of files**, closed or open, so that they differ from files at a glance.
+- **No gap beside the logo in full screen on a Mac.** The place of the three buttons, which are hidden there, is no longer kept free.
+- **Changes in the Git tab open faster**: Blinkwright reads the versions of a file at the same time, and looks for the changed lines only once. If it still takes a moment, the page shows where the code will be, and that it is reading, in place of nothing. The same holds for conflicts.
+- **A comparison stays where you are** when you choose a change for the commit. It went back to the first change each time.
 - The welcome screen now shows the Blinkwright™ logo in both themes. The [trademark policy](TRADEMARK.md) explains how to use the name and logo in your own projects.
 - **Restart now installs an update also while the settings are open.** In *Settings → Updates*, and in the message beside it, the button did nothing and said nothing. With 0.5.0 and older, close the settings first and choose it in the message, or close Blinkwright and open it again.
 
