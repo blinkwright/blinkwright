@@ -350,8 +350,15 @@ fn reads_and_changes_variables() {
     // Variables with a fixed place are visible while the program runs.
     let time = || debugger.value("ticks_ms").parse::<u32>().unwrap();
     let before = time();
-    thread::sleep(Duration::from_millis(50));
-    assert!(time() > before);
+    // On a busy computer, the emulated chip can stand still for a moment.
+    let begin = Instant::now();
+    while time() <= before {
+        assert!(
+            begin.elapsed() < Duration::from_secs(10),
+            "time stands still"
+        );
+        thread::sleep(Duration::from_millis(5));
+    }
     assert!(
         debugger
             .fails(Evaluate {
