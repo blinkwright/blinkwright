@@ -33,7 +33,7 @@ use super::{
     traces::WINDOWS,
     variables::VariablesView,
 };
-use crate::shell::ShellView;
+use crate::{question::Tone, shell::ShellView};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tab {
@@ -93,8 +93,29 @@ pub struct BottomPanel {
     shell: Entity<ShellView>,
     /// Text for the program.
     input: Entity<InputState>,
+    /// Why the program did not get the last one.
+    unsent: Option<String>,
     /// Seconds in the plot.
     seconds: u32,
+    tabs: Tabs,
+}
+
+/// The row of tabs, which can change while one of them has the focus.
+struct Tabs {
+    focus: FocusHandle,
+    shown: Vec<Tab>,
+}
+
+impl Tabs {
+    /// The bar gives the focus to a place and not to a name. With another tab at
+    /// that place, Enter would open what the user has not chosen, so the focus goes
+    /// back to the beginning of the bar.
+    fn show(&mut self, shown: Vec<Tab>, window: &mut Window, cx: &mut App) {
+        if self.shown != shown && self.focus.contains_focused(window, cx) {
+            self.focus.focus(window, cx);
+        }
+        self.shown = shown;
+    }
 }
 
 impl EventEmitter<ShowLine> for BottomPanel {}
@@ -112,10 +133,9 @@ impl BottomPanel {
             cx.new(|cx| InputState::new(window, cx).placeholder("Send a line to the program"));
         cx.subscribe_in(&input, window, |this, input, event, window, cx| {
             if matches!(event, InputEvent::PressEnter { .. }) {
-                let text = format!("{}\n", input.read(cx).value());
+                let line = input.read(cx).value();
                 input.update(cx, |input, cx| input.set_value("", window, cx));
-                this.session
-                    .update(cx, |session, cx| session.send_text(text, cx));
+                this.send(line, window, cx);
             }
         })
         .detach();
@@ -143,8 +163,44 @@ impl BottomPanel {
             shell,
             tab: Tab::Plot,
             input,
+            unsent: None,
             seconds: WINDOWS[0],
+            tabs: Tabs {
+                focus: cx.focus_handle(),
+                shown: Vec::new(),
+            },
         }
+    }
+
+    fn send(&mut self, line: SharedString, window: &Window, cx: &mut Context<Self>) {
+        self.unsent = None;
+        let (panel, window) = (cx.weak_entity(), window.window_handle());
+        let text = format!("{line}\n");
+        let then = move |why: Option<String>, cx: &mut Context<Session>| {
+            let Some(why) = why else { return };
+            let keep = |panel: &mut Self, window: &mut Window, cx: &mut Context<Self>| {
+                panel.unsent = Some(why);
+                // The user may have begun the next one.
+                if panel.input.read(cx).value().is_empty() {
+                    let input = panel.input.clone();
+                    input.update(cx, |input, cx| input.set_value(line, window, cx));
+                }
+                cx.notify();
+            };
+            window
+                .update(cx, |_, window, cx| {
+                    panel.update(cx, |panel, cx| keep(panel, window, cx)).ok();
+                })
+                .ok();
+        };
+        self.session
+            .update(cx, |session, cx| session.send_text(text, then, cx));
+        cx.notify();
+    }
+
+    #[cfg(test)]
+    pub fn tab_focus(&self) -> &FocusHandle {
+        &self.tabs.focus
     }
 
     pub fn select(&mut self, tab: Tab, cx: &mut Context<Self>) {
@@ -183,6 +239,19 @@ impl BottomPanel {
             self.shell.update(cx, ShellView::open);
         }
         cx.notify();
+    }
+
+    /// The line for the program, and why it did not get the last one.
+    #[cfg(test)]
+    pub fn unsent(&self, cx: &App) -> (SharedString, Option<&str>) {
+        (self.input.read(cx).value(), self.unsent.as_deref())
+    }
+
+    #[cfg(test)]
+    pub fn write_line(&self, line: &'static str, window: &mut Window, cx: &mut Context<Self>) {
+        let input = self.input.clone();
+        input.update(cx, |input, cx| input.set_value(line, window, cx));
+        self.input.focus_handle(cx).focus(window, cx);
     }
 
     #[cfg(test)]
@@ -315,10 +384,17 @@ impl BottomPanel {
             .size_full()
             .child(div().flex_1().min_h_0().child(text))
             .when(connected, |panel| {
+                let unsent = self.unsent.clone().map(|why| {
+                    let next = "The line is still here. If the program reads its serial port, \
+                                send it under Serial.";
+                    crate::question::note(Tone::Warning, why, next, cx)
+                });
                 panel.child(
-                    div()
+                    v_flex()
                         .px_4()
                         .py_2()
+                        .gap_2()
+                        .children(unsent)
                         .child(Input::new(&self.input).small().font_family(mono(cx))),
                 )
             })
@@ -410,21 +486,25 @@ impl Render for BottomPanel {
         };
         let tabs = TABS.into_iter().filter(|(tab, _)| shown(*tab));
         let tabs: Vec<_> = tabs.collect();
+        self.tabs
+            .show(tabs.iter().map(|(tab, _)| *tab).collect(), window, cx);
         let selected = tabs.iter().position(|(tab, _)| *tab == self.tab);
         v_flex()
             .size_full()
             .bg(cx.theme().background)
             .gap_3()
             .child(
-                TabBar::new("bottom-tabs")
-                    .underline()
-                    .px_4()
-                    .selected_index(selected.unwrap_or(0))
-                    .children(tabs.iter().map(|(_, name)| TabItem::new().label(*name)))
-                    .on_click(cx.listener(move |this, index: &usize, _, cx| {
-                        this.select(tabs[*index].0, cx);
-                    }))
-                    .when_some(self.text_buttons(cx), |bar, buttons| bar.suffix(buttons)),
+                div().track_focus(&self.tabs.focus).child(
+                    TabBar::new("bottom-tabs")
+                        .underline()
+                        .px_4()
+                        .selected_index(selected.unwrap_or(0))
+                        .children(tabs.iter().map(|(_, name)| TabItem::new().label(*name)))
+                        .on_click(cx.listener(move |this, index: &usize, _, cx| {
+                            this.select(tabs[*index].0, cx);
+                        }))
+                        .when_some(self.text_buttons(cx), |bar, buttons| bar.suffix(buttons)),
+                ),
             )
             .child(div().flex_1().min_h_0().overflow_hidden().child(content))
     }

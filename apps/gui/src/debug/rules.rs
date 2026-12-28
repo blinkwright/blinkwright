@@ -4,7 +4,7 @@ use std::{cell::Cell, path::Path, rc::Rc};
 
 use api::{Access, BreakpointState, Rule, Watchpoint};
 use gpui_kit::{
-    component::{WindowExt as _, input::InputState, notification::Notification, v_flex},
+    component::{WindowExt as _, input::InputState, v_flex},
     *,
 };
 
@@ -12,6 +12,7 @@ use crate::{
     breakpoints::Breakpoints,
     palette::file_name,
     preferences::controls::{choice, muted, row, text_field},
+    question::error_note,
 };
 
 /// In the order of the choice.
@@ -128,7 +129,7 @@ pub fn edit_line(
                     true
                 }
                 Err(message) => {
-                    window.push_notification(Notification::error(message), cx);
+                    window.push_notification(error_note(message), cx);
                     false
                 }
             })
@@ -207,7 +208,7 @@ pub fn edit_variable(
                         true
                     }
                     Err(message) => {
-                        window.push_notification(Notification::error(message), cx);
+                        window.push_notification(error_note(message), cx);
                         false
                     }
                 }

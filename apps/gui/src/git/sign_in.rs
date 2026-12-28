@@ -20,7 +20,7 @@ use gpui_kit::{
     *,
 };
 
-use crate::{preferences::controls::muted, workbench::Workbench};
+use crate::{preferences::controls::muted, question::error_note, workbench::Workbench};
 
 /// What the user has typed. The password goes with a name, so that there is
 /// one dialog for both.
@@ -256,7 +256,7 @@ impl Workbench {
                         .as_ref()
                         .is_some_and(|name| name.trim().is_empty())
                     {
-                        window.push_notification(Notification::error("Type your user name."), cx);
+                        window.push_notification(error_note("Type your user name."), cx);
                         return false;
                     }
                     let answer = match (typed_name, typed_secret) {

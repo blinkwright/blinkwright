@@ -24,7 +24,8 @@ use crate::{
         self,
         controls::{choice, muted, row},
     },
-    question::{Tone, note},
+    question::{Tone, error_note, note},
+    windows,
 };
 
 /// The window opens first.
@@ -46,8 +47,15 @@ pub(crate) enum Step {
 
 pub(crate) struct Updating {
     pub(crate) step: Step,
-    /// The window closes for an update, and opens this project again.
-    restart: Option<Option<PathBuf>>,
+    /// The windows close for an update.
+    restart: Option<Restart>,
+}
+
+/// What opens again after an update.
+struct Restart {
+    folder: Option<PathBuf>,
+    /// The projects of the other windows.
+    others: Vec<PathBuf>,
 }
 
 impl Global for Updating {}
@@ -67,30 +75,36 @@ pub(crate) fn set(step: Step, cx: &mut App) {
 }
 
 /// Tells the news, looks for a new version after the start, and then once a day.
-pub(crate) fn start(news: Option<News>, window: &mut Window, cx: &mut App) {
+pub(crate) fn start(news: Option<News>, cx: &mut App) {
     // Who quits at once has seen that this version works, too.
     cx.on_app_quit(|_| {
         updates::opened();
         async {}
     })
     .detach();
-    window
-        .spawn(cx, async move |cx| {
-            // Not before the window is complete, or there is no place for it.
-            if let Some(news) = news {
-                cx.update(|window, cx| tell_news(news, window, cx)).ok();
-            }
-            cx.background_executor().timer(AFTER_START).await;
-            // Now this version has shown that it works.
-            updates::opened();
-            loop {
-                if cx.update(look_by_itself).is_err() {
-                    return;
-                }
-                cx.background_executor().timer(updates::PAUSE).await;
-            }
-        })
-        .detach();
+    cx.spawn(async move |cx| {
+        // Not before the window is complete, or there is no place for it.
+        if let Some(news) = news {
+            in_front(cx, |window, cx| tell_news(news, window, cx));
+        }
+        cx.background_executor().timer(AFTER_START).await;
+        // Now this version has shown that it works.
+        updates::opened();
+        loop {
+            in_front(cx, look_by_itself);
+            cx.background_executor().timer(updates::PAUSE).await;
+        }
+    })
+    .detach();
+}
+
+/// Updates belong to the program. The window that began one can be closed.
+fn in_front(cx: &mut AsyncApp, what: impl FnOnce(&mut Window, &mut App)) {
+    cx.update(|cx| {
+        if let Some(window) = windows::front(cx) {
+            window.update(cx, |_, window, cx| what(window, cx)).ok();
+        }
+    });
 }
 
 fn tell_news(news: News, window: &mut Window, cx: &mut App) {
@@ -136,31 +150,26 @@ fn look_by_itself(window: &mut Window, cx: &mut App) {
         return tell_ready(version, window, cx);
     }
     // Without a network, nobody has to know that it failed.
-    look_with(
-        updates::check_by_itself,
-        window,
-        cx,
-        move |found, window, cx| {
-            let Ok(Some((release, by_hand))) = found else {
-                return;
-            };
-            if wanted == Choice::Automatic && by_hand.is_none() {
-                load(release, window, cx);
-            } else {
-                tell_found(release, by_hand, window, cx);
-            }
-        },
-    );
+    look_with(updates::check_by_itself, cx, move |found, window, cx| {
+        let Ok(Some((release, by_hand))) = found else {
+            return;
+        };
+        if wanted == Choice::Automatic && by_hand.is_none() {
+            load(release, cx);
+        } else {
+            tell_found(release, by_hand, window, cx);
+        }
+    });
 }
 
 /// The user asks. The page of the settings shows the answer.
-pub(crate) fn look(window: &mut Window, cx: &mut App) {
+pub(crate) fn look(cx: &mut App) {
     let step = &cx.global::<Updating>().step;
     if matches!(step, Step::Looking | Step::Loading(..) | Step::Ready(_)) {
         return;
     }
     set(Step::Looking, cx);
-    look_with(updates::check, window, cx, |found, _, cx| {
+    look_with(updates::check, cx, |found, _, cx| {
         let step = match found {
             Ok(Some((release, by_hand))) => Step::Found(release, by_hand),
             Ok(None) => Step::Newest,
@@ -174,7 +183,6 @@ type Found = Result<Option<(Release, Option<ByHand>)>, String>;
 
 fn look_with(
     check: fn() -> Result<Option<Release>, String>,
-    window: &mut Window,
     cx: &mut App,
     done: impl FnOnce(Found, &mut Window, &mut App) + 'static,
 ) {
@@ -182,12 +190,11 @@ fn look_with(
         let release = check()?;
         Ok(release.map(|release| (release, updates::place().err())))
     });
-    window
-        .spawn(cx, async move |cx| {
-            let found = work.await;
-            cx.update(|window, cx| done(found, window, cx)).ok();
-        })
-        .detach();
+    cx.spawn(async move |cx| {
+        let found = work.await;
+        in_front(cx, |window, cx| done(found, window, cx));
+    })
+    .detach();
 }
 
 pub(crate) fn tell_found(
@@ -283,7 +290,7 @@ fn get(release: &Release, by_hand: Option<ByHand>) -> Button {
     let release = release.clone();
     button.label("Update").on_click(move |_, window, cx| {
         window.remove_notification::<About>(cx);
-        load(release.clone(), window, cx);
+        load(release.clone(), cx);
     })
 }
 
@@ -294,7 +301,7 @@ fn restart_button() -> Button {
         .on_click(|_, window, cx| window.dispatch_action(Box::new(RestartToUpdate), cx))
 }
 
-fn load(release: Release, window: &mut Window, cx: &mut App) {
+fn load(release: Release, cx: &mut App) {
     set(Step::Loading(release.clone(), 0), cx);
     let bytes = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
     let (written, wanted) = (bytes.clone(), release.clone());
@@ -306,41 +313,38 @@ fn load(release: Release, window: &mut Window, cx: &mut App) {
     });
     let version = release.version.clone();
     // Ends with the download, because the next step replaces it.
-    let progress = window.spawn(cx, async move |cx| {
+    let progress = cx.spawn(async move |cx| {
         loop {
             cx.background_executor().timer(PROGRESS).await;
             let count = bytes.load(std::sync::atomic::Ordering::Relaxed);
             let step = Step::Loading(release.clone(), count);
-            if cx.update(|_, cx| set(step, cx)).is_err() {
-                return;
-            }
+            cx.update(|cx| set(step, cx));
         }
     });
-    window
-        .spawn(cx, async move |cx| {
-            let result = work.await;
-            drop(progress);
-            cx.update(|window, cx| match result {
-                Ok(()) => {
-                    set(Step::Ready(version.clone()), cx);
-                    tell_ready(version, window, cx);
-                }
-                Err(why) => {
-                    set(Step::Failed(why.clone()), cx);
-                    let text = format!("Blinkwright {version} was not installed. {why}");
-                    window.push_notification(Notification::error(text).id::<About>(), cx);
-                }
-            })
-            .ok();
-        })
-        .detach();
+    cx.spawn(async move |cx| {
+        let result = work.await;
+        drop(progress);
+        in_front(cx, |window, cx| match result {
+            Ok(()) => {
+                set(Step::Ready(version.clone()), cx);
+                tell_ready(version, window, cx);
+            }
+            Err(why) => {
+                set(Step::Failed(why.clone()), cx);
+                let text = format!("Blinkwright {version} was not installed. {why}");
+                window.push_notification(error_note(text).id::<About>(), cx);
+            }
+        });
+    })
+    .detach();
 }
 
 // The restart
 
-/// The next end of the program installs the new version, and opens `folder`.
-pub(crate) fn restart_with(folder: Option<PathBuf>, cx: &mut App) {
-    cx.update_global::<Updating, _>(|this, _| this.restart = Some(folder));
+/// The next end of the program installs the new version, and opens the project
+/// of this window and those of the `others`.
+pub(crate) fn restart_with(folder: Option<PathBuf>, others: Vec<PathBuf>, cx: &mut App) {
+    cx.update_global::<Updating, _>(|this, _| this.restart = Some(Restart { folder, others }));
 }
 
 /// The user closes the window for another reason, after all.
@@ -352,7 +356,10 @@ pub(crate) fn forget_restart(cx: &mut App) {
 
 /// The last window is closed.
 pub(crate) fn closed(cx: &mut App) {
-    if let Some(folder) = cx.update_global::<Updating, _>(|this, _| this.restart.take()) {
+    let restart = cx.update_global::<Updating, _>(|this, _| this.restart.take());
+    if let Some(Restart { folder, others }) = restart {
+        // The helper takes only one project along.
+        windows::open_again_later(others, cx);
         updates::start_helper(folder.as_deref()).ok();
     }
 }
@@ -398,7 +405,7 @@ fn state(cx: &App) -> Div {
     let check = |label: &'static str| {
         Button::new("check-updates")
             .label(label)
-            .on_click(|_, window, cx| look(window, cx))
+            .on_click(|_, _, cx| look(cx))
     };
     let (text, buttons) = match &step {
         Step::Unknown => ("".into(), vec![check("Check now")]),

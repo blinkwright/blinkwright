@@ -56,10 +56,10 @@ use crate::{
     preferences::{self, GuideCallbacks, Page, Preferences},
     problems, profiles_view,
     project_file::{ProjectFile, ProjectProblem},
-    question::{Answer, Question, Tone},
+    question::{Answer, Question, Tone, error_note},
     search::{self, OpenHit, ReplaceHits, SearchPanel},
     shell::ShellView,
-    size_view, updating,
+    size_view, updating, windows,
 };
 
 /// How long the pointer stands still before a problem covers the text.
@@ -216,6 +216,13 @@ fn shows_menu_bar() -> bool {
     !cfg!(target_os = "macos")
 }
 
+/// The folder that opens. In a project of STM32CubeMX2, it is the one inside
+/// that was made for CMake.
+pub(crate) fn real_folder(folder: &Path) -> PathBuf {
+    let folder = dunce::canonicalize(folder).unwrap_or_else(|_| folder.to_owned());
+    project::cubemx2::export(&folder).unwrap_or(folder)
+}
+
 /// The names in a file. A new question replaces, and so cancels, the last one.
 struct Outline {
     path: PathBuf,
@@ -287,7 +294,7 @@ impl Workbench {
                 &project,
                 window,
                 |_, _, ProjectProblem(problem), window, cx| {
-                    window.push_notification(Notification::error(problem.clone()), cx);
+                    window.push_notification(error_note(problem.clone()), cx);
                 },
             ),
             cx.observe(&breakpoints, |this, _, cx| {
@@ -325,19 +332,24 @@ impl Workbench {
                 },
             ),
             cx.subscribe(&inspector, |this, inspector, _: &Folded, cx| {
-                this.history.folded_sections = inspector.read(cx).folded.clone();
-                this.save_history();
+                let folded = inspector.read(cx).folded.clone();
+                this.change_history(|history| history.folded_sections = folded);
             }),
             cx.observe_global_in::<Preferences>(window, Self::settings_changed),
             cx.observe_global::<crate::pages::Opened>(|this, cx| {
                 this.hide_help(cx);
             }),
             cx.observe_global::<Details>(|this, cx| {
-                this.history.show_details = shows_details(cx);
-                this.save_history();
+                let shown = shows_details(cx);
+                this.change_history(|history| history.show_details = shown);
             }),
             cx.observe_window_activation(window, |this, window, cx| {
                 if window.is_window_active() {
+                    // Another window can have changed them, also one of another
+                    // Blinkwright. There is only one menu bar on macOS.
+                    preferences::read_again(window, cx);
+                    this.read_history();
+                    this.show_menus(cx);
                     this.refresh(window, cx);
                 }
             }),
@@ -417,6 +429,7 @@ impl Workbench {
                 window.push_notification(Notification::warning(problem).autohide(false), cx);
             });
         }
+        windows::add(window, cx);
         this.show_menus(cx);
         if let Some(folder) = folder {
             // Opening can bring notices, which also need the complete window.
@@ -436,15 +449,15 @@ impl Workbench {
 
     fn set_folder(&mut self, folder: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         self.remember(cx);
-        let mut folder = dunce::canonicalize(&folder).unwrap_or(folder);
-        if let Some(export) = project::cubemx2::export(&folder) {
-            let name = export.file_name().unwrap_or_default().to_string_lossy();
+        let chosen = dunce::canonicalize(&folder).unwrap_or(folder);
+        let folder = real_folder(&chosen);
+        if folder != chosen {
+            let name = folder.file_name().unwrap_or_default().to_string_lossy();
             let message = format!("Opened {name}, the CMake project of STM32CubeMX2.");
             window.push_notification(Notification::info(message), cx);
-            folder = export;
         }
-        self.history.add_folder(folder.clone());
-        self.save_history();
+        windows::shows(&folder, window, cx);
+        self.change_history(|history| history.add_folder(folder.clone()));
         self.documents.clear();
         self.active = 0;
         self.beside = None;
@@ -479,6 +492,10 @@ impl Workbench {
         if self.project.read(cx).exists() {
             self.look_for_needs(window, cx);
         }
+        // What the project before needed says nothing about this one.
+        window.defer(cx, |window, cx| {
+            window.remove_notification::<MissingNeeds>(cx);
+        });
         self.recover(window, cx);
         if self.has_other_copies() {
             let message =
@@ -643,12 +660,11 @@ impl Workbench {
         let Some(folder) = self.folder.clone() else {
             return;
         };
-        if !self.history.without_guide.contains(&folder) {
-            self.history.without_guide.push(folder);
-        }
-        if let Some(path) = &self.history_path {
-            self.history.save(path).ok();
-        }
+        self.change_history(|history| {
+            if !history.without_guide.contains(&folder) {
+                history.without_guide.push(folder);
+            }
+        });
     }
 
     /// The help under the pointer lies above everything else.
@@ -946,8 +962,8 @@ impl Workbench {
         cx: &mut Context<Self>,
     ) {
         cx.subscribe(wizard, |this, _, created: &crate::wizard::Created, _| {
-            this.history.projects_folder = Some(created.0.clone());
-            this.save_history();
+            let parent = created.0.clone();
+            this.change_history(|history| history.projects_folder = Some(parent));
         })
         .detach();
     }
@@ -993,6 +1009,10 @@ impl Workbench {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let own = window.window_handle().window_id();
+        if windows::bring_forward(&folder, Some(own), cx) {
+            return;
+        }
         self.ask_about_changes(
             self.modified(),
             move |this, window, cx| this.set_folder(folder.clone(), window, cx),
@@ -1305,7 +1325,7 @@ impl Workbench {
             Err(error) => {
                 let why = storage::explain(&error);
                 let message = format!("Cannot open {}. {why}", file_name(&path));
-                window.push_notification(Notification::error(message), cx);
+                window.push_notification(error_note(message), cx);
                 return false;
             }
         };
@@ -1537,6 +1557,11 @@ impl Workbench {
             let path = document.path();
             self.assistant
                 .update(cx, |assistant, cx| assistant.look_at(&path, &text, cx));
+            if self.session.read(cx).problems().has(&path) {
+                self.session.update(cx, |session, cx| {
+                    session.text_changed(&path, &text.to_string(), cx);
+                });
+            }
         }
     }
 
@@ -1579,7 +1604,7 @@ impl Workbench {
         if let Err(error) = files::write(&path, &text) {
             let why = storage::explain(&error);
             let message = format!("Cannot save {}. {why}", document.name());
-            window.push_notification(Notification::error(message), cx);
+            window.push_notification(error_note(message), cx);
             return false;
         }
         document.discard_snapshot();
@@ -1630,7 +1655,7 @@ impl Workbench {
                     }),
                     Err(error) => {
                         let message = format!("Cannot format: {error}");
-                        window.push_notification(Notification::error(message), cx);
+                        window.push_notification(error_note(message), cx);
                     }
                 }
                 if let Some(index) = this.documents.iter().position(|d| d.editor == editor)
@@ -1832,15 +1857,14 @@ impl Workbench {
             .spawn(async move { updates::work(own.as_deref()) });
         cx.spawn_in(window, async move |this, cx| {
             let work = work.await;
-            this.update_in(cx, |this, window, cx| {
+            this.update_in(cx, |_, window, cx| {
                 if let Some(work) = work {
                     let text = format!("{work}. Finish that first, then restart.");
                     return window.push_notification(Notification::warning(text), cx);
                 }
-                updating::restart_with(folder, cx);
-                if this.window_may_close(window, cx) {
-                    window.remove_window();
-                }
+                let others = windows::other_projects(window, cx);
+                updating::restart_with(folder, others, cx);
+                windows::close_all(cx);
             })
             .ok();
         })
@@ -1855,6 +1879,17 @@ impl Workbench {
         }
     }
 
+    /// The program ends. Asks about files that are not saved, and goes on with the
+    /// other windows after the answer. False if there is nothing to ask.
+    pub fn asks_before_quitting(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.may_close || self.modified().is_empty() {
+            return false;
+        }
+        window.activate_window();
+        self.ask_before_closing(windows::close_all, window, cx);
+        true
+    }
+
     /// Answers whether the window may close now.
     pub fn window_may_close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let modified = self.modified();
@@ -1863,18 +1898,28 @@ impl Workbench {
             self.session.update(cx, |session, _| session.close());
             return true;
         }
+        self.ask_before_closing(|_| {}, window, cx);
+        false
+    }
+
+    fn ask_before_closing(
+        &mut self,
+        then: fn(&mut App),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.ask_about_changes(
-            modified,
-            |this, window, cx| {
+            self.modified(),
+            move |this, window, cx| {
                 this.may_close = true;
                 this.remember(cx);
                 this.session.update(cx, |session, _| session.close());
                 window.remove_window();
+                then(cx);
             },
             window,
             cx,
         );
-        false
     }
 
     // File panel
@@ -1995,7 +2040,7 @@ impl Workbench {
             if let Err(error) = files::move_to_trash(&path) {
                 let why = files::why_not_deleted(&error);
                 let message = format!("Cannot delete {}. {why}", file_name(&path));
-                window.push_notification(Notification::error(message), cx);
+                window.push_notification(error_note(message), cx);
                 return;
             }
             view.update(cx, |this, cx| {
@@ -2202,7 +2247,7 @@ impl Workbench {
                 }
                 Err(error) => {
                     let message = format!("Cannot find the uses: {error}");
-                    window.push_notification(Notification::error(message), cx);
+                    window.push_notification(error_note(message), cx);
                 }
             })
             .ok();
@@ -2240,7 +2285,7 @@ impl Workbench {
                 }
                 Err(error) => {
                     let message = format!("Cannot find the callers: {error}");
-                    window.push_notification(Notification::error(message), cx);
+                    window.push_notification(error_note(message), cx);
                 }
             })
             .ok();
@@ -2320,7 +2365,7 @@ impl Workbench {
                     .and_then(|edit| this.replace_everywhere(edit, &old, window, cx));
                 let message = match result {
                     Ok(message) => Notification::success(message),
-                    Err(why) => Notification::error(format!(
+                    Err(why) => error_note(format!(
                         "Nothing was renamed. {}.",
                         why.trim_end_matches('.')
                     )),
@@ -2462,7 +2507,7 @@ impl Workbench {
             let result = view.update(cx, |this, cx| this.replace_hits(&files, window, cx));
             let message = match result {
                 Ok(message) => Notification::success(message),
-                Err(why) => Notification::error(format!(
+                Err(why) => error_note(format!(
                     "Not everything was replaced. {}.",
                     why.trim_end_matches('.')
                 )),
@@ -2705,7 +2750,7 @@ impl Workbench {
                     Err(why) => {
                         this.size = None;
                         if show {
-                            window.push_notification(Notification::error(why), cx);
+                            window.push_notification(error_note(why), cx);
                         }
                     }
                 }
@@ -2742,7 +2787,7 @@ impl Workbench {
                 }
                 match result {
                     Ok(value) => open(this, folder, value, window, cx),
-                    Err(why) => window.push_notification(Notification::error(why), cx),
+                    Err(why) => window.push_notification(error_note(why), cx),
                 }
             })
             .ok();
@@ -2999,10 +3044,23 @@ impl Workbench {
             self.assistant
                 .update(cx, |assistant, cx| assistant.built(cx));
         }
+        /// The last thing that went wrong with the chip or the build.
+        struct SessionFailure;
         match event {
             SessionEvent::Failed(why) => {
-                window.push_notification(Notification::error(why.clone()), cx);
+                let note = error_note(why.clone()).id::<SessionFailure>();
+                window.push_notification(note, cx);
             }
+            // The next attempt worked, so the reason for the last one is old. An
+            // attempt that failed also changes the place, as nothing is connected.
+            SessionEvent::Place if !self.session.read(cx).is_connected() => {}
+            SessionEvent::Place | SessionEvent::Written => {
+                window.remove_notification::<SessionFailure>(cx);
+            }
+            _ => {}
+        }
+        match event {
+            SessionEvent::Failed(_) => {}
             SessionEvent::Locked => self.ask_to_unlock(window, cx),
             SessionEvent::Built(report) if report.success => {
                 self.analysis.leave_out_changed();

@@ -523,3 +523,14 @@ Keep direct USB debug and ST's installed CLI for STM32 programming with verifica
 - The optional local copy preserves an installed package, including files an installer would otherwise download again. The package reservation serialises changes. Each copy is staged and checked before it becomes visible. A checksum stored beside it detects accidental changes. The local tools folder must be trusted. Virtual environments and links can refer to paths on this computer, so the copy stays local.
 
 See [Keeping build tool versions](commands.md#keeping-build-tool-versions) for commands and limits.
+
+## 50. One program with several windows
+
+**Decided, 28 December 2026.** Two firmwares on two boards need two projects beside each other. Starting the program twice did that, but each copy had its own settings in memory, and the last one that saved them won.
+
+- **One process.** There is one icon, one menu bar on a Mac and one place that looks for updates, and a change of the theme is seen everywhere at once. An engine is still a process of its own for each project, so a probe that hangs in one window does not stop the other.
+- **A window has one project, and a project one window.** Two windows with the same files would each keep an own text of them. So the window that has the project comes to the front.
+- **Settings and recent projects are read again before each change is saved**, because Blinkwright can still be started twice, and an editor can change the files. Only the changed part is written over what is there. A file that cannot be read is not taken over.
+- **A new window begins with the start page**, as the first one does, and stands a little beside the one in front.
+- **Quit asks before anything closes.** The windows with unsaved text ask one after the other, and who cancels keeps those that are still open.
+- **What comes from the system goes to the window in front**, such as a folder dropped on the icon.

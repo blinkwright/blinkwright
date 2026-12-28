@@ -8,7 +8,6 @@ use gpui_kit::{
         button::{Button, ButtonVariants as _},
         dialog::DialogFooter,
         input::{Input, InputState},
-        notification::Notification,
         v_flex,
     },
     *,
@@ -16,7 +15,7 @@ use gpui_kit::{
 
 use crate::{
     preferences::controls::text_field,
-    question::{Question, Tone},
+    question::{Question, Tone, error_note},
 };
 
 /// Asks for the name of a file or folder.
@@ -66,7 +65,7 @@ pub fn ask_value(
             .on_ok(move |_, window, cx| {
                 let name = typed.read(cx).value().trim().to_owned();
                 if let Err(message) = accept(&name, window, cx) {
-                    window.push_notification(Notification::error(message), cx);
+                    window.push_notification(error_note(message), cx);
                     return false;
                 }
                 true
@@ -136,7 +135,7 @@ pub fn ask_values(
                 let values = typed.iter().map(|(_, _, input)| input.read(cx).value());
                 let values: Vec<String> = values.map(|value| value.trim().to_owned()).collect();
                 if let Err(message) = accept(&values, window, cx) {
-                    window.push_notification(Notification::error(message), cx);
+                    window.push_notification(error_note(message), cx);
                     return false;
                 }
                 true

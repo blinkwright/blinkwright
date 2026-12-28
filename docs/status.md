@@ -12,7 +12,7 @@ All checks of `blinkwright test-board` that suit the board passed.
 | NUCLEO-F401RE | Its ST-LINK/V2-1 | The window, FreeRTOS, ThreadX, LLVM, HAL |
 | NUCLEO-F031K6 | Its ST-LINK/V2-1 | The window, HAL |
 | STM32F746G-DISCO | Its ST-LINK/V2-1, and the same turned into a J-Link | The window, a program in the external flash, both with the ST-LINK |
-| NUCLEO-C5A3ZG | Its STLINK-V3 | A project of STM32CubeMX2 |
+| NUCLEO-C5A3ZG | Its STLINK-V3 | The window, a project of STM32CubeMX2 |
 | nRF52-DK | Its J-Link | The window, Zephyr, a SoftDevice, MCUboot, updates over the serial port |
 | nRF54L15-DK | Its J-Link | The window, MCUboot, updates over the serial port. Only with Zephyr, and without SWO |
 | Adafruit ESP32-C6 Feather | USB of the chip | The window, upload over the serial port |
@@ -28,12 +28,14 @@ Most of the work is done on a Mac with Apple Silicon. Everything above but the E
 
 The [package](decisions.md#27-the-package-for-macos) passed Apple's check. The app from it passed the checks of `test-board` on a NUCLEO-F446RE and an nRF54L15-DK, both with a J-Link. It was not tried on another Mac yet. [Updates](commands.md#newer-versions-of-blinkwright) were tried with signed versions from a server on the same Mac, and from GitHub, where 0.2.0 became 0.3.1, and 0.3.1 became 0.4.0.
 
+An nRF52-DK and a NUCLEO-C5A3ZG were debugged at the same time in [two windows](commands.md#opening-a-project), each with its own probe and serial port. A breakpoint or the end of one did not disturb the other.
+
 ## Tried on Windows
 
 Windows 11, without the rights of an administrator.
 
 - The tests of the workspace, the window, and all boards of the table.
-- The window by hand, on a NUCLEO-F401RE and an nRF54L15-DK: a new project, its first build, upload, debugging, plots, the timeline, memory, peripherals, the serial port, search, Git, the terminal, the settings and the emulated chip. With [one window for each board](commands.md#opening-a-project), both were debugged at the same time.
+- The window by hand, on a NUCLEO-F401RE and an nRF54L15-DK: a new project, its first build, upload, debugging, plots, the timeline, memory, peripherals, the serial port, search, Git, the terminal, the settings and the emulated chip. With Blinkwright started twice, both were debugged at the same time.
 - The [installer](decisions.md#29-the-packages-for-windows-and-linux): it installs, installs over itself, refuses while the window is open, and leaves nothing behind. What it installed passed the checks of `test-board` on a NUCLEO-F401RE, a NUCLEO-F446RE, an nRF54L15-DK and an ESP32-C6 Feather.
 - Version 0.1.0 tells about newer ones on the command line. The installer of 0.2.0 replaced 0.1.0, that of 0.3.0 replaced 0.2.0, and that of 0.3.1 replaced 0.3.0 without its window, as an update starts it. The settings stayed, and 0.3.1 opened. What 0.3.0 installed passed the checks of `test-board` on an ESP32-C6 Feather and an nRF54L15-DK.
 - [Updates](commands.md#newer-versions-of-blinkwright) from a server on the same computer, in the window and on the command line. A changed list was refused, and the version before came back when the installer failed or the new window did not open. A small program took the place of the installer. The first version that 0.3.1 installs by itself is 0.4.0, which was not tried yet.
@@ -103,6 +105,7 @@ The [roadmap](roadmap.md) has the work that is left, step by step. The nearest:
 
 ### Computer
 
+- [**New Window**](commands.md#opening-a-project) was tried with two boards only on macOS. On Windows and Linux, Blinkwright was started twice instead.
 - QEMU before version 10 stops at the first data breakpoint, so Blinkwright refuses it for Arm chips.
 - A build for an ESP32 ends with "SDK discovery timed out" if the search for ESP-IDF takes more than 45 seconds. Build again.
 - The installation of Zephyr on Windows failed once with `PermissionError`, while other programs used the computer. The second one worked.

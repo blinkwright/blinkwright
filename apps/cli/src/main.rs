@@ -1287,9 +1287,14 @@ fn find_tools() -> [(Tool, Option<PathBuf>); Tool::ALL.len()] {
 }
 
 fn packages(command: Option<PackagesCommand>, json: bool) -> Result<()> {
-    use client::packages::{list, size_name};
+    use client::{
+        lately,
+        packages::{list, size_name},
+    };
     if let Some(PackagesCommand::Remove { id }) = command {
-        let found = list(false).into_iter().find(|one| one.package.id == id);
+        let found = list(false, &lately::folders())
+            .into_iter()
+            .find(|one| one.package.id == id);
         tools::remove_package(&id).map_err(|why| why.to_string())?;
         if json {
             print_json(&serde_json::json!({ "removed": id }));
@@ -1301,7 +1306,7 @@ fn packages(command: Option<PackagesCommand>, json: bool) -> Result<()> {
         }
         return Ok(());
     }
-    let list = list(true);
+    let list = list(true, &lately::folders());
     if json {
         print_json(&list);
         return Ok(());
@@ -2649,6 +2654,7 @@ impl Session {
         let mut data: Vec<_> = data.into_iter().map(|data| data.watchpoint).collect();
         let before = data.clone();
         let mut changed = Vec::new();
+        let mut added = Vec::new();
         match command {
             Break::List => {}
             Break::Clear => {
@@ -2664,6 +2670,7 @@ impl Session {
                     let lines = files.entry(file.clone()).or_default();
                     lines.retain(|known| known.line != line);
                     lines.push(LineBreakpoint { line, rule });
+                    added.push((file.clone(), line, place));
                     changed.push(file);
                 }
             }
@@ -2708,11 +2715,27 @@ impl Session {
         let breakpoints = self.call(ListBreakpoints {})?;
         let watchpoints = self.call(ListWatchpoints {})?;
         let slots = self.call(GetSlots {})?;
+        // A script that waits for this stop would wait forever.
+        let has_no_code = |file: &Path, line: u32| {
+            let mut all = breakpoints.iter();
+            all.any(|one| {
+                one.file == file && one.line == line && one.state == BreakpointState::NoCode
+            })
+        };
+        let lost = added
+            .iter()
+            .find(|(file, line, _)| has_no_code(file, *line));
+        let result = lost.map_or(Ok(()), |(_, _, place)| {
+            Err(format!(
+                "{place} has no code, so the program never stops there. Choose a line with a \
+                 statement, or remove it with `blinkwright break remove {place}`"
+            ))
+        });
         if self.json {
             print_json(
                 &serde_json::json!({ "lines": breakpoints, "data": watchpoints, "slots": slots }),
             );
-            return Ok(());
+            return result;
         }
         for breakpoint in &breakpoints {
             print_line(&output::breakpoint(breakpoint));
@@ -2723,7 +2746,7 @@ impl Session {
         if let Some(slots) = slots {
             print_line(&output::slots(slots));
         }
-        Ok(())
+        result
     }
 
     fn get(&self, expressions: Vec<String>, frame: usize, format: Format) -> Result<()> {
@@ -2917,7 +2940,13 @@ impl Session {
                 }
             }
             PeripheralCommand::Find { text } => {
-                let found = self.call(FindRegisters { text })?;
+                let found = self.call(FindRegisters { text: text.clone() })?;
+                if found.is_empty() && !self.json {
+                    print_line(&format!(
+                        "No register has `{text}` in its name or description"
+                    ));
+                    return Ok(());
+                }
                 self.show(&found, |found| {
                     let line = |entry: &RegisterEntry| {
                         let (path, address) = (&entry.path, entry.address);

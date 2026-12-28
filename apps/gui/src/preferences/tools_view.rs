@@ -9,7 +9,7 @@ pub(crate) use starter::{StarterTools, Subject, starter_tools};
 
 use crate::{
     busy::{busy, working},
-    question::{Question, Tone},
+    question::{Question, Tone, error_note},
 };
 use std::{
     collections::HashMap,
@@ -32,7 +32,6 @@ use gpui_kit::{
         button::{Button, ButtonVariants as _},
         h_flex,
         menu::{DropdownMenu as _, PopupMenu, PopupMenuItem},
-        notification::Notification,
         progress::Progress,
         v_flex,
     },
@@ -47,7 +46,7 @@ use licence::{Answer, Licence};
 use super::{
     Preferences, change,
     controls::{heading, muted},
-    get, store,
+    get, projects, store,
     versions::copy_label,
 };
 
@@ -194,10 +193,12 @@ impl ToolsView {
     fn look(&mut self, cx: &mut Context<Self>) {
         let executor = cx.background_executor().clone();
         let measures_sdks = self.measures_sdks;
+        let projects = projects(cx);
         self.looking = cx.spawn(async move |this, cx| {
             for with_sizes in [false, true] {
+                let projects = projects.clone();
                 let looking = executor.spawn(async move {
-                    let mut found = list(false);
+                    let mut found = list(false, &projects);
                     if with_sizes {
                         measure(&mut found, |one| measures_sdks || one.is_program());
                     }
@@ -800,7 +801,7 @@ fn set_path(tool: Tool, path: Option<PathBuf>, window: &mut Window, cx: &mut App
                 tool.name()
             ),
         };
-        return window.push_notification(Notification::error(message), cx);
+        return window.push_notification(error_note(message), cx);
     }
     change(window, cx, |settings| {
         tools::choose(tool, path, &mut settings.tools)

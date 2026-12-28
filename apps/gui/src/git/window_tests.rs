@@ -134,6 +134,29 @@ fn files_and_lines_show_what_has_changed(cx: &mut TestAppContext) {
     assert!(kinds(&workbench, &cx).contains(&("src/main.c".into(), Kind::Modified)));
 }
 
+/// Two quick clicks at one place must not choose a file that moved there.
+#[gpui_kit::test]
+fn a_chosen_new_file_stays_where_it_is(cx: &mut TestAppContext) {
+    let project = repository("git-place");
+    for name in ["a.c", "b.c"] {
+        fs::write(project.file(name), "int fresh;\n").unwrap();
+    }
+    replace(&project, "motor.c", "#include", "// first\n#include");
+    let (workbench, mut cx) = open(&project, cx);
+    let titles =
+        |cx: &VisualTestContext| workbench.read_with(cx, |w, cx| w.git_panel.read(cx).titles());
+    let before = titles(&cx);
+    assert_eq!(before, [("Changes", 1), ("New files", 2)]);
+    run(&project, &["add", "src/b.c"]);
+    refresh(&workbench, &mut cx);
+    let kinds = kinds(&workbench, &cx);
+    assert!(
+        kinds.contains(&("src/b.c".into(), Kind::Added)),
+        "{kinds:?}"
+    );
+    assert_eq!(titles(&cx), before);
+}
+
 #[gpui_kit::test]
 fn commits_only_the_chosen_change(cx: &mut TestAppContext) {
     let project = repository("git-part");

@@ -10,7 +10,7 @@ use gpui_kit::{
 
 use crate::{
     files, git,
-    question::{Answer, Question, Tone},
+    question::{Answer, Question, Tone, error_note},
     workbench::{Side, Workbench},
 };
 
@@ -29,7 +29,7 @@ pub(crate) fn open_cubemx(window: &mut Window, cx: &mut App) {
     let started = program
         .and_then(|program| tools::start(&program).map_err(|error| storage::explain(&error)));
     if let Err(why) = started {
-        window.push_notification(Notification::error(why), cx);
+        window.push_notification(error_note(why), cx);
     }
 }
 
@@ -64,7 +64,7 @@ impl Workbench {
         } else {
             return true;
         };
-        window.push_notification(Notification::error(problem), cx);
+        window.push_notification(error_note(problem), cx);
         false
     }
 
@@ -86,7 +86,7 @@ impl Workbench {
                 program.display(),
                 storage::explain(&error)
             );
-            window.push_notification(Notification::error(text), cx);
+            window.push_notification(error_note(text), cx);
         }
     }
 
@@ -120,8 +120,9 @@ impl Workbench {
     }
 
     pub(crate) fn remember_application(&mut self, path: &Path, program: PathBuf) {
-        self.history.applications.insert(kind(path), program);
-        self.save_history();
+        self.change_history(|history| {
+            history.applications.insert(kind(path), program);
+        });
     }
 
     /// The file of CubeMX can lie beside the open folder.
@@ -140,7 +141,7 @@ impl Workbench {
             Some(file) => self.ask_to_generate(file, window, cx),
             None => {
                 let why = "This project has no .ioc or .ioc2 file of CubeMX.";
-                window.push_notification(Notification::error(why), cx);
+                window.push_notification(error_note(why), cx);
             }
         }
     }
@@ -153,7 +154,7 @@ impl Workbench {
     ) {
         let is_second = kind(&path) == "ioc2";
         if let Err(why) = client::cubemx::find_program(is_second) {
-            return window.push_notification(Notification::error(why), cx);
+            return window.push_notification(error_note(why), cx);
         }
         let program = if is_second {
             "STM32CubeMX2"
@@ -230,7 +231,7 @@ impl Workbench {
                         let count = git::count(done.changed.len(), "file");
                         Notification::success(format!("CubeMX has changed {count}."))
                     }
-                    Err(why) => Notification::error(why).autohide(false),
+                    Err(why) => error_note(why),
                 };
                 window.push_notification(note, cx);
                 if !kept.is_empty() {
@@ -260,7 +261,7 @@ impl Workbench {
         if self.session.read(cx).is_busy() {
             let why =
                 "Wait until the build or the debug session has ended, then change the drivers.";
-            return window.push_notification(Notification::error(why), cx);
+            return window.push_notification(error_note(why), cx);
         }
         if self.generating || !self.save_all(window, cx) {
             return;
@@ -305,7 +306,7 @@ impl Workbench {
                         }
                     }
                     Err(why) => {
-                        window.push_notification(Notification::error(why).autohide(false), cx);
+                        window.push_notification(error_note(why), cx);
                     }
                 }
                 cx.notify();

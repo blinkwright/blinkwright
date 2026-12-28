@@ -6,7 +6,9 @@ Both share an engine. See the [hardware log](hardware.md) for the combinations e
 
 Click a project on the start page, or choose it in **File → Open Recent**. You can also drop a folder on the window, and on macOS on the icon of the app in the Dock or in the Finder. A file that you drop opens in the editor. If there are unsaved changes, Blinkwright asks before it opens another project. To take a project out of the list, use the **×** beside it. The project stays on the disk.
 
-A window holds one project. To debug two boards at once, start Blinkwright a second time and open the other project there: each window has its own debug engine and its own probe. This was tried on Windows, with an ST-LINK and a J-Link. Change settings in one of the windows only, because the last one that saves them wins. A command for a new window is on the [roadmap](roadmap.md#1-editor).
+A window holds one project. To debug two boards at once, choose **File → New Window** (`Ctrl+Shift+N`, on a Mac `Cmd+Shift+N`), or **File → Open Recent → In a New Window**. Each window has its own debug engine and its own probe, so choose the probe of each project in its settings if several are connected. A project opens only once: if another window has it, that window comes to the front. If you drop several folders at once, the first opens here and each other one in a new window. See [decision 50](decisions.md#50-one-program-with-several-windows).
+
+All windows use the same settings. They are read again before each change is saved, so nothing is lost either if you start Blinkwright twice. **Quit** closes all windows, and asks first in each one that has unsaved text. [An update](#newer-versions-of-blinkwright) opens all projects again.
 
 The icon takes folders only in the app, which `cargo xtask app` makes. `open -a "target/Blinkwright.app" FOLDER` does the same.
 
@@ -874,7 +876,7 @@ Corrections come from clangd. Only those that change the open file are offered.
 
 A suggested function is written with its parameters, and the first one is selected. Type its value, and go to the next with Tab. After the last one, Tab goes behind the call. Only the name is written where the function is passed on, such as after `&`, or where its parentheses are there already.
 
-A problem in the text is explained when the pointer rests on it for a moment. The explanation goes away when you type or click. *Problems* lists all of them.
+A problem in the text is explained when the pointer rests on it for a moment. The explanation goes away when you type or click. *Problems* lists all of them, together with those of the last build. These move with their line while you edit, and disappear when you change it, until the next build tells whether it is right.
 
 The port and the speed above the serial text can be changed while the port is open. It then opens again with them, and the program on the board goes on. Some seconds after the last window or command of the project has ended, the port is free for other programs.
 
@@ -952,7 +954,7 @@ blinkwright halt
 blinkwright step [over|into|out|instruction]
 blinkwright run-to <file>:<line>
 blinkwright reset [--halt]
-blinkwright break add <file>:<line>... [--if <condition>] [--skip <n>] [--print <text>]
+blinkwright break add <file>:<line>... [--if <condition>] [--skip <n>] [--print <text>]    Fails if a line has no code
 blinkwright break data <expression> [--on change|write|read|any] [--if ...] [--skip ...] [--print ...]
 blinkwright break remove <file>:<line>|<variable>... | list | clear    `list` also tells how many places are free
 
@@ -984,7 +986,7 @@ blinkwright memory compare [<address> <file>]    The compiled program without an
 blinkwright peripheral list
 blinkwright peripheral read <peripheral>[.<register>]
 blinkwright peripheral find <text>          Registers by a part of their name or description
-blinkwright peripheral explain <code>       What `TIM2->CR1` or `TIM_CR1_CEN` means
+blinkwright peripheral explain <code>       What `TIM2->CR1`, `TIM_CR1_CEN` or `NRF_TIMER1->CC[0]` means
 blinkwright peripheral write <peripheral>.<register>[.<field>] <value>
 blinkwright log [--seconds <s>]             Text from the program over RTT, and from breakpoints that print
 blinkwright serial [--port <p>] [--baud <n>] [--format <f>] [--reset] [--seconds <s>]   Text over a serial port, both ways

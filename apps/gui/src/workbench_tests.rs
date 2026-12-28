@@ -69,7 +69,7 @@ pub(crate) fn open(
     start(Some(project.0.join("firmware/demo")), None, cx)
 }
 
-fn start(
+pub(crate) fn start(
     folder: Option<PathBuf>,
     history: Option<PathBuf>,
     cx: &mut TestAppContext,
@@ -97,7 +97,7 @@ fn start(
     (workbench.unwrap(), cx)
 }
 
-fn shortcut(key: &str) -> String {
+pub(crate) fn shortcut(key: &str) -> String {
     let main = if cfg!(target_os = "macos") {
         "cmd"
     } else {
@@ -106,7 +106,7 @@ fn shortcut(key: &str) -> String {
     format!("{main}-{key}")
 }
 
-fn focus_editor(workbench: &Entity<Workbench>, cx: &mut VisualTestContext) {
+pub(crate) fn focus_editor(workbench: &Entity<Workbench>, cx: &mut VisualTestContext) {
     cx.update(|window, cx| {
         let editor = workbench.read(cx).documents[0].editor.clone();
         editor.update(cx, |editor, cx| editor.focus(window, cx));
@@ -437,7 +437,7 @@ fn a_click_beside_the_line_sets_a_breakpoint(cx: &mut TestAppContext) {
 
 /// A project that runs the real demo program on the emulated chip. `None`
 /// without QEMU or without a build of the demo.
-fn debug_project(name: &str) -> Option<(Project, PathBuf)> {
+pub(crate) fn debug_project(name: &str) -> Option<(Project, PathBuf)> {
     let demo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../firmware/demo");
     let demo = dunce::canonicalize(demo).unwrap();
     let program = demo.join("build/motor-control.elf");
@@ -462,7 +462,7 @@ fn debug_project(name: &str) -> Option<(Project, PathBuf)> {
 }
 
 /// Lets the engine work, which lives on real threads, until something is true.
-fn wait(
+pub(crate) fn wait(
     workbench: &Entity<Workbench>,
     cx: &mut VisualTestContext,
     what: &str,
@@ -485,13 +485,13 @@ fn wait(
 
 /// Like `run_until_parked`, but it ends also while a program runs. Its samples
 /// can arrive faster than a slow computer draws them.
-fn settle(cx: &VisualTestContext) {
+pub(crate) fn settle(cx: &VisualTestContext) {
     let begin = Instant::now();
     while begin.elapsed() < Duration::from_millis(200) && cx.executor().tick() {}
 }
 
 /// Presses a key while the emulated chip can be running.
-fn press(cx: &mut VisualTestContext, key: &'static str) {
+pub(crate) fn press(cx: &mut VisualTestContext, key: &'static str) {
     let key = gpui_kit::Keystroke::parse(key);
     let key = key.unwrap();
     cx.update(|window, cx| window.dispatch_keystroke(key, cx));
@@ -3376,8 +3376,73 @@ fn the_terminal_gets_all_keys(cx: &mut TestAppContext) {
     workbench.read_with(&cx, |w, _| assert_eq!(w.modified().len(), 1));
 }
 
+/// Nobody clicks on the terminal again: it stays in view.
+#[gpui_kit::test]
+fn the_terminal_follows_to_the_next_project(cx: &mut TestAppContext) {
+    let project = Project::new("next-terminal");
+    let other = project.0.join("other");
+    fs::create_dir(&other).unwrap();
+    let (workbench, mut cx) = open(&project, cx);
+    let has_prompt = |w: &Workbench, cx: &gpui_kit::App| !w.shell.read(cx).text().trim().is_empty();
+    cx.simulate_keystrokes("alt-f12");
+    wait(&workbench, &mut cx, "a prompt", has_prompt);
+    cx.dispatch_action(crate::start::OpenRecent(other.clone()));
+    workbench.read_with(&cx, |w, _| assert_eq!(w.folder, Some(other)));
+    wait(&workbench, &mut cx, "the next prompt", has_prompt);
+}
+
+#[gpui_kit::test]
+fn what_one_project_needs_is_not_told_in_the_next(cx: &mut TestAppContext) {
+    let project = Project::new("old-needs");
+    let other = project.0.join("other");
+    fs::create_dir(&other).unwrap();
+    let (workbench, mut cx) = open(&project, cx);
+    let told = |cx: &mut VisualTestContext| {
+        cx.run_until_parked();
+        // It fades away.
+        cx.executor().advance_clock(Duration::from_secs(1));
+        cx.run_until_parked();
+        cx.update(|window, cx| window.notifications(cx).len())
+    };
+    workbench.update_in(&mut cx, |w, window, cx| {
+        w.tell_needs(&["Zephyr workspace".into()], window, cx);
+    });
+    assert_eq!(told(&mut cx), 1);
+    cx.dispatch_action(crate::start::OpenRecent(other));
+    assert_eq!(told(&mut cx), 0);
+}
+
+/// The demo has no channel for text that comes from outside.
+#[gpui_kit::test]
+fn a_line_that_the_program_cannot_get_is_kept(cx: &mut TestAppContext) {
+    let Some((project, _)) = debug_project("unsent-line") else {
+        return;
+    };
+    let (workbench, mut cx) = open(&project, cx);
+    cx.update(|window, cx| workbench.update(cx, |w, cx| w.run_or_halt(window, cx)));
+    wait(&workbench, &mut cx, "main", |w, cx| {
+        matches!(w.session.read(cx).state(), api::State::Halted(_))
+    });
+    cx.update(|window, cx| {
+        let bottom = workbench.read(cx).bottom.clone();
+        bottom.update(cx, |bottom, cx| {
+            bottom.select(Tab::Program, cx);
+            bottom.write_line("faster", window, cx);
+        });
+    });
+    press(&mut cx, "enter");
+    wait(&workbench, &mut cx, "the answer", |w, cx| {
+        w.bottom.read(cx).unsent(cx).1.is_some()
+    });
+    workbench.read_with(&cx, |w, cx| {
+        let (line, why) = w.bottom.read(cx).unsent(cx);
+        assert_eq!(line, "faster");
+        assert_eq!(why, Some("The program has no RTT input."));
+    });
+}
+
 /// Remembers folders of a project as opened before, the last one first.
-fn remember(project: &Project, folders: &[&str]) -> PathBuf {
+pub(crate) fn remember(project: &Project, folders: &[&str]) -> PathBuf {
     let path = project.0.join("settings/history.toml");
     let mut history = settings::History::default();
     for folder in folders.iter().rev() {
@@ -3400,6 +3465,7 @@ fn recent_menu(cx: &VisualTestContext) -> Vec<String> {
     });
     let names = recent.unwrap().items.into_iter().map(|item| match item {
         OwnedMenuItem::Action { name, .. } => name,
+        OwnedMenuItem::Submenu(menu) => menu.name.to_string(),
         _ => "-".into(),
     });
     names.collect()
@@ -3424,8 +3490,8 @@ fn starts_with_the_recent_projects(cx: &mut TestAppContext) {
     assert!(workbench.read_with(&cx, |w, _| w.folder.is_none()));
     let menu = recent_menu(&cx);
     assert!(menu[0].starts_with("demo — "), "{menu:?}");
-    assert_eq!(menu.len(), 5);
-    assert_eq!(menu[3..], ["-", "Clear This List"]);
+    assert_eq!(menu.len(), 6);
+    assert_eq!(menu[3..], ["-", "In a New Window", "Clear This List"]);
 
     // A folder that is not there changes nothing.
     let gone = project.0.join("gone");
@@ -3576,24 +3642,6 @@ fn edit_and_debug_stay_in_the_middle_of_the_window(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn tells_the_news_of_an_update_at_the_start(cx: &mut TestAppContext) {
-    let (_workbench, _first) = start(None, None, cx);
-    // As the program does it: before the window is complete.
-    let news = updates::News::Returned("9.0.0".into());
-    let window = cx.add_window(|window, cx| {
-        use gpui_kit::AppContext as _;
-        let view = cx.new(|cx| Workbench::new(None, None, window, cx));
-        crate::updating::start(Some(news), window, cx);
-        gpui_kit::component::Root::new(view, window, cx)
-    });
-    let mut cx = VisualTestContext::from_window(window.into(), cx);
-    // The clock stands still, so nobody asks GitHub.
-    cx.run_until_parked();
-    assert_eq!(cx.update(|window, cx| window.notifications(cx).len()), 1);
-}
-
-/// The board is not in the list by its name, so the family is shown instead.
-#[gpui_kit::test]
 fn a_new_project_takes_the_connected_board(cx: &mut TestAppContext) {
     let project = Project::new("connected-board");
     let (_workbench, mut cx) = open(&project, cx);
@@ -3628,6 +3676,143 @@ fn a_new_project_takes_the_connected_board(cx: &mut TestAppContext) {
     let (chosen, names) = find(family, &mut cx);
     assert_eq!(chosen, "", "Another board is connected than the chosen one");
     assert!(names.iter().any(|name| name == "STM32G474RE"), "{names:?}");
+}
+
+/// With two probes, the first debugging would have to ask.
+#[gpui_kit::test]
+fn a_new_project_remembers_the_probe_of_the_found_board(cx: &mut TestAppContext) {
+    let project = Project::new("found-probe");
+    let (_workbench, mut cx) = open(&project, cx);
+    let board = client::FoundTarget {
+        probe: "stlink:1".into(),
+        board: "NUCLEO-F401RE".into(),
+        chip: "STM32F401RE".into(),
+        search: "NUCLEO-F401RE".into(),
+        ..Default::default()
+    };
+    let other = client::FoundTarget {
+        probe: "jlink:2".into(),
+        chip: "nRF52832_xxAA".into(),
+        search: "nRF52832".into(),
+        ..Default::default()
+    };
+    let cases = [
+        ("only", vec![board.clone()], "auto"),
+        ("both", vec![board.clone(), other], "stlink:1"),
+    ];
+    for (name, found, expected) in cases {
+        let parent = Some(project.0.clone());
+        let wizard = cx.update(|window, cx| {
+            let start = crate::wizard::Start::New;
+            crate::wizard::open(start, parent, |_, _, _, _| {}, window, cx)
+        });
+        cx.run_until_parked();
+        wizard.update(&mut cx, |wizard, _| wizard.without_git());
+        let finder = wizard.read_with(&cx, |wizard, _| wizard.finder().clone());
+        finder.update(&mut cx, |finder, cx| {
+            finder.show(Ok(found), cx);
+            finder.pick(board.clone(), cx);
+        });
+        cx.run_until_parked();
+        for step in 0..3 {
+            cx.update(|window, cx| wizard.update(cx, |w, cx| w.next(window, cx)));
+            cx.run_until_parked();
+            if step == 1 {
+                cx.simulate_input(name);
+            }
+        }
+        cx.update(|window, cx| wizard.update(cx, |w, cx| w.create(false, window, cx)));
+        cx.run_until_parked();
+        let created = project::Project::load(&project.0.join(name)).unwrap();
+        assert_eq!(created.debug.probe, expected, "{name}");
+        assert_eq!(created.target.chip, "STM32F401RE");
+    }
+}
+
+/// Who looked elsewhere would believe that the button did nothing.
+#[gpui_kit::test]
+fn an_error_stays_until_the_next_attempt_works(cx: &mut TestAppContext) {
+    use crate::debug::SessionEvent;
+    let project = Project::new("errors-stay");
+    let (workbench, mut cx) = open(&project, cx);
+    let session = workbench.read_with(&cx, |w, _| w.session.clone());
+    let tell = |event, cx: &mut VisualTestContext| {
+        session.update(cx, |_, cx| cx.emit(event));
+        cx.run_until_parked();
+        // Others leave after 5 seconds.
+        for _ in 0..10 {
+            cx.executor().advance_clock(Duration::from_secs(1));
+            cx.run_until_parked();
+        }
+        cx.update(|window, cx| window.notifications(cx).len())
+    };
+    let failed = |why: &str| SessionEvent::Failed(why.into());
+    assert_eq!(tell(failed("The probe is in use"), &mut cx), 1);
+    assert_eq!(tell(failed("The probe is in use"), &mut cx), 1);
+    assert_eq!(tell(failed("Choose a probe"), &mut cx), 1);
+    // The engine also says that no chip is connected, before or after that.
+    assert_eq!(tell(SessionEvent::Place, &mut cx), 1);
+    assert_eq!(tell(SessionEvent::Written, &mut cx), 0);
+
+    assert_eq!(tell(failed("Choose a probe"), &mut cx), 1);
+    session.update(&mut cx, |session, cx| {
+        let place = api::Location {
+            file: project.0.join("main.c"),
+            line: 1,
+        };
+        session.show_stop(place, cx);
+    });
+    assert_eq!(tell(SessionEvent::Place, &mut cx), 0);
+}
+
+/// The bar keeps the focus by place. With one tab less, Enter opened another one
+/// than the one that had it.
+#[gpui_kit::test]
+fn a_tab_that_leaves_does_not_move_the_focus_to_another(cx: &mut TestAppContext) {
+    use crate::debug::Tab;
+    let project = Project::new("tab-focus");
+    let (workbench, mut cx) = open(&project, cx);
+    let bottom = workbench.read_with(&cx, |w, _| w.bottom.clone());
+    workbench.update(&mut cx, |w, cx| w.set_mode(super::Mode::Debug, cx));
+    // It is there only for programs with threads, or while it is open.
+    bottom.update(&mut cx, |bottom, cx| bottom.select(Tab::Threads, cx));
+    cx.run_until_parked();
+    let bar = bottom.read_with(&cx, |bottom, _| bottom.tab_focus().clone());
+    cx.update(|window, cx| bar.focus(window, cx));
+    cx.simulate_keystrokes("tab");
+    cx.run_until_parked();
+    let focus = |cx: &mut VisualTestContext| {
+        cx.update(|window, cx| (bar.contains_focused(window, cx), bar.is_focused(window)))
+    };
+    assert_eq!(focus(&mut cx), (true, false), "a tab has the focus");
+    bottom.update(&mut cx, |bottom, cx| bottom.select(Tab::Program, cx));
+    cx.run_until_parked();
+    assert_eq!(focus(&mut cx), (true, true));
+    // The same tabs as before leave the focus alone.
+    cx.simulate_keystrokes("tab");
+    bottom.update(&mut cx, |bottom, cx| bottom.select(Tab::Serial, cx));
+    cx.run_until_parked();
+    assert_eq!(focus(&mut cx), (true, false));
+}
+
+/// A screen reader finds the lines of the lists, and can choose one.
+#[gpui_kit::test]
+fn a_screen_reader_can_choose_a_chip(cx: &mut TestAppContext) {
+    let project = Project::new("screen-reader");
+    let (_workbench, mut cx) = open(&project, cx);
+    cx.simulate_accessibility_activation();
+    cx.update(|window, cx| {
+        let start = crate::wizard::Start::New;
+        crate::wizard::open(start, None, |_, _, _, _| {}, window, cx);
+    });
+    cx.run_until_parked();
+    cx.simulate_input("stm32f401re");
+    cx.run_until_parked();
+    let tree = cx.update(|window, _| window.debug_a11y_tree_json().unwrap());
+    for name in ["STM32F401RE", "NUCLEO-F401RE", "All"] {
+        assert!(tree.contains(&format!("\"{name}\"")), "{name} in {tree}");
+    }
+    assert!(tree.to_lowercase().contains("radio"), "{tree}");
 }
 
 #[gpui_kit::test]

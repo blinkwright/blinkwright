@@ -2,7 +2,10 @@
 //! Espressif publish one by one.
 //! Those of STM32 chips come with ST's tools.
 
-use std::{fs, io, path::PathBuf};
+use std::{
+    fs, io,
+    path::{Path, PathBuf},
+};
 
 use crate::install::{Download, fetch};
 
@@ -184,10 +187,10 @@ fn find(chip: &str) -> Option<Download> {
 pub fn download_registers(chip: &str) -> Option<io::Result<PathBuf>> {
     let download = find(chip)?;
     let folder = settings::folder()?.join("registers");
-    let path = folder.join(download.url.rsplit('/').next()?);
-    if path.is_file() {
+    if let Some(path) = kept_in(&folder, chip) {
         return Some(Ok(path));
     }
+    let path = folder.join(download.url.rsplit('/').next()?);
     let part = folder.join(format!("{}.part", std::process::id()));
     let result = fs::create_dir_all(&folder)
         .and_then(|()| fetch(&download, &part, |_| true))
@@ -196,9 +199,31 @@ pub fn download_registers(chip: &str) -> Option<io::Result<PathBuf>> {
     Some(result.map(|()| path))
 }
 
+/// What [`download_registers`] has brought before.
+pub fn downloaded_registers(chip: &str) -> Option<PathBuf> {
+    kept_in(&settings::folder()?.join("registers"), chip)
+}
+
+fn kept_in(folder: &Path, chip: &str) -> Option<PathBuf> {
+    let path = folder.join(find(chip)?.url.rsplit('/').next()?);
+    path.is_file().then_some(path)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_file_is_downloaded_once() {
+        let folder = std::env::temp_dir().join(format!("blinkwright-svd-{}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        assert_eq!(kept_in(&folder, "nRF52832_xxAA"), None);
+        let file = folder.join("nrf52.svd");
+        fs::write(&file, "").unwrap();
+        assert_eq!(kept_in(&folder, "nRF52832_xxAA"), Some(file));
+        assert_eq!(kept_in(&folder, "nRF52840_xxAA"), None);
+        fs::remove_dir_all(&folder).unwrap();
+    }
 
     #[test]
     fn finds_the_file_of_a_chip() {

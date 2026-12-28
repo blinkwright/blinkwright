@@ -35,7 +35,7 @@ pub(super) fn first(entries: &[Entry<Target>], found: &Found, projects: &[PathBu
 fn recent(entries: &[Entry<Target>], projects: &[PathBuf]) -> Vec<String> {
     let known: HashSet<&str> = entries.iter().map(|entry| entry.key.as_str()).collect();
     let mut keys = Vec::new();
-    for key in projects.iter().filter_map(|folder| target_of(folder)) {
+    for (_, key) in client::lately::ask(projects, target_of) {
         if known.contains(key.as_str()) && !keys.contains(&key) {
             keys.push(key);
         }
@@ -224,8 +224,20 @@ mod tests {
             fs::write(project.join(project::FILE_NAME), text).unwrap();
         }
         let found = Found::default();
-        let first = first(&target::entries(&found), &found, &projects);
+        let entries = target::entries(&found);
+        let recent = || first(&entries, &found, &projects).swap_remove(0);
+        assert_eq!(recent().1, ["stm32f401re"]);
+        // macOS holds the reader of a project on the desktop until the user has
+        // answered. The boards are shown all the same.
+        #[cfg(unix)]
+        {
+            let held = projects[1].join(project::FILE_NAME);
+            fs::remove_file(&held).unwrap();
+            let made = std::process::Command::new("mkfifo").arg(&held).status();
+            assert!(made.unwrap().success());
+            assert_eq!(recent().1, ["stm32f401re"]);
+            fs::write(&held, "").unwrap();
+        }
         fs::remove_dir_all(&folder).unwrap();
-        assert_eq!(first[0].1, ["stm32f401re"]);
     }
 }

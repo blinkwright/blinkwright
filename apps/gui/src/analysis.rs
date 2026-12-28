@@ -1,6 +1,7 @@
 //! Looks for mistakes with clang-tidy or Cppcheck, and lists them with the other problems.
 
 use crate::busy::working;
+use crate::question::error_note;
 use std::{
     fs,
     path::Path,
@@ -18,7 +19,6 @@ use gpui_kit::{
         ActiveTheme as _, Disableable as _, IconName, Sizable as _, WindowExt as _,
         button::{Button, ButtonVariants as _},
         h_flex,
-        notification::Notification,
     },
     *,
 };
@@ -133,7 +133,7 @@ impl Workbench {
                         this.set_mode(Mode::Edit, cx);
                     }
                     Err(_) if stop.load(Ordering::Acquire) => {}
-                    Err(why) => window.push_notification(Notification::error(why), cx),
+                    Err(why) => window.push_notification(error_note(why), cx),
                 }
                 cx.notify();
             })
@@ -145,8 +145,7 @@ impl Workbench {
 
     /// Those of the last build, then those of the analysis.
     pub fn found_problems(&self, cx: &App) -> Vec<Problem> {
-        let build = self.session.read(cx).last_build();
-        let build = build.into_iter().flat_map(|report| &report.problems);
+        let build = self.session.read(cx).problems().now().iter();
         build.chain(self.analysis.problems()).cloned().collect()
     }
 

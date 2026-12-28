@@ -400,6 +400,9 @@ impl<T: 'static> List<T> {
                 let name = maker.clone().unwrap_or("All manufacturers".into());
                 h_flex()
                     .id(("maker", index))
+                    .role(Role::RadioButton)
+                    .aria_label(name.clone())
+                    .aria_toggled(is_chosen.into())
                     .flex_none()
                     .h(px(28.))
                     .px_2()
@@ -474,6 +477,10 @@ fn line<T>(row: usize, entry: &Entry<T>, is_chosen: bool, cx: &App) -> Stateful<
     let about = entry.about.clone();
     h_flex()
         .id(("target", row))
+        .role(Role::RadioButton)
+        .aria_label(entry.name.clone())
+        .aria_description(about.clone())
+        .aria_toggled(is_chosen.into())
         .w_full()
         .h(ROW)
         .px_3()

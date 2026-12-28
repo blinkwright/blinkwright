@@ -28,7 +28,7 @@ use crate::{
         controls::muted,
         versions::{Pick, drivers_menu, versions_menu},
     },
-    question::{Tone, notice},
+    question::{Tone, error_note, notice},
 };
 
 /// What the packages of a section have in common for the user.
@@ -342,7 +342,7 @@ impl PackagesView {
                 Ok(()) => Notification::info(
                     "In STM32CubeMX, choose Help → Manage embedded software packages.",
                 ),
-                Err(why) => Notification::error(why),
+                Err(why) => error_note(why),
             };
             window.push_notification(note, cx);
         };

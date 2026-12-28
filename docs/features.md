@@ -2,7 +2,7 @@
 
 # Features
 
-**207 of 222 done**, 9 in preview. The order of work is in the [roadmap](roadmap.md).
+**208 of 222 done**, 9 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -12,12 +12,12 @@
 
 ## Files and workspace
 
-15 of 17 done
+16 of 17 done
 
 | Function | Status | Step |
 | --- | --- | --- |
 | Open any folder, with a list of recent ones | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
-| Several projects at once, each in a window of its own<br><sub>Works if Blinkwright is started twice: a NUCLEO-F401RE and an nRF54L15-DK were debugged at the same time on Windows. A command for it is missing, and the windows do not share changed settings yet</sub> | ○ Planned | Editor |
+| Several projects at once, each in a window of its own<br><sub>An nRF52-DK and a NUCLEO-C5A3ZG were debugged at the same time in two windows on macOS. On Windows and Linux two boards were tried only with Blinkwright started twice</sub> | [● Done](../apps/gui/src/windows_tests.rs) | Editor |
 | Page of a project without open files, with its files in Edit and the ways to start in Debug | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
 | Start page with the logo and the recent projects, also in File → Open Recent | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
 | Open a folder by dropping it on the window or, on macOS, on the icon of the app | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
@@ -302,7 +302,7 @@
 
 | Function | Status | Step |
 | --- | --- | --- |
-| Tell about a newer version once a day or on request, with a switch in the settings | [● Done](../apps/gui/src/workbench_tests.rs) | Automatic updates |
+| Tell about a newer version once a day or on request, with a switch in the settings | [● Done](../apps/gui/src/windows_tests.rs) | Automatic updates |
 | Download a newer version in the background and check its signature, on macOS | [● Done](../crates/updates/src/package.rs) | Automatic updates |
 | Replace the window, the command line and the engine together at a restart, and bring the previous version back if the new one does not start, on macOS | [● Done](../crates/engine/src/worker.rs) | Automatic updates |
 | Installer for Windows, without an administrator<br><sub>Installed, started, installed again and removed on a Windows machine of GitHub and on a computer with Windows 11, where it then tested real boards. Not signed yet, so Windows warns</sub> | [● Done](../assets/windows/try-installer.ps1) | Automatic updates |

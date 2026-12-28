@@ -98,11 +98,23 @@ impl Device {
 }
 
 impl Peripheral {
+    /// Also `CR1` for TIM_CR1 of TIM2.
     pub fn register(&self, name: &str) -> Result<&Register> {
-        self.registers
-            .iter()
-            .find(|register| register.name.eq_ignore_ascii_case(name))
+        let named = |register: &&Register| register.name.eq_ignore_ascii_case(name);
+        let in_code = |register: &&Register| self.name_in_code(register).eq_ignore_ascii_case(name);
+        let mut all = self.registers.iter();
+        all.clone()
+            .find(named)
+            .or_else(|| all.find(in_code))
             .ok_or_else(|| Error(format!("{} has no register `{name}`", self.name)))
+    }
+
+    /// ST calls a register of the STM32C5 TIM_CR1 in its description, and CR1 in
+    /// its headers.
+    pub fn name_in_code<'a>(&self, register: &'a Register) -> &'a str {
+        let parts = register.name.split_once('_');
+        let short = parts.filter(|(kind, rest)| self.name.starts_with(kind) && !rest.is_empty());
+        short.map_or(&register.name, |(_, rest)| rest)
     }
 }
 

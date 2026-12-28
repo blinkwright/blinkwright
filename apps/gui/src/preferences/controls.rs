@@ -112,8 +112,15 @@ pub fn option(
 ) -> Stateful<Div> {
     let theme = cx.theme();
     let (hover, primary) = (theme.sidebar_accent, theme.primary);
+    let name = name.into();
     h_flex()
         .id(id)
+        .role(Role::RadioButton)
+        .aria_label(name.clone())
+        .aria_toggled(chosen.into())
+        .when_some(description.clone(), |line, text| {
+            line.aria_description(text)
+        })
         .flex_none()
         .min_h(px(34.))
         .px_3()
@@ -131,7 +138,7 @@ pub fn option(
                 .flex_1()
                 .overflow_hidden()
                 .text_sm()
-                .child(div().truncate().child(name.into()))
+                .child(div().truncate().child(name))
                 .children(description.map(|text| muted(text, cx).truncate())),
         )
         .on_click(move |_, window, cx| choose(window, cx))
@@ -193,6 +200,9 @@ pub fn nav_item(
     );
     h_flex()
         .id(id)
+        .role(Role::Tab)
+        .aria_label(name)
+        .aria_selected(chosen)
         .h(px(30.))
         .px_2()
         .gap_2()

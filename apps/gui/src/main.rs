@@ -61,6 +61,7 @@ mod tests_view;
 mod turns;
 mod updating;
 mod vendor_tools;
+mod windows;
 mod wizard;
 mod workbench;
 mod zephyr_help;
@@ -69,13 +70,13 @@ use std::{env, path::PathBuf, time::Duration};
 
 use gpui_kit::{
     component::{
-        Theme, ThemeMode, ThemeRegistry, TitleBar,
+        Theme, ThemeMode, ThemeRegistry,
         input::{self, CursorBlink},
     },
     *,
 };
 use palette::NamedAction;
-use workbench::Workbench;
+use windows::{MinimizeWindow, NewWindow, ZoomWindow};
 
 actions!(
     blinkwright,
@@ -308,6 +309,7 @@ const COMMANDS: &[NamedAction] = &[
         Box::new(OpenProjectSettings)
     }),
     ("Set up step by step", || Box::new(OpenGuide)),
+    ("New window, for another project", || Box::new(NewWindow)),
     ("Quit", || Box::new(Quit)),
 ];
 
@@ -351,65 +353,17 @@ fn main() {
             }
         })
         .detach();
-
-        let initial_size = size(px(1440.), px(900.));
-        #[cfg(feature = "measure")]
-        let initial_size = if env::var_os("BLINKWRIGHT_COMPACT").is_some() {
-            size(px(960.), px(600.))
-        } else {
-            initial_size
-        };
-        let bounds = Bounds::centered(None, initial_size, cx);
-        let options = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(bounds)),
-            window_min_size: Some(size(px(960.), px(600.))),
-            // Linux finds the name and the icon with it, see `xtask/src/package`.
-            app_id: Some("com.blinkwright.app".into()),
-            // Covered windows are not drawn, so a measured one stays on top.
-            #[cfg(feature = "measure")]
-            kind: WindowKind::PopUp,
-            ..TitleBar::window_options()
-        };
-        gpui_kit::open_window(options, cx, move |window, cx| {
-            let history = config.map(|c| c.join("history.toml"));
-            let workbench = cx.new(|cx| Workbench::new(folder, history, window, cx));
-            ask_before_closing(&workbench, window, cx);
-            start::open_from_the_system(dropped, &workbench, window, cx);
-            preferences::apply_theme(window, cx);
-            if env::var_os("BLINKWRIGHT_MEASURE").is_none() {
-                updating::start(updates::news(), window, cx);
-            }
-            #[cfg(feature = "measure")]
-            measure::start(&workbench, window, cx);
-            workbench
-        })
-        .detach_and_log_err(cx);
-        cx.activate(true);
-    });
-}
-
-fn ask_before_closing(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
-    let view = workbench.downgrade();
-    window.on_window_should_close(cx, move |window, cx| {
-        updating::forget_restart(cx);
-        view.update(cx, |this, cx| this.window_may_close(window, cx))
-            .unwrap_or(true)
-    });
-    // Works also while a panel outside the workbench has the focus.
-    let (view, window) = (workbench.downgrade(), window.window_handle());
-    cx.on_action(move |_: &Quit, cx| {
-        let view = view.clone();
-        cx.defer(move |cx| {
-            let closed = window.update(cx, |_, window, cx| {
-                let asked = view.update(cx, |this, cx| this.close_window(window, cx));
-                if asked.is_err() {
-                    window.remove_window();
-                }
-            });
-            if closed.is_err() {
-                cx.quit();
-            }
-        });
+        let history = config.map(|c| c.join("history.toml"));
+        let others = windows::closed_by_an_update(history.as_deref());
+        windows::init(history, cx);
+        windows::open_from_the_system(dropped, cx);
+        windows::open(folder, cx);
+        for folder in others {
+            windows::open(Some(folder), cx);
+        }
+        if env::var_os("BLINKWRIGHT_MEASURE").is_none() {
+            updating::start(updates::news(), cx);
+        }
     });
 }
 
@@ -423,7 +377,7 @@ fn menus(recent: Menu, misra: bool) -> Vec<Menu> {
             MenuItem::action("Choose MISRA C Rules…", ChooseMisraRules),
         ]
     });
-    vec![
+    let mut menus = vec![
         Menu::new("Blinkwright").items([
             MenuItem::action("Check for Updates…", CheckForUpdates),
             MenuItem::action("Settings…", OpenSettings),
@@ -434,6 +388,7 @@ fn menus(recent: Menu, misra: bool) -> Vec<Menu> {
         Menu::new("File").items([
             MenuItem::action("New Project…", NewProject),
             MenuItem::action("New File…", NewFile),
+            MenuItem::action("New Window", NewWindow),
             MenuItem::action("Open Folder…", OpenFolder),
             MenuItem::submenu(recent),
             MenuItem::action("Go to File or Command…", QuickOpen),
@@ -555,7 +510,15 @@ fn menus(recent: Menu, misra: bool) -> Vec<Menu> {
             MenuItem::action("Remove All Breakpoints", ClearBreakpoints),
             MenuItem::action("Watch the Selected Variable", WatchSelection),
         ]),
-    ]
+    ];
+    // macOS adds the list of the windows to a menu with this name.
+    if cfg!(target_os = "macos") {
+        menus.push(Menu::new("Window").items([
+            MenuItem::action("Minimize", MinimizeWindow),
+            MenuItem::action("Zoom", ZoomWindow),
+        ]));
+    }
+    menus
 }
 
 fn load_theme(cx: &mut App) {
@@ -630,6 +593,9 @@ fn bind_keys(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new(main_key!("o"), OpenFolder, None),
         KeyBinding::new(main_key!("n"), NewFile, None),
+        KeyBinding::new(main_key!("shift-n"), NewWindow, None),
+        #[cfg(target_os = "macos")]
+        KeyBinding::new("cmd-m", MinimizeWindow, None),
         KeyBinding::new(main_key!("s"), Save, None),
         KeyBinding::new(main_key!("alt-s"), SaveAll, None),
         KeyBinding::new(main_key!("p"), QuickOpen, None),

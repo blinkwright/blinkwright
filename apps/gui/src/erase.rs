@@ -7,7 +7,7 @@ use gpui_kit::{
 };
 
 use crate::{
-    question::{Answer, Question, Tone},
+    question::{Answer, Question, Tone, error_note},
     workbench::Workbench,
 };
 
@@ -101,9 +101,7 @@ impl Workbench {
                     let shown = handle.update(cx, |_, window, cx| {
                         let note = match result {
                             Ok(()) => Notification::success("The flash is empty."),
-                            Err(failure) => {
-                                Notification::error(crate::debug::sentence(&failure.message))
-                            }
+                            Err(failure) => error_note(crate::debug::sentence(&failure.message)),
                         };
                         window.push_notification(note, cx);
                     });

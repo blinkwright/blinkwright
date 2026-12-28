@@ -9,7 +9,7 @@ One small program for the [tests on real boards](../../docs/hardware.md): two in
 | `f031k6` | NUCLEO-F031K6 |
 | `f746g-disco` | STM32F746G-DISCO, with both caches on |
 | `f746g-disco-qspi` | STM32F746G-DISCO. Not the common program: it names the flash memory beside the chip, and runs a function there. Writes one empty sector at `0x90F00000` |
-| `c5a3zg` | NUCLEO-C5A3ZG. Built, but not run on the board yet |
+| `c5a3zg` | NUCLEO-C5A3ZG |
 | `nrf52dk` | Nordic nRF52-DK (nRF52832) |
 | `nrf54l15dk` | Nordic nRF54L15-DK. A project of Zephyr that does the same, with threads and without SWO |
 | `pico` | Raspberry Pi Pico with an RP2040. Uses the Pico SDK. The serial port is at GP0 and GP1. At a J-Link with 20 pins, GP0 goes to pin 17 and GP1 to pin 5 |

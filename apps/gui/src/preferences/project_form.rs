@@ -6,7 +6,7 @@ mod parts;
 mod target;
 
 use crate::busy::busy;
-use crate::question::{self, Tone};
+use crate::question::{self, Tone, error_note};
 use api::{
     BoardEntry, BuildProfile, ChipEntry, Failure, Interface, KeepRadio, ListBoards,
     ListBuildProfiles, ListChips, ListFlashLoaders, ListPorts, ListProbes, LoaderEntry, PortEntry,
@@ -18,7 +18,6 @@ use gpui_kit::{
         button::{Button, ButtonVariants as _},
         h_flex,
         input::{Input, InputEvent, InputState},
-        notification::Notification,
         v_flex,
     },
     prelude::FluentBuilder as _,
@@ -549,7 +548,7 @@ impl ProjectForm {
                 let shown = window.update(cx, |_, window, cx| match result {
                     Ok(_) => project.update(cx, |file, cx| file.reload(cx)),
                     Err(failure) => {
-                        window.push_notification(Notification::error(failure.message), cx);
+                        window.push_notification(error_note(failure.message), cx);
                     }
                 });
                 shown.ok();
@@ -618,10 +617,9 @@ impl ProjectForm {
                                             input.set_value(build.program, window, cx)
                                         });
                                     }
-                                    Err(failure) => window.push_notification(
-                                        Notification::error(failure.message),
-                                        cx,
-                                    ),
+                                    Err(failure) => {
+                                        window.push_notification(error_note(failure.message), cx)
+                                    }
                                 })
                                 .ok();
                         },

@@ -294,11 +294,8 @@ impl MemoryView {
 
     /// Shows a short message. There is no window in answers of the engine.
     pub(super) fn tell(&mut self, text: &str, cx: &mut Context<Self>) {
-        let text = super::session::sentence(text);
+        let (text, window) = (super::session::sentence(text), self.window);
         cx.defer(move |cx| {
-            let Some(window) = cx.active_window().or_else(|| cx.windows().first().copied()) else {
-                return;
-            };
             window
                 .update(cx, |_, window, cx| {
                     window.push_notification(Notification::info(text), cx);

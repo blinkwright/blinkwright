@@ -19,7 +19,7 @@ use futures_channel::{mpsc, oneshot};
 use gpui_kit::*;
 
 use super::{text::Text, traces::Traces, tree::Tree};
-use crate::{breakpoints::Breakpoints, project_file::ProjectFile};
+use crate::{breakpoints::Breakpoints, problems::Built, project_file::ProjectFile};
 
 /// Wanted samples per second. The probe decides what is possible.
 const WATCH_RATE: u32 = 1000;
@@ -73,6 +73,8 @@ pub struct Session {
     /// How far the update of a device is, or was at the end.
     updating: Option<api::UpdateProgress>,
     last_build: Option<BuildReport>,
+    /// Its problems, which follow their lines.
+    problems: Built,
     /// A step or a similar action is on its way, and the old values stay
     /// visible to avoid flicker.
     moving: bool,
@@ -140,6 +142,7 @@ impl Session {
             opening_serial: 0,
             updating: None,
             last_build: None,
+            problems: Built::default(),
             moving: false,
             changes: 0,
             own_number: None,
@@ -177,6 +180,11 @@ impl Session {
         &self.state
     }
 
+    /// The program runs, or stands still under the eyes of the debugger.
+    pub fn is_connected(&self) -> bool {
+        matches!(self.state, State::Running | State::Halted(_))
+    }
+
     pub fn stop(&self) -> Option<&Stop> {
         match &self.state {
             State::Halted(stop) => Some(stop),
@@ -210,7 +218,7 @@ impl Session {
 
     #[cfg(test)]
     pub fn show_build(&mut self, report: BuildReport, cx: &mut Context<Self>) {
-        self.last_build = Some(report.clone());
+        self.remember_build(&report);
         cx.emit(SessionEvent::Built(report));
     }
 
@@ -231,6 +239,21 @@ impl Session {
 
     pub fn last_build(&self) -> Option<&BuildReport> {
         self.last_build.as_ref()
+    }
+
+    fn remember_build(&mut self, report: &BuildReport) {
+        self.problems = Built::new(&report.problems);
+        self.last_build = Some(report.clone());
+    }
+
+    /// Of the last build, in the text as it is now.
+    pub fn problems(&self) -> &Built {
+        &self.problems
+    }
+
+    pub fn text_changed(&mut self, path: &Path, text: &str, cx: &mut Context<Self>) {
+        self.problems.follow(path, text);
+        cx.notify();
     }
 
     pub fn frame(&self) -> usize {
@@ -259,6 +282,7 @@ impl Session {
             self.folder = folder;
             self.lost();
             self.last_build = None;
+            self.problems = Built::default();
             self.building = false;
             self.other_build = false;
             self.writing = false;
@@ -504,7 +528,7 @@ impl Session {
             Event::Building => self.other_build = true,
             Event::Built(report) => {
                 self.other_build = false;
-                self.last_build = Some(report.clone());
+                self.remember_build(&report);
                 // A failure of somebody else must not move the user to another file.
                 if report.success {
                     cx.emit(SessionEvent::Built(report));
@@ -844,7 +868,7 @@ impl Session {
                 match result {
                     Ok(report) => {
                         let success = report.success;
-                        this.last_build = Some(report.clone());
+                        this.remember_build(&report);
                         cx.emit(SessionEvent::Built(report));
                         if success {
                             // Edits moved them without telling the engine.
@@ -1083,8 +1107,17 @@ impl Session {
         );
     }
 
-    pub fn send_text(&mut self, text: String, cx: &mut Context<Self>) {
-        self.tell(SendLog { text }, cx);
+    /// Tells why the program did not get the text, if so.
+    pub fn send_text(
+        &mut self,
+        text: String,
+        then: impl FnOnce(Option<String>, &mut Context<Self>) + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        let then = |_: &mut Self, result: Result<_, Failure>, cx: &mut Context<Self>| {
+            then(result.err().map(|why| sentence(&why.message)), cx);
+        };
+        self.ask(SendLog { text }, then, cx);
     }
 
     /// Gives the chip back before the window closes.

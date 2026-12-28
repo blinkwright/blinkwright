@@ -152,6 +152,11 @@ The interface is what makes Blinkwright better than other IDEs, so clarity comes
 - A hidden dialog still has its `debug_bounds`, only its content has none. Tests that look whether a dialog is seen ask for something inside it.
 - The help of the editor under the pointer lies above dialogs, also if its answer comes late. `Opened` in `apps/gui/src/pages.rs` closes it.
 - Zephyr 4.4 and older hide the binding of a node as `_binding`. `binding` in `crates/engine/src/devicetree/read.py` reads both. Try changes of this file with a project of the nRF Connect SDK too.
+- `tree` of the component library keeps the functions that draw its lines. With a strong handle of the window in them, both hold each other, and a closed window stays in memory with its clangd and its terminals. `a_closed_window_leaves_nothing` in `apps/gui/src/windows_tests.rs` finds such circles: add a new page there. The menu of an `Editor` is kept by its text in the same way, and held clangd after its window was gone. `GPUI_LEAK_DETECTION=1 LEAK_BACKTRACE=1` tells how many handles are left.
+- The test platform of GPUI does not bring a new window to the front, only `activate_window` does.
+- While macOS asks whether a program may read the Desktop, each access of it waits, also of a program that nobody looks at. So never read the files of recent projects before a page can be used, and give tests their own history: `preferences::projects`.
+- ST's description of the STM32C5 names registers with their peripheral, such as `TIM_CR1`, and its headers without, as `CR1`. See `name_in_code` in `crates/peripherals/src/lib.rs`.
+- The bar of tabs of the component library remembers which one has the focus by its place, not its name. If a tab before it disappears, the next key changes to another. See `Tabs` in `apps/gui/src/debug/bottom.rs`.
 - `InputState::set_value` tells nobody that the text changed. Tests that search type the text with `simulate_input`.
 - In files that import `gpui_kit::*`, tests with `use super::*` fail with "recursion limit reached". Name what the test needs.
 - Tests of the window need `cx.executor().allow_parking()`. Keys with `secondary-` crash, so use `main_key!`.

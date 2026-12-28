@@ -77,7 +77,16 @@ fn code_at(line: &str, place: usize) -> Option<&str> {
         })
     };
     let end = line.get(place..)?.find(|c| !word(c));
-    let end = end.map_or(line.len(), |length| place + length);
+    let mut end = end.map_or(line.len(), |length| place + length);
+    // One of several equal registers, such as `CC[0]`.
+    if let Some((index, _)) = line[end..]
+        .strip_prefix('[')
+        .and_then(|it| it.split_once(']'))
+        && !index.is_empty()
+        && index.bytes().all(|digit| digit.is_ascii_digit())
+    {
+        end += index.len() + 2;
+    }
     let begin = start(place);
     let before = &line[..begin];
     let base = before
@@ -204,6 +213,13 @@ mod tests {
         for place in 0..=line.len() {
             code_at(line, place);
         }
+        let line = "NRF_TIMER1->CC[0] = NRF_TIMER1->CC[i]; NRF_P0->PIN_CNF[13";
+        assert_eq!(code_at(line, 13), Some("NRF_TIMER1->CC[0]"));
+        assert_eq!(code_at(line, 33), Some("NRF_TIMER1->CC"));
+        assert_eq!(
+            code_at(line, line.find("PIN").unwrap()),
+            Some("NRF_P0->PIN_CNF")
+        );
     }
 
     #[test]

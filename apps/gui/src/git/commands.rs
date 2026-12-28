@@ -22,7 +22,7 @@ use crate::{
     dialogs::{self, Field},
     files,
     palette::file_name,
-    question::{Answer, Question, Tone},
+    question::{Answer, Question, Tone, error_note},
     workbench::{Mode, Sheet, Side, Workbench},
 };
 
@@ -150,9 +150,7 @@ impl Workbench {
         if let Some(hint) = hint(action, &text) {
             text = format!("{hint}\n\n{text}");
         }
-        let note = Notification::error(text)
-            .title(action.failed())
-            .autohide(false);
+        let note = error_note(text).title(action.failed()).autohide(false);
         window.push_notification(note, cx);
     }
 
@@ -380,7 +378,7 @@ impl Workbench {
                         Ok(origin) => show_origin(&view, &origin, window, cx),
                         Err(failure) => {
                             let text = crate::debug::sentence(&failure.message);
-                            window.push_notification(Notification::error(text), cx);
+                            window.push_notification(error_note(text), cx);
                         }
                     })
                     .ok();
@@ -476,7 +474,7 @@ impl Workbench {
                     file_name(&path),
                     files::why_not_deleted(&error)
                 );
-                window.push_notification(Notification::error(message), cx);
+                window.push_notification(error_note(message), cx);
                 self.git.update(cx, |git, cx| git.refresh(cx));
                 return;
             }
@@ -526,7 +524,7 @@ impl Workbench {
         ));
         if let Err(error) = files::write(&file, &text) {
             let message = format!("Cannot write .gitignore. {}", storage::explain(&error));
-            window.push_notification(Notification::error(message), cx);
+            window.push_notification(error_note(message), cx);
         }
         self.refresh(window, cx);
     }
@@ -955,8 +953,7 @@ impl Workbench {
                     Err(error) => {
                         let text = error.to_string();
                         let hint = hint(&Action::Fetch, &text).map(|h| format!("{h}\n\n"));
-                        let note =
-                            Notification::error(format!("{}{text}", hint.unwrap_or_default()));
+                        let note = error_note(format!("{}{text}", hint.unwrap_or_default()));
                         let note = note.title("The repository was not cloned").autohide(false);
                         window.push_notification(note, cx);
                     }
@@ -1084,7 +1081,7 @@ impl Workbench {
                             .title(origin.subject)
                     }
                     Ok(_) => Notification::info("This line is not in a commit yet."),
-                    Err(error) => Notification::error(error.to_string()),
+                    Err(error) => error_note(error.to_string()),
                 };
                 window.push_notification(note, cx);
             })

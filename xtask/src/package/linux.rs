@@ -10,7 +10,7 @@ use super::{Made, execute};
 use crate::{app, licences};
 
 /// The window tells its name to the desktop, which finds the icon with it.
-/// `apps/gui/src/main.rs` has the same.
+/// `apps/gui/src/windows.rs` has the same.
 const IDENTITY: &str = "com.blinkwright.app";
 const PROGRAMS: [&str; 2] = [app::WINDOW, app::COMMAND_LINE];
 /// The window opens these only while it runs, so `dpkg-shlibdeps` does not see
@@ -239,7 +239,7 @@ mod tests {
         assert!(entry.contains("\nIcon=com.blinkwright.app\n"));
         let icon = "usr/share/icons/hicolor/512x512/apps/com.blinkwright.app.png";
         assert!(content.join(icon).is_file());
-        let window = fs::read_to_string(root.join("apps/gui/src/main.rs")).unwrap();
+        let window = fs::read_to_string(root.join("apps/gui/src/windows.rs")).unwrap();
         assert!(window.contains(&format!("app_id: Some(\"{IDENTITY}\"")));
         #[cfg(unix)]
         {

@@ -358,7 +358,7 @@ int main(void) { snprintf(text, sizeof text, "%.3f", sin(input)); for (;;) {} }"
     assert!(full.symbols.iter().any(|s| s.name == "unused_table"));
     let small = build(serde_json::json!({
         "gc_sections":true,"nano":true,"float_printf":true,"map":"cross",
-        "linker_flags":["-Wl,--no-warn-rwx-segments"],
+        "linker_flags":["-Wl,--no-warn-mismatch"],
         "hex":false,"bin_fill":"FF","export_name":"app-1.2"
     }));
     assert!(small.flash < full.flash, "{} {}", small.flash, full.flash);

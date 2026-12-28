@@ -69,7 +69,7 @@ impl ShellView {
         }
     }
 
-    /// Another project. Its shell starts when it is needed.
+    /// Another project. Its shell starts when it is shown.
     pub fn set_folder(&mut self, folder: PathBuf, cx: &mut Context<Self>) {
         if self.folder.as_ref() != Some(&folder) {
             self.folder = Some(folder);
@@ -379,6 +379,10 @@ impl EntityInputHandler for ShellView {
 
 impl Render for ShellView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if matches!(self.state, State::Waiting) && self.folder.is_some() {
+            // Also if the project changed while the terminal was in view.
+            cx.defer_in(window, |this, _, cx| this.open(cx));
+        }
         let view = cx.entity();
         let focused = self.is_focused(window);
         let bar = self.message().map(|message| {

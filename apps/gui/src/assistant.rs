@@ -268,6 +268,7 @@ impl Assistant {
                 let build = build.filter(|build| Some(*build) != project);
                 if diagnostics.is_empty()
                     || is_not_own(&path, tools::tools_folder().as_deref(), build)
+                    || (!self.knows_the_build() && lacks_header(&diagnostics))
                 {
                     self.problems.remove(&path);
                 } else {
@@ -994,10 +995,35 @@ fn is_not_own(path: &Path, tools: Option<&Path>, build: Option<&Path>) -> bool {
         .any(|folder| path.starts_with(folder))
 }
 
+/// Each name of a header that clangd does not find is an error too. Before the
+/// first build nobody can tell them from real ones.
+fn lacks_header(diagnostics: &[Diagnostic]) -> bool {
+    let mut messages = diagnostics.iter().map(|one| one.message.as_str());
+    messages.any(|message| message.contains("' file not found"))
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{is_not_own, starts_suggestions};
+    use super::{Diagnostic, is_not_own, lacks_header, starts_suggestions};
     use std::path::Path;
+
+    #[test]
+    fn a_missing_header_makes_the_other_errors_worthless() {
+        let of = |messages: &[&str]| -> Vec<_> {
+            let one = |message: &&str| Diagnostic {
+                message: (*message).into(),
+                ..Diagnostic::default()
+            };
+            messages.iter().map(one).collect()
+        };
+        let guessed = [
+            "'zephyr/kernel.h' file not found",
+            "Use of undeclared identifier 'queue'",
+        ];
+        assert!(lacks_header(&of(&guessed)));
+        assert!(!lacks_header(&of(&guessed[1..])));
+        assert!(!lacks_header(&[]));
+    }
 
     #[test]
     fn headers_of_an_sdk_have_no_problems() {

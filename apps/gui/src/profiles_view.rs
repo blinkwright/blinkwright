@@ -13,7 +13,6 @@ use gpui_kit::{
         h_flex,
         input::{Input, InputEvent, InputState},
         menu::{PopupMenu, PopupMenuItem},
-        notification::Notification,
         v_flex,
     },
     prelude::FluentBuilder as _,
@@ -25,7 +24,7 @@ use crate::{
     debug::Session,
     pages::{self, Page, shows_details},
     preferences::controls::{choice, muted, option, text_field},
-    question::{Question, Tone},
+    question::{Question, Tone, error_note},
     workbench::Workbench,
 };
 
@@ -112,7 +111,7 @@ pub(crate) fn choose(
             let done = handle.update(cx, |_, window, cx| match result {
                 Ok(()) => view.update(cx, |this, cx| this.refresh(window, cx)),
                 Err(failure) => {
-                    window.push_notification(Notification::error(failure.message), cx);
+                    window.push_notification(error_note(failure.message), cx);
                 }
             });
             done.ok();

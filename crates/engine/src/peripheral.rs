@@ -44,7 +44,8 @@ impl Peripherals {
             self.loaded.is_some() && self.chosen == (target.chip.clone(), target.registers.clone());
         let here = known
             || !target.registers.is_empty()
-            || best_file(&target.chip, &tools::register_files()).is_some();
+            || best_file(&target.chip, &tools::register_files()).is_some()
+            || tools::downloaded_registers(&target.chip).is_some();
         if !here {
             return None;
         }

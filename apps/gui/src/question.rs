@@ -8,13 +8,26 @@ use gpui_kit::{
         ActiveTheme as _, Icon, IconName, Sizable as _, WindowExt as _,
         button::{Button, ButtonVariants as _},
         dialog::{AlertDialog, DialogFooter},
-        h_flex, v_flex,
+        h_flex,
+        notification::Notification,
+        v_flex,
     },
     prelude::FluentBuilder as _,
     *,
 };
 
 pub(crate) type Answer = Box<dyn Fn(&mut Window, &mut App)>;
+
+/// An error in the corner of the window. It stays until the user closes it: who
+/// looked elsewhere would believe that the button did nothing. The same error
+/// takes the place of the one before.
+pub(crate) fn error_note(message: impl Into<SharedString>) -> Notification {
+    struct Failure;
+    let message = message.into();
+    Notification::error(message.clone())
+        .id1::<Failure>(message)
+        .autohide(false)
+}
 
 const WIDTH: f32 = 500.;
 const CANCEL: &str = "Cancel";

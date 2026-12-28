@@ -17,7 +17,7 @@ use crate::{
     dialogs::ask_value,
     pages::{self, Page, shows_details},
     preferences::controls,
-    question::{self, Answer, Question, Tone},
+    question::{self, Answer, Question, Tone, error_note},
     workbench::Workbench,
 };
 
@@ -97,7 +97,7 @@ impl Workbench {
 
 fn tell(failure: &api::Failure, window: &mut Window, cx: &mut App) {
     let text = crate::debug::sentence(&failure.message);
-    window.push_notification(Notification::error(text), cx);
+    window.push_notification(error_note(text), cx);
 }
 
 fn confirm(

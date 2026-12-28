@@ -114,6 +114,42 @@ pub fn connect_address(address: &Path) -> io::Result<Stream> {
     Stream::connect(address.to_fs_name::<GenericFilePath>()?)
 }
 
+/// Takes the address of an engine away that has just ended. It still holds the
+/// address until its process ends, so no other engine can have it.
+pub(crate) fn forget(folder: &Path) {
+    #[cfg(unix)]
+    if let Ok(file) = file(folder) {
+        std::fs::remove_file(file).ok();
+    }
+    #[cfg(windows)]
+    let _ = folder;
+}
+
+/// An address that just appears refuses connections for a moment too.
+#[cfg(unix)]
+const SURELY_OLD: std::time::Duration = std::time::Duration::from_secs(24 * 60 * 60);
+
+/// Removes the addresses of engines that crashed. Windows does so by itself.
+#[cfg(unix)]
+pub(crate) fn sweep() {
+    remove_dead(&addresses(), SURELY_OLD);
+}
+
+#[cfg(unix)]
+fn remove_dead(addresses: &[PathBuf], age: std::time::Duration) {
+    for address in addresses {
+        let made = std::fs::symlink_metadata(address).and_then(|data| data.modified());
+        let is_old = made.is_ok_and(|made| made.elapsed().is_ok_and(|passed| passed >= age));
+        let is_dead = || {
+            let refused = connect_address(address).err();
+            refused.is_some_and(|error| error.kind() == io::ErrorKind::ConnectionRefused)
+        };
+        if is_old && is_dead() {
+            std::fs::remove_file(address).ok();
+        }
+    }
+}
+
 /// Fails with `AddrInUse` if the project already has an engine.
 pub(crate) fn listen(folder: &Path) -> io::Result<Listener> {
     if connect(folder).is_ok() {
@@ -150,6 +186,24 @@ mod tests {
         assert!(connect_address(&address).is_ok());
         drop(listener);
         assert!(connect_address(&address).is_err());
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn only_the_address_of_a_dead_engine_is_removed() {
+        use std::{os::unix::net::UnixListener, time::Duration};
+        let folder = std::env::temp_dir().join(format!("blinkwright-dead-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let [alive, dead] = ["a.sock", "b.sock"].map(|name| folder.join(name));
+        let _listener = UnixListener::bind(&alive).unwrap();
+        // The standard library leaves the file behind, as a crash does.
+        drop(UnixListener::bind(&dead).unwrap());
+        let both = [alive.clone(), dead.clone()];
+        remove_dead(&both, Duration::from_secs(60));
+        assert!(alive.exists() && dead.exists());
+        remove_dead(&both, Duration::ZERO);
+        assert!(alive.exists() && !dead.exists());
         std::fs::remove_dir_all(folder).unwrap();
     }
 }

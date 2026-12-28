@@ -43,7 +43,8 @@ impl Group {
             Self::Conflicts
         } else if generated.files.contains(&change.path) {
             Self::Generated
-        } else if change.is_new() {
+        } else if change.is_new() || change.staged == Some(Kind::Added) {
+            // Also with its tick, or the list would move under the pointer.
             Self::New
         } else {
             Self::Changes
@@ -538,7 +539,7 @@ impl GitPanel {
                 .xsmall()
                 .text_color(theme.muted_foreground),
             )
-            .when(matches!(group, Group::Changes | Group::Generated), |row| {
+            .when(group != Group::Conflicts, |row| {
                 row.child(
                     Checkbox::new(("choose-all", group as usize))
                         .small()
@@ -694,8 +695,9 @@ impl GitPanel {
                     .gap_2()
                     .text_xs()
                     .text_color(theme.muted_foreground)
-                    .child(icon(IconName::Info).xsmall())
-                    .child(hint)
+                    .child(icon(IconName::Info).xsmall().flex_none())
+                    // A narrow panel would cut off its end.
+                    .child(div().flex_1().min_w_0().child(hint))
             }))
             .when(has_commit && snapshot.operation.is_none(), |panel| {
                 panel.child(

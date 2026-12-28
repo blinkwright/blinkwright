@@ -92,10 +92,17 @@ impl Finder {
         cx.notify();
     }
 
-    fn pick(&mut self, target: FoundTarget, cx: &mut Context<Self>) {
+    pub(crate) fn pick(&mut self, target: FoundTarget, cx: &mut Context<Self>) {
         self.picked.clone_from(&target.probe);
         cx.emit(Picked(target));
         cx.notify();
+    }
+
+    /// The probe of the picked board, if a project must name it because several
+    /// are connected.
+    pub fn probe_to_name(&self) -> Option<&str> {
+        let several = matches!(&self.result, Some(Ok(found)) if found.len() > 1);
+        (several && !self.picked.is_empty()).then_some(&self.picked)
     }
 
     pub fn button(this: &Entity<Self>, cx: &App) -> Button {

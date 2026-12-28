@@ -8,6 +8,7 @@ mod cubemx2;
 pub mod drivers;
 pub mod engines;
 pub mod events;
+pub mod lately;
 pub mod lock;
 pub mod needs;
 pub mod packages;
@@ -409,6 +410,30 @@ pub fn run_engine() -> Option<io::Result<()>> {
 mod tests {
     use super::*;
     use api::GetStatus;
+
+    #[cfg(unix)]
+    #[test]
+    fn an_engine_leaves_no_address_behind() {
+        let folder = std::env::temp_dir().join(format!("blinkwright-left-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let served = folder.clone();
+        let engine = thread::spawn(move || engine::serve(&served));
+        let begin = Instant::now();
+        let client = loop {
+            match Client::connect_existing(&folder, |_| {}) {
+                Ok(client) => break client,
+                Err(error) => assert!(begin.elapsed() < START_TIME, "{error}"),
+            }
+            thread::sleep(Duration::from_millis(5));
+        };
+        let address = engine::address(&folder).unwrap();
+        assert!(address.exists());
+        client.call(&api::Shutdown {}).unwrap();
+        engine.join().unwrap().unwrap();
+        assert!(!address.exists());
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
     #[test]
     fn a_stalled_writer_cannot_accumulate_requests_or_callbacks() {
         let (writer, lines) = sync_channel(1);

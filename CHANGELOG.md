@@ -4,6 +4,7 @@ Each release and what it brings to those who use Blinkwright. The text of a vers
 
 ## 0.5.0
 
+- **Several projects at once, each in a window of its own**: **File → New Window**, or **In a New Window** under **Open Recent**. Two boards can be debugged beside each other, and all windows use the same settings. A project that is open already comes to the front instead of a second time. If you drop several folders on a window, each gets its own. Quitting asks about unsaved text in all windows, and after an update all your projects open again.
 - **All boards are there before anything is installed.** A new project shows the boards of Zephyr, of the nRF Connect SDK, of ST and of the Pico SDK on a new computer too, such as the nRF54L15-DK. What the chosen one needs is installed on the last page.
 - **Choose between the nRF Connect SDK and Zephyr, and their version.** The last page of a new project explains both, and what you have already comes first. **Another version** has all releases that know your board, from the nRF Connect SDK 2.8.0 and from Zephyr 4.1.0 on. The project remembers its version. On the command line it is `blinkwright new --sdk`.
 - **Install any of these versions of Zephyr**, side by side, in *Settings → Packages*, in the project settings, or with `blinkwright sdk install zephyr-4.4.3`. Before, only 4.5.1 could be installed, and of the nRF Connect SDK only the last release of each series.
@@ -53,6 +54,21 @@ Each release and what it brings to those who use Blinkwright. The text of a vers
 - **The code analysis names files in the same way on Windows** as on macOS and Linux, such as `src/main.c`, on the command line and for assistants. It wrote `src\main.c`.
 - **Two projects can no longer install modules into the same Zephyr workspace at once.** If another installation is in progress, Blinkwright asks you to wait. If it cannot undo a cancelled installation, it tells you which files to check.
 - **Settings → Packages says "not installed by Blinkwright"** for copies that you put there yourself. It said "by another program", which Blinkwright cannot know.
+- **An error stays until you close it.** Errors of the debugger, of a build or of Git disappeared after 5 seconds, also while you looked at the board. If the next attempt works, the message goes away by itself.
+- **Errors of the last build move with their line** while you edit, and disappear when you change the line. **Undo** brings them back. Before, they stayed at the old line number until the next build.
+- **A missing semicolon is told once.** The compiler and the editor each named it, at two different lines.
+- **No false errors in a new Zephyr project.** Before its first build, the editor cannot know the headers and marked a dozen places in a correct program. Now it only says that the project has to be built once.
+- **A new project remembers the probe of the board that you found** with **Find the connected board**, if several probes are connected. Before, the first upload asked which one to use.
+- **The page of a new project always opens.** On a Mac it could stay at "Reading the lists of chips and boards" for ever, if one of your last projects is on the Desktop and macOS was asking whether Blinkwright may look there.
+- **The terminal starts again when you open another project.** It stayed empty until you clicked **Terminal** once more.
+- **"Not installed, but needed to build" goes away with its project.** It also stood above the next one, which did not need these tools.
+- **What you write to the program is not lost.** If the program cannot take text over the debug probe, **Program output** keeps your line and leads to **Serial**.
+- **New files of Git stay where they are when you choose them**, and one tick chooses them all.
+- **Registers of the STM32C5 are found by the names in your code**, such as `TIM2->CR1`. Parts of a list of registers are explained too, such as `NRF_TIMER1->CC[0]`, and the description of a chip that was downloaded once is used at once the next time.
+- **The keyboard stays with the tabs of the debugger** when one of them disappears. Before, the next key changed to another tab.
+- **Screen readers can choose chips, boards and settings.** The lines had no name for them.
+- **`blinkwright break add` fails if a line has no code**, and says what to do. It ended as if all was well.
+- **Thousands of small files no longer pile up** in the folder of the settings. Blinkwright removes those that old debug sessions left behind.
 - **The installer says how long to wait** if a project was debugged a moment ago and Blinkwright still works in the background.
 
 ## 0.4.0

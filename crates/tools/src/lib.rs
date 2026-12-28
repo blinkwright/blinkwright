@@ -67,7 +67,7 @@ pub use platforms::{
     NORDIC_VERSIONS, SDK_ON_DISK, SDK_SIZE, ZEPHYR, ZEPHYR_VERSIONS, check_sdk, has_git,
     has_python, install_project_sdk, install_sdk, process_family, sdks, series,
 };
-pub use registers::download_registers;
+pub use registers::{download_registers, downloaded_registers};
 pub use sdk::{idf_stable_target, idf_version, read_sdk_metadata, zephyr_version};
 pub use signals::let_signals_through;
 pub use sources::Part;

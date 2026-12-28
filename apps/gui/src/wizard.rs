@@ -82,6 +82,8 @@ pub struct Wizard {
     finder: Entity<Finder>,
     /// Found before the lists were complete.
     connected: Option<client::FoundTarget>,
+    /// What was typed into the search for the connected board.
+    searched: SharedString,
     defines: Entity<InputState>,
     light: Entity<InputState>,
     profile: usize,
@@ -172,6 +174,7 @@ pub fn open(
         Wizard {
             finder,
             connected: None,
+            searched: SharedString::default(),
             step: if start == Start::Demo {
                 Step::Details
             } else {
@@ -574,6 +577,9 @@ impl Wizard {
         let folder = self.parent.clone().unwrap_or_default();
         let projects = self.projects.clone();
         let look = cx.background_executor().spawn(async move {
+            // The list of all boards does not wait for the boards of one folder.
+            let is_open = client::lately::answers(&folder);
+            let folder = if is_open { folder } else { PathBuf::new() };
             let found = target::look(&folder);
             let entries = target::entries(&found);
             let first = offer::first(&entries, &found, &projects);
@@ -614,6 +620,7 @@ impl Wizard {
             query = finder::query(&mut self.list, target, |_| true);
         }
         let query = query.unwrap_or_else(|| target.search.clone());
+        self.searched = query.clone().into();
         self.query
             .update(cx, |input, cx| input.set_value(query, window, cx));
         self.refresh(cx);
@@ -733,6 +740,19 @@ impl Wizard {
                 entry.id,
             )
         });
+        self.created(result, build, window, cx);
+    }
+
+    fn created(
+        &mut self,
+        result: Result<PathBuf, String>,
+        build: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Ok(path) = &result {
+            name_probe(path, self.probe_to_name(cx));
+        }
         match result {
             Ok(path) if self.git && self.can_have_git => self.add_git(path, build, window, cx),
             Ok(path) => self.finish(path, build, window, cx),
@@ -772,14 +792,14 @@ impl Wizard {
             let parent = self.parent.as_ref().unwrap();
             sdk_samples::create(parent, name.trim(), &sample, &board)
         });
-        match created {
-            Ok(path) if self.git && self.can_have_git => self.add_git(path, build, window, cx),
-            Ok(path) => self.finish(path, build, window, cx),
-            Err(message) => {
-                self.problem = Some(message);
-                cx.notify();
-            }
-        }
+        self.created(created, build, window, cx);
+    }
+
+    /// The probe of the connected board, unless the user went on to another one.
+    fn probe_to_name(&self, cx: &App) -> Option<String> {
+        let same = self.query.read(cx).value() == self.searched;
+        let probe = self.finder.read(cx).probe_to_name();
+        probe.filter(|_| same).map(str::to_owned)
     }
 
     /// Whether CubeMX needs its window for the chosen chip.
@@ -809,8 +829,10 @@ impl Wizard {
         let parent = self.parent.clone().unwrap_or_default();
         let name = self.name.read(cx).value().trim().to_owned();
         let with_git = self.git && self.can_have_git;
+        let probe = self.probe_to_name(cx);
         let work = cx.background_executor().spawn(async move {
             let created = client::cubemx::create(&parent, &name, &chip, &|| false)?;
+            name_probe(&created.project, probe);
             let start = || versions::start_project(&created.folder);
             let git = with_git.then(start).flatten();
             Ok::<_, String>((created, git))
@@ -1398,6 +1420,19 @@ impl Wizard {
                     )
                 },
             )
+    }
+}
+
+/// Otherwise the first debugging would ask which of the probes to take, although the
+/// user has chosen the board already.
+fn name_probe(folder: &Path, probe: Option<String>) {
+    let Some(probe) = probe else { return };
+    if let Ok(mut project) = project::Project::load(folder)
+        && matches!(project.debug.probe.as_str(), "" | "auto")
+    {
+        project.debug.probe = probe;
+        // Without it the project is complete too.
+        project.save(folder).ok();
     }
 }
 

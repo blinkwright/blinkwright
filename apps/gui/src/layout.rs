@@ -460,10 +460,12 @@ impl Workbench {
     }
 
     fn file_panel(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let view = cx.entity();
+        // The list keeps these functions. With more than a weak handle, a closed
+        // window would stay in memory, together with its clangd.
+        let view = cx.weak_entity();
         let menu_view = view.clone();
         let active = self.front().map(|d| d.path());
-        let git = self.git.clone();
+        let git = self.git.downgrade();
         tree(&self.files, move |index, entry, _, _, cx| {
             let item = entry.item();
             let path = PathBuf::from(item.id.as_str());
@@ -475,8 +477,10 @@ impl Workbench {
                 _ => crate::files::icon(&path),
             };
             let view = view.clone();
-            let mark = git.read(cx).mark(&path);
-            let ignored = mark.is_none() && git.read(cx).is_ignored(&path);
+            let git = git.upgrade();
+            let git = git.as_ref().map(|git| git.read(cx));
+            let mark = git.and_then(|git| git.mark(&path));
+            let ignored = mark.is_none() && git.is_some_and(|git| git.is_ignored(&path));
             let theme = cx.theme();
             let name = match mark {
                 Some(kind) if !is_folder || kind == git::Kind::Conflict => color(kind, cx),
@@ -521,11 +525,15 @@ impl Workbench {
                     if !is_folder {
                         view.update(cx, |this, cx| {
                             this.go_to_file(path.clone(), window, cx);
-                        });
+                        })
+                        .ok();
                     }
                 })
         })
         .context_menu(move |_, entry, menu, _, cx| {
+            let Some(menu_view) = menu_view.upgrade() else {
+                return menu;
+            };
             let path = PathBuf::from(entry.item().id.as_str());
             if menu_view.read(cx).is_made(&path) {
                 let shown = path.clone();
@@ -895,7 +903,8 @@ impl Workbench {
             .beside()
             .map(|_| self.pane_title(index, cx).into_any_element());
         let size = preferences::get(cx).editor.font_size;
-        let editor = document.editor.clone();
+        // The editor keeps its menu, so a strong handle would keep the editor.
+        let editor = document.editor.downgrade();
         let is_code = ["c", "cpp"].contains(&files::language(&document.path()));
         v_flex()
             .size_full()
@@ -988,7 +997,10 @@ impl Workbench {
                             .h(relative(1.))
                             .font_family(cx.theme().mono_font_family.clone())
                             .text_size(px(size as f32))
-                            .context_menu(move |menu, _, cx| code_menu(menu, is_code, &editor, cx)),
+                            .context_menu(move |menu, _, cx| match editor.upgrade() {
+                                Some(editor) => code_menu(menu, is_code, &editor, cx),
+                                None => menu,
+                            }),
                     ),
             )
     }
@@ -1614,7 +1626,7 @@ impl Render for Workbench {
                 this.restart_to_update(window, cx);
             }))
             .on_action(cx.listener(|this, _: &CheckForUpdates, window, cx| {
-                updating::look(window, cx);
+                updating::look(cx);
                 this.open_settings(Page::Updates, window, cx);
             }))
             .on_action(cx.listener(|this, _: &OpenSettings, window, cx| {

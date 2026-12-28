@@ -90,8 +90,11 @@ pub fn serve(folder: &Path) -> io::Result<()> {
             }
         }
     });
+    #[cfg(unix)]
+    thread::spawn(socket::sweep);
     // This also closes the queues of all clients.
     Worker::new(folder, sender, receiver).run();
+    socket::forget(folder);
     writers.wait(LAST_LINES);
     Ok(())
 }

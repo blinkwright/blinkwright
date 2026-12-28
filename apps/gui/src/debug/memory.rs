@@ -44,6 +44,8 @@ const PLACES: [(&str, &str); 4] = [
 ];
 
 pub struct MemoryView {
+    /// Its messages belong there, also if another window is in front.
+    pub(super) window: AnyWindowHandle,
     pub(super) session: Entity<Session>,
     input: Entity<InputState>,
     /// What the user wants to see, as a number or an expression.
@@ -91,6 +93,7 @@ impl MemoryView {
         })
         .detach();
         Self {
+            window: window.window_handle(),
             session,
             input,
             wanted,

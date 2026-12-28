@@ -18,7 +18,14 @@ use gpui_kit::{
     *,
 };
 
-use crate::{OpenFolder, assets, wizard::Start, workbench::Workbench};
+use settings::History;
+
+use crate::{
+    OpenFolder, assets,
+    windows::{self, OpenInNewWindow},
+    wizard::Start,
+    workbench::Workbench,
+};
 
 /// Opens a project that was open before.
 #[derive(Clone, PartialEq, Action)]
@@ -284,16 +291,23 @@ impl Workbench {
 
     /// Brings the menus up to date with the recent projects.
     pub(crate) fn show_menus(&mut self, cx: &mut Context<Self>) {
+        let title = |folder: &Path| {
+            let (name, place) = name_and_place(folder);
+            format!("{name} — {place}")
+        };
         let mut items: Vec<_> = self
             .recent_folders()
-            .map(|folder| {
-                let (name, place) = name_and_place(&folder);
-                MenuItem::action(format!("{name} — {place}"), OpenRecent(folder))
-            })
+            .map(|folder| MenuItem::action(title(&folder), OpenRecent(folder)))
             .collect();
         let empty = items.is_empty();
         if !empty {
+            let others = self
+                .recent_folders()
+                .map(|folder| MenuItem::action(title(&folder), OpenInNewWindow(folder)));
             items.push(MenuItem::separator());
+            items.push(MenuItem::submenu(
+                Menu::new("In a New Window").items(others),
+            ));
             items.push(MenuItem::action("Clear This List", ClearRecent));
         }
         let recent = Menu::new("Open Recent").items(items).disabled(empty);
@@ -306,10 +320,20 @@ impl Workbench {
         }
     }
 
-    pub(crate) fn save_history(&self) {
+    /// Reads what other windows have remembered, changes it, and saves it.
+    pub(crate) fn change_history(&mut self, change: impl FnOnce(&mut History)) {
+        self.read_history();
+        change(&mut self.history);
         if let Some(path) = &self.history_path {
             // Only the list of recent folders would be lost.
             self.history.save(path).ok();
+        }
+    }
+
+    pub(crate) fn read_history(&mut self) {
+        let path = self.history_path.as_deref();
+        if let Some(latest) = path.and_then(settings::read) {
+            self.history = latest;
         }
     }
 
@@ -331,21 +355,21 @@ impl Workbench {
     }
 
     fn forget(&mut self, folder: &Path, cx: &mut Context<Self>) {
-        self.history.folders.retain(|known| known != folder);
+        self.change_history(|history| history.folders.retain(|known| known != folder));
         self.recent_changed(cx);
     }
 
     /// The open project stays in the list for the next start.
     pub(crate) fn clear_recent(&mut self, cx: &mut Context<Self>) {
         let open = self.folder.clone();
-        self.history
-            .folders
-            .retain(|known| Some(known) == open.as_ref());
+        self.change_history(|history| {
+            let folders = &mut history.folders;
+            folders.retain(|known| Some(known) == open.as_ref());
+        });
         self.recent_changed(cx);
     }
 
     fn recent_changed(&mut self, cx: &mut Context<Self>) {
-        self.save_history();
         self.show_menus(cx);
         cx.notify();
     }
@@ -359,10 +383,8 @@ impl Workbench {
     ) {
         let mut folders = paths.iter().filter(|path| path.is_dir());
         if let Some(folder) = folders.next() {
-            if folders.next().is_some() {
-                let (name, _) = name_and_place(folder);
-                let message = format!("One project can be open at a time. {name} was opened.");
-                window.push_notification(Notification::info(message), cx);
+            for other in folders.cloned() {
+                cx.defer(move |cx| windows::open(Some(other), cx));
             }
             return self.switch_folder(folder.clone(), window, cx);
         }
@@ -440,28 +462,6 @@ fn paths(urls: &[String]) -> Vec<PathBuf> {
     urls.iter()
         .filter_map(|url| url::Url::parse(url).ok()?.to_file_path().ok())
         .collect()
-}
-
-pub fn open_from_the_system(
-    mut paths: UnboundedReceiver<Vec<PathBuf>>,
-    workbench: &Entity<Workbench>,
-    window: &mut Window,
-    cx: &mut App,
-) {
-    let workbench = workbench.downgrade();
-    window
-        .spawn(cx, async move |cx| {
-            while let Ok(paths) = paths.recv().await {
-                let opened = workbench.update_in(cx, |this, window, cx| {
-                    window.activate_window();
-                    this.open_dropped(&paths, window, cx);
-                });
-                if opened.is_err() {
-                    return;
-                }
-            }
-        })
-        .detach();
 }
 
 #[cfg(test)]

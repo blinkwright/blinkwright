@@ -5,13 +5,12 @@ use gpui_kit::{
         Sizable as _, WindowExt as _,
         button::{Button, ButtonVariants as _},
         h_flex,
-        notification::Notification,
     },
     *,
 };
 
 use crate::{
-    question::{self, Answer, Question, Tone},
+    question::{self, Answer, Question, Tone, error_note},
     workbench::Workbench,
 };
 
@@ -85,7 +84,7 @@ impl Workbench {
                 Ok(()) if this.folder == folder => this.build(window, cx),
                 Ok(()) => {}
                 Err(why) => {
-                    let note = Notification::error(format!("{why}.")).autohide(false);
+                    let note = error_note(format!("{why}."));
                     window.push_notification(note, cx);
                 }
             })

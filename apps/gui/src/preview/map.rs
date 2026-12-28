@@ -9,9 +9,7 @@ use gpui_kit::{
     component::{
         ActiveTheme as _, IconName, Sizable as _, WindowExt as _,
         button::{Button, ButtonVariants as _},
-        h_flex,
-        notification::Notification,
-        v_flex,
+        h_flex, v_flex,
     },
     prelude::FluentBuilder as _,
     *,
@@ -28,7 +26,7 @@ use crate::{
     debug::{Session, mono},
     pages::{self, Act, shows_details},
     preferences::controls::muted,
-    question::Tone,
+    question::{Tone, error_note},
 };
 
 const NUMBER: Pixels = px(84.);
@@ -159,7 +157,7 @@ impl MapView {
                     this.comparison = Some(Comparison { after, changes });
                     cx.notify();
                 }
-                Err(why) => window.push_notification(Notification::error(why), cx),
+                Err(why) => window.push_notification(error_note(why), cx),
             })
             .ok();
         })

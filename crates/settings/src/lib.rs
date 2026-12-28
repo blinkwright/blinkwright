@@ -155,6 +155,8 @@ pub struct History {
     pub projects_folder: Option<PathBuf>,
     /// The program for files of other tools, by their ending.
     pub applications: BTreeMap<String, PathBuf>,
+    /// Projects of the other windows, when an update has closed them all.
+    pub open_again: Vec<PathBuf>,
 }
 
 impl History {

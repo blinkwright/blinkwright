@@ -1,13 +1,13 @@
 //! A separate read-only view keeps binary data away from text saves and recovery.
 use crate::busy::working;
 use crate::pages;
+use crate::question::error_note;
 use gpui_kit::{
     component::{
         Disableable as _, WindowExt as _,
         button::Button,
         h_flex,
         input::{Input, InputState},
-        notification::Notification,
         v_flex,
     },
     prelude::FluentBuilder as _,
@@ -38,7 +38,7 @@ pub fn open(path: PathBuf, window: &mut Window, cx: &mut App) {
     let page = match bytes::read(&path, 0) {
         Ok(page) => page,
         Err(message) => {
-            window.push_notification(Notification::error(message), cx);
+            window.push_notification(error_note(message), cx);
             return;
         }
     };
@@ -86,7 +86,7 @@ impl Viewer {
                 cx.notify();
             }
             Err(message) => {
-                window.push_notification(Notification::error(message), cx);
+                window.push_notification(error_note(message), cx);
             }
         }
     }
@@ -119,7 +119,7 @@ impl Viewer {
                             this.message.clear();
                             cx.notify();
                         }
-                        Err(message) => window.push_notification(Notification::error(message), cx),
+                        Err(message) => window.push_notification(error_note(message), cx),
                     }
                 })
                 .ok();
@@ -143,7 +143,7 @@ impl Viewer {
         let pattern = match bytes::pattern(&typed) {
             Ok(pattern) => pattern,
             Err(message) => {
-                window.push_notification(Notification::error(message), cx);
+                window.push_notification(error_note(message), cx);
                 return;
             }
         };
@@ -191,7 +191,7 @@ impl Viewer {
                     }
                     Err(message) => {
                         this.message.clear();
-                        window.push_notification(Notification::error(message), cx);
+                        window.push_notification(error_note(message), cx);
                     }
                 }
                 cx.notify();

@@ -239,6 +239,7 @@ Operations belong to four levels. `blinkwright mcp --allow <level>` sets the lev
 This is a complete development environment, not a debugger with a file viewer. [features.md](features.md) lists the functions.
 
 - **Workspace:** a folder with one or more projects. Opening any folder works. A guide asks for the chip, the probe and the build, and writes them to `blinkwright.toml`.
+- **Windows:** one process with a window for each project, all in `apps/gui/src/windows.rs`. A window has its own `Workbench`, connection to an engine, clangd and terminal, which end with it: what outlives a window, such as a list or a global, keeps only a weak handle of it. Settings, menus and updates belong to the program. See [decision 50](decisions.md#50-one-program-with-several-windows).
 - **Files:** the editor owns text buffers and undo history. After a pause in typing the editor keeps a separate recovery copy in local history. A note beside it names the file and holds a lock, so after a crash `apps/gui/src/recovery.rs` knows which copies have no owner and puts them back into the editor.
 - **Changes from outside:** files changed by Git, CubeMX or an assistant are reloaded, or compared if there are unsaved edits.
 - **What was open:** tabs, cursors and breakpoints are kept for each project beside the settings of the user, not in the project. Breakpoints that the engine already has come first.

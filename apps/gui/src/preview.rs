@@ -1,5 +1,5 @@
 //! Render a snapshot of the editor. Edits to memory regions stay in its undo history.
-use crate::{debug::size_text, document::Document, files, pages};
+use crate::{debug::size_text, document::Document, files, pages, question::error_note};
 use api::{Heap, StackUse};
 use gpui_kit::{
     component::{
@@ -7,7 +7,6 @@ use gpui_kit::{
         button::Button,
         h_flex,
         input::{EditorState, Input, InputEvent, InputState, Position},
-        notification::Notification,
         v_flex,
     },
     prelude::FluentBuilder as _,
@@ -108,7 +107,7 @@ impl Snapshot {
         let address = project::bytes::offset(&input.read(cx).value());
         match address.and_then(|address| project::hex::find(&self.text, address)) {
             Ok(record) => self.jump()(record.line, window, cx),
-            Err(why) => window.push_notification(Notification::error(why), cx),
+            Err(why) => window.push_notification(error_note(why), cx),
         }
     }
 
@@ -201,7 +200,7 @@ pub fn show(
                         open_rows(snapshot, title, Rc::new(rows), window, cx);
                     }
                     Err(message) => {
-                        window.push_notification(Notification::error(message), cx);
+                        window.push_notification(error_note(message), cx);
                     }
                 }
             })
