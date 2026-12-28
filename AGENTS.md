@@ -1,6 +1,6 @@
 # Guide for contributors and AI assistants
 
-Blinkwright IDE is an open-source IDE for microcontroller firmware, written in Rust. Read this page first, then [docs/status.md](docs/status.md), which tells where the work stands and what comes next.
+Blinkwright is an open-source IDE for microcontroller firmware, written in Rust. Read this page first, then [docs/status.md](docs/status.md), which tells where the work stands and what comes next.
 
 ## Where to find what
 

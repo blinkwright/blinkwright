@@ -4,6 +4,7 @@ Each release and what it brings to those who use Blinkwright. The text of a vers
 
 ## Next
 
+- The welcome screen now shows the Blinkwright™ logo in both themes. The [trademark policy](TRADEMARK.md) explains how to use the name and logo in your own projects.
 - **Restart now installs an update also while the settings are open.** In *Settings → Updates*, and in the message beside it, the button did nothing and said nothing. With 0.5.0 and older, close the settings first and choose it in the message, or close Blinkwright and open it again.
 
 ## 0.5.0

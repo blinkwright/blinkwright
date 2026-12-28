@@ -101,7 +101,7 @@ pub(crate) fn logo(cx: &App) -> Img {
         assets::LOGO_LIGHT
     };
     // The picture has a margin of its own.
-    img(logo).w(px(262.)).h(px(72.)).ml(px(-11.))
+    img(logo).w(px(274.)).h(px(72.)).ml(px(-11.))
 }
 
 pub(crate) fn column(title: &'static str, cx: &App) -> Div {

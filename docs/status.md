@@ -1,6 +1,6 @@
 # Status
 
-Blinkwright IDE is a development preview. This page tells what was tried, what comes next and which problems are known. [features.md](features.md) has the state of every function, and [hardware.md](hardware.md) the results on real boards.
+Blinkwright is a development preview. This page tells what was tried, what comes next and which problems are known. [features.md](features.md) has the state of every function, and [hardware.md](hardware.md) the results on real boards.
 
 ## Tested boards
 

@@ -4,7 +4,9 @@ Each entry says when it was decided, or that it is still **Open**.
 
 ## 1. Name
 
-**Decided, 18 December 2026: Blinkwright**, in full Blinkwright IDE. *Blink* is the LED program everyone writes first. A *wright* is a craftsman who builds, as in *shipwright*.
+**Decided, 18 December 2026: Blinkwright**. *Blink* is the LED program everyone writes first. A *wright* is a craftsman who builds, as in *shipwright*.
+
+**28 December 2026.** Use Blinkwright as the full name so it matches the app and command line. IDE describes the product. The [trademark policy](../TRADEMARK.md) explains how to identify official releases and independent forks.
 
 ## 2. Licence
 

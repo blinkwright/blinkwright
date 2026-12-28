@@ -1,4 +1,4 @@
-//! Blinkwright IDE.
+//! Blinkwright.
 
 // Otherwise Windows opens a black console beside the window. A debug build
 // keeps it for its messages.

@@ -3,7 +3,7 @@
 <h1>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/brand/readme-dark.png">
-    <img src="assets/brand/readme-light.png" alt="Blinkwright IDE" width="430">
+    <img src="assets/brand/readme-light.png" alt="Blinkwright™" width="430">
   </picture>
 </h1>
 
@@ -230,11 +230,15 @@ Build outputs and caches are local development artifacts. Cargo's `target/` and 
 - [Research and vendor references](docs/research.md)
 - [Decisions and their reasons](docs/decisions.md)
 
+You can also [support Blinkwright](https://www.blinkwright.com/#support).
+
 ## License
 
-Blinkwright IDE is free software under either of these licences, at your option:
+Blinkwright is free software under either of these licences, at your option:
 
 - [MIT](LICENSE-MIT)
 - [Apache License, Version 2.0](LICENSE-APACHE)
 
-The [grammar for linker scripts](crates/grammars/linkerscript/README.md) is a copy of another project under the MIT licence. Software of the chip vendors, which Blinkwright IDE uses or downloads, has its own licences.
+See the [Blinkwright™ trademark policy](TRADEMARK.md) for using the name and logo in forks, distributions and reviews.
+
+The [grammar for linker scripts](crates/grammars/linkerscript/README.md) is a copy of another project under the MIT licence. Software of the chip vendors, which Blinkwright uses or downloads, has its own licences.
