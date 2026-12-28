@@ -177,6 +177,38 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_local_sdk_copy_includes_the_python_environment() {
+        let root = tempfile::tempdir().unwrap();
+        let id = "zephyr-4.5.1";
+        let sdk = root.path().join(id);
+        let relative = ".venv/lib/west-1.5.0.dist-info/METADATA";
+        let metadata = sdk.join(relative);
+        fs::create_dir_all(metadata.parent().unwrap()).unwrap();
+        let package = "Name: west\nVersion: 1.5.0\n";
+        fs::write(&metadata, package).unwrap();
+        let entry = Entry {
+            tool: Tool::Zephyr,
+            version: id.into(),
+            sha256: digest(&metadata).unwrap(),
+            package: Some(id.into()),
+            python: vec!["west==1.5.0".into()],
+        };
+        transfer(root.path(), &entry, false).unwrap();
+        fs::remove_dir_all(&sdk).unwrap();
+        transfer(root.path(), &entry, true).unwrap();
+        assert_eq!(fs::read_to_string(metadata).unwrap(), package);
+        fs::remove_dir_all(&sdk).unwrap();
+        let saved = root
+            .path()
+            .join(".offline")
+            .join(key(&entry).unwrap())
+            .join("package");
+        fs::write(saved.join(relative), "changed").unwrap();
+        assert!(transfer(root.path(), &entry, true).is_err());
+        assert!(!sdk.exists());
+    }
+
+    #[test]
     fn restores_only_missing_verified_packages_without_a_download() {
         let root = tempfile::tempdir().unwrap();
         let folder = root.path();

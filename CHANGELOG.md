@@ -2,6 +2,14 @@
 
 Each release and what it brings to those who use Blinkwright. The text of a version becomes its notes on GitHub.
 
+## Next
+
+- **Take a package with you.** Choose a version under *Settings → Tools* or *Settings → Packages*. Save it to a folder or USB drive, check it and install it offline on a matching computer. No downloads are kept automatically.
+- **See which projects need a package** before removing it, including projects that saved its version in `blinkwright.lock`. A changed Python environment now names a missing or unexpected package.
+- **Keep the previous memory dump if a read fails.** Saving and filling memory now use small blocks. If a fill stops partway through, check the written range before trying again.
+- **Browse the boards of a local Zephyr workspace** even if west or the compiler is missing. Build errors printed in color link to their source files.
+- The first window opens even when no update check runs at startup.
+
 ## 0.5.0
 
 - **Several projects at once, each in a window of its own**: **File → New Window**, or **In a New Window** under **Open Recent**. Two boards can be debugged beside each other, and all windows use the same settings. A project that is open already comes to the front instead of a second time. If you drop several folders on a window, each gets its own. Quitting asks about unsaved text in all windows, and after an update all your projects open again.

@@ -1,0 +1,6 @@
+manifest:
+  projects:
+    - name: zephyr
+      revision: v3.7.0
+    - name: mcuboot
+      path: bootloader/mcuboot

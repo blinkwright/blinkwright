@@ -1871,25 +1871,34 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
         }
         // The copies of a tool, where the button of its line is.
         if let Ok(line) = env::var("BLINKWRIGHT_TOOL_VERSIONS") {
+            let packages = line == "packages";
+            let page = if packages {
+                Page::Packages
+            } else {
+                Page::Tools
+            };
             cx.update(|window, cx| {
                 window.close_dialog(cx);
-                workbench.update(cx, |this, cx| this.open_settings(Page::Tools, window, cx));
+                workbench.update(cx, |this, cx| this.open_settings(page, window, cx));
             })?;
             wait(cx, SETTLE * 6).await;
-            click(MouseButton::Left, point(px(1125.), px(line.parse()?)), cx)?;
-            for (theme, name) in [
-                (ThemeMode::Dark, "tool-versions"),
-                (ThemeMode::Light, "tool-versions-light"),
-            ] {
-                cx.update(|window, cx| Theme::change(theme, Some(window), cx))?;
-                wait(cx, SETTLE).await;
-                picture(name, cx).await?;
+            // The archive controls are also available without installed versions.
+            if line != "end" && !packages {
+                click(MouseButton::Left, point(px(1125.), px(line.parse()?)), cx)?;
+                for (theme, name) in [
+                    (ThemeMode::Dark, "tool-versions"),
+                    (ThemeMode::Light, "tool-versions-light"),
+                ] {
+                    cx.update(|window, cx| Theme::change(theme, Some(window), cx))?;
+                    wait(cx, SETTLE).await;
+                    picture(name, cx).await?;
+                }
+                keys("escape", cx)?;
             }
-            keys("escape", cx)?;
             cx.update(|window, cx| {
                 let down = ScrollEvent {
                     position: point(px(900.), px(500.)),
-                    delta: ScrollDelta::Pixels(point(px(0.), px(-2000.))),
+                    delta: ScrollDelta::Pixels(point(px(0.), px(-5000.))),
                     ..ScrollEvent::default()
                 };
                 window.dispatch_event(PlatformInput::Scroll(down), cx);

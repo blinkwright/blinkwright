@@ -1702,3 +1702,38 @@ fn locks_a_project_without_changing_legacy_builds() {
     assert!(!selected.exists());
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn cli_and_mcp_share_a_read_only_archive_catalog() {
+    let dir = std::env::temp_dir().join(format!("blinkwright-archive-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let cli = || {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_blinkwright"));
+        cmd.current_dir(&dir)
+            .env("BLINKWRIGHT_CONFIG", dir.join("settings"));
+        cmd
+    };
+    let output = cli().args(["archives", "--json"]).output().unwrap();
+    assert!(output.status.success());
+    let list: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(list["format"], 1);
+    let id = list["packages"][0]["id"].as_str().unwrap();
+    for action in ["check", "install"] {
+        let output = cli().args(["archives", action, id, "."]).output().unwrap();
+        assert!(!output.status.success());
+    }
+    let mut observer = cli()
+        .args(["mcp", "--allow", "observe"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let request = r#"{"id":1,"jsonrpc":"2.0","method":"tools/call","params":{"name":"list_offline_archives","arguments":{}}}"#;
+    writeln!(observer.stdin.take().unwrap(), "{request}").unwrap();
+    let output = observer.wait_with_output().unwrap();
+    let reply: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let content = reply["result"]["content"][0]["text"].as_str().unwrap();
+    assert_eq!(serde_json::from_str::<Value>(content).unwrap(), list);
+    assert_eq!(dir.read_dir().unwrap().count(), 0);
+    fs::remove_dir(dir).unwrap();
+}

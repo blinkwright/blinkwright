@@ -152,8 +152,11 @@ impl Message {
 
     /// `None` if it is not an event, or one from a newer version.
     pub fn into_event(self) -> Option<Event> {
-        let event = serde_json::json!({"event": self.method?, "data": self.params});
-        serde_json::from_value(event).ok()
+        // Move large sample arrays into the tagged event instead of serializing them again.
+        let mut fields = serde_json::Map::new();
+        fields.insert("event".into(), Value::String(self.method?));
+        fields.insert("data".into(), self.params.unwrap_or_default());
+        serde_json::from_value(Value::Object(fields)).ok()
     }
 
     pub fn to_line(&self) -> String {

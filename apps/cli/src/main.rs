@@ -1177,6 +1177,44 @@ fn run(arguments: Arguments) -> Result<bool> {
             packages(command, json)?;
             Ok(true)
         }
+        Command::Archives { command } => {
+            use arguments::ArchiveCommand::*;
+            use tools::archives::{self, Action};
+            let (action, id, parent) = match command {
+                Some(Save { id, folder }) => (Action::Save, id, folder),
+                Some(Check { id, folder }) => (Action::Check, id, folder),
+                Some(Install { id, folder }) => (Action::Install, id, folder),
+                None => {
+                    let catalog = archives::catalog();
+                    if json {
+                        print_json(catalog);
+                    } else {
+                        for package in &catalog.packages {
+                            print_line(&format!(
+                                "{:<30} {:>12} bytes  {}",
+                                package.id,
+                                package.bytes,
+                                package.tool.name()
+                            ));
+                        }
+                    }
+                    return Ok(true);
+                }
+            };
+            let path = archives::run(action, &id, &parent, |_| true)
+                .map_err(|why| format!("{id}: {why}"))?;
+            if json {
+                print_json(&serde_json::json!({"id": id, "path": path}));
+            } else {
+                let verb = match action {
+                    Action::Save => "Saved",
+                    Action::Check => "Verified",
+                    Action::Install => "Installed",
+                };
+                print_line(&format!("{verb} {id} in {}", path.display()));
+            }
+            Ok(true)
+        }
         Command::Lock { action } => {
             use arguments::LockAction;
             use client::lock::Action;
@@ -1263,8 +1301,7 @@ fn run(arguments: Arguments) -> Result<bool> {
         }
         command => {
             let (sender, events) = channel();
-            let on_event = client::events::buffered(move |event| drop(sender.send(event)));
-            let client = Client::connect(&folder, on_event)
+            let client = Client::connect_buffered(&folder, move |event| drop(sender.send(event)))
                 .map_err(|error| format!("cannot reach the engine: {error}"))?;
             client.introduce(output::OWN_NAME);
             Session {
@@ -1836,6 +1873,7 @@ impl Session {
             | Command::Init { .. }
             | Command::NewBoard { .. }
             | Command::Sdk { .. }
+            | Command::Archives { .. }
             | Command::Lock { .. }
             | Command::Needs { .. }
             | Command::Packages { .. }

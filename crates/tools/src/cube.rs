@@ -14,7 +14,10 @@ use crate::{
 use packages::package as cube_of;
 
 mod packages;
+mod previous;
 mod versions;
+
+pub(crate) use previous::PREVIOUS;
 
 pub use versions::{
     cube_versions, install_cube, install_own_cube, is_cube_version, known_cube_versions,

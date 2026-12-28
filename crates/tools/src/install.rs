@@ -1,6 +1,8 @@
 //! Downloads official packages of the tools that firmware development needs,
 //! for users who do not have them.
 
+pub mod archives;
+
 use std::{
     env,
     ffi::OsStr,
@@ -34,6 +36,17 @@ pub struct Download {
 }
 
 impl Download {
+    fn from_sources(sources: sources::Sources) -> Self {
+        Self {
+            url: sources.release,
+            size: sources.size(),
+            sha256: "",
+            parts: sources.parts,
+            folder: sources.folder,
+            programs: sources.programs,
+        }
+    }
+
     /// Versioned identifier of a managed package on this host.
     pub fn id(&self) -> &'static str {
         self.folder
@@ -44,7 +57,7 @@ impl Download {
     }
 
     /// A single file, which needs no unpacking.
-    pub(crate) fn file(url: &'static str, size: u64, sha256: &'static str) -> Self {
+    pub(crate) const fn file(url: &'static str, size: u64, sha256: &'static str) -> Self {
         Self {
             url,
             size,
@@ -106,14 +119,7 @@ macro_rules! atfe {
 
 fn package(tool: Tool, os: &str, arch: &str) -> Option<Download> {
     if let Some(sources) = sources(tool, os, arch) {
-        return Some(Download {
-            url: sources.release,
-            size: sources.size(),
-            sha256: "",
-            parts: sources.parts,
-            folder: sources.folder,
-            programs: sources.programs,
-        });
+        return Some(Download::from_sources(sources));
     }
     let (folder, programs, url, size, sha256) = match (tool, os, arch) {
         // Put together by their own programs. See `platforms`.
@@ -571,11 +577,28 @@ fn install_into(
     suffix: &str,
     progress: impl FnMut(u64) -> bool,
 ) -> io::Result<PathBuf> {
+    install_from(tools, tool, download, suffix, None, progress)
+}
+
+fn install_from(
+    tools: &Path,
+    tool: Tool,
+    download: &Download,
+    suffix: &str,
+    archive: Option<&Path>,
+    progress: impl FnMut(u64) -> bool,
+) -> io::Result<PathBuf> {
     fs::create_dir_all(tools)?;
     let _installation = reserve(tools, download.folder)?;
     let folder = tools.join(download.folder);
     let backup = tools.join(format!("{}.previous", download.folder));
     recover(&folder, &backup)?;
+    if archive.is_some() && folder.try_exists()? {
+        return Err(io::Error::other(format!(
+            "{} is already installed. Check it in Settings before removing it.",
+            download.id()
+        )));
+    }
     let end = match download.url.rsplit('.').next() {
         Some("zip" | "bundle") => "zip",
         Some("dmg") => "dmg",
@@ -589,13 +612,17 @@ fn install_into(
     // The tool appears under its name only when it is complete.
     let result = fs::create_dir_all(&unpacked)
         .and_then(|()| match download.parts {
-            parts @ [_, ..] => fetch_parts(parts, &package, &unpacked, progress),
-            [] => fetch(download, &package, progress).and_then(|()| unpack(&package, &unpacked)),
+            parts @ [_, ..] => fetch_parts(parts, &package, &unpacked, archive, progress),
+            [] => obtain(download, &package, archive, progress)
+                .and_then(|()| unpack(&package, &unpacked)),
         })
         .and_then(|()| {
-            let complete = match (tool, cube::package(tool)) {
-                (Tool::PicoSdk, _) => pico::is_complete(&unpacked),
-                (_, Some(cube)) => cube.is_complete(&unpacked),
+            let complete = match tool {
+                Tool::PicoSdk => pico::is_complete(&unpacked),
+                tool if tool.is_cube_package() => cube::all_cubes()
+                    .chain(cube::PREVIOUS.iter().copied())
+                    .find(|cube| cube.tool == tool && cube.sources.folder == download.id())
+                    .is_some_and(|cube| cube.is_complete(&unpacked)),
                 _ => true,
             };
             if !complete {
@@ -617,17 +644,30 @@ fn install_into(
     result
 }
 
+fn obtain(
+    download: &Download,
+    file: &Path,
+    archive: Option<&Path>,
+    progress: impl FnMut(u64) -> bool,
+) -> io::Result<()> {
+    match archive {
+        Some(folder) => archives::read(folder, download, fs::File::create(file)?, progress),
+        None => fetch(download, file, progress),
+    }
+}
+
 /// Downloads the parts one after the other. `progress` sees them as one file.
 fn fetch_parts(
     parts: &[Part],
     file: &Path,
     folder: &Path,
+    archive: Option<&Path>,
     mut progress: impl FnMut(u64) -> bool,
 ) -> io::Result<()> {
     let mut before = 0;
     for part in parts {
         let download = Download::file(part.url, part.size, part.sha256);
-        fetch(&download, file, |bytes| progress(before + bytes))?;
+        obtain(&download, file, archive, |bytes| progress(before + bytes))?;
         part.place(file, folder)?;
         before += part.size;
     }
@@ -710,11 +750,20 @@ fn copy(
     size: u64,
     sha256: &str,
     package: &Path,
+    progress: impl FnMut(u64) -> bool,
+) -> io::Result<()> {
+    verified_copy(reader, size, sha256, fs::File::create(package)?, progress)
+}
+
+fn verified_copy(
+    reader: impl Read,
+    size: u64,
+    sha256: &str,
+    mut file: impl Write,
     mut progress: impl FnMut(u64) -> bool,
 ) -> io::Result<()> {
     // One byte more shows that the file is too long.
     let mut reader = reader.take(size + 1);
-    let mut file = fs::File::create(package)?;
     let mut hash = Sha256::new();
     let mut total = 0;
     let mut buffer = vec![0; 64 * 1024];
@@ -733,7 +782,7 @@ fn copy(
     let found: String = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
     if found != sha256 {
         return Err(io::Error::other(
-            "the downloaded file is not the expected one, so it was deleted",
+            "The file does not match the expected SHA-256 checksum. Obtain a fresh copy",
         ));
     }
     Ok(())

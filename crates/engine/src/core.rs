@@ -3,7 +3,10 @@
 use std::{
     collections::HashMap,
     ops::Range,
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant},
 };
 
@@ -21,6 +24,8 @@ pub(crate) struct Core {
     /// Where reading changes something, for a client that must not do that.
     forbidden: Option<Arc<[Range<u32>]>>,
     refused: Option<u32>,
+    /// Only for interruptible reads, never for a flash or debug sequence.
+    pub read_cancelled: Option<Arc<AtomicBool>>,
     /// For chips whose bus sleeps with the core.
     bus: Option<BusClock>,
     /// The program had left the bus to sleep, so it was switched on.
@@ -56,6 +61,7 @@ impl Core {
             halted: false,
             forbidden: None,
             refused: None,
+            read_cancelled: None,
             bus,
             keeps_bus: false,
             debug_sleep: None,
@@ -76,6 +82,13 @@ impl Core {
 
     /// Reads for a client, so it keeps away from the forbidden places.
     pub fn read_memory(&mut self, address: u32, data: &mut [u8]) -> Result<()> {
+        if self
+            .read_cancelled
+            .as_ref()
+            .is_some_and(|flag| flag.load(Ordering::Acquire))
+        {
+            return error("Memory read cancelled because the client disconnected.");
+        }
         if let Some(places) = &self.forbidden {
             let end = u64::from(address) + data.len() as u64;
             let touched = places

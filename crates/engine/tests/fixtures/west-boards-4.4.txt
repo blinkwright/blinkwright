@@ -1,0 +1,4 @@
+qemu_cortex_m0|QEMU Emulation for ARM Cortex-M0|nrf51822
+nucleo_f446re|Nucleo F446RE|stm32f446xx
+bbc_microbit|micro:bit|nrf51822
+nrf5340dk|nRF5340 DK|nrf5340/cpuapp,nrf5340/cpuapp/ns,nrf5340/cpunet

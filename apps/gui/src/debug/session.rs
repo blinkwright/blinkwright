@@ -314,9 +314,7 @@ impl Session {
         };
         let (sender, mut receiver) = mpsc::unbounded();
         let connecting = cx.background_executor().spawn(async move {
-            let on_event =
-                client::events::buffered(move |event| drop(sender.unbounded_send(event)));
-            connect(&folder, on_event)
+            connect(&folder, move |event| drop(sender.unbounded_send(event)))
         });
         // Replacing this task also ends the listening to an older engine.
         self.events = cx.spawn(async move |this, cx| {
@@ -1268,20 +1266,26 @@ pub fn sentence(message: &str) -> String {
 }
 
 #[cfg(not(test))]
-fn connect(folder: &Path, on_event: impl Fn(Event) + Send + 'static) -> std::io::Result<Client> {
-    Client::connect(folder, on_event)
+fn connect(
+    folder: &Path,
+    on_event: impl Fn(client::events::Pending) + Send + 'static,
+) -> std::io::Result<Client> {
+    Client::connect_buffered(folder, on_event)
 }
 
 /// A test cannot start itself as the engine, so the engine runs inside it.
 #[cfg(test)]
-fn connect(folder: &Path, on_event: impl Fn(Event) + Send + 'static) -> std::io::Result<Client> {
+fn connect(
+    folder: &Path,
+    on_event: impl Fn(client::events::Pending) + Send + 'static,
+) -> std::io::Result<Client> {
     let served = dunce::canonicalize(folder)?;
     std::thread::spawn(move || engine::serve(&served));
     let begin = Instant::now();
     while engine::connect_socket(folder).is_err() && begin.elapsed() < Duration::from_secs(5) {
         std::thread::sleep(Duration::from_millis(5));
     }
-    Client::connect_existing(folder, on_event)
+    Client::connect_existing_buffered(folder, on_event)
 }
 
 /// Asks the engine on behalf of a view. The answer arrives when the session is

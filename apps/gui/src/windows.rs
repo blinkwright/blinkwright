@@ -103,6 +103,11 @@ pub fn open(folder: Option<PathBuf>, cx: &mut App) {
     {
         return;
     }
+    // At startup there is no event to flush a deferred action. In particular,
+    // a window must open even when the update check never runs.
+    if !cx.global::<Windows>().has_first {
+        return open_beside(folder, cx);
+    }
     // The window that sent the action is still at work, but tells its place.
     cx.defer(move |cx| open_beside(folder, cx));
 }

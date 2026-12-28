@@ -166,9 +166,11 @@ A physical session holds an OS file lock under the user configuration directory,
 
 The `memory.find` request accepts `first_only` for the window's **Find next**. By default the engine checks the entire requested range even after reaching the result limit. A failed read returns an error. Searches retain overlapping bytes across 4 KiB reads. Comparisons keep the current block and bounded previews of differences, including those spanning blocks.
 
+A connection owns a cancellation flag shared with the socket reader and writer. Losing the connection interrupts its bulk memory reads between blocks and cancels its pending west board queries. A fill can change the chip, so a client disconnect does not cancel it. A fill repeats its pattern across 4 KiB blocks. Memory exports stream to a sibling temporary file through `storage::Replacement` and publish only on success. A direct read still needs the full reply buffer.
+
 Each client has a FIFO with up to 4096 entries and 64 MiB of serialized data, excluding the message being written. Above 256 entries or 2 MiB, the engine groups skipped live samples, logs, serial data, logpoints and compiler output into a `dropped` event with a count. State changes, stopped values and replies can use the remaining capacity. A client exceeding the hard limit loses its session permissions and pending calls. Unix sockets have a ten-second write timeout. Windows named pipes need separate supervision.
 
-GUI and CLI event readers reserve capacity for control events. Live data beyond 1024 entries or 4 MiB produces a gap count. Exhausting 2048 entries or 16 MiB ends the subscription. These budgets count text or serialized payload size, excluding allocator overhead. Client writers allow 64 queued requests and 256 outstanding callbacks. Each GUI console retains up to 4 MiB or 20000 lines. Watched variables share a million plot points. CLI serial input accepts eight queued lines of up to 64 KiB each.
+GUI and CLI event readers reserve capacity for control events. Live data beyond 1024 entries or 4 MiB produces a gap count. Exhausting 2048 entries or 16 MiB ends the subscription. These budgets count text bytes or the received JSON line length, excluding allocator overhead. The socket reader passes the length alongside the decoded event so the queue need not serialize it again. Client writers allow 64 queued requests and 256 outstanding callbacks. Each GUI console retains up to 4 MiB or 20000 lines. Watched variables share a million plot points. CLI serial input accepts eight queued lines of up to 64 KiB each.
 
 Each session has one command queue. Commands run in order, and each resulting event goes to all clients. Each client tells its name with `introduce`. An `action` event tells all clients who did what to the chip, and a halted state says who halted it, if somebody did. The engine keeps the last 200 actions until it ends. A build goes on without the client that began it: `status` tells that one is running, and the events `building` and `built` tell the other clients when it begins and ends. The names come from the clients, so they are information and no protection.
 
@@ -211,6 +213,8 @@ Operations belong to four levels. `blinkwright mcp --allow <level>` sets the lev
 
 ## 8. Build and projects
 
+- `tools::archives` derives a host catalog from the existing package definitions. The installer takes verified bytes from a download or a user-selected folder and shares reservation, unpacking, completeness checks and publication across both paths. See [decision 51](decisions.md#51-portable-archives-are-optional).
+- `tools::west_manifest` reads literal project fields for SDK selection and module discovery. `ModuleIndex` lives for one check, build diagnosis or installation. A later check sees changes to the manifest. `engine::build::boards` isolates west output and the fallback to local board files. `engine::build::diagnostics` interprets GCC, Clang and linker messages without changing the original build log.
 - `client::lock` serves the window, CLI and MCP. `project::lock` determines which tools a build needs. `tools::lock` reads the optional file, matches local installations and supplies the build environment. The engine repeats the check before build hooks. [Decision 49](decisions.md#49-build-tool-versions-belong-to-the-project) explains the scope.
 - The GUI, CLI and MCP call the same offline starter catalog in `project::templates`. File generation needs no engine. The client must open the resulting folder before interacting with its engine.
 - Explicit program paths win. Otherwise use the framework's application artifact or the only ELF/AXF in known generic build folders. Never guess by modification time.
@@ -282,7 +286,11 @@ The live view showed three variables at 1000 samples per second each. To repeat 
 BLINKWRIGHT_MEASURE=/tmp cargo run --release -p gui --features measure -- firmware/demo
 ```
 
+The regular tests enforce counts independent of machine speed. A 16 MiB fill must take 4096 transfers of at most 4096 bytes, and 1000 module lookups share one manifest read. Run `cargo test -p engine --lib a_full_range_fill -- --nocapture` for the elapsed time with an in-memory sink. This measures block preparation, excluding probe latency. Use `cargo test -p tools --lib one_manifest_read -- --nocapture` to time indexing and lookups.
+
 ## 11. Testing
+
+The fixtures in `crates/tools/tests/fixtures/west` are reduced examples of Zephyr and Nordic manifests. The ESP-IDF adapter in `tools::sdk::idf` reads literal version numbers and stable targets. Its header samples in `crates/tools/tests/fixtures/idf` cover 5.4 and 6.1 formats. The sample in `crates/engine/tests/fixtures` contains four lines from west with Zephyr 4.4.2. Tests check the formats without installing those SDKs. The archive matrix covers macOS, Windows and Linux on x86-64 and Arm64, including combinations for which a tool is unavailable. It checks catalog metadata only.
 
 - **Unit tests** for decoding and parsing, from recorded data.
 - **Emulated chip** for the engine, the command line and the window, which debug the demo program without hardware. These tests are skipped if QEMU is missing.

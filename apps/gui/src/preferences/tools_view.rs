@@ -1,6 +1,7 @@
 //! The programs that Blinkwright works with: which are there, and how to get
 //! the others.
 
+mod archives;
 mod licence;
 mod packages;
 mod starter;
@@ -57,6 +58,7 @@ struct Progressing {
 }
 
 pub struct ToolsView {
+    archives: archives::State,
     found: Vec<Found>,
     /// What is on the disk, also what Blinkwright has not installed. `None` until
     /// the first look.
@@ -115,6 +117,7 @@ pub fn view(cx: &mut App) -> Entity<ToolsView> {
         let view = cx.new(|cx| {
             cx.observe_global::<Preferences>(ToolsView::search).detach();
             ToolsView {
+                archives: archives::State::default(),
                 found: Vec::new(),
                 installed: None,
                 measures_sdks: false,
@@ -185,7 +188,10 @@ impl ToolsView {
     }
 
     fn is_busy(&self) -> bool {
-        !self.downloads.is_empty() || !self.setups.is_empty() || self.removing.is_some()
+        self.archives.working.is_some()
+            || !self.downloads.is_empty()
+            || !self.setups.is_empty()
+            || self.removing.is_some()
     }
 
     /// The names are there at once, and the sizes later. Those of SDKs take some
@@ -225,7 +231,8 @@ impl ToolsView {
     /// What is on the disk, `None` before the first look.
     fn installed(&self) -> Option<Vec<Installed>> {
         let mut list = self.installed.clone()?;
-        if !self.downloads.is_empty() || !self.setups.is_empty() {
+        if self.archives.working.is_some() || !self.downloads.is_empty() || !self.setups.is_empty()
+        {
             // It is not cut off, but being installed.
             list.retain(|one| !one.package.left_over);
         }
@@ -881,6 +888,7 @@ impl Render for ToolsView {
             .children(install_all.map(|button| h_flex().child(button)))
             .children(problem)
             .child(rows)
+            .child(self.archives(false, cx))
             .child(
                 h_flex().pt_3().child(
                     Button::new("search-tools")

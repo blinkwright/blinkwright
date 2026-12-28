@@ -131,14 +131,15 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** From a new folder to a program running on the board, with nothing else installed by hand.
 
-42 of 44 functions done, 2 in preview.
+43 of 45 functions done, 2 in preview.
 
 ### Work to do
 
-1. Try changes of option bytes on chips of other families than the STM32F4.
-2. Install everything for a board with one button on a computer that has nothing yet, and STM32CubeProgrammer too.
-3. Show the compiler calls of a project that was never configured.
-4. More rules of CERT C, and exceptions of MISRA C with a reason.
+1. Try transferring a verified package between two computers of the same kind, including Windows and Linux.
+2. Try changes of option bytes on chips of other families than the STM32F4.
+3. Install everything for a board with one button on a computer that has nothing yet, and STM32CubeProgrammer too.
+4. Show the compiler calls of a project that was never configured.
+5. More rules of CERT C, and exceptions of MISRA C with a reason.
 
 ### Functions
 
@@ -168,6 +169,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [x] Edit defines, include paths, optimization, warnings and build profiles
 - [x] Configure map files, size reports and HEX and BIN export
 - [x] Save build tool versions for one project and check them before building
+- [x] Save, check and install a selected package from a folder or USB drive
 - [x] Keep a local copy of installed packages and restore missing ones offline
 - [x] Reuse the saved Python package versions when installing the same Zephyr or nRF Connect SDK for a project
 - [x] Show the version of each tool, and choose which copy is used

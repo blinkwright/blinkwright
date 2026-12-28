@@ -400,6 +400,34 @@ mod tests {
     }
 
     #[test]
+    fn interrupted_memory_exports_keep_the_previous_file() {
+        let chip = Chip {
+            registers: HashMap::new(),
+            parts: vec![(0, vec![7; 4097])],
+        };
+        let mut core = Core::new(Box::new(chip), None);
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("memory.bin");
+        std::fs::write(&file, "previous").unwrap();
+        assert!(crate::memory::save(&mut core, 0, 8192, &file).is_err());
+        assert_eq!(std::fs::read(&file).unwrap(), b"previous");
+        let (sender, reader) = crate::outbox::channel();
+        core.read_cancelled = Some(sender.disconnected());
+        drop(reader);
+        assert!(
+            crate::memory::save(&mut core, 0, 4097, &file)
+                .unwrap_err()
+                .0
+                .contains("cancelled")
+        );
+        assert_eq!(std::fs::read_dir(folder.path()).unwrap().count(), 1);
+        assert_eq!(std::fs::read(&file).unwrap(), b"previous");
+        core.read_cancelled = None;
+        crate::memory::save(&mut core, 0, 4097, &file).unwrap();
+        assert_eq!(std::fs::read(file).unwrap(), vec![7; 4097]);
+    }
+
+    #[test]
     fn compares_across_blocks_and_skips_only_the_program_checksum() {
         let mut data = vec![0; 8200];
         data[4094] = 1;

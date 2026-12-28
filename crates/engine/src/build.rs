@@ -1,7 +1,6 @@
 //! Runs the build command of a project and understands the compiler's output.
 
 use std::{
-    collections::HashMap,
     io::{self, BufRead as _, BufReader, Read},
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
@@ -14,13 +13,17 @@ use std::{
     time::{Duration, Instant},
 };
 
+mod boards;
+mod diagnostics;
+
 use api::{BoardEntry, BuildReport, Problem};
+use diagnostics::problem;
 use project::{Project, System};
 use settings::hooks::{FailurePolicy, Stage};
 use tools::Environment;
 
 use crate::{
-    Result, error, explain,
+    Result, explain,
     server::{ClientId, Incoming},
 };
 
@@ -157,7 +160,7 @@ impl Job {
             let project = project::Project::load(&self.folder).unwrap_or_default();
             let program = project::resolve_program(&self.folder, &project).map_err(crate::Error)?;
             let Some(program) = program else {
-                return error("No built program found. Build the project first.");
+                return crate::error("No built program found. Build the project first.");
             };
             let name = format!("blinkwright-{}.uf2", std::process::id());
             let file = std::env::temp_dir().join(name);
@@ -171,7 +174,7 @@ impl Job {
             let (converted, _) = run(&self.folder, convert, compiler, &env, worker, None, None);
             let copied = match converted {
                 true => crate::uf2::copy(&file, &drive),
-                false => error("picotool could not convert the program for the drive"),
+                false => crate::error("picotool could not convert the program for the drive"),
             };
             std::fs::remove_file(&file).ok();
             copied.map(|()| true)
@@ -613,7 +616,11 @@ pub(crate) fn west(environment: &Environment) -> PathBuf {
 }
 
 /// Asks the framework for its boards.
-pub(crate) fn boards(folder: &Path, compiler: Option<&Path>) -> Result<Vec<BoardEntry>> {
+pub(crate) fn boards(
+    folder: &Path,
+    compiler: Option<&Path>,
+    stop: &AtomicBool,
+) -> Result<Vec<BoardEntry>> {
     if project::system(folder) == System::Pico {
         let sdk = tools::pico_sdk().ok_or_else(tools::missing_pico_sdk)?;
         let boards = tools::pico_boards(&sdk)
@@ -627,99 +634,7 @@ pub(crate) fn boards(folder: &Path, compiler: Option<&Path>) -> Result<Vec<Board
             });
         return Ok(boards.collect());
     }
-    let environment = tools::zephyr(folder, compiler)?;
-    let program = west(&environment);
-    let workspace = tools::zephyr_workspace(folder);
-    let ask = |with_own: bool| {
-        let mut west = Command::new(&program);
-        environment.apply(&mut west, tools::search_path_for_builds(compiler));
-        if let Some(workspace) = &workspace {
-            west.current_dir(workspace);
-        }
-        west.args(["boards", "-f", "{name}|{full_name}|{qualifiers}"]);
-        if with_own {
-            west.arg("--board-root").arg(folder);
-        }
-        crate::discovery::query(&mut west, None)
-    };
-    let has_own = !project::zephyr::board::own(folder).is_empty();
-    let mut output = ask(has_own)?;
-    // One bad board of the project must not hide all of Zephyr.
-    let is_bad = has_own && !output.status.success();
-    if is_bad {
-        output = ask(false)?;
-    }
-    if !output.status.success() {
-        let why = String::from_utf8_lossy(&output.stderr);
-        return error(format!("west: {}", why.trim()));
-    }
-    let mut boards = read_boards(&String::from_utf8_lossy(&output.stdout))?;
-    if let Some(workspace) = workspace {
-        let mut described = tools::zephyr_boards(&workspace);
-        let own = tools::own_boards(folder, &workspace);
-        if is_bad {
-            // The build tells what is wrong with it.
-            boards.extend(own.iter().map(|board| BoardEntry {
-                id: board.id.clone(),
-                name: board.name.clone(),
-                manufacturer: String::new(),
-                family: String::new(),
-            }));
-        }
-        described.extend(own);
-        add_makers(&mut boards, &described);
-    }
-    Ok(boards)
-}
-
-/// West does not tell who makes the chip of a board.
-fn add_makers(boards: &mut [BoardEntry], described: &[tools::ZephyrBoard]) {
-    let short = |id: &str| id.split(['/', '@']).next().unwrap_or_default().to_owned();
-    let known: HashMap<_, _> = described.iter().map(|one| (short(&one.id), one)).collect();
-    for board in boards {
-        let one = known.get(&short(&board.id));
-        board.manufacturer = one.map_or("Other", |one| &one.manufacturer).into();
-        board.family = one.map_or(String::new(), |one| one.family.clone());
-    }
-}
-
-/// A board with several chips or cores has several names.
-fn read_boards(text: &str) -> Result<Vec<BoardEntry>> {
-    let mut budget = 4 * 1024 * 1024usize;
-    let mut boards = Vec::new();
-    for line in text.lines() {
-        let mut parts = line.split('|');
-        let (Some(id), Some(name), Some(variants)) = (parts.next(), parts.next(), parts.next())
-        else {
-            continue;
-        };
-        let variants = variants.split(',').filter(|v| !v.is_empty());
-        let name = name.trim();
-        let mut add = |id: String| -> Result<()> {
-            // A long board name can be repeated for thousands of qualifiers.
-            let bytes = id.len() + name.len();
-            if boards.len() >= 32768 || bytes > budget {
-                return error("Zephyr board list is too large. Check the output of west boards.");
-            }
-            budget -= bytes;
-            boards.push(BoardEntry {
-                id,
-                name: name.to_owned(),
-                manufacturer: String::new(),
-                family: String::new(),
-            });
-            Ok(())
-        };
-        if variants.clone().nth(1).is_none() {
-            add(id.to_owned())?;
-        } else {
-            for variant in variants {
-                add(format!("{id}/{variant}"))?;
-            }
-        }
-    }
-    boards.sort_by(|a, b| a.id.cmp(&b.id));
-    Ok(boards)
+    boards::zephyr(folder, compiler, stop)
 }
 
 #[cfg(windows)]
@@ -978,35 +893,6 @@ fn follow(folder: &Path, stream: impl Read, worker: &SyncSender<Incoming>) -> Ou
         problems,
         text: kept.0,
     }
-}
-
-/// Reads `src/main.c:12:5: error: 'x' undeclared`, as GCC and Clang write it.
-fn problem(folder: &Path, line: &str) -> Option<Problem> {
-    let (place, error, message) = [
-        (": fatal error: ", true),
-        (": error: ", true),
-        (": warning: ", false),
-    ]
-    .into_iter()
-    .find_map(|(mark, error)| {
-        let (place, message) = line.split_once(mark)?;
-        Some((place, error, message))
-    })?;
-    let mut numbers = place.rsplitn(3, ':');
-    let last = numbers.next()?.parse().ok()?;
-    // The linker gives only a line.
-    let (line, column, file) = match numbers.next()?.parse() {
-        Ok(line) => (line, last, numbers.next()?),
-        Err(_) => (last, 1, place.rsplit_once(':')?.0),
-    };
-    Some(Problem {
-        error,
-        // Ninja and Make run in the build folder, but CMake gives whole paths.
-        file: folder.join(file),
-        line,
-        column,
-        message: message.to_owned(),
-    })
 }
 
 #[cfg(test)]
@@ -1272,36 +1158,5 @@ mod tests {
         assert!(
             matches!(output.last(), Some(Incoming::Output(text)) if text.ends_with("missing\n"))
         );
-    }
-
-    #[test]
-    fn rejects_excessive_board_name_expansion() {
-        let line = format!("board|{}|{}", "a".repeat(8192), "cpu,".repeat(1024));
-        assert!(read_boards(&line).is_err());
-    }
-
-    #[test]
-    fn lists_boards_with_their_variants() {
-        let text = "bbc_microbit|micro:bit|nrf51822\n\
-                    nrf5340dk|nRF5340 DK|nrf5340/cpuapp,nrf5340/cpunet\n";
-        let boards = read_boards(text).unwrap();
-        let ids: Vec<_> = boards.iter().map(|board| board.id.as_str()).collect();
-        let dk = ["nrf5340dk/nrf5340/cpuapp", "nrf5340dk/nrf5340/cpunet"];
-        assert_eq!(ids, ["bbc_microbit", dk[0], dk[1]]);
-        assert_eq!(boards[0].name, "micro:bit");
-    }
-
-    #[test]
-    fn understands_the_compiler() {
-        let read = |line: &str| problem(Path::new("/p"), line);
-        let found = read("/p/src/main.c:12:5: error: 'x' undeclared").unwrap();
-        assert_eq!(found.file, Path::new("/p/src/main.c"));
-        assert_eq!((found.line, found.column, found.error), (12, 5, true));
-        assert_eq!(found.message, "'x' undeclared");
-        let found = read("src/a.c:3:1: warning: unused variable").unwrap();
-        assert_eq!(found.file, Path::new("/p/src/a.c"));
-        assert!(!found.error);
-        assert_eq!(read("[3/7] Building C object main.c.obj"), None);
-        assert_eq!(read("ninja: error: loading 'build.ninja'"), None);
     }
 }

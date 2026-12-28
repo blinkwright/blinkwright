@@ -2,7 +2,8 @@
 //! This finds those that a project needs, and lets west get them.
 
 use std::{
-    collections::BTreeSet,
+    cell::OnceCell,
+    collections::{BTreeSet, HashMap},
     fs, io,
     path::{Path, PathBuf},
     process::{Command, Stdio},
@@ -14,23 +15,54 @@ use crate::{frameworks, install, platforms, program, search_path_for_builds, zep
 /// are needed only by other options, which only Kconfig can tell.
 const NOTED: &str = "blinkwright-modules.txt";
 
-/// Where `zephyr/west.yml` puts a module.
-pub fn module_path(workspace: &Path, name: &str) -> Option<String> {
-    let list = fs::read_to_string(workspace.join("zephyr/west.yml")).ok()?;
-    let mut is_inside = false;
-    for line in list.lines() {
-        if let Some(one) = line.trim().strip_prefix("- name:") {
-            is_inside = one.trim() == name;
-        } else if is_inside && let Some(path) = line.trim().strip_prefix("path:") {
-            return Some(path.trim().to_owned());
-        }
-    }
-    None
+/// A short-lived index. A new check sees a changed SDK, and a check that
+/// never looks for a module never opens the manifest.
+pub struct ModuleIndex<'a> {
+    workspace: &'a Path,
+    paths: OnceCell<HashMap<String, String>>,
 }
 
-/// Whether Zephyr knows this module, and it is not there.
+impl<'a> ModuleIndex<'a> {
+    pub fn new(workspace: &'a Path) -> Self {
+        Self {
+            workspace,
+            paths: OnceCell::new(),
+        }
+    }
+
+    fn path(&self, name: &str) -> Option<&str> {
+        let paths = self.paths.get_or_init(|| {
+            let text =
+                fs::read_to_string(self.workspace.join("zephyr/west.yml")).unwrap_or_default();
+            index(&text)
+        });
+        paths.get(name).map(String::as_str)
+    }
+
+    pub fn missing(&self, name: &str) -> bool {
+        self.path(name)
+            .is_some_and(|path| !self.workspace.join(path).is_dir())
+    }
+}
+
+fn index(list: &str) -> HashMap<String, String> {
+    let mut paths = HashMap::new();
+    for item in crate::west_manifest::projects(list) {
+        if !item.name.is_empty() && !item.path.is_empty() {
+            paths
+                .entry(item.name.to_owned())
+                .or_insert_with(|| item.path.to_owned());
+        }
+    }
+    paths
+}
+
+pub fn module_path(workspace: &Path, name: &str) -> Option<String> {
+    ModuleIndex::new(workspace).path(name).map(str::to_owned)
+}
+
 pub fn is_missing_module(workspace: &Path, name: &str) -> bool {
-    module_path(workspace, name).is_some_and(|path| !workspace.join(path).is_dir())
+    ModuleIndex::new(workspace).missing(name)
 }
 
 /// Writes down what a build missed. An empty list removes the note.
@@ -50,6 +82,7 @@ pub fn note_missing_modules(folder: &Path, names: &[String]) {
 pub fn missing_modules(folder: &Path, workspace: &Path) -> Vec<String> {
     let noted = fs::read_to_string(crate::output_folder(folder).join(NOTED)).unwrap_or_default();
     let mut names: BTreeSet<String> = noted.lines().map(str::to_owned).collect();
+    let index = ModuleIndex::new(workspace);
     let wanted = switched_on(folder);
     let modules = fs::read_dir(workspace.join("zephyr/modules"));
     for module in modules.into_iter().flatten().flatten() {
@@ -57,10 +90,7 @@ pub fn missing_modules(folder: &Path, workspace: &Path) -> Vec<String> {
         let name = module.file_name().to_string_lossy().into_owned();
         let name = name.strip_prefix("Kconfig.").unwrap_or(&name).to_owned();
         // Only a few are missing, and reading all of them takes time.
-        if !wanted.is_empty()
-            && is_missing_module(workspace, &name)
-            && defines(&module.path(), &wanted)
-        {
+        if !wanted.is_empty() && index.missing(&name) && defines(&module.path(), &wanted) {
             names.insert(name);
         }
     }
@@ -70,7 +100,7 @@ pub fn missing_modules(folder: &Path, workspace: &Path) -> Vec<String> {
     if lines.any(|line| line == "SB_CONFIG_BOOTLOADER_MCUBOOT=y") {
         names.insert("mcuboot".into());
     }
-    names.retain(|name| is_missing_module(workspace, name));
+    names.retain(|name| index.missing(name));
     names.into_iter().collect()
 }
 
@@ -141,13 +171,14 @@ pub fn install_modules(
         return Ok(());
     }
     let _installation = reserve_workspace(&workspace, install::tools_folder().as_deref())?;
+    let index = ModuleIndex::new(&workspace);
     let mut new = Vec::new();
     for name in names {
-        let path = module_path(&workspace, name);
+        let path = index.path(name);
         let path = path.ok_or_else(|| {
             io::Error::other(format!("This version of Zephyr has no module {name}"))
         })?;
-        if !Path::new(&path)
+        if !Path::new(path)
             .components()
             .all(|part| matches!(part, std::path::Component::Normal(_)))
             || path.is_empty()
@@ -156,7 +187,7 @@ pub fn install_modules(
                 "Check the path of {name} in zephyr/west.yml"
             )));
         }
-        if !workspace.join(&path).try_exists()? {
+        if !workspace.join(path).try_exists()? {
             new.push(workspace.join(path));
         }
     }
@@ -271,6 +302,28 @@ mod tests {
         let path = root.join(name);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(&path, text).unwrap();
+    }
+
+    #[test]
+    fn one_manifest_read_per_check_even_for_many_modules() {
+        let root = tempfile::tempdir().unwrap();
+        let file = root.path().join("zephyr/west.yml");
+        let text = (0..1000)
+            .map(|i| format!("- name: module{i}\n  path: modules/{i}\n"))
+            .collect::<String>();
+        write(root.path(), "zephyr/west.yml", &text);
+        let index = ModuleIndex::new(root.path());
+        let start = std::time::Instant::now();
+        assert_eq!(index.path("module0"), Some("modules/0"));
+        fs::remove_file(file).unwrap();
+        for i in 1..1000 {
+            assert_eq!(
+                index.path(&format!("module{i}")),
+                Some(format!("modules/{i}").as_str())
+            );
+        }
+        eprintln!("Index and 1000 module lookups took {:?}", start.elapsed());
+        assert!(!ModuleIndex::new(root.path()).missing("module0"));
     }
 
     #[test]

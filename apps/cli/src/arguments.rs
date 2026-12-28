@@ -352,6 +352,11 @@ pub enum Command {
         #[arg(value_enum, default_value = "check")]
         action: LockAction,
     },
+    /// Save a selected package outside the IDE or install it without a network
+    Archives {
+        #[command(subcommand)]
+        command: Option<ArchiveCommand>,
+    },
     /// Show installed packages and SDKs with their size on the disk
     Packages {
         #[command(subcommand)]
@@ -1393,4 +1398,14 @@ pub enum LockAction {
     Restore,
     Pause,
     Resume,
+}
+
+#[derive(Subcommand)]
+pub enum ArchiveCommand {
+    /// Download the named archive without installing it
+    Save { id: String, folder: PathBuf },
+    /// Verify a saved package without downloading anything
+    Check { id: String, folder: PathBuf },
+    /// Install a missing package only from the chosen folder
+    Install { id: String, folder: PathBuf },
 }

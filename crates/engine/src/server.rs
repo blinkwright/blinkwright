@@ -102,6 +102,7 @@ pub fn serve(folder: &Path) -> io::Result<()> {
 fn welcome(id: ClientId, stream: Stream, worker: &SyncSender<Incoming>, writers: &Writers) {
     let stream = Arc::new(stream);
     let (lines, queue) = outbox::channel();
+    let disconnected = lines.disconnected();
     let writing = writers.begin();
     if worker.send(Incoming::Joined(id, lines)).is_err() {
         return;
@@ -124,6 +125,7 @@ fn welcome(id: ClientId, stream: Stream, worker: &SyncSender<Incoming>, writers:
     let worker = worker.clone();
     thread::spawn(move || {
         receive(id, BufReader::new(&*stream), &worker);
+        disconnected.store(true, std::sync::atomic::Ordering::Release);
         worker.send(Incoming::Left(id)).ok();
     });
 }

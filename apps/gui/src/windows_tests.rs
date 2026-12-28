@@ -38,6 +38,10 @@ fn begin_with(project: Project, cx: &mut TestAppContext) -> (Project, PathBuf, P
         crate::bind_keys(cx);
         super::init(Some(history.clone()), cx);
         open(Some(project.0.join("firmware/demo")), cx);
+        assert!(
+            cx.global::<Windows>().has_first,
+            "startup needs no later event"
+        );
     });
     cx.run_until_parked();
     (project, other, history)

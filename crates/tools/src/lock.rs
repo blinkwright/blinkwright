@@ -292,6 +292,18 @@ fn identity(tool: Tool, file: &Path) -> io::Result<(String, Vec<String>)> {
     Ok((hex(&hash.finalize()), python))
 }
 
+fn python_difference(expected: &[String], actual: &[String]) -> Option<String> {
+    let present: HashSet<_> = actual.iter().collect();
+    if let Some(pin) = expected.iter().find(|p| !present.contains(p)) {
+        return Some(format!("Missing {pin}."));
+    }
+    let wanted: HashSet<_> = expected.iter().collect();
+    actual
+        .iter()
+        .find(|p| !wanted.contains(p))
+        .map(|pin| format!("Unexpected {pin}."))
+}
+
 impl Lock {
     fn validate(&self) -> io::Result<()> {
         if self.format != FORMAT || self.tools.is_empty() {
@@ -385,6 +397,14 @@ impl Lock {
         Ok(lock)
     }
 
+    /// Managed packages that would be missed after removal, even when a
+    /// different copy comes first in the global settings.
+    pub fn requires(&self, id: &str) -> bool {
+        self.tools
+            .iter()
+            .any(|entry| entry.package.as_deref() == Some(id))
+    }
+
     pub fn resolve(&self, folder: &Path, compiler: Option<&Path>) -> io::Result<Resolved> {
         let mut paths = Vec::new();
         for entry in &self.tools {
@@ -399,11 +419,24 @@ impl Lock {
             {
                 candidates.retain(|path| path.starts_with(root.join(id)));
             }
+            let mut mismatch = None;
             let found = candidates.into_iter().find(|file| {
-                identity(entry.tool, file)
-                    .is_ok_and(|(hash, python)| hash == entry.sha256 && python == entry.python)
+                let Ok((hash, python)) = identity(entry.tool, file) else {
+                    return false;
+                };
+                if hash != entry.sha256 {
+                    return false;
+                }
+                if entry.python != python {
+                    mismatch = python_difference(&entry.python, &python);
+                    return false;
+                }
+                true
             });
             let file = found.ok_or_else(|| {
+                if let Some(detail) = mismatch {
+                    return io::Error::other(format!("{} {} has different Python packages. {detail} Restore the saved environment or pause the lock.", entry.tool.name(), entry.version));
+                }
                 io::Error::other(format!(
                     "{} {} from blinkwright.lock is missing or changed. Restore the saved tools or install the matching version in Settings.",
                     entry.tool.name(), entry.version
@@ -488,6 +521,8 @@ mod tests {
         let file = dir.path().join(FILE);
         assert!(read(dir.path()).unwrap().is_none());
         let lock = example();
+        assert!(lock.requires("ncs-3.4.3"));
+        assert!(!lock.requires("ncs-3.4.2"));
         let text = toml::to_string(&lock).unwrap();
         fs::write(&file, &text).unwrap();
         assert_eq!(read(dir.path()).unwrap(), Some(lock.clone()));
@@ -555,7 +590,14 @@ mod tests {
         let original = read();
         assert_eq!(original.1, ["python==3.14.5", "west==1.5.0"]);
         write(&format!("{site}/new-1.0.dist-info/METADATA"), "");
-        assert_ne!(original.1, read().1);
+        assert_eq!(
+            python_difference(&original.1, &read().1).as_deref(),
+            Some("Unexpected new==1.0.")
+        );
+        assert_eq!(
+            python_difference(&read().1, &original.1).as_deref(),
+            Some("Missing new==1.0.")
+        );
         write("zephyr/west.yml", "revision: b");
         assert_ne!(original.0, read().0);
     }
