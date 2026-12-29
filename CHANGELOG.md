@@ -21,7 +21,7 @@ Each release and what it brings to those who use Blinkwright. The text of a vers
 - **No gap beside the logo in full screen on a Mac.** The place of the three buttons, which are hidden there, is no longer kept free.
 - **Changes in the Git tab open faster**: Blinkwright reads the versions of a file at the same time, and looks for the changed lines only once. If it still takes a moment, the page shows where the code will be, and that it is reading, in place of nothing. The same holds for conflicts.
 - **A comparison stays where you are** when you choose a change for the commit. It went back to the first change each time.
-- The welcome screen now shows the Blinkwright™ logo in both themes. The [trademark policy](TRADEMARK.md) explains how to use the name and logo in your own projects.
+- The welcome screen now shows the Blinkwright™ logo in both themes, also on a Raspberry Pi. The [trademark policy](TRADEMARK.md) explains how to use the name and logo in your own projects.
 - **Restart now installs an update also while the settings are open.** In *Settings → Updates*, and in the message beside it, the button did nothing and said nothing. With 0.5.0 and older, close the settings first and choose it in the message, or close Blinkwright and open it again.
 - **Take a package with you.** Choose a version under *Settings → Tools* or *Settings → Packages*. Save it to a folder or USB drive, check it and install it offline on a matching computer. No downloads are kept automatically.
 - **See which projects need a package** before removing it, including projects that saved its version in `blinkwright.lock`. A changed Python environment now names a missing or unexpected package.
