@@ -32,7 +32,7 @@ out=$(mktemp -d)
 BLINKWRIGHT_CONFIG="$out/config" BLINKWRIGHT_MEASURE="$out" BLINKWRIGHT_ONBOARDING=1 cargo run -p gui --features measure -- --welcome
 ```
 
-For a visual check of Edit and all seven settings pages, replace `BLINKWRIGHT_ONBOARDING=1` with `BLINKWRIGHT_SETTINGS=1` and `--welcome` with the path to a project. `BLINKWRIGHT_BOTH_THEMES=1` beside any of these takes each picture in the dark and in the light theme. With `BLINKWRIGHT_MENU_BAR=1` beside `BLINKWRIGHT_ONBOARDING=1`, a Mac shows the menus of Windows and Linux. `BLINKWRIGHT_EMPTY=1` with `firmware/demo` takes pictures of a project without open files, in Edit and in Debug. This mode exits without editing source files, building firmware or programming the chip. On Linux the pictures need `gnome-screenshot`, and so the desktop GNOME.
+For a visual check of Edit and most settings pages, replace `BLINKWRIGHT_ONBOARDING=1` with `BLINKWRIGHT_SETTINGS=1` and `--welcome` with the path to a project. `BLINKWRIGHT_BOTH_THEMES=1` beside any of these takes each picture in the dark and in the light theme. With `BLINKWRIGHT_MENU_BAR=1` beside `BLINKWRIGHT_ONBOARDING=1`, a Mac shows the menus of Windows and Linux. `BLINKWRIGHT_EMPTY=1` with `firmware/demo` takes pictures of a project without open files, in Edit and in Debug. This mode exits without editing source files, building firmware or programming the chip. On Linux the pictures need `gnome-screenshot`, and so the desktop GNOME.
 
 For pictures of a real board, write what the window shall do into a file, and name it in `BLINKWRIGHT_SCENES`. Each line is one command, and all of them stand in `scene` in `apps/gui/src/measure.rs`. The `debug` command programs the chip of the project. A script that only takes pictures leaves an existing debug session and serial port open when it ends.
 
@@ -940,6 +940,7 @@ blinkwright lock [save|check|cache|restore|pause|resume]   Keep build versions f
 blinkwright archives [save|check|install <id> <folder>]    List packages or work with one archive
 blinkwright packages [remove <id>]          Installed packages with their size, and delete one
 blinkwright init [--chip <name> | --board <name>] [--probe <id>] [--interface swd|jtag] [--speed <kHz>]
+                 [--port <p>] [--baud <n>] [--format <f>] [--build <command>] [--program <file>]    What is left out stays
 blinkwright doctor                          Which programs are installed, and their versions
 blinkwright install --board ID              Install what this chip or board still needs
 blinkwright install [tool]...               Download the missing ones: compiler, cmake, ninja, clangd. `llvm`, `zephyr`, `zephyr-compilers`, `esp-idf`, `pico-sdk`, `pico-tools`, `cube-f0` and `cube-f4` only by name, and on Linux `esp-emulator` and `probe-rules`
@@ -983,12 +984,12 @@ blinkwright state open crash.bwstate        Look at it later without the chip. `
 
 blinkwright test-board [--record <hardware.toml> --setup <name> --board <name>]    Try every function on the board
 
-blinkwright run [--wait]
+blinkwright run [--wait [--seconds <s>]]    With a time, fails if the program does not stop in it
 blinkwright halt
 blinkwright step [over|into|out|instruction]
-blinkwright run-to <file>:<line>
+blinkwright run-to <file>:<line> [--seconds <s>]
 blinkwright reset [--halt]
-blinkwright break add <file>:<line>... [--if <condition>] [--skip <n>] [--print <text>]    Fails if a line has no code
+blinkwright break add <file>:<line>... [--if <condition>] [--skip <n>] [--print <text>]    Fails if a line has no code, and sets no breakpoint there
 blinkwright break data <expression> [--on change|write|read|any] [--if ...] [--skip ...] [--print ...]
 blinkwright break remove <file>:<line>|<variable>... | list | clear    `list` also tells how many places are free
 
@@ -1022,9 +1023,13 @@ blinkwright peripheral read <peripheral>[.<register>]
 blinkwright peripheral find <text>          Registers by a part of their name or description
 blinkwright peripheral explain <code>       What `TIM2->CR1`, `TIM_CR1_CEN` or `NRF_TIMER1->CC[0]` means
 blinkwright peripheral write <peripheral>.<register>[.<field>] <value>
-blinkwright log [--seconds <s>]             Text from the program over RTT, and from breakpoints that print
+blinkwright log [--send <text>] [--seconds <s>]   Text from the program over RTT, and from breakpoints that print. `--send` gives it a line first
 blinkwright serial [--port <p>] [--baud <n>] [--format <f>] [--reset] [--seconds <s>]   Text over a serial port, both ways
+blinkwright serial --close                  Close the port for everybody, so that other programs can use it
 blinkwright mcp [--allow observe|control|modify]
+blinkwright guide [topic]                   How to go about usual tasks, written for AI assistants
+blinkwright skill [install [--replace] | remove]    Teach AI assistants, see [AI assistants](#ai-assistants)
+blinkwright add-to-path                     Mac: let every terminal find this command
 ```
 
 In the debugger's **Memory** view, **Find next** looks ahead up to 2 MiB and stops at the first match. The command `memory find` and the MCP tool `find_in_memory` search the requested range (up to 16 MiB). The engine keeps the first 1,000 matches. The command line shows all of these. MCP shows the first 100 and counts the remaining saved matches in `left_out`. If the range goes beyond the memory, the search ends there and keeps its matches: the command line says so beside them, and MCP in `memory_ends_at`. If the chip stops answering, the search reports an error. Check the probe and its cable, then try again.
@@ -1381,15 +1386,45 @@ Before you give devices away, lock those of Nordic with the options of your SDK,
 
 ## AI assistants
 
-`blinkwright mcp` gives an assistant tools for one project, over the [Model Context Protocol](https://modelcontextprotocol.io). The assistant starts it and talks to it over standard input and output. Versions 2026-07-28 and 2024-11-05 to 2025-11-25 of the protocol are supported. For example, in Claude Code:
+An assistant such as Claude Code, Codex or Cursor can work with your boards in two ways, which go well together:
+
+| | What it is | How to get it |
+| --- | --- | --- |
+| The skill | A small text file that tells an assistant when and how to use Blinkwright, and what only you decide | *Settings → AI assistants → Install the skill*, or `blinkwright skill install` |
+| MCP | Tools of Blinkwright that the assistant calls directly, for one project | *Settings → AI assistants* has the text to copy for your assistant, see [below](#tools-over-mcp) |
+
+### The skill
+
+It follows the open format of [Agent Skills](https://agentskills.io), so it is the same for all assistants. `blinkwright skill install` writes it to `~/.agents/skills/blinkwright`, where most of them look, and to `~/.claude/skills/blinkwright` if you use Claude Code. `blinkwright skill` shows where it is, and `blinkwright skill remove` deletes it.
+
+- **It stays up to date.** After an update of Blinkwright, a copy that Blinkwright has written is renewed when the window or the MCP server starts. One that you have changed stays as it is, until you choose `blinkwright skill install --replace`.
+- **It is short on purpose.** The details are in `blinkwright guide`, which is part of the program and so always fits your version. `blinkwright guide crash`, for example, tells how to find out why a program crashed.
+- **Without Blinkwright on the computer**, `npx skills add blinkwright/blinkwright` installs the same file with the tool of [skills.sh](https://skills.sh). Then `npx skills update` renews it.
+
+On a Mac, the command `blinkwright` is inside of the app, where no terminal looks. *Settings → AI assistants → Add the command*, or `blinkwright add-to-path`, makes a link in `/usr/local/bin`. macOS asks for your password if this folder belongs to the system. The packages for Windows and Linux do it by themselves.
+
+### Tools over MCP
+
+`blinkwright mcp` gives an assistant tools for one project, over the [Model Context Protocol](https://modelcontextprotocol.io). The assistant starts it and talks to it over standard input and output. Versions 2026-07-28 and 2024-11-05 to 2025-11-25 of the protocol are supported.
+
+Choose your assistant in *Settings → AI assistants*, and copy the text for the open project. Claude Code and Codex take a command:
 
 ```bash
-claude mcp add blinkwright -- blinkwright -C /path/to/project mcp --allow control
+claude mcp add blinkwright -- blinkwright -C /path/to/project mcp --allow observe
+codex mcp add blinkwright -- blinkwright -C /path/to/project mcp --allow observe
 ```
 
-The assistant works in the same session as the window, so you see each stop and can take over at any time.
+Claude Code remembers it only for the folder in which you run the command. Cursor reads `.cursor/mcp.json` in the project, and VS Code `.vscode/mcp.json`. [The website](https://www.blinkwright.com/docs/ai/) tells more about each.
+
+The assistant works in the same session as the window, so you see each stop and can take over at any time. You can open a project that it creates in the window at any moment.
+
+The server works in the folder of `-C`. If it holds several projects, `open_project` changes between them, also to one that the assistant has just created. Nothing outside of this folder can be opened.
+
+If the program of the assistant asks for it, long work such as a build tells every two seconds that it goes on, with the last line of the output.
 
 `--allow` sets what it may do. Without it, the assistant can only read. Each level includes the ones before, and [architecture.md](architecture.md#7-safety-rules) defines them.
+
+**Before it erases the chip or changes option bytes, Blinkwright asks you**, in a dialog of the program that runs the assistant. It tells what is lost and how to go back, and the assistant cannot answer it. If the program cannot show such a dialog, nothing happens, and the assistant tells you how to do it yourself.
 
 | Tool | Level | Purpose |
 | --- | --- | --- |
@@ -1401,6 +1436,8 @@ The assistant works in the same session as the window, so you see each stop and 
 | `read_stack_use` | Observe | How full the stack is, and its highest use |
 | `read_threads` | Observe | Threads of FreeRTOS, Zephyr or ThreadX with their state, stack and functions |
 | `read_option_bytes` | Observe | Option bytes and protection of an STM32, with what they mean |
+| `change_option_bytes` | Modify, and you are asked | Changes option bytes of an STM32. `save: false` only tells what would happen |
+| `erase_chip` | Modify, and you are asked | Erases the whole flash of an STM32 or a Nordic chip, which also opens a locked one |
 | `read_cores` | Observe | Where each core of the chip stands, and the functions and variables of one |
 | `select_core` | Control | Chooses the core that the other tools read and step |
 | `read_rtos_objects` | Observe | Queues, semaphores, mutexes, events, timers and pools of memory, and which threads wait |
@@ -1440,12 +1477,17 @@ The assistant works in the same session as the window, so you see each stop and 
 | `list_device_images` | Observe | The programs that a running device has |
 | `keep_device_image` | Modify | Keeps the program that runs, so the bootloader does not go back |
 | `list_tests` | Observe | The tests of a Zephyr project, and the board that would run them |
-| `run_tests` | Control | Builds and runs `tests`, or all, with Twister on an emulated board or on `board`. With `device`, on the connected board of the project. What failed comes first, with its line |
+| `run_tests` | Control | Builds and runs `tests`, or all, with Twister on an emulated board or on `board`. With `device`, on the connected board of the project, which needs Modify. What failed comes first, with its line |
 | `create_test` | Modify | Writes a first test. Never replaces a file |
 | `show_partitions` | Observe | How the flash of a Zephyr project is divided |
 | `change_partitions` | Modify | Resizes, places, adds or removes partitions, also for MCUboot, and tells what chips in use would lose. `save: false` only tries |
 | `find_project_options` | Observe | Kconfig options of a Zephyr or ESP-IDF project by `search`, with value, help and what they need. Without it, those that the project sets |
 | `change_project_options` | Modify | Changes options in `prj.conf` or `sdkconfig` and tells what else changes. `save: false` only tries |
+| `check_zephyr` | Observe | Mistakes in `prj.conf` and the overlays, without a build |
+| `find_zephyr_boards`, `find_zephyr_samples` | Observe | Boards and samples of the installed SDKs, by words |
+| `list_zephyr_versions` | Observe | The installed versions of Zephyr and the nRF Connect SDK, and which one builds this project |
+| `choose_zephyr_version` | Modify | Another one of them |
+| `create_board` | Modify | A board of your own in a Zephyr project, as a copy or from a chip and its wiring |
 | `list_flash_loaders` | Observe | ST's loaders for a flash memory beside the chip of the project |
 | `find_targets` | Observe | Which boards and chips are connected, asked over every probe. Only reads |
 | `list_chips` | Observe | Search by optional `text`, returning sources, total count and up to 100 names |
@@ -1465,19 +1507,27 @@ The assistant works in the same session as the window, so you see each stop and 
 | `check_update` | Observe | Whether there is a newer version of Blinkwright, and how the user installs it |
 | `check_starter` | Observe | Check tools for a board ID without creating files |
 | `find_boards` | Observe | Chips and boards of all manufacturers by words, with the ID for `create_project`. No SDK has to be installed |
+| `find_hal_starters` | Observe | STM32 chips and boards with ST's HAL, by words |
 | `list_starters` | Observe | Offline starter IDs, frameworks and tool requirements |
 | `create_project` | Modify | Create a new child directory using `name` and either `board` or `chip` (with CubeMX) without changing the active project. `git` also creates a repository |
+| `open_project` | Observe | Works in another project inside of the folder of the server, such as a new one |
+| `set_up_project` | Modify | Chip, board, probe, interface, serial port and speed in `blinkwright.toml` |
+| `read_guide` | Observe | How to go about a usual task, by `topic`. The same as `blinkwright guide` |
 | `git_changes`, `git_diff`, `git_history` | Observe | Changed files with their cost in flash and RAM, submodules that need an update and what CubeMX has generated or removed, the changed lines of one file, and commits |
 | `recent_actions` | Observe | Who did what to the chip lately: the window, the command line or an assistant |
 | `identify_program` | Observe | The commit from which the program on the chip was built |
 | `git_stage`, `git_commit`, `git_create_branch` | Modify | Choose files, commit them, create a branch. Nothing is pushed |
 | `cancel_build` | Control | Request cancellation of the project build or its tests, even if another client started it. Cancelling an MCP request itself only targets its own build |
+| `misra_rules` | Observe | The rules of MISRA C that count in this project |
+| `choose_misra_rules` | Modify | Which of them count |
 | `analyze_code` | Control | Looks for mistakes in the source with clang-tidy, returns findings with their place and rules. Optional `files`, `limit` |
 | `build_project` | Control | Runs the build command of the project, returns errors with their place |
 | `connect`, `disconnect` | Control | Without disturbing the program |
 | `control_program`, `run_to_line` | Control | Run, halt, step, reset |
 | `save_state`, `open_state` | Control | Keep the state of a halted chip in a file of the workspace, show it later without the chip |
-| `open_serial`, `send_serial` | Control | Serial port of the board. Optional `port`, `baud`, `format` and `reset` |
+| `list_ports` | Observe | The serial ports of this computer |
+| `open_serial`, `send_serial`, `close_serial` | Control | Serial port of the board. Optional `port`, `baud`, `format` and `reset` |
+| `send_rtt` | Control | Text for a program that reads RTT. The answer comes in `read_log` |
 | `set_breakpoint`, `stop_at_variable`, `remove_breakpoint` | Control | With conditions, counts and messages |
 | `measure_timing` | Control | Share of the time of each function and interrupt, over the SWO pin |
 | `record_accesses` | Control | Each access to up to four variables, with time, value and, for writes, the line that did it |

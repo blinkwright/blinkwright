@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 use crate::{
     Level,
     chip::{Chip, Result},
+    question::Question,
     versions,
 };
 
@@ -40,6 +41,16 @@ pub struct Tool {
     properties: fn() -> Value,
     required: &'static [&'static str],
     pub run: fn(&mut Chip, Value) -> Result<Value>,
+}
+
+impl Tool {
+    /// What this call needs. Tests on the connected chip replace its program.
+    pub fn level_for(&self, arguments: &Value) -> Level {
+        if self.name == "run_tests" && arguments["device"] == true {
+            return Level::Modify;
+        }
+        self.level
+    }
 }
 
 pub fn find(name: &str) -> Option<&'static Tool> {
@@ -1153,8 +1164,7 @@ const TOOLS: &[Tool] = &[
         required: &[],
         run: |chip, arguments| {
             let Nothing {} = read(arguments)?;
-            let stop = || chip.check_cancelled().is_err();
-            to_json(&client::cubemx::generate(&chip.path("."), &stop)?)
+            to_json(&client::cubemx::generate(&chip.path("."), &&*chip)?)
         },
     },
     Tool {
@@ -1613,7 +1623,9 @@ const TOOLS: &[Tool] = &[
             let entry = project::starter(&board)?;
             chip.check_cancelled()?;
             // Only the user can accept a licence, not an assistant.
-            client::setup::install_package(&folder, entry, &package, false, |_| {
+            client::setup::install_package(&folder, entry, &package, false, |bytes| {
+                let text = format!("Downloaded {} MB", bytes / 1_000_000);
+                chip.doing().says(&text);
                 chip.check_cancelled().is_ok()
             })?;
             to_json(&client::setup::check(&folder, entry))
@@ -1757,7 +1769,7 @@ const TOOLS: &[Tool] = &[
         name: "create_project",
         title: "Create firmware project",
         level: Level::Modify,
-        description: "Create a new child folder of the current workspace, either from a starter with `board`, or with `chip` by STM32CubeMX or STM32CubeMX2, which then writes a file for pins and clocks. Search the names for `board` with find_boards, and those for `chip` with find_cube_chips. Does not install tools, switch projects or program a chip.",
+        description: "Create a new child folder of the current workspace, either from a starter with `board`, or with `chip` by STM32CubeMX or STM32CubeMX2, which then writes a file for pins and clocks. Search the names for `board` with find_boards, and those for `chip` with find_cube_chips. It is made in the folder where this server was started. Work in it with open_project. Does not install tools or program a chip.",
         properties: || {
             json!({"name":{"type":"string"},
             "chip":{"type":"string","description":"In place of board, such as STM32G071RB or STM32G071RBTx, or a board of ST from find_cube_chips such as NUCLEO-G071RB. Without options"},
@@ -1800,7 +1812,7 @@ const TOOLS: &[Tool] = &[
                 if board.is_some() || wanted.is_some() || options != only_board {
                     return Err("With sample, give only options.zephyr_board.".into());
                 }
-                let parent = chip.path(".");
+                let parent = chip.root();
                 let sample = client::samples::get(&parent, &zephyr_board, &sample)?;
                 let path = client::samples::create(&parent, &name, &sample, &zephyr_board)?;
                 let note = git.then(|| ::versions::start_project(&path)).flatten();
@@ -1813,13 +1825,98 @@ const TOOLS: &[Tool] = &[
                 }
                 _ => return Err("Give either board, or chip without options.".into()),
             };
-            let parent = chip.path(".");
+            let parent = chip.root();
             let mut options = options.unwrap_or_default();
             let target = client::setup::target(&parent, &board)?;
             let starter = target.complete(&parent, &mut options)?;
             let path = options.create(&parent, &name, starter.id)?;
             let note = git.then(|| ::versions::start_project(&path)).flatten();
             Ok(json!({"folder":path,"starter":starter,"zephyr":options.zephyr,"git_note":note}))
+        },
+    },
+    Tool {
+        name: "open_project",
+        title: "Open another project",
+        level: Level::Observe,
+        description: "All tools work with this project from now on, such as one that \
+                      create_project has made. Give its folder, seen from the one where this \
+                      server was started, or `.` to go back there. Nothing outside of it can be \
+                      opened. If the project before is connected to a chip, it stays so and \
+                      keeps its probe, until `disconnect` there.",
+        properties: || json!({ "folder": text("Such as my-firmware, or .") }),
+        required: &["folder"],
+        run: |chip, arguments| {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct Open {
+                folder: String,
+            }
+            let Open { folder } = read(arguments)?;
+            chip.open_project(&folder)?;
+            let folder = chip.path(".");
+            let chosen = project::Project::load(&folder).map_err(|error| error.to_string())?;
+            Ok(json!({ "folder": folder, "chip": chosen.chip(&folder),
+                "board": chosen.target.board, "build": chosen.build.command }))
+        },
+    },
+    Tool {
+        name: "set_up_project",
+        title: "Choose chip, probe and serial port",
+        level: Level::Modify,
+        description: "Writes into blinkwright.toml what the project runs on and how to reach it. \
+                      What is not given stays. Never guess the chip: take it from find_targets, \
+                      list_chips or the user. Counts from the next connection.",
+        properties: || {
+            json!({
+                "chip": text("Such as STM32F407VG, an entry of list_chips"),
+                "board": text("Zephyr's name of the board, from find_zephyr_boards"),
+                "probe": text("auto, emulator, jlink, stlink, or one probe of find_targets"),
+                "interface": { "enum": ["swd", "jtag"] },
+                "speed_khz": { "type": "integer", "minimum": 1 },
+                "port": text("auto, or an `id` of list_ports"),
+                "baud": { "type": "integer", "minimum": 1 },
+                "format": text("Data bits, parity and stop bits, such as 8N1"),
+                "program": text("The ELF file that the build makes, seen from the project folder, if it is not found by itself"),
+            })
+        },
+        required: &[],
+        run: |chip, arguments| {
+            let choices: project::Choices = read(arguments)?;
+            if choices == project::Choices::default() {
+                return Err("Give at least one thing to choose.".into());
+            }
+            if let Some(program) = &choices.program {
+                new_workspace_file(chip, program)?;
+            }
+            let project = choices
+                .save(&chip.path("."))
+                .map_err(|error| error.to_string())?;
+            Ok(json!({ "target": project.target, "debug": project.debug,
+                "program": project.build.program }))
+        },
+    },
+    Tool {
+        name: "read_guide",
+        title: "Read a guide",
+        level: Level::Observe,
+        description: "How to go about a usual task with Blinkwright, in one page: the order of \
+                      the steps, what to look at and what to avoid. Without `topic`, all topics \
+                      with what they help with.",
+        properties: || json!({ "topic": text("Such as crash") }),
+        required: &[],
+        run: |_, arguments| {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct Topic {
+                topic: Option<String>,
+            }
+            let Topic { topic } = read(arguments)?;
+            if let Some(topic) = topic {
+                return Ok(assistants::guide(&topic)?.text.into());
+            }
+            let guides = assistants::GUIDES.iter();
+            let topics = guides.map(|one| json!({ "topic": one.name, "about": one.about }));
+            Ok(json!({ "topics": topics.collect::<Vec<_>>() }))
         },
     },
     Tool {
@@ -2094,11 +2191,51 @@ const TOOLS: &[Tool] = &[
         description: "The option bytes of an STM32 with their meaning: read protection, write \
                       protection of the flash, brown-out level, watchdog and boot settings. \
                       Useful when the chip does not start, resets or refuses to be programmed. \
-                      This only reads, also while the program runs. No tool can change them: \
-                      the user does that in the window or with `blinkwright options set`.",
+                      This only reads, also while the program runs. `change_option_bytes` \
+                      changes those with `changeable`.",
         properties: || json!({}),
         required: &[],
         run: read_option_bytes,
+    },
+    Tool {
+        name: "change_option_bytes",
+        title: "Change the option bytes",
+        level: Level::Modify,
+        description: "Changes option bytes of an STM32, such as the read or write protection, \
+                      the brown-out level or a watchdog, and resets the chip. First use \
+                      `save: false`, which changes nothing and tells what would happen, what is \
+                      lost and how to go back. Without it, Blinkwright shows the same to the \
+                      user, and only their yes in that dialog starts it. You cannot answer it, \
+                      so tell them before why the change is needed. Names and values are those \
+                      of read_option_bytes.",
+        properties: || {
+            json!({
+                "changes": { "type": "array", "minItems": 1, "items": {
+                    "type": "object",
+                    "properties": { "name": { "type": "string" },
+                        "value": { "type": "integer", "minimum": 0 } },
+                    "required": ["name", "value"],
+                    "additionalProperties": false,
+                } },
+                "save": { "type": "boolean", "description": "With false, only tells what would happen. Default true" },
+            })
+        },
+        required: &["changes"],
+        run: change_option_bytes,
+    },
+    Tool {
+        name: "erase_chip",
+        title: "Erase the whole flash",
+        level: Level::Modify,
+        description: "Erases the whole flash of an STM32 or a Nordic chip, with the program and \
+                      all data that it keeps there, and ends debugging. This also opens a chip \
+                      that is locked against debuggers. Rarely needed, because program_chip \
+                      erases what it writes. Blinkwright asks the user in a dialog, and only \
+                      their yes starts it. You cannot answer it, so tell them before why it is \
+                      needed.",
+        properties: || json!({}),
+        required: &[],
+        run: erase_chip,
     },
     Tool {
         name: "read_threads",
@@ -2417,7 +2554,7 @@ const TOOLS: &[Tool] = &[
         name: "run_tests",
         title: "Run the tests",
         level: Level::Control,
-        description: "Build and run the tests of a Zephyr project with Twister on an emulated board, without touching the chip. With `device` they run on the connected board and replace its program: ask the user first. Can take minutes. `success` is true only if at least one test passed and nothing went wrong: `only_built` and `skipped` tests prove nothing, and `problem` tells why nothing ran. Tell the user on which `board` they ran. Failed tests come first, with their place and the end of the log.",
+        description: "Build and run the tests of a Zephyr project with Twister on an emulated board, without touching the chip. With `device` they run on the connected board and replace its program: ask the user first. This also needs the permission `modify`. Can take minutes. `success` is true only if at least one test passed and nothing went wrong: `only_built` and `skipped` tests prove nothing, and `problem` tells why nothing ran. Tell the user on which `board` they ran. Failed tests come first, with their place and the end of the log.",
         properties: || {
             json!({
                 "tests": {"type":"array","items":{"type":"string"},"description":"Names of list_tests. All without this"},
@@ -2533,6 +2670,47 @@ const TOOLS: &[Tool] = &[
         },
         required: &[],
         run: |chip, arguments| to_json(&chip.ask(read::<OpenSerial>(arguments)?)?),
+    },
+    Tool {
+        name: "list_ports",
+        title: "List the serial ports",
+        level: Level::Observe,
+        description: "The serial ports of this computer. `id` is what open_serial and \
+                      set_up_project want. Those of a board are on USB.",
+        properties: || json!({}),
+        required: &[],
+        run: |chip, arguments| {
+            let Nothing {} = read(arguments)?;
+            to_json(&chip.ask(ListPorts {})?)
+        },
+    },
+    Tool {
+        name: "close_serial",
+        title: "Close the serial port",
+        level: Level::Control,
+        description: "Closes the serial port for everybody who works on this project, also for \
+                      the window. Other programs can use it then.",
+        properties: || json!({}),
+        required: &[],
+        run: |chip, arguments| {
+            let Nothing {} = read(arguments)?;
+            chip.ask(CloseSerial {})?;
+            to_json(&chip.ask(GetSerial {})?)
+        },
+    },
+    Tool {
+        name: "send_rtt",
+        title: "Send over RTT",
+        level: Level::Control,
+        description: "Sends text to the program over the debug probe, if the program reads RTT. \
+                      A chip must be connected. End a line with \\n. The answer arrives in \
+                      read_log.",
+        properties: || json!({ "text": text("What to send") }),
+        required: &["text"],
+        run: |chip, arguments| {
+            chip.ask(read::<SendLog>(arguments)?)?;
+            Ok(json!({ "sent": true }))
+        },
     },
     Tool {
         name: "send_serial",
@@ -3350,6 +3528,121 @@ fn read_option_bytes(chip: &mut Chip, arguments: Value) -> Result<Value> {
     to_json(&chip.ask(GetOptionBytes {})?)
 }
 
+fn change_option_bytes(chip: &mut Chip, arguments: Value) -> Result<Value> {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Wanted {
+        changes: Vec<OptionChange>,
+        #[serde(default = "yes")]
+        save: bool,
+    }
+    let Wanted { changes, save } = read(arguments)?;
+    let plan = chip.ask(PlanOptionBytes {
+        changes: changes.clone(),
+    })?;
+    if !save {
+        let steps: Vec<_> = plan.steps.iter().map(OptionStep::text).collect();
+        return Ok(
+            json!({ "changed": false, "steps": steps, "effects": plan.effects,
+            "erases_the_flash": plan.erases, "to_go_back": plan.back,
+            "going_back_erases_the_flash": plan.back_erases }),
+        );
+    }
+    chip.ask_the_user(&question_before_options(&project_of(chip), &changes, &plan))?;
+    let after = chip.ask(SetOptionBytes {
+        changes,
+        confirm: plan.confirm,
+        erase: plan.erases,
+    })?;
+    Ok(json!({ "changed": true, "to_go_back": plan.back, "option_bytes": after }))
+}
+
+fn yes() -> bool {
+    true
+}
+
+/// The name of its folder, so that the user knows which board is meant.
+fn project_of(chip: &Chip) -> String {
+    let folder = chip.path(".");
+    let name = folder.file_name().unwrap_or(folder.as_os_str());
+    name.to_string_lossy().into_owned()
+}
+
+fn question_before_options(project: &str, changes: &[OptionChange], plan: &OptionPlan) -> Question {
+    let mut lines = vec![format!("Change the option bytes of the chip of {project}?")];
+    lines.extend(plan.steps.iter().map(|step| format!("- {}", step.text())));
+    lines.push(String::new());
+    lines.extend(plan.effects.iter().map(|effect| {
+        let mark = match effect.kind {
+            EffectKind::Loss => "LOST: ",
+            EffectKind::Warning => "WARNING: ",
+            EffectKind::Note => "",
+        };
+        format!("{mark}{}. {}", effect.headline, effect.detail)
+    }));
+    let pairs = |changes: &[OptionChange]| {
+        let pairs = changes.iter();
+        let pairs = pairs.map(|one| format!("{}=0x{:X}", one.name, one.value));
+        pairs.collect::<Vec<_>>().join(" ")
+    };
+    let erases = match plan.back_erases {
+        true => ", which erases the whole flash",
+        false => "",
+    };
+    lines.push(format!("To go back: {}{erases}.", pairs(&plan.back)));
+    let consent = match plan.erases {
+        true => "Erase the whole flash and change the option bytes",
+        false => "Change the option bytes",
+    };
+    Question {
+        message: lines.join("\n"),
+        consent: consent.into(),
+        code: format!("{project} {} {}", pairs(changes), plan.confirm),
+        by_hand: format!(
+            "in the window with Read the Option Bytes, or with `blinkwright options set {}`.",
+            pairs(changes)
+        ),
+    }
+}
+
+fn erase_chip(chip: &mut Chip, arguments: Value) -> Result<Value> {
+    let Nothing {} = read(arguments)?;
+    let folder = chip.path(".");
+    let name = project::Project::load(&folder)
+        .map_err(|error| error.to_string())?
+        .chip(&folder);
+    if !project::can_erase(&name) {
+        return Err(
+            "Erasing a whole chip works only with an STM32 or a Nordic chip so far.".into(),
+        );
+    }
+    chip.ask_the_user(&question_before_erasing(&project_of(chip), &name))?;
+    chip.ask(EraseChip { confirm: name })?;
+    Ok(json!({ "erased": true }))
+}
+
+fn question_before_erasing(project: &str, chip: &str) -> Question {
+    let rest = match project::erases_settings(chip) {
+        true => "LOST: the settings of the chip, such as the pin for the reset, or keys.",
+        false => {
+            "Most option bytes stay. A J-Link can take write protection away. A locked chip is \
+             open afterwards."
+        }
+    };
+    Question {
+        message: format!(
+            "Erase the whole flash of the {chip} of {project}?\n\
+             LOST: the program on the chip, and data that it keeps in the flash.\n\
+             {rest}\n\
+             Uploading writes your program again. What another program has stored does not come \
+             back."
+        ),
+        consent: format!("Erase the flash of the {chip}"),
+        code: format!("{project} {chip}"),
+        by_hand: "in the window with Erase the Chip, or with `blinkwright erase`.".into(),
+    }
+}
+
 fn read_threads(chip: &mut Chip, arguments: Value) -> Result<Value> {
     #[derive(Deserialize)]
     struct Arguments {
@@ -3408,8 +3701,7 @@ fn select_core(chip: &mut Chip, arguments: Value) -> Result<Value> {
 
 fn create_with_cube(chip: &Chip, name: &str, wanted: &str, git: bool) -> Result<Value> {
     let wanted = project::cube_chip(wanted)?;
-    let stop = || chip.check_cancelled().is_err();
-    let created = client::cubemx::create(&chip.path("."), name, &wanted, &stop)?;
+    let created = client::cubemx::create(&chip.root(), name, &wanted, &chip)?;
     let start = || ::versions::start_project(&created.folder);
     let git_note = git.then(start).flatten();
     Ok(
@@ -3616,6 +3908,43 @@ mod tests {
         let wrong = read::<NewBreakpoint>(json!({ "file": "a.c", "line": 3, "if": "x" }));
         assert!(wrong.err().unwrap().contains("`if`"));
         assert!(read::<Nothing>(json!({ "x": 1 })).is_err());
+    }
+
+    #[test]
+    fn questions_tell_what_is_lost_and_the_way_back() {
+        let stm32 = question_before_erasing("pump", "STM32F407VG");
+        assert!(stm32.message.contains("STM32F407VG of pump"));
+        assert!(!stm32.message.contains("settings of the chip"));
+        let nordic = question_before_erasing("pump", "nRF52832_xxAA");
+        assert!(nordic.message.contains("LOST: the settings of the chip"));
+
+        let change = |value| OptionChange {
+            name: "BOR_LEV".into(),
+            value,
+        };
+        let plan = OptionPlan {
+            steps: Vec::new(),
+            effects: vec![OptionEffect {
+                kind: EffectKind::Loss,
+                headline: "The flash is erased".into(),
+                detail: "With the program.".into(),
+            }],
+            erases: true,
+            back: vec![change(3)],
+            back_erases: false,
+            confirm: "c0de".into(),
+        };
+        let asked = question_before_options("pump", &[change(0)], &plan);
+        assert!(asked.message.contains("LOST: The flash is erased"));
+        assert!(asked.message.contains("To go back: BOR_LEV=0x3."));
+        assert!(asked.consent.contains("Erase"));
+        // Another plan needs another answer.
+        let other = OptionPlan {
+            confirm: "other".into(),
+            ..plan
+        };
+        let other = question_before_options("pump", &[change(0)], &other);
+        assert_ne!(asked.code, other.code);
     }
 
     #[test]

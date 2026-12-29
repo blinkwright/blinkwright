@@ -23,6 +23,7 @@ pub struct Settings {
     pub updates: Updates,
     pub editor: Editor,
     pub assistance: Assistance,
+    pub assistant: Assistant,
     pub tools: Tools,
 }
 
@@ -90,6 +91,19 @@ impl Default for Assistance {
             underline_problems: true,
         }
     }
+}
+
+/// The AI assistant that the user connects, as chosen the last time. In the
+/// order of the alphabet, so that none is preferred.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Assistant {
+    #[default]
+    ClaudeCode,
+    Codex,
+    Cursor,
+    VsCode,
+    Other,
 }
 
 /// Programs found automatically unless a path is given.

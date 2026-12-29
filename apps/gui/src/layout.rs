@@ -1646,6 +1646,9 @@ impl Render for Workbench {
                 updating::look(cx);
                 this.open_settings(Page::Updates, window, cx);
             }))
+            .on_action(cx.listener(|this, _: &crate::ShowAssistants, window, cx| {
+                this.open_settings(Page::Assistants, window, cx);
+            }))
             .on_action(cx.listener(|this, _: &OpenSettings, window, cx| {
                 this.open_settings(Page::Appearance, window, cx);
             }))

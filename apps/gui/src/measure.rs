@@ -1413,6 +1413,7 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
                 (Page::Editing, "settings-editing"),
                 (Page::Assistance, "settings-assistance"),
                 (Page::Tools, "settings-tools"),
+                (Page::Assistants, "settings-assistants"),
                 (Page::Target, "settings-target"),
                 (Page::Memory, "settings-memory"),
                 (Page::Options, "settings-options"),

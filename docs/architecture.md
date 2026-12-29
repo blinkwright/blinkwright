@@ -63,6 +63,7 @@ blinkwright/
     project/           Project file `blinkwright.toml`, build command, makefiles, import of other projects
     tools/             Finds compilers, Zephyr, ESP-IDF and other programs, and downloads them. Lists of boards in `data/`
     mcp/               Tools for AI assistants
+    assistants/        The skill and the guides for them, and where both are installed
     language/          Language server client and clangd
     grammars/          Colours for assembly and linker scripts
     storage/           Atomic file replacement and recovery copies
@@ -198,18 +199,18 @@ Debugging can damage data or drive real hardware, so the engine enforces these r
 
 - **Reads with side effects.** Reading some peripheral registers clears flags or consumes data. SVD files rarely mark them, so `crates/peripherals/src/effects.rs` lists the well-known ones of STM32. Automatic refresh skips them and an explicit read is required. Known limit: the capture registers of timers are read, although this clears a flag when a channel is used as an input.
 - **Attach is passive.** Attaching does not reset, halt or program the target unless asked.
-- **Dangerous operations are separate.** Mass erase, option bytes and readout protection have their own commands and always need confirmation.
+- **Dangerous operations are separate.** Mass erase, option bytes and readout protection have their own commands and always need confirmation by the user.
 
 - **Assistants read carefully.** A client can ask the engine to refuse all reads that would change a register. The MCP server always does, also for expressions and raw memory. If the chip has no SVD file, it cannot read any peripheral.
 
-Operations belong to four levels. `blinkwright mcp --allow <level>` sets the level of an assistant; no level has destructive tools.
+Operations belong to four levels. `blinkwright mcp --allow <level>` sets the level of an assistant. No level lets it do something destructive by itself, see [decision 56](decisions.md#56-an-assistant-asks-the-user-before-it-erases).
 
 | Level | Examples | CLI | MCP default |
 | --- | --- | --- | --- |
 | Observe | Read variables, memory, status, logs | Allowed | Allowed |
 | Control | Halt, step, reset, breakpoints, build | Allowed | With `--allow control` |
 | Modify | Write memory, write variables, program flash, create starter folders and install missing managed starter tools for this user | Allowed | With `--allow modify` |
-| Destructive | Mass erase, option bytes, protection | Shows a plan first, and needs its code | No tool. The user does it |
+| Destructive | Mass erase, option bytes, protection | Shows a plan first, and needs its code | With `--allow modify`, and each time only after the user has said yes in a dialog |
 
 ## 8. Build and projects
 

@@ -11,6 +11,7 @@ updates.workspace = true
 dunce.workspace = true
 settings.workspace = true
 api.workspace = true
+assistants.workspace = true
 client.workspace = true
 project.workspace = true
 serde.workspace = true

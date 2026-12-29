@@ -234,3 +234,42 @@ fn a_project_of_keil_is_built_and_runs() {
     assert_eq!(project.text(&["get", "start"]), "start = 41\n");
     assert_eq!(project.text(&["get", "empty"]), "empty = 42\n");
 }
+
+#[test]
+fn a_script_never_waits_for_ever() {
+    let Some(project) = Project::new("waits") else {
+        return;
+    };
+    project.text(&["debug", "--no-build"]);
+    let begin = std::time::Instant::now();
+    let waited = project.run(&["run", "--wait", "--seconds", "0.5"]);
+    assert!(!waited.status.success() && begin.elapsed().as_secs() < 20);
+    let why = String::from_utf8_lossy(&waited.stderr);
+    assert!(why.contains("did not stop in this time"), "{why}");
+    let sent = project.run(&["log", "--send", "hello", "--seconds", "0.1"]);
+    assert!(!sent.status.success(), "the demo has no RTT input");
+    let closed = project.text(&["serial", "--close"]);
+    assert_eq!(closed, "Closed\n");
+}
+
+#[test]
+fn a_line_without_code_gets_no_breakpoint() {
+    let Some(project) = Project::new("lost") else {
+        return;
+    };
+    project.text(&["debug", "--no-build"]);
+    let (source, line) = line_with("motor_step(&motor");
+    let place = |line: usize| format!("{}:{line}", source.display());
+    // The first line is a comment, and far from any statement.
+    let refused = project.run(&["break", "add", &place(1), &place(line), "--json"]);
+    assert!(!refused.status.success());
+    let output = String::from_utf8(refused.stdout).unwrap();
+    let answer: serde_json::Value = serde_json::from_str(&output).expect("one JSON document");
+    let why = answer["error"].as_str().unwrap();
+    assert!(why.contains("The other breakpoints are set"), "{why}");
+    let list = project.text(&["break", "list", "--json"]);
+    let list: serde_json::Value = serde_json::from_str(&list).unwrap();
+    let lines = list["lines"].as_array().unwrap();
+    assert_eq!(lines.len(), 1, "{list}");
+    assert_eq!(lines[0]["line"], line);
+}

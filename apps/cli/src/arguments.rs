@@ -383,6 +383,21 @@ pub enum Command {
         interface: Option<Interface>,
         #[arg(long, value_name = "KHZ")]
         speed: Option<u32>,
+        /// Serial port of the board: `auto` or an entry of `ports`
+        #[arg(long)]
+        port: Option<String>,
+        /// Speed of the text on this port
+        #[arg(long)]
+        baud: Option<u32>,
+        /// Data bits, parity and stop bits, such as 7E1
+        #[arg(long)]
+        format: Option<String>,
+        /// The command that builds the project, if it is not found by itself
+        #[arg(long, value_name = "COMMAND")]
+        build: Option<String>,
+        /// The ELF file that the build makes, seen from the project folder
+        #[arg(long, value_name = "FILE")]
+        program: Option<String>,
     },
     /// Find mistakes in prj.conf and in the overlays of a Zephyr project,
     /// without a build. The project must have been built once
@@ -453,6 +468,20 @@ pub enum Command {
         /// All missing ones without this or --board
         tools: Vec<Download>,
     },
+    /// Explain how to work with Blinkwright, one topic at a time. Written for AI
+    /// assistants, and useful for people too
+    Guide {
+        /// Such as crash. All topics without this
+        topic: Option<String>,
+    },
+    /// Show whether AI assistants know Blinkwright, and teach them with a skill
+    Skill {
+        #[command(subcommand)]
+        command: Option<SkillCommand>,
+    },
+    /// Let every terminal of this Mac find the command `blinkwright`. macOS may ask
+    /// for your password
+    AddToPath,
     /// Give an AI assistant tools for this project, over MCP. The assistant
     /// starts this command itself
     Mcp {
@@ -501,6 +530,9 @@ pub enum Command {
         /// Wait until it stops again
         #[arg(long)]
         wait: bool,
+        /// Give up after this time. The program then still runs, and the command fails
+        #[arg(long, requires = "wait")]
+        seconds: Option<f64>,
     },
     /// Stop the program
     Halt,
@@ -510,7 +542,12 @@ pub enum Command {
         kind: StepKind,
     },
     /// Run to a line, for example `src/main.c:42`
-    RunTo { place: String },
+    RunTo {
+        place: String,
+        /// Give up after this time. The program then still runs, and the command fails
+        #[arg(long)]
+        seconds: Option<f64>,
+    },
     /// Start the program again
     Reset {
         /// Wait before the first instruction
@@ -682,9 +719,16 @@ pub enum Command {
         /// End after this time
         #[arg(long)]
         seconds: Option<f64>,
+        /// Only close the port, also if the window or an assistant has opened it, so that
+        /// other programs can use it
+        #[arg(long, conflicts_with_all = ["port", "baud", "format", "reset", "seconds"])]
+        close: bool,
     },
     /// Show the text that the program sends over RTT, and messages of breakpoints
     Log {
+        /// Send this line to the program over RTT first
+        #[arg(long, value_name = "TEXT", allow_hyphen_values = true)]
+        send: Option<String>,
         /// End after this time
         #[arg(long)]
         seconds: Option<f64>,
@@ -1072,6 +1116,18 @@ pub enum SdkCommand {
         /// Such as ncs-2.9.2 or zephyr-4.4.3
         version: String,
     },
+}
+
+#[derive(Subcommand)]
+pub enum SkillCommand {
+    /// Write it into the folders of your user where assistants look for skills
+    Install {
+        /// Also replace one that you or another program has changed
+        #[arg(long)]
+        replace: bool,
+    },
+    /// Delete it there, unless somebody has changed it
+    Remove,
 }
 
 #[derive(Subcommand)]

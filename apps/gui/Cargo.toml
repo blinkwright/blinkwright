@@ -17,6 +17,7 @@ dunce.workspace = true
 serde_json.workspace = true
 storage.workspace = true
 api.workspace = true
+assistants.workspace = true
 client.workspace = true
 git.workspace = true
 grammars.workspace = true

@@ -2,7 +2,7 @@
 
 # Features
 
-**211 of 226 done**, 10 in preview. The order of work is in the [roadmap](roadmap.md).
+**216 of 232 done**, 11 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -271,14 +271,20 @@
 
 ## Command line and assistants
 
-6 of 6 done
+11 of 12 done
 
 | Function | Status | Step |
 | --- | --- | --- |
 | Commands with readable or JSON output | [● Done](../apps/cli/tests/debugging.rs) | Run control |
 | Every debug function as a command<br><sub>Every debug function of the window. Nearly all were tried on a NUCLEO-F401RE</sub> | [● Done](../apps/cli/tests/debugging.rs) | Live inspection |
 | MCP server for AI assistants<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK: breakpoints, steps, variables, registers and a data breakpoint</sub> | [● Done](../apps/cli/tests/assistant.rs) | Automation |
-| Permission levels: observe, control, modify, destroy<br><sub>Erasing a whole chip and changing option bytes are left to the user. No level of an assistant has a tool for them</sub> | [● Done](../crates/mcp/src/lib.rs) | Automation |
+| Permission levels: observe, control, modify, destroy<br><sub>Before an assistant erases a whole chip or changes option bytes, the user is asked in a dialog that it cannot answer</sub> | [● Done](../crates/mcp/src/lib.rs) | Automation |
+| Erase a chip and change option bytes over MCP, after a question to the user<br><sub>Tested with the emulated chip and both generations of the protocol. Needs a program that can show questions of MCP servers</sub> | [● Done](../apps/cli/tests/assistant.rs) | Automation |
+| Long work tells an assistant that it goes on | [● Done](../apps/cli/tests/assistant.rs) | Automation |
+| An assistant creates a project, sets it up and goes on in it | [● Done](../apps/cli/tests/assistant.rs) | Automation |
+| A skill that teaches assistants to use Blinkwright<br><sub>In the open format of Agent Skills. Installed from the settings or with `blinkwright skill install`, and renewed after an update</sub> | [● Done](../crates/assistants/src/skill.rs) | Automation |
+| Guides for usual tasks, in the program and over MCP | [● Done](../apps/cli/tests/guides.rs) | Automation |
+| The command `blinkwright` in every terminal of a Mac<br><sub>A link in /usr/local/bin. The tests use another folder. The question for the password was not tried</sub> | ◐ Preview | Automation |
 | Show which client halted or changed something<br><sub>Beside the state, in Build output, with `blinkwright actions` and MCP `recent_actions`</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Automation |
 | Automated tests on real boards, with exit codes<br><sub>`blinkwright test-board`. Results are in docs/hardware.md</sub> | [● Done](../apps/cli/tests/debugging.rs) | Automation |
 

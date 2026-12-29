@@ -4,6 +4,7 @@
 mod build;
 pub mod bytes;
 mod chip;
+mod choices;
 pub mod compiler;
 mod cube_chips;
 pub mod cubemx;
@@ -44,6 +45,7 @@ pub use build::{
     select_build_profile,
 };
 pub use chip::suggest_chip;
+pub use choices::Choices;
 pub use cube_chips::{CubeChip, CubeTool, cube_chip, cube_chips, find_cube_chips};
 pub use generated::Generated;
 pub use probe::fits as probe_fits;

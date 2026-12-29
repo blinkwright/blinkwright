@@ -2,6 +2,7 @@
 //! window, so both can work on one session at the same time.
 
 mod arguments;
+mod assistants;
 mod board_test;
 mod output;
 
@@ -22,11 +23,11 @@ use api::*;
 use arguments::{
     Arguments, Break, Command, ConfigCommand, DevicesCommand, ImagesCommand, MemoryCommand,
     OptionsCommand, PackagesCommand, PeripheralCommand, ProfileKind, ProfilesAction, SdkCommand,
-    StateAction, TestsCommand,
+    SkillCommand, StateAction, TestsCommand,
 };
 use clap::Parser as _;
 use client::Client;
-use project::Project;
+use project::{Choices, Project};
 use serde::Serialize;
 use settings::Settings;
 use tools::Tool;
@@ -1322,16 +1323,33 @@ fn run(arguments: Arguments) -> Result<bool> {
             probe,
             interface,
             speed,
+            port,
+            baud,
+            format,
+            build,
+            program,
         } => {
             let interface = interface.map(|interface| match interface {
                 arguments::Interface::Swd => Interface::Swd,
                 arguments::Interface::Jtag => Interface::Jtag,
             });
-            let chosen = Project::load(&folder).map_err(|error| error.to_string())?;
-            let mut project = chosen;
-            project.target.board = board.unwrap_or(project.target.board);
-            init(&folder, project, chip, probe, interface, speed, json)
+            let choices = Choices {
+                chip,
+                board,
+                probe,
+                interface,
+                speed_khz: speed,
+                port,
+                baud,
+                format,
+                program,
+                build,
+            };
+            init(&folder, choices, json)
         }
+        Command::Guide { topic } => assistants::guide(topic, json),
+        Command::Skill { command } => assistants::skill(command, json),
+        Command::AddToPath => assistants::add_to_path(json),
         Command::Install {
             tools, board: None, ..
         } => {
@@ -1340,6 +1358,8 @@ fn run(arguments: Arguments) -> Result<bool> {
         }
         Command::Mcp { allow } => {
             let input = std::io::BufReader::new(std::io::stdin());
+            // A skill of an older version would teach what is no longer true.
+            ::assistants::skill::renew();
             mcp::serve(&folder, allow.into(), input, &mut std::io::stdout())
                 .map_err(|error| error.to_string())?;
             Ok(true)
@@ -1833,26 +1853,8 @@ fn doctor(folder: &Path, json: bool) {
     }
 }
 
-fn init(
-    folder: &Path,
-    mut project: Project,
-    chip: Option<String>,
-    probe: Option<String>,
-    interface: Option<Interface>,
-    speed: Option<u32>,
-    json: bool,
-) -> Result<bool> {
-    if let Some(chip) = chip {
-        project.target.chip = chip;
-    } else if project.target.chip.is_empty() && project.target.board.is_empty() {
-        project.target.chip = project::suggest_chip(folder)
-            .ok_or("the files of this project do not name a chip. Choose it with --chip")?;
-    }
-    let debug = &mut project.debug;
-    debug.probe = probe.unwrap_or_else(|| debug.probe.clone());
-    debug.interface = interface.unwrap_or(debug.interface);
-    debug.speed_khz = speed.unwrap_or(debug.speed_khz);
-    project.save(folder).map_err(|error| error.to_string())?;
+fn init(folder: &Path, choices: Choices, json: bool) -> Result<bool> {
+    let project = choices.save(folder).map_err(|error| error.to_string())?;
     if json {
         print_json(&project);
     } else {
@@ -1935,6 +1937,9 @@ impl Session {
             | Command::Update { .. }
             | Command::Doctor
             | Command::Install { .. }
+            | Command::Guide { .. }
+            | Command::Skill { .. }
+            | Command::AddToPath
             | Command::Mcp { .. } => {
                 unreachable!("work without the engine")
             }
@@ -2316,11 +2321,12 @@ impl Session {
             Command::Detach => self.call(Disconnect {})?,
             Command::Status => self.status()?,
             Command::State { action } => self.saved_state(action)?,
-            Command::Run { wait } => {
+            Command::Run { wait, seconds } => {
+                let limit = seconds.map(seconds_of).transpose()?;
                 self.forget_events();
                 let state = self.call(Run {})?;
                 let state = if wait {
-                    self.wait_for_stop(None)?
+                    self.wait_for_stop(limit)?
                 } else {
                     state
                 };
@@ -2336,11 +2342,12 @@ impl Session {
                 let state = self.wait_for_stop(Some(STEP_TIME))?;
                 self.show(&state, output::state);
             }
-            Command::RunTo { place } => {
+            Command::RunTo { place, seconds } => {
+                let limit = seconds.map(seconds_of).transpose()?;
                 let (file, line) = parse_place(&place, &self.folder)?;
                 self.forget_events();
                 self.call(RunTo { file, line })?;
-                let state = self.wait_for_stop(None)?;
+                let state = self.wait_for_stop(limit)?;
                 self.show(&state, output::state);
             }
             Command::Reset { halt } => {
@@ -2507,8 +2514,13 @@ impl Session {
                 format,
                 reset,
                 seconds,
+                close: false,
             } => self.serial(port, baud, format, reset, seconds)?,
-            Command::Log { seconds } => self.log(seconds)?,
+            Command::Serial { .. } => {
+                self.call(CloseSerial {})?;
+                self.show(&self.call(GetSerial {})?, |_| "Closed".into());
+            }
+            Command::Log { send, seconds } => self.log(send, seconds)?,
         }
         Ok(true)
     }
@@ -2729,7 +2741,9 @@ impl Session {
                     return Err("the connection to the chip is lost".into());
                 }
                 Some(_) => {}
-                None => return Err("the program runs and does not get there".into()),
+                None => {
+                    return Err("the program did not stop in this time, and still runs".into());
+                }
             }
         }
     }
@@ -2815,20 +2829,36 @@ impl Session {
                 one.file == file && one.line == line && one.state == BreakpointState::NoCode
             })
         };
-        let lost = added
+        let lost: Vec<_> = added
             .iter()
-            .find(|(file, line, _)| has_no_code(file, *line));
-        let result = lost.map_or(Ok(()), |(_, _, place)| {
-            Err(format!(
-                "{place} has no code, so the program never stops there. Choose a line with a \
-                 statement, or remove it with `blinkwright break remove {place}`"
-            ))
-        });
+            .filter(|(file, line, _)| has_no_code(file, *line))
+            .collect();
+        if !lost.is_empty() {
+            for (file, ..) in &lost {
+                let mut lines = files.get(file).cloned().unwrap_or_default();
+                let is_lost = |line| lost.iter().any(|(f, l, _)| f == file && *l == line);
+                lines.retain(|one| !is_lost(one.line));
+                self.call(SetBreakpoints {
+                    file: file.clone(),
+                    lines,
+                })?;
+            }
+            let places: Vec<_> = lost.iter().map(|(_, _, place)| place.as_str()).collect();
+            let others = match lost.len() == added.len() {
+                true => "",
+                false => " The other breakpoints are set.",
+            };
+            return Err(format!(
+                "no code at {}, so the program would never stop there. Choose a line with a \
+                 statement.{others}",
+                places.join(", ")
+            ));
+        }
         if self.json {
             print_json(
                 &serde_json::json!({ "lines": breakpoints, "data": watchpoints, "slots": slots }),
             );
-            return result;
+            return Ok(());
         }
         for breakpoint in &breakpoints {
             print_line(&output::breakpoint(breakpoint));
@@ -2839,7 +2869,7 @@ impl Session {
         if let Some(slots) = slots {
             print_line(&output::slots(slots));
         }
-        result
+        Ok(())
     }
 
     fn get(&self, expressions: Vec<String>, frame: usize, format: Format) -> Result<()> {
@@ -3094,9 +3124,14 @@ impl Session {
         Ok(())
     }
 
-    fn log(&self, seconds: Option<f64>) -> Result<()> {
+    fn log(&self, send: Option<String>, seconds: Option<f64>) -> Result<()> {
         if !self.call(GetStatus {})?.state.is_connected() {
             return Err("no chip is connected".into());
+        }
+        if let Some(text) = send {
+            self.call(SendLog {
+                text: format!("{text}\n"),
+            })?;
         }
         let end = end_after(seconds)?;
         while let Some(event) = self.event(end)? {
@@ -3136,8 +3171,11 @@ fn end_after(seconds: Option<f64>) -> Result<Option<Instant>> {
     let Some(seconds) = seconds else {
         return Ok(None);
     };
-    let time = Duration::try_from_secs_f64(seconds).map_err(|_| "the time is not valid")?;
-    Ok(Instant::now().checked_add(time))
+    Ok(Instant::now().checked_add(seconds_of(seconds)?))
+}
+
+fn seconds_of(seconds: f64) -> Result<Duration> {
+    Duration::try_from_secs_f64(seconds).map_err(|_| "the time is not valid".into())
 }
 
 /// Expressions can contain commas and quotes.

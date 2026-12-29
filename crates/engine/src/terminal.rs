@@ -57,7 +57,13 @@ fn pick(ports: &[PortInfo], esp: bool) -> Result<String> {
     match (likely.as_slice(), usb.as_slice()) {
         ([port], _) | ([], [port]) => Ok(port.id.clone()),
         ([], []) => error("no serial port on USB is connected"),
-        _ => error("several serial ports are connected. Choose one in the project settings"),
+        _ => {
+            let names: Vec<_> = usb.iter().map(|port| port.id.as_str()).collect();
+            error(format!(
+                "several serial ports are connected: {}. Name one, or choose it in the project settings",
+                names.join(", ")
+            ))
+        }
     }
 }
 

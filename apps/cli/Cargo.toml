@@ -14,6 +14,7 @@ path = "src/main.rs"
 dunce.workspace = true
 api.workspace = true
 clap.workspace = true
+assistants.workspace = true
 client.workspace = true
 mcp.workspace = true
 project.workspace = true
