@@ -115,6 +115,7 @@ actions!(
         ToggleProblems,
         OpenSettings,
         CheckForUpdates,
+        ShowAssistants,
         RestartToUpdate,
         OpenProjectSettings,
         OpenGuide,
@@ -305,6 +306,9 @@ const COMMANDS: &[NamedAction] = &[
     ("Check for updates of Blinkwright", || {
         Box::new(CheckForUpdates)
     }),
+    ("AI assistants: let them work with Blinkwright", || {
+        Box::new(ShowAssistants)
+    }),
     ("Project settings: target, probe, memory, build", || {
         Box::new(OpenProjectSettings)
     }),
@@ -369,6 +373,9 @@ fn main() {
         }
         if env::var_os("BLINKWRIGHT_MEASURE").is_none() {
             updating::start(updates::news(), cx);
+            // After an update, the old skill would teach what is no longer true.
+            cx.background_spawn(async { ::assistants::skill::renew() })
+                .detach();
         }
     });
 }

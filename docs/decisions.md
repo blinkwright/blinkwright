@@ -419,7 +419,7 @@ Keep direct USB debug and ST's installed CLI for STM32 programming with verifica
 **Decided, 26 December 2026.** SEGGER's library asks whether to erase a locked chip. Without its windows, which Blinkwright switches off, it answers yes by itself. So each connection to a locked nRF52 erased it, also one that should only look.
 
 - **Blinkwright answers no**, for every chip, and says that the chip is locked. Whoever attaches wants to see what is there.
-- **Only `erase` answers yes**, after the user has confirmed what is lost. An assistant cannot do it.
+- **Only `erase` answers yes**, after the user has confirmed what is lost. An assistant [cannot confirm it](#56-an-assistant-asks-the-user-before-it-erases).
 - **Afterwards an nRF52 stays open**, because its setting is written. Otherwise the user would have to erase it after each loss of power, and would learn to click the question away. Older revisions take the same value for a lock, so the revision is read first.
 
 ## 41. Zephyr's compilers for chips with two kinds of cores
@@ -582,3 +582,26 @@ See [Keeping build tool versions](commands.md#keeping-build-tool-versions) for c
 - **What nobody offers by itself comes from our repository [chip-files](https://github.com/blinkwright/chip-files)**, as the last choice: the whole STM32F1 and STM32V8, and some of the STM32U3, STM32WB, STM32WBA and STM32WL. ST publishes these only inside of STM32CubeProgrammer, each with the Apache licence in the file, which allows to pass them on. They stay unchanged, with their origin and checksum in `sources.toml`.
 - **A repository of its own**, because its files are large, have the licence of their manufacturer and stay in the history for ever. It can take what is missing from other manufacturers too, but only files whose own text allows it. Blinkwright names the commit and the checksum, so nobody can change a file there unseen. The price is that a new file reaches users only with a new version of Blinkwright.
 - **Without a source:** the STM32MP and the STM32WB5M. They need an SVD file named in the project settings.
+
+## 55. A skill for assistants, and guides in the program
+
+**Decided, 29 December 2026.** Over MCP, an assistant gets tools and their descriptions, but not the order in which a person who knows firmware uses them. And many assistants work with the command line only. So Blinkwright brings a skill in the open format of Agent Skills.
+
+- **One file for all assistants**, `skills/blinkwright/SKILL.md`. It uses only what the format defines, and nothing that belongs to one manufacturer. The settings prefer none either: they name the assistants in the order of the alphabet, and remember the last choice. What changes often about each stands on the website.
+- **The skill is short, and the guides are in the program.** Others publish copies of a skill, and nobody can renew these. So it says when to use Blinkwright, what only the user decides, and where to read on: `blinkwright guide`, or `read_guide` over MCP. These always fit the installed version.
+- **In this repository, not in one of its own.** A change of a command and of its guide belong into the same commit. A test fails if the skill or a guide names a command, an option or a tool that does not exist, or if a tool is missing in [commands.md](commands.md#tools-over-mcp).
+- **Whoever has Blinkwright needs nothing else.** The file is part of the program, which writes it where assistants look. skills.sh takes it from the repository for those who begin there.
+- **Blinkwright renews only what it has written.** It remembers the checksum of each version that it wrote. A copy that somebody has changed stays, and is replaced only on request.
+- **Nothing is written without a click or a command**, because these folders belong to other programs.
+- **The command on a Mac is a link in `/usr/local/bin`**, to the program inside of the app. So an update changes both at once. It is not made from a disk image, where the app is only for a moment, and never replaces a program that is no link.
+
+## 56. An assistant asks the user before it erases
+
+**Decided, 29 December 2026.** Until 0.6.0, no tool over MCP could erase a chip or change option bytes. While debugging, both are sometimes the only way on, for example with a locked chip or a watchdog that starts by itself. Now there are `erase_chip` and `change_option_bytes`, but the yes comes from the user.
+
+- **The question goes past the assistant.** MCP calls it elicitation: the server asks, and the program shows its own dialog. In the protocol of 2026-07-28 the question is a result, and the request comes again with the answer. In the older ones it is a request of the server.
+- **An answer counts once, and only for its question.** It belongs to a chip or to a plan of option bytes. If the option bytes have changed in between, the user is asked again.
+- **Only a switch that was turned on is a yes.** Who closes the dialog, or accepts it without the switch, changes nothing.
+- **Without such a dialog nothing happens.** The tool tells what is lost and how the user does it in the window. It has no argument for a code, as the command line has, because the assistant would fill it in.
+- **The level `modify` is needed too**, so an assistant that may only look cannot even ask.
+- **This does not hold for a shell.** An assistant that may run any command can also run `blinkwright erase --confirm`, as it can delete files. The skill and the guides forbid it, and the permissions of its program are the place to prevent it.

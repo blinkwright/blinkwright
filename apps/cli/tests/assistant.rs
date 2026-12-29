@@ -450,3 +450,235 @@ fn a_saved_state_is_there_for_everybody() {
     assistant.call("disconnect", json!({}));
     assert!(project.text(&["status"]).contains("Not connected"));
 }
+
+impl Assistant {
+    /// Begins as programs with the older protocol do. They can ask the user.
+    fn older(project: &Project) -> Self {
+        let mut assistant = Self::new(project, "modify");
+        assistant.write(
+            &json!({ "jsonrpc": "2.0", "id": "hello", "method": "initialize",
+            "params": { "protocolVersion": "2025-06-18", "capabilities": { "elicitation": {} } } }),
+        );
+        assert_eq!(assistant.next_message()["id"], "hello");
+        assistant
+    }
+
+    fn write(&mut self, message: &Value) {
+        writeln!(self.input, "{message}").unwrap();
+    }
+
+    fn next_message(&mut self) -> Value {
+        serde_json::from_str(&self.output.next().unwrap().unwrap()).unwrap()
+    }
+
+    /// Without the field of the newer protocol.
+    fn send_older(&mut self, name: &str, arguments: Value) -> u32 {
+        self.next += 1;
+        let request = json!({ "jsonrpc": "2.0", "id": self.next, "method": "tools/call",
+            "params": { "name": name, "arguments": arguments } });
+        self.write(&request);
+        self.next
+    }
+
+    /// The user reads the question and answers it.
+    fn answers(&mut self, action: &str, says_yes: bool) -> String {
+        let question = self.next_message();
+        assert_eq!(question["method"], "elicitation/create", "{question}");
+        let answer = json!({ "action": action, "content": { "confirm": says_yes } });
+        self.write(&json!({ "jsonrpc": "2.0", "id": question["id"], "result": answer }));
+        question["params"]["message"].as_str().unwrap().to_owned()
+    }
+}
+
+/// `true` while the first bytes of the flash are those of the program.
+fn has_program(project: &Project) -> bool {
+    project.text(&["attach"]);
+    let bytes = project.text(&["memory", "read", "0x08000000", "4", "--json"]);
+    !bytes.to_lowercase().contains("ffffffff")
+}
+
+#[test]
+fn only_the_user_lets_an_assistant_erase_the_chip() {
+    let Some(project) = Project::new("erase") else {
+        return;
+    };
+    let mut assistant = Assistant::older(&project);
+    let id = assistant.send_older("program_chip", json!({}));
+    assert!(!assistant.receive(id).1);
+    for (action, says_yes) in [("decline", true), ("accept", false), ("cancel", false)] {
+        let id = assistant.send_older("erase_chip", json!({}));
+        let question = assistant.answers(action, says_yes);
+        assert!(question.contains("STM32F407VG"), "{question}");
+        let (text, failed) = assistant.receive(id);
+        assert!(failed && text.contains("nothing was changed"), "{text}");
+    }
+    assert!(has_program(&project));
+    let id = assistant.send_older("erase_chip", json!({}));
+    assistant.answers("accept", true);
+    let (text, failed) = assistant.receive(id);
+    assert!(!failed, "{text}");
+
+    // One that cannot ask gets the way for the user, and changes nothing.
+    let mut other = Assistant::new(&project, "modify");
+    let why = other.fails("erase_chip", json!({}));
+    assert!(
+        why.contains("Only the user") && why.contains("blinkwright erase"),
+        "{why}"
+    );
+    let mut weaker = Assistant::new(&project, "control");
+    let why = weaker.fails("erase_chip", json!({}));
+    assert!(why.contains("--allow modify"), "{why}");
+}
+
+#[test]
+fn a_question_of_the_newer_protocol_comes_back_with_its_answer() {
+    let Some(project) = Project::new("confirm") else {
+        return;
+    };
+    let mut assistant = Assistant::new(&project, "modify");
+    let ask = |assistant: &mut Assistant, more: Value| {
+        assistant.next += 1;
+        let mut params = json!({ "name": "erase_chip", "arguments": {}, "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": { "elicitation": { "form": {} } },
+        } });
+        for (name, value) in more.as_object().unwrap() {
+            params[name] = value.clone();
+        }
+        let id = assistant.next;
+        assistant.write(&json!({ "jsonrpc": "2.0", "id": id, "method": "tools/call",
+            "params": params }));
+        assistant.next_message()["result"].clone()
+    };
+    let asked = ask(&mut assistant, json!({}));
+    assert_eq!(asked["resultType"], "input_required", "{asked}");
+    let question = &asked["inputRequests"]["confirm"];
+    assert_eq!(question["method"], "elicitation/create");
+    let answer = |state: &Value| {
+        json!({ "requestState": state, "inputResponses": { "confirm":
+            { "action": "accept", "content": { "confirm": true } } } })
+    };
+    let invented = ask(&mut assistant, answer(&json!("invented")));
+    assert_eq!(invented["resultType"], "input_required", "{invented}");
+    let done = ask(&mut assistant, answer(&asked["requestState"]));
+    assert_eq!(done["resultType"], "complete", "{done}");
+    assert_eq!(done["isError"], false, "{done}");
+    let again = ask(&mut assistant, answer(&asked["requestState"]));
+    assert_eq!(again["resultType"], "input_required", "one yes counts once");
+}
+
+#[test]
+fn only_the_user_lets_an_assistant_change_option_bytes() {
+    let Some(project) = Project::new("options") else {
+        return;
+    };
+    if tools::option_byte_file(0x413).is_none() {
+        eprintln!("skipped: STM32CubeProgrammer is missing");
+        return;
+    }
+    let mut assistant = Assistant::older(&project);
+    let id = assistant.send_older("program_chip", json!({}));
+    assert!(!assistant.receive(id).1);
+    let level = || {
+        let options: Value = serde_json::from_str(&project.text(&["options", "--json"])).unwrap();
+        let groups = options["groups"].as_array().unwrap().iter();
+        let mut all = groups.flat_map(|group| group["options"].as_array().unwrap());
+        all.find(|one| one["name"] == "BOR_LEV").unwrap()["value"].clone()
+    };
+    let before = level();
+    let changes = json!([{ "name": "BOR_LEV", "value": 0 }]);
+    let id = assistant.send_older(
+        "change_option_bytes",
+        json!({ "changes": changes, "save": false }),
+    );
+    let (plan, failed) = assistant.receive(id);
+    assert!(!failed && plan.contains("BOR_LEV"), "{plan}");
+    let wanted = json!({ "changes": changes });
+    let id = assistant.send_older("change_option_bytes", wanted.clone());
+    let question = assistant.answers("decline", false);
+    assert!(
+        question.contains("BOR_LEV") && question.contains("To go back"),
+        "{question}"
+    );
+    assert!(assistant.receive(id).1);
+    assert_eq!(level(), before);
+    let id = assistant.send_older("change_option_bytes", wanted);
+    assistant.answers("accept", true);
+    let (text, failed) = assistant.receive(id);
+    assert!(!failed, "{text}");
+    assert_eq!(level(), 0);
+}
+
+#[test]
+#[cfg(unix)]
+fn a_long_build_tells_how_far_it_is() {
+    let Some(project) = Project::new("progress") else {
+        return;
+    };
+    let mut config = project::Project::load(&project.0).unwrap();
+    config.build.command = "echo '[1/2] Building main.c'; sleep 5; echo done".into();
+    config.save(&project.0).unwrap();
+    let mut assistant = Assistant::new(&project, "control");
+    assistant.write(
+        &json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {
+        "name": "build_project", "arguments": {}, "_meta": { "progressToken": 7 } } }),
+    );
+    let mut told = Vec::new();
+    let last = loop {
+        let message = assistant.next_message();
+        if message["method"] != "notifications/progress" {
+            break message;
+        }
+        assert_eq!(message["params"]["progressToken"], 7);
+        told.push(message["params"].clone());
+    };
+    assert_eq!(last["id"], 1, "{last}");
+    let seconds = told.iter().map(|one| one["progress"].as_f64().unwrap());
+    assert!(
+        told.len() >= 2 && seconds.is_sorted_by(|a, b| a < b),
+        "{told:?}"
+    );
+    assert!(
+        told.iter()
+            .any(|one| one["message"] == "[1/2] Building main.c"),
+        "{told:?}"
+    );
+}
+
+#[test]
+fn an_assistant_goes_on_in_the_project_that_it_has_created() {
+    let Some(project) = Project::new("open") else {
+        return;
+    };
+    let mut assistant = Assistant::new(&project, "modify");
+    let created = json!({ "name": "second", "board": "emulator" });
+    assistant.call("create_project", created);
+    let opened = assistant.call("open_project", json!({ "folder": "second" }));
+    assert_eq!(opened["chip"], "STM32F407VG", "{opened}");
+    assistant.call(
+        "set_up_project",
+        json!({ "baud": 9600, "interface": "jtag" }),
+    );
+    let second = project::Project::load(&project.0.join("second")).unwrap();
+    assert_eq!(second.debug.baud, 9600);
+    let first = project::Project::load(&project.0).unwrap();
+    assert_eq!(first.debug.baud, 115_200, "the other one stays");
+    // The next project lies beside, not inside.
+    assistant.call(
+        "create_project",
+        json!({ "name": "third", "board": "emulator" }),
+    );
+    assert!(project.0.join("third").is_dir());
+    let why = assistant.fails("open_project", json!({ "folder": ".." }));
+    assert!(why.contains("Only projects inside of"), "{why}");
+    let wrong = assistant.fails("set_up_project", json!({ "build": "make" }));
+    assert!(wrong.contains("build"), "{wrong}");
+    let ports = assistant.call("list_ports", json!({}));
+    assert!(ports.is_array(), "{ports}");
+    assistant.call("close_serial", json!({}));
+    let why = assistant.fails("send_rtt", json!({ "text": "hello\n" }));
+    assert!(!why.is_empty());
+    assistant.call("open_project", json!({ "folder": "." }));
+    let status = assistant.call("status", json!({}));
+    assert_eq!(status["state"]["state"], "disconnected", "{status}");
+}

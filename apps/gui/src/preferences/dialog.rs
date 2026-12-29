@@ -15,6 +15,7 @@ use gpui_kit::{
 use settings::{FONT_SIZES, Settings, TAB_WIDTHS, Theme as ThemeChoice};
 
 use super::{
+    assistants_view::AssistantsView,
     change,
     controls::{choice, muted, nav_item, nav_list, row, setting, title, two_columns},
     get,
@@ -30,6 +31,7 @@ pub enum Page {
     Assistance,
     Tools,
     Packages,
+    Assistants,
     Updates,
     Target,
     Needs,
@@ -44,12 +46,13 @@ pub enum Page {
 }
 
 impl Page {
-    pub const USER: [Self; 6] = [
+    pub const USER: [Self; 7] = [
         Self::Appearance,
         Self::Editing,
         Self::Assistance,
         Self::Tools,
         Self::Packages,
+        Self::Assistants,
         Self::Updates,
     ];
     pub const PROJECT: [Self; 10] = [
@@ -72,6 +75,7 @@ impl Page {
             Self::Assistance => "Code assistance",
             Self::Tools => "Tools",
             Self::Packages => "Packages",
+            Self::Assistants => "AI assistants",
             Self::Updates => "Updates",
             Self::Target => "Target",
             Self::Needs => "What it needs",
@@ -93,6 +97,7 @@ impl Page {
             Self::Assistance => Icon::new(IconName::BookOpen),
             Self::Tools => Icon::new(IconName::Settings2),
             Self::Packages => Icon::new(IconName::HardDrive),
+            Self::Assistants => Icon::new(IconName::Bot),
             Self::Updates => Icon::new(IconName::ArrowDown),
             Self::Target => Icon::new(IconName::Cpu),
             Self::Needs => Icon::new(IconName::HardDrive),
@@ -113,6 +118,7 @@ impl Page {
             Self::Editing => "How the editor behaves while you write.",
             Self::Assistance => "Suggestions and errors while you write C and C++.",
             Self::Tools => "Programs that Blinkwright works with. SDKs are under Packages.",
+            Self::Assistants => "Let an AI assistant build, debug and look at your boards.",
             Self::Updates => "Newer versions of Blinkwright itself.",
             Self::Packages => "SDKs and drivers for your projects, and the room they take.",
             Self::Memory => "Who gets how much of the flash and the RAM.",
@@ -148,6 +154,8 @@ struct SettingsView {
     tools: Entity<ToolsView>,
     /// Made when its page opens, because it reads many files.
     packages: Option<Entity<PackagesView>>,
+    /// The same.
+    assistants: Option<Entity<AssistantsView>>,
 }
 
 pub fn open(page: Page, session: &Entity<Session>, window: &mut Window, cx: &mut App) {
@@ -198,6 +206,7 @@ pub fn open(page: Page, session: &Entity<Session>, window: &mut Window, cx: &mut
             project,
             tools,
             packages: None,
+            assistants: None,
         }
     });
     crate::pages::open(window, cx, move |dialog, _, _| {
@@ -304,6 +313,14 @@ impl SettingsView {
             (Page::Assistance, _) => assistance(&settings, cx).into_any_element(),
             (Page::Updates, _) => updating::page(settings.updates, cx).into_any_element(),
             (Page::Tools, _) => self.tools.clone().into_any_element(),
+            (Page::Assistants, _) => {
+                let project = self.session.read(cx).project();
+                let folder = project.read(cx).folder().map(ToOwned::to_owned);
+                let view = self
+                    .assistants
+                    .get_or_insert_with(|| cx.new(|_| AssistantsView::new(folder)));
+                view.clone().into_any_element()
+            }
             (Page::Packages, _) => {
                 let view = self.packages.get_or_insert_with(|| packages_view(cx));
                 view.clone().into_any_element()
@@ -316,8 +333,9 @@ impl SettingsView {
 impl Render for SettingsView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let content = self.content(cx);
-        let own =
-            Page::USER.contains(&self.page) && !matches!(self.page, Page::Tools | Page::Packages);
+        let has_nothing_to_restore =
+            matches!(self.page, Page::Tools | Page::Packages | Page::Assistants);
+        let own = Page::USER.contains(&self.page) && !has_nothing_to_restore;
         let changed = *get(cx) != defaults(get(cx));
         // The list of chips scrolls by itself.
         let scrolls = self.page != Page::Target;
@@ -375,6 +393,7 @@ impl Render for SettingsView {
 /// Programs stay as they are, because they are no matter of taste.
 fn defaults(settings: &Settings) -> Settings {
     Settings {
+        assistant: settings.assistant,
         tools: settings.tools.clone(),
         ..Settings::default()
     }

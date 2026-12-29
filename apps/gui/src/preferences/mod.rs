@@ -1,5 +1,6 @@
 //! The user's settings inside the running program, and the dialogs for them.
 
+mod assistants_view;
 pub(crate) mod controls;
 mod dialog;
 mod drivers_view;

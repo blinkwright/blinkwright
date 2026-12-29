@@ -2,6 +2,21 @@
 
 Each release and what it brings to those who use Blinkwright. The text of a version becomes its notes on GitHub.
 
+## Next
+
+- **Teach your AI assistant to use Blinkwright.** *Settings → AI assistants* installs a small skill for Claude Code, Codex, Cursor, GitHub Copilot and all others that follow the same open format. It explains how to build, debug and look at a chip, and what only you decide. After an update, Blinkwright renews it. The same page has the text that connects Claude Code, Codex, Cursor, VS Code or another assistant to your project.
+- **`blinkwright guide`** tells how to go about usual tasks, such as finding out why a program crashed. It is written for assistants, and useful for people too.
+- **Every terminal of a Mac finds the command `blinkwright`**, after one click in *Settings → AI assistants* or `blinkwright add-to-path`.
+- **An assistant can erase a chip and change option bytes over MCP, but only you say yes.** Blinkwright shows you what is lost and how to go back, in a dialog that the assistant cannot answer.
+- **An assistant sees that a long build goes on**, with the last line of its output, if its program supports it.
+- **An assistant goes on in a project that it has created.** Before, it had to be started again in the new folder. It can also choose the chip, the probe and the serial port of a project.
+- **Assistants list and close serial ports, and send text over RTT.** On the command line, `blinkwright log --send` and `blinkwright serial --close` do the same.
+- **Tests on the connected board need the permission `modify`**, because they replace its program. Before, an assistant with `control` could start them.
+- **`blinkwright run --wait --seconds 10`** gives up after this time, so that a script does not wait forever. `run-to` has the same.
+- **`blinkwright break add` on a line without code sets nothing.** Before, it failed and left a breakpoint that never stops. With `--json`, the answer is one document again.
+- **`blinkwright init` also sets the serial port, its speed and format, the build command and the program.**
+- If several serial ports are connected and none is chosen, the message names them.
+
 ## 0.6.0
 
 - **Blinkwright for Linux on Arm**, as a preview: `Blinkwright-linux-arm64.deb` for Debian 13, Ubuntu 24.04 and newer ones, with 64 bits. It brings the same window, command line and tools. clangd is installed from your system, with a button in *Settings → Tools*. For an ST-LINK, get *Linux Arm* of STM32CubeProgrammer from ST. STM32CubeMX is not offered, because ST has none for these computers. Projects that it has generated on another one open and build as usual.

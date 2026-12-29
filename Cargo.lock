@@ -467,6 +467,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "assistants"
+version = "0.6.0"
+dependencies = [
+ "dunce",
+ "serde",
+ "settings",
+ "sha2",
+ "storage",
+ "toml 1.2.3+spec-1.1.0",
+]
+
+[[package]]
 name = "async-broadcast"
 version = "0.7.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1220,6 +1232,7 @@ name = "cli"
 version = "0.6.0"
 dependencies = [
  "api",
+ "assistants",
  "clap",
  "client",
  "dunce",
@@ -3541,6 +3554,7 @@ name = "gui"
 version = "0.6.0"
 dependencies = [
  "api",
+ "assistants",
  "client",
  "dunce",
  "embed-resource",
@@ -4762,6 +4776,7 @@ name = "mcp"
 version = "0.6.0"
 dependencies = [
  "api",
+ "assistants",
  "client",
  "dunce",
  "engine",

@@ -226,7 +226,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** A script or an AI assistant works on the same session as you, within limits you set.
 
-4 of 4 functions done, 0 in preview.
+9 of 10 functions done, 1 in preview.
 
 ### Work to do
 
@@ -238,6 +238,12 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 - [x] MCP server for AI assistants
 - [x] Permission levels: observe, control, modify, destroy
+- [x] Erase a chip and change option bytes over MCP, after a question to the user
+- [x] Long work tells an assistant that it goes on
+- [x] An assistant creates a project, sets it up and goes on in it
+- [x] A skill that teaches assistants to use Blinkwright
+- [x] Guides for usual tasks, in the program and over MCP
+- [ ] The command `blinkwright` in every terminal of a Mac *(preview)*
 - [x] Show which client halted or changed something
 - [x] Automated tests on real boards, with exit codes
 

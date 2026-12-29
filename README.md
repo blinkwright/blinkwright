@@ -170,6 +170,8 @@ An MCP client can inspect the connected session, variables, stack, registers and
 
 For an example client configuration and the full tool reference, see [AI assistants](docs/commands.md#ai-assistants). The default level is `observe`.
 
+`blinkwright skill install` teaches Claude Code, Codex, Cursor and other assistants how to work with Blinkwright, see [the skill](docs/commands.md#the-skill).
+
 ### A portable project file
 
 Each project can describe its target, probe and build configuration in a small, human-readable `blinkwright.toml` file. This is the configuration of the included emulator demo.
@@ -189,11 +191,11 @@ watch = ["motor.speed_rpm", "motor.current_ma", "motor.duty"]
 ## Development status
 
 <!-- progress: written by `cargo xtask features` -->
-**211 of 226 functions are done** and 10 can be tried as a preview.
+**216 of 232 functions are done** and 11 can be tried as a preview.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/progress-dark.svg">
-  <img src="docs/images/progress-light.svg" alt="Functions done in each step: Editor 38 of 38, Run control 16 of 17, Live inspection 27 of 27, Build and projects 44 of 46, Version control 18 of 18, Automation 4 of 4, Nordic, ESP32 and Zephyr 17 of 19, Trace and timing 9 of 9, More hardware 5 of 9, Automatic updates 5 of 7, Targets and project settings 9 of 9, Zephyr without a second IDE 13 of 15, Open any project 6 of 8">
+  <img src="docs/images/progress-light.svg" alt="Functions done in each step: Editor 38 of 38, Run control 16 of 17, Live inspection 27 of 27, Build and projects 44 of 46, Version control 18 of 18, Automation 9 of 10, Nordic, ESP32 and Zephyr 17 of 19, Trace and timing 9 of 9, More hardware 5 of 9, Automatic updates 5 of 7, Targets and project settings 9 of 9, Zephyr without a second IDE 13 of 15, Open any project 6 of 8">
 </picture>
 <!-- /progress -->
 

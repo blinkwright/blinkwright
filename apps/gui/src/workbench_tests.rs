@@ -13,7 +13,7 @@ use gpui_kit::{
         WindowExt as _,
         input::{InputState, Position},
     },
-    point, px,
+    point, px, size,
 };
 
 use super::{Mode, Workbench};
@@ -1027,6 +1027,29 @@ fn every_settings_page_opens(cx: &mut TestAppContext) {
         });
         cx.run_until_parked();
     }
+}
+
+/// A long text pushed the choice beside it out of the page, so nobody could go
+/// back to another one. In a narrow window, each text is long.
+#[gpui_kit::test]
+fn a_long_description_leaves_its_control_in_place(cx: &mut TestAppContext) {
+    use crate::preferences::Page;
+    let (workbench, mut cx) = start(None, None, cx);
+    cx.simulate_resize(size(px(760.), px(700.)));
+    cx.update(|window, cx| {
+        workbench.update(cx, |w, cx| w.open_settings(Page::Assistants, window, cx));
+    });
+    cx.run_until_parked();
+    let levels = "control of What it may do";
+    let before = cx.debug_bounds(levels).unwrap();
+    let last = point(before.right() - px(20.), before.center().y);
+    cx.simulate_click(last, Modifiers::default());
+    cx.run_until_parked();
+    let after = cx.debug_bounds(levels).unwrap();
+    assert_eq!(after.right(), before.right());
+    assert_eq!(after.size.width, before.size.width);
+    let others = cx.debug_bounds("control of Your assistant").unwrap();
+    assert_eq!(after.right(), others.right());
 }
 
 /// Presses and releases keys, as a hand does. Where the Tab key stops is known
@@ -2549,9 +2572,11 @@ fn creates_and_builds_the_emulated_starter_without_debugging(cx: &mut TestAppCon
         });
     });
     cx.run_until_parked();
-    // The same page shows the build, and is gone after it.
+    // The same page shows the build, and is gone after it. On a slow computer,
+    // the build can be over before the window has nothing left to do.
     assert!(wizard.read_with(&cx, |w, _| w.work() == Some(1)));
-    assert!(cx.debug_bounds("making-show").is_some());
+    let is_over = workbench.read_with(&cx, |w, cx| w.session.read(cx).last_build().is_some());
+    assert!(is_over || cx.debug_bounds("making-show").is_some());
     wait(&workbench, &mut cx, "first build", |w, cx| {
         w.session.read(cx).last_build().is_some()
     });

@@ -14,6 +14,7 @@ Blinkwright is an open-source IDE for microcontroller firmware, written in Rust.
 | What was tested on real boards | `hardware.toml`, shown in [docs/hardware.md](docs/hardware.md) |
 | How a release is made | [docs/release.md](docs/release.md) |
 | Commands, project file, MCP tools | [docs/commands.md](docs/commands.md) |
+| What assistants of our users read | [skills/blinkwright](skills/blinkwright/SKILL.md), and `crates/assistants/guides` |
 | What other tools do, and sources | [docs/research.md](docs/research.md) |
 | Programs to test with | [firmware](firmware/README.md), and `projects.toml` for those of others |
 
@@ -85,7 +86,7 @@ The interface is what makes Blinkwright better than other IDEs, so clarity comes
   | Work of the roadmap is finished or added | `work` of the step in `features.toml`, then `cargo xtask features` |
   | A test on a real board | `hardware.toml`, then `cargo xtask hardware`, and the boards in `docs/status.md` |
   | A system was tried, a problem is known or solved, other work comes next | `docs/status.md` |
-  | A command, an MCP tool, a setting, or what the user does in the window | `docs/commands.md` |
+  | A command, an MCP tool, a setting, or what the user does in the window | `docs/commands.md`, and the guides for assistants in `crates/assistants/guides` if it belongs to one of their tasks |
   | A crate, a rule between crates, the protocol | `docs/architecture.md` |
   | A choice with a reason, or one that is no longer true | `docs/decisions.md` |
   | How releases are made or signed | `docs/release.md` |
@@ -149,7 +150,7 @@ The interface is what makes Blinkwright better than other IDEs, so clarity comes
 - Behind a dialog, the whole window moves it on Windows, and Windows asks where the pointer was last. A program that jumps to a button and presses at once, without moving the pointer there, loses its first click. A hand does not. Let such a program click on plain text of the dialog first.
 - The compiler puts small functions of Zephyr into `main`, also with `-Og`. At their first address, the line table names the header and not the line that calls them. `crates/engine/src/inlined.rs` hides those that have not begun yet, as GDB does.
 - The window of macOS works on threads that block nearly all signals, and each program that they start takes that over. `ps` does not show it, only `pthread_sigmask` inside the process does. Without `SIGCHLD`, `cmake_host_system_information` of CMake waits forever for `sw_vers`, so builds with Zephyr stood still after `Board:`. Without `SIGTERM`, Twister could not end QEMU, which stayed with a whole core. `let_signals_through` in `crates/tools` corrects it for the engine, and in the window where Git, clangd, STM32CubeMX, analyses and installations start. `tools::background` calls it too. Call it on the same thread before a new place starts a program. Tests from a terminal do not show the problem. Up to 0.4.0, only `pkill -9` ends the engine of the window.
-- `blinkwright run --wait` waits forever if the program never stops. Scripts need a time limit.
+- `blinkwright run --wait` waits forever if the program never stops. Scripts need `--seconds`.
 - GPUI draws an SVG with twice the size that stands in the file, however small it is shown. The graphics of a Raspberry Pi 4 take at most 4096, and above that nothing appears, without an error in the window. The logo was 3378 wide, and also took 48 MB. Give each SVG for `img` a `width` and `height`.
 - An icon that is not listed in `icon_assets!` of `apps/gui/src/assets.rs` stays invisible, without a word.
 - While a page is open, `dispatch_action` does not reach the window behind it, and says nothing. That also holds for the buttons of messages. Close the page first and send the action in `defer`, as `build_button` in `apps/gui/src/pages.rs` does, or listen for the whole program, as `init` in `apps/gui/src/windows.rs` does.

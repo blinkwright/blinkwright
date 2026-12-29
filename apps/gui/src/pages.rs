@@ -266,19 +266,7 @@ impl Page {
 
     /// Offers to show or hide what only some want to know.
     pub fn details(mut self, cx: &App) -> Self {
-        let is_shown = shows_details(cx);
-        let button = Button::new("page-details")
-            .ghost()
-            .icon(match is_shown {
-                true => IconName::ChevronDown,
-                false => IconName::ChevronRight,
-            })
-            .label("Details")
-            .on_click(move |_, window, cx| {
-                cx.set_global(Details(!is_shown));
-                window.refresh();
-            });
-        self.details = Some(button);
+        self.details = Some(details_button(cx));
         self
     }
 
@@ -393,6 +381,22 @@ pub(crate) fn going_on(
     let text = text.into();
     gpui_kit::component::notification::Notification::new()
         .content(move |_, _, _| working(text.clone()).text_sm().into_any_element())
+}
+
+/// Shows or hides the details of all pages.
+pub(crate) fn details_button(cx: &App) -> Button {
+    let is_shown = shows_details(cx);
+    Button::new("page-details")
+        .ghost()
+        .icon(match is_shown {
+            true => IconName::ChevronDown,
+            false => IconName::ChevronRight,
+        })
+        .label("Details")
+        .on_click(move |_, window, cx| {
+            cx.set_global(Details(!is_shown));
+            window.refresh();
+        })
 }
 
 /// Looks the same wherever something leads back.

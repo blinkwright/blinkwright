@@ -14,6 +14,8 @@ use serde_json::Value;
 use crate::{
     Cancelled,
     history::{History, Recording},
+    progress::Doing,
+    question::{Question, User},
 };
 
 pub type Result<T> = std::result::Result<T, String>;
@@ -72,6 +74,9 @@ impl Seen {
 }
 
 pub struct Chip {
+    /// Where the server was started. It never works outside of it.
+    root: PathBuf,
+    /// The project: the same folder, or one inside.
     folder: PathBuf,
     client: Option<Client>,
     seen: Arc<Mutex<Seen>>,
@@ -80,18 +85,61 @@ pub struct Chip {
     request: Value,
     /// How the assistant calls itself.
     name: String,
+    doing: Doing,
+    pub(super) user: User,
 }
 
 impl Chip {
-    pub fn new(folder: &Path, cancelled: Cancelled) -> Self {
+    pub(super) fn new(folder: &Path, cancelled: Cancelled, user: User) -> Self {
         Self {
+            root: folder.to_owned(),
             folder: folder.to_owned(),
             client: None,
             seen: Arc::default(),
             cancelled,
             request: Value::Null,
             name: "an AI assistant".into(),
+            doing: Doing::default(),
+            user,
         }
+    }
+
+    pub(super) fn doing(&self) -> Doing {
+        self.doing.clone()
+    }
+
+    /// Only the user can say yes to this.
+    pub(super) fn ask_the_user(&mut self, question: &Question) -> Result<()> {
+        self.doing.says("Waiting for the answer of the user");
+        let is_cancelled = || self.cancelled.contains(&self.request);
+        self.user.confirms(question, is_cancelled)
+    }
+
+    /// New projects are made here, whichever one is open.
+    pub fn root(&self) -> PathBuf {
+        dunce::canonicalize(&self.root).unwrap_or_else(|_| self.root.clone())
+    }
+
+    /// Works in another project from now on. The one before keeps its session.
+    pub fn open_project(&mut self, folder: &str) -> Result<()> {
+        let root = self.root();
+        let new = dunce::canonicalize(root.join(folder))
+            .map_err(|error| format!("{folder} cannot be opened: {error}"))?;
+        if !new.starts_with(&root) {
+            return Err(format!(
+                "Only projects inside of {} can be opened. For another one, the user starts this \
+                 server with its folder.",
+                root.display()
+            ));
+        }
+        if !new.is_dir() {
+            return Err(format!("{folder} is no folder"));
+        }
+        if new != self.path(".") {
+            self.folder = new;
+            self.client = None;
+        }
+        Ok(())
     }
 
     /// Remembers who asks, from the `clientInfo` of the protocol.
@@ -128,7 +176,13 @@ impl Chip {
         }
         let seen = Arc::new(Mutex::new(Seen::default()));
         self.seen = seen.clone();
+        let doing = self.doing.clone();
         let on_event = move |event| {
+            match &event {
+                Event::Output(output) => doing.says(&output.text),
+                Event::Updating(progress) => doing.updates(progress),
+                _ => {}
+            }
             let mut seen = seen.lock().unwrap_or_else(PoisonError::into_inner);
             seen.receive(event);
         };
@@ -252,9 +306,49 @@ impl Chip {
     }
 }
 
+/// Programs of ST tell what they do, and hear that they should stop.
+impl client::Follower for &Chip {
+    fn is_cancelled(&self) -> bool {
+        self.check_cancelled().is_err()
+    }
+
+    fn begins(&self, part: client::Part) {
+        self.doing.says(match part {
+            client::Part::Chip => "The program of ST starts and reads the chip",
+            client::Part::Code => "The program of ST generates the code",
+            client::Part::Prepare => "Preparing the project",
+        });
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn opens_only_projects_inside_of_its_folder() {
+        let folder = std::env::temp_dir().join(format!("blinkwright-open-{}", std::process::id()));
+        std::fs::create_dir_all(folder.join("work/first")).unwrap();
+        std::fs::create_dir_all(folder.join("other")).unwrap();
+        let (sender, _) = std::sync::mpsc::channel();
+        let user = User::new(sender, crate::question::Answers::default());
+        let mut chip = Chip::new(&folder.join("work"), Cancelled::default(), user);
+        let root = chip.path(".");
+        chip.open_project("first").unwrap();
+        assert_eq!(chip.path("."), root.join("first"));
+        for outside in [
+            "..",
+            "../other",
+            "nothing",
+            folder.join("other").to_str().unwrap(),
+        ] {
+            assert!(chip.open_project(outside).is_err(), "{outside}");
+        }
+        assert_eq!(chip.path("."), root.join("first"), "it stays where it was");
+        chip.open_project(".").unwrap();
+        assert_eq!(chip.path("."), root);
+        std::fs::remove_dir_all(&folder).ok();
+    }
 
     #[test]
     fn refuses_statistics_after_an_engine_gap() {
