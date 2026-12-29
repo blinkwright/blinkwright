@@ -37,6 +37,9 @@ enum Way {
     LoseRequest,
     LoseAnswer,
     AnswerTwice,
+    /// The connection is lost before the packet arrives, or after it.
+    CutBefore,
+    CutAfter,
 }
 
 struct Device {
@@ -138,7 +141,10 @@ impl Device {
         let way = self.ways.iter().find(|(number, _)| *number == self.uploads);
         let way = way.map(|(_, way)| *way).filter(|_| upload);
         self.uploads += usize::from(upload);
-        if way == Some(Way::LoseRequest) {
+        if matches!(way, Some(Way::CutBefore | Way::CutAfter)) {
+            (self.away, self.gone) = (true, 1);
+        }
+        if matches!(way, Some(Way::LoseRequest | Way::CutBefore)) {
             return;
         }
         let result = if version == Protocol::V2 && self.protocol == Protocol::V1 {
@@ -155,7 +161,7 @@ impl Device {
             }
             Err((_, code)) => vec![("rc", code.into()), ("rsn", "because".into())],
         });
-        if way == Some(Way::LoseAnswer) {
+        if matches!(way, Some(Way::LoseAnswer | Way::CutAfter)) {
             return;
         }
         let mut header = packet[..8].to_vec();
@@ -407,6 +413,35 @@ fn repeats_what_was_lost() {
         let mut client = device.client();
         assert!(run(&mut client, true).unwrap().confirmed);
     }
+}
+
+#[test]
+fn connects_again_and_goes_on() {
+    use Way::{CutAfter, CutBefore};
+    let last = {
+        let mut client = Device::new().client();
+        run(&mut client, true).unwrap();
+        client.transport.uploads - 1
+    };
+    for (ways, more) in [
+        (vec![(0, CutBefore)], 1),
+        (vec![(3, CutBefore)], 2),
+        (vec![(3, CutAfter), (6, CutBefore), (9, CutAfter)], 6),
+        // All of it has arrived, and nothing is sent again.
+        (vec![(last, CutAfter)], 0),
+    ] {
+        let mut device = Device::new();
+        device.ways = ways;
+        let mut client = device.client();
+        assert!(run(&mut client, true).unwrap().confirmed);
+        // What had arrived is not sent once more.
+        assert!(client.transport.uploads <= last + 1 + more);
+    }
+    // A device that is really gone ends it.
+    let mut device = Device::new();
+    device.ways = (3..99).map(|number| (number, CutBefore)).collect();
+    let error = run(&mut device.client(), true).unwrap_err();
+    assert!(matches!(error, Error::Connection(_)), "{error}");
 }
 
 #[test]

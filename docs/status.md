@@ -65,7 +65,7 @@ Ubuntu 24.04 with GNOME, **only in a virtual machine**.
 - Updates that install themselves are not tried yet, only their script, without `apt` and the question for the password.
 - Blinkwright installed the same tools, the nRF Connect SDK and STM32CubeProgrammer. Projects for STM32, Zephyr and ESP-IDF were built.
 - Zephyr's compilers for a RISC-V core were installed, and built a sample of the nRF Connect SDK 3.4.3 for both cores of an nRF54L15. Both ran on its DK.
-- Updates over Bluetooth to an nRF52-DK and an nRF54L15-DK, on the command line. The virtual machine could not use the Bluetooth of its computer, so one board ran Zephyr's `hci_uart` and was the radio for the other. The Bluetooth of a real computer with Linux was not tried. Without any, Blinkwright says so.
+- Updates over Bluetooth to an nRF52-DK and an nRF54L15-DK, on the command line. The virtual machine could not use the Bluetooth of its computer, so one board ran Zephyr's `hci_uart` and was the radio for the other. Without any, Blinkwright says so.
 - The buttons for the [rights of probes](commands.md#rights-on-linux) and for the ESP32 emulator work with `apt`. Other package managers were not tried.
 - [Offline archives](commands.md#taking-a-package-offline) on a computer without the internet, with damaged and missing files.
 - Ubuntu 24.04 has QEMU 8.2, which is too old. Version 10.2.1 and 11.2 work.
@@ -81,7 +81,9 @@ On a Raspberry Pi 4 with 2 GB and Raspberry Pi OS, made from Debian 13:
 - STM32CubeProgrammer 2.24.0 of ST and the J-Link software 10.16 for Linux on Arm are found and work.
 - A NUCLEO-F401RE and an nRF54L15-DK, also both at once. The Live Watch got about 1000 samples in a second. The timeline of the NUCLEO-F401RE had up to 2075 gaps among about 10000 events, and the reason is not known.
 - Blinkwright installed the nRF Connect SDK 3.4.3, ESP-IDF, the Pico SDK and LLVM. The program for the nRF54L15-DK was built there, in about two and a half minutes the first time, and passed the checks of `test-board`.
-- Not tried: updates over Bluetooth, and builds for the ESP32 and the Pico.
+- The program for an Adafruit ESP32-C6 Feather was built with ESP-IDF 6.1.1, in about eight minutes the first time, and passed the checks of `test-board` over the USB of the chip.
+- A new project for the Raspberry Pi Pico was built in 14 seconds, written over USB without a button, and its text was read over the serial port. With an external J-Link, the Pico passed the checks of `test-board`, with both cores.
+- Updates over Bluetooth to an nRF54L15-DK, with the radio of the Pi. Its Wi-Fi uses the same radio at 2.4 GHz and often cut the connection, so Blinkwright now connects again and goes on.
 
 In containers on a Mac with Apple Silicon, on a virtual screen without a graphics card:
 
