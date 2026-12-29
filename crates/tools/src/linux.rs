@@ -267,6 +267,8 @@ mod tests {
         assert!(missing_packages("").is_empty());
     }
 
+    /// Windows has no files with a colon in their name.
+    #[cfg(unix)]
     #[test]
     fn finds_the_programmer_in_the_package_of_st() {
         let name = format!("blinkwright-dpkg-{}", std::process::id());

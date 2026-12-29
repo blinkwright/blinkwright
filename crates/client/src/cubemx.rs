@@ -27,9 +27,6 @@ use crate::{Follower, Part, cubemx2};
 const TIME_LIMIT: Duration = Duration::from_secs(180);
 const CHECK: Duration = Duration::from_millis(50);
 /// Built files, and what Git keeps for itself.
-/// Whether it can be asked line by line. ST describes it for all systems, but it
-/// was only tried on a Mac. The others start CubeMX twice, which always worked.
-const ANSWERS_AT_ONCE: bool = cfg!(target_os = "macos");
 const SKIPPED: [&str; 3] = [".git", "build", "Debug"];
 const MISSING: &str = "STM32CubeMX was not found. Install it from \
     https://www.st.com/en/development-tools/stm32cubemx.html, or set STM32CubeMX_PATH to its folder.";
@@ -155,40 +152,29 @@ fn create_first(
         Ok::<_, String>(check_package(&exact, &tools::cube_repository()).err())
     };
     follower.begins(Part::Chip);
-    let note = if ANSWERS_AT_ONCE {
-        let code = format!("config load {}\nproject generate\n", quoted(&file)?);
-        let mut note = Ok(None);
-        let output = converse(program, &commands, follower, &mut |output| {
-            note = missing(output);
-            let goes_on = matches!(note, Ok(None));
-            if goes_on {
-                follower.begins(Part::Code);
-            }
-            // Without reading it again, no code is written below a folder with a
-            // space, and CubeMX still answers `OK`.
-            goes_on.then(|| code.clone())
-        })?;
-        let note = note?;
-        if note.is_none() {
-            // The answers after those that created the project.
-            let answers = answers(&output);
-            if !matches!(answers.get(commands.lines().count()..), Some(["OK", "OK"])) {
-                return Err(without_code(&output));
-            }
-            if !folder.join("CMakeLists.txt").is_file() {
-                generate(folder, follower)?;
-            }
-        }
-        note
-    } else {
-        let output = run(program, &format!("{commands}exit\n"), follower)?;
-        let note = missing(&output)?;
-        if note.is_none() {
+    let code = format!("config load {}\nproject generate\n", quoted(&file)?);
+    let mut note = Ok(None);
+    let output = converse(program, &commands, follower, &mut |output| {
+        note = missing(output);
+        let goes_on = matches!(note, Ok(None));
+        if goes_on {
             follower.begins(Part::Code);
+        }
+        // Without reading it again, no code is written below a folder with a
+        // space, and CubeMX still answers `OK`.
+        goes_on.then(|| code.clone())
+    })?;
+    let note = note?;
+    if note.is_none() {
+        // The answers after those that created the project.
+        let answers = answers(&output);
+        if !matches!(answers.get(commands.lines().count()..), Some(["OK", "OK"])) {
+            return Err(without_code(&output));
+        }
+        if !folder.join("CMakeLists.txt").is_file() {
             generate(folder, follower)?;
         }
-        note
-    };
+    }
     follower.begins(Part::Prepare);
     if copy.is_file() {
         // Only one file belongs to the project.

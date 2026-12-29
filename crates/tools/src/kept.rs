@@ -82,13 +82,15 @@ fn stamp(workspace: &Path) -> Stamp {
     stamp
 }
 
-/// Windows tells the time together with the names.
+/// Each folder is asked itself. The time that Windows tells together with the
+/// names stays the old one until somebody opens the folder.
 fn folders_in(folder: &Path) -> Stamp {
     let entries = fs::read_dir(folder).into_iter().flatten().flatten();
     let folders = entries.filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()));
     let folders = folders.map(|entry| {
-        let changed = entry.metadata().and_then(|about| about.modified());
-        (entry.path(), changed.ok())
+        let path = entry.path();
+        let changed = fs::metadata(&path).and_then(|about| about.modified());
+        (path, changed.ok())
     });
     folders.collect()
 }
