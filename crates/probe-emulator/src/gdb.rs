@@ -174,7 +174,7 @@ impl Gdb {
                 watchpoint.size,
             )?;
         }
-        self.request("s")?;
+        self.one_instruction()?;
         for watchpoint in self.watched.clone() {
             self.point(
                 true,
@@ -184,6 +184,18 @@ impl Gdb {
             )?;
         }
         Ok(())
+    }
+
+    /// While the computer is busy, QEMU 10.0 sometimes answers that it made a
+    /// step and has executed nothing. Then the same breakpoint counts twice.
+    /// Asking again does no harm to an instruction that jumps to itself.
+    fn one_instruction(&mut self) -> Result<String> {
+        let before = self.read_register(Register::PC)?;
+        let stop = self.request("s")?;
+        if watched_address(&stop).is_some() || self.read_register(Register::PC)? != before {
+            return Ok(stop);
+        }
+        self.request("s")
     }
 
     pub fn halt(&mut self) -> Result<()> {
@@ -210,7 +222,7 @@ impl Gdb {
     }
 
     pub fn step(&mut self) -> Result<()> {
-        let stop = self.request("s")?;
+        let stop = self.one_instruction()?;
         self.stopped(&stop)?;
         if self.hit.is_none() {
             self.reason = Halt::Request;
@@ -473,5 +485,44 @@ mod tests {
     fn hex_survives_both_ways() {
         assert_eq!(from_hex(&to_hex(&[0, 127, 255])), Some(vec![0, 127, 255]));
         assert_eq!(from_hex("E01"), None);
+    }
+
+    /// An emulator that executes nothing at the first of two steps.
+    #[cfg(unix)]
+    #[test]
+    fn steps_again_if_nothing_was_executed() {
+        let (stream, mut emulator) = Stream::pair().unwrap();
+        let answering = thread::spawn(move || {
+            let (mut received, mut steps) = (Vec::new(), 0u32);
+            let mut buffer = [0; 64];
+            while let Ok(count @ 1..) = emulator.read(&mut buffer) {
+                received.extend_from_slice(&buffer[..count]);
+                while let Some((request, used)) = parse(&received) {
+                    received.drain(..used);
+                    steps += u32::from(request == "s");
+                    let answer = match request.as_str() {
+                        "s" => "T05thread:01;".to_owned(),
+                        _ => to_hex(&(0x100 + steps / 2 * 4).to_le_bytes()),
+                    };
+                    let sum = checksum(answer.as_bytes());
+                    write!(emulator, "+${answer}#{sum:02x}").unwrap();
+                }
+            }
+            steps
+        });
+        let mut gdb = Gdb {
+            stream,
+            received: Vec::new(),
+            running: false,
+            reason: Halt::Breakpoint,
+            hit: None,
+            watched: Vec::new(),
+            numbers: HashMap::from([("pc".to_owned(), 15)]),
+        };
+        gdb.step().unwrap();
+        assert_eq!(gdb.read_register(Register::PC).unwrap(), 0x104);
+        assert_eq!(gdb.reason(), Halt::Request);
+        drop(gdb);
+        assert_eq!(answering.join().unwrap(), 2);
     }
 }

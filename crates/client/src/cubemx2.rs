@@ -13,14 +13,15 @@ use project::{
 };
 use serde_json::Value;
 use sha2::{Digest as _, Sha256};
+use tools::Tool;
 
-use crate::cubemx::{Created, Generated, contents, differences, finish, temporary};
+use crate::cubemx::{Created, Generated, contents, differences, finish, missing, temporary};
 
 const MISSING: &str = "STM32CubeMX2 was not found through ST's command `cube`. Install it from \
     https://www.st.com/en/development-tools/stm32cubemx2.html.";
 
 pub(crate) fn program() -> Result<PathBuf, String> {
-    tools::cube_mx2().ok_or_else(|| MISSING.to_owned())
+    tools::cube_mx2().ok_or_else(|| missing(Tool::CubeMx2, MISSING))
 }
 
 /// The first command starts a program that stays in the background.

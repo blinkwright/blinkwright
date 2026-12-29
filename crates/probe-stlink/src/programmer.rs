@@ -12,9 +12,15 @@ use tools::Tool;
 /// Finds ST's program.
 pub fn find() -> Result<PathBuf> {
     tools::find(Tool::StProgrammer, None).ok_or_else(|| {
-        Error::VendorLibrary(
-            "STM32CubeProgrammer is missing, which writes the flash of an STM32. Install it in Settings → Tools, or with `blinkwright install st-programmer`".into(),
-        )
+        let how = match tools::download(Tool::StProgrammer) {
+            Some(_) => {
+                "Install it in Settings → Tools, or with `blinkwright install st-programmer`".into()
+            }
+            None => tools::from_its_website(Tool::StProgrammer),
+        };
+        Error::VendorLibrary(format!(
+            "STM32CubeProgrammer is missing, which writes the flash of an STM32. {how}"
+        ))
     })
 }
 

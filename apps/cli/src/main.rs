@@ -916,6 +916,13 @@ fn run(arguments: Arguments) -> Result<bool> {
                     chip.tool.name()
                 ));
             }
+            if chips.is_empty() && !Tool::CubeMx.is_for_this_system() {
+                return Err(
+                    "STM32CubeMX is not available for Linux on Arm. Look for a starter without \
+                     it: `blinkwright starters --hal G071`"
+                        .into(),
+                );
+            }
             if chips.is_empty() {
                 return Err(format!(
                     "No chip or board of an installed STM32CubeMX has {search} in its name. See \
@@ -956,9 +963,12 @@ fn run(arguments: Arguments) -> Result<bool> {
                 print_line(&format!("{:<44} {framework:<10} {name}", board.id));
             }
             if boards.is_empty() {
+                let more = match Tool::CubeMx.is_for_this_system() {
+                    true => " More chips of ST are in STM32CubeMX: `blinkwright starters --chips`",
+                    false => "",
+                };
                 return Err(format!(
-                    "No chip or board fits {words}. Try fewer letters. More chips of ST are in \
-                     STM32CubeMX: `blinkwright starters --chips`"
+                    "No chip or board fits {words}. Try fewer letters.{more}"
                 ));
             }
             Ok(true)
@@ -1636,7 +1646,12 @@ fn install(mut wanted: Vec<Tool>, accepted: bool, json: bool) -> Result<()> {
     let mut installed = Vec::new();
     for tool in wanted {
         let name = tool.name();
-        if let Some(licence) = tools::licence(tool).filter(|_| !accepted) {
+        if let Some(why) = client::setup::needs_the_user(tool).filter(|_| !chosen) {
+            eprintln!("{why}");
+            continue;
+        }
+        let can_accept = !accepted && tools::download(tool).is_some();
+        if let Some(licence) = tools::licence(tool).filter(|_| can_accept) {
             if chosen && !json {
                 print_line(&tools::licence_text(tool).map_err(|error| error.to_string())?);
             }
@@ -1766,9 +1781,14 @@ fn doctor(folder: &Path, json: bool) {
                 },
             )),
             None if tools::download(tool).is_some() => print_line(&format!(
-                "{:<20} not found. {}. Get it with `blinkwright install`",
+                "{:<20} not found. {}. Get it with `blinkwright install{}`",
                 tool.name(),
                 tool.purpose(),
+                // Without its name, nothing that asks for the password is installed.
+                match tool.may_ask_for_password() {
+                    true => " clangd",
+                    false => "",
+                },
             )),
             None => print_line(&format!(
                 "{:<20} not found. {}. {}",

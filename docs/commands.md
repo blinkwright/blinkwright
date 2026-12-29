@@ -146,6 +146,7 @@ MCP has `find_cube_chips`, and `chip` in `create_project`.
 - STM32CubeMX needs ST's package for the family. Blinkwright neither downloads nor accepts it for you: install it in CubeMX under *Help → Manage embedded software packages*. The window creates the project only when the package is there, and its last page has a button that opens CubeMX. The command line and MCP create a project with only the `.ioc` file without it, and the code is [generated later](#generating-the-code-again).
 - The very first start of STM32CubeMX can take a minute, because it downloads its lists. On Linux it needs a desktop, also without its window.
 - STM32CubeMX2 offers the chips and boards whose packages are installed in it. Install more in its window.
+- ST has neither program for Linux on Arm, so Blinkwright does not offer them there. Generate the code on another computer, with the toolchain CMake, and open its folder. Or begin with a HAL project, which needs no CubeMX.
 - For chips with a Cortex-M7, M33 or M55 or with two cores, STM32CubeMX asks something in its window. Create the project there with the toolchain CMake, and open its folder. Blinkwright says so before it starts.
 - That a chip is in this list does not mean that it was tested. [hardware.md](hardware.md) has those that were.
 
@@ -345,6 +346,14 @@ The last page of a new project lists what the board needs, with sizes. **Install
 On the command line, `blinkwright install --board nucleo-f446re` does the same. It leaves out STM32CubeProgrammer until you accept its licence: read it with `blinkwright install st-programmer`, and add `--accept-licence`. An assistant cannot accept it over MCP.
 
 `blinkwright install --board emulator` installs all missing managed packages for that starter. The command prints a fresh check. An empty managed list downloads nothing. The report can still show missing external dependencies. `starters --board ID --json` includes the managed package ID, source URL and SHA-256 digest.
+
+### Linux on Arm
+
+On a computer with Linux and an Arm processor, Blinkwright installs the same compilers, CMake, Ninja and SDKs. Three things differ:
+
+- **clangd** comes from the system. **Install** in *Settings → Tools*, or `blinkwright install clangd`, runs `apt`, which asks for your password.
+- **STM32CubeProgrammer**, for an ST-LINK, comes from [the website of ST](https://www.st.com/en/development-tools/stm32cubeprog.html), which asks for an account. Get *Linux Arm*, version 2.23 or newer, and install the package in it with `apt`. Blinkwright then finds it.
+- **STM32CubeMX and STM32CubeMX2** do not exist for it, see [Any STM32 with CubeMX](#any-stm32-with-cubemx).
 
 ### Zephyr and ESP-IDF
 

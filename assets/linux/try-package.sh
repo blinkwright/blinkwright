@@ -1,8 +1,11 @@
 #!/bin/sh
-# Tries the package in a clean Ubuntu, which has none of the libraries that a
+# Tries the package in a clean Ubuntu or Debian, which has none of the libraries that a
 # computer for development has. The workflow for releases runs it in a container.
 set -eu
-package=/package/Blinkwright-linux-x64.deb
+case $(dpkg --print-architecture) in
+arm64) package=/package/Blinkwright-linux-arm64.deb ;;
+*) package=/package/Blinkwright-linux-x64.deb ;;
+esac
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
 apt-get install -y -qq "$package" xvfb desktop-file-utils > /dev/null

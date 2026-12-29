@@ -102,6 +102,7 @@ name = "Automatic updates"
 goal = "Keep the IDE, command line and engine on the same version without interrupting work."
 work = [
   "Try updates on Windows and Linux from one release to the next.",
+  "Try Linux on Arm on a real computer, such as a Raspberry Pi, with its graphics and with boards.",
   "Offer previews by choice.",
 ]
 
@@ -409,5 +410,6 @@ features = [
   { id = "update-install", step = "updates", status = "done", proof = "ends_for_an_update_only_if_nobody_needs_it", name = "Replace the window, the command line and the engine together at a restart, and bring the previous version back if the new one does not start, on macOS" },
   { id = "package-windows", step = "updates", status = "done", proof = "assets/windows/try-installer.ps1", name = "Installer for Windows, without an administrator", note = "Installed, started, installed again and removed on a Windows machine of GitHub and on a computer with Windows 11, where it then tested real boards. Not signed yet, so Windows warns" },
   { id = "package-linux", step = "updates", status = "done", proof = "assets/linux/try-package.sh", name = "Package for Debian and Ubuntu, with the rules for debug probes", note = "Installed, opened from the menu and removed in a clean Ubuntu 24.04 with GNOME, in a virtual machine. It then tested real boards" },
+  { id = "package-linux-arm", step = "updates", status = "preview", name = "Package for Debian and Ubuntu on Arm processors", note = "Installed, started and removed in containers with Debian 13, Ubuntu 24.04 and 26.04, on a virtual screen. Not tried on a real computer or with a board yet. ST has no STM32CubeMX for it" },
   { id = "update-other-systems", step = "updates", status = "preview", name = "The same on Windows, and on Debian and Ubuntu with the password of the user", note = "The signature and the way back are tested. Not tried yet with a published version. On Linux, the previous version does not come back by itself" },
 ]

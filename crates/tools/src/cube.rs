@@ -256,6 +256,9 @@ pub fn cube_database() -> Option<PathBuf> {
 
 /// ST's command `cube`, which leads to STM32CubeMX2 if that is installed too.
 pub fn cube_mx2() -> Option<PathBuf> {
+    if !Tool::CubeMx2.is_for_this_system() {
+        return None;
+    }
     let name = format!("cube{}", env::consts::EXE_SUFFIX);
     let folders = homes(&[".local/stm32cube/bin"]).into_iter();
     let mut programs = folders
@@ -282,6 +285,10 @@ const CUBE_MX_HOMES: [&str; 3] = [
 /// The program STM32CubeMX. Its installer sets the variable on Windows, but
 /// programs that run already do not see it.
 pub fn cube_mx() -> Option<PathBuf> {
+    // A copy from another computer does not start.
+    if !Tool::CubeMx.is_for_this_system() {
+        return None;
+    }
     let name = format!("STM32CubeMX{}", env::consts::EXE_SUFFIX);
     let chosen = env::var_os("STM32CubeMX_PATH").map(PathBuf::from);
     let mut folders: Vec<_> = chosen.into_iter().collect();

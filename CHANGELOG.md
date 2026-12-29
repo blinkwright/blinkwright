@@ -4,6 +4,8 @@ Each release and what it brings to those who use Blinkwright. The text of a vers
 
 ## Next
 
+- **Blinkwright for Linux on Arm**, as a preview: `Blinkwright-linux-arm64.deb` for Debian 13, Ubuntu 24.04 and newer ones, with 64 bits. It brings the same window, command line and tools. clangd is installed from your system, with a button in *Settings → Tools*. For an ST-LINK, get *Linux Arm* of STM32CubeProgrammer from ST. STM32CubeMX is not offered, because ST has none for these computers. Projects that it has generated on another one open and build as usual.
+- **A breakpoint in the emulator counts each pass once.** On a busy computer with QEMU 10.0, as in Debian 13, a pass was sometimes counted twice, and its message was printed twice.
 - **The settings page scrolls to the result** when you check saved build versions or work with an offline archive. If a package is already installed, its name appears once in the warning.
 - A screenshot script that only watches a project leaves its debugger and serial port connected.
 - **A folder on the icon of the app opens in a new window** if a project is open, as you know it from other editors. Before, it took the place of the project in the window in front. The same holds for a folder that you drop on the window of a project. An empty start page is used first. A file opens in the window of its project.

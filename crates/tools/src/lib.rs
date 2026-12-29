@@ -50,8 +50,8 @@ pub use frameworks::{
     Environment, EspIdf, esp_idf, esp_idfs, framework_compilers, zephyr, zephyr_builds_for,
 };
 pub use install::{
-    Download, download, fetch_file, fetch_text, install, licence, licence_text, licensed_name, run,
-    tools_folder, unpack,
+    Download, download, fetch_file, fetch_text, from_its_website, install, licence, licence_text,
+    licensed_name, run, tools_folder, unpack,
 };
 pub use known::{KnownBoard, known_board, known_boards, known_pico_boards};
 pub use linux::{has_emulator_libraries, install_system_package, needs_probe_rules};
@@ -215,14 +215,26 @@ impl Tool {
     ];
 
     /// Whether this computer has a use for it. The others install or allow it
-    /// in another way.
+    /// in another way, or its maker has nothing for them.
     pub fn is_for_this_system(self) -> bool {
-        !matches!(self, Self::EspEmulator | Self::ProbeRules) || cfg!(target_os = "linux")
+        self.is_for(env::consts::OS, env::consts::ARCH)
+    }
+
+    fn is_for(self, os: &str, arch: &str) -> bool {
+        match self {
+            Self::EspEmulator | Self::ProbeRules => os == "linux",
+            Self::CubeMx | Self::CubeMx2 => (os, arch) != ("linux", "aarch64"),
+            _ => true,
+        }
     }
 
     /// Whether the system may ask for the password of an administrator.
     pub fn may_ask_for_password(self) -> bool {
-        matches!(self, Self::EspEmulator | Self::ProbeRules)
+        match self {
+            Self::EspEmulator | Self::ProbeRules => true,
+            Self::Clangd => install::is_from_system(self, env::consts::OS, env::consts::ARCH),
+            _ => false,
+        }
     }
 
     /// The drivers for a family of STM32. There are many, so a list of all tools
@@ -761,6 +773,7 @@ fn programmers() -> Vec<PathBuf> {
         .chain(install::folder(Tool::StProgrammer))
         .chain(cube_bundles("programmer"))
         .chain(cube_tools("cubeprogrammer"))
+        .chain(linux::programmer_of_system())
         .collect()
 }
 
@@ -1025,6 +1038,18 @@ mod tests {
         let file = Path::new("Data_Base/STM32_Prog_DB_0x45A.xml");
         assert!(describes(file, 0x45A) && !describes(file, 0x45B));
         assert!(describes(Path::new("STM32_Prog_DB_0x433.xml"), 0x433));
+    }
+
+    #[test]
+    fn offers_only_what_exists_for_the_system() {
+        for tool in [Tool::CubeMx, Tool::CubeMx2] {
+            assert!(!tool.is_for("linux", "aarch64"));
+            assert!(tool.is_for("linux", "x86_64"));
+            assert!(tool.is_for("macos", "aarch64"));
+            assert!(tool.is_for("windows", "x86_64"));
+        }
+        assert!(Tool::StProgrammer.is_for("linux", "aarch64"));
+        assert!(!Tool::ProbeRules.is_for("macos", "aarch64"));
     }
 
     #[test]

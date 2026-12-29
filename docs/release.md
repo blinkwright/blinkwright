@@ -23,7 +23,7 @@ If something is wrong with the draft, delete it and its tag, correct the problem
 ## What GitHub needs once
 
 - **Settings → Releases**: immutable releases, so that nobody can replace a file later.
-- **Settings → Rules**: a rule for tags `v*` that only maintainers can create, change or delete them, and one for `main` that asks for the checks `linux`, `windows` and `mac`.
+- **Settings → Rules**: a rule for tags `v*` that only maintainers can create, change or delete them, and one for `main` that asks for the checks `linux`, `linux-arm`, `windows` and `mac`.
 - **Settings → Environments**: `release`, with a maintainer as required reviewer, only for tags `v*`, and with these secrets:
 
   | Secret | What it is |

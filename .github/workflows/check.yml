@@ -11,6 +11,10 @@ on:
         description: Check on Linux
         type: boolean
         default: true
+      linux-arm:
+        description: Check on Linux with an Arm processor
+        type: boolean
+        default: true
       windows:
         description: Check on Windows
         type: boolean
@@ -162,16 +166,69 @@ jobs:
             ~/.cargo/git
             target
           key: ${{ steps.cache.outputs.cache-primary-key }}
+  # What only an Arm processor shows, such as that of a Raspberry Pi.
+  linux-arm:
+    needs: changes
+    if: github.event_name == 'workflow_dispatch' && inputs.linux-arm || github.event_name != 'workflow_dispatch' && needs.changes.outputs.code == 'true'
+    outputs:
+      cached: ${{ steps.cache.outputs.cache-hit }}
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: cache
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: linux-arm-26.04-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'rust-toolchain.toml') }}
+          restore-keys: linux-arm-26.04-
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libfontconfig1-dev libxcb1-dev libx11-xcb-dev libasound2-dev libvulkan-dev libssl-dev libzstd-dev qemu-system-arm clangd
+      - run: cargo build --locked -p gui -p cli
+      # They have packages of their own for Arm. clangd comes from the system.
+      - name: Prepare required Arm emulator tests
+        run: |
+          target/debug/blinkwright install compiler cmake ninja
+          target/debug/blinkwright -C firmware/demo build
+          target/debug/blinkwright -C firmware/freertos build
+          target/debug/blinkwright -C firmware/microbit build
+      - name: Run workspace and check for skipped tests
+        run: |
+          set -o pipefail
+          export BLINKWRIGHT_THREADS="$PWD/firmware/freertos"
+          cargo test --locked --workspace --no-fail-fast -- --show-output 2>&1 | tee "$RUNNER_TEMP/tests.log"
+          if grep -Ei 'skipped: (QEMU|BLINKWRIGHT_THREADS|clangd|Ninja|CMake is missing|the compiler)' "$RUNNER_TEMP/tests.log"; then
+            exit 1
+          fi
+      # Only what `main` saves can be read everywhere. The crates of the project
+      # are built again each time, so they would only make it larger.
+      - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
+        run: cargo clean --workspace
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ steps.cache.outputs.cache-primary-key }}
   # Moves `main` to the commit that has just passed everywhere. This is the only
   # job that may write, so it runs nothing from the repository.
   to-main:
-    needs: [changes, linux, windows, mac]
-    # If only documents changed, `windows` and `mac` are skipped. In any other
-    # case, a skipped or cancelled job has not passed.
+    needs: [changes, linux, linux-arm, windows, mac]
+    # If only documents changed, all but `linux` are skipped. In any other case,
+    # a skipped or cancelled job has not passed.
     if: >-
       !cancelled() && github.event_name == 'push' && startsWith(github.ref, 'refs/heads/check/') &&
       needs.linux.result == 'success' && (needs.changes.outputs.code == 'false' ||
-      needs.windows.result == 'success' && needs.mac.result == 'success')
+      needs.linux-arm.result == 'success' && needs.windows.result == 'success' &&
+      needs.mac.result == 'success')
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
@@ -197,11 +254,12 @@ jobs:
         if: needs.changes.outputs.code == 'true'
         env:
           LINUX: ${{ needs.linux.outputs.cached != 'true' }}
+          LINUX_ARM: ${{ needs.linux-arm.outputs.cached != 'true' }}
           WINDOWS: ${{ needs.windows.outputs.cached != 'true' }}
           MAC: ${{ needs.mac.outputs.cached != 'true' }}
         run: |
-          if [ "$LINUX$WINDOWS$MAC" = falsefalsefalse ]; then exit; fi
-          gh workflow run check.yml --ref main -f linux="$LINUX" -f windows="$WINDOWS" -f mac="$MAC"
+          if [ "$LINUX$LINUX_ARM$WINDOWS$MAC" = falsefalsefalsefalse ]; then exit; fi
+          gh workflow run check.yml --ref main -f linux="$LINUX" -f linux-arm="$LINUX_ARM" -f windows="$WINDOWS" -f mac="$MAC"
           if [ "$MAC" = true ]; then
             gh workflow run macs.yml --ref main -f workflow=Check -f commit="$GITHUB_SHA"
           fi

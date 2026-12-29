@@ -1,7 +1,7 @@
 //! The package for Debian and Ubuntu.
 
 use std::{
-    fs, io,
+    env, fs, io,
     path::{Path, PathBuf},
     process::Command,
 };
@@ -35,9 +35,29 @@ if [ -d /run/udev ] && command -v udevadm > /dev/null; then
 fi
 ";
 
+/// One processor has a name in our packages, in Debian and in Rust.
+struct Processor {
+    package: &'static str,
+    debian: &'static str,
+    target: &'static str,
+}
+
+const PROCESSOR: Processor = match env::consts::ARCH.as_bytes() {
+    b"aarch64" => Processor {
+        package: "arm64",
+        debian: "arm64",
+        target: "aarch64-unknown-linux-gnu",
+    },
+    _ => Processor {
+        package: "x64",
+        debian: "amd64",
+        target: "x86_64-unknown-linux-gnu",
+    },
+};
+
 pub fn make(root: &Path, built: &Path, folder: &Path) -> Result<Made, String> {
     let content = folder.join("content");
-    let licences = licences::text(root, "x86_64-unknown-linux-gnu")?;
+    let licences = licences::text(root, PROCESSOR.target)?;
     fill(&content, built, root, &licences).map_err(|error| error.to_string())?;
     for program in PROGRAMS {
         execute(
@@ -50,7 +70,7 @@ pub fn make(root: &Path, built: &Path, folder: &Path) -> Result<Made, String> {
     let size = size(&content).map_err(|error| error.to_string())?;
     let size = size.div_ceil(1024);
     describe(&content, &control(&libraries, size)).map_err(|error| error.to_string())?;
-    let package = folder.join(format!("{}-linux-x64.deb", app::NAME));
+    let package = folder.join(format!("{}-linux-{}.deb", app::NAME, PROCESSOR.package));
     let options = ["--root-owner-group", "-Zxz", "--build"];
     execute("dpkg-deb", &options, &[&content, &package])?;
     Ok((package, "Linux packages have no signature"))
@@ -163,6 +183,7 @@ fn libraries(folder: &Path, content: &Path) -> Result<String, String> {
 
 fn control(libraries: &str, size: u64) -> String {
     let version = env!("CARGO_PKG_VERSION");
+    let architecture = PROCESSOR.debian;
     let mut needs: Vec<&str> = libraries.split(", ").collect();
     for name in LOADED {
         if !needs
@@ -177,7 +198,7 @@ fn control(libraries: &str, size: u64) -> String {
         "\
 Package: blinkwright
 Version: {version}
-Architecture: amd64
+Architecture: {architecture}
 Maintainer: Blinkwright <noreply@blinkwright.com>
 Installed-Size: {size}
 Depends: {needs}

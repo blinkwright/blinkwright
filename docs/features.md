@@ -2,7 +2,7 @@
 
 # Features
 
-**210 of 224 done**, 9 in preview. The order of work is in the [roadmap](roadmap.md).
+**210 of 225 done**, 10 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -300,7 +300,7 @@
 
 ## Application updates
 
-5 of 6 done
+5 of 7 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -309,4 +309,5 @@
 | Replace the window, the command line and the engine together at a restart, and bring the previous version back if the new one does not start, on macOS | [● Done](../crates/engine/src/worker.rs) | Automatic updates |
 | Installer for Windows, without an administrator<br><sub>Installed, started, installed again and removed on a Windows machine of GitHub and on a computer with Windows 11, where it then tested real boards. Not signed yet, so Windows warns</sub> | [● Done](../assets/windows/try-installer.ps1) | Automatic updates |
 | Package for Debian and Ubuntu, with the rules for debug probes<br><sub>Installed, opened from the menu and removed in a clean Ubuntu 24.04 with GNOME, in a virtual machine. It then tested real boards</sub> | [● Done](../assets/linux/try-package.sh) | Automatic updates |
+| Package for Debian and Ubuntu on Arm processors<br><sub>Installed, started and removed in containers with Debian 13, Ubuntu 24.04 and 26.04, on a virtual screen. Not tried on a real computer or with a board yet. ST has no STM32CubeMX for it</sub> | ◐ Preview | Automatic updates |
 | The same on Windows, and on Debian and Ubuntu with the password of the user<br><sub>The signature and the way back are tested. Not tried yet with a published version. On Linux, the previous version does not come back by itself</sub> | ◐ Preview | Automatic updates |

@@ -142,8 +142,9 @@ impl Check {
                     Tool::Emulator => Some(
                         "Install QEMU with Arm system emulation and make qemu-system-arm available on PATH.",
                     ),
+                    // Only for Linux on Arm, ST has no package without a login.
                     Tool::StProgrammer => Some(
-                        "For ST-LINK programming, install STM32CubeProgrammer with its command line tools.",
+                        "For ST-LINK programming, get “Linux Arm” of STM32CubeProgrammer from ST, and install the package in it.",
                     ),
                     Tool::JLink => Some(
                         "For a J-Link probe, install the SEGGER J-Link Software and Documentation Pack.",
@@ -380,7 +381,11 @@ pub fn install_package(
 /// Why neither an assistant nor a script may install it: the system would ask
 /// for the password of the user, who did not name this tool.
 pub fn needs_the_user(tool: Tool) -> Option<String> {
+    if !tool.may_ask_for_password() {
+        return None;
+    }
     let command = match tool {
+        Tool::Clangd => "blinkwright install clangd",
         Tool::EspEmulator => "blinkwright install esp-emulator",
         Tool::ProbeRules => "blinkwright install probe-rules",
         _ => return None,

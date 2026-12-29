@@ -1479,7 +1479,8 @@ fn file_menu(
                     &path,
                     Workbench::choose_application,
                 ));
-            if crate::vendor_tools::can_generate(&path) {
+            let has_program = tools::Tool::CubeMx.is_for_this_system();
+            if has_program && crate::vendor_tools::can_generate(&path) {
                 let label = "Generate the code again…".into();
                 menu.item(item(label, &path, Workbench::ask_to_generate))
             } else {

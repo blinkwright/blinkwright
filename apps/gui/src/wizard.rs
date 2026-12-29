@@ -988,7 +988,10 @@ impl Wizard {
             },
             cx,
         );
-        let without_cube = self.scan.is_none() && self.catalog.is_empty() && self.filter < 2;
+        let without_cube = self.scan.is_none()
+            && self.catalog.is_empty()
+            && self.filter < 2
+            && tools::Tool::CubeMx.is_for_this_system();
         v_flex()
             .flex_1()
             .min_h_0()

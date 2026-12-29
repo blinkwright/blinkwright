@@ -70,6 +70,16 @@ Ubuntu 24.04 with GNOME, **only in a virtual machine**.
 - [Offline archives](commands.md#taking-a-package-offline) on a computer without the internet, with damaged and missing files.
 - Ubuntu 24.04 has QEMU 8.2, which is too old. Version 10.2.1 and 11.2 work.
 - The tests of the workspace, also those with the emulated chip, pass on Ubuntu 26.04 on GitHub's machines. Each release also installs, starts and removes its package there, in a container.
+- The package of 0.5.0 also installs, starts and can be removed in a container with Debian 13.
+
+### Linux on Arm
+
+**Only in containers** on a Mac with Apple Silicon, on a virtual screen without a graphics card. No real computer with an Arm processor, such as a Raspberry Pi, and no board was tried yet.
+
+- The tests of the workspace on Debian 13, also those with the emulated chip.
+- The window with the demo: the files, the settings, a build and the debugger with the emulated chip, with its Live Watch and plots. All programs together took about 450 MB of memory. With only 1 GB for everything, the window stayed open and the demo was built.
+- The package in a clean Debian 13, Ubuntu 24.04 and Ubuntu 26.04: it installs, its window opens, and it can be removed.
+- Blinkwright installed the Arm GNU compiler, CMake, Ninja and clangd, this one with a stand-in for the question for the password. STM32CubeProgrammer was found where `apt` had put a stand-in for it. The one of ST was not tried.
 
 ## Projects of other tools
 

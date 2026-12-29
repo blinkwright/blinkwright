@@ -324,12 +324,13 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** Keep the IDE, command line and engine on the same version without interrupting work.
 
-5 of 6 functions done, 1 in preview.
+5 of 7 functions done, 2 in preview.
 
 ### Work to do
 
 1. Try updates on Windows and Linux from one release to the next.
-2. Offer previews by choice.
+2. Try Linux on Arm on a real computer, such as a Raspberry Pi, with its graphics and with boards.
+3. Offer previews by choice.
 
 ### Functions
 
@@ -338,6 +339,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [x] Replace the window, the command line and the engine together at a restart, and bring the previous version back if the new one does not start, on macOS
 - [x] Installer for Windows, without an administrator
 - [x] Package for Debian and Ubuntu, with the rules for debug probes
+- [ ] Package for Debian and Ubuntu on Arm processors *(preview)*
 - [ ] The same on Windows, and on Debian and Ubuntu with the password of the user *(preview)*
 
 ## 11. Targets and project settings

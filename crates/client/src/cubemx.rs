@@ -17,6 +17,7 @@ use std::{
 
 use project::{CubeChip, CubeTool};
 use serde::Serialize;
+use tools::Tool;
 
 use crate::cubemx2;
 
@@ -28,6 +29,10 @@ const CHECK: Duration = Duration::from_millis(50);
 const SKIPPED: [&str; 3] = [".git", "build", "Debug"];
 const MISSING: &str = "STM32CubeMX was not found. Install it from \
     https://www.st.com/en/development-tools/stm32cubemx.html, or set STM32CubeMX_PATH to its folder.";
+
+/// ST has neither of its two programs for Linux on Arm.
+const NOT_HERE: &str = "STM32CubeMX is not available for Linux on Arm. Generate the code on \
+    another computer, with the toolchain CMake, and open its folder here.";
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Generated {
@@ -53,7 +58,14 @@ pub struct Created {
 }
 
 pub(crate) fn program() -> Result<PathBuf, String> {
-    tools::cube_mx().ok_or_else(|| MISSING.to_owned())
+    tools::cube_mx().ok_or_else(|| missing(Tool::CubeMx, MISSING))
+}
+
+pub(crate) fn missing(tool: Tool, how_to_get_it: &str) -> String {
+    match tool.is_for_this_system() {
+        true => how_to_get_it.to_owned(),
+        false => NOT_HERE.to_owned(),
+    }
 }
 
 /// Whether the program for such a file is there. Looking for it needs no time.
