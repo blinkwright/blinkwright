@@ -77,8 +77,9 @@ pub struct Wizard {
     /// Chips that only a search shows.
     hidden: usize,
     scan: Option<Task<()>>,
-    /// The last projects, whose boards are offered first.
-    projects: Vec<PathBuf>,
+    /// What stands above all others, without the boards of the last projects.
+    first: offer::First,
+    recent: Vec<String>,
     finder: Entity<Finder>,
     /// Found before the lists were complete.
     connected: Option<client::FoundTarget>,
@@ -191,7 +192,8 @@ pub fn open(
             chosen: String::new(),
             hidden: 0,
             scan: None,
-            projects: Vec::new(),
+            first: offer::First::new(),
+            recent: Vec::new(),
             board: None,
             blink: false,
             sample: None,
@@ -220,7 +222,8 @@ pub fn open(
     view.update(cx, |this, cx| {
         this.look_for_git(cx);
         if start != Start::Demo {
-            this.show(&Found::default());
+            // Nobody waits for the files of the SDKs to see most boards.
+            this.show(&target::built_in());
             this.refresh(cx);
             this.look(window, cx);
         }
@@ -336,6 +339,17 @@ impl Wizard {
             self.list.filter(&query, shown);
         }
         cx.notify();
+    }
+
+    /// Changes the list while somebody may be reading it.
+    fn change_list(&mut self, cx: &mut Context<Self>, change: impl FnOnce(&mut Self)) {
+        let place = self.list.place();
+        change(self);
+        self.offer();
+        self.refresh(cx);
+        if let Some(place) = place {
+            self.list.go_to(&place);
+        }
     }
 
     /// Shows only targets with projects for it. What was chosen stays if it is
@@ -460,6 +474,18 @@ impl Wizard {
     }
 
     #[cfg(test)]
+    pub fn board(&self) -> Option<&ZephyrBoard> {
+        self.board.as_ref()
+    }
+
+    #[cfg(test)]
+    pub fn choose_board(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let entry = self.list.get(id).cloned().unwrap();
+        self.choose(&entry.item, window, cx);
+        self.chosen = entry.key;
+    }
+
+    #[cfg(test)]
     pub fn starter_id(&self) -> Option<&'static str> {
         self.selected.map(|starter| starter.id)
     }
@@ -557,48 +583,71 @@ impl Wizard {
         self.git = false;
     }
 
-    /// Reads the lists of all programs that know chips or boards.
     fn show(&mut self, found: &Found) {
         let entries = target::entries(found);
-        self.list
-            .offer(offer::first(&entries, found, &self.projects));
+        self.first = offer::first(&entries, found);
         self.list.set(entries);
+        self.offer();
+    }
+
+    fn offer(&mut self) {
+        let is_known = |key: &str| self.list.get(key).is_some();
+        let first = offer::after_recent(&self.first, &self.recent, is_known);
+        self.list.offer(first);
     }
 
     /// The boards of these projects come first in the list.
-    pub fn used_lately(&mut self, projects: Vec<PathBuf>, window: &Window, cx: &mut Context<Self>) {
-        self.projects = projects;
-        if self.scan.is_some() {
-            self.look(window, cx);
-        }
+    pub fn used_lately(&mut self, projects: Vec<PathBuf>, cx: &mut Context<Self>) {
+        let look = cx.background_spawn(async move { offer::recent(&projects) });
+        cx.spawn(async move |this, cx| {
+            let recent = look.await;
+            this.update(cx, |this, cx| {
+                this.change_list(cx, |this| this.recent = recent);
+            })
+            .ok();
+        })
+        .detach();
     }
 
+    /// Reads the lists of all programs that know chips or boards.
     fn look(&mut self, window: &Window, cx: &mut Context<Self>) {
         let folder = self.parent.clone().unwrap_or_default();
-        let projects = self.projects.clone();
         let look = cx.background_executor().spawn(async move {
             // The list of all boards does not wait for the boards of one folder.
             let is_open = client::lately::answers(&folder);
             let folder = if is_open { folder } else { PathBuf::new() };
             let found = target::look(&folder);
             let entries = target::entries(&found);
-            let first = offer::first(&entries, &found, &projects);
+            let first = offer::first(&entries, &found);
             (entries, first, found.cubes)
         });
         self.scan = Some(cx.spawn_in(window, async move |this, cx| {
             let (entries, first, cubes) = look.await;
             this.update_in(cx, |this, window, cx| {
                 this.scan = None;
-                this.list.set(entries);
-                this.list.offer(first);
-                this.catalog = Rc::new(cubes);
-                this.refresh(cx);
+                this.change_list(cx, |this| {
+                    this.list.set(entries);
+                    this.first = first;
+                    this.catalog = Rc::new(cubes);
+                    this.renew_board();
+                });
                 if let Some(target) = this.connected.take() {
                     this.show_connected(&target, window, cx);
                 }
             })
             .ok();
         }));
+    }
+
+    /// The board may have been chosen before the installed SDK told about it.
+    fn renew_board(&mut self) {
+        let Some(own) = &mut self.board else {
+            return;
+        };
+        if let Some(Target::Board(board)) = self.list.get(&own.id.to_lowercase()).map(|e| &e.item) {
+            self.blink &= board.has_led;
+            own.clone_from(board);
+        }
     }
 
     /// Chooses the connected board, or shows all that it can be.
@@ -962,7 +1011,7 @@ impl Wizard {
             });
         });
         let count = match self.scan.is_some() {
-            true => "Reading the lists of chips and boards".to_owned(),
+            true => format!("{} found, looking for more", self.list.len()),
             false if self.list.len() == 1 => "1 found".to_owned(),
             false if self.hidden > 0 => format!(
                 "{} to start from · search for {} other chips",

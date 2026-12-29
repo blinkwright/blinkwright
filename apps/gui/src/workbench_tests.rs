@@ -3779,6 +3779,44 @@ fn edit_and_debug_stay_in_the_middle_of_the_window(cx: &mut TestAppContext) {
     assert_eq!(cx.window_title().as_deref(), Some("demo – Blinkwright"));
 }
 
+/// An SDK has thousands of files, and an old computer needs seconds for them.
+#[gpui_kit::test]
+fn a_new_project_shows_boards_before_the_sdks_are_read(cx: &mut TestAppContext) {
+    let project = Project::new("boards-at-once");
+    let board = project.0.join("zephyr/boards/nordic/nrf52840dk");
+    fs::create_dir_all(&board).unwrap();
+    fs::create_dir_all(project.0.join(".west")).unwrap();
+    fs::write(project.0.join(".west/config"), "").unwrap();
+    fs::write(project.0.join("zephyr/VERSION"), "VERSION_MAJOR = 4").unwrap();
+    let id = "nrf52840dk/nrf52840";
+    fs::write(board.join("dk.yaml"), format!("identifier: {id}")).unwrap();
+    let (_workbench, mut cx) = open(&project, cx);
+    let wizard = cx.update(|window, cx| {
+        let (start, folder) = (crate::wizard::Start::New, Some(project.0.clone()));
+        let wizard = crate::wizard::open(start, folder, |_, _, _, _| {}, window, cx);
+        wizard.update(cx, |wizard, cx| {
+            let names = wizard.target_names();
+            assert!(
+                names.len() > 2000,
+                "{} without a look at any file",
+                names.len()
+            );
+            assert!(names.iter().any(|name| name == "nRF52840 DK"));
+            // Who is quick chooses before the list is complete.
+            wizard.choose_board(id, window, cx);
+            assert!(wizard.board().unwrap().to_install);
+        });
+        wizard
+    });
+    cx.run_until_parked();
+    wizard.read_with(&cx, |wizard, _| {
+        assert_eq!(wizard.chosen(), id, "the choice stays");
+        let board = wizard.board().unwrap();
+        assert!(!board.to_install, "the SDK here has it");
+        assert!(!board.has_led, "as its own files say");
+    });
+}
+
 #[gpui_kit::test]
 fn a_new_project_takes_the_connected_board(cx: &mut TestAppContext) {
     let project = Project::new("connected-board");

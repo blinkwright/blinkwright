@@ -7,6 +7,7 @@ mod cube;
 mod frameworks;
 mod install;
 pub use install::archives;
+mod kept;
 mod known;
 mod linux;
 pub mod lock;
@@ -36,7 +37,7 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
-pub use boards::{ZephyrBoard, own_boards, zephyr_boards, zephyr_has_board};
+pub use boards::{Carriers, ZephyrBoard, own_boards, zephyr_boards, zephyr_has_board};
 pub use choice::{
     can_choose, choose, chosen, first_in, forget_folder, is_copy_of, origin, own_version,
     program_name,
@@ -53,6 +54,7 @@ pub use install::{
     Download, download, fetch_file, fetch_text, from_its_website, install, licence, licence_text,
     licensed_name, run, tools_folder, unpack,
 };
+pub use kept::{Kept, at_once};
 pub use known::{KnownBoard, known_board, known_boards, known_pico_boards};
 pub use linux::{has_emulator_libraries, install_system_package, needs_probe_rules};
 pub use long_paths::{allow_long_paths, long_paths_allowed};

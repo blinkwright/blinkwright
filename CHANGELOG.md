@@ -5,6 +5,7 @@ Each release and what it brings to those who use Blinkwright. The text of a vers
 ## Next
 
 - **Blinkwright for Linux on Arm**, as a preview: `Blinkwright-linux-arm64.deb` for Debian 13, Ubuntu 24.04 and newer ones, with 64 bits. It brings the same window, command line and tools. clangd is installed from your system, with a button in *Settings → Tools*. For an ST-LINK, get *Linux Arm* of STM32CubeProgrammer from ST. STM32CubeMX is not offered, because ST has none for these computers. Projects that it has generated on another one open and build as usual.
+- **A new project shows the boards and chips at once.** Those that Blinkwright knows itself, more than 3000, are there when the page opens. The ones of your installed SDKs and tools join them, and the line that you are reading stays where it is. Before, the list waited for thousands of files of Zephyr each time the page opened, which took seconds on an older computer with Windows. These files are now read once, by several threads, and again only after the SDK has changed. The list of examples and the last page are faster for the same reason.
 - **A breakpoint in the emulator counts each pass once.** On a busy computer with QEMU 10.0, as in Debian 13, a pass was sometimes counted twice, and its message was printed twice.
 - **The settings page scrolls to the result** when you check saved build versions or work with an offline archive. If a package is already installed, its name appears once in the warning.
 - A screenshot script that only watches a project leaves its debugger and serial port connected.

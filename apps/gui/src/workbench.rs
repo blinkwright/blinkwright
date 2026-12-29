@@ -951,7 +951,7 @@ impl Workbench {
         );
         self.follow_wizard(&wizard, cx);
         let projects = self.history.folders.clone();
-        wizard.update(cx, |wizard, cx| wizard.used_lately(projects, window, cx));
+        wizard.update(cx, |wizard, cx| wizard.used_lately(projects, cx));
         wizard
     }
 
