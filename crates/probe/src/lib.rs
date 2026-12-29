@@ -221,7 +221,7 @@ pub trait Probe: Send {
     /// this returns.
     fn erase(&mut self) -> Result<()> {
         Err(Error::Unsupported(
-            "only J-Link and ST-LINK can erase a whole chip".into(),
+            "this probe cannot erase a whole chip".into(),
         ))
     }
 

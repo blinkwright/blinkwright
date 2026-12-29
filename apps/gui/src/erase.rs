@@ -49,7 +49,8 @@ impl Workbench {
         if project::can_erase(&chip) {
             return Some(chip);
         }
-        let text = "Erasing a whole chip works only with an STM32 or a Nordic chip so far.";
+        let text =
+            "Erasing a whole chip works only with an STM32, a Nordic chip or an ESP32 so far.";
         window.push_notification(Notification::warning(text), cx);
         None
     }
@@ -72,6 +73,12 @@ impl Workbench {
                 Tone::Danger,
                 "The settings of the chip are lost",
                 "Such as the pin for the reset, or keys that somebody stored there.",
+            )
+        } else if project::is_esp32(&chip) {
+            question.note(
+                Tone::Danger,
+                "Bootloader, partitions and stored settings are lost",
+                "Such as the Wi-Fi password. Upload writes the first two again. The eFuses stay.",
             )
         } else {
             question.note(

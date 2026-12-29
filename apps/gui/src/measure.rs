@@ -2630,6 +2630,10 @@ async fn scene(
             cx.background_executor().timer(SETTLE * 10).await;
             picture("new-project-tools", cx).await?;
         }
+        // Only the question. Nothing is erased.
+        "erase" => cx.update(|window, cx| {
+            workbench.update(cx, |this, cx| this.ask_to_erase(window, cx));
+        })?,
         "close" => cx.update(|window, cx| window.close_all_dialogs(cx))?,
         "build-settings" => cx.update(|window, cx| {
             workbench.update(cx, |this, cx| this.open_settings(Page::Build, window, cx));

@@ -1392,13 +1392,10 @@ fn erases_the_chip_only_with_its_name() {
     debugger.call(Connect { program: true });
 
     let mut project = project::Project::load(&debugger.folder).unwrap();
-    project.target.chip = "ESP32-C3".into();
+    project.target.chip = "RP2040".into();
     project.save(&debugger.folder).unwrap();
-    let reason = debugger.fails(erase("ESP32-C3"));
-    assert!(
-        reason.contains("only with an STM32 or a Nordic"),
-        "{reason}"
-    );
+    let reason = debugger.fails(erase("RP2040"));
+    assert!(reason.contains("only with an STM32, a Nordic"), "{reason}");
 }
 
 #[test]

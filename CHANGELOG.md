@@ -8,6 +8,7 @@ Each release and what it brings to those who use Blinkwright. The text of a vers
 - **`blinkwright guide`** tells how to go about usual tasks, such as finding out why a program crashed. It is written for assistants, and useful for people too.
 - **Every terminal of a Mac finds the command `blinkwright`**, after one click in *Settings → AI assistants* or `blinkwright add-to-path`.
 - **An assistant can erase a chip and change option bytes over MCP, but only you say yes.** Blinkwright shows you what is lost and how to go back, in a dialog that the assistant cannot answer.
+- **Erase the whole flash of an ESP32**, with **Debug → Erase the Chip…** or `blinkwright erase`. This also removes what an upload leaves there, such as stored Wi-Fi settings.
 - **An assistant sees that a long build goes on**, with the last line of its output, if its program supports it.
 - **An assistant goes on in a project that it has created.** Before, it had to be started again in the new folder. It can also choose the chip, the probe and the serial port of a project.
 - **Assistants list and close serial ports, and send text over RTT.** On the command line, `blinkwright log --send` and `blinkwright serial --close` do the same.

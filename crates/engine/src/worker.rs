@@ -848,7 +848,9 @@ impl Worker {
         let project = self.project()?;
         let chip = &project.target.chip;
         if !project::can_erase(chip) {
-            return error("erasing a whole chip works only with an STM32 or a Nordic chip so far");
+            return error(
+                "erasing a whole chip works only with an STM32, a Nordic chip or an ESP32 so far",
+            );
         }
         if !confirm.eq_ignore_ascii_case(chip) {
             return error(format!(
@@ -2296,13 +2298,17 @@ fn compiler() -> Option<PathBuf> {
     Settings::load(&path).ok()?.tools.compiler
 }
 
-/// Erases the flash of an STM32, and looks at its start afterwards.
+/// Erases the flash of a chip, and looks at its start afterwards.
 fn erase(probe: &mut dyn probe::Probe, chip: &str) -> Result<()> {
     let flash = if project::erases_settings(chip) {
         0
     } else {
         0x0800_0000
     };
+    if project::is_esp32(chip) {
+        // Its flash has no fixed address, so the driver looks whether it is empty.
+        return Ok(probe.erase()?);
+    }
     options::check_protection(probe, None)?;
     probe.erase()?;
     let mut start = [0; 1024];

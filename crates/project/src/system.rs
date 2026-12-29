@@ -131,7 +131,13 @@ pub fn esp_family_name(name: &str) -> bool {
 
 /// Whether Blinkwright erases the whole flash of this chip.
 pub fn can_erase(chip: &str) -> bool {
-    begins_with(chip, "STM32") || erases_settings(chip)
+    begins_with(chip, "STM32") || erases_settings(chip) || is_esp32(chip)
+}
+
+/// Whether this is an ESP32. Its flash also has the bootloader and the table of
+/// partitions, and it has no option bytes.
+pub fn is_esp32(chip: &str) -> bool {
+    probe::esp::Family::of(chip).is_some()
 }
 
 /// Whether this chip loses its settings too when it is erased, such as the pin
@@ -307,6 +313,17 @@ pub fn out_of_reach(folder: &Path, project: &Project) -> Vec<(PathBuf, String)> 
 mod tests {
     use super::*;
     use crate::{build_command, program_file, suggest_chip, tests::folder};
+
+    #[test]
+    fn knows_which_chips_it_erases() {
+        for chip in ["STM32F407VG", "nRF52832_xxAA", "ESP32-C6", "ESP32-WROOM-32"] {
+            assert!(can_erase(chip), "{chip}");
+        }
+        assert!(is_esp32("esp32c6") && !is_esp32("STM32F407VG"));
+        for chip in ["RP2040", "ESP32-X9", ""] {
+            assert!(!can_erase(chip), "{chip}");
+        }
+    }
 
     #[test]
     fn builds_zephyr_for_a_board() {
