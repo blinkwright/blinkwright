@@ -1,7 +1,10 @@
 //! One draft shared across target selection, examples, location and tool review.
+mod making;
 mod offer;
 mod samples;
 mod target;
+
+use making::{Making, Order, Source};
 
 use crate::busy::busy;
 use crate::finder::{self, Finder, Picked};
@@ -23,7 +26,6 @@ use gpui_kit::{
         h_flex,
         input::{Input, InputEvent, InputState},
         menu::{DropdownMenu as _, PopupMenuItem},
-        notification::Notification,
         v_flex,
     },
     prelude::FluentBuilder as _,
@@ -61,7 +63,8 @@ pub struct Created(pub PathBuf);
 
 impl EventEmitter<Created> for Wizard {}
 
-type Open = Rc<dyn Fn(PathBuf, bool, &mut Window, &mut App)>;
+/// Opens the project. With a page, it is built, and the page shows that.
+type Open = Rc<dyn Fn(PathBuf, Option<Entity<Wizard>>, &mut Window, &mut App)>;
 
 pub struct Wizard {
     step: Step,
@@ -97,8 +100,8 @@ pub struct Wizard {
     git: bool,
     can_have_git: bool,
     git_look: Option<Task<()>>,
-    /// Being created, which takes a moment with a repository.
-    creating: bool,
+    /// The project is being created, which takes the place of all pages.
+    making: Option<Making>,
     selected: Option<&'static Starter>,
     /// The board of Zephyr, and whether its light shall blink.
     board: Option<ZephyrBoard>,
@@ -124,7 +127,7 @@ pub struct Wizard {
 pub fn open(
     start: Start,
     parent: Option<PathBuf>,
-    open: impl Fn(PathBuf, bool, &mut Window, &mut App) + 'static,
+    open: impl Fn(PathBuf, Option<Entity<Wizard>>, &mut Window, &mut App) + 'static,
     window: &mut Window,
     cx: &mut App,
 ) -> Entity<Wizard> {
@@ -212,7 +215,7 @@ pub fn open(
             git: true,
             can_have_git: false,
             git_look: None,
-            creating: false,
+            making: None,
             tools: None,
             watching: None,
             problem: None,
@@ -231,12 +234,18 @@ pub fn open(
     let dialog_view = view.clone();
     // One dialog at a time, for example not above the first steps.
     window.close_all_dialogs(cx);
-    crate::pages::open(window, cx, move |dialog, _, _| {
+    crate::pages::open(window, cx, move |dialog, _, cx| {
+        let view = dialog_view.clone();
         dialog
-            .w(crate::pages::WIDE)
+            .w(match view.read(cx).making.is_some() {
+                true => crate::pages::WIDTH,
+                false => crate::pages::WIDE,
+            })
             .p_0()
             .centered()
             .on_ok(|_, _, _| false)
+            // Only its own button ends what is being made.
+            .on_cancel(move |_, _, cx| !view.read(cx).making.as_ref().is_some_and(Making::holds))
             .overlay_closable(false)
             .close_button(false)
             .child(dialog_view.clone())
@@ -765,7 +774,7 @@ impl Wizard {
     }
 
     pub fn create(&mut self, build: bool, window: &mut Window, cx: &mut Context<Self>) {
-        if self.step != Step::Review || self.creating || !self.can_create(cx) {
+        if self.step != Step::Review || self.is_making() || !self.can_create(cx) {
             return;
         }
         if build && !self.can_build(cx) {
@@ -775,41 +784,22 @@ impl Wizard {
             self.problem = Some(message);
             return cx.notify();
         }
-        if let Some(chip) = self.cube.clone() {
-            return self.create_with_cube(chip, build, window, cx);
-        }
-        if let (Some(sample), Some(board)) = (self.sample.clone(), self.board.clone()) {
-            return self.create_from_sample(sample, board.id, build, window, cx);
-        }
-        let Some(entry) = self.selected else { return };
-        let result = self.destination(cx).and_then(|_| {
-            self.options(cx).create(
-                self.parent.as_ref().unwrap(),
-                self.name.read(cx).value().trim(),
-                entry.id,
-            )
-        });
-        self.created(result, build, window, cx);
-    }
-
-    fn created(
-        &mut self,
-        result: Result<PathBuf, String>,
-        build: bool,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if let Ok(path) = &result {
-            name_probe(path, self.probe_to_name(cx));
-        }
-        match result {
-            Ok(path) if self.git && self.can_have_git => self.add_git(path, build, window, cx),
-            Ok(path) => self.finish(path, build, window, cx),
-            Err(message) => {
-                self.problem = Some(message);
-                cx.notify();
+        let source = match (&self.cube, &self.sample, &self.board, self.selected) {
+            (Some(chip), ..) => Source::Cube(chip.clone()),
+            (None, Some(sample), Some(board), _) => {
+                Source::Sample(sample.clone(), board.id.clone())
             }
-        }
+            (None, _, _, Some(entry)) => Source::Starter(self.options(cx), entry.id),
+            _ => return,
+        };
+        let order = Order {
+            source,
+            parent: self.parent.clone().unwrap_or_default(),
+            name: self.name.read(cx).value().trim().to_owned(),
+            git: self.git && self.can_have_git,
+            probe: self.probe_to_name(cx),
+        };
+        self.carry_out(order, build, window, cx);
     }
 
     /// The suggested folder for projects does not exist before the first one.
@@ -826,22 +816,6 @@ impl Wizard {
                 storage::explain(&error)
             )
         })
-    }
-
-    fn create_from_sample(
-        &mut self,
-        sample: Sample,
-        board: String,
-        build: bool,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let created = self.destination(cx).and_then(|_| {
-            let name = self.name.read(cx).value();
-            let parent = self.parent.as_ref().unwrap();
-            sdk_samples::create(parent, name.trim(), &sample, &board)
-        });
-        self.created(created, build, window, cx);
     }
 
     /// The probe of the connected board, unless the user went on to another one.
@@ -861,86 +835,10 @@ impl Wizard {
         self.cube.is_none() || tools.is_some_and(|tools| tools.read(cx).can_create())
     }
 
-    fn create_with_cube(
-        &mut self,
-        chip: CubeChip,
-        build: bool,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if let Err(message) = self.destination(cx) {
-            self.problem = Some(message);
-            return cx.notify();
-        }
-        self.creating = true;
-        self.problem = None;
-        cx.notify();
-        let parent = self.parent.clone().unwrap_or_default();
-        let name = self.name.read(cx).value().trim().to_owned();
-        let with_git = self.git && self.can_have_git;
-        let probe = self.probe_to_name(cx);
-        let work = cx.background_executor().spawn(async move {
-            let created = client::cubemx::create(&parent, &name, &chip, &|| false)?;
-            name_probe(&created.project, probe);
-            let start = || versions::start_project(&created.folder);
-            let git = with_git.then(start).flatten();
-            Ok::<_, String>((created, git))
-        });
-        cx.spawn_in(window, async move |this, cx| {
-            let result = work.await;
-            this.update_in(cx, |this, window, cx| {
-                this.creating = false;
-                match result {
-                    Ok((created, git)) => {
-                        let build = build && created.note.is_none();
-                        this.finish(created.project, build, window, cx);
-                        for note in created.note.into_iter().chain(git) {
-                            let note = Notification::warning(note).autohide(false);
-                            window.push_notification(note, cx);
-                        }
-                    }
-                    Err(why) => this.problem = Some(why),
-                }
-                cx.notify();
-            })
-            .ok();
-        })
-        .detach();
-    }
-
-    /// Without a repository the project is still complete, so problems are only
-    /// told.
-    fn add_git(&mut self, path: PathBuf, build: bool, window: &mut Window, cx: &mut Context<Self>) {
-        self.creating = true;
-        cx.notify();
-        let folder = path.clone();
-        let start = cx
-            .background_executor()
-            .spawn(async move { versions::start_project(&folder) });
-        cx.spawn_in(window, async move |this, cx| {
-            let note = start.await;
-            this.update_in(cx, |this, window, cx| {
-                this.creating = false;
-                this.finish(path, build, window, cx);
-                if let Some(note) = note {
-                    window.push_notification(Notification::warning(note), cx);
-                }
-            })
-            .ok();
-        })
-        .detach();
-    }
-
-    fn finish(&mut self, path: PathBuf, build: bool, window: &mut Window, cx: &mut Context<Self>) {
+    fn finish(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         window.close_dialog(cx);
-        // An existing project was only opened.
-        if self.step == Step::Review
-            && let Some(parent) = self.parent.clone()
-        {
-            cx.emit(Created(parent));
-        }
         let open = self.open.clone();
-        window.defer(cx, move |window, cx| open(path, build, window, cx));
+        window.defer(cx, move |window, cx| open(path, None, window, cx));
     }
 
     pub fn can_build(&self, cx: &App) -> bool {
@@ -1202,7 +1100,7 @@ impl Wizard {
             window
                 .update(cx, |_, window, cx| {
                     this.update(cx, |this, cx| match target::use_chip(&path, &chip) {
-                        Ok(()) => this.finish(path, false, window, cx),
+                        Ok(()) => this.finish(path, window, cx),
                         Err(message) => {
                             this.problem = Some(message);
                             cx.notify();
@@ -1490,6 +1388,9 @@ fn name_probe(folder: &Path, probe: Option<String>) {
 
 impl Render for Wizard {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if let Some(page) = self.making_page(window, cx) {
+            return page;
+        }
         let theme = cx.theme();
         let muted_color = theme.muted_foreground;
         let primary = theme.primary;
@@ -1588,10 +1489,6 @@ impl Render for Wizard {
                     }
                     v.child(muted(chosen.join(" · "), cx))
                 })
-                .when_some(self.cube.as_ref().filter(|_| self.creating), |v, chip| {
-                    let title = format!("{} creates the project", chip.tool.name());
-                    v.child(note(Tone::Info, title, "This can take half a minute.", cx))
-                })
                 .child(self.tools.clone().unwrap()),
         };
         let enabled = match self.step {
@@ -1633,8 +1530,6 @@ impl Render for Wizard {
                         Button::new("create")
                             .label("Create project")
                             .when(!ready && !installs, |button| button.primary())
-                            .loading_icon(gpui_kit::assets::IconName::Hourglass)
-                            .loading(self.creating)
                             .disabled(!self.can_create(cx))
                             .on_click(
                                 cx.listener(|this, _, window, cx| this.create(false, window, cx)),
@@ -1644,7 +1539,7 @@ impl Render for Wizard {
                         Button::new("build")
                             .label("Create and build")
                             .when(ready, |button| button.primary())
-                            .disabled(self.creating || !self.can_build(cx))
+                            .disabled(!self.can_build(cx))
                             .on_click(
                                 cx.listener(|this, _, window, cx| this.create(true, window, cx)),
                             ),

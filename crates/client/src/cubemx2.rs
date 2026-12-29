@@ -15,7 +15,10 @@ use serde_json::Value;
 use sha2::{Digest as _, Sha256};
 use tools::Tool;
 
-use crate::cubemx::{Created, Generated, contents, differences, finish, missing, temporary};
+use crate::{
+    Follower, Part,
+    cubemx::{Created, Generated, contents, differences, finish, missing, temporary},
+};
 
 const MISSING: &str = "STM32CubeMX2 was not found through ST's command `cube`. Install it from \
     https://www.st.com/en/development-tools/stm32cubemx2.html.";
@@ -27,15 +30,15 @@ pub(crate) fn program() -> Result<PathBuf, String> {
 /// The first command starts a program that stays in the background.
 struct Cube<'a> {
     program: PathBuf,
-    is_cancelled: &'a dyn Fn() -> bool,
+    follower: &'a dyn Follower,
 }
 
 impl Cube<'_> {
     fn call(&self, arguments: &[&str]) -> Result<Value, String> {
-        self.ask(arguments, self.is_cancelled)
+        self.ask(arguments, self.follower)
     }
 
-    fn ask(&self, arguments: &[&str], is_cancelled: &dyn Fn() -> bool) -> Result<Value, String> {
+    fn ask(&self, arguments: &[&str], follower: &dyn Follower) -> Result<Value, String> {
         let mut command = tools::background(&self.program);
         command.arg("mx").args(arguments);
         // It starts `cube` again by its name alone. A program that ran before
@@ -43,7 +46,7 @@ impl Cube<'_> {
         if let Some(path) = with_folder_of(&self.program, std::env::var_os("PATH")) {
             command.env("PATH", path);
         }
-        answer(&finish(command, is_cancelled)?)
+        answer(&finish(command, follower)?)
     }
 
     /// Where it listens, for each one that runs.
@@ -146,17 +149,15 @@ pub(crate) fn create(
     folder: &Path,
     name: &str,
     chip: &CubeChip,
-    is_cancelled: &dyn Fn() -> bool,
+    follower: &dyn Follower,
 ) -> Result<Created, String> {
-    let cube = Cube {
-        program,
-        is_cancelled,
-    };
+    let cube = Cube { program, follower };
     let (file, project) = (
         folder.join(format!("{name}.ioc2")),
         folder.join(format!("{name}_cmake")),
     );
     let (file, export) = (text(&file)?, text(&project)?);
+    follower.begins(Part::Chip);
     cube.work(file, || {
         // A board comes with its lights, buttons and connections.
         let (command, wanted) = match chip.board.as_str() {
@@ -173,10 +174,12 @@ pub(crate) fn create(
             "--project-name",
             name,
         ])?;
+        follower.begins(Part::Code);
         let targets = cube.targets(file)?;
         cube.export(file, export, &targets)?;
         cube.call(&["project", "save", "-p", file])
     })?;
+    follower.begins(Part::Prepare);
     project::cubemx::import(&project, &chip.part)?;
     Ok(Created {
         folder: folder.to_owned(),
@@ -193,7 +196,7 @@ pub(crate) fn create(
 pub(crate) fn generate(
     folder: &Path,
     name: String,
-    is_cancelled: &dyn Fn() -> bool,
+    follower: &dyn Follower,
 ) -> Result<Generated, String> {
     let program = program()?;
     let file = dunce::canonicalize(folder.join(&name)).map_err(|error| error.to_string())?;
@@ -204,10 +207,7 @@ pub(crate) fn generate(
         let usual = || folder.join(format!("{stem}_cmake"));
         project::cubemx2::export(folder).unwrap_or_else(usual)
     };
-    let cube = Cube {
-        program,
-        is_cancelled,
-    };
+    let cube = Cube { program, follower };
     let begin = Instant::now();
     let before = contents(&project);
     let copy = temporary("project");

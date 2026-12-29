@@ -21,6 +21,8 @@ The program starts with a page that has the logo, what you can do first, and the
 3. Enter a name and choose the parent with **Choose**. The wizard suggests the folder of the last new project. Before the first one, it is the folder around the open project, or `blinkwright_projects` in your home folder, which is then created with the project. The wizard shows the destination before writing. **Advanced** has the build profile, the optimization, the probe and definitions, with defaults that fit. Use **Back** to revise an earlier choice.
 4. Review the build tools and optional debug tools. **Create project** works offline. **Create and build** also compiles when build prerequisites are detected and a target is set. Neither option flashes a device.
 
+While the project is created, the page shows [its steps](decisions.md#53-a-new-project-shows-its-steps) and how long each took. **Details** has the output of the programs. **Stop** ends them and removes the folder that is not finished. During the first build, **Show the project** closes the page and the build goes on, and **Stop the build** keeps the project.
+
 In Edit, **Upload** saves changes, builds the project and starts the program on the chip without a debug session. It uses the same operation as `blinkwright flash`.
 
 To capture the six onboarding screens with the native renderer on macOS, use a fresh output directory. Set `BLINKWRIGHT_COMPACT=1` for the minimum window size. The run checks the wizard steps and exits without creating firmware.
@@ -680,6 +682,8 @@ To capture the tests of a Zephyr project, use `BLINKWRIGHT_TESTS=1`. It runs the
 To capture the arrows, the lists of functions, names and callers, and the message about long paths, use `BLINKWRIGHT_NAMES=main` with the name of a function. `BLINKWRIGHT_FIND=1` shows the frameworks and looks for the connected boards in a new project. Neither changes anything.
 
 To capture the last page of a new HAL project, use `BLINKWRIGHT_HAL=nucleo-f401re` with the name of a board. Nothing is installed.
+
+To capture the steps of a new project, use `BLINKWRIGHT_MAKING=STM32F072RBTx` with a chip of STM32CubeMX, or the name of a board. It creates the project beside the open one and builds it, so use a copy in an empty folder.
 
 To capture the version of ST's drivers, use `BLINKWRIGHT_DRIVERS=1.29.0` with another version. This changes the drivers of the project and builds it, so use a new project for it.
 

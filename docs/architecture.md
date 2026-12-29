@@ -78,7 +78,7 @@ blinkwright/
   xtask/               Development tasks, such as `cargo xtask check` and `package`
 ```
 
-`crates/client` joins the lists of boards with what is installed: `setup.rs` finds a target and what it lacks, `sdk.rs` the versions of Zephyr that can build for it. The window, the command line and MCP all ask there. `cargo xtask boards` writes the lists in `crates/tools/data` with `crates/client/examples/boards.rs`, so that they are read in the same way as an installed SDK. `cube.txt` beside them has the versions of ST's drivers, from `xtask/src/st_versions.rs`. `crates/tools/src/kept.rs` keeps what was read from an SDK until it changes.
+`crates/client` joins the lists of boards with what is installed: `setup.rs` finds a target and what it lacks, `sdk.rs` the versions of Zephyr that can build for it. The window, the command line and MCP all ask there. What takes long, such as STM32CubeMX, tells a `Follower` which part begins and what the program says, and asks it whether to stop. `cargo xtask boards` writes the lists in `crates/tools/data` with `crates/client/examples/boards.rs`, so that they are read in the same way as an installed SDK. `cube.txt` beside them has the versions of ST's drivers, from `xtask/src/st_versions.rs`. `crates/tools/src/kept.rs` keeps what was read from an SDK until it changes.
 
 ### Dependency rules
 

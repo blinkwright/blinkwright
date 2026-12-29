@@ -168,6 +168,7 @@ Both consist of hundreds of parts that change with each version, and only `west`
 Blinkwright does not copy the pages of CubeMX for pins and clocks. Who wants them lets ST's own programs create the project, and Blinkwright only drives them. For a project without them, see [decision 32](#32-hal-projects-come-from-a-table).
 
 - **STM32CubeMX** gets a script. First it writes only the `.ioc` file, which names the package that it needs, because generating without that package waits for ever. Only the exact version counts: CubeMX 6.19 ignored an older one.
+- **On macOS it starts only once.** Its start and reading the chip take most of the time. With `-i` it takes one command after the other, so Blinkwright looks for the package while it stays open. Before `project generate`, it reads the `.ioc` file again: without that, it answered `OK` and wrote no code if the folder had a space in its path. If the code is still missing, Blinkwright starts it a second time, as before. Without the package, `project generate` begins to download it, so the command is not sent then. On Windows and Linux `-i` was not tried, and there it starts twice.
 - **It never ends for some chips.** Tried without its window: H503, H563, U385, U575, WBA55, L552, WL55, H743, H745, N657, F746 and F723 waited for ever. G071, F411, WB55, WB05, WL33, C031 and L152 worked. So chips with a Cortex-M7, M33, M55 or two cores are refused before.
 - **Only one at a time.** Two that start together disturb each other in their folder of settings, and one waits for ever.
 - **STM32CubeMX2** is used through ST's command `cube mx`, with packages that are installed, so nothing is downloaded. It starts a program that stays in the background. Blinkwright ends it, but only if none ran before, because it may belong to the window of the user.
@@ -558,3 +559,14 @@ See [Keeping build tool versions](commands.md#keeping-build-tool-versions) for c
 - **STM32CubeMX and STM32CubeMX2 are not offered there**, because ST has neither for these computers. Lists leave them out, so nobody looks for a way to install them. Who asks for them all the same, with a file `.ioc` or on the command line, reads why it does not work, and what to do. Projects that CubeMX has generated on another computer are opened, built and debugged as everywhere. `Tool::is_for_this_system` decides it in one place.
 - **clangd comes from the system.** The button in *Settings → Tools* installs the package of Debian or Ubuntu, which asks for the password. An assistant or a script cannot start that, as with the rules for probes.
 - **STM32CubeProgrammer comes from the website of ST**, where it is called *Linux Arm*, from version 2.23 on. The [packages without a login](#14-stm32cubeprogrammer-comes-from-st-with-one-click) do not have it. ST does not document where its package puts the program, so Blinkwright asks the list of files that Debian keeps of each package.
+
+## 53. A new project shows its steps
+
+**Decided, 29 December 2026.** To create a project can take half a minute with STM32CubeMX, and its first build minutes with Zephyr. An hourglass alone does not tell whether something still happens.
+
+- **A list of steps, and no bar over all of them.** STM32CubeMX tells no progress, so a bar would have to be invented, and would stand still or lie. The time beside each step shows that it goes on.
+- **A bar only where something is counted**, which is the build: Ninja writes how many of its steps are done. With fewer than 20 there is none. The outer build of the nRF Connect SDK has 8 and holds another one, so the bar would go back.
+- **What the programs say stands under Details**, as they wrote it. Who does not need it never sees it.
+- **Stop really stops.** The program ends and the folder is removed, because half a project looks like a whole one. The same happens when the window closes, and quitting waits for it. A folder that was there before is never removed. Once the files are there, only the build is stopped, and the project stays.
+- **The first build stands in the same list**, but nobody has to wait for it: *Show the project* closes the page, and the build goes on.
+- **After a build without errors the page closes by itself.** If it failed, it stays and says so, because the project is there all the same.

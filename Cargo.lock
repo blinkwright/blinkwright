@@ -1250,6 +1250,7 @@ dependencies = [
  "serde_json",
  "settings",
  "sha2",
+ "storage",
  "tempfile",
  "tools",
  "windows-sys 0.61.2",

@@ -126,6 +126,8 @@ The [roadmap](roadmap.md) has the work that is left, step by step. The nearest:
 - The installation of Zephyr on Windows failed once with `PermissionError`, while other programs used the computer. The second one worked.
 - Messages of the Windows shell with accents have wrong letters in the output of a build.
 - `blinkwright doctor` tells no version of STM32CubeMX on Windows and Linux.
+- On Windows and Linux, a new project with STM32CubeMX takes longer than on macOS, because it starts twice. The [faster way](decisions.md#20-cubemx-creates-projects-with-a-file-for-pins-and-clocks) was not tried there.
+- If Blinkwright is ended by force while STM32CubeMX creates a project, that program goes on without a window. End it before you create the next one, and delete the folder that is not finished.
 - On Linux the dock shows a general icon for the window if Blinkwright was built without the package.
 
 ### Projects

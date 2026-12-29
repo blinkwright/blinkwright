@@ -1725,6 +1725,54 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
             cx.update(|_, cx| cx.quit())?;
             return Ok(());
         }
+        // The steps of a new project, once without and once with its output. The
+        // value is a chip of STM32CubeMX, or the name of a board.
+        if let Ok(wanted) = env::var("BLINKWRIGHT_MAKING") {
+            let wizard = cx.update(|window, cx| {
+                let start = crate::wizard::Start::New;
+                workbench.update(cx, |this, cx| this.start_project(start, window, cx))
+            })?;
+            wait(cx, SETTLE * 10).await;
+            cx.update(|window, cx| {
+                wizard.update(cx, |view, cx| match project::cube_chip(&wanted) {
+                    Ok(chip) => view.choose_cube(chip, window, cx),
+                    Err(_) => view.search(&wanted, window, cx),
+                });
+            })?;
+            while cx.update(|_, cx| wizard.read(cx).step() != crate::wizard::Step::Review)? {
+                cx.update(|window, cx| {
+                    wizard.update(cx, |view, cx| {
+                        view.sample(window, cx);
+                        view.next(window, cx);
+                    });
+                })?;
+                wait(cx, SETTLE * 2).await;
+            }
+            wait(cx, SETTLE * 10).await;
+            cx.update(|window, cx| {
+                wizard.update(cx, |view, cx| {
+                    let build = view.can_build(cx);
+                    view.create(build, window, cx);
+                });
+            })?;
+            let mut last = None;
+            for number in 0..14 {
+                let work = cx.update(|_, cx| wizard.read(cx).work())?;
+                if work.is_none() || !cx.update(|window, cx| window.has_active_dialog(cx))? {
+                    break;
+                }
+                if work != last {
+                    println!("work {work:?} in picture {number}");
+                    last = work;
+                }
+                let with_output = number % 2 == 1;
+                cx.update(|_, cx| cx.set_global(crate::pages::Details(with_output)))?;
+                picture(&format!("making-{number}"), cx).await?;
+            }
+            picture("making-end", cx).await?;
+            cx.update(|_, cx| cx.quit())?;
+            return Ok(());
+        }
         // The last page of a new project with ST's HAL. The value is the board.
         if let Ok(board) = env::var("BLINKWRIGHT_HAL") {
             let wizard = cx.update(|window, cx| {

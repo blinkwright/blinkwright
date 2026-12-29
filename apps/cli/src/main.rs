@@ -37,6 +37,29 @@ type Result<T, E = String> = std::result::Result<T, E>;
 const STEP_TIME: Duration = Duration::from_secs(10);
 const MOST_CHIPS: usize = 50;
 
+/// Tells what one of ST's programs does, because that can take a minute.
+struct StepsOfCube {
+    program: &'static str,
+    is_quiet: bool,
+}
+
+impl client::Follower for StepsOfCube {
+    fn is_cancelled(&self) -> bool {
+        false
+    }
+
+    fn begins(&self, part: client::Part) {
+        let what = match part {
+            client::Part::Chip => "starts and reads the chip",
+            client::Part::Code => "generates the code",
+            client::Part::Prepare => return,
+        };
+        if !self.is_quiet {
+            eprintln!("{} {what}…", self.program);
+        }
+    }
+}
+
 fn main() -> ExitCode {
     // The same program is also the engine, in a process of its own.
     if let Some(result) = client::run_engine() {
@@ -1102,10 +1125,11 @@ fn run(arguments: Arguments) -> Result<bool> {
             ..
         } => {
             let chip = project::cube_chip(&chip)?;
-            if !json && !chip.asks {
-                eprintln!("{} creates the project…", chip.tool.name());
-            }
-            let created = client::cubemx::create(&start, &name, &chip, &|| false)?;
+            let steps = StepsOfCube {
+                program: chip.tool.name(),
+                is_quiet: json,
+            };
+            let created = client::cubemx::create(&start, &name, &chip, &steps)?;
             let note = git
                 .then(|| versions::start_project(&created.folder))
                 .flatten();

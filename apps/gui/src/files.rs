@@ -2,6 +2,7 @@
 
 use std::{
     collections::HashSet,
+    ffi::OsString,
     fs, io,
     path::{Path, PathBuf},
 };
@@ -146,6 +147,31 @@ pub fn has_style(path: &Path) -> bool {
     path.ancestors().skip(1).any(|folder| {
         folder.join(".clang-format").is_file() || folder.join("_clang-format").is_file()
     })
+}
+
+/// A file in `folder` with the name that it has on the disk. Disks of macOS and
+/// Windows also find `Src/main.c` as `src/main.c`, and with both names it would
+/// be open twice.
+pub fn as_named(folder: &Path, file: &Path) -> Option<PathBuf> {
+    if !folder.join(file).is_file() {
+        return None;
+    }
+    let inside = file.strip_prefix(folder).unwrap_or(file);
+    if inside.is_absolute() {
+        return Some(file.into());
+    }
+    let mut path = folder.to_path_buf();
+    for part in inside {
+        let names = fs::read_dir(&path).into_iter().flatten().flatten();
+        let names: Vec<_> = names.map(|entry| entry.file_name()).collect();
+        let is_same = |name: &&OsString| name.eq_ignore_ascii_case(part);
+        let name = match names.iter().any(|name| name == part) {
+            true => None,
+            false => names.iter().find(is_same),
+        };
+        path.push(name.map_or(part, |name| name.as_os_str()));
+    }
+    Some(path)
 }
 
 /// Creates an empty file, but never replaces one.
@@ -317,6 +343,21 @@ mod tests {
         assert_eq!(fs::read_dir(&folder).unwrap().count(), 1, "no leftovers");
         fs::write(&file, [0xFF, 0xFE]).unwrap();
         assert!(read(&file).is_err());
+        fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn a_file_has_the_name_that_is_on_the_disk() {
+        let folder = std::env::temp_dir().join(format!("blinkwright-named-{}", std::process::id()));
+        fs::create_dir_all(folder.join("Src")).unwrap();
+        let file = folder.join("Src").join("main.c");
+        fs::write(&file, "").unwrap();
+        let named = |path: &str| as_named(&folder, Path::new(path));
+        assert_eq!(named("Src/main.c").as_ref(), Some(&file));
+        assert_eq!(as_named(&folder, &file).as_ref(), Some(&file));
+        // Other disks have no such file.
+        assert!(named("src/main.c").is_none_or(|path| path == file));
+        assert_eq!(named("src/other.c"), None);
         fs::remove_dir_all(&folder).unwrap();
     }
 

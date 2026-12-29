@@ -2,7 +2,7 @@
 
 # Features
 
-**210 of 225 done**, 10 in preview. The order of work is in the [roadmap](roadmap.md).
+**211 of 226 done**, 10 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -202,7 +202,7 @@
 
 ## Build and flash
 
-58 of 61 done
+59 of 62 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -246,6 +246,7 @@
 | Open CubeMX and other project formats as text or in a registered tool<br><sub>CubeMX is found by itself. For others the system decides, or the user chooses an application for each kind of file</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Build and projects |
 | Run external static analysis with MISRA C and other safety rule profiles<br><sub>clang-tidy for all own files of the last build, with findings in the list of problems, on the command line and over MCP. The GCC analyzer for STM32 starters. With Cppcheck, 157 of the 201 rules of MISRA C:2025, or 158 of those of 2012 and 2023, some only in part. Off until the project switches it on. The project chooses the edition and the rules. This is no proof that a program follows MISRA C</sub> | [● Done](../apps/cli/tests/starters.rs) | Build and projects |
 | New project from a chip or a board<br><sub>Welcome screen, searchable targets, compatible applications, destination validation and optional first build. For all other STM32, CubeMX or CubeMX2 creates it, tried for the STM32F411RE and the STM32C5A3ZG on macOS</sub> | [● Done](../apps/cli/tests/starters.rs) | Build and projects |
+| Show the steps of a new project, with their output, and stop them<br><sub>Stopping was tried with STM32CubeMX 6.19 on macOS, and the first build with STM32CubeMX and the nRF Connect SDK</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Build and projects |
 | New Zephyr project for any Nordic board of Zephyr<br><sub>An empty program or a blinking light. Built with Zephyr 4.5 on macOS for boards with an nRF51, nRF52, nRF53, nRF54L, nRF54H and nRF91, not run on them. A chip without a board needs a board of your own, which Blinkwright can make</sub> | [● Done](../crates/tools/src/boards.rs) | Targets and project settings |
 | New Zephyr projects for the boards of other manufacturers<br><sub>The same list and generator as for Nordic. Built only for the NUCLEO-F401RE, not run on it. The last page names drivers that the installed Zephyr lacks</sub> | [● Done](../crates/tools/src/boards.rs) | Targets and project settings |
 | STM32 HAL blink starters with pinned CubeF0 and CubeF4 packages<br><sub>Those for the F031K6, F401RE and F446RE ran on their boards: the LED pin changed every 500 ms. Those for the STM32F4 did so with CubeF4 1.28.3. With 1.29.0, the one for the F401RE ran on its board, also with a timer and the serial port</sub> | [● Done](../crates/engine/tests/stm32.rs) | Build and projects |
