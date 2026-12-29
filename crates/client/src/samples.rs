@@ -9,7 +9,7 @@ use std::{
 
 use project::Project;
 use serde::Serialize;
-use tools::{ZephyrBoard, ZephyrInstallation};
+use tools::{Kept, ZephyrBoard, ZephyrInstallation, at_once};
 
 /// Folders with samples in an installation.
 const PLACES: [&str; 2] = ["nrf/samples", "zephyr/samples"];
@@ -58,10 +58,25 @@ pub fn find(folder: &Path, board: &str, words: &str) -> Vec<Sample> {
     found
 }
 
-/// In how many samples of one installation each board is named. The makers of
-/// Zephyr build them for the boards that most people have, so it tells which ones
-/// to offer first, also in versions that come later.
-pub fn mentions(installation: &Path, boards: &[ZephyrBoard]) -> HashMap<String, u32> {
+/// In how many samples of one installation each board is named, also a board that
+/// only another version describes. Read again after the SDK has changed.
+pub fn mentions(installation: &Path) -> HashMap<String, u32> {
+    static KEPT: Kept<HashMap<String, u32>> = Kept::new();
+    KEPT.get(installation, || {
+        let mut boards = tools::zephyr_boards(installation);
+        let own: HashSet<_> = boards.iter().map(|one| one.id.clone()).collect();
+        let known = tools::known_boards().iter().map(|one| &one.board);
+        // Nordic's samples name the nRF54LV10 DK, and its SDK only describes
+        // another revision of it.
+        boards.extend(known.filter(|one| !own.contains(&one.id)).cloned());
+        count_mentions(installation, &boards)
+    })
+}
+
+/// The makers of Zephyr build their samples for the boards that most people
+/// have, so this tells which ones to offer first, also in versions that come
+/// later.
+pub fn count_mentions(installation: &Path, boards: &[ZephyrBoard]) -> HashMap<String, u32> {
     let mut ids: Vec<_> = boards.iter().map(|board| board.id.as_str()).collect();
     // The plainest variant comes last, and so stands for the short name.
     ids.sort_by_key(|id| std::cmp::Reverse(id.len()));
@@ -80,36 +95,45 @@ pub fn mentions(installation: &Path, boards: &[ZephyrBoard]) -> HashMap<String, 
         .flat_map(|id| [((*id).to_owned(), *id), (file_name(id), *id)]);
     let known: HashMap<String, &str> = shorts.chain(names).collect();
     let mut count = HashMap::new();
-    for place in PLACES {
-        count_in(&installation.join(place), 0, &known, &mut count);
+    let mut level = PLACES.map(|place| installation.join(place)).to_vec();
+    for _ in 0..=DEEPEST {
+        let found = at_once(&level, |folder| named_in(folder, &known));
+        level.clear();
+        for (boards, inner) in found {
+            level.extend(inner);
+            for board in boards {
+                *count.entry(board.to_owned()).or_default() += 1;
+            }
+        }
     }
     count
 }
 
-fn count_in(
+/// The boards that the files of one folder name, and the folders in it. Most
+/// folders have neither, so nothing is opened that the list does not show.
+fn named_in<'a>(
     folder: &Path,
-    depth: usize,
-    known: &HashMap<String, &str>,
-    count: &mut HashMap<String, u32>,
-) {
-    let texts = LISTS.map(|name| fs::read_to_string(folder.join(name)));
-    let texts: Vec<_> = texts.into_iter().flatten().collect();
-    let files = fs::read_dir(folder.join("boards")).into_iter().flatten();
-    let files = files.flatten().map(|file| file.path());
-    let files: Vec<_> = files
-        .filter_map(|file| Some(file.file_stem()?.to_str()?.to_owned()))
-        .collect();
-    let words = texts.iter().flat_map(|text| words(text));
-    let words = words.chain(files.iter().map(String::as_str));
-    let named: HashSet<&str> = words.filter_map(|word| known.get(word).copied()).collect();
-    for board in named {
-        *count.entry(board.to_owned()).or_default() += 1;
-    }
-    if depth < DEEPEST {
-        for folder in folders(folder) {
-            count_in(&folder, depth + 1, known, count);
+    known: &HashMap<String, &'a str>,
+) -> (HashSet<&'a str>, Vec<PathBuf>) {
+    let (mut named, mut inner) = (HashSet::new(), Vec::new());
+    for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
+        let (path, name) = (entry.path(), entry.file_name());
+        if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+            if name == "boards" {
+                let files = fs::read_dir(&path).into_iter().flatten().flatten();
+                let names = files.filter_map(|file| {
+                    let path = file.path();
+                    known.get(path.file_stem()?.to_str()?).copied()
+                });
+                named.extend(names);
+            }
+            inner.push(path);
+        } else if LISTS.iter().any(|list| name == *list) {
+            let text = fs::read_to_string(path).unwrap_or_default();
+            named.extend(words(&text).filter_map(|word| known.get(word).copied()));
         }
     }
+    (named, inner)
 }
 
 fn folders(folder: &Path) -> impl Iterator<Item = PathBuf> {
@@ -399,12 +423,17 @@ mod tests {
             ..ZephyrBoard::default()
         };
         let boards = ["acme_board/cpu", "other_board", "third"].map(board);
-        let count = mentions(&root, &boards);
+        let count = count_mentions(&root, &boards);
         // A list and a file of the same sample count once.
         assert_eq!(count["acme_board/cpu"], 1);
         write("zephyr/samples/basic/more/tests.yaml", "  - acme_board\n");
-        assert_eq!(mentions(&root, &boards)["acme_board/cpu"], 2);
+        assert_eq!(count_mentions(&root, &boards)["acme_board/cpu"], 2);
         assert_eq!(count["other_board"], 1);
+        // This installation does not describe the board, but its samples name it.
+        let known = "nrf54lv10dk/nrf54lv10a/cpuapp";
+        assert!(tools::known_board(known).is_some());
+        write("nrf/samples/radio/sample.yaml", &format!("  - {known}\n"));
+        assert_eq!(mentions(&root)[known], 1);
         assert_eq!(count.get("third"), None);
 
         let folder = create(&root, "mine", &samples[0], "acme_board/cpu").unwrap();

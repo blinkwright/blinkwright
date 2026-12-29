@@ -85,6 +85,11 @@ impl Text {
         self.lines.is_empty()
     }
 
+    /// The lines, beginning with the last one.
+    pub fn newest(&self) -> impl Iterator<Item = &str> {
+        self.lines.iter().rev().map(|line| line.text.as_str())
+    }
+
     pub fn to_text(&self) -> String {
         let lines: Vec<_> = self.lines.iter().map(|line| line.text.as_str()).collect();
         lines.join("\n")

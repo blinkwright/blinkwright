@@ -29,6 +29,7 @@ pub use serial::SerialView;
 #[cfg(test)]
 pub use serial::change_port;
 pub use session::{Session, SessionEvent, ask, sentence};
+pub use text::{Text, text_view};
 
 use gpui_kit::{component::ActiveTheme as _, *};
 

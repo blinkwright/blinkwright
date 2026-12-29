@@ -543,6 +543,10 @@ impl ToolsView {
                 "Not installed. Linux may ask for your password in its own window".into()
             }
             None if tool.is_optional() => "Not installed".into(),
+            // Only for Linux on Arm. The website has several.
+            None if tool == Tool::StProgrammer && tools::download(tool).is_none() => {
+                "Not found. Choose “Linux Arm” there, and install the package in it".into()
+            }
             None => "Not found".into(),
         };
         let downloading = self.downloads.get(&tool);

@@ -3,6 +3,7 @@ use std::{
     cmp::Reverse,
     collections::{HashMap, HashSet},
     path::Path,
+    thread,
 };
 
 use api::ChipEntry;
@@ -63,6 +64,24 @@ pub(super) struct Found {
     pub chips: Vec<ChipEntry>,
 }
 
+/// The boards that Blinkwright knows itself, whatever is installed. No file is
+/// read for them.
+pub(super) fn built_in() -> Found {
+    let known = tools::known_boards();
+    Found {
+        boards: known.iter().map(|one| one.board.clone()).collect(),
+        mentions: samples_of_known(),
+        ..Found::default()
+    }
+}
+
+fn samples_of_known() -> HashMap<String, u32> {
+    let known = tools::known_boards().iter();
+    known
+        .map(|one| (one.board.id.clone(), one.samples))
+        .collect()
+}
+
 /// Takes a moment. Tests see only the boards of their own folder.
 pub(super) fn look(folder: &Path) -> Found {
     if cfg!(test) {
@@ -74,21 +93,21 @@ pub(super) fn look(folder: &Path) -> Found {
             ..Found::default()
         };
     }
-    let boards = client::setup::all_zephyr_boards(folder);
-    // What is installed can be newer than our list, or an older version.
-    let known = tools::known_boards().iter();
-    let mut mentions: HashMap<_, _> = known
-        .map(|one| (one.board.id.clone(), one.samples))
-        .collect();
-    if let Some(workspace) = tools::zephyr_workspace(folder) {
-        mentions.extend(client::samples::mentions(&workspace, &boards));
-    }
-    Found {
-        mentions,
-        boards,
-        cubes: project::cube_chips(),
-        chips: client::setup::chips(folder),
-    }
+    thread::scope(|threads| {
+        let cubes = threads.spawn(project::cube_chips);
+        let chips = threads.spawn(|| client::setup::chips(folder));
+        // What is installed can be newer than our list, or an older version.
+        let mut mentions = samples_of_known();
+        if let Some(workspace) = tools::zephyr_workspace(folder) {
+            mentions.extend(client::samples::mentions(&workspace));
+        }
+        Found {
+            boards: client::setup::all_zephyr_boards(folder),
+            mentions,
+            cubes: cubes.join().unwrap_or_default(),
+            chips: chips.join().unwrap_or_default(),
+        }
+    })
 }
 
 /// Of several entries for one target, the first one wins.
@@ -105,7 +124,8 @@ pub(super) fn entries(found: &Found) -> Vec<Entry<Target>> {
     generated.sort_by_key(|one| framework(one));
     entries.extend(generated.into_iter().map(listed));
     entries.extend(found.cubes.iter().map(cube));
-    entries.extend(found.chips.iter().map(|one| chip(one, &found.boards)));
+    let carriers = tools::Carriers::of(&found.boards);
+    entries.extend(found.chips.iter().map(|one| chip(one, &carriers)));
     List::sorted(entries)
 }
 
@@ -200,8 +220,8 @@ fn cube(chip: &CubeChip) -> Entry<Target> {
     .ranked(2)
 }
 
-fn chip(chip: &ChipEntry, boards: &[ZephyrBoard]) -> Entry<Target> {
-    let count = boards.iter().filter(|b| b.has_chip(&chip.name)).count();
+fn chip(chip: &ChipEntry, carriers: &tools::Carriers) -> Entry<Target> {
+    let count = carriers.count(&chip.name);
     let start = match count {
         0 => "For a project that exists".to_owned(),
         1 => "1 board of Zephyr to start from".to_owned(),
@@ -254,7 +274,7 @@ pub(super) fn use_chip(folder: &Path, chip: &str) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Found, Target, entries, use_chip};
+    use super::{Found, Target, built_in, entries, use_chip};
     use crate::targets::List;
 
     fn list(found: &Found) -> List<Target> {
@@ -293,7 +313,6 @@ mod tests {
 
     #[test]
     fn boards_are_there_before_their_sdk() {
-        let boards = tools::known_boards().iter().map(|one| one.board.clone());
         let chip = api::ChipEntry {
             name: "nRF54L15_M33".into(),
             manufacturer: "Nordic Semiconductor".into(),
@@ -301,13 +320,8 @@ mod tests {
             ..Default::default()
         };
         let mut list = list(&Found {
-            boards: boards.collect(),
             chips: vec![chip],
-            mentions: tools::known_boards()
-                .iter()
-                .map(|one| (one.board.id.clone(), one.samples))
-                .collect(),
-            ..Default::default()
+            ..built_in()
         });
         // The chip that is on the board comes before those that it can imitate.
         for text in ["nrf54l15 dk", "nrf54l15"] {

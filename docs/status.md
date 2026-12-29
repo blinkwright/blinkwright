@@ -65,11 +65,31 @@ Ubuntu 24.04 with GNOME, **only in a virtual machine**.
 - Updates that install themselves are not tried yet, only their script, without `apt` and the question for the password.
 - Blinkwright installed the same tools, the nRF Connect SDK and STM32CubeProgrammer. Projects for STM32, Zephyr and ESP-IDF were built.
 - Zephyr's compilers for a RISC-V core were installed, and built a sample of the nRF Connect SDK 3.4.3 for both cores of an nRF54L15. Both ran on its DK.
-- Updates over Bluetooth to an nRF52-DK and an nRF54L15-DK, on the command line. The virtual machine could not use the Bluetooth of its computer, so one board ran Zephyr's `hci_uart` and was the radio for the other. The Bluetooth of a real computer with Linux was not tried. Without any, Blinkwright says so.
+- Updates over Bluetooth to an nRF52-DK and an nRF54L15-DK, on the command line. The virtual machine could not use the Bluetooth of its computer, so one board ran Zephyr's `hci_uart` and was the radio for the other. Without any, Blinkwright says so.
 - The buttons for the [rights of probes](commands.md#rights-on-linux) and for the ESP32 emulator work with `apt`. Other package managers were not tried.
 - [Offline archives](commands.md#taking-a-package-offline) on a computer without the internet, with damaged and missing files.
 - Ubuntu 24.04 has QEMU 8.2, which is too old. Version 10.2.1 and 11.2 work.
 - The tests of the workspace, also those with the emulated chip, pass on Ubuntu 26.04 on GitHub's machines. Each release also installs, starts and removes its package there, in a container.
+- The package of 0.5.0 also installs, starts and can be removed in a container with Debian 13.
+
+### Linux on Arm
+
+On a Raspberry Pi 4 with 2 GB and Raspberry Pi OS, made from Debian 13:
+
+- The package installs and its window opens with the graphics card of the Pi. A new project was created, built and debugged with the emulated chip. The window took about 180 MB of memory. It needs 960 × 600 points, more than a small touch screen of 800 × 480 has.
+- Blinkwright installed the Arm GNU compiler, CMake, Ninja and clangd, this one with its button and the password.
+- STM32CubeProgrammer 2.24.0 of ST and the J-Link software 10.16 for Linux on Arm are found and work.
+- A NUCLEO-F401RE and an nRF54L15-DK, also both at once. The Live Watch got about 1000 samples in a second. The timeline of the NUCLEO-F401RE had up to 2075 gaps among about 10000 events, and the reason is not known.
+- Blinkwright installed the nRF Connect SDK 3.4.3, ESP-IDF, the Pico SDK and LLVM. The program for the nRF54L15-DK was built there, in about two and a half minutes the first time, and passed the checks of `test-board`.
+- The program for an Adafruit ESP32-C6 Feather was built with ESP-IDF 6.1.1, in about eight minutes the first time, and passed the checks of `test-board` over the USB of the chip.
+- A new project for the Raspberry Pi Pico was built in 14 seconds, written over USB without a button, and its text was read over the serial port. With an external J-Link, the Pico passed the checks of `test-board`, with both cores.
+- Updates over Bluetooth to an nRF54L15-DK, with the radio of the Pi. Its Wi-Fi uses the same radio at 2.4 GHz and often cut the connection, so Blinkwright now connects again and goes on.
+
+In containers on a Mac with Apple Silicon, on a virtual screen without a graphics card:
+
+- The tests of the workspace on Debian 13, also those with the emulated chip.
+- The window with the demo: the files, the settings, a build and the debugger with the emulated chip, with its Live Watch and plots. All programs together took about 450 MB of memory. With only 1 GB for everything, the window stayed open and the demo was built.
+- The package in a clean Debian 13, Ubuntu 24.04 and Ubuntu 26.04: it installs, its window opens, and it can be removed.
 
 ## Projects of other tools
 
@@ -81,7 +101,7 @@ Ten of such projects at fixed versions stand in `projects.toml`. `cargo xtask pr
 
 The [roadmap](roadmap.md) has the work that is left, step by step. The nearest:
 
-1. Try [updates](decisions.md#28-how-blinkwright-updates-itself) from GitHub on Windows and Linux, such as from 0.4.0 to 0.5.0. Sign the [package for Windows](decisions.md#29-the-packages-for-windows-and-linux), and try the one for Linux on a real computer.
+1. Try [updates](decisions.md#28-how-blinkwright-updates-itself) from GitHub on Windows and Linux, such as from 0.4.0 to 0.5.0. Sign the [package for Windows](decisions.md#29-the-packages-for-windows-and-linux), and try the one for Linux on a real computer with an Intel or AMD processor.
 2. An ST-LINK/V2 and an ESP32 with a debug probe on real boards. [hardware.md](hardware.md) lists the boards that wait.
 3. Zephyr: write the program for a core with a debug port of its own, such as in an nRF5340, and try updates over Bluetooth with a paired device on macOS and Linux.
 4. Git with servers on the internet.
@@ -111,11 +131,14 @@ The [roadmap](roadmap.md) has the work that is left, step by step. The nearest:
 
 - [**New Window**](commands.md#opening-a-project) was tried with two boards only on macOS. On Windows and Linux, Blinkwright was started twice instead.
 - On Windows and Linux, a folder dropped on the icon starts Blinkwright once more. That one does not know what the others have open, so the same project can be open twice.
+- On a slow computer such as a Raspberry Pi, a step to the next line inside an interrupt of the emulated chip can take many seconds or give up. The clock of the emulator goes on between two instructions, so the next interrupt is always waiting. Set a breakpoint after it and run instead. Real chips stop their timers with the core.
+- There is no description of the registers of an STM32MP and an STM32WB5M to [download](decisions.md#54-descriptions-of-the-registers-of-st). Name an SVD file in the project settings.
 - QEMU before version 10 stops at the first data breakpoint, so Blinkwright refuses it for Arm chips.
 - A build for an ESP32 ends with "SDK discovery timed out" if the search for ESP-IDF takes more than 45 seconds. Build again.
 - The installation of Zephyr on Windows failed once with `PermissionError`, while other programs used the computer. The second one worked.
 - Messages of the Windows shell with accents have wrong letters in the output of a build.
 - `blinkwright doctor` tells no version of STM32CubeMX on Windows and Linux.
+- If Blinkwright is ended by force while STM32CubeMX creates a project, that program goes on without a window. End it before you create the next one, and delete the folder that is not finished.
 - On Linux the dock shows a general icon for the window if Blinkwright was built without the package.
 
 ### Projects

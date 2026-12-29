@@ -66,7 +66,7 @@ ST-LINK/V1 is not supported. The stlink project lists it as obsolete since 2019.
 
 **Decided, 18 December 2026: clangd**, the language server of the LLVM project. It understands C and C++ like a compiler and asks the Arm compiler for its headers. Blinkwright uses the copy installed on the computer, or the one selected in the settings. Our own client speaks to it, without another external crate than the protocol types.
 
-It is the same program on all systems. If it is missing, Blinkwright downloads the official package of the clangd project for any Mac, or for Windows and Linux on x86-64, and checks it against a checksum stored in the code.
+It is the same program on all systems. If it is missing, Blinkwright downloads the official package of the clangd project for any Mac, or for Windows and Linux on x86-64, and checks it against a checksum stored in the code. The project has none for Linux on Arm, so there the system installs it with `apt`, see [decision 52](#52-linux-on-arm).
 
 ## 10. Feature list
 
@@ -97,7 +97,7 @@ ST offers its tools as packages for its `cube` command, at `https://developer.st
 
 Blinkwright does not distribute the package. The user sees the whole licence and accepts it before the download. Without that, `tools::install` refuses, and MCP never passes on an acceptance. If ST changes the licence or removes the version, update the package and the name of the licence together.
 
-A program that was installed with ST's own installer or with `cube` is found and used first.
+A program that was installed with ST's own installer or with `cube` is found and used first. For Linux on Arm there is only that way, see [decision 52](#52-linux-on-arm).
 
 ## 15. The STM32Cube packages are put together from ST's repositories
 
@@ -168,6 +168,7 @@ Both consist of hundreds of parts that change with each version, and only `west`
 Blinkwright does not copy the pages of CubeMX for pins and clocks. Who wants them lets ST's own programs create the project, and Blinkwright only drives them. For a project without them, see [decision 32](#32-hal-projects-come-from-a-table).
 
 - **STM32CubeMX** gets a script. First it writes only the `.ioc` file, which names the package that it needs, because generating without that package waits for ever. Only the exact version counts: CubeMX 6.19 ignored an older one.
+- **It starts only once.** Its start and reading the chip take most of the time. With `-i` it takes one command after the other, so Blinkwright looks for the package while it stays open. Before `project generate`, it reads the `.ioc` file again: without that, it answered `OK` and wrote no code if the folder had a space in its path. If the code is still missing, Blinkwright starts it a second time, as before. Without the package, `project generate` begins to download it, so the command is not sent then. This was tried with 6.19 on macOS, Windows and Linux.
 - **It never ends for some chips.** Tried without its window: H503, H563, U385, U575, WBA55, L552, WL55, H743, H745, N657, F746 and F723 waited for ever. G071, F411, WB55, WB05, WL33, C031 and L152 worked. So chips with a Cortex-M7, M33, M55 or two cores are refused before.
 - **Only one at a time.** Two that start together disturb each other in their folder of settings, and one waits for ever.
 - **STM32CubeMX2** is used through ST's command `cube mx`, with packages that are installed, so nothing is downloaded. It starts a program that stays in the background. Blinkwright ends it, but only if none ran before, because it may belong to the window of the user.
@@ -279,7 +280,7 @@ Everything else is installed only for the user. Two things on Linux are not poss
 
 **Decided, 24 December 2026.**
 
-`cargo xtask package` makes the package of the system it runs on. The workflow *Release* makes all three, and installs, starts and removes those for Windows and Linux before a draft gets them.
+`cargo xtask package` makes the package of the system it runs on. The workflow *Release* makes all four, and installs, starts and removes those for Windows and Linux before a draft gets them.
 
 - **Windows: an installer of Inno Setup for one user.** It needs no administrator, as nothing else that Blinkwright installs. It can put the command into `PATH` and takes it out again. MSI and MSIX suit companies that install on many computers, which nobody has asked for yet.
 - **It waits until Blinkwright has ended.** Windows cannot replace a program that runs, and the debug engine stays for some seconds after the last window. Ending it by force could cut off a chip that is being written.
@@ -287,14 +288,14 @@ Everything else is installed only for the user. Two things on Linux are not poss
 - **It has no signature yet**, so Windows warns before it starts. SignPath signs open source without a price, but only projects that already have a release. Blinkwright has one now, so it can ask.
 - **Linux: a package for Debian and Ubuntu.** It brings the rules for debug probes, so nobody has to install them, and tells the system which libraries it needs. An AppImage could do neither. Flatpak closes a program off from compilers and probes.
 - **Built on Ubuntu 24.04**, so it needs at least the C library of that version.
-- **Only for processors of Intel and AMD with 64 bits**, because no other was tried.
+- **Windows only for processors of Intel and AMD with 64 bits**, because no other was tried. Linux also [for Arm](#52-linux-on-arm).
 - **They install newer versions by themselves**, see [decision 28](#28-how-blinkwright-updates-itself).
 
 ## 30. What comes to `main` has passed on all systems
 
 **Decided, 24 December 2026.**
 
-The jobs `linux`, `windows` and `mac` of the workflow *Check* must pass before a commit comes to `main`. They run side by side. `linux` checks the format, clippy, the generated pages and all tests, also those with the emulated chip. The others run the tests for what only their system shows. So every commit of `main` can become a release, and an error is found before others build on it. The price is waiting: about as long as Windows needs, and longer if GitHub has no Mac free.
+The jobs `linux`, `linux-arm`, `windows` and `mac` of the workflow *Check* must pass before a commit comes to `main`. They run side by side. `linux` checks the format, clippy, the generated pages and all tests, also those with the emulated chip. The others run the tests for what only their system shows. So every commit of `main` can become a release, and an error is found before others build on it. The price is waiting: about as long as Windows needs, and longer if GitHub has no Mac free.
 
 GitHub cancels a job that got no Mac after about 15 minutes, and has no setting to wait longer. The workflow *Wait for a Mac* in `macs.yml` then starts it again, for *Check* and for *Release*, for almost six hours. What has passed stays, but GitHub may ask again for the approval to sign: of two new attempts for 0.5.0, it did so for one. It repeats nothing that failed for another reason or that somebody has cancelled. macOS itself is not left to Linux: Apple's licence allows its SDK only on Apple's computers. A Mac of our own does not take jobs from GitHub, because anybody can send a pull request to a public repository, and its code would run there.
 
@@ -306,11 +307,11 @@ A change needs no pull request. Push it to a branch whose name begins with `chec
 git push origin HEAD:check/my-change
 ```
 
-When all three have passed, the job `to-main` moves `main` to the same commit and deletes the branch. Nothing moves if one fails, or if `main` has other commits by then: rebase and push again. Nothing is checked a second time on `main`, unless the dependencies are new, see below. This job is the only one that may write to the repository. It runs nothing from it, and only who may write to the repository can create such a branch.
+When all of them have passed, the job `to-main` moves `main` to the same commit and deletes the branch. Nothing moves if one fails, or if `main` has other commits by then: rebase and push again. Nothing is checked a second time on `main`, unless the dependencies are new, see below. This job is the only one that may write to the repository. It runs nothing from it, and only who may write to the repository can create such a branch.
 
 A check that was started by hand under **Actions → Check** does not count for `main`, also if it passed. It can try a single system.
 
-If only documents changed, nothing but the generated pages is checked. `.github/code-changed` decides it, and takes any doubt for code. The job `linux` does that, and the other two are skipped. The rule of `main` asks for all three, also before a pull request can be merged by hand, but GitHub takes a skipped job for one that passed.
+If only documents changed, nothing but the generated pages is checked. `.github/code-changed` decides it, and takes any doubt for code. The job `linux` does that, and the others are skipped. The rule of `main` asks for all of them, also before a pull request can be merged by hand, but GitHub takes a skipped job for one that passed.
 
 Compiled dependencies are kept between checks. Only `main` can save them for all branches, so the jobs run there once more when the dependencies have changed. Windows compiled all of them each time until 27 December 2026, and was the slowest, with 10 to 13 minutes.
 
@@ -485,6 +486,8 @@ Keep direct USB debug and ST's installed CLI for STM32 programming with verifica
 
 - **The lists are part of the program.** `crates/tools/data` has 1463 boards of Zephyr and of the nRF Connect SDK, and 160 of the Pico SDK. `crates/project/data` has those of ST. So a beginner finds the board first, and downloads gigabytes only when it is clear which ones.
 - **What is installed counts more.** It can be another version, or have boards of your own. The list only adds what is missing.
+- **Nobody waits for what is installed.** The page of a new project begins with the lists of the program, and adds the rest when it is read. An SDK has thousands of small files, which a virus scanner looks into one by one. With the nRF Connect SDK 3.4.3 behind a slow access to files and two cores, reading it took about 1.8 seconds each time the page opened. Now it takes 1.2 seconds the first time, and less than 0.1 from then on.
+- **An SDK is read once while the program runs.** It is read again if `west` or Git took out another version, or if a folder of a board has changed. A file that another program changes in place, such as the size of the flash in the description of a board in Zephyr itself, is seen after a restart. The boards of the project are always read.
 - **The lists fit the versions that Blinkwright installs.** A test fails if one was raised without the other. `cargo xtask boards` compares all lists with the newest files of their makers, and tells about newer versions.
 - **For Nordic's chips the user chooses the SDK**, on the last page, when the board is known. The nRF Connect SDK is recommended, because Nordic makes it for them. If only Zephyr is installed, that is chosen, because it works at once.
 - **Any release can be chosen, from Zephyr 4.1 and the nRF Connect SDK 2.8 on.** Older ones have no command that installs their compiler. The last release of each series stands first in the menus, because it has all corrections, and the others are one step further.
@@ -546,3 +549,36 @@ See [Keeping build tool versions](commands.md#keeping-build-tool-versions) for c
 - The IDE carries package metadata, including the checksums of selected earlier versions. [Save archive](commands.md#taking-a-package-offline) writes one chosen package to a folder selected by the user. Startup and ordinary installations never populate it. The folder uses a versioned name and files identified by SHA-256 so packages can share parts.
 - Only the built-in catalog supplies the expected identity, sizes, digests and unpacking instructions. An external folder cannot select a command or change a checksum. The installer checks a temporary copy before unpacking it and refuses to replace an installed package.
 - The [local copy of an installed package](#49-build-tool-versions-belong-to-the-project) serves a different purpose. A workspace can contain paths specific to the machine, including a Python environment. It stays on that computer.
+
+## 52. Linux on Arm
+
+**Decided, 29 December 2026.** Blinkwright has a package for Linux on Arm with 64 bits, `Blinkwright-linux-arm64.deb`. It is the same program: nothing in it depends on the processor.
+
+- **Ubuntu 24.04 and Debian 13 are the oldest systems.** Raspberry Pi OS is made from Debian 13. Debian 12 has a C library that is older than that of Ubuntu 24.04, where the package is built, and a QEMU before version 10, which Blinkwright refuses.
+- **A computer with an Arm processor builds and checks it.** GitHub has them without a price for public repositories. An emulated one would be slow, and would show no other errors.
+- **STM32CubeMX and STM32CubeMX2 are not offered there**, because ST has neither for these computers. Lists leave them out, so nobody looks for a way to install them. Who asks for them all the same, with a file `.ioc` or on the command line, reads why it does not work, and what to do. Projects that CubeMX has generated on another computer are opened, built and debugged as everywhere. `Tool::is_for_this_system` decides it in one place.
+- **clangd comes from the system.** The button in *Settings → Tools* installs the package of Debian or Ubuntu, which asks for the password. An assistant or a script cannot start that, as with the rules for probes.
+- **STM32CubeProgrammer comes from the website of ST**, where it is called *Linux Arm*, from version 2.23 on. The [packages without a login](#14-stm32cubeprogrammer-comes-from-st-with-one-click) do not have it. ST does not document where its package puts the program, so Blinkwright asks the list of files that Debian keeps of each package.
+
+## 53. A new project shows its steps
+
+**Decided, 29 December 2026.** To create a project can take half a minute with STM32CubeMX, and its first build minutes with Zephyr. An hourglass alone does not tell whether something still happens.
+
+- **A list of steps, and no bar over all of them.** STM32CubeMX tells no progress, so a bar would have to be invented, and would stand still or lie. The time beside each step shows that it goes on.
+- **A bar only where something is counted**, which is the build: Ninja writes how many of its steps are done. With fewer than 20 there is none. The outer build of the nRF Connect SDK has 8 and holds another one, so the bar would go back.
+- **What the programs say stands under Details**, as they wrote it. Who does not need it never sees it.
+- **Stop really stops.** The program ends and the folder is removed, because half a project looks like a whole one. The same happens when the window closes, and quitting waits for it. A folder that was there before is never removed. Once the files are there, only the build is stopped, and the project stays.
+- **The first build stands in the same list**, but nobody has to wait for it: *Show the project* closes the page, and the build goes on.
+- **After a build without errors the page closes by itself.** If it failed, it stays and says so, because the project is there all the same.
+
+## 54. Descriptions of the registers of ST
+
+**Decided, 29 December 2026.** The names of peripheral registers come from SVD files. ST brings them with STM32CubeIDE and STM32CubeProgrammer, but the package of STM32CubeProgrammer for Linux on Arm has none, and there is no STM32CubeIDE for these computers.
+
+- **What is installed comes first.** Only if no tool of ST has the file of the chip, Blinkwright downloads this one file at the first use and keeps it, as for Nordic and Espressif.
+- **The newest families come from ST's own packages on GitHub**, the STM32C5, STM32G5 and STM32H7P. The others come from the device packs of Open-CMSIS-Pack, which carry ST's files. They can be a version older than those in STM32CubeProgrammer.
+- **At fixed commits, with size and checksum**, in `crates/tools/data/stm32-registers.txt`. So a file never changes without a change here.
+- **Not from the Arduino project of ST**, `stm32duino/stm32_svd`. It has nearly all families, but it is made for another tool.
+- **What nobody offers by itself comes from our repository [chip-files](https://github.com/blinkwright/chip-files)**, as the last choice: the whole STM32F1 and STM32V8, and some of the STM32U3, STM32WB, STM32WBA and STM32WL. ST publishes these only inside of STM32CubeProgrammer, each with the Apache licence in the file, which allows to pass them on. They stay unchanged, with their origin and checksum in `sources.toml`.
+- **A repository of its own**, because its files are large, have the licence of their manufacturer and stay in the history for ever. It can take what is missing from other manufacturers too, but only files whose own text allows it. Blinkwright names the commit and the checksum, so nobody can change a file there unseen. The price is that a new file reaches users only with a new version of Blinkwright.
+- **Without a source:** the STM32MP and the STM32WB5M. They need an SVD file named in the project settings.

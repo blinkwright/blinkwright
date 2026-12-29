@@ -131,5 +131,9 @@ fn the_logo_is_bundled() {
     for logo in [LOGO_DARK, LOGO_LIGHT] {
         let logo = Assets.load(logo).unwrap().unwrap();
         assert!(logo.starts_with(b"<?xml"));
+        // GPUI draws it with twice this size, or four times on a sharp screen.
+        // The graphics of a Raspberry Pi 4 show nothing above 4096.
+        let text = std::str::from_utf8(&logo).unwrap();
+        assert!(text.contains(r#"<svg width="822" height="216""#));
     }
 }

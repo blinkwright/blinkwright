@@ -8,6 +8,7 @@ mod cubemx2;
 pub mod drivers;
 pub mod engines;
 pub mod events;
+mod follow;
 pub mod lately;
 pub mod lock;
 pub mod needs;
@@ -17,6 +18,7 @@ pub mod sdk;
 pub mod setup;
 
 pub use engine::{FoundTarget, find_targets, has_probe};
+pub use follow::{Follower, Part};
 
 use std::{
     collections::HashMap,

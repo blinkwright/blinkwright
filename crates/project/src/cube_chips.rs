@@ -148,6 +148,13 @@ pub fn cube_chip(name: &str) -> Result<CubeChip, String> {
 }
 
 fn pick(chips: Vec<CubeChip>, name: &str) -> Result<CubeChip, String> {
+    if chips.is_empty() && !tools::Tool::CubeMx.is_for_this_system() {
+        return Err(
+            "STM32CubeMX is not available for Linux on Arm. Begin without it, with a starter such \
+             as stm32g071rb-hal"
+                .into(),
+        );
+    }
     if chips.is_empty() {
         return Err(
             "Neither STM32CubeMX nor a family of STM32CubeMX2 was found. Install one: \
@@ -401,11 +408,9 @@ mod tests {
             pick(both, "STM32G071RBIx").unwrap().reference,
             "STM32G071RBIx"
         );
-        assert!(
-            pick(Vec::new(), "STM32G071RB")
-                .unwrap_err()
-                .contains("Install")
-        );
+        let nothing = pick(Vec::new(), "STM32G071RB").unwrap_err();
+        let has_cubemx = tools::Tool::CubeMx.is_for_this_system();
+        assert_eq!(nothing.contains("Install"), has_cubemx, "{nothing}");
         assert!(families("no xml").is_empty());
 
         let ioc = "Mcu.UserName=STM32G071RBTx\nPA5.GPIO_Label=LED_GREEN\nboard=NUCLEO-G071RB\n";

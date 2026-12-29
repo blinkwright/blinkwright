@@ -5,10 +5,11 @@ use std::{
     collections::BTreeMap,
     env, fs,
     hash::{DefaultHasher, Hash as _, Hasher as _},
+    io::{self, Read as _, Write as _},
     path::{Path, PathBuf},
     process::{Command, Stdio},
     sync::{
-        Mutex, PoisonError,
+        Mutex, MutexGuard, PoisonError,
         atomic::{AtomicU32, Ordering},
     },
     thread,
@@ -17,8 +18,9 @@ use std::{
 
 use project::{CubeChip, CubeTool};
 use serde::Serialize;
+use tools::Tool;
 
-use crate::cubemx2;
+use crate::{Follower, Part, cubemx2};
 
 /// Enough for a slow computer. CubeMX can also wait for ever, for example for
 /// a package that it does not have.
@@ -28,6 +30,10 @@ const CHECK: Duration = Duration::from_millis(50);
 const SKIPPED: [&str; 3] = [".git", "build", "Debug"];
 const MISSING: &str = "STM32CubeMX was not found. Install it from \
     https://www.st.com/en/development-tools/stm32cubemx.html, or set STM32CubeMX_PATH to its folder.";
+
+/// ST has neither of its two programs for Linux on Arm.
+const NOT_HERE: &str = "STM32CubeMX is not available for Linux on Arm. Generate the code on \
+    another computer, with the toolchain CMake, and open its folder here.";
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Generated {
@@ -53,7 +59,14 @@ pub struct Created {
 }
 
 pub(crate) fn program() -> Result<PathBuf, String> {
-    tools::cube_mx().ok_or_else(|| MISSING.to_owned())
+    tools::cube_mx().ok_or_else(|| missing(Tool::CubeMx, MISSING))
+}
+
+pub(crate) fn missing(tool: Tool, how_to_get_it: &str) -> String {
+    match tool.is_for_this_system() {
+        true => how_to_get_it.to_owned(),
+        false => NOT_HERE.to_owned(),
+    }
 }
 
 /// Whether the program for such a file is there. Looking for it needs no time.
@@ -69,7 +82,7 @@ pub fn create(
     parent: &Path,
     name: &str,
     chip: &CubeChip,
-    is_cancelled: &dyn Fn() -> bool,
+    follower: &dyn Follower,
 ) -> Result<Created, String> {
     project::validate_name(name)?;
     if chip.asks {
@@ -86,10 +99,11 @@ pub fn create(
         return Err("This folder already exists. Choose a different name or location.".into());
     }
     let program = find_program(chip.tool == CubeTool::CubeMx2)?;
-    fs::create_dir(&folder).map_err(|error| format!("Cannot create the folder: {error}"))?;
+    fs::create_dir(&folder)
+        .map_err(|error| format!("Cannot create the folder. {}", storage::explain(&error)))?;
     let created = match chip.tool {
-        CubeTool::CubeMx => create_first(&program, &folder, name, chip, is_cancelled),
-        CubeTool::CubeMx2 => cubemx2::create(program, &folder, name, chip, is_cancelled),
+        CubeTool::CubeMx => create_first(&program, &folder, name, chip, follower),
+        CubeTool::CubeMx2 => cubemx2::create(program, &folder, name, chip, follower),
     };
     if created.is_err() {
         // Nobody else has written into it.
@@ -98,14 +112,14 @@ pub fn create(
     created
 }
 
-/// First only the `.ioc` file, because generating without the package would
-/// wait for ever.
+/// First only the `.ioc` file, because it names the package. Without that one,
+/// CubeMX would begin to download it, and then wait for ever.
 fn create_first(
     program: &Path,
     folder: &Path,
     name: &str,
     chip: &CubeChip,
-    is_cancelled: &dyn Fn() -> bool,
+    follower: &dyn Follower,
 ) -> Result<Created, String> {
     let file = folder.join(format!("{name}.ioc"));
     let parent = quoted(folder.parent().unwrap_or(folder))?;
@@ -119,28 +133,52 @@ fn create_first(
             format!("config load {}", quoted(&copy)?)
         }
     };
-    let script = format!(
+    let commands = format!(
         "{load}\nproject name {name}\nproject toolchain CMake\nproject path {parent}\n\
-         config saveas {}\nexit\n",
+         config saveas {}\n",
         quoted(&file)?
     );
-    let output = run(program, &script, is_cancelled)?;
+    let missing = |output: &str| {
+        let settings = fs::read_to_string(&file).map_err(|_| {
+            let why = complaint(output);
+            format!(
+                "STM32CubeMX could not create a project for {}.{why}",
+                chip.name()
+            )
+        })?;
+        check_name(&file, &settings)?;
+        // CubeMX writes the newest version that it knows, and accepts no other.
+        let exact = settings.replace("ProjectManager.LastFirmware=true", "");
+        Ok::<_, String>(check_package(&exact, &tools::cube_repository()).err())
+    };
+    follower.begins(Part::Chip);
+    let code = format!("config load {}\nproject generate\n", quoted(&file)?);
+    let mut note = Ok(None);
+    let output = converse(program, &commands, follower, &mut |output| {
+        note = missing(output);
+        let goes_on = matches!(note, Ok(None));
+        if goes_on {
+            follower.begins(Part::Code);
+        }
+        // Without reading it again, no code is written below a folder with a
+        // space, and CubeMX still answers `OK`.
+        goes_on.then(|| code.clone())
+    })?;
+    let note = note?;
+    if note.is_none() {
+        // The answers after those that created the project.
+        let answers = answers(&output);
+        if !matches!(answers.get(commands.lines().count()..), Some(["OK", "OK"])) {
+            return Err(without_code(&output));
+        }
+        if !folder.join("CMakeLists.txt").is_file() {
+            generate(folder, follower)?;
+        }
+    }
+    follower.begins(Part::Prepare);
     if copy.is_file() {
         // Only one file belongs to the project.
         fs::remove_file(&copy).map_err(|error| error.to_string())?;
-    }
-    let settings = fs::read_to_string(&file).map_err(|_| {
-        let why = complaint(&output);
-        format!(
-            "STM32CubeMX could not create a project for {}.{why}",
-            chip.name()
-        )
-    })?;
-    // CubeMX writes the newest version that it knows, and accepts no other.
-    let exact = settings.replace("ProjectManager.LastFirmware=true", "");
-    let note = check_package(&exact, &tools::cube_repository()).err();
-    if note.is_none() {
-        generate(folder, is_cancelled)?;
     }
     project::cubemx::configure(folder, &chip.part)?;
     Ok(Created {
@@ -175,11 +213,11 @@ fn inspect(folder: &Path) -> Result<project::cubemx::CubeMx, String> {
     Err("The .ioc2 file is not beside this folder. Generate the project in STM32CubeMX2.".into())
 }
 
-pub fn generate(folder: &Path, is_cancelled: &dyn Fn() -> bool) -> Result<Generated, String> {
+pub fn generate(folder: &Path, follower: &dyn Follower) -> Result<Generated, String> {
     let info = inspect(folder)?;
     let folder = dunce::canonicalize(folder).map_err(|error| error.to_string())?;
     if is_second(&info.file) {
-        return cubemx2::generate(&folder, info.file, is_cancelled);
+        return cubemx2::generate(&folder, info.file, follower);
     }
     let program = program()?;
     let file = folder.join(&info.file);
@@ -190,7 +228,7 @@ pub fn generate(folder: &Path, is_cancelled: &dyn Fn() -> bool) -> Result<Genera
     let script = script(&file)?;
     let before = contents(&folder);
     let begin = Instant::now();
-    let output = run(&program, &script, is_cancelled)?;
+    let output = run(&program, &script, follower)?;
     judge(&output)?;
     let after = contents(&folder);
     Ok(Generated {
@@ -277,20 +315,34 @@ fn script(file: &Path) -> Result<String, String> {
     Ok(format!("config load {path}\nproject generate\nexit\n"))
 }
 
-/// CubeMX always ends without an error. It says `OK` or `KO` for each command.
+/// CubeMX says `OK` or `KO` for each command. When it is asked line by line, the
+/// milliseconds stand before it, as in `MX> 32 OK`.
+fn answers(output: &str) -> Vec<&str> {
+    let answer = |line| {
+        let line = str::trim(line).trim_start_matches("MX> ").trim_start();
+        let word = line.trim_start_matches(|c: char| c.is_ascii_digit());
+        let word = word.trim_start();
+        ["OK", "KO"].contains(&word).then_some(word)
+    };
+    output.lines().filter_map(answer).collect()
+}
+
+/// It always ends without an error.
 fn judge(output: &str) -> Result<(), String> {
-    let answers = output.lines().map(str::trim);
-    let answers: Vec<_> = answers.filter(|line| ["OK", "KO"].contains(line)).collect();
-    match answers.as_slice() {
+    match answers(output).as_slice() {
         ["OK", "OK"] => return Ok(()),
         ["KO", ..] => return Err("CubeMX could not read the .ioc file. Open it in CubeMX.".into()),
         _ => {}
     }
-    Err(format!(
+    Err(without_code(output))
+}
+
+fn without_code(output: &str) -> String {
+    format!(
         "CubeMX could not generate the code. Open the .ioc file in CubeMX, where it asks for \
          what is missing.{}",
         complaint(output)
-    ))
+    )
 }
 
 /// The last problem that CubeMX tells of.
@@ -305,19 +357,51 @@ fn complaint(output: &str) -> String {
         .unwrap_or_default()
 }
 
-fn run(program: &Path, script: &str, is_cancelled: &dyn Fn() -> bool) -> Result<String, String> {
-    // Two that start at the same time disturb each other in the folder with
-    // their settings, and then one waits for ever.
+/// Two that start at the same time disturb each other in the folder with their
+/// settings, and then one waits for ever.
+fn alone() -> MutexGuard<'static, ()> {
     static ALONE: Mutex<()> = Mutex::new(());
-    let _alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
+    ALONE.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn run(program: &Path, script: &str, follower: &dyn Follower) -> Result<String, String> {
+    let _alone = alone();
     let input = temporary("txt");
     fs::write(&input, script).map_err(|error| error.to_string())?;
     let mut command = without_launcher(program);
     // With a relative path, it waits for ever.
     command.arg("-q").arg(&input);
-    let result = finish(command, is_cancelled);
+    let result = finish(command, follower);
     fs::remove_file(input).ok();
     result
+}
+
+/// Asks line by line. `next` sees the output after the answers to `commands`,
+/// and tells what to do before the end. So CubeMX starts only once, which takes
+/// far longer than all its work.
+fn converse(
+    program: &Path,
+    commands: &str,
+    follower: &dyn Follower,
+    next: &mut dyn FnMut(&str) -> Option<String>,
+) -> Result<String, String> {
+    let _alone = alone();
+    let mut command = without_launcher(program);
+    command.arg("-i");
+    let wanted = commands.lines().count();
+    let mut has_begun = false;
+    let mut is_asked = false;
+    finish_with(command, follower, &mut |output| {
+        if !has_begun {
+            has_begun = true;
+            return Some(commands.to_owned());
+        }
+        if is_asked || answers(output).len() < wanted {
+            return None;
+        }
+        is_asked = true;
+        Some(format!("{}exit\n", next(output).unwrap_or_default()))
+    })
 }
 
 /// On Windows, the program only starts the Java beside it, as a program without
@@ -345,34 +429,56 @@ pub(crate) fn temporary(kind: &str) -> PathBuf {
 }
 
 /// Runs it to its end, and returns what it wrote.
-pub(crate) fn finish(command: Command, is_cancelled: &dyn Fn() -> bool) -> Result<String, String> {
-    let log = temporary("log");
-    let result = finish_with(command, &log, is_cancelled);
-    fs::remove_file(log).ok();
-    result
+pub(crate) fn finish(command: Command, follower: &dyn Follower) -> Result<String, String> {
+    finish_with(command, follower, &mut |_| None)
 }
 
+/// `types` sees what it wrote until now, and returns what to answer.
 fn finish_with(
     mut command: Command,
-    log: &Path,
-    is_cancelled: &dyn Fn() -> bool,
+    follower: &dyn Follower,
+    types: &mut dyn FnMut(&str) -> Option<String>,
 ) -> Result<String, String> {
-    let fails = |error: std::io::Error| format!("STM32CubeMX does not start: {error}");
+    let fails = |error: io::Error| format!("STM32CubeMX does not start: {error}");
+    let first = types("");
+    let input = match first {
+        Some(_) => Stdio::piped(),
+        None => Stdio::null(),
+    };
     // It writes more than fits into a pipe.
-    let output = fs::File::create(log).map_err(fails)?;
-    let errors = output.try_clone().map_err(fails)?;
+    let log = Log::new().map_err(fails)?;
+    let (output, errors) = log.ends().map_err(fails)?;
     tools::let_signals_through();
-    let mut child = command
-        .stdin(Stdio::null())
-        .stdout(output)
-        .stderr(errors)
-        .spawn()
-        .map_err(fails)?;
-    let begin = Instant::now();
-    while child.try_wait().map_err(fails)?.is_none() {
+    let child = command.stdin(input).stdout(output).stderr(errors).spawn();
+    let mut child = child.map_err(fails)?;
+    let mut keys = child.stdin.take();
+    let mut write = |text: String| {
+        follower.says(&text);
+        if let Some(keys) = &mut keys {
+            // If it has ended, its output tells why.
+            keys.write_all(text.as_bytes()).ok();
+            keys.flush().ok();
+        }
+    };
+    if let Some(text) = first {
+        write(text);
+    }
+    let mut said = Said::new(log);
+    let mut begin = Instant::now();
+    loop {
+        let has_ended = child.try_wait().map_err(fails)?.is_some();
+        if said.read(has_ended, follower).map_err(fails)?
+            && let Some(text) = types(&said.text)
+        {
+            write(text);
+            begin = Instant::now();
+        }
+        if has_ended {
+            return Ok(said.text);
+        }
         let why = match begin.elapsed() > TIME_LIMIT {
             true => "CubeMX took more than three minutes. Open the project in CubeMX to see why.",
-            false if is_cancelled() => "Cancelled. Some files may have been written.",
+            false if follower.is_cancelled() => "Cancelled. Some files may have been written.",
             false => {
                 thread::sleep(CHECK);
                 continue;
@@ -382,8 +488,75 @@ fn finish_with(
         child.wait().ok();
         return Err(why.into());
     }
-    let text = fs::read(log).map_err(fails)?;
-    Ok(String::from_utf8_lossy(&text).into_owned())
+}
+
+/// Where a program writes, which is gone afterwards.
+struct Log(PathBuf);
+
+impl Log {
+    fn new() -> io::Result<Self> {
+        let log = Self(temporary("log"));
+        fs::File::create(&log.0)?;
+        Ok(log)
+    }
+
+    /// For its messages and its errors, which stand below each other.
+    fn ends(&self) -> io::Result<(fs::File, fs::File)> {
+        let output = fs::File::options().append(true).open(&self.0)?;
+        let errors = output.try_clone()?;
+        Ok((output, errors))
+    }
+}
+
+impl Drop for Log {
+    fn drop(&mut self) {
+        fs::remove_file(&self.0).ok();
+    }
+}
+
+/// What a program wrote until now.
+struct Said {
+    text: String,
+    /// The begin of a line, which can end within a letter.
+    rest: Vec<u8>,
+    file: Option<fs::File>,
+    log: Log,
+}
+
+impl Said {
+    fn new(log: Log) -> Self {
+        Self {
+            text: String::new(),
+            rest: Vec::new(),
+            file: None,
+            log,
+        }
+    }
+
+    /// Whether there are new lines.
+    fn read(&mut self, has_ended: bool, follower: &dyn Follower) -> io::Result<bool> {
+        let file = match &mut self.file {
+            Some(file) => file,
+            None => self.file.insert(fs::File::open(&self.log.0)?),
+        };
+        file.read_to_end(&mut self.rest)?;
+        let end = match has_ended {
+            true => self.rest.len(),
+            false => self
+                .rest
+                .iter()
+                .rposition(|byte| *byte == b'\n')
+                .map_or(0, |at| at + 1),
+        };
+        if end == 0 {
+            return Ok(false);
+        }
+        let lines: Vec<_> = self.rest.drain(..end).collect();
+        let lines = String::from_utf8_lossy(&lines);
+        follower.says(&lines);
+        self.text.push_str(&lines);
+        Ok(true)
+    }
 }
 
 pub(crate) type Contents = BTreeMap<PathBuf, u64>;
@@ -452,6 +625,68 @@ mod tests {
         let quoted = script(Path::new("/my projects/a.ioc")).unwrap();
         assert!(quoted.starts_with("config load \"/my projects/a.ioc\"\n"));
         assert!(script(Path::new("/a\"b.ioc")).is_err());
+    }
+
+    #[test]
+    fn reads_the_answers_between_the_questions() {
+        let output = "MX> 12738 OK\nMX> projectName main file===/a/OK.ioc\n40 OK\nMX> 7 KO\nMX>";
+        assert_eq!(answers(output), ["OK", "OK", "KO"]);
+        assert!(answers("BOOK\n[INFO] x:1 - 3 OK\n12\n").is_empty());
+    }
+
+    /// Keeps what it hears, and ends the program at a word.
+    #[cfg(unix)]
+    #[derive(Default)]
+    struct Listener {
+        heard: std::cell::RefCell<String>,
+        until: &'static str,
+    }
+
+    #[cfg(unix)]
+    impl Follower for Listener {
+        fn is_cancelled(&self) -> bool {
+            !self.until.is_empty() && self.heard.borrow().contains(self.until)
+        }
+
+        fn says(&self, text: &str) {
+            self.heard.borrow_mut().push_str(text);
+        }
+    }
+
+    #[cfg(unix)]
+    fn shell(script: &str) -> Command {
+        let mut command = tools::background("sh");
+        command.args(["-c", script]);
+        command
+    }
+
+    /// The program waits for each answer, as CubeMX does.
+    #[cfg(unix)]
+    #[test]
+    fn answers_a_program_while_it_runs() {
+        let script = "read a; echo \"got $a\"; echo '3 OK'; read b; printf \"then $b\"";
+        let listener = Listener::default();
+        let mut talk = ["one\n", "two\n"].into_iter();
+        let output = finish_with(shell(script), &listener, &mut |output| {
+            let is_time = output.is_empty() || !answers(output).is_empty();
+            is_time.then(|| talk.next().map(str::to_owned)).flatten()
+        });
+        assert_eq!(output.unwrap(), "got one\n3 OK\nthen two");
+        let heard = listener.heard.borrow();
+        assert_eq!(*heard, "one\ngot one\n3 OK\ntwo\nthen two");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn ends_a_program_when_nobody_wants_it() {
+        let listener = Listener {
+            until: "begins",
+            ..Listener::default()
+        };
+        let begin = Instant::now();
+        let why = finish(shell("echo it begins; exec sleep 60"), &listener).unwrap_err();
+        assert!(why.starts_with("Cancelled"), "{why}");
+        assert!(begin.elapsed() < Duration::from_secs(30));
     }
 
     #[cfg(windows)]

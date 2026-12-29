@@ -18,10 +18,9 @@ const RECENT: usize = 3;
 pub(super) type First = Vec<(&'static str, Vec<String>)>;
 
 /// The keys of the entries to show above all others.
-pub(super) fn first(entries: &[Entry<Target>], found: &Found, projects: &[PathBuf]) -> First {
+pub(super) fn first(entries: &[Entry<Target>], found: &Found) -> First {
     let emulators = entries.iter().filter(|entry| entry.item.is_kind(3));
     let mut first = vec![
-        ("You used these lately", recent(entries, projects)),
         ("Good to start with", common(entries, found)),
         (
             "No board at hand",
@@ -32,16 +31,28 @@ pub(super) fn first(entries: &[Entry<Target>], found: &Found, projects: &[PathBu
     first
 }
 
-fn recent(entries: &[Entry<Target>], projects: &[PathBuf]) -> Vec<String> {
-    let known: HashSet<&str> = entries.iter().map(|entry| entry.key.as_str()).collect();
+/// What the last projects were made for, also if no list knows it. Takes a
+/// moment if a folder does not answer.
+pub(super) fn recent(projects: &[PathBuf]) -> Vec<String> {
     let mut keys = Vec::new();
     for (_, key) in client::lately::ask(projects, target_of) {
-        if known.contains(key.as_str()) && !keys.contains(&key) {
+        if !keys.contains(&key) {
             keys.push(key);
         }
     }
-    keys.truncate(RECENT);
     keys
+}
+
+/// The same with the boards of the last projects at the top.
+pub(super) fn after_recent(
+    first: &First,
+    recent: &[String],
+    is_known: impl Fn(&str) -> bool,
+) -> First {
+    let recent = recent.iter().filter(|key| is_known(key));
+    let recent: Vec<_> = recent.take(RECENT).cloned().collect();
+    let recent = (!recent.is_empty()).then_some(("You used these lately", recent));
+    recent.into_iter().chain(first.iter().cloned()).collect()
 }
 
 fn target_of(folder: &Path) -> Option<String> {
@@ -138,7 +149,7 @@ fn plain(name: &str) -> String {
 mod tests {
     use std::{collections::HashMap, fs};
 
-    use super::{super::target, Found, ZephyrBoard, first};
+    use super::{super::target, Found, ZephyrBoard, after_recent, first, recent};
 
     fn board(id: &str, vendor: &str, maker: &str) -> ZephyrBoard {
         ZephyrBoard {
@@ -154,7 +165,7 @@ mod tests {
     }
 
     fn keys(found: &Found, title: &str) -> Vec<String> {
-        let first = first(&target::entries(found), found, &[]);
+        let first = first(&target::entries(found), found);
         let own = first.into_iter().find(|(name, _)| *name == title);
         own.map(|(_, keys)| keys).unwrap_or_default()
     }
@@ -187,15 +198,7 @@ mod tests {
 
     #[test]
     fn a_new_computer_has_something_to_start_with() {
-        let known = tools::known_boards();
-        let found = Found {
-            boards: known.iter().map(|one| one.board.clone()).collect(),
-            mentions: known
-                .iter()
-                .map(|one| (one.board.id.clone(), one.samples))
-                .collect(),
-            ..Found::default()
-        };
+        let found = target::built_in();
         let entries = target::entries(&found);
         let keys_of = keys(&found, "Good to start with");
         println!("{keys_of:?}");
@@ -225,7 +228,12 @@ mod tests {
         }
         let found = Found::default();
         let entries = target::entries(&found);
-        let recent = || first(&entries, &found, &projects).swap_remove(0);
+        let is_known = |key: &str| entries.iter().any(|entry| entry.key == key);
+        let recent = || {
+            let all = after_recent(&first(&entries, &found), &recent(&projects), is_known);
+            assert_eq!(all[1].0, "Good to start with");
+            all.into_iter().next().unwrap()
+        };
         assert_eq!(recent().1, ["stm32f401re"]);
         // macOS holds the reader of a project on the desktop until the user has
         // answered. The boards are shown all the same.

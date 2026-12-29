@@ -2,7 +2,7 @@
 
 # Features
 
-**210 of 224 done**, 9 in preview. The order of work is in the [roadmap](roadmap.md).
+**211 of 226 done**, 10 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -108,7 +108,7 @@
 | Raspberry Pi Pico: build, program and debug the RP2040<br><sub>Projects of the pico-sdk and a starter: build, choice of the board, registers, and upload over USB with picotool, which is installed with the SDK. A Pico with a J-Link passed the checks of `test-board` on Windows and macOS, where the upload over USB was tried too. On Windows it needs no driver. Both cores are debugged together. The Debug Probe is not supported yet</sub> | [● Done](../apps/cli/tests/starters.rs) | More hardware |
 | Raspberry Pi Pico 2: build, program and debug the RP2350<br><sub>Built for pico2 and pico2_w, also on Windows. Not tried on a board yet</sub> | ◐ Preview | More hardware |
 | Share an ST-LINK with other ST programs<br><sub>Through ST's ST-LINK server, which is installed from the window. On a NUCLEO-F401RE with macOS, all checks of `test-board` passed through it, STM32CubeProgrammer read the chip beside Blinkwright, and a breakpoint worked beside a program that was there first. The checks passed also on a NUCLEO-C5A3ZG with an STLINK-V3. Not tried on Windows and Linux</sub> | [● Done](../crates/probe-stlink/src/lib.rs) | More hardware |
-| Both cores of an RP2040 in one session<br><sub>With a J-Link. They halt and run together, and each can be looked at and stepped. Tested on a Raspberry Pi Pico with macOS. Chips with a program for each core, such as the nRF5340, are not supported yet</sub> | [● Done](../crates/probe/src/pair.rs) | More hardware |
+| Both cores of an RP2040 in one session<br><sub>With a J-Link. They halt and run together, and each can be looked at and stepped. Tested on a Raspberry Pi Pico with macOS, and on a Raspberry Pi 4 with Linux. Chips with a program for each core, such as the nRF5340, are not supported yet</sub> | [● Done](../crates/probe/src/pair.rs) | More hardware |
 | RISC-V chips besides those of Espressif | ○ Planned | More hardware |
 
 ## Nordic, ESP32 and Zephyr
@@ -140,7 +140,7 @@
 | Find the modules of Zephyr that a project needs, and install a missing one with a button<br><sub>One module installation per workspace at a time. Finds those requested in prj.conf and those that the last build missed. SEGGER and MCUboot were installed with west on macOS, in the window and on the command line, and then built. An installation that was killed begins anew: `a_killed_installation_is_missing_and_begins_anew`</sub> | [● Done](../crates/tools/src/modules.rs) | Zephyr without a second IDE |
 | Start a project from a sample of Zephyr or of the nRF Connect SDK<br><sub>Those for the chosen board first. The Bluetooth UART sample was built for the nRF54L15-DK, not run on it</sub> | [● Done](../crates/client/src/samples.rs) | Zephyr without a second IDE |
 | Zephyr: update a device over its serial port with MCUmgr, without a probe<br><sub>Also prepares a project for it. Tested on an nRF52-DK and an nRF54L15-DK with the nRF Connect SDK 3.4.2: updated, went back, kept the new program, and was cut off in the middle</sub> | [● Done](../crates/mcumgr/tests/zephyr.rs) | Zephyr without a second IDE |
-| Zephyr: update a device over Bluetooth<br><sub>Tested on an nRF52-DK and an nRF54L15-DK with macOS: updated, went back, was stopped and went on, and was restarted in the middle. The same with Windows, and with Linux in a virtual machine, where one board was the radio for the other. A paired device was tried only with Windows, on an nRF52-DK</sub> | ◐ Preview | Zephyr without a second IDE |
+| Zephyr: update a device over Bluetooth<br><sub>Tested on an nRF52-DK and an nRF54L15-DK with macOS: updated, went back, was stopped and went on, and was restarted in the middle. The same with Windows, and with Linux in a virtual machine, where one board was the radio for the other. On a Raspberry Pi 4 with its own radio, an nRF54L15-DK was updated. A paired device was tried only with Windows, on an nRF52-DK</sub> | ◐ Preview | Zephyr without a second IDE |
 | Zephyr: write tests and run them with Twister on an emulated board<br><sub>Leads to the line that failed. Tried with Zephyr 4.5.1 and the nRF Connect SDK 3.4.2 and 2.9.1 on macOS. Not tried on Windows and Linux</sub> | [● Done](../crates/engine/tests/twister.rs) | Zephyr without a second IDE |
 | Zephyr: run tests with Twister on a real board<br><sub>On the board of the project, through its debug probe and serial port. Tested on an nRF52-DK and an nRF54L15-DK with the nRF Connect SDK 3.4.2 on macOS. Needs Zephyr 4.4 or newer, and not for an ESP32 yet</sub> | [● Done](../crates/project/src/zephyr/twister.rs) | Zephyr without a second IDE |
 | ESP32: program through USB or a serial port<br><sub>Through Espressif's own tools. Tested on an ESP32-C6 both ways, on an original ESP32 through its serial port, and on an emulated ESP32-C3</sub> | [● Done](../crates/engine/tests/esp.rs) | Nordic, ESP32 and Zephyr |
@@ -202,7 +202,7 @@
 
 ## Build and flash
 
-58 of 61 done
+59 of 62 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -246,6 +246,7 @@
 | Open CubeMX and other project formats as text or in a registered tool<br><sub>CubeMX is found by itself. For others the system decides, or the user chooses an application for each kind of file</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Build and projects |
 | Run external static analysis with MISRA C and other safety rule profiles<br><sub>clang-tidy for all own files of the last build, with findings in the list of problems, on the command line and over MCP. The GCC analyzer for STM32 starters. With Cppcheck, 157 of the 201 rules of MISRA C:2025, or 158 of those of 2012 and 2023, some only in part. Off until the project switches it on. The project chooses the edition and the rules. This is no proof that a program follows MISRA C</sub> | [● Done](../apps/cli/tests/starters.rs) | Build and projects |
 | New project from a chip or a board<br><sub>Welcome screen, searchable targets, compatible applications, destination validation and optional first build. For all other STM32, CubeMX or CubeMX2 creates it, tried for the STM32F411RE and the STM32C5A3ZG on macOS</sub> | [● Done](../apps/cli/tests/starters.rs) | Build and projects |
+| Show the steps of a new project, with their output, and stop them<br><sub>Stopping was tried with STM32CubeMX 6.19 on macOS, Windows and Linux, and the first build with STM32CubeMX and the nRF Connect SDK</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Build and projects |
 | New Zephyr project for any Nordic board of Zephyr<br><sub>An empty program or a blinking light. Built with Zephyr 4.5 on macOS for boards with an nRF51, nRF52, nRF53, nRF54L, nRF54H and nRF91, not run on them. A chip without a board needs a board of your own, which Blinkwright can make</sub> | [● Done](../crates/tools/src/boards.rs) | Targets and project settings |
 | New Zephyr projects for the boards of other manufacturers<br><sub>The same list and generator as for Nordic. Built only for the NUCLEO-F401RE, not run on it. The last page names drivers that the installed Zephyr lacks</sub> | [● Done](../crates/tools/src/boards.rs) | Targets and project settings |
 | STM32 HAL blink starters with pinned CubeF0 and CubeF4 packages<br><sub>Those for the F031K6, F401RE and F446RE ran on their boards: the LED pin changed every 500 ms. Those for the STM32F4 did so with CubeF4 1.28.3. With 1.29.0, the one for the F401RE ran on its board, also with a timer and the serial port</sub> | [● Done](../crates/engine/tests/stm32.rs) | Build and projects |
@@ -300,7 +301,7 @@
 
 ## Application updates
 
-5 of 6 done
+5 of 7 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -309,4 +310,5 @@
 | Replace the window, the command line and the engine together at a restart, and bring the previous version back if the new one does not start, on macOS | [● Done](../crates/engine/src/worker.rs) | Automatic updates |
 | Installer for Windows, without an administrator<br><sub>Installed, started, installed again and removed on a Windows machine of GitHub and on a computer with Windows 11, where it then tested real boards. Not signed yet, so Windows warns</sub> | [● Done](../assets/windows/try-installer.ps1) | Automatic updates |
 | Package for Debian and Ubuntu, with the rules for debug probes<br><sub>Installed, opened from the menu and removed in a clean Ubuntu 24.04 with GNOME, in a virtual machine. It then tested real boards</sub> | [● Done](../assets/linux/try-package.sh) | Automatic updates |
+| Package for Debian and Ubuntu on Arm processors<br><sub>Installed, started and removed in containers with Debian 13, Ubuntu 24.04 and 26.04, on a virtual screen. Used on a Raspberry Pi 4 with its graphics card, and with an STM32, an nRF54L, an ESP32-C6 and an RP2040. ST has no STM32CubeMX for it</sub> | ◐ Preview | Automatic updates |
 | The same on Windows, and on Debian and Ubuntu with the password of the user<br><sub>The signature and the way back are tested. Not tried yet with a published version. On Linux, the previous version does not come back by itself</sub> | ◐ Preview | Automatic updates |

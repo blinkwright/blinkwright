@@ -21,6 +21,8 @@ The program starts with a page that has the logo, what you can do first, and the
 3. Enter a name and choose the parent with **Choose**. The wizard suggests the folder of the last new project. Before the first one, it is the folder around the open project, or `blinkwright_projects` in your home folder, which is then created with the project. The wizard shows the destination before writing. **Advanced** has the build profile, the optimization, the probe and definitions, with defaults that fit. Use **Back** to revise an earlier choice.
 4. Review the build tools and optional debug tools. **Create project** works offline. **Create and build** also compiles when build prerequisites are detected and a target is set. Neither option flashes a device.
 
+While the project is created, the page shows [its steps](decisions.md#53-a-new-project-shows-its-steps) and how long each took. **Details** has the output of the programs. **Stop** ends them and removes the folder that is not finished. During the first build, **Show the project** closes the page and the build goes on, and **Stop the build** keeps the project.
+
 In Edit, **Upload** saves changes, builds the project and starts the program on the chip without a debug session. It uses the same operation as `blinkwright flash`.
 
 To capture the six onboarding screens with the native renderer on macOS, use a fresh output directory. Set `BLINKWRIGHT_COMPACT=1` for the minimum window size. The run checks the wizard steps and exits without creating firmware.
@@ -146,6 +148,7 @@ MCP has `find_cube_chips`, and `chip` in `create_project`.
 - STM32CubeMX needs ST's package for the family. Blinkwright neither downloads nor accepts it for you: install it in CubeMX under *Help → Manage embedded software packages*. The window creates the project only when the package is there, and its last page has a button that opens CubeMX. The command line and MCP create a project with only the `.ioc` file without it, and the code is [generated later](#generating-the-code-again).
 - The very first start of STM32CubeMX can take a minute, because it downloads its lists. On Linux it needs a desktop, also without its window.
 - STM32CubeMX2 offers the chips and boards whose packages are installed in it. Install more in its window.
+- ST has neither program for Linux on Arm, so Blinkwright does not offer them there. Generate the code on another computer, with the toolchain CMake, and open its folder. Or begin with a HAL project, which needs no CubeMX.
 - For chips with a Cortex-M7, M33 or M55 or with two cores, STM32CubeMX asks something in its window. Create the project there with the toolchain CMake, and open its folder. Blinkwright says so before it starts.
 - That a chip is in this list does not mean that it was tested. [hardware.md](hardware.md) has those that were.
 
@@ -345,6 +348,14 @@ The last page of a new project lists what the board needs, with sizes. **Install
 On the command line, `blinkwright install --board nucleo-f446re` does the same. It leaves out STM32CubeProgrammer until you accept its licence: read it with `blinkwright install st-programmer`, and add `--accept-licence`. An assistant cannot accept it over MCP.
 
 `blinkwright install --board emulator` installs all missing managed packages for that starter. The command prints a fresh check. An empty managed list downloads nothing. The report can still show missing external dependencies. `starters --board ID --json` includes the managed package ID, source URL and SHA-256 digest.
+
+### Linux on Arm
+
+On a computer with Linux and an Arm processor, Blinkwright installs the same compilers, CMake, Ninja and SDKs. Three things differ:
+
+- **clangd** comes from the system. **Install** in *Settings → Tools*, or `blinkwright install clangd`, runs `apt`, which asks for your password.
+- **STM32CubeProgrammer**, for an ST-LINK, comes from [the website of ST](https://www.st.com/en/development-tools/stm32cubeprog.html), which asks for an account. Get *Linux Arm*, version 2.23 or newer, and install the package in it with `apt`. Blinkwright then finds it.
+- **STM32CubeMX and STM32CubeMX2** do not exist for it, see [Any STM32 with CubeMX](#any-stm32-with-cubemx).
 
 ### Zephyr and ESP-IDF
 
@@ -671,6 +682,8 @@ To capture the tests of a Zephyr project, use `BLINKWRIGHT_TESTS=1`. It runs the
 To capture the arrows, the lists of functions, names and callers, and the message about long paths, use `BLINKWRIGHT_NAMES=main` with the name of a function. `BLINKWRIGHT_FIND=1` shows the frameworks and looks for the connected boards in a new project. Neither changes anything.
 
 To capture the last page of a new HAL project, use `BLINKWRIGHT_HAL=nucleo-f401re` with the name of a board. Nothing is installed.
+
+To capture the steps of a new project, use `BLINKWRIGHT_MAKING=STM32F072RBTx` with a chip of STM32CubeMX, or the name of a board. It creates the project beside the open one and builds it, so use a copy in an empty folder.
 
 To capture the version of ST's drivers, use `BLINKWRIGHT_DRIVERS=1.29.0` with another version. This changes the drivers of the project and builds it, so use a new project for it.
 
@@ -1140,7 +1153,7 @@ If you write a program with the debug probe while an update is on trial or waiti
 
 `--port` and `--baud` choose the serial port. Without them, it is that of the project or the only one on USB. If the port is open in Blinkwright, it is closed meanwhile and opened again. `blinkwright cancel-build` stops an update before the device restarts. The board needs `zephyr,uart-mcumgr` in its devicetree, which says on which port the device listens.
 
-For updates over Bluetooth, the program must already let others connect: it needs `CONFIG_BT_PERIPHERAL=y`, and code that makes it visible, also again after each connection. Zephyr's sample `peripheral_nus` does so only once after its start, and is then found no more until the next one. `prepare --bluetooth` adds the rest. Anybody near can then send a program that is signed with the right key, so [make one of your own](#programs-of-a-build-and-who-can-update-a-device). `--bluetooth` also works with `images device`. If the update is cut off, the old program stays, and the next `send` goes on from there unless the device was restarted. 170 kB take about half a minute. A program with `CONFIG_BT_SMP=y` answers only after pairing in the settings of the system. It also needs `CONFIG_SETTINGS=y`, `CONFIG_BT_SETTINGS=y` and a call of `settings_load()` after `bt_enable()`. Else it forgets the pairing at each restart, also at that of the update: Blinkwright then cannot ask which program runs, and does not confirm it. Paired devices were tried only with Windows.
+For updates over Bluetooth, the program must already let others connect: it needs `CONFIG_BT_PERIPHERAL=y`, and code that makes it visible, also again after each connection. Zephyr's sample `peripheral_nus` does so only once after its start, and is then found no more until the next one. `prepare --bluetooth` adds the rest. Anybody near can then send a program that is signed with the right key, so [make one of your own](#programs-of-a-build-and-who-can-update-a-device). `--bluetooth` also works with `images device`. If the connection is lost, Blinkwright connects again and goes on from there. If that fails five times in a row, the old program stays, and the next `send` goes on unless the device was restarted. 170 kB take about half a minute. If it is lost often, as with a computer that uses one radio for Wi-Fi and Bluetooth, choose `prepare --bluetooth` again, build, and write the program once with a probe: 0.5.0 and older did not add the two options with `TIMEOUT=400`. A program with `CONFIG_BT_SMP=y` answers only after pairing in the settings of the system. It also needs `CONFIG_SETTINGS=y`, `CONFIG_BT_SETTINGS=y` and a call of `settings_load()` after `bt_enable()`. Else it forgets the pairing at each restart, also at that of the update: Blinkwright then cannot ask which program runs, and does not confirm it. Paired devices were tried only with Windows.
 
 macOS asks once whether Blinkwright may use Bluetooth. A terminal often has no such permission, and then `blinkwright` says so. Open the project in the window, and the command line uses the permission of the window.
 
@@ -1201,7 +1214,7 @@ A J-Link debugs both cores in one session, without a setting. They halt and run 
 
 If the second core cannot be reached, the first one is debugged alone, and the output tells why. To debug only the second one, set `target.chip` to `RP2040_M0_1` and attach to the running program.
 
-Debugging and writing through a J-Link and the upload over USB were tried with a Raspberry Pi Pico on Windows and macOS, both cores only on macOS. The RP2350 was not tried.
+Debugging and writing through a J-Link and the upload over USB were tried with a Raspberry Pi Pico on Windows and macOS, both cores only on macOS, and all of it on a Raspberry Pi 4 with Linux. The RP2350 was not tried.
 
 ### Building with LLVM
 

@@ -257,8 +257,10 @@ const OVER_SERIAL: [&str; 3] = [
     "CONFIG_MCUMGR_TRANSPORT_UART=y",
 ];
 /// With large packets: the usual ones do not even carry the first command.
-/// The last asks for a faster connection during an update.
-const OVER_BLUETOOTH: [&str; 7] = [
+/// The one with `CONTROL=y` asks for a faster connection during an update. The
+/// last two are 4 s: with the 0.42 s of Zephyr, a computer whose Wi-Fi uses the
+/// same radio, such as a Raspberry Pi, loses the connection again and again.
+const OVER_BLUETOOTH: [&str; 9] = [
     "CONFIG_MCUMGR_TRANSPORT_BT=y",
     "CONFIG_MCUMGR_GRP_OS_MCUMGR_PARAMS=y",
     "CONFIG_MCUMGR_TRANSPORT_NETBUF_SIZE=512",
@@ -266,8 +268,10 @@ const OVER_BLUETOOTH: [&str; 7] = [
     "CONFIG_BT_BUF_ACL_RX_SIZE=502",
     "CONFIG_BT_BUF_ACL_TX_SIZE=502",
     "CONFIG_MCUMGR_TRANSPORT_BT_CONN_PARAM_CONTROL=y",
+    "CONFIG_BT_PERIPHERAL_PREF_TIMEOUT=400",
+    "CONFIG_MCUMGR_TRANSPORT_BT_CONN_PARAM_CONTROL_TIMEOUT=400",
 ];
-/// Together with the one before, an nRF54L15 took 170 kB in 25 s instead of 57.
+/// Together with the faster connection, an nRF54L15 took 170 kB in 25 s instead of 57.
 /// Chips whose radio is not driven by Zephyr itself refuse this option.
 const LARGE_PACKETS: &str = "CONFIG_BT_CTLR_DATA_LENGTH_MAX=251";
 const WITH_MCUBOOT: &str = "SB_CONFIG_BOOTLOADER_MCUBOOT=y";
@@ -397,6 +401,8 @@ mod tests {
         assert!(text.starts_with(own) && !text.contains("UART"), "{text}");
         assert_eq!(text.matches("CONFIG_BT_L2CAP_TX_MTU").count(), 1);
         assert!(!text.contains(LARGE_PACKETS));
+        // A radio that is shared with Wi-Fi is silent for longer than 0.42 s.
+        assert!(text.contains("_PREF_TIMEOUT=400") && text.contains("_CONTROL_TIMEOUT=400"));
         let mut nordic = project.clone();
         nordic.target.board = "nrf52dk/nrf52832".into();
         assert_eq!(take_updates(&folder, &nordic, true).unwrap(), ["prj.conf"]);

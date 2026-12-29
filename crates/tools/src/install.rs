@@ -282,8 +282,11 @@ fn package(tool: Tool, os: &str, arch: &str) -> Option<Download> {
             270_354,
             "e52f0bdef9dfb1003229dbd6508a508c4073fd017247002adc66e5e806cb0391",
         ),
+        // From Debian and Ubuntu, because the clangd project has none for Arm
+        // computers with Linux. See `linux`.
+        (Tool::Clangd, "linux", "aarch64") => ("clangd", "", tool.website(), 0, ""),
         // One package for both kinds of Mac. There is none for Arm computers
-        // with Linux or Windows; their package managers have clangd.
+        // with Windows.
         (Tool::Clangd, "macos", _) => (
             "clangd-23.1.0",
             "bin",
@@ -305,8 +308,8 @@ fn package(tool: Tool, os: &str, arch: &str) -> Option<Download> {
             29_690_805,
             "23412a240756a162e7b98a282f36aa2a23a88db5ce16a0cbc4fef7253768c810",
         ),
-        // The same packages that ST's own `cube` command installs. There is none for
-        // Linux on Arm.
+        // The same packages that ST's own `cube` command installs. For Linux on
+        // Arm, ST has only a package of Debian, behind a login on its website.
         (Tool::StProgrammer, "macos", "aarch64") => (
             "stm32-programmer-2.24.0",
             "bin",
@@ -442,6 +445,21 @@ pub fn licence(tool: Tool) -> Option<&'static str> {
     }
 }
 
+/// What to do if Blinkwright has no download of a tool for this computer.
+pub fn from_its_website(tool: Tool) -> String {
+    let website = tool.website();
+    match tool {
+        Tool::StProgrammer if is_linux_on_arm() => {
+            format!("Get “Linux Arm” from {website}, and install the package in it")
+        }
+        _ => format!("Get it from {website}"),
+    }
+}
+
+fn is_linux_on_arm() -> bool {
+    (env::consts::OS, env::consts::ARCH) == ("linux", "aarch64")
+}
+
 /// Its name on the command line, for those with a licence.
 pub fn licensed_name(tool: Tool) -> &'static str {
     match tool {
@@ -482,6 +500,11 @@ fn read_licence(package: &[u8]) -> io::Result<String> {
     Ok(text)
 }
 
+/// Whether the package manager of the system installs it, not Blinkwright.
+pub(crate) fn is_from_system(tool: Tool, os: &str, arch: &str) -> bool {
+    (tool, os, arch) == (Tool::Clangd, "linux", "aarch64")
+}
+
 /// Downloads and unpacks a tool. `progress` gets the number of bytes so far,
 /// and stops the download by returning false. `accepted` is true if the user
 /// has accepted its [`licence`]. Nobody else can.
@@ -490,8 +513,7 @@ pub fn install(
     accepted: bool,
     progress: impl FnMut(u64) -> bool,
 ) -> io::Result<PathBuf> {
-    let download =
-        download(tool).ok_or_else(|| io::Error::other("there is no package for this computer"))?;
+    let download = download(tool).ok_or_else(|| io::Error::other(from_its_website(tool)))?;
     if let Some(licence) = licence(tool).filter(|_| !accepted) {
         return Err(io::Error::other(format!(
             "its licence ({licence}) was not accepted. Read and accept it in Settings → Tools, or \
@@ -504,6 +526,7 @@ pub fn install(
         Tool::Zephyr | Tool::EspIdf => platforms::set_up(&tools, tool, progress),
         Tool::EspEmulator => linux::install_emulator(&tools, progress),
         Tool::ProbeRules => linux::install_rules(),
+        Tool::Clangd if tool.may_ask_for_password() => linux::install_clangd(),
         _ => install_into(&tools, tool, &download, env::consts::EXE_SUFFIX, progress),
     }?;
     crate::choice::forget(tool)?;
@@ -972,6 +995,13 @@ mod tests {
     };
 
     #[test]
+    fn tells_where_to_get_what_it_cannot_download() {
+        let way = from_its_website(Tool::StProgrammer);
+        assert!(way.contains(Tool::StProgrammer.website()), "{way}");
+        assert_eq!(way.contains("Linux Arm"), is_linux_on_arm());
+    }
+
+    #[test]
     fn exclusive_install_rolls_back_and_recovers_after_interruption() {
         let root = env::temp_dir().join(format!("blinkwright-install-{}", std::process::id()));
         fs::create_dir(&root).unwrap();
@@ -1019,6 +1049,9 @@ mod tests {
         if download(Tool::StProgrammer).is_some() {
             let error = install(Tool::StProgrammer, false, |_| panic!()).unwrap_err();
             assert!(error.to_string().contains("--accept-licence"), "{error}");
+        } else {
+            let error = install(Tool::StProgrammer, true, |_| panic!()).unwrap_err();
+            assert!(error.to_string().contains("www.st.com"), "{error}");
         }
         assert!(licence_text(Tool::Ninja).is_err());
     }
@@ -1132,6 +1165,10 @@ mod tests {
                     .chain([Tool::StProgrammer, Tool::StlinkServer])
                 {
                     let found = package(tool, os, arch);
+                    if is_from_system(tool, os, arch) {
+                        assert_eq!(found.unwrap().size, 0);
+                        continue;
+                    }
                     let expected = match tool {
                         Tool::Clangd => arch == "x86_64" || os == "macos",
                         Tool::StProgrammer | Tool::StlinkServer => {
@@ -1190,6 +1227,9 @@ mod tests {
                     let Some(download) = package(tool, os, arch) else {
                         continue;
                     };
+                    if is_from_system(tool, os, arch) {
+                        continue;
+                    }
                     let place = folder.join(format!("{os}-{arch}"));
                     let program = install_into(&place, tool, &download, suffix, |_| true);
                     let program = program.unwrap_or_else(|e| panic!("{}: {e}", download.url));

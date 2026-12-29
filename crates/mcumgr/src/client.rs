@@ -25,6 +25,8 @@ const SMALLEST: usize = 100;
 const USUAL: usize = 252;
 /// One lost byte should not cost more than this.
 const LARGEST: usize = 4096;
+/// How often an upload connects again without any progress in between.
+const CUTS: u32 = 5;
 /// "The version of the protocol is too new."
 const TOO_NEW: u64 = 13;
 
@@ -194,7 +196,7 @@ impl<T: Transport> Client<T> {
         let data = image.bytes();
         let whole = Sha256::digest(data);
         let mut room = self.room()?;
-        let (mut offset, mut lost, mut setbacks) = (0, 0, 0);
+        let (mut offset, mut lost, mut setbacks, mut cuts) = (0, 0, 0, 0);
         while offset < data.len() {
             if progress(offset).is_break() {
                 return Err(Error::Cancelled { restarted: false });
@@ -207,6 +209,15 @@ impl<T: Transport> Client<T> {
                     continue;
                 }
                 Err(Error::NoAnswer { .. }) if offset > 0 => return Err(stopped(offset, data)),
+                // A radio that is shared with Wi-Fi loses the connection now and then.
+                Err(Error::Connection(_)) if cuts < CUTS => {
+                    cuts += 1;
+                    match self.take_up(image, &whole, room) {
+                        Err(Error::Connection(_)) => {}
+                        next => offset = next?,
+                    }
+                    continue;
+                }
                 next => next?,
             };
             // The device forgets the upload with its last piece. If that
@@ -215,7 +226,7 @@ impl<T: Transport> Client<T> {
                 break;
             }
             if next > offset {
-                lost = 0;
+                (lost, cuts) = (0, 0);
             } else {
                 lost += 1;
             }
@@ -228,6 +239,16 @@ impl<T: Transport> Client<T> {
         // Too late to cancel.
         let _ = progress(data.len());
         Ok(())
+    }
+
+    /// Connects again, and returns where the device wants to go on.
+    fn take_up(&mut self, image: &Image, whole: &[u8], room: usize) -> Result<usize> {
+        self.reopen()?;
+        // With the last piece it has forgotten the upload, and would begin again.
+        match self.has(image)? {
+            true => Ok(image.bytes().len()),
+            false => self.send_piece(image.bytes(), whole, 0, room),
+        }
     }
 
     fn has(&mut self, image: &Image) -> Result<bool> {

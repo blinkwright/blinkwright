@@ -12,6 +12,7 @@ api.workspace = true
 engine.workspace = true
 interprocess.workspace = true
 project.workspace = true
+storage.workspace = true
 regex.workspace = true
 roxmltree.workspace = true
 serde.workspace = true

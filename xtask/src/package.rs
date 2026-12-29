@@ -29,11 +29,11 @@ pub fn run(root: &Path, option: Option<&str>) -> Result<String, String> {
             macos::make
         }
         ("windows", "x86_64") => windows::make,
-        ("linux", "x86_64") => linux::make,
+        ("linux", "x86_64" | "aarch64") => linux::make,
         _ => {
             return Err(
-                "Packages can be made on a Mac with Apple Silicon, and on Windows and Linux \
-                 with a 64-bit processor of Intel or AMD."
+                "Packages can be made on a Mac with Apple Silicon, on Windows with a 64-bit \
+                 processor of Intel or AMD, and on Linux with one of these or of Arm."
                     .into(),
             );
         }

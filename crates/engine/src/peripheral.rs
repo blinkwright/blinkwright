@@ -101,8 +101,8 @@ fn file(folder: &Path, project: &Project) -> Result<PathBuf> {
             target.chip
         )),
         None => error(format!(
-            "there is no description of the registers of {}. For an STM32, it comes with \
-             STM32CubeProgrammer and with STM32CubeIDE. For others, name an SVD file in the project settings",
+            "Blinkwright cannot download a description of the registers of {}. If its manufacturer \
+             has an SVD file, name it as Register description in the project settings",
             target.chip
         )),
     }

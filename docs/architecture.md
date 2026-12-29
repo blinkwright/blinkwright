@@ -78,7 +78,7 @@ blinkwright/
   xtask/               Development tasks, such as `cargo xtask check` and `package`
 ```
 
-`crates/client` joins the lists of boards with what is installed: `setup.rs` finds a target and what it lacks, `sdk.rs` the versions of Zephyr that can build for it. The window, the command line and MCP all ask there. `cargo xtask boards` writes the lists in `crates/tools/data` with `crates/client/examples/boards.rs`, so that they are read in the same way as an installed SDK. `cube.txt` beside them has the versions of ST's drivers, from `xtask/src/st_versions.rs`.
+`crates/client` joins the lists of boards with what is installed: `setup.rs` finds a target and what it lacks, `sdk.rs` the versions of Zephyr that can build for it. The window, the command line and MCP all ask there. What takes long, such as STM32CubeMX, tells a `Follower` which part begins and what the program says, and asks it whether to stop. `cargo xtask boards` writes the lists in `crates/tools/data` with `crates/client/examples/boards.rs`, so that they are read in the same way as an installed SDK. `cube.txt` beside them has the versions of ST's drivers, from `xtask/src/st_versions.rs`. `crates/tools/src/kept.rs` keeps what was read from an SDK until it changes.
 
 ### Dependency rules
 
@@ -132,7 +132,7 @@ The driver switches off automatic firmware updates, so connecting never changes 
 | To add | You write | Recompile? |
 | --- | --- | --- |
 | A chip in a supported family | Nothing. Name the chip in the project | No |
-| Peripheral registers | Name an SVD file in the project. Those of STM32CubeIDE are found by themselves, and those of Nordic are downloaded at the first use | No |
+| Peripheral registers | Name an SVD file in the project. Those of the tools of ST and of the Pico SDK are found by themselves. Those of Nordic, Espressif and ST are downloaded at the first use, see [decision 54](decisions.md#54-descriptions-of-the-registers-of-st) | No |
 | A board | A short TOML file: chip, probe, clock, SWO pin | No |
 | A probe | One crate. Memory access alone is enough to start | Yes |
 | Flash for a new STM32 family | Nothing. SEGGER's and ST's libraries include it | No |
@@ -149,7 +149,7 @@ Every backend must pass the same checks: `blinkwright test-board`, on the emulat
 
 Third-party plugins come later, as separate processes that speak a documented protocol. Rust has no stable binary interface, so loading plugin libraries directly would break with each compiler release.
 
-Vendor packs and SVD files are downloaded from the vendor when needed. They are not part of this repository.
+Vendor packs and SVD files are downloaded from the vendor when needed, and the few SVD files that no vendor offers by itself from [chip-files](decisions.md#54-descriptions-of-the-registers-of-st). They are not part of this repository.
 
 ## 5. Engine API
 

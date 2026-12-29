@@ -9,7 +9,7 @@ use std::{
     process::{Command, Stdio},
 };
 
-use crate::{EspIdf, esp_idf, install, is_in_path, platforms};
+use crate::{EspIdf, Tool, esp_idf, install, is_in_path, platforms};
 
 pub(crate) const RULES: &str = "70-blinkwright-probes.rules";
 const RULES_TEXT: &str = include_str!("../../../assets/linux/70-blinkwright-probes.rules");
@@ -33,6 +33,26 @@ const LIBRARIES: [(&str, &str); 4] = [
     ("libpixman-1.so.0", "libpixman-1-0"),
     ("libgcrypt.so.20", "libgcrypt20"),
 ];
+
+/// Where Debian and Ubuntu write down the files of each installed package.
+const PACKAGE_LISTS: &str = "/var/lib/dpkg/info";
+
+/// The folder with STM32CubeProgrammer, if it was installed as a package. ST
+/// has one for Linux on Arm, and does not document where it puts the program.
+pub(crate) fn programmer_of_system() -> Option<PathBuf> {
+    cfg!(target_os = "linux").then(|| programmer_in(Path::new(PACKAGE_LISTS)))?
+}
+
+fn programmer_in(lists: &Path) -> Option<PathBuf> {
+    let mut lists = crate::children(lists, "stm32cubeprog").into_iter();
+    lists.find_map(|list| {
+        let is_list = list.extension().is_some_and(|kind| kind == "list");
+        let text = fs::read_to_string(list).ok().filter(|_| is_list)?;
+        let mut files = text.lines().map(Path::new);
+        let program = files.find(|file| file.ends_with("STM32_Programmer_CLI"))?;
+        Some(program.parent()?.to_owned())
+    })
+}
 
 /// The rules of Blinkwright, if they are installed and not of an older version.
 pub(crate) fn rules() -> Option<PathBuf> {
@@ -103,6 +123,18 @@ fn missing_packages(libraries: &str) -> Vec<&'static str> {
 pub(crate) fn install_rules() -> io::Result<PathBuf> {
     as_administrator(&["/bin/sh", "-c", WRITE_RULES], RULES_TEXT.as_bytes())?;
     rules().ok_or_else(|| io::Error::other("the rules are not where they should be. Try again"))
+}
+
+/// The clangd project has no package for Linux on Arm.
+pub(crate) fn install_clangd() -> io::Result<PathBuf> {
+    if !is_in_path("apt-get") {
+        return Err(io::Error::other(
+            "install clangd with the package manager of your Linux, and search again",
+        ));
+    }
+    as_administrator(&["apt-get", "install", "-y", "-q", "clangd"], b"")?;
+    crate::find(Tool::Clangd, None)
+        .ok_or_else(|| io::Error::other("it is not where it should be. Search again"))
 }
 
 /// First the libraries, because Espressif's program deletes an emulator that
@@ -233,6 +265,23 @@ mod tests {
         assert_eq!(missing_packages(&other), ["libsdl2-2.0-0", "libslirp0"]);
         // A system that does not tell is not asked for a password.
         assert!(missing_packages("").is_empty());
+    }
+
+    /// Windows has no files with a colon in their name.
+    #[cfg(unix)]
+    #[test]
+    fn finds_the_programmer_in_the_package_of_st() {
+        let name = format!("blinkwright-dpkg-{}", std::process::id());
+        let folder = std::env::temp_dir().join(name);
+        fs::create_dir_all(&folder).unwrap();
+        assert_eq!(programmer_in(&folder), None);
+        let files = "/.\n/opt/st\n/opt/st/bin/STM32_Programmer_CLI\n/opt/st/lib/a.so\n";
+        fs::write(folder.join("stm32cubeprogrammer.md5sums"), files).unwrap();
+        fs::write(folder.join("other.list"), files).unwrap();
+        assert_eq!(programmer_in(&folder), None);
+        fs::write(folder.join("stm32cubeprogrammer:arm64.list"), files).unwrap();
+        assert_eq!(programmer_in(&folder), Some("/opt/st/bin".into()));
+        fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]

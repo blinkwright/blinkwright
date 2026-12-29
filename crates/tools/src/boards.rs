@@ -2,17 +2,21 @@
 //! text: `west` needs some seconds for the same list.
 
 use std::{
+    cell::LazyCell,
     collections::HashMap,
     fs,
     path::{Path, PathBuf},
+    thread,
 };
 
 use serde::Serialize;
 
-use crate::{family, maker, read_sdk_metadata};
+use crate::{Kept, at_once, family, maker, read_sdk_metadata};
 
 const MOST_FOLDERS: usize = 4096;
 const MOST_FILES: usize = 64;
+/// A shorter name would fit chips that have nothing to do with it.
+const SHORTEST_CHIP: usize = 5;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct ZephyrBoard {
@@ -45,7 +49,7 @@ impl ZephyrBoard {
         // `stm32f407xx` stands for all packages and sizes.
         let soc = self.soc.trim_end_matches('x');
         let rest = chip.get(..soc.len()).zip(chip.get(soc.len()..));
-        let Some((start, rest)) = rest.filter(|_| soc.len() >= 5) else {
+        let Some((start, rest)) = rest.filter(|_| soc.len() >= SHORTEST_CHIP) else {
             return false;
         };
         start.eq_ignore_ascii_case(soc) && !rest.starts_with('-')
@@ -61,6 +65,28 @@ impl ZephyrBoard {
     }
 }
 
+/// Counts the boards with a chip as [`ZephyrBoard::has_chip`] does, but quickly
+/// for the many thousand chips that a probe knows.
+pub struct Carriers(HashMap<String, usize>);
+
+impl Carriers {
+    pub fn of(boards: &[ZephyrBoard]) -> Self {
+        let mut count = HashMap::new();
+        for board in boards {
+            let soc = board.soc.trim_end_matches('x').to_ascii_lowercase();
+            *count.entry(soc).or_default() += 1;
+        }
+        Self(count)
+    }
+
+    pub fn count(&self, chip: &str) -> usize {
+        let chip = chip.to_ascii_lowercase();
+        let starts = (SHORTEST_CHIP..=chip.len()).filter_map(|end| chip.split_at_checked(end));
+        let starts = starts.filter(|(_, rest)| !rest.starts_with('-'));
+        starts.filter_map(|(soc, _)| self.0.get(soc)).sum()
+    }
+}
+
 /// What `board.yml` tells about one board.
 #[derive(Default)]
 struct Description {
@@ -69,22 +95,30 @@ struct Description {
     socs: Vec<String>,
 }
 
+/// Reads them the first time, and again after the SDK has changed.
 pub fn zephyr_boards(workspace: &Path) -> Vec<ZephyrBoard> {
-    let makers = chip_makers(workspace);
-    let mut boards = Vec::new();
-    let groups = children(&workspace.join("zephyr/boards"));
-    let groups = groups
-        .into_iter()
-        .chain(children(&workspace.join("nrf/boards")));
-    let folders = groups.flat_map(|group| children(&group));
-    for folder in folders.take(MOST_FOLDERS) {
+    static KEPT: Kept<Vec<ZephyrBoard>> = Kept::new();
+    KEPT.get(workspace, || read_boards(workspace))
+}
+
+fn read_boards(workspace: &Path) -> Vec<ZephyrBoard> {
+    let (makers, folders) = thread::scope(|scope| {
+        let makers = scope.spawn(|| chip_makers(workspace));
+        let groups = ["zephyr/boards", "nrf/boards"].map(|name| children(&workspace.join(name)));
+        let mut folders = at_once(&groups.concat(), |group| children(group)).concat();
+        folders.truncate(MOST_FOLDERS);
+        (makers.join().unwrap_or_default(), folders)
+    });
+    let boards = at_once(&folders, |folder| {
         let vendor = folder.parent().and_then(Path::file_name);
         let vendor = vendor.unwrap_or_default().to_string_lossy();
-        for mut board in in_folder(&folder, &makers) {
+        let mut boards = in_folder(folder, &makers);
+        for board in &mut boards {
             board.vendor = vendor.to_string();
-            boards.push(board);
         }
-    }
+        boards
+    });
+    let mut boards = boards.concat();
     boards.sort_by(|a, b| a.id.cmp(&b.id));
     boards.dedup_by(|a, b| a.id == b.id);
     boards
@@ -119,33 +153,36 @@ fn children(folder: &Path) -> Vec<PathBuf> {
 }
 
 fn in_folder(folder: &Path, makers: &HashMap<String, String>) -> Vec<ZephyrBoard> {
-    let described = read_sdk_metadata(&folder.join("board.yml"));
-    let described = described
-        .map(|text| descriptions(&text))
-        .unwrap_or_default();
     let entries = fs::read_dir(folder).into_iter().flatten().flatten();
     let files: Vec<_> = entries.map(|e| e.path()).take(MOST_FILES).collect();
     let has = |file: &Path, kinds: &[&str]| {
         let kind = file.extension().and_then(|kind| kind.to_str());
         kind.is_some_and(|kind| kinds.contains(&kind))
     };
+    if !files.iter().any(|file| has(file, &["yaml", "yml"])) {
+        return Vec::new();
+    }
+    let described = read_sdk_metadata(&folder.join("board.yml"));
+    let described = described
+        .map(|text| descriptions(&text))
+        .unwrap_or_default();
     let mut boards: Vec<_> = files
         .iter()
         .filter(|file| has(file, &["yaml", "yml"]))
         .filter_map(|file| board(&read_sdk_metadata(file)?, &described, makers))
         .collect();
-    if !boards.is_empty() {
+    let any_led = LazyCell::new(|| {
         let mut sources = files.iter().filter(|file| has(file, &["dts", "dtsi"]));
-        let any_led = sources.any(|file| names_light(file, folder, 0));
-        for board in &mut boards {
-            // Of a Pico, the variant W has no light at a pin.
-            let own = folder.join(board.id.replace('/', "_") + ".dts");
-            board.has_led = match own.is_file() {
-                true => names_light(&own, folder, 0),
-                false => any_led,
-            };
-            board.folder = folder.to_owned();
-        }
+        sources.any(|file| names_light(file, folder, 0))
+    });
+    for board in &mut boards {
+        // Of a Pico, the variant W has no light at a pin.
+        let own = folder.join(board.id.replace('/', "_") + ".dts");
+        board.has_led = match files.contains(&own) || own.is_file() {
+            true => names_light(&own, folder, 0),
+            false => *any_led,
+        };
+        board.folder = folder.to_owned();
     }
     boards
 }
@@ -270,29 +307,33 @@ fn chip_makers(workspace: &Path) -> HashMap<String, String> {
         let mut lines = names.lines().filter_map(|line| line.split_once('\t'));
         lines.find(|(own, _)| *own == short).map(|(_, long)| long)
     };
-    let mut makers = HashMap::new();
-    for folder in children(&zephyr.join("soc")) {
+    let of_one = |folder: &PathBuf| {
         let short = folder.file_name().unwrap_or_default().to_string_lossy();
         let mut name = maker(&short);
         if name == short {
             name = maker(long_name(&short).unwrap_or(&short));
         }
-        for file in descriptions_of_chips(&folder, 3) {
+        let mut makers = Vec::new();
+        for file in descriptions_of_chips(folder, 3) {
             let text = read_sdk_metadata(&file).unwrap_or_default();
             let lines = text.lines().map(str::trim);
             let socs = lines.filter_map(|line| line.strip_prefix("- name:"));
             makers.extend(socs.map(|soc| (soc.trim().to_owned(), name.clone())));
         }
-    }
-    makers
+        makers
+    };
+    let makers = at_once(&children(&zephyr.join("soc")), of_one);
+    makers.into_iter().flatten().collect()
 }
 
 fn descriptions_of_chips(folder: &Path, depth: u32) -> Vec<PathBuf> {
-    let own = folder.join("soc.yml");
-    let mut files: Vec<_> = own.is_file().then_some(own).into_iter().collect();
-    if depth > 0 {
-        for child in children(folder) {
-            files.extend(descriptions_of_chips(&child, depth - 1));
+    let mut files = Vec::new();
+    for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
+        let is_folder = entry.file_type().is_ok_and(|kind| kind.is_dir());
+        if is_folder && depth > 0 {
+            files.extend(descriptions_of_chips(&entry.path(), depth - 1));
+        } else if !is_folder && entry.file_name() == "soc.yml" {
+            files.push(entry.path());
         }
     }
     files
@@ -301,6 +342,37 @@ fn descriptions_of_chips(folder: &Path, depth: u32) -> Vec<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn counts_the_boards_as_each_of_them_says() {
+        let boards: Vec<_> = crate::known_boards()
+            .iter()
+            .map(|one| one.board.clone())
+            .collect();
+        let carriers = Carriers::of(&boards);
+        let own = boards.iter().map(|board| board.soc.clone());
+        let others = [
+            "nRF52840_xxAA",
+            "nRF5340_xxAA_APP",
+            "STM32F407VG",
+            "stm32h745zi_m4",
+            "ESP32-C6",
+            "ESP32",
+            "RP2350A_M33_0",
+            "LPC1768",
+            "nRF5",
+            "",
+            "µC-nrf52840",
+            "nrf52840µ",
+        ];
+        let mut most = 0;
+        for chip in own.chain(others.map(str::to_owned)) {
+            let count = boards.iter().filter(|board| board.has_chip(&chip)).count();
+            assert_eq!(carriers.count(&chip), count, "{chip}");
+            most = most.max(count);
+        }
+        assert!(most > 20);
+    }
 
     #[test]
     fn reads_boards_with_their_chip_and_its_manufacturer() {

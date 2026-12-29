@@ -208,12 +208,13 @@ fn other(folder: &Path, project: &Project, compiler: Option<&Path>) -> Needs {
         });
     } else if ends_with(folder, ".ioc") {
         needs.made_with = "STM32CubeMX".into();
-        needs.first = Some(
-            "There is no code yet. Open the file .ioc in STM32CubeMX, choose CMake as the \
+        let is_here = Tool::CubeMx.is_for_this_system();
+        let place = if is_here { "" } else { " on another computer" };
+        needs.first = Some(format!(
+            "There is no code yet. Open the file .ioc in STM32CubeMX{place}, choose CMake as the \
              toolchain in the Project Manager, and generate the code."
-                .into(),
-        );
-        checks.push(host(Tool::CubeMx, "create"));
+        ));
+        checks.extend(is_here.then(|| host(Tool::CubeMx, "create")));
     } else {
         return needs;
     }

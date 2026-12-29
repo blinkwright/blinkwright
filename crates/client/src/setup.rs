@@ -142,8 +142,9 @@ impl Check {
                     Tool::Emulator => Some(
                         "Install QEMU with Arm system emulation and make qemu-system-arm available on PATH.",
                     ),
+                    // Only for Linux on Arm, ST has no package without a login.
                     Tool::StProgrammer => Some(
-                        "For ST-LINK programming, install STM32CubeProgrammer with its command line tools.",
+                        "For ST-LINK programming, get “Linux Arm” of STM32CubeProgrammer from ST, and install the package in it.",
                     ),
                     Tool::JLink => Some(
                         "For a J-Link probe, install the SEGGER J-Link Software and Documentation Pack.",
@@ -380,7 +381,11 @@ pub fn install_package(
 /// Why neither an assistant nor a script may install it: the system would ask
 /// for the password of the user, who did not name this tool.
 pub fn needs_the_user(tool: Tool) -> Option<String> {
+    if !tool.may_ask_for_password() {
+        return None;
+    }
     let command = match tool {
+        Tool::Clangd => "blinkwright install clangd",
         Tool::EspEmulator => "blinkwright install esp-emulator",
         Tool::ProbeRules => "blinkwright install probe-rules",
         _ => return None,
@@ -455,15 +460,12 @@ pub fn all_zephyr_boards(folder: &Path) -> Vec<ZephyrBoard> {
         Some(workspace) => tools::own_boards(folder, &workspace),
         None => Vec::new(),
     };
-    let found = std::thread::scope(|threads| {
-        let read = |one| threads.spawn(move || tools::zephyr_boards(one));
-        let all: Vec<_> = installed.iter().map(|one| read(&one.folder)).collect();
-        let all = all.into_iter().map(|one| one.join().unwrap_or_default());
-        all.collect::<Vec<_>>()
-    });
+    let found = installed
+        .iter()
+        .flat_map(|one| tools::zephyr_boards(&one.folder));
     let known = tools::known_boards().iter().map(|one| one.board.clone());
     let mut ids: HashSet<String> = boards.iter().map(|board| board.id.clone()).collect();
-    let others = found.into_iter().flatten().chain(known);
+    let others = found.chain(known);
     boards.extend(others.filter(|board| ids.insert(board.id.clone())));
     boards
 }

@@ -175,6 +175,14 @@ enum Row {
     Entry(usize),
 }
 
+/// Where somebody reads in the list.
+pub struct Place {
+    key: String,
+    /// What is offered first stands in its family again.
+    twins: usize,
+    above: Pixels,
+}
+
 pub struct List<T> {
     entries: Rc<Vec<Entry<T>>>,
     rows: Rc<Vec<Row>>,
@@ -271,6 +279,42 @@ impl<T: 'static> List<T> {
 
     fn place_of(&self, key: &str) -> Option<usize> {
         self.entries.iter().position(|entry| entry.key == key)
+    }
+
+    /// What stands at the upper edge, if somebody has scrolled.
+    pub fn place(&self) -> Option<Place> {
+        let above = -self.scroll.0.borrow().base_handle.offset().y;
+        if above <= px(0.) {
+            return None;
+        }
+        let first = (above / ROW) as usize;
+        let mut rows = self.rows.iter().enumerate().skip(first);
+        let (row, key) = rows.find_map(|(row, _)| Some((row, self.key_in(row)?)))?;
+        let twins = (0..row).filter(|row| self.key_in(*row) == Some(key));
+        Some(Place {
+            key: key.to_owned(),
+            twins: twins.count(),
+            above: above - ROW * row as f32,
+        })
+    }
+
+    /// Keeps the same line there after the list has become longer, or somebody
+    /// would click on another one than they see.
+    pub fn go_to(&self, place: &Place) {
+        let is_it = |row: &usize| self.key_in(*row) == Some(&place.key);
+        let rows: Vec<_> = (0..self.rows.len()).filter(is_it).collect();
+        if let Some(row) = rows.get(place.twins).or(rows.last()) {
+            let handle = &self.scroll.0.borrow().base_handle;
+            let above = (ROW * *row as f32 + place.above).max(px(0.));
+            handle.set_offset(point(handle.offset().x, -above));
+        }
+    }
+
+    fn key_in(&self, row: usize) -> Option<&str> {
+        match self.rows.get(row)? {
+            Row::Entry(index) => Some(&self.entries[*index].key),
+            Row::Family(_) | Row::Title(_) => None,
+        }
     }
 
     pub fn choose_maker(&mut self, maker: Option<SharedString>) {
@@ -511,7 +555,9 @@ fn line<T>(row: usize, entry: &Entry<T>, is_chosen: bool, cx: &App) -> Stateful<
 
 #[cfg(test)]
 mod tests {
-    use super::{Entry, List, Row};
+    use gpui_kit::{point, px};
+
+    use super::{Entry, List, ROW, Row};
 
     fn list() -> List<u8> {
         let entry = |name: &str, about: &str, maker: &str| {
@@ -555,6 +601,51 @@ mod tests {
         list.choose_maker(Some("NXP".into()));
         list.filter("", |_| true);
         assert_eq!(names(&list), ["LPC1768"]);
+    }
+
+    #[test]
+    fn a_longer_list_keeps_the_line_that_is_read() {
+        let mut list = list();
+        list.offer(vec![("First", vec!["lpc1768".into()])]);
+        list.filter("", |_| true);
+        assert!(list.place().is_none(), "nobody has scrolled");
+        let at = |list: &List<u8>, name: &str| {
+            let is_it = |row: &usize| list.key_in(*row) == Some(name);
+            (0..list.rows.len()).filter(is_it).collect::<Vec<_>>()
+        };
+        let scroll = |list: &List<u8>, row: usize| {
+            let above = ROW * row as f32 + px(7.);
+            let handle = &list.scroll.0.borrow().base_handle;
+            handle.set_offset(point(px(0.), -above));
+        };
+        let seen = |list: &List<u8>| -list.scroll.0.borrow().base_handle.offset().y;
+        for twin in [0, 1] {
+            let mut list = self::list();
+            list.offer(vec![("First", vec!["lpc1768".into()])]);
+            list.filter("", |_| true);
+            let before = at(&list, "lpc1768")[twin];
+            scroll(&list, before);
+            let place = list.place().unwrap();
+            let new = Entry::new(
+                0,
+                "nRF52811".into(),
+                String::new(),
+                "Nordic Semiconductor",
+                "",
+            );
+            let mut entries: Vec<_> = list.all().cloned().collect();
+            entries.push(new);
+            list.set(List::sorted(entries));
+            list.offer(vec![
+                ("Lately", vec!["nrf52811".into()]),
+                ("First", vec!["lpc1768".into()]),
+            ]);
+            list.filter("", |_| true);
+            list.go_to(&place);
+            let after = at(&list, "lpc1768")[twin];
+            assert!(after > before);
+            assert_eq!(seen(&list), ROW * after as f32 + px(7.));
+        }
     }
 
     #[test]

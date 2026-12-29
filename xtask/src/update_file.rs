@@ -8,10 +8,11 @@ use sha2::{Digest as _, Sha256};
 
 const RELEASES: &str = "https://github.com/blinkwright/blinkwright/releases";
 /// The names of the packages, and of the systems in Rust.
-const SYSTEMS: [(&str, &str); 3] = [
+const SYSTEMS: [(&str, &str); 4] = [
     ("macos-arm64.dmg", "macos-aarch64"),
     ("windows-x64.exe", "windows-x86_64"),
     ("linux-x64.deb", "linux-x86_64"),
+    ("linux-arm64.deb", "linux-aarch64"),
 ];
 
 /// Writes it beside the packages.
@@ -64,7 +65,9 @@ mod tests {
         assert_eq!(package.size, 5);
         assert!(package.sha256.starts_with("2cf24dba"));
         assert!(package.url.ends_with("/v9.0.0/Blinkwright-macos-arm64.dmg"));
-        assert!(release.packages["linux-x86_64"].url.ends_with(".deb"));
+        for (system, end) in [("linux-x86_64", "x64.deb"), ("linux-aarch64", "arm64.deb")] {
+            assert!(release.packages[system].url.ends_with(end));
+        }
         fs::remove_dir_all(folder).unwrap();
     }
 }

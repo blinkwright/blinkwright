@@ -47,7 +47,7 @@ fn main() {
             }
             continue;
         }
-        let samples = client::samples::mentions(folder, &boards);
+        let samples = client::samples::count_mentions(folder, &boards);
         for board in boards {
             let count = samples.get(&board.id).copied().unwrap_or(0);
             let one = all.entry(board.id.clone()).or_insert(Found {

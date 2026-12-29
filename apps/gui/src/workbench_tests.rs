@@ -2206,6 +2206,7 @@ fn wizard_suggests_only_board_ids_from_the_selected_workspace(cx: &mut TestAppCo
     cx.update(|window, cx| wizard.update(cx, |w, cx| w.next(window, cx)));
     cx.run_until_parked();
     cx.update(|window, cx| wizard.update(cx, |w, cx| w.create(false, window, cx)));
+    cx.run_until_parked();
     let created = project.0.join("nordicTest");
     assert!(created.join("CMakeLists.txt").is_file());
     assert_eq!(
@@ -2299,6 +2300,7 @@ fn offers_the_chips_of_cubemx(cx: &mut TestAppContext) {
         assert!(next(&mut cx) == expected, "{pin}");
     }
     cx.update(|window, cx| wizard.update(cx, |w, cx| w.create(false, window, cx)));
+    cx.run_until_parked();
     let main = fs::read_to_string(project.0.join("blinker/src/main.c")).unwrap();
     assert!(main.contains("HAL_GPIO_TogglePin(GPIOB"), "{main}");
 }
@@ -2349,7 +2351,7 @@ fn reviews_tools_before_creating_a_project(cx: &mut TestAppContext) {
             crate::wizard::Start::New,
             Some(project.0.clone()),
             move |path, build, window, cx| {
-                assert!(!build);
+                assert!(build.is_none());
                 view.update(cx, |w, cx| w.switch_folder(path, window, cx));
             },
             window,
@@ -2376,6 +2378,39 @@ fn reviews_tools_before_creating_a_project(cx: &mut TestAppContext) {
         workbench.read_with(&cx, |w, _| w.folder.clone()),
         Some(folder)
     );
+}
+
+/// The page stays with the reason, and does not have to be filled in again.
+#[cfg(unix)]
+#[gpui_kit::test]
+fn a_project_that_was_not_created_can_be_tried_again(cx: &mut TestAppContext) {
+    use std::os::unix::fs::PermissionsExt as _;
+    let project = Project::new("again");
+    let place = project.0.join("place");
+    fs::create_dir(&place).unwrap();
+    let allow = |rights| fs::set_permissions(&place, fs::Permissions::from_mode(rights)).unwrap();
+    let (_workbench, mut cx) = open(&project, cx);
+    let wizard = cx.update(|window, cx| {
+        let start = crate::wizard::Start::Demo;
+        let wizard = crate::wizard::open(start, Some(place.clone()), |_, _, _, _| {}, window, cx);
+        wizard.update(cx, |w, _| w.without_git());
+        wizard
+    });
+    cx.update(|window, cx| wizard.update(cx, |w, cx| w.next(window, cx)));
+    cx.run_until_parked();
+    allow(0o500);
+    if fs::write(place.join("probe"), "").is_ok() {
+        return eprintln!("skipped: an administrator may write everywhere");
+    }
+    cx.update(|window, cx| wizard.update(cx, |w, cx| w.create(false, window, cx)));
+    cx.run_until_parked();
+    allow(0o700);
+    assert_eq!(wizard.read_with(&cx, |w, _| w.work()), Some(0));
+    let again = cx.debug_bounds("making-again").unwrap().center();
+    cx.simulate_click(again, Modifiers::default());
+    cx.run_until_parked();
+    assert!(place.join("motor-demo/src/main.c").is_file());
+    assert!(!cx.update(|window, cx| window.has_active_dialog(cx)));
 }
 
 #[gpui_kit::test]
@@ -2514,9 +2549,17 @@ fn creates_and_builds_the_emulated_starter_without_debugging(cx: &mut TestAppCon
         });
     });
     cx.run_until_parked();
+    // The same page shows the build, and is gone after it.
+    assert!(wizard.read_with(&cx, |w, _| w.work() == Some(1)));
+    assert!(cx.debug_bounds("making-show").is_some());
     wait(&workbench, &mut cx, "first build", |w, cx| {
         w.session.read(cx).last_build().is_some()
     });
+    wait(&workbench, &mut cx, "the end of the page", |w, cx| {
+        !w.session.read(cx).is_building()
+    });
+    cx.run_until_parked();
+    assert!(!cx.update(|window, cx| window.has_active_dialog(cx)));
     wait(&workbench, &mut cx, "the firmware size", |w, _| {
         w.size.is_some()
     });
@@ -3777,6 +3820,44 @@ fn edit_and_debug_stay_in_the_middle_of_the_window(cx: &mut TestAppContext) {
         assert!(off <= px(1.), "{off:?} beside the middle of {width:?}");
     }
     assert_eq!(cx.window_title().as_deref(), Some("demo – Blinkwright"));
+}
+
+/// An SDK has thousands of files, and an old computer needs seconds for them.
+#[gpui_kit::test]
+fn a_new_project_shows_boards_before_the_sdks_are_read(cx: &mut TestAppContext) {
+    let project = Project::new("boards-at-once");
+    let board = project.0.join("zephyr/boards/nordic/nrf52840dk");
+    fs::create_dir_all(&board).unwrap();
+    fs::create_dir_all(project.0.join(".west")).unwrap();
+    fs::write(project.0.join(".west/config"), "").unwrap();
+    fs::write(project.0.join("zephyr/VERSION"), "VERSION_MAJOR = 4").unwrap();
+    let id = "nrf52840dk/nrf52840";
+    fs::write(board.join("dk.yaml"), format!("identifier: {id}")).unwrap();
+    let (_workbench, mut cx) = open(&project, cx);
+    let wizard = cx.update(|window, cx| {
+        let (start, folder) = (crate::wizard::Start::New, Some(project.0.clone()));
+        let wizard = crate::wizard::open(start, folder, |_, _, _, _| {}, window, cx);
+        wizard.update(cx, |wizard, cx| {
+            let names = wizard.target_names();
+            assert!(
+                names.len() > 2000,
+                "{} without a look at any file",
+                names.len()
+            );
+            assert!(names.iter().any(|name| name == "nRF52840 DK"));
+            // Who is quick chooses before the list is complete.
+            wizard.choose_board(id, window, cx);
+            assert!(wizard.board().unwrap().to_install);
+        });
+        wizard
+    });
+    cx.run_until_parked();
+    wizard.read_with(&cx, |wizard, _| {
+        assert_eq!(wizard.chosen(), id, "the choice stays");
+        let board = wizard.board().unwrap();
+        assert!(!board.to_install, "the SDK here has it");
+        assert!(!board.has_led, "as its own files say");
+    });
 }
 
 #[gpui_kit::test]

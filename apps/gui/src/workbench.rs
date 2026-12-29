@@ -70,7 +70,13 @@ const SAVE_AFTER: Duration = Duration::from_secs(1);
 const LOOK_EVERY: Duration = Duration::from_secs(2);
 const REMEMBER_AFTER: Duration = Duration::from_secs(1);
 /// Files opened with a new project, if they exist.
-const FIRST_FILES: [&str; 4] = ["src/main.c", "main/main.c", "Core/Src/main.c", "main.c"];
+const FIRST_FILES: [&str; 5] = [
+    "src/main.c",
+    "Src/main.c",
+    "main/main.c",
+    "Core/Src/main.c",
+    "main.c",
+];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
@@ -482,8 +488,8 @@ impl Workbench {
         self.shell
             .update(cx, |shell, cx| shell.set_folder(folder.clone(), cx));
         if !self.restore(&folder, window, cx) {
-            let mut first = FIRST_FILES.iter().map(|start| folder.join(start));
-            if let Some(path) = first.find(|path| path.is_file()) {
+            let mut first = FIRST_FILES.iter().map(Path::new);
+            if let Some(path) = first.find_map(|file| files::as_named(&folder, file)) {
                 self.open(path, window, cx);
             }
         }
@@ -553,7 +559,8 @@ impl Workbench {
             cx.notify();
         });
         for file in &desk.files {
-            let Some(path) = desk.find(&file.path) else {
+            let path = desk.find(&file.path);
+            let Some(path) = path.and_then(|path| files::as_named(folder, &path)) else {
                 continue;
             };
             if self.open(path, window, cx) {
@@ -926,20 +933,23 @@ impl Workbench {
         let wizard = crate::wizard::open(
             start,
             self.place_for_projects(),
-            move |path, build, window, cx| {
+            move |path, page, window, cx| {
                 view.update(cx, |this, cx| {
                     this.ask_about_changes(
                         this.modified(),
                         move |this, window, cx| {
                             this.set_folder(path.clone(), window, cx);
-                            if build {
-                                let folder = this.folder.clone();
-                                cx.defer_in(window, move |this, window, cx| {
-                                    if this.folder == folder {
-                                        this.build(window, cx);
-                                    }
-                                });
-                            }
+                            let Some(page) = page.clone() else { return };
+                            let folder = this.folder.clone();
+                            cx.defer_in(window, move |this, window, cx| {
+                                if this.folder == folder {
+                                    this.build(window, cx);
+                                    let session = this.session.clone();
+                                    page.update(cx, |page, cx| {
+                                        page.follow_build(session, window, cx);
+                                    });
+                                }
+                            });
                         },
                         window,
                         cx,
@@ -951,7 +961,7 @@ impl Workbench {
         );
         self.follow_wizard(&wizard, cx);
         let projects = self.history.folders.clone();
-        wizard.update(cx, |wizard, cx| wizard.used_lately(projects, window, cx));
+        wizard.update(cx, |wizard, cx| wizard.used_lately(projects, cx));
         wizard
     }
 
