@@ -2,7 +2,7 @@
 
 Each release and what it brings to those who use Blinkwright. The text of a version becomes its notes on GitHub.
 
-## Next
+## 0.6.0
 
 - **Blinkwright for Linux on Arm**, as a preview: `Blinkwright-linux-arm64.deb` for Debian 13, Ubuntu 24.04 and newer ones, with 64 bits. It brings the same window, command line and tools. clangd is installed from your system, with a button in *Settings → Tools*. For an ST-LINK, get *Linux Arm* of STM32CubeProgrammer from ST. STM32CubeMX is not offered, because ST has none for these computers. Projects that it has generated on another one open and build as usual.
 - **Peripheral registers of most STM32 without a tool of ST.** Blinkwright downloads the description of your chip the first time you look at its peripherals, if neither STM32CubeIDE nor STM32CubeProgrammer has brought it. That helps most on Linux on Arm, where STM32CubeProgrammer has none.

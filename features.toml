@@ -102,7 +102,6 @@ name = "Automatic updates"
 goal = "Keep the IDE, command line and engine on the same version without interrupting work."
 work = [
   "Try updates on Windows and Linux from one release to the next.",
-  "Try Linux on Arm on a real computer, such as a Raspberry Pi, with its graphics and with boards.",
   "Offer previews by choice.",
 ]
 
@@ -223,7 +222,7 @@ features = [
   { id = "pico", step = "reach", status = "done", proof = "builds_a_program_for_the_pico", name = "Raspberry Pi Pico: build, program and debug the RP2040", note = "Projects of the pico-sdk and a starter: build, choice of the board, registers, and upload over USB with picotool, which is installed with the SDK. A Pico with a J-Link passed the checks of `test-board` on Windows and macOS, where the upload over USB was tried too. On Windows it needs no driver. Both cores are debugged together. The Debug Probe is not supported yet" },
   { id = "pico2", step = "reach", status = "preview", name = "Raspberry Pi Pico 2: build, program and debug the RP2350", note = "Built for pico2 and pico2_w, also on Windows. Not tried on a board yet" },
   { id = "stlink-sharing", step = "reach", status = "done", proof = "leaves_the_session_of_another_program_alone", name = "Share an ST-LINK with other ST programs", note = "Through ST's ST-LINK server, which is installed from the window. On a NUCLEO-F401RE with macOS, all checks of `test-board` passed through it, STM32CubeProgrammer read the chip beside Blinkwright, and a breakpoint worked beside a program that was there first. The checks passed also on a NUCLEO-C5A3ZG with an STLINK-V3. Not tried on Windows and Linux" },
-  { id = "multicore", step = "reach", status = "done", proof = "a_core_that_stops_is_shown_and_stops_the_other", name = "Both cores of an RP2040 in one session", note = "With a J-Link. They halt and run together, and each can be looked at and stepped. Tested on a Raspberry Pi Pico with macOS. Chips with a program for each core, such as the nRF5340, are not supported yet" },
+  { id = "multicore", step = "reach", status = "done", proof = "a_core_that_stops_is_shown_and_stops_the_other", name = "Both cores of an RP2040 in one session", note = "With a J-Link. They halt and run together, and each can be looked at and stepped. Tested on a Raspberry Pi Pico with macOS, and on a Raspberry Pi 4 with Linux. Chips with a program for each core, such as the nRF5340, are not supported yet" },
   { id = "riscv", step = "reach", name = "RISC-V chips besides those of Espressif" },
 ]
 
@@ -411,6 +410,6 @@ features = [
   { id = "update-install", step = "updates", status = "done", proof = "ends_for_an_update_only_if_nobody_needs_it", name = "Replace the window, the command line and the engine together at a restart, and bring the previous version back if the new one does not start, on macOS" },
   { id = "package-windows", step = "updates", status = "done", proof = "assets/windows/try-installer.ps1", name = "Installer for Windows, without an administrator", note = "Installed, started, installed again and removed on a Windows machine of GitHub and on a computer with Windows 11, where it then tested real boards. Not signed yet, so Windows warns" },
   { id = "package-linux", step = "updates", status = "done", proof = "assets/linux/try-package.sh", name = "Package for Debian and Ubuntu, with the rules for debug probes", note = "Installed, opened from the menu and removed in a clean Ubuntu 24.04 with GNOME, in a virtual machine. It then tested real boards" },
-  { id = "package-linux-arm", step = "updates", status = "preview", name = "Package for Debian and Ubuntu on Arm processors", note = "Installed, started and removed in containers with Debian 13, Ubuntu 24.04 and 26.04, on a virtual screen. Not tried on a real computer or with a board yet. ST has no STM32CubeMX for it" },
+  { id = "package-linux-arm", step = "updates", status = "preview", name = "Package for Debian and Ubuntu on Arm processors", note = "Installed, started and removed in containers with Debian 13, Ubuntu 24.04 and 26.04, on a virtual screen. Used on a Raspberry Pi 4 with its graphics card, and with an STM32, an nRF54L, an ESP32-C6 and an RP2040. ST has no STM32CubeMX for it" },
   { id = "update-other-systems", step = "updates", status = "preview", name = "The same on Windows, and on Debian and Ubuntu with the password of the user", note = "The signature and the way back are tested. Not tried yet with a published version. On Linux, the previous version does not come back by itself" },
 ]

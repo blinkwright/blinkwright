@@ -330,8 +330,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 ### Work to do
 
 1. Try updates on Windows and Linux from one release to the next.
-2. Try Linux on Arm on a real computer, such as a Raspberry Pi, with its graphics and with boards.
-3. Offer previews by choice.
+2. Offer previews by choice.
 
 ### Functions
 
