@@ -164,7 +164,10 @@ impl Gdb {
     }
 
     /// QEMU stops before the instruction that uses the variable, real chips
-    /// stop after it. Without this step it would stop there again and again.
+    /// stop after it. Without this step it would stop there again and again. If
+    /// the access came together with a request to halt, QEMU already stands
+    /// behind it. Then this step moves nothing, and a second one would leave the
+    /// function, so this does not use `one_instruction`.
     fn finish_access(&mut self) -> Result<()> {
         for watchpoint in self.watched.clone() {
             self.point(
@@ -174,7 +177,7 @@ impl Gdb {
                 watchpoint.size,
             )?;
         }
-        self.one_instruction()?;
+        self.request("s")?;
         for watchpoint in self.watched.clone() {
             self.point(
                 true,
@@ -487,22 +490,24 @@ mod tests {
         assert_eq!(from_hex("E01"), None);
     }
 
-    /// An emulator that executes nothing at the first of two steps.
+    /// Speaks with an emulator that has made some steps, of which `answer` tells
+    /// what stopped it and where it is. Returns how many it was asked for.
     #[cfg(unix)]
-    #[test]
-    fn steps_again_if_nothing_was_executed() {
+    fn steps(answer: fn(u32) -> (&'static str, u32), test: impl FnOnce(&mut Gdb)) -> u32 {
         let (stream, mut emulator) = Stream::pair().unwrap();
         let answering = thread::spawn(move || {
-            let (mut received, mut steps) = (Vec::new(), 0u32);
+            let (mut received, mut steps) = (Vec::new(), 0);
             let mut buffer = [0; 64];
             while let Ok(count @ 1..) = emulator.read(&mut buffer) {
                 received.extend_from_slice(&buffer[..count]);
                 while let Some((request, used)) = parse(&received) {
                     received.drain(..used);
                     steps += u32::from(request == "s");
-                    let answer = match request.as_str() {
-                        "s" => "T05thread:01;".to_owned(),
-                        _ => to_hex(&(0x100 + steps / 2 * 4).to_le_bytes()),
+                    let (stop, place) = answer(steps);
+                    let answer = match request.as_bytes()[0] {
+                        b's' => stop.to_owned(),
+                        b'p' => to_hex(&place.to_le_bytes()),
+                        _ => "OK".to_owned(),
                     };
                     let sum = checksum(answer.as_bytes());
                     write!(emulator, "+${answer}#{sum:02x}").unwrap();
@@ -519,10 +524,37 @@ mod tests {
             watched: Vec::new(),
             numbers: HashMap::from([("pc".to_owned(), 15)]),
         };
-        gdb.step().unwrap();
-        assert_eq!(gdb.read_register(Register::PC).unwrap(), 0x104);
-        assert_eq!(gdb.reason(), Halt::Request);
+        test(&mut gdb);
         drop(gdb);
-        assert_eq!(answering.join().unwrap(), 2);
+        answering.join().unwrap()
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn steps_again_if_nothing_was_executed() {
+        let first_does_nothing = |steps| ("T05thread:01;", 0x100 + steps / 2 * 4);
+        let steps = steps(first_does_nothing, |gdb| {
+            gdb.step().unwrap();
+            assert_eq!(gdb.read_register(Register::PC).unwrap(), 0x104);
+            assert_eq!(gdb.reason(), Halt::Request);
+        });
+        assert_eq!(steps, 2);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn stays_behind_an_access_that_is_reported_late() {
+        let late = |steps| match steps {
+            0 => ("", 0x100),
+            1 => ("T05thread:01;watch:20000010;", 0x102),
+            // The first step after it only finishes the access.
+            _ => ("T05thread:01;", 0x102 + (steps - 2) * 2),
+        };
+        let steps = steps(late, |gdb| {
+            gdb.step().unwrap();
+            assert_eq!(gdb.read_register(Register::PC).unwrap(), 0x102);
+            assert_eq!(gdb.reason(), Halt::Watchpoint);
+        });
+        assert_eq!(steps, 2);
     }
 }
