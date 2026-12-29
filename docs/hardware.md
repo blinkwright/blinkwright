@@ -31,10 +31,10 @@ Without `--record`, the exit code tells whether a check failed, for automated te
 | `stm32-jlink` | STM32 | J-Link | SWDIO, SWCLK, GND and VTref. SWO (PB3) for the timing | Not tested yet |
 | `stm32-jlink-onboard` | STM32 | The ST-LINK of a Nucleo or Discovery board, turned into a J-Link with SEGGER's tool | Only USB | ● all passed, 2026-12-26 |
 | `stm32-stlink-v2` | STM32 | ST-LINK/V2 | SWDIO, SWCLK, GND and VDD. SWO (PB3) for the timing | Not tested yet |
-| `stm32-stlink-onboard` | STM32 | ST-LINK/V2-1 or V3 of a Nucleo or Discovery board | Only USB | ● all passed, 2026-12-27 |
+| `stm32-stlink-onboard` | STM32 | ST-LINK/V2-1 or V3 of a Nucleo or Discovery board | Only USB | ● all passed, 2026-12-29 |
 | `nrf52-jlink` | nRF52 | J-Link, also the one of a Nordic DK | Only USB with a DK. Otherwise SWDIO, SWCLK, GND and VTref | ● all passed, 2026-12-26 |
 | `nrf52-stlink` | nRF52 | ST-LINK | SWDIO, SWCLK, GND and VDD | Not tested yet |
-| `nrf54-jlink` | nRF54L | The J-Link of a Nordic DK | Only USB | ● all passed, 2026-12-27 |
+| `nrf54-jlink` | nRF54L | The J-Link of a Nordic DK | Only USB | ● all passed, 2026-12-29 |
 | `nrf91-jlink` | nRF91 | The J-Link of a Nordic DK | Only USB | Not tested yet |
 | `rp2040-jlink` | RP2040 | J-Link | SWDIO, SWCLK and GND at the three pins DEBUG, and VTref at 3V3 (pin 36). The board needs USB for its power. For the serial port, pin 17 of the J-Link at GP0 and pin 5 at GP1 | ● all passed, 2026-12-26 |
 | `esp32-usb` | ESP32-C3, C5, C6, C61, H2, P4, S3 | Built into the chip | A USB cable at the port marked USB, not UART or COM | ● all passed, 2026-12-24 |
@@ -103,6 +103,18 @@ No result has these yet: `unplug-probe`, `power-off`, `sleep`, `crash`, `serial`
 ## Results
 
 ● passed, ✗ failed, – not possible with this chip, probe or program
+
+### NUCLEO-F401RE, 2026-12-29
+
+`stm32-stlink-onboard` · STM32F401RE · ST-LINK/V2-1, ST-LINK/V2-1, firmware J40 at 4000 kHz, 3255 mV · version 0.5.0+55 · linux aarch64
+
+● program · ● verify · ● registers · ● memory · ● step · ● stack · ● breakpoint · ● live · ● live-memory · ● watchpoint · ● halt · – threads · – cores · ● peripherals · ● options · ● swo · ● accesses · ● timeline · – restart · ● fault · ● reset · ● attach · ● swo-left · ● attach-memory · – serial-reset
+
+### nRF54L15-DK, 2026-12-29
+
+`nrf54-jlink` · nRF54L15_M33 · J-Link, SEGGER library 10.16 at 4000 kHz, 3300 mV · version 0.5.0+55 · linux aarch64
+
+● program · ● verify · ● registers · ● memory · ● step · ● stack · ● breakpoint · ● live · ● live-memory · ● watchpoint · ● halt · ● threads · – cores · ● peripherals · – options · – swo · – accesses · – timeline · – restart · ● fault · ● reset · ● attach · – swo-left · ● attach-memory · – serial-reset
 
 ### NUCLEO-F401RE, 2026-12-27
 

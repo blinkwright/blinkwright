@@ -132,7 +132,7 @@ The driver switches off automatic firmware updates, so connecting never changes 
 | To add | You write | Recompile? |
 | --- | --- | --- |
 | A chip in a supported family | Nothing. Name the chip in the project | No |
-| Peripheral registers | Name an SVD file in the project. Those of STM32CubeIDE are found by themselves, and those of Nordic are downloaded at the first use | No |
+| Peripheral registers | Name an SVD file in the project. Those of the tools of ST and of the Pico SDK are found by themselves. Those of Nordic, Espressif and ST are downloaded at the first use, see [decision 54](decisions.md#54-descriptions-of-the-registers-of-st) | No |
 | A board | A short TOML file: chip, probe, clock, SWO pin | No |
 | A probe | One crate. Memory access alone is enough to start | Yes |
 | Flash for a new STM32 family | Nothing. SEGGER's and ST's libraries include it | No |
@@ -149,7 +149,7 @@ Every backend must pass the same checks: `blinkwright test-board`, on the emulat
 
 Third-party plugins come later, as separate processes that speak a documented protocol. Rust has no stable binary interface, so loading plugin libraries directly would break with each compiler release.
 
-Vendor packs and SVD files are downloaded from the vendor when needed. They are not part of this repository.
+Vendor packs and SVD files are downloaded from the vendor when needed, and the few SVD files that no vendor offers by itself from [chip-files](decisions.md#54-descriptions-of-the-registers-of-st). They are not part of this repository.
 
 ## 5. Engine API
 

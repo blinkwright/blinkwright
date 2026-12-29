@@ -1,13 +1,17 @@
-//! Descriptions of the registers of a chip, which Nordic and
-//! Espressif publish one by one.
-//! Those of STM32 chips come with ST's tools.
+//! Descriptions of the registers of a chip, which ST, Nordic and Espressif
+//! publish one by one. ST's tools bring those of STM32 chips too, except for
+//! STM32CubeProgrammer on Linux on Arm.
 
 use std::{
     fs, io,
     path::{Path, PathBuf},
 };
 
-use crate::install::{Download, fetch};
+use peripherals::best_file;
+
+use crate::install::fetch_file;
+
+const OF_ST: &str = include_str!("../data/stm32-registers.txt");
 
 /// One version of Nordic's `nrfx`, so that the files never change.
 macro_rules! nordic {
@@ -173,27 +177,76 @@ const FILES: [(&str, &str, u64, &str); 21] = [
     ),
 ];
 
-fn find(chip: &str) -> Option<Download> {
+/// A file at the website of its manufacturer.
+struct Published {
+    url: String,
+    size: u64,
+    sha256: &'static str,
+}
+
+impl Published {
+    fn name(&self) -> Option<&str> {
+        self.url.rsplit('/').next()
+    }
+}
+
+fn find(chip: &str) -> Option<Published> {
     let chip = chip.to_ascii_uppercase();
+    if chip.starts_with("STM32") {
+        return of_st(&chip);
+    }
     if WITHOUT.iter().any(|name| chip.starts_with(name)) {
         return None;
     }
     let (_, url, size, sha256) = FILES.iter().find(|(start, ..)| chip.starts_with(start))?;
-    Some(Download::file(url, *size, sha256))
+    Some(Published {
+        url: (*url).to_owned(),
+        size: *size,
+        sha256,
+    })
+}
+
+fn of_st(chip: &str) -> Option<Published> {
+    let names: Vec<_> = files_of_st().map(|(name, _)| PathBuf::from(name)).collect();
+    let best = best_file(chip, &names)?;
+    files_of_st()
+        .find(|(name, _)| best == Path::new(name))
+        .map(|(_, file)| file)
+}
+
+/// The name of each file, as `STM32F401.svd`, and where it is.
+fn files_of_st() -> impl Iterator<Item = (String, Published)> {
+    let mut folder = "";
+    let lines = OF_ST.lines().filter(|line| !line.starts_with('#'));
+    lines.filter_map(move |line| {
+        let mut parts = line.split(' ');
+        let name = parts.next()?;
+        let Some(size) = parts.next() else {
+            folder = name;
+            return None;
+        };
+        let name = format!("{name}.svd");
+        let file = Published {
+            url: format!("https://raw.githubusercontent.com/{folder}/{name}"),
+            size: size.parse().ok()?,
+            sha256: parts.next()?,
+        };
+        Some((name, file))
+    })
 }
 
 /// The description for this chip, if its manufacturer offers it. Downloads it
 /// the first time, which takes a moment.
 pub fn download_registers(chip: &str) -> Option<io::Result<PathBuf>> {
-    let download = find(chip)?;
+    let file = find(chip)?;
     let folder = settings::folder()?.join("registers");
     if let Some(path) = kept_in(&folder, chip) {
         return Some(Ok(path));
     }
-    let path = folder.join(download.url.rsplit('/').next()?);
+    let path = folder.join(file.name()?);
     let part = folder.join(format!("{}.part", std::process::id()));
     let result = fs::create_dir_all(&folder)
-        .and_then(|()| fetch(&download, &part, |_| true))
+        .and_then(|()| fetch_file(&file.url, file.size, file.sha256, &part, |_| true))
         .and_then(|()| fs::rename(&part, &path));
     fs::remove_file(&part).ok();
     Some(result.map(|()| path))
@@ -205,7 +258,7 @@ pub fn downloaded_registers(chip: &str) -> Option<PathBuf> {
 }
 
 fn kept_in(folder: &Path, chip: &str) -> Option<PathBuf> {
-    let path = folder.join(find(chip)?.url.rsplit('/').next()?);
+    let path = folder.join(find(chip)?.name()?);
     path.is_file().then_some(path)
 }
 
@@ -227,14 +280,53 @@ mod tests {
 
     #[test]
     fn finds_the_file_of_a_chip() {
-        let name = |chip| find(chip)?.url.rsplit('/').next();
-        assert_eq!(name("nRF51822_xxAA"), Some("nrf51.svd"));
-        assert_eq!(name("nRF52832_xxAB"), Some("nrf52.svd"));
-        assert_eq!(name("nRF5340_xxAA_APP"), Some("nrf5340_application.svd"));
-        assert_eq!(name("nRF5340_xxAA_NET"), Some("nrf5340_network.svd"));
-        assert_eq!(name("ESP32-C3-MINI-1"), Some("esp32c3.svd"));
-        assert_eq!(name("ESP32-WROOM-32"), Some("esp32.svd"));
+        let name = |chip| Some(find(chip)?.name()?.to_owned());
+        let is = |chip, file: &str| assert_eq!(name(chip).as_deref(), Some(file), "{chip}");
+        is("nRF51822_xxAA", "nrf51.svd");
+        is("nRF52832_xxAB", "nrf52.svd");
+        is("nRF5340_xxAA_APP", "nrf5340_application.svd");
+        is("nRF5340_xxAA_NET", "nrf5340_network.svd");
+        is("ESP32-C3-MINI-1", "esp32c3.svd");
+        is("ESP32-WROOM-32", "esp32.svd");
         assert_eq!(name("ESP32-C61"), None);
-        assert_eq!(name("STM32F407VG"), None);
+        is("STM32F401RE", "STM32F401.svd");
+        is("STM32F103C8", "STM32F103.svd");
+        is("STM32WBA22KE", "STM32WBA22.svd");
+        is("stm32l431rc", "STM32L4x1.svd");
+        is("STM32H745ZI", "STM32H745_CM7.svd");
+        is("STM32WB55RG", "STM32WB55_CM4.svd");
+        is("STM32C5A3ZG", "STM32C5A3.svd");
+        assert_eq!(name("STM32MP157"), None);
+        assert_eq!(name("RP2040"), None);
+    }
+
+    #[test]
+    fn each_file_of_st_can_be_checked() {
+        let files: Vec<_> = files_of_st().collect();
+        let lines = OF_ST.lines().filter(|line| line.contains(' '));
+        let expected = lines.filter(|line| !line.starts_with('#')).count();
+        assert_eq!(files.len(), expected);
+        for (name, file) in &files {
+            assert_eq!(file.sha256.len(), 64, "{name}");
+            // The repository, the commit, the folders and the file.
+            assert!(file.url.split('/').count() >= 8, "{}", file.url);
+            assert_eq!(files.iter().filter(|(other, _)| other == name).count(), 1);
+        }
+    }
+
+    #[test]
+    #[ignore = "needs the internet"]
+    fn st_has_the_files() {
+        let folder = std::env::temp_dir().join(format!("blinkwright-st-{}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        // One of Open-CMSIS-Pack, one of our own, and one of each of ST.
+        for chip in ["F401RE", "F103C8", "C5A3ZG", "G563", "H7P5"] {
+            let file = find(&format!("STM32{chip}")).unwrap();
+            let path = folder.join(file.name().unwrap());
+            fetch_file(&file.url, file.size, file.sha256, &path, |_| true).unwrap();
+            let device = peripherals::Device::load(&path).unwrap();
+            assert!(device.peripherals.len() > 10, "{chip}");
+        }
+        fs::remove_dir_all(&folder).unwrap();
     }
 }

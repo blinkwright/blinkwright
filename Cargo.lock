@@ -8128,6 +8128,7 @@ version = "0.5.0"
 dependencies = [
  "dunce",
  "libc",
+ "peripherals",
  "serde",
  "serde_json",
  "settings",

@@ -570,3 +570,15 @@ See [Keeping build tool versions](commands.md#keeping-build-tool-versions) for c
 - **Stop really stops.** The program ends and the folder is removed, because half a project looks like a whole one. The same happens when the window closes, and quitting waits for it. A folder that was there before is never removed. Once the files are there, only the build is stopped, and the project stays.
 - **The first build stands in the same list**, but nobody has to wait for it: *Show the project* closes the page, and the build goes on.
 - **After a build without errors the page closes by itself.** If it failed, it stays and says so, because the project is there all the same.
+
+## 54. Descriptions of the registers of ST
+
+**Decided, 29 December 2026.** The names of peripheral registers come from SVD files. ST brings them with STM32CubeIDE and STM32CubeProgrammer, but the package of STM32CubeProgrammer for Linux on Arm has none, and there is no STM32CubeIDE for these computers.
+
+- **What is installed comes first.** Only if no tool of ST has the file of the chip, Blinkwright downloads this one file at the first use and keeps it, as for Nordic and Espressif.
+- **The newest families come from ST's own packages on GitHub**, the STM32C5, STM32G5 and STM32H7P. The others come from the device packs of Open-CMSIS-Pack, which carry ST's files. They can be a version older than those in STM32CubeProgrammer.
+- **At fixed commits, with size and checksum**, in `crates/tools/data/stm32-registers.txt`. So a file never changes without a change here.
+- **Not from the Arduino project of ST**, `stm32duino/stm32_svd`. It has nearly all families, but it is made for another tool.
+- **What nobody offers by itself comes from our repository [chip-files](https://github.com/blinkwright/chip-files)**, as the last choice: the whole STM32F1 and STM32V8, and some of the STM32U3, STM32WB, STM32WBA and STM32WL. ST publishes these only inside of STM32CubeProgrammer, each with the Apache licence in the file, which allows to pass them on. They stay unchanged, with their origin and checksum in `sources.toml`.
+- **A repository of its own**, because its files are large, have the licence of their manufacturer and stay in the history for ever. It can take what is missing from other manufacturers too, but only files whose own text allows it. Blinkwright names the commit and the checksum, so nobody can change a file there unseen. The price is that a new file reaches users only with a new version of Blinkwright.
+- **Without a source:** the STM32MP and the STM32WB5M. They need an SVD file named in the project settings.
