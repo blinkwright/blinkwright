@@ -1407,7 +1407,7 @@ On a Mac, the command `blinkwright` is inside of the app, where no terminal look
 
 `blinkwright mcp` gives an assistant tools for one project, over the [Model Context Protocol](https://modelcontextprotocol.io). The assistant starts it and talks to it over standard input and output. Versions 2026-07-28 and 2024-11-05 to 2025-11-25 of the protocol are supported.
 
-Choose your assistant in *Settings → AI assistants*, and copy the text for the open project. Claude Code and Codex take a command:
+Choose your assistant in *Settings → AI assistants*, and copy the text for the open project. If none is open, the text fits any folder in which you use it, also an empty one. There, an assistant needs *Change*, which is `modify`, to create a project. Claude Code and Codex take a command:
 
 ```bash
 claude mcp add blinkwright -- blinkwright -C /path/to/project mcp --allow observe

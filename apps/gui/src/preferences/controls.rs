@@ -62,13 +62,20 @@ pub fn row(
         .child(
             v_flex()
                 .flex_1()
+                // A long description takes more lines, not the place of the control.
+                .min_w_0()
                 .text_sm()
                 .child(title)
                 .when_some(description, |text, description| {
                     text.child(muted(description, cx))
                 }),
         )
-        .child(div().flex_none().child(control))
+        .child(
+            div()
+                .flex_none()
+                .debug_selector(move || format!("control of {title}"))
+                .child(control),
+        )
 }
 
 pub fn switch(

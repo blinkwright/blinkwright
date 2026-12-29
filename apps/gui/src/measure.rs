@@ -1427,6 +1427,11 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
                 })?;
                 wait(cx, SETTLE * 2).await;
                 picture(name, cx).await?;
+                if page == Page::Assistants {
+                    // The level with the longest description.
+                    click(MouseButton::Left, point(px(1130.), px(539.)), cx)?;
+                    picture("settings-assistants-change", cx).await?;
+                }
                 cx.update(|window, cx| window.close_dialog(cx))?;
                 wait(cx, SETTLE).await;
             }

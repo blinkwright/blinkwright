@@ -55,8 +55,7 @@ const LEVELS: [(&str, &str, &str); 3] = [
     (
         "Change",
         "modify",
-        "It also writes the chip and files of the project. Before it erases the chip or changes \
-         option bytes, you are asked each time.",
+        "It also writes files and the chip. You are asked before it erases.",
     ),
 ];
 
@@ -216,35 +215,36 @@ impl AssistantsView {
                 });
             },
         );
+        let (title, about_it) = match self.folder {
+            Some(_) => (
+                "Connect one to this project",
+                "Through MCP, which lets assistants use other programs.",
+            ),
+            None => (
+                "Connect one to a project",
+                "No project is open. In an empty folder, an assistant needs Change to create one.",
+            ),
+        };
         let part = v_flex()
             .child(
-                h_flex()
-                    .justify_between()
-                    .child(heading("Connect one to this project", cx))
-                    .child(
-                        Button::new("connection-help")
-                            .small()
-                            .ghost()
-                            .icon(Act::Website.icon())
-                            .label("How to connect it")
-                            .on_click(move |_, _, cx| cx.open_url(&help(assistant))),
-                    ),
+                h_flex().justify_between().child(heading(title, cx)).child(
+                    Button::new("connection-help")
+                        .small()
+                        .ghost()
+                        .icon(Act::Website.icon())
+                        .label("How to connect it")
+                        .on_click(move |_, _, cx| cx.open_url(&help(assistant))),
+                ),
             )
-            .child(muted(
-                "Through MCP, which lets assistants use other programs.",
-                cx,
-            ))
+            .child(muted(about_it, cx))
             .child(row("Your assistant", None, programs, cx))
             .child(row("What it may do", Some(about), levels, cx));
-        let Some(folder) = &self.folder else {
-            return part.child(muted("Open a project to see how to connect it.", cx));
-        };
         let program = match &self.command {
             path::State::Here(_) => "blinkwright".into(),
             _ => path::program().unwrap_or_else(|| "blinkwright".into()),
         };
         let theme = cx.theme();
-        let (what_to_do, text) = connects(assistant, &program, folder, level);
+        let (what_to_do, text) = connects(assistant, &program, self.folder.as_deref(), level);
         let copied = text.clone();
         // The button stands above the text, which can be longer than the page.
         part.child(
@@ -312,19 +312,26 @@ fn short(file: &Path) -> PathBuf {
     inside.map_or_else(|| file.to_owned(), |inside| Path::new("~").join(inside))
 }
 
-/// What the user does with the text, and the text itself.
+/// What the user does with the text, and the text itself. Without a folder, it
+/// fits every project: whoever begins with an empty folder has none to open.
 fn connects(
     assistant: Assistant,
     program: &Path,
-    folder: &Path,
+    folder: Option<&Path>,
     level: &str,
 ) -> (&'static str, String) {
     let command = |start: &str| {
-        let (program, folder) = (quoted(program), quoted(folder));
+        let folder = folder.map_or_else(|| "\"$PWD\"".into(), quoted);
+        let program = quoted(program);
         format!("{start} mcp add blinkwright -- {program} -C {folder} mcp --allow {level}")
     };
     let file = |servers: &str, kind: &str| {
         let program = serde_json::json!(program);
+        let any = match assistant {
+            Assistant::Other => "/path/to/your/project",
+            _ => "${workspaceFolder}",
+        };
+        let folder = folder.unwrap_or(Path::new(any));
         let arguments = serde_json::json!(["-C", folder, "mcp", "--allow", level]);
         format!(
             "{{\n  \"{servers}\": {{\n    \"blinkwright\": {{\n{kind}      \"command\": {program},\n      \
@@ -337,7 +344,10 @@ fn connects(
             "Run this once in a terminal, in the folder where you start Claude Code:",
             command("claude"),
         ),
-        Assistant::Codex => ("Run this once in a terminal:", command("codex")),
+        Assistant::Codex => (
+            "Run this once in a terminal, in the folder of the project:",
+            command("codex"),
+        ),
         Assistant::Cursor => (
             "Put this into .cursor/mcp.json in the project:",
             file("mcpServers", ""),
@@ -385,7 +395,7 @@ mod tests {
     #[test]
     fn the_command_survives_any_folder() {
         let folder = Path::new("/work/it's a $HOME");
-        let command = |assistant| connects(assistant, Path::new("/a/b"), folder, "control").1;
+        let command = |assistant| connects(assistant, Path::new("/a/b"), Some(folder), "control").1;
         assert_eq!(
             command(Assistant::ClaudeCode),
             "claude mcp add blinkwright -- /a/b -C '/work/it'\\''s a $HOME' mcp --allow control"
@@ -401,7 +411,7 @@ mod tests {
             (Assistant::VsCode, "servers"),
             (Assistant::Other, "mcpServers"),
         ] {
-            let (_, text) = connects(assistant, Path::new("blinkwright"), folder, "modify");
+            let (_, text) = connects(assistant, Path::new("blinkwright"), Some(folder), "modify");
             let file: serde_json::Value = serde_json::from_str(&text).unwrap();
             let server = &file[servers]["blinkwright"];
             assert_eq!(server["command"], "blinkwright", "{text}");
@@ -409,6 +419,26 @@ mod tests {
             assert_eq!(server["args"], arguments, "{text}");
             assert_eq!(server["type"] == "stdio", assistant == Assistant::VsCode);
         }
+    }
+
+    /// Who begins with an empty folder saw nothing here.
+    #[test]
+    fn connects_without_an_open_project() {
+        let text = |assistant| connects(assistant, Path::new("blinkwright"), None, "modify").1;
+        for (assistant, name) in [
+            (Assistant::ClaudeCode, "claude"),
+            (Assistant::Codex, "codex"),
+        ] {
+            assert_eq!(
+                text(assistant),
+                format!("{name} mcp add blinkwright -- blinkwright -C \"$PWD\" mcp --allow modify")
+            );
+        }
+        // Both programs put the folder of the project in its place.
+        for assistant in [Assistant::Cursor, Assistant::VsCode] {
+            assert!(text(assistant).contains("[\"-C\",\"${workspaceFolder}\","));
+        }
+        assert!(text(Assistant::Other).contains("/path/to/your/project"));
     }
 
     #[test]
