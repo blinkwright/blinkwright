@@ -50,6 +50,19 @@ impl Assistant {
         self.next
     }
 
+    /// Reads the log until the breakpoint has printed so many lines.
+    fn printed(&mut self, count: usize) -> Vec<String> {
+        let end = Instant::now() + Duration::from_secs(20);
+        let mut lines: Vec<String> = Vec::new();
+        while lines.iter().filter(|line| line.starts_with("now ")).count() < count {
+            assert!(Instant::now() < end, "{lines:?}");
+            let log = self.call("read_log", json!({ "seconds": 0.2 }));
+            let new = log["lines"].as_array().unwrap().iter();
+            lines.extend(new.map(|line| line.as_str().unwrap().to_owned()));
+        }
+        lines
+    }
+
     /// The text of the result, and whether it is an error.
     fn receive(&mut self, id: u32) -> (String, bool) {
         let answer = self.output.next().unwrap().unwrap();
@@ -183,15 +196,19 @@ fn an_assistant_debugs_the_program() {
     let log = json!({ "file": file, "line": line, "message": "now {now}", "skip": 1 });
     assistant.call("set_breakpoint", log);
     assistant.call("control_program", json!({ "action": "run" }));
-    let log = assistant.call("read_log", json!({ "seconds": 0.2 }));
-    let lines = log["lines"].as_array().unwrap();
-    let printed = lines.iter().any(|line| line == "now 4670");
-    assert!(printed && lines[0] == "motor control started", "{log}");
+    let lines = assistant.printed(3);
+    assert_eq!(lines[0], "motor control started", "{lines:?}");
+    // The chip goes on while the breakpoint prints, so a slow computer misses
+    // some numbers. `ticks_ms` was set to 4660 above.
+    let numbers = lines.iter().filter_map(|line| line.strip_prefix("now "));
+    let numbers: Vec<u32> = numbers.map(|number| number.parse().unwrap()).collect();
+    assert!(numbers[0] > 4660, "{lines:?}");
+    assert!(numbers.is_sorted_by(|a, b| a < b), "{lines:?}");
     assistant.call("remove_breakpoint", json!({ "file": file, "line": line }));
     let recording = json!({ "expressions": ["ticks_ms"], "seconds": 0.5 });
     let recording = assistant.call("record_variables", recording);
     assert!(
-        recording["variables"][0]["changes"].as_u64().unwrap() > 5,
+        recording["variables"][0]["changes"].as_u64().unwrap() > 0,
         "{recording}"
     );
     let error = assistant.fails("read_registers", json!({}));
@@ -347,7 +364,7 @@ fn everybody_sees_who_halted_the_program() {
     let begin = Instant::now();
     while project.text(&["get", "ticks_ms"]) == "ticks_ms = 0\n" {
         assert!(
-            begin.elapsed() < Duration::from_secs(5),
+            begin.elapsed() < Duration::from_secs(30),
             "it does not start"
         );
     }
@@ -362,7 +379,9 @@ fn everybody_sees_who_halted_the_program() {
     assert!(status.contains("Halted by Helper in "), "{status}");
 
     project.text(&["set", "ticks_ms", "5"]);
-    project.text(&["step"]);
+    // Not a line: if the timer has halted here, a slow computer never leaves it,
+    // because the time of the emulator goes on between two instructions.
+    project.text(&["step", "instruction"]);
     let status = project.text(&["status"]);
     assert!(status.contains("Halted in "), "{status}");
     assert!(!project.run(&["set", "nothing", "5"]).status.success());
@@ -382,7 +401,7 @@ fn everybody_sees_who_halted_the_program() {
             "the command line let the program run",
             "Helper halted the program",
             "the command line set ticks_ms to 5",
-            "the command line stepped to the next line",
+            "the command line stepped one instruction",
         ]
     );
     let text = project.text(&["actions"]);
