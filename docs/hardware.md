@@ -127,6 +127,12 @@ No result has these yet: `unplug-probe`, `power-off`, `sleep`, `crash`, `serial`
 
 ● passed, ✗ failed, – not possible with this chip, probe or program
 
+### nRF52-DK, 2026-12-30
+
+`nrf52-jlink` · nRF52832_xxAA · J-Link, SEGGER library 10.14 at 4000 kHz, 3300 mV · version 0.6.0+56, commit 35e03be · macos aarch64
+
+● program · ● verify · ● registers · ● memory · ● step · ● stack · ● breakpoint · ● steps · ● locals · ● live · – live-pace · ● live-memory · ● expressions · ● watchpoint · ● busy-breakpoint · ● conditions · ● messages · ● places · – many-breakpoints · ● halt · ● memory-tools · ● stack-use · ● assembly · – threads · – cores · ● peripherals · – peripheral-edit · – options · ● swo · ● accesses · ● timeline · – restart · ● origin · ● log · ● semihosting · ● saved-state · ● fault · ● reset · – start-breakpoint · ● start-memory · ● attach · ● find-target · ● swo-left · ● attach-memory · – serial-reset
+
 ### nRF54L15-DK, 2026-12-30
 
 `nrf54-jlink` · nRF54L15_M33 · J-Link, SEGGER library 10.14 at 4000 kHz, 3300 mV · version 0.6.0+56, commit 35e03be · macos aarch64
