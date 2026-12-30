@@ -129,6 +129,18 @@ No result has these yet: `unplug-probe`, `power-off`, `sleep`, `crash`, `serial`
 
 ### nRF54L15-DK, 2026-12-30
 
+`nrf54-jlink` · nRF54L15_M33 · J-Link, SEGGER library 10.14 at 4000 kHz, 3300 mV · version 0.6.0+56, commit fd2a3f1 · macos aarch64
+
+● program · ● verify · ● registers · ● memory · ● step · ● stack · ● breakpoint · ● steps · ● locals · ● live · – live-pace · ● live-memory · ● expressions · ● watchpoint · ● busy-breakpoint · ● conditions · ● messages · ● places · – many-breakpoints · ● halt · – memory-tools · ● stack-use · ● assembly · ● threads · – cores · ● peripherals · – peripheral-edit · – options · – swo · – accesses · – timeline · – restart · ● origin · – log · – semihosting · ● saved-state · ● fault · ● reset · – start-breakpoint · ● start-memory · ● attach · ● find-target · – swo-left · ● attach-memory · – serial-reset
+
+### STM32F746G-DISCO, 2026-12-30
+
+`stm32-stlink-onboard` · STM32F746NG · ST-LINK/V2-1, ST-LINK/V2-1, firmware J48 at 4000 kHz, 3228 mV · version 0.6.0+56, commit fd2a3f1 · macos aarch64
+
+● program · ● verify · ● registers · ● memory · ● step · ● stack · ● breakpoint · ● steps · ● locals · ● live · – live-pace · ● live-memory · ● expressions · ● watchpoint · ● busy-breakpoint · ● conditions · ● messages · ● places · – many-breakpoints · ● halt · ● memory-tools · ● stack-use · ● assembly · – threads · – cores · ● peripherals · ● peripheral-edit · ● options · ● swo · ● accesses · ● timeline · – restart · ● origin · ● log · ● semihosting · ● saved-state · ● fault · ● reset · – start-breakpoint · ● start-memory · ● attach · ● find-target · ● swo-left · ● attach-memory · – serial-reset
+
+### nRF54L15-DK, 2026-12-30
+
 `nrf54-jlink` · nRF54L15_M33 · J-Link, SEGGER library 10.14 at 4000 kHz, 3300 mV · version 0.6.0+56, commit f1ce2de with changes · macos aarch64
 
 ● program · ● verify · ● registers · ● memory · ● step · ● stack · ● breakpoint · ● steps · ● locals · ● live · – live-pace · ● live-memory · ● expressions · ● watchpoint · ● busy-breakpoint · ● conditions · ● messages · ● places · – many-breakpoints · ● halt · – memory-tools · ● stack-use · ● assembly · ● threads · – cores · ● peripherals · – peripheral-edit · – options · – swo · – accesses · – timeline · – restart · ● origin · – log · – semihosting · ● saved-state · ● fault · ● reset · – start-breakpoint · ● start-memory · ● attach · – swo-left · ● attach-memory · – serial-reset
