@@ -6,7 +6,7 @@ Blinkwright is a development preview. This page tells what was tried, what comes
 
 All checks of `blinkwright test-board` that suit the board passed. One of them often fails with the ESP32-C6: connected again at once after a restart, Blinkwright sometimes cannot read its flash for some seconds. The [known problems](#chips-and-probes) tell more.
 
-Fifteen checks are new: from `steps` to `saved-state` in [hardware.md](hardware.md), as far as the older results there lack them. They ran on the two ESP32 boards, the NUCLEO-F401RE, NUCLEO-F446RE and NUCLEO-C5A3ZG, the STM32F746G-DISCO, the nRF52-DK, the nRF54L15-DK, the Raspberry Pi Pico and the emulated chip so far, not yet on the others. `find-target` came last, and ran only on the STM32F746G-DISCO, the nRF54L15-DK and the Raspberry Pi Pico.
+Fifteen checks are new: from `steps` to `saved-state` in [hardware.md](hardware.md), as far as the older results there lack them. They ran on every board of this table, each with the first probe that stands there, and on the emulated chip. `find-target` came last, and ran only on the STM32F746G-DISCO, the NUCLEO-F031K6, the nRF54L15-DK and the Raspberry Pi Pico.
 
 | Board | Probe | Also tried |
 | --- | --- | --- |
