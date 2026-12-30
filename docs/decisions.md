@@ -637,3 +637,14 @@ See [Keeping build tool versions](commands.md#keeping-build-tool-versions) for c
 - **GitHub looks once a week**, in `versions.yml`. It asks the newest OpenOCD and those of older ESP-IDF for all commands, for each chip and without a board. `cargo xtask versions` compares the list with the makers of OpenOCD, QEMU, Cppcheck and the J-Link Software.
 - **The software of ST and SEGGER is not tried there**, because a person has to accept its licence, and it needs a probe. ST also names its newest versions only behind a login. So somebody looks before each [release](release.md).
 - **Compilers, CMake, Ninja, clangd and the SDKs are not in the list.** Blinkwright installs fixed versions of them, which each check on GitHub uses, and [projects can keep their own](#49-build-tool-versions-belong-to-the-project).
+
+## 59. Memory and breakpoints of an ESP32 stay with OpenOCD's commands
+
+**Decided, 30 December 2026.** Blinkwright talks to OpenOCD in two ways: with its commands, and through its GDB server to run and to step. GDB's protocol is documented and changes less than names of commands, so it was tried for the memory, breakpoints and watchpoints too, on an ESP32-C6 and an ESP32 with all checks of `test-board`. The results were the same, and yet the commands stay:
+
+- **A failed read looked like zeros.** OpenOCD answers GDB with zeros and tells no error, unless `gdb report_data_abort` is switched on. With an ESP32, address `0x10` showed `00`, where the command says that it cannot be read.
+- **The reason is lost.** GDB gets a number such as `E0E`. A command comes with what OpenOCD says about it, which Blinkwright shows, and which tells it to repeat a read when the USB port of the chip has lost data.
+- **It is not faster.** Both gave 4.6 live values per second with an ESP32, and about 600 with an ESP32-C6. The chip and its probe take the time.
+- **Little code is saved**: 13 lines, before what the first two points need.
+
+What a new version could rename is [asked for when it connects](#58-versions-of-others-are-tried-and-not-refused), and GitHub looks once a week. Running and stepping stay with the GDB server, because the commands leave out an instruction there, see [decision 57](#57-no-code-around-the-errors-of-others).
