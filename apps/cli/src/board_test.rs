@@ -87,6 +87,8 @@ struct Record {
     board: String,
     date: String,
     version: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    commit: Option<String>,
     computer: String,
     chip: String,
     probe: String,
@@ -152,6 +154,7 @@ impl Session {
         })?;
 
         record.version = status.version;
+        record.commit = status.commit;
         record.chip = status.chip;
         record.date = today();
         record.computer = format!("{} {}", std::env::consts::OS, std::env::consts::ARCH);

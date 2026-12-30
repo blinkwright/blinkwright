@@ -1823,6 +1823,7 @@ impl Worker {
         let project = self.project()?;
         Ok(Status {
             version: api::VERSION.into(),
+            commit: option_env!("BLINKWRIGHT_COMMIT").map(str::to_owned),
             project: project.display_name(&self.folder),
             folder: self.folder.clone(),
             chip: project.target.chip,

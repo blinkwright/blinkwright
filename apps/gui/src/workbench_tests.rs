@@ -3590,7 +3590,10 @@ fn the_terminal_gets_all_keys(cx: &mut TestAppContext) {
             "set /a 50+3 & echo stopped",
         )
     } else {
-        ("echo $((1+1))begun; sleep 100", "echo $((50+3))stopped")
+        // What waits tells itself that it has begun. If the shell did, Ctrl-C
+        // could come before `sleep`, which then runs on.
+        let long = "sh -c 'echo $((1+1))begun; exec sleep 100'";
+        (long, "echo $((50+3))stopped")
     };
     for (typed, seen) in [(long, "2begun"), (after, "53stopped")] {
         cx.simulate_input(typed);

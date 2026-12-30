@@ -4,7 +4,7 @@ Blinkwright is a development preview. This page tells what was tried, what comes
 
 ## Tested boards
 
-All checks of `blinkwright test-board` that suit the board passed.
+All checks of `blinkwright test-board` that suit the board passed, except one with the ESP32-C6: connected again at once after a restart, Blinkwright could not read its flash for some seconds. The [known problems](#chips-and-probes) tell more.
 
 | Board | Probe | Also tried |
 | --- | --- | --- |
@@ -113,9 +113,10 @@ The [roadmap](roadmap.md) has the work that is left, step by step. The nearest:
 
 - An ESP32-C6 can lose its debugger if it is stopped about 0.3 seconds after a restart. It comes back after up to 12 seconds, or only when you unplug its cable for a moment. The program switches the clock of the USB port off then, to help bootloaders older than ESP-IDF 5.2. New projects of Blinkwright leave this out. In other projects, switch `CONFIG_ESP_SYSTEM_BBPLL_RECALIB` off.
 - If the program of an ESP32 restarts the chip by itself, the chip forgets its breakpoints. Blinkwright notices the restart and sets them again while the bootloader works, which takes about half a second. If the computer is too busy to do so in that time, the program can run past a breakpoint in its first lines. A restart from Blinkwright does not have this limit.
-- Connecting to an ESP32-C6 changes one register (`a0`) of its program if that runs. OpenOCD does this by itself, and its newest version has the same code. A program that waits does not notice it, but one that calculates at this moment can go wrong. Restart it in Blinkwright if that matters. If you connect within about 0.3 seconds after a reset, the start can take up to 7 seconds, and Blinkwright says that the flash cannot be read yet.
+- Connecting to an ESP32-C6 changes one register (`a0`) of its program if that runs. The chip loses it when OpenOCD asks for registers that it does not have, and the newest OpenOCD still does. A [correction for OpenOCD](https://github.com/espressif/openocd-esp32/pull/411) was sent to Espressif. A program that waits does not notice it, but one that calculates at this moment can go wrong. Restart it in Blinkwright if that matters. If you connect within about 0.3 seconds after a reset, the start can take up to 7 seconds, and Blinkwright says that the flash cannot be read yet.
 - If the program of an ESP32-C6 began without Blinkwright, only three breakpoints can be set in it. The message says so. Restart it in Blinkwright to set more.
 - If another debugger leaves an ESP32-C6 halted, its watchdog resets it, and the next connection takes 5 seconds.
+- If Blinkwright is ended by force while breakpoints stand in the flash of an ESP32, a part of the program can be lost. Once, 4 kB were empty afterwards, and the program crashed at each start. Upload the program again to repair it. Disconnecting removes the breakpoints first.
 - Writing with the debugger to a peripheral that a SoftDevice owns, such as the radio or the clocks, stops the program.
 - The radio [stays alive at a breakpoint](commands.md#the-radio-at-a-breakpoint) only with a J-Link, and not with the one on the nRF54L15-DK. SEGGER's question about a licence was not seen yet, because the probe on the nRF52-DK does not ask.
 - The J-Link of a NUCLEO-F446RE once received nothing more over SWO, although the chip was sending. Pulling its cable helped. The reason is not known.

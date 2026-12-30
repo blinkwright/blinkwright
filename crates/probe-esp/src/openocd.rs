@@ -123,6 +123,12 @@ impl OpenOcd {
         self.run_for(command, ANSWER)
     }
 
+    /// Each ESP-IDF brings its own version, and older ones can do less.
+    pub fn knows(&mut self, command: &str) -> Result<bool> {
+        let mode = self.run(&format!("command mode {command}"))?;
+        Ok(mode != "unknown")
+    }
+
     /// Reads can be repeated. The USB port of a chip loses data if it is used
     /// just when the program that starts changes the clocks.
     pub fn run_for(&mut self, command: &str, time: Duration) -> Result<String> {
@@ -339,6 +345,29 @@ fn explain<'a>(messages: impl DoubleEndedIterator<Item = &'a str> + Clone, why: 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The real program, with a chip that nobody asks. Versions before August
+    /// 2024 lack a command, and connecting must not fail for that.
+    #[test]
+    fn asks_whether_openocd_knows_a_command() {
+        let program = tools::esp_idf().and_then(|idf| idf.program("openocd"));
+        let Some(program) = program else {
+            eprintln!("skipped: ESP-IDF is not installed");
+            return;
+        };
+        let arguments = [
+            "-c",
+            "adapter driver dummy; transport select jtag",
+            "-f",
+            "target/esp32c6.cfg",
+            "-c",
+            "noinit",
+        ];
+        let mut openocd = OpenOcd::start(&program, &arguments.map(str::to_owned)).unwrap();
+        assert!(openocd.knows("esp process_lazy_breakpoints").unwrap());
+        assert!(!openocd.knows("esp no_such_command").unwrap());
+        assert!(openocd.run("esp no_such_command").is_err());
+    }
 
     #[test]
     fn names_the_driver_that_a_jlink_needs() {

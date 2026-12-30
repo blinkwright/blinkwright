@@ -20,20 +20,22 @@ probe and a real chip.
 
 1. Connect the board as the table below says, and open the folder of a project that runs on it.
 2. Choose the chip and the probe in `blinkwright.toml` or in the window, and build.
-3. Run the test. It **replaces the program on the chip**, and needs half a minute:
+3. Commit your changes of Blinkwright first and build it, so that the result names the code that \
+   was tested.
+4. Run the test. It **replaces the program on the chip**, and needs half a minute:
 
    ```bash
    blinkwright test-board
    ```
 
-4. Keep the result, with a name from the table and the name printed on the board:
+5. Keep the result, with a name from the table and the name printed on the board:
 
    ```bash
    blinkwright test-board --record path/to/blinkwright/hardware.toml --setup stm32-jlink --board \"NUCLEO-F401RE\"
    ```
 
-5. Do the tests by hand, and add their names to `passed` or `failed` of the new entry.
-6. Run `cargo xtask hardware` to write this page again.
+6. Do the tests by hand, and add their names to `passed` or `failed` of the new entry.
+7. Run `cargo xtask hardware` to write this page again.
 
 Without `--record`, the exit code tells whether a check failed, for automated tests.
 ";
@@ -89,6 +91,8 @@ struct Entry {
     board: String,
     date: String,
     version: String,
+    /// Older results have none.
+    commit: Option<String>,
     computer: String,
     chip: String,
     probe: String,
@@ -266,9 +270,10 @@ impl Registry {
 
     fn entry(&self, entry: &Entry, page: &mut String) {
         let voltage = entry.voltage_mv.map(|mv| format!(", {mv} mV"));
+        let commit = entry.commit.as_ref().map(|one| format!(", commit {one}"));
         write!(
             page,
-            "\n### {}\n\n`{}` · {} · {} at {} kHz{} · version {} · {}\n\n",
+            "\n### {}\n\n`{}` · {} · {} at {} kHz{} · version {}{} · {}\n\n",
             entry.title(),
             entry.setup,
             entry.chip,
@@ -276,6 +281,7 @@ impl Registry {
             entry.speed_khz,
             voltage.unwrap_or_default(),
             entry.version,
+            commit.unwrap_or_default(),
             entry.computer
         )
         .unwrap();
@@ -359,6 +365,10 @@ mod tests {
         assert!(page.contains("✗ 1 failed, 2027-01-02"));
         assert!(page.contains("● program · ✗ swo"));
         assert!(page.contains("- `swo`: nothing was received"));
+        assert!(page.contains("· version 1 · macos"));
+        let named = text.replace("version = \"1\"", "version = \"1\"\ncommit = \"4e713f2\"");
+        let page = Registry::parse(&named).unwrap().page();
+        assert!(page.contains("· version 1, commit 4e713f2 · macos"));
         let wrong = text.replace("[\"program\"]", "[\"dance\"]");
         assert_eq!(
             Registry::parse(&wrong).err().unwrap(),

@@ -26,6 +26,8 @@ const ERASE: Duration = Duration::from_secs(300);
 const CHUNK: usize = 4096;
 /// OpenOCD puts more breakpoints in the flash than the hardware has.
 const BREAKPOINTS: usize = 16;
+/// Lets OpenOCD write breakpoints into the flash at once.
+const NO_WAITING: &str = "esp disable_lazy_breakpoints";
 /// Where each core of an ESP32 switches its cache of the flash on and off:
 /// `DPORT_PRO_CACHE_CTRL_REG` and `DPORT_APP_CACHE_CTRL_REG`.
 const CACHES: [u32; 2] = [0x3FF0_0040, 0x3FF0_0058];
@@ -226,8 +228,12 @@ impl Esp {
         }
         // GDB removes and sets all breakpoints at each stop, so OpenOCD waits
         // with those in the flash until the program goes on. Here they stay, and
-        // the answer must tell whether one was really written.
-        esp.openocd.run("esp disable_lazy_breakpoints")?;
+        // the answer must tell whether one was really written. Versions up to
+        // March 2024, as with ESP-IDF 5.3.1, never wait and lack this command.
+        // Only that of July 2024 waits and cannot be told otherwise.
+        if esp.openocd.knows(NO_WAITING)? {
+            esp.openocd.run(NO_WAITING)?;
+        }
         esp.running = esp.is_running()?;
         Ok(esp)
     }

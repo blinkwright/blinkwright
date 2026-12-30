@@ -95,6 +95,9 @@ pub struct SerialState {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Status {
     pub version: String,
+    /// Of the code of the engine and its drivers, if it was built from Git.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub commit: Option<String>,
     pub project: String,
     pub folder: PathBuf,
     pub chip: String,

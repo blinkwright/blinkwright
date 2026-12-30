@@ -7,20 +7,21 @@ The automated tests use an emulated chip. Only these tests show that a function 
 
 1. Connect the board as the table below says, and open the folder of a project that runs on it.
 2. Choose the chip and the probe in `blinkwright.toml` or in the window, and build.
-3. Run the test. It **replaces the program on the chip**, and needs half a minute:
+3. Commit your changes of Blinkwright first and build it, so that the result names the code that was tested.
+4. Run the test. It **replaces the program on the chip**, and needs half a minute:
 
    ```bash
    blinkwright test-board
    ```
 
-4. Keep the result, with a name from the table and the name printed on the board:
+5. Keep the result, with a name from the table and the name printed on the board:
 
    ```bash
    blinkwright test-board --record path/to/blinkwright/hardware.toml --setup stm32-jlink --board "NUCLEO-F401RE"
    ```
 
-5. Do the tests by hand, and add their names to `passed` or `failed` of the new entry.
-6. Run `cargo xtask hardware` to write this page again.
+6. Do the tests by hand, and add their names to `passed` or `failed` of the new entry.
+7. Run `cargo xtask hardware` to write this page again.
 
 Without `--record`, the exit code tells whether a check failed, for automated tests.
 
