@@ -76,6 +76,8 @@ const MIN_FIRMWARE_V3: u8 = 3;
 const ACCESS_PORT_FIRMWARE_V2: u8 = 28;
 
 const PORT_CHOICE_FIRMWARE_V2: u8 = 32;
+/// No STM32 works with less, in millivolts.
+const LOWEST_VOLTAGE: u32 = 1500;
 const CPUID: u32 = 0xE000_ED00;
 
 /// Speed in kHz and the matching divider of V2 and V2-1, fastest first.
@@ -454,6 +456,7 @@ impl<T: Transport> Driver<T> {
             let bus = bus.filter(|_| !options.under_reset);
             bus.map_or(Ok(()), |bus| bus.wake(&mut driver))
         });
+        let connected = connected.map_err(|error| driver.without_power().unwrap_or(error));
         if options.under_reset {
             // The core stops as soon as the reset line is released.
             let halted = connected.and_then(|()| driver.catch_reset());
@@ -649,6 +652,17 @@ impl<T: Transport> Driver<T> {
             self.checked(&[cmd::OPEN_ACCESS_PORT, port])?;
         }
         self.read_word(CPUID).map(|_| ())
+    }
+
+    /// Why no chip answers, if the board has no power or a wire is missing. An
+    /// ST-LINK with loose wires sends nothing before it sees this voltage.
+    fn without_power(&mut self) -> Option<Error> {
+        let voltage = self.voltage_mv().ok().filter(|mv| *mv < LOWEST_VOLTAGE)?;
+        let volts = f64::from(voltage) / 1000.;
+        Some(Error::Target(format!(
+            "the ST-LINK sees only {volts:.1} V from the board. Power the board, and connect pin 1 \
+             (VDD) of the ST-LINK to its 3.3 V, and GND"
+        )))
     }
 
     fn voltage_mv(&mut self) -> Result<u32> {
@@ -865,6 +879,8 @@ mod tests {
         version: Vec<u8>,
         mode: u8,
         enter: u8,
+        /// Half the voltage of the board, where 1500 are 1.2 V.
+        measured: u32,
         memory: HashMap<u32, u8>,
         /// Status of the next memory accesses. Empty means success.
         statuses: VecDeque<u8>,
@@ -881,6 +897,7 @@ mod tests {
                 version: vec![0x29, 0x47, 0x83, 0x04, 0x48, 0x37],
                 mode: 1,
                 enter: STATUS_OK,
+                measured: 2062,
                 memory: HashMap::new(),
                 statuses: VecDeque::new(),
                 port: 0,
@@ -920,7 +937,7 @@ mod tests {
                 [cmd::GET_VERSION, _] => self.version.clone(),
                 [cmd::GET_VERSION_V3, _] => vec![3, 0, 15, 7, 0, 0, 0, 0, 0x83, 0x04, 0x4F, 0x37],
                 [cmd::GET_MODE, _] => vec![self.mode, 0],
-                [cmd::GET_VOLTAGE, _] => vec![0xDC, 0x05, 0, 0, 0x0E, 0x08, 0, 0], // 1500, 2062
+                [cmd::GET_VOLTAGE, _] => [1500, self.measured].map(u32::to_le_bytes).concat(),
                 [cmd::DEBUG, cmd::ENTER] => vec![self.enter, 0],
                 [cmd::DEBUG, cmd::GET_SPEEDS_V3] => {
                     let speeds = [24000u32, 8000, 3300, 1000].map(u32::to_le_bytes).concat();
@@ -1166,9 +1183,14 @@ mod tests {
 
     #[test]
     fn reports_a_missing_target() {
-        let mut fake = Fake::new();
-        fake.enter = 0x09;
-        assert!(matches!(fake.connect().0, Err(Error::Target(_))));
+        for (measured, reason) in [(2062, "check power"), (345, "sees only 0.6 V")] {
+            let mut fake = Fake::new();
+            (fake.enter, fake.measured) = (0x09, measured);
+            let Err(Error::Target(why)) = fake.connect().0 else {
+                panic!("there is no chip");
+            };
+            assert!(why.contains(reason), "{why}");
+        }
     }
 
     #[test]

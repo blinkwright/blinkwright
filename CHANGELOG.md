@@ -20,6 +20,7 @@ Each release and what it brings to those who use Blinkwright. The text of a vers
 - **You see that an update is being installed.** After **Restart now**, nothing was on the screen until the new version opened, up to half a minute on a small computer. Now a small window tells it. If you start Blinkwright in the meantime, it no longer opens the old version, which then stayed beside the new one and could not reach the debug engine.
 - **Restart now** tells you if Blinkwright was started a second time and still shows its start page. Before, it closed your window and opened the old version again after 20 seconds.
 - **Ctrl-C stops a program in the terminal** on Windows and Linux. The window kept this key for itself.
+- **An ST-LINK tells you if the board has no power or a wire is missing**, with the voltage that it measures.
 
 ## 0.6.0
 
