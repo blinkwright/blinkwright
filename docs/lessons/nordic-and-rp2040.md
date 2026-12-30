@@ -1,0 +1,18 @@
+# Nordic and RP2040
+
+For what debugs an nRF or a Raspberry Pi Pico, in `crates/probe-jlink` and `crates/probe`.
+
+## Nordic
+
+- On an nRF54L the program itself keeps the debug port open after a reset, in `SystemInit` of Nordic. A program without that code may lock the debugger out until the whole chip is erased. Test with a program of Zephyr, and look for `nrf54l_handle_approtect` in it before writing.
+- An nRF52832 answers the debugger with zeros where no memory is, without an error. The program itself crashes there.
+- SysTick of an nRF52 stands still while the core sleeps, but not while a debugger is connected. A program that takes its time from it works only with the debugger. Look at the serial port after `detach`.
+- A SoftDevice of Nordic stops the program if something writes to its peripherals, also if it was the debugger. It enters its fault handler with 0x1001. See `unwatched` in `crates/probe/src/swo.rs`.
+
+## RP2040
+
+- SEGGER's library cannot write an RP2040 through its second core (`RP2040_M0_1`). It answers with the code -1 and leaves the program on the first core stopped. See `needs_first_core` in `crates/probe-jlink/src/driver.rs`.
+- After `multicore_reset_core1` in a program, SEGGER's library reaches the first core of an RP2040 through the connection to the second one, without an error. `reaches_its_core` in `crates/probe-jlink/src/driver.rs` asks `CPUID` of the SIO. Let the second core run before the first, or that reset meets a core that the library still believes to be halted, and it hangs.
+- Closing a connection lets its core run. The second core of an RP2040 then reads the flash while it is written, and the next program crashes before `main`. `without_second_core` in the same file keeps it in reset. Test with two different programs in turn, because the same one is not written twice.
+- A halted core of an RP2040 stops the timer for both, unless `DBGPAUSE` is changed. A program that waits on the other core is not broken.
+- `__StackLimit` of the Pico SDK is the end of the heap, not of the stack: the stack of the second core lies above it.

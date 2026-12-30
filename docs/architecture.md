@@ -80,7 +80,7 @@ blinkwright/
   assets/              Logo, icons, and what the packages need
   firmware/            Programs that the tests debug, emulated and on real boards
   skills/              The skill for AI assistants
-  docs/
+  docs/                Documents. Traps by topic are in `lessons/`
   features.toml        Every function and its state
   hardware.toml        Tests on real boards and their results
   projects.toml        Projects of others that are opened and built as a test

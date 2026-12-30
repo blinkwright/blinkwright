@@ -11,6 +11,8 @@ Without `--features measure`, the window opens and takes no picture. `BLINKWRIGH
 
 On Linux, the pictures need `gnome-screenshot`, and so the desktop GNOME. The code is in `apps/gui/src/measure.rs`, which has more variables than this page and tells what each one needs.
 
+Two processes that take pictures of the same project share its engine, so give each a copy of its own. `SceneConnections` in the same file keeps one from ending the session of the other.
+
 ## A script
 
 Write what the window shall do into a file, and name it in `BLINKWRIGHT_SCENES`. Each line is one command, and all of them stand in `scene` in `apps/gui/src/measure.rs`. `debug` writes the program to the chip of the project. A script that only takes pictures leaves an open debug session and serial port as they were.

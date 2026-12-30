@@ -1,0 +1,21 @@
+# All Arm cores, and the emulated chip
+
+For `crates/probe`, `crates/probe-emulator`, and `crates/engine` where it reads the core.
+
+## The core
+
+- A core does not step away from an address with a breakpoint. The J-Link library and QEMU take care of it, the ST-LINK does not. Step only through `Session::step_core`.
+- A Cortex-M0 cannot read words from addresses that are not aligned, and does not tell why it crashed. `crates/engine/src/fault.rs` finds the reason from the instruction.
+- A core that is reset and halted still tells the reason of its reset as if it had crashed. Ask why a core stopped only after it ran, as `ran` in `crates/probe/src/pair.rs` does.
+
+## The SWO pin
+
+- The trace unit (ITM) of a Cortex-M stays on after a session and after a reset. If nobody takes its text, a program that prints over SWO waits forever. `swo::stop_left_over` in `crates/probe` switches it off.
+- Data of the SWO pin can come 270 ms late if the computer, or the one around a virtual machine, is busy. Tests must wait for it, not only sleep. Never overload the computer for a test while a probe is in use: a J-Link on a Nucleo board then left the USB port, and came back as `STM32 STLink`.
+
+## QEMU
+
+- Without `-icount`, the timers of an emulated Arm chip go on between two single steps, and on a slow computer a step to the next line never leaves an interrupt. `crates/probe-emulator/src/lib.rs` sets it. Espressif's QEMU does not have it. A test that counts what comes in a fixed time still fails on a slow computer: wait until enough has come.
+- QEMU 10.0.13 sometimes answers that it made a single step and has executed nothing, if the computer is busy: about 24 of 10000 steps with eight emulators at once. A breakpoint then counts twice. It is corrected in 11.2, and Blinkwright does nothing about it. A test that fails once in many runs may be right: repeat it with several at once before calling it unstable. If you compare with an older version in another folder, build its `firmware/demo` first, or the tests are skipped and seem to pass.
+- QEMU before 10 loses what the debugger writes to peripherals, so Blinkwright refuses it. On a Mac with Apple Silicon, some versions hang at the first data breakpoint, see [decision 17](../decisions.md#17-where-qemu-comes-from). The tests with the emulated chip pass with 10.2.1 and 11.2.
+- QEMU does not emulate the clocks of most Zephyr boards. Use `qemu_cortex_m0`, `mps2/an386` or `mps2/an521/cpu0`.
