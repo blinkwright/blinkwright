@@ -100,14 +100,14 @@ pub(crate) fn open(
         if options.chip.is_empty() {
             return error("choose the chip in the project settings first");
         }
-        let loader = loaders::needed(folder, project, files)?;
+        loaders::check_emulated(project, files)?;
         return Ok(Opened {
             lease: None,
             saved: None,
             note: None,
             id: EMULATOR.into(),
             name: "Emulated chip".into(),
-            probe: Box::new(probe_emulator::Emulator::open(&options.chip, loader)?),
+            probe: Box::new(probe_emulator::Emulator::open(&options.chip)?),
         });
     }
     let info = find(project)?;

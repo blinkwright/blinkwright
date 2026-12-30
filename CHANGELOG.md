@@ -33,6 +33,8 @@ Each release and what it brings to those who use Blinkwright. The text of a vers
 - **Read protection level 1 of the STM32L5, U3, U5 and WBA** is no longer refused after it was offered.
 - **Ctrl-C stops a program in the terminal** on Windows and Linux. The window kept this key for itself.
 - **An ST-LINK tells you if the board has no power or a wire is missing**, with the voltage that it measures.
+- **The clock of an emulated Arm chip stands still between two steps.** Before, a step inside an interrupt could take many seconds on a slow computer.
+- The emulated STM32 has no option bytes and no external flash any more. Both were only simulated, and showed nothing about a real chip.
 
 ## 0.6.0
 

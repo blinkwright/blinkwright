@@ -8,8 +8,6 @@ mod address;
 mod esp;
 mod gdb;
 mod monitor;
-mod options;
-mod outside;
 
 use std::{
     collections::BTreeSet,
@@ -20,11 +18,8 @@ use address::Address;
 use esp::Esp;
 use gdb::Gdb;
 use monitor::Monitor;
-use options::Options;
-use outside::Outside;
 use probe::{
     Architecture, Error, Halt, Probe, Register, Result, Watchpoint, WatchpointLimits,
-    external::Loader,
     image::{self, Part},
     nordic,
     process::Process,
@@ -51,13 +46,9 @@ pub struct Emulator {
     machine: &'static str,
     /// What the ESP32 chips need in addition.
     esp: Option<Esp>,
-    /// Those of the STM32F405 and F407.
-    options: Option<Options>,
     /// Where the program asks the debugger for something. A real core halts
     /// there by itself, the emulated one crashes.
     requests: BTreeSet<u32>,
-    /// A flash memory beside the chip.
-    outside: Option<Outside>,
 }
 
 /// The running program and both connections to it.
@@ -85,21 +76,20 @@ fn find() -> Result<PathBuf> {
 
 impl Emulator {
     fn empty_flash(&mut self) -> Result<()> {
-        let empty = vec![0xFF; options::FLASH_SIZE as usize];
-        self.qemu.gdb.write_memory(options::FLASH, &empty)
+        // That of the STM32F405 and F407.
+        let empty = vec![0xFF; 1 << 20];
+        self.qemu.gdb.write_memory(0x0800_0000, &empty)
     }
 
     /// Starts the emulator with a halted core and no program.
-    pub fn open(chip: &str, loader: Option<Loader>) -> Result<Self> {
+    pub fn open(chip: &str) -> Result<Self> {
         if let Some(esp) = Esp::find(chip) {
             let esp = esp?;
             return Ok(Self {
                 qemu: Qemu::start(esp.program(), esp.family.id, &esp.arguments())?,
                 machine: esp.family.id,
                 esp: Some(esp),
-                options: None,
                 requests: BTreeSet::new(),
-                outside: None,
             });
         }
         let machine = machine(chip).ok_or_else(|| {
@@ -108,15 +98,16 @@ impl Emulator {
                  nRF51, ESP32, ESP32-C3, ESP32-S3, and the boards MPS2 of Arm"
             ))
         })?;
-        let qemu = Qemu::start(&find()?, machine, &[])?;
+        // Without this, the timers go on while the core stands still between two
+        // steps, and a step to the next line may never leave their interrupt.
+        let clock = ["-icount", "shift=auto,sleep=on"].map(str::to_owned);
+        let qemu = Qemu::start(&find()?, machine, &clock)?;
         qemu.monitor.check_version()?;
         Ok(Self {
             qemu,
             machine,
             esp: None,
-            options: (machine == "netduinoplus2").then(Options::new),
             requests: BTreeSet::new(),
-            outside: loader.map(Outside::new),
         })
     }
 
@@ -199,32 +190,15 @@ impl Probe for Emulator {
     }
 
     fn read_memory(&mut self, address: u32, data: &mut [u8]) -> Result<()> {
-        if let Some(outside) = &self.outside
-            && outside.read(address, data)
-        {
-            return Ok(());
-        }
-        if let Some(options) = &self.options {
-            options.allow_read(address, data.len())?;
-        }
         if self.qemu.gdb.is_running()? {
-            self.qemu.monitor.read_memory(address, data)?;
+            self.qemu.monitor.read_memory(address, data)
         } else {
-            self.qemu.gdb.read_memory(address, data)?;
+            self.qemu.gdb.read_memory(address, data)
         }
-        if let Some(options) = &self.options {
-            options.show(address, data);
-        }
-        Ok(())
     }
 
     /// Stops the program for a moment if it runs.
     fn write_memory(&mut self, address: u32, data: &[u8]) -> Result<()> {
-        if self.outside.as_ref().is_some_and(|o| o.has(address)) {
-            return Err(Error::Unsupported(
-                "external flash changes only when the program is written".into(),
-            ));
-        }
         let running = self.qemu.gdb.is_running()?;
         if running {
             self.qemu.gdb.halt()?;
@@ -323,37 +297,8 @@ impl Probe for Emulator {
         Ok(self.qemu.gdb.take_watchpoint_hit())
     }
 
-    fn can_set_options(&self) -> bool {
-        self.options.is_some()
-    }
-
-    /// The emulated watchdog does not run.
-    fn hold(&mut self) -> Result<()> {
-        self.halt()
-    }
-
-    /// The emulated bus is never off.
-    fn read_option_word(&mut self, address: u32) -> Result<u32> {
-        self.read_u32(address)
-    }
-
-    /// Like the program of ST, which cannot reach an emulated chip.
-    fn set_options(&mut self, changes: &[(String, u32)]) -> Result<()> {
-        let Some(options) = &mut self.options else {
-            return Err(Error::Unsupported(
-                "this emulated chip has no option bytes".into(),
-            ));
-        };
-        let erases = options.set_named(changes)?;
-        self.qemu.gdb.halt()?;
-        if erases {
-            self.empty_flash()?;
-        }
-        self.qemu.monitor.reset()
-    }
-
     fn erase(&mut self) -> Result<()> {
-        if self.options.is_none() {
+        if self.machine != "netduinoplus2" {
             return Err(Error::Unsupported(
                 "of the emulated chips, only the STM32F405 and F407 can be erased".into(),
             ));
@@ -375,15 +320,7 @@ impl Probe for Emulator {
             nordic::program(self, elf)?;
             return self.catch_requests(&image::parts(elf)?);
         }
-        let (outer, parts): (Vec<_>, Vec<_>) = image::parts(elf)?
-            .into_iter()
-            .partition(|part| self.outside.as_ref().is_some_and(|o| o.has(part.address)));
-        if let Some(options) = &self.options {
-            options.allow_program(&parts)?;
-        }
-        if let Some(outside) = &mut self.outside {
-            outside.write(&outer)?;
-        }
+        let parts = image::parts(elf)?;
         self.qemu.gdb.halt()?;
         for part in &parts {
             self.qemu.gdb.write_memory(part.address, &part.data)?;

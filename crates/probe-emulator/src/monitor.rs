@@ -10,8 +10,7 @@ use crate::{
     connection, gdb,
 };
 
-/// Version 9.2 stops answering at the first data breakpoint, and loses what the
-/// debugger writes to peripherals. Version 11.2 is right, 10 was not tried.
+/// Older versions lose what the debugger writes to peripherals.
 const OLDEST: u64 = 10;
 
 pub struct Monitor {
@@ -108,8 +107,8 @@ fn check((main, minor): (u64, u64)) -> Result<()> {
         return Ok(());
     }
     Err(Error::VendorLibrary(format!(
-        "QEMU {main}.{minor} is too old: it hangs at data breakpoints and loses changes of \
-         peripherals. Install QEMU 11 or later"
+        "QEMU {main}.{minor} is too old: it loses changes of peripherals. Install QEMU 11.2 or \
+         later"
     )))
 }
 

@@ -132,9 +132,12 @@ The [roadmap](roadmap.md) has the work that is left, step by step. The nearest:
 
 - [**New Window**](commands.md#opening-a-project) was tried with two boards only on macOS. On Windows and Linux, Blinkwright was started twice instead.
 - On Windows and Linux, a folder dropped on the icon starts Blinkwright once more. That one does not know what the others have open, so the same project can be open twice.
-- On a slow computer such as a Raspberry Pi, a step to the next line inside an interrupt of the emulated chip can take many seconds or give up. The clock of the emulator goes on between two instructions, so the next interrupt is always waiting. Set a breakpoint after it and run instead. Real chips stop their timers with the core.
+- Up to 0.6.0, a step to the next line inside an interrupt of the emulated chip could take many seconds or give up on a slow computer such as a Raspberry Pi. The clock of an emulated Arm chip now stands still between two steps. This was not yet tried on a Raspberry Pi.
 - There is no description of the registers of an STM32MP and an STM32WB5M to [download](decisions.md#54-descriptions-of-the-registers-of-st). Name an SVD file in the project settings.
-- QEMU before version 10 stops at the first data breakpoint, so Blinkwright refuses it for Arm chips.
+- QEMU before version 10 loses what the debugger writes to a peripheral, so Blinkwright refuses it for Arm chips.
+- On a Mac with Apple Silicon, QEMU 10.2.2 and 11.0.0 stop for good at the first data breakpoint. Install 11.1 or later.
+- QEMU before 11.2 sometimes reports a step that it has not made, if the computer is busy. A breakpoint of an emulated chip then counts twice.
+- After you halt an emulated chip, it can stand one instruction behind an access to a variable that you watch, and call it the reason of the halt.
 - A build for an ESP32 ends with "SDK discovery timed out" if the search for ESP-IDF takes more than 45 seconds. Build again.
 - The installation of Zephyr on Windows failed once with `PermissionError`, while other programs used the computer. The second one worked.
 - Messages of the Windows shell with accents have wrong letters in the output of a build.

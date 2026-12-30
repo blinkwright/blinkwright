@@ -122,18 +122,20 @@ The Pico SDK is put together in the same way, from Raspberry Pi's release and th
 
 ## 17. Where QEMU comes from
 
-**Decided, 22 December 2026.**
+**Decided, 22 December 2026. Changed on 30 December 2026:** the reason for the oldest version, and the clock.
 
 **The user installs it.** The emulator needs QEMU. The QEMU project itself publishes only its source, and refers to Homebrew and MacPorts on macOS and to MSYS2 or Stefan Weil's installers on Windows.
 
 The packages of the xPack project need no installer. Both newest ones, 9.2.4 and 8.2.6, were tried on an Apple Silicon Mac against the tests of the emulated chip, which all pass with QEMU 11.2 from Homebrew:
 
-- The first data breakpoint that is hit stops QEMU for good. It does not even answer a request to halt. Other machines and options did not help.
-- What the debugger writes to a peripheral is lost, although QEMU says that it was written.
+- The first data breakpoint that is hit stops QEMU for good. It does not even answer a request to halt. This is an error of QEMU only on Macs with Apple Silicon (work item 3444). It is corrected in 10.0.12, 11.0.3 and 11.1, but not in 10.2.2 and 11.0.0.
+- What the debugger writes to a peripheral is lost, although QEMU says that it was written. This is so on all systems.
 
 Together, 25 of 30 tests of a session failed with 9.2.4. With 8.2.6 only the data breakpoints were tried.
 
-An emulator that hangs is worse than one that must be installed, so `blinkwright install` does not offer it, and versions before 10 are refused. Look again when xPack has QEMU 11 or later: run `cargo test -p engine --test session` with it first in `PATH`. The host tools of the Zephyr SDK were not tried.
+An emulator that hangs is worse than one that must be installed, so `blinkwright install` does not offer it. Versions before 10 are refused, because they lose what the debugger writes. Look again when xPack has QEMU 11 or later: run `cargo test -p engine --test session` with it first in `PATH`. The host tools of the Zephyr SDK were not tried.
+
+**The clock of an emulated Arm chip follows its program.** Without an option, QEMU takes the time from the computer, so it goes on while the program stands between two steps. On a slow computer the next interrupt was then always waiting, and a step never left it. `-icount shift=auto,sleep=on` is the option of QEMU for this. In ten steps, SysTick went on by 40000 to 50000 ticks without it, and by less than 1000 with it. Espressif's QEMU for the ESP32 does not get the option, because nobody tried it there.
 
 ## 18. MISRA C comes from Cppcheck
 

@@ -737,8 +737,8 @@ pub enum Command {
 
 #[derive(Subcommand)]
 pub enum OptionsCommand {
-    /// Change option bytes. Shows first what would happen. Only for an
-    /// STM32F4, real or emulated, and through ST's program for other STM32
+    /// Change option bytes of an STM32 with ST's program. Shows first what
+    /// would happen
     Set {
         /// For example `BOR_LEV=0`
         #[arg(required = true, value_name = "NAME=VALUE", value_parser = option_change)]

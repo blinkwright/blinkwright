@@ -167,10 +167,8 @@ impl Gdb {
     }
 
     /// QEMU stops before the instruction that uses the variable, real chips
-    /// stop after it. Without this step it would stop there again and again. If
-    /// the access came together with a request to halt, QEMU already stands
-    /// behind it. Then this step moves nothing, and a second one would leave the
-    /// function, so this does not use `one_instruction`.
+    /// stop after it. So this takes the watchpoints away for one step, as GDB
+    /// does. Otherwise it would stop there again and again.
     fn finish_access(&mut self) -> Result<()> {
         for watchpoint in self.watched.clone() {
             self.point(
@@ -192,29 +190,11 @@ impl Gdb {
         Ok(())
     }
 
-    /// While the computer is busy, QEMU 10.0 sometimes answers that it made a
-    /// step and has executed nothing. Then the same breakpoint counts twice.
-    /// Asking again does no harm to an instruction that jumps to itself.
-    fn one_instruction(&mut self) -> Result<String> {
-        let before = self.read_register(Register::PC)?;
-        let stop = self.request("s")?;
-        if watched_address(&stop).is_some() || self.read_register(Register::PC)? != before {
-            return Ok(stop);
-        }
-        self.request("s")
-    }
-
     pub fn halt(&mut self) -> Result<()> {
         if self.is_running()? {
             self.stream.write_all(&[3]).map_err(connection)?;
             let stop = self.packet()?;
             self.stopped(&stop)?;
-            // When our request comes together with the access to a watched
-            // variable, QEMU reports the access later, at a wrong place. One
-            // more instruction brings it out.
-            if self.reason == Halt::Request && !self.watched.is_empty() {
-                self.step()?;
-            }
         }
         Ok(())
     }
@@ -228,7 +208,7 @@ impl Gdb {
     }
 
     pub fn step(&mut self) -> Result<()> {
-        let stop = self.one_instruction()?;
+        let stop = self.request("s")?;
         self.stopped(&stop)?;
         if self.hit.is_none() {
             self.reason = Halt::Request;
@@ -449,73 +429,5 @@ mod tests {
     fn hex_survives_both_ways() {
         assert_eq!(from_hex(&to_hex(&[0, 127, 255])), Some(vec![0, 127, 255]));
         assert_eq!(from_hex("E01"), None);
-    }
-
-    /// Speaks with an emulator that has made some steps, of which `answer` tells
-    /// what stopped it and where it is. Returns how many it was asked for.
-    #[cfg(unix)]
-    fn steps(answer: fn(u32) -> (&'static str, u32), test: impl FnOnce(&mut Gdb)) -> u32 {
-        let (stream, mut emulator) = Stream::pair().unwrap();
-        let answering = thread::spawn(move || {
-            let (mut received, mut steps) = (Vec::new(), 0);
-            let mut buffer = [0; 64];
-            while let Ok(count @ 1..) = emulator.read(&mut buffer) {
-                received.extend_from_slice(&buffer[..count]);
-                while let Some((request, used)) = parse(&received) {
-                    received.drain(..used);
-                    steps += u32::from(request == "s");
-                    let (stop, place) = answer(steps);
-                    let answer = match request.as_bytes()[0] {
-                        b's' => stop.to_owned(),
-                        b'p' => to_hex(&place.to_le_bytes()),
-                        _ => "OK".to_owned(),
-                    };
-                    emulator.write_all(b"+").unwrap();
-                    emulator.write_all(&packet(&answer)).unwrap();
-                }
-            }
-            steps
-        });
-        let mut gdb = Gdb {
-            stream,
-            received: Vec::new(),
-            running: false,
-            reason: Halt::Breakpoint,
-            hit: None,
-            watched: Vec::new(),
-            numbers: HashMap::from([("pc".to_owned(), 15)]),
-        };
-        test(&mut gdb);
-        drop(gdb);
-        answering.join().unwrap()
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn steps_again_if_nothing_was_executed() {
-        let first_does_nothing = |steps| ("T05thread:01;", 0x100 + steps / 2 * 4);
-        let steps = steps(first_does_nothing, |gdb| {
-            gdb.step().unwrap();
-            assert_eq!(gdb.read_register(Register::PC).unwrap(), 0x104);
-            assert_eq!(gdb.reason(), Halt::Request);
-        });
-        assert_eq!(steps, 2);
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn stays_behind_an_access_that_is_reported_late() {
-        let late = |steps| match steps {
-            0 => ("", 0x100),
-            1 => ("T05thread:01;watch:20000010;", 0x102),
-            // The first step after it only finishes the access.
-            _ => ("T05thread:01;", 0x102 + (steps - 2) * 2),
-        };
-        let steps = steps(late, |gdb| {
-            gdb.step().unwrap();
-            assert_eq!(gdb.read_register(Register::PC).unwrap(), 0x102);
-            assert_eq!(gdb.reason(), Halt::Watchpoint);
-        });
-        assert_eq!(steps, 2);
     }
 }

@@ -1,6 +1,6 @@
 /* The description of an external flash, as in ST's loaders for
-   STM32CubeProgrammer. The functions do nothing: only the emulated chip uses
-   this file, and Blinkwright simulates its memory.
+   STM32CubeProgrammer. The functions do nothing: only tests that read the
+   description use this file.
 
    arm-none-eabi-gcc -mcpu=cortex-m4 -mthumb -nostdlib -Os \
        -Wl,-Ttext=0x20000004,--build-id=none,-N -e Init \

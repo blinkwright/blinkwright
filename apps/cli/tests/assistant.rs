@@ -568,48 +568,6 @@ fn a_question_of_the_newer_protocol_comes_back_with_its_answer() {
 }
 
 #[test]
-fn only_the_user_lets_an_assistant_change_option_bytes() {
-    let Some(project) = Project::new("options") else {
-        return;
-    };
-    if tools::option_byte_file(0x413).is_none() {
-        eprintln!("skipped: STM32CubeProgrammer is missing");
-        return;
-    }
-    let mut assistant = Assistant::older(&project);
-    let id = assistant.send_older("program_chip", json!({}));
-    assert!(!assistant.receive(id).1);
-    let level = || {
-        let options: Value = serde_json::from_str(&project.text(&["options", "--json"])).unwrap();
-        let groups = options["groups"].as_array().unwrap().iter();
-        let mut all = groups.flat_map(|group| group["options"].as_array().unwrap());
-        all.find(|one| one["name"] == "BOR_LEV").unwrap()["value"].clone()
-    };
-    let before = level();
-    let changes = json!([{ "name": "BOR_LEV", "value": 0 }]);
-    let id = assistant.send_older(
-        "change_option_bytes",
-        json!({ "changes": changes, "save": false }),
-    );
-    let (plan, failed) = assistant.receive(id);
-    assert!(!failed && plan.contains("BOR_LEV"), "{plan}");
-    let wanted = json!({ "changes": changes });
-    let id = assistant.send_older("change_option_bytes", wanted.clone());
-    let question = assistant.answers("decline", false);
-    assert!(
-        question.contains("BOR_LEV") && question.contains("To go back"),
-        "{question}"
-    );
-    assert!(assistant.receive(id).1);
-    assert_eq!(level(), before);
-    let id = assistant.send_older("change_option_bytes", wanted);
-    assistant.answers("accept", true);
-    let (text, failed) = assistant.receive(id);
-    assert!(!failed, "{text}");
-    assert_eq!(level(), 0);
-}
-
-#[test]
 #[cfg(unix)]
 fn a_long_build_tells_how_far_it_is() {
     let Some(project) = Project::new("progress") else {

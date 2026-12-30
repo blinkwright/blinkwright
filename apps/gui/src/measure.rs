@@ -1062,7 +1062,7 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
             return Ok(());
         }
         if env::var_os("BLINKWRIGHT_OPTIONS").is_some() {
-            // Only for the demo on the emulated chip.
+            // Needs a connected STM32. The emulated one has no option bytes.
             cx.update(|window, cx| {
                 workbench.update(cx, |this, cx| this.run_or_halt(window, cx));
             })?;

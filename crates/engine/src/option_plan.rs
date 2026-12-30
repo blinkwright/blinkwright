@@ -358,6 +358,22 @@ fn code(now: &OptionBytes, steps: &[OptionStep]) -> String {
     format!("{:08x}", hasher.finish() as u32)
 }
 
+/// Refuses what the user has not said yes to.
+pub(crate) fn check_yes(plan: &OptionPlan, confirm: &str, erase: bool) -> Result<()> {
+    if plan.confirm != confirm {
+        return error(
+            "this change was not confirmed, or the option bytes are not those of the plan any \
+             more. Nothing was changed. Make a new plan",
+        );
+    }
+    if plan.erases && !erase {
+        return error(
+            "this erases the whole flash, and that was not confirmed. Nothing was changed",
+        );
+    }
+    Ok(())
+}
+
 /// Adds what the change could do to the probe. Whoever confirms must have seen
 /// it, so the code becomes another one.
 pub(crate) fn warn_of_probe(plan: &mut OptionPlan, detail: String) {
@@ -697,6 +713,22 @@ mod tests {
         assert_eq!(first, code(FACTORY, &[("BOR_LEV", 0)]));
         assert_ne!(first, code(FACTORY, &[("BOR_LEV", 1)]));
         assert_ne!(first, code(FACTORY & !0x20, &[("BOR_LEV", 0)]));
+    }
+
+    #[test]
+    fn nothing_changes_without_a_yes_to_exactly_this() {
+        let of = |word, list: &[(&str, u32)]| plan(&chip(word), &change(list)).unwrap();
+        let level = of(FACTORY, &[("BOR_LEV", 0)]);
+        let other = of(FACTORY, &[("BOR_LEV", 1)]);
+        assert!(check_yes(&level, &level.confirm, false).is_ok());
+        assert!(check_yes(&level, "", false).is_err());
+        assert!(check_yes(&other, &level.confirm, true).is_err());
+
+        let protected = FACTORY & !0xFF00 | PROTECTED << 8;
+        let open = of(protected, &[("RDP", OPEN)]);
+        assert!(open.erases);
+        assert!(check_yes(&open, &open.confirm, false).is_err());
+        assert!(check_yes(&open, &open.confirm, true).is_ok());
     }
 
     #[test]

@@ -29,7 +29,7 @@ use crate::{
     config,
     core::{changes, from_dwarf},
     device::{self, Device},
-    devicetree, error, identify, loaders, memory, open, options,
+    devicetree, error, identify, loaders, memory, open, option_plan, options,
     outbox::Outbox,
     peripheral,
     peripheral::Peripherals,
@@ -645,8 +645,7 @@ impl Worker {
         })
     }
 
-    /// Everything that changes option bytes comes through here, and real chips
-    /// are refused.
+    /// Everything that changes option bytes comes through here.
     fn session_with_options(&mut self, to_change: bool) -> Result<&mut Session> {
         let Some(session) = &mut self.session else {
             return error("no chip is connected");
@@ -656,8 +655,7 @@ impl Worker {
         }
         if to_change && !session.core.probe.can_set_options() {
             return error(
-                "option bytes can be changed only with an ST-LINK, with a J-Link, or emulated as \
-                 STM32F405 or F407",
+                "option bytes can be changed only on a real STM32, with an ST-LINK or a J-Link",
             );
         }
         Ok(session)
@@ -1633,18 +1631,7 @@ impl Worker {
             Call::SetOptionBytes(request) => {
                 let session = self.session_with_options(true)?;
                 let (now, plan) = options::plan(&mut *session.core.probe, &request.changes)?;
-                if plan.confirm != request.confirm {
-                    return error(
-                        "this change was not confirmed, or the option bytes are not those of the \
-                         plan any more. Nothing was changed. Make a new plan",
-                    );
-                }
-                if plan.erases && !request.erase {
-                    return error(
-                        "this erases the whole flash, and that was not confirmed. Nothing was \
-                         changed",
-                    );
-                }
+                option_plan::check_yes(&plan, &request.confirm, request.erase)?;
                 self.debugs = true;
                 self.busy(if plan.erases {
                     "Erasing the flash and changing the option bytes"

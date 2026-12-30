@@ -11,7 +11,7 @@
 | [zephyr-update](zephyr-update) | Emulated Arm board, with MCUboot | Updates of a running program with MCUmgr. Build it with `west build --sysbuild -b mps2/an385`. Zephyr needs its modules `mcuboot` and `zcbor` |
 | [esp-idf](esp-idf) | Emulated ESP32-C3, or any ESP32 | Threads and a crash on an ESP32. Change `chip` for another one, and delete `sdkconfig` and `build` |
 
-[loader](loader) is no program: it describes a simulated external flash for the tests.
+[loader](loader) is no program: it describes an external flash, for the tests that read such a description.
 
 [zephyr-update](zephyr-update) starts only with its bootloader, as `crates/mcumgr/tests/zephyr.rs` does it.
 

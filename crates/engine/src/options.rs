@@ -162,7 +162,7 @@ pub(crate) fn check_protection(probe: &mut dyn Probe, files: Option<&[PathBuf]>)
     // Asleep, the chip does not tell its option bytes.
     probe.halt()?;
     let control = probe.read_option_word(option_bytes::CONTROL)?;
-    // The emulated chip has 1 MiB, but does not say so.
+    // One that does not tell its size counts as one with 1 MiB.
     let size = probe.read_u32(option_bytes::SIZE);
     let size = size.map_or(1024, |word| word >> 16);
     match files {

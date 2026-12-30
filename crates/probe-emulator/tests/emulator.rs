@@ -13,7 +13,7 @@ fn demo() -> Option<(Emulator, PathBuf)> {
         eprintln!("skipped: QEMU or the demo program is missing");
         return None;
     }
-    let mut emulator = Emulator::open("STM32F407VG", None).unwrap();
+    let mut emulator = Emulator::open("STM32F407VG").unwrap();
     emulator.program(&elf).unwrap();
     Some((emulator, elf))
 }
@@ -60,6 +60,20 @@ fn controls_a_real_program() {
 
     chip.halt().unwrap();
     assert_eq!(chip.halted(), Ok(Some(Halt::Request)));
+
+    // The timer of the core goes on with the instructions, not with the time
+    // that passes between two steps.
+    let ticks = |chip: &mut Emulator| chip.read_u32(0xE000_E018).unwrap();
+    let before = ticks(&mut chip);
+    for _ in 0..10 {
+        chip.step().unwrap();
+        thread::sleep(Duration::from_millis(1));
+    }
+    let after = ticks(&mut chip);
+    let whole = chip.read_u32(0xE000_E014).unwrap() + 1;
+    let gone = (before + whole - after) % whole;
+    assert!(gone < 1000, "{gone} of {whole} ticks for 10 instructions");
+
     chip.write_register(Register(5), 0x1234).unwrap();
     assert_eq!(chip.read_register(Register(5)), Ok(0x1234));
     // Two registers of the floating point unit share one in the emulator.
@@ -81,7 +95,7 @@ fn controls_an_esp32() {
     ) else {
         return eprintln!("skipped: no program for an ESP32");
     };
-    let mut chip = Emulator::open(&chip, None).unwrap();
+    let mut chip = Emulator::open(&chip).unwrap();
     let core = chip.architecture();
     chip.program(elf.as_ref()).unwrap();
     for register in core.registers() {

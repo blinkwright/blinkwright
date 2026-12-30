@@ -1003,7 +1003,7 @@ blinkwright cores [<number>]                Where each core of the chip stands. 
 blinkwright objects                         Queues, semaphores, mutexes and timers, and who waits for them
 blinkwright heap                            How full the heap is, who has each block, and whether it is damaged
 blinkwright options                         Option bytes and protection of an STM32
-blinkwright options set <name>=<value>...   Shows what a change would do. Only for emulated chips
+blinkwright options set <name>=<value>...   Shows what a change of a real STM32 would do
 blinkwright timing [--seconds <s>]          Where the time goes: functions, interrupts, sleep. Over the SWO pin
 blinkwright timeline [<variable>...] [--seconds <s>] [--most <n>]
                                             Interrupts, tasks, messages and variables on one axis of time
@@ -1272,10 +1272,7 @@ If a program writes past the end of a block, it destroys the size of the next on
 
 To tell some variants of the STM32H7 apart, a register would have to be written first. Blinkwright does not do that, and says that some are missing.
 
-| Chip | What changes the option bytes |
-| --- | --- |
-| All STM32 | STM32CubeProgrammer, with an ST-LINK or a J-Link |
-| Emulated STM32F405 and F407 | Blinkwright. They are new after each start |
+STM32CubeProgrammer changes the option bytes of all STM32, with an ST-LINK or a J-Link. An emulated chip has none.
 
 [hardware.md](hardware.md) tells on which boards this was tried.
 

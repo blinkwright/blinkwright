@@ -910,7 +910,7 @@ fn options(test: &mut Test) -> Result<Outcome, String> {
         device.is_some_and(|name| name.starts_with("STM32"))
     });
     if !is_stm32 {
-        return Ok(Outcome::Skipped("only STM32 chips have them".into()));
+        return Ok(Outcome::Skipped("only real STM32 chips have them".into()));
     }
     if tools::option_byte_files().is_empty() {
         return Ok(Outcome::Skipped("STM32CubeProgrammer is missing".into()));
