@@ -1204,6 +1204,7 @@ fn attach(test: &mut Test) -> Result<Outcome, String> {
         }
         test.session.call(Disconnect {})?;
         test.session.set_lines(&file, Vec::new())?;
+        test.session.forget_events();
         let status = test.session.call(Connect { program: false })?;
         if status.state != State::Running {
             let state = describe(&status.state);
@@ -1213,6 +1214,9 @@ fn attach(test: &mut Test) -> Result<Outcome, String> {
         }
         // Nothing of the debugger may stay in the program.
         verify(test).map_err(|error| format!("after leaving {what} program, {error}"))?;
+        if test.session.told("another program") {
+            return Err("it took its own program for another one".into());
+        }
     }
     test.session.call(Disconnect {})?;
     Ok(Outcome::Passed(format!(

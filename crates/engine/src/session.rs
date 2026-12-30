@@ -21,7 +21,7 @@ use crate::{
     arch::sleep_length,
     breakpoints::Watched,
     core::{Core, from_dwarf},
-    error, fault, heap,
+    error, fault, heap, memory,
     open::Opened,
     rtt::Rtt,
     rules::{Content, Hits, Mark},
@@ -279,11 +279,11 @@ impl Session {
         // The chip shows memories outside of it only after the program has
         // switched them on.
         let sections = program.sections().iter();
+        let checksum = memory::checksum(program);
         for (address, content) in sections.filter(|(address, _)| !is_outside(*address)) {
             let content = &content[..content.len().min(COMPARED)];
-            let mut found = vec![0; content.len()];
-            self.core.probe.read_memory(*address, &mut found)?;
-            if found != content {
+            let changes = memory::compare_section(&mut self.core, *address, content, checksum)?;
+            if !changes.is_empty() {
                 return Ok(false);
             }
         }

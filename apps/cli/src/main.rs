@@ -2704,6 +2704,12 @@ impl Session {
         Ok(())
     }
 
+    /// Whether the engine has written this since the last events were taken.
+    fn told(&self, text: &str) -> bool {
+        let mut events = self.events.try_iter().map(client::events::Pending::take);
+        events.any(|event| matches!(event, Event::Output(output) if output.text.contains(text)))
+    }
+
     /// Older events must not look like the result of the next command.
     fn forget_events(&self) {
         for pending in self.events.try_iter() {

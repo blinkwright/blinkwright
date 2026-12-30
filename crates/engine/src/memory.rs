@@ -218,11 +218,7 @@ pub(crate) fn compare_program(core: &mut Core, program: &Program) -> Result<Comp
     if program.sections().is_empty() {
         return error("there is no compiled program yet. Build the project first");
     }
-    // Espressif's tool writes a checksum of the ELF file here when it makes the
-    // file for the chip.
-    let checksum = program
-        .symbol("esp_app_desc")
-        .and_then(|start| start.checked_add(144));
+    let checksum = checksum(program);
     let mut result = Comparison::default();
     for (address, wanted) in program.sections() {
         let changes = compare_section(core, *address, wanted, checksum).map_err(|why| {
@@ -240,6 +236,12 @@ pub(crate) fn compare_program(core: &mut Core, program: &Program) -> Result<Comp
         result.differences.extend(changes.into_iter().take(left));
     }
     Ok(result)
+}
+
+/// Espressif's tool writes a checksum of the ELF file here when it makes the
+/// file for the chip. In the ELF file itself, it is empty.
+pub(crate) fn checksum(program: &Program) -> Option<u32> {
+    program.symbol("esp_app_desc")?.checked_add(144)
 }
 
 pub(crate) fn compare_section(

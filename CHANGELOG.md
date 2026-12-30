@@ -29,6 +29,7 @@ Each release and what it brings to those who use Blinkwright. The text of a vers
 - **A breakpoint that the probe refuses is shown with the reason.** Before, it looked as if it was set.
 - **An ESP32 runs on without a trace of the debugger after you disconnect.** Before, a breakpoint could stay in the program and crash it later, if it was running at that moment.
 - **Breakpoints in the RAM of an ESP32-C6 come back after a restart** of the chip, also if you have set more than the chip has units for. Before, the program often ran past them.
+- **Blinkwright recognizes the program of an ESP-IDF project after connecting.** Before, it said each time that the chip had another program, and read all of it.
 - **A new project for an ESP32-C6 keeps its debugger.** Before, the USB port of the chip could stop until you pulled its cable, if the debugger stopped the program just after a restart. The [known problems](https://github.com/blinkwright/blinkwright/blob/main/docs/status.md#known-problems) tell how to change a project that you already have.
 - **Read protection level 1 of the STM32L5, U3, U5 and WBA** is no longer refused after it was offered.
 - **Ctrl-C stops a program in the terminal** on Windows and Linux. The window kept this key for itself.
