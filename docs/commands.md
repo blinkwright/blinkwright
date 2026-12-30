@@ -1378,11 +1378,11 @@ With a J-Link or an ST-LINK, a Cortex-M3 or newer can send text and its timing o
 
 `timing` uses it only while it measures. With `swo = true` under `[debug]` in `blinkwright.toml` it is on in every session, and text that the program writes with `ITM_SendChar` appears in the log. The speed of the core comes from `SystemCoreClock`. A program without this variable needs `core_clock_hz = 64000000` under `[debug]`.
 
-A chip can keep only a few of these messages until the pin has sent them. If several interrupts come at the same moment, some are missing, and their number is too low. `timing` then tells how many gaps there were.
+A chip can keep only a few of these messages until the pin has sent them. If several interrupts come at the same moment, `timing` misses some, and their number is too low. It then tells how many gaps there were. To see them all, use `timeline`.
 
 `accesses`, and *Accesses* in the window, record each access to up to four numbers of 1, 2 or 4 bytes. Unlike the Live Watch, which looks at a variable from time to time, this misses no value unless it tells of gaps. For writes it also shows the function and the line. Reads come without them, because the chip could not send so much. It needs a Cortex-M3, M4 or M7, and shares the units of the chip with what stops at a variable. It and `timing` end each other. If the program changes the speed of its core, the record begins anew.
 
-`timeline`, and *Timeline* in the window, show on one axis when interrupts ran, which task of FreeRTOS, Zephyr or ThreadX had the core, what the program printed over SWO, and what it wrote to some variables. The task needs one of the four units, so three variables are left. In the window, scroll sideways to look at earlier events, and point at one to see its time. After a gap the task is unknown until the next change, so nothing is shown there. The time of an interrupt includes more important ones inside of it.
+`timeline`, and *Timeline* in the window, show on one axis when interrupts ran, which task of FreeRTOS, Zephyr or ThreadX had the core, what the program printed over SWO, and what it wrote to some variables. The task needs one of the four units, so three variables are left. In the window, scroll sideways to look at earlier events, and point at one to see its time. After a gap the task is unknown until the next change, so nothing is shown there. The time of an interrupt includes more important ones inside of it. All times go in steps of 64 cycles of the core, so that the messages are short and those of several interrupts at the same moment fit. An interrupt within one step is there, but too short to measure. How long it takes to the cycle, `timing` tells.
 
 ### The radio at a breakpoint
 

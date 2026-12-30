@@ -37,6 +37,9 @@ const ITM_LOCK: u32 = 0xE000_0FB0;
 const ITM_KEY: u32 = 0xC5AC_CE55;
 /// On, with time, synchronisation and the packets of the DWT, as source 1.
 const ITM_ON: u32 = 1 << 16 | 0b1111;
+/// Which part of the clock counts the time: each cycle, or every 4th, 16th or,
+/// with all bits set, every 64th.
+const ITM_TIME: u32 = 0b11 << 8;
 
 /// It still has something to send.
 const ITM_BUSY: u32 = 1 << 23;
@@ -119,6 +122,19 @@ pub enum Tell {
     Timing,
 }
 
+impl Tell {
+    /// Cycles of the core for each unit of its time.
+    ///
+    /// The chip keeps only about ten bytes until the pin has sent them. Each
+    /// interrupt tells three things, and the time of each takes room too, unless
+    /// it is the same as before. In units of 64 cycles it mostly is, and two
+    /// interrupts at the same moment fit. With 16 cycles, an STM32F401 still
+    /// lost one of them at a third of the distances, with 1 at nearly all.
+    pub fn cycles(self) -> u32 {
+        if self == Self::Interrupts { 64 } else { 1 }
+    }
+}
+
 /// Makes the chip send and the probe receive. Returns the bits per second.
 pub fn start(probe: &mut dyn Probe, chip: &str, core_hz: u32, tell: Tell) -> Result<u32> {
     let way = way(chip).ok_or_else(|| {
@@ -162,10 +178,13 @@ fn send(probe: &mut dyn Probe, way: Way, divider: u32, core_hz: u32, tell: Tell)
     if tell == Tell::Timing {
         dwt |= DWT_SAMPLES;
     }
-    set(probe, DWT_CONTROL, DWT_OURS | DWT_EXCEPTIONS, dwt)?;
+    let time = if tell.cycles() == 64 { ITM_TIME } else { 0 };
     write(probe, ITM_PRIVILEGE, 0)?;
-    write(probe, ITM_CONTROL, ITM_ON)?;
-    write(probe, ITM_PORTS, u32::MAX)
+    write(probe, ITM_CONTROL, ITM_ON | time)?;
+    write(probe, ITM_PORTS, u32::MAX)?;
+    // What makes events comes last. Nobody would send them before, and each
+    // record would begin with a gap.
+    set(probe, DWT_CONTROL, DWT_OURS | DWT_EXCEPTIONS, dwt)
 }
 
 /// A SoftDevice owns the clocks and stops the program if something else writes
@@ -295,7 +314,7 @@ fn wait_until_sent(probe: &mut dyn Probe) -> Result<()> {
 /// writes to the trace would wait forever, and no reset helps. What the program
 /// has switched on by itself stays.
 pub fn stop_left_over(probe: &mut dyn Probe) -> Result<()> {
-    if probe.read_u32(ITM_CONTROL)? & !ITM_BUSY == ITM_ON {
+    if probe.read_u32(ITM_CONTROL)? & !(ITM_BUSY | ITM_TIME) == ITM_ON {
         stop(probe)?;
     }
     Ok(())
@@ -508,5 +527,19 @@ mod tests {
         let place = |address| chip.written.iter().position(|one| *one == address);
         assert!(place(ITM_CONTROL) < place(TPIU_DIVIDER));
         assert_eq!(chip.memory[&ITM_CONTROL], ITM_ON);
+    }
+
+    #[test]
+    fn a_record_of_interrupts_has_room_for_all_of_them() {
+        let mut chip = Chip::that_sends();
+        let way = way("STM32F407VG").unwrap();
+        send(&mut chip, way, 84, 168_000_000, Tell::Interrupts).unwrap();
+        assert_eq!(chip.memory[&ITM_CONTROL], ITM_ON | ITM_TIME);
+        // Events only when something sends them.
+        assert_eq!(chip.written.last(), Some(&DWT_CONTROL));
+        // Another start finds it, if this one could not end in order.
+        chip.left = 0;
+        stop_left_over(&mut chip).unwrap();
+        assert_eq!(chip.memory[&ITM_CONTROL], 0);
     }
 }

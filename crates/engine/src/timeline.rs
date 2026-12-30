@@ -271,10 +271,15 @@ impl View {
         let (mut count, mut busy) = (0, 0);
         let mut shown: Vec<Range<u64>> = Vec::new();
         for time in times {
-            let time = time.start.max(self.time.start)..time.end.min(self.time.end);
-            if time.start >= time.end {
+            // One can be shorter than the unit of the time.
+            let is_inside = match time.is_empty() {
+                true => self.time.contains(&time.start),
+                false => time.start < self.time.end && self.time.start < time.end,
+            };
+            if !is_inside {
                 continue;
             }
+            let time = time.start.max(self.time.start)..time.end.min(self.time.end);
             count += 1;
             busy += time.end - time.start;
             match shown.last_mut() {
@@ -406,7 +411,10 @@ mod tests {
             spans(&timeline.interrupt(20, String::new(), &all(0))),
             [(10.0, 15.0)]
         );
-        assert_eq!(spans(&timeline.interrupt(21, String::new(), &all(0))), []);
+        assert_eq!(
+            spans(&timeline.interrupt(21, String::new(), &all(0))),
+            [(20.0, 20.0)]
+        );
         assert_eq!(timeline.gaps(&all(0)), [20.0]);
     }
 

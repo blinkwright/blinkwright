@@ -134,6 +134,7 @@ impl Receiver {
                 Wanted::Accesses(_) => Tell::Text,
                 Wanted::Timeline { .. } => Tell::Interrupts,
             };
+            self.counts.unit = tell.cycles();
             self.counts.bits = swo::start(core.probe.as_mut(), &self.chip, speed, tell)?;
             let result = self.record(core);
             if result.is_err() {
@@ -199,11 +200,13 @@ pub(crate) struct Counts {
     decoder: Decoder,
     clock: u32,
     bits: u32,
+    /// Cycles for each unit of the time that the chip tells.
+    unit: u32,
     cycles: u64,
-    /// Whether `cycles` is right for what is counted now.
-    is_exact: bool,
     /// Exceptions whose time comes with a later packet.
     waiting: Vec<(u16, Action)>,
+    /// Whether the last of them is also the last packet.
+    is_last: bool,
     /// Interrupts that have begun, the innermost one last.
     open: Vec<(u16, Option<u64>)>,
     interrupts: BTreeMap<u16, Interrupt>,
@@ -241,6 +244,13 @@ impl Counts {
         let mut packets = Vec::new();
         self.decoder.push(data, &mut packets);
         for packet in packets {
+            if !matches!(packet, Packet::Time { .. } | Packet::Overflow) {
+                // The chip tells the time only after the last packet that it
+                // belongs to. Those before it came at the same time as what
+                // was told before.
+                self.settle();
+                self.is_last = matches!(packet, Packet::Exception { .. });
+            }
             match packet {
                 Packet::Data {
                     port,
@@ -284,18 +294,19 @@ impl Counts {
                     }
                 }
                 Packet::Time { cycles, is_exact } => {
-                    self.cycles += u64::from(cycles);
-                    let log = self.log.as_mut();
-                    let tasks = log.map(|log| log.time(self.cycles)).unwrap_or_default();
-                    if let Some(timeline) = &mut self.timeline {
-                        for task in tasks {
-                            timeline.task(self.cycles, task);
-                        }
-                        timeline.time(self.cycles);
+                    let before = self.cycles;
+                    // The pin was busy, and this is the time when it had sent
+                    // the packet. The event was near the one before.
+                    if !is_exact {
+                        self.settle();
                     }
-                    self.is_exact = is_exact;
-                    for (number, action) in mem::take(&mut self.waiting) {
-                        self.exception(number, action);
+                    self.cycles += u64::from(cycles) * u64::from(self.unit.max(1));
+                    self.settle();
+                    let waiting = mem::take(&mut self.waiting);
+                    let last = waiting.len().wrapping_sub(self.is_last.into());
+                    for (index, (number, action)) in waiting.into_iter().enumerate() {
+                        let at = if index == last { self.cycles } else { before };
+                        self.exception(number, action, is_exact.then_some(at));
                     }
                 }
                 Packet::Overflow => {
@@ -315,8 +326,20 @@ impl Counts {
         self.complete_texts()
     }
 
-    fn exception(&mut self, number: u16, action: Action) {
-        let now = self.is_exact.then_some(self.cycles);
+    /// Gives the time of now to all that has none.
+    fn settle(&mut self) {
+        let log = self.log.as_mut();
+        let tasks = log.map(|log| log.time(self.cycles)).unwrap_or_default();
+        if let Some(timeline) = &mut self.timeline {
+            for task in tasks {
+                timeline.task(self.cycles, task);
+            }
+            timeline.time(self.cycles);
+        }
+    }
+
+    /// `now` is missing if it is not exact.
+    fn exception(&mut self, number: u16, action: Action, now: Option<u64>) {
         match action {
             Action::Enter => self.open.push((number, now)),
             Action::Leave => {
@@ -528,8 +551,8 @@ mod tests {
             &exception(40, 1),
             &time(10),
             &exception(40, 2),
-            &exception(15, 3),
             &time(20),
+            &exception(15, 3),
             &exception(15, 2),
             &time(30),
             // Ends without a begin, and is ignored.
@@ -547,6 +570,56 @@ mod tests {
         let name = inner.name.as_str();
         assert_eq!((name, inner.average_us), ("TIM2_IRQHandler", 20.0));
         assert_eq!((inner.count, inner.per_second), (1, 1000.0));
+    }
+
+    /// What an STM32F401 sent when SysTick and a timer came together. In units of
+    /// 64 cycles, most of it happens within the same one, and has no time.
+    #[test]
+    fn a_time_belongs_to_the_last_packet_before_it() {
+        let mut counts = Counts {
+            clock: 1_000_000,
+            unit: Tell::Interrupts.cycles(),
+            timeline: Some(Timeline::new(None)),
+            ..Counts::default()
+        };
+        let (enter, leave, resume) = (1, 2, 3);
+        let stream = [
+            &exception(44, enter)[..],
+            &time(261),
+            &exception(44, leave),
+            &time(1),
+            &exception(0, resume),
+            &exception(15, enter),
+            &time(262),
+            &exception(15, leave),
+            &exception(44, enter),
+            &exception(44, leave),
+            &time(1),
+            &exception(0, resume),
+            // The pin was busy, so this is not the time of the end.
+            &exception(44, enter),
+            &time(261),
+            &exception(44, leave),
+            &[0xF0, 21],
+            &exception(15, enter),
+            &time(100),
+        ];
+        counts.take(&stream.concat());
+        let view = View {
+            time: 0..counts.cycles + 1,
+            cycles_per_second: 64.0,
+            smallest: 0,
+        };
+        let timeline = counts.timeline.as_ref().unwrap();
+        let spans = |number| {
+            let lane = timeline.interrupt(number, String::new(), &view);
+            let spans = lane.spans.iter();
+            let spans: Vec<_> = spans.map(|one| (one.start, one.end)).collect();
+            assert_eq!(lane.count as usize, spans.len());
+            spans
+        };
+        assert_eq!(spans(44), [(261.0, 262.0), (524.0, 525.0), (786.0, 786.0)]);
+        assert_eq!(spans(15), [(524.0, 524.0), (907.0, 907.0)]);
     }
 
     #[test]

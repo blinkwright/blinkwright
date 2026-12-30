@@ -1183,6 +1183,8 @@ fn accesses(test: &mut Test) -> Result<Outcome, String> {
 /// them must bring something.
 fn timeline(test: &mut Test) -> Result<Outcome, String> {
     const ROUNDS: u32 = 20;
+    /// For each 100 events.
+    const MOST_LOST: u32 = 5;
     if !test.connection.as_ref().is_some_and(|one| one.swo) {
         return Ok(Outcome::Skipped("not with this chip and probe".into()));
     }
@@ -1190,11 +1192,14 @@ fn timeline(test: &mut Test) -> Result<Outcome, String> {
     if !test.knows_clock()? {
         return Ok(Outcome::Skipped(NO_CLOCK.into()));
     }
-    test.session.call(Run {})?;
-    let (mut empty, mut events, mut lost) = (0, 0, 0);
+    let (mut empty, mut events, mut lost, mut worst) = (0, 0, 0, 0);
     let mut slowest = Duration::ZERO;
     let count = |timeline: &Timeline| timeline.lanes.iter().map(|lane| lane.count).sum::<u32>();
     for _ in 0..ROUNDS {
+        // SysTick stands still in a halt, and other timers do not. So the
+        // interrupts meet in some of the rounds.
+        test.halted()?;
+        test.session.call(Run {})?;
         test.session.call(StartTiming {})?;
         let (timing, time) = received(
             || test.session.call(GetTiming {}),
@@ -1218,12 +1223,20 @@ fn timeline(test: &mut Test) -> Result<Outcome, String> {
         if timing.samples == 0 || (count(&timeline) == 0 && !is_quiet) {
             empty += 1;
         }
-        events += count(&timeline);
+        let here = count(&timeline);
+        events += here;
         lost += timeline.lost;
+        worst = worst.max(100 * timeline.lost / here.max(1));
     }
     test.session.call(StopTiming {})?;
     if empty > 0 {
         return Err(format!("{empty} of {ROUNDS} times nothing was received"));
+    }
+    if worst > MOST_LOST {
+        return Err(format!(
+            "interrupts that come together are missing: {lost} gaps with {events} events, and \
+             {worst} for each 100 in one round"
+        ));
     }
     let slowest = slowest.as_millis();
     Ok(Outcome::Passed(format!(

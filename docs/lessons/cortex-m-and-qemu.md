@@ -13,6 +13,9 @@ For `crates/probe`, `crates/probe-emulator`, and `crates/engine` where it reads 
 
 - The trace unit (ITM) of a Cortex-M stays on after a session and after a reset. If nobody takes its text, a program that prints over SWO waits forever. `swo::stop_left_over` in `crates/probe` switches it off.
 - Before the speed of the SWO pin changes, the trace unit must have sent what it has, or the rest comes out at the wrong speed. The bit `BUSY` in its control register tells when, and `become_quiet` in `crates/probe/src/swo.rs` waits for it.
+- The chip itself loses messages for the SWO pin, not the probe: it keeps only about ten bytes until the pin has sent them, and then tells of a gap. Two timers with the same clock can meet at the same moment each time, or never, as they were started. So the same program had a gap in each millisecond on one board and none on another, which looked like a fault of the probe. `Tell::cycles` in `crates/probe/src/swo.rs` lets the timeline count in steps of 64 cycles, and then they fit. With 16, it still lost them at a third of the distances. To test such a thing, set the distance of the two timers to the cycle and try all of them, and do not rely on where they happen to be.
+- A time in the trace belongs only to the last packet before it. A packet without one came in the same step as what was told before, and a time with the mark for late is when the pin was free, not when something happened. See `take` in `crates/engine/src/timing.rs`.
+- Switch on what sends (ITM) before what makes events (DWT). Otherwise each record begins with a gap.
 - Data of the SWO pin can come 270 ms late if the computer, or the one around a virtual machine, is busy. Tests must wait for it, not only sleep. Never overload the computer for a test while a probe is in use: a J-Link on a Nucleo board then left the USB port, and came back as `STM32 STLink`.
 
 ## QEMU

@@ -79,7 +79,7 @@ On a Raspberry Pi 4 with 2 GB and Raspberry Pi OS, made from Debian 13:
 - The package installs and its window opens with the graphics card of the Pi. A new project was created, built and debugged with the emulated chip. The window took about 180 MB of memory. It needs 960 × 600 points, more than a small touch screen of 800 × 480 has.
 - Blinkwright installed the Arm GNU compiler, CMake, Ninja and clangd, this one with its button and the password.
 - STM32CubeProgrammer 2.24.0 of ST and the J-Link software 10.16 for Linux on Arm are found and work.
-- A NUCLEO-F401RE and an nRF54L15-DK, also both at once. The Live Watch got about 1000 samples in a second. The timeline of the NUCLEO-F401RE had up to 2075 gaps among about 10000 events, and as many on a Mac. With the J-Link of a NUCLEO-F446RE there were 22, and with the ST-LINK of an STM32F746G-DISCO as well. The reason is not known.
+- A NUCLEO-F401RE and an nRF54L15-DK, also both at once. The Live Watch got about 1000 samples in a second.
 - Blinkwright installed the nRF Connect SDK 3.4.3, ESP-IDF, the Pico SDK and LLVM. The program for the nRF54L15-DK was built there, in about two and a half minutes the first time, and passed the checks of `test-board`.
 - The program for an Adafruit ESP32-C6 Feather was built with ESP-IDF 6.1.1, in about eight minutes the first time, and passed the checks of `test-board` over the USB of the chip.
 - A new project for the Raspberry Pi Pico was built in 14 seconds, written over USB without a button, and its text was read over the serial port. With an external J-Link, the Pico passed the checks of `test-board`, with both cores.
@@ -125,7 +125,7 @@ The [roadmap](roadmap.md) has the work that is left, step by step. The nearest:
 - Writing a program over an [update on trial](commands.md#update-a-device-without-a-probe) was tried with the J-Links of an nRF52-DK and an nRF54L15-DK, not with an ST-LINK. An update that waits in a memory beside the chip is not cancelled.
 - The STLINK-V3 of a NUCLEO-C5A3ZG once stopped answering, also to ST's own program, when it was tested together with a NUCLEO-F401RE at the same USB hub. Pulling its cable helped, and alone it passed all checks. The reason is not known.
 - The first 250 ms of text over SWO are lost if the program changes the speed of its core at the start.
-- If several interrupts come at the same moment, SWO loses some of them. `timing` tells the number of gaps.
+- If several interrupts come at the same moment, `timing` loses some of them, and tells the number of gaps. The timeline fits them in: on the NUCLEO-F401RE it had 6 gaps among about 305,000 interrupts, in 50 seconds. The other boards were not tried with this change yet.
 - Locked STM32 were tried only with two of the F4 family, one with an ST-LINK and one with a J-Link.
 - With two probes that both suit the chip, Blinkwright asks to choose one in the project settings, but does not name them.
 - An ST-LINK of a board that was turned into a J-Link: SEGGER's library asks at each connection to accept its terms of use, unless this is switched off for the day in the same dialog. On Linux it can open behind the window. Blinkwright says so after 5 seconds, and gives up after 3 minutes.

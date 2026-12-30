@@ -384,6 +384,7 @@ fn duration(seconds: f64) -> String {
     match seconds {
         1.0.. => format!("{seconds:.2} s"),
         0.001.. => format!("{:.2} ms", seconds * 1e3),
+        0.0 => "too short a time to measure".into(),
         _ => format!("{:.1} µs", seconds * 1e6),
     }
 }
