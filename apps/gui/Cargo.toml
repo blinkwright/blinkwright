@@ -32,7 +32,7 @@ versions.workspace = true
 trash.workspace = true
 updates.workspace = true
 url.workspace = true
-gpui-kit = { version = "=1.0.0", features = ["tree-sitter-c", "tree-sitter-cpp", "tree-sitter-cmake"] }
+gpui-kit = { version = "=1.2.0", features = ["tree-sitter-c", "tree-sitter-cpp", "tree-sitter-cmake"] }
 
 # Same version as gpui-kit uses. Only for the frame profiler of `measure`.
 gpui = { version = "=0.3.0", default-features = false, features = ["profiler"], optional = true }
@@ -43,7 +43,7 @@ embed-resource = "3.0"
 
 [dev-dependencies]
 engine.workspace = true
-gpui-kit = { version = "=1.0.0", features = ["test-support"] }
+gpui-kit = { version = "=1.2.0", features = ["test-support"] }
 
 [features]
 # Takes pictures of the window and measures speed, see src/measure.rs.

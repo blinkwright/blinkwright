@@ -131,13 +131,6 @@ where
     })
 }
 
-/// For pages without a next step: Enter belongs to the control that has the
-/// focus, and closes nothing.
-pub(crate) fn leave_enter(_: &ClickEvent, _: &mut Window, cx: &mut App) -> bool {
-    cx.propagate();
-    false
-}
-
 /// The same for a short question, which only its buttons close.
 pub(crate) fn open_alert<F>(window: &mut Window, cx: &mut App, build: F) -> DialogId
 where

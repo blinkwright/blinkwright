@@ -40,7 +40,7 @@ Read in the documentation of version 9.70.
 | alacritty_terminal | 0.26.0 | Apache-2.0 | Terminal |
 | tree-sitter | 0.27.3 | MIT | Syntax highlighting |
 | GPUI | 0.3.0, 9 December 2026 | Apache-2.0 | GUI |
-| GPUI Kit | 1.0.0 | Apache-2.0 | Docking, code editor, tables, charts |
+| GPUI Kit | 1.2.0 | Apache-2.0 | Docking, code editor, tables, charts |
 
 The decoder for SWO, the MCP server and the reader of SVD files are our own. probe-rs 0.32 was considered for probe access and set aside, see [decisions.md](decisions.md#3-probe-access).
 

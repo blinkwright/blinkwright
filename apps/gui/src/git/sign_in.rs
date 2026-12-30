@@ -304,7 +304,7 @@ mod tests {
     use gpui_kit::{TestAppContext, component::WindowExt as _};
 
     use super::{Asked, Words, answers};
-    use crate::workbench::tests::{Project, open};
+    use crate::workbench::tests::{Project, open, type_keys};
 
     fn words(kind: Kind, text: &str) -> Words {
         let text = text.into();
@@ -400,8 +400,7 @@ mod tests {
                 }
                 cx.simulate_input(text);
             }
-            cx.simulate_keystrokes(if typed.is_some() { "enter" } else { "escape" });
-            cx.run_until_parked();
+            type_keys(if typed.is_some() { "enter" } else { "escape" }, &mut cx);
             assert!(!cx.update(|window, cx| window.has_active_dialog(cx)));
         }
         let some = |text: &str| Some(text.to_owned());

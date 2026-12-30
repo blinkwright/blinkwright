@@ -215,7 +215,8 @@ pub fn open(page: Page, session: &Entity<Session>, window: &mut Window, cx: &mut
             .centered()
             .p_0()
             .close_button(false)
-            .on_ok(crate::pages::leave_enter)
+            // Enter belongs to the control that has the focus.
+            .on_ok(|_, _, _| false)
             .child(view.clone())
     });
 }

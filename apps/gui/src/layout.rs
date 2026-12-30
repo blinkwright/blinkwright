@@ -464,12 +464,10 @@ impl Workbench {
     }
 
     fn file_panel(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        // The list keeps these functions. With more than a weak handle, a closed
-        // window would stay in memory, together with its clangd.
-        let view = cx.weak_entity();
+        let view = cx.entity();
         let menu_view = view.clone();
         let active = self.front().map(|d| d.path());
-        let git = self.git.downgrade();
+        let git = self.git.clone();
         tree(&self.files, move |index, entry, _, _, cx| {
             let item = entry.item();
             let path = PathBuf::from(item.id.as_str());
@@ -486,10 +484,9 @@ impl Workbench {
                 .size(ARROW)
                 .children(arrow.map(|arrow| Icon::new(arrow).size(ARROW)));
             let view = view.clone();
-            let git = git.upgrade();
-            let git = git.as_ref().map(|git| git.read(cx));
-            let mark = git.and_then(|git| git.mark(&path));
-            let ignored = mark.is_none() && git.is_some_and(|git| git.is_ignored(&path));
+            let git = git.read(cx);
+            let mark = git.mark(&path);
+            let ignored = mark.is_none() && git.is_ignored(&path);
             let theme = cx.theme();
             let name = match mark {
                 Some(kind) if !is_folder || kind == git::Kind::Conflict => color(kind, cx),
@@ -541,15 +538,11 @@ impl Workbench {
                     if !is_folder {
                         view.update(cx, |this, cx| {
                             this.go_to_file(path.clone(), window, cx);
-                        })
-                        .ok();
+                        });
                     }
                 })
         })
         .context_menu(move |_, entry, menu, _, cx| {
-            let Some(menu_view) = menu_view.upgrade() else {
-                return menu;
-            };
             let path = PathBuf::from(entry.item().id.as_str());
             if menu_view.read(cx).is_made(&path) {
                 let shown = path.clone();

@@ -175,7 +175,14 @@ pub fn unsaved(
     }
     let question = question.note(Tone::Warning, "Without saving, the changes are lost", "");
     let on_answer = Rc::new(on_answer);
-    crate::pages::open_alert(window, cx, move |dialog, _, cx| {
+    // Enter belongs to the button that has the focus. It must never be the one
+    // that loses the changes.
+    let main_button = cx.focus_handle();
+    let needs_focus = Cell::new(true);
+    crate::pages::open_alert(window, cx, move |dialog, window, cx| {
+        if needs_focus.replace(false) {
+            main_button.focus(window, cx);
+        }
         let answer = |save: bool| {
             let on_answer = on_answer.clone();
             move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
@@ -204,6 +211,7 @@ pub fn unsaved(
                 .child(
                     Button::new("save")
                         .primary()
+                        .track_focus(&main_button)
                         .label("Save")
                         .on_click(answer(true)),
                 ),

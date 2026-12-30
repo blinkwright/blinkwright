@@ -1054,7 +1054,7 @@ fn a_long_description_leaves_its_control_in_place(cx: &mut TestAppContext) {
 
 /// Presses and releases keys, as a hand does. Where the Tab key stops is known
 /// only after a picture, and a control reacts when the key is released.
-fn type_keys(keys: &'static str, cx: &mut VisualTestContext) {
+pub(crate) fn type_keys(keys: &'static str, cx: &mut VisualTestContext) {
     for key in keys.split(' ') {
         cx.update(|window, cx| window.simulate_next_frame(cx));
         cx.run_until_parked();
@@ -3240,8 +3240,7 @@ fn replaces_in_open_and_closed_files(cx: &mut TestAppContext) {
     // One file is not open, so there is a question first.
     let read = |name: &str| fs::read_to_string(project.file(name)).unwrap();
     assert_eq!(read("a.c"), "Velox = velox + 1; // velox\n");
-    cx.simulate_keystrokes("enter");
-    cx.run_until_parked();
+    type_keys("enter", &mut cx);
     assert_eq!(read("a.c"), "rpm = rpm + 1; // rpm\n");
     assert_eq!(read("b.c"), "velox();\n");
     workbench.read_with(&cx, |w, cx| {
@@ -3249,6 +3248,23 @@ fn replaces_in_open_and_closed_files(cx: &mut TestAppContext) {
         assert_eq!(text, "rpm int rpm;\n");
         assert_eq!(w.search.read(cx).hits(), 1);
     });
+}
+
+/// The first button of this question loses the changes.
+#[gpui_kit::test]
+fn enter_saves_the_changes_before_a_file_closes(cx: &mut TestAppContext) {
+    let project = Project::new("enter-saves");
+    fs::write(project.file("main.c"), "int main;\n").unwrap();
+    let (workbench, mut cx) = open(&project, cx);
+    focus_editor(&workbench, &mut cx);
+    cx.simulate_input("x");
+    workbench.update_in(&mut cx, |w, window, cx| w.close_tab(0, window, cx));
+    cx.run_until_parked();
+    assert!(cx.update(|window, cx| window.has_active_dialog(cx)));
+    type_keys("enter", &mut cx);
+    assert!(!cx.update(|window, cx| window.has_active_dialog(cx)));
+    let text = fs::read_to_string(project.file("main.c")).unwrap();
+    assert_eq!(text, "xint main;\n");
 }
 
 #[gpui_kit::test]
@@ -3266,14 +3282,11 @@ fn enter_answers_only_when_nothing_is_lost(cx: &mut TestAppContext) {
             question.ask(vec![("Go on", answer)], window, cx);
         });
         cx.run_until_parked();
-        cx.simulate_keystrokes("enter");
-        cx.run_until_parked();
+        assert!(cx.update(|window, cx| window.has_active_dialog(cx)));
+        type_keys("enter", &mut cx);
         assert_eq!(answered.get(), 1, "{tone:?}");
+        assert!(!cx.update(|window, cx| window.has_active_dialog(cx)));
     }
-    assert!(cx.update(|window, cx| window.has_active_dialog(cx)));
-    cx.simulate_keystrokes("escape");
-    cx.run_until_parked();
-    assert!(!cx.update(|window, cx| window.has_active_dialog(cx)));
 }
 
 /// With the real clang-tidy. Skipped on computers without it.

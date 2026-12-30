@@ -1,7 +1,7 @@
 //! Questions before something happens. What matters most is seen first: what
 //! changes, what is lost, and whether there is a way back.
 
-use std::rc::Rc;
+use std::{cell::Cell, rc::Rc};
 
 use gpui_kit::{
     component::{
@@ -192,13 +192,19 @@ impl Question {
             .child(self.body(cx))
     }
 
-    /// Asks. The answers say what they do, and the last one is the main one.
-    /// Enter chooses it, unless something is lost. Then it is red.
+    /// Asks. The answers say what they do, and the last one is the main one. It
+    /// has the focus, so Enter chooses it, unless something is lost. Then it is
+    /// red, and Enter goes back.
     pub fn ask(self, answers: Vec<(&'static str, Answer)>, window: &mut Window, cx: &mut App) {
         let answers = Rc::new(answers);
         // It took the place of a page, and leads back there.
         let leads_back = crate::pages::has_page_below(window, cx) && self.cancel == CANCEL;
-        crate::pages::open_alert(window, cx, move |dialog, _, cx| {
+        let main_button = cx.focus_handle();
+        let needs_focus = Cell::new(!self.is_dangerous() && !answers.is_empty());
+        crate::pages::open_alert(window, cx, move |dialog, window, cx| {
+            if needs_focus.replace(false) {
+                main_button.focus(window, cx);
+            }
             let dangerous = self.is_dangerous();
             let last = answers.len().saturating_sub(1);
             let buttons = (0..answers.len()).map(|index| {
@@ -210,7 +216,7 @@ impl Question {
                         .danger()
                         .bg(cx.theme().danger)
                         .text_color(cx.theme().background),
-                    true => button.primary(),
+                    true => button.primary().track_focus(&main_button),
                     false => button,
                 };
                 button.on_click(move |_, window, cx| {
