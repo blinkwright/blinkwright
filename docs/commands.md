@@ -989,7 +989,7 @@ blinkwright halt
 blinkwright step [over|into|out|instruction]
 blinkwright run-to <file>:<line> [--seconds <s>]
 blinkwright reset [--halt]
-blinkwright break add <file>:<line>... [--if <condition>] [--skip <n>] [--print <text>]    Fails if a line has no code, and sets no breakpoint there
+blinkwright break add <file>:<line>... [--if <condition>] [--skip <n>] [--print <text>]    Fails if a line has no code or the probe refuses it, and sets no breakpoint there
 blinkwright break data <expression> [--on change|write|read|any] [--if ...] [--skip ...] [--print ...]
 blinkwright break remove <file>:<line>|<variable>... | list | clear    `list` also tells how many places are free
 

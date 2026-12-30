@@ -2823,36 +2823,40 @@ impl Session {
         let watchpoints = self.call(ListWatchpoints {})?;
         let slots = self.call(GetSlots {})?;
         // A script that waits for this stop would wait forever.
-        let has_no_code = |file: &Path, line: u32| {
+        let why_lost = |file: &Path, line: u32, place: &str| {
             let mut all = breakpoints.iter();
-            all.any(|one| {
-                one.file == file && one.line == line && one.state == BreakpointState::NoCode
-            })
+            let one = all.find(|one| one.file == file && one.line == line)?;
+            match &one.state {
+                BreakpointState::NoCode => Some(format!(
+                    "no code at {place}, so the program would never stop there. Choose a line with \
+                     a statement."
+                )),
+                BreakpointState::Wrong { why } => {
+                    Some(format!("the breakpoint at {place} was not set: {why}."))
+                }
+                _ => None,
+            }
         };
         let lost: Vec<_> = added
             .iter()
-            .filter(|(file, line, _)| has_no_code(file, *line))
+            .filter_map(|(file, line, place)| Some((file, line, why_lost(file, *line, place)?)))
             .collect();
         if !lost.is_empty() {
-            for (file, ..) in &lost {
+            for &(file, ..) in &lost {
                 let mut lines = files.get(file).cloned().unwrap_or_default();
-                let is_lost = |line| lost.iter().any(|(f, l, _)| f == file && *l == line);
+                let is_lost = |line| lost.iter().any(|&(f, l, _)| f == file && *l == line);
                 lines.retain(|one| !is_lost(one.line));
                 self.call(SetBreakpoints {
                     file: file.clone(),
                     lines,
                 })?;
             }
-            let places: Vec<_> = lost.iter().map(|(_, _, place)| place.as_str()).collect();
+            let reasons: Vec<_> = lost.iter().map(|(_, _, why)| why.as_str()).collect();
             let others = match lost.len() == added.len() {
                 true => "",
                 false => " The other breakpoints are set.",
             };
-            return Err(format!(
-                "no code at {}, so the program would never stop there. Choose a line with a \
-                 statement.{others}",
-                places.join(", ")
-            ));
+            return Err(format!("{}{others}", reasons.join(" ")));
         }
         if self.json {
             print_json(

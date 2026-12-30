@@ -40,6 +40,20 @@ pub(crate) struct Plan {
     pub addresses: BTreeMap<u32, Vec<Mark>>,
 }
 
+impl Plan {
+    /// A breakpoint that the probe did not set must not look as if it was.
+    pub fn refuse(&mut self, refused: &BTreeMap<u32, String>) {
+        for (address, why) in refused {
+            for mark in self.addresses.remove(address).into_iter().flatten() {
+                let is_it = |one: &&mut Breakpoint| matches!(&mark.key, Key::Line(file, line) if *file == one.file && *line == one.line);
+                if let Some(one) = self.breakpoints.iter_mut().find(is_it) {
+                    one.state = BreakpointState::Wrong { why: why.clone() };
+                }
+            }
+        }
+    }
+}
+
 /// The same for the watchpoints.
 pub(crate) struct DataPlan {
     pub watchpoints: Vec<WatchpointStatus>,

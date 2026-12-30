@@ -363,7 +363,15 @@ impl Probe for Chip {
 
 #[cfg(test)]
 mod tests {
+    use std::{collections::BTreeMap, path::PathBuf};
+
+    use api::BreakpointState;
+
     use super::*;
+    use crate::{
+        breakpoints::Plan,
+        rules::{Key, Mark},
+    };
 
     #[test]
     fn reads_across_parts_but_not_beyond_them() {
@@ -379,6 +387,49 @@ mod tests {
         assert_eq!(chip.read_register(Register::PC).unwrap(), 0x0800_0100);
         assert!(chip.read_register(Register::SP).is_err());
         assert!(chip.run().is_err() && chip.write_memory(0x1000, &[0]).is_err());
+    }
+
+    #[test]
+    fn a_refused_breakpoint_is_not_shown_as_ready() {
+        // Nothing can be set in a saved state.
+        let chip = Chip {
+            registers: HashMap::new(),
+            parts: Vec::new(),
+        };
+        let opened = crate::open::Opened {
+            id: "saved:test".into(),
+            name: "test".into(),
+            probe: Box::new(chip),
+            lease: None,
+            saved: Some(("Cortex-M4".into(), None)),
+            note: None,
+        };
+        let project = "[project]\nname = \"test\"\n[target]\nchip = \"STM32F405RG\"";
+        let project = toml::from_str(project).unwrap();
+        let mut session = Session::new(opened, &project, &Program::empty()).unwrap();
+        let (file, line, address) = (PathBuf::from("main.c"), 5, 0x0800_0200);
+        let mark = Mark {
+            key: Key::Line(file.clone(), line),
+            rule: api::Rule::default(),
+        };
+        let mut plan = Plan {
+            breakpoints: vec![api::Breakpoint {
+                file,
+                line,
+                rule: api::Rule::default(),
+                hits: 0,
+                state: BreakpointState::Ready { line },
+            }],
+            addresses: BTreeMap::from([(address, vec![mark])]),
+        };
+        session.set_breakpoints(plan.addresses.clone()).unwrap();
+        plan.refuse(&session.refused);
+        let state = &plan.breakpoints[0].state;
+        assert!(
+            matches!(state, BreakpointState::Wrong { why } if why.contains("saved state")),
+            "{state:?}"
+        );
+        assert!(plan.addresses.is_empty());
     }
 
     #[test]

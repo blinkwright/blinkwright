@@ -602,10 +602,19 @@ impl Worker {
         }
     }
 
-    fn plan(&self) -> Plan {
+    fn wanted_plan(&self) -> Plan {
         let program = self.loaded.is_some().then_some(&self.program);
         let limit = self.session.as_ref().map(|session| session.limit);
         self.breakpoints.plan(program, limit, &self.hits())
+    }
+
+    /// Without what the probe has refused.
+    fn plan(&self) -> Plan {
+        let mut plan = self.wanted_plan();
+        if let Some(session) = &self.session {
+            plan.refuse(&session.refused);
+        }
+        plan
     }
 
     fn plan_data(&self) -> DataPlan {
@@ -2229,10 +2238,11 @@ impl Worker {
 
     /// Brings the chip in line with the wanted breakpoints.
     fn apply_breakpoints(&mut self) -> Result<Vec<api::Breakpoint>> {
-        let plan = self.plan();
+        let wanted = self.wanted_plan().addresses;
         if let Some(session) = &mut self.session {
-            session.set_breakpoints(plan.addresses)?;
+            session.set_breakpoints(wanted)?;
         }
+        let plan = self.plan();
         self.tell(&Event::Breakpoints(plan.breakpoints.clone()));
         self.tell(&Event::Slots(self.slots()));
         Ok(plan.breakpoints)

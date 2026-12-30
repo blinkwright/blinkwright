@@ -25,6 +25,7 @@ Each release and what it brings to those who use Blinkwright. The text of a vers
   - A breakpoint in code that runs from the RAM, such as an interrupt, no longer makes the program crash when it goes on.
   - Connecting no longer crashes a program that is just starting or writing to its flash.
   - Breakpoints in the RAM stay after the program has restarted the chip.
+- **A breakpoint that the probe refuses is shown with the reason.** Before, it looked as if it was set.
 - **Breakpoints in the RAM of an ESP32-C6 come back after a restart** of the chip, also if you have set more than the chip has units for. Before, the program often ran past them.
 - **Read protection level 1 of the STM32L5, U3, U5 and WBA** is no longer refused after it was offered.
 - **Ctrl-C stops a program in the terminal** on Windows and Linux. The window kept this key for itself.

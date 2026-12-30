@@ -48,6 +48,8 @@ pub(crate) struct Session {
     pub watch_limits: WatchpointLimits,
     /// Breakpoints of the user that are set on the chip.
     set: BTreeSet<u32>,
+    /// Those that the probe did not set, and why.
+    pub(crate) refused: BTreeMap<u32, String>,
     /// Breakpoints that were removed since the last look at the core, which can
     /// have halted at one just before.
     removed: BTreeSet<u32>,
@@ -175,6 +177,7 @@ impl Session {
             limit,
             watch_limits,
             set: BTreeSet::new(),
+            refused: BTreeMap::new(),
             removed: BTreeSet::new(),
             marks: BTreeMap::new(),
             watched: Vec::new(),
@@ -307,6 +310,7 @@ impl Session {
         }
     }
 
+    /// What the probe refuses is in `refused` after that, and the others are set.
     pub fn set_breakpoints(&mut self, marks: BTreeMap<u32, Vec<Mark>>) -> Result<()> {
         let wanted: BTreeSet<u32> = marks.keys().copied().collect();
         self.marks = marks;
@@ -319,11 +323,19 @@ impl Session {
             self.removed.insert(address);
         }
         let new: Vec<u32> = wanted.difference(&self.set).copied().collect();
+        self.refused.clear();
         for address in new {
-            self.core.probe.set_breakpoint(address)?;
-            self.set.insert(address);
+            match self.core.probe.set_breakpoint(address) {
+                Ok(()) => {
+                    self.set.insert(address);
+                }
+                Err(error) => {
+                    self.refused.insert(address, error.to_string());
+                }
+            }
         }
-        // With some probes, a running core halts for a moment for this.
+        // With some probes, a running core halts for a moment for this. It also
+        // tells if the chip is lost.
         self.core.poll()?;
         Ok(())
     }
