@@ -150,4 +150,5 @@ The [roadmap](roadmap.md) has the work that is left, step by step. The nearest:
 - Projects of IAR that use a linker file or a chip name of IAR's own installation cannot be imported for GCC.
 - On Windows, a project with the nRF Connect SDK needs a short folder. A sample for the nRF54L15 was built in one of 70 letters, but not in one of 100. Blinkwright says so.
 - Zephyr cannot build a project in a folder with a space in its path, on Windows also not with an accent.
+- Zephyr looks for a new `app.overlay` only in a new build folder. Blinkwright begins such a build anew, but not if the project has a build command of its own that does not start with `west build`. Then it tells you to delete the build folder.
 - The first mistake in a devicetree hides the others, because Zephyr's own library stops there.

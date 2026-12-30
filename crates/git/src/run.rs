@@ -215,9 +215,7 @@ fn own_group(command: &mut Command) {
 
 #[cfg(windows)]
 fn own_group(command: &mut Command) {
-    use std::os::windows::process::CommandExt as _;
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    command.creation_flags(CREATE_NO_WINDOW);
+    tools::hide_console(command);
 }
 
 /// Also stops hooks and the programs that talk to a server.
@@ -239,17 +237,7 @@ fn stop(child: &mut Child) {
 
 #[cfg(windows)]
 fn stop(child: &mut Child) {
-    use std::os::windows::process::CommandExt as _;
-    if let Some(root) = std::env::var_os("SystemRoot") {
-        Command::new(PathBuf::from(root).join("System32/taskkill.exe"))
-            .args(["/T", "/F", "/PID", &child.id().to_string()])
-            .creation_flags(0x0800_0000)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .ok();
-    }
+    tools::end_tree(child).ok();
     child.kill().ok();
     child.wait().ok();
 }

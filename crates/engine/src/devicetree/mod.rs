@@ -364,30 +364,24 @@ fn is_outdated(build: &Path, source: &Path) -> bool {
     files.any(|file| time(&source.join(file)).is_none_or(|time| time > built))
 }
 
-/// Zephyr looks for overlays only in a new build folder. It ignores one that is
-/// added later without a word, and fails if one is removed. If its memory does
-/// not fit the project, it looks again.
-pub(crate) fn notice_overlay(folder: &Path, project: &Project) {
-    let Ok(build) = build_folder(folder, project) else {
-        return;
+/// Whether an overlay was added or removed since the build folder was made.
+/// Zephyr looks for them only then. It ignores a new one without a word, and
+/// fails if one is missing.
+pub(crate) fn has_other_overlay(folder: &Path, project: &Project) -> bool {
+    let cache = build_folder(folder, project).map(|build| build.join("CMakeCache.txt"));
+    let text = cache.map(fs::read_to_string);
+    let Ok(Ok(text)) = text else { return false };
+    let Some(known) = text.lines().find_map(|line| line.strip_prefix(ENTRY)) else {
+        return false;
     };
     let usual = usual_overlays(folder, project);
-    let cache = build.join("CMakeCache.txt");
-    let Ok(text) = fs::read_to_string(&cache) else {
-        return;
-    };
-    let Some(known) = text.lines().find_map(|line| line.strip_prefix(ENTRY)) else {
-        return;
-    };
-    let known = known.trim();
-    let is_wrong = match known {
+    match known.trim() {
         "" => usual.iter().any(|file| file.is_file()),
         // Other files were named by the user, who should hear of a mistake.
-        _ => !Path::new(known).exists() && usual.iter().any(|f| real(f) == real(Path::new(known))),
-    };
-    if is_wrong {
-        // If this fails, the build is as it would be without us.
-        storage::replace(&cache, without_entry(&text)).ok();
+        known => {
+            let known = Path::new(known);
+            !known.exists() && usual.iter().any(|file| real(file) == real(known))
+        }
     }
 }
 
@@ -438,18 +432,6 @@ pub(crate) fn bootloader_lacks_overlay(folder: &Path) -> bool {
 }
 
 const ENTRY: &str = "DTC_OVERLAY_FILE:STRING=";
-
-/// The comment above goes too. CMake refuses one without an entry.
-fn without_entry(cache: &str) -> String {
-    let lines: Vec<_> = cache.split_inclusive('\n').collect();
-    let Some(place) = lines.iter().position(|line| line.starts_with(ENTRY)) else {
-        return cache.to_owned();
-    };
-    let comments = lines[..place].iter().rev();
-    let comments = comments.take_while(|line| line.starts_with("//")).count();
-    let (before, after) = (&lines[..place - comments], &lines[place + 1..]);
-    [before, after].concat().concat()
-}
 
 #[cfg(test)]
 mod tests {
@@ -808,31 +790,25 @@ print("true")
     }
 
     #[test]
-    fn makes_zephyr_look_for_a_new_overlay() {
-        let cache = "//One\nA:STRING=1\n\n//Files\n// of the user\nDTC_OVERLAY_FILE:STRING=\n\nB:STRING=2\n";
-        // CMake cannot read a comment without its entry.
-        let wanted = "//One\nA:STRING=1\n\n\nB:STRING=2\n";
-        assert_eq!(without_entry(cache), wanted);
-
+    fn sees_that_an_overlay_came_or_went() {
         let folder = std::env::temp_dir().join(format!("blinkwright-cache-{}", std::process::id()));
         let build = folder.join("build");
         fs::create_dir_all(&build).unwrap();
         let menu = "  COMMAND = cmake -E env A=1 python menuconfig.py Kconfig\n";
         fs::write(build.join("build.ninja"), menu).unwrap();
         let overlay = folder.join(USUAL);
-        let after = |entry: &str| {
+        let is_other = |entry: &str| {
             let cache = build.join("CMakeCache.txt");
             fs::write(&cache, format!("{ENTRY}{entry}\n")).unwrap();
-            notice_overlay(&folder, &Project::default());
-            fs::read_to_string(&cache).unwrap()
+            has_other_overlay(&folder, &Project::default())
         };
         let path = overlay.display().to_string();
-        assert_eq!(after(""), format!("{ENTRY}\n"));
-        assert_eq!(after(&path), "", "a removed overlay");
-        assert_eq!(after("/other"), format!("{ENTRY}/other\n"));
+        assert!(!is_other(""));
+        assert!(is_other(&path), "a removed overlay");
+        assert!(!is_other("/other"));
         fs::write(&overlay, "").unwrap();
-        assert_eq!(after(""), "", "a new overlay");
-        assert_eq!(after(&path), format!("{ENTRY}{path}\n"));
+        assert!(is_other(""), "a new overlay");
+        assert!(!is_other(&path));
         fs::remove_dir_all(&folder).unwrap();
     }
 }

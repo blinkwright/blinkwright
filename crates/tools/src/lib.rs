@@ -18,6 +18,7 @@ mod nordic;
 mod packages;
 mod pico;
 mod platforms;
+mod processes;
 mod registers;
 mod sdk;
 mod signals;
@@ -70,8 +71,13 @@ pub use pico::{
 };
 pub use platforms::{
     NORDIC_VERSIONS, SDK_ON_DISK, SDK_SIZE, ZEPHYR, ZEPHYR_VERSIONS, check_sdk, has_git,
-    has_python, install_project_sdk, install_sdk, process_family, sdks, series,
+    has_python, install_project_sdk, install_sdk, sdks, series,
 };
+#[cfg(unix)]
+pub use processes::process_family;
+#[cfg(windows)]
+pub use processes::{NO_CONSOLE, end_tree};
+pub use processes::{PYTHON, background, hide_console};
 pub use registers::{download_registers, downloaded_registers};
 pub use sdk::{idf_stable_target, idf_version, read_sdk_metadata, zephyr_version};
 pub use signals::let_signals_through;
@@ -544,21 +550,6 @@ fn cppcheck_folders(path: impl Iterator<Item = PathBuf>) -> impl Iterator<Item =
     let official = PathBuf::from(r"C:\Program Files\Cppcheck");
     let usual = ["/opt/homebrew/bin", "/usr/local/bin"].map(PathBuf::from);
     [official].into_iter().chain(path).chain(usual)
-}
-
-/// A program that works in the background. Without this, Windows opens a black
-/// console for each one that the window starts.
-pub fn background(program: impl AsRef<std::ffi::OsStr>) -> std::process::Command {
-    let_signals_through();
-    #[cfg_attr(not(windows), expect(unused_mut))]
-    let mut command = std::process::Command::new(program);
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt as _;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        command.creation_flags(CREATE_NO_WINDOW);
-    }
-    command
 }
 
 /// Whether a program without settings of its own can be started, such as `make`.

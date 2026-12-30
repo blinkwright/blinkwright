@@ -6,7 +6,7 @@ use std::{
     env, fs,
     ops::Range,
     path::{Path, PathBuf},
-    process::{Command, Stdio},
+    process::Stdio,
     sync::atomic::{AtomicU32, Ordering},
 };
 
@@ -60,7 +60,7 @@ pub(crate) fn read(
     code: Code<'_>,
     range: &Range<u32>,
 ) -> Result<Vec<Instruction>> {
-    let mut command = Command::new(disassembler);
+    let mut command = tools::background(disassembler);
     let mut temporary = None;
     let mut program = |elf: &Path| {
         command
@@ -89,12 +89,6 @@ pub(crate) fn read(
                 .arg(&path);
             temporary = Some(path);
         }
-    }
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt as _;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        command.creation_flags(CREATE_NO_WINDOW);
     }
     let output = command.stdin(Stdio::null()).output();
     if let Some(path) = temporary {

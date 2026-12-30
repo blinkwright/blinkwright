@@ -1873,15 +1873,24 @@ impl Worker {
             }));
         };
         let mut command = command;
+        let mut ignores_overlay = false;
         if project::system(&self.folder) == System::Zephyr {
-            devicetree::notice_overlay(&self.folder, &project);
             devicetree::match_bootloader(&self.folder, &project)?;
-            if project.build.command.is_empty() {
-                command = crate::build::for_this_zephyr(&self.folder, command);
+            let has_other_overlay = devicetree::has_other_overlay(&self.folder, &project);
+            ignores_overlay = has_other_overlay && !command.starts_with("west build");
+            if has_other_overlay || project.build.command.is_empty() {
+                command = crate::build::for_this_zephyr(&self.folder, command, has_other_overlay);
             }
         }
         self.building = Some(self.job(command, client, id).build(self.sender.clone()));
         self.tell_others(client, &Event::Building);
+        if ignores_overlay {
+            self.output(
+                "An overlay was added or removed. Zephyr looks for overlays only in a new build \
+                 folder. Delete the build folder, then build again.\n"
+                    .into(),
+            );
+        }
         Ok(())
     }
 

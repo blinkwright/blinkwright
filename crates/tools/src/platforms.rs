@@ -9,12 +9,12 @@ use std::{
     ffi::OsString,
     fs, io,
     path::{Path, PathBuf},
-    process::{Command, Stdio},
+    process::{Child, Command, Stdio},
     thread,
     time::{Duration, Instant},
 };
 
-use crate::{Tool, find, frameworks::scripts, install, program, search_path};
+use crate::{Tool, find, frameworks::scripts, install, program, search_path, zephyr_compilers};
 
 /// The Zephyr that Blinkwright installs if nobody asks for another one.
 pub const ZEPHYR: &str = "zephyr-4.5.1";
@@ -58,15 +58,7 @@ const CHECK: Duration = Duration::from_millis(100);
 const LOOK: Duration = Duration::from_secs(2);
 const MB: u64 = 1_000_000;
 
-const UNPACKER: &str = "unpacker";
-/// Called as `wget -q --show-progress -N -O <file> <address>`.
-const WGET: &str = r#"#!/bin/sh
-while [ $# -gt 1 ]; do
-  [ "$1" = -O ] && file=$2
-  shift
-done
-exec curl --fail --silent --show-error --location --retry 3 --output "$file" "$1"
-"#;
+const UNPACKER: &str = "7zr.exe";
 pub(crate) const UNPACKER_URL: &str =
     "https://github.com/ip7z/7zip/releases/download/26.06/7zr.exe";
 pub(crate) const UNPACKER_SIZE: u64 = 600_064;
@@ -186,8 +178,7 @@ fn install_version(
     mut progress: impl FnMut(u64) -> bool,
 ) -> io::Result<PathBuf> {
     let (kind, version) = check_sdk(id).map_err(io::Error::other)?;
-    // The script of Zephyr's compilers ends there, and so does each build with
-    // Nordic's SDK.
+    // Each build with Nordic's SDK ends there.
     if cfg!(unix) && tools.to_string_lossy().contains(char::is_whitespace) {
         return Err(io::Error::other(format!(
             "Zephyr does not work in a folder with a space, such as {}. Let BLINKWRIGHT_CONFIG \
@@ -343,53 +334,6 @@ fn fits(folder: &Path) -> bool {
     folder.as_os_str().len() <= 15
 }
 
-/// The script of Zephyr that lists the installed compilers, empty for a while.
-/// Zephyr's program takes any it finds there, of the user or of another version
-/// of Zephyr, and then does not install one in the folder it was given.
-struct HiddenList(Option<(PathBuf, Vec<u8>)>);
-
-impl HiddenList {
-    fn new(folder: &Path) -> io::Result<Self> {
-        let script = folder.join("zephyr/scripts/west_commands/sdk/listsdk.cmake");
-        // Older versions of Zephyr may not have it.
-        let Ok(text) = fs::read(&script) else {
-            return Ok(Self(None));
-        };
-        fs::write(&script, "")?;
-        Ok(Self(Some((script, text))))
-    }
-
-    fn show(self) -> io::Result<()> {
-        self.0
-            .map_or(Ok(()), |(script, text)| fs::write(script, text))
-    }
-}
-
-/// Removes what Zephyr's program told every CMake of the user about this SDK.
-/// Other installations of the user stay known.
-fn forget_cmake_package(sdk: &Path) {
-    if cfg!(not(windows)) {
-        return;
-    }
-    let key = r"HKCU\Software\Kitware\CMake\Packages\Zephyr-sdk";
-    let Ok(list) = crate::background("reg").args(["query", key]).output() else {
-        return;
-    };
-    for name in names_of_entries(&String::from_utf8_lossy(&list.stdout), sdk) {
-        let mut remove = crate::background("reg");
-        remove.args(["delete", key, "/v", name, "/f"]).output().ok();
-    }
-}
-
-/// The names in a list of `reg query` whose value is a folder in `sdk`.
-fn names_of_entries<'a>(list: &'a str, sdk: &Path) -> Vec<&'a str> {
-    let same = |text: &str| text.replace('\\', "/").to_lowercase();
-    let sdk = format!("{}/", same(&sdk.to_string_lossy()));
-    let entries = list.lines().filter_map(|line| line.split_once("REG_SZ"));
-    let ours = entries.filter(|(_, value)| same(value.trim()).starts_with(&sdk));
-    ours.map(|(name, _)| name.trim()).collect()
-}
-
 struct Steps<'a> {
     folder: &'a Path,
     python: &'a Path,
@@ -397,7 +341,7 @@ struct Steps<'a> {
 }
 
 impl Steps<'_> {
-    /// Lets west get Zephyr with some of its modules, and the compiler for Arm.
+    /// Lets west get Zephyr with some of its modules. Then comes the compiler.
     fn workspace(
         &self,
         url: &str,
@@ -416,13 +360,6 @@ impl Steps<'_> {
             west.args(["-m", "west"]);
             west
         };
-        // Before the long part, because the compiler comes at the end.
-        let unpacker = self.unpacker()?;
-        // West makes the SDK known to every CMake of the user, by a file in the
-        // home folder. Blinkwright names the SDK itself. On Windows it is an
-        // entry in the registry, which goes away after this.
-        let home = folder.join("home");
-        fs::create_dir(&home)?;
         let shallow = "-o=--depth=1";
         let mut environment = self.command(self.python);
         environment.args(["-m", "venv"]).arg(&venv);
@@ -463,51 +400,51 @@ impl Steps<'_> {
             0,
             &mut *progress,
         )?;
-        // The compiler that this version of Zephyr was made for.
         let version = fs::read_to_string(folder.join("zephyr/SDK_VERSION"))?;
-        let sdk = folder.join(format!("zephyr-sdk-{}", version.trim()));
-        let mut compiler = west();
-        compiler
-            .args(["sdk", "install", "-t", "arm-zephyr-eabi", "-H", "-d"])
-            .arg(&sdk)
-            .env("HOME", &home);
-        if let Some(unpacker) = &unpacker {
-            let folders = unpacker.parent().map(Path::to_owned).into_iter();
-            let folders = folders.chain(env::split_paths(&self.path));
-            compiler.env("PATH", env::join_paths(folders).map_err(io::Error::other)?);
-        }
-        let hidden = HiddenList::new(folder)?;
-        let result = self.run_all([(compiler, 100, 1100)], 400 * MB, progress);
-        forget_cmake_package(&sdk);
-        result?;
-        hidden.show()?;
-        fs::remove_dir_all(folder.join(UNPACKER)).ok();
-        fs::remove_dir_all(home).ok();
-        let is_there = sdk.join("sdk_version").is_file();
-        is_there.then_some(()).ok_or_else(|| {
-            io::Error::other("Zephyr's program did not install the compiler. Try again")
-        })
+        self.compiler(version.trim(), 400 * MB, progress)
     }
 
-    /// On Windows, the compiler of Zephyr installs itself only with a program
-    /// named `7z`. The small official one takes its place if 7-Zip is missing.
-    /// Elsewhere it can be `wget`, which no Mac has.
-    fn unpacker(&self) -> io::Result<Option<PathBuf>> {
+    /// The compiler for Arm that this version of Zephyr was made for, as its
+    /// makers publish it. `west sdk install` would take any that it finds on the
+    /// computer, and tell every CMake of the user about it.
+    fn compiler(&self, version: &str, mut done: u64, progress: Progress<'_>) -> io::Result<()> {
+        let archives = zephyr_compilers::archives(version, env::consts::OS, env::consts::ARCH)?;
+        for archive in archives {
+            let package = self.folder.join(&archive.name);
+            let most = 1 << 30;
+            install::fetch_file(&archive.url, most, &archive.sha256, &package, |bytes| {
+                progress(done + part(bytes, 90 * MB, 30 * MB))
+            })?;
+            done += 30 * MB;
+            let folder = self.folder.join(&archive.to);
+            fs::create_dir_all(&folder)?;
+            let unpack = self.unpack(&package, &folder)?;
+            self.run_all([(unpack, 20, 700)], done, &mut *progress)?;
+            done += 20 * MB;
+            fs::remove_file(package)?;
+        }
+        fs::remove_file(self.folder.join(UNPACKER)).ok();
+        Ok(())
+    }
+
+    fn unpack(&self, package: &Path, folder: &Path) -> io::Result<Command> {
         if cfg!(not(windows)) {
-            return stand_in_for_wget(&self.folder.join(UNPACKER));
+            let mut tar = self.command(Path::new("tar"));
+            tar.arg("-xf").arg(package).arg("-C").arg(folder);
+            return Ok(tar);
         }
-        let usual = [r"C:\Program Files\7-Zip", r"C:\Program Files (x86)\7-Zip"];
-        let folders = search_path().chain(usual.map(PathBuf::from));
-        let mut installed = folders.map(|folder| program(&folder, "7z"));
-        if let Some(found) = installed.find(|path| path.is_file()) {
-            return Ok(Some(found));
+        // The `tar` of Windows fails at two files with Cyrillic names.
+        let unpacker = self.folder.join(UNPACKER);
+        if !unpacker.is_file() {
+            let source = install::Download::file(UNPACKER_URL, UNPACKER_SIZE, UNPACKER_SHA256);
+            install::fetch(&source, &unpacker, |_| true)?;
         }
-        let own = self.folder.join(UNPACKER);
-        fs::create_dir_all(&own)?;
-        let own = program(&own, "7z");
-        let source = install::Download::file(UNPACKER_URL, UNPACKER_SIZE, UNPACKER_SHA256);
-        install::fetch(&source, &own, |_| true)?;
-        Ok(Some(own))
+        let mut target = OsString::from("-o");
+        target.push(folder);
+        let mut unpack = self.command(&unpacker);
+        unpack.args(["x", "-y", "-bso0", "-bsp0"]).arg(target);
+        unpack.arg(package);
+        Ok(unpack)
     }
 
     fn idf(&self, progress: Progress<'_>) -> io::Result<()> {
@@ -648,13 +585,7 @@ pub(crate) fn run(
     mut go_on: impl FnMut() -> bool,
 ) -> io::Result<()> {
     let file = fs::File::create(log)?;
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt as _;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        command.creation_flags(CREATE_NO_WINDOW);
-    }
-    // `west` runs CMake.
+    crate::hide_console(command);
     crate::let_signals_through();
     let mut child = command.stdout(file.try_clone()?).stderr(file).spawn()?;
     let status = loop {
@@ -662,7 +593,7 @@ pub(crate) fn run(
             break status;
         }
         if !go_on() {
-            stop(child.id());
+            stop(&mut child);
             child.kill().ok();
             child.wait().ok();
             return Err(io::Error::new(io::ErrorKind::Interrupted, "cancelled"));
@@ -687,40 +618,18 @@ pub(crate) fn run(
 
 /// Stops a process with all that it has started. They are in the group of
 /// Blinkwright, so that Ctrl-C in a terminal reaches them too.
-fn stop(id: u32) {
-    let mut command = if cfg!(windows) {
-        let mut command = crate::background("taskkill");
-        command.args(["/T", "/F", "/PID", &id.to_string()]);
-        command
-    } else {
-        let mut command = Command::new("kill");
-        command
-            .arg("-KILL")
-            .args(process_family(id).iter().map(u32::to_string));
-        command
-    };
+#[cfg(unix)]
+fn stop(child: &mut Child) {
+    let family = crate::process_family(child.id());
+    let mut command = Command::new("kill");
+    command.arg("-KILL").args(family.iter().map(u32::to_string));
     command.stdout(Stdio::null()).stderr(Stdio::null());
     command.status().ok();
 }
 
-/// The process and all below it.
-pub fn process_family(id: u32) -> Vec<u32> {
-    let list = Command::new("ps").args(["-A", "-o", "pid=,ppid="]).output();
-    let list = list.map_or_else(|_| Vec::new(), |list| list.stdout);
-    let list = String::from_utf8_lossy(&list);
-    let pairs = list.lines().filter_map(|line| {
-        let (child, parent) = line.trim().split_once(' ')?;
-        Some((child.parse().ok()?, parent.trim().parse().ok()?))
-    });
-    let pairs: Vec<(u32, u32)> = pairs.collect();
-    let mut found = vec![id];
-    let mut next = 0;
-    while let Some(parent) = found.get(next).copied() {
-        let children = pairs.iter().filter(|(_, above)| *above == parent);
-        found.extend(children.map(|(child, _)| *child));
-        next += 1;
-    }
-    found
+#[cfg(windows)]
+fn stop(child: &mut Child) {
+    crate::end_tree(child).ok();
 }
 
 /// The search path, with the folders of these programs first.
@@ -733,28 +642,6 @@ fn path(programs: &[PathBuf]) -> io::Result<OsString> {
 /// What the installation of Zephyr and ESP-IDF needs of the computer.
 pub fn has_git() -> bool {
     git().is_ok()
-}
-
-/// Zephyr's compilers before 1.0 are downloaded with `wget`, on Linux also the
-/// newer ones. `curl` does the same, and is a part of macOS.
-fn stand_in_for_wget(folder: &Path) -> io::Result<Option<PathBuf>> {
-    let has = |name: &str| search_path().any(|folder| program(&folder, name).is_file());
-    if has("wget") || !has("curl") {
-        return Ok(None);
-    }
-    write_wget(folder).map(Some)
-}
-
-fn write_wget(folder: &Path) -> io::Result<PathBuf> {
-    fs::create_dir_all(folder)?;
-    let file = folder.join("wget");
-    fs::write(&file, WGET)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt as _;
-        fs::set_permissions(&file, fs::Permissions::from_mode(0o755))?;
-    }
-    Ok(file)
 }
 
 /// Zephyr needs a newer Python than ESP-IDF.
@@ -892,27 +779,6 @@ mod tests {
         }
     }
 
-    /// Without the internet: `curl` also reads files.
-    #[cfg(unix)]
-    #[test]
-    fn curl_takes_the_place_of_wget() {
-        let name = format!("blinkwright wget {}", std::process::id());
-        let folder = env::temp_dir().join(name);
-        let wget = write_wget(&folder).unwrap();
-        fs::write(folder.join("source"), "compiler").unwrap();
-        let get = |address: &Path| {
-            let mut command = Command::new(&wget);
-            command.args(["-q", "--show-progress", "-N", "-O"]);
-            command.arg(folder.join("a file"));
-            let url = format!("file://{}", address.display()).replace(' ', "%20");
-            command.arg(url).status().unwrap().success()
-        };
-        assert!(get(&folder.join("source")));
-        assert_eq!(fs::read(folder.join("a file")).unwrap(), b"compiler");
-        assert!(!get(&folder.join("missing")));
-        fs::remove_dir_all(folder).unwrap();
-    }
-
     #[test]
     fn finds_all_versions_that_were_installed() {
         let tools = env::temp_dir().join(format!("blinkwright-versions-{}", std::process::id()));
@@ -958,6 +824,46 @@ mod tests {
         }
     }
 
+    /// Downloads 180 MB: `cargo test -p tools -- --ignored compiler_of_zephyr`.
+    /// `BLINKWRIGHT_COMPILER=0.16.8` tries another one, such as the last one with
+    /// other names and folders.
+    #[test]
+    #[ignore = "needs the internet"]
+    fn installs_the_compiler_of_zephyr() {
+        let version = env::var("BLINKWRIGHT_COMPILER").unwrap_or("1.0.1".into());
+        let folder = env::temp_dir().join(format!("blinkwright-sdk-ng-{}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        let steps = Steps {
+            folder: &folder,
+            python: Path::new("python3"),
+            path: path(&[]).unwrap(),
+        };
+        let mut seen = 0;
+        let mut progress = |bytes| {
+            assert!(bytes >= seen);
+            seen = bytes;
+            true
+        };
+        steps.compiler(&version, 0, &mut progress).unwrap();
+        assert_eq!(seen, 100 * MB);
+        let left: Vec<_> = crate::children(&folder, "");
+        let sdk = folder.join(format!("zephyr-sdk-{version}"));
+        assert_eq!(left, std::slice::from_ref(&sdk));
+        let found = fs::read_to_string(sdk.join("sdk_version")).unwrap();
+        assert_eq!(found.trim(), version);
+        let place = if version.starts_with("0.") { "" } else { "gnu" };
+        let programs = sdk.join(place).join("arm-zephyr-eabi/bin");
+        let gcc = program(&programs, "arm-zephyr-eabi-gcc");
+        assert!(
+            crate::background(gcc)
+                .arg("--version")
+                .status()
+                .unwrap()
+                .success()
+        );
+        fs::remove_dir_all(folder).unwrap();
+    }
+
     /// Downloads 1.6 GB: `cargo test -p tools -- --ignored platforms`.
     #[test]
     #[ignore = "needs the internet"]
@@ -974,32 +880,6 @@ mod tests {
             // Together they need too much space.
             fs::remove_dir_all(&tools).unwrap();
         }
-    }
-
-    #[test]
-    fn other_compilers_are_hidden_only_for_the_installation() {
-        let name = format!("blinkwright-hidden-list-{}", std::process::id());
-        let folder = env::temp_dir().join(name);
-        assert!(HiddenList::new(&folder).unwrap().0.is_none());
-        let scripts = folder.join("zephyr/scripts/west_commands/sdk");
-        fs::create_dir_all(&scripts).unwrap();
-        let script = scripts.join("listsdk.cmake");
-        fs::write(&script, "find_package(Zephyr-sdk COMPONENTS LIST)\r\n").unwrap();
-        let hidden = HiddenList::new(&folder).unwrap();
-        assert_eq!(fs::read(&script).unwrap(), b"");
-        hidden.show().unwrap();
-        assert!(fs::read_to_string(&script).unwrap().ends_with("LIST)\r\n"));
-        fs::remove_dir_all(folder).unwrap();
-    }
-
-    #[test]
-    fn only_our_own_sdk_is_forgotten() {
-        let list = "\r\nHKEY_CURRENT_USER\\Software\\Kitware\\CMake\\Packages\\Zephyr-sdk\r\n\
-            \x20   141a77    REG_SZ    C:/Users/me/.blinkwright/zephyr-4.5.1/zephyr-sdk-1.0.1/cmake\r\n\
-            \x20   99ffee    REG_SZ    C:/zephyr-sdk-1.0.1/cmake\r\n\
-            \x20   77aabb    REG_SZ    C:/Users/me/.blinkwright/zephyr-4.5.1/zephyr-sdk-1.0.10/cmake\r\n";
-        let sdk = Path::new(r"C:\Users\Me\.blinkwright\zephyr-4.5.1\zephyr-sdk-1.0.1");
-        assert_eq!(names_of_entries(list, sdk), ["141a77"]);
     }
 
     #[test]

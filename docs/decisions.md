@@ -151,7 +151,7 @@ A checker of our own would take years to become as good. Cppcheck is free, reads
 
 ## 19. Zephyr and ESP-IDF are installed by their own programs
 
-**Decided, 23 December 2026.**
+**Decided, 23 December 2026. Changed on 30 December 2026:** the compiler of Zephyr is downloaded directly.
 
 Both consist of hundreds of parts that change with each version, and only `west` and `idf_tools.py` know them. So `crates/tools/src/platforms.rs` runs these in place of a list of our own. The versions of both are fixed. The package of ESP-IDF also has a fixed SHA-256, and `idf_tools.py` checks its tools. The Python packages come from PyPI in the version that fits on that day.
 
@@ -159,8 +159,7 @@ Both consist of hundreds of parts that change with each version, and only `west`
 - **Versions of the nRF Connect SDK side by side.** A project is made for one version, and a newer one often needs changes in it. So each project remembers its version, and the user decides about each download of 3 GB. Before 2.8.0, the SDK was not tried.
 - **Zephyr with few modules.** All of them would be several GB. The drivers of ST alone took longer than all the rest.
 - **ESP-IDF for all chips.** Only one chip would save about 240 MB, and the next project would need another installation.
-- **Nothing outside of the folder of Blinkwright.** `west sdk install` makes its SDK known to every CMake of the user. It gets another home folder for this step. On Windows it writes to the registry, and Blinkwright removes that entry.
-
+- **The compiler of Zephyr comes directly from its release**, without `west sdk install`. That command takes any SDK of the same version that it finds on the computer, tells every CMake of the user about its own, and needs `wget` before version 1.0. Each of these needed code around it. Two files of the release are enough: the SDK itself and its compiler for Arm. The list of SHA-256 sums beside them is what `west` checks too. The version is the one that `SDK_VERSION` of this Zephyr names.
 - **Only the Python packages for builds.** `west packages` also installs those that check changes of Zephyr itself. One of them, `tree-sitter-cmake`, has to be compiled on Linux, which failed on Ubuntu.
 
 ## 20. CubeMX creates projects with a file for pins and clocks
@@ -429,7 +428,7 @@ Keep direct USB debug and ST's installed CLI for STM32 programming with verifica
 
 **Decided, 26 December 2026.** An nRF54L has a small RISC-V core beside its Arm one, and one build makes the programs for both. Only Zephyr's own compilers can do that: neither Arm's nor Espressif's knows this core.
 
-- **They are a package of their own in Blinkwright's folder**, with fixed versions and checksums. `west sdk install` would do the same, but changes the Zephyr of the user and does not put them where it is told.
+- **They are a package of their own in Blinkwright's folder**, with fixed versions and checksums. They are [downloaded directly](#19-zephyr-and-esp-idf-are-installed-by-their-own-programs), as those for Arm.
 - **Only projects that need them use them.** What a project says about its cores, or its last build, decides. All others keep the compiler they had, so nothing about their programs changes.
 - **An SDK of the user comes first** if it can build for RISC-V.
 - **On Windows, 7-Zip unpacks them.** Zephyr's files for Windows are 7z archives. The `tar` of Windows 11 unpacks both compilers, but reports an error for the rest: OpenOCD has two files with Cyrillic names, and leaving them out does not help. So the small official `7zr.exe` is the first part of the package, with a fixed checksum.
@@ -622,4 +621,5 @@ See [Keeping build tool versions](commands.md#keeping-build-tool-versions) for c
 - **An error of an open program is looked for in its source**, and corrected there with a pull request. Here it stands under *Known problems* in [status.md](status.md#known-problems), so that users know it.
 - **Tests use the real program and a real chip.** A stand-in for OpenOCD that answered what our driver expected would have passed with the wrong commands. The check `busy-breakpoint` of `test-board` failed with them on an ESP32, and passes now.
 - **Fewer tests with the emulated chip.** They stay for what is essential, because they run everywhere without a board. What a board can show is checked there.
-- **What was there before** stays until its reason is looked at again. An example is `one_instruction` in `crates/probe-emulator/src/gdb.rs`, which asks QEMU 10 a second time for a step.
+- **An option of the program itself is better than code of ours.** With `-icount`, the emulated chip needs no code for its clock. A build of Zephyr that begins anew with `-p always` needs no change in the cache of CMake.
+- **What was there before** stays until its reason is looked at again.

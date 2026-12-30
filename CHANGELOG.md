@@ -35,6 +35,8 @@ Each release and what it brings to those who use Blinkwright. The text of a vers
 - **An ST-LINK tells you if the board has no power or a wire is missing**, with the voltage that it measures.
 - **The clock of an emulated Arm chip stands still between two steps.** Before, a step inside an interrupt could take many seconds on a slow computer.
 - The emulated STM32 has no option bytes and no external flash any more. Both were only simulated, and showed nothing about a real chip.
+- **The nRF Connect SDK and Zephyr are installed without looking at other SDKs on your computer.** Their compiler comes directly from its makers, with a checksum.
+- A Zephyr project is built from the beginning after you add or remove an overlay. If it has a build command of its own, Blinkwright tells you to delete the build folder.
 
 ## 0.6.0
 

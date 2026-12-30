@@ -50,7 +50,7 @@ mod tests {
 
     #[test]
     fn runs_a_long_script() {
-        let python = if cfg!(windows) { "python" } else { "python3" };
+        let python = tools::PYTHON;
         let long = format!("import json, sys\n# {}\n", "é".repeat(40_000));
         let script = long
             + "def twice(x):\n    return json.dumps(x * 2)\nprint(twice(json.load(sys.stdin)))\n";

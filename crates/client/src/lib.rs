@@ -392,9 +392,8 @@ fn start(folder: &Path) -> io::Result<Stream> {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt as _;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
-        command.creation_flags(CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP);
+        command.creation_flags(tools::NO_CONSOLE | CREATE_NEW_PROCESS_GROUP);
         keep_own_output();
     }
     let mut child = command.spawn()?;

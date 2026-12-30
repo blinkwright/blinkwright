@@ -63,7 +63,7 @@ pub fn create_key(folder: &Path, project: &Project) -> Result<String> {
     };
     let environment = tools::zephyr(folder, None)?;
     images::hide_key(folder)?;
-    let mut command = tools::background(if cfg!(windows) { "python" } else { "python3" });
+    let mut command = tools::background(tools::PYTHON);
     environment.apply(&mut command, tools::search_path_for_builds(None));
     let output = command
         .arg(&tool)

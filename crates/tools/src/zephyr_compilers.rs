@@ -3,12 +3,12 @@
 
 use std::{
     ffi::OsStr,
-    fs,
+    fs, io,
     path::{Path, PathBuf},
 };
 
 use crate::{
-    Tool, find, output_folder, platforms,
+    Tool, find, install, output_folder, platforms,
     sources::{Part, SEVEN_ZIP, Sources},
     workspaces,
 };
@@ -16,6 +16,7 @@ use crate::{
 /// The file that shows that it is there.
 pub(crate) const START: &str = "sdk_version";
 const FOLDER: &str = "zephyr-compilers-1.0.1";
+const DOWNLOADS: &str = "https://github.com/zephyrproject-rtos/sdk-ng/releases/download";
 const RELEASE: &str = "https://github.com/zephyrproject-rtos/sdk-ng/releases/tag/v1.0.1";
 
 macro_rules! part {
@@ -127,7 +128,7 @@ const WINDOWS: [Part; 4] = [
     ),
 ];
 
-/// The `tar` of Windows fails at two files with Cyrillic names.
+/// See `unpack` in `platforms.rs`.
 const UNPACKER: Part = Part {
     url: platforms::UNPACKER_URL,
     size: platforms::UNPACKER_SIZE,
@@ -135,6 +136,54 @@ const UNPACKER: Part = Part {
     from: "",
     to: SEVEN_ZIP,
 };
+
+/// A file of a release of Zephyr's compilers.
+#[derive(Debug, PartialEq)]
+pub(crate) struct Archive {
+    pub name: String,
+    pub url: String,
+    pub sha256: String,
+    /// Where it is unpacked. Each brings a folder of its own.
+    pub to: String,
+}
+
+/// What a version needs to compile for Arm, first the SDK itself.
+pub(crate) fn archives(version: &str, os: &str, arch: &str) -> io::Result<[Archive; 2]> {
+    let release = format!("{DOWNLOADS}/v{version}");
+    let list = install::fetch_text(&format!("{release}/sha256.sum"), 1 << 20)?;
+    let list = list.ok_or_else(|| {
+        io::Error::other(format!("there is no version {version} of the Zephyr SDK"))
+    })?;
+    from_list(version, os, arch, &list).ok_or_else(|| {
+        io::Error::other(format!(
+            "the Zephyr SDK {version} has no compiler for this computer"
+        ))
+    })
+}
+
+fn from_list(version: &str, os: &str, arch: &str, list: &str) -> Option<[Archive; 2]> {
+    let end = if os == "windows" { "7z" } else { "tar.xz" };
+    let sdk = format!("zephyr-sdk-{version}");
+    // Since 1.0.0 there are compilers of LLVM too.
+    let (kind, to) = match version.starts_with("0.") {
+        true => ("toolchain", sdk.clone()),
+        false => ("toolchain_gnu", format!("{sdk}/gnu")),
+    };
+    let archive = |name: String, to: String| {
+        let mut lines = list.lines().filter_map(|line| line.split_once("  "));
+        let (sha256, _) = lines.find(|(_, file)| file.trim() == name)?;
+        Some(Archive {
+            url: format!("{DOWNLOADS}/v{version}/{name}"),
+            sha256: sha256.into(),
+            name,
+            to,
+        })
+    };
+    Some([
+        archive(format!("{sdk}_{os}-{arch}_minimal.{end}"), String::new())?,
+        archive(format!("{kind}_{os}-{arch}_arm-zephyr-eabi.{end}"), to)?,
+    ])
+}
 
 /// None for Macs with Intel processors, which the project does not support any
 /// more.
@@ -229,6 +278,43 @@ mod tests {
         assert_eq!(parts[0].to, SEVEN_ZIP);
         assert!(parts[1..].iter().all(|part| part.url.ends_with(".7z")));
         assert_eq!(sources("macos", "x86_64"), None);
+    }
+
+    /// Lines of the lists that the releases have.
+    #[test]
+    fn finds_the_archives_of_a_version() {
+        let old = "91986ff7  toolchain_macos-aarch64_arm-zephyr-eabi.tar.xz\n\
+                   61f4f961  toolchain_windows-x86_64_arm-zephyr-eabi.7z\n\
+                   e1432a80  zephyr-sdk-0.16.8_macos-aarch64_minimal.tar.xz\n\
+                   bcc9cc70  zephyr-sdk-0.16.8_windows-x86_64_minimal.7z\n";
+        let new = "4008edb5  toolchain_gnu_macos-aarch64_arm-zephyr-eabi.tar.xz\n\
+                   86706390  zephyr-sdk-1.0.1_macos-aarch64_minimal.tar.xz\n";
+        let what = |version, os, arch, list| {
+            let found = from_list(version, os, arch, list)?;
+            assert!(
+                found[0]
+                    .url
+                    .ends_with(&format!("/v{version}/{}", found[0].name))
+            );
+            Some(found.map(|one| (one.sha256, one.to)))
+        };
+        let pair = |a: &str, b: &str, to: &str| {
+            Some([(a.to_owned(), String::new()), (b.to_owned(), to.to_owned())])
+        };
+        assert_eq!(
+            what("0.16.8", "macos", "aarch64", old),
+            pair("e1432a80", "91986ff7", "zephyr-sdk-0.16.8")
+        );
+        assert_eq!(
+            what("0.16.8", "windows", "x86_64", old),
+            pair("bcc9cc70", "61f4f961", "zephyr-sdk-0.16.8")
+        );
+        assert_eq!(
+            what("1.0.1", "macos", "aarch64", new),
+            pair("86706390", "4008edb5", "zephyr-sdk-1.0.1/gnu")
+        );
+        // Macs with Intel processors.
+        assert_eq!(what("1.0.1", "macos", "x86_64", new), None);
     }
 
     #[test]

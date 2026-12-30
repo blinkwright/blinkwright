@@ -56,13 +56,8 @@ fn launch_error(error: io::Error) -> Error {
 
 impl Helper {
     pub fn start() -> Result<Self> {
-        let mut command = Command::new(std::env::current_exe().map_err(launch_error)?);
+        let mut command = tools::background(std::env::current_exe().map_err(launch_error)?);
         command.arg(crate::ARGUMENT);
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt as _;
-            command.creation_flags(0x0800_0000);
-        }
         Self::spawn(command).map_err(launch_error)
     }
 

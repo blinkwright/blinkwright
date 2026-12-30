@@ -39,11 +39,7 @@ fn run(command: &mut Command, stop: Option<&AtomicBool>, timeout: Duration) -> i
         use std::os::unix::process::CommandExt as _;
         command.process_group(0);
     }
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt as _;
-        command.creation_flags(0x0800_0000);
-    }
+    tools::hide_console(command);
     let mut child = command
         .stdin(Stdio::null())
         .stdout(Stdio::piped())

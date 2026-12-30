@@ -4,7 +4,6 @@ use std::{
     ffi::OsString,
     fs, io,
     path::{Path, PathBuf},
-    process::Command,
     time::SystemTime,
 };
 
@@ -38,14 +37,8 @@ pub struct Clangd {
 
 impl Clangd {
     pub fn start(&self, on_event: impl Fn(Event) + Send + 'static) -> io::Result<Client> {
-        let mut command = Command::new(&self.program);
+        let mut command = tools::background(&self.program);
         command.current_dir(&self.folder).args(self.arguments());
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt as _;
-            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-            command.creation_flags(CREATE_NO_WINDOW);
-        }
         Client::start(&mut command, self.initialize(), on_event)
     }
 

@@ -39,17 +39,12 @@ pub fn install_twister(environment: &Environment, go_on: impl FnMut() -> bool) -
     if folder.exists() {
         fs::remove_dir_all(&folder)?;
     }
-    let names = if cfg!(windows) {
-        ["python", "python3"]
-    } else {
-        ["python3", "python"]
-    };
     let mut own = environment
         .folders
         .iter()
-        .flat_map(|folder| names.map(|name| program(folder, name)));
+        .flat_map(|folder| ["python3", "python"].map(|name| program(folder, name)));
     let python = own.find(|path| path.is_file());
-    let mut command = crate::background(python.unwrap_or_else(|| names[0].into()));
+    let mut command = crate::background(python.unwrap_or_else(|| crate::PYTHON.into()));
     environment.apply(&mut command, search_path_for_builds(None));
     command
         .args([

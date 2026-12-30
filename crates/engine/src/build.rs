@@ -529,9 +529,10 @@ fn framework(
 }
 
 /// CMake keeps the paths of the version of Zephyr that built last. Another one
-/// must begin again, for the same board. So must a bootloader that does not
-/// know its overlay yet, or it would keep its old partitions.
-pub(crate) fn for_this_zephyr(folder: &Path, command: String) -> String {
+/// must begin again, for the same board. So must a program with another overlay
+/// than before, and a bootloader that does not know its own yet, or they would
+/// keep the old ones.
+pub(crate) fn for_this_zephyr(folder: &Path, command: String, has_other_overlay: bool) -> String {
     let cache = std::fs::read_to_string(tools::output_folder(folder).join("CMakeCache.txt"))
         .unwrap_or_default();
     let entry = |name: &str| {
@@ -543,6 +544,7 @@ pub(crate) fn for_this_zephyr(folder: &Path, command: String) -> String {
     let used = entry("ZEPHYR_BASE").and_then(|used| real(Path::new(&used)));
     let now = tools::zephyr_workspace(folder).and_then(|now| real(&now.join("zephyr")));
     let is_other = entry("ZEPHYR_BASE").is_some() && now.is_some() && used != now;
+    let is_other = is_other || has_other_overlay;
     let is_other = is_other || has_other_compiler(folder) || is_sysbuild_newer(folder);
     if !is_other && !crate::devicetree::bootloader_lacks_overlay(folder) {
         return command;
@@ -666,12 +668,7 @@ pub(crate) fn run(
     if stop.is_some_and(|s| s.load(Ordering::Acquire)) {
         return (false, Output::default());
     }
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt as _;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        shell.creation_flags(CREATE_NO_WINDOW);
-    }
+    tools::hide_console(&mut shell);
     #[cfg(unix)]
     if stop.is_some() {
         use std::os::unix::process::CommandExt as _;
@@ -793,24 +790,7 @@ pub(super) fn stop_tree(child: &mut Child) -> io::Result<()> {
 
 #[cfg(windows)]
 pub(super) fn stop_tree(child: &mut Child) -> io::Result<()> {
-    use std::os::windows::process::CommandExt as _;
-    if child.try_wait()?.is_some() {
-        return Ok(());
-    }
-    let root =
-        std::env::var_os("SystemRoot").ok_or_else(|| io::Error::other("missing SystemRoot"))?;
-    let status = Command::new(PathBuf::from(root).join("System32/taskkill.exe"))
-        .args(["/T", "/F", "/PID", &child.id().to_string()])
-        .creation_flags(0x0800_0000)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()?;
-    if status.success() || child.try_wait()?.is_some() {
-        Ok(())
-    } else {
-        Err(io::Error::other(format!("taskkill failed with {status}")))
-    }
+    tools::end_tree(child)
 }
 
 const LINE_BYTES: usize = 64 * 1024;
@@ -944,7 +924,7 @@ mod tests {
         let with = |base: &str, command: &str| {
             let cache = format!("ZEPHYR_BASE:PATH={base}\nCACHED_BOARD:STRING=a/nrf52810\n");
             std::fs::write(app.join("build/CMakeCache.txt"), cache).unwrap();
-            for_this_zephyr(&app, command.into())
+            for_this_zephyr(&app, command.into(), false)
         };
         let same = root.join("zephyr").display().to_string();
         assert_eq!(with(&same, "west build"), "west build");
@@ -965,6 +945,11 @@ mod tests {
             "west build -p always -b x --sysbuild"
         );
         assert_eq!(with("/gone", "make"), "make");
+        with(&same, "");
+        assert_eq!(
+            for_this_zephyr(&app, "west build -b x".into(), true),
+            "west build -p always -b x"
+        );
 
         // A bootloader that was built before it had an overlay.
         let command = "west build --sysbuild";
