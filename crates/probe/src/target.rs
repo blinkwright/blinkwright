@@ -1,4 +1,5 @@
-//! Identifies an STM32 or a Nordic chip through any probe, using memory reads only.
+//! Identifies an STM32, a Nordic chip or an RP2040 through any probe, using memory
+//! reads only.
 
 use serde::Serialize;
 
@@ -81,7 +82,7 @@ fn identify_with(mut read: impl FnMut(u32) -> Result<u32>) -> Result<TargetInfo>
 
     let device = match device_id {
         Some(id) => device_name(id),
-        None => nordic(core, &mut read),
+        None => nordic(core, &mut read).or_else(|| raspberry(core, &mut read)),
     };
 
     Ok(TargetInfo {
@@ -150,6 +151,12 @@ fn nordic(core: &str, read: &mut impl FnMut(u32) -> Result<u32>) -> Option<&'sta
         },
         _ => None,
     }
+}
+
+/// `CHIP_ID` of an RP2040, whose highest digit is the revision.
+fn raspberry(core: &str, read: &mut impl FnMut(u32) -> Result<u32>) -> Option<&'static str> {
+    let id = (core == "Cortex-M0+").then(|| read(0x4000_0000).ok())??;
+    (id & 0x0FFF_FFFF == 0x0000_2927).then_some("RP2040")
 }
 
 /// Names follow the device database of STM32CubeProgrammer.
@@ -309,6 +316,19 @@ mod tests {
         assert_eq!(info.device_id, Some(0x413));
         assert_eq!(info.revision_id, Some(0x1007));
         assert_eq!(info.device, Some("STM32F405/F407/F415/F417"));
+    }
+
+    #[test]
+    fn identifies_an_rp2040_of_each_revision() {
+        for id in [0x1000_2927, 0x2000_2927, 0x3000_2927] {
+            let target: FakeTarget =
+                vec![(CPUID, 0x410C_C601), (0x4001_5800, 0), (0x4000_0000, id)];
+            let info = identify_with(|a| read(&target, a)).unwrap();
+            assert_eq!((info.core, info.device), ("Cortex-M0+", Some("RP2040")));
+        }
+        // The first timer of a small STM32 is at the same place.
+        let other: FakeTarget = vec![(CPUID, 0x410C_C601), (0x4000_0000, 0x81)];
+        assert_eq!(identify_with(|a| read(&other, a)).unwrap().device, None);
     }
 
     #[test]

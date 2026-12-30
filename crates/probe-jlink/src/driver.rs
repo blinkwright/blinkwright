@@ -54,6 +54,9 @@ fn second_core_switch(device: &str) -> Option<(u32, u32)> {
     }
 }
 
+/// SEGGER's name for the first core.
+const RP2040: &str = "RP2040_M0_0";
+
 /// Each core reads its own number there.
 const CPUID: u32 = 0xD000_0000;
 
@@ -79,6 +82,29 @@ impl JLink {
     /// Opens the probe and connects. The chip must have SEGGER's name, for
     /// example `STM32F407VG`.
     pub fn open(info: &ProbeInfo, options: &Options) -> Result<Self> {
+        Self::prepare(info, options)?.connect(options)
+    }
+
+    /// For a chip that nobody knows yet. With any other name than its own, the
+    /// library leaves an RP2040 in reset, see [`raw::is_rp2040`].
+    pub fn look(info: &ProbeInfo, options: &Options) -> Result<Self> {
+        let mut options = options.clone();
+        let mut jlink = Self::prepare(info, &options)?;
+        if options.interface == Interface::Swd && raw::is_rp2040(&jlink.library) {
+            options.chip = RP2040.into();
+            jlink.choose(RP2040)?;
+        }
+        jlink.connect(&options)
+    }
+
+    fn choose(&mut self, device: &str) -> Result<()> {
+        self.is_second_core = is_second_core(device);
+        self.second_core_switch = second_core_switch(device);
+        self.library.execute(&format!("device = {device}"))
+    }
+
+    /// Opens the probe, but does nothing to the chip.
+    fn prepare(info: &ProbeInfo, options: &Options) -> Result<Self> {
         let device = options.chip.as_str();
         if info.kind != ProbeKind::JLink {
             return Err(Error::Unsupported(format!(
@@ -118,10 +144,10 @@ impl JLink {
             breakpoints: HashMap::new(),
             monitor: Monitor::Unwanted,
             vectors: 0,
-            is_second_core: is_second_core(device),
-            second_core_switch: second_core_switch(device),
+            is_second_core: false,
+            second_core_switch: None,
         };
-        jlink.library.execute(&format!("device = {device}"))?;
+        jlink.choose(device)?;
         let interface = match options.interface {
             Interface::Swd => INTERFACE_SWD,
             Interface::Jtag => INTERFACE_JTAG,
@@ -132,7 +158,12 @@ impl JLink {
             jlink.library.use_reset_line();
         }
         jlink.library.select_wires(interface, options.speed_khz);
-        let bus = probe::sleep::bus_clock(device)
+        Ok(jlink)
+    }
+
+    fn connect(self, options: &Options) -> Result<Self> {
+        let mut jlink = self;
+        let bus = probe::sleep::bus_clock(&options.chip)
             .filter(|_| options.interface == Interface::Swd && !options.under_reset);
         if let Some(bus) = bus
             // Without power or wires, `connect` says what to check.

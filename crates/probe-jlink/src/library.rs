@@ -115,6 +115,8 @@ pub enum Port {
     Access = 1,
 }
 
+type StoreBits = unsafe extern "C" fn(*const u8, *const u8, u32) -> c_int;
+type GetBits = unsafe extern "C" fn(c_int) -> u32;
 type SwoControl = unsafe extern "C" fn(u32, *mut c_void) -> c_int;
 type SwoRead = unsafe extern "C" fn(*mut u8, u32, *mut u32);
 
@@ -200,7 +202,7 @@ pub struct Library {
     swo_control: SwoControl,
     swo_read: SwoRead,
     // Declared last: the functions above are valid only while it is loaded.
-    _handle: libloading::Library,
+    handle: libloading::Library,
 }
 
 fn find() -> Result<PathBuf> {
@@ -284,7 +286,7 @@ impl Library {
             write_port: symbol!("JLINKARM_CORESIGHT_WriteAPDPReg"),
             swo_control: symbol!("JLINKARM_SWO_Control"),
             swo_read: symbol!("JLINKARM_SWO_Read"),
-            _handle: handle,
+            handle,
         })
     }
 
@@ -377,6 +379,44 @@ impl Library {
     pub fn start_raw(&self) -> Result<()> {
         // SAFETY: an empty C string is right for SWD.
         check(unsafe { (self.configure)(c"".as_ptr()) }, NO_PORT)
+    }
+
+    /// Sends bits over the wires as they are, and returns the three bits from
+    /// `answer` on, and the 32 behind them. Nothing else here needs these
+    /// functions, so an old library without them stays useful.
+    pub fn exchange_bits(
+        &self,
+        driven: &[u8],
+        values: &[u8],
+        count: usize,
+        answer: usize,
+    ) -> Result<(u32, u32)> {
+        let bytes = count.div_ceil(8);
+        assert!(driven.len() >= bytes && values.len() >= bytes && answer + 35 <= count);
+        let missing = |error: libloading::Error| Error::VendorLibrary(with_cause(&error));
+        // SAFETY: the types match the C signatures of these names, and the
+        // library stays loaded as long as `self` lives.
+        let (store, sync, get) = unsafe {
+            (
+                self.handle
+                    .get::<StoreBits>("JLINK_SWD_StoreRaw")
+                    .map_err(missing)?,
+                self.handle
+                    .get::<PlainVoid>("JLINK_SWD_SyncBits")
+                    .map_err(missing)?,
+                self.handle
+                    .get::<GetBits>("JLINK_SWD_GetU32")
+                    .map_err(missing)?,
+            )
+        };
+        // SAFETY: both buffers hold `count` bits, and the answer lies within them.
+        let (okay, number) = unsafe {
+            let start = store(driven.as_ptr(), values.as_ptr(), count as u32);
+            sync();
+            let answer = start + answer as c_int;
+            (get(answer), get(answer + 3))
+        };
+        Ok((okay & 0b111, number))
     }
 
     pub fn read_port(&self, port: Port, register: u8) -> Result<u32> {

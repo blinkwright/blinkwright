@@ -695,7 +695,7 @@ blinkwright find-target
 
 - A Nucleo or Discovery board tells its name through its ST-LINK, if STM32CubeProgrammer is installed. Then board and chip are exact.
 - An ESP32 on its own USB port tells its chip. This needs OpenOCD, which comes with ESP-IDF. Behind an ESP-Prog it is not recognised.
-- Behind any other probe, a chip tells at least its core, and an STM32 or a chip of Nordic also its family. The list then shows what it can be, and you choose the exact one from the print on the chip.
+- Behind any other probe, a chip tells at least its core, and an STM32 or a chip of Nordic also its family. An RP2040 behind a J-Link is exact, because there is only one. Otherwise, the list shows what it can be, and you choose the exact one from the print on the chip.
 - A probe that a debug session uses is left alone.
 
 MCP has `find_targets`.

@@ -167,14 +167,19 @@ impl Helper {
         };
         let was_killed = self.was_killed();
         self.terminate();
-        if was_killed && matches!(call, Call::Open(..) | Call::Chips | Call::Info) {
+        if was_killed
+            && matches!(
+                call,
+                Call::Open(..) | Call::Look(..) | Call::Chips | Call::Info
+            )
+        {
             return Err(Error::VendorLibrary(
                 "macOS stopped the J-Link helper, because Blinkwright was replaced while it ran. \
                  Quit Blinkwright, build or install it again, then open it"
                     .into(),
             ));
         }
-        if matches!(call, Call::Open(..)) && failure == TIMEOUT {
+        if matches!(call, Call::Open(..) | Call::Look(..)) && failure == TIMEOUT {
             return Err(Error::VendorLibrary(
                 "SEGGER's library did not answer. If it asked in a window of its own to accept \
                  its terms of use, connect again and answer there. Otherwise reconnect the probe"

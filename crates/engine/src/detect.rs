@@ -173,7 +173,7 @@ fn named(info: &ProbeInfo, device: &str, board: &str) -> FoundTarget {
         .filter(|(_, chip)| !device.is_empty() && !target::is_other(device, chip));
     let (board, chip) = match board {
         Some((name, chip)) => (name, chip.to_owned()),
-        None => (String::new(), exact_nordic(device)),
+        None => (String::new(), exact(device)),
     };
     let search = match board.is_empty() {
         true => common_part(device),
@@ -188,11 +188,14 @@ fn named(info: &ProbeInfo, device: &str, board: &str) -> FoundTarget {
     }
 }
 
-/// The names of Nordic need no end, because all packages are programmed alike.
-fn exact_nordic(device: &str) -> String {
-    let is_whole = device.starts_with("nRF52");
-    let name = is_whole.then(|| format!("{device}_xxAA"));
-    name.unwrap_or_default()
+/// The names of Nordic need no end, because all packages are programmed alike,
+/// and there is only one RP2040.
+fn exact(device: &str) -> String {
+    match device {
+        "RP2040" => "RP2040_M0_0".into(),
+        _ if device.starts_with("nRF52") => format!("{device}_xxAA"),
+        _ => String::new(),
+    }
 }
 
 /// The name and the chip of a board, as in our lists. ST's tools write some

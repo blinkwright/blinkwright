@@ -29,6 +29,8 @@ enum Call {
     /// The firmware that the library in this file has for such a probe.
     FirmwareFor(PathBuf, String),
     Open(ProbeInfo, Options),
+    /// The same for a chip that is not known.
+    Look(ProbeInfo, Options),
     Read(u32, usize),
     Write(u32, Vec<u8>),
     Voltage,
@@ -109,8 +111,12 @@ pub fn serve() -> io::Result<()> {
             let firmware = library::firmware_for(&library, &probe);
             return transport::write(&mut output, &encode(firmware)?);
         }
-        Call::Open(info, options) => {
-            let opened = driver::JLink::open(&info, &options);
+        call @ (Call::Open(..) | Call::Look(..)) => {
+            let opened = match &call {
+                Call::Look(info, options) => driver::JLink::look(info, options),
+                Call::Open(info, options) => driver::JLink::open(info, options),
+                _ => unreachable!("only these two open a probe"),
+            };
             let version = opened.as_ref().map(Probe::version).map_err(Clone::clone);
             transport::write(&mut output, &encode(version)?)?;
             let Ok(driver) = opened else { return Ok(()) };
@@ -180,7 +186,7 @@ impl JLink {
     /// SEGGER's library first.
     pub fn look(info: &ProbeInfo, options: &Options) -> Result<Self> {
         let mut helper = Helper::start()?;
-        let version = helper.look(Call::Open(info.clone(), options.clone()))?;
+        let version = helper.look(Call::Look(info.clone(), options.clone()))?;
         Ok(Self::new(version, helper, info, options))
     }
 
