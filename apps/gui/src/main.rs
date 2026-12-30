@@ -573,6 +573,8 @@ fn free_keys_for_the_terminal(cx: &mut App) {
         // What the window uses itself. Shells need Ctrl with these.
         keys.extend([
             "ctrl-b",
+            // The component library copies with it in the whole window.
+            "ctrl-c",
             "ctrl-d",
             "ctrl-k",
             "ctrl-n",

@@ -3570,6 +3570,23 @@ fn the_terminal_gets_all_keys(cx: &mut TestAppContext) {
     wait(&workbench, &mut cx, "the answer", |w, cx| {
         text(w, cx).lines().any(|line| line.contains("42in "))
     });
+    // Outside of macOS, the component library copies with Ctrl-C everywhere.
+    let (long, after) = if cfg!(windows) {
+        (
+            "set /a 1+1 & echo begun & ping -n 100 127.0.0.1 >nul",
+            "set /a 50+3 & echo stopped",
+        )
+    } else {
+        ("echo $((1+1))begun; sleep 100", "echo $((50+3))stopped")
+    };
+    for (typed, seen) in [(long, "2begun"), (after, "53stopped")] {
+        cx.simulate_input(typed);
+        cx.simulate_keystrokes("enter");
+        wait(&workbench, &mut cx, seen, |w, cx| {
+            text(w, cx).lines().any(|line| line.contains(seen))
+        });
+        cx.simulate_keystrokes("ctrl-c");
+    }
     // Both would leave the terminal, if the window took them.
     let erase = if cfg!(windows) { "escape" } else { "ctrl-u" };
     cx.simulate_keystrokes(&format!("tab shift-tab {erase}"));
