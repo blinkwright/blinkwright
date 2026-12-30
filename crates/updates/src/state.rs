@@ -191,7 +191,8 @@ mod tests {
         assert!(turn().is_none(), "a second one would begin");
         assert!(is_held(open_lock(&path).unwrap().try_lock_shared()));
         drop(first);
-        assert!(turn().is_some());
+        // A program that another test starts just now holds it until it runs.
+        assert!(take(open_lock(&path).unwrap(), LOOK).unwrap().is_some());
         fs::remove_file(path).unwrap();
     }
 
@@ -208,7 +209,11 @@ mod tests {
         let other = window();
         assert!(is_shared(&own));
         drop(other);
-        assert!(!is_shared(&own));
+        // As above.
+        let begin = Instant::now();
+        while is_shared(&own) {
+            assert!(begin.elapsed() < LOOK, "nobody else has a window");
+        }
         let helper = open_lock(&path).unwrap();
         assert!(is_held(helper.try_lock()), "the own window still counts");
         fs::remove_file(path).unwrap();
