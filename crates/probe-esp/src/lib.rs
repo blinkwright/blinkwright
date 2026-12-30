@@ -1,14 +1,17 @@
 //! Debugs ESP32 chips with Espressif's version of OpenOCD, which comes with
 //! ESP-IDF. Most of these chips need only a USB cable.
 
+mod gdb;
 mod openocd;
 mod usb;
 
 use std::{
     path::{Path, PathBuf},
-    time::Duration,
+    thread,
+    time::{Duration, Instant},
 };
 
+use gdb::Gdb;
 use openocd::OpenOcd;
 use probe::{
     Access, Architecture, Error, Halt, Options, Probe, ProbeInfo, ProbeKind, Register, Result,
@@ -23,9 +26,21 @@ const ERASE: Duration = Duration::from_secs(300);
 const CHUNK: usize = 4096;
 /// OpenOCD puts more breakpoints in the flash than the hardware has.
 const BREAKPOINTS: usize = 16;
+/// Where each core of an ESP32 switches its cache of the flash on and off:
+/// `DPORT_PRO_CACHE_CTRL_REG` and `DPORT_APP_CACHE_CTRL_REG`.
+const CACHES: [u32; 2] = [0x3FF0_0040, 0x3FF0_0058];
+const CACHE_ON: u32 = 1 << 3;
+/// Erasing a sector takes up to 0.4 seconds, and the cache is off for so long.
+const CACHE_WAIT: Duration = Duration::from_secs(1);
+/// `VECBASE` of an Xtensa core after a reset. The bootloader leaves it so, and
+/// the program sets its own as soon as it runs.
+const ROM_VECTORS: u32 = 0x4000_0000;
+/// How often to look whether the program is loaded.
+const LOOK: Duration = Duration::from_millis(50);
 
 pub struct Esp {
     openocd: OpenOcd,
+    gdb: Gdb,
     family: Family,
     /// Several in chips with two cores, which halt and run together.
     cores: Vec<String>,
@@ -35,6 +50,10 @@ pub struct Esp {
     reason: Halt,
     breakpoints: Vec<Breakpoint>,
     watchpoints: Vec<Watchpoint>,
+    /// Whether the bootloader has written the program to the memory since the
+    /// last reset.
+    is_loaded: bool,
+    looked: Instant,
 }
 
 struct Breakpoint {
@@ -42,6 +61,19 @@ struct Breakpoint {
     /// Of the instruction, if it is known already.
     length: u8,
     place: Place,
+    /// The instruction itself, if OpenOCD has put another one in its place.
+    code: Vec<u8>,
+}
+
+impl Breakpoint {
+    fn later(address: u32) -> Self {
+        Self {
+            address,
+            length: 0,
+            place: Place::Later,
+            code: Vec::new(),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -138,8 +170,18 @@ impl Esp {
     pub fn connect(program: &Path, arguments: &[String], family: Family) -> Result<Self> {
         let mut openocd = OpenOcd::start(program, arguments)?;
         let cores = openocd.run("target names")?;
+        let is_riscv = family.architecture == Architecture::RiscV;
+        // After another debugger has left the chip halted and its watchdog has
+        // reset it, the core does not answer at first. OpenOCD then halts it and
+        // gives up after 5 seconds, but the second time it answers.
+        let was_lost = is_riscv && is_running(&mut openocd).is_err();
+        if was_lost {
+            openocd.run("[target current] arp_examine")?;
+        }
+        let gdb = Gdb::connect(openocd.gdb_port)?;
         let mut esp = Self {
             openocd,
+            gdb,
             family,
             cores: cores.split_whitespace().map(str::to_owned).collect(),
             core: 0,
@@ -147,41 +189,21 @@ impl Esp {
             reason: Halt::Request,
             breakpoints: Vec::new(),
             watchpoints: Vec::new(),
+            is_loaded: false,
+            looked: Instant::now(),
         };
-        if family.architecture == Architecture::RiscV {
-            esp.wake_up()?;
+        if was_lost && !esp.is_running()? {
+            esp.resume()?;
+        }
+        if is_riscv {
             esp.openocd.run("riscv set_maskisr steponly")?;
         }
         esp.running = esp.is_running()?;
         Ok(esp)
     }
 
-    /// After another debugger has left the chip halted and its watchdog has
-    /// reset it, the core does not answer at first. OpenOCD then halts it and
-    /// gives up after 5 seconds, but the second time it answers.
-    fn wake_up(&mut self) -> Result<()> {
-        if self.is_running().is_err() {
-            self.openocd.run("[target current] arp_examine")?;
-            if !self.is_running()? {
-                self.openocd.run("resume")?;
-            }
-        }
-        Ok(())
-    }
-
     fn is_running(&mut self) -> Result<bool> {
-        let state = self
-            .openocd
-            .run("[target current] arp_poll; [target current] curstate")?;
-        match state.as_str() {
-            "halted" => Ok(false),
-            "running" => Ok(true),
-            // A reset by the program. It runs again in a moment.
-            "reset" | "debug-running" => Ok(true),
-            _ => Err(Error::Target(
-                "the chip does not answer. Check the cable and the power".into(),
-            )),
-        }
+        is_running(&mut self.openocd)
     }
 
     fn word(&mut self, register: &str) -> Result<u32> {
@@ -195,23 +217,23 @@ impl Esp {
 
     /// Finds out why the chip has stopped, and which core did it.
     fn stopped(&mut self) -> Result<()> {
-        let mut reason = Halt::Request;
+        let mut found = (Halt::Request, 0);
         for core in 0..self.cores.len() {
             self.select(core)?;
-            match self.reason_of_core()? {
-                Halt::Request => {}
-                found => {
-                    reason = found;
-                    break;
-                }
+            let reason = self.reason_of_core()?;
+            // OpenOCD puts a breakpoint before a watched variable too.
+            if reason == Halt::Breakpoint || found.0 == Halt::Request && reason != Halt::Request {
+                found = (reason, core);
+            }
+            if reason == Halt::Breakpoint {
+                break;
             }
         }
-        if reason == Halt::Request {
-            self.select(0)?;
-        }
+        let (reason, core) = found;
+        self.select(core)?;
         if reason == Halt::Watchpoint {
             // The core has stopped before the access.
-            self.openocd.run("step")?;
+            self.gdb.step(self.core)?;
         }
         self.reason = reason;
         Ok(())
@@ -247,9 +269,29 @@ impl Esp {
         })
     }
 
+    fn poll(&mut self) -> Result<Option<Halt>> {
+        let has_stopped = self.running && !self.is_running()?;
+        // The program or a button has done it.
+        let was_reset = self.openocd.was_reset();
+        if was_reset {
+            self.wait_again();
+        }
+        if has_stopped {
+            self.running = false;
+            self.stopped()?;
+            self.insert_waiting()?;
+        }
+        let has_units = !self.watchpoints.is_empty()
+            || self.breakpoints.iter().any(|b| b.place == Place::Hardware);
+        if was_reset && has_units {
+            self.paused(|esp| esp.insert_again())?;
+        }
+        Ok((!self.running).then_some(self.reason))
+    }
+
     /// Stops the program for a moment if it runs, unless it stops by itself.
     fn paused<T>(&mut self, action: impl FnOnce(&mut Self) -> Result<T>) -> Result<T> {
-        if self.halted()?.is_some() {
+        if self.poll()?.is_some() {
             return action(self);
         }
         self.halt()?;
@@ -261,9 +303,50 @@ impl Esp {
     }
 
     fn resume(&mut self) -> Result<()> {
-        self.openocd.run("resume")?;
+        self.gdb.go_on(self.core, &mut self.openocd)?;
         self.running = true;
         Ok(())
+    }
+
+    /// An Xtensa core reads for the debugger. While its cache is off, a look at
+    /// the flash gives wrong bytes, and counts as an error of the program, which
+    /// then crashes. So this waits until the program has switched it on again.
+    fn with_flash<T>(
+        &mut self,
+        address: u32,
+        mut action: impl FnMut(&mut Self) -> Result<T>,
+    ) -> Result<T> {
+        let start = Instant::now();
+        loop {
+            let result = self.paused(|esp| {
+                if esp.lacks_cache(address)? {
+                    return Ok(None);
+                }
+                action(esp).map(Some)
+            })?;
+            if let Some(result) = result {
+                return Ok(result);
+            }
+            if !self.running || start.elapsed() > CACHE_WAIT {
+                return Err(Error::Target(format!(
+                    "the program has switched its flash off for a moment, as it does while it \
+                     starts or writes there. Reading {address:#010x} now would crash it. Let it \
+                     run on, and try again"
+                )));
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    /// Only tried with an ESP32. Others have other registers for it.
+    fn lacks_cache(&mut self, address: u32) -> Result<bool> {
+        let is_data = (0x3F40_0000..0x3FC0_0000).contains(&address);
+        if self.family.id != "esp32" || !is_data && !self.is_in_flash(address) {
+            return Ok(false);
+        }
+        let mut control = [0; 4];
+        self.read(CACHES[self.core.min(1)], &mut control)?;
+        Ok(u32::from_le_bytes(control) & CACHE_ON == 0)
     }
 
     /// Only RISC-V cores have a way to the memory that does not need them.
@@ -277,6 +360,7 @@ impl Esp {
             address.is_multiple_of(*width) && (data.len() as u32).is_multiple_of(*width)
         });
         let width = width.unwrap_or(1) as usize;
+        let begin = address;
         let mut address = address;
         for part in data.chunks_mut(CHUNK) {
             let (bits, count) = (width * 8, part.len() / width);
@@ -292,7 +376,21 @@ impl Esp {
             }
             address += part.len() as u32;
         }
+        self.hide_breakpoints(begin, data);
         Ok(())
+    }
+
+    /// Shows the program as it is, without the instructions that stop it.
+    fn hide_breakpoints(&self, address: u32, data: &mut [u8]) {
+        let used = self.breakpoints.iter();
+        for one in used.filter(|one| one.place == Place::Software) {
+            for (at, byte) in (one.address..).zip(&one.code) {
+                let offset = at.wrapping_sub(address) as usize;
+                if let Some(found) = data.get_mut(offset) {
+                    *found = *byte;
+                }
+            }
+        }
     }
 
     fn write(&mut self, address: u32, data: &[u8]) -> Result<()> {
@@ -342,8 +440,7 @@ impl Esp {
         }
     }
 
-    /// Returns the length of the instruction.
-    fn insert(&mut self, address: u32, place: Place) -> Result<u8> {
+    fn insert(&mut self, address: u32, place: Place) -> Result<Breakpoint> {
         let hardware = if place == Place::Hardware { " hw" } else { "" };
         let length = if self.family.architecture == Architecture::Xtensa {
             3
@@ -352,9 +449,19 @@ impl Esp {
             self.read(address, &mut code)?;
             if code[0] & 3 == 3 { 4 } else { 2 }
         };
+        let mut code = Vec::new();
+        if place == Place::Software {
+            code.resize(usize::from(length), 0);
+            self.read(address, &mut code)?;
+        }
         self.openocd
             .run(&format!("bp {address:#x} {length}{hardware}"))?;
-        Ok(length)
+        Ok(Breakpoint {
+            address,
+            length,
+            place,
+            code,
+        })
     }
 
     /// Sets the breakpoints that waited, when the program is in the memory.
@@ -363,15 +470,21 @@ impl Esp {
         if !self.breakpoints.iter().any(waits) {
             return Ok(());
         }
-        let pc = self.word("pc")?;
-        if !self.is_in_flash(pc) {
+        if !self.is_loaded {
+            self.looked = Instant::now();
+            self.is_loaded = self.has_started()?;
+        }
+        if !self.is_loaded {
             return Ok(());
         }
         for index in 0..self.breakpoints.len() {
             if waits(&self.breakpoints[index]) {
                 let address = self.breakpoints[index].address;
-                self.breakpoints[index].length = self.insert(address, Place::Software)?;
-                self.breakpoints[index].place = Place::Software;
+                if !self.breakpoints[index].code.is_empty() {
+                    // OpenOCD believes that it is still there.
+                    self.openocd.run(&format!("rbp {address:#x}"))?;
+                }
+                self.breakpoints[index] = self.insert(address, Place::Software)?;
             }
         }
         Ok(())
@@ -394,14 +507,44 @@ impl Esp {
         Ok(())
     }
 
+    /// Whether the program runs, and not the ROM or the bootloader any more: it
+    /// takes its own table of interrupts first. The place of the core does not
+    /// tell, because an idle program waits in the RAM.
+    fn has_started(&mut self) -> Result<bool> {
+        if self.family.architecture == Architecture::Xtensa {
+            return Ok(self.word("vecbase")? != ROM_VECTORS);
+        }
+        // From `soc.h` of ESP-IDF.
+        let rom = match self.family.id {
+            "esp32p4" => 0x4FC0_0000..0x4FC2_0000,
+            "esp32s31" => 0x2F80_0000..0x2F85_0000,
+            _ => 0x4000_0000..0x4009_0000,
+        };
+        // The lowest bits are its mode, and after a reset only they are set.
+        let table = self.word("mtvec")? & !0xFF;
+        Ok(table != 0 && !rom.contains(&table))
+    }
+
+    /// After the program has reset the chip. OpenOCD must not touch the memory
+    /// yet, because the bootloader may run there.
+    fn wait_again(&mut self) {
+        self.is_loaded = false;
+        for index in 0..self.breakpoints.len() {
+            let one = &self.breakpoints[index];
+            if one.place == Place::Software && !self.is_in_flash(one.address) {
+                self.breakpoints[index].place = Place::Later;
+            }
+        }
+    }
+
     /// Before the memory gets lost in a reset.
     fn remove_from_memory(&mut self) -> Result<()> {
         for index in 0..self.breakpoints.len() {
             let one = &self.breakpoints[index];
             let address = one.address;
-            if one.place == Place::Software && !self.is_in_flash(address) {
+            if !one.code.is_empty() && !self.is_in_flash(address) {
                 self.openocd.run(&format!("rbp {address:#x}"))?;
-                self.breakpoints[index].place = Place::Later;
+                self.breakpoints[index] = Breakpoint::later(address);
             }
         }
         Ok(())
@@ -422,7 +565,20 @@ impl Drop for Esp {
         for one in &self.watchpoints {
             let _ = self.openocd.run(&format!("rwp {:#x}", one.address));
         }
-        let _ = self.openocd.run("resume");
+        let _ = self.resume();
+    }
+}
+
+fn is_running(openocd: &mut OpenOcd) -> Result<bool> {
+    let state = openocd.run("[target current] arp_poll; [target current] curstate")?;
+    match state.as_str() {
+        "halted" => Ok(false),
+        "running" => Ok(true),
+        // A reset by the program. It runs again in a moment.
+        "reset" | "debug-running" => Ok(true),
+        _ => Err(Error::Target(
+            "the chip does not answer. Check the cable and the power".into(),
+        )),
     }
 }
 
@@ -430,9 +586,9 @@ impl Drop for Esp {
 fn arguments(info: &ProbeInfo, family: Family, options: &Options) -> Result<Vec<String>> {
     let id = family.id;
     let target = format!("target/{id}.cfg");
-    // OpenOCD would look for the threads by itself, which takes time at each
-    // halt.
-    let mut arguments = vec!["-c".to_owned(), "set ESP_RTOS none".to_owned()];
+    // Each core is a thread for GDB, which can so name the one that makes a step.
+    // OpenOCD would look for those of FreeRTOS, which takes time at each halt.
+    let mut arguments = vec!["-c".to_owned(), "set ESP_RTOS hwthread".to_owned()];
     let mut add = |option: &str, value: String| arguments.extend([option.to_owned(), value]);
     match info.kind {
         ProbeKind::EspUsb if !family.has_usb_probe => {
@@ -519,40 +675,37 @@ impl Probe for Esp {
 
     /// Stops Xtensa cores for a moment.
     fn read_memory(&mut self, address: u32, data: &mut [u8]) -> Result<()> {
-        if !self.running || self.reads_while_running() {
+        if self.reads_while_running() {
             return self.read(address, data);
         }
-        self.paused(|esp| esp.read(address, data))
+        self.with_flash(address, |esp| esp.read(address, data))
     }
 
     fn write_memory(&mut self, address: u32, data: &[u8]) -> Result<()> {
-        if !self.running || self.reads_while_running() {
+        if self.reads_while_running() {
             return self.write(address, data);
         }
-        self.paused(|esp| esp.write(address, data))
+        self.with_flash(address, |esp| esp.write(address, data))
     }
 
     fn halted(&mut self) -> Result<Option<Halt>> {
-        if self.running && !self.is_running()? {
-            self.running = false;
-            self.stopped()?;
-            self.insert_waiting()?;
+        let state = self.poll()?;
+        let waits = |one: &Breakpoint| one.place == Place::Later;
+        let is_waiting = state.is_none() && self.breakpoints.iter().any(waits);
+        if is_waiting && self.looked.elapsed() > LOOK {
+            // Each halt sets those that wait, if the program is loaded.
+            self.paused(|_| Ok(()))?;
+            return Ok((!self.running).then_some(self.reason));
         }
-        // The program or a button has done it.
-        let has_units = !self.watchpoints.is_empty()
-            || self.breakpoints.iter().any(|b| b.place == Place::Hardware);
-        if self.openocd.was_reset() && has_units {
-            self.paused(|esp| esp.insert_again())?;
-        }
-        Ok((!self.running).then_some(self.reason))
+        Ok(state)
     }
 
     fn halt(&mut self) -> Result<()> {
-        if self.halted()?.is_some() {
+        if self.poll()?.is_some() {
             return Ok(());
         }
         self.openocd.run("halt")?;
-        self.halted()?;
+        self.poll()?;
         Ok(())
     }
 
@@ -561,19 +714,20 @@ impl Probe for Esp {
     }
 
     fn step(&mut self) -> Result<()> {
-        self.openocd.run("step")?;
+        self.gdb.step(self.core)?;
         self.reason = Halt::Request;
         self.insert_waiting()
     }
 
     fn reset_and_halt(&mut self) -> Result<()> {
-        if self.breakpoints.iter().any(|b| b.place == Place::Software) {
+        if self.breakpoints.iter().any(|b| !b.code.is_empty()) {
             self.halt()?;
             self.remove_from_memory()?;
         }
         self.openocd.run("reset halt")?;
         self.select(0)?;
         self.running = false;
+        self.is_loaded = false;
         self.reason = Halt::Request;
         self.openocd.was_reset();
         self.insert_again()
@@ -601,18 +755,14 @@ impl Probe for Esp {
             return Ok(());
         }
         let place = self.place(address);
-        let length = if place == Place::Later {
-            0
+        let breakpoint = if place == Place::Later {
+            Breakpoint::later(address)
         } else {
             self.paused(|esp| esp.insert(address, place))?
         };
-        self.breakpoints.push(Breakpoint {
-            address,
-            length,
-            place,
-        });
-        if place == Place::Later && !self.running {
-            self.insert_waiting()?;
+        self.breakpoints.push(breakpoint);
+        if place == Place::Later {
+            self.paused(|esp| esp.insert_waiting())?;
         }
         Ok(())
     }
@@ -622,7 +772,8 @@ impl Probe for Esp {
         let Some(index) = known else {
             return Ok(());
         };
-        if self.breakpoints[index].place != Place::Later {
+        let one = &self.breakpoints[index];
+        if one.place != Place::Later || !one.code.is_empty() {
             self.paused(|esp| esp.openocd.run(&format!("rbp {address:#x}")))?;
         }
         self.breakpoints.remove(index);

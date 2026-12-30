@@ -116,6 +116,12 @@ Later, each probe will state its abilities, such as SWO, so that clients can exp
 
 `probe = "emulator"` runs the program in QEMU on the computer. It behaves like a probe: same breakpoints, live values and steps. It is meant to try things out and for automated tests. A few STM32 chips, the nRF51, the ESP32, ESP32-C3 and ESP32-S3 are emulated, with few peripherals.
 
+### ESP32 through OpenOCD
+
+`probe-esp` starts Espressif's OpenOCD and talks to it in two ways. Commands over its Tcl port read and write registers and memory, set breakpoints and write the flash. To run and to make a step, it uses the GDB server of OpenOCD, as GDB does, see [decision 57](decisions.md#57-no-code-around-the-errors-of-others). The packets of this protocol are in `crates/probe/src/gdb.rs`, which `probe-emulator` uses for QEMU too.
+
+An Xtensa core (ESP32, S2 and S3) reads the memory for the debugger, so it stops for a moment each time. A breakpoint in its RAM changes the program, so it can be set only when the bootloader has loaded it. `probe-esp` keeps it until the program has taken its own table of interrupts, also after the program has restarted the chip. A RISC-V core does the same when all its units for breakpoints are in use.
+
 ### J-Link helper process
 
 For native J-Link sessions the engine starts a copy of the running executable for each probe. Only this helper loads SEGGER. Catalog and library version queries use short-lived helpers. ESP targets that use J-Link with OpenOCD still go through OpenOCD.

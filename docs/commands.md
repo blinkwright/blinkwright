@@ -1077,6 +1077,8 @@ GPIO12 of an ESP32 also chooses the voltage of its flash when the chip starts. I
 
 A program that uses these pins, or the USB pins of the chip, ends the connection. Live values of an ESP32, S2 or S3 stop the program for a moment each time, because only the core itself can read its memory there.
 
+While an original ESP32 starts or writes to its flash, it cannot read its flash for a moment. If you stop it right then, Blinkwright does not show the content of the flash and says why. Let the program run on, and try again.
+
 Without a board, `probe = "emulator"` runs a program for the ESP32, ESP32-C3 or ESP32-S3 on this computer. An S3 needs `CONFIG_ESP_CONSOLE_SECONDARY_NONE=y` for this, because the emulator has no USB port.
 
 After a crash, `serial` adds the place in the source to each address:

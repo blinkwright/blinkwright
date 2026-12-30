@@ -32,7 +32,7 @@ type Check = fn(&mut Test) -> Result<Outcome, String>;
 
 /// The names are those in `hardware.toml`. The order matters: later checks use
 /// what earlier ones leave behind.
-const CHECKS: [(&str, Check); 25] = [
+const CHECKS: [(&str, Check); 26] = [
     ("program", program),
     ("verify", verify),
     ("registers", registers),
@@ -43,6 +43,7 @@ const CHECKS: [(&str, Check); 25] = [
     ("live", live),
     ("live-memory", live_memory),
     ("watchpoint", watchpoint),
+    ("busy-breakpoint", busy_breakpoint),
     ("halt", halt),
     ("threads", threads),
     ("cores", cores),
@@ -67,6 +68,10 @@ struct Test<'a> {
     start: Option<Stop>,
     /// A variable that the running program changes.
     changing: Option<Static>,
+    /// The instruction that changes it.
+    busy: Option<u32>,
+    /// A line of that function which runs often.
+    busy_line: Option<Location>,
 }
 
 /// One entry of `hardware.toml`.
@@ -126,6 +131,8 @@ impl Session {
             connection: None,
             start: None,
             changing: None,
+            busy: None,
+            busy_line: None,
         };
         let mut record = test.run();
 
@@ -274,7 +281,16 @@ impl Test<'_> {
                 let value = self.session.call(evaluate(expression));
                 value.is_ok_and(|value| value.number.is_some())
             };
-            before.is_some() && read(one) != *before && has_number()
+            // Some change for a moment only, and are nearly always the same.
+            let changes_often = || {
+                let look = |_| {
+                    sleep(WHILE / 10);
+                    read(one)
+                };
+                let values: Vec<_> = (0..6).map(look).collect();
+                values.windows(2).filter(|pair| pair[0] != pair[1]).count() > 2
+            };
+            before.is_some() && read(one) != *before && has_number() && changes_often()
         });
         Ok(found.map(|(one, _)| one))
     }
@@ -593,11 +609,102 @@ fn watchpoint(test: &mut Test) -> Result<Outcome, String> {
     if stop.reason != Reason::Watchpoint {
         return Err(format!("got {}", describe(&State::Halted(stop))));
     }
+    test.busy = Some(stop.address);
     Ok(Outcome::Passed(format!(
         "{} in {}",
         stop.explanation.join(" "),
         place(&stop)
     )))
+}
+
+/// Code that runs all the time is often in the RAM, where a breakpoint takes the
+/// place of an instruction. This one must run too when the program goes on. Not
+/// each instruction shows it if it is left out, so this tries many lines.
+fn busy_breakpoint(test: &mut Test) -> Result<Outcome, String> {
+    const LINES: usize = 12;
+    let Some(address) = test.busy else {
+        return Ok(Outcome::Skipped("no code is known that runs often".into()));
+    };
+    test.halted()?;
+    let place = format!("{address:#x}");
+    let function = test.session.call(GetAssembly { place })?;
+    let code = &function.instructions;
+    let mut stops = 0;
+    for location in lines_of(code).iter().take(LINES) {
+        let Location { file, line } = location;
+        test.session.set_lines(file, vec![(*line).into()])?;
+        let result = stop_and_step(test, code);
+        test.session.set_lines(file, Vec::new())?;
+        if result? {
+            stops += 1;
+            test.busy_line.get_or_insert_with(|| location.clone());
+        }
+    }
+    if stops == 0 {
+        return Err(format!("never stopped in the function at {address:#010x}"));
+    }
+    test.run_on()?;
+    Ok(Outcome::Passed(format!(
+        "at {stops} lines of {}, each with a step, and the program goes on",
+        function.function.as_deref().unwrap_or("a function")
+    )))
+}
+
+/// The lines of a function, without those that come from other files.
+fn lines_of(code: &[Instruction]) -> Vec<Location> {
+    let mut lines: Vec<Location> = Vec::new();
+    for location in code.iter().filter_map(|one| one.location.clone()) {
+        let is_same = |one: &Location| one.file == location.file;
+        if lines.first().is_none_or(is_same) && !lines.contains(&location) {
+            lines.push(location);
+        }
+    }
+    lines
+}
+
+/// Whether the program came to the breakpoint. A step from there must lead where
+/// the instruction leads.
+fn stop_and_step(test: &Test, code: &[Instruction]) -> Result<bool, String> {
+    test.session.forget_events();
+    test.session.call(Run {})?;
+    let Ok(State::Halted(stop)) = test.session.wait_for_stop(Some(WHILE)) else {
+        // This line runs only now and then.
+        test.halted()?;
+        return Ok(false);
+    };
+    let address = stop.address;
+    if stop.reason != Reason::Breakpoint {
+        return Err(format!("got {}", describe(&State::Halted(stop))));
+    }
+    test.session.forget_events();
+    test.session.call(Step {
+        kind: StepKind::Instruction,
+    })?;
+    let next = test.wait()?.address;
+    let ways = ways_on(code, address);
+    if !ways.is_empty() && !ways.contains(&next) {
+        return Err(format!(
+            "a step from {address:#010x} leads to {next:#010x} and not to {:#010x}",
+            ways[0]
+        ));
+    }
+    Ok(true)
+}
+
+/// The addresses that can follow, or none if only the registers tell.
+fn ways_on(code: &[Instruction], address: u32) -> Vec<u32> {
+    let mut rest = code.iter().skip_while(|one| one.address != address);
+    let Some(Instruction { name, target, .. }) = rest.next() else {
+        return Vec::new();
+    };
+    const AWAY: [&str; 17] = [
+        "b", "b.n", "b.w", "bl", "blx", "bx", "pop", "j", "jx", "jr", "jal", "jalr", "ret",
+        "ret.n", "retw", "retw.n", "cret",
+    ];
+    let goes_away = AWAY.contains(&name.as_str()) || name.starts_with("call");
+    let after = rest.next().map(|one| one.address);
+    let after = after.filter(|_| !goes_away);
+    target.iter().copied().chain(after).collect()
 }
 
 /// Each halt leaves an interrupt waiting, if the program has a timer. A step must
@@ -918,40 +1025,72 @@ fn received<T>(
     }
 }
 
-/// A breakpoint must also work after the program has restarted the chip.
+/// Breakpoints must also work after the program has restarted the chip: one at
+/// its start, and one in code that may be in the RAM, which the restart loads
+/// again.
 fn restart(test: &mut Test) -> Result<Outcome, String> {
     let core = test.connection.as_ref().map(|one| one.core.as_str());
-    let place = test.start.as_ref().and_then(|stop| stop.location.clone());
-    let (Some(Location { file, line }), Some(core)) = (place, core) else {
+    let start = test.start.as_ref().and_then(|stop| stop.location.clone());
+    let (Some(start), Some(core)) = (start, core) else {
         return Ok(Outcome::Skipped("the start has no line".into()));
     };
     if core.starts_with("Cortex") {
         return Ok(Outcome::Skipped("only for ESP32 so far".into()));
     }
-    test.halted()?;
-    let function = test.session.call(GetAssembly {
-        place: "esp_restart".into(),
-    })?;
-    let Some(begin) = function.instructions.first() else {
+    let has_few_units = core.starts_with("RISC-V");
+    let code = |place: &str| {
+        let place = place.into();
+        test.session.call(GetAssembly { place })
+    };
+    // The second one lets no interrupt run any more, so what stops then has
+    // stopped after the restart.
+    let (all, last) = (code("esp_restart")?, code("esp_restart_noos")?);
+    let (Some(begin), Some(end)) = (all.instructions.first(), last.instructions.first()) else {
         return Ok(Outcome::Skipped("the program has no `esp_restart`".into()));
     };
+    let mut places = vec![restart_until(test, begin.address, &start)?];
+    if let Some(busy) = test.busy_line.clone() {
+        // Three that are never reached take the units of the core, so the one in
+        // the RAM changes the program, which a restart loads again. The first
+        // line has the same place as the second.
+        let count = if has_few_units { 3 } else { 0 };
+        let unused = lines_of(&all.instructions);
+        let unused: Vec<_> = unused.into_iter().skip(1).take(count).collect();
+        if let Some(Location { file, .. }) = unused.first() {
+            let lines = unused.iter().map(|one| one.line.into()).collect();
+            test.session.set_lines(file, lines)?;
+        }
+        // Once can be luck: it depended on where the core was.
+        let again = (0..5).map(|_| restart_until(test, end.address, &busy));
+        let result = again.collect::<Result<Vec<_>, _>>();
+        if let Some(Location { file, .. }) = unused.first() {
+            test.session.set_lines(file, Vec::new())?;
+        }
+        places.extend(result?.pop());
+    }
+    Ok(Outcome::Passed(format!(
+        "stopped in {} again",
+        places.join(" and ")
+    )))
+}
+
+fn restart_until(test: &Test, restart: u32, location: &Location) -> Result<String, String> {
+    let Location { file, line } = location;
+    test.halted()?;
     test.session.call(Assign {
         expression: "$pc".into(),
-        value: format!("{:#x}", begin.address),
+        value: format!("{restart:#x}"),
         frame: 0,
     })?;
-    test.session.set_lines(&file, vec![line.into()])?;
+    test.session.set_lines(file, vec![(*line).into()])?;
     test.session.forget_events();
     let result = test.session.call(Run {}).and_then(|_| test.wait());
-    test.session.set_lines(&file, Vec::new())?;
+    test.session.set_lines(file, Vec::new())?;
     let stop = result?;
     if stop.reason != Reason::Breakpoint {
         return Err(format!("got {}", describe(&State::Halted(stop))));
     }
-    Ok(Outcome::Passed(format!(
-        "stopped in {} again",
-        self::place(&stop)
-    )))
+    Ok(place(&stop))
 }
 
 /// Lets the program run where no code is. It is broken after that, until the

@@ -23,6 +23,15 @@ fn wait(esp: &mut Esp) -> Halt {
     panic!("it does not stop");
 }
 
+/// Goes on from a breakpoint as the engine does, which runs the instruction
+/// there before the breakpoint comes back.
+fn go_on_from(esp: &mut Esp, address: u32) {
+    esp.clear_breakpoint(address).unwrap();
+    esp.step().unwrap();
+    esp.set_breakpoint(address).unwrap();
+    esp.run().unwrap();
+}
+
 #[test]
 fn controls_a_simulated_core() {
     let Some(spike) = env::var_os("BLINKWRIGHT_SPIKE") else {
@@ -78,7 +87,7 @@ fn controls_a_simulated_core() {
     assert_eq!(wait(esp), Halt::Breakpoint);
     assert_eq!(esp.read_register(pc).unwrap(), CODE + 8);
     assert_eq!(esp.read_u32(DATA).unwrap(), 1);
-    esp.run().unwrap();
+    go_on_from(esp, CODE + 8);
     assert_eq!(wait(esp), Halt::Breakpoint);
     assert_eq!(esp.read_u32(DATA).unwrap(), 2);
     esp.clear_breakpoint(CODE + 8).unwrap();

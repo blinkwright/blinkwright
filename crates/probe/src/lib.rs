@@ -5,6 +5,7 @@ mod discovery;
 mod error;
 pub mod esp;
 pub mod external;
+pub mod gdb;
 pub mod image;
 pub mod nordic;
 pub mod option_bytes;

@@ -21,6 +21,11 @@ Each release and what it brings to those who use Blinkwright. The text of a vers
 - **Restart now** tells you if Blinkwright was started a second time and still shows its start page. Before, it closed your window and opened the old version again after 20 seconds.
 - **Change the option bytes of all STM32 families with a J-Link too**, as far as Blinkwright allows them. Before, that needed an ST-LINK, except for an STM32F4. ST's own program now makes all changes, also those of the STM32F4.
 - **Breakpoints stay after a change of option bytes.** Before, they were still shown, but the program did not stop there any more.
+- **Debug an original ESP32 with a J-Link.** All checks of `blinkwright test-board` that suit it now pass on a real board.
+  - A breakpoint in code that runs from the RAM, such as an interrupt, no longer makes the program crash when it goes on.
+  - Connecting no longer crashes a program that is just starting or writing to its flash.
+  - Breakpoints in the RAM stay after the program has restarted the chip.
+- **Breakpoints in the RAM of an ESP32-C6 come back after a restart** of the chip, also if you have set more than the chip has units for. Before, the program often ran past them.
 - **Read protection level 1 of the STM32L5, U3, U5 and WBA** is no longer refused after it was offered.
 - **Ctrl-C stops a program in the terminal** on Windows and Linux. The window kept this key for itself.
 - **An ST-LINK tells you if the board has no power or a wire is missing**, with the voltage that it measures.

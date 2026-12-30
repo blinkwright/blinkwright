@@ -1,4 +1,4 @@
-//! Client for the GDB remote protocol: `$text#checksum`.
+//! Client for the GDB server of QEMU.
 
 use std::{
     collections::HashMap,
@@ -7,7 +7,10 @@ use std::{
     time::{Duration, Instant},
 };
 
-use probe::{Access, Error, Halt, Register, Result, Watchpoint};
+use probe::{
+    Access, Error, Halt, Register, Result, Watchpoint,
+    gdb::{packet, parse},
+};
 
 use crate::{
     address::{Address, Stream},
@@ -337,9 +340,7 @@ impl Gdb {
     }
 
     fn send(&mut self, text: &str) -> Result<()> {
-        let sum = checksum(text.as_bytes());
-        let packet = format!("${text}#{sum:02x}");
-        self.stream.write_all(packet.as_bytes()).map_err(connection)
+        self.stream.write_all(&packet(text)).map_err(connection)
     }
 
     fn packet(&mut self) -> Result<String> {
@@ -409,38 +410,6 @@ fn attribute(element: &str, name: &str) -> Option<String> {
     Some(rest.split_once('"')?.0.to_owned())
 }
 
-fn checksum(bytes: &[u8]) -> u8 {
-    bytes.iter().fold(0, |sum, byte| sum.wrapping_add(*byte))
-}
-
-/// Returns the first packet and the number of bytes used.
-fn parse(bytes: &[u8]) -> Option<(String, usize)> {
-    let start = bytes.iter().position(|b| *b == b'$')?;
-    let length = bytes[start..].iter().position(|b| *b == b'#')?;
-    let end = start + length;
-    if bytes.len() < end + 3 {
-        return None;
-    }
-    let text = expand(&bytes[start + 1..end]);
-    Some((String::from_utf8_lossy(&text).into_owned(), end + 3))
-}
-
-/// `0*` with a count character stands for many equal characters.
-fn expand(text: &[u8]) -> Vec<u8> {
-    let mut expanded = Vec::with_capacity(text.len());
-    let mut bytes = text.iter();
-    while let Some(&byte) = bytes.next() {
-        match (byte, expanded.last().copied()) {
-            (b'*', Some(last)) => {
-                let count = bytes.next().map_or(0, |count| count.saturating_sub(29));
-                expanded.extend(std::iter::repeat_n(last, count.into()));
-            }
-            _ => expanded.push(byte),
-        }
-    }
-    expanded
-}
-
 fn to_hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
@@ -458,14 +427,6 @@ fn from_hex(text: &str) -> Option<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn finds_packets_in_the_stream() {
-        assert_eq!(parse(b"+$OK#9a+"), Some(("OK".into(), 7)));
-        assert_eq!(parse(b"+$OK#9"), None);
-        assert_eq!(parse(b"$0* #7a"), Some(("0000".into(), 7)));
-        assert_eq!(checksum(b"OK"), 0x9a);
-    }
 
     #[test]
     fn finds_the_watched_address() {
@@ -509,8 +470,8 @@ mod tests {
                         b'p' => to_hex(&place.to_le_bytes()),
                         _ => "OK".to_owned(),
                     };
-                    let sum = checksum(answer.as_bytes());
-                    write!(emulator, "+${answer}#{sum:02x}").unwrap();
+                    emulator.write_all(b"+").unwrap();
+                    emulator.write_all(&packet(&answer)).unwrap();
                 }
             }
             steps

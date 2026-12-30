@@ -610,3 +610,13 @@ See [Keeping build tool versions](commands.md#keeping-build-tool-versions) for c
 - **Without such a dialog nothing happens.** The tool tells what is lost and how the user does it in the window. It has no argument for a code, as the command line has, because the assistant would fill it in.
 - **The level `modify` is needed too**, so an assistant that may only look cannot even ask.
 - **This does not hold for a shell.** An assistant that may run any command can also run `blinkwright erase --confirm`, as it can delete files. The skill and the guides forbid it, and the permissions of its program are the place to prevent it.
+
+## 57. No code around the errors of others
+
+**Decided, 30 December 2026.** Blinkwright drives programs of many others. If one of them seems to have an error, code that hides it is quick to write, and stays for years. It also hides when we were wrong.
+
+- **First our own use of it.** After a breakpoint in the RAM of an ESP32, OpenOCD left out an instruction of the program. It looked like an error of OpenOCD. Its source shows that the commands `resume` and `step` are meant for a `break` in the program itself, and that GDB asks in another way. So Blinkwright now does what GDB does, for all ESP32 chips.
+- **An error of an open program is looked for in its source**, and corrected there with a pull request. Here it stands under *Known problems* in [status.md](status.md#known-problems), so that users know it.
+- **Tests use the real program and a real chip.** A stand-in for OpenOCD that answered what our driver expected would have passed with the wrong commands. The check `busy-breakpoint` of `test-board` failed with them on an ESP32, and passes now.
+- **Fewer tests with the emulated chip.** They stay for what is essential, because they run everywhere without a board. What a board can show is checked there.
+- **What was there before** stays until its reason is looked at again. An example is `one_instruction` in `crates/probe-emulator/src/gdb.rs`, which asks QEMU 10 a second time for a step.

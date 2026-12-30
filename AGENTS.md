@@ -50,7 +50,10 @@ blinkwright -C firmware/boards/f446re test-board   # tests a real board
 - Code for one vendor stays in its `probe-*` crate. `crates/probe` has what all share.
 - Short functions, clear names, few comments that say why. No warnings. `unsafe` only for vendor libraries and where the standard library lacks a system call, with a reason.
 - Error messages tell the user what to do next.
-- A bug gets a test that fails without the fix. If only a real chip shows it, add a check to `apps/cli/src/board_test.rs`.
+- A bug gets a test that fails without the fix. If only a real chip shows it, add a check to `apps/cli/src/board_test.rs`, and see it fail there with the old code.
+- No code that goes around an error of another program. First find out whether Blinkwright uses it wrongly: read its documentation, and its source if it is open. If the error is its own, prepare a pull request for its repository if it has one, and write it here under *Known problems*. Whoever maintains Blinkwright decides whether it is sent. See [decision 57](docs/decisions.md#57-no-code-around-the-errors-of-others).
+- A test with a program of others uses the real one. A stand-in that answers what our code expects proves only itself.
+- What debugs chips is proven on a real board. Tests with the emulated chip are for what is essential, so do not add one for what a board can show.
 
 ## Rules for the window
 
@@ -135,6 +138,12 @@ The interface is what makes Blinkwright better than other IDEs, so clarity comes
 - On an nRF54L the program itself keeps the debug port open after a reset, in `SystemInit` of Nordic. A program without that code may lock the debugger out until the whole chip is erased. Test with a program of Zephyr, and look for `nrf54l_handle_approtect` in it before writing.
 - A reset of an ESP32-C6 clears its breakpoints, but OpenOCD and the emulator keep them in their lists. `insert_again` in `crates/probe-esp` sets them again, also when the program restarts the chip.
 - An ESP32-C6 loses data of its USB port if a debugger uses it about 0.26 s after a reset, in the moment when the program changes the clocks. OpenOCD needs up to 12 seconds to notice. Test connections right after a reset, and many of them.
+- An Xtensa core reads the memory for the debugger. While an ESP32 has the cache of its flash off, as at its start or while it writes there, a read of the flash returns `0xBAD00BAD` and the program crashes with "Cache disabled but cached memory region accessed". `with_flash` in `crates/probe-esp` looks first and waits. Only tried with the ESP32, the S2 and S3 have other registers for it.
+- An ESP32-C6 also crashes if its flash is read through the bus up to about 0.3 s after a reset, although the core does not stop for it. Its RAM can be read at any time, and halting does no harm. ESP-IDF 6.1 has no register for this chip that tells whether the cache is on, so `with_flash` does not help there yet. `mtvec` does not tell it either: the program still crashes for about 20 ms after it has set it.
+- An idle ESP32-C6 waits in its RAM nearly all the time, so the place of the core does not tell whether the program has started. `mtvec` does: it leaves the ROM when the program begins. See `has_started` in `crates/probe-esp/src/lib.rs`.
+- The commands `resume` and `step` of OpenOCD are for a `break` that stands in the program itself, and go on behind it. After a breakpoint in the memory of an Xtensa core, that leaves out an instruction, and the program crashes later. GDB asks in another way, and `crates/probe-esp/src/gdb.rs` does the same. Not each instruction shows it, so `busy-breakpoint` of `test-board` stops at many lines.
+- OpenOCD halts the chip when GDB connects if the event `gdb-attach` is empty: it then takes `halt 1000`. A comment as its content keeps the program running. Its GDB server also stands still until somebody sends `+`, and removes all breakpoints when a connection begins.
+- While the program runs, OpenOCD sends each of its messages to GDB too, also the answers to commands on its Tcl port. If about 500 kB of them are not read, it closes that connection, and the program stays halted when it should go on. GDB reads all the time, and so does `collect` in `crates/probe-esp/src/gdb.rs`. Only a RISC-V chip showed it, because its memory is read while it runs.
 - ESP-IDF prints no crash on the serial port after a debugger was connected. To test the monitor, let the program crash by itself.
 - A SoftDevice of Nordic stops the program if something writes to its peripherals, also if it was the debugger. It enters its fault handler with 0x1001. See `unwatched` in `crates/probe/src/swo.rs`.
 - The trace unit (ITM) of a Cortex-M stays on after a session and after a reset. If nobody takes its text, a program that prints over SWO waits forever. `swo::stop_left_over` in `crates/probe` switches it off.

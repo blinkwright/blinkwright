@@ -1,8 +1,8 @@
 //! Commands for OpenOCD, the program that Espressif uses to debug its chips.
 //!
-//! OpenOCD can pretend to be a GDB server too. But then it halts the chip when
-//! someone connects, and may reset it. Its command port does only what it is
-//! told.
+//! It halts the chip when GDB connects, and may reset it. That is a setting,
+//! which does nothing here, so that a running program goes on. Left empty, it
+//! would get its default, which halts too.
 
 use std::{
     collections::VecDeque,
@@ -46,6 +46,8 @@ pub struct OpenOcd {
     number: u32,
     /// Its first line.
     pub version: String,
+    /// Where it serves GDB.
+    pub gdb_port: u16,
     process: Process,
 }
 
@@ -53,7 +55,7 @@ impl OpenOcd {
     /// Starts it and waits until it has found the chip. `arguments` describe
     /// the probe and the chip.
     pub fn start(program: &Path, arguments: &[String]) -> Result<Self> {
-        let port = free_port()?;
+        let (port, gdb_port) = (free_port()?, free_port()?);
         let mut all = vec![
             "-c".to_owned(),
             "gdb port disabled; telnet port disabled".to_owned(),
@@ -61,6 +63,13 @@ impl OpenOcd {
             format!("tcl port {port}"),
         ];
         all.extend_from_slice(arguments);
+        // Two cores that halt together have one port.
+        all.push("-c".to_owned());
+        all.push(format!(
+            "[lindex [target names] 0] configure -gdb-port {gdb_port} -event gdb-attach \
+             {{# keep it running}}; \
+             gdb memory_map disable"
+        ));
         let mut process = Process::start(program, &all)
             .map_err(|error| Error::VendorLibrary(format!("cannot start OpenOCD: {error}")))?;
         let messages = Messages::default();
@@ -98,6 +107,7 @@ impl OpenOcd {
             was_reset,
             number: 0,
             version,
+            gdb_port,
             process,
         })
     }
