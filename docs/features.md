@@ -2,7 +2,7 @@
 
 # Features
 
-**220 of 232 done**, 6 in preview. The order of work is in the [roadmap](roadmap.md).
+**221 of 232 done**, 5 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -143,13 +143,13 @@
 | Zephyr: update a device over Bluetooth<br><sub>Tested on an nRF52-DK and an nRF54L15-DK with macOS: updated, went back, was stopped and went on, and was restarted in the middle. The same with Windows, and with Linux in a virtual machine, where one board was the radio for the other. On a Raspberry Pi 4 with its own radio, an nRF54L15-DK was updated. A paired device was tried only with Windows, on an nRF52-DK</sub> | [● Done](hardware.md#nrf54l15-dk-with-zephyr-2026-12-26) | Zephyr without a second IDE |
 | Zephyr: write tests and run them with Twister on an emulated board<br><sub>Leads to the line that failed. Tried with Zephyr 4.5.1 and the nRF Connect SDK 3.4.2 and 2.9.1 on macOS. Not tried on Windows and Linux</sub> | [● Done](../crates/engine/tests/twister.rs) | Zephyr without a second IDE |
 | Zephyr: run tests with Twister on a real board<br><sub>On the board of the project, through its debug probe and serial port. Tested on an nRF52-DK and an nRF54L15-DK with the nRF Connect SDK 3.4.2 on macOS. Needs Zephyr 4.4 or newer, and not for an ESP32 yet</sub> | [● Done](../crates/project/src/zephyr/twister.rs) | Zephyr without a second IDE |
-| ESP32: program through USB or a serial port<br><sub>Through Espressif's own tools. Tested on an ESP32-C6 both ways, on an original ESP32 through its serial port, and on an emulated ESP32-C3. The proof is the way through USB</sub> | [● Done](hardware.md#adafruit-esp32-c6-feather-2026-12-30) | Nordic, ESP32 and Zephyr |
+| ESP32: program through USB or a serial port<br><sub>Through Espressif's own tools. Tested on an ESP32-C6 both ways, on an original ESP32 through its serial port, and on an emulated ESP32-C3. The proof is the way through USB</sub> | [● Done](hardware.md#adafruit-esp32-c6-feather-2026-12-30-1) | Nordic, ESP32 and Zephyr |
 | ESP32: open and build ESP-IDF projects<br><sub>With the installed ESP-IDF. Built, programmed and debugged on an ESP32-C6 and an ESP32. Built also for the C3 and the S3</sub> | [● Done](../crates/project/src/system.rs) | Nordic, ESP32 and Zephyr |
 | ESP32: serial monitor that explains a crash with source lines<br><sub>Tested on an ESP32-C6: the lines of a crash were right</sub> | [● Done](../crates/engine/tests/session.rs) | Nordic, ESP32 and Zephyr |
 | ESP32: find, explain and change the options of ESP-IDF<br><sub>Tried with ESP-IDF 6.1 on macOS. Older versions were not tried</sub> | [● Done](../crates/engine/src/config/mod.rs) | Nordic, ESP32 and Zephyr |
 | Serial port of any board: read and write text | [● Done](../crates/engine/tests/session.rs) | Nordic, ESP32 and Zephyr |
 | Change the port, the speed and the format while the serial port is open<br><sub>Text with odd parity was read from a NUCLEO-F401RE and a NUCLEO-F446RE. The serial port of a J-Link passes the parity on, and Blinkwright removes it with 7 data bits</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Nordic, ESP32 and Zephyr |
-| ESP32-C, H and P: debugging<br><sub>RISC-V, through the USB port of the chip. Tested on an ESP32-C6, also in the window and over MCP. An ESP32-C3 is debugged only emulated. The H and P families were not tried</sub> | [● Done](hardware.md#adafruit-esp32-c6-feather-2026-12-30) | Nordic, ESP32 and Zephyr |
+| ESP32-C, H and P: debugging<br><sub>RISC-V, through the USB port of the chip. Tested on an ESP32-C6, also in the window and over MCP. An ESP32-C3 is debugged only emulated. The H and P families were not tried</sub> | [● Done](hardware.md#adafruit-esp32-c6-feather-2026-12-30-1) | Nordic, ESP32 and Zephyr |
 | ESP32, S2 and S3: debugging<br><sub>Xtensa, through JTAG or the USB port of the S3. Tested on an ESP32 with a J-Link. The S2 and S3 were not tried on a board, and an ESP-Prog was not tried</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
 
 ## Run control
@@ -202,7 +202,7 @@
 
 ## Build and flash
 
-56 of 61 done
+57 of 61 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -210,7 +210,7 @@
 | Cancel a build and prevent automatic programming<br><sub>Also a build that began before the window was opened. The tests pass on macOS, Windows and Linux. Those with an assistant over MCP do not run on Windows</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Build and projects |
 | Download the Arm GNU compiler, CMake and Ninja, with a fixed version<br><sub>Installed on macOS, Windows and Linux with each check, and then used by the tests</sub> | [● Done](../.github/workflows/check.yml) | Build and projects |
 | Download the LLVM compiler for Arm<br><sub>Optional. A starter and the demo were built and debugged on the emulated chip, and the board program at -O2 passed all checks on a NUCLEO-F401RE. On Windows and Ubuntu the package built a starter for the NUCLEO-F401RE</sub> | [● Done](../crates/engine/tests/stm32.rs) | Build and projects |
-| Erase the whole flash of an ESP32<br><sub>Tested on an ESP32-C6 over its USB. Others of the family were not tried. A result of the check `erase` is missing in hardware.toml</sub> | ◐ Preview | Build and projects |
+| Erase the whole flash of an ESP32<br><sub>Tested on an ESP32-C6 over its USB. Others of the family were not tried</sub> | [● Done](hardware.md#adafruit-esp32-c6-feather-2026-12-30) | Build and projects |
 | Program, verify and erase flash<br><sub>Tested on a NUCLEO-F446RE with J-Link. An STM32 can be erased as a whole, tested with J-Link and ST-LINK, and a chip of Nordic, tested with J-Link</sub> | [● Done](../crates/engine/tests/session.rs) | Build and projects |
 | Write external flash of an STM32, with ST's loaders<br><sub>Through STM32CubeProgrammer with an ST-LINK. Tested on an STM32F746G-DISCO, but a result of the check `external-flash` is missing in hardware.toml. J-Link uses SEGGER's own loaders, which were not tried</sub> | ◐ Preview | Build and projects |
 | Read the option bytes and protection of an STM32<br><sub>Never writes. All values of an STM32F401 and an STM32F031 were the same as in STM32CubeProgrammer. Those of an STM32C5A3 were read too. Other chips were not tried</sub> | [● Done](../crates/peripherals/src/options.rs) | Build and projects |

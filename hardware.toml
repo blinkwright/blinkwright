@@ -1619,3 +1619,14 @@ options = "only real STM32 chips have them"
 swo = "not with this chip and probe"
 swo-left = "not with this chip and probe"
 timeline = "not with this chip and probe"
+
+[[result]]
+setup = "esp32-usb"
+board = "Adafruit ESP32-C6 Feather"
+date = "2026-12-30"
+version = "0.6.0+55"
+computer = "macos aarch64"
+chip = "ESP32-C6"
+probe = "ESP32 USB, OpenOCD v0.12.0-esp32-20260831"
+speed_khz = 4000
+passed = ["erase"]
