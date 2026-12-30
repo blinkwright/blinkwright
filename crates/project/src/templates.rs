@@ -613,13 +613,13 @@ fn generate(
                 &include_str!("../../../firmware/esp-idf/CMakeLists.txt")
                     .replace("project(esp-tasks)", &format!("project({name})")),
             )?;
-            files.add(
-                "sdkconfig.defaults",
-                &format!(
-                    "CONFIG_IDF_TARGET=\"{}\"\n",
-                    crate::esp_target(starter.chip).unwrap()
-                ),
-            )?;
+            let target = crate::esp_target(starter.chip).unwrap();
+            let mut defaults = format!("CONFIG_IDF_TARGET=\"{target}\"\n");
+            // Their USB port, which the debugger uses, shares this clock.
+            if ["esp32c6", "esp32h2", "esp32s3"].contains(&target.as_str()) {
+                defaults += include_str!("../templates/esp-usb.defaults");
+            }
+            files.add("sdkconfig.defaults", &defaults)?;
             files.add(
                 "main/CMakeLists.txt",
                 "idf_component_register(SRCS \"main.c\" INCLUDE_DIRS \".\")\n",

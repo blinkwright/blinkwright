@@ -74,6 +74,8 @@ blinkwright new sensor --board nrf54l15dk/nrf54l15/cpuapp
 | `pico`, `pico2` and each other board of the Pico SDK | Pico SDK LED blink, see [Raspberry Pi Pico](#raspberry-pi-pico) | `cmake -B build -G Ninja -DPICO_BOARD=<id> && cmake --build build`, with `PICO_SDK_PATH` set |
 | `esp32`, `esp32c2`, `esp32c3`, `esp32c5`, `esp32c6`, `esp32c61`, `esp32h2`, `esp32p4`, `esp32s2`, `esp32s3`, `esp32s31` | ESP-IDF greeting, default console | `idf.py set-target <id>` then `idf.py build` |
 
+For an ESP32-C6, H2 or S3, `sdkconfig.defaults` also keeps the clock of the USB port on while the program starts, see [Known problems](status.md#chips-and-probes).
+
 Select the exact part and check memory.ld against your hardware, especially when using a bootloader. Changing the debug chip does not regenerate the linker script. An STM32H7 has no project without drivers, because its supply must be set before its RAM is used. For `zephyr`, select a board in project settings before building or use `west build -b` with your own board.
 
 STM32 starters offer Debug and Release presets, a probe choice and space-separated C definitions. Debug uses `-Og` in `build`, Release uses `-O2` in `build/release`. Explicit optimization and definitions apply to both. The generated CMake targets emit firmware.elf, firmware.map, firmware.bin and firmware.hex. To build outside Blinkwright use `cmake --preset release && cmake --build --preset release` or the debug equivalent. Existing projects keep their files.

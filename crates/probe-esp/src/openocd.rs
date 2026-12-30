@@ -270,8 +270,9 @@ const HINTS: [(&str, &str); 7] = [
     ),
     (
         "could not find or open device",
-        "the USB port of the chip does not answer. Connect the cable to the port marked USB, not \
-         UART or COM. On Windows, install Espressif's driver",
+        "the USB port of the chip does not answer. If it did before, unplug its cable for a moment. \
+         Otherwise connect the cable to the port marked USB, not UART or COM. On Windows, install \
+         Espressif's driver",
     ),
     (
         "LIBUSB_ERROR_ACCESS",

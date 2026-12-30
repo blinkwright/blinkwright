@@ -1592,12 +1592,15 @@ computer = "macos aarch64"
 chip = "ESP32-C6"
 probe = "ESP32 USB, OpenOCD v0.12.0-esp32-20260831"
 speed_khz = 4000
-passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoint", "live", "live-memory", "watchpoint", "busy-breakpoint", "many-breakpoints", "halt", "threads", "peripherals", "restart", "fault", "reset", "attach-memory", "attach", "serial-reset"]
+passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoint", "live", "live-memory", "watchpoint", "busy-breakpoint", "many-breakpoints", "halt", "threads", "peripherals", "restart", "fault", "reset", "attach", "serial-reset"]
+
+[result.failed]
+attach-memory = "20 of 160 reads were wrong"
 
 [result.skipped]
 accesses = "not with this chip and probe"
 cores = "only one core is debugged"
-options = "only STM32 chips have them"
+options = "only real STM32 chips have them"
 swo = "not with this chip and probe"
 swo-left = "not with this chip and probe"
 timeline = "not with this chip and probe"

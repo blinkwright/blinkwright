@@ -1,0 +1,3 @@
+# Keeps the clock of the USB port on while the program starts. The debugger can lose the chip otherwise.
+# Remove this line if the bootloader is older than ESP-IDF 5.2, as Espressif advises.
+CONFIG_ESP_SYSTEM_BBPLL_RECALIB=n
