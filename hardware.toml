@@ -1572,7 +1572,7 @@ computer = "macos aarch64"
 chip = "ESP32"
 probe = "J-Link, OpenOCD v0.12.0-esp32-20260831"
 speed_khz = 4000
-passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoint", "live", "live-memory", "watchpoint", "busy-breakpoint", "halt", "threads", "peripherals", "restart", "fault", "reset", "attach-memory", "attach"]
+passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoint", "live", "live-memory", "watchpoint", "busy-breakpoint", "many-breakpoints", "halt", "threads", "peripherals", "restart", "fault", "reset", "attach-memory", "attach"]
 
 [result.skipped]
 accesses = "not with this chip and probe"
@@ -1592,7 +1592,7 @@ computer = "macos aarch64"
 chip = "ESP32-C6"
 probe = "ESP32 USB, OpenOCD v0.12.0-esp32-20260831"
 speed_khz = 4000
-passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoint", "live", "live-memory", "watchpoint", "busy-breakpoint", "halt", "threads", "peripherals", "restart", "fault", "reset", "attach-memory", "attach", "serial-reset"]
+passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoint", "live", "live-memory", "watchpoint", "busy-breakpoint", "many-breakpoints", "halt", "threads", "peripherals", "restart", "fault", "reset", "attach-memory", "attach", "serial-reset"]
 
 [result.skipped]
 accesses = "not with this chip and probe"

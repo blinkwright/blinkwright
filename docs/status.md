@@ -111,7 +111,7 @@ The [roadmap](roadmap.md) has the work that is left, step by step. The nearest:
 
 ### Chips and probes
 
-- An ESP32-C6 whose USB port loses data at the start of the program answers again only after up to 12 seconds. No error is shown.
+- An ESP32-C6 whose USB port loses data at the start of the program answers again only after up to 12 seconds. No error is shown. Once, it did not come back by itself. Then unplug its cable for a moment.
 - If Blinkwright connects to an ESP32-C6 within about 0.3 seconds after a reset, the program can crash and start a second time. It reads the flash then, while the chip still prepares it. A program that runs already is not disturbed.
 - If the program of an ESP32-C6 began without Blinkwright, only three breakpoints can be set in it. The message says so. Restart it in Blinkwright to set more.
 - If another debugger leaves an ESP32-C6 halted, its watchdog resets it, and the next connection takes 5 seconds.
