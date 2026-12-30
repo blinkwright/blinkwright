@@ -40,7 +40,7 @@ Without `--record`, the exit code tells whether a check failed, for automated te
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Registry {
+pub struct Registry {
     setup: Vec<Setup>,
     check: Vec<Check>,
     #[serde(default)]
@@ -101,7 +101,20 @@ struct Entry {
     skipped: BTreeMap<String, String>,
 }
 
+/// How GitHub names the place of a title.
+fn anchor(title: &str) -> String {
+    let title = title.to_lowercase().replace(' ', "-");
+    title
+        .chars()
+        .filter(|one| one.is_alphanumeric() || matches!(one, '-' | '_'))
+        .collect()
+}
+
 impl Entry {
+    fn title(&self) -> String {
+        format!("{}, {}", self.board, self.date)
+    }
+
     fn sign(&self, check: &str) -> &'static str {
         if self.failed.contains_key(check) {
             "✗"
@@ -116,9 +129,7 @@ impl Entry {
 }
 
 pub fn write(root: &Path) -> Result<String, String> {
-    let path = root.join("hardware.toml");
-    let text = fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let registry = Registry::parse(&text)?;
+    let registry = Registry::load(root)?;
     let page = root.join("docs/hardware.md");
     fs::write(&page, registry.page()).map_err(|e| format!("{}: {e}", page.display()))?;
     Ok(format!(
@@ -129,6 +140,35 @@ pub fn write(root: &Path) -> Result<String, String> {
 }
 
 impl Registry {
+    pub fn load(root: &Path) -> Result<Self, String> {
+        let path = root.join("hardware.toml");
+        let text = fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        Self::parse(&text)
+    }
+
+    /// The place on the page of the newest result with this check, if it passed.
+    pub fn passed(&self, board: &str, check: &str) -> Result<String, String> {
+        let has = |one: &Entry| {
+            one.passed.iter().any(|name| name == check) || one.failed.contains_key(check)
+        };
+        let mut results = self.result.iter();
+        let found = results.rposition(|one| one.board == board && has(one));
+        let index = found.ok_or(format!("no result of {board:?} with the check {check:?}"))?;
+        let entry = &self.result[index];
+        if entry.failed.contains_key(check) {
+            return Err(format!("the check {check:?} failed on {board:?}"));
+        }
+        // GitHub counts titles that are the same. The newest one stands first.
+        let title = entry.title();
+        let newer = self.result[index + 1..].iter();
+        let same = newer.filter(|one| one.title() == title).count();
+        let mut place = anchor(&title);
+        if same > 0 {
+            write!(place, "-{same}").unwrap();
+        }
+        Ok(place)
+    }
+
     fn parse(text: &str) -> Result<Self, String> {
         let registry: Self = toml::from_str(text).map_err(|e| e.to_string())?;
         let setups: HashSet<_> = registry.setup.iter().map(|one| &one.id).collect();
@@ -228,9 +268,8 @@ impl Registry {
         let voltage = entry.voltage_mv.map(|mv| format!(", {mv} mV"));
         write!(
             page,
-            "\n### {}, {}\n\n`{}` · {} · {} at {} kHz{} · version {} · {}\n\n",
-            entry.board,
-            entry.date,
+            "\n### {}\n\n`{}` · {} · {} at {} kHz{} · version {} · {}\n\n",
+            entry.title(),
             entry.setup,
             entry.chip,
             entry.probe,
@@ -284,6 +323,32 @@ mod tests {
             page.replace("\r\n", "\n") == wanted,
             "run `cargo xtask hardware`"
         );
+    }
+
+    #[test]
+    fn only_the_newest_result_is_a_proof() {
+        let text = include_str!("../../hardware.toml");
+        let head = text.split("\n[[result]]").next().unwrap();
+        let good = RESULT
+            .replace("NUCLEO", "My Board, new")
+            .replace("swo", "options");
+        let registry = Registry::parse(&format!("{head}{good}{good}")).unwrap();
+        // The page has the newest one first, and both have the same title.
+        let place = registry.passed("My Board, new", "program");
+        assert_eq!(place.unwrap(), "my-board-new-2027-01-02");
+        assert!(registry.passed("My Board, new", "options").is_err());
+        assert!(registry.passed("My Board, new", "step").is_err());
+        assert!(registry.passed("Another", "program").is_err());
+
+        let bad = good
+            .replace("[\"program\"]", "[]")
+            .replace("options", "program");
+        let later = Registry::parse(&format!("{head}{good}{bad}")).unwrap();
+        assert!(later.passed("My Board, new", "program").is_err());
+        let other = good.replace("[\"program\"]", "[\"step\"]");
+        let later = Registry::parse(&format!("{head}{good}{other}")).unwrap();
+        let place = later.passed("My Board, new", "program");
+        assert_eq!(place.unwrap(), "my-board-new-2027-01-02-1");
     }
 
     #[test]

@@ -269,6 +269,21 @@ by = "hand"
 name = "Change each reversible option byte of an STM32 and set it back, also while the watchdog resets the chip. Protected sectors are not written or erased, level 2 is refused, and breakpoints still stop the program afterwards"
 
 [[check]]
+id = "erase"
+by = "hand"
+name = "Erase the whole chip, also with a wrong name first, which changes nothing. Its flash is empty afterwards, and the program can be written again"
+
+[[check]]
+id = "external-flash"
+by = "hand"
+name = "Write a program with a part in the flash beside an STM32, through a loader of ST, and read that part back"
+
+[[check]]
+id = "shared-probe"
+by = "hand"
+name = "Share an ST-LINK through ST's server: STM32CubeProgrammer reads the chip while Blinkwright debugs, and a breakpoint works meanwhile"
+
+[[check]]
 id = "imported-projects"
 by = "hand"
 name = "Import ST's examples for this board from STM32CubeIDE, Keil and IAR, build them, stop at `main`, run and halt them, and read the text of `printf`"

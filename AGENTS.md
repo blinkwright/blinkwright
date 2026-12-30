@@ -78,7 +78,7 @@ The interface is what makes Blinkwright better than other IDEs, so clarity comes
 
 ## Rules for the documents
 
-- A function is `done` only with a test, a picture, or the script that tries a package as proof. What debugs real chips stays `preview` until it was tested on them.
+- A function is `done` only with a proof that `features.toml` names: a test that runs by itself, a picture, a script or workflow of GitHub, or a check on a real board. For a board, the newest result of this check in `hardware.toml` must have passed. A test with `#[ignore]` is no proof. What debugs real chips stays `preview` until it was tested on them.
 - Never write that something works on a chip or probe that was not tested.
 - Documents are part of the work. A change is finished only when the pages that it touches are true again, in the same commit:
 

@@ -9,6 +9,8 @@ use std::{
 
 use serde::Deserialize;
 
+use crate::hardware;
+
 const NOTICE: &str =
     "<!-- Written by `cargo xtask features` from features.toml. Do not edit. -->\n";
 const README_START: &str = "<!-- progress: written by `cargo xtask features` -->\n";
@@ -48,7 +50,17 @@ struct Feature {
     #[serde(default)]
     status: Status,
     note: Option<String>,
-    proof: Option<String>,
+    proof: Option<Proof>,
+}
+
+/// What shows that a function works.
+#[derive(Deserialize)]
+#[serde(untagged, deny_unknown_fields)]
+enum Proof {
+    /// A test, a picture or a script.
+    Name(String),
+    /// A check of `hardware.toml` that passed on this board.
+    Board { board: String, check: String },
 }
 
 #[derive(Clone, Copy, Default, Deserialize, PartialEq)]
@@ -144,9 +156,10 @@ impl Registry {
             .filter(move |feature| feature.step == step.id)
     }
 
-    /// Finds mistakes, and returns the file behind each proof.
+    /// Finds mistakes, and returns where the proof of each function is.
     fn check(&self, root: &Path) -> Result<BTreeMap<&str, String>, String> {
         let tests = tests(root)?;
+        let boards = hardware::Registry::load(root)?;
         let mut ids = HashSet::new();
         let mut proofs = BTreeMap::new();
         for feature in self.features() {
@@ -158,19 +171,18 @@ impl Registry {
                 return Err(format!("{id}: there is no step {:?}", feature.step));
             }
             match (&feature.proof, feature.status) {
-                (Some(proof), Status::Done) => {
-                    let picture = format!("docs/images/{proof}");
-                    let file = if proof.ends_with(".png") && root.join(&picture).is_file() {
-                        picture
-                    } else if proof.starts_with("assets/") && root.join(proof).is_file() {
-                        // A script that tries the package in each release.
-                        proof.clone()
-                    } else {
-                        let test = tests.get(proof);
-                        test.ok_or(format!("{id}: no test, picture or script {proof:?}"))?
-                            .clone()
-                    };
-                    proofs.insert(proof.as_str(), file);
+                (Some(Proof::Name(name)), Status::Done) => {
+                    let file = file_of(root, &tests, name);
+                    let file = file.ok_or(format!(
+                        "{id}: no picture or script {name:?}, and no test that runs without being \
+                         asked for"
+                    ))?;
+                    proofs.insert(id.as_str(), file);
+                }
+                (Some(Proof::Board { board, check }), Status::Done) => {
+                    let place = boards.passed(board, check);
+                    let place = place.map_err(|why| format!("{id}: {why}"))?;
+                    proofs.insert(id.as_str(), format!("docs/hardware.md#{place}"));
                 }
                 (None, Status::Done) => return Err(format!("{id} is done but has no proof")),
                 (Some(_), _) => return Err(format!("{id} has a proof but is not done")),
@@ -186,7 +198,8 @@ impl Registry {
             "{NOTICE}\n# Features\n\n\
              **{} of {} done**, {} in preview. The order of work is in the [roadmap](roadmap.md).\n\n\
              | | Meaning |\n| --- | --- |\n\
-             | {} | Works. The link opens the test or the picture that shows it |\n\
+             | {} | Works. The link opens the test, the picture or the result on a real board that \
+             shows it |\n\
              | {} | Can be tried, but a test is missing. The note says which |\n\
              | {} | Not there yet |\n",
             count.done,
@@ -206,8 +219,12 @@ impl Registry {
             .unwrap();
             for feature in &area.features {
                 let mut status = feature.status.label().to_owned();
-                if let Some(proof) = &feature.proof {
-                    status = format!("[{status}](../{})", proofs[proof.as_str()]);
+                if let Some(proof) = proofs.get(feature.id.as_str()) {
+                    let link = match proof.strip_prefix("docs/") {
+                        Some(page) if page.contains('#') => page.to_owned(),
+                        _ => format!("../{proof}"),
+                    };
+                    status = format!("[{status}]({link})");
                 }
                 let step = self.step.iter().find(|s| s.id == feature.step).unwrap();
                 let name = description(feature);
@@ -391,7 +408,21 @@ fn description(feature: &Feature) -> String {
     }
 }
 
-/// All tests of the workspace, by name, with their file relative to `root`.
+/// A picture, a script that GitHub runs, or a test.
+fn file_of(root: &Path, tests: &BTreeMap<String, String>, name: &str) -> Option<String> {
+    let picture = format!("docs/images/{name}");
+    if name.ends_with(".png") && root.join(&picture).is_file() {
+        return Some(picture);
+    }
+    let is_script = ["assets/", ".github/workflows/"].map(|folder| name.starts_with(folder));
+    if is_script.contains(&true) && root.join(name).is_file() {
+        return Some(name.to_owned());
+    }
+    tests.get(name).cloned()
+}
+
+/// All tests of the workspace that run without being asked for, by name, with
+/// their file relative to `root`.
 fn tests(root: &Path) -> Result<BTreeMap<String, String>, String> {
     let mut tests = BTreeMap::new();
     let mut folders: Vec<PathBuf> = ["apps", "crates", "xtask"]
@@ -423,8 +454,13 @@ fn test_names(source: &str) -> Vec<String> {
             continue;
         }
         // Other attributes can stand between.
-        let function = lines.find_map(|line| line.strip_prefix("fn "));
-        names.extend(function.and_then(|f| Some(f.split_once('(')?.0.to_owned())));
+        let mut is_ignored = false;
+        let function = lines.find_map(|line| {
+            is_ignored |= line.starts_with("#[ignore");
+            line.strip_prefix("fn ")
+        });
+        let name = function.and_then(|line| Some(line.split_once('(')?.0.to_owned()));
+        names.extend(name.filter(|_| !is_ignored));
     }
     names
 }
@@ -450,7 +486,8 @@ mod tests {
 
     #[test]
     fn finds_test_names() {
-        let source = "#[test]\n#[ignore]\nfn one() {}\nfn two() {}\n";
-        assert_eq!(test_names(source), ["one"]);
+        let source = "#[test]\n#[cfg(unix)]\nfn one() {}\nfn two() {}\n\
+                      #[test]\n#[ignore = \"by hand\"]\nfn three() {}\n#[test]\nfn four() {}\n";
+        assert_eq!(test_names(source), ["one", "four"]);
     }
 }

@@ -92,6 +92,9 @@ Without `--record`, the exit code tells whether a check failed, for automated te
 | `window` | An hour of work in the window: edit, build, debug, live values, plot |
 | `locked` | Lock a chip of Nordic, or give an STM32 read protection level 1. Attaching, debugging and uploading change nothing, and what cannot work says why. `erase` with the name of the chip opens it |
 | `option-changes` | Change each reversible option byte of an STM32 and set it back, also while the watchdog resets the chip. Protected sectors are not written or erased, level 2 is refused, and breakpoints still stop the program afterwards |
+| `erase` | Erase the whole chip, also with a wrong name first, which changes nothing. Its flash is empty afterwards, and the program can be written again |
+| `external-flash` | Write a program with a part in the flash beside an STM32, through a loader of ST, and read that part back |
+| `shared-probe` | Share an ST-LINK through ST's server: STM32CubeProgrammer reads the chip while Blinkwright debugs, and a breakpoint works meanwhile |
 | `imported-projects` | Import ST's examples for this board from STM32CubeIDE, Keil and IAR, build them, stop at `main`, run and halt them, and read the text of `printf` |
 | `serial-update` | Zephyr with MCUboot: send an update over the serial port, only to try it, to keep it, and cut off in the middle |
 | `twister` | Run tests of a Zephyr project on the board: one that passes, one that fails and one that crashes |
@@ -99,7 +102,7 @@ Without `--record`, the exit code tells whether a check failed, for automated te
 | `bluetooth-update` | Zephyr with MCUboot: send an update over Bluetooth, only to try it, to keep it, stopped and sent again, and with a restart in the middle |
 | `second-core` | Write the programs of both cores of an nRF54L together. Each prints on its own port |
 
-No result has these yet: `unplug-probe`, `power-off`, `sleep`, `crash`, `serial`, `window`.
+No result has these yet: `unplug-probe`, `power-off`, `sleep`, `crash`, `serial`, `window`, `erase`, `external-flash`, `shared-probe`.
 
 ## Results
 

@@ -131,7 +131,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** From a new folder to a program running on the board, with nothing else installed by hand.
 
-46 of 47 functions done, 1 in preview.
+42 of 45 functions done, 3 in preview.
 
 ### Work to do
 
@@ -149,12 +149,10 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [x] Cancel a build and prevent automatic programming
 - [x] Download the Arm GNU compiler, CMake and Ninja, with a fixed version
 - [x] Download the LLVM compiler for Arm
-- [x] Erase the whole flash of an ESP32
+- [ ] Erase the whole flash of an ESP32 *(preview)*
 - [x] Program, verify and erase flash
-- [x] Write external flash of the emulated STM32F405 and F407
-- [x] Write external flash of an STM32, with ST's loaders
+- [ ] Write external flash of an STM32, with ST's loaders *(preview)*
 - [x] Read the option bytes and protection of an STM32
-- [x] Change option bytes and protection of the emulated STM32F405 and F407
 - [ ] Change option bytes and protection of real chips *(preview)*
 - [x] Install everything that the chosen board needs with one button
 - [x] Install missing build tools for a starter and recheck its SDK
@@ -308,7 +306,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** More chips, probes and existing projects.
 
-5 of 9 functions done, 1 in preview.
+4 of 9 functions done, 2 in preview.
 
 ### Work to do
 
@@ -320,7 +318,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 - [x] Raspberry Pi Pico: build, program and debug the RP2040
 - [ ] Raspberry Pi Pico 2: build, program and debug the RP2350 *(preview)*
-- [x] Share an ST-LINK with other ST programs
+- [ ] Share an ST-LINK with other ST programs *(preview)*
 - [x] Both cores of an RP2040 in one session
 - [ ] RISC-V chips besides those of Espressif
 - [x] Create and open projects of STM32CubeMX2
