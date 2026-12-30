@@ -8,7 +8,7 @@ All checks of `blinkwright test-board` that suit the board passed.
 
 | Board | Probe | Also tried |
 | --- | --- | --- |
-| NUCLEO-F446RE | Its ST-LINK, turned into a J-Link | The window, a project of STM32CubeMX, HAL |
+| NUCLEO-F446RE | Its ST-LINK, turned into a J-Link, and an ST-LINK/V2-ISOL | The window, a project of STM32CubeMX, HAL |
 | NUCLEO-F401RE | Its ST-LINK/V2-1 | The window, FreeRTOS, ThreadX, LLVM, HAL |
 | NUCLEO-F031K6 | Its ST-LINK/V2-1 | The window, HAL |
 | STM32F746G-DISCO | Its ST-LINK/V2-1, and the same turned into a J-Link | The window, a program in the external flash, both with the ST-LINK |
@@ -16,13 +16,12 @@ All checks of `blinkwright test-board` that suit the board passed.
 | nRF52-DK | Its J-Link | The window, Zephyr, a SoftDevice, MCUboot, updates over the serial port |
 | nRF54L15-DK | Its J-Link | The window, MCUboot, updates over the serial port. Only with Zephyr, and without SWO |
 | Adafruit ESP32-C6 Feather | USB of the chip | The window, upload over the serial port |
+| Adafruit ESP32 Feather | An external J-Link | Upload over the serial port. Only on macOS |
 | Raspberry Pi Pico | An external J-Link | The window, upload over USB, both cores |
-
-An Adafruit ESP32 Feather was programmed and read over its serial port, but not debugged.
 
 ## Tried on macOS
 
-Most of the work is done on a Mac with Apple Silicon. Everything above but the ESP32 Feather was tried there.
+Most of the work is done on a Mac with Apple Silicon. Everything above was tried there.
 
 [Saved build versions](commands.md#keeping-build-tool-versions) were tried with the demo, the nRF Connect SDK, Pico SDK and ESP-IDF. The demo also built after restoring Arm GNU, CMake and Ninja from local copies. The demo from 0.5.0 built with and without a lock saved by 0.5.0. Both builds left the project settings and lock files unchanged.
 
@@ -36,11 +35,11 @@ An nRF52-DK and a NUCLEO-C5A3ZG were debugged at the same time in [two windows](
 
 Windows 11, without the rights of an administrator.
 
-- The tests of the workspace, the window, and all boards of the table.
+- The tests of the workspace, the window, and all boards of the table but the ESP32 Feather.
 - The window by hand, on a NUCLEO-F401RE and an nRF54L15-DK: a new project, its first build, upload, debugging, plots, the timeline, memory, peripherals, the serial port, search, Git, the terminal, the settings and the emulated chip. With Blinkwright started twice, both were debugged at the same time.
 - The [installer](decisions.md#29-the-packages-for-windows-and-linux): it installs, installs over itself, refuses while the window is open, and leaves nothing behind. What it installed passed the checks of `test-board` on a NUCLEO-F401RE, a NUCLEO-F446RE, an nRF54L15-DK and an ESP32-C6 Feather.
 - Version 0.1.0 tells about newer ones on the command line. The installer of 0.2.0 replaced 0.1.0, that of 0.3.0 replaced 0.2.0, and that of 0.3.1 replaced 0.3.0 without its window, as an update starts it. The settings stayed, and 0.3.1 opened. What 0.3.0 installed passed the checks of `test-board` on an ESP32-C6 Feather and an nRF54L15-DK.
-- [Updates](commands.md#newer-versions-of-blinkwright) from a server on the same computer, in the window and on the command line. A changed list was refused, and the version before came back when the installer failed or the new window did not open. A small program took the place of the installer. An update from GitHub was not tried there yet.
+- [Updates](commands.md#newer-versions-of-blinkwright) from a server on the same computer, in the window and on the command line. A changed list was refused, and the version before came back when the installer failed or the new window did not open. A small program took the place of the installer. An update from GitHub to 0.6.0 worked too.
 - Blinkwright installed the Arm GNU compiler, CMake, Ninja, clangd, LLVM, ST's drivers for 22 families of STM32, the Pico SDK, ESP-IDF, Zephyr and the nRF Connect SDK. Projects were built with all of them.
 - The options, devices and pins of a Zephyr project were read, changed and built.
 - Zephyr's compilers for a RISC-V core were installed, and built a sample of the nRF Connect SDK 3.4.3 for both cores of an nRF54L15. Both ran on its DK.
@@ -62,7 +61,6 @@ Ubuntu 24.04 with GNOME, **only in a virtual machine**.
 - The package can be installed while a project is debugged. The window that is open works on with the old version.
 - The package, in a clean Ubuntu: it installs, its window opens from the menu, its rules give access to an ST-LINK and an ESP32, and it can be removed. In an Ubuntu that also has the tools of ST and SEGGER, it passed the checks of `test-board` on the same four boards as on Windows. Once, the timeline of the NUCLEO-F446RE stayed empty, probably because its data came too late for the check.
 - The installed 0.1.0 tells about 0.2.0 in the window and on the command line. The package of 0.2.0 replaced 0.1.0, and that of 0.3.0 replaced 0.2.0. The program of the 0.3.0 package passed the checks of `test-board` on a NUCLEO-F401RE.
-- Updates that install themselves are not tried yet, only their script, without `apt` and the question for the password.
 - Blinkwright installed the same tools, the nRF Connect SDK and STM32CubeProgrammer. Projects for STM32, Zephyr and ESP-IDF were built.
 - Zephyr's compilers for a RISC-V core were installed, and built a sample of the nRF Connect SDK 3.4.3 for both cores of an nRF54L15. Both ran on its DK.
 - Updates over Bluetooth to an nRF52-DK and an nRF54L15-DK, on the command line. The virtual machine could not use the Bluetooth of its computer, so one board ran Zephyr's `hci_uart` and was the radio for the other. Without any, Blinkwright says so.
@@ -83,6 +81,8 @@ On a Raspberry Pi 4 with 2 GB and Raspberry Pi OS, made from Debian 13:
 - Blinkwright installed the nRF Connect SDK 3.4.3, ESP-IDF, the Pico SDK and LLVM. The program for the nRF54L15-DK was built there, in about two and a half minutes the first time, and passed the checks of `test-board`.
 - The program for an Adafruit ESP32-C6 Feather was built with ESP-IDF 6.1.1, in about eight minutes the first time, and passed the checks of `test-board` over the USB of the chip.
 - A new project for the Raspberry Pi Pico was built in 14 seconds, written over USB without a button, and its text was read over the serial port. With an external J-Link, the Pico passed the checks of `test-board`, with both cores.
+- An update from GitHub, with the question for the password, from 0.5.0 to 0.6.0.
+- The built-in terminal: colours, accents, Ctrl-C, the history, Tab, `nano`, `htop`, and the end of the shell and of what runs in it. Copy and paste was tried only on a virtual screen with X11, not yet with the Wayland of the Pi.
 - Updates over Bluetooth to an nRF54L15-DK, with the radio of the Pi. Its Wi-Fi uses the same radio at 2.4 GHz and often cut the connection, so Blinkwright now connects again and goes on.
 
 In containers on a Mac with Apple Silicon, on a virtual screen without a graphics card:
@@ -101,8 +101,8 @@ Ten of such projects at fixed versions stand in `projects.toml`. `cargo xtask pr
 
 The [roadmap](roadmap.md) has the work that is left, step by step. The nearest:
 
-1. Try [updates](decisions.md#28-how-blinkwright-updates-itself) from GitHub on Windows and Linux, such as from 0.4.0 to 0.5.0. Sign the [package for Windows](decisions.md#29-the-packages-for-windows-and-linux), and try the one for Linux on a real computer with an Intel or AMD processor.
-2. An ST-LINK/V2 and an ESP32 with a debug probe on real boards. [hardware.md](hardware.md) lists the boards that wait.
+1. Sign the [package for Windows](decisions.md#29-the-packages-for-windows-and-linux), and try the one for Linux on a real computer with an Intel or AMD processor.
+2. The boards that wait for their first test. [hardware.md](hardware.md) lists them.
 3. Zephyr: write the program for a core with a debug port of its own, such as in an nRF5340, and try updates over Bluetooth with a paired device on macOS and Linux.
 4. Git with servers on the internet.
 5. Tests on boards by the community, guided by the window, the command line or an assistant, with a report that the user reads before sending it.
@@ -112,8 +112,8 @@ The [roadmap](roadmap.md) has the work that is left, step by step. The nearest:
 ### Chips and probes
 
 - An ESP32-C6 whose USB port loses data at the start of the program answers again only after up to 12 seconds. No error is shown.
+- If Blinkwright connects to an ESP32-C6 within about 0.3 seconds after a reset, the program can crash and start a second time. It reads the flash then, while the chip still prepares it. A program that runs already is not disturbed.
 - If another debugger leaves an ESP32-C6 halted, its watchdog resets it, and the next connection takes 5 seconds.
-- If a program on an ESP32 restarts the chip, breakpoints in its RAM can be lost. Those in the flash are set again.
 - Writing with the debugger to a peripheral that a SoftDevice owns, such as the radio or the clocks, stops the program.
 - The radio [stays alive at a breakpoint](commands.md#the-radio-at-a-breakpoint) only with a J-Link, and not with the one on the nRF54L15-DK. SEGGER's question about a licence was not seen yet, because the probe on the nRF52-DK does not ask.
 - The J-Link of a NUCLEO-F446RE once received nothing more over SWO, although the chip was sending. Pulling its cable helped. The reason is not known.
@@ -124,7 +124,7 @@ The [roadmap](roadmap.md) has the work that is left, step by step. The nearest:
 - With two probes that both suit the chip, Blinkwright asks to choose one in the project settings, but does not name them.
 - An ST-LINK of a board that was turned into a J-Link: SEGGER's library asks at each connection to accept its terms of use, unless this is switched off for the day in the same dialog. On Linux it can open behind the window. Blinkwright says so after 5 seconds, and gives up after 3 minutes.
 - A computer that is busy with other work gets the text of the SWO pin and the timeline late, but complete. On an overloaded one, the J-Link of a NUCLEO-F446RE left the USB port.
-- Changes of option bytes were tried only on an STM32F401RE, an STM32F446RE and an STM32C5A3, there with one option of the watchdog. For the other families, all variants in the files of ST were read as a new chip, and compared with the headers of ST.
+- Changes of option bytes by ST's program were tried on an STM32F446RE with an ST-LINK/V2-ISOL and a J-Link, and on an STM32C5A3 with one option of the watchdog. With a J-Link, only this STM32F446RE was tried. For the other families, all variants in the files of ST were read as a new chip, and compared with the headers of ST.
 - Sharing an ST-LINK was tried on macOS with a NUCLEO-F401RE, a NUCLEO-C5A3ZG and STM32CubeProgrammer, not on Windows and Linux, and not with STM32CubeMonitor.
 
 ### Computer

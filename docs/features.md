@@ -2,7 +2,7 @@
 
 # Features
 
-**217 of 233 done**, 11 in preview. The order of work is in the [roadmap](roadmap.md).
+**225 of 234 done**, 3 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -12,7 +12,7 @@
 
 ## Files and workspace
 
-17 of 18 done
+18 of 18 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -33,7 +33,7 @@
 | Replace in the whole project | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
 | Two files side by side | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
 | Application menu on Windows and Linux<br><sub>Works on Windows 11, and on Ubuntu 24.04 in a virtual machine</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Editor |
-| Built-in terminal<br><sub>Tested on macOS, and on Windows with PowerShell and cmd. On Linux only the tests with a real shell passed. Programs do not get mouse clicks yet</sub> | ◐ Preview | Build and projects |
+| Built-in terminal<br><sub>Tested on macOS, on Windows with PowerShell and cmd, and on a Raspberry Pi. Programs do not get mouse clicks yet</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Build and projects |
 
 ## Version control
 
@@ -94,14 +94,14 @@
 
 ## Probes and targets
 
-9 of 12 done
+10 of 12 done
 
 | Function | Status | Step |
 | --- | --- | --- |
 | Find connected probes<br><sub>Tested with J-Link, two ST-LINK/V2-1 at once and an ESP32-C6</sub> | [● Done](../crates/probe/src/discovery.rs) | Run control |
 | Identify an STM32 without reset or halt<br><sub>Tested on a NUCLEO-F401RE and a NUCLEO-F031K6 with their ST-LINK</sub> | [● Done](../crates/probe/src/target.rs) | Run control |
 | J-Link: full control<br><sub>SEGGER's library. Tested with the J-Link on an nRF52-DK and an nRF54L15-DK, and with the ST-LINK of three STM32 boards turned into a J-Link. An external J-Link was tried with a Raspberry Pi Pico, not with an STM32</sub> | [● Done](../crates/probe-jlink/src/transport.rs) | Run control |
-| ST-LINK/V2, V2-1, V3: full control<br><sub>Our own driver. ST-LINK/V2-1 passed all checks on three Nucleo and Discovery boards, and an STLINK-V3 on a NUCLEO-C5A3ZG. V2 waits for a test</sub> | ◐ Preview | Run control |
+| ST-LINK/V2, V2-1, V3: full control<br><sub>Our own driver. ST-LINK/V2-1 passed all checks on three Nucleo and Discovery boards, an STLINK-V3 on a NUCLEO-C5A3ZG, and an ST-LINK/V2-ISOL on a NUCLEO-F446RE</sub> | [● Done](../apps/cli/tests/debugging.rs) | Run control |
 | Attach to a running program without reset<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](../apps/cli/tests/debugging.rs) | Run control |
 | Window, command line and assistants share one session | [● Done](../apps/cli/tests/debugging.rs) | Run control |
 | Debug on an emulated chip, without a board<br><sub>QEMU, with a demo for the STM32F4. Also an nRF51, boards of Zephyr that QEMU knows, and the ESP32, C3 and S3 with the QEMU of Espressif</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Run control |
@@ -113,7 +113,7 @@
 
 ## Nordic, ESP32 and Zephyr
 
-30 of 34 done
+33 of 34 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -121,7 +121,7 @@
 | Nordic nRF5x: full debugging<br><sub>Tested on an nRF52832 and an nRF54L15 with J-Link, the nRF54L15 without SWO. The nRF51 works on the emulated chip. The second core of the nRF5340 belongs to the debugging of several cores</sub> | [● Done](../crates/engine/tests/session.rs) | Nordic, ESP32 and Zephyr |
 | Nordic nRF5x: unlock a protected chip<br><sub>Erases the whole chip, and always asks first. Nothing else changes a locked chip. Tested on an nRF52832 and an nRF54L15 with J-Link</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Nordic, ESP32 and Zephyr |
 | Nordic nRF5x: program a SoftDevice or a bootloader together with the program<br><sub>`extra` in the project file, and MCUboot of a Zephyr build by itself. Tested on an nRF52832 with J-Link: the SoftDevice S132 7.0.0, enabled by the program, and MCUboot without a signature key. Parts that meet are refused</sub> | [● Done](../crates/engine/tests/session.rs) | Nordic, ESP32 and Zephyr |
-| Nordic nRF5x: keep the radio alive at a breakpoint<br><sub>Zephyr, with the monitor of SEGGER. Tested on an nRF52-DK: a Bluetooth connection survived breakpoints, steps and pauses, also with MCUboot, with macOS and Windows. The probe on the nRF54L15-DK cannot do it, and Blinkwright says so</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
+| Nordic nRF5x: keep the radio alive at a breakpoint<br><sub>Zephyr, with the monitor of SEGGER. Tested on an nRF52-DK: a Bluetooth connection survived breakpoints, steps and pauses, also with MCUboot, with macOS and Windows. The probe on the nRF54L15-DK cannot do it, and Blinkwright says so</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Nordic, ESP32 and Zephyr |
 | Zephyr: open, build and program projects<br><sub>Through `west`. Tested on an nRF52-DK and an nRF54L15-DK. The toolchain bundle of the nRF Connect SDK is found by itself, tried only with files made by hand</sub> | [● Done](../crates/engine/tests/session.rs) | Nordic, ESP32 and Zephyr |
 | Zephyr: choose the board from a list<br><sub>Without west or a compiler, reads board identifiers from the selected workspace and project</sub> | [● Done](../crates/engine/src/build/boards.rs) | Nordic, ESP32 and Zephyr |
 | Zephyr: find, explain and change the options of Kconfig<br><sub>Shows what else changes before it saves. Tried with Zephyr 4.5 on macOS</sub> | [● Done](../crates/engine/src/config/mod.rs) | Nordic, ESP32 and Zephyr |
@@ -134,23 +134,23 @@
 | Zephyr: completion, explanations and errors in prj.conf<br><sub>From the Kconfig of the project, after the first build. Errors appear when the file is saved. Tried with Zephyr 4.5 on macOS</sub> | [● Done](../apps/gui/src/zephyr_help/options.rs) | Zephyr without a second IDE |
 | Zephyr: divide the flash in partitions, with MCUboot and settings<br><sub>The slots share what is left, and Zephyr's own library checks the result. If the project builds MCUboot, that gets the same partitions. Partitions with others inside, as for TF-M, can only be looked at. Tested with MCUboot on an nRF54L15-DK</sub> | [● Done](../crates/engine/src/devicetree/mod.rs) | Zephyr without a second IDE |
 | Zephyr: several builds side by side, with their own board, overlays and options<br><sub>Each profile has a folder of its own, so none begins anew when you go back to it. Changed options go into the file of the profile. Tried with real builds for three boards, also with MCUboot</sub> | [● Done](../apps/cli/tests/starters.rs) | Zephyr without a second IDE |
-| Zephyr: programs for several cores and with MCUboot through sysbuild, and signed images<br><sub>Shows the programs of a build and who can sign an update, and makes a key. Built for the nRF5340-DK with the nRF Connect SDK 3.4.2 on macOS, not run on it. Both cores of an nRF54L15-DK run their programs, and the compilers for its RISC-V core can be installed. A program for a core with a debug port of its own cannot be written yet</sub> | ◐ Preview | Zephyr without a second IDE |
+| Zephyr: programs for several cores and with MCUboot through sysbuild, and signed images<br><sub>Shows the programs of a build and who can sign an update, and makes a key. Built for the nRF5340-DK with the nRF Connect SDK 3.4.2 on macOS, not run on it. Both cores of an nRF54L15-DK run their programs, and the compilers for its RISC-V core can be installed. A program for a core with a debug port of its own cannot be written yet</sub> | [● Done](../crates/project/src/zephyr/images.rs) | Zephyr without a second IDE |
 | Zephyr: explain errors of the devicetree and of Kconfig, and lead to the place<br><sub>Also what is missing in Zephyr, in the C library or in the memory. Nine kinds of errors were made on purpose with Zephyr 4.5 on macOS</sub> | [● Done](../crates/engine/src/explain/tests.rs) | Zephyr without a second IDE |
 | Install and choose versions of the nRF Connect SDK for each project<br><sub>From 2.8.0 on, about 3 GB each. Version 3.4.3 was installed on macOS and built a program, and a project of 2025 was built unchanged with 2.9.1. On Windows, 3.4.3 was installed too and built a program. Not tried on Linux</sub> | [● Done](../crates/client/src/sdk.rs) | Zephyr without a second IDE |
 | Find the modules of Zephyr that a project needs, and install a missing one with a button<br><sub>One module installation per workspace at a time. Finds those requested in prj.conf and those that the last build missed. SEGGER and MCUboot were installed with west on macOS, in the window and on the command line, and then built. An installation that was killed begins anew: `a_killed_installation_is_missing_and_begins_anew`</sub> | [● Done](../crates/tools/src/modules.rs) | Zephyr without a second IDE |
 | Start a project from a sample of Zephyr or of the nRF Connect SDK<br><sub>Those for the chosen board first. The Bluetooth UART sample was built for the nRF54L15-DK, not run on it</sub> | [● Done](../crates/client/src/samples.rs) | Zephyr without a second IDE |
 | Zephyr: update a device over its serial port with MCUmgr, without a probe<br><sub>Also prepares a project for it. Tested on an nRF52-DK and an nRF54L15-DK with the nRF Connect SDK 3.4.2: updated, went back, kept the new program, and was cut off in the middle</sub> | [● Done](../crates/mcumgr/tests/zephyr.rs) | Zephyr without a second IDE |
-| Zephyr: update a device over Bluetooth<br><sub>Tested on an nRF52-DK and an nRF54L15-DK with macOS: updated, went back, was stopped and went on, and was restarted in the middle. The same with Windows, and with Linux in a virtual machine, where one board was the radio for the other. On a Raspberry Pi 4 with its own radio, an nRF54L15-DK was updated. A paired device was tried only with Windows, on an nRF52-DK</sub> | ◐ Preview | Zephyr without a second IDE |
+| Zephyr: update a device over Bluetooth<br><sub>Tested on an nRF52-DK and an nRF54L15-DK with macOS: updated, went back, was stopped and went on, and was restarted in the middle. The same with Windows, and with Linux in a virtual machine, where one board was the radio for the other. On a Raspberry Pi 4 with its own radio, an nRF54L15-DK was updated. A paired device was tried only with Windows, on an nRF52-DK</sub> | [● Done](../crates/mcumgr/src/tests.rs) | Zephyr without a second IDE |
 | Zephyr: write tests and run them with Twister on an emulated board<br><sub>Leads to the line that failed. Tried with Zephyr 4.5.1 and the nRF Connect SDK 3.4.2 and 2.9.1 on macOS. Not tried on Windows and Linux</sub> | [● Done](../crates/engine/tests/twister.rs) | Zephyr without a second IDE |
 | Zephyr: run tests with Twister on a real board<br><sub>On the board of the project, through its debug probe and serial port. Tested on an nRF52-DK and an nRF54L15-DK with the nRF Connect SDK 3.4.2 on macOS. Needs Zephyr 4.4 or newer, and not for an ESP32 yet</sub> | [● Done](../crates/project/src/zephyr/twister.rs) | Zephyr without a second IDE |
 | ESP32: program through USB or a serial port<br><sub>Through Espressif's own tools. Tested on an ESP32-C6 both ways, on an original ESP32 through its serial port, and on an emulated ESP32-C3</sub> | [● Done](../crates/engine/tests/esp.rs) | Nordic, ESP32 and Zephyr |
-| ESP32: open and build ESP-IDF projects<br><sub>With the installed ESP-IDF. Built, programmed and debugged on an ESP32-C6. Built also for the ESP32, the C3 and the S3</sub> | [● Done](../crates/project/src/system.rs) | Nordic, ESP32 and Zephyr |
+| ESP32: open and build ESP-IDF projects<br><sub>With the installed ESP-IDF. Built, programmed and debugged on an ESP32-C6 and an ESP32. Built also for the C3 and the S3</sub> | [● Done](../crates/project/src/system.rs) | Nordic, ESP32 and Zephyr |
 | ESP32: serial monitor that explains a crash with source lines<br><sub>Tested on an ESP32-C6: the lines of a crash were right</sub> | [● Done](../crates/engine/tests/session.rs) | Nordic, ESP32 and Zephyr |
 | ESP32: find, explain and change the options of ESP-IDF<br><sub>Tried with ESP-IDF 6.1 on macOS. Older versions were not tried</sub> | [● Done](../crates/engine/src/config/mod.rs) | Nordic, ESP32 and Zephyr |
 | Serial port of any board: read and write text | [● Done](../crates/engine/tests/session.rs) | Nordic, ESP32 and Zephyr |
 | Change the port, the speed and the format while the serial port is open<br><sub>Text with odd parity was read from a NUCLEO-F401RE and a NUCLEO-F446RE. The serial port of a J-Link passes the parity on, and Blinkwright removes it with 7 data bits</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Nordic, ESP32 and Zephyr |
 | ESP32-C, H and P: debugging<br><sub>RISC-V, through the USB port of the chip. Tested on an ESP32-C6, also in the window and over MCP. An ESP32-C3 is debugged only emulated. The H and P families were not tried</sub> | [● Done](../crates/probe-emulator/tests/emulator.rs) | Nordic, ESP32 and Zephyr |
-| ESP32, S2 and S3: debugging<br><sub>Xtensa, through JTAG or the USB port of the S3. Works on the emulated ESP32 and ESP32-S3. Waits for a test with a real board</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
+| ESP32, S2 and S3: debugging<br><sub>Xtensa, through JTAG or the USB port of the S3. Tested on an ESP32 with a J-Link. The S2 and S3 were not tried on a board, and an ESP-Prog was not tried</sub> | ◐ Preview | Nordic, ESP32 and Zephyr |
 
 ## Run control
 
@@ -216,7 +216,7 @@
 | Write external flash of an STM32, with ST's loaders<br><sub>Through STM32CubeProgrammer with an ST-LINK. Tested on an STM32F746G-DISCO. J-Link uses SEGGER's own loaders, which were not tried</sub> | [● Done](../crates/probe-stlink/src/programmer.rs) | Build and projects |
 | Read the option bytes and protection of an STM32<br><sub>Never writes. All values of an STM32F401 and an STM32F031 were the same as in STM32CubeProgrammer. Those of an STM32C5A3 were read too. Other chips were not tried</sub> | [● Done](../crates/peripherals/src/options.rs) | Build and projects |
 | Change option bytes and protection of the emulated STM32F405 and F407 | [● Done](../crates/engine/tests/session.rs) | Build and projects |
-| Change option bytes and protection of real chips<br><sub>Tried on an STM32F401RE with an ST-LINK and an STM32F446RE with a J-Link. Nearly all other STM32 go through STM32CubeProgrammer. Of these, one option of an STM32C5A3 was changed and set back, and all others stayed as they were. The other families were compared with the headers of ST, not tried on a chip. Never sets protection level 2, which is for ever</sub> | ◐ Preview | Build and projects |
+| Change option bytes and protection of real chips<br><sub>By STM32CubeProgrammer. All that can be changed was tried on an STM32F446RE with an ST-LINK and a J-Link, and one option on an STM32C5A3. The other families were compared with the headers of ST, not tried on a chip. Never sets protection level 2, which is for ever</sub> | ◐ Preview | Build and projects |
 | Install everything that the chosen board needs with one button<br><sub>With sizes, and with ST's licence, which the user accepts. ST's HAL and CMSIS for 22 families and the Pico SDK too. Several packages at once were installed with it on Windows. STM32CubeProgrammer was installed only on Ubuntu and on the command line, not yet with the button. J-Link from SEGGER's website, then found by itself. On macOS, a user without any tools got compiler, CMake, Ninja and clangd with one command, and built a program</sub> | [● Done](../apps/cli/tests/starters.rs) | Build and projects |
 | Install missing build tools for a starter and recheck its SDK<br><sub>Versioned host packages, ST's drivers for each family of STM32, the Pico SDK, Zephyr 4.5.1 and ESP-IDF 6.1.1 in GUI, CLI and MCP. Zephyr and ESP-IDF were installed on macOS, Windows and Ubuntu</sub> | [● Done](../crates/tools/src/platforms.rs) | Build and projects |
 | Linux: install the rights for debug probes and the ESP32 emulator with a button<br><sub>The system asks for the password. Pressed on Ubuntu 24.04 in a virtual machine, with a stand-in for the password. The libraries of the emulator need apt</sub> | [● Done](../crates/tools/src/linux.rs) | Build and projects |
@@ -272,7 +272,7 @@
 
 ## Command line and assistants
 
-11 of 12 done
+12 of 12 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -285,13 +285,13 @@
 | An assistant creates a project, sets it up and goes on in it | [● Done](../apps/cli/tests/assistant.rs) | Automation |
 | A skill that teaches assistants to use Blinkwright<br><sub>In the open format of Agent Skills. Installed from the settings or with `blinkwright skill install`, and renewed after an update</sub> | [● Done](../crates/assistants/src/skill.rs) | Automation |
 | Guides for usual tasks, in the program and over MCP | [● Done](../apps/cli/tests/guides.rs) | Automation |
-| The command `blinkwright` in every terminal of a Mac<br><sub>A link in /usr/local/bin. The tests use another folder. The question for the password was not tried</sub> | ◐ Preview | Automation |
+| The command `blinkwright` in every terminal of a Mac<br><sub>A link in /usr/local/bin. Tried with the question of macOS for the password</sub> | [● Done](../crates/assistants/src/path.rs) | Automation |
 | Show which client halted or changed something<br><sub>Beside the state, in Build output, with `blinkwright actions` and MCP `recent_actions`</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Automation |
 | Automated tests on real boards, with exit codes<br><sub>`blinkwright test-board`. Results are in docs/hardware.md</sub> | [● Done](../apps/cli/tests/debugging.rs) | Automation |
 
 ## Trace and timing
 
-8 of 10 done
+8 of 11 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -299,16 +299,17 @@
 | Record each access to a variable<br><sub>Up to four at once on Cortex-M3, M4 and M7, over SWO. Tested on an STM32F4 and F7 with J-Link and ST-LINK, and on an nRF52832 with J-Link</sub> | [● Done](../crates/engine/src/accesses.rs) | Trace and timing |
 | One timeline for interrupts, tasks, variables and messages<br><sub>Over SWO. Tested on an STM32F4 and F7 with J-Link and ST-LINK, and on an nRF52832 with J-Link, also with FreeRTOS and Zephyr. Messages over RTT have no time and are not in it</sub> | [● Done](../crates/engine/src/timeline.rs) | Trace and timing |
 | Where the time goes, by function and interrupt<br><sub>Tested on an STM32F4 and F7 with J-Link and ST-LINK, and on an nRF52832 with J-Link</sub> | [● Done](../crates/engine/src/timing.rs) | Trace and timing |
-| FreeRTOS: tasks with their stacks and state<br><sub>Emulated Cortex-M3, M4 and M33, ESP32, ESP32-C3 and S3. Tested on an ESP32-C6 and a NUCLEO-F401RE</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Trace and timing |
+| FreeRTOS: tasks with their stacks and state<br><sub>Emulated Cortex-M3, M4 and M33, ESP32, ESP32-C3 and S3. Tested on an ESP32, an ESP32-C6 and a NUCLEO-F401RE</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Trace and timing |
 | Heap of FreeRTOS and newlib: blocks, their owners, free pieces and damage<br><sub>Emulated Cortex-M4. newlib-nano and heap_4 also on a NUCLEO-F401RE</sub> | [● Done](../crates/engine/tests/session.rs) | Trace and timing |
 | Queues, semaphores, mutexes and timers of FreeRTOS and Zephyr<br><sub>Emulated Cortex-M4. Tested with FreeRTOS on an STM32F446 with J-Link and an STM32F401 with ST-LINK, and with Zephyr on an nRF52832 with J-Link</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Trace and timing |
 | ThreadX: threads, queues, semaphores and timers<br><sub>Ports for Arm with one core. Tested on a NUCLEO-F401RE with its ST-LINK. Emulated Cortex-M0 and M4</sub> | [● Done](../crates/engine/tests/session.rs) | Trace and timing |
 | Power measurement<br><sub>STLINK-V3PWR first</sub> | ○ Planned | More hardware |
-| Instruction trace and code coverage<br><sub>Needs a trace probe such as J-Trace</sub> | ○ Planned | More hardware |
+| Code coverage of tests, in the emulator and on a chip<br><sub>Counted by the program itself, which GCC and Clang build for it. Needs no special probe</sub> | ○ Planned | Trace and timing |
+| Instruction trace: every step of a program that runs<br><sub>Needs a trace probe such as J-Trace, and a chip with trace pins. Waits for such a probe</sub> | ○ Planned | More hardware |
 
 ## Application updates
 
-5 of 7 done
+7 of 7 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -317,5 +318,5 @@
 | Replace the window, the command line and the engine together at a restart, and bring the previous version back if the new one does not start, on macOS | [● Done](../crates/engine/src/worker.rs) | Automatic updates |
 | Installer for Windows, without an administrator<br><sub>Installed, started, installed again and removed on a Windows machine of GitHub and on a computer with Windows 11, where it then tested real boards. Not signed yet, so Windows warns</sub> | [● Done](../assets/windows/try-installer.ps1) | Automatic updates |
 | Package for Debian and Ubuntu, with the rules for debug probes<br><sub>Installed, opened from the menu and removed in a clean Ubuntu 24.04 with GNOME, in a virtual machine. It then tested real boards</sub> | [● Done](../assets/linux/try-package.sh) | Automatic updates |
-| Package for Debian and Ubuntu on Arm processors<br><sub>Installed, started and removed in containers with Debian 13, Ubuntu 24.04 and 26.04, on a virtual screen. Used on a Raspberry Pi 4 with its graphics card, and with an STM32, an nRF54L, an ESP32-C6 and an RP2040. ST has no STM32CubeMX for it</sub> | ◐ Preview | Automatic updates |
-| The same on Windows, and on Debian and Ubuntu with the password of the user<br><sub>The signature and the way back are tested. Not tried yet with a published version. On Linux, the previous version does not come back by itself</sub> | ◐ Preview | Automatic updates |
+| Package for Debian and Ubuntu on Arm processors<br><sub>Installed, started and removed in containers with Debian 13, Ubuntu 24.04 and 26.04, on a virtual screen. Used on a Raspberry Pi 4 with its graphics card, and with an STM32, an nRF54L, an ESP32-C6 and an RP2040. ST has no STM32CubeMX for it</sub> | [● Done](../assets/linux/try-package.sh) | Automatic updates |
+| The same on Windows, and on Debian and Ubuntu with the password of the user<br><sub>Tried from GitHub on Windows and on a Raspberry Pi. On Linux, the previous version does not come back by itself</sub> | [● Done](../crates/updates/src/installer.rs) | Automatic updates |

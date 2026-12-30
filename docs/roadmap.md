@@ -61,18 +61,17 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** Click beside a line in the window, and a real board stops there.
 
-16 of 17 functions done, 1 in preview.
+17 of 17 functions done, 0 in preview.
 
 ### Work to do
 
-1. Test an ST-LINK/V2 and an STLINK-V3 with `blinkwright test-board`.
 
 ### Functions
 
 - [x] Find connected probes
 - [x] Identify an STM32 without reset or halt
 - [x] J-Link: full control
-- [ ] ST-LINK/V2, V2-1, V3: full control *(preview)*
+- [x] ST-LINK/V2, V2-1, V3: full control
 - [x] Attach to a running program without reset
 - [x] Window, command line and assistants share one session
 - [x] Debug on an emulated chip, without a board
@@ -132,19 +131,19 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** From a new folder to a program running on the board, with nothing else installed by hand.
 
-45 of 47 functions done, 2 in preview.
+46 of 47 functions done, 1 in preview.
 
 ### Work to do
 
 1. Try transferring a verified package between two computers of the same kind, including Windows and Linux.
-2. Try changes of option bytes on chips of other families than the STM32F4.
+2. Try all changes of option bytes on an STM32F0, an STM32F7 and an STM32C5 too.
 3. Install everything for a board with one button on a computer that has nothing yet, and STM32CubeProgrammer too.
 4. Show the compiler calls of a project that was never configured.
 5. More rules of CERT C, and exceptions of MISRA C with a reason.
 
 ### Functions
 
-- [ ] Built-in terminal *(preview)*
+- [x] Built-in terminal
 - [x] Colours for assembly and linker scripts
 - [x] Build with CMake and Ninja, errors linked to the source
 - [x] Cancel a build and prevent automatic programming
@@ -227,7 +226,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** A script or an AI assistant works on the same session as you, within limits you set.
 
-9 of 10 functions done, 1 in preview.
+10 of 10 functions done, 0 in preview.
 
 ### Work to do
 
@@ -244,7 +243,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [x] An assistant creates a project, sets it up and goes on in it
 - [x] A skill that teaches assistants to use Blinkwright
 - [x] Guides for usual tasks, in the program and over MCP
-- [ ] The command `blinkwright` in every terminal of a Mac *(preview)*
+- [x] The command `blinkwright` in every terminal of a Mac
 - [x] Show which client halted or changed something
 - [x] Automated tests on real boards, with exit codes
 
@@ -252,11 +251,11 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** Program and debug an nRF5x or an ESP32 board as easily as an STM32, with or without Zephyr.
 
-17 of 19 functions done, 2 in preview.
+18 of 19 functions done, 1 in preview.
 
 ### Work to do
 
-1. Debug an original ESP32 with a J-Link or an ESP-Prog.
+1. Debug an ESP32 with an ESP-Prog, and an ESP32-S2 and S3 on a real board.
 2. Keep the radio alive at a breakpoint with an nRF54L, which needs another J-Link than the one on its board.
 3. Test the other families: nRF53, nRF91, and the H and P families of the ESP32.
 
@@ -266,7 +265,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [x] Nordic nRF5x: full debugging
 - [x] Nordic nRF5x: unlock a protected chip
 - [x] Nordic nRF5x: program a SoftDevice or a bootloader together with the program
-- [ ] Nordic nRF5x: keep the radio alive at a breakpoint *(preview)*
+- [x] Nordic nRF5x: keep the radio alive at a breakpoint
 - [x] Zephyr: open, build and program projects
 - [x] Zephyr: choose the board from a list
 - [x] Zephyr: find, explain and change the options of Kconfig
@@ -286,7 +285,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** See what the firmware did over time, not only where it is now.
 
-9 of 9 functions done, 0 in preview.
+9 of 10 functions done, 0 in preview.
 
 ### Work to do
 
@@ -303,6 +302,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [x] Heap of FreeRTOS and newlib: blocks, their owners, free pieces and damage
 - [x] Queues, semaphores, mutexes and timers of FreeRTOS and Zephyr
 - [x] ThreadX: threads, queues, semaphores and timers
+- [ ] Code coverage of tests, in the emulator and on a chip
 
 ## 9. More hardware
 
@@ -326,13 +326,13 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [x] Create and open projects of STM32CubeMX2
 - [x] Import STM32CubeIDE, Keil and IAR projects
 - [ ] Power measurement
-- [ ] Instruction trace and code coverage
+- [ ] Instruction trace: every step of a program that runs
 
 ## 10. Automatic updates
 
 **Goal:** Keep the IDE, command line and engine on the same version without interrupting work.
 
-5 of 7 functions done, 2 in preview.
+7 of 7 functions done, 0 in preview.
 
 ### Work to do
 
@@ -346,8 +346,8 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [x] Replace the window, the command line and the engine together at a restart, and bring the previous version back if the new one does not start, on macOS
 - [x] Installer for Windows, without an administrator
 - [x] Package for Debian and Ubuntu, with the rules for debug probes
-- [ ] Package for Debian and Ubuntu on Arm processors *(preview)*
-- [ ] The same on Windows, and on Debian and Ubuntu with the password of the user *(preview)*
+- [x] Package for Debian and Ubuntu on Arm processors
+- [x] The same on Windows, and on Debian and Ubuntu with the password of the user
 
 ## 11. Targets and project settings
 
@@ -375,7 +375,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** Do everything that a Zephyr project needs in Blinkwright: first for Nordic, then for each chip that Zephyr knows.
 
-13 of 15 functions done, 2 in preview.
+15 of 15 functions done, 0 in preview.
 
 ### Work to do
 
@@ -391,13 +391,13 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [x] Zephyr: completion, explanations and errors in prj.conf
 - [x] Zephyr: divide the flash in partitions, with MCUboot and settings
 - [x] Zephyr: several builds side by side, with their own board, overlays and options
-- [ ] Zephyr: programs for several cores and with MCUboot through sysbuild, and signed images *(preview)*
+- [x] Zephyr: programs for several cores and with MCUboot through sysbuild, and signed images
 - [x] Zephyr: explain errors of the devicetree and of Kconfig, and lead to the place
 - [x] Install and choose versions of the nRF Connect SDK for each project
 - [x] Find the modules of Zephyr that a project needs, and install a missing one with a button
 - [x] Start a project from a sample of Zephyr or of the nRF Connect SDK
 - [x] Zephyr: update a device over its serial port with MCUmgr, without a probe
-- [ ] Zephyr: update a device over Bluetooth *(preview)*
+- [x] Zephyr: update a device over Bluetooth
 - [x] Zephyr: write tests and run them with Twister on an emulated board
 - [x] Zephyr: run tests with Twister on a real board
 
