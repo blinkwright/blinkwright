@@ -122,6 +122,15 @@ fn stopped() -> (Program, Chip, Vec<Frame>) {
     (program, chip, frames)
 }
 
+/// A probe finds the program in the RAM of a chip by it.
+#[test]
+fn knows_where_the_program_begins() {
+    let (address, code) = program("sample-O0.elf").entry().unwrap();
+    assert_eq!(address, 0x0800_01A0);
+    assert_eq!(code.len(), 16);
+    assert_eq!(Program::empty().entry(), None);
+}
+
 #[test]
 fn finds_lines() {
     let program = program("sample-O0.elf");

@@ -32,7 +32,7 @@ type Check = fn(&mut Test) -> Result<Outcome, String>;
 
 /// The names are those in `hardware.toml`. The order matters: later checks use
 /// what earlier ones leave behind.
-const CHECKS: [(&str, Check); 28] = [
+const CHECKS: [(&str, Check); 29] = [
     ("program", program),
     ("verify", verify),
     ("registers", registers),
@@ -56,6 +56,7 @@ const CHECKS: [(&str, Check); 28] = [
     ("restart", restart),
     ("fault", fault),
     ("reset", reset),
+    ("start-breakpoint", start_breakpoint),
     ("start-memory", start_memory),
     ("swo-left", swo_left),
     ("attach-memory", attach_memory),
@@ -68,6 +69,9 @@ struct Test<'a> {
     connection: Option<Connection>,
     /// Where the program stopped at first.
     start: Option<Stop>,
+    /// The first bytes of the program there. Read later, they could be wrong for
+    /// the reason that a check looks for.
+    code: Vec<u8>,
     /// A variable that the running program changes.
     changing: Option<Static>,
     /// The instruction that changes it.
@@ -132,6 +136,7 @@ impl Session {
             session: self,
             connection: None,
             start: None,
+            code: Vec::new(),
             changing: None,
             busy: None,
             busy_line: None,
@@ -290,7 +295,8 @@ impl Test<'_> {
                     read(one)
                 };
                 let values: Vec<_> = (0..6).map(look).collect();
-                values.windows(2).filter(|pair| pair[0] != pair[1]).count() > 2
+                // A flag can have the same value at each look, by chance.
+                values.iter().collect::<BTreeSet<_>>().len() > 2
             };
             before.is_some() && read(one) != *before && has_number() && changes_often()
         });
@@ -342,6 +348,7 @@ fn program(test: &mut Test) -> Result<Outcome, String> {
         })?,
     };
     let text = format!("{text}, stopped in {}", place(&stop));
+    test.code = test.read(stop.address & !3, 256)?;
     test.start = Some(stop);
     Ok(Outcome::Passed(text))
 }
@@ -533,18 +540,29 @@ fn live(test: &mut Test) -> Result<Outcome, String> {
     };
     test.session.forget_events();
     test.session.call(watch(vec![variable.name.clone()]))?;
-    let end = Instant::now() + 2 * WHILE;
+    let begin = Instant::now();
     let mut values = Vec::new();
-    while let Some(event) = test.session.event(Some(end))? {
+    let changes = |values: &[f64]| values.windows(2).any(|pair| pair[0] != pair[1]);
+    // Long enough to measure the rate. With a slow probe or computer, it takes
+    // longer until a change is seen.
+    while begin.elapsed() < 2 * WHILE || !changes(&values) {
+        let Some(event) = test.session.event(Some(begin + STEP_TIME))? else {
+            break;
+        };
         if let Event::Samples(samples) = event {
             values.extend(samples.points.iter().filter_map(|point| point.values[0]));
         }
     }
+    let seconds = begin.elapsed().as_secs_f64();
     test.session.call(watch(Vec::new()))?;
-    if !values.windows(2).any(|pair| pair[0] != pair[1]) {
-        return Err(format!("{} does not change", variable.name));
+    if !changes(&values) {
+        return Err(format!(
+            "{} does not change, seen {} times in {seconds:.0} s",
+            variable.name,
+            values.len()
+        ));
     }
-    let rate = values.len() as f64 / (2 * WHILE).as_secs_f64();
+    let rate = values.len() as f64 / seconds;
     Ok(Outcome::Passed(format!(
         "{} {rate:.0} times per second",
         variable.name
@@ -1198,6 +1216,50 @@ fn reset(test: &mut Test) -> Result<Outcome, String> {
     Ok(Outcome::Passed(format!("halted in {}", place(&stop))))
 }
 
+/// A bootloader copies a part of the program to the RAM, and a breakpoint there
+/// can be set only afterwards. The first line of the program shows whether that
+/// is in time, because it never runs again.
+fn start_breakpoint(test: &mut Test) -> Result<Outcome, String> {
+    const ROUNDS: u32 = 5;
+    let place = "call_start_cpu0".to_owned();
+    let Ok(code) = test.session.call(GetAssembly { place }) else {
+        return Ok(Outcome::Skipped("only for ESP32 so far".into()));
+    };
+    let first = code.instructions.first();
+    let Some(Location { file, line }) = first.and_then(|one| one.location.clone()) else {
+        let why = "the start of the program has no line";
+        return Ok(Outcome::Skipped(why.into()));
+    };
+    let set = test.session.set_lines(&file, vec![line.into()])?;
+    // The first line with a statement can be a later one.
+    let Some(&BreakpointState::Ready { line }) = set.first().map(|one| &one.state) else {
+        let states = set.iter().map(output::breakpoint);
+        return Err(states.collect::<Vec<_>>().join(", "));
+    };
+    let mut stops = 0;
+    let result = (0..ROUNDS).try_for_each(|_| {
+        test.session.call(Reset { halt: true })?;
+        test.session.forget_events();
+        test.session.call(Run {})?;
+        if let State::Halted(stop) = test.session.wait_for_stop(Some(STEP_TIME))? {
+            let found = stop.location.as_ref().map(|place| place.line);
+            stops += u32::from(stop.reason == Reason::Breakpoint && found == Some(line));
+        }
+        Ok::<_, String>(())
+    });
+    test.session.set_lines(&file, Vec::new())?;
+    result?;
+    test.run_on()?;
+    if stops < ROUNDS {
+        return Err(format!(
+            "stopped at the first line of the program in {stops} of {ROUNDS} starts"
+        ));
+    }
+    Ok(Outcome::Passed(format!(
+        "stopped at the first line of the program, line {line}, in {stops} starts"
+    )))
+}
+
 /// While a program starts, it can switch its flash off for a moment. A read then
 /// has wrong bytes, and can crash the program.
 fn start_memory(test: &mut Test) -> Result<Outcome, String> {
@@ -1208,16 +1270,14 @@ fn start_memory(test: &mut Test) -> Result<Outcome, String> {
     let Some(start) = &test.start else {
         return Ok(Outcome::Skipped("the program did not start".into()));
     };
-    let (address, length) = (start.address & !3, 256);
-    test.halted()?;
-    let wanted = test.read(address, length)?;
+    let (address, length) = (start.address & !3, test.code.len() as u32);
     let (mut reads, mut wrong, mut crashes) = (0, 0, 0);
     for _ in 0..ROUNDS {
         test.session.call(Reset { halt: false })?;
         let begin = Instant::now();
         while begin.elapsed() < WHILE {
             reads += 1;
-            if test.read(address, length)? != wanted {
+            if test.read(address, length)? != test.code {
                 wrong += 1;
             }
         }
@@ -1379,9 +1439,7 @@ fn attach_memory(test: &mut Test) -> Result<Outcome, String> {
     let Some(start) = &test.start else {
         return Ok(Outcome::Skipped("the program did not start".into()));
     };
-    let (address, length) = (start.address & !3, 256);
-    test.halted()?;
-    let wanted = test.read(address, length)?;
+    let (address, length) = (start.address & !3, test.code.len() as u32);
     let begin = Instant::now();
     let (mut rounds, mut wrong) = (0, 0);
     while rounds < ROUNDS && begin.elapsed() < STEP_TIME {
@@ -1390,7 +1448,7 @@ fn attach_memory(test: &mut Test) -> Result<Outcome, String> {
         test.session.call(Disconnect {})?;
         test.session.call(Connect { program: false })?;
         for _ in 0..READS {
-            if test.read(address, length)? != wanted {
+            if test.read(address, length)? != test.code {
                 wrong += 1;
             }
         }

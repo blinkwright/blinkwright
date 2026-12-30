@@ -209,6 +209,11 @@ by = "command"
 name = "Reset and start again"
 
 [[check]]
+id = "start-breakpoint"
+by = "command"
+name = "Stop at the first line of the program, which runs only once and from the RAM"
+
+[[check]]
 id = "start-memory"
 by = "command"
 name = "Flash has the right bytes while the program starts, and reading it does not crash the program"
@@ -1654,6 +1659,26 @@ attach-memory = "target error: the flash cannot be read at 0x42009f14 yet. The p
 accesses = "not with this chip and probe"
 cores = "only one core is debugged"
 options = "only real STM32 chips have them"
+swo = "not with this chip and probe"
+swo-left = "not with this chip and probe"
+timeline = "not with this chip and probe"
+
+[[result]]
+setup = "esp32-jlink"
+board = "Adafruit ESP32 Feather"
+date = "2026-12-30"
+version = "0.6.0+55"
+computer = "macos aarch64"
+chip = "ESP32"
+probe = "J-Link, OpenOCD v0.12.0-esp32-20260831"
+speed_khz = 4000
+passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoint", "live", "live-memory", "watchpoint", "busy-breakpoint", "many-breakpoints", "halt", "threads", "peripherals", "restart", "fault", "reset", "start-breakpoint", "start-memory", "attach-memory", "attach"]
+
+[result.skipped]
+accesses = "not with this chip and probe"
+cores = "only one core is debugged"
+options = "only real STM32 chips have them"
+serial-reset = "only for the USB port of an ESP32"
 swo = "not with this chip and probe"
 swo-left = "not with this chip and probe"
 timeline = "not with this chip and probe"

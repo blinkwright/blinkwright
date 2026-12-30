@@ -38,6 +38,8 @@ impl Program {
         let is_arm = architecture == Architecture::Arm;
         let mut program = Self {
             architecture,
+            // The lowest bit only says that it is Thumb code.
+            entry: elf.entry() as u32 & if is_arm { !1 } else { !0 },
             ..Self::default()
         };
         for symbol in elf.symbols() {

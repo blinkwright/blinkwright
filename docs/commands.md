@@ -1075,7 +1075,7 @@ To debug an ESP32:
 
 On Windows, OpenOCD reaches a J-Link only with the driver WinUSB. Many J-Links use SEGGER's own driver there. In SEGGER's J-Link Configurator, right-click the J-Link, choose *Configure*, and set *USB Driver (Windows)* to *WinUSB*.
 
-GPIO12 of an ESP32 also chooses the voltage of its flash when the chip starts. If a probe holds it high in that moment, a board with 3.3 V flash starts again and again, and its serial port shows `boot:0x33` in place of `boot:0x13`. Disconnect the wire of TDI, reset the board, and connect the wire again while the program runs.
+GPIO12 of an ESP32 also chooses the voltage of its flash when the chip starts. If a probe holds it high in that moment, a board with 3.3 V flash starts again and again, and its serial port shows `boot:0x33` in place of `boot:0x13`. Disconnect the wire of TDI, reset the board, and connect the wire again while the program runs. Do the same each time that you switch the board on. If the wire was there at the start, the connection can also be lost while you debug.
 
 A program that uses these pins, or the USB pins of the chip, ends the connection. Live values of an ESP32, S2 or S3 stop the program for a moment each time, because only the core itself can read its memory there. An ESP32-C6 stops only when Blinkwright reads its flash, for about 0.03 seconds each time: a few times when it connects, and more often if you compare the program or open the flash as memory.
 

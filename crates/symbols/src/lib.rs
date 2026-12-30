@@ -87,9 +87,14 @@ pub struct Location {
     pub line: u32,
 }
 
+/// Enough to know the program by its first instructions.
+const ENTRY: usize = 16;
+
 #[derive(Default)]
 pub struct Program {
     architecture: Architecture,
+    /// Where it begins.
+    entry: u32,
     files: Vec<PathBuf>,
     rows: Vec<lines::Row>,
     functions: Vec<Function>,
@@ -186,6 +191,16 @@ impl Program {
 
     pub fn architecture(&self) -> Architecture {
         self.architecture
+    }
+
+    /// Where the program begins, and its first bytes there.
+    pub fn entry(&self) -> Option<(u32, Vec<u8>)> {
+        let mut parts = self.sections.iter();
+        parts.find_map(|(start, content)| {
+            let offset = self.entry.checked_sub(*start)? as usize;
+            let first = content.get(offset..)?.chunks(ENTRY).next()?;
+            Some((self.entry, first.to_vec()))
+        })
     }
 
     /// All variables with a fixed address, by name.

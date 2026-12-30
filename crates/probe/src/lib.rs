@@ -214,6 +214,13 @@ pub trait Probe: Send {
     /// [`Halt::Watchpoint`]. Can be asked only once for each halt.
     fn watchpoint_hit(&mut self) -> Result<Option<u32>>;
 
+    /// Tells where the program begins, and its first bytes there. A probe needs
+    /// it if a bootloader copies the program to the RAM: before that, no
+    /// breakpoint can be set in it.
+    fn set_entry(&mut self, entry: Option<(u32, Vec<u8>)>) {
+        let _ = entry;
+    }
+
     /// Writes an ELF file to the chip and verifies it. The core is halted after
     /// a reset when this returns.
     fn program(&mut self, elf: &Path) -> Result<()>;

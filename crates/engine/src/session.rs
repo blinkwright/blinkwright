@@ -129,6 +129,7 @@ impl Session {
         // Before the first read, also of what the chip is.
         access.keep_bus()?;
         let probe = &mut access.probe;
+        probe.set_entry(program.entry());
         let (core, device) = match opened.saved {
             Some(known) => known,
             None => {
