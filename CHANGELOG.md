@@ -28,6 +28,7 @@ Each release and what it brings to those who use Blinkwright. The text of a vers
   - A breakpoint in the first lines of the program stops at each start, also on a slow computer.
   - If another program uses the J-Link, the message says so. Before, it asked to install rules of Linux, also on a Mac.
 - **Set more breakpoints in the flash of an ESP32 than the chip has units for.** Before, the third was refused on an original ESP32, and the fourth crashed the program on an ESP32-C6.
+- **Two breakpoints that stand side by side both stop, also with an ST-LINK.** Before, only the first one stopped a Cortex-M0, M3 or M4 if both instructions were in the same four bytes, as those of two short lines often are. For the same reason, a step from a line that waits for an interrupt went once around the loop.
 - **A breakpoint that the probe refuses is shown with the reason.** Before, it looked as if it was set.
 - **An ESP32 runs on without a trace of the debugger after you disconnect.** Before, a breakpoint could stay in the program and crash it later, if it was running at that moment.
 - **Breakpoints in the RAM of an ESP32-C6 come back after a restart** of the chip, also if you have set more than the chip has units for. Before, the program often ran past them.

@@ -300,13 +300,15 @@ pub fn breakpoint_limit(target: &mut impl Words) -> Result<usize> {
     Ok(((control >> 4 & 0xF) | (control >> 8 & 0x70)) as usize)
 }
 
+/// Two breakpoints in the same word share a comparator. With one each, only the
+/// first of them would stop the core.
 pub fn set_breakpoint(target: &mut impl Words, address: u32) -> Result<()> {
-    let value = breakpoint_value(target, address)?;
+    let (value, halves) = breakpoint_value(target, address)?;
     let mut free = None;
     for index in 0..breakpoint_limit(target)? {
         let current = target.read_word(comparator(index))?;
-        if current == value {
-            return Ok(());
+        if is_same_word(current, value, halves) {
+            return target.write_word(comparator(index), current | value);
         }
         if current & 1 == 0 && free.is_none() {
             free = Some(index);
@@ -319,23 +321,31 @@ pub fn set_breakpoint(target: &mut impl Words, address: u32) -> Result<()> {
 }
 
 pub fn clear_breakpoint(target: &mut impl Words, address: u32) -> Result<()> {
-    let value = breakpoint_value(target, address)?;
+    let (value, halves) = breakpoint_value(target, address)?;
     for index in 0..breakpoint_limit(target)? {
-        if target.read_word(comparator(index))? == value {
-            target.write_word(comparator(index), 0)?;
+        let current = target.read_word(comparator(index))?;
+        if is_same_word(current, value, halves) {
+            let rest = current & !(value & halves);
+            let rest = if rest & halves == 0 { 0 } else { rest };
+            target.write_word(comparator(index), rest)?;
         }
     }
     Ok(())
+}
+
+fn is_same_word(current: u32, value: u32, halves: u32) -> bool {
+    current & 1 == 1 && current & !halves == value & !halves
 }
 
 fn comparator(index: usize) -> u32 {
     FP_COMP0 + 4 * index as u32
 }
 
-fn breakpoint_value(target: &mut impl Words, address: u32) -> Result<u32> {
+/// What a comparator needs, and which bits of it choose the halves of a word.
+fn breakpoint_value(target: &mut impl Words, address: u32) -> Result<(u32, u32)> {
     let version = target.read_word(FP_CTRL)? >> 28;
     if version > 0 {
-        return Ok(address & !1 | 1);
+        return Ok((address & !1 | 1, 0));
     }
     // The first version compares words, and covers only the code region.
     if address >= 0x2000_0000 {
@@ -344,7 +354,7 @@ fn breakpoint_value(target: &mut impl Words, address: u32) -> Result<u32> {
         )));
     }
     let half = if address & 2 == 0 { 0b01 } else { 0b10 };
-    Ok(half << 30 | address & 0x1FFF_FFFC | 1)
+    Ok((half << 30 | address & 0x1FFF_FFFC | 1, 0b11 << 30))
 }
 
 fn watch_unit(index: usize) -> u32 {
@@ -648,8 +658,14 @@ mod tests {
         let mut old = Core::new(0);
         set_breakpoint(&mut old, 0x0800_0124).unwrap();
         set_breakpoint(&mut old, 0x0800_0126).unwrap();
-        assert_eq!(old.words[&comparator(0)], 0x4800_0125);
-        assert_eq!(old.words[&comparator(1)], 0x8800_0125);
+        assert_eq!(old.words[&comparator(0)], 0xC800_0125, "both in one");
+        set_breakpoint(&mut old, 0x0800_0128).unwrap();
+        assert_eq!(old.words[&comparator(1)], 0x4800_0129);
+        clear_breakpoint(&mut old, 0x0800_0124).unwrap();
+        assert_eq!(old.words[&comparator(0)], 0x8800_0125, "the other stays");
+        clear_breakpoint(&mut old, 0x0800_0126).unwrap();
+        assert_eq!(old.words[&comparator(0)], 0);
+        assert_eq!(old.words[&comparator(1)], 0x4800_0129);
         assert!(set_breakpoint(&mut old, 0x2000_0000).is_err());
 
         let mut new = Core::new(1);

@@ -5,6 +5,7 @@ For `crates/probe`, `crates/probe-emulator`, and `crates/engine` where it reads 
 ## The core
 
 - A core does not step away from an address with a breakpoint. The J-Link library and QEMU take care of it, the ST-LINK does not. Step only through `Session::step_core`.
+- The first version of the breakpoint unit (FPB), as in a Cortex-M0, M3 and M4, compares whole words. If two of its comparators have the same word, one for each half, only the first one stops the core, without an error. One comparator can stop at both halves, so `set_breakpoint` in `crates/probe/src/cortex_m.rs` shares it. A test with a model of the core expected two comparators and passed. A NUCLEO-F401RE showed the error in `busy-breakpoint` of `test-board`. A J-Link does not use this code: SEGGER's library sets its breakpoints.
 - A Cortex-M0 cannot read words from addresses that are not aligned, and does not tell why it crashed. `crates/engine/src/fault.rs` finds the reason from the instruction.
 - A core that is reset and halted still tells the reason of its reset as if it had crashed. Ask why a core stopped only after it ran, as `ran` in `crates/probe/src/pair.rs` does.
 

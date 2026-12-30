@@ -742,25 +742,64 @@ fn busy_breakpoint(test: &mut Test) -> Result<Outcome, String> {
     // Those beside it run often too. Others can belong to the start.
     let mut near = code.clone();
     near.sort_by_key(|one| one.address.abs_diff(address));
-    let mut stops = 0;
+    let mut stops: Vec<(Location, u32)> = Vec::new();
     for location in lines_of(&near).iter().take(LINES) {
         let Location { file, line } = location;
         test.session.set_lines(file, vec![(*line).into()])?;
         let result = stop_and_step(test, code);
         test.session.set_lines(file, Vec::new())?;
-        if result? {
-            stops += 1;
+        if let Some(address) = result? {
+            stops.push((location.clone(), address));
             test.busy_line.get_or_insert_with(|| location.clone());
         }
     }
-    if stops == 0 {
+    if stops.is_empty() {
         return Err(format!("never stopped in the function at {address:#010x}"));
     }
+    let both = stop_at_neighbours(test, &stops)?;
     test.run_on()?;
     Ok(Outcome::Passed(format!(
-        "at {stops} lines of {}, each with a step, and the program goes on",
-        function.function.as_deref().unwrap_or("a function")
+        "at {} lines of {}, each with a step{}, and the program goes on",
+        stops.len(),
+        function.function.as_deref().unwrap_or("a function"),
+        if both { ", and at two in one word" } else { "" }
     )))
+}
+
+/// Some cores compare whole words with the place of a breakpoint. Returns
+/// whether two of these stops are in the same one.
+fn stop_at_neighbours(test: &Test, stops: &[(Location, u32)]) -> Result<bool, String> {
+    const STOPS: usize = 50;
+    let mut pairs = stops.iter().enumerate().flat_map(|(index, one)| {
+        let others = stops[index + 1..].iter();
+        others.map(move |other| (one, other))
+    });
+    let is_near =
+        |(one, other): &(&(_, u32), &(_, u32))| one.1 != other.1 && one.1 / 4 == other.1 / 4;
+    let Some((one, other)) = pairs.find(is_near) else {
+        return Ok(false);
+    };
+    let file = &one.0.file;
+    let mut missing = vec![one.1, other.1];
+    test.session
+        .set_lines(file, vec![one.0.line.into(), other.0.line.into()])?;
+    for _ in 0..STOPS {
+        test.session.forget_events();
+        test.session.call(Run {})?;
+        let stop = test.wait()?;
+        missing.retain(|address| *address != stop.address);
+        if missing.is_empty() {
+            break;
+        }
+    }
+    test.session.set_lines(file, Vec::new())?;
+    match missing.first() {
+        None => Ok(true),
+        Some(address) => Err(format!(
+            "with breakpoints at {:#010x} and {:#010x}, it never stops at {address:#010x}",
+            one.1, other.1
+        )),
+    }
 }
 
 /// More breakpoints in the flash than the core has units, which are then written
@@ -849,13 +888,13 @@ fn lines_of(code: &[Instruction]) -> Vec<Location> {
 
 /// Whether the program came to the breakpoint. A step from there must lead where
 /// the instruction leads.
-fn stop_and_step(test: &Test, code: &[Instruction]) -> Result<bool, String> {
+fn stop_and_step(test: &Test, code: &[Instruction]) -> Result<Option<u32>, String> {
     test.session.forget_events();
     test.session.call(Run {})?;
     let Ok(State::Halted(stop)) = test.session.wait_for_stop(Some(WHILE)) else {
         // This line runs only now and then.
         test.halted()?;
-        return Ok(false);
+        return Ok(None);
     };
     let address = stop.address;
     if stop.reason != Reason::Breakpoint {
@@ -873,7 +912,7 @@ fn stop_and_step(test: &Test, code: &[Instruction]) -> Result<bool, String> {
             ways[0]
         ));
     }
-    Ok(true)
+    Ok(Some(address))
 }
 
 /// The addresses that can follow, or none if only the registers tell.
