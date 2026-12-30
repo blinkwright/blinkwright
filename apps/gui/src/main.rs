@@ -29,6 +29,7 @@ mod finder;
 mod git;
 mod images_view;
 mod import_view;
+mod installing;
 mod layout;
 mod led;
 mod line_edits;
@@ -330,7 +331,7 @@ fn main() {
         }
         return;
     }
-    if updates::helper() {
+    if updates::tells(installing::show) || updates::helper() {
         return;
     }
     // `--welcome` is from the time when the last project opened by itself.
@@ -344,7 +345,7 @@ fn main() {
     if updates::install_ready(folder.as_deref()) {
         return;
     }
-    let _open = updates::WindowOpen::begin();
+    updates::window_opens();
     let application = gpui_kit::application().with_assets(assets::Assets);
     let dropped = start::folders_from_the_system(&application);
     application.run(move |cx| {

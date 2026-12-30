@@ -33,6 +33,11 @@ pub(crate) fn expect() -> io::Result<()> {
     fs::write(file, WAITS)
 }
 
+/// True after the new version has begun, and before its window has stayed.
+pub(crate) fn has_begun() -> bool {
+    text().is_some_and(|text| text != WAITS)
+}
+
 /// What the new version wrote. `None` as soon as its window is there.
 pub(crate) fn text() -> Option<String> {
     fs::read_to_string(file()?).ok()

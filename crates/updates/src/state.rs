@@ -3,8 +3,8 @@
 use std::{
     fs::{self, File, TryLockError},
     io,
-    path::PathBuf,
-    sync::{Mutex, PoisonError},
+    path::{Path, PathBuf},
+    sync::{Mutex, OnceLock, PoisonError},
     thread,
     time::{Duration, Instant},
 };
@@ -95,20 +95,47 @@ pub fn news() -> Option<News> {
     news
 }
 
-/// Exists as long as a window is open, so that nobody replaces its program.
-pub struct WindowOpen(#[allow(dead_code)] File);
+/// Every program with a window shares it, so that nobody replaces that program.
+const WINDOWS: &str = "windows.lock";
+/// The helper has it, from its start until the new window is there.
+const INSTALLATION: &str = "installation.lock";
+/// Somebody can look at a lock in the moment when it is wanted.
+const LOOK: Duration = Duration::from_secs(1);
 
-impl WindowOpen {
-    /// `None` if the app is being replaced now, or files cannot be locked.
-    pub fn begin() -> Option<Self> {
-        let file = lock_file().ok()?;
-        file.try_lock_shared().ok()?;
-        Some(Self(file))
+/// Until this program ends.
+static OPEN: OnceLock<File> = OnceLock::new();
+
+/// Tells the other programs that this one has windows now.
+pub fn window_opens() {
+    if let Ok(file) = lock_file(WINDOWS)
+        && file.try_lock_shared().is_ok()
+    {
+        OPEN.set(file).ok();
     }
 }
 
-fn lock_file() -> Result<File> {
-    let path = folder()?.join("windows.lock");
+/// True if a program that was started on its own has windows too. An
+/// installation would wait for them in vain.
+pub(crate) fn others_have_windows() -> bool {
+    OPEN.get().is_some_and(is_shared)
+}
+
+/// Gives the own part back for a moment, and takes it again.
+fn is_shared(own: &File) -> bool {
+    let is_shared = own.unlock().is_ok() && is_held(own.try_lock());
+    own.unlock().and_then(|()| own.lock_shared()).ok();
+    is_shared
+}
+
+fn is_held(attempt: std::result::Result<(), TryLockError>) -> bool {
+    matches!(attempt, Err(TryLockError::WouldBlock))
+}
+
+fn lock_file(name: &str) -> Result<File> {
+    open_lock(&folder()?.join(name))
+}
+
+fn open_lock(path: &Path) -> Result<File> {
     let mut options = File::options();
     let file = options.create(true).truncate(false).write(true).open(path);
     file.map_err(|error| error.to_string())
@@ -116,16 +143,74 @@ fn lock_file() -> Result<File> {
 
 /// Waits until all windows are closed.
 pub(crate) fn without_windows(wait: Duration) -> Result<File> {
-    let file = lock_file()?;
+    take(lock_file(WINDOWS)?, wait)?.ok_or_else(|| "A window of Blinkwright is open".into())
+}
+
+/// The turn to install, or `None` if another helper has it.
+pub(crate) fn begin_installation() -> Result<Option<File>> {
+    take(lock_file(INSTALLATION)?, LOOK)
+}
+
+/// The turn to tell about an installation, or `None` if a window does already.
+pub(crate) fn begin_telling() -> Result<Option<File>> {
+    take(lock_file("telling.lock")?, Duration::ZERO)
+}
+
+/// True while a helper is at work.
+pub(crate) fn is_helped() -> bool {
+    lock_file(INSTALLATION).is_ok_and(|file| is_held(file.try_lock_shared()))
+}
+
+/// `None` if somebody still has it after this time.
+fn take(file: File, wait: Duration) -> Result<Option<File>> {
     let begin = Instant::now();
     loop {
         match file.try_lock() {
-            Ok(()) => return Ok(file),
-            Err(TryLockError::WouldBlock) if begin.elapsed() >= wait => {
-                return Err("A window of Blinkwright is open".into());
-            }
+            Ok(()) => return Ok(Some(file)),
+            Err(TryLockError::WouldBlock) if begin.elapsed() >= wait => return Ok(None),
             Err(TryLockError::WouldBlock) => thread::sleep(Duration::from_millis(50)),
             Err(TryLockError::Error(error)) => return Err(io::Error::to_string(&error)),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn lock(name: &str) -> PathBuf {
+        std::env::temp_dir().join(format!("blinkwright-{name}-{}.lock", std::process::id()))
+    }
+
+    #[test]
+    fn only_one_installs() {
+        let path = lock("turn");
+        let turn = || take(open_lock(&path).unwrap(), Duration::ZERO).unwrap();
+        let first = turn();
+        assert!(first.is_some());
+        assert!(turn().is_none(), "a second one would begin");
+        assert!(is_held(open_lock(&path).unwrap().try_lock_shared()));
+        drop(first);
+        assert!(turn().is_some());
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn finds_the_windows_of_another_start() {
+        let path = lock("windows");
+        let window = || {
+            let file = open_lock(&path).unwrap();
+            file.try_lock_shared().unwrap();
+            file
+        };
+        let own = window();
+        assert!(!is_shared(&own));
+        let other = window();
+        assert!(is_shared(&own));
+        drop(other);
+        assert!(!is_shared(&own));
+        let helper = open_lock(&path).unwrap();
+        assert!(is_held(helper.try_lock()), "the own window still counts");
+        fs::remove_file(path).unwrap();
     }
 }

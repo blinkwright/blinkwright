@@ -274,6 +274,7 @@ Everything else is installed only for the user. Two things on Linux are not poss
 - **A file of the release instead of the API of GitHub**, which allows only 60 questions an hour from one address. A company often has one address for everybody.
 - **Asking is the default.** Another version of a tool in the middle of a project can be unwelcome.
 - **On macOS, a helper exchanges the two apps in one step** after all windows are closed, so there always is a whole app. It opens the new one and waits for its window. If this does not come within a minute, it puts the old one back and does not offer this version again by itself.
+- **A small window tells that the installation goes on**, on all systems. Without it, nothing was on the screen for up to half a minute, and people opened the old version again. That one could no longer reach the engine, and its own **Restart now** began a second installation. The window is a process of its own, so the installation does not depend on it. A start in the meantime shows the same window, and only one helper works at a time.
 - **Engines are asked first, and end only if nobody needs them.** An assistant stays connected all day without doing anything, so its connection does not count. It has to start again after an update, and an error tells it.
 
 ## 29. The packages for Windows and Linux

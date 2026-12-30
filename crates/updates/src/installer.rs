@@ -1,8 +1,8 @@
 //! Windows and Linux: installs the package of a new version with the program of
 //! the system for it, and opens it again.
 //!
-//! As on macOS, the old program does it once more as a helper, with
-//! [`ARGUMENT`], after all windows are closed.
+//! As on macOS, the old program does it once more as a helper, see
+//! [`crate::helper`], after all windows are closed.
 
 use std::{
     env,
@@ -22,10 +22,9 @@ use crate::linux as system;
 use crate::windows as system;
 use crate::{
     ADDRESS, ASKS_FOR_PASSWORD, ByHand, MOST_TEXT, OTHER_ADDRESS, Package, Release, Result,
-    VERSION, is_newer, ready, signed, start, state,
+    VERSION, helper::start_helper, is_newer, ready, signed, start, state,
 };
 
-const ARGUMENT: &str = "install-update";
 /// The old window gives its chip back first.
 const CLOSING: Duration = Duration::from_secs(20);
 /// An antivirus program looks at a new program at its first start.
@@ -168,56 +167,25 @@ pub fn install_ready(folder: Option<&Path>) -> bool {
         && start_helper(folder).is_ok()
 }
 
-/// `folder` is the project to open afterwards. The caller ends at once.
-pub fn start_helper(folder: Option<&Path>) -> io::Result<()> {
-    let mut command = quiet(&env::current_exe()?);
-    command.arg(ARGUMENT).args(folder);
-    #[cfg(unix)]
-    std::os::unix::process::CommandExt::process_group(&mut command, 0);
-    command.spawn().map(drop)
-}
-
-fn quiet(program: &Path) -> Command {
-    let mut command = Command::new(program);
-    command
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null());
-    command
-}
-
-/// Does the work of the helper. False in a normal start.
-pub fn helper() -> bool {
-    let mut arguments = env::args_os().skip(1);
-    if arguments.next().is_none_or(|first| first != ARGUMENT) {
-        start::tell();
-        return false;
-    }
-    let folder = arguments.next();
-    let Ok(app) = place() else {
-        return true;
+/// The work of the helper, also if the new version does not start.
+pub(crate) fn update(app: &Path, folder: Option<&OsString>) -> Result<()> {
+    let Some(version) = exchange(app, CLOSING)? else {
+        open(app, folder).ok();
+        return Ok(());
     };
-    match exchange(&app, CLOSING) {
-        Ok(version) => {
-            if starts(&app, folder.as_ref()) || !system::go_back(&app) {
-                finish();
-            } else {
-                returned(&version);
-                open(&app, folder.as_ref()).ok();
-            }
-        }
-        Err(why) => {
-            state::change(|state| state.postponed = Some(why));
-            open(&app, folder.as_ref()).ok();
-        }
+    if starts(app, folder) || !system::go_back(app) {
+        finish();
+    } else {
+        returned(&version);
+        open(app, folder).ok();
     }
-    true
+    Ok(())
 }
 
 /// The same from the command line, without a window. Gives the new version.
 pub fn install_here() -> Result<String> {
     let app = place().map_err(|why| why.advice())?;
-    let version = exchange(&app, Duration::ZERO)?;
+    let version = exchange(&app, Duration::ZERO)?.ok_or("There is no new version")?;
     let answer = Command::new(program(&app, "blinkwright"))
         .arg("--version")
         .output();
@@ -239,11 +207,15 @@ pub fn install_here() -> Result<String> {
     ))
 }
 
-/// Gives the version that is installed now.
-fn exchange(app: &Path, wait: Duration) -> Result<String> {
-    let version = ready().ok_or("There is no new version")?;
+/// Gives the version that is installed now, or `None` if somebody has installed
+/// it already.
+fn exchange(app: &Path, wait: Duration) -> Result<Option<String>> {
     // Until the exchange is done, no window opens and no other one begins.
     let _turn = state::without_windows(wait)?;
+    // Not before: it can have been installed while this waited.
+    let Some(version) = ready() else {
+        return Ok(None);
+    };
     client::engines::end()?;
     let new = waiting()?;
     // Somebody could have changed it since the download.
@@ -251,15 +223,20 @@ fn exchange(app: &Path, wait: Duration) -> Result<String> {
         state::change(|state| state.ready = None);
     })?;
     system::install(&new.join(system::PACKAGE), &package, app)?;
-    Ok(version)
+    Ok(Some(version))
 }
 
 fn program(app: &Path, name: &str) -> PathBuf {
     app.join(format!("{name}{}", env::consts::EXE_SUFFIX))
 }
 
-fn open(app: &Path, folder: Option<&OsString>) -> io::Result<Child> {
-    quiet(&program(app, "blinkwright-gui")).args(folder).spawn()
+pub(crate) fn open(app: &Path, folder: Option<&OsString>) -> io::Result<Child> {
+    Command::new(program(app, "blinkwright-gui"))
+        .args(folder)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
 }
 
 /// Opens the new version, and waits until it says that its window is there.

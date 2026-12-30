@@ -6,6 +6,7 @@
 //! a signature: of the app on macOS, see [`package`], and of the list itself on
 //! the other systems, see [`signed`].
 
+mod helper;
 #[cfg(target_os = "macos")]
 mod install;
 #[cfg(not(target_os = "macos"))]
@@ -21,6 +22,11 @@ mod state;
 #[cfg(windows)]
 mod windows;
 
+#[cfg(target_os = "macos")]
+use install as system;
+#[cfg(not(target_os = "macos"))]
+use installer as system;
+
 use std::{
     collections::BTreeMap,
     env,
@@ -30,13 +36,14 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
+pub use helper::{helper, is_over, start_helper, tells};
 #[cfg(target_os = "macos")]
-pub use install::{helper, install_here, install_ready, opened, start_helper};
+pub use install::{install_here, install_ready, opened};
 #[cfg(not(target_os = "macos"))]
-pub use installer::{helper, install_here, install_ready, opened, place, prepare, start_helper};
+pub use installer::{install_here, install_ready, opened, place, prepare};
 #[cfg(target_os = "macos")]
 pub use package::{place, prepare};
-pub use state::{News, WindowOpen, news};
+pub use state::{News, news, window_opens};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// Where everybody finds the packages.
@@ -161,7 +168,8 @@ pub fn ready() -> Option<String> {
 
 /// What still stands against an installation now, besides the `own` project.
 pub fn work(own: Option<&Path>) -> Option<String> {
-    client::engines::work(own)
+    let others = "Another Blinkwright still has a window open";
+    client::engines::work(own).or_else(|| state::others_have_windows().then(|| others.into()))
 }
 
 /// Why this copy cannot replace itself.

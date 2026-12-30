@@ -268,7 +268,7 @@ What an installation has left that was cut off is listed too, as *Rest of …*. 
 
 ### Newer versions of Blinkwright
 
-Blinkwright looks for a newer version once a day, when its window opens, and tells it with a message. **Update** downloads it while you go on. It is installed when you choose **Restart now**, or at the next start. If the new version does not open its window, the previous one comes back by itself. On Linux, only **Restart now** installs it, because the system asks for your password, and the previous version does not come back.
+Blinkwright looks for a newer version once a day, when its window opens, and tells it with a message. **Update** downloads it while you go on. It is installed when you choose **Restart now**, or at the next start. A small window tells that this goes on, and Blinkwright opens again by itself. If the new version does not open its window, the previous one comes back by itself. On Linux, only **Restart now** installs it, because the system asks for your password, and the previous version does not come back.
 
 *Settings → Updates* shows the version, looks at once, and decides what happens:
 

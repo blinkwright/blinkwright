@@ -155,6 +155,7 @@ The interface is what makes Blinkwright better than other IDEs, so clarity comes
 - An icon that is not listed in `icon_assets!` of `apps/gui/src/assets.rs` stays invisible, without a word.
 - While a page is open, `dispatch_action` does not reach the window behind it, and says nothing. That also holds for the buttons of messages. Close the page first and send the action in `defer`, as `build_button` in `apps/gui/src/pages.rs` does, or listen for the whole program, as `init` in `apps/gui/src/windows.rs` does.
 - While the program starts, in `application.run`, nothing runs what is given to `cx.defer` until something else changes. A folder dropped on the icon of an app that is not running arrives even before the first window. `Windows` in `apps/gui/src/windows.rs` keeps it in `waiting`.
+- Linux adds ` (deleted)` to `current_exe` if the package of a program was replaced since its start, and nothing can be started under that name. See `in_place` in `crates/updates/src/helper.rs`.
 - After a key was pressed, GPUI gives dropped files to nobody until the pointer moves in the window. A test that types first must move the pointer, or the drop never arrives and the test may still pass.
 - The comparison of the component library folds what has not changed. A test that scrolls it needs many changes, not a long file.
 - A hidden dialog still has its `debug_bounds`, only its content has none. Tests that look whether a dialog is seen ask for something inside it.

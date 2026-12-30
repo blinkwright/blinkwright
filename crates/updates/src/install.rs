@@ -1,14 +1,13 @@
 //! Puts the new app in the place of the old one, and back if it does not start.
 //!
 //! A program cannot watch its own replacement, so a helper does it: the old
-//! program once more, with [`ARGUMENT`]. It waits until all windows are closed,
+//! program once more, see [`crate::helper`]. It waits until all windows are closed,
 //! exchanges both apps in one step, opens the new one and waits for its window.
 
 use std::{
     env,
     ffi::OsString,
     fs, io,
-    os::unix::process::CommandExt as _,
     path::Path,
     process::{Child, Command, Stdio},
     thread,
@@ -23,11 +22,11 @@ use rustix::{
 
 use crate::{
     OTHER_ADDRESS, Result, VERSION,
+    helper::start_helper,
     package::{self, check, waiting},
     ready, start, state,
 };
 
-const ARGUMENT: &str = "install-update";
 /// The old window gives its chip back first.
 const CLOSING: Duration = Duration::from_secs(20);
 /// macOS checks a new app at its first start.
@@ -48,49 +47,25 @@ pub fn install_ready(folder: Option<&Path>) -> bool {
     }
 }
 
-/// `folder` is the project to open afterwards. The caller ends at once.
-pub fn start_helper(folder: Option<&Path>) -> io::Result<()> {
-    let mut command = Command::new(env::current_exe()?);
-    command.arg(ARGUMENT).args(folder);
-    command
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null());
-    command.process_group(0).spawn().map(drop)
-}
-
-/// Does the work of the helper. False in a normal start.
-pub fn helper() -> bool {
-    let mut arguments = env::args_os().skip(1);
-    if arguments.next().is_none_or(|first| first != ARGUMENT) {
-        start::tell();
-        return false;
-    }
-    let folder = arguments.next();
-    let Ok(app) = package::place() else {
-        return true;
+/// The work of the helper, also if the new version does not start.
+pub(crate) fn update(app: &Path, folder: Option<&OsString>) -> Result<()> {
+    let Some(version) = exchange(app, CLOSING)? else {
+        open(app, folder).ok();
+        return Ok(());
     };
-    match exchange(&app, CLOSING) {
-        Ok(version) => {
-            if starts(&app, folder.as_ref()) {
-                finish();
-            } else {
-                go_back(&app, &version);
-                open(&app, folder.as_ref()).ok();
-            }
-        }
-        Err(why) => {
-            state::change(|state| state.postponed = Some(why));
-            open(&app, folder.as_ref()).ok();
-        }
+    if starts(app, folder) {
+        finish();
+    } else {
+        go_back(app, &version);
+        open(app, folder).ok();
     }
-    true
+    Ok(())
 }
 
 /// The same from the command line, without a window. Gives the new version.
 pub fn install_here() -> Result<String> {
     let app = package::place().map_err(|why| why.advice())?;
-    let version = exchange(&app, Duration::ZERO)?;
+    let version = exchange(&app, Duration::ZERO)?.ok_or("There is no new version")?;
     let answer = Command::new(app.join(COMMAND_LINE))
         .arg("--version")
         .output();
@@ -107,11 +82,14 @@ pub fn install_here() -> Result<String> {
 }
 
 /// Gives the version that is in place now. The old app then lies in the
-/// folder of the new one.
-fn exchange(app: &Path, wait: Duration) -> Result<String> {
-    let version = ready().ok_or("There is no new version")?;
+/// folder of the new one. `None` if somebody has installed it already.
+fn exchange(app: &Path, wait: Duration) -> Result<Option<String>> {
     // Until the exchange is done, no window opens and no other one begins.
     let _turn = state::without_windows(wait)?;
+    // Not before: it can have been installed while this waited.
+    let Some(version) = ready() else {
+        return Ok(None);
+    };
     client::engines::end()?;
     let new = waiting()?;
     // Somebody could have changed it since the download.
@@ -120,7 +98,7 @@ fn exchange(app: &Path, wait: Duration) -> Result<String> {
         return Err(why);
     }
     swap(&new, app).map_err(|error| format!("The app cannot be replaced: {error}"))?;
-    Ok(version)
+    Ok(Some(version))
 }
 
 /// In one step, so that there always is a whole app.
@@ -160,7 +138,7 @@ pub fn opened() {
 }
 
 /// The process that it gives ends together with the app.
-fn open(app: &Path, folder: Option<&OsString>) -> io::Result<Child> {
+pub(crate) fn open(app: &Path, folder: Option<&OsString>) -> io::Result<Child> {
     let mut command = Command::new("/usr/bin/open");
     command.args(["-n", "-W"]);
     // `open` gives the app none of the variables of this program.
