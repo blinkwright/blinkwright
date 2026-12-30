@@ -6,7 +6,7 @@ Blinkwright is a development preview. This page tells what was tried, what comes
 
 All checks of `blinkwright test-board` that suit the board passed. One of them often fails with the ESP32-C6: connected again at once after a restart, Blinkwright sometimes cannot read its flash for some seconds. The [known problems](#chips-and-probes) tell more.
 
-Fifteen checks are new: from `steps` to `saved-state` in [hardware.md](hardware.md), as far as the older results there lack them. They ran on the two ESP32 boards, the NUCLEO-F401RE, the NUCLEO-C5A3ZG and the emulated chip so far, not yet on the others.
+Fifteen checks are new: from `steps` to `saved-state` in [hardware.md](hardware.md), as far as the older results there lack them. They ran on the two ESP32 boards, the NUCLEO-F401RE, NUCLEO-F446RE and NUCLEO-C5A3ZG, the nRF52-DK and the emulated chip so far, not yet on the others.
 
 | Board | Probe | Also tried |
 | --- | --- | --- |
@@ -79,7 +79,7 @@ On a Raspberry Pi 4 with 2 GB and Raspberry Pi OS, made from Debian 13:
 - The package installs and its window opens with the graphics card of the Pi. A new project was created, built and debugged with the emulated chip. The window took about 180 MB of memory. It needs 960 × 600 points, more than a small touch screen of 800 × 480 has.
 - Blinkwright installed the Arm GNU compiler, CMake, Ninja and clangd, this one with its button and the password.
 - STM32CubeProgrammer 2.24.0 of ST and the J-Link software 10.16 for Linux on Arm are found and work.
-- A NUCLEO-F401RE and an nRF54L15-DK, also both at once. The Live Watch got about 1000 samples in a second. The timeline of the NUCLEO-F401RE had up to 2075 gaps among about 10000 events, and the reason is not known.
+- A NUCLEO-F401RE and an nRF54L15-DK, also both at once. The Live Watch got about 1000 samples in a second. The timeline of the NUCLEO-F401RE had up to 2075 gaps among about 10000 events, and as many on a Mac. With the J-Link of a NUCLEO-F446RE there were 22. The reason is not known.
 - Blinkwright installed the nRF Connect SDK 3.4.3, ESP-IDF, the Pico SDK and LLVM. The program for the nRF54L15-DK was built there, in about two and a half minutes the first time, and passed the checks of `test-board`.
 - The program for an Adafruit ESP32-C6 Feather was built with ESP-IDF 6.1.1, in about eight minutes the first time, and passed the checks of `test-board` over the USB of the chip.
 - A new project for the Raspberry Pi Pico was built in 14 seconds, written over USB without a button, and its text was read over the serial port. With an external J-Link, the Pico passed the checks of `test-board`, with both cores.
