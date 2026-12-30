@@ -3584,18 +3584,17 @@ fn the_terminal_gets_all_keys(cx: &mut TestAppContext) {
         text(w, cx).lines().any(|line| line.contains("42in "))
     });
     // Outside of macOS, the component library copies with Ctrl-C everywhere.
-    let (long, after) = if cfg!(windows) {
-        (
-            "set /a 1+1 & echo begun & ping -n 100 127.0.0.1 >nul",
-            "set /a 50+3 & echo stopped",
-        )
+    // What waits tells itself that it has begun. If the shell did, Ctrl-C could
+    // come before that program, which then runs on.
+    let (long, begun, after) = if cfg!(windows) {
+        // In each language, only an answer has a colon behind the address.
+        let long = "ping -n 100 127.0.0.1";
+        (long, "127.0.0.1:", "set /a 50+3 & echo stopped")
     } else {
-        // What waits tells itself that it has begun. If the shell did, Ctrl-C
-        // could come before `sleep`, which then runs on.
         let long = "sh -c 'echo $((1+1))begun; exec sleep 100'";
-        (long, "echo $((50+3))stopped")
+        (long, "2begun", "echo $((50+3))stopped")
     };
-    for (typed, seen) in [(long, "2begun"), (after, "53stopped")] {
+    for (typed, seen) in [(long, begun), (after, "53stopped")] {
         cx.simulate_input(typed);
         cx.simulate_keystrokes("enter");
         wait(&workbench, &mut cx, seen, |w, cx| {

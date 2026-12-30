@@ -30,4 +30,4 @@ For what starts programs, writes files, or behaves differently on each system.
 
 - Disks of macOS and Windows find `Src/main.c` also as `src/main.c`, so `is_file` says yes to a name that the compiler never uses. The editor then has the same file twice. Look for files with a fixed name through `as_named` in `apps/gui/src/files.rs`.
 - What a script starts with `nohup` or `&` ignores Ctrl-C, and passes that on to each shell and program below it. A trial of the terminal then fails for that reason alone: start the window with `env --default-signal=INT,QUIT`.
-- After `echo ready; sleep 100`, a shell writes `ready` before `sleep` runs, and loses a Ctrl-C that comes in between. A test that presses it at once passes only while something else is slow. Let the program that waits write the text: `sh -c 'echo ready; exec sleep 100'`.
+- After `echo ready; sleep 100`, a shell writes `ready` before `sleep` runs, and loses a Ctrl-C that comes in between. A test that presses it at once passes only while something else is slow. Let the program that waits write the text: `sh -c 'echo ready; exec sleep 100'`. On Windows, wait for the first answer of `ping`.
