@@ -35,7 +35,7 @@ Without `--record`, the exit code tells whether a check failed, for automated te
 | `stm32-stlink-onboard` | STM32 | ST-LINK/V2-1 or V3 of a Nucleo or Discovery board | Only USB | ● all passed, 2026-12-30 |
 | `nrf52-jlink` | nRF52 | J-Link, also the one of a Nordic DK | Only USB with a DK. Otherwise SWDIO, SWCLK, GND and VTref | ● all passed, 2026-12-30 |
 | `nrf52-stlink` | nRF52 | ST-LINK | SWDIO, SWCLK, GND and VDD | Not tested yet |
-| `nrf54-jlink` | nRF54L | The J-Link of a Nordic DK | Only USB | ● all passed, 2026-12-29 |
+| `nrf54-jlink` | nRF54L | The J-Link of a Nordic DK | Only USB | ● all passed, 2026-12-30 |
 | `nrf91-jlink` | nRF91 | The J-Link of a Nordic DK | Only USB | Not tested yet |
 | `rp2040-jlink` | RP2040 | J-Link | SWDIO, SWCLK and GND at the three pins DEBUG, and VTref at 3V3 (pin 36). The board needs USB for its power. For the serial port, pin 17 of the J-Link at GP0 and pin 5 at GP1 | ● all passed, 2026-12-29 |
 | `esp32-usb` | ESP32-C3, C5, C6, C61, H2, P4, S3 | Built into the chip | A USB cable at the port marked USB, not UART or COM | ✗ 1 failed, 2026-12-30 |
@@ -125,6 +125,18 @@ No result has these yet: `unplug-probe`, `power-off`, `sleep`, `crash`, `serial`
 ## Results
 
 ● passed, ✗ failed, – not possible with this chip, probe or program
+
+### nRF54L15-DK, 2026-12-30
+
+`nrf54-jlink` · nRF54L15_M33 · J-Link, SEGGER library 10.14 at 4000 kHz, 3300 mV · version 0.6.0+56, commit f1ce2de with changes · macos aarch64
+
+● program · ● verify · ● registers · ● memory · ● step · ● stack · ● breakpoint · ● steps · ● locals · ● live · – live-pace · ● live-memory · ● expressions · ● watchpoint · ● busy-breakpoint · ● conditions · ● messages · ● places · – many-breakpoints · ● halt · – memory-tools · ● stack-use · ● assembly · ● threads · – cores · ● peripherals · – peripheral-edit · – options · – swo · – accesses · – timeline · – restart · ● origin · – log · – semihosting · ● saved-state · ● fault · ● reset · – start-breakpoint · ● start-memory · ● attach · – swo-left · ● attach-memory · – serial-reset
+
+### STM32F746G-DISCO, 2026-12-30
+
+`stm32-stlink-onboard` · STM32F746NG · ST-LINK/V2-1, ST-LINK/V2-1, firmware J48 at 4000 kHz, 3228 mV · version 0.6.0+56, commit 1d020b7 · macos aarch64
+
+● program · ● verify · ● registers · ● memory · ● step · ● stack · ● breakpoint · ● steps · ● locals · ● live · – live-pace · ● live-memory · ● expressions · ● watchpoint · ● busy-breakpoint · ● conditions · ● messages · ● places · – many-breakpoints · ● halt · ● memory-tools · ● stack-use · ● assembly · – threads · – cores · ● peripherals · ● peripheral-edit · ● options · ● swo · ● accesses · ● timeline · – restart · ● origin · ● log · ● semihosting · ● saved-state · ● fault · ● reset · – start-breakpoint · ● start-memory · ● attach · ● swo-left · ● attach-memory · – serial-reset
 
 ### NUCLEO-F446RE, 2026-12-30
 

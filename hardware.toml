@@ -2011,3 +2011,55 @@ restart = "only for ESP32 so far"
 serial-reset = "only for the USB port of an ESP32"
 start-breakpoint = "only for ESP32 so far"
 threads = "the program has no threads"
+
+[[result]]
+setup = "stm32-stlink-onboard"
+board = "STM32F746G-DISCO"
+date = "2026-12-30"
+version = "0.6.0+56"
+commit = "1d020b7"
+computer = "macos aarch64"
+chip = "STM32F746NG"
+probe = "ST-LINK/V2-1, ST-LINK/V2-1, firmware J48"
+speed_khz = 4000
+voltage_mv = 3228
+passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoint", "steps", "locals", "live", "live-memory", "expressions", "watchpoint", "busy-breakpoint", "conditions", "messages", "places", "halt", "memory-tools", "stack-use", "assembly", "peripherals", "peripheral-edit", "options", "swo", "accesses", "timeline", "origin", "log", "semihosting", "saved-state", "fault", "reset", "start-memory", "swo-left", "attach-memory", "attach"]
+
+[result.skipped]
+cores = "only one core is debugged"
+live-pace = "only a program with FreeRTOS tells it"
+many-breakpoints = "only for ESP32 so far"
+restart = "only for ESP32 so far"
+serial-reset = "only for the USB port of an ESP32"
+start-breakpoint = "only for ESP32 so far"
+threads = "the program has no threads"
+
+[[result]]
+setup = "nrf54-jlink"
+board = "nRF54L15-DK"
+date = "2026-12-30"
+version = "0.6.0+56"
+commit = "f1ce2de with changes"
+computer = "macos aarch64"
+chip = "nRF54L15_M33"
+probe = "J-Link, SEGGER library 10.14"
+speed_khz = 4000
+voltage_mv = 3300
+passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoint", "steps", "locals", "live", "live-memory", "expressions", "watchpoint", "busy-breakpoint", "conditions", "messages", "places", "halt", "stack-use", "assembly", "threads", "peripherals", "origin", "saved-state", "fault", "reset", "start-memory", "attach-memory", "attach"]
+
+[result.skipped]
+accesses = "not with this chip and probe"
+cores = "only one core is debugged"
+live-pace = "only a program with FreeRTOS tells it"
+log = "the program does not use RTT"
+many-breakpoints = "only for ESP32 so far"
+memory-tools = "the stack is nearly full or not known"
+options = "only real STM32 chips have them"
+peripheral-edit = "no register is known here that can be changed without harm"
+restart = "only for ESP32 so far"
+semihosting = "the program has no `semihosting_now`"
+serial-reset = "only for the USB port of an ESP32"
+start-breakpoint = "only for ESP32 so far"
+swo = "not with this chip and probe"
+swo-left = "not with this chip and probe"
+timeline = "not with this chip and probe"

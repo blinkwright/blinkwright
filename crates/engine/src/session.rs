@@ -896,11 +896,18 @@ impl Session {
 
     pub fn measure_stack(&mut self, program: &Program) -> Result<StackUse> {
         self.need_halt()?;
-        // FreeRTOS of an ESP32 has filled the stacks of its tasks by itself.
-        if self.core.architecture == Architecture::Arm {
-            self.painted = Some(stack::paint(program, &mut self.core)?);
+        // This is the stack of `main` and of the interrupts. Zephyr and FreeRTOS
+        // of an ESP32 have filled those of their threads by themselves.
+        let painted = if self.core.architecture == Architecture::Arm {
+            stack::paint(program, &mut self.core).map(|painted| self.painted = Some(painted))
+        } else {
+            Ok(())
+        };
+        let stack = self.stack_use(program, false)?;
+        if stack.thread.is_none() || stack.highest.is_none() {
+            painted?;
         }
-        self.stack_use(program, false)
+        Ok(stack)
     }
 
     pub fn registers(&mut self) -> Result<Vec<api::RegisterValue>> {
