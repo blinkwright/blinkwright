@@ -5,14 +5,14 @@
 //! would get its default, which halts too.
 
 use std::{
-    collections::VecDeque,
     io::{self, BufRead, BufReader, ErrorKind, Read, Write},
     net::{TcpListener, TcpStream},
     path::Path,
     process::ChildStderr,
     sync::{
-        Arc, Mutex,
+        Arc,
         atomic::{AtomicBool, Ordering},
+        mpsc::{Receiver, Sender, channel},
     },
     thread,
     time::{Duration, Instant},
@@ -26,8 +26,6 @@ const START: Duration = Duration::from_secs(15);
 const ANSWER: Duration = Duration::from_secs(20);
 /// Ends each command and each answer.
 const END: u8 = 0x1A;
-/// So many of the last messages are kept, to explain an error.
-const MESSAGES: usize = 40;
 /// Commands that change nothing.
 const READS: [&str; 3] = ["read_memory", "get_reg", "[target current] arp_poll"];
 /// What it says when the USB port of the chip has lost data.
@@ -36,11 +34,12 @@ const LOST: [&str; 2] = ["libusb_bulk", "missing data from bitq"];
 /// Xtensa cores.
 const RESETS: [&str; 2] = ["unexpectedly reset", "Core was reset"];
 
-type Messages = Arc<Mutex<VecDeque<String>>>;
-
 pub struct OpenOcd {
     stream: TcpStream,
-    messages: Messages,
+    /// What it reports, line by line.
+    messages: Receiver<String>,
+    /// What it reported about the last command that failed.
+    told: Vec<String>,
     was_reset: Arc<AtomicBool>,
     /// Of the last command.
     number: u32,
@@ -72,11 +71,11 @@ impl OpenOcd {
         ));
         let mut process = Process::start(program, &all)
             .map_err(|error| Error::VendorLibrary(format!("cannot start OpenOCD: {error}")))?;
-        let messages = Messages::default();
+        let (sender, messages) = channel();
         let was_reset = Arc::<AtomicBool>::default();
         if let Some(output) = process.messages() {
-            let (messages, was_reset) = (messages.clone(), was_reset.clone());
-            thread::spawn(move || collect(output, &messages, &was_reset));
+            let was_reset = was_reset.clone();
+            thread::spawn(move || collect(output, &sender, &was_reset));
         }
         let start = Instant::now();
         // It listens only after it has found the chip.
@@ -84,32 +83,35 @@ impl OpenOcd {
             match TcpStream::connect(("127.0.0.1", port)) {
                 Ok(stream) => break stream,
                 Err(_) if !process.is_running() => {
-                    // The last messages may still be on their way.
-                    thread::sleep(Duration::from_millis(50));
-                    return Err(failure(&messages, "OpenOCD has ended"));
+                    let told = until(&messages, None);
+                    return Err(failure(&told, "OpenOCD has ended"));
                 }
                 Err(_) if start.elapsed() > START => {
-                    return Err(failure(&messages, "OpenOCD does not answer"));
+                    let told: Vec<_> = messages.try_iter().collect();
+                    return Err(failure(&told, "OpenOCD does not answer"));
                 }
                 Err(_) => thread::sleep(Duration::from_millis(20)),
             }
         };
-        // It listens also when it has not found the chip.
-        let known = hint(lock(&messages).iter().map(String::as_str));
-        if let Some(hint) = known {
-            return Err(Error::Target(hint.into()));
-        }
         stream.set_nodelay(true).map_err(connection)?;
-        let version = lock(&messages).front().cloned().unwrap_or_default();
-        Ok(Self {
+        let mut openocd = Self {
             stream,
             messages,
+            told: Vec::new(),
             was_reset,
             number: 0,
-            version,
+            version: String::new(),
             gdb_port,
             process,
-        })
+        };
+        openocd.ask(&format!("echo {{{}}}", mark(1)), ANSWER)?;
+        let told = until(&openocd.messages, Some(1));
+        // It listens also when it has not found the chip.
+        if let Some(hint) = hint(told.iter().map(String::as_str)) {
+            return Err(Error::Target(hint.into()));
+        }
+        openocd.version = told.into_iter().next().unwrap_or_default();
+        Ok(openocd)
     }
 
     /// Whether the chip was reset since the last question.
@@ -133,18 +135,23 @@ impl OpenOcd {
     }
 
     fn lost_data(&self) -> bool {
-        let messages = lock(&self.messages);
-        let mut lines = messages.iter();
+        let mut lines = self.told.iter();
         lines.any(|line| LOST.iter().any(|text| line.contains(text)))
     }
 
     fn run_once(&mut self, command: &str, time: Duration) -> Result<String> {
-        lock(&self.messages).clear();
+        self.messages.try_iter().for_each(drop);
+        self.ask(command, time)
+    }
+
+    fn ask(&mut self, command: &str, time: Duration) -> Result<String> {
         self.number = self.number.wrapping_add(1);
         let number = self.number;
         // The answer alone does not tell whether it is an error.
         let text = format!(
-            "if {{[catch {{{command}}} r]}} {{concat {number} ! $r}} {{concat {number} = $r}}"
+            "if {{[catch {{{command}}} r]}} {{echo {{{}}}; concat {number} ! $r}} \
+             {{concat {number} = $r}}",
+            mark(number)
         );
         let mut text = text.into_bytes();
         text.push(END);
@@ -152,19 +159,41 @@ impl OpenOcd {
         self.stream
             .set_read_timeout(Some(time))
             .map_err(connection)?;
-        match receive(&mut self.stream, number) {
-            Ok(Ok(result)) => Ok(result),
-            Ok(Err(why)) => Err(failure(&self.messages, &why)),
-            Err(error) if error.kind() == ErrorKind::InvalidData => Err(connection(error)),
-            Err(error) if error.kind() == ErrorKind::UnexpectedEof => {
-                Err(failure(&self.messages, "OpenOCD has ended"))
+        let why = match receive(&mut self.stream, number) {
+            Ok(Ok(result)) => return Ok(result),
+            Ok(Err(why)) => {
+                self.told = until(&self.messages, Some(number));
+                why
             }
-            Err(_) if !self.process.is_running() => {
-                Err(failure(&self.messages, "OpenOCD has ended"))
+            Err(error) if error.kind() == ErrorKind::InvalidData => return Err(connection(error)),
+            Err(error)
+                if error.kind() == ErrorKind::UnexpectedEof || !self.process.is_running() =>
+            {
+                self.told = until(&self.messages, None);
+                "OpenOCD has ended".into()
             }
-            Err(_) => Err(failure(&self.messages, "OpenOCD does not answer")),
-        }
+            Err(_) => {
+                self.told = self.messages.try_iter().collect();
+                "OpenOCD does not answer".into()
+            }
+        };
+        Err(failure(&self.told, &why))
     }
+}
+
+/// What OpenOCD writes behind its messages about a command, so that all of them
+/// are read, also if this computer is busy.
+fn mark(number: u32) -> String {
+    format!("blinkwright {number}")
+}
+
+/// The messages before the mark with this number, or all until OpenOCD ends.
+fn until(messages: &Receiver<String>, number: Option<u32>) -> Vec<String> {
+    let mark = number.map(mark);
+    let next = || messages.recv_timeout(ANSWER).ok();
+    std::iter::from_fn(next)
+        .take_while(|line| Some(line) != mark.as_ref())
+        .collect()
 }
 
 /// The result or the error of the command with this number. Answers to earlier
@@ -218,11 +247,7 @@ fn free_port() -> Result<u16> {
         .map_err(connection)
 }
 
-fn lock(messages: &Messages) -> std::sync::MutexGuard<'_, VecDeque<String>> {
-    messages.lock().unwrap_or_else(|broken| broken.into_inner())
-}
-
-fn collect(output: ChildStderr, messages: &Messages, was_reset: &AtomicBool) {
+fn collect(output: ChildStderr, messages: &Sender<String>, was_reset: &AtomicBool) {
     for line in BufReader::new(output)
         .split(b'\n')
         .map_while(|line| line.ok())
@@ -231,11 +256,8 @@ fn collect(output: ChildStderr, messages: &Messages, was_reset: &AtomicBool) {
         if RESETS.iter().any(|text| line.contains(text)) {
             was_reset.store(true, Ordering::Relaxed);
         }
-        let mut messages = lock(messages);
-        if messages.len() == MESSAGES {
-            messages.pop_front();
-        }
-        messages.push_back(line);
+        // Go on reading also if nobody wants them any more, or OpenOCD stops.
+        messages.send(line).ok();
     }
 }
 
@@ -244,8 +266,7 @@ fn connection(error: impl std::fmt::Display) -> Error {
 }
 
 /// OpenOCD explains most errors only in its messages.
-fn failure(messages: &Messages, why: &str) -> Error {
-    let messages = lock(messages);
+fn failure(messages: &[String], why: &str) -> Error {
     explain(messages.iter().map(String::as_str), why)
 }
 
@@ -253,6 +274,14 @@ fn failure(messages: &Messages, why: &str) -> Error {
 const JLINK_DRIVER: &str = "Windows uses SEGGER's own driver for this J-Link, and OpenOCD needs \
     WinUSB. In SEGGER's J-Link Configurator, right-click the J-Link, choose Configure and set USB \
     Driver (Windows) to WinUSB. Then connect the J-Link again";
+
+/// macOS says the same if another program has the probe.
+const NO_ACCESS: &str = if cfg!(target_os = "linux") {
+    "this user may not open the USB device. Install the rules for probes in Settings → Tools, or with \
+     `blinkwright install probe-rules`"
+} else {
+    "another program uses this probe. Close it, and connect again"
+};
 
 /// Messages that stand for a common mistake, and what to do about it.
 const HINTS: [(&str, &str); 7] = [
@@ -274,10 +303,7 @@ const HINTS: [(&str, &str); 7] = [
          Otherwise connect the cable to the port marked USB, not UART or COM. On Windows, install \
          Espressif's driver",
     ),
-    (
-        "LIBUSB_ERROR_ACCESS",
-        "this user may not open the USB device. Install the udev rules of OpenOCD",
-    ),
+    ("LIBUSB_ERROR_ACCESS", NO_ACCESS),
     (
         "all ones",
         "the chip does not answer. Check the power and the JTAG wires",
