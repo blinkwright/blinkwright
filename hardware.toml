@@ -2120,3 +2120,29 @@ start-breakpoint = "only for ESP32 so far"
 swo = "not with this chip and probe"
 swo-left = "not with this chip and probe"
 timeline = "not with this chip and probe"
+
+[[result]]
+setup = "rp2040-jlink"
+board = "Raspberry Pi Pico"
+date = "2026-12-30"
+version = "0.6.0+56"
+commit = "35e03be"
+computer = "macos aarch64"
+chip = "RP2040_M0_0"
+probe = "J-Link, SEGGER library 10.14"
+speed_khz = 4000
+voltage_mv = 3257
+passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoint", "steps", "locals", "live", "live-memory", "expressions", "watchpoint", "busy-breakpoint", "conditions", "messages", "places", "halt", "memory-tools", "stack-use", "assembly", "cores", "peripherals", "peripheral-edit", "origin", "log", "semihosting", "saved-state", "fault", "reset", "start-memory", "attach-memory", "attach", "find-target"]
+
+[result.skipped]
+accesses = "not with this chip and probe"
+live-pace = "only a program with FreeRTOS tells it"
+many-breakpoints = "only for ESP32 so far"
+options = "only real STM32 chips have them"
+restart = "only for ESP32 so far"
+serial-reset = "only for the USB port of an ESP32"
+start-breakpoint = "only for ESP32 so far"
+swo = "not with this chip and probe"
+swo-left = "not with this chip and probe"
+threads = "the program has no threads"
+timeline = "not with this chip and probe"
