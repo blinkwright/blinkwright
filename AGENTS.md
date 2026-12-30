@@ -79,7 +79,7 @@ Before you try things on a chip, read its reference manual and its errata sheet.
 ## Rules for the code
 
 - The engine owns the chip. The window, the command line and the MCP server only send requests and follow events. Replies and events can arrive in either order.
-- A new request goes into `requests!` in `crates/api`, and is answered in `crates/engine/src/worker.rs`. Raise the number in `VERSION` of `crates/api` when the protocol changes.
+- A new request goes into `requests!` in `crates/api`, and gets its line in the table of `crates/engine/src/worker/answer.rs`. What it does is a function in the file of its topic beside it. Raise the number in `VERSION` of `crates/api` when the protocol changes.
 - Code for one vendor stays in its `probe-*` crate. `crates/probe` has what all share.
 - Short functions, clear names, few comments that say why. No warnings. `unsafe` only for vendor libraries and where the standard library lacks a system call, with a reason.
 - Nothing may be right only because something else takes long enough. Wait for a condition that the chip or the program tells, and take a time only as the limit after which an error is shown. What works on a fast computer must work on a slow one, and on each system.
