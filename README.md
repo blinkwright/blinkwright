@@ -221,7 +221,7 @@ cargo xtask check
 
 Update generated feature pages with `cargo xtask features` after changing `features.toml`. For physical validation, follow the [hardware test procedure](docs/hardware.md), which records the exact board, probe and passed checks. Hardware evidence must be reviewed before promoting a feature to done.
 
-Build outputs and caches are local development artifacts. Cargo's `target/` and firmware build directories are excluded by `.gitignore`. The source and test fixtures belong in version control. To reclaim Rust build space when needed, run `cargo clean` from the workspace. Firmware examples can be rebuilt separately.
+Build outputs and caches are local development artifacts. Cargo's `target/` and firmware build directories are excluded by `.gitignore`. The source and test fixtures belong in version control. To reclaim Rust build space when needed, run `cargo xtask clean` from the workspace. Firmware examples can be rebuilt separately.
 
 ### Further reading
 

@@ -21,7 +21,7 @@ name = "Editor"
 goal = "Write and navigate firmware without needing another editor."
 work = [
   "Try **New Window** with two boards on Windows and Linux.",
-  "Look at the menus and at everyday editing on a computer with Linux of its own. So far only a virtual machine was used.",
+  "Look at the menus and at everyday editing on a computer with Linux and an Intel or AMD processor. So far a virtual machine and a Raspberry Pi were used.",
   "Names for screen readers on all buttons and fields.",
 ]
 
@@ -104,7 +104,7 @@ id = "updates"
 name = "Automatic updates"
 goal = "Keep the IDE, command line and engine on the same version without interrupting work."
 work = [
-  "Try updates on Windows and Linux from one release to the next.",
+  "Try updates from one release to the next on Linux with an Intel or AMD processor.",
   "Offer previews by choice.",
 ]
 

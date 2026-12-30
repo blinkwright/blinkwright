@@ -81,7 +81,7 @@ The words are those that other programs use. *Stage* and *stash* are explained w
 ### Work is never lost
 
 - Unsaved tabs are saved, or the user is asked, before a commit, a switch or a pull.
-- Discarding puts the present file into the trash first. *Undo this change* works in the editor, where it can be undone.
+- Discarding puts the present file into the trash first. *Undo the change in line …* works in the editor, where it can be undone.
 - A switch of branches with changes offers to keep them or to stash them with a clear name. The stash is offered again after coming back.
 - Pull only fast-forwards. If both sides have commits, the user chooses merge or rebase, and the choice is explained in one sentence.
 - Force push only as `--force-with-lease`, after a question that names the branch and how many commits vanish. Never for the main branch.

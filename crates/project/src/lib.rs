@@ -511,6 +511,8 @@ fn invalid(why: &str) -> io::Error {
 
 #[cfg(test)]
 pub(crate) mod tests {
+    use std::collections::BTreeSet;
+
     use super::*;
 
     pub fn folder(name: &str) -> PathBuf {
@@ -558,6 +560,35 @@ pub(crate) mod tests {
         project.save(&folder).unwrap();
         assert_eq!(Project::load(&folder).unwrap(), project);
         fs::remove_dir_all(folder).unwrap();
+    }
+
+    /// All names in a file, such as `debug.probe`.
+    fn names(table: &toml::Table, before: &str, found: &mut BTreeSet<String>) {
+        for (name, value) in table {
+            let name = format!("{before}{name}");
+            let inside = match value {
+                toml::Value::Table(table) => Some(table),
+                toml::Value::Array(list) => list.first().and_then(toml::Value::as_table),
+                _ => None,
+            };
+            match inside {
+                Some(table) => names(table, &format!("{name}."), found),
+                None => drop(found.insert(name)),
+            }
+        }
+    }
+
+    #[test]
+    fn every_entry_stands_in_the_documents() {
+        let page = include_str!("../../../docs/commands.md").replace("\r\n", "\n");
+        let (_, text) = page.split_once("\n## The project file\n").unwrap();
+        let example = text.split("```").nth(1).unwrap();
+        let example = example.strip_prefix("toml\n").unwrap();
+        let project: Project = toml::from_str(example).unwrap();
+        let [mut named, mut real] = [BTreeSet::new(), BTreeSet::new()];
+        names(&toml::from_str(example).unwrap(), "", &mut named);
+        names(&toml::Table::try_from(&project).unwrap(), "", &mut real);
+        assert_eq!(named, real, "the example in docs/commands.md");
     }
 
     #[test]

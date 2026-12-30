@@ -35,7 +35,7 @@ An nRF52-DK and a NUCLEO-C5A3ZG were debugged at the same time in [two windows](
 
 Windows 11, without the rights of an administrator.
 
-- The tests of the workspace, the window, and all boards of the table but the ESP32 Feather.
+- The tests of the workspace, the window, and all boards of the table but the NUCLEO-C5A3ZG, of which only a program was debugged, and the ESP32 Feather.
 - The window by hand, on a NUCLEO-F401RE and an nRF54L15-DK: a new project, its first build, upload, debugging, plots, the timeline, memory, peripherals, the serial port, search, Git, the terminal, the settings and the emulated chip. With Blinkwright started twice, both were debugged at the same time.
 - The [installer](decisions.md#29-the-packages-for-windows-and-linux): it installs, installs over itself, refuses while the window is open, and leaves nothing behind. What it installed passed the checks of `test-board` on a NUCLEO-F401RE, a NUCLEO-F446RE, an nRF54L15-DK and an ESP32-C6 Feather.
 - Version 0.1.0 tells about newer ones on the command line. The installer of 0.2.0 replaced 0.1.0, that of 0.3.0 replaced 0.2.0, and that of 0.3.1 replaced 0.3.0 without its window, as an update starts it. The settings stayed, and 0.3.1 opened. What 0.3.0 installed passed the checks of `test-board` on an ESP32-C6 Feather and an nRF54L15-DK.
@@ -54,7 +54,7 @@ Windows 11, without the rights of an administrator.
 
 ## Tried on Linux
 
-Ubuntu 24.04 with GNOME, **only in a virtual machine**.
+Ubuntu 24.04 with GNOME, **only in a virtual machine**. A real computer with Linux was only the [Raspberry Pi](#linux-on-arm).
 
 - The tests of the workspace, the window, and the NUCLEO-F446RE and NUCLEO-F031K6.
 - The window, with the mouse and the keyboard, on an nRF54L15-DK and a NUCLEO-F401RE: a new project, the editor, Git, build, upload, the debugger, SWO and the serial port, also with both boards in two windows at once. The USB of the virtual machine is slow: the Live Watch got 80 to 200 samples in a second instead of about 1000, a breakpoint with a condition took about 0.4 s each time it was passed, and SWO lost data, so the times of interrupts can be wrong.
@@ -140,7 +140,7 @@ The [roadmap](roadmap.md) has the work that is left, step by step. The nearest:
 - On a Mac with Apple Silicon, QEMU 10.2.2 and 11.0.0 stop for good at the first data breakpoint. Install 11.1 or later.
 - QEMU before 11.2 sometimes reports a step that it has not made, if the computer is busy. A breakpoint of an emulated chip then counts twice.
 - After you halt an emulated chip, it can stand one instruction behind an access to a variable that you watch, and call it the reason of the halt.
-- A build for an ESP32 ends with "SDK discovery timed out" if the search for ESP-IDF takes more than 45 seconds. Build again.
+- A build for an ESP32 ends with "SDK discovery timed out" if the search for ESP-IDF takes more than 30 seconds. Build again.
 - The installation of Zephyr on Windows failed once with `PermissionError`, while other programs used the computer. The second one worked.
 - Messages of the Windows shell with accents have wrong letters in the output of a build.
 - `blinkwright doctor` tells no version of STM32CubeMX on Windows and Linux.

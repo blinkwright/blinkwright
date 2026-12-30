@@ -21,13 +21,16 @@ Each entry says when it was decided, or that it is still **Open**.
 
 **Decided, 18 December 2026.** Use official vendor software where possible and as few external projects as possible. probe-rs is not used.
 
-| Job | J-Link | ST-LINK/V2, V2-1 and V3 |
-| --- | --- | --- |
-| Run control, registers, live memory, SWO | SEGGER library | Our own USB driver |
-| Flash, erase, protection | SEGGER library | ST's STM32CubeProgrammer |
-| Option bytes, see [decision 44](#44-option-bytes-only-by-sts-program) | ST's STM32CubeProgrammer | ST's STM32CubeProgrammer |
+| Job | J-Link | ST-LINK/V2, V2-1 and V3 | ESP32 chips |
+| --- | --- | --- | --- |
+| Run control, registers, live memory | SEGGER library | Our own USB driver | Espressif's OpenOCD |
+| SWO | SEGGER library | Our own USB driver | The chips have none |
+| Flash, erase, protection | SEGGER library | ST's STM32CubeProgrammer | Espressif's OpenOCD |
+| Option bytes, see [decision 44](#44-option-bytes-only-by-sts-program) | ST's STM32CubeProgrammer | ST's STM32CubeProgrammer | The chips have none |
 
-ST's official programming API has no halt, step, breakpoint, register or SWO function, so it cannot drive a debugger alone. See [research](research.md#official-st-link-software).
+ST's official programming API has no halt, step, breakpoint, register or SWO function, so it cannot drive a debugger alone. See [research](research.md#official-st-link-software). Our driver for the ST-LINK is therefore the exception and not the example: no other probe gets one while its manufacturer offers a way to debug.
+
+Espressif offers its debugger as [OpenOCD](https://github.com/espressif/openocd-esp32), which comes with ESP-IDF. It knows the USB debugger inside the newer chips, ESP-Prog and J-Link, both kinds of cores, and how each chip writes its flash. A driver of our own would have to do all that again. The price is a program between us and the chip, whose errors are ours to find but [not to go around](#57-no-code-around-the-errors-of-others), and one version of it with each ESP-IDF.
 
 Vendor libraries are loaded from the user's installation, never bundled. Only the matching `probe-*` crate depends on them.
 
@@ -40,7 +43,7 @@ Our driver shares an ST-LINK with ST's programs through ST's `stlink-server`. It
 A working prototype in `apps/gui` confirmed the choice on macOS, see [architecture](architecture.md#10-performance-targets) for the measurements.
 
 - **Accepted risk:** GPUI is pre-1.0, so updates can break our code. Versions are pinned exactly, and the GUI holds no debug logic, so it can be replaced.
-- **Since then** it was used on Windows 11 and in a virtual machine with Ubuntu too. A computer with Linux of its own is still to be tried.
+- **Since then** it was also used on Windows 11, in a virtual machine with Ubuntu and on a Raspberry Pi 4. A computer with Linux and an Intel or AMD processor is still to be tried.
 
 egui was rejected because it has no complete code editor. Slint was rejected because we would have to build the code editor ourselves.
 

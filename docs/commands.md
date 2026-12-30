@@ -1,6 +1,17 @@
-# Command line and MCP
+# Using Blinkwright
 
-Both share an engine. See the [hardware log](hardware.md) for the combinations exercised from the command line.
+What you can do in the window, on the command line and over MCP. All three share one engine and one session, so you can stop the chip in the window and read a variable in a terminal. What was tried on real boards stands in the [hardware log](hardware.md).
+
+| To | Read |
+| --- | --- |
+| Begin | [Open](#opening-a-project) or [create](#creating-a-project) a project, [what it needs](#what-a-project-needs), [find the board that is connected](#finding-a-target) |
+| Take over a project | [STM32CubeMX](#importing-a-cubemx-project), [STM32CubeIDE, Keil and IAR](#importing-a-project-of-another-tool), [makefiles](#projects-with-a-makefile), [VS Code](#projects-from-vs-code) |
+| Look something up | [All commands](#command-line), [the project file](#the-project-file), [the tools over MCP](#tools-over-mcp) |
+| Work with a chip family | [STM32 with ST's HAL](#any-stm32-with-sts-hal), [Zephyr and ESP32](#zephyr-and-esp32), [Raspberry Pi Pico](#raspberry-pi-pico) |
+| Build | [Profiles of Zephyr](#build-profiles-of-zephyr), [presets of CMake](#existing-cmake-build-profiles), [commands before and after](#local-build-hooks), [memory](#memory-of-a-linker-script), [static analysis](#static-analysis) |
+| Debug | [Threads](#threads), [the heap](#the-heap), [SWO](#the-swo-pin), [breakpoints](#rules-of-breakpoints), [both cores](#both-cores-of-an-rp2040), [locked chips](#locked-chips), [option bytes](#option-bytes-and-protection-of-an-stm32) |
+| Update devices | [Over the serial port or Bluetooth](#update-a-device-without-a-probe) |
+| Let an assistant help | [AI assistants](#ai-assistants) |
 
 ## Opening a project
 
@@ -24,25 +35,6 @@ The program starts with a page that has the logo, what you can do first, and the
 While the project is created, the page shows [its steps](decisions.md#53-a-new-project-shows-its-steps) and how long each took. **Details** has the output of the programs. **Stop** ends them and removes the folder that is not finished. During the first build, **Show the project** closes the page and the build goes on, and **Stop the build** keeps the project.
 
 In Edit, **Upload** saves changes, builds the project and starts the program on the chip without a debug session. It uses the same operation as `blinkwright flash`.
-
-To capture the six onboarding screens with the native renderer on macOS, use a fresh output directory. Set `BLINKWRIGHT_COMPACT=1` for the minimum window size. The run checks the wizard steps and exits without creating firmware.
-
-```sh
-out=$(mktemp -d)
-BLINKWRIGHT_CONFIG="$out/config" BLINKWRIGHT_MEASURE="$out" BLINKWRIGHT_ONBOARDING=1 cargo run -p gui --features measure -- --welcome
-```
-
-For a visual check of Edit and most settings pages, replace `BLINKWRIGHT_ONBOARDING=1` with `BLINKWRIGHT_SETTINGS=1` and `--welcome` with the path to a project. `BLINKWRIGHT_BOTH_THEMES=1` beside any of these takes each picture in the dark and in the light theme. With `BLINKWRIGHT_MENU_BAR=1` beside `BLINKWRIGHT_ONBOARDING=1`, a Mac shows the menus of Windows and Linux. `BLINKWRIGHT_EMPTY=1` with `firmware/demo` takes pictures of a project without open files, in Edit and in Debug. This mode exits without editing source files, building firmware or programming the chip. On Linux the pictures need `gnome-screenshot`, and so the desktop GNOME.
-
-For pictures of a real board, write what the window shall do into a file, and name it in `BLINKWRIGHT_SCENES`. Each line is one command, and all of them stand in `scene` in `apps/gui/src/measure.rs`. The `debug` command programs the chip of the project. A script that only takes pictures leaves an existing debug session and serial port open when it ends.
-
-```text
-debug
-run on
-wait 3
-tab Plot
-picture live-plot
-```
 
 For a board-free first run with Arm GNU, CMake, Ninja and QEMU for Arm installed, run
 
@@ -158,7 +150,7 @@ MCP has `find_cube_chips`, and `chip` in `create_project`.
 
 Add `--git` to also create a [Git repository](git.md) with a first commit. MCP `create_project` has `git` for it.
 
-MCP `create_project` accepts an optional `options` object with `release`, `analyze`, `optimization`, `defines` (array), `probe`, `drivers` and `zephyr_board`. The latter applies to the generic Zephyr starter only. Choose a board supported by the installed workspace. Name validation does not check SDK availability.
+MCP `create_project` accepts an optional `options` object with `release`, `analyze`, `optimization`, `defines` (array), `probe`, `light`, `drivers` and `zephyr_board`. The latter applies to the generic Zephyr starter only. Choose a board supported by the installed workspace. Name validation does not check SDK availability.
 
 HAL projects need the drivers of their family. The last page of a new project installs them, and so does `blinkwright install`, for example with `cube-g0` or `cube-l4`. This gets only the drivers of ST's release, a download of 1 to 9 MB, without its examples and middleware. They stay in the folder of Blinkwright, where STM32CubeMX does not see them.
 
@@ -393,7 +385,7 @@ A computer can have several copies of the Arm compiler, CMake, Ninja, clangd and
 - **Choose a file**, or **Choose a folder** for an SDK, is for a copy that is not in the list.
 - **Remove** deletes a copy of Blinkwright, after a question. An SDK has this button in its own line. If you had chosen this copy, the choice is automatic again.
 
-Zephyr and the nRF Connect SDK have no such choice, because each project names its version, see *Build and start* in the project settings.
+Zephyr and the nRF Connect SDK have no such choice, because each project names its version, see *Target* in the project settings.
 
 A choice is kept in `settings.toml` in the settings folder, where the command line reads it too. `blinkwright doctor` shows what is used:
 
@@ -461,7 +453,7 @@ blinkwright import --chip GD32L235RB --write            # if the project names o
 | Keil, IAR | The same, and in the folder `gcc` a startup file and a linker script for the free Arm GNU compiler. They have the interrupts and the memory of the project |
 | Keil, IAR with *Only debug here* | `blinkwright.toml` with the chip and the program that the other tool goes on building |
 
-No file is replaced, and nothing of the other tool is changed or started. The new `CMakeLists.txt` is separate from the old project: a file that you add later goes into both. Options that are not converted are listed under *Please check*.
+No file is replaced, and nothing of the other tool is changed or started. The new `CMakeLists.txt` is separate from the old project: a file that you add later goes into both. Options that are not converted are listed under *Look at these things after the import*.
 
 A project of Keil or IAR changes its compiler with the import, so test it again on the board. `printf` goes through the function of your program that sends each letter: `__io_putchar`, `fputc`, or `__write` of IAR. If there is none, it prints nothing. What cannot be translated is listed: compiled libraries, files in assembly, variables at fixed addresses. If the import cannot build it at all, it tells the reason, and sets only what debugging needs. If you have a licence and want to keep the other compiler:
 
@@ -543,7 +535,7 @@ The first argument to `--place` is the run region for `.data`, the second for `.
 
 ### Custom sections
 
-In a supported STM32 starter, open **Memory regions → Add section**. Choose a unique name and a destination. Copy the example declaration into the appropriate C file and adapt the type and length. Only the exact section name matches.
+In a supported STM32 starter, open **Memory regions → Add a section**. Choose a unique name and a destination. Copy the example declaration into the appropriate C file and adapt the type and length. Only the exact section name matches.
 
 ```c
 __attribute__((section(".samples"), used)) unsigned samples[32];
@@ -669,30 +661,6 @@ The bars count the union of execution ranges fully contained in each region. Ove
 
 Heap and stack counts use named sections (`.bw_heap`, `.heap`, `.Heap`, `.bw_stack`, `.stack`, `.Stack`, `.stack_dummy`). A Cube-style `._user_heap_stack` is reported separately as a combined size. A zero count means no matching bytes were found. Runtime usage and symbol-only reservations cannot be inferred from these counts.
 
-To capture the devices of a built Zephyr project, use `BLINKWRIGHT_DEVICES="uart0 spi0"` with two devices. The second one is turned on or off, but not saved. With `BLINKWRIGHT_PART="spi1 bme280"` it also connects a part, saves and builds, so use a copy of the project.
-
-To capture the build profiles of a Zephyr project, use `BLINKWRIGHT_PROFILES=nrf52833dk/nrf52833` with another board. It adds two profiles, so use a copy of the project.
-
-To capture the partitions of a built Zephyr project, use `BLINKWRIGHT_PARTITIONS=1`. Nothing is saved.
-
-To capture the programs of a Zephyr build, use `BLINKWRIGHT_IMAGES=1`. It makes a key for updates, so use a copy of the project.
-
-To capture the update of a device, use `BLINKWRIGHT_DEVICE=socket://127.0.0.1:4000` with the port of an emulated one. It is updated. Without a port, `BLINKWRIGHT_DEVICE=` prepares the project for updates, so use a copy.
-
-To capture the tests of a Zephyr project, use `BLINKWRIGHT_TESTS=1`. It runs them, and writes a first one if there is none, so use a copy of the project.
-
-To capture the arrows, the lists of functions, names and callers, and the message about long paths, use `BLINKWRIGHT_NAMES=main` with the name of a function. `BLINKWRIGHT_FIND=1` shows the frameworks and looks for the connected boards in a new project. Neither changes anything.
-
-To capture the last page of a new HAL project, use `BLINKWRIGHT_HAL=nucleo-f401re` with the name of a board. Nothing is installed.
-
-To capture the steps of a new project, use `BLINKWRIGHT_MAKING=STM32F072RBTx` with a chip of STM32CubeMX, or the name of a board. It creates the project beside the open one and builds it, so use a copy in an empty folder.
-
-To capture the version of ST's drivers, use `BLINKWRIGHT_DRIVERS=1.29.0` with another version. This changes the drivers of the project and builds it, so use a new project for it.
-
-To capture the options of a built Zephyr or ESP-IDF project, use `BLINKWRIGHT_CONFIGURE=SHELL` with the name of a switch. This turns the switch on, saves it and builds, so use a copy of the project.
-
-To capture the memory overview, forms, review and linker map with the native renderer, use the capture command above with `BLINKWRIGHT_MEMORY=1` in place of `BLINKWRIGHT_ONBOARDING=1` and the path to a built STM32 starter in place of `--welcome`. The project must contain a supported `memory.ld`, `blinkwright.toml` and `build/firmware.map`. The capture tests Escape navigation without applying a change. It also shows the build options, the build commands, the export and the firmware size, and builds the project once. `BLINKWRIGHT_NEWER_MAP` names a second map to compare with.
-
 ```sh
 blinkwright preview build/firmware.map --json
 blinkwright preview build/firmware.map --compare build/release/firmware.map
@@ -713,7 +681,7 @@ Offsets are positions in the file. ELF sections and Intel HEX records are not de
 
 Enter an exact hex pattern in the binary viewer and select **Find next** to search from the current offset. A search covers up to 16 MiB of start positions with enough lookahead to match across the boundary. Continue with the next offset to find overlapping matches or search larger files. The **Compare** control compares matching file offsets in 256-byte pages, including bytes present in only one file. Use Previous and Next to inspect further pages. MCP provides `find_binary` and `compare_binary_pages` for the same operations.
 
-Use **Open in associated application** in the file menu for .ioc, .ewp, .eww, .uvprojx and .uvmpw. Save changes first and configure the file association in your operating system. Normal clicks open text in the editor.
+The file menu opens .ioc, .ewp, .eww, .uvprojx and .uvmpw in their own application, such as **Open in STM32CubeMX**. **Open with another application** chooses one and keeps the choice. Save changes first. Without a choice, the operating system decides. Normal clicks open text in the editor.
 
 ## Finding a target
 
@@ -801,7 +769,7 @@ A project with a build command of its own knows no profiles. The command is not 
 
 ## Existing CMake build profiles
 
-The **Build** settings list visible build presets with an explicit configure preset in the project's `CMakePresets.json`. Select the desired profile and confirm the workspace-relative ELF or AXF path. The build command and program path are saved together. The suggested path uses the current image name and a literal preset binary directory when known. A profile with a nested output directory cannot reuse the parent profile's image, and the parent profile cannot use an image from that nested directory.
+*Project settings → Build and start* lists visible build presets with an explicit configure preset in the project's `CMakePresets.json`. Select the desired profile and confirm the workspace-relative ELF or AXF path. The build command and program path are saved together. The suggested path uses the current image name and a literal preset binary directory when known. A profile with a nested output directory cannot reuse the parent profile's image, and the parent profile cannot use an image from that nested directory.
 
 ```sh
 blinkwright profiles --json
@@ -830,7 +798,7 @@ blinkwright analyze src/motor.c     # only these
 
 **Problems → MISRA C**, **Project → Check MISRA C Rules**, `blinkwright analyze --misra` and MCP `analyze_code` with `misra` check rules of MISRA C with [Cppcheck](https://cppcheck.sourceforge.io) (`brew install cppcheck`). It needs version 2.18 or later: 2.19 and 2.23 were tried, and the 2.13 of Ubuntu 24.04 is too old. On Windows, the one of the official installer is taken before any other. It also needs Python.
 
-**It is off at first**, because most projects do not need it. Switch it on for a project in *Settings → Code analysis* or with `blinkwright misra --check on`. Only then do the window and its menus show it. It begins with the *essential* rules, 38 whose violations are nearly always mistakes. This selection is our own and not from MISRA. *All* adds the rules about style.
+**It is off at first**, because most projects do not need it. Switch it on for a project in *Project settings → Code analysis* or with `blinkwright misra --check on`. Only then do the window and its menus show it. It begins with the *essential* rules, 38 whose violations are nearly always mistakes. This selection is our own and not from MISRA. *All* adds the rules about style.
 
 The button beside it, **Project → Choose MISRA C Rules…**, `blinkwright misra` and MCP `misra_rules` and `choose_misra_rules` show the rules and switch each one on or off:
 
@@ -923,11 +891,68 @@ The terminal starts your shell in the folder of the project. In it, copy and pas
 
 With history enabled, after a typing pause the editor writes plain text copies beside the local project history. After a crash, the text is back in the editor when the project opens. It is not saved, and an undo shows the text of the file. A window leaves alone what another open window still has. If the file has changed since then, for example by a checkout, the copy only waits in its folder. **File → Show Recovery Copies** reveals the folder. After a crash, compare the copy with the source and copy back the edits you want. Older copies stay until you remove them. A normal save or explicit discard removes the current editor's copy. The last keystrokes before a crash may be missing. Treat the recovery folder as private source code.
 
+## The project file
+
+`blinkwright.toml` in the project folder has what Blinkwright cannot find by itself. The window and `blinkwright init` write it, and keep your comments. Each line can be left out. This example has all of them, most with the value that counts without the line:
+
+```toml
+[project]
+name = "motor-control"
+
+[target]
+chip = "STM32F407VG"
+board = ""                    # Zephyr's name of the board, such as nrf52dk/nrf52832
+registers = ""                # an SVD file, if not the one of the manufacturer
+flash_loader = ""             # ST's loader for a flash memory beside the chip
+
+[debug]
+probe = "auto"                # emulator, jlink, stlink, or one probe such as jlink:260112345
+interface = "swd"             # or jtag
+speed_khz = 4000
+under_reset = false           # connect while the reset pin is held
+share_probe = false           # let other programs use the ST-LINK too
+keep_radio = false            # interrupts go on at a breakpoint
+port = "auto"                 # serial port of the board, such as COM3
+baud = 115200
+format = "8N1"                # data bits, parity and stop bits
+swo = false                   # text over the SWO pin in every session
+core_clock_hz = 0             # speed of the core, if the program does not tell it
+stop_at = "main"              # where a new session waits. Empty: before the first instruction
+watch = ["motor.speed_rpm"]   # the Live Watch
+
+[[debug.groups]]              # registers that you want to see together
+name = "PWM"
+registers = ["TIM2.CR1", "TIM2.CCR1"]
+
+[build]
+command = ""                  # found in most projects
+program = ""                  # the ELF file that the build makes
+extra = []                    # more ELF or HEX files to write before it, such as a bootloader
+zephyr = ""                   # version of Zephyr or of Nordic's SDK, such as ncs-2.9.1
+profile = ""                  # the chosen one of [[profile]]
+
+[[profile]]                   # one build of a Zephyr project beside the standard one
+name = "release"
+board = ""                    # these three: empty for those of the project
+chip = ""
+probe = ""
+suffix = ""                   # release takes prj_release.conf instead of prj.conf
+options = ["release.conf"]
+overlays = []
+
+[analysis]
+misra_check = false
+misra_profile = "all"         # or essential
+misra = "2025"                # or 2012, 2023
+misra_off = ["8.7"]
+misra_on = []
+```
+
+More about [the choice of the output](#zephyr-and-esp-idf), [a flash memory beside the chip](#zephyr-and-esp32), [sharing an ST-LINK](#sharing-an-st-link), [the SWO pin](#the-swo-pin), [the radio](#the-radio-at-a-breakpoint), [profiles](#build-profiles-of-zephyr) and [MISRA C](#misra-c). What belongs to this computer and not to the project, such as [commands before a build](#local-build-hooks), stands in the settings of the user.
+
 ## Command line
 
 `blinkwright <command> --help` explains each command. All of them find the project from the current folder, or with `-C <folder>`. With `--json` the result is JSON. The exit code is 0 for success and 1 for a failure.
-
-The window and the command line share one session: halt in one, and read a variable in the other.
 
 ```text
 blinkwright starters [--board ID]           List templates or check local tools
@@ -945,7 +970,7 @@ blinkwright init [--chip <name> | --board <name>] [--probe <id>] [--interface sw
                  [--port <p>] [--baud <n>] [--format <f>] [--build <command>] [--program <file>]    What is left out stays
 blinkwright doctor                          Which programs are installed, and their versions
 blinkwright install --board ID              Install what this chip or board still needs
-blinkwright install [tool]...               Download the missing ones: compiler, cmake, ninja, clangd. `llvm`, `zephyr`, `zephyr-compilers`, `esp-idf`, `pico-sdk`, `pico-tools`, `cube-f0` and `cube-f4` only by name, and on Linux `esp-emulator` and `probe-rules`
+blinkwright install [tool]...               Download the missing ones: compiler, cmake, ninja, clangd. Only by name: `llvm`, `st-programmer`, `stlink-server`, `zephyr`, `zephyr-compilers`, `esp-idf`, `pico-sdk`, `pico-tools`, ST's drivers such as `cube-f4`, and on Linux `esp-emulator` and `probe-rules`
 blinkwright probes
 blinkwright find-target                     Which boards and chips are connected
 blinkwright allow-long-paths                Windows: let compilers use deep folders, asks for an administrator
@@ -963,9 +988,15 @@ blinkwright partitions remove NAME | divide [--memory MEMORY] | reset [--try]
 blinkwright config set NAME=VALUE... [--try]
 blinkwright check-zephyr                    Mistakes in prj.conf and overlays, without a build
 blinkwright new-board NAME --from ID        A board of your own, as a copy of another one
-blinkwright new-board NAME --chip CHIP      The same from a Nordic chip, with --console-tx, --led and others
+blinkwright new-board NAME --chip CHIP [--title <text>] [--console-tx <pin>] [--console-rx <pin>] [--led <pin> [--led-high]]
+                 [--button <pin>] [--crystal] [--converter] [--bootloader]    The same from a chip of Nordic
 blinkwright boards [text]                   Boards of Zephyr, for init --board
 blinkwright ports                           Serial ports
+blinkwright import [--file <file>] [--configuration <name>] [--chip <name>] [--debug-only] [--write]
+                                            A project of STM32CubeIDE, Keil or IAR. Writes only with --write
+blinkwright cubemx [--import <chip> | --generate | --open]    A folder of STM32CubeMX
+blinkwright drivers [--use <version> | --family <name> [--install <version>]]    Version of ST's drivers
+blinkwright update [--install]              Look for a newer version of Blinkwright
 
 blinkwright build
 blinkwright build-plan [text]               What a build runs, and the calls of compiler and linker
@@ -974,6 +1005,17 @@ blinkwright size [file.elf] [--top <n>]     Flash and RAM by region, file and sy
 blinkwright size --stack [file.elf]         Deepest path of calls and its stack, without running
 blinkwright changes                         Files changed since the last commit, with their cost
 blinkwright identify                        The commit of the program on the connected chip
+blinkwright profiles [add <name> | use <name> | remove <name>]    Builds of a Zephyr project
+blinkwright profiles --select <preset> [--program <file>]    Presets of CMake
+blinkwright hooks [--before <json>] [--after <json>] [--clear]    Programs that run before and after a build
+blinkwright analyze [<file>...] [--misra]   Mistakes in the source, without a chip
+blinkwright misra [--check on|off] [--profile essential|all] [--edition <year>] [--on <rule>...] [--off <rule>...]
+blinkwright preview <file>                  Markdown, an Intel HEX file, a linker script or a linker map
+blinkwright bytes <file> [--offset <n>] [--find <bytes>] [--compare <file>]
+blinkwright images                          Programs of a Zephyr build, and who can sign an update
+blinkwright images prepare | new-key | nearby | device | send [--port <p> | --bluetooth <name>] [--file <file>] [--try]
+                                            Update a device without a probe
+blinkwright tests [new | run]               Tests of a Zephyr project
 blinkwright cancel-build                    Request cancellation of this project’s build, tests or update of a device
 blinkwright debug [--no-build]              Build, write to the chip, stop at main
 blinkwright flash [--no-build]              Build, write to the chip, start without debugging
@@ -981,6 +1023,7 @@ blinkwright erase [--confirm <chip>]        Empty the whole flash of an STM32, a
 blinkwright attach                          Connect without disturbing the program
 blinkwright detach
 blinkwright status
+blinkwright actions                         Who did what to the chip lately
 blinkwright state save crash.bwstate        Keep all that is known about the halted chip
 blinkwright state open crash.bwstate        Look at it later without the chip. `detach` ends it
 
@@ -999,6 +1042,7 @@ blinkwright assembly [function|address]     Instructions, mixed with the source
 blinkwright stack
 blinkwright stack --measure | --use         How full the stack is, and its highest use
 blinkwright threads [<name>|<address>|running]    Threads of FreeRTOS, Zephyr or ThreadX. A name looks at that one
+blinkwright radio on|off                    Keep the radio alive at a breakpoint, with a J-Link
 blinkwright cores [<number>]                Where each core of the chip stands. A number looks at that one
 blinkwright objects                         Queues, semaphores, mutexes and timers, and who waits for them
 blinkwright heap                            How full the heap is, who has each block, and whether it is damaged
@@ -1097,7 +1141,7 @@ The options of a Zephyr or ESP-IDF project are in *Build Options…* of the wind
 
 `blinkwright devices set uart0.pin:UART_TX=P0.11` moves a signal to another pin. For an STM32 only the pins that ST allows are accepted. On chips of Nordic nearly every pin can do everything, but some, like the nRF54L15, have limits that Blinkwright does not check yet. For other vendors, write the pins in the overlay.
 
-A sensor or another part is connected with **Connect a part to i2c0** at its bus, or on the command line:
+A sensor or another part is connected at its bus, such as with **Connect a part to i2c0**, or on the command line:
 
 ```bash
 blinkwright devices find bme280

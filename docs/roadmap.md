@@ -13,7 +13,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 ### Work to do
 
 1. Try **New Window** with two boards on Windows and Linux.
-2. Look at the menus and at everyday editing on a computer with Linux of its own. So far only a virtual machine was used.
+2. Look at the menus and at everyday editing on a computer with Linux and an Intel or AMD processor. So far a virtual machine and a Raspberry Pi were used.
 3. Names for screen readers on all buttons and fields.
 
 ### Functions
@@ -334,7 +334,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 ### Work to do
 
-1. Try updates on Windows and Linux from one release to the next.
+1. Try updates from one release to the next on Linux with an Intel or AMD processor.
 2. Offer previews by choice.
 
 ### Functions

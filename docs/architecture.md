@@ -20,12 +20,15 @@ flowchart TB
         DBG --> BE[Probe]
         BE --> SL[ST-LINK driver]
         BE --> JC[J-Link driver]
+        BE --> ES[ESP32 driver]
         BE --> EM[Emulated chip]
     end
     JC --> JL[SEGGER library]
     JL --> HW1[J-Link]
     SL --> HW2[ST-LINK]
     SL --> SP[STM32CubeProgrammer, to write programs]
+    ES --> OO["Espressif's OpenOCD"]
+    OO --> HW3[USB of the chip, ESP-Prog or J-Link]
     EM --> QE[QEMU]
 ```
 
@@ -53,13 +56,15 @@ blinkwright/
     engine/            Owns the target: session, steps, breakpoints, live values, faults, RTT, threads, timing
     symbols/           ELF and DWARF: lines, types, unwinding, C expressions
     peripherals/       Registers of peripherals, from SVD files
-    probe/             Probe trait, discovery, Cortex-M debug units
+    probe/             Probe trait, finds probes on USB, Cortex-M debug units
     probe-jlink/       J-Link through SEGGER's official library
     probe-stlink/      ST-LINK: our own driver, plus ST's program to write flash and option bytes
     probe-esp/         ESP32 chips, through Espressif's version of OpenOCD
     probe-emulator/    Emulated chip, through QEMU
     trace/             Decodes what a Cortex-M sends over its SWO pin
     serial/            Serial ports, and sockets in their place
+    bluetooth/         Devices that are near, and their connections
+    mcumgr/            Updates a running device, over a serial port or Bluetooth
     project/           Project file `blinkwright.toml`, build command, makefiles, import of other projects
     tools/             Finds compilers, Zephyr, ESP-IDF and other programs, and downloads them. Lists of boards in `data/`
     mcp/               Tools for AI assistants
@@ -72,10 +77,13 @@ blinkwright/
     updates/           Finds, checks and installs newer versions of Blinkwright
     versions/          Connects Git with the firmware: journal of builds, commit on the chip, cost of changes, new repositories
     git/               Starts the `git` of the user: status, history, commits, branches, servers, changed lines
+  assets/              Logo, icons, and what the packages need
   firmware/            Programs that the tests debug, emulated and on real boards
+  skills/              The skill for AI assistants
   docs/
   features.toml        Every function and its state
   hardware.toml        Tests on real boards and their results
+  projects.toml        Projects of others that are opened and built as a test
   xtask/               Development tasks, such as `cargo xtask check` and `package`
 ```
 
@@ -87,7 +95,7 @@ Each change keeps these rules:
 
 1. `api` contains messages and no logic.
 2. `apps/gui`, `apps/cli` and `mcp` reach hardware only through `client`.
-3. Only `probe-*` crates may use a vendor library or USB, only `serial` may open a serial port, and only `bluetooth` may use Bluetooth. No vendor type appears outside them.
+3. Only `probe-*` crates may use a vendor library or talk to a probe over USB, and `probe` lists what is connected. Only `serial` may open a serial port, and only `bluetooth` may use Bluetooth. No vendor type appears outside them.
 4. `git` starts no program that a repository names before the user trusts it. See [git.md](git.md). The window calls it directly, because it has nothing to do with the chip.
 5. `symbols` and `peripherals` know nothing about probes, so they can be tested from files.
 6. In `apps/gui`, only `pages.rs` opens dialogs, see [decision 35](decisions.md#35-one-dialog-and-pages-of-one-shape).
@@ -104,13 +112,15 @@ We use official vendor software where it offers a complete debug interface, and 
 | STM32: option bytes | STM32CubeProgrammer, with an ST-LINK or a J-Link. `crates/engine/src/option_plan.rs` decides what is allowed | See [decision 44](decisions.md#44-option-bytes-only-by-sts-program) |
 | Flash beside an STM32 | ST's loaders, which come with STM32CubeProgrammer. `crates/probe/src/external.rs` reads what they tell about their memory | A loader belongs to one board, and ST delivers 88 of them |
 | nRF51, nRF52: programming through ST-LINK | A small loader of our own, in RAM | The flash controller has three registers, and Nordic's own tools need a J-Link |
+| ESP32 chips | Espressif's version of OpenOCD, which comes with ESP-IDF | See [below](#esp32-through-openocd) and [decision 3](decisions.md#3-probe-access) |
+| RP2040 | SEGGER's library with a J-Link. Without a probe, picotool or the drive of the bootloader writes the program | The Debug Probe of Raspberry Pi is not supported yet |
 | ST-LINK/V1 | Not supported | Obsolete since 2019 |
 
 ### The probe interface
 
 The `Probe` trait has the operations that a debugger needs: read and write memory while the core runs, halt, run, step, registers, breakpoints, reset and program. `crates/probe/src/cortex_m.rs` builds most of them from memory access alone, because the debug registers of Cortex-M are memory mapped. ST-LINK uses this shared code. J-Link uses SEGGER's own functions.
 
-Later, each probe will state its abilities, such as SWO, so that clients can explain what is missing. They will never test for a probe by name.
+A probe states some of its abilities, such as `can_set_options`, so that clients can explain what is missing. Ask for an ability, not for the name of a probe. Everything else that a probe cannot do answers with an error that says so.
 
 ### Emulated chip
 
@@ -292,6 +302,8 @@ The live view showed three variables at 1000 samples per second each. To repeat 
 ```bash
 BLINKWRIGHT_MEASURE=/tmp cargo run --release -p gui --features measure -- firmware/demo
 ```
+
+[Pictures of the window](pictures.md) tells more about this mode.
 
 The regular tests enforce counts independent of machine speed. A 16 MiB fill must take 4096 transfers of at most 4096 bytes, and 1000 module lookups share one manifest read. Run `cargo test -p engine --lib a_full_range_fill -- --nocapture` for the elapsed time with an in-memory sink. This measures block preparation, excluding probe latency. Use `cargo test -p tools --lib one_manifest_read -- --nocapture` to time indexing and lookups.
 

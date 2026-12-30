@@ -1319,6 +1319,8 @@ impl From<Format> for api::Format {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use clap::CommandFactory as _;
 
     use super::Arguments;
@@ -1326,6 +1328,25 @@ mod tests {
     #[test]
     fn commands_are_consistent() {
         Arguments::command().debug_assert();
+    }
+
+    #[test]
+    fn every_command_stands_in_the_documents() {
+        let page = include_str!("../../../docs/commands.md").replace("\r\n", "\n");
+        let (_, list) = page.split_once("\n## Command line\n").unwrap();
+        let list = list.split("```").nth(1).unwrap();
+        let named: BTreeSet<_> = list
+            .lines()
+            .filter_map(|line| line.strip_prefix("blinkwright "))
+            .filter_map(|line| line.split_whitespace().next())
+            .collect();
+        let all = Arguments::command();
+        let real: BTreeSet<_> = all
+            .get_subcommands()
+            .filter(|command| !command.is_hide_set())
+            .map(|command| command.get_name())
+            .collect();
+        assert_eq!(named, real, "the list in docs/commands.md");
     }
 }
 

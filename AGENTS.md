@@ -9,13 +9,14 @@ Blinkwright is an open-source IDE for microcontroller firmware, written in Rust.
 | What is done, what comes next, known problems | [docs/status.md](docs/status.md) |
 | How it is built, where new code belongs | [docs/architecture.md](docs/architecture.md) |
 | Why something is as it is | [docs/decisions.md](docs/decisions.md) |
-| How version control will work | [docs/git.md](docs/git.md) |
+| How version control works | [docs/git.md](docs/git.md) |
 | Every function and its state | `features.toml`, shown in [docs/features.md](docs/features.md) |
 | What was tested on real boards | `hardware.toml`, shown in [docs/hardware.md](docs/hardware.md) |
 | How a release is made | [docs/release.md](docs/release.md) |
-| Commands, project file, MCP tools | [docs/commands.md](docs/commands.md) |
+| How to use it: window, commands, project file, MCP tools | [docs/commands.md](docs/commands.md) |
 | What assistants of our users read | [skills/blinkwright](skills/blinkwright/SKILL.md), and `crates/assistants/guides` |
 | What other tools do, and sources | [docs/research.md](docs/research.md) |
+| How to take pictures of the window | [docs/pictures.md](docs/pictures.md) |
 | Programs to test with | [firmware](firmware/README.md), and `projects.toml` for those of others |
 
 ## Goals
@@ -91,6 +92,7 @@ The interface is what makes Blinkwright better than other IDEs, so clarity comes
   | A test on a real board | `hardware.toml`, then `cargo xtask hardware`, and the boards in `docs/status.md` |
   | A system was tried, a problem is known or solved, other work comes next | `docs/status.md` |
   | A command, an MCP tool, a setting, or what the user does in the window | `docs/commands.md`, and the guides for assistants in `crates/assistants/guides` if it belongs to one of their tasks |
+  | The window looks different from the pictures of the README | The pictures, see `docs/pictures.md` |
   | A crate, a rule between crates, the protocol | `docs/architecture.md` |
   | A choice with a reason, or one that is no longer true | `docs/decisions.md` |
   | How releases are made or signed | `docs/release.md` |
