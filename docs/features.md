@@ -51,7 +51,7 @@
 | Clone, fetch, pull and push<br><sub>Tested with servers on this computer: folders, HTTP and SSH</sub> | [● Done](../crates/git/tests/repositories.rs) | Version control |
 | Ask for passwords, passphrases and new servers in the window<br><sub>Blinkwright stores nothing. Tested on macOS with servers on this computer</sub> | [● Done](../apps/gui/src/git/sign_in.rs) | Version control |
 | Resolve conflicts: choose a side for each place, both, or edit by hand | [● Done](../apps/gui/src/git/window_tests.rs) | Version control |
-| Tell which commit the program on the chip was built from<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK. Knows builds made on this computer. On an ESP32 only the last build</sub> | [● Done](../crates/engine/tests/origin.rs) | Version control |
+| Tell which commit the program on the chip was built from<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK. Knows builds made on this computer. On an ESP32 only the last build</sub> | [● Done](../crates/engine/tests/origin.rs), [on a board](hardware.md#adafruit-esp32-c6-feather-2026-12-30) | Version control |
 | Flash and RAM that the changes cost since the last commit<br><sub>Compared with the last commit that was built on this computer</sub> | [● Done](../crates/versions/tests/builds.rs) | Version control |
 | New projects with a repository and a first commit | [● Done](../crates/versions/tests/builds.rs) | Version control |
 | Warn before a commit with private keys or very large files | [● Done](../apps/gui/src/git/window_tests.rs) | Version control |
@@ -161,14 +161,14 @@
 | Breakpoints with a click beside the line<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK, in the window too</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Run control |
 | List of breakpoints, to switch off or remove<br><sub>Tested in the window on a NUCLEO-F401RE and a NUCLEO-F031K6</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Run control |
 | Run, halt, step over<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK, in the window too</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Run control |
-| Step into, step out, run to cursor, step one instruction<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](../crates/engine/tests/session.rs) | Run control |
+| Step into, step out, run to cursor, step one instruction<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](../crates/engine/tests/session.rs), [on a board](hardware.md#adafruit-esp32-c6-feather-2026-12-30) | Run control |
 | Reset, and reset then halt<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](../crates/engine/tests/session.rs), [on a board](hardware.md#nucleo-f401re-2026-12-29) | Run control |
 | Call stack<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK, in the window too</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Run control |
-| True state of each breakpoint and free hardware slots<br><sub>Tested in the window on a NUCLEO-F401RE and a NUCLEO-F031K6</sub> | [● Done](../crates/engine/tests/session.rs) | Run control |
-| Conditions and hit counts<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](../crates/engine/tests/session.rs) | Run control |
-| Print a message without changing the source<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](../crates/engine/tests/session.rs) | Run control |
+| True state of each breakpoint and free hardware slots<br><sub>Tested in the window on a NUCLEO-F401RE and a NUCLEO-F031K6</sub> | [● Done](../crates/engine/tests/session.rs), [on a board](hardware.md#adafruit-esp32-c6-feather-2026-12-30) | Run control |
+| Conditions and hit counts<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](../crates/engine/tests/session.rs), [on a board](hardware.md#adafruit-esp32-c6-feather-2026-12-30) | Run control |
+| Print a message without changing the source<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](../crates/engine/tests/session.rs), [on a board](hardware.md#adafruit-esp32-c6-feather-2026-12-30) | Run control |
 | Stop when a variable changes, is read or written<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](../crates/engine/tests/session.rs), [on a board](hardware.md#nucleo-f401re-2026-12-29) | Live inspection |
-| Disassembly mixed with source<br><sub>Tested on a NUCLEO-F446RE in the window</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
+| Disassembly mixed with source<br><sub>Tested on a NUCLEO-F446RE in the window</sub> | [● Done](../crates/engine/tests/session.rs), [on a board](hardware.md#adafruit-esp32-c6-feather-2026-12-30) | Live inspection |
 
 ## Live inspection
 
@@ -177,27 +177,27 @@
 | Function | Status | Step |
 | --- | --- | --- |
 | Live Watch: variables while the program runs<br><sub>Tested on a NUCLEO-F446RE in the window</sub> | [● Done](../crates/engine/tests/session.rs), [on a board](hardware.md#nucleo-f401re-2026-12-29) | Live inspection |
-| Add any C expression, change a value while running<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
-| Open structures and arrays, choose the number format<br><sub>Structures, arrays, hexadecimal and binary. Tested on a NUCLEO-F401RE</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
+| Add any C expression, change a value while running<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](../crates/engine/tests/session.rs), [on a board](hardware.md#adafruit-esp32-c6-feather-2026-12-30) | Live inspection |
+| Open structures and arrays, choose the number format<br><sub>Structures, arrays, hexadecimal and binary. Tested on a NUCLEO-F401RE</sub> | [● Done](../crates/engine/tests/session.rs), [on a board](hardware.md#adafruit-esp32-c6-feather-2026-12-30) | Live inspection |
 | Choose the rate, see the achieved one<br><sub>Tested on a NUCLEO-F446RE in the window</sub> | [● Done](../crates/engine/tests/session.rs), [on a board](hardware.md#nucleo-f401re-2026-12-29) | Live inspection |
 | Plot variables over time<br><sub>Tested on a NUCLEO-F446RE in the window</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
 | Record values to a file<br><sub>`blinkwright watch` writes CSV. Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](../apps/cli/tests/debugging.rs) | Live inspection |
-| Local variables of each function in the call stack<br><sub>Tested on a NUCLEO-F446RE in the window</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
+| Local variables of each function in the call stack<br><sub>Tested on a NUCLEO-F446RE in the window</sub> | [● Done](../crates/engine/tests/session.rs), [on a board](hardware.md#adafruit-esp32-c6-feather-2026-12-30) | Live inspection |
 | List and filter all static variables<br><sub>Tested in the window on a NUCLEO-F401RE and a NUCLEO-F031K6</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Live inspection |
 | Core registers<br><sub>Tested on a NUCLEO-F446RE in the window</sub> | [● Done](../crates/engine/tests/session.rs), [on a board](hardware.md#nucleo-f401re-2026-12-29) | Live inspection |
 | Peripheral registers with their fields, from SVD<br><sub>Tested on a NUCLEO-F446RE and an nRF54L15-DK in the window</sub> | [● Done](../crates/engine/tests/session.rs), [on a board](hardware.md#nucleo-f401re-2026-12-29) | Live inspection |
-| Change a field, mark what changed, search by name<br><sub>Tested on a NUCLEO-F401RE. Marks and search also on a NUCLEO-F031K6</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
+| Change a field, mark what changed, search by name<br><sub>Tested on a NUCLEO-F401RE. Marks and search also on a NUCLEO-F031K6</sub> | [● Done](../crates/engine/tests/session.rs), [on a board](hardware.md#adafruit-esp32-c6-feather-2026-12-30) | Live inspection |
 | Own groups with the registers you use<br><sub>Tested in the window on a NUCLEO-F401RE and a NUCLEO-F031K6</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Live inspection |
 | Warn before reading a register that changes when read<br><sub>Tested on a NUCLEO-F446RE in the window: the data register of the serial port was read only when asked for by hand</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Live inspection |
 | Memory view with changed bytes marked<br><sub>Tested in the window on a NUCLEO-F401RE and a NUCLEO-F031K6</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Live inspection |
-| Any address: RAM, flash, peripherals, external memory<br><sub>RAM, flash and peripherals of a NUCLEO-F401RE. The external flash of an STM32F746G-DISCO was the same as in the ELF file</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
-| Edit, fill and search memory<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK. Interrupted searches tested with a saved state and a simulated disconnection. Fill patterns tested across 4 KiB blocks and with QEMU</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
-| Save memory to a file, compare it with a file or the program<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK. Comparisons in 4 KiB blocks tested with a saved state and QEMU. Interrupted exports tested with a saved state</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
+| Any address: RAM, flash, peripherals, external memory<br><sub>RAM, flash and peripherals of a NUCLEO-F401RE. The external flash of an STM32F746G-DISCO was the same as in the ELF file</sub> | [● Done](../crates/engine/tests/session.rs), [on a board](hardware.md#adafruit-esp32-c6-feather-2026-12-30) | Live inspection |
+| Edit, fill and search memory<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK. Interrupted searches tested with a saved state and a simulated disconnection. Fill patterns tested across 4 KiB blocks and with QEMU</sub> | [● Done](../crates/engine/tests/session.rs), [on a board](hardware.md#adafruit-esp32-c6-feather-2026-12-30) | Live inspection |
+| Save memory to a file, compare it with a file or the program<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK. Comparisons in 4 KiB blocks tested with a saved state and QEMU. Interrupted exports tested with a saved state</sub> | [● Done](../crates/engine/tests/session.rs), [on a board](hardware.md#adafruit-esp32-c6-feather-2026-12-30) | Live inspection |
 | Memory shown as variables with names and types<br><sub>Tested on a NUCLEO-F446RE in the window</sub> | [● Done](../crates/symbols/tests/sample.rs) | Live inspection |
-| Stack content and highest use, with a limit<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
+| Stack content and highest use, with a limit<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](../crates/engine/tests/session.rs), [on a board](hardware.md#adafruit-esp32-c6-feather-2026-12-30) | Live inspection |
 | Explain a fault in words, with the line that caused it<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK, in the window too</sub> | [● Done](hardware.md#nucleo-f401re-2026-12-29) | Live inspection |
 | Save the state of the board and open it later without hardware<br><sub>Tested on a NUCLEO-F446RE in the window. Arm cores only</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
-| RTT terminal<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
+| RTT terminal<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](../crates/engine/tests/session.rs), [on a board](hardware.md#adafruit-esp32-c6-feather-2026-12-30) | Live inspection |
 | Semihosting output<br><sub>Tested on a NUCLEO-F446RE with J-Link and a NUCLEO-F401RE with ST-LINK. Arm cores only, output only, no files</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
 
 ## Build and flash
@@ -210,7 +210,7 @@
 | Cancel a build and prevent automatic programming<br><sub>Also a build that began before the window was opened. The tests pass on macOS, Windows and Linux. Those with an assistant over MCP do not run on Windows</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Build and projects |
 | Download the Arm GNU compiler, CMake and Ninja, with a fixed version<br><sub>Installed on macOS, Windows and Linux with each check, and then used by the tests</sub> | [● Done](../.github/workflows/check.yml) | Build and projects |
 | Download the LLVM compiler for Arm<br><sub>Optional. A starter and the demo were built and debugged on the emulated chip, and the board program at -O2 passed all checks on a NUCLEO-F401RE. On Windows and Ubuntu the package built a starter for the NUCLEO-F401RE</sub> | [● Done](../crates/engine/tests/stm32.rs) | Build and projects |
-| Erase the whole flash of an ESP32<br><sub>Tested on an ESP32-C6 over its USB. Others of the family were not tried</sub> | [● Done](hardware.md#adafruit-esp32-c6-feather-2026-12-30-2) | Build and projects |
+| Erase the whole flash of an ESP32<br><sub>Tested on an ESP32-C6 over its USB. Others of the family were not tried</sub> | [● Done](hardware.md#adafruit-esp32-c6-feather-2026-12-30-3) | Build and projects |
 | Program, verify and erase flash<br><sub>Tested on a NUCLEO-F446RE with J-Link. An STM32 can be erased as a whole, tested with J-Link and ST-LINK, and a chip of Nordic, tested with J-Link</sub> | [● Done](../crates/engine/tests/session.rs) | Build and projects |
 | Write external flash of an STM32, with ST's loaders<br><sub>Through STM32CubeProgrammer with an ST-LINK. Tested on an STM32F746G-DISCO, but a result of the check `external-flash` is missing in hardware.toml. J-Link uses SEGGER's own loaders, which were not tried</sub> | ◐ Preview | Build and projects |
 | Read the option bytes and protection of an STM32<br><sub>Never writes. All values of an STM32F401 and an STM32F031 were the same as in STM32CubeProgrammer. Those of an STM32C5A3 were read too. Other chips were not tried</sub> | [● Done](../crates/peripherals/src/options.rs) | Build and projects |
