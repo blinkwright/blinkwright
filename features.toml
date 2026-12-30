@@ -311,7 +311,7 @@ features = [
   { id = "fault", step = "inspect", status = "done", proof = { board = "NUCLEO-F401RE", check = "fault" }, name = "Explain a fault in words, with the line that caused it", note = "Tested on a NUCLEO-F401RE with its ST-LINK, in the window too" },
   { id = "snapshot", step = "inspect", status = "done", proof = "a_saved_state_shows_the_same_without_the_chip", name = "Save the state of the board and open it later without hardware", note = "Tested on a NUCLEO-F446RE in the window. Arm cores only" },
   { id = "rtt", step = "inspect", status = "done", proof = ["shows_text_from_the_program", { board = "Adafruit ESP32-C6 Feather", check = "log" }], name = "RTT terminal", note = "Tested on a NUCLEO-F401RE with its ST-LINK" },
-  { id = "semihosting", step = "inspect", status = "done", proof = "prints_through_the_debugger", name = "Semihosting output", note = "Tested on a NUCLEO-F446RE with J-Link and a NUCLEO-F401RE with ST-LINK. Arm cores only, output only, no files" },
+  { id = "semihosting", step = "inspect", status = "done", proof = ["prints_through_the_debugger", { board = "NUCLEO-F401RE", check = "semihosting" }], name = "Semihosting output", note = "Tested on a NUCLEO-F446RE with J-Link and a NUCLEO-F401RE with ST-LINK. Arm cores only, output only, no files" },
 ]
 
 [[area]]
