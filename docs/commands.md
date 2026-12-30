@@ -975,7 +975,7 @@ blinkwright identify                        The commit of the program on the con
 blinkwright cancel-build                    Request cancellation of this project’s build, tests or update of a device
 blinkwright debug [--no-build]              Build, write to the chip, stop at main
 blinkwright flash [--no-build]              Build, write to the chip, start without debugging
-blinkwright erase [--confirm <chip>]        Empty the whole flash of an STM32 or a Nordic chip, which also unlocks it. Shows first what is lost
+blinkwright erase [--confirm <chip>]        Empty the whole flash of an STM32, a Nordic chip or an ESP32. Shows first what is lost
 blinkwright attach                          Connect without disturbing the program
 blinkwright detach
 blinkwright status
@@ -1368,11 +1368,15 @@ A rule halts the core for a moment each time. The program runs much slower if th
 
 ### Erasing the whole flash
 
-**Debug → Erase the Chip…** and `blinkwright erase` empty the flash of an STM32 or a Nordic chip. The program is lost, and data that it keeps in the flash. The option bytes of an STM32 and memory beside the chip stay, but a locked chip is open afterwards, and a J-Link can take write protection away. The command line needs the name of the chip as confirmation, such as `--confirm STM32F446RE`. Afterwards Blinkwright reads the first 1024 bytes to see that they are empty.
+**Debug → Erase the Chip…** and `blinkwright erase` empty the flash of an STM32, a Nordic chip or an ESP32. The program is lost, and data that it keeps in the flash. The option bytes of an STM32 and memory beside the chip stay, but a locked chip is open afterwards, and a J-Link can take write protection away. The command line needs the name of the chip as confirmation, such as `--confirm STM32F446RE`. Afterwards Blinkwright reads the first 1024 bytes to see that they are empty.
 
-Assistants have no tool for this. With an ST-LINK it goes through STM32CubeProgrammer. Both were tried.
+An assistant can ask for it over MCP, and [you confirm it](#tools-over-mcp). With an ST-LINK it goes through STM32CubeProgrammer. Both were tried.
 
-A Nordic chip needs a J-Link for this, and loses its settings (UICR) too, such as the pin for the reset. Other chips are refused.
+A Nordic chip needs a J-Link for this, and loses its settings (UICR) too, such as the pin for the reset.
+
+An ESP32 also loses its bootloader, its partitions and what the program has stored, such as the Wi-Fi password. The next upload writes the first two again. The eFuses stay. It goes through Espressif's OpenOCD, so it needs the USB of the chip or a debug probe, not only a serial port. Afterwards the chip itself looks whether each sector is empty. With 4 MB this takes about 16 seconds. An empty ESP32 starts again and again until it gets a program, and connecting to it takes some seconds longer. It was tried on an ESP32-C6.
+
+Other chips, such as the RP2040, are refused.
 
 ### Locked chips
 
@@ -1437,7 +1441,7 @@ If the program of the assistant asks for it, long work such as a build tells eve
 | `read_threads` | Observe | Threads of FreeRTOS, Zephyr or ThreadX with their state, stack and functions |
 | `read_option_bytes` | Observe | Option bytes and protection of an STM32, with what they mean |
 | `change_option_bytes` | Modify, and you are asked | Changes option bytes of an STM32. `save: false` only tells what would happen |
-| `erase_chip` | Modify, and you are asked | Erases the whole flash of an STM32 or a Nordic chip, which also opens a locked one |
+| `erase_chip` | Modify, and you are asked | Erases the whole flash of an STM32, a Nordic chip or an ESP32. This also opens a locked chip of the first two |
 | `read_cores` | Observe | Where each core of the chip stands, and the functions and variables of one |
 | `select_core` | Control | Chooses the core that the other tools read and step |
 | `read_rtos_objects` | Observe | Queues, semaphores, mutexes, events, timers and pools of memory, and which threads wait |

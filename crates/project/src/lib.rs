@@ -52,7 +52,7 @@ pub use probe::fits as probe_fits;
 use profiles::Profile;
 pub use system::{
     ESP_CHIPS, System, can_erase, erases_settings, esp_family_name, esp_target, flash_command,
-    images, images_of_build, out_of_reach, program_of_build, system, usb_command,
+    images, images_of_build, is_esp32, out_of_reach, program_of_build, system, usb_command,
 };
 
 pub const FILE_NAME: &str = "blinkwright.toml";

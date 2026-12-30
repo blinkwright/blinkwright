@@ -132,7 +132,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** From a new folder to a program running on the board, with nothing else installed by hand.
 
-44 of 46 functions done, 2 in preview.
+45 of 47 functions done, 2 in preview.
 
 ### Work to do
 
@@ -150,6 +150,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [x] Cancel a build and prevent automatic programming
 - [x] Download the Arm GNU compiler, CMake and Ninja, with a fixed version
 - [x] Download the LLVM compiler for Arm
+- [x] Erase the whole flash of an ESP32
 - [x] Program, verify and erase flash
 - [x] Write external flash of the emulated STM32F405 and F407
 - [x] Write external flash of an STM32, with ST's loaders

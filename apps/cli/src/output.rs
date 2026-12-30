@@ -978,6 +978,8 @@ pub fn heaps(all: &Heaps) -> String {
 pub fn erase_plan(chip: &str) -> String {
     let rest = if project::erases_settings(chip) {
         "Its settings are lost too, such as the pin for the reset. A locked chip is open afterwards."
+    } else if project::is_esp32(chip) {
+        "The bootloader, the partitions and stored settings are lost too, such as the Wi-Fi password. The eFuses stay."
     } else {
         "A locked chip is open afterwards, and a J-Link can take write protection away. The other option bytes and memory beside the chip stay."
     };

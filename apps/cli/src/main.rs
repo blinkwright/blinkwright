@@ -2271,7 +2271,7 @@ impl Session {
                     .chip(&self.folder);
                 if !project::can_erase(&chip) {
                     return Err(
-                        "Erasing a whole chip works only with an STM32 or a Nordic chip so far"
+                        "Erasing a whole chip works only with an STM32, a Nordic chip or an ESP32 so far"
                             .into(),
                     );
                 }

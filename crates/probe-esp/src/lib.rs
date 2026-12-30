@@ -17,6 +17,8 @@ use probe::{
 
 /// Writing a large program takes a while.
 const PROGRAM: Duration = Duration::from_secs(180);
+/// Erasing takes about 4 seconds for each megabyte, and the largest have 32.
+const ERASE: Duration = Duration::from_secs(300);
 /// Bytes in one answer.
 const CHUNK: usize = 4096;
 /// OpenOCD puts more breakpoints in the flash than the hardware has.
@@ -659,6 +661,23 @@ impl Probe for Esp {
         })
     }
 
+    /// The first bank of OpenOCD is the whole flash, with the size that the chip
+    /// tells. The chip itself then looks at each sector.
+    fn erase(&mut self) -> Result<()> {
+        self.reset_and_halt()?;
+        self.remove_from_memory()?;
+        self.openocd.run_for("flash erase_sector 0 0 last", ERASE)?;
+        let answer = self.openocd.run_for("flash erase_check 0", ERASE)?;
+        if !is_empty(&answer) {
+            return Err(Error::Target(
+                "the flash is not empty after erasing it. Try again, and look at the power of \
+                 the board"
+                    .into(),
+            ));
+        }
+        self.reset_and_halt()
+    }
+
     fn program(&mut self, elf: &Path) -> Result<()> {
         let images = esp::images(elf)?;
         self.halt()?;
@@ -675,9 +694,26 @@ impl Probe for Esp {
     }
 }
 
+/// Whether OpenOCD found no sector with data. It lists all others.
+fn is_empty(answer: &str) -> bool {
+    answer.contains("Bank is erased") && !answer.contains("not erased")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What OpenOCD said of an ESP32-C6, before and after.
+    #[test]
+    fn knows_an_empty_flash() {
+        let before =
+            "successfully checked erase state\n\t#  0: 0x00000000 (0x1000 4kB) not erased\n";
+        assert!(!is_empty(before));
+        assert!(is_empty(
+            "successfully checked erase state\n\tBank is erased"
+        ));
+        assert!(!is_empty(""), "no answer is no proof");
+    }
 
     /// The first line is what an ESP32-C6 said.
     #[test]

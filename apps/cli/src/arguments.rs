@@ -507,7 +507,7 @@ pub enum Command {
         #[arg(long)]
         no_build: bool,
     },
-    /// Erase the whole flash of an STM32 or a Nordic chip, which also unlocks it. Shows what is lost, and does it only with --confirm
+    /// Erase the whole flash of an STM32, a Nordic chip or an ESP32. This also unlocks the first two. Shows what is lost, and does it only with --confirm
     Erase {
         /// The name of the chip, such as STM32F446RE
         #[arg(long, value_name = "CHIP")]

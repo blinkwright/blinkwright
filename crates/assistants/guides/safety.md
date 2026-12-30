@@ -23,7 +23,7 @@ Reading is safe for the program. Some registers of peripherals change when they 
 
 ## Before you suggest to erase
 
-- `program_chip`, `blinkwright debug` and `blinkwright flash` erase what they write. A full erase is rarely the answer.
+- `program_chip`, `blinkwright debug` and `blinkwright flash` erase what they write. A full erase is rarely the answer. On an ESP32 it can be: an upload leaves what the program has stored, such as old settings in NVS.
 - Ask whether the chip holds data that nobody can restore: calibration, serial numbers, keys, logs. `blinkwright memory read <address> <length> --output <file>` saves a part first.
 - A device whose flash is protected may be so on purpose.
 

@@ -2227,9 +2227,9 @@ const TOOLS: &[Tool] = &[
         name: "erase_chip",
         title: "Erase the whole flash",
         level: Level::Modify,
-        description: "Erases the whole flash of an STM32 or a Nordic chip, with the program and \
-                      all data that it keeps there, and ends debugging. This also opens a chip \
-                      that is locked against debuggers. Rarely needed, because program_chip \
+        description: "Erases the whole flash of an STM32, a Nordic chip or an ESP32, with the \
+                      program and all data that it keeps there, and ends debugging. This also \
+                      opens an STM32 or a Nordic chip that is locked against debuggers. Rarely needed, because program_chip \
                       erases what it writes. Blinkwright asks the user in a dialog, and only \
                       their yes starts it. You cannot answer it, so tell them before why it is \
                       needed.",
@@ -3613,7 +3613,8 @@ fn erase_chip(chip: &mut Chip, arguments: Value) -> Result<Value> {
         .chip(&folder);
     if !project::can_erase(&name) {
         return Err(
-            "Erasing a whole chip works only with an STM32 or a Nordic chip so far.".into(),
+            "Erasing a whole chip works only with an STM32, a Nordic chip or an ESP32 so far."
+                .into(),
         );
     }
     chip.ask_the_user(&question_before_erasing(&project_of(chip), &name))?;
@@ -3622,12 +3623,14 @@ fn erase_chip(chip: &mut Chip, arguments: Value) -> Result<Value> {
 }
 
 fn question_before_erasing(project: &str, chip: &str) -> Question {
-    let rest = match project::erases_settings(chip) {
-        true => "LOST: the settings of the chip, such as the pin for the reset, or keys.",
-        false => {
-            "Most option bytes stay. A J-Link can take write protection away. A locked chip is \
-             open afterwards."
-        }
+    let rest = if project::erases_settings(chip) {
+        "LOST: the settings of the chip, such as the pin for the reset, or keys."
+    } else if project::is_esp32(chip) {
+        "LOST: the bootloader, the partitions and stored settings, such as the Wi-Fi password. \
+         The eFuses stay."
+    } else {
+        "Most option bytes stay. A J-Link can take write protection away. A locked chip is open \
+         afterwards."
     };
     Question {
         message: format!(
