@@ -1849,3 +1849,48 @@ serial-reset = "only for the USB port of an ESP32"
 swo = "not with this chip and probe"
 swo-left = "not with this chip and probe"
 timeline = "not with this chip and probe"
+
+[[result]]
+setup = "esp32-usb"
+board = "Adafruit ESP32-C6 Feather"
+date = "2026-12-30"
+version = "0.6.0+56"
+commit = "8037d79"
+computer = "macos aarch64"
+chip = "ESP32-C6"
+probe = "ESP32 USB, OpenOCD v0.12.0-esp32-20260831"
+speed_khz = 4000
+passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoint", "steps", "locals", "live", "live-pace", "live-memory", "expressions", "watchpoint", "busy-breakpoint", "conditions", "messages", "places", "many-breakpoints", "halt", "memory-tools", "stack-use", "assembly", "threads", "peripherals", "peripheral-edit", "restart", "origin", "log", "fault", "reset", "start-breakpoint", "start-memory", "attach-memory", "attach", "serial-reset"]
+
+[result.skipped]
+accesses = "not with this chip and probe"
+cores = "only one core is debugged"
+options = "only real STM32 chips have them"
+saved-state = "only for Arm cores so far"
+semihosting = "the program has no `semihosting_now`"
+swo = "not with this chip and probe"
+swo-left = "not with this chip and probe"
+timeline = "not with this chip and probe"
+
+[[result]]
+setup = "esp32-jlink"
+board = "Adafruit ESP32 Feather"
+date = "2026-12-30"
+version = "0.6.0+56"
+commit = "8037d79"
+computer = "macos aarch64"
+chip = "ESP32"
+probe = "J-Link, OpenOCD v0.12.0-esp32-20260831"
+speed_khz = 4000
+passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoint", "steps", "locals", "live", "live-pace", "live-memory", "expressions", "watchpoint", "busy-breakpoint", "conditions", "messages", "places", "many-breakpoints", "halt", "memory-tools", "stack-use", "assembly", "threads", "peripherals", "peripheral-edit", "restart", "origin", "log", "fault", "reset", "start-breakpoint", "start-memory", "attach-memory", "attach"]
+
+[result.skipped]
+accesses = "not with this chip and probe"
+cores = "only one core is debugged"
+options = "only real STM32 chips have them"
+saved-state = "only for Arm cores so far"
+semihosting = "the program has no `semihosting_now`"
+serial-reset = "only for the USB port of an ESP32"
+swo = "not with this chip and probe"
+swo-left = "not with this chip and probe"
+timeline = "not with this chip and probe"
