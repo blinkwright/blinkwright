@@ -2,7 +2,7 @@
 
 # Features
 
-**221 of 232 done**, 5 in preview. The order of work is in the [roadmap](roadmap.md).
+**222 of 233 done**, 5 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -202,7 +202,7 @@
 
 ## Build and flash
 
-57 of 61 done
+58 of 62 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -255,6 +255,7 @@
 | Allow long paths of Windows from the message of a failed build<br><sub>For STM32 and ESP32. It does not help with Zephyr</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Build and projects |
 | Show the version of ST's HAL in a project, and change to a newer or older one<br><sub>Never by itself. Own changes of the drivers are kept. Projects for the STM32F429ZI and G071RB were changed to newer and older versions, back to F4 1.25.1 and G0 1.2.0, and built, but not run on a board. New projects with F4 1.24.1, G0 1.2.0, H7 1.5.0 and U5 1.0.0 were built too</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Build and projects |
 | Open STM32CubeMX projects that use CMake<br><sub>Confirm the chip before the import, open the .ioc file in CubeMX, and let CubeMX 6 generate the code again without its window. The last was tried by hand with CubeMX 6.19 on macOS and Windows</sub> | [● Done](../apps/cli/tests/starters.rs) | Build and projects |
+| Say when nobody has tried Blinkwright with this version of a program of others<br><sub>The J-Link Software, OpenOCD, the firmware of an ST-LINK, QEMU, Cppcheck and three programs of ST. It refuses nothing</sub> | [● Done](../crates/engine/src/open.rs) | Build and projects |
 | Flash and RAM use by region, file and symbol | [● Done](../apps/cli/tests/starters.rs) | Build and projects |
 | Stack use by call path, without running<br><sub>Arm Cortex-M and 32-bit RISC-V. Compared with GCC for M0, M4, M33 and six kinds of RISC-V. Calls through pointers, recursion and the ROM are named, not counted</sub> | [● Done](../crates/project/src/stack/tests.rs) | Trace and timing |
 | Create and open projects of STM32CubeMX2<br><sub>The CMake export, with its chip, build, registers and generated files. Generated again without its window. Tried on macOS and Windows with projects for the STM32C5A3ZG, also generated again, and on macOS with Debug and Release. A project for the board NUCLEO-C5A3ZG was created and built on macOS and Windows, and on macOS written to the board and debugged with breakpoints, steps and variables. With TrustZone, projects for the STM32G564RE were built as secure and as non-secure, but not run. The export for Keil (CMSIS solution) cannot be opened</sub> | [● Done](../crates/client/src/cubemx2.rs) | More hardware |

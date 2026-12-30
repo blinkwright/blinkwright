@@ -28,6 +28,8 @@ const CHUNK: usize = 4096;
 const BREAKPOINTS: usize = 16;
 /// Lets OpenOCD write breakpoints into the flash at once.
 const NO_WAITING: &str = "esp disable_lazy_breakpoints";
+/// Keeps interrupts away from single steps.
+const MASK: &str = "riscv set_maskisr";
 /// Where each core of an ESP32 switches its cache of the flash on and off:
 /// `DPORT_PRO_CACHE_CTRL_REG` and `DPORT_APP_CACHE_CTRL_REG`.
 const CACHES: [u32; 2] = [0x3FF0_0040, 0x3FF0_0058];
@@ -163,8 +165,8 @@ fn openocd() -> Result<PathBuf> {
     let program = tools::esp_idf().and_then(|idf| idf.program("openocd"));
     program.ok_or_else(|| {
         Error::VendorLibrary(
-            "Espressif's OpenOCD is missing. It comes with ESP-IDF: \
-             python tools/idf_tools.py install openocd-esp32"
+            "Espressif's OpenOCD is missing. It comes with ESP-IDF. Install that in Settings → \
+             Packages, or with `blinkwright install esp-idf`"
                 .into(),
         )
     })
@@ -189,12 +191,18 @@ impl Esp {
         if info.kind == ProbeKind::EspUsb {
             usb::drain(info);
         }
-        Self::connect(&program, &arguments, family)
+        let mut openocd = OpenOcd::start(&program, &arguments)?;
+        let more = commands_for(&family);
+        openocd.check_commands(&more.iter().map(String::as_str).collect::<Vec<_>>())?;
+        Self::with(openocd, family)
     }
 
     /// With any configuration of OpenOCD.
     pub fn connect(program: &Path, arguments: &[String], family: Family) -> Result<Self> {
-        let mut openocd = OpenOcd::start(program, arguments)?;
+        Self::with(OpenOcd::start(program, arguments)?, family)
+    }
+
+    fn with(mut openocd: OpenOcd, family: Family) -> Result<Self> {
         let cores = openocd.run("target names")?;
         let is_riscv = family.architecture == Architecture::RiscV;
         // After another debugger has left the chip halted and its watchdog has
@@ -224,7 +232,7 @@ impl Esp {
             esp.resume()?;
         }
         if is_riscv {
-            esp.openocd.run("riscv set_maskisr steponly")?;
+            esp.openocd.run(&format!("{MASK} steponly"))?;
         }
         // GDB removes and sets all breakpoints at each stop, so OpenOCD waits
         // with those in the flash until the program goes on. Here they stay, and
@@ -547,8 +555,7 @@ impl Esp {
     fn insert_in_flash(&mut self, address: u32) -> Result<Breakpoint> {
         // A program that began without a debugger lets no other code run in its
         // RAM. It would crash.
-        let is_protected = format!("{}_memprot_is_enabled", self.family.id);
-        if self.openocd.run(&is_protected)? != "0" {
+        if self.openocd.run(&is_protected(&self.family))? != "0" {
             return Err(Error::Target(
                 "this program began without the debugger, and protects its memory. Restart it here \
                  to set more breakpoints"
@@ -787,6 +794,18 @@ impl Drop for Esp {
     }
 }
 
+/// Tells whether the program protects its memory.
+fn is_protected(family: &Family) -> String {
+    format!("{}_memprot_is_enabled", family.id)
+}
+
+/// What not every chip has.
+fn commands_for(family: &Family) -> Vec<String> {
+    let is_riscv = family.architecture == Architecture::RiscV;
+    let mask = is_riscv.then(|| MASK.to_owned());
+    mask.into_iter().chain([is_protected(family)]).collect()
+}
+
 fn is_running(openocd: &mut OpenOcd) -> Result<bool> {
     let state = openocd.run("[target current] arp_poll; [target current] curstate")?;
     match state.as_str() {
@@ -891,10 +910,13 @@ fn name(register: Register) -> String {
 
 impl Probe for Esp {
     fn version(&self) -> String {
-        let text = self.openocd.version.as_str();
-        let text = text.strip_prefix("Open On-Chip Debugger").unwrap_or(text);
-        let version = text.split_whitespace().next().unwrap_or("");
-        format!("OpenOCD {version}").trim().to_owned()
+        format!("OpenOCD {}", self.openocd.version())
+            .trim()
+            .to_owned()
+    }
+
+    fn relies_on(&self) -> Option<(&'static str, String)> {
+        Some((tools::OPENOCD, self.openocd.version().to_owned()))
     }
 
     fn architecture(&self) -> Architecture {

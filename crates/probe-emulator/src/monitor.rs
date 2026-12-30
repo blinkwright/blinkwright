@@ -15,15 +15,15 @@ const OLDEST: u64 = 10;
 
 pub struct Monitor {
     reader: BufReader<Stream>,
-    /// Main and minor number.
-    version: (u64, u64),
+    /// Empty if it does not tell.
+    version: Vec<u64>,
 }
 
 impl Monitor {
     pub fn connect(address: &Address) -> Result<Self> {
         let mut monitor = Self {
             reader: BufReader::new(gdb::open(address)?),
-            version: (0, 0),
+            version: Vec::new(),
         };
         monitor.version = version(&monitor.line()?);
         monitor.execute("qmp_capabilities", json!({}))?;
@@ -32,7 +32,13 @@ impl Monitor {
 
     /// For Arm chips. Espressif's own QEMU is older and was tested as it is.
     pub fn check_version(&self) -> Result<()> {
-        check(self.version)
+        check(&self.version)
+    }
+
+    /// Such as `11.2.0`.
+    pub fn version(&self) -> Option<String> {
+        let numbers: Vec<_> = self.version.iter().map(u64::to_string).collect();
+        (!numbers.is_empty()).then(|| numbers.join("."))
     }
 
     fn line(&mut self) -> Result<Value> {
@@ -101,9 +107,12 @@ fn parse(text: &str, bytes: impl Fn(u32) -> Vec<u8>) -> Vec<u8> {
         .collect()
 }
 
-fn check((main, minor): (u64, u64)) -> Result<()> {
+fn check(version: &[u64]) -> Result<()> {
     // Without a number nobody knows, so it may try.
-    if main >= OLDEST || (main, minor) == (0, 0) {
+    let [main, minor, ..] = *version else {
+        return Ok(());
+    };
+    if main >= OLDEST {
         return Ok(());
     }
     Err(Error::VendorLibrary(format!(
@@ -113,10 +122,14 @@ fn check((main, minor): (u64, u64)) -> Result<()> {
 }
 
 /// From the greeting.
-fn version(greeting: &Value) -> (u64, u64) {
+fn version(greeting: &Value) -> Vec<u64> {
     let numbers = &greeting["QMP"]["version"]["qemu"];
-    let number = |name: &str| numbers[name].as_u64().unwrap_or(0);
-    (number("major"), number("minor"))
+    let number = |name: &str| numbers[name].as_u64();
+    let all: Option<_> = ["major", "minor", "micro"]
+        .into_iter()
+        .map(number)
+        .collect();
+    all.unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -127,14 +140,15 @@ mod tests {
     fn refuses_an_old_version() {
         let check = |main: u64, minor: u64| {
             let numbers = json!({ "major": main, "minor": minor, "micro": 4 });
-            check(version(
+            check(&version(
                 &json!({ "QMP": { "version": { "qemu": numbers } } }),
             ))
         };
         let error = check(9, 2).unwrap_err().to_string();
         assert!(error.contains("QEMU 9.2 is too old"), "{error}");
         assert!(check(11, 2).is_ok());
-        assert_eq!(version(&json!({})), (0, 0));
+        assert!(version(&json!({})).is_empty());
+        assert!(super::check(&[]).is_ok());
     }
 
     #[test]

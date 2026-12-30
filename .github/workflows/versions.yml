@@ -1,0 +1,71 @@
+name: Versions of others
+# An update of a program that Blinkwright gives orders to can break it. This
+# looks once a week, before the users do. What needs a board, or a licence that
+# a person accepts, is only named: see `crates/tools/data/tried.txt`.
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+  push:
+    branches: ["check/**"]
+    paths:
+      - .github/workflows/versions.yml
+      - crates/probe-esp/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Each ESP-IDF brings its own OpenOCD. The programs come from Espressif.
+  openocd:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      # Of ESP-IDF 5.2 to 6.0. The newest one is added.
+      OLDER: >-
+        v0.12.0-esp32-20240318 v0.12.0-esp32-20241016 v0.12.0-esp32-20250422
+        v0.12.0-esp32-20250707 v0.12.0-esp32-20251215 v0.12.0-esp32-20260831
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y libusb-1.0-0
+      - run: cargo test --locked -p probe-esp --lib --no-run
+      - name: Ask each OpenOCD whether it has all commands
+        run: |
+          set -euo pipefail
+          newest=$(gh api repos/espressif/openocd-esp32/releases/latest --jq .tag_name)
+          echo "### OpenOCD" >> "$GITHUB_STEP_SUMMARY"
+          failed=
+          for version in $(printf '%s\n' $OLDER "$newest" | sort -u); do
+            folder="$RUNNER_TEMP/$version"
+            mkdir "$folder"
+            gh release download "$version" --repo espressif/openocd-esp32 --pattern 'openocd-esp32-linux-amd64-*.tar.gz' --output - | tar -xz -C "$folder"
+            export BLINKWRIGHT_OPENOCD="$folder/openocd-esp32/bin/openocd"
+            if cargo test --locked -p probe-esp --lib openocd -- --show-output; then
+              echo "- $version has all commands" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "- **$version lacks something**" >> "$GITHUB_STEP_SUMMARY"
+              failed="$failed $version"
+            fi
+          done
+          if [ -n "$failed" ]; then echo "::error::Look at$failed"; exit 1; fi
+  newer:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Look which versions nobody has tried
+        run: |
+          set -euo pipefail
+          echo "### Newest versions" >> "$GITHUB_STEP_SUMMARY"
+          cargo xtask versions | tee versions.txt
+          sed 's/^/- /' versions.txt >> "$GITHUB_STEP_SUMMARY"
+          sed -n 's/^\(.*: try .*\)$/::warning::\1/p' versions.txt

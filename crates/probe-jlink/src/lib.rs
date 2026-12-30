@@ -210,6 +210,10 @@ impl Probe for JLink {
     fn version(&self) -> String {
         self.version.clone()
     }
+    fn relies_on(&self) -> Option<(&'static str, String)> {
+        let version = self.version.strip_prefix(driver::LIBRARY)?;
+        Some((tools::Tool::JLink.name(), version.trim().to_owned()))
+    }
     fn is_connected(&self) -> bool {
         self.helper.active()
     }

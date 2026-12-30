@@ -39,7 +39,7 @@ const fn family(
 }
 
 /// Longer names come before their beginnings.
-const FAMILIES: [Family; 13] = {
+pub const FAMILIES: [Family; 13] = {
     use Architecture::{RiscV, Xtensa};
     [
         family("ESP32-C2", "esp32c2", RiscV, false, (2, 2)),

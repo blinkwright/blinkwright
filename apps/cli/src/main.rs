@@ -1755,9 +1755,13 @@ fn print_generated(done: &client::cubemx::Generated) {
 }
 
 fn print_found(name: &str, version: Option<String>, path: Option<&Path>) {
+    let untried = version.as_ref().and_then(|own| tools::untried(name, own));
     let version = version.unwrap_or_default();
     let path = path.unwrap_or(Path::new("")).display();
     print_line(&format!("{name:<20} {version:<10} {path}"));
+    if let Some(note) = untried {
+        print_line(&format!("{:<20} {note}", ""));
+    }
 }
 
 fn read_wiring(given: &arguments::BoardWiring) -> Result<project::zephyr::board::Wiring, String> {
@@ -1788,13 +1792,25 @@ fn doctor(folder: &Path, json: bool) {
         ("Zephyr", zephyr, zephyr_version),
         ("ESP-IDF", idf, idf_version),
     ];
+    // It comes with ESP-IDF, so nobody misses it alone.
+    let openocd = tools::esp_idf().and_then(|idf| idf.openocd());
+    let openocd = openocd.map(|(path, version)| (tools::OPENOCD, Some(path), Some(version)));
+    let frameworks = frameworks.into_iter().chain(openocd);
     if json {
-        let tools = found.map(
-            |(tool, path)| serde_json::json!({ "tool": tool, "name": tool.name(), "version": version(tool, &path), "path": path }),
-        );
-        let frameworks = frameworks
-            .into_iter()
-            .map(|(name, path, version)| serde_json::json!({ "name": name, "version": version, "path": path }));
+        let untried = |name: &str, version: &Option<String>| {
+            version.as_ref().and_then(|own| tools::untried(name, own))
+        };
+        let tools = found.map(|(tool, path)| {
+            let version = version(tool, &path);
+            let note = untried(tool.name(), &version);
+            serde_json::json!({
+                "tool": tool, "name": tool.name(), "version": version, "path": path, "note": note
+            })
+        });
+        let frameworks = frameworks.map(|(name, path, version)| {
+            let note = untried(name, &version);
+            serde_json::json!({ "name": name, "version": version, "path": path, "note": note })
+        });
         return print_json(&tools.chain(frameworks).collect::<Vec<_>>());
     }
     for (tool, path) in found {
@@ -2315,7 +2331,8 @@ impl Session {
                 return self.test_board(target);
             }
             Command::Attach => {
-                self.call(Connect { program: false })?;
+                // Shows what the engine says about this connection.
+                self.long_call(Connect { program: false })?;
                 self.status()?;
             }
             Command::Detach => self.call(Disconnect {})?,

@@ -11,6 +11,7 @@ use std::{
     fs::{self, File, TryLockError},
     path::{Path, PathBuf},
 };
+use tools::Tool;
 
 use crate::{Error, Result, error, loaders, radio};
 
@@ -152,6 +153,32 @@ pub(crate) fn open(
         id: info.id,
         probe,
     })
+}
+
+/// What nobody has tried yet, of the programs of others behind this connection.
+pub(crate) fn untried(probe: &dyn Probe) -> Option<String> {
+    let (name, version) = probe.relies_on()?;
+    note(name, &version)
+}
+
+/// The same after a connection has failed, for the programs that tell their
+/// version without one.
+pub(crate) fn untried_after_failure(project: &Project) -> Option<String> {
+    if project.debug.probe == EMULATOR {
+        return None;
+    }
+    if esp::is_esp(&project.target.chip) {
+        let (_, version) = tools::esp_idf()?.openocd()?;
+        return note(tools::OPENOCD, &version);
+    }
+    let is_jlink = find(project).ok()?.kind == ProbeKind::JLink;
+    let library = is_jlink.then(|| tools::find(Tool::JLink, None))??;
+    note(Tool::JLink.name(), &tools::version(Tool::JLink, &library)?)
+}
+
+fn note(name: &str, version: &str) -> Option<String> {
+    let note = tools::untried(name, version)?;
+    Some(format!("{name} {version}: {note}.\n"))
 }
 
 /// Adds the other core of a chip whose cores run the same program. Without it,
@@ -304,6 +331,30 @@ mod tests {
             info("stlink:3", ProbeKind::StLinkV3),
             info("esp:4", ProbeKind::EspUsb),
         ]
+    }
+
+    /// The list says that these versions were tried, and `test-board` proves it.
+    #[test]
+    fn the_tried_versions_are_those_of_the_board_tests() {
+        let results = include_str!("../../../hardware.toml");
+        let of = |name: &str, marks: &[&str], before: &str| {
+            let lines = results.lines().filter(|line| line.starts_with("probe = "));
+            let lines = lines.filter(|line| marks.iter().any(|mark| line.contains(mark)));
+            let ends = lines.filter_map(|line| line.split_once(before));
+            let mut proven: Vec<_> = ends.map(|(_, end)| end.trim_end_matches('"')).collect();
+            proven.sort();
+            proven.dedup();
+            let (_, mut tried) = tools::tried().find(|(own, _)| *own == name).unwrap();
+            tried.sort();
+            assert_eq!(
+                tried, proven,
+                "correct crates/tools/data/tried.txt for {name}"
+            );
+        };
+        of(Tool::JLink.name(), &["J-Link, "], "SEGGER library ");
+        of(tools::OPENOCD, &["OpenOCD "], "OpenOCD ");
+        of(tools::STLINK_V2, &["ST-LINK/V2"], "firmware ");
+        of(tools::STLINK_V3, &["STLINK-V3"], "firmware ");
     }
 
     #[test]

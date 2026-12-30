@@ -23,6 +23,7 @@ mod registers;
 mod sdk;
 mod signals;
 mod sources;
+mod tried;
 mod twister;
 mod version;
 mod west_manifest;
@@ -82,6 +83,7 @@ pub use registers::{download_registers, downloaded_registers};
 pub use sdk::{idf_stable_target, idf_version, read_sdk_metadata, zephyr_version};
 pub use signals::let_signals_through;
 pub use sources::Part;
+pub use tried::{OPENOCD, STLINK_V2, STLINK_V3, tried, untried, untried_tool};
 pub use twister::{install_twister, twister_packages};
 pub use version::{installed, version};
 pub use workspaces::{

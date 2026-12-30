@@ -1,0 +1,13 @@
+# Programs of others that Blinkwright gives orders to, with the versions that it
+# was tried with, oldest first. A version belongs here after `test-board` passed
+# with it, or for programs without a chip after their part was tried by hand.
+# `cargo xtask versions` tells which newer ones there are.
+J-Link Software: 10.14 10.16
+OpenOCD: v0.12.0-esp32-20260831
+ST-LINK/V2 firmware: J40 J41 J48
+STLINK-V3 firmware: J15
+STM32CubeProgrammer: 2.24.0
+STM32CubeMX: 6.19
+STM32CubeMX2: 1.2.0
+QEMU: 10.2.1 11.2.0
+Cppcheck: 2.23.0

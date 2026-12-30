@@ -38,6 +38,7 @@ cargo xtask check                               # before every commit
 cargo xtask features                            # after a change of features.toml
 cargo xtask hardware                            # after a change of hardware.toml
 cargo xtask boards                              # compares the lists of boards, and of the versions of ST's drivers, with their makers
+cargo xtask versions                            # compares the versions of others that were tried with the newest ones
 cargo xtask projects                            # opens and builds real projects from GitHub, see projects.toml
 cargo xtask clean                               # when target/debug takes too much space
 blinkwright -C firmware/boards/f446re test-board   # tests a real board
@@ -121,6 +122,7 @@ The interface is what makes Blinkwright better than other IDEs, so clarity comes
   | A function, or its proof | `features.toml`, then `cargo xtask features` |
   | Work of the roadmap is finished or added | `work` of the step in `features.toml`, then `cargo xtask features` |
   | A test on a real board | `hardware.toml`, then `cargo xtask hardware`, and the boards in `docs/status.md` |
+  | A new version of a program of others was tried | `crates/tools/data/tried.txt` |
   | A system was tried, a problem is known or solved, other work comes next | `docs/status.md` |
   | A command, an MCP tool, a setting, or what the user does in the window | `docs/commands.md`, and the guides for assistants in `crates/assistants/guides` if it belongs to one of their tasks |
   | The window looks different from the pictures of the README | The pictures, see `docs/pictures.md` |

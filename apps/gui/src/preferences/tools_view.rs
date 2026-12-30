@@ -549,6 +549,7 @@ impl ToolsView {
             }
             None => "Not found".into(),
         };
+        let untried = tools::untried_tool(tool, found.version.as_deref());
         let downloading = self.downloads.get(&tool);
         let own = self.own_copies(tool);
         let buttons = h_flex()
@@ -593,7 +594,8 @@ impl ToolsView {
                                     }))
                                     .child(muted(purpose(tool), cx).truncate()),
                             )
-                            .child(muted(place, cx).truncate()),
+                            .child(muted(place, cx).truncate())
+                            .children(untried.map(|note| muted(note, cx).whitespace_normal())),
                     )
                     .child(buttons),
             )

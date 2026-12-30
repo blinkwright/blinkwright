@@ -124,6 +124,10 @@ impl Probe for Pair {
         self.cores[0].version()
     }
 
+    fn relies_on(&self) -> Option<(&'static str, String)> {
+        self.cores[0].relies_on()
+    }
+
     fn is_connected(&self) -> bool {
         self.cores.iter().all(|core| core.is_connected())
     }

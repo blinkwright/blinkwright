@@ -131,7 +131,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** From a new folder to a program running on the board, with nothing else installed by hand.
 
-43 of 45 functions done, 2 in preview.
+44 of 46 functions done, 2 in preview.
 
 ### Work to do
 
@@ -187,6 +187,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 - [x] Allow long paths of Windows from the message of a failed build
 - [x] Show the version of ST's HAL in a project, and change to a newer or older one
 - [x] Open STM32CubeMX projects that use CMake
+- [x] Say when nobody has tried Blinkwright with this version of a program of others
 - [x] Flash and RAM use by region, file and symbol
 
 ## 5. Version control

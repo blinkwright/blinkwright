@@ -2084,6 +2084,13 @@ impl Worker {
         })
     }
 
+    /// Only a line in the output, because another version mostly works.
+    fn tell_untried(&mut self, note: Option<String>) {
+        if let Some(note) = note {
+            self.output(note);
+        }
+    }
+
     /// Leaves out the programs of cores that this connection does not reach,
     /// and says so: the user must not wonder why the radio does not answer.
     fn images_to_write(&mut self, project: &Project, program: &Path) -> Vec<PathBuf> {
@@ -2127,10 +2134,17 @@ impl Worker {
             // Before anything is erased. The last one would win where two meet.
             project::export::Image::read(&files).map_err(Error)?;
         }
-        let mut opened = self.open(&project, &files, false)?;
+        let mut opened = match self.open(&project, &files, false) {
+            Ok(opened) => opened,
+            Err(problem) => {
+                self.tell_untried(open::untried_after_failure(&project));
+                return Err(problem);
+            }
+        };
         if let Some(note) = opened.note.take() {
             self.output(note);
         }
+        self.tell_untried(open::untried(opened.probe.as_ref()));
         let mut session = Session::new(opened, &project, &self.program)?;
         let program = &self.program;
         let wanted = arch::of_program(program.architecture());

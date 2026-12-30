@@ -387,6 +387,8 @@ A computer can have several copies of the Arm compiler, CMake, Ninja, clangd and
 
 Zephyr and the nRF Connect SDK have no such choice, because each project names its version, see *Target* in the project settings.
 
+Blinkwright gives orders to programs of others, such as SEGGER's library and OpenOCD, and their updates can change what they do. If nobody has tried Blinkwright with your version yet, *Settings → Tools*, `blinkwright doctor` and the *Output* tell so when you connect. This is only a note, and everything goes on. If something then does not work, try the version that the note names. OpenOCD is also asked at each connection whether it has all commands that Blinkwright needs.
+
 A choice is kept in `settings.toml` in the settings folder, where the command line reads it too. `blinkwright doctor` shows what is used:
 
 ```toml
@@ -968,7 +970,7 @@ blinkwright archives [save|check|install <id> <folder>]    List packages or work
 blinkwright packages [remove <id>]          Installed packages with their size, and delete one
 blinkwright init [--chip <name> | --board <name>] [--probe <id>] [--interface swd|jtag] [--speed <kHz>]
                  [--port <p>] [--baud <n>] [--format <f>] [--build <command>] [--program <file>]    What is left out stays
-blinkwright doctor                          Which programs are installed, and their versions
+blinkwright doctor                          Which programs are installed, their versions, and which of these nobody tried
 blinkwright install --board ID              Install what this chip or board still needs
 blinkwright install [tool]...               Download the missing ones: compiler, cmake, ninja, clangd. Only by name: `llvm`, `st-programmer`, `stlink-server`, `zephyr`, `zephyr-compilers`, `esp-idf`, `pico-sdk`, `pico-tools`, ST's drivers such as `cube-f4`, and on Linux `esp-emulator` and `probe-rules`
 blinkwright probes

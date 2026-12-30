@@ -14,6 +14,7 @@ mod sdk_boards;
 mod st_versions;
 mod update_file;
 mod update_key;
+mod versions;
 
 use std::{env, path::Path, process::ExitCode};
 
@@ -31,11 +32,13 @@ fn main() -> ExitCode {
         Some("update-key") => update_key::create(root, env::args().nth(2).as_deref()),
         Some("sign-update") => update_key::sign(root, env::args().nth(2).as_deref()),
         Some("boards") => boards::run(root, env::args().nth(2).as_deref()),
+        Some("versions") => versions::run(root),
         Some("projects") => projects::run(root, env::args().nth(2).as_deref()),
         Some("clean") => clean::run(root),
         _ => Err(
             "usage: cargo xtask check | features | hardware | app | package | notes | \
-             update-file | update-key | sign-update | boards | projects | clean"
+             update-file | update-key | sign-update | boards | versions | projects | \
+             clean"
                 .into(),
         ),
     };

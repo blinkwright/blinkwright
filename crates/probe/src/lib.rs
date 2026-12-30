@@ -119,6 +119,12 @@ pub trait Probe: Send {
     /// Firmware or driver version, for display.
     fn version(&self) -> String;
 
+    /// The program or the firmware of others that this connection depends on,
+    /// by its name in `tools::tried`, and its version.
+    fn relies_on(&self) -> Option<(&'static str, String)> {
+        None
+    }
+
     /// False after a terminal transport failure. This does no I/O.
     fn is_connected(&self) -> bool {
         true

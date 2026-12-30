@@ -26,6 +26,30 @@ const START: Duration = Duration::from_secs(15);
 const ANSWER: Duration = Duration::from_secs(20);
 /// Ends each command and each answer.
 const END: u8 = 0x1A;
+/// All commands that this driver gives, without what follows them. A version
+/// that lacks one says so when it connects, and not in the middle of debugging.
+const COMMANDS: [&str; 20] = [
+    "bp",
+    "command mode",
+    "flash erase_check",
+    "flash erase_sector",
+    "flash mdb",
+    "get_reg",
+    "halt",
+    "program_esp",
+    "rbp",
+    "read_memory",
+    "reset",
+    "rwp",
+    "set_reg",
+    "target names",
+    "targets",
+    "wp",
+    "write_memory",
+    "[target current] arp_examine",
+    "[target current] arp_poll",
+    "[target current] curstate",
+];
 /// Commands that change nothing.
 const READS: [&str; 3] = ["read_memory", "get_reg", "[target current] arp_poll"];
 /// What it says when the USB port of the chip has lost data.
@@ -44,7 +68,7 @@ pub struct OpenOcd {
     /// Of the last command.
     number: u32,
     /// Its first line.
-    pub version: String,
+    greeting: String,
     /// Where it serves GDB.
     pub gdb_port: u16,
     process: Process,
@@ -100,7 +124,7 @@ impl OpenOcd {
             told: Vec::new(),
             was_reset,
             number: 0,
-            version: String::new(),
+            greeting: String::new(),
             gdb_port,
             process,
         };
@@ -110,8 +134,37 @@ impl OpenOcd {
         if let Some(hint) = hint(told.iter().map(String::as_str)) {
             return Err(Error::Target(hint.into()));
         }
-        openocd.version = told.into_iter().next().unwrap_or_default();
+        openocd.greeting = told.into_iter().next().unwrap_or_default();
         Ok(openocd)
+    }
+
+    /// Such as `v0.12.0-esp32-20260831`.
+    pub fn version(&self) -> &str {
+        let text = self.greeting.strip_prefix("Open On-Chip Debugger");
+        let text = text.unwrap_or(&self.greeting);
+        text.split_whitespace().next().unwrap_or_default()
+    }
+
+    /// Looks whether this version has all commands, with those that only this
+    /// chip needs.
+    pub fn check_commands(&mut self, more: &[&str]) -> Result<()> {
+        let all = COMMANDS.iter().chain(more);
+        let all: Vec<_> = all.map(|command| format!("\"{command}\"")).collect();
+        let query = format!(
+            "set missing {{}}; foreach one [list {}] \
+             {{if {{[command mode $one] eq \"unknown\"}} {{lappend missing $one}}}}; \
+             join $missing \", \"",
+            all.join(" ")
+        );
+        let missing = self.run_once(&query, ANSWER)?;
+        if missing.is_empty() {
+            return Ok(());
+        }
+        let version = self.version();
+        Err(Error::VendorLibrary(format!(
+            "OpenOCD {version} lacks what Blinkwright needs: {missing}. Install another version of \
+             ESP-IDF in Settings → Packages, or with `blinkwright install esp-idf`"
+        )))
     }
 
     /// Whether the chip was reset since the last question.
@@ -132,6 +185,7 @@ impl OpenOcd {
     /// Reads can be repeated. The USB port of a chip loses data if it is used
     /// just when the program that starts changes the clocks.
     pub fn run_for(&mut self, command: &str, time: Duration) -> Result<String> {
+        debug_assert!(is_listed(command), "{command} belongs in COMMANDS");
         let result = self.run_once(command, time);
         let is_read = READS.iter().any(|read| command.starts_with(read));
         if result.is_err() && is_read && self.lost_data() {
@@ -185,6 +239,17 @@ impl OpenOcd {
         };
         Err(failure(&self.told, &why))
     }
+}
+
+/// Whether the list has the first of these commands. Those of a kind of chips
+/// begin with its name.
+fn is_listed(command: &str) -> bool {
+    let more = ["riscv ", "esp"];
+    let starts = |known: &str| {
+        let rest = command.strip_prefix(known);
+        rest.is_some_and(|rest| rest.is_empty() || rest.starts_with([' ', ';']))
+    };
+    COMMANDS.iter().any(|known| starts(known)) || more.iter().any(|kind| command.starts_with(kind))
 }
 
 /// What OpenOCD writes behind its messages about a command, so that all of them
@@ -346,27 +411,75 @@ fn explain<'a>(messages: impl DoubleEndedIterator<Item = &'a str> + Clone, why: 
 mod tests {
     use super::*;
 
-    /// The real program, with a chip that nobody asks. Versions before August
-    /// 2024 lack a command, and connecting must not fail for that.
-    #[test]
-    fn asks_whether_openocd_knows_a_command() {
-        let program = tools::esp_idf().and_then(|idf| idf.program("openocd"));
-        let Some(program) = program else {
-            eprintln!("skipped: ESP-IDF is not installed");
-            return;
+    /// The real program, with a chip that nobody asks. `BLINKWRIGHT_OPENOCD`
+    /// names another version than that of the installed ESP-IDF.
+    fn without_a_chip(id: &str) -> Option<Result<OpenOcd>> {
+        let own = || tools::esp_idf().and_then(|idf| idf.program("openocd"));
+        let program = std::env::var_os("BLINKWRIGHT_OPENOCD").map(Into::into);
+        let Some(program) = program.or_else(own) else {
+            eprintln!("skipped: OpenOCD is not installed");
+            return None;
         };
+        let target = format!("target/{id}.cfg");
         let arguments = [
             "-c",
             "adapter driver dummy; transport select jtag",
             "-f",
-            "target/esp32c6.cfg",
+            &target,
             "-c",
-            "noinit",
+            // `init` would look for the chip.
+            "noinit; target init; flash init",
         ];
-        let mut openocd = OpenOcd::start(&program, &arguments.map(str::to_owned)).unwrap();
-        assert!(openocd.knows("esp process_lazy_breakpoints").unwrap());
+        Some(OpenOcd::start(&program, &arguments.map(str::to_owned)))
+    }
+
+    #[test]
+    fn openocd_has_all_commands_for_each_chip() {
+        for family in probe::esp::FAMILIES {
+            let mut openocd = match without_a_chip(family.id) {
+                None => return,
+                Some(Ok(openocd)) => openocd,
+                // Older than the chip.
+                Some(Err(error)) if error.to_string().contains(family.id) => {
+                    println!("{}: {error}", family.name);
+                    continue;
+                }
+                Some(Err(error)) => panic!("{}: {error}", family.name),
+            };
+            let more = crate::commands_for(&family);
+            let more: Vec<_> = more.iter().map(String::as_str).collect();
+            let checked = openocd.check_commands(&more);
+            checked.unwrap_or_else(|error| panic!("{}: {error}", family.name));
+            println!("{}: {}", openocd.version(), family.name);
+            let error = openocd.check_commands(&["flash no_such_one"]).unwrap_err();
+            let error = error.to_string();
+            assert!(
+                error.contains("needs: flash no_such_one. Install"),
+                "{error}"
+            );
+        }
+    }
+
+    /// Versions before August 2024 lack a command, and connecting must not fail
+    /// for that.
+    #[test]
+    fn asks_whether_openocd_knows_a_command() {
+        let Some(openocd) = without_a_chip("esp32c6") else {
+            return;
+        };
+        let mut openocd = openocd.unwrap();
+        assert!(openocd.knows("esp compression").unwrap());
         assert!(!openocd.knows("esp no_such_command").unwrap());
         assert!(openocd.run("esp no_such_command").is_err());
+    }
+
+    #[test]
+    fn knows_its_own_commands() {
+        assert!(is_listed("halt") && is_listed("reset halt") && is_listed("bp 0x42000000 4 hw"));
+        assert!(is_listed(
+            "[target current] arp_poll; [target current] curstate"
+        ));
+        assert!(!is_listed("bpx 1") && !is_listed("mdw 0"));
     }
 
     #[test]

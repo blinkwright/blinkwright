@@ -175,6 +175,13 @@ impl Probe for Emulator {
         format!("QEMU, board {}", self.machine)
     }
 
+    /// Espressif's own QEMU has a fixed version, which Blinkwright installs.
+    fn relies_on(&self) -> Option<(&'static str, String)> {
+        let version = self.qemu.monitor.version()?;
+        let is_arm = self.esp.is_none();
+        is_arm.then(|| (tools::Tool::Emulator.name(), version))
+    }
+
     fn architecture(&self) -> Architecture {
         self.esp
             .as_ref()

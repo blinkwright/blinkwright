@@ -17,6 +17,8 @@ use probe::{
 };
 
 /// More is possible with some models, but also needs better wires.
+/// Stands before the version.
+pub const LIBRARY: &str = "SEGGER library";
 const FASTEST_TRACE: u32 = 4_000_000;
 const INTERFACE_JTAG: i32 = 0;
 const INTERFACE_SWD: i32 = 1;
@@ -266,7 +268,7 @@ impl Words for JLink {
 
 impl Probe for JLink {
     fn version(&self) -> String {
-        format!("SEGGER library {}", self.library.version())
+        format!("{LIBRARY} {}", self.library.version())
     }
 
     fn target_voltage_mv(&mut self) -> Result<Option<u32>> {

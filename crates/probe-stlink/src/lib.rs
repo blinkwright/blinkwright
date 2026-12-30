@@ -225,6 +225,14 @@ impl Probe for StLink {
         format!("{name}, firmware J{}", self.version.firmware)
     }
 
+    fn relies_on(&self) -> Option<(&'static str, String)> {
+        let name = match self.info.kind {
+            ProbeKind::StLinkV3 => tools::STLINK_V3,
+            _ => tools::STLINK_V2,
+        };
+        Some((name, format!("J{}", self.version.firmware)))
+    }
+
     fn target_voltage_mv(&mut self) -> Result<Option<u32>> {
         self.driver()?.voltage_mv().map(Some)
     }

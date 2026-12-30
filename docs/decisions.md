@@ -626,3 +626,14 @@ See [Keeping build tool versions](commands.md#keeping-build-tool-versions) for c
 - **Fewer tests with the emulated chip.** They stay for what is essential, because they run everywhere without a board. What a board can show is checked there.
 - **An option of the program itself is better than code of ours.** With `-icount`, the emulated chip needs no code for its clock. A build of Zephyr that begins anew with `-p always` needs no change in the cache of CMake.
 - **What was there before** stays until its reason is looked at again.
+
+## 58. Versions of others are tried, and not refused
+
+**Decided, 30 December 2026.** SEGGER publishes a new J-Link Software nearly every week, Espressif a new OpenOCD every few months, and Homebrew renews QEMU by itself. Each of them can change what Blinkwright relies on, and until now nobody would have known before the users.
+
+- **One list has what was tried**, `crates/tools/data/tried.txt`. For probes, a test compares it with `hardware.toml`, so a version is only there if `test-board` ran with it.
+- **Another version gets a note and not a refusal**, because most updates change nothing for us. The note stands in the output, in *Settings → Tools* and in `blinkwright doctor`, and never opens a dialog. Only what is known not to work is refused, such as QEMU before version 10.
+- **OpenOCD is asked for its commands** when it connects. That tells more than a number: each ESP-IDF brings another version, and one that lacks a command says so at once, with what to do. In a build for developers, a command that is not in the list of the driver ends the program, so the list stays complete.
+- **GitHub looks once a week**, in `versions.yml`. It asks the newest OpenOCD and those of older ESP-IDF for all commands, for each chip and without a board. `cargo xtask versions` compares the list with the makers of OpenOCD, QEMU, Cppcheck and the J-Link Software.
+- **The software of ST and SEGGER is not tried there**, because a person has to accept its licence, and it needs a probe. ST also names its newest versions only behind a login. So somebody looks before each [release](release.md).
+- **Compilers, CMake, Ninja, clangd and the SDKs are not in the list.** Blinkwright installs fixed versions of them, which each check on GitHub uses, and [projects can keep their own](#49-build-tool-versions-belong-to-the-project).

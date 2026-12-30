@@ -359,6 +359,14 @@ impl EspIdf {
         programs.find(|path| path.is_file())
     }
 
+    /// Espressif's OpenOCD and its version, which its folder tells.
+    pub fn openocd(&self) -> Option<(PathBuf, String)> {
+        let path = self.program("openocd")?;
+        let version = path.ancestors().nth(3)?.file_name()?.to_str()?;
+        let version = version.to_owned();
+        Some((path, version))
+    }
+
     /// Espressif's clangd, which also knows Xtensa chips.
     pub fn clangd(&self) -> Option<PathBuf> {
         let versions = children(&self.tools.join("tools/esp-clangd"), "");
