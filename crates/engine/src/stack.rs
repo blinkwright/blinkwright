@@ -69,15 +69,19 @@ fn of_pico(
 }
 
 fn place(program: &Program, core: &mut Core, halted: bool) -> Result<Place> {
+    if core.architecture != Architecture::Arm {
+        return error(if halted {
+            "no task runs here, so there is no stack to show. Let the program run for a moment"
+        } else {
+            "halt the program to see the stack of the task that runs"
+        });
+    }
     let pointer = halted
         .then(|| core.read(probe::Register::MSP))
         .transpose()?;
     let is_second = core.probe.shown_core() > 0;
     if let Some(place) = of_pico(|name| program.symbol(name), pointer, is_second) {
         return place;
-    }
-    if core.architecture != Architecture::Arm {
-        return error("halt the program to see the stack of the task that runs");
     }
     let vectors = vectors::address(program, core);
     let top = core.word(vectors)?;

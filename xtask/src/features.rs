@@ -50,7 +50,25 @@ struct Feature {
     #[serde(default)]
     status: Status,
     note: Option<String>,
-    proof: Option<Proof>,
+    proof: Option<Proofs>,
+}
+
+/// A test runs with each change, and a board shows that a real chip does the
+/// same. A function can have both.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Proofs {
+    One(Proof),
+    Many(Vec<Proof>),
+}
+
+impl Proofs {
+    fn all(&self) -> &[Proof] {
+        match self {
+            Self::One(proof) => std::slice::from_ref(proof),
+            Self::Many(all) => all,
+        }
+    }
 }
 
 /// What shows that a function works.
@@ -146,6 +164,14 @@ fn generate(root: &Path) -> Result<(Vec<(PathBuf, String)>, Count), String> {
     Ok((files, Count::of(registry.features())))
 }
 
+/// From the folder of the documents.
+fn link(proof: &str) -> String {
+    match proof.strip_prefix("docs/") {
+        Some(page) if page.contains('#') => page.to_owned(),
+        _ => format!("../{proof}"),
+    }
+}
+
 impl Registry {
     fn features(&self) -> impl Iterator<Item = &Feature> {
         self.area.iter().flat_map(|area| &area.features)
@@ -157,7 +183,7 @@ impl Registry {
     }
 
     /// Finds mistakes, and returns where the proof of each function is.
-    fn check(&self, root: &Path) -> Result<BTreeMap<&str, String>, String> {
+    fn check(&self, root: &Path) -> Result<BTreeMap<&str, Vec<String>>, String> {
         let tests = tests(root)?;
         let boards = hardware::Registry::load(root)?;
         let mut ids = HashSet::new();
@@ -170,36 +196,38 @@ impl Registry {
             if !self.step.iter().any(|step| step.id == feature.step) {
                 return Err(format!("{id}: there is no step {:?}", feature.step));
             }
-            match (&feature.proof, feature.status) {
-                (Some(Proof::Name(name)), Status::Done) => {
-                    let file = file_of(root, &tests, name);
-                    let file = file.ok_or(format!(
-                        "{id}: no picture or script {name:?}, and no test that runs without being \
-                         asked for"
-                    ))?;
-                    proofs.insert(id.as_str(), file);
+            let all = feature.proof.as_ref().map_or(&[][..], Proofs::all);
+            match (all, feature.status) {
+                ([], Status::Done) => return Err(format!("{id} is done but has no proof")),
+                ([], _) => {}
+                (_, Status::Done) => {
+                    let links = all.iter().map(|proof| match proof {
+                        Proof::Name(name) => file_of(root, &tests, name).ok_or(format!(
+                            "no picture or script {name:?}, and no test that runs without being \
+                             asked for"
+                        )),
+                        Proof::Board { board, check } => boards
+                            .passed(board, check)
+                            .map(|place| format!("docs/hardware.md#{place}")),
+                    });
+                    let links: Result<Vec<_>, _> = links.collect();
+                    let links = links.map_err(|why| format!("{id}: {why}"))?;
+                    proofs.insert(id.as_str(), links);
                 }
-                (Some(Proof::Board { board, check }), Status::Done) => {
-                    let place = boards.passed(board, check);
-                    let place = place.map_err(|why| format!("{id}: {why}"))?;
-                    proofs.insert(id.as_str(), format!("docs/hardware.md#{place}"));
-                }
-                (None, Status::Done) => return Err(format!("{id} is done but has no proof")),
-                (Some(_), _) => return Err(format!("{id} has a proof but is not done")),
-                (None, _) => {}
+                _ => return Err(format!("{id} has a proof but is not done")),
             }
         }
         Ok(proofs)
     }
 
-    fn features_page(&self, proofs: &BTreeMap<&str, String>) -> String {
+    fn features_page(&self, proofs: &BTreeMap<&str, Vec<String>>) -> String {
         let count = Count::of(self.features());
         let mut page = format!(
             "{NOTICE}\n# Features\n\n\
              **{} of {} done**, {} in preview. The order of work is in the [roadmap](roadmap.md).\n\n\
              | | Meaning |\n| --- | --- |\n\
-             | {} | Works. The link opens the test, the picture or the result on a real board that \
-             shows it |\n\
+             | {} | Works. The links open the test, the picture or the result on a real board that \
+             show it |\n\
              | {} | Can be tried, but a test is missing. The note says which |\n\
              | {} | Not there yet |\n",
             count.done,
@@ -219,12 +247,12 @@ impl Registry {
             .unwrap();
             for feature in &area.features {
                 let mut status = feature.status.label().to_owned();
-                if let Some(proof) = proofs.get(feature.id.as_str()) {
-                    let link = match proof.strip_prefix("docs/") {
-                        Some(page) if page.contains('#') => page.to_owned(),
-                        _ => format!("../{proof}"),
-                    };
-                    status = format!("[{status}]({link})");
+                if let Some([first, more @ ..]) = proofs.get(feature.id.as_str()).map(Vec::as_slice)
+                {
+                    status = format!("[{status}]({})", link(first));
+                    for proof in more {
+                        write!(status, ", [on a board]({})", link(proof)).unwrap();
+                    }
                 }
                 let step = self.step.iter().find(|s| s.id == feature.step).unwrap();
                 let name = description(feature);

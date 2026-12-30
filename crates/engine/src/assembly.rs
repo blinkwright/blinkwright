@@ -83,7 +83,8 @@ pub(crate) fn read(
                 .args(match core {
                     Architecture::Arm => &["-marm", "-Mforce-thumb"][..],
                     Architecture::RiscV => &["-mriscv:rv32"],
-                    Architecture::Xtensa => &["-mxtensa"],
+                    // Raw bytes do not tell their order.
+                    Architecture::Xtensa => &["-mxtensa", "-EL"],
                 })
                 .arg(format!("--adjust-vma={:#x}", range.start))
                 .arg(&path);

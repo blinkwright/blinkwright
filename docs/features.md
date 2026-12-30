@@ -6,7 +6,7 @@
 
 | | Meaning |
 | --- | --- |
-| ● Done | Works. The link opens the test, the picture or the result on a real board that shows it |
+| ● Done | Works. The links open the test, the picture or the result on a real board that show it |
 | ◐ Preview | Can be tried, but a test is missing. The note says which |
 | ○ Planned | Not there yet |
 
@@ -162,12 +162,12 @@
 | List of breakpoints, to switch off or remove<br><sub>Tested in the window on a NUCLEO-F401RE and a NUCLEO-F031K6</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Run control |
 | Run, halt, step over<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK, in the window too</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Run control |
 | Step into, step out, run to cursor, step one instruction<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](../crates/engine/tests/session.rs) | Run control |
-| Reset, and reset then halt<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](../crates/engine/tests/session.rs) | Run control |
+| Reset, and reset then halt<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](../crates/engine/tests/session.rs), [on a board](hardware.md#nucleo-f401re-2026-12-29) | Run control |
 | Call stack<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK, in the window too</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Run control |
 | True state of each breakpoint and free hardware slots<br><sub>Tested in the window on a NUCLEO-F401RE and a NUCLEO-F031K6</sub> | [● Done](../crates/engine/tests/session.rs) | Run control |
 | Conditions and hit counts<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](../crates/engine/tests/session.rs) | Run control |
 | Print a message without changing the source<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](../crates/engine/tests/session.rs) | Run control |
-| Stop when a variable changes, is read or written<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
+| Stop when a variable changes, is read or written<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](../crates/engine/tests/session.rs), [on a board](hardware.md#nucleo-f401re-2026-12-29) | Live inspection |
 | Disassembly mixed with source<br><sub>Tested on a NUCLEO-F446RE in the window</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
 
 ## Live inspection
@@ -176,16 +176,16 @@
 
 | Function | Status | Step |
 | --- | --- | --- |
-| Live Watch: variables while the program runs<br><sub>Tested on a NUCLEO-F446RE in the window</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
+| Live Watch: variables while the program runs<br><sub>Tested on a NUCLEO-F446RE in the window</sub> | [● Done](../crates/engine/tests/session.rs), [on a board](hardware.md#nucleo-f401re-2026-12-29) | Live inspection |
 | Add any C expression, change a value while running<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
 | Open structures and arrays, choose the number format<br><sub>Structures, arrays, hexadecimal and binary. Tested on a NUCLEO-F401RE</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
-| Choose the rate, see the achieved one<br><sub>Tested on a NUCLEO-F446RE in the window</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
+| Choose the rate, see the achieved one<br><sub>Tested on a NUCLEO-F446RE in the window</sub> | [● Done](../crates/engine/tests/session.rs), [on a board](hardware.md#nucleo-f401re-2026-12-29) | Live inspection |
 | Plot variables over time<br><sub>Tested on a NUCLEO-F446RE in the window</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
 | Record values to a file<br><sub>`blinkwright watch` writes CSV. Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](../apps/cli/tests/debugging.rs) | Live inspection |
 | Local variables of each function in the call stack<br><sub>Tested on a NUCLEO-F446RE in the window</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
 | List and filter all static variables<br><sub>Tested in the window on a NUCLEO-F401RE and a NUCLEO-F031K6</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Live inspection |
-| Core registers<br><sub>Tested on a NUCLEO-F446RE in the window</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
-| Peripheral registers with their fields, from SVD<br><sub>Tested on a NUCLEO-F446RE and an nRF54L15-DK in the window</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
+| Core registers<br><sub>Tested on a NUCLEO-F446RE in the window</sub> | [● Done](../crates/engine/tests/session.rs), [on a board](hardware.md#nucleo-f401re-2026-12-29) | Live inspection |
+| Peripheral registers with their fields, from SVD<br><sub>Tested on a NUCLEO-F446RE and an nRF54L15-DK in the window</sub> | [● Done](../crates/engine/tests/session.rs), [on a board](hardware.md#nucleo-f401re-2026-12-29) | Live inspection |
 | Change a field, mark what changed, search by name<br><sub>Tested on a NUCLEO-F401RE. Marks and search also on a NUCLEO-F031K6</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
 | Own groups with the registers you use<br><sub>Tested in the window on a NUCLEO-F401RE and a NUCLEO-F031K6</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Live inspection |
 | Warn before reading a register that changes when read<br><sub>Tested on a NUCLEO-F446RE in the window: the data register of the serial port was read only when asked for by hand</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Live inspection |

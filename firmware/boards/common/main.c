@@ -1,7 +1,8 @@
 /* Something of everything that a debugger shows: two interrupts, a busy
- * function, sleep, text over the serial port and the SWO pin, and variables
- * that change. */
+ * function, sleep, text over the serial port, the SWO pin and RTT, and
+ * variables that change. */
 #include "board.h"
+#include "rtt.h"
 
 #define SYST_CSR REG(0xE000E010u)
 #define SYST_RVR REG(0xE000E014u)
@@ -19,6 +20,9 @@ struct wave {
 volatile uint32_t ticks_ms;
 volatile struct wave wave = {.step = 25};
 volatile int32_t average;
+/* Set it to 1 with the debugger, which then gets a text. Without a debugger,
+ * the core would crash there. */
+volatile uint32_t semihosting_now;
 
 #define TIMER_HZ 5000u
 
@@ -69,8 +73,17 @@ static void swo_send(char letter)
 #endif
 }
 
+static void semihost(const char *text)
+{
+    register uint32_t wish __asm("r0") = 4u;
+    register const char *place __asm("r1") = text;
+
+    __asm volatile("bkpt 0xAB" : "+r"(wish) : "r"(place) : "memory");
+}
+
 static void print(const char *text)
 {
+    rtt_print(text);
     for (; *text != '\0'; text++) {
         serial_send(*text);
         swo_send(*text);
@@ -115,6 +128,10 @@ int main(void)
         if (letter >= 0) {
             print("got ");
             print((char[]){(char)letter, '\n', '\0'});
+        }
+        if (semihosting_now != 0u) {
+            semihosting_now = 0u;
+            semihost("through the debugger\n");
         }
         if (ticks_ms != done) {
             done = ticks_ms;

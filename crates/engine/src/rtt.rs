@@ -14,6 +14,9 @@ const LARGEST_BUFFER: u32 = 1 << 20;
 
 pub(crate) struct Rtt {
     block: u32,
+    /// How many output channels it had at the last look. They are read together
+    /// with the counts, because some programs must stop for each access.
+    outputs: u32,
 }
 
 /// Position of a ring buffer in memory.
@@ -26,55 +29,63 @@ struct Ring {
     read: u32,
 }
 
+fn word(data: &[u8], at: usize) -> u32 {
+    u32::from_le_bytes(data[at..at + 4].try_into().expect("4 bytes"))
+}
+
 impl Rtt {
     /// `None` if the program does not use RTT.
     pub fn new(program: &Program) -> Option<Self> {
         Some(Self {
             block: program.symbol(SYMBOL)?,
+            outputs: 0,
         })
     }
 
-    fn counts(&self, core: &mut Core) -> Result<Option<(u32, u32)>> {
-        let mut header = [0; HEADER as usize];
-        core.probe.read_memory(self.block, &mut header)?;
+    /// The counts, and the descriptions of the first `channels`.
+    fn block(&self, core: &mut Core, channels: u32) -> Result<Option<(u32, u32, Vec<u8>)>> {
+        let mut data = vec![0; (HEADER + channels * CHANNEL) as usize];
+        core.probe.read_memory(self.block, &mut data)?;
         // The program writes it at its start, so it can be missing at first.
-        if !header.starts_with(ID) {
+        if !data.starts_with(ID) {
             return Ok(None);
         }
-        let count = |at: usize| u32::from_le_bytes(header[at..at + 4].try_into().expect("4 bytes"));
-        Ok(Some((count(16).min(16), count(20).min(16))))
+        let (outputs, inputs) = (word(&data, 16).min(16), word(&data, 20).min(16));
+        Ok(Some((outputs, inputs, data.split_off(HEADER as usize))))
     }
 
-    fn ring(&self, core: &mut Core, index: u32) -> Result<Option<Ring>> {
-        let at = self.block + HEADER + index * CHANNEL;
-        let mut data = [0; CHANNEL as usize];
-        core.probe.read_memory(at, &mut data)?;
-        let word = |index: usize| {
-            let bytes = &data[index * 4..index * 4 + 4];
-            u32::from_le_bytes(bytes.try_into().expect("4 bytes"))
-        };
+    /// `None` if it has no buffer yet.
+    fn ring(&self, index: u32, channels: &[u8]) -> Option<Ring> {
+        let begin = index * CHANNEL;
+        let data = &channels[begin as usize..];
         let ring = Ring {
-            at,
-            buffer: word(1),
-            size: word(2),
-            write: word(3),
-            read: word(4),
+            at: self.block + HEADER + begin,
+            buffer: word(data, 4),
+            size: word(data, 8),
+            write: word(data, 12),
+            read: word(data, 16),
         };
         let usable = ring.buffer != 0
             && (1..=LARGEST_BUFFER).contains(&ring.size)
             && ring.write < ring.size
             && ring.read < ring.size;
-        Ok(usable.then_some(ring))
+        usable.then_some(ring)
     }
 
     /// New text of all channels.
-    pub fn receive(&self, core: &mut Core) -> Result<Vec<(u32, String)>> {
-        let Some((outputs, _)) = self.counts(core)? else {
+    pub fn receive(&mut self, core: &mut Core) -> Result<Vec<(u32, String)>> {
+        let mut found = self.block(core, self.outputs)?;
+        let outputs = found.as_ref().map_or(0, |found| found.0);
+        if outputs > self.outputs {
+            found = self.block(core, outputs)?;
+        }
+        self.outputs = outputs;
+        let Some((_, _, channels)) = found else {
             return Ok(Vec::new());
         };
         let mut texts = Vec::new();
         for index in 0..outputs {
-            let Some(ring) = self.ring(core, index)? else {
+            let Some(ring) = self.ring(index, &channels) else {
                 continue;
             };
             let parts = if ring.write >= ring.read {
@@ -100,14 +111,15 @@ impl Rtt {
     }
 
     pub fn send(&self, core: &mut Core, text: &str) -> Result<()> {
-        let Some((outputs, inputs)) = self.counts(core)? else {
-            return error("the program has not started RTT yet");
-        };
+        let not_started = || Error("the program has not started RTT yet".into());
+        let (outputs, inputs, _) = self.block(core, 0)?.ok_or_else(not_started)?;
         if inputs == 0 {
             return error("the program has no RTT input");
         }
+        // The first input comes after all outputs.
+        let (_, _, channels) = self.block(core, outputs + 1)?.ok_or_else(not_started)?;
         let ring = self
-            .ring(core, outputs)?
+            .ring(outputs, &channels)
             .ok_or_else(|| Error("the RTT input of the program is not ready".into()))?;
         let free = (ring.read + ring.size - ring.write - 1) % ring.size;
         if text.len() > free as usize {

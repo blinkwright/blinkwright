@@ -458,8 +458,8 @@ impl<T: Transport> Driver<T> {
             let halted = connected.and_then(|()| driver.catch_reset());
             driver.checked(&[cmd::DRIVE_RESET, cmd::RESET_HIGH])?;
             halted?;
-            thread::sleep(Duration::from_millis(20));
-            cortex_m::halt(&mut driver)?;
+            // A chip that forgets the order in its reset is halted later.
+            cortex_m::wait_for_start(&mut driver, true).or_else(|_| cortex_m::halt(&mut driver))?;
         } else {
             connected?;
         }

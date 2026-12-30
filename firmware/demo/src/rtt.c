@@ -4,7 +4,9 @@
 
 #include <stdint.h>
 
-#define SIZE 1024u
+#ifndef RTT_SIZE
+#define RTT_SIZE 1024u
+#endif
 
 typedef struct {
     const char *name;
@@ -15,7 +17,7 @@ typedef struct {
     uint32_t flags;
 } channel_t;
 
-static char buffer[SIZE];
+static char buffer[RTT_SIZE];
 
 struct {
     char id[16];
@@ -26,7 +28,7 @@ struct {
     .id = "SEGGER RTT",
     .up_count = 1,
     .down_count = 0,
-    .up = {{.name = "Terminal", .buffer = buffer, .size = SIZE}},
+    .up = {{.name = "Terminal", .buffer = buffer, .size = RTT_SIZE}},
 };
 
 /* Text that does not fit is lost: the program never waits for a debugger. */
@@ -36,7 +38,7 @@ void rtt_print(const char *text)
     uint32_t position = up->written;
 
     for (; *text != '\0'; text++) {
-        const uint32_t next = (position + 1u) % SIZE;
+        const uint32_t next = (position + 1u) % RTT_SIZE;
 
         if (next == up->read) {
             break;
@@ -45,6 +47,6 @@ void rtt_print(const char *text)
         position = next;
     }
     /* The text must be in memory before the new position. */
-    __asm volatile("dmb");
+    __atomic_thread_fence(__ATOMIC_RELEASE);
     up->written = position;
 }

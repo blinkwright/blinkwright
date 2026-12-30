@@ -14,6 +14,9 @@ use serde::Serialize;
 
 use crate::{STEP_TIME, Session, output, print_json, print_line};
 
+mod control;
+mod inspect;
+
 /// How long the program runs before something is expected of it.
 const WHILE: Duration = Duration::from_millis(500);
 /// Enough to find one that changes, and quick also with a slow probe.
@@ -32,7 +35,7 @@ type Check = fn(&mut Test) -> Result<Outcome, String>;
 
 /// The names are those in `hardware.toml`. The order matters: later checks use
 /// what earlier ones leave behind.
-const CHECKS: [(&str, Check); 29] = [
+const CHECKS: [(&str, Check); 43] = [
     ("program", program),
     ("verify", verify),
     ("registers", registers),
@@ -40,20 +43,34 @@ const CHECKS: [(&str, Check); 29] = [
     ("step", step),
     ("stack", stack),
     ("breakpoint", breakpoint),
+    ("steps", control::steps),
+    ("locals", inspect::locals),
     ("live", live),
     ("live-memory", live_memory),
+    ("expressions", inspect::expressions),
     ("watchpoint", watchpoint),
     ("busy-breakpoint", busy_breakpoint),
+    ("conditions", control::conditions),
+    ("messages", control::messages),
+    ("places", control::places),
     ("many-breakpoints", many_breakpoints),
     ("halt", halt),
+    ("memory-tools", inspect::memory_tools),
+    ("stack-use", inspect::stack_use),
+    ("assembly", inspect::assembly),
     ("threads", threads),
     ("cores", cores),
     ("peripherals", peripherals),
+    ("peripheral-edit", inspect::peripheral_edit),
     ("options", options),
     ("swo", swo),
     ("accesses", accesses),
     ("timeline", timeline),
     ("restart", restart),
+    ("origin", inspect::origin),
+    ("log", inspect::log),
+    ("semihosting", inspect::semihosting),
+    ("saved-state", inspect::saved_state),
     ("fault", fault),
     ("reset", reset),
     ("start-breakpoint", start_breakpoint),
@@ -274,6 +291,20 @@ impl Test<'_> {
         let address = format!("{address:#x}");
         self.session.call(WriteMemory { address, data })?;
         Ok(())
+    }
+
+    /// RAM that the program hardly ever uses, because it is far enough below the
+    /// stack. Halts the program.
+    fn below_stack(&self, length: u32) -> Result<Option<u32>, String> {
+        self.halted()?;
+        let stack = self.session.call(GetStackUse { quick: true })?;
+        let Some(used) = stack.used else {
+            return Ok(None);
+        };
+        let pointer = stack.top - used;
+        let lowest = stack.limit.next_multiple_of(4);
+        let address = (pointer.saturating_sub(1024) & !3).max(lowest);
+        Ok((address + 4 * length <= pointer).then_some(address))
     }
 
     /// The program must run.
@@ -574,18 +605,13 @@ fn live(test: &mut Test) -> Result<Outcome, String> {
 
 /// Some chips return wrong bytes while the program sleeps, without an error.
 fn live_memory(test: &mut Test) -> Result<Outcome, String> {
-    test.halted()?;
-    let stack = test.session.call(GetStackUse { quick: true })?;
-    let Some(used) = stack.used else {
-        return Ok(Outcome::Skipped("the stack is not known".into()));
+    const LENGTH: u32 = 64;
+    let Some(address) = test.below_stack(LENGTH)? else {
+        return Ok(Outcome::Skipped(
+            "the stack is nearly full or not known".into(),
+        ));
     };
-    // Far enough below the stack that the program hardly ever gets there.
-    let (pointer, length) = (stack.top - used, 64);
-    let lowest = stack.limit.next_multiple_of(4);
-    let address = (pointer.saturating_sub(1024) & !3).max(lowest);
-    if address + 4 * length > pointer {
-        return Ok(Outcome::Skipped("the stack is nearly full".into()));
-    }
+    let length = LENGTH;
     let before = test.read(address, length)?;
     let pattern: Vec<u8> = (0..64).map(|n: u8| n.wrapping_mul(91) ^ 0xC3).collect();
     test.write(address, pattern.clone())?;
@@ -652,8 +678,11 @@ fn busy_breakpoint(test: &mut Test) -> Result<Outcome, String> {
     let place = format!("{address:#x}");
     let function = test.session.call(GetAssembly { place })?;
     let code = &function.instructions;
+    // Those beside it run often too. Others can belong to the start.
+    let mut near = code.clone();
+    near.sort_by_key(|one| one.address.abs_diff(address));
     let mut stops = 0;
-    for location in lines_of(code).iter().take(LINES) {
+    for location in lines_of(&near).iter().take(LINES) {
         let Location { file, line } = location;
         test.session.set_lines(file, vec![(*line).into()])?;
         let result = stop_and_step(test, code);

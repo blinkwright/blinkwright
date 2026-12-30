@@ -6,6 +6,8 @@ Blinkwright is a development preview. This page tells what was tried, what comes
 
 All checks of `blinkwright test-board` that suit the board passed, except one with the ESP32-C6: connected again at once after a restart, Blinkwright could not read its flash for some seconds. The [known problems](#chips-and-probes) tell more.
 
+Fourteen checks are new: from `steps` to `saved-state` in [hardware.md](hardware.md), as far as the older results there lack them. They ran on the two ESP32 boards and on the emulated chip so far, not yet on the others.
+
 | Board | Probe | Also tried |
 | --- | --- | --- |
 | NUCLEO-F446RE | Its ST-LINK, turned into a J-Link, and an ST-LINK/V2-ISOL | The window, a project of STM32CubeMX, HAL |

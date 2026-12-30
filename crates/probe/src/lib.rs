@@ -166,6 +166,12 @@ pub trait Probe: Send {
 
     fn write_memory(&mut self, address: u32, data: &[u8]) -> Result<()>;
 
+    /// Whether a running program stops for a moment at each look at its memory.
+    /// Then it must get time between two of them.
+    fn stops_to_read(&self) -> bool {
+        false
+    }
+
     /// `None` while the core runs.
     fn halted(&mut self) -> Result<Option<Halt>>;
 

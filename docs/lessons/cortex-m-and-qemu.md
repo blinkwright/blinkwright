@@ -11,6 +11,7 @@ For `crates/probe`, `crates/probe-emulator`, and `crates/engine` where it reads 
 ## The SWO pin
 
 - The trace unit (ITM) of a Cortex-M stays on after a session and after a reset. If nobody takes its text, a program that prints over SWO waits forever. `swo::stop_left_over` in `crates/probe` switches it off.
+- Before the speed of the SWO pin changes, the trace unit must have sent what it has, or the rest comes out at the wrong speed. The bit `BUSY` in its control register tells when, and `become_quiet` in `crates/probe/src/swo.rs` waits for it.
 - Data of the SWO pin can come 270 ms late if the computer, or the one around a virtual machine, is busy. Tests must wait for it, not only sleep. Never overload the computer for a test while a probe is in use: a J-Link on a Nucleo board then left the USB port, and came back as `STM32 STLink`.
 
 ## QEMU

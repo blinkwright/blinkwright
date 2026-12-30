@@ -22,7 +22,7 @@ probe and a real chip.
 2. Choose the chip and the probe in `blinkwright.toml` or in the window, and build.
 3. Commit your changes of Blinkwright first and build it, so that the result names the code that \
    was tested.
-4. Run the test. It **replaces the program on the chip**, and needs half a minute:
+4. Run the test. It **replaces the program on the chip**, and needs a minute, or some more with a slow probe:
 
    ```bash
    blinkwright test-board

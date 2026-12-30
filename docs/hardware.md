@@ -8,7 +8,7 @@ The automated tests use an emulated chip. Only these tests show that a function 
 1. Connect the board as the table below says, and open the folder of a project that runs on it.
 2. Choose the chip and the probe in `blinkwright.toml` or in the window, and build.
 3. Commit your changes of Blinkwright first and build it, so that the result names the code that was tested.
-4. Run the test. It **replaces the program on the chip**, and needs half a minute:
+4. Run the test. It **replaces the program on the chip**, and needs a minute, or some more with a slow probe:
 
    ```bash
    blinkwright test-board
@@ -60,20 +60,34 @@ Without `--record`, the exit code tells whether a check failed, for automated te
 | `step` | Step an instruction and a line |
 | `stack` | Active functions and local variables |
 | `breakpoint` | Stop at a line |
+| `steps` | Step into a function and out of it again, and run to a line |
+| `locals` | Local variables of two functions. A changed one is found in the registers or the memory of the chip |
 | `live` | Live values while the program runs |
 | `live-memory` | RAM has the right bytes while the program runs or sleeps |
+| `expressions` | Change a value by an expression in C while the program runs, show it in three formats, and open a structure |
 | `watchpoint` | Stop when a variable changes |
 | `busy-breakpoint` | Stop at many lines of a function that runs all the time. A step from each leads to the next instruction, and the program goes on |
+| `conditions` | Stop only when a condition is true, and after so many times |
+| `messages` | Print a variable at a line without stopping |
+| `places` | Each breakpoint tells whether it is there, also if the chip has no place left |
 | `many-breakpoints` | Stop at more lines in the flash than the core has units for breakpoints |
 | `halt` | Run and halt, five times |
+| `memory-tools` | Fill, search, save and compare memory |
+| `stack-use` | The highest use of a stack, with nothing written below it |
+| `assembly` | The same instructions from the program and from the memory of the chip |
 | `threads` | Threads of FreeRTOS, Zephyr or ThreadX, each with its functions |
 | `cores` | Look at each core of a chip, step it alone, and stop both |
 | `peripherals` | Registers of a peripheral |
+| `peripheral-edit` | Change a register of a peripheral by its name |
 | `options` | Read the option bytes of an STM32, without changing them |
 | `swo` | Timing over the SWO pin |
 | `accesses` | Each write to a variable, with the function that did it |
 | `timeline` | A timeline right after another recording, 20 times |
 | `restart` | Stop at breakpoints after the program has restarted the chip, also in code that runs all the time |
+| `origin` | Find the build and the commit of the program on the chip |
+| `log` | Text of the program over RTT |
+| `semihosting` | Text of the program through the debugger, which stops it for a moment |
+| `saved-state` | A saved state shows the same as the chip |
 | `fault` | Stop when the program crashes, and tell why |
 | `reset` | Reset and start again |
 | `start-breakpoint` | Stop at the first line of the program, which runs only once and from the RAM |

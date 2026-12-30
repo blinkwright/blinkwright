@@ -148,10 +148,9 @@ fn send(probe: &mut dyn Probe, way: Way, divider: u32, core_hz: u32, tell: Tell)
             write(probe, pin, NORDIC_PIN)?;
         }
     }
-    // Quiet while the speed changes.
+    // Quiet while the speed changes. The program can have switched it on.
     write(probe, ITM_LOCK, ITM_KEY)?;
-    write(probe, ITM_CONTROL, 0)?;
-    thread::sleep(Duration::from_millis(2));
+    become_quiet(probe)?;
     write(probe, TPIU_WIDTH, 1)?;
     write(probe, TPIU_PROTOCOL, PROTOCOL_UART)?;
     write(probe, TPIU_DIVIDER, divider - 1)?;
@@ -268,15 +267,19 @@ fn stop_record(probe: &mut dyn Probe) -> Result<()> {
 
 /// Ends it. The pin belongs to the program again after the next reset.
 pub fn stop(probe: &mut dyn Probe) -> Result<()> {
-    // First what makes events, then the unit that sends them. What is left in
-    // it would come out at the start of the next record, as part of that one.
+    let quiet = become_quiet(probe);
+    probe.stop_trace()?;
+    quiet
+}
+
+/// First what makes events, then the unit that sends them. What is left in it
+/// would come out at the start of the next record, as part of that one.
+fn become_quiet(probe: &mut dyn Probe) -> Result<()> {
     let quiet = write(probe, ITM_PORTS, 0)
         .and_then(|()| set(probe, DWT_CONTROL, DWT_SAMPLES | DWT_EXCEPTIONS, 0))
         .and_then(|()| stop_record(probe))
         .and_then(|()| wait_until_sent(probe));
-    let quiet = quiet.and(write(probe, ITM_CONTROL, 0));
-    probe.stop_trace()?;
-    quiet
+    quiet.and(write(probe, ITM_CONTROL, 0))
 }
 
 /// Gives up after a while, because a pin without a clock never sends.
@@ -393,6 +396,21 @@ mod tests {
         written: Vec<u32>,
     }
 
+    impl Chip {
+        fn that_sends() -> Self {
+            let memory = [
+                (DWT_CONTROL, 4 << DWT_UNITS),
+                (ITM_CONTROL, ITM_ON),
+                (DWT_COMP0 + 8, 0b1101),
+            ];
+            Self {
+                memory: memory.into(),
+                left: 3,
+                ..Self::default()
+            }
+        }
+    }
+
     impl Probe for Chip {
         fn read_memory(&mut self, address: u32, data: &mut [u8]) -> Result<()> {
             let mut value = self.memory.get(&address).copied().unwrap_or(0);
@@ -475,15 +493,20 @@ mod tests {
     /// Otherwise it comes out at the start of the next record.
     #[test]
     fn sends_everything_before_it_stops() {
-        let mut chip = Chip {
-            left: 3,
-            ..Chip::default()
-        };
-        chip.memory.insert(DWT_CONTROL, 4 << DWT_UNITS);
-        chip.memory.insert(ITM_CONTROL, ITM_ON);
-        chip.memory.insert(DWT_COMP0 + 8, 0b1101);
+        let mut chip = Chip::that_sends();
         stop(&mut chip).unwrap();
         assert_eq!(chip.memory[&ITM_CONTROL], 0);
         assert!(!chip.lost);
+    }
+
+    #[test]
+    fn sends_everything_before_the_speed_changes() {
+        let mut chip = Chip::that_sends();
+        let way = way("STM32F407VG").unwrap();
+        send(&mut chip, way, 84, 168_000_000, Tell::Timing).unwrap();
+        assert!(!chip.lost);
+        let place = |address| chip.written.iter().position(|one| *one == address);
+        assert!(place(ITM_CONTROL) < place(TPIU_DIVIDER));
+        assert_eq!(chip.memory[&ITM_CONTROL], ITM_ON);
     }
 }

@@ -2,9 +2,30 @@
 
 mod common;
 
-use std::fs;
+use std::{collections::BTreeSet, fs};
 
 use common::{Project, line_with};
+
+/// What `test-board` cannot try with the emulated chip and the demo. The others
+/// must pass.
+const NOT_EMULATED: [&str; 16] = [
+    "accesses",
+    "attach",
+    "attach-memory",
+    "cores",
+    "many-breakpoints",
+    "options",
+    "origin",
+    "restart",
+    "semihosting",
+    "serial-reset",
+    "start-breakpoint",
+    "start-memory",
+    "swo",
+    "swo-left",
+    "threads",
+    "timeline",
+];
 
 #[test]
 fn tests_a_board() {
@@ -16,12 +37,11 @@ fn tests_a_board() {
     project.text(&["break", "add", &place]);
     let json = project.text(&["test-board", "--no-build", "--json"]);
     let result: serde_json::Value = serde_json::from_str(&json).unwrap();
-    let passed = result["passed"].as_array().unwrap();
-    // Without ST's files the peripherals are skipped.
-    let peripherals = usize::from(result["skipped"]["peripherals"].is_null());
-    assert_eq!(passed.len(), 14 + peripherals, "{json}");
-    // The emulator does not stop at a crash by itself.
-    assert!(passed.contains(&"fault".into()), "{json}");
+    let skipped = result["skipped"].as_object().unwrap().keys();
+    // Without ST's files these are skipped too.
+    let skipped = skipped.filter(|name| !name.starts_with("peripheral"));
+    let skipped: BTreeSet<_> = skipped.map(String::as_str).collect();
+    assert_eq!(skipped, BTreeSet::from(NOT_EMULATED), "{json}");
     assert!(result["failed"].is_null(), "{json}");
     // The breakpoints of the user are there again.
     assert!(project.text(&["break", "list"]).contains(&place));

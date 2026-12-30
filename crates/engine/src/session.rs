@@ -896,7 +896,10 @@ impl Session {
 
     pub fn measure_stack(&mut self, program: &Program) -> Result<StackUse> {
         self.need_halt()?;
-        self.painted = Some(stack::paint(program, &mut self.core)?);
+        // FreeRTOS of an ESP32 has filled the stacks of its tasks by itself.
+        if self.core.architecture == Architecture::Arm {
+            self.painted = Some(stack::paint(program, &mut self.core)?);
+        }
         self.stack_use(program, false)
     }
 
@@ -937,7 +940,7 @@ impl Session {
             .map(|text| (0, text))
             .into_iter()
             .collect();
-        if let Some(rtt) = &self.rtt {
+        if let Some(rtt) = &mut self.rtt {
             texts.extend(rtt.receive(&mut self.core)?);
         }
         if let Some(receiver) = &mut self.receiver {

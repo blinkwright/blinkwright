@@ -946,6 +946,10 @@ impl Probe for Esp {
         self.with_flash(address, |esp| esp.write(address, data))
     }
 
+    fn stops_to_read(&self) -> bool {
+        self.family.architecture == Architecture::Xtensa
+    }
+
     fn halted(&mut self) -> Result<Option<Halt>> {
         let mut state = self.poll()?;
         if self.is_passing {

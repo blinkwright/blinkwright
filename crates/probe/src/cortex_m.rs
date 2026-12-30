@@ -258,22 +258,29 @@ pub fn reset_and_halt(target: &mut impl Words) -> Result<()> {
     target.read_word(DHCSR)?;
     // The chip can lose the connection for a moment during its reset.
     target.write_word(AIRCR, SYSRESETREQ).ok();
+    wait_for_start(target, false)?;
+    target.write_word(DEMCR, control & !VC_CORERESET)?;
+    clear_reasons(target)
+}
+
+/// Waits until the core halts before its first instruction, which it was told
+/// before its reset. `in_reset` says that it cannot be halted for another reason.
+pub fn wait_for_start(target: &mut impl Words, in_reset: bool) -> Result<()> {
     let start = Instant::now();
-    let mut was_reset = false;
+    let mut was_reset = in_reset;
     loop {
-        thread::sleep(Duration::from_millis(2));
+        // Without an answer, it is not there yet.
         if let Ok(status) = target.read_word(DHCSR) {
             was_reset |= status & S_RESET_ST != 0;
             if was_reset && status & S_HALT != 0 {
-                break;
+                return Ok(());
             }
         }
         if start.elapsed() > TIMEOUT {
             return Err(Error::Target("no halt after the reset".into()));
         }
+        thread::sleep(Duration::from_millis(2));
     }
-    target.write_word(DEMCR, control & !VC_CORERESET)?;
-    clear_reasons(target)
 }
 
 pub fn read_register(target: &mut impl Words, register: Register) -> Result<u32> {
@@ -574,6 +581,38 @@ mod tests {
         let used = (FP_COMP0..FP_COMP0 + 32).step_by(4);
         used.filter(|at| core.words.get(at).is_some_and(|value| *value != 0))
             .count()
+    }
+
+    /// Gives one answer after the other, and the last one again and again.
+    struct Answers(Vec<Result<u32>>);
+
+    impl Words for Answers {
+        fn read_word(&mut self, _: u32) -> Result<u32> {
+            match self.0.len() {
+                1 => self.0[0].clone(),
+                _ => self.0.remove(0),
+            }
+        }
+
+        fn write_word(&mut self, _: u32, _: u32) -> Result<()> {
+            unimplemented!()
+        }
+    }
+
+    #[test]
+    fn waits_until_the_core_stands_at_its_start() {
+        let lost = || Err(Error::Target("no answer".into()));
+        let begins = [lost(), lost(), Ok(0), Ok(0), Ok(S_HALT)];
+        let mut core = Answers(begins.to_vec());
+        wait_for_start(&mut core, true).unwrap();
+        assert_eq!(core.0, [Ok(S_HALT)], "not before it halts");
+        // Reading it clears the sign of a reset.
+        let begins = [Ok(S_HALT), lost(), Ok(S_RESET_ST), Ok(S_HALT)];
+        let mut core = Answers(begins.to_vec());
+        wait_for_start(&mut core, false).unwrap();
+        assert_eq!(core.0, [Ok(S_HALT)]);
+        // It was halted before, and no reset came.
+        assert!(wait_for_start(&mut Answers(vec![Ok(S_HALT)]), false).is_err());
     }
 
     #[test]

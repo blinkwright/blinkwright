@@ -46,6 +46,9 @@ use crate::{
 const POLL: Duration = Duration::from_millis(10);
 /// How often it looks for text from the program.
 const LOG: Duration = Duration::from_millis(25);
+/// How much longer a program runs than it stands still, if it must stop for each
+/// look for text.
+const RUNS_LONGER: u32 = 4;
 /// The same while the SWO pin is used, because probes have little memory.
 const TRACE: Duration = Duration::from_millis(4);
 /// Time without clients before the engine ends, and closes the serial port.
@@ -983,6 +986,11 @@ impl Worker {
             let is_timing = self.session.as_ref().is_some_and(Session::is_timing);
             self.next_log = now + if is_timing { TRACE } else { LOG };
             self.receive_log();
+            let stops = |one: &Session| one.core.probe.stops_to_read();
+            if self.session.as_ref().is_some_and(stops) {
+                let end = Instant::now();
+                self.next_log = self.next_log.max(end + (end - now) * RUNS_LONGER);
+            }
         }
         let Some(session) = &mut self.session else {
             return;

@@ -129,6 +129,16 @@ by = "command"
 name = "Stop at a line"
 
 [[check]]
+id = "steps"
+by = "command"
+name = "Step into a function and out of it again, and run to a line"
+
+[[check]]
+id = "locals"
+by = "command"
+name = "Local variables of two functions. A changed one is found in the registers or the memory of the chip"
+
+[[check]]
 id = "live"
 by = "command"
 name = "Live values while the program runs"
@@ -137,6 +147,11 @@ name = "Live values while the program runs"
 id = "live-memory"
 by = "command"
 name = "RAM has the right bytes while the program runs or sleeps"
+
+[[check]]
+id = "expressions"
+by = "command"
+name = "Change a value by an expression in C while the program runs, show it in three formats, and open a structure"
 
 [[check]]
 id = "watchpoint"
@@ -149,6 +164,21 @@ by = "command"
 name = "Stop at many lines of a function that runs all the time. A step from each leads to the next instruction, and the program goes on"
 
 [[check]]
+id = "conditions"
+by = "command"
+name = "Stop only when a condition is true, and after so many times"
+
+[[check]]
+id = "messages"
+by = "command"
+name = "Print a variable at a line without stopping"
+
+[[check]]
+id = "places"
+by = "command"
+name = "Each breakpoint tells whether it is there, also if the chip has no place left"
+
+[[check]]
 id = "many-breakpoints"
 by = "command"
 name = "Stop at more lines in the flash than the core has units for breakpoints"
@@ -157,6 +187,21 @@ name = "Stop at more lines in the flash than the core has units for breakpoints"
 id = "halt"
 by = "command"
 name = "Run and halt, five times"
+
+[[check]]
+id = "memory-tools"
+by = "command"
+name = "Fill, search, save and compare memory"
+
+[[check]]
+id = "stack-use"
+by = "command"
+name = "The highest use of a stack, with nothing written below it"
+
+[[check]]
+id = "assembly"
+by = "command"
+name = "The same instructions from the program and from the memory of the chip"
 
 [[check]]
 id = "threads"
@@ -172,6 +217,11 @@ name = "Look at each core of a chip, step it alone, and stop both"
 id = "peripherals"
 by = "command"
 name = "Registers of a peripheral"
+
+[[check]]
+id = "peripheral-edit"
+by = "command"
+name = "Change a register of a peripheral by its name"
 
 [[check]]
 id = "options"
@@ -197,6 +247,26 @@ name = "A timeline right after another recording, 20 times"
 id = "restart"
 by = "command"
 name = "Stop at breakpoints after the program has restarted the chip, also in code that runs all the time"
+
+[[check]]
+id = "origin"
+by = "command"
+name = "Find the build and the commit of the program on the chip"
+
+[[check]]
+id = "log"
+by = "command"
+name = "Text of the program over RTT"
+
+[[check]]
+id = "semihosting"
+by = "command"
+name = "Text of the program through the debugger, which stops it for a moment"
+
+[[check]]
+id = "saved-state"
+by = "command"
+name = "A saved state shows the same as the chip"
 
 [[check]]
 id = "fault"
