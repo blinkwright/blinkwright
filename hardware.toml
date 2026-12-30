@@ -1916,3 +1916,52 @@ restart = "only for ESP32 so far"
 serial-reset = "only for the USB port of an ESP32"
 start-breakpoint = "only for ESP32 so far"
 threads = "the program has no threads"
+
+[[result]]
+setup = "stm32-stlink-onboard"
+board = "NUCLEO-C5A3ZG"
+date = "2026-12-30"
+version = "0.6.0+56"
+commit = "1d020b7"
+computer = "macos aarch64"
+chip = "STM32C5A3ZG"
+probe = "STLINK-V3, STLINK-V3, firmware J15"
+speed_khz = 4000
+voltage_mv = 3288
+passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoint", "steps", "locals", "live", "live-memory", "expressions", "watchpoint", "busy-breakpoint", "conditions", "messages", "places", "halt", "memory-tools", "stack-use", "assembly", "peripherals", "options", "swo", "timeline", "origin", "log", "semihosting", "saved-state", "fault", "reset", "start-memory", "swo-left", "attach-memory", "attach"]
+
+[result.skipped]
+accesses = "not with this core so far"
+cores = "only one core is debugged"
+live-pace = "only a program with FreeRTOS tells it"
+many-breakpoints = "only for ESP32 so far"
+peripheral-edit = "no register is known here that can be changed without harm"
+restart = "only for ESP32 so far"
+serial-reset = "only for the USB port of an ESP32"
+start-breakpoint = "only for ESP32 so far"
+threads = "the program has no threads"
+
+[[result]]
+setup = "esp32-usb"
+board = "Adafruit ESP32-C6 Feather"
+date = "2026-12-30"
+version = "0.6.0+56"
+commit = "1d020b7"
+computer = "macos aarch64"
+chip = "ESP32-C6"
+probe = "ESP32 USB, OpenOCD v0.12.0-esp32-20261216"
+speed_khz = 4000
+passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoint", "steps", "locals", "live", "live-pace", "live-memory", "expressions", "watchpoint", "busy-breakpoint", "conditions", "messages", "places", "many-breakpoints", "halt", "memory-tools", "stack-use", "assembly", "threads", "peripherals", "peripheral-edit", "restart", "origin", "log", "fault", "reset", "start-breakpoint", "start-memory", "attach", "serial-reset"]
+
+[result.failed]
+attach-memory = "target error: the flash cannot be read at 0x42009f14 yet. The program is still starting, or writes there, and a look could crash it. Let it run on, and try again"
+
+[result.skipped]
+accesses = "not with this chip and probe"
+cores = "only one core is debugged"
+options = "only real STM32 chips have them"
+saved-state = "only for Arm cores so far"
+semihosting = "the program has no `semihosting_now`"
+swo = "not with this chip and probe"
+swo-left = "not with this chip and probe"
+timeline = "not with this chip and probe"

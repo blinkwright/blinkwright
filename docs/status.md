@@ -4,9 +4,9 @@ Blinkwright is a development preview. This page tells what was tried, what comes
 
 ## Tested boards
 
-All checks of `blinkwright test-board` that suit the board passed. One of them often fails with the ESP32-C6, although it passed the last time: connected again at once after a restart, Blinkwright sometimes cannot read its flash for some seconds. The [known problems](#chips-and-probes) tell more.
+All checks of `blinkwright test-board` that suit the board passed. One of them often fails with the ESP32-C6: connected again at once after a restart, Blinkwright sometimes cannot read its flash for some seconds. The [known problems](#chips-and-probes) tell more.
 
-Fifteen checks are new: from `steps` to `saved-state` in [hardware.md](hardware.md), as far as the older results there lack them. They ran on the two ESP32 boards, the NUCLEO-F401RE and the emulated chip so far, not yet on the others.
+Fifteen checks are new: from `steps` to `saved-state` in [hardware.md](hardware.md), as far as the older results there lack them. They ran on the two ESP32 boards, the NUCLEO-F401RE, the NUCLEO-C5A3ZG and the emulated chip so far, not yet on the others.
 
 | Board | Probe | Also tried |
 | --- | --- | --- |
@@ -123,6 +123,7 @@ The [roadmap](roadmap.md) has the work that is left, step by step. The nearest:
 - The radio [stays alive at a breakpoint](commands.md#the-radio-at-a-breakpoint) only with a J-Link, and not with the one on the nRF54L15-DK. SEGGER's question about a licence was not seen yet, because the probe on the nRF52-DK does not ask.
 - The J-Link of a NUCLEO-F446RE once received nothing more over SWO, although the chip was sending. Pulling its cable helped. The reason is not known.
 - Writing a program over an [update on trial](commands.md#update-a-device-without-a-probe) was tried with the J-Links of an nRF52-DK and an nRF54L15-DK, not with an ST-LINK. An update that waits in a memory beside the chip is not cancelled.
+- The STLINK-V3 of a NUCLEO-C5A3ZG once stopped answering, also to ST's own program, when it was tested together with a NUCLEO-F401RE at the same USB hub. Pulling its cable helped, and alone it passed all checks. The reason is not known.
 - The first 250 ms of text over SWO are lost if the program changes the speed of its core at the start.
 - If several interrupts come at the same moment, SWO loses some of them. `timing` tells the number of gaps.
 - Locked STM32 were tried only with two of the F4 family, one with an ST-LINK and one with a J-Link.
