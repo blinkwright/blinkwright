@@ -2227,3 +2227,25 @@ restart = "only for ESP32 so far"
 serial-reset = "only for the USB port of an ESP32"
 start-breakpoint = "only for ESP32 so far"
 threads = "the program has no threads"
+
+[[result]]
+setup = "stm32-stlink-onboard"
+board = "NUCLEO-F401RE"
+date = "2026-12-30"
+version = "0.6.0+56"
+commit = "4e4207d"
+computer = "macos aarch64"
+chip = "STM32F401RE"
+probe = "ST-LINK/V2-1, ST-LINK/V2-1, firmware J40"
+speed_khz = 4000
+voltage_mv = 3241
+passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoint", "steps", "locals", "live", "live-memory", "expressions", "watchpoint", "busy-breakpoint", "conditions", "messages", "places", "halt", "memory-tools", "stack-use", "assembly", "peripherals", "peripheral-edit", "options", "swo", "accesses", "timeline", "origin", "log", "semihosting", "saved-state", "fault", "reset", "start-memory", "swo-left", "attach-memory", "attach", "find-target"]
+
+[result.skipped]
+cores = "only one core is debugged"
+live-pace = "only a program with FreeRTOS tells it"
+many-breakpoints = "only for ESP32 so far"
+restart = "only for ESP32 so far"
+serial-reset = "only for the USB port of an ESP32"
+start-breakpoint = "only for ESP32 so far"
+threads = "the program has no threads"
