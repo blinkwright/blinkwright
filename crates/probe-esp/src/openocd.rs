@@ -438,7 +438,8 @@ mod tests {
         let target = format!("target/{id}.cfg");
         let arguments = [
             "-c",
-            "adapter driver dummy; transport select jtag",
+            // One that also the versions of 2024 have. Nobody opens it.
+            "adapter driver esp_usb_jtag; transport select jtag",
             "-f",
             &target,
             "-c",
@@ -447,6 +448,9 @@ mod tests {
         ];
         Some(OpenOcd::start(&program, &arguments.map(str::to_owned)))
     }
+
+    /// These know a new chip, but not its flash yet.
+    const UNFINISHED: [(&str, &str); 1] = [("v0.12.0-esp32-20250707", "esp32h4")];
 
     #[test]
     fn openocd_has_all_commands_for_each_chip() {
@@ -462,8 +466,13 @@ mod tests {
             };
             let more = crate::commands_for(&family);
             let more: Vec<_> = more.iter().map(String::as_str).collect();
-            let checked = openocd.check_commands(&more);
-            checked.unwrap_or_else(|error| panic!("{}: {error}", family.name));
+            if let Err(error) = openocd.check_commands(&more) {
+                let name = family.name;
+                let is_known = UNFINISHED.contains(&(openocd.version(), family.id));
+                assert!(is_known, "{name}: {error}");
+                println!("{name}: {error}");
+                continue;
+            }
             println!("{}: {}", openocd.version(), family.name);
             let error = openocd.check_commands(&["flash no_such_one"]).unwrap_err();
             let error = error.to_string();
