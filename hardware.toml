@@ -1682,3 +1682,47 @@ serial-reset = "only for the USB port of an ESP32"
 swo = "not with this chip and probe"
 swo-left = "not with this chip and probe"
 timeline = "not with this chip and probe"
+
+[[result]]
+setup = "esp32-usb"
+board = "Adafruit ESP32-C6 Feather"
+date = "2026-12-30"
+version = "0.6.0+56"
+commit = "83163e9"
+computer = "macos aarch64"
+chip = "ESP32-C6"
+probe = "ESP32 USB, OpenOCD v0.12.0-esp32-20260831"
+speed_khz = 4000
+passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoint", "live", "live-memory", "watchpoint", "busy-breakpoint", "many-breakpoints", "halt", "threads", "peripherals", "restart", "fault", "reset", "start-breakpoint", "start-memory", "attach", "serial-reset"]
+
+[result.failed]
+attach-memory = "target error: the flash cannot be read at 0x42009f14 yet. The program is still starting, or writes there, and a look could crash it. Let it run on, and try again"
+
+[result.skipped]
+accesses = "not with this chip and probe"
+cores = "only one core is debugged"
+options = "only real STM32 chips have them"
+swo = "not with this chip and probe"
+swo-left = "not with this chip and probe"
+timeline = "not with this chip and probe"
+
+[[result]]
+setup = "esp32-jlink"
+board = "Adafruit ESP32 Feather"
+date = "2026-12-30"
+version = "0.6.0+56"
+commit = "83163e9"
+computer = "macos aarch64"
+chip = "ESP32"
+probe = "J-Link, OpenOCD v0.12.0-esp32-20260831"
+speed_khz = 4000
+passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoint", "live", "live-memory", "watchpoint", "busy-breakpoint", "many-breakpoints", "halt", "threads", "peripherals", "restart", "fault", "reset", "start-breakpoint", "start-memory", "attach-memory", "attach"]
+
+[result.skipped]
+accesses = "not with this chip and probe"
+cores = "only one core is debugged"
+options = "only real STM32 chips have them"
+serial-reset = "only for the USB port of an ESP32"
+swo = "not with this chip and probe"
+swo-left = "not with this chip and probe"
+timeline = "not with this chip and probe"

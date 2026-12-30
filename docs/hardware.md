@@ -113,6 +113,20 @@ No result has these yet: `unplug-probe`, `power-off`, `sleep`, `crash`, `serial`
 
 ### Adafruit ESP32 Feather, 2026-12-30
 
+`esp32-jlink` · ESP32 · J-Link, OpenOCD v0.12.0-esp32-20260831 at 4000 kHz · version 0.6.0+56, commit 83163e9 · macos aarch64
+
+● program · ● verify · ● registers · ● memory · ● step · ● stack · ● breakpoint · ● live · ● live-memory · ● watchpoint · ● busy-breakpoint · ● many-breakpoints · ● halt · ● threads · – cores · ● peripherals · – options · – swo · – accesses · – timeline · ● restart · ● fault · ● reset · ● start-breakpoint · ● start-memory · ● attach · – swo-left · ● attach-memory · – serial-reset
+
+### Adafruit ESP32-C6 Feather, 2026-12-30
+
+`esp32-usb` · ESP32-C6 · ESP32 USB, OpenOCD v0.12.0-esp32-20260831 at 4000 kHz · version 0.6.0+56, commit 83163e9 · macos aarch64
+
+● program · ● verify · ● registers · ● memory · ● step · ● stack · ● breakpoint · ● live · ● live-memory · ● watchpoint · ● busy-breakpoint · ● many-breakpoints · ● halt · ● threads · – cores · ● peripherals · – options · – swo · – accesses · – timeline · ● restart · ● fault · ● reset · ● start-breakpoint · ● start-memory · ● attach · – swo-left · ✗ attach-memory · ● serial-reset
+
+- `attach-memory`: target error: the flash cannot be read at 0x42009f14 yet. The program is still starting, or writes there, and a look could crash it. Let it run on, and try again
+
+### Adafruit ESP32 Feather, 2026-12-30
+
 `esp32-jlink` · ESP32 · J-Link, OpenOCD v0.12.0-esp32-20260831 at 4000 kHz · version 0.6.0+55 · macos aarch64
 
 ● program · ● verify · ● registers · ● memory · ● step · ● stack · ● breakpoint · ● live · ● live-memory · ● watchpoint · ● busy-breakpoint · ● many-breakpoints · ● halt · ● threads · – cores · ● peripherals · – options · – swo · – accesses · – timeline · ● restart · ● fault · ● reset · ● start-breakpoint · ● start-memory · ● attach · – swo-left · ● attach-memory · – serial-reset
