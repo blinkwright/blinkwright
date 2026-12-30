@@ -197,7 +197,7 @@ fn receive(stream: &mut impl Read, number: u32) -> io::Result<std::result::Resul
 }
 
 impl Drop for OpenOcd {
-    /// It removes its breakpoints from the chip when it ends in order.
+    /// It lets the probe go when it ends in order.
     fn drop(&mut self) {
         let text = [b"shutdown".as_slice(), &[END]].concat();
         if self.stream.write_all(&text).is_err() {

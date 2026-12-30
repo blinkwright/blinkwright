@@ -149,6 +149,11 @@ by = "command"
 name = "Stop at many lines of a function that runs all the time. A step from each leads to the next instruction, and the program goes on"
 
 [[check]]
+id = "many-breakpoints"
+by = "command"
+name = "Stop at more lines in the flash than the core has units for breakpoints"
+
+[[check]]
 id = "halt"
 by = "command"
 name = "Run and halt, five times"
@@ -206,7 +211,7 @@ name = "Reset and start again"
 [[check]]
 id = "attach"
 by = "command"
-name = "Detach and attach without disturbing the program"
+name = "Detach and attach without disturbing the program, also with breakpoints in place"
 
 [[check]]
 id = "swo-left"

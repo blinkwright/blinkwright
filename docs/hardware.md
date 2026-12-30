@@ -63,6 +63,7 @@ Without `--record`, the exit code tells whether a check failed, for automated te
 | `live-memory` | RAM has the right bytes while the program runs or sleeps |
 | `watchpoint` | Stop when a variable changes |
 | `busy-breakpoint` | Stop at many lines of a function that runs all the time. A step from each leads to the next instruction, and the program goes on |
+| `many-breakpoints` | Stop at more lines in the flash than the core has units for breakpoints |
 | `halt` | Run and halt, five times |
 | `threads` | Threads of FreeRTOS, Zephyr or ThreadX, each with its functions |
 | `cores` | Look at each core of a chip, step it alone, and stop both |
@@ -74,7 +75,7 @@ Without `--record`, the exit code tells whether a check failed, for automated te
 | `restart` | Stop at breakpoints after the program has restarted the chip, also in code that runs all the time |
 | `fault` | Stop when the program crashes, and tell why |
 | `reset` | Reset and start again |
-| `attach` | Detach and attach without disturbing the program |
+| `attach` | Detach and attach without disturbing the program, also with breakpoints in place |
 | `swo-left` | Trace does not stay on when nobody listens any more, which would block the program |
 | `attach-memory` | Flash has the right bytes just after attaching, also if the program sleeps |
 | `serial-reset` | Reset an ESP32 over its USB port, without a debugger |

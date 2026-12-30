@@ -198,6 +198,10 @@ impl Esp {
         if is_riscv {
             esp.openocd.run("riscv set_maskisr steponly")?;
         }
+        // GDB removes and sets all breakpoints at each stop, so OpenOCD waits
+        // with those in the flash until the program goes on. Here they stay, and
+        // the answer must tell whether one was really written.
+        esp.openocd.run("esp disable_lazy_breakpoints")?;
         esp.running = esp.is_running()?;
         Ok(esp)
     }
@@ -425,23 +429,67 @@ impl Esp {
         }
     }
 
-    /// Xtensa cores have only two breakpoints, so those in the memory must be
-    /// software. But the bootloader writes the program there, over them.
+    /// The units of the core are for the flash, which must be written for each
+    /// breakpoint without one. OpenOCD does that with code of its own in the RAM,
+    /// and a unit there would stop it. In the RAM, a breakpoint can stand in the
+    /// program itself, but the bootloader writes the program there, over it.
     fn place(&self, address: u32) -> Place {
         let xtensa = self.family.architecture == Architecture::Xtensa;
         let used = self.breakpoints.iter();
         let used = used.filter(|one| one.place == Place::Hardware).count();
-        if xtensa && !self.is_in_flash(address) {
+        let is_full = used >= self.family.units.0;
+        if self.is_in_flash(address) {
+            if is_full {
+                Place::Software
+            } else {
+                Place::Hardware
+            }
+        } else if xtensa || is_full || self.is_written() {
             Place::Later
-        } else if used < self.family.units.0 {
-            Place::Hardware
         } else {
-            Place::Software
+            Place::Hardware
         }
     }
 
+    /// Whether a breakpoint stands in the flash.
+    fn is_written(&self) -> bool {
+        let mut all = self.breakpoints.iter();
+        all.any(|one| one.place == Place::Software && self.is_in_flash(one.address))
+    }
+
+    /// For a breakpoint in the flash when all units are in use. One in the RAM
+    /// gives its unit away.
+    fn insert_in_flash(&mut self, address: u32) -> Result<Breakpoint> {
+        // A program that began without a debugger lets no other code run in its
+        // RAM. It would crash.
+        let is_protected = format!("{}_memprot_is_enabled", self.family.id);
+        if self.openocd.run(&is_protected)? != "0" {
+            return Err(Error::Target(
+                "this program began without the debugger, and protects its memory. Restart it here \
+                 to set more breakpoints"
+                    .into(),
+            ));
+        }
+        let in_ram = self
+            .breakpoints
+            .iter()
+            .position(|one| one.place == Place::Hardware && !self.is_in_flash(one.address));
+        let Some(index) = in_ram else {
+            return self.insert(address, Place::Software);
+        };
+        let moved = self.breakpoints[index].address;
+        self.openocd.run(&format!("rbp {moved:#x}"))?;
+        self.breakpoints[index] = Breakpoint::later(moved);
+        self.insert_waiting()?;
+        self.insert(address, Place::Hardware)
+    }
+
+    /// OpenOCD writes a breakpoint into the flash only if it is asked for one of
+    /// the core and none is free. It takes others for the RAM, and a write to the
+    /// place of the flash fails, or the program crashes.
     fn insert(&mut self, address: u32, place: Place) -> Result<Breakpoint> {
-        let hardware = if place == Place::Hardware { " hw" } else { "" };
+        let asks_for_unit = place == Place::Hardware || self.is_in_flash(address);
+        let hardware = if asks_for_unit { " hw" } else { "" };
         let length = if self.family.architecture == Architecture::Xtensa {
             3
         } else {
@@ -552,10 +600,15 @@ impl Esp {
 }
 
 impl Drop for Esp {
-    /// OpenOCD would leave a halted chip halted.
+    /// Without a debugger, a breakpoint that stays would crash the program.
+    /// OpenOCD would also leave a halted chip halted.
     fn drop(&mut self) {
-        if !matches!(self.is_running(), Ok(false)) {
-            return;
+        let is_set = self.breakpoints.iter().any(|one| one.place != Place::Later);
+        let has_points = is_set || !self.watchpoints.is_empty();
+        match self.is_running() {
+            Ok(true) if has_points && self.openocd.run("halt").is_ok() => {}
+            Ok(false) => {}
+            _ => return,
         }
         for one in &self.breakpoints {
             if one.place != Place::Later {
@@ -755,10 +808,10 @@ impl Probe for Esp {
             return Ok(());
         }
         let place = self.place(address);
-        let breakpoint = if place == Place::Later {
-            Breakpoint::later(address)
-        } else {
-            self.paused(|esp| esp.insert(address, place))?
+        let breakpoint = match place {
+            Place::Hardware => self.paused(|esp| esp.insert(address, place))?,
+            Place::Software => self.paused(|esp| esp.insert_in_flash(address))?,
+            Place::Later => Breakpoint::later(address),
         };
         self.breakpoints.push(breakpoint);
         if place == Place::Later {

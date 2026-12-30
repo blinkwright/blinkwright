@@ -2,7 +2,7 @@
 //! `hardware.toml` in the repository keeps the results.
 
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     fs,
     path::{Path, PathBuf},
     thread::sleep,
@@ -32,7 +32,7 @@ type Check = fn(&mut Test) -> Result<Outcome, String>;
 
 /// The names are those in `hardware.toml`. The order matters: later checks use
 /// what earlier ones leave behind.
-const CHECKS: [(&str, Check); 26] = [
+const CHECKS: [(&str, Check); 27] = [
     ("program", program),
     ("verify", verify),
     ("registers", registers),
@@ -44,6 +44,7 @@ const CHECKS: [(&str, Check); 26] = [
     ("live-memory", live_memory),
     ("watchpoint", watchpoint),
     ("busy-breakpoint", busy_breakpoint),
+    ("many-breakpoints", many_breakpoints),
     ("halt", halt),
     ("threads", threads),
     ("cores", cores),
@@ -650,6 +651,71 @@ fn busy_breakpoint(test: &mut Test) -> Result<Outcome, String> {
     )))
 }
 
+/// More breakpoints in the flash than the core has units, which are then written
+/// into the flash. They stop a program from its start on.
+fn many_breakpoints(test: &mut Test) -> Result<Outcome, String> {
+    const LINES: usize = 8;
+    // One more than most of these chips have units.
+    const ENOUGH: usize = 5;
+    let core = test.connection.as_ref().map(|one| one.core.as_str());
+    if core.is_none_or(|core| core.starts_with("Cortex")) {
+        return Ok(Outcome::Skipped("only for ESP32 so far".into()));
+    }
+    let start = test.start.as_ref().and_then(|stop| stop.location.clone());
+    let (Some(start), Some(stop)) = (start, &test.start) else {
+        return Ok(Outcome::Skipped("the start has no line".into()));
+    };
+    let place = format!("{:#x}", stop.address);
+    let code = test.session.call(GetAssembly { place })?.instructions;
+    let mut lines: Vec<u32> = lines_of(&code).iter().map(|one| one.line).collect();
+    lines.retain(|line| *line >= start.line);
+    lines.sort_unstable();
+    lines.truncate(LINES);
+    if lines.len() < ENOUGH {
+        return Ok(Outcome::Skipped("the start has too few lines".into()));
+    }
+    test.session.call(Reset { halt: true })?;
+    let wanted = lines.iter().map(|line| (*line).into()).collect();
+    let set = test.session.set_lines(&start.file, wanted)?;
+    let refused = set.iter().find_map(|one| match &one.state {
+        BreakpointState::Ready { .. } => None,
+        state => Some(format!("line {} was not set: {state:?}", one.line)),
+    });
+    let result = refused.map_or_else(|| stops_at_lines(test, lines.len()), Err);
+    test.session.set_lines(&start.file, Vec::new())?;
+    let stops = result?;
+    if stops < ENOUGH {
+        return Err(format!("stopped only at {stops} of {} lines", lines.len()));
+    }
+    test.run_on()?;
+    test.halted()?;
+    verify(test)?;
+    Ok(Outcome::Passed(format!(
+        "stopped at {stops} of {} lines, and the program goes on as it was before",
+        lines.len()
+    )))
+}
+
+/// At how many different lines the program stops one after the other.
+fn stops_at_lines(test: &Test, count: usize) -> Result<usize, String> {
+    let mut seen = BTreeSet::new();
+    for _ in 0..count {
+        test.session.forget_events();
+        test.session.call(Run {})?;
+        // The first one waits for the bootloader.
+        let time = if seen.is_empty() { STEP_TIME } else { WHILE };
+        let Ok(State::Halted(stop)) = test.session.wait_for_stop(Some(time)) else {
+            break;
+        };
+        if stop.reason != Reason::Breakpoint {
+            return Err(format!("got {}", describe(&State::Halted(stop))));
+        }
+        seen.extend(stop.location.map(|one| one.line));
+    }
+    test.halted()?;
+    Ok(seen.len())
+}
+
 /// The lines of a function, without those that come from other files.
 fn lines_of(code: &[Instruction]) -> Vec<Location> {
     let mut lines: Vec<Location> = Vec::new();
@@ -1130,11 +1196,14 @@ fn attach(test: &mut Test) -> Result<Outcome, String> {
     if is_emulated(test.connection.as_ref()) {
         return Ok(Outcome::Skipped("an emulated chip ends with it".into()));
     }
+    let (file, lines) = passed_lines(test)?;
     for (halts, what) in [(false, "a running"), (true, "a halted")] {
+        test.session.set_lines(&file, lines.clone())?;
         if halts {
             test.halted()?;
         }
         test.session.call(Disconnect {})?;
+        test.session.set_lines(&file, Vec::new())?;
         let status = test.session.call(Connect { program: false })?;
         if status.state != State::Running {
             let state = describe(&status.state);
@@ -1142,9 +1211,45 @@ fn attach(test: &mut Test) -> Result<Outcome, String> {
                 "after leaving {what} program, it does not run: {state}"
             ));
         }
+        // Nothing of the debugger may stay in the program.
+        verify(test).map_err(|error| format!("after leaving {what} program, {error}"))?;
     }
     test.session.call(Disconnect {})?;
-    Ok(Outcome::Passed("the program was not disturbed".into()))
+    Ok(Outcome::Passed(format!(
+        "the program was not disturbed, also with {} breakpoints in place",
+        lines.len()
+    )))
+}
+
+/// Lines at the start of the program which do not come again, with breakpoints.
+fn passed_lines(test: &Test) -> Result<(PathBuf, Vec<LineBreakpoint>), String> {
+    const MOST: usize = 8;
+    let start = test.start.as_ref();
+    let Some((stop, location)) = start.and_then(|one| Some((one, one.location.clone()?))) else {
+        return Ok((PathBuf::new(), Vec::new()));
+    };
+    let place = format!("{:#x}", stop.address);
+    let code = test.session.call(GetAssembly { place })?.instructions;
+    let free = test.session.call(GetSlots {})?;
+    let free = free.map_or(MOST, |slots| slots.lines.saturating_sub(slots.lines_used));
+    let mut lines: Vec<u32> = lines_of(&code).iter().map(|one| one.line).collect();
+    lines.truncate(free.min(MOST));
+    let rules = |lines: &[u32]| lines.iter().map(|line| (*line).into()).collect::<Vec<_>>();
+    loop {
+        test.halted()?;
+        test.session.set_lines(&location.file, rules(&lines))?;
+        test.session.forget_events();
+        test.session.call(Run {})?;
+        let Ok(State::Halted(stop)) = test.session.wait_for_stop(Some(WHILE)) else {
+            return Ok((location.file, rules(&lines)));
+        };
+        let again = stop.location.map(|one| one.line);
+        let before = lines.len();
+        lines.retain(|line| Some(*line) != again);
+        if lines.len() == before {
+            return Err(format!("got {:?} at {again:?}", stop.reason));
+        }
+    }
 }
 
 /// Without a debugger, the control lines of the port reset the chip. Windows
