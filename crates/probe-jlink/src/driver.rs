@@ -43,6 +43,25 @@ pub struct JLink {
     /// the first one starts it.
     is_second_core: bool,
     second_core_switch: Option<(u32, u32)>,
+    flash_cache: Option<FlashCache>,
+}
+
+/// Behind it is a flash that the chip has to switch on after each reset. What
+/// the second core or a debugger reads before that is wrong and stays in the
+/// cache, and the program would then run it instead of its own code.
+#[derive(Clone, Copy)]
+struct FlashCache {
+    /// Where the core halts only if the flash is on.
+    flash: (u32, u32),
+    /// Empties the cache.
+    flush: u32,
+}
+
+fn flash_cache(device: &str) -> Option<FlashCache> {
+    device.starts_with("RP2040").then_some(FlashCache {
+        flash: (0x1000_0000, 0x1400_0000),
+        flush: 0x1400_0004,
+    })
 }
 
 /// `FRCE_OFF` of the PSM, and its bit for the second core.
@@ -100,6 +119,7 @@ impl JLink {
     fn choose(&mut self, device: &str) -> Result<()> {
         self.is_second_core = is_second_core(device);
         self.second_core_switch = second_core_switch(device);
+        self.flash_cache = flash_cache(device);
         self.library.execute(&format!("device = {device}"))
     }
 
@@ -146,6 +166,7 @@ impl JLink {
             vectors: 0,
             is_second_core: false,
             second_core_switch: None,
+            flash_cache: None,
         };
         jlink.choose(device)?;
         let interface = match options.interface {
@@ -251,8 +272,20 @@ impl JLink {
         if self.monitor == Monitor::On {
             self.vectors = self.read_u32(VTOR)?;
         }
+        self.empty_flash_cache()?;
         self.library.go();
         Ok(())
+    }
+
+    /// See [`FlashCache`]. The halted core must not go on before.
+    fn empty_flash_cache(&mut self) -> Result<()> {
+        let Some(FlashCache { flash, flush }) = self.flash_cache else {
+            return Ok(());
+        };
+        if (flash.0..flash.1).contains(&self.library.read_register(Register::PC)) {
+            return Ok(());
+        }
+        self.library.write_memory(flush, &1u32.to_le_bytes())
     }
 
     /// The library looks for the monitor only when it starts the core. After a
@@ -360,6 +393,7 @@ impl Probe for JLink {
     }
 
     fn step(&mut self) -> Result<()> {
+        self.empty_flash_cache()?;
         self.library.step()
     }
 
@@ -469,6 +503,7 @@ impl Drop for JLink {
         }
         let _ = cortex_m::release_faults(self);
         if let Ok(true) = self.library.is_halted() {
+            let _ = self.empty_flash_cache();
             self.library.go();
         }
         self.library.close();

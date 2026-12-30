@@ -1454,6 +1454,13 @@ fn attach(test: &mut Test) -> Result<Outcome, String> {
             return Err("it took its own program for another one".into());
         }
     }
+    // A second core reads the flash while the first one starts and switches it
+    // off. That must not stay in a cache. A connection that wrote the program
+    // does not show it, because SEGGER's library answers from what it wrote.
+    test.session.call(Reset { halt: true })?;
+    test.halted()?;
+    test.run_on()?;
+    verify(test).map_err(|error| format!("after a restart, {error}"))?;
     test.session.call(Disconnect {})?;
     Ok(Outcome::Passed(format!(
         "the program was not disturbed, also with {} breakpoints in place",

@@ -1252,6 +1252,7 @@ blinkwright flash                       # writes over USB with picotool
 - *Upload* and `flash` use `picotool` and need no probe. Hold the button BOOTSEL while you connect the board. A program that uses USB for `printf`, such as that of the starter, goes there by itself. If `debug.probe` names a probe, that one writes instead.
 - Windows has no driver for `picotool` and the RP2040. Blinkwright then copies the program to the drive `RPI-RP2` of the board, so you need neither a driver nor Zadig. `picotool` still mentions them in the output.
 - Debugging needs a J-Link. The Debug Probe of Raspberry Pi is not supported yet.
+- `blinkwright reset --halt` stops an RP2040 before the loader of the program, which switches the flash on. Until it has run, the chip reads wrong bytes there, and `blinkwright memory compare` tells differences that do not exist.
 - The LED of a Pico W and Pico 2 W hangs on its radio, so the starter only prints there.
 
 #### Both cores of an RP2040
