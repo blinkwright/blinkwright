@@ -94,6 +94,7 @@ Without `--record`, the exit code tells whether a check failed, for automated te
 | `start-breakpoint` | Stop at the first line of the program, which runs only once and from the RAM |
 | `start-memory` | Flash has the right bytes while the program starts, and reading it does not crash the program |
 | `attach` | Detach and attach without disturbing the program, also with breakpoints in place |
+| `find-target` | The chip is recognised without a project, also while its program sleeps |
 | `swo-left` | Trace does not stay on when nobody listens any more, which would block the program |
 | `attach-memory` | Flash has the right bytes just after attaching, also if the program sleeps |
 | `serial-reset` | Reset an ESP32 over its USB port, without a debugger |

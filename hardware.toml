@@ -299,6 +299,11 @@ by = "command"
 name = "Detach and attach without disturbing the program, also with breakpoints in place"
 
 [[check]]
+id = "find-target"
+by = "command"
+name = "The chip is recognised without a project, also while its program sleeps"
+
+[[check]]
 id = "swo-left"
 by = "command"
 name = "Trace does not stay on when nobody listens any more, which would block the program"

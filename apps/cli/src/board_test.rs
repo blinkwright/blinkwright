@@ -35,7 +35,7 @@ type Check = fn(&mut Test) -> Result<Outcome, String>;
 
 /// The names are those in `hardware.toml`. The order matters: later checks use
 /// what earlier ones leave behind.
-const CHECKS: [(&str, Check); 44] = [
+const CHECKS: [(&str, Check); 45] = [
     ("program", program),
     ("verify", verify),
     ("registers", registers),
@@ -79,6 +79,7 @@ const CHECKS: [(&str, Check); 44] = [
     ("swo-left", swo_left),
     ("attach-memory", attach_memory),
     ("attach", attach),
+    ("find-target", find_target),
     ("serial-reset", serial_reset),
 ];
 
@@ -1458,6 +1459,33 @@ fn attach(test: &mut Test) -> Result<Outcome, String> {
         "the program was not disturbed, also with {} breakpoints in place",
         lines.len()
     )))
+}
+
+/// Without a project nobody knows the chip, and its program can sleep nearly all
+/// the time. Nothing of the debugger is there to keep it awake.
+fn find_target(test: &mut Test) -> Result<Outcome, String> {
+    const ROUNDS: u32 = 5;
+    let Some(connection) = &test.connection else {
+        return Ok(Outcome::Skipped("the chip is not known".into()));
+    };
+    let is_arm = connection.core.starts_with("Cortex");
+    if is_emulated(Some(connection)) || connection.probe.starts_with("jlink:") && !is_arm {
+        return Ok(Outcome::Skipped("not with this chip and probe".into()));
+    }
+    let mut name = String::new();
+    for round in 1..=ROUNDS {
+        let found = client::find_targets()?;
+        let own = found.iter().find(|one| one.probe == connection.probe);
+        let own = own.ok_or("the probe is not among those that were found")?;
+        if own.probe_name.starts_with("ESP-Prog") {
+            return Ok(Outcome::Skipped("this probe does not tell it".into()));
+        }
+        if !own.is_known() {
+            return Err(format!("round {round} of {ROUNDS}: {}", own.problem));
+        }
+        name = own.name().to_owned();
+    }
+    Ok(Outcome::Passed(format!("{name}, {ROUNDS} times")))
 }
 
 /// Lines at the start of the program which do not come again, with breakpoints.

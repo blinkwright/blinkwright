@@ -2,7 +2,7 @@
 
 use serde::Serialize;
 
-use crate::{Architecture, Error, Probe, Result};
+use crate::{Architecture, Error, Probe, Result, sleep};
 
 const CPUID: u32 = 0xE000_ED00;
 const ARM_IMPLEMENTER: u32 = 0x41;
@@ -23,7 +23,7 @@ pub struct TargetInfo {
 /// Reads the CPU and device identifiers. Does not halt the core.
 pub fn identify(probe: &mut dyn Probe) -> Result<TargetInfo> {
     let core = match probe.architecture() {
-        Architecture::Arm => return identify_with(|address| probe.read_u32(address)),
+        Architecture::Arm => return identify_arm(probe),
         Architecture::RiscV => "RISC-V",
         Architecture::Xtensa => "Xtensa",
     };
@@ -34,6 +34,20 @@ pub fn identify(probe: &mut dyn Probe) -> Result<TargetInfo> {
         revision_id: None,
         device: probe.chip(),
     })
+}
+
+/// While the program of an STM32F7 sleeps, even the registers of its core repeat
+/// an old word, see `sleep`. That takes longer, so only if the first look fails.
+fn identify_arm(probe: &mut dyn Probe) -> Result<TargetInfo> {
+    let found = identify_with(|address| probe.read_u32(address));
+    let may_sleep = match &found {
+        Ok(info) => info.core == "Cortex-M7" && info.device.is_none(),
+        Err(why) => matches!(why, Error::Target(_)),
+    };
+    if !may_sleep {
+        return found;
+    }
+    identify_with(|address| sleep::read_awake(probe, address)).or(found)
 }
 
 /// Whether an STM32 has read protection level 1. A debugger then reaches the

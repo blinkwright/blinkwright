@@ -54,6 +54,7 @@ struct DmaClock {
 
 const DBG_SLEEP: u32 = 1;
 const CPUID: u32 = 0xE000_ED00;
+const DHCSR: u32 = 0xE000_EDF0;
 /// Accesses in a row, which take a few milliseconds. The core is awake for only
 /// some of them, but nearly never when a single one comes from the computer.
 const AGAIN: usize = 512;
@@ -98,6 +99,43 @@ impl Words for ByProbe<'_> {
     fn write_word(&mut self, address: u32, value: u32) -> Result<()> {
         self.0.write_memory(address, &value.to_le_bytes())
     }
+
+    fn read_again(&mut self, address: u32, count: usize) -> Result<Vec<u32>> {
+        self.0.read_again(address, count)
+    }
+}
+
+/// The word, or `None` if the bus may have been off. It then repeats the last
+/// one, so only a word that is not the last of `other` is certainly new.
+fn new_word(target: &mut impl Words, address: u32, other: u32) -> Result<Option<u32>> {
+    // Also many, because after a single one that met the core asleep, the last
+    // word is often still the one before.
+    let last = target.read_again(other, AGAIN)?.pop();
+    let words = target.read_again(address, AGAIN)?;
+    Ok(words.into_iter().find(|word| Some(*word) != last))
+}
+
+/// Reads a word of a chip that may sleep and is not known yet, so nothing can be
+/// written to keep it awake.
+pub(crate) fn read_awake(probe: &mut dyn Probe, address: u32) -> Result<u32> {
+    awake_word(&mut ByProbe(probe), address)
+}
+
+fn awake_word(target: &mut impl Words, address: u32) -> Result<u32> {
+    let other = if address == CPUID { DHCSR } else { CPUID };
+    let start = Instant::now();
+    while start.elapsed() < AWAKE {
+        if let Some(word) = new_word(target, address, other)? {
+            return Ok(word);
+        }
+    }
+    Err(asleep())
+}
+
+fn asleep() -> Error {
+    Error::Target(
+        "the program sleeps too much, so the chip does not answer. Connect under reset".into(),
+    )
 }
 
 impl BusClock {
@@ -109,7 +147,7 @@ impl BusClock {
         }
         let start = Instant::now();
         while start.elapsed() < AWAKE {
-            match self.control(target)? {
+            match new_word(target, self.debug, CPUID)? {
                 Some(control) if control & DBG_SLEEP != 0 => return Ok(()),
                 Some(control) => {
                     target.write_again(self.debug, control | DBG_SLEEP, AGAIN)?;
@@ -117,19 +155,7 @@ impl BusClock {
                 None => {}
             }
         }
-        Err(Error::Target(
-            "the program sleeps too much, so the chip does not answer. Connect under reset".into(),
-        ))
-    }
-
-    /// The register, or `None` if the bus may have been off. It then repeats
-    /// the last word, so only another one is certainly new.
-    fn control(self, target: &mut impl Words) -> Result<Option<u32>> {
-        // Also many, because after a single one that met the core asleep, the
-        // last word is often still this register.
-        let last = target.read_again(CPUID, AGAIN)?.pop();
-        let words = target.read_again(self.debug, AGAIN)?;
-        Ok(words.into_iter().find(|word| Some(*word) != last))
+        Err(asleep())
     }
 
     /// Lets the clocks of the core run while it sleeps, or not. Works while
@@ -417,5 +443,21 @@ mod tests {
             wakes: false,
         };
         assert!(bus.wake(&mut chip).is_err());
+    }
+
+    #[test]
+    fn reads_a_sleeping_core_without_a_change() {
+        const DEVICE: u32 = 0xE004_2000;
+        for start in 0..40 {
+            let mut chip = Sleeper {
+                control: 0x1001_6448,
+                last: 0xA05F_0001,
+                count: start,
+                wakes: true,
+            };
+            assert_eq!(awake_word(&mut chip, CPUID).unwrap(), 0x410F_C271);
+            assert_eq!(awake_word(&mut chip, DEVICE).unwrap(), 0x1001_6448);
+            assert_eq!(chip.control, 0x1001_6448, "from {start}");
+        }
     }
 }

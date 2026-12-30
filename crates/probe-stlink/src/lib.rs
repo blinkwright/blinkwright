@@ -245,6 +245,10 @@ impl Probe for StLink {
         self.driver()?.write_memory(address, data)
     }
 
+    fn read_again(&mut self, address: u32, count: usize) -> Result<Vec<u32>> {
+        Words::read_again(self.driver()?, address, count)
+    }
+
     fn halted(&mut self) -> Result<Option<Halt>> {
         cortex_m::halted(self.driver()?)
     }

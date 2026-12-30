@@ -44,9 +44,10 @@ Each release and what it brings to those who use Blinkwright. The text of a vers
 - **The nRF Connect SDK and Zephyr are installed without looking at other SDKs on your computer.** Their compiler comes directly from its makers, with a checksum.
 - A Zephyr project is built from the beginning after you add or remove an overlay. If it has a build command of its own, Blinkwright tells you to delete the build folder.
 - **Know when nobody has tried your version.** If your J-Link Software, OpenOCD, QEMU or the firmware of your ST-LINK is another one than those that Blinkwright was tried with, *Settings → Tools*, `blinkwright doctor` and the output say so, and which one to try if something does not work. Nothing is refused.
-- **`blinkwright test-board` tries 15 more functions on your board**, such as steps into functions, conditions, messages, local variables, the use of the stack and text over RTT.
+- **`blinkwright test-board` tries 16 more functions on your board**, such as steps into functions, conditions, messages, local variables, the use of the stack and text over RTT.
 - **A program of an ESP32, S2 or S3 keeps three quarters of its pace while you watch its values or its text over RTT.** These chips stop for each look at their memory, and Blinkwright looked so often that the program hardly ran: with three live values it had an eighth of its pace.
 - **Measure the stack of a task on an ESP32.** Before, that failed with a message about a register that only Arm chips have.
+- **Find the connected board also if it has an STM32F7 whose program sleeps.** Before, Blinkwright said to check the power and the wires.
 - **Measure the stack of a thread of Zephyr** also if the linker script does not tell how large the stack of the interrupts is, as on an nRF54L15. Before, that failed.
 - Instructions that Blinkwright reads from the memory of an ESP32, S2 or S3 show their bytes in the same order as those from your program.
 - **Debug an ESP32 with ESP-IDF 5.4.1 and older too.** Before, connecting failed with *OpenOCD has ended*, because its OpenOCD has other names for some commands.

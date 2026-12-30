@@ -166,6 +166,11 @@ pub trait Probe: Send {
 
     fn write_memory(&mut self, address: u32, data: &[u8]) -> Result<()>;
 
+    /// The same word up to `count` times, as fast as the probe can.
+    fn read_again(&mut self, address: u32, _count: usize) -> Result<Vec<u32>> {
+        self.read_u32(address).map(|word| vec![word])
+    }
+
     /// Whether a running program stops for a moment at each look at its memory.
     /// Then it must get time between two of them, and several go into one stop.
     fn stops_to_read(&self) -> bool {
