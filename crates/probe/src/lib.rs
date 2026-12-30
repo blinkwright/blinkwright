@@ -225,40 +225,39 @@ pub trait Probe: Send {
         ))
     }
 
-    /// Whether [`Probe::set_option_word`] works. The engine knows which chips
-    /// and options it is for.
+    /// Whether [`Probe::set_options`] works.
     fn can_set_options(&self) -> bool {
         false
     }
 
-    /// Whether [`Probe::set_options`] works.
-    fn has_option_tool(&self) -> bool {
-        false
+    /// Refuses what [`Probe::set_options`] must not do with this chip now, and
+    /// returns what it could do to the probe itself, for the user to decide.
+    fn check_options(&mut self, changes: &[(String, u32)]) -> Result<Option<String>> {
+        let _ = changes;
+        Ok(None)
     }
 
     /// Lets the program of the manufacturer change option bytes by their names.
-    /// It knows all its chips. This one is halted after a reset when this returns.
+    /// It knows all its chips. This one is halted after a reset when this returns,
+    /// and its breakpoints are gone.
     fn set_options(&mut self, changes: &[(String, u32)]) -> Result<()> {
         let _ = changes;
         Err(Error::Unsupported(
-            "the option bytes of this chip can be changed only with an ST-LINK".into(),
+            "this probe can only read option bytes. Use an ST-LINK or a J-Link to change them"
+                .into(),
         ))
+    }
+
+    /// Halts an STM32F4 before [`Probe::set_options`], also if its watchdog
+    /// resets it again and again.
+    fn hold(&mut self) -> Result<()> {
+        option_bytes::hold(self)
     }
 
     /// Reads a word with option bytes of an STM32F4, and refuses what a sleeping
     /// chip makes up.
     fn read_option_word(&mut self, address: u32) -> Result<u32> {
         option_bytes::read_word(|address| self.read_u32(address), address)
-    }
-
-    /// Changes a word with option bytes, if the chip still has `from` there. The
-    /// chip loads it and is halted after a reset when this returns.
-    fn set_option_word(&mut self, address: u32, from: u32, to: u32) -> Result<()> {
-        let _ = (address, from, to);
-        Err(Error::Unsupported(
-            "this probe can only read option bytes. Use an ST-LINK or a J-Link to change them"
-                .into(),
-        ))
     }
 
     /// Receives what the chip sends over its SWO pin. The signal comes from a

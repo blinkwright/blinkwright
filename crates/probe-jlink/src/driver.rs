@@ -13,7 +13,7 @@ use probe::{
     Error, Halt, Interface, Options, Probe, ProbeInfo, ProbeKind, Register, Result, Watchpoint,
     WatchpointLimits,
     cortex_m::{self, Words},
-    option_bytes, swo,
+    swo,
 };
 
 /// More is possible with some models, but also needs better wires.
@@ -155,6 +155,10 @@ impl JLink {
             jlink.start_monitor()?;
         }
         Ok(jlink)
+    }
+
+    pub fn firmware(&self) -> String {
+        self.library.firmware()
     }
 
     /// If a program resets the second core, the library reaches the first one
@@ -376,22 +380,6 @@ impl Probe for JLink {
 
     fn watchpoint_hit(&mut self) -> Result<Option<u32>> {
         cortex_m::watchpoint_hit(self)
-    }
-
-    fn can_set_options(&self) -> bool {
-        true
-    }
-
-    fn set_option_word(&mut self, address: u32, from: u32, to: u32) -> Result<()> {
-        self.halt()?;
-        // The library remembers what it has read, also of a flash that the chip
-        // protects or erases by itself.
-        self.library.execute("InvalidateCache")?;
-        let result = option_bytes::set_word(self, address, from, to);
-        // Loads them, and ends what was begun.
-        let reset = self.reset_and_halt();
-        self.library.execute("InvalidateCache")?;
-        result.and(reset)
     }
 
     fn start_trace(&mut self, source_hz: u32) -> Result<u32> {

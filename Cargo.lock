@@ -6171,6 +6171,7 @@ version = "0.6.0"
 dependencies = [
  "libloading 0.9.1",
  "probe",
+ "probe-stlink",
  "serde",
  "serde_json",
  "tools",

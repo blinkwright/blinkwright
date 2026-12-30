@@ -5,15 +5,13 @@ use std::{collections::HashMap, path::PathBuf};
 use api::{OptionByte, OptionBytes, OptionChange, OptionChoice, OptionGroup, OptionPlan};
 use probe::{Probe, image, option_bytes, target};
 
-use crate::{
-    Result, error,
-    option_plan::{self, Way},
-};
+use crate::{Result, error, option_plan};
 
 /// What a chip has, and how to find out what it would mean otherwise.
 struct Look {
     bytes: OptionBytes,
-    way: Way,
+    /// An STM32F4, whose bus tells whether it is awake.
+    known: bool,
     /// The file of ST for this family.
     file: String,
     words: HashMap<u32, u32>,
@@ -57,18 +55,11 @@ pub(crate) fn plan(
     wanted: &[OptionChange],
 ) -> Result<(OptionBytes, OptionPlan)> {
     let look = look(probe)?;
-    let can = match look.way {
-        Way::Own => probe.can_set_options(),
-        Way::Program => probe.has_option_tool(),
-    };
-    if !can {
-        return error(
-            "with this probe, option bytes can be changed only of an STM32F4. Use an ST-LINK for \
-             other chips of ST",
-        );
-    }
     let explain = |option: &OptionByte, value| look.explain(option, value);
-    let plan = option_plan::plan(&look.bytes, wanted, look.way, explain)?;
+    let mut plan = option_plan::plan(&look.bytes, wanted, look.known, explain)?;
+    if let Some(risk) = probe.check_options(&option_plan::names_for_st(&plan))? {
+        option_plan::warn_of_probe(&mut plan, risk);
+    }
     Ok((look.bytes, plan))
 }
 
@@ -76,7 +67,7 @@ pub(crate) fn plan(
 /// without an error. So only what comes twice counts.
 fn look(probe: &mut dyn Probe) -> Result<Look> {
     let mut last = look_once(probe)?;
-    if last.way == Way::Own {
+    if last.known {
         return Ok(last);
     }
     for _ in 0..TRIES {
@@ -108,11 +99,11 @@ fn look_once(probe: &mut dyn Probe) -> Result<Look> {
     };
     let file_content = std::fs::read_to_string(&file)
         .map_err(|problem| crate::Error(format!("{}: {problem}", file.display())))?;
-    let way = option_plan::way(id);
+    let known = option_plan::is_known(id);
     let mut problem = None;
     let mut words = HashMap::new();
     let mut word = |address| {
-        let word = if way == Way::Own && option_bytes::is_register(address) {
+        let word = if known && option_bytes::is_register(address) {
             let word = probe.read_option_word(address);
             word.inspect_err(|error| problem = Some(error.clone())).ok()
         } else {
@@ -129,10 +120,7 @@ fn look_once(probe: &mut dyn Probe) -> Result<Look> {
     if options.groups.is_empty() {
         return error("the option bytes could not be read. Connect to the chip under reset");
     }
-    let can = match way {
-        Way::Own => probe.can_set_options(),
-        Way::Program => probe.has_option_tool(),
-    };
+    let can = probe.can_set_options();
     let mut bytes = answer(options);
     let before = bytes.clone();
     let keys = option_plan::can_have_keys(id).then(|| key_status(probe, &before));
@@ -143,12 +131,12 @@ fn look_once(probe: &mut dyn Probe) -> Result<Look> {
             // Level 0.5 is only for TrustZone.
             option.choices.retain(|choice| choice.value != 0x55);
         }
-        let may = opens || option_plan::may_change(way, &before, option);
+        let may = opens || option_plan::may_change(&before, option);
         option.changeable &= can && may && !option_plan::is_mixed_up(id, &option.name);
     }
     Ok(Look {
         bytes,
-        way,
+        known,
         file: file_content,
         words,
     })
@@ -196,19 +184,16 @@ pub(crate) fn write(
     plan: &OptionPlan,
 ) -> Result<OptionBytes> {
     let id = target::identify(probe)?.device_id;
+    // Asleep, a chip can answer with anything.
     if id.is_some_and(option_plan::is_known) {
-        let words = option_plan::words(before, plan, |address| Ok(probe.read_u32(address)?))?;
-        for (address, from, to) in words {
-            probe.set_option_word(address, from, to)?;
-        }
+        probe.hold()?;
     } else {
-        // Asleep, a chip can answer with anything.
         probe.halt()?;
-        if read(probe)? != *before {
-            return error("the option bytes have changed in the meantime. Look at them again");
-        }
-        probe.set_options(&option_plan::names_for_st(plan))?;
     }
+    if read(probe)? != *before {
+        return error("the option bytes have changed in the meantime. Look at them again");
+    }
+    probe.set_options(&option_plan::names_for_st(plan))?;
     let after = read(probe)?;
     option_plan::verify(before, plan, &after)?;
     Ok(after)
@@ -342,7 +327,6 @@ mod tests {
     }
 
     fn changeable(id: u16, bytes: &OptionBytes) -> Vec<String> {
-        let way = option_plan::way(id);
         let value = |name: &str| {
             let mut all = bytes.groups.iter().flat_map(|group| &group.options);
             all.find(|option| option.name == name)
@@ -353,7 +337,7 @@ mod tests {
             let opens =
                 option_plan::can_have_keys(id) && option_plan::opens_without_key(bytes, option, 0);
             let is_mixed_up = option_plan::is_mixed_up(id, &option.name);
-            let may = opens || option_plan::may_change(way, bytes, option);
+            let may = opens || option_plan::may_change(bytes, option);
             option.changeable && may && !is_mixed_up
         };
         let mut names = Vec::new();

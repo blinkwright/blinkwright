@@ -4,7 +4,7 @@
 //! driver supplied by ST. Programming flash is left to ST's own
 //! STM32CubeProgrammer, which knows the flash of every STM32.
 
-mod programmer;
+pub mod programmer;
 mod shared;
 mod usb;
 
@@ -15,7 +15,7 @@ use probe::{
     Error, Halt, Interface, Options, Probe, ProbeInfo, ProbeKind, Register, Result, Watchpoint,
     WatchpointLimits,
     cortex_m::{self, Words},
-    nordic, option_bytes, swo,
+    nordic, swo,
 };
 use shared::Server;
 use usb::UsbTransport;
@@ -304,24 +304,12 @@ impl Probe for StLink {
     }
 
     fn can_set_options(&self) -> bool {
-        true
-    }
-
-    fn has_option_tool(&self) -> bool {
         !nordic::supports(&self.options.chip)
     }
 
     fn set_options(&mut self, changes: &[(String, u32)]) -> Result<()> {
         let work = programmer::option_arguments(changes)?;
         self.with_programmer(|tool, serial, options| programmer::run(tool, serial, options, &work))
-    }
-
-    fn set_option_word(&mut self, address: u32, from: u32, to: u32) -> Result<()> {
-        self.halt()?;
-        let result = option_bytes::set_word(self.driver()?, address, from, to);
-        // Loads them, and ends what was begun.
-        let reset = self.reset_and_halt();
-        result.and(reset)
     }
 
     fn start_trace(&mut self, source_hz: u32) -> Result<u32> {

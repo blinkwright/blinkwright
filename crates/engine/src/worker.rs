@@ -1644,10 +1644,18 @@ impl Worker {
                 });
                 let session = self.session_with_options(true)?;
                 let after = options::write(&mut *session.core.probe, &now, &plan);
+                session.forget_points();
                 // The chip was reset, even if something went wrong.
-                let state = self.control(Session::reset);
+                let state = self.control(|session, program| {
+                    session.catch_faults(program)?;
+                    session.reset(program)
+                });
+                let breakpoints = self.apply_breakpoints();
+                let watchpoints = self.apply_watchpoints();
                 let after = after?;
                 state?;
+                breakpoints?;
+                watchpoints?;
                 reply(&request, &after)
             }
             Call::SelectThread(request) => {

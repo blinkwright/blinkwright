@@ -86,6 +86,7 @@ fn is_cortex_m(core: u32) -> bool {
 
 type Dialog = unsafe extern "C" fn(*const c_char, *const c_char, u32) -> c_int;
 type GetText = unsafe extern "C" fn(*mut c_char, c_int);
+type GetFirmwareFor = unsafe extern "C" fn(*const c_char, *mut c_char, c_int) -> c_int;
 type SetDialog = unsafe extern "C" fn(Dialog) -> c_int;
 type Configure = unsafe extern "C" fn(*const c_char) -> c_int;
 type ReadPort = unsafe extern "C" fn(u8, u8, *mut u32) -> c_int;
@@ -206,6 +207,24 @@ fn find() -> Result<PathBuf> {
     tools::find(Tool::JLink, None).ok_or_else(|| {
         Error::VendorLibrary("the J-Link Software is not installed. J-Link probes need it".into())
     })
+}
+
+/// The firmware that another copy of the library has for a probe with `firmware`,
+/// if it tells. Needs no probe.
+pub fn firmware_for(path: &Path, firmware: &str) -> Result<Option<String>> {
+    let failed = |error: libloading::Error| Error::VendorLibrary(with_cause(&error));
+    // SAFETY: the path points to SEGGER's library, whose initialisation code has
+    // no preconditions.
+    let library = unsafe { libloading::Library::new(path) }.map_err(failed)?;
+    // SAFETY: the type matches the C signature of this name.
+    let get: libloading::Symbol<GetFirmwareFor> =
+        unsafe { library.get("JLINKARM_GetEmbeddedFWString") }.map_err(failed)?;
+    let name = c_string(firmware)?;
+    let mut text = [0u8; 256];
+    // SAFETY: `name` is a C string, and the length of the buffer is correct.
+    let result = unsafe { get(name.as_ptr(), text.as_mut_ptr().cast(), text.len() as c_int) };
+    let text = CStr::from_bytes_until_nul(&text).unwrap_or_default();
+    Ok((result >= 0 && !text.is_empty()).then(|| text.to_string_lossy().into_owned()))
 }
 
 impl Library {

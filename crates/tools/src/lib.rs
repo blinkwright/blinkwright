@@ -840,6 +840,18 @@ fn beside_programmer(name: &str) -> Vec<PathBuf> {
         .collect()
 }
 
+/// The library of SEGGER that comes with STM32CubeProgrammer, for a J-Link.
+pub fn jlink_library_of_programmer() -> Option<PathBuf> {
+    let program = find(Tool::StProgrammer, None)?;
+    let bin = program.parent()?;
+    let folders = [bin.to_owned(), bin.join("../lib")];
+    let names = Tool::JLink.programs();
+    let files = folders
+        .iter()
+        .flat_map(|folder| names.iter().map(|name| folder.join(name)));
+    files.into_iter().find(|file| file.is_file())
+}
+
 /// ST's loaders for flash memories beside the chip. They come with
 /// STM32CubeProgrammer.
 pub fn flash_loaders() -> Vec<PathBuf> {

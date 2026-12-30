@@ -19,6 +19,9 @@ Each release and what it brings to those who use Blinkwright. The text of a vers
 - If several serial ports are connected and none is chosen, the message names them.
 - **You see that an update is being installed.** After **Restart now**, nothing was on the screen until the new version opened, up to half a minute on a small computer. Now a small window tells it. If you start Blinkwright in the meantime, it no longer opens the old version, which then stayed beside the new one and could not reach the debug engine.
 - **Restart now** tells you if Blinkwright was started a second time and still shows its start page. Before, it closed your window and opened the old version again after 20 seconds.
+- **Change the option bytes of all STM32 families with a J-Link too**, as far as Blinkwright allows them. Before, that needed an ST-LINK, except for an STM32F4. ST's own program now makes all changes, also those of the STM32F4.
+- **Breakpoints stay after a change of option bytes.** Before, they were still shown, but the program did not stop there any more.
+- **Read protection level 1 of the STM32L5, U3, U5 and WBA** is no longer refused after it was offered.
 - **Ctrl-C stops a program in the terminal** on Windows and Linux. The window kept this key for itself.
 - **An ST-LINK tells you if the board has no power or a wire is missing**, with the voltage that it measures.
 

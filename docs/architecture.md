@@ -55,7 +55,7 @@ blinkwright/
     peripherals/       Registers of peripherals, from SVD files
     probe/             Probe trait, discovery, Cortex-M debug units
     probe-jlink/       J-Link through SEGGER's official library
-    probe-stlink/      ST-LINK: our own driver, plus ST's program to write flash
+    probe-stlink/      ST-LINK: our own driver, plus ST's program to write flash and option bytes
     probe-esp/         ESP32 chips, through Espressif's version of OpenOCD
     probe-emulator/    Emulated chip, through QEMU
     trace/             Decodes what a Cortex-M sends over its SWO pin
@@ -100,8 +100,8 @@ We use official vendor software where it offers a complete debug interface, and 
 | --- | --- | --- |
 | J-Link | SEGGER's library, loaded from the user's installation | Complete and fast: run control, flash, RTT, SWO |
 | ST-LINK/V2, V2-1, V3: debugging | Our own USB driver | ST's programming API has no halt, step, breakpoint, register or SWO function |
-| ST-LINK/V2, V2-1, V3: programming | STM32CubeProgrammer, from the user's installation | Covers all STM32 families, external memories, protection, and the option bytes of all but the STM32F4 |
-| STM32F4: option bytes | Our own code in `crates/probe/src/option_bytes.rs`, for every probe | See [decision 44](decisions.md#44-option-bytes-of-the-stm32f4-by-our-own-code-others-by-sts-program) |
+| ST-LINK/V2, V2-1, V3: programming | STM32CubeProgrammer, from the user's installation | Covers all STM32 families, external memories and protection |
+| STM32: option bytes | STM32CubeProgrammer, with an ST-LINK or a J-Link. `crates/engine/src/option_plan.rs` decides what is allowed | See [decision 44](decisions.md#44-option-bytes-only-by-sts-program) |
 | Flash beside an STM32 | ST's loaders, which come with STM32CubeProgrammer. `crates/probe/src/external.rs` reads what they tell about their memory | A loader belongs to one board, and ST delivers 88 of them |
 | nRF51, nRF52: programming through ST-LINK | A small loader of our own, in RAM | The flash controller has three registers, and Nordic's own tools need a J-Link |
 | ST-LINK/V1 | Not supported | Obsolete since 2019 |

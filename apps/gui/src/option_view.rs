@@ -220,7 +220,7 @@ fn show(view: Entity<Workbench>, bytes: OptionBytes, window: &mut Window, cx: &m
     let note = if bytes.groups.iter().any(changeable) {
         "Before one changes, you see what that does."
     } else {
-        "Only shown. Many chips of ST need an ST-LINK to change them."
+        "Only shown. On this chip, Blinkwright changes none of them."
     };
     pages::open(window, cx, move |dialog, _, cx| {
         let groups: Vec<_> = bytes

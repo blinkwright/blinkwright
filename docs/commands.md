@@ -1270,9 +1270,8 @@ To tell some variants of the STM32H7 apart, a register would have to be written 
 
 | Chip | What changes the option bytes |
 | --- | --- |
-| STM32F4 | Blinkwright, with an ST-LINK or a J-Link |
+| All STM32 | STM32CubeProgrammer, with an ST-LINK or a J-Link |
 | Emulated STM32F405 and F407 | Blinkwright. They are new after each start |
-| Other STM32 | STM32CubeProgrammer, only with an ST-LINK |
 
 [hardware.md](hardware.md) tells on which boards this was tried.
 
@@ -1294,7 +1293,12 @@ blinkwright options set BOR_LEV=0 --confirm <code>     Does it, and reads all of
 
 The plan shows the old and the new values, what the change does, and how to go back. The code is valid only for this change of these option bytes. If the chip erases its flash, `--erase` is needed too. In the window, **Change** beside an option leads to the same plan.
 
-Only options that are known to be reversible can be changed: the read protection between level 0 and 1, the write protection, the brown-out level, the watchdogs and the resets in Stop, Standby and Shutdown. Options for the start, TrustZone, passwords and debug pins are never changed, because a mistake there can lock the chip. Protection level 2 locks a chip for ever, so it is always refused. Assistants cannot change option bytes.
+Only options that are known to be reversible can be changed: the read protection between level 0 and 1, the write protection, the brown-out level, the watchdogs and the resets in Stop, Standby and Shutdown. Options for the start, TrustZone, passwords and debug pins are never changed, because a mistake there can lock the chip. Protection level 2 locks a chip for ever, so it is always refused. An assistant can ask for a change over MCP, but only you [say yes](#ai-assistants).
+
+Two things are different with a J-Link:
+
+- STM32CubeProgrammer uses a library of SEGGER, which can update the firmware of the probe. The plan tells you if that may happen. Do not pull the cable then.
+- While the chip has read protection, only this protection can be changed. An ST-LINK can change the others too.
 
 If a sector of an STM32F4 is write-protected, `flash` and `erase` refuse and change nothing, until you take the protection away. The library of SEGGER would remove it without a word.
 
@@ -1310,7 +1314,7 @@ share_probe = true
 - It needs the *ST-LINK server* of ST. Install it in *Settings → Tools* or with `blinkwright install stlink-server`. It has a licence of ST, which you read and accept first. Blinkwright starts it, and it listens only on your computer.
 - The other program must share too: in STM32CubeProgrammer switch *Shared* on, or add `shared` behind `-c port=SWD`.
 - If another program shares the probe already, Blinkwright finds that by itself, also without the setting. It keeps the speed of the other program and leaves its breakpoints alone.
-- While another program is connected, Blinkwright does not write programs or option bytes of the chips that ST's program writes. Disconnect the other one for that.
+- While another program is connected, Blinkwright writes neither programs nor option bytes of an STM32. Disconnect the other one for that.
 - All programs see the same core: if one stops it, it is stopped for all.
 - An ST-LINK/V2-1 has room for ten programs. Those that were ended by force still count until its cable is pulled.
 

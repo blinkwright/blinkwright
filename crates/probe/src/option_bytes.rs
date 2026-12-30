@@ -1,33 +1,16 @@
-//! Changes the option bytes of an STM32F4 through the registers of its flash,
-//! as ST's reference manuals RM0090, RM0368 and RM0390 describe it.
-//!
-//! What a change does is planned and confirmed elsewhere. This only makes sure
-//! that no way leads to protection level 2.
+//! Reads the option bytes of an STM32F4 for certain, and leaves its protected
+//! sectors alone. ST's reference manuals RM0090, RM0368 and RM0390 describe them.
+//! The program of ST changes them, for all families.
 
-use std::{
-    thread,
-    time::{Duration, Instant},
-};
+use crate::{Error, Probe, Result, image::Part};
 
-use crate::{
-    Error, Result,
-    cortex_m::{self, Words},
-    image::Part,
-};
-
-const KEYS: u32 = 0x4002_3C08;
-const STATUS: u32 = 0x4002_3C0C;
 /// `FLASH_OPTCR`, and `FLASH_OPTCR1` of chips with a second bank.
 pub const CONTROL: u32 = 0x4002_3C14;
 const SECOND_BANK: u32 = 0x4002_3C18;
 
-const FIRST_KEY: u32 = 0x0819_2A3B;
-const SECOND_KEY: u32 = 0x4C5D_6E7F;
-const BUSY: u32 = 1 << 16;
 const LOCK: u32 = 1;
 const START: u32 = 1 << 1;
 const OPEN: u32 = 0xAA;
-const FOR_EVER: u32 = 0xCC;
 const PCROP: u32 = 1 << 31;
 
 const FLASH: u32 = 0x0800_0000;
@@ -45,10 +28,6 @@ const WATCHDOG: u32 = 1 << 12;
 const CLOCKS: u32 = 0x4002_3800;
 /// How often to try with a chip that sleeps or that the watchdog resets.
 const ATTEMPTS: usize = 20;
-
-const PAUSE: Duration = Duration::from_millis(5);
-/// Without protection, the chip erases its flash first. 2 MB need up to 32 s.
-const PATIENCE: Duration = Duration::from_secs(60);
 
 /// Whether options stand there.
 pub fn is_register(address: u32) -> bool {
@@ -120,40 +99,15 @@ pub fn read_word(mut read: impl FnMut(u32) -> Result<u32>, address: u32) -> Resu
     )
 }
 
-/// Replaces a word with option bytes, if it still is `from`. The core needs a
-/// reset afterwards, also after an error.
-pub fn set_word(target: &mut impl Words, address: u32, from: u32, to: u32) -> Result<()> {
-    if !is_register(address) {
-        return refuse(format!("{address:#010x} has no option bytes"));
-    }
-    if address == CONTROL && protection(to) == FOR_EVER {
-        return refuse("protection level 2 would lock the chip for ever, so it is never set");
-    }
-    halt(target)?;
-    let control = read_word(|address| target.read_word(address), CONTROL)?;
-    if protection(control) == FOR_EVER {
-        return refuse("protection level 2 is active, so nothing can change any more");
-    }
-    if (read_word(|address| target.read_word(address), address)? ^ from) & !(LOCK | START) != 0 {
-        return refuse(
-            "the chip has other option bytes than those that were read before. Nothing was \
-             changed. Look at them again",
-        );
-    }
-    let result = unlock(target).and_then(|()| change(target, address, to));
-    // Also if something went wrong.
-    let word = target.read_word(CONTROL)?;
-    result.and(target.write_word(CONTROL, word & !START | LOCK))
-}
-
-/// A reset by the watchdog lets the core run again, until the watchdog waits.
-fn halt(target: &mut impl Words) -> Result<()> {
+/// Halts the core for a change by the program of ST. The watchdog waits too, or
+/// it would reset the chip in between.
+pub fn hold(probe: &mut (impl Probe + ?Sized)) -> Result<()> {
     for _ in 0..ATTEMPTS {
-        cortex_m::halt(target)?;
-        let frozen = target.read_word(FREEZE)?;
-        target.write_word(FREEZE, frozen | WATCHDOG)?;
-        let waits = target.read_word(FREEZE)? & WATCHDOG != 0;
-        if waits && cortex_m::halted(target)?.is_some() {
+        probe.halt()?;
+        let frozen = probe.read_u32(FREEZE)?;
+        probe.write_memory(FREEZE, &(frozen | WATCHDOG).to_le_bytes())?;
+        let waits = probe.read_u32(FREEZE)? & WATCHDOG != 0;
+        if waits && probe.halted()?.is_some() {
             return Ok(());
         }
     }
@@ -168,195 +122,25 @@ fn refuse<T>(why: impl Into<String>) -> Result<T> {
     Err(Error::Target(why.into()))
 }
 
-fn unlock(target: &mut impl Words) -> Result<()> {
-    wait(target)?;
-    target.write_word(KEYS, FIRST_KEY)?;
-    target.write_word(KEYS, SECOND_KEY)?;
-    if target.read_word(CONTROL)? & LOCK != 0 {
-        return refuse(
-            "the chip does not allow changes of its option bytes now. Nothing was changed. Reset \
-             it and try again",
-        );
-    }
-    Ok(())
-}
-
-fn change(target: &mut impl Words, address: u32, value: u32) -> Result<()> {
-    let wanted = if address == CONTROL {
-        value & !(LOCK | START)
-    } else {
-        value
-    };
-    target.write_word(address, wanted)?;
-    // Nothing is stored before the start, so a wrong word does no harm yet.
-    let control = target.read_word(CONTROL)?;
-    if target.read_word(address)? != wanted || protection(control) == FOR_EVER {
-        return refuse("the chip did not take the new option bytes. Nothing was changed");
-    }
-    target.write_word(CONTROL, control | START)?;
-    wait(target)
-}
-
-fn wait(target: &mut impl Words) -> Result<()> {
-    let start = Instant::now();
-    loop {
-        // While the chip erases itself, it may not answer.
-        let status = target.read_word(STATUS);
-        if status.as_ref().is_ok_and(|status| status & BUSY == 0) {
-            return Ok(());
-        }
-        if start.elapsed() > PATIENCE {
-            status?;
-            return refuse(
-                "the chip does not finish changing its option bytes. Do not switch it off, and \
-                 look at them again",
-            );
-        }
-        thread::sleep(PAUSE);
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{Halt, Register, Watchpoint, WatchpointLimits};
 
     const NEW: u32 = 0x0FFF_AAED;
-    const DHCSR: u32 = 0xE000_EDF0;
-    const HALTED: u32 = 1 << 17;
 
-    /// Stores the options only after the keys and the start.
-    struct Chip {
-        control: u32,
-        stored: u32,
-        second: u32,
-        freeze: u32,
-        keys: Vec<u32>,
-        busy: u32,
-        /// Bits that do not take a new value.
-        stuck: u32,
-        starts: usize,
-        /// So many times, the watchdog lets the core run again.
-        resets: u32,
-        is_halted: bool,
-        /// What the bus answers while it is off.
-        asleep: Option<u32>,
-    }
-
-    impl Chip {
-        fn new(control: u32) -> Self {
-            Self {
-                control,
-                stored: control,
-                second: 0x0FFF_0000,
-                freeze: 0,
-                keys: Vec::new(),
-                busy: 0,
-                stuck: 0,
-                starts: 0,
-                resets: 0,
-                is_halted: false,
-                asleep: None,
-            }
-        }
-    }
-
-    impl Words for Chip {
-        fn read_word(&mut self, address: u32) -> Result<u32> {
-            Ok(match address {
-                DHCSR => u32::from(self.is_halted) * HALTED,
-                FREEZE => self.freeze,
-                CONTROL | SECOND_BANK | CLOCKS if self.asleep.is_some() => self.asleep.unwrap(),
-                CLOCKS => 0x0300_FF83,
-                CONTROL => self.control,
-                SECOND_BANK => self.second,
-                STATUS if self.busy > 0 => {
-                    self.busy -= 1;
-                    BUSY
-                }
-                _ => 0,
-            })
-        }
-
-        fn write_word(&mut self, address: u32, value: u32) -> Result<()> {
-            match address {
-                DHCSR => self.is_halted = true,
-                KEYS => {
-                    self.keys.push(value);
-                    if self.keys.ends_with(&[FIRST_KEY, SECOND_KEY]) {
-                        self.control &= !LOCK;
-                    }
-                }
-                FREEZE => {
-                    self.freeze = value;
-                    if self.resets > 0 {
-                        self.resets -= 1;
-                        self.is_halted = false;
-                    }
-                }
-                SECOND_BANK if self.control & LOCK == 0 => self.second = value,
-                CONTROL if self.control & LOCK == 0 => {
-                    self.control = value & !self.stuck | self.control & self.stuck;
-                    if value & START != 0 {
-                        assert!(self.is_halted && self.freeze & WATCHDOG != 0);
-                        self.control &= !START;
-                        self.stored = self.control;
-                        self.busy = 2;
-                        self.starts += 1;
-                    }
-                }
-                _ => {}
-            }
-            Ok(())
-        }
-    }
-
-    fn with_level(level: u32) -> u32 {
-        NEW & !0xFF00 | level << 8
-    }
-
+    /// An STM32F401 that its watchdog reset answered with old words, and all of
+    /// its options were once replaced with zeros.
     #[test]
-    fn stores_a_word_and_locks_the_register_again() {
-        let mut chip = Chip::new(NEW);
-        let wanted = with_level(0xBB);
-        set_word(&mut chip, CONTROL, NEW, wanted).unwrap();
-        assert_eq!(chip.stored & !LOCK, wanted & !LOCK);
-        assert_eq!((chip.control, chip.starts), (wanted, 1));
-        set_word(&mut chip, SECOND_BANK, 0x0FFF_0000, 0x0FFE_0000).unwrap();
-        assert_eq!((chip.second, chip.starts), (0x0FFE_0000, 2));
-        assert_eq!(chip.control, wanted);
-    }
-
-    #[test]
-    fn never_sets_level_2() {
-        let mut chip = Chip::new(NEW);
-        assert!(set_word(&mut chip, CONTROL, NEW, with_level(0xCC)).is_err());
-        let mut locked = Chip::new(with_level(0xCC));
-        assert!(set_word(&mut locked, CONTROL, with_level(0xCC), NEW).is_err());
-        assert!(set_word(&mut chip, 0x4002_3C10, 0, 0).is_err());
-        assert!(chip.keys.is_empty() && locked.keys.is_empty());
-    }
-
-    #[test]
-    fn starts_nothing_that_the_chip_did_not_take() {
-        let mut chip = Chip::new(NEW);
-        chip.stuck = 1 << 8;
-        assert!(set_word(&mut chip, CONTROL, NEW, with_level(0xBB)).is_err());
-        assert_eq!((chip.starts, chip.stored), (0, NEW));
-        assert_ne!(chip.control & LOCK, 0);
-    }
-
-    /// An STM32F401 that its watchdog reset did so, and all of its options were
-    /// replaced with zeros.
-    #[test]
-    fn writes_nothing_that_was_made_of_a_wrong_word() {
-        let mut chip = Chip::new(NEW);
-        assert!(set_word(&mut chip, CONTROL, 0, 1 << 5).is_err());
-        for wrong in [0, 1, NEW] {
-            chip.asleep = Some(wrong);
-            assert!(set_word(&mut chip, CONTROL, wrong, wrong | 1 << 5).is_err());
+    fn trusts_no_word_of_a_chip_whose_bus_is_off() {
+        let read = |control: u32, clocks: u32| {
+            let answer = move |address| Ok(if address == CONTROL { control } else { clocks });
+            read_word(answer, CONTROL)
+        };
+        assert_eq!(read(NEW, 0x0300_FF83), Ok(NEW));
+        for old in [0, 1, NEW] {
+            assert!(read(old, old).is_err(), "{old:#x}");
         }
-        assert_eq!((chip.starts, chip.stored), (0, NEW));
-        assert!(chip.keys.is_empty());
     }
 
     #[test]
@@ -380,14 +164,111 @@ mod tests {
         assert!(check_erase(locked, 512).is_ok(), "erasing opens it");
     }
 
+    /// A core that its watchdog resets, so many times.
+    struct Resetting {
+        resets: u32,
+        freeze: u32,
+        is_halted: bool,
+    }
+
+    impl Probe for Resetting {
+        fn version(&self) -> String {
+            String::new()
+        }
+
+        fn target_voltage_mv(&mut self) -> Result<Option<u32>> {
+            Ok(None)
+        }
+
+        fn read_memory(&mut self, address: u32, data: &mut [u8]) -> Result<()> {
+            assert_eq!(address, FREEZE);
+            data.copy_from_slice(&self.freeze.to_le_bytes());
+            Ok(())
+        }
+
+        fn write_memory(&mut self, address: u32, data: &[u8]) -> Result<()> {
+            assert_eq!(address, FREEZE);
+            self.freeze = u32::from_le_bytes(data.try_into().unwrap());
+            if self.resets > 0 {
+                self.resets -= 1;
+                self.is_halted = false;
+            }
+            Ok(())
+        }
+
+        fn halted(&mut self) -> Result<Option<Halt>> {
+            Ok(self.is_halted.then_some(Halt::Request))
+        }
+
+        fn halt(&mut self) -> Result<()> {
+            self.is_halted = true;
+            Ok(())
+        }
+
+        fn run(&mut self) -> Result<()> {
+            unreachable!()
+        }
+
+        fn step(&mut self) -> Result<()> {
+            unreachable!()
+        }
+
+        fn reset_and_halt(&mut self) -> Result<()> {
+            unreachable!()
+        }
+
+        fn read_register(&mut self, _: Register) -> Result<u32> {
+            unreachable!()
+        }
+
+        fn write_register(&mut self, _: Register, _: u32) -> Result<()> {
+            unreachable!()
+        }
+
+        fn breakpoint_limit(&mut self) -> Result<usize> {
+            unreachable!()
+        }
+
+        fn set_breakpoint(&mut self, _: u32) -> Result<()> {
+            unreachable!()
+        }
+
+        fn clear_breakpoint(&mut self, _: u32) -> Result<()> {
+            unreachable!()
+        }
+
+        fn watchpoint_limits(&mut self) -> Result<WatchpointLimits> {
+            unreachable!()
+        }
+
+        fn set_watchpoint(&mut self, _: &Watchpoint) -> Result<()> {
+            unreachable!()
+        }
+
+        fn clear_watchpoint(&mut self, _: &Watchpoint) -> Result<()> {
+            unreachable!()
+        }
+
+        fn watchpoint_hit(&mut self) -> Result<Option<u32>> {
+            unreachable!()
+        }
+
+        fn program(&mut self, _: &std::path::Path) -> Result<()> {
+            unreachable!()
+        }
+    }
+
     #[test]
     fn halts_a_chip_that_the_watchdog_resets() {
-        let mut chip = Chip::new(NEW);
-        chip.resets = 3;
-        set_word(&mut chip, CONTROL, NEW, NEW & !(1 << 5)).unwrap();
-        assert_eq!(chip.starts, 1);
-        chip.resets = u32::MAX;
-        assert!(set_word(&mut chip, CONTROL, NEW & !(1 << 5), NEW).is_err());
-        assert_eq!(chip.starts, 1);
+        let chip = |resets| Resetting {
+            resets,
+            freeze: 1,
+            is_halted: false,
+        };
+        let mut some = chip(3);
+        some.hold().unwrap();
+        assert!(some.is_halted);
+        assert_eq!(some.freeze, 1 | WATCHDOG, "others keep their bits");
+        assert!(chip(u32::MAX).hold().is_err());
     }
 }

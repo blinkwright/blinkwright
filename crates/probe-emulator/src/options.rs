@@ -69,11 +69,20 @@ impl Options {
         option_bytes::check_program(self.word, FLASH_SIZE / 1024, parts)
     }
 
-    /// Returns true if the chip erases its flash because of this.
-    pub fn set(&mut self, address: u32, value: u32) -> Result<bool> {
-        if address != WORD {
-            return Err(Error::Target(format!("{address:#010x} has no options")));
+    /// Takes the names that ST's program knows. Returns true if the chip erases
+    /// its flash because of this.
+    pub fn set_named(&mut self, changes: &[(String, u32)]) -> Result<bool> {
+        let mut word = self.word;
+        for (name, value) in changes {
+            let (bit, width) = place(name)
+                .ok_or_else(|| Error::Target(format!("this chip has no option `{name}`")))?;
+            let mask = u32::MAX >> (32 - width) << bit;
+            word = word & !mask | value << bit & mask;
         }
+        self.set(word)
+    }
+
+    fn set(&mut self, value: u32) -> Result<bool> {
         let before = Self::level_of(self.word);
         if before == Level::Locked {
             return Err(Error::Target(
@@ -83,6 +92,22 @@ impl Options {
         self.word = value & !CONTROL | NEW & CONTROL;
         Ok(before == Level::Protected && Self::level_of(self.word) == Level::Open)
     }
+}
+
+/// The lowest bit of an option, and how many it has. Each sector has a name.
+fn place(name: &str) -> Option<(u32, u32)> {
+    Some(match name {
+        "BOR_LEV" => (2, 2),
+        "WDG_SW" => (5, 1),
+        "nRST_STOP" => (6, 1),
+        "nRST_STDBY" => (7, 1),
+        "RDP" => (8, 8),
+        _ => {
+            let sector: u32 = name.strip_prefix("WRP")?.parse().ok()?;
+            (16 + sector, u32::from(sector < 12))
+        }
+    })
+    .filter(|(_, width)| *width > 0)
 }
 
 #[cfg(test)]
@@ -110,19 +135,31 @@ mod tests {
     fn protects_the_flash_and_erases_it_on_the_way_back() {
         let mut options = Options::new();
         assert!(options.allow_read(FLASH, 4).is_ok());
-        assert!(!options.set(WORD, with(&options, 0xBB)).unwrap());
+        assert!(!options.set(with(&options, 0xBB)).unwrap());
         assert!(options.allow_read(FLASH, 4).is_err());
         assert!(options.allow_read(FLASH - 2, 4).is_err());
         assert!(options.allow_read(0x2000_0000, 4).is_ok());
-        assert!(options.set(WORD, with(&options, 0xAA)).unwrap());
+        assert!(options.set(with(&options, 0xAA)).unwrap());
         assert!(options.allow_read(FLASH, 4).is_ok());
+    }
+
+    #[test]
+    fn knows_the_names_of_st() {
+        let mut options = Options::new();
+        let changes = [("BOR_LEV", 1), ("WRP3", 0), ("WDG_SW", 0)];
+        let changes = changes.map(|(name, value)| (name.to_owned(), value));
+        assert!(!options.set_named(&changes).unwrap());
+        assert_eq!(options.word, NEW & !(1 << 3) & !(1 << 19) & !(1 << 5));
+        for name in ["WRP12", "nWRP0", "PCROP"] {
+            assert!(options.set_named(&[(name.into(), 0)]).is_err(), "{name}");
+        }
     }
 
     #[test]
     fn level_2_is_for_ever() {
         let mut options = Options::new();
-        options.set(WORD, with(&options, 0xCC)).unwrap();
-        assert!(options.set(WORD, NEW).is_err());
+        options.set(with(&options, 0xCC)).unwrap();
+        assert!(options.set(NEW).is_err());
     }
 
     #[test]
@@ -134,7 +171,7 @@ mod tests {
                 data: vec![0; length],
             }]
         };
-        options.set(WORD, NEW & !(1 << 17)).unwrap();
+        options.set(NEW & !(1 << 17)).unwrap();
         assert!(options.allow_program(&part(FLASH, 0x4000)).is_ok());
         assert!(options.allow_program(&part(FLASH, 0x4001)).is_err());
         assert!(options.allow_program(&part(FLASH + 0x8000, 4)).is_ok());

@@ -118,7 +118,8 @@ pub fn option_arguments(changes: &[(String, u32)]) -> Result<Vec<OsString>> {
     let mut work = vec!["-ob".into()];
     for (name, value) in changes {
         let is_protection = name.eq_ignore_ascii_case("RDP");
-        if is_protection && ![0xAA, 0xBB].contains(value) {
+        // The last one is level 1 of the families with TrustZone.
+        if is_protection && ![0xAA, 0xBB, 0xDC].contains(value) {
             return Err(Error::Unsupported(
                 "only the protection levels 0 and 1 are set, because others can be for ever".into(),
             ));
@@ -128,9 +129,24 @@ pub fn option_arguments(changes: &[(String, u32)]) -> Result<Vec<OsString>> {
     Ok(work)
 }
 
+/// Changes option bytes through a J-Link, for which ST's program brings a
+/// library of SEGGER. Nobody else can use the probe meanwhile.
+pub fn set_options_with_jlink(
+    serial: &str,
+    options: &Options,
+    changes: &[(String, u32)],
+) -> Result<()> {
+    let work = option_arguments(changes)?;
+    run_with(&find()?, &jlink_arguments(serial, options), &work)
+}
+
 pub fn run(program: &Path, serial: &str, options: &Options, work: &[OsString]) -> Result<()> {
+    run_with(program, &arguments(serial, options), work)
+}
+
+fn run_with(program: &Path, connection: &[String], work: &[OsString]) -> Result<()> {
     let output = tools::background(program)
-        .args(arguments(serial, options))
+        .args(connection)
         .args(work)
         .stdin(Stdio::null())
         .output()
@@ -171,6 +187,16 @@ fn arguments(serial: &str, options: &Options) -> Vec<String> {
     ];
     arguments.extend(options.share.then(|| "shared".into()));
     arguments
+}
+
+fn jlink_arguments(serial: &str, options: &Options) -> Vec<String> {
+    let mode = if options.under_reset { "UR" } else { "NORMAL" };
+    vec![
+        "-c".into(),
+        "port=JLINK".into(),
+        format!("sn={serial}"),
+        format!("mode={mode}"),
+    ]
 }
 
 /// A loader takes over pins of the chip, so it is used only if it is needed.
@@ -285,7 +311,8 @@ mod tests {
         let arguments = |name: &str, value| option_arguments(&[(name.into(), value)]);
         assert_eq!(arguments("BOR_LEV", 2).unwrap(), ["-ob", "BOR_LEV=0x2"]);
         assert_eq!(arguments("RDP", 0xBB).unwrap(), ["-ob", "RDP=0xbb"]);
-        for value in (0..=0x1FF).filter(|value| ![0xAA, 0xBB].contains(value)) {
+        assert_eq!(arguments("RDP", 0xDC).unwrap(), ["-ob", "RDP=0xdc"]);
+        for value in (0..=0x1FF).filter(|value| ![0xAA, 0xBB, 0xDC].contains(value)) {
             assert!(arguments("RDP", value).is_err() && arguments("rdp", value).is_err());
         }
     }

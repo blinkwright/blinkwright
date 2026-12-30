@@ -220,15 +220,19 @@ impl Session {
             }
             crate::mcuboot::cancel(&mut *self.core.probe, slots, &written)?
         };
+        self.forget_points();
+        Ok(cancelled)
+    }
+
+    /// Some programs of manufacturers clear all breakpoints.
+    pub fn forget_points(&mut self) {
         self.core.moved(true);
-        // Some programmers clear all breakpoints.
         self.set.clear();
         self.marks.clear();
         self.watched.clear();
         self.contents.clear();
         self.painted = None;
         self.traps.clear();
-        Ok(cancelled)
     }
 
     /// Stops the program when it crashes. Real Arm cores do that by themselves.

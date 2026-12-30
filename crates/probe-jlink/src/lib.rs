@@ -1,14 +1,17 @@
 //! SEGGER runs only in the helper. The engine holds the reservation and
 //! serializes operations through the same Probe interface as other drivers.
 mod driver;
+mod firmware;
 mod library;
 mod raw;
 mod transport;
 
 pub use library::Chip;
 use probe::{
-    Error, Halt, Options, Probe, ProbeInfo, Register, Result, Watchpoint, WatchpointLimits,
+    Error, Halt, Interface, Options, Probe, ProbeInfo, Register, Result, Watchpoint,
+    WatchpointLimits,
 };
+use probe_stlink::programmer;
 use serde::{Deserialize, Serialize};
 use std::{
     io,
@@ -23,6 +26,8 @@ const MAX_MEMORY: usize = 1 << 20;
 enum Call {
     Info,
     Chips,
+    /// The firmware that the library in this file has for such a probe.
+    FirmwareFor(PathBuf, String),
     Open(ProbeInfo, Options),
     Read(u32, usize),
     Write(u32, Vec<u8>),
@@ -45,7 +50,7 @@ enum Call {
     StartTrace(u32),
     StopTrace,
     ReadTrace,
-    SetOptionWord(u32, u32, u32),
+    Firmware,
     Program(PathBuf),
     Erase,
 }
@@ -54,8 +59,9 @@ fn encode<T: Serialize>(answer: Result<T>) -> io::Result<Vec<u8>> {
     serde_json::to_vec(&answer).map_err(io::Error::other)
 }
 
-fn dispatch(driver: &mut dyn Probe, call: Call) -> io::Result<Vec<u8>> {
+fn dispatch(driver: &mut driver::JLink, call: Call) -> io::Result<Vec<u8>> {
     match call {
+        Call::Firmware => encode(Ok(driver.firmware())),
         Call::Read(address, len) if len <= MAX_MEMORY => {
             let mut data = vec![0; len];
             encode(driver.read_memory(address, &mut data).map(|()| data))
@@ -84,7 +90,6 @@ fn dispatch(driver: &mut dyn Probe, call: Call) -> io::Result<Vec<u8>> {
         Call::StartTrace(source_hz) => encode(driver.start_trace(source_hz)),
         Call::StopTrace => encode(driver.stop_trace()),
         Call::ReadTrace => encode(driver.read_trace()),
-        Call::SetOptionWord(address, from, to) => encode(driver.set_option_word(address, from, to)),
         Call::Program(elf) => encode(driver.program(&elf)),
         Call::Erase => encode(driver.erase()),
         _ => Err(io::Error::other("invalid J-Link operation")),
@@ -100,6 +105,10 @@ pub fn serve() -> io::Result<()> {
     let mut driver = match next()? {
         Call::Chips => return transport::write(&mut output, &encode(driver::chips())?),
         Call::Info => return transport::write(&mut output, &encode(driver::library_info())?),
+        Call::FirmwareFor(library, probe) => {
+            let firmware = library::firmware_for(&library, &probe);
+            return transport::write(&mut output, &encode(firmware)?);
+        }
         Call::Open(info, options) => {
             let opened = driver::JLink::open(&info, &options);
             let version = opened.as_ref().map(Probe::version).map_err(Clone::clone);
@@ -152,6 +161,10 @@ pub fn library_info() -> Result<(PathBuf, String)> {
 pub struct JLink {
     version: String,
     helper: Helper,
+    info: ProbeInfo,
+    options: Options,
+    /// What ST's program could do to the probe, once it was looked up.
+    risk: Option<Option<String>>,
 }
 
 impl JLink {
@@ -160,7 +173,7 @@ impl JLink {
     pub fn open(info: &ProbeInfo, options: &Options, waiting: &mut dyn FnMut()) -> Result<Self> {
         let mut helper = Helper::start()?;
         let version = helper.open(Call::Open(info.clone(), options.clone()), waiting)?;
-        Ok(Self { version, helper })
+        Ok(Self::new(version, helper, info, options))
     }
 
     /// Like `open`, but waits for nobody who may have to answer a question of
@@ -168,7 +181,28 @@ impl JLink {
     pub fn look(info: &ProbeInfo, options: &Options) -> Result<Self> {
         let mut helper = Helper::start()?;
         let version = helper.look(Call::Open(info.clone(), options.clone()))?;
-        Ok(Self { version, helper })
+        Ok(Self::new(version, helper, info, options))
+    }
+
+    fn new(version: String, helper: Helper, info: &ProbeInfo, options: &Options) -> Self {
+        Self {
+            version,
+            helper,
+            info: info.clone(),
+            options: options.clone(),
+            risk: None,
+        }
+    }
+
+    /// ST's program loads SEGGER's library from its own folder.
+    fn look_for_risk(&mut self) -> Result<Option<String>> {
+        let own: String = self.helper.call(Call::Firmware)?;
+        let other = tools::jlink_library_of_programmer().and_then(|library| {
+            let mut helper = Helper::start().ok()?;
+            let call = Call::FirmwareFor(library, own.clone());
+            helper.call::<Option<String>>(call).ok()?
+        });
+        Ok(firmware::risk(&own, other.as_deref()))
     }
 }
 
@@ -254,8 +288,37 @@ impl Probe for JLink {
     fn can_set_options(&self) -> bool {
         true
     }
-    fn set_option_word(&mut self, address: u32, from: u32, to: u32) -> Result<()> {
-        self.helper.call(Call::SetOptionWord(address, from, to))
+    fn check_options(&mut self, changes: &[(String, u32)]) -> Result<Option<String>> {
+        if self.options.interface == Interface::Jtag {
+            return Err(Error::Unsupported(
+                "ST's program uses a J-Link only with SWD. Choose SWD in the project settings"
+                    .into(),
+            ));
+        }
+        let opens = |(name, value): &(String, u32)| name == "RDP" && *value == 0xAA;
+        // SEGGER's library offers to erase a locked chip, and could do it alone.
+        if !changes.iter().any(opens) && probe::target::is_read_protected(self) {
+            return Err(Error::Unsupported(
+                "the chip is locked, and SEGGER's library could erase it during this change. \
+                 Take the read protection away first, or use an ST-LINK"
+                    .into(),
+            ));
+        }
+        if self.risk.is_none() {
+            self.risk = Some(self.look_for_risk()?);
+        }
+        Ok(self.risk.clone().flatten())
+    }
+    fn set_options(&mut self, changes: &[(String, u32)]) -> Result<()> {
+        // Only one program at a time can use the probe.
+        self.helper.end();
+        let result = programmer::set_options_with_jlink(&self.info.serial, &self.options, changes);
+        let opened = JLink::open(&self.info, &self.options, &mut || {});
+        // What went wrong first is the reason for the rest.
+        result?;
+        let risk = self.risk.take();
+        *self = Self { risk, ..opened? };
+        self.reset_and_halt()
     }
     fn program(&mut self, elf: &Path) -> Result<()> {
         self.helper.call(Call::Program(elf.to_owned()))

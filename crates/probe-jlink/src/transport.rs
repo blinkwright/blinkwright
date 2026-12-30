@@ -119,7 +119,7 @@ impl Helper {
     pub fn call<T: DeserializeOwned>(&mut self, call: Call) -> Result<T> {
         let seconds = match call {
             Call::Program(_) | Call::Erase => 540,
-            Call::Chips | Call::Info => 30,
+            Call::Chips | Call::Info | Call::FirmwareFor(..) => 30,
             _ => 10,
         };
         self.exchange(call, Duration::from_secs(seconds))
@@ -205,6 +205,13 @@ impl Helper {
 
 impl Drop for Helper {
     fn drop(&mut self) {
+        self.end();
+    }
+}
+
+impl Helper {
+    /// Gives the probe back.
+    pub fn end(&mut self) {
         // EOF asks the driver to clear breakpoints, release faults and resume.
         if self.commands.take().is_none() {
             return;
@@ -343,10 +350,8 @@ mod tests {
         write(&mut replies, &crate::encode(Ok(42u32)).unwrap()).unwrap();
         let bytes: String = replies.iter().map(|b| format!("\\{b:03o}")).collect();
         let helper = script(&format!("printf '{bytes}'; exec /bin/cat >/dev/null"));
-        let mut probe = crate::JLink {
-            helper,
-            version: "test".into(),
-        };
+        let options = probe::Options::default();
+        let mut probe = crate::JLink::new("test".into(), helper, &probe_info(), &options);
         assert_eq!(probe.halt(), Err(failure));
         assert!(probe.is_connected());
         assert_eq!(probe.read_register(Register::PC), Ok(42));

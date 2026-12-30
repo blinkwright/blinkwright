@@ -23,28 +23,12 @@ const LOCKED: u32 = 0xCC;
 const FAMILY: [u16; 10] = [
     0x413, 0x419, 0x421, 0x423, 0x431, 0x433, 0x434, 0x441, 0x458, 0x463,
 ];
-const REVERSIBLE: [&str; 4] = ["BOR_LEV", "WDG_SW", "nRST_STOP", "nRST_STDBY"];
 const WRITE_PROTECTION: [&str; 3] = ["WRP0", "nWRP0", "nWRP12"];
 
+/// Whether this is an STM32F4. Its write protection has a bit for each sector,
+/// and a cleared one protects.
 pub(crate) fn is_known(device_id: u16) -> bool {
     FAMILY.contains(&device_id)
-}
-
-/// How the option bytes of a chip are changed.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum Way {
-    /// By Blinkwright itself, which was tried on real chips.
-    Own,
-    /// By the program of ST, for all the other families.
-    Program,
-}
-
-pub(crate) fn way(device_id: u16) -> Way {
-    if is_known(device_id) {
-        Way::Own
-    } else {
-        Way::Program
-    }
 }
 
 /// ST's file for the STM32G0B1 has the names of these two the wrong way round.
@@ -55,28 +39,21 @@ pub(crate) fn is_mixed_up(device_id: u16, name: &str) -> bool {
 }
 
 /// Whether an option of this chip may be changed at all.
-pub(crate) fn may_change(way: Way, chip: &OptionBytes, option: &OptionByte) -> bool {
+pub(crate) fn may_change(chip: &OptionBytes, option: &OptionByte) -> bool {
     let name = option.name.as_str();
     // Such a chip can be past the state in which a debugger may change it back.
     if value(chip, "PRODUCT_STATE").is_some_and(|state| state != OPEN_PRODUCT) {
         return false;
     }
-    match way {
-        Way::Own => {
-            name == READ_PROTECTION
-                || REVERSIBLE.contains(&name)
-                || WRITE_PROTECTION.contains(&name)
-        }
-        Way::Program if name == READ_PROTECTION => is_simple_protection(chip, option),
-        Way::Program => {
-            let short = short(name);
-            let is_harmless = HARMLESS.iter().any(|start| short.starts_with(start));
-            is_harmless || is_write_protection(name) && !is_locked_further(chip, &["UNLOCK"])
-        }
+    if name == READ_PROTECTION {
+        return is_simple_protection(chip, option);
     }
+    let short = short(name);
+    let is_harmless = HARMLESS.iter().any(|start| short.starts_with(start));
+    is_harmless || is_write_protection(name) && !is_locked_further(chip, &["UNLOCK"])
 }
 
-/// The beginnings of the names of other families, without their underscores.
+/// The beginnings of the names, without their underscores.
 /// ST writes the same option in several ways.
 const HARMLESS: [&str; 14] = [
     "BORLEV", "BOREN", "BORFLEV", "BORRLEV", "WDGSW", "WWDGSW", "IWDGSW", "IWDG1SW", "IWDG2SW",
@@ -181,16 +158,14 @@ pub(crate) fn is_for_ever(name: &str, value: u32) -> bool {
     name == READ_PROTECTION && value == LOCKED
 }
 
-/// `explain` tells what an option would do with another value.
+/// `explain` tells what an option would do with another value. `known` is
+/// whether [`is_known`] says so.
 pub(crate) fn plan(
     now: &OptionBytes,
     wanted: &[OptionChange],
-    way: Way,
+    known: bool,
     explain: impl Fn(&OptionByte, u32) -> Option<String>,
 ) -> Result<OptionPlan> {
-    if now.incomplete && way == Way::Own {
-        return error("not all option bytes of this chip are known, so none can be changed");
-    }
     if value(now, READ_PROTECTION) == Some(LOCKED) {
         return error("protection level 2 is active. Nothing can change this chip any more");
     }
@@ -202,7 +177,7 @@ pub(crate) fn plan(
             return error(format!("{} is there twice", option.name));
         }
         if option.value != change.value {
-            let mut step = step(option, change.value, way);
+            let mut step = step(option, change.value, known);
             step.to_meaning = step.to_meaning.or_else(|| explain(option, change.value));
             steps.push(step);
         }
@@ -221,7 +196,7 @@ pub(crate) fn plan(
     });
     Ok(OptionPlan {
         confirm: code(now, &steps),
-        effects: effects(&steps, way),
+        effects: effects(&steps, known),
         erases: target == Some(OPEN),
         // A chip that was protected does not get its program back.
         back: back.collect(),
@@ -282,7 +257,7 @@ fn check(now: &OptionBytes, option: &OptionByte, value: u32) -> Result<()> {
     Ok(())
 }
 
-fn step(option: &OptionByte, to: u32, way: Way) -> OptionStep {
+fn step(option: &OptionByte, to: u32, known: bool) -> OptionStep {
     let named = option.choices.iter().find(|choice| choice.value == to);
     OptionStep {
         name: option.name.clone(),
@@ -292,7 +267,7 @@ fn step(option: &OptionByte, to: u32, way: Way) -> OptionStep {
         from_meaning: option.meaning.clone(),
         to_meaning: named
             .map(|choice| choice.meaning.clone())
-            .or_else(|| protected_parts(option, to).filter(|_| way == Way::Own)),
+            .or_else(|| protected_parts(option, to).filter(|_| known)),
     }
 }
 
@@ -314,7 +289,7 @@ fn protected_parts(option: &OptionByte, value: u32) -> Option<String> {
 }
 
 /// What is lost comes first.
-fn effects(steps: &[OptionStep], way: Way) -> Vec<OptionEffect> {
+fn effects(steps: &[OptionStep], known: bool) -> Vec<OptionEffect> {
     use EffectKind::{Loss, Note, Warning};
     let mut list = Vec::new();
     for step in steps {
@@ -339,16 +314,11 @@ fn effects(steps: &[OptionStep], way: Way) -> Vec<OptionEffect> {
                     "A program that does not serve it is reset again and again.",
                 )
             }
-            (name, to)
-                if is_write_protection(name)
-                    && (way == Way::Program || to & step.from != step.from) =>
-            {
-                (
-                    Warning,
-                    "Protected sectors cannot be programmed",
-                    "Not until the protection is removed again.",
-                )
-            }
+            (name, to) if is_write_protection(name) && (!known || to & step.from != step.from) => (
+                Warning,
+                "Protected sectors cannot be programmed",
+                "Not until the protection is removed again.",
+            ),
             _ if name.starts_with("BOR") => (
                 Warning,
                 "Check the supply voltage",
@@ -358,7 +328,7 @@ fn effects(steps: &[OptionStep], way: Way) -> Vec<OptionEffect> {
         });
     }
     let protects = |step: &OptionStep| step.name == READ_PROTECTION && step.to != OPEN;
-    if way == Way::Program && steps.iter().any(protects) {
+    if !known && steps.iter().any(protects) {
         list.push((
             Note,
             "The program may need new power",
@@ -388,33 +358,21 @@ fn code(now: &OptionBytes, steps: &[OptionStep]) -> String {
     format!("{:08x}", hasher.finish() as u32)
 }
 
-/// The words to write: their address, what the chip has, and that with the new
-/// bits.
-pub(crate) fn words(
-    now: &OptionBytes,
-    plan: &OptionPlan,
-    mut read: impl FnMut(u32) -> Result<u32>,
-) -> Result<Vec<(u32, u32, u32)>> {
-    let mut words: Vec<(u32, u32, u32)> = Vec::new();
-    for step in &plan.steps {
-        let option = find(now, &step.name)?;
-        let index = match words.iter().position(|word| word.0 == option.address) {
-            Some(index) => index,
-            None => {
-                let word = read(option.address)?;
-                words.push((option.address, word, word));
-                words.len() - 1
-            }
-        };
-        let mask = u32::MAX >> (32 - option.width) << option.bit;
-        let word = &mut words[index].2;
-        // The chip can have changed since it was read.
-        if (*word & mask) >> option.bit != step.from {
-            return error("the option bytes have changed in the meantime. Look at them again");
-        }
-        *word = *word & !mask | step.to << option.bit;
-    }
-    Ok(words)
+/// Adds what the change could do to the probe. Whoever confirms must have seen
+/// it, so the code becomes another one.
+pub(crate) fn warn_of_probe(plan: &mut OptionPlan, detail: String) {
+    let mut hasher = DefaultHasher::new();
+    (&plan.confirm, &detail).hash(&mut hasher);
+    plan.confirm = format!("{:08x}", hasher.finish() as u32);
+    let warning = OptionEffect {
+        kind: EffectKind::Warning,
+        headline: "The probe may get other firmware".into(),
+        detail,
+    };
+    // What is lost stays first.
+    let is_loss = |effect: &&OptionEffect| effect.kind == EffectKind::Loss;
+    let losses = plan.effects.iter().take_while(is_loss).count();
+    plan.effects.insert(losses, warning);
 }
 
 /// The program of ST has a name of its own for each protected part, such as
@@ -481,10 +439,12 @@ mod tests {
             width,
             value: word >> bit & u32::MAX >> (32 - width),
             meaning: None,
-            choices: vec![OptionChoice {
-                value: 0xBB,
-                meaning: "Level 1".into(),
-            }],
+            choices: [(OPEN, "Level 0"), (PROTECTED, "Level 1")]
+                .map(|(value, meaning)| OptionChoice {
+                    value,
+                    meaning: meaning.into(),
+                })
+                .to_vec(),
             changeable: false,
         };
         let chip = OptionBytes {
@@ -501,13 +461,13 @@ mod tests {
             }],
             incomplete: false,
         };
-        allowed(chip, Way::Own)
+        allowed(chip)
     }
 
-    fn allowed(mut chip: OptionBytes, way: Way) -> OptionBytes {
+    fn allowed(mut chip: OptionBytes) -> OptionBytes {
         let before = chip.clone();
         for option in chip.groups.iter_mut().flat_map(|group| &mut group.options) {
-            option.changeable = may_change(way, &before, option);
+            option.changeable = may_change(&before, option);
         }
         chip
     }
@@ -538,11 +498,11 @@ mod tests {
             }],
             incomplete: false,
         };
-        allowed(chip, Way::Program)
+        allowed(chip)
     }
 
     fn plan(now: &OptionBytes, wanted: &[OptionChange]) -> Result<OptionPlan> {
-        super::plan(now, wanted, Way::Own, |_, _| None)
+        super::plan(now, wanted, true, |_, _| None)
     }
 
     #[test]
@@ -575,9 +535,9 @@ mod tests {
             "WRPB_PEND",
         ];
         assert_eq!(names(&chip), can);
-        let refuse = super::plan(&chip, &change(&[("RDP", 0xCC)]), Way::Program, |_, _| None);
+        let refuse = super::plan(&chip, &change(&[("RDP", 0xCC)]), false, |_, _| None);
         assert!(refuse.unwrap_err().to_string().contains("for ever"));
-        let plan = super::plan(&chip, &change(&[("BOR_LEV", 1)]), Way::Program, |_, _| {
+        let plan = super::plan(&chip, &change(&[("BOR_LEV", 1)]), false, |_, _| {
             Some("2.0 V".into())
         });
         let plan = plan.unwrap();
@@ -588,7 +548,7 @@ mod tests {
     fn names_each_protected_part_for_the_program_of_st() {
         let chip = other(&[("nWRP8", 4, 0b1101), ("WRP1A_END", 7, 1), ("BOR_LEV", 3, 0)]);
         let wanted = change(&[("nWRP8", 0b0110), ("WRP1A_END", 9), ("BOR_LEV", 2)]);
-        let plan = super::plan(&chip, &wanted, Way::Program, |_, _| None).unwrap();
+        let plan = super::plan(&chip, &wanted, false, |_, _| None).unwrap();
         let names = names_for_st(&plan);
         let names: Vec<_> = names
             .iter()
@@ -625,7 +585,7 @@ mod tests {
         let option = &mut chip.groups[0].options[0];
         (option.changeable, option.choices[1].value) = (true, PROTECTED_LATER);
         let plan = |value| {
-            super::plan(&chip, &change(&[("RDP", value)]), Way::Program, |_, _| None)
+            super::plan(&chip, &change(&[("RDP", value)]), false, |_, _| None)
                 .map_err(|error| error.to_string())
         };
         let protected = plan(PROTECTED_LATER).unwrap();
@@ -664,11 +624,7 @@ mod tests {
                 meaning: String::new(),
             });
         }
-        assert!(!may_change(
-            Way::Program,
-            &five_levels,
-            &five_levels.groups[0].options[0]
-        ));
+        assert!(!may_change(&five_levels, &five_levels.groups[0].options[0]));
         let locked = other(&[("WRP1A_STRT", 7, 0), ("UNLOCK_1A", 1, 0)]);
         assert!(all(&locked).all(|option| !option.changeable));
     }
@@ -703,10 +659,10 @@ mod tests {
         assert!(refusal(FACTORY, &[("SPRMOD", 1)]).contains("reversible"));
         assert!(refusal(FACTORY | 1 << 31, &[("WRP0", 0)]).contains("PCROP"));
         assert!(refusal(FACTORY & !0xFF00 | 0xCC00, &[("BOR_LEV", 0)]).contains("level 2"));
-        assert!(way(0x450) == Way::Program && way(0x433) == Way::Own);
         let mut unknown = chip(FACTORY);
         unknown.incomplete = true;
-        assert!(plan(&unknown, &change(&[("BOR_LEV", 0)])).is_err());
+        let protection = &unknown.groups[0].options[0];
+        assert!(!may_change(&unknown, protection), "a lock may be missing");
     }
 
     #[test]
@@ -744,16 +700,31 @@ mod tests {
     }
 
     #[test]
-    fn changes_only_the_wanted_bits() {
+    fn looks_whether_only_the_wanted_bits_changed() {
         let now = chip(FACTORY);
         let plan = plan(&now, &change(&[("BOR_LEV", 0), ("WRP0", 0xFD)])).unwrap();
-        let new = words(&now, &plan, |_| Ok(FACTORY)).unwrap();
         let wanted = FACTORY & !(0b11 << 2) & !(1 << 17);
-        assert_eq!(new, [(0x4002_3C14, FACTORY, wanted)]);
-        assert!(words(&now, &plan, |_| Ok(FACTORY & !(1 << 2))).is_err());
         assert!(verify(&now, &plan, &chip(wanted)).is_ok());
         assert!(verify(&now, &plan, &now).is_err());
         let other = chip(wanted & !(1 << 5));
         assert!(verify(&now, &plan, &other).is_err());
+    }
+
+    #[test]
+    fn nobody_confirms_new_firmware_without_reading_of_it() {
+        let quiet = plan(&chip(FACTORY), &change(&[("RDP", 0xBB)])).unwrap();
+        let warned = |detail: &str| {
+            let mut plan = quiet.clone();
+            warn_of_probe(&mut plan, detail.into());
+            plan
+        };
+        let plan = warned("from 2023 to 2026");
+        assert_ne!(plan.confirm, quiet.confirm);
+        assert_ne!(plan.confirm, warned("from 2024 to 2026").confirm);
+        let kinds: Vec<_> = plan.effects.iter().map(|effect| effect.kind).collect();
+        assert_eq!(
+            kinds,
+            [EffectKind::Loss, EffectKind::Warning, EffectKind::Note]
+        );
     }
 }
