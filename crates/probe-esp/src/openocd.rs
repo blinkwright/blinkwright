@@ -81,18 +81,21 @@ impl OpenOcd {
         let (port, gdb_port) = (free_port()?, free_port()?);
         let mut all = vec![
             "-c".to_owned(),
-            "gdb port disabled; telnet port disabled".to_owned(),
+            in_any_version("gdb port disabled"),
             "-c".to_owned(),
-            format!("tcl port {port}"),
+            in_any_version("telnet port disabled"),
+            "-c".to_owned(),
+            in_any_version(&format!("tcl port {port}")),
         ];
         all.extend_from_slice(arguments);
         // Two cores that halt together have one port.
         all.push("-c".to_owned());
         all.push(format!(
             "[lindex [target names] 0] configure -gdb-port {gdb_port} -event gdb-attach \
-             {{# keep it running}}; \
-             gdb memory_map disable"
+             {{# keep it running}}"
         ));
+        all.push("-c".to_owned());
+        all.push(in_any_version("gdb memory_map disable"));
         let mut process = Process::start(program, &all)
             .map_err(|error| Error::VendorLibrary(format!("cannot start OpenOCD: {error}")))?;
         let (sender, messages) = channel();
@@ -252,6 +255,13 @@ fn is_listed(command: &str) -> bool {
     COMMANDS.iter().any(|known| starts(known)) || more.iter().any(|kind| command.starts_with(kind))
 }
 
+/// The commands of its servers are two words, and were one until October 2024,
+/// or until February 2025 for `telnet_port`.
+fn in_any_version(command: &str) -> String {
+    let old = command.replacen(' ', "_", 1);
+    format!("if {{[catch {{{command}}}]}} {{{old}}}")
+}
+
 /// What OpenOCD writes behind its messages about a command, so that all of them
 /// are read, also if this computer is busy.
 fn mark(number: u32) -> String {
@@ -354,8 +364,12 @@ const NO_ACCESS: &str = if cfg!(target_os = "linux") {
     "another program uses this probe. Close it, and connect again"
 };
 
+const OLDER: &str = "the OpenOCD of the installed ESP-IDF is older than this chip and does not know \
+    it. Install a newer one in Settings → Packages, or with `blinkwright install esp-idf`";
+
 /// Messages that stand for a common mistake, and what to do about it.
-const HINTS: [(&str, &str); 7] = [
+const HINTS: [(&str, &str); 8] = [
+    ("Can't find target/", OLDER),
     (
         "Failed to open device: LIBUSB_ERROR_NOT_FOUND",
         JLINK_DRIVER,
@@ -397,7 +411,8 @@ fn explain<'a>(messages: impl DoubleEndedIterator<Item = &'a str> + Clone, why: 
         return Error::Target(hint.into());
     }
     let error = messages
-        .filter_map(|line| line.strip_prefix("Error:"))
+        // An error in a script begins with the place of it.
+        .filter_map(|line| Some(line.split_once("Error: ")?.1))
         .next_back();
     let text = match (error, why) {
         (Some(error), _) => error.trim(),
@@ -439,8 +454,7 @@ mod tests {
             let mut openocd = match without_a_chip(family.id) {
                 None => return,
                 Some(Ok(openocd)) => openocd,
-                // Older than the chip.
-                Some(Err(error)) if error.to_string().contains(family.id) => {
+                Some(Err(error)) if error.to_string().contains(OLDER) => {
                     println!("{}: {error}", family.name);
                     continue;
                 }
@@ -523,5 +537,16 @@ mod tests {
         let other = ["Info : fine", "Error: [esp32c3] no", "Info : end"];
         assert_eq!(text(&other, "x"), "target error: [esp32c3] no");
         assert_eq!(text(&["Info : fine"], "x"), "target error: x");
+        let script = ["embedded:startup.tcl:28: Error: invalid command name \"gdb\""];
+        assert!(text(&script, "x").ends_with("invalid command name \"gdb\""));
+    }
+
+    #[test]
+    fn tells_that_openocd_is_older_than_the_chip() {
+        let Some(started) = without_a_chip("esp32_of_tomorrow") else {
+            return;
+        };
+        let error = started.err().unwrap().to_string();
+        assert!(error.contains(OLDER), "{error}");
     }
 }

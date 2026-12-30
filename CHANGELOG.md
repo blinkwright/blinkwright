@@ -43,7 +43,8 @@ Each release and what it brings to those who use Blinkwright. The text of a vers
 - **The nRF Connect SDK and Zephyr are installed without looking at other SDKs on your computer.** Their compiler comes directly from its makers, with a checksum.
 - A Zephyr project is built from the beginning after you add or remove an overlay. If it has a build command of its own, Blinkwright tells you to delete the build folder.
 - **Know when nobody has tried your version.** If your J-Link Software, OpenOCD, QEMU or the firmware of your ST-LINK is another one than those that Blinkwright was tried with, *Settings → Tools*, `blinkwright doctor` and the output say so, and which one to try if something does not work. Nothing is refused.
-- An OpenOCD that lacks something that Blinkwright needs is named when you connect, with what to do about it.
+- **Debug an ESP32 with ESP-IDF 5.4.1 and older too.** Before, connecting failed with *OpenOCD has ended*, because its OpenOCD has other names for some commands.
+- An OpenOCD that lacks something that Blinkwright needs, or that is older than your chip, is named when you connect, with what to do about it.
 
 ## 0.6.0
 
