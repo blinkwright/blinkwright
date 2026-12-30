@@ -112,7 +112,7 @@ The [roadmap](roadmap.md) has the work that is left, step by step. The nearest:
 ### Chips and probes
 
 - An ESP32-C6 can lose its debugger if it is stopped about 0.3 seconds after a restart. It comes back after up to 12 seconds, or only when you unplug its cable for a moment. The program switches the clock of the USB port off then, to help bootloaders older than ESP-IDF 5.2. New projects of Blinkwright leave this out. In other projects, switch `CONFIG_ESP_SYSTEM_BBPLL_RECALIB` off.
-- If Blinkwright connects to an ESP32-C6 within about 0.3 seconds after a reset, the program can crash and start a second time, and the flash shows other bytes for a moment. Blinkwright reads it then, while the chip still prepares it. One of five full tests failed for this reason. A program that runs already is not disturbed.
+- Connecting to an ESP32-C6 changes one register (`a0`) of its program if that runs. OpenOCD does this by itself, and its newest version has the same code. A program that waits does not notice it, but one that calculates at this moment can go wrong. Restart it in Blinkwright if that matters. If you connect within about 0.3 seconds after a reset, the start can take up to 7 seconds, and Blinkwright says that the flash cannot be read yet.
 - If the program of an ESP32-C6 began without Blinkwright, only three breakpoints can be set in it. The message says so. Restart it in Blinkwright to set more.
 - If another debugger leaves an ESP32-C6 halted, its watchdog resets it, and the next connection takes 5 seconds.
 - Writing with the debugger to a peripheral that a SoftDevice owns, such as the radio or the clocks, stops the program.

@@ -30,8 +30,15 @@ const BREAKPOINTS: usize = 16;
 /// `DPORT_PRO_CACHE_CTRL_REG` and `DPORT_APP_CACHE_CTRL_REG`.
 const CACHES: [u32; 2] = [0x3FF0_0040, 0x3FF0_0058];
 const CACHE_ON: u32 = 1 << 3;
+/// Where an ESP32-C6 shuts the way of the core to its cache, and of the
+/// debugger: `EXTMEM_L1_CACHE_CTRL_REG`. `Cache_Suspend_ICache` and
+/// `Cache_Disable_ICache` in its ROM set both bits, and `Cache_Enable_ICache`
+/// clears them.
+const C6_CACHE: u32 = 0x600C_8004;
+const C6_CACHE_SHUT: u32 = 0b11;
 /// Erasing a sector takes up to 0.4 seconds, and the cache is off for so long.
-const CACHE_WAIT: Duration = Duration::from_secs(1);
+/// A bootloader needs more time for a larger program.
+const CACHE_WAIT: Duration = Duration::from_secs(3);
 /// `VECBASE` of an Xtensa core after a reset. The bootloader leaves it so, and
 /// the program sets its own as soon as it runs.
 const ROM_VECTORS: u32 = 0x4000_0000;
@@ -312,9 +319,10 @@ impl Esp {
         Ok(())
     }
 
-    /// An Xtensa core reads for the debugger. While its cache is off, a look at
-    /// the flash gives wrong bytes, and counts as an error of the program, which
-    /// then crashes. So this waits until the program has switched it on again.
+    /// While the program has its cache off, a look at the flash gives wrong
+    /// bytes, and counts as an error of the program, which then crashes. So this
+    /// waits until it is on again. The core stands still meanwhile, or it could
+    /// switch the cache off between the question and the look.
     fn with_flash<T>(
         &mut self,
         address: u32,
@@ -322,40 +330,85 @@ impl Esp {
     ) -> Result<T> {
         let start = Instant::now();
         loop {
-            let result = self.paused(|esp| {
-                if esp.lacks_cache(address)? {
-                    return Ok(None);
+            let look = Instant::now();
+            // While it is off, there is no need to stop the program.
+            if !self.is_shut()? {
+                let result = self.paused(|esp| {
+                    if esp.lacks_cache(address)? {
+                        return Ok(None);
+                    }
+                    action(esp).map(Some)
+                })?;
+                if let Some(result) = result {
+                    return Ok(result);
                 }
-                action(esp).map(Some)
-            })?;
-            if let Some(result) = result {
-                return Ok(result);
             }
             if !self.running || start.elapsed() > CACHE_WAIT {
                 return Err(Error::Target(format!(
-                    "the program has switched its flash off for a moment, as it does while it \
-                     starts or writes there. Reading {address:#010x} now would crash it. Let it \
-                     run on, and try again"
+                    "the flash cannot be read at {address:#010x} yet. The program is still \
+                     starting, or writes there, and a look could crash it. Let it run on, and try \
+                     again"
                 )));
             }
-            thread::sleep(Duration::from_millis(5));
+            // Each look stops the program for up to 0.03 seconds. It must run in
+            // between, or it never gets to where it can be read.
+            thread::sleep(look.elapsed().max(Duration::from_millis(5)));
         }
     }
 
-    /// Only tried with an ESP32. Others have other registers for it.
-    fn lacks_cache(&mut self, address: u32) -> Result<bool> {
+    /// Only tried with an ESP32 and an ESP32-C6. Others have other registers.
+    fn needs_cache(&self, address: u32) -> bool {
         let is_data = (0x3F40_0000..0x3FC0_0000).contains(&address);
-        if self.family.id != "esp32" || !is_data && !self.is_in_flash(address) {
+        match self.family.id {
+            "esp32" => is_data || self.is_in_flash(address),
+            "esp32c6" => self.is_in_flash(address),
+            _ => false,
+        }
+    }
+
+    fn lacks_cache(&mut self, address: u32) -> Result<bool> {
+        if !self.needs_cache(address) {
             return Ok(false);
         }
-        let mut control = [0; 4];
-        self.read(CACHES[self.core.min(1)], &mut control)?;
-        Ok(u32::from_le_bytes(control) & CACHE_ON == 0)
+        if self.family.id == "esp32" {
+            return Ok(self.control(CACHES[self.core.min(1)])? & CACHE_ON == 0);
+        }
+        // Until the program starts, the bootloader has its own pages there.
+        Ok(self.is_shut()? || !self.has_started()?)
+    }
+
+    /// An ESP32-C6 tells it also while it runs.
+    fn is_shut(&mut self) -> Result<bool> {
+        Ok(self.family.id == "esp32c6" && self.control(C6_CACHE)? & C6_CACHE_SHUT != 0)
+    }
+
+    fn control(&mut self, register: u32) -> Result<u32> {
+        let mut value = [0; 4];
+        self.read(register, &mut value)?;
+        Ok(u32::from_le_bytes(value))
+    }
+
+    /// Lets OpenOCD read the flash with code of its own in the RAM of the chip,
+    /// in whole words. That takes 0.7 seconds, but needs neither the cache nor a
+    /// program that has started.
+    fn read_past_cache(&mut self, address: u32, data: &mut [u8]) -> Result<()> {
+        let begin = address & !3;
+        let skipped = (address - begin) as usize;
+        let length = (skipped + data.len()).next_multiple_of(4);
+        let answer = self
+            .openocd
+            .run(&format!("flash mdb {begin:#x} {length}"))?;
+        let bytes = flash_bytes(&answer);
+        let found = bytes.get(skipped..skipped + data.len());
+        let found = found
+            .ok_or_else(|| Error::Target(format!("cannot read the flash at {address:#010x}")))?;
+        data.copy_from_slice(found);
+        Ok(())
     }
 
     /// Only RISC-V cores have a way to the memory that does not need them.
-    fn reads_while_running(&self) -> bool {
-        self.family.architecture == Architecture::RiscV
+    fn reads_while_running(&self, address: u32) -> bool {
+        self.family.architecture == Architecture::RiscV && !self.needs_cache(address)
     }
 
     fn read(&mut self, address: u32, data: &mut [u8]) -> Result<()> {
@@ -490,18 +543,22 @@ impl Esp {
     fn insert(&mut self, address: u32, place: Place) -> Result<Breakpoint> {
         let asks_for_unit = place == Place::Hardware || self.is_in_flash(address);
         let hardware = if asks_for_unit { " hw" } else { "" };
-        let length = if self.family.architecture == Architecture::Xtensa {
-            3
-        } else {
-            let mut code = [0; 2];
-            self.read(address, &mut code)?;
-            if code[0] & 3 == 3 { 4 } else { 2 }
-        };
-        let mut code = Vec::new();
-        if place == Place::Software {
-            code.resize(usize::from(length), 0);
-            self.read(address, &mut code)?;
+        let is_xtensa = self.family.architecture == Architecture::Xtensa;
+        let is_written = place == Place::Software;
+        let mut code = vec![0xFF; if is_xtensa { 3 } else { 4 }];
+        if is_written || !is_xtensa {
+            if !self.lacks_cache(address)? {
+                self.read(address, &mut code)?;
+            } else if is_written {
+                self.read_past_cache(address, &mut code)?;
+            }
         }
+        let length: u8 = match code[0] & 3 {
+            _ if is_xtensa => 3,
+            3 => 4,
+            _ => 2,
+        };
+        code.truncate(if is_written { length.into() } else { 0 });
         self.openocd
             .run(&format!("bp {address:#x} {length}{hardware}"))?;
         Ok(Breakpoint {
@@ -680,6 +737,15 @@ fn arguments(info: &ProbeInfo, family: Family, options: &Options) -> Result<Vec<
     Ok(arguments)
 }
 
+/// Reads lines such as `0x42009fe8: a0 0f 13 84`.
+fn flash_bytes(answer: &str) -> Vec<u8> {
+    let lines = answer.lines().filter_map(|line| line.split_once(':'));
+    let digits = lines.flat_map(|(_, bytes)| bytes.split_whitespace());
+    digits
+        .map_while(|two| u8::from_str_radix(two, 16).ok())
+        .collect()
+}
+
 fn number(text: &str) -> Option<u32> {
     match text.strip_prefix("0x") {
         // Some registers have more than 32 bits, which are not used.
@@ -726,16 +792,16 @@ impl Probe for Esp {
         Ok(None)
     }
 
-    /// Stops Xtensa cores for a moment.
+    /// Stops Xtensa cores for a moment, and an ESP32-C6 for its flash.
     fn read_memory(&mut self, address: u32, data: &mut [u8]) -> Result<()> {
-        if self.reads_while_running() {
+        if self.reads_while_running(address) {
             return self.read(address, data);
         }
         self.with_flash(address, |esp| esp.read(address, data))
     }
 
     fn write_memory(&mut self, address: u32, data: &[u8]) -> Result<()> {
-        if self.reads_while_running() {
+        if self.reads_while_running(address) {
             return self.write(address, data);
         }
         self.with_flash(address, |esp| esp.write(address, data))

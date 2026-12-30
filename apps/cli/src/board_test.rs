@@ -32,7 +32,7 @@ type Check = fn(&mut Test) -> Result<Outcome, String>;
 
 /// The names are those in `hardware.toml`. The order matters: later checks use
 /// what earlier ones leave behind.
-const CHECKS: [(&str, Check); 27] = [
+const CHECKS: [(&str, Check); 28] = [
     ("program", program),
     ("verify", verify),
     ("registers", registers),
@@ -56,6 +56,7 @@ const CHECKS: [(&str, Check); 27] = [
     ("restart", restart),
     ("fault", fault),
     ("reset", reset),
+    ("start-memory", start_memory),
     ("swo-left", swo_left),
     ("attach-memory", attach_memory),
     ("attach", attach),
@@ -674,6 +675,9 @@ fn many_breakpoints(test: &mut Test) -> Result<Outcome, String> {
     if lines.len() < ENOUGH {
         return Ok(Outcome::Skipped("the start has too few lines".into()));
     }
+    let (address, length) = (stop.address & !3, 512);
+    test.halted()?;
+    let program = test.read(address, length)?;
     test.session.call(Reset { halt: true })?;
     let wanted = lines.iter().map(|line| (*line).into()).collect();
     let set = test.session.set_lines(&start.file, wanted)?;
@@ -682,8 +686,12 @@ fn many_breakpoints(test: &mut Test) -> Result<Outcome, String> {
         state => Some(format!("line {} was not set: {state:?}", one.line)),
     });
     let result = refused.map_or_else(|| stops_at_lines(test, lines.len()), Err);
+    let shown = test.read(address, length);
     test.session.set_lines(&start.file, Vec::new())?;
     let stops = result?;
+    if shown? != program {
+        return Err("the memory does not show the program as it is without them".into());
+    }
     if stops < ENOUGH {
         return Err(format!("stopped only at {stops} of {} lines", lines.len()));
     }
@@ -1188,6 +1196,41 @@ fn reset(test: &mut Test) -> Result<Outcome, String> {
     let stop = test.halted()?;
     test.run_on()?;
     Ok(Outcome::Passed(format!("halted in {}", place(&stop))))
+}
+
+/// While a program starts, it can switch its flash off for a moment. A read then
+/// has wrong bytes, and can crash the program.
+fn start_memory(test: &mut Test) -> Result<Outcome, String> {
+    const ROUNDS: u32 = 20;
+    if is_emulated(test.connection.as_ref()) {
+        return Ok(Outcome::Skipped("an emulated chip never does that".into()));
+    }
+    let Some(start) = &test.start else {
+        return Ok(Outcome::Skipped("the program did not start".into()));
+    };
+    let (address, length) = (start.address & !3, 256);
+    test.halted()?;
+    let wanted = test.read(address, length)?;
+    let (mut reads, mut wrong, mut crashes) = (0, 0, 0);
+    for _ in 0..ROUNDS {
+        test.session.call(Reset { halt: false })?;
+        let begin = Instant::now();
+        while begin.elapsed() < WHILE {
+            reads += 1;
+            if test.read(address, length)? != wanted {
+                wrong += 1;
+            }
+        }
+        if test.session.call(GetStatus {})?.state != State::Running {
+            crashes += 1;
+        }
+    }
+    if wrong + crashes > 0 {
+        return Err(format!(
+            "{wrong} of {reads} reads were wrong, and the program crashed in {crashes} of {ROUNDS} starts"
+        ));
+    }
+    Ok(Outcome::Passed(format!("{reads} reads were right")))
 }
 
 /// Leaves the running program alone, and comes back to it. A halted program

@@ -37,7 +37,7 @@ Without `--record`, the exit code tells whether a check failed, for automated te
 | `nrf54-jlink` | nRF54L | The J-Link of a Nordic DK | Only USB | ● all passed, 2026-12-29 |
 | `nrf91-jlink` | nRF91 | The J-Link of a Nordic DK | Only USB | Not tested yet |
 | `rp2040-jlink` | RP2040 | J-Link | SWDIO, SWCLK and GND at the three pins DEBUG, and VTref at 3V3 (pin 36). The board needs USB for its power. For the serial port, pin 17 of the J-Link at GP0 and pin 5 at GP1 | ● all passed, 2026-12-29 |
-| `esp32-usb` | ESP32-C3, C5, C6, C61, H2, P4, S3 | Built into the chip | A USB cable at the port marked USB, not UART or COM | ● all passed, 2026-12-30 |
+| `esp32-usb` | ESP32-C3, C5, C6, C61, H2, P4, S3 | Built into the chip | A USB cable at the port marked USB, not UART or COM | ✗ 1 failed, 2026-12-30 |
 | `esp32-jlink` | ESP32, ESP32-S2, ESP32-C2 | J-Link | TCK, TMS, TDI, TDO, GND and VTref. The pins are in docs/commands.md | ● all passed, 2026-12-30 |
 | `esp32-esp-prog` | ESP32, ESP32-S2, ESP32-C2 | ESP-Prog | TCK, TMS, TDI, TDO and GND. The pins are in docs/commands.md | Not tested yet |
 
@@ -75,6 +75,7 @@ Without `--record`, the exit code tells whether a check failed, for automated te
 | `restart` | Stop at breakpoints after the program has restarted the chip, also in code that runs all the time |
 | `fault` | Stop when the program crashes, and tell why |
 | `reset` | Reset and start again |
+| `start-memory` | Flash has the right bytes while the program starts, and reading it does not crash the program |
 | `attach` | Detach and attach without disturbing the program, also with breakpoints in place |
 | `swo-left` | Trace does not stay on when nobody listens any more, which would block the program |
 | `attach-memory` | Flash has the right bytes just after attaching, also if the program sleeps |
@@ -107,6 +108,14 @@ No result has these yet: `unplug-probe`, `power-off`, `sleep`, `crash`, `serial`
 ## Results
 
 ● passed, ✗ failed, – not possible with this chip, probe or program
+
+### Adafruit ESP32-C6 Feather, 2026-12-30
+
+`esp32-usb` · ESP32-C6 · ESP32 USB, OpenOCD v0.12.0-esp32-20260831 at 4000 kHz · version 0.6.0+55 · macos aarch64
+
+● program · ● verify · ● registers · ● memory · ● step · ● stack · ● breakpoint · ● live · ● live-memory · ● watchpoint · ● busy-breakpoint · ● many-breakpoints · ● halt · ● threads · – cores · ● peripherals · – options · – swo · – accesses · – timeline · ● restart · ● fault · ● reset · ● start-memory · ● attach · – swo-left · ✗ attach-memory · ● serial-reset
+
+- `attach-memory`: target error: the flash cannot be read at 0x42009f14 yet. The program is still starting, or writes there, and a look could crash it. Let it run on, and try again
 
 ### Adafruit ESP32-C6 Feather, 2026-12-30
 
