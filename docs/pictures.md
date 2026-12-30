@@ -9,7 +9,7 @@ BLINKWRIGHT_CONFIG="$(mktemp -d)" BLINKWRIGHT_MEASURE=<folder for the pictures> 
 
 Without `--features measure`, the window opens and takes no picture. `BLINKWRIGHT_CONFIG` names a folder for the settings, so that your own ones do not appear and are not changed.
 
-On Linux, the pictures need `gnome-screenshot`, and so the desktop GNOME. The code is in `apps/gui/src/measure.rs`, which has more variables than this page and tells what each one needs.
+On Linux, the pictures need `gnome-screenshot`, and so the desktop GNOME. The code is in `apps/gui/src/measure.rs`, which has more variables than this page and tells what each one needs. `BLINKWRIGHT_SPEED` takes no pictures and measures the window, see [the targets](architecture.md#10-performance-targets).
 
 Two processes that take pictures of the same project share its engine, so give each a copy of its own. `SceneConnections` in the same file keeps one from ending the session of the other.
 

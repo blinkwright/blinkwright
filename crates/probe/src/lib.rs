@@ -167,9 +167,20 @@ pub trait Probe: Send {
     fn write_memory(&mut self, address: u32, data: &[u8]) -> Result<()>;
 
     /// Whether a running program stops for a moment at each look at its memory.
-    /// Then it must get time between two of them.
+    /// Then it must get time between two of them, and several go into one stop.
     fn stops_to_read(&self) -> bool {
         false
+    }
+
+    /// Stops the program for all looks until [`Probe::end_looks`], if
+    /// [`Probe::stops_to_read`].
+    fn begin_looks(&mut self) -> Result<()> {
+        Ok(())
+    }
+
+    /// Lets the program go on, unless it has stopped by itself meanwhile.
+    fn end_looks(&mut self) -> Result<()> {
+        Ok(())
     }
 
     /// `None` while the core runs.

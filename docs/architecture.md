@@ -285,23 +285,23 @@ Design choices, approved on 18 December 2026:
 
 ## 10. Performance targets
 
-Targets are goals. The prototype was measured on 18 December 2026 on an Apple M2 Pro with a 120 Hz screen, in a 1440 by 900 window. That was before completion, search and settings were added. Since then only the time to draw a frame was measured again: 3.4 ms median, 4.9 ms at 99%.
+Targets are goals. All was measured on 30 December 2026 on an Apple M2 Pro with a 120 Hz screen, except where the table names something else. A small computer needs longer: [status.md](status.md#linux-on-arm) tells what was seen on a Raspberry Pi.
 
-| Measure | Target | Prototype |
+| Measure | Target | Measured |
 | --- | --- | --- |
-| Start to first frame | under 500 ms | 165 to 239 ms. 0.7 to 1.2 s on the first start after a build |
-| Live debug view, time to draw a frame | under 8 ms | 2.9 ms median, 3.5 ms at 99% |
-| Live debug view, frame rate | Screen rate | 120 frames/s |
-| Idle CPU | close to 0% | 0% in four of seven runs of 8 to 10 s. Up to 5% in the others, when memory use also dropped |
-| Memory | none set | 110 to 142 MB |
-| Key press to screen | under 16 ms | Not measured |
-| Open a 50 MB ELF with debug information | under 1 s | Not measured |
-| Step, including refreshed views | under 50 ms | Not measured |
+| Start to first frame | under 500 ms | 231 to 263 ms. 1.4 s on the first start after a build |
+| Live debug view, time to draw a frame | under 8 ms | 2.2 ms median, 2.8 ms at 99% |
+| Live debug view, frame rate | Screen rate | 120 frames/s. The window needs a third of one core for it |
+| Idle CPU | close to 0% | 0.2% of one core |
+| Memory | none set | 128 MB, and 14 MB for the engine |
+| Key press to screen | under 16 ms | 4.4 ms median, 9.7 ms at 99%, until the frame is drawn |
+| Open a 50 MB ELF with debug information | under 1 s | 0.3 s for 41 MB, with the start of the engine, which then needs 270 MB |
+| Step, including refreshed views | under 50 ms | 45 ms with an ESP32-C6, 43 ms with an ESP32 and a J-Link. `blinkwright test-board` tells it for each board |
 
-The live view showed three variables at 1000 samples per second each. To repeat the measurement:
+The live view showed three variables at 1000 samples per second each. To repeat the measurement of the window, copy `firmware/demo` and build the copy:
 
 ```bash
-BLINKWRIGHT_MEASURE=/tmp cargo run --release -p gui --features measure -- firmware/demo
+BLINKWRIGHT_SPEED=1 BLINKWRIGHT_MEASURE=/tmp cargo run --release -p gui --features measure -- path/to/copy
 ```
 
 [Pictures of the window](pictures.md) tells more about this mode.

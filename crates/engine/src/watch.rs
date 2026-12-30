@@ -64,6 +64,11 @@ impl Watch {
         self.next
     }
 
+    /// The program needs the time until then for itself.
+    pub fn wait_until(&mut self, time: Instant) {
+        self.next = self.next.max(time);
+    }
+
     /// Takes a sample if it is time. Returns what to send, if it is enough.
     pub fn tick(&mut self, program: &Program, core: &mut Core, start: Instant) -> Option<Samples> {
         let now = Instant::now();

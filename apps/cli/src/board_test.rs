@@ -35,7 +35,7 @@ type Check = fn(&mut Test) -> Result<Outcome, String>;
 
 /// The names are those in `hardware.toml`. The order matters: later checks use
 /// what earlier ones leave behind.
-const CHECKS: [(&str, Check); 43] = [
+const CHECKS: [(&str, Check); 44] = [
     ("program", program),
     ("verify", verify),
     ("registers", registers),
@@ -46,6 +46,7 @@ const CHECKS: [(&str, Check); 43] = [
     ("steps", control::steps),
     ("locals", inspect::locals),
     ("live", live),
+    ("live-pace", live_pace),
     ("live-memory", live_memory),
     ("expressions", inspect::expressions),
     ("watchpoint", watchpoint),
@@ -498,10 +499,31 @@ fn step(test: &mut Test) -> Result<Outcome, String> {
     }
     let line = |stop: &Stop| stop.location.as_ref().map_or(0, |place| place.line);
     Ok(Outcome::Passed(format!(
-        "one instruction and one line, from line {} to {}",
+        "one instruction and one line, from line {} to {}. A step with all views took {} ms",
         line(&before),
-        line(&stop)
+        line(&stop),
+        time_of_step(test)?.as_millis()
     )))
+}
+
+/// Until everything is there that the window shows after a step. The middle one
+/// of a few.
+fn time_of_step(test: &mut Test) -> Result<Duration, String> {
+    let mut times = Vec::new();
+    for _ in 0..7 {
+        test.session.forget_events();
+        let begin = Instant::now();
+        let kind = StepKind::Instruction;
+        test.session.call(Step { kind })?;
+        test.wait()?;
+        test.session.call(GetStack {})?;
+        let (frame, format) = (0, Format::Automatic);
+        test.session.call(GetLocals { frame, format })?;
+        test.session.call(GetRegisters {})?;
+        times.push(begin.elapsed());
+    }
+    times.sort();
+    Ok(times[times.len() / 2])
 }
 
 fn stack(test: &mut Test) -> Result<Outcome, String> {
@@ -600,6 +622,45 @@ fn live(test: &mut Test) -> Result<Outcome, String> {
     Ok(Outcome::Passed(format!(
         "{} {rate:.0} times per second",
         variable.name
+    )))
+}
+
+/// Some chips stand still for each look at their memory. Then the program must
+/// get its time in between.
+fn live_pace(test: &mut Test) -> Result<Outcome, String> {
+    const TICKS: &str = "xTickCount";
+    let ticks = |test: &Test| -> Result<f64, String> {
+        let value = test.session.call(evaluate(TICKS.into()))?;
+        value.number.ok_or("the ticks are not a number".into())
+    };
+    if ticks(test).is_err() {
+        return Ok(Outcome::Skipped(
+            "only a program with FreeRTOS tells it".into(),
+        ));
+    }
+    test.run_on()?;
+    let pace = |test: &Test| -> Result<f64, String> {
+        let (begin, first) = (Instant::now(), ticks(test)?);
+        sleep(4 * WHILE);
+        Ok((ticks(test)? - first) / begin.elapsed().as_secs_f64())
+    };
+    let alone = pace(test)?;
+    let watch = |expressions| SetWatch {
+        expressions,
+        rate: 1000,
+        format: Format::Automatic,
+    };
+    test.session.call(watch(vec![TICKS.into(); 3]))?;
+    let watched = pace(test);
+    test.session.call(watch(Vec::new()))?;
+    let percent = watched? / alone * 100.0;
+    if percent < 50.0 {
+        return Err(format!(
+            "with live values, the program has {percent:.0}% of its pace"
+        ));
+    }
+    Ok(Outcome::Passed(format!(
+        "{percent:.0}% of the pace of the program with three live values"
     )))
 }
 

@@ -44,6 +44,106 @@ fn draw(workbench: &Entity<Workbench>, cx: &mut AsyncWindowContext) -> Result<Du
     })
 }
 
+/// Prints how fast the window is, and takes no pictures. Needs QEMU and
+/// `firmware/demo`, best a copy, because it types into the first open file.
+async fn speed(
+    workbench: &Entity<Workbench>,
+    cx: &mut AsyncWindowContext,
+) -> std::result::Result<(), Box<dyn std::error::Error>> {
+    let wait = |cx: &AsyncWindowContext, time| cx.background_executor().timer(time);
+    // The code index is read first.
+    wait(cx, RECORD).await;
+    println!("idle begins");
+    wait(cx, RECORD * 2).await;
+    println!("idle ends");
+
+    cx.update(|window, cx| {
+        workbench.update(cx, |this, cx| {
+            let document = &this.documents[0];
+            document.show(Position::new(45, 0), 0, window, cx);
+            let editor = document.editor.clone();
+            editor.update(cx, |editor, cx| editor.focus(window, cx));
+        });
+    })?;
+    draw(workbench, cx)?;
+    let mut keys = Vec::new();
+    for index in 0..DRAWS / 5 {
+        let start = Instant::now();
+        // Nothing is left, or the program could not be built.
+        let key = Keystroke::parse(if index % 2 == 0 { "x" } else { "backspace" })?;
+        cx.update(|window, cx| window.dispatch_keystroke(key, cx))?;
+        draw(workbench, cx)?;
+        keys.push(start.elapsed());
+        wait(cx, Duration::from_millis(30)).await;
+    }
+    tell("a key until its frame is drawn", keys);
+
+    let start = |cx: &mut AsyncWindowContext| {
+        cx.update(|window, cx| workbench.update(cx, |this, cx| this.run_or_halt(window, cx)))
+    };
+    start(cx)?;
+    let halted = |cx: &mut AsyncWindowContext| {
+        cx.update(|_, cx| workbench.read(cx).session.read(cx).state().is_halted())
+    };
+    for _ in 0..600 {
+        if halted(cx)? {
+            break;
+        }
+        wait(cx, Duration::from_millis(50)).await;
+    }
+    if !halted(cx)? {
+        return Err("the program was not started. Build it first".into());
+    }
+    start(cx)?;
+    // The plots fill first.
+    wait(cx, RECORD).await;
+    println!("debugging begins");
+    let before = cx.update(|window, _| window.frame_duration_snapshot())?;
+    wait(cx, RECORD * 2).await;
+    let after = cx.update(|window, _| window.frame_duration_snapshot())?;
+    println!("debugging ends");
+    for (name, mut new, old) in [
+        (
+            "frames on the screen, time to draw",
+            after.draw_duration_histogram,
+            before.draw_duration_histogram,
+        ),
+        (
+            "frames on the screen, time between them",
+            after.present_interval_histogram,
+            before.present_interval_histogram,
+        ),
+    ] {
+        new.subtract(&old).ok();
+        let ms = |nanoseconds: u64| nanoseconds as f64 / 1e6;
+        println!(
+            "{name}: {} frames, median {:.2} ms, 99% {:.2} ms, max {:.2} ms",
+            new.len(),
+            ms(new.value_at_quantile(0.5)),
+            ms(new.value_at_quantile(0.99)),
+            ms(new.max()),
+        );
+    }
+    let mut times = Vec::new();
+    for _ in 0..DRAWS {
+        times.push(draw(workbench, cx)?);
+        wait(cx, Duration::from_millis(4)).await;
+    }
+    tell("the live view, drawn alone", times);
+    Ok(())
+}
+
+fn tell(what: &str, mut times: Vec<Duration>) {
+    times.sort();
+    let ms = |index: usize| times[index].as_secs_f64() * 1e3;
+    let (middle, late) = (times.len() / 2, times.len() * 99 / 100);
+    println!(
+        "{what}: median {:.2} ms, 99% {:.2} ms",
+        ms(middle),
+        ms(late)
+    );
+}
+
 /// GPUI cannot do it on Linux. This takes the window in front, with its shadow.
 #[cfg(target_os = "linux")]
 fn photograph(path: &std::path::Path) -> std::result::Result<(), Box<dyn std::error::Error>> {
@@ -359,6 +459,11 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
                 });
             })?;
             picture("zephyr", cx).await?;
+            cx.update(|_, cx| cx.quit())?;
+            return Ok(());
+        }
+        if env::var_os("BLINKWRIGHT_SPEED").is_some() {
+            speed(&workbench, cx).await?;
             cx.update(|_, cx| cx.quit())?;
             return Ok(());
         }
@@ -2282,43 +2387,6 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
         run(cx)?;
         wait(cx, RECORD).await;
         picture("debug-running", cx).await?;
-
-        let before = cx.update(|window, _| window.frame_duration_snapshot())?;
-        wait(cx, RECORD).await;
-        let after = cx.update(|window, _| window.frame_duration_snapshot())?;
-        let mut times = Vec::new();
-        for _ in 0..DRAWS {
-            times.push(draw(&workbench, cx)?);
-            wait(cx, Duration::from_millis(4)).await;
-        }
-        times.sort();
-        println!(
-            "drawing alone: median {:.2} ms, 99% {:.2} ms",
-            times[DRAWS / 2].as_secs_f64() * 1e3,
-            times[DRAWS * 99 / 100].as_secs_f64() * 1e3,
-        );
-        for (name, mut new, old) in [
-            (
-                "draw",
-                after.draw_duration_histogram,
-                before.draw_duration_histogram,
-            ),
-            (
-                "interval",
-                after.present_interval_histogram,
-                before.present_interval_histogram,
-            ),
-        ] {
-            new.subtract(&old).ok();
-            let ms = |nanoseconds: u64| nanoseconds as f64 / 1e6;
-            println!(
-                "{name}: {} frames, median {:.2} ms, 99% {:.2} ms, max {:.2} ms",
-                new.len(),
-                ms(new.value_at_quantile(0.5)),
-                ms(new.value_at_quantile(0.99)),
-                ms(new.max()),
-            );
-        }
 
         let select = |tab, cx: &mut AsyncWindowContext| {
             cx.update(|_, cx| {

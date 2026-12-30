@@ -1123,7 +1123,7 @@ On Windows, OpenOCD reaches a J-Link only with the driver WinUSB. Many J-Links u
 
 GPIO12 of an ESP32 also chooses the voltage of its flash when the chip starts. If a probe holds it high in that moment, a board with 3.3 V flash starts again and again, and its serial port shows `boot:0x33` in place of `boot:0x13`. Disconnect the wire of TDI, reset the board, and connect the wire again while the program runs. Do the same each time that you switch the board on. If the wire was there at the start, the connection can also be lost while you debug.
 
-A program that uses these pins, or the USB pins of the chip, ends the connection. Live values of an ESP32, S2 or S3 stop the program for a moment each time, because only the core itself can read its memory there. An ESP32-C6 stops only when Blinkwright reads its flash, for about 0.03 seconds each time: a few times when it connects, and more often if you compare the program or open the flash as memory.
+A program that uses these pins, or the USB pins of the chip, ends the connection. Live values and text over RTT stop the program of an ESP32, S2 or S3 for about 0.05 seconds each time, because only the core itself can read its memory there. Blinkwright then lets it run three times as long, so the values come at most about four times per second, also if you choose more. An ESP32-C6 stops only when Blinkwright reads its flash, for about 0.03 seconds each time: a few times when it connects, and more often if you compare the program or open the flash as memory.
 
 While an original ESP32 starts or writes to its flash, it cannot read its flash for a moment. If you stop it right then, Blinkwright does not show the content of the flash and says why. Let the program run on, and try again.
 

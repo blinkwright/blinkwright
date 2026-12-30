@@ -49,11 +49,11 @@ use crate::{
 const POLL: Duration = Duration::from_millis(10);
 /// How often it looks for text from the program.
 const LOG: Duration = Duration::from_millis(25);
-/// How much longer a program runs than it stands still, if it must stop for each
-/// look for text.
-const RUNS_LONGER: u32 = 4;
 /// The same while the SWO pin is used, because probes have little memory.
 const TRACE: Duration = Duration::from_millis(4);
+/// How much longer a program runs than it stands still, if it must stop for each
+/// look. An ESP32 so keeps three quarters of its pace.
+const RUNS_LONGER: u32 = 3;
 /// Time without clients before the engine ends, and closes the serial port.
 const IDLE: Duration = Duration::from_secs(10);
 /// The same with breakpoints, which would be lost.
@@ -611,15 +611,25 @@ impl Worker {
         if self.state() != State::Running {
             return;
         }
+        let is_due = |watch: &Watch| now >= watch.next();
+        if now >= self.next_log || self.watches.values().any(is_due) {
+            self.look_at_values(now);
+        }
+    }
+
+    /// Text and live values of the program while it runs. They come together,
+    /// because some programs must stop for them.
+    fn look_at_values(&mut self, now: Instant) {
+        let Some(session) = &mut self.session else {
+            return;
+        };
+        let stops = session.core.probe.stops_to_read();
+        // If that fails, the looks do too, and the next poll tells the user.
+        session.core.probe.begin_looks().ok();
         if now >= self.next_log {
-            let is_timing = self.session.as_ref().is_some_and(Session::is_timing);
+            let is_timing = session.is_timing();
             self.next_log = now + if is_timing { TRACE } else { LOG };
             self.receive_log();
-            let stops = |one: &Session| one.core.probe.stops_to_read();
-            if self.session.as_ref().is_some_and(stops) {
-                let end = Instant::now();
-                self.next_log = self.next_log.max(end + (end - now) * RUNS_LONGER);
-            }
         }
         let Some(session) = &mut self.session else {
             return;
@@ -632,6 +642,15 @@ impl Worker {
             }
         }
         session.core.forbid(None);
+        session.core.probe.end_looks().ok();
+        if stops {
+            let end = Instant::now();
+            let next = end + (end - now) * RUNS_LONGER;
+            self.next_log = self.next_log.max(next);
+            for watch in self.watches.values_mut() {
+                watch.wait_until(next);
+            }
+        }
         for (client, message) in all {
             self.deliver(client, message.to_line().into(), true);
         }

@@ -144,6 +144,11 @@ by = "command"
 name = "Live values while the program runs"
 
 [[check]]
+id = "live-pace"
+by = "command"
+name = "The program keeps its pace while live values are read"
+
+[[check]]
 id = "live-memory"
 by = "command"
 name = "RAM has the right bytes while the program runs or sleeps"

@@ -69,6 +69,8 @@ pub struct Esp {
     entry: Option<Entry>,
     /// Whether the core stands at the entry only for this driver, and must go on.
     is_passing: bool,
+    /// Whether the program stands still only for looks at its memory.
+    is_looking: bool,
 }
 
 /// The first instruction of the program. The core stops there after a reset, so
@@ -227,6 +229,7 @@ impl Esp {
             looked: Instant::now(),
             entry: None,
             is_passing: false,
+            is_looking: false,
         };
         if was_lost && !esp.is_running()? {
             esp.resume()?;
@@ -948,6 +951,21 @@ impl Probe for Esp {
 
     fn stops_to_read(&self) -> bool {
         self.family.architecture == Architecture::Xtensa
+    }
+
+    fn begin_looks(&mut self) -> Result<()> {
+        if self.stops_to_read() && self.poll()?.is_none() {
+            self.halt()?;
+            self.is_looking = self.reason == Halt::Request;
+        }
+        Ok(())
+    }
+
+    fn end_looks(&mut self) -> Result<()> {
+        if std::mem::take(&mut self.is_looking) {
+            self.resume()?;
+        }
+        Ok(())
     }
 
     fn halted(&mut self) -> Result<Option<Halt>> {

@@ -63,6 +63,7 @@ Without `--record`, the exit code tells whether a check failed, for automated te
 | `steps` | Step into a function and out of it again, and run to a line |
 | `locals` | Local variables of two functions. A changed one is found in the registers or the memory of the chip |
 | `live` | Live values while the program runs |
+| `live-pace` | The program keeps its pace while live values are read |
 | `live-memory` | RAM has the right bytes while the program runs or sleeps |
 | `expressions` | Change a value by an expression in C while the program runs, show it in three formats, and open a structure |
 | `watchpoint` | Stop when a variable changes |
