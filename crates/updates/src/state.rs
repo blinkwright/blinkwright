@@ -123,7 +123,9 @@ pub(crate) fn others_have_windows() -> bool {
 /// Gives the own part back for a moment, and takes it again.
 fn is_shared(own: &File) -> bool {
     let is_shared = own.unlock().is_ok() && is_held(own.try_lock());
-    own.unlock().and_then(|()| own.lock_shared()).ok();
+    // After an attempt in vain nothing is held, which Windows calls an error.
+    own.unlock().ok();
+    own.lock_shared().ok();
     is_shared
 }
 
