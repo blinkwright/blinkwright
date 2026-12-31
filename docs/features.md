@@ -100,7 +100,7 @@
 | --- | --- | --- |
 | Find connected probes<br><sub>Tested with J-Link, two ST-LINK/V2-1 at once and an ESP32-C6</sub> | [● Done](../crates/probe/src/discovery.rs) | Run control |
 | Identify an STM32 without reset or halt<br><sub>Tested on a NUCLEO-F401RE and a NUCLEO-F031K6 with their ST-LINK</sub> | [● Done](../crates/probe/src/target.rs) | Run control |
-| J-Link: full control<br><sub>SEGGER's library. Tested with the J-Link on an nRF52-DK and an nRF54L15-DK, and with the ST-LINK of three STM32 boards turned into a J-Link. An external J-Link was tried with a Raspberry Pi Pico, not with an STM32</sub> | [● Done](hardware.md#nrf52-dk-2026-12-30) | Run control |
+| J-Link: full control<br><sub>SEGGER's library. Tested with the J-Link on an nRF52-DK and an nRF54L15-DK, and with the ST-LINK of three STM32 boards turned into a J-Link. An external J-Link was tried with a Raspberry Pi Pico, not with an STM32</sub> | [● Done](hardware.md#nrf52-dk-2026-12-31) | Run control |
 | ST-LINK/V2, V2-1, V3: full control<br><sub>Our own driver. ST-LINK/V2-1 passed all checks on three Nucleo and Discovery boards, an STLINK-V3 on a NUCLEO-C5A3ZG, and an ST-LINK/V2-ISOL on a NUCLEO-F446RE</sub> | [● Done](hardware.md#nucleo-f401re-2026-12-30) | Run control |
 | Attach to a running program without reset<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](hardware.md#nucleo-f401re-2026-12-30) | Run control |
 | Window, command line and assistants share one session | [● Done](../apps/cli/tests/debugging.rs) | Run control |
@@ -117,8 +117,8 @@
 
 | Function | Status | Step |
 | --- | --- | --- |
-| Nordic nRF5x: identify and program<br><sub>nRF51 and nRF52 through any probe, nRF53 and nRF54 through J-Link. Tested on an nRF52832 and an nRF54L15 with J-Link. The nRF51 works on the emulated chip. The nRF53 was not tried</sub> | [● Done](hardware.md#nrf52-dk-2026-12-30) | Nordic, ESP32 and Zephyr |
-| Nordic nRF5x: full debugging<br><sub>Tested on an nRF52832 and an nRF54L15 with J-Link, the nRF54L15 without SWO. The nRF51 works on the emulated chip. The second core of the nRF5340 belongs to the debugging of several cores</sub> | [● Done](hardware.md#nrf52-dk-2026-12-30) | Nordic, ESP32 and Zephyr |
+| Nordic nRF5x: identify and program<br><sub>nRF51 and nRF52 through any probe, nRF53 and nRF54 through J-Link. Tested on an nRF52832 and an nRF54L15 with J-Link. The nRF51 works on the emulated chip. The nRF53 was not tried</sub> | [● Done](hardware.md#nrf52-dk-2026-12-31) | Nordic, ESP32 and Zephyr |
+| Nordic nRF5x: full debugging<br><sub>Tested on an nRF52832 and an nRF54L15 with J-Link, the nRF54L15 without SWO. The nRF51 works on the emulated chip. The second core of the nRF5340 belongs to the debugging of several cores</sub> | [● Done](hardware.md#nrf52-dk-2026-12-31) | Nordic, ESP32 and Zephyr |
 | Nordic nRF5x: unlock a protected chip<br><sub>Erases the whole chip, and always asks first. Nothing else changes a locked chip. Tested on an nRF52832 and an nRF54L15 with J-Link</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Nordic, ESP32 and Zephyr |
 | Nordic nRF5x: program a SoftDevice or a bootloader together with the program<br><sub>`extra` in the project file, and MCUboot of a Zephyr build by itself. Tested on an nRF52832 with J-Link: the SoftDevice S132 7.0.0, enabled by the program, and MCUboot without a signature key. Parts that meet are refused</sub> | [● Done](../crates/engine/tests/session.rs) | Nordic, ESP32 and Zephyr |
 | Nordic nRF5x: keep the radio alive at a breakpoint<br><sub>Zephyr, with the monitor of SEGGER. Tested on an nRF52-DK: a Bluetooth connection survived breakpoints, steps and pauses, also with MCUboot, with macOS and Windows. The probe on the nRF54L15-DK cannot do it, and Blinkwright says so</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Nordic, ESP32 and Zephyr |
