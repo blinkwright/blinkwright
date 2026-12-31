@@ -131,13 +131,13 @@ No result has these yet: `window`, `external-flash`, `shared-probe`.
 
 `nrf52-jlink` · nRF52832_xxAA · J-Link, SEGGER library 10.14 at 4000 kHz, 3300 mV · version 0.6.0+59, commit b959e65 · macos aarch64
 
-● program · ● verify · ● registers · ● memory · ● step · ● stack · ● breakpoint · ● steps · ● locals · ● live · – live-pace · ● live-memory · ● expressions · ● watchpoint · ● busy-breakpoint · ● conditions · ● messages · ● places · – many-breakpoints · ● halt · ● memory-tools · ● stack-use · ● assembly · – threads · – cores · ● peripherals · – peripheral-edit · – options · ● swo · ● accesses · ● timeline · – restart · ● origin · ● log · ● semihosting · ● saved-state · ● fault · ● reset · – start-breakpoint · ● start-memory · ● attach · ● find-target · ● swo-left · ● attach-memory · – serial-reset
+● program · ● verify · ● registers · ● memory · ● step · ● stack · ● breakpoint · ● steps · ● locals · ● live · – live-pace · ● live-memory · ● expressions · ● watchpoint · ● busy-breakpoint · ● conditions · ● messages · ● places · – many-breakpoints · ● halt · ● memory-tools · ● stack-use · ● assembly · – threads · – cores · ● peripherals · – peripheral-edit · – options · ● swo · ● accesses · ● timeline · – restart · ● origin · ● log · ● semihosting · ● saved-state · ● fault · ● reset · – start-breakpoint · ● start-memory · ● attach · ● find-target · ● swo-left · ● attach-memory · ● crash · – serial-reset
 
 ### NUCLEO-F401RE, 2026-12-31
 
 `stm32-stlink-onboard` · STM32F401RE · ST-LINK/V2-1, ST-LINK/V2-1, firmware J48 at 4000 kHz, 3246 mV · version 0.6.0+59, commit b959e65 · macos aarch64
 
-● program · ● verify · ● registers · ● memory · ● step · ● stack · ● breakpoint · ● steps · ● locals · ● live · – live-pace · ● live-memory · ● expressions · ● watchpoint · ● busy-breakpoint · ● conditions · ● messages · ● places · – many-breakpoints · ● halt · ● memory-tools · ● stack-use · ● assembly · – threads · – cores · ● peripherals · ● peripheral-edit · ● options · ● swo · ● accesses · ● timeline · – restart · ● origin · ● log · ● semihosting · ● saved-state · ● fault · ● reset · – start-breakpoint · ● start-memory · ● attach · ● find-target · ● swo-left · ● attach-memory · – serial-reset
+● program · ● verify · ● registers · ● memory · ● step · ● stack · ● breakpoint · ● steps · ● locals · ● live · – live-pace · ● live-memory · ● expressions · ● watchpoint · ● busy-breakpoint · ● conditions · ● messages · ● places · – many-breakpoints · ● halt · ● memory-tools · ● stack-use · ● assembly · – threads · – cores · ● peripherals · ● peripheral-edit · ● options · ● swo · ● accesses · ● timeline · – restart · ● origin · ● log · ● semihosting · ● saved-state · ● fault · ● reset · – start-breakpoint · ● start-memory · ● attach · ● find-target · ● swo-left · ● attach-memory · ● crash · – serial-reset
 
 ### nRF52-DK, 2026-12-31
 

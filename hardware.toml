@@ -2434,7 +2434,7 @@ chip = "STM32F401RE"
 probe = "ST-LINK/V2-1, ST-LINK/V2-1, firmware J48"
 speed_khz = 4000
 voltage_mv = 3246
-passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoint", "steps", "locals", "live", "live-memory", "expressions", "watchpoint", "busy-breakpoint", "conditions", "messages", "places", "halt", "memory-tools", "stack-use", "assembly", "peripherals", "peripheral-edit", "options", "swo", "accesses", "timeline", "origin", "log", "semihosting", "saved-state", "fault", "reset", "start-memory", "swo-left", "attach-memory", "attach", "find-target"]
+passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoint", "steps", "locals", "live", "live-memory", "expressions", "watchpoint", "busy-breakpoint", "conditions", "messages", "places", "halt", "memory-tools", "stack-use", "assembly", "peripherals", "peripheral-edit", "options", "swo", "accesses", "timeline", "origin", "log", "semihosting", "saved-state", "fault", "reset", "start-memory", "swo-left", "attach-memory", "attach", "find-target", "crash"]
 
 [result.skipped]
 cores = "only one core is debugged"
@@ -2456,7 +2456,7 @@ chip = "nRF52832_xxAA"
 probe = "J-Link, SEGGER library 10.14"
 speed_khz = 4000
 voltage_mv = 3300
-passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoint", "steps", "locals", "live", "live-memory", "expressions", "watchpoint", "busy-breakpoint", "conditions", "messages", "places", "halt", "memory-tools", "stack-use", "assembly", "peripherals", "swo", "accesses", "timeline", "origin", "log", "semihosting", "saved-state", "fault", "reset", "start-memory", "swo-left", "attach-memory", "attach", "find-target"]
+passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoint", "steps", "locals", "live", "live-memory", "expressions", "watchpoint", "busy-breakpoint", "conditions", "messages", "places", "halt", "memory-tools", "stack-use", "assembly", "peripherals", "swo", "accesses", "timeline", "origin", "log", "semihosting", "saved-state", "fault", "reset", "start-memory", "swo-left", "attach-memory", "attach", "find-target", "crash"]
 
 [result.skipped]
 cores = "only one core is debugged"
