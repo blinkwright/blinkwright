@@ -84,6 +84,8 @@ ST offers several pieces, and none of them is a complete debug library.
 
 **Keil:** [Serial Wire Viewer](https://learn.arm.com/learning-paths/microcontrollers/uv_debug/4_swv/), [ETM trace](https://learn.arm.com/learning-paths/microcontrollers/uv_debug/5_etm_trace)
 
+**Arm:** [Armv7-M](https://documentation-service.arm.com/static/606dc36485368c4c2b1bf62f) and [Armv8-M architecture](https://documentation-service.arm.com/static/66b9cafa32f35b31ceb30a11), [Cortex-M3](https://documentation-service.arm.com/static/6036810d5319e554d4ba108e), [Cortex-M7](https://documentation-service.arm.com/static/5e906dc68259fe2368e2abbe) and [Cortex-M33](https://documentation-service.arm.com/static/66be1ce8882fec713ef49954), known errors of the [Cortex-M4](https://documentation-service.arm.com/static/5fa2a059b209f547eebd3637) and [Cortex-M33](https://documentation-service.arm.com/static/624ffc3364e3265f7c90ab1e)
+
 **ST:** [STM32CubeMX command line](https://dev.st.com/stm32cube-docs/stm32cubemx/6.18.0/en/docs/markup/CubeMX_CLI.html)
 
 **ST-LINK:** [STM32CubeProgrammer manual](https://www.st.com/resource/en/user_manual/um2237-stm32cubeprogrammer-software-description-stmicroelectronics.pdf), [ST-LINK GDB server manual](https://www.st.com/resource/en/user_manual/um2576-stm32cubeide-stlink-gdb-server-stmicroelectronics.pdf), [ST-LINK models](https://www.st.com/resource/en/technical_note/tn1235-overview-of-stlink-derivatives-stmicroelectronics.pdf)

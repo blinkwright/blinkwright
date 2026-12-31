@@ -69,7 +69,7 @@ Chips, probes and the programs of others do things that nobody expects. Each pag
 | STM32CubeMX | [cubemx.md](docs/lessons/cubemx.md) |
 | Serial ports, Bluetooth, updates of devices | [serial-and-updates.md](docs/lessons/serial-and-updates.md) |
 
-Before you try things on a chip, read its reference manual and its errata sheet. ST's website lets `curl` load them, and `pdftotext` makes them searchable. Then let the chip confirm what they say, with a reset before each try: what ran before changes the result.
+Before you try things on a chip, read its reference manual and its errata sheet. The manuals of Arm tell what depends on the core, also for the cores that you have no board of. Their websites let `curl` load them, and `pdftotext` makes them searchable. What they call IMPLEMENTATION DEFINED must be read back from the chip. Then let the chip confirm what they say, with a reset before each try: what ran before changes the result.
 
 ## One theme at a time
 
