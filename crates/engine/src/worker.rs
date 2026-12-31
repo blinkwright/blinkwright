@@ -770,7 +770,8 @@ fn why_lost(voltage: Option<Option<u32>>) -> &'static str {
         None => "the probe no longer answers. Check its USB cable, then start debugging again",
         Some(Some(..LOWEST)) => "the board has no power. Switch it on, then start debugging again",
         Some(_) => {
-            "the chip no longer answers. Check its power and its cables, then start debugging again"
+            "the chip no longer answers. Its power is off, a cable is loose, or its program sleeps \
+             deeply. Start debugging again, and connect under reset if it sleeps"
         }
     }
 }
@@ -785,7 +786,8 @@ mod tests {
         assert!(why_lost(None).contains("USB cable"));
         assert!(why_lost(Some(Some(40))).contains("no power"));
         for measured in [None, Some(3300)] {
-            assert!(why_lost(Some(measured)).starts_with("the chip no longer answers"));
+            let why = why_lost(Some(measured));
+            assert!(why.starts_with("the chip no longer answers") && why.contains("under reset"));
         }
     }
 

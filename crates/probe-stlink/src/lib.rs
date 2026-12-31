@@ -456,7 +456,10 @@ impl<T: Transport> Driver<T> {
             let bus = bus.filter(|_| !options.under_reset);
             bus.map_or(Ok(()), |bus| bus.wake(&mut driver))
         });
-        let connected = connected.map_err(|error| driver.without_power().unwrap_or(error));
+        let connected = connected.map_err(|error| match driver.without_power() {
+            Some(reason) => reason,
+            None => may_sleep(error, options),
+        });
         if options.under_reset {
             // The core stops as soon as the reset line is released.
             let halted = connected.and_then(|()| driver.catch_reset());
@@ -523,7 +526,7 @@ impl<T: Transport> Driver<T> {
             ));
         }
         Err(Error::Target(format!(
-            "no connection (status {status:#04x}); check power and wiring"
+            "the chip does not answer (status {status:#04x}). Check its power and its wires"
         )))
     }
 
@@ -863,6 +866,17 @@ fn parts(address: u32, length: usize) -> Vec<Part> {
     parts
 }
 
+/// A chip that sleeps deeply answers as little as one without a wire.
+fn may_sleep(error: Error, options: &Options) -> Error {
+    match error {
+        Error::Target(text) if !options.under_reset => Error::Target(format!(
+            "{text}. If its program sleeps deeply or switches the debug pins off, turn on Connect \
+             under reset in the project settings"
+        )),
+        other => other,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::{
@@ -1033,6 +1047,19 @@ mod tests {
     }
 
     #[test]
+    fn a_chip_that_may_sleep_gets_the_advice_once() {
+        let told = |under_reset| {
+            let options = Options {
+                under_reset,
+                ..Options::default()
+            };
+            may_sleep(Error::Target("no answer".into()), &options).to_string()
+        };
+        assert!(told(false).contains("Connect under reset"));
+        assert!(!told(true).contains("Connect under reset"));
+    }
+
+    #[test]
     fn connects_under_reset_only_when_asked() {
         let fake = Fake::new();
         let log = fake.log.clone();
@@ -1183,7 +1210,7 @@ mod tests {
 
     #[test]
     fn reports_a_missing_target() {
-        for (measured, reason) in [(2062, "check power"), (345, "sees only 0.6 V")] {
+        for (measured, reason) in [(2062, "Check its power"), (345, "sees only 0.6 V")] {
             let mut fake = Fake::new();
             (fake.enter, fake.measured) = (0x09, measured);
             let Err(Error::Target(why)) = fake.connect().0 else {

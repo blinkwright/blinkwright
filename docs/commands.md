@@ -1409,6 +1409,8 @@ The window, the command line and assistants share one session. If somebody else 
 
 An STM32F2 or F4 switches its bus off while the core sleeps, and a debugger then reads wrong bytes without any error. Blinkwright therefore keeps the clock of DMA1 on while debugging, which keeps the bus on. The output says so, because a program that uses DMA1 must still switch this clock on itself. It does this without stopping the core, unless the bus is off already. An STM32C5 needs the same, with the clock of LPDMA1. It has no way to switch it on beside the running program, so Blinkwright halts the core once for a moment. The bit `DBG_SLEEP` is also set until the end of the session, so do not measure the current of a sleeping program while debugging.
 
+In the Stop mode of an STM32F4, all clocks stand still, and debugging ends as soon as the program enters it. Turn on **Connect under reset** in the project settings, or write `under_reset = true` under `[debug]`, to reach such a chip again. The program then begins from its start.
+
 ### Rules of breakpoints
 
 - `--if 'motor.duty > 0.9 && state != IDLE'` stops only when an expression in C is true.

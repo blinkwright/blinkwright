@@ -95,7 +95,9 @@ The steps are in the order of work and have no dates. All functions by area are 
 ### Work to do
 
 1. Do the checks by hand of docs/hardware.md, such as pulling the cable while a program runs.
-2. Run 100 connections and eight hours of live values with a measurement of the memory.
+2. Keep the connection while the program of an STM32 is in Stop or Standby, with the bits of DBGMCU for them.
+3. Find out why a stop at a changed variable is sometimes shown in the interrupted function, with the emulated chip on a busy computer. The test stops_when_a_variable_changes fails once in 80 to 240 runs.
+4. Run 100 connections and eight hours of live values with a measurement of the memory.
 
 ### Functions
 
