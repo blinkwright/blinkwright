@@ -15,7 +15,7 @@ use tools::Tool;
 
 use crate::{Error, Result, error, loaders, radio};
 
-const EMULATOR: &str = "emulator";
+pub(crate) const EMULATOR: &str = "emulator";
 
 /// An open probe and its name in the project file.
 pub(crate) struct Opened {

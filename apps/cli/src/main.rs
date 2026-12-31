@@ -2751,6 +2751,7 @@ impl Session {
                 Ok(Some(Event::Dropped(count)))
             }
             Some(Event::Closed) | None => Err("the engine has ended".into()),
+            Some(Event::Lost(why)) => Err(why),
             event => Ok(event),
         }
     }
@@ -2761,7 +2762,7 @@ impl Session {
             match self.event(end)? {
                 Some(Event::State(state @ State::Halted(_))) => return Ok(state),
                 Some(Event::State(State::Disconnected)) => {
-                    return Err("the connection to the chip is lost".into());
+                    return Err("the connection to the chip has ended".into());
                 }
                 Some(_) => {}
                 None => {

@@ -12,6 +12,9 @@ pub enum Event {
     /// Number of streaming events skipped for this slow connection.
     Dropped(u64),
     State(State),
+    /// The connection to the chip ended, and nobody asked for it: why, and what
+    /// to do. The state follows.
+    Lost(String),
     Breakpoints(Vec<Breakpoint>),
     Watchpoints(Vec<WatchpointStatus>),
     /// Nothing without a chip.

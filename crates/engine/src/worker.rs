@@ -36,6 +36,7 @@ use crate::{
     build::{self, Kind},
     core::changes,
     device, error,
+    open::EMULATOR,
     outbox::Outbox,
     peripheral::{self, Peripherals},
     saved,
@@ -209,10 +210,7 @@ impl Worker {
                 .as_ref()
                 .is_some_and(|s| !s.core.probe.is_connected())
             {
-                self.session = None;
-                self.output("Probe connection lost. Reconnect to continue.\n".into());
-                self.tell_breakpoints();
-                self.tell_state();
+                self.lose();
             }
             if self.is_left_alone() {
                 break;
@@ -661,8 +659,30 @@ impl Worker {
         if self.failures < LOST {
             return;
         }
-        self.session = None;
         self.output(format!("The connection to the chip is lost: {error}\n"));
+        self.lose();
+    }
+
+    /// Ends a connection that does not work any more. Nobody asked for it, so
+    /// all must learn why.
+    fn lose(&mut self) {
+        let Some(mut session) = self.session.take() else {
+            return;
+        };
+        let is_emulated = self
+            .project()
+            .is_ok_and(|project| project.debug.probe == EMULATOR);
+        let probe = &mut session.core.probe;
+        // A probe that still tells the voltage has no loose cable.
+        let is_there = probe.is_connected();
+        let voltage = is_there.then(|| probe.target_voltage_mv().ok()).flatten();
+        drop(session);
+        let why = match is_emulated {
+            true => "the emulated chip has ended. Start debugging again",
+            false => why_lost(voltage),
+        };
+        self.tell(&Event::Lost(why.into()));
+        self.tell_breakpoints();
         self.tell_state();
     }
 
@@ -741,10 +761,33 @@ pub(crate) fn check_chip(found: Option<&str>, wanted: &str) -> Result<()> {
     }
 }
 
+/// What to look at first. A probe that answers tells the voltage of the chip in
+/// millivolts, if it measures it.
+fn why_lost(voltage: Option<Option<u32>>) -> &'static str {
+    /// No chip that we know works with less.
+    const LOWEST: u32 = 1500;
+    match voltage {
+        None => "the probe no longer answers. Check its USB cable, then start debugging again",
+        Some(Some(..LOWEST)) => "the board has no power. Switch it on, then start debugging again",
+        Some(_) => {
+            "the chip no longer answers. Check its power and its cables, then start debugging again"
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::outbox;
+
+    #[test]
+    fn a_lost_connection_tells_what_to_check() {
+        assert!(why_lost(None).contains("USB cable"));
+        assert!(why_lost(Some(Some(40))).contains("no power"));
+        for measured in [None, Some(3300)] {
+            assert!(why_lost(Some(measured)).starts_with("the chip no longer answers"));
+        }
+    }
 
     /// The window asks to unlock the chip only if it knows this reason.
     #[test]

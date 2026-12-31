@@ -4041,6 +4041,33 @@ fn an_error_stays_until_the_next_attempt_works(cx: &mut TestAppContext) {
     assert_eq!(tell(SessionEvent::Place, &mut cx), 0);
 }
 
+/// Somebody pulled the cable. The debugger ended, and only a line under the
+/// output of the compiler told why.
+#[gpui_kit::test]
+fn a_lost_connection_is_told_until_the_next_one(cx: &mut TestAppContext) {
+    let project = Project::new("lost-connection");
+    let (workbench, mut cx) = open(&project, cx);
+    let session = workbench.read_with(&cx, |w, _| w.session.clone());
+    let notes_after = |event, cx: &mut VisualTestContext| {
+        session.update(cx, |session, cx| session.receive(event, cx));
+        // Others leave after 5 seconds.
+        for _ in 0..10 {
+            cx.run_until_parked();
+            cx.executor().advance_clock(Duration::from_secs(1));
+        }
+        cx.run_until_parked();
+        cx.update(|window, cx| window.notifications(cx).len())
+    };
+    let state = api::Event::State;
+    assert_eq!(notes_after(state(api::State::Running), &mut cx), 0);
+    let lost = api::Event::Lost("the probe no longer answers".into());
+    assert_eq!(notes_after(lost, &mut cx), 1);
+    assert_eq!(notes_after(state(api::State::Disconnected), &mut cx), 1);
+    assert_eq!(notes_after(state(api::State::Running), &mut cx), 0);
+    // Who ends it on purpose needs no message.
+    assert_eq!(notes_after(state(api::State::Disconnected), &mut cx), 0);
+}
+
 /// The bar keeps the focus by place. With one tab less, Enter opened another one
 /// than the one that had it.
 #[gpui_kit::test]

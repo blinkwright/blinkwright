@@ -28,6 +28,8 @@ const CHECK: Duration = Duration::from_millis(20);
 struct Seen {
     closed: bool,
     states: VecDeque<State>,
+    /// Why the last connection ended, if nobody asked for it.
+    lost: Option<String>,
     recording: Option<Recording>,
     history: History,
 }
@@ -36,6 +38,10 @@ impl Seen {
     fn receive(&mut self, event: Event) {
         match event {
             Event::State(state) => self.states.push_back(state),
+            Event::Lost(why) => {
+                self.history.line(&why);
+                self.lost = Some(why);
+            }
             Event::Samples(samples) => {
                 if let Some(recording) = &mut self.recording {
                     recording.extend(samples.points);
@@ -224,7 +230,10 @@ impl Chip {
         // A new connection begins with the present state, which comes before
         // this answer.
         self.ask(GetStatus {})?;
-        self.seen(|seen| seen.states.clear());
+        self.seen(|seen| {
+            seen.states.clear();
+            seen.lost = None;
+        });
         Ok(())
     }
 
@@ -237,7 +246,10 @@ impl Chip {
             match next {
                 Some(state @ State::Halted(_)) => return Ok(Some(state)),
                 Some(State::Disconnected) => {
-                    return Err("the connection to the chip is lost".into());
+                    let why = self.seen(|seen| seen.lost.take());
+                    return Err(
+                        why.unwrap_or_else(|| "the connection to the chip has ended".into())
+                    );
                 }
                 Some(_) => continue,
                 None => {}

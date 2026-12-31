@@ -493,6 +493,7 @@ impl Session {
     pub(crate) fn receive(&mut self, event: Event, cx: &mut Context<Self>) {
         match event {
             Event::State(state) => self.state_changed(state, cx),
+            Event::Lost(why) => cx.emit(SessionEvent::Failed(sentence(&why))),
             Event::Breakpoints(breakpoints) => self.show_breakpoints(breakpoints, cx),
             Event::Watchpoints(watchpoints) => self.show_watchpoints(watchpoints, cx),
             Event::Slots(slots) => {

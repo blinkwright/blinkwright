@@ -50,6 +50,7 @@ Each release and what it brings to those who use Blinkwright. The text of a vers
 - **Find the connected board also if it has an STM32F7 whose program sleeps.** Before, Blinkwright said to check the power and the wires.
 - **Find a connected Raspberry Pi Pico with a J-Link too.** Before, the search did not recognise it, and left its chip in reset until you pulled the cable of the board.
 - **A program of a Raspberry Pi Pico runs unchanged after the debugger has restarted it.** Before, the chip could keep wrong bytes in place of a few instructions, so that the program did something else or crashed, although its flash was right.
+- **The window says when it loses the probe or the chip, and what to check.** Before, debugging ended without a message, and the reason stood only under *Build output*. The command line and your AI assistant tell it too.
 - **The timeline shows both interrupts when two come at the same moment.** Before, one of them was missing, in some programs a thousand times in each second. Its times now go in steps of 64 cycles of the core, which is 0.8 µs at 84 MHz. `timing` still counts single cycles. A Cortex-M7 cannot count in steps, so there one of them is still missing, and a gap shows where.
 - **The timeline shows how long each interrupt took, also when several follow each other.** Before, a short one could look as if it had lasted until the next one.
 - **Measure the stack of a thread of Zephyr** also if the linker script does not tell how large the stack of the interrupts is, as on an nRF54L15. Before, that failed.
