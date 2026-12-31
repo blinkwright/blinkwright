@@ -170,6 +170,8 @@ impl Timeline {
     /// The end of what has begun can be among the lost packets.
     pub fn gap(&mut self) {
         self.waiting.clear();
+        // How long these took is lost, which is not the same as very short.
+        self.open.retain(|(_, begin)| *begin < self.now);
         self.end(0, self.now);
         // The choice of another task too.
         self.switch(self.now, None);
@@ -411,10 +413,7 @@ mod tests {
             spans(&timeline.interrupt(20, String::new(), &all(0))),
             [(10.0, 15.0)]
         );
-        assert_eq!(
-            spans(&timeline.interrupt(21, String::new(), &all(0))),
-            [(20.0, 20.0)]
-        );
+        assert_eq!(spans(&timeline.interrupt(21, String::new(), &all(0))), []);
         assert_eq!(timeline.gaps(&all(0)), [20.0]);
     }
 

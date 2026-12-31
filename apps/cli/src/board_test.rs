@@ -1193,6 +1193,10 @@ fn timeline(test: &mut Test) -> Result<Outcome, String> {
         return Ok(Outcome::Skipped(NO_CLOCK.into()));
     }
     let (mut empty, mut events, mut lost, mut worst) = (0, 0, 0, 0);
+    // Events and seconds, as `timing` and as the timeline tell them.
+    let mut exact = (0, 0.0);
+    let mut shown = 0.0;
+    let mut has_steps = false;
     let mut slowest = Duration::ZERO;
     let count = |timeline: &Timeline| timeline.lanes.iter().map(|lane| lane.count).sum::<u32>();
     for _ in 0..ROUNDS {
@@ -1225,6 +1229,10 @@ fn timeline(test: &mut Test) -> Result<Outcome, String> {
         }
         let here = count(&timeline);
         events += here;
+        shown += timeline.end - timeline.start;
+        exact.0 += timing.interrupts.iter().map(|one| one.count).sum::<u32>();
+        exact.1 += timing.seconds;
+        has_steps |= timeline.step * f64::from(timing.core_clock_hz) > 1.5;
         lost += timeline.lost;
         worst = worst.max(100 * timeline.lost / here.max(1));
     }
@@ -1232,15 +1240,26 @@ fn timeline(test: &mut Test) -> Result<Outcome, String> {
     if empty > 0 {
         return Err(format!("{empty} of {ROUNDS} times nothing was received"));
     }
-    if worst > MOST_LOST {
+    // A wrong unit of the time makes a difference of at least 4 times.
+    let speeds = (f64::from(exact.0) / exact.1, f64::from(events) / shown);
+    if exact.0 > 0 && !(0.5..2.0).contains(&(speeds.1 / speeds.0)) {
+        return Err(format!(
+            "the time is wrong: {:.0} events per second, and {:.0} as `timing` tells",
+            speeds.1, speeds.0
+        ));
+    }
+    // A core that tells the time of each cycle has no room for them.
+    if has_steps && worst > MOST_LOST {
         return Err(format!(
             "interrupts that come together are missing: {lost} gaps with {events} events, and \
              {worst} for each 100 in one round"
         ));
     }
     let slowest = slowest.as_millis();
+    let (measured, told) = speeds;
     Ok(Outcome::Passed(format!(
-        "{events} events, {lost} gaps, the first within {slowest} ms"
+        "{events} events, {lost} gaps, {told:.0} per second and {measured:.0} with `timing`, the \
+         first within {slowest} ms"
     )))
 }
 

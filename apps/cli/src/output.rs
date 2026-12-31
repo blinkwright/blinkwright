@@ -796,9 +796,11 @@ pub fn timeline(timeline: &Timeline, most: usize) -> String {
     let mut events: Vec<(f64, String)> = Vec::new();
     for lane in &timeline.lanes {
         events.extend(lane.spans.iter().map(|span| {
-            let length = match (span.end - span.start) * 1e6 {
-                0.0 => "too short to measure".into(),
-                length => format!("{length:.1} us"),
+            let length = (span.end - span.start) * 1e6;
+            let length = match length {
+                0.0 => format!("less than {:.2} us", timeline.step * 1e6),
+                ..1.0 => format!("{length:.2} us"),
+                _ => format!("{length:.1} us"),
             };
             (span.start, format!("{:<24} {length}", lane.name))
         }));

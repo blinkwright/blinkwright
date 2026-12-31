@@ -134,8 +134,9 @@ impl Receiver {
                 Wanted::Accesses(_) => Tell::Text,
                 Wanted::Timeline { .. } => Tell::Interrupts,
             };
-            self.counts.unit = tell.cycles();
-            self.counts.bits = swo::start(core.probe.as_mut(), &self.chip, speed, tell)?;
+            let sending = swo::start(core.probe.as_mut(), &self.chip, speed, tell)?;
+            self.counts.unit = sending.unit;
+            self.counts.bits = sending.bits_per_second;
             let result = self.record(core);
             if result.is_err() {
                 swo::stop(core.probe.as_mut()).ok();
@@ -440,6 +441,7 @@ impl Counts {
             lost: self.lost,
             start: view.seconds(view.time.start),
             end: view.seconds(view.time.end),
+            step: view.seconds(self.unit.into()),
             gaps: timeline.gaps(&view),
             lanes,
         })
@@ -578,7 +580,7 @@ mod tests {
     fn a_time_belongs_to_the_last_packet_before_it() {
         let mut counts = Counts {
             clock: 1_000_000,
-            unit: Tell::Interrupts.cycles(),
+            unit: 64,
             timeline: Some(Timeline::new(None)),
             ..Counts::default()
         };

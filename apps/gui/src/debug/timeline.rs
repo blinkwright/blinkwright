@@ -243,7 +243,7 @@ impl TimelineView {
         let lane = self.timeline.lanes.get(index)?;
         let length = self.timeline.end - self.timeline.start;
         let at = self.timeline.start + length * f64::from(part);
-        Some(describe(lane, at, length / 200.0))
+        Some(describe(lane, at, length / 200.0, self.timeline.step))
     }
 
     fn lane(&self, index: usize, lane: &Lane, cx: &mut Context<Self>) -> AnyElement {
@@ -350,7 +350,9 @@ fn amount(lane: &Lane, length: f64) -> String {
 }
 
 /// What is at a time, or not further away than `near`.
-fn describe(lane: &Lane, at: f64, near: f64) -> String {
+///
+/// `step` is the shortest time that the chip tells.
+fn describe(lane: &Lane, at: f64, near: f64, step: f64) -> String {
     let distance = |span: &api::Span| (span.start - at).max(at - span.end).max(0.0);
     let span = lane
         .spans
@@ -370,11 +372,13 @@ fn describe(lane: &Lane, at: f64, near: f64) -> String {
     };
     let name = &lane.name;
     match (span, point) {
-        (Some(span), _) => format!(
-            "{name}: from {:.6} s, for {}",
-            span.start,
-            duration(span.end - span.start)
-        ),
+        (Some(span), _) => {
+            let length = match span.end - span.start {
+                0.0 => format!("less than {}", duration(step)),
+                length => duration(length),
+            };
+            format!("{name}: from {:.6} s, for {length}", span.start)
+        }
         (_, Some(point)) => format!("{name}: {} at {:.6} s", point.text, point.at),
         _ => format!("{name}: {at:.6} s"),
     }
@@ -384,8 +388,8 @@ fn duration(seconds: f64) -> String {
     match seconds {
         1.0.. => format!("{seconds:.2} s"),
         0.001.. => format!("{:.2} ms", seconds * 1e3),
-        0.0 => "too short a time to measure".into(),
-        _ => format!("{:.1} µs", seconds * 1e6),
+        0.000_001.. => format!("{:.1} µs", seconds * 1e6),
+        _ => format!("{:.2} µs", seconds * 1e6),
     }
 }
 
@@ -557,12 +561,21 @@ mod tests {
     fn tells_what_is_under_the_mouse() {
         let lane = interrupt();
         assert_eq!(
-            describe(&lane, 1.001, 0.01),
+            describe(&lane, 1.001, 0.01, 1e-6),
             "TIM2: from 1.000000 s, for 4.0 µs"
         );
-        assert_eq!(describe(&lane, 1.2, 0.01), "TIM2: 1.200000 s");
+        assert_eq!(describe(&lane, 1.2, 0.01, 1e-6), "TIM2: 1.200000 s");
+        let mut short = interrupt();
+        short.spans[0].end = 1.0;
+        assert_eq!(
+            describe(&short, 1.001, 0.01, 0.76e-6),
+            "TIM2: from 1.000000 s, for less than 0.76 µs"
+        );
         // The value stays until the next one.
-        assert_eq!(describe(&variable(), 1.4, 0.01), "x: -5 at 1.000000 s");
+        assert_eq!(
+            describe(&variable(), 1.4, 0.01, 1e-6),
+            "x: -5 at 1.000000 s"
+        );
         assert_eq!(amount(&lane, 1.0), "25.0 %");
         assert_eq!(amount(&variable(), 1.0), "2x");
     }

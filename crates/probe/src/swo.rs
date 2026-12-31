@@ -122,21 +122,16 @@ pub enum Tell {
     Timing,
 }
 
-impl Tell {
+/// How the chip sends.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Sending {
+    pub bits_per_second: u32,
     /// Cycles of the core for each unit of its time.
-    ///
-    /// The chip keeps only about ten bytes until the pin has sent them. Each
-    /// interrupt tells three things, and the time of each takes room too, unless
-    /// it is the same as before. In units of 64 cycles it mostly is, and two
-    /// interrupts at the same moment fit. With 16 cycles, an STM32F401 still
-    /// lost one of them at a third of the distances, with 1 at nearly all.
-    pub fn cycles(self) -> u32 {
-        if self == Self::Interrupts { 64 } else { 1 }
-    }
+    pub unit: u32,
 }
 
-/// Makes the chip send and the probe receive. Returns the bits per second.
-pub fn start(probe: &mut dyn Probe, chip: &str, core_hz: u32, tell: Tell) -> Result<u32> {
+/// Makes the chip send and the probe receive.
+pub fn start(probe: &mut dyn Probe, chip: &str, core_hz: u32, tell: Tell) -> Result<Sending> {
     let way = way(chip).ok_or_else(|| {
         Error::Unsupported(format!(
             "the SWO pin of {chip} is not known here. STM32C5, F1 to F4, F7, G4, H5, L1, L4, L5, U5 \
@@ -152,10 +147,14 @@ pub fn start(probe: &mut dyn Probe, chip: &str, core_hz: u32, tell: Tell) -> Res
     if result.is_err() {
         probe.stop_trace().ok();
     }
-    result.map(|()| source / divider)
+    result.map(|unit| Sending {
+        bits_per_second: source / divider,
+        unit,
+    })
 }
 
-fn send(probe: &mut dyn Probe, way: Way, divider: u32, core_hz: u32, tell: Tell) -> Result<()> {
+/// Returns the cycles of the core for each unit of its time.
+fn send(probe: &mut dyn Probe, way: Way, divider: u32, core_hz: u32, tell: Tell) -> Result<u32> {
     set(probe, DEMCR, TRACE_ENABLE, TRACE_ENABLE)?;
     match way {
         Way::Stm32 { register, bits } => set(probe, register, bits, bits)?,
@@ -178,13 +177,25 @@ fn send(probe: &mut dyn Probe, way: Way, divider: u32, core_hz: u32, tell: Tell)
     if tell == Tell::Timing {
         dwt |= DWT_SAMPLES;
     }
-    let time = if tell.cycles() == 64 { ITM_TIME } else { 0 };
+    // The chip keeps only about ten bytes until the pin has sent them. Each
+    // interrupt tells three things, and the time of each takes room too, unless
+    // it is the same as before. In units of 64 cycles it mostly is, and two
+    // interrupts at the same moment fit. With 16 cycles, an STM32F401 still lost
+    // one of them at a third of the distances, with 1 at nearly all.
+    let time = match tell {
+        Tell::Interrupts => ITM_TIME,
+        _ => 0,
+    };
     write(probe, ITM_PRIVILEGE, 0)?;
     write(probe, ITM_CONTROL, ITM_ON | time)?;
+    // Not every core can: a Cortex-M7 leaves the bits empty, and counts each cycle.
+    let accepted = (probe.read_u32(ITM_CONTROL)? & ITM_TIME) >> ITM_TIME.trailing_zeros();
     write(probe, ITM_PORTS, u32::MAX)?;
     // What makes events comes last. Nobody would send them before, and each
     // record would begin with a gap.
-    set(probe, DWT_CONTROL, DWT_OURS | DWT_EXCEPTIONS, dwt)
+    set(probe, DWT_CONTROL, DWT_OURS | DWT_EXCEPTIONS, dwt)?;
+    // 1, 4, 16 or 64.
+    Ok(1 << (2 * accepted))
 }
 
 /// A SoftDevice owns the clocks and stops the program if something else writes
@@ -413,6 +424,8 @@ mod tests {
         left: u32,
         lost: bool,
         written: Vec<u32>,
+        /// Bits of the ITM that it does not have.
+        missing: u32,
     }
 
     impl Chip {
@@ -448,7 +461,12 @@ mod tests {
                 let records = self.memory[&(DWT_COMP0 + 8)] != 0;
                 self.lost = records || self.left > 0;
             }
-            self.memory.insert(address, value);
+            let missing = if address == ITM_CONTROL {
+                self.missing
+            } else {
+                0
+            };
+            self.memory.insert(address, value & !missing);
             Ok(())
         }
 
@@ -533,13 +551,25 @@ mod tests {
     fn a_record_of_interrupts_has_room_for_all_of_them() {
         let mut chip = Chip::that_sends();
         let way = way("STM32F407VG").unwrap();
-        send(&mut chip, way, 84, 168_000_000, Tell::Interrupts).unwrap();
-        assert_eq!(chip.memory[&ITM_CONTROL], ITM_ON | ITM_TIME);
+        let unit = send(&mut chip, way, 84, 168_000_000, Tell::Interrupts).unwrap();
+        assert_eq!((chip.memory[&ITM_CONTROL], unit), (ITM_ON | ITM_TIME, 64));
         // Events only when something sends them.
         assert_eq!(chip.written.last(), Some(&DWT_CONTROL));
         // Another start finds it, if this one could not end in order.
         chip.left = 0;
         stop_left_over(&mut chip).unwrap();
         assert_eq!(chip.memory[&ITM_CONTROL], 0);
+        // The time for places in the program is as exact as it can be.
+        let unit = send(&mut chip, way, 84, 168_000_000, Tell::Timing).unwrap();
+        assert_eq!(unit, 1);
+    }
+
+    #[test]
+    fn the_chip_tells_which_unit_of_time_it_has() {
+        let mut chip = Chip::that_sends();
+        chip.missing = ITM_TIME;
+        let way = way("STM32F746NG").unwrap();
+        let unit = send(&mut chip, way, 42, 84_000_000, Tell::Interrupts).unwrap();
+        assert_eq!(unit, 1);
     }
 }

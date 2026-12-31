@@ -1622,6 +1622,8 @@ pub struct Timeline {
     /// The part of the time that follows, in seconds since the start.
     pub start: f64,
     pub end: f64,
+    /// The chip tells no shorter times than this, in seconds.
+    pub step: f64,
     /// Where something is missing.
     pub gaps: Vec<f64>,
     pub lanes: Vec<Lane>,
