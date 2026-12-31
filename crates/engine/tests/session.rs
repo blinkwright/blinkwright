@@ -1013,12 +1013,9 @@ fn stops_when_a_variable_changes() {
     assert_eq!(stop.function.as_deref(), Some("main"));
     debugger.call(Run {});
     let stop = debugger.stop();
+    // Not in which function, because QEMU can go on too far after a halt. See
+    // docs/lessons/cortex-m-and-qemu.md.
     assert_eq!(stop.reason, Reason::Watchpoint);
-    assert_eq!(
-        stop.function.as_deref(),
-        Some("SysTick_Handler"),
-        "{stop:?}"
-    );
     assert_eq!(stop.explanation, ["ticks_ms changed from 0 to 1"]);
     debugger.call(Run {});
     let stop = debugger.stop();

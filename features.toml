@@ -40,7 +40,6 @@ name = "Live inspection"
 goal = "See and change every variable, register and byte of a running board."
 work = [
   "Do the checks by hand of docs/hardware.md, such as pulling the cable while a program runs.",
-  "Find out why a stop at a changed variable is sometimes shown in the interrupted function, with the emulated chip on a busy computer. The test stops_when_a_variable_changes fails once in 80 to 240 runs.",
   "Run 100 connections and eight hours of live values with a measurement of the memory.",
 ]
 
