@@ -127,6 +127,12 @@ No result has these yet: `unplug-probe`, `power-off`, `sleep`, `crash`, `serial`
 
 ● passed, ✗ failed, – not possible with this chip, probe or program
 
+### NUCLEO-C5A3ZG, 2026-12-31
+
+`stm32-stlink-onboard` · STM32C5A3ZG · STLINK-V3, STLINK-V3, firmware J15 at 4000 kHz, 3293 mV · version 0.6.0+57, commit da4ff4e · macos aarch64
+
+● program · ● verify · ● registers · ● memory · ● step · ● stack · ● breakpoint · ● steps · ● locals · ● live · – live-pace · ● live-memory · ● expressions · ● watchpoint · ● busy-breakpoint · ● conditions · ● messages · ● places · – many-breakpoints · ● halt · ● memory-tools · ● stack-use · ● assembly · – threads · – cores · ● peripherals · – peripheral-edit · ● options · ● swo · – accesses · ● timeline · – restart · ● origin · ● log · ● semihosting · ● saved-state · ● fault · ● reset · – start-breakpoint · ● start-memory · ● attach · ● find-target · ● swo-left · ● attach-memory · – serial-reset
+
 ### STM32F746G-DISCO, 2026-12-31
 
 `stm32-stlink-onboard` · STM32F746NG · ST-LINK/V2-1, ST-LINK/V2-1, firmware J48 at 4000 kHz, 3228 mV · version 0.6.0+57, commit da4ff4e · macos aarch64
