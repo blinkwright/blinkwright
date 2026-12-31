@@ -33,7 +33,7 @@ Without `--record`, the exit code tells whether a check failed, for automated te
 | `stm32-jlink-onboard` | STM32 | The ST-LINK of a Nucleo or Discovery board, turned into a J-Link with SEGGER's tool | Only USB | ● all passed, 2026-12-30 |
 | `stm32-stlink-v2` | STM32 | ST-LINK/V2 | SWDIO, SWCLK, GND and VDD. SWO (PB3) for the timing. The ST-LINK/V2-ISOL has GND only on pins 12, 18 and 20 | ● all passed, 2026-12-30 |
 | `stm32-stlink-onboard` | STM32 | ST-LINK/V2-1 or V3 of a Nucleo or Discovery board | Only USB | ● all passed, 2026-12-31 |
-| `nrf52-jlink` | nRF52 | J-Link, also the one of a Nordic DK | Only USB with a DK. Otherwise SWDIO, SWCLK, GND and VTref | ● all passed, 2026-12-31 |
+| `nrf52-jlink` | nRF52 | J-Link, also the one of a Nordic DK | Only USB with a DK. Otherwise SWDIO, SWCLK, GND and VTref | ✗ 1 failed, 2026-12-31 |
 | `nrf52-stlink` | nRF52 | ST-LINK | SWDIO, SWCLK, GND and VDD | Not tested yet |
 | `nrf54-jlink` | nRF54L | The J-Link of a Nordic DK | Only USB | ● all passed, 2026-12-30 |
 | `nrf91-jlink` | nRF91 | The J-Link of a Nordic DK | Only USB | Not tested yet |
@@ -121,11 +121,37 @@ Without `--record`, the exit code tells whether a check failed, for automated te
 | `bluetooth-update` | Zephyr with MCUboot: send an update over Bluetooth, only to try it, to keep it, stopped and sent again, and with a restart in the middle |
 | `second-core` | Write the programs of both cores of an nRF54L together. Each prints on its own port |
 
-No result has these yet: `unplug-probe`, `power-off`, `sleep`, `crash`, `serial`, `window`, `external-flash`, `shared-probe`.
+No result has these yet: `window`, `external-flash`, `shared-probe`.
 
 ## Results
 
 ● passed, ✗ failed, – not possible with this chip, probe or program
+
+### nRF52-DK, 2026-12-31
+
+`nrf52-jlink` · nRF52832_xxAA · J-Link, SEGGER library 10.14 at 4000 kHz, 3300 mV · version 0.6.0+58, commit e5594f9 · macos aarch64
+
+● sleep · ✗ crash · ● serial
+
+- `crash`: the fault is explained, but the window opens its handler, and the call stack names a line some instructions after the wrong one
+
+### nRF52-DK, 2026-12-31
+
+`nrf52-jlink` · nRF52832_xxAA · J-Link, SEGGER library 10.14 at 4000 kHz, 3300 mV · version 0.6.0+58, commit b3fd912 · macos aarch64
+
+● unplug-probe
+
+### NUCLEO-F401RE, 2026-12-31
+
+`stm32-stlink-onboard` · STM32F401RE · ST-LINK/V2-1, ST-LINK/V2-1, firmware J48 at 4000 kHz, 3249 mV · version 0.6.0+58, commit e5594f9 · macos aarch64
+
+● sleep
+
+### NUCLEO-F401RE, 2026-12-31
+
+`stm32-stlink-onboard` · STM32F401RE · ST-LINK/V2-1, ST-LINK/V2-1, firmware J48 at 4000 kHz, 3249 mV · version 0.6.0+58, commit b3fd912 · macos aarch64
+
+● unplug-probe · ● power-off
 
 ### NUCLEO-F401RE, 2026-12-31
 

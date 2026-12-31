@@ -100,9 +100,9 @@
 | --- | --- | --- |
 | Find connected probes<br><sub>Tested with J-Link, two ST-LINK/V2-1 at once and an ESP32-C6</sub> | [● Done](../crates/probe/src/discovery.rs) | Run control |
 | Identify an STM32 without reset or halt<br><sub>Tested on a NUCLEO-F401RE and a NUCLEO-F031K6 with their ST-LINK</sub> | [● Done](../crates/probe/src/target.rs) | Run control |
-| J-Link: full control<br><sub>SEGGER's library. Tested with the J-Link on an nRF52-DK and an nRF54L15-DK, and with the ST-LINK of three STM32 boards turned into a J-Link. An external J-Link was tried with a Raspberry Pi Pico, not with an STM32</sub> | [● Done](hardware.md#nrf52-dk-2026-12-31) | Run control |
-| ST-LINK/V2, V2-1, V3: full control<br><sub>Our own driver. ST-LINK/V2-1 passed all checks on three Nucleo and Discovery boards, an STLINK-V3 on a NUCLEO-C5A3ZG, and an ST-LINK/V2-ISOL on a NUCLEO-F446RE</sub> | [● Done](hardware.md#nucleo-f401re-2026-12-31) | Run control |
-| Attach to a running program without reset<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](hardware.md#nucleo-f401re-2026-12-31) | Run control |
+| J-Link: full control<br><sub>SEGGER's library. Tested with the J-Link on an nRF52-DK and an nRF54L15-DK, and with the ST-LINK of three STM32 boards turned into a J-Link. An external J-Link was tried with a Raspberry Pi Pico, not with an STM32</sub> | [● Done](hardware.md#nrf52-dk-2026-12-31-2) | Run control |
+| ST-LINK/V2, V2-1, V3: full control<br><sub>Our own driver. ST-LINK/V2-1 passed all checks on three Nucleo and Discovery boards, an STLINK-V3 on a NUCLEO-C5A3ZG, and an ST-LINK/V2-ISOL on a NUCLEO-F446RE</sub> | [● Done](hardware.md#nucleo-f401re-2026-12-31-2) | Run control |
+| Attach to a running program without reset<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](hardware.md#nucleo-f401re-2026-12-31-2) | Run control |
 | Window, command line and assistants share one session | [● Done](../apps/cli/tests/debugging.rs) | Run control |
 | Debug on an emulated chip, without a board<br><sub>QEMU, with a demo for the STM32F4. Also an nRF51, boards of Zephyr that QEMU knows, and the ESP32, C3 and S3 with the QEMU of Espressif</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Run control |
 | Raspberry Pi Pico: build, program and debug the RP2040<br><sub>Projects of the pico-sdk and a starter: build, choice of the board, registers, and upload over USB with picotool, which is installed with the SDK. A Pico with a J-Link passed the checks of `test-board` on Windows and macOS, where the upload over USB was tried too. On Windows it needs no driver. Both cores are debugged together. The Debug Probe is not supported yet</sub> | [● Done](../apps/cli/tests/starters.rs) | More hardware |
@@ -117,8 +117,8 @@
 
 | Function | Status | Step |
 | --- | --- | --- |
-| Nordic nRF5x: identify and program<br><sub>nRF51 and nRF52 through any probe, nRF53 and nRF54 through J-Link. Tested on an nRF52832 and an nRF54L15 with J-Link. The nRF51 works on the emulated chip. The nRF53 was not tried</sub> | [● Done](hardware.md#nrf52-dk-2026-12-31) | Nordic, ESP32 and Zephyr |
-| Nordic nRF5x: full debugging<br><sub>Tested on an nRF52832 and an nRF54L15 with J-Link, the nRF54L15 without SWO. The nRF51 works on the emulated chip. The second core of the nRF5340 belongs to the debugging of several cores</sub> | [● Done](hardware.md#nrf52-dk-2026-12-31) | Nordic, ESP32 and Zephyr |
+| Nordic nRF5x: identify and program<br><sub>nRF51 and nRF52 through any probe, nRF53 and nRF54 through J-Link. Tested on an nRF52832 and an nRF54L15 with J-Link. The nRF51 works on the emulated chip. The nRF53 was not tried</sub> | [● Done](hardware.md#nrf52-dk-2026-12-31-2) | Nordic, ESP32 and Zephyr |
+| Nordic nRF5x: full debugging<br><sub>Tested on an nRF52832 and an nRF54L15 with J-Link, the nRF54L15 without SWO. The nRF51 works on the emulated chip. The second core of the nRF5340 belongs to the debugging of several cores</sub> | [● Done](hardware.md#nrf52-dk-2026-12-31-2) | Nordic, ESP32 and Zephyr |
 | Nordic nRF5x: unlock a protected chip<br><sub>Erases the whole chip, and always asks first. Nothing else changes a locked chip. Tested on an nRF52832 and an nRF54L15 with J-Link</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Nordic, ESP32 and Zephyr |
 | Nordic nRF5x: program a SoftDevice or a bootloader together with the program<br><sub>`extra` in the project file, and MCUboot of a Zephyr build by itself. Tested on an nRF52832 with J-Link: the SoftDevice S132 7.0.0, enabled by the program, and MCUboot without a signature key. Parts that meet are refused</sub> | [● Done](../crates/engine/tests/session.rs) | Nordic, ESP32 and Zephyr |
 | Nordic nRF5x: keep the radio alive at a breakpoint<br><sub>Zephyr, with the monitor of SEGGER. Tested on an nRF52-DK: a Bluetooth connection survived breakpoints, steps and pauses, also with MCUboot, with macOS and Windows. The probe on the nRF54L15-DK cannot do it, and Blinkwright says so</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Nordic, ESP32 and Zephyr |
@@ -162,12 +162,12 @@
 | List of breakpoints, to switch off or remove<br><sub>Tested in the window on a NUCLEO-F401RE and a NUCLEO-F031K6</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Run control |
 | Run, halt, step over<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK, in the window too</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Run control |
 | Step into, step out, run to cursor, step one instruction<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](../crates/engine/tests/session.rs), [on a board](hardware.md#adafruit-esp32-c6-feather-2026-12-30) | Run control |
-| Reset, and reset then halt<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](../crates/engine/tests/session.rs), [on a board](hardware.md#nucleo-f401re-2026-12-31) | Run control |
+| Reset, and reset then halt<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](../crates/engine/tests/session.rs), [on a board](hardware.md#nucleo-f401re-2026-12-31-2) | Run control |
 | Call stack<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK, in the window too</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Run control |
 | True state of each breakpoint and free hardware slots<br><sub>Tested in the window on a NUCLEO-F401RE and a NUCLEO-F031K6</sub> | [● Done](../crates/engine/tests/session.rs), [on a board](hardware.md#adafruit-esp32-c6-feather-2026-12-30) | Run control |
 | Conditions and hit counts<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](../crates/engine/tests/session.rs), [on a board](hardware.md#adafruit-esp32-c6-feather-2026-12-30) | Run control |
 | Print a message without changing the source<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](../crates/engine/tests/session.rs), [on a board](hardware.md#adafruit-esp32-c6-feather-2026-12-30) | Run control |
-| Stop when a variable changes, is read or written<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](../crates/engine/tests/session.rs), [on a board](hardware.md#nucleo-f401re-2026-12-31) | Live inspection |
+| Stop when a variable changes, is read or written<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](../crates/engine/tests/session.rs), [on a board](hardware.md#nucleo-f401re-2026-12-31-2) | Live inspection |
 | Disassembly mixed with source<br><sub>Tested on a NUCLEO-F446RE in the window</sub> | [● Done](../crates/engine/tests/session.rs), [on a board](hardware.md#adafruit-esp32-c6-feather-2026-12-30) | Live inspection |
 
 ## Live inspection
@@ -176,16 +176,16 @@
 
 | Function | Status | Step |
 | --- | --- | --- |
-| Live Watch: variables while the program runs<br><sub>Tested on a NUCLEO-F446RE in the window</sub> | [● Done](../crates/engine/tests/session.rs), [on a board](hardware.md#nucleo-f401re-2026-12-31) | Live inspection |
+| Live Watch: variables while the program runs<br><sub>Tested on a NUCLEO-F446RE in the window</sub> | [● Done](../crates/engine/tests/session.rs), [on a board](hardware.md#nucleo-f401re-2026-12-31-2) | Live inspection |
 | Add any C expression, change a value while running<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](../crates/engine/tests/session.rs), [on a board](hardware.md#adafruit-esp32-c6-feather-2026-12-30) | Live inspection |
 | Open structures and arrays, choose the number format<br><sub>Structures, arrays, hexadecimal and binary. Tested on a NUCLEO-F401RE</sub> | [● Done](../crates/engine/tests/session.rs), [on a board](hardware.md#adafruit-esp32-c6-feather-2026-12-30) | Live inspection |
-| Choose the rate, see the achieved one<br><sub>Tested on a NUCLEO-F446RE in the window</sub> | [● Done](../crates/engine/tests/session.rs), [on a board](hardware.md#nucleo-f401re-2026-12-31) | Live inspection |
+| Choose the rate, see the achieved one<br><sub>Tested on a NUCLEO-F446RE in the window</sub> | [● Done](../crates/engine/tests/session.rs), [on a board](hardware.md#nucleo-f401re-2026-12-31-2) | Live inspection |
 | Plot variables over time<br><sub>Tested on a NUCLEO-F446RE in the window</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
 | Record values to a file<br><sub>`blinkwright watch` writes CSV. Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](../apps/cli/tests/debugging.rs) | Live inspection |
 | Local variables of each function in the call stack<br><sub>Tested on a NUCLEO-F446RE in the window</sub> | [● Done](../crates/engine/tests/session.rs), [on a board](hardware.md#adafruit-esp32-c6-feather-2026-12-30) | Live inspection |
 | List and filter all static variables<br><sub>Tested in the window on a NUCLEO-F401RE and a NUCLEO-F031K6</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Live inspection |
-| Core registers<br><sub>Tested on a NUCLEO-F446RE in the window</sub> | [● Done](../crates/engine/tests/session.rs), [on a board](hardware.md#nucleo-f401re-2026-12-31) | Live inspection |
-| Peripheral registers with their fields, from SVD<br><sub>Tested on a NUCLEO-F446RE and an nRF54L15-DK in the window</sub> | [● Done](../crates/engine/tests/session.rs), [on a board](hardware.md#nucleo-f401re-2026-12-31) | Live inspection |
+| Core registers<br><sub>Tested on a NUCLEO-F446RE in the window</sub> | [● Done](../crates/engine/tests/session.rs), [on a board](hardware.md#nucleo-f401re-2026-12-31-2) | Live inspection |
+| Peripheral registers with their fields, from SVD<br><sub>Tested on a NUCLEO-F446RE and an nRF54L15-DK in the window</sub> | [● Done](../crates/engine/tests/session.rs), [on a board](hardware.md#nucleo-f401re-2026-12-31-2) | Live inspection |
 | Change a field, mark what changed, search by name<br><sub>Tested on a NUCLEO-F401RE. Marks and search also on a NUCLEO-F031K6</sub> | [● Done](../crates/engine/tests/session.rs), [on a board](hardware.md#adafruit-esp32-c6-feather-2026-12-30) | Live inspection |
 | Own groups with the registers you use<br><sub>Tested in the window on a NUCLEO-F401RE and a NUCLEO-F031K6</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Live inspection |
 | Warn before reading a register that changes when read<br><sub>Tested on a NUCLEO-F446RE in the window: the data register of the serial port was read only when asked for by hand</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Live inspection |
@@ -195,10 +195,10 @@
 | Save memory to a file, compare it with a file or the program<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK. Comparisons in 4 KiB blocks tested with a saved state and QEMU. Interrupted exports tested with a saved state</sub> | [● Done](../crates/engine/tests/session.rs), [on a board](hardware.md#adafruit-esp32-c6-feather-2026-12-30) | Live inspection |
 | Memory shown as variables with names and types<br><sub>Tested on a NUCLEO-F446RE in the window</sub> | [● Done](../crates/symbols/tests/sample.rs) | Live inspection |
 | Stack content and highest use, with a limit<br><sub>Of the program, or of each thread. Tested on STM32, Nordic and ESP32 boards</sub> | [● Done](../crates/engine/tests/session.rs), [on a board](hardware.md#nrf54l15-dk-2026-12-30) | Live inspection |
-| Explain a fault in words, with the line that caused it<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK, in the window too</sub> | [● Done](hardware.md#nucleo-f401re-2026-12-31) | Live inspection |
+| Explain a fault in words, with the line that caused it<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK, in the window too</sub> | [● Done](hardware.md#nucleo-f401re-2026-12-31-2) | Live inspection |
 | Save the state of the board and open it later without hardware<br><sub>Tested on a NUCLEO-F446RE in the window. Arm cores only</sub> | [● Done](../crates/engine/tests/session.rs) | Live inspection |
 | RTT terminal<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](../crates/engine/tests/session.rs), [on a board](hardware.md#adafruit-esp32-c6-feather-2026-12-30) | Live inspection |
-| Semihosting output<br><sub>Tested on a NUCLEO-F446RE with J-Link and a NUCLEO-F401RE with ST-LINK. Arm cores only, output only, no files</sub> | [● Done](../crates/engine/tests/session.rs), [on a board](hardware.md#nucleo-f401re-2026-12-31) | Live inspection |
+| Semihosting output<br><sub>Tested on a NUCLEO-F446RE with J-Link and a NUCLEO-F401RE with ST-LINK. Arm cores only, output only, no files</sub> | [● Done](../crates/engine/tests/session.rs), [on a board](hardware.md#nucleo-f401re-2026-12-31-2) | Live inspection |
 
 ## Build and flash
 
@@ -296,7 +296,7 @@
 | --- | --- | --- |
 | SWO: messages, interrupts and program counter<br><sub>Tested on an STM32F4 and F7 with J-Link and ST-LINK, and on an nRF52832 with J-Link</sub> | [● Done](../crates/trace/src/lib.rs) | Trace and timing |
 | Record each access to a variable<br><sub>Up to four at once on Cortex-M3, M4 and M7, over SWO. Tested on an STM32F4 and F7 with J-Link and ST-LINK, and on an nRF52832 with J-Link</sub> | [● Done](../crates/engine/src/accesses.rs) | Trace and timing |
-| One timeline for interrupts, tasks, variables and messages<br><sub>Over SWO. Tested on an STM32F4 and F7 with J-Link and ST-LINK, on an STM32C5 with ST-LINK, and on an nRF52832 with J-Link, also with FreeRTOS and Zephyr. Messages over RTT have no time and are not in it</sub> | [● Done](../crates/engine/src/timeline.rs), [on a board](hardware.md#nucleo-f401re-2026-12-31) | Trace and timing |
+| One timeline for interrupts, tasks, variables and messages<br><sub>Over SWO. Tested on an STM32F4 and F7 with J-Link and ST-LINK, on an STM32C5 with ST-LINK, and on an nRF52832 with J-Link, also with FreeRTOS and Zephyr. Messages over RTT have no time and are not in it</sub> | [● Done](../crates/engine/src/timeline.rs), [on a board](hardware.md#nucleo-f401re-2026-12-31-2) | Trace and timing |
 | Where the time goes, by function and interrupt<br><sub>Tested on an STM32F4 and F7 with J-Link and ST-LINK, and on an nRF52832 with J-Link</sub> | [● Done](../crates/engine/src/timing.rs) | Trace and timing |
 | FreeRTOS: tasks with their stacks and state<br><sub>Emulated Cortex-M3, M4 and M33, ESP32, ESP32-C3 and S3. Tested on an ESP32, an ESP32-C6 and a NUCLEO-F401RE</sub> | [● Done](../apps/gui/src/workbench_tests.rs) | Trace and timing |
 | Heap of FreeRTOS and newlib: blocks, their owners, free pieces and damage<br><sub>Emulated Cortex-M4. newlib-nano and heap_4 also on a NUCLEO-F401RE</sub> | [● Done](../crates/engine/tests/session.rs) | Trace and timing |

@@ -40,6 +40,7 @@ name = "Live inspection"
 goal = "See and change every variable, register and byte of a running board."
 work = [
   "Do the checks by hand of docs/hardware.md, such as pulling the cable while a program runs.",
+  "After a crash, open the line that caused it and not the handler. For a wrong write, offer to run again without the write buffer of the core (DISDEFWBUF), which names the exact line and address on a Cortex-M4.",
   "Keep the connection while the program of an STM32 is in Stop or Standby, with the bits of DBGMCU for them.",
   "Find out why a stop at a changed variable is sometimes shown in the interrupted function, with the emulated chip on a busy computer. The test stops_when_a_variable_changes fails once in 80 to 240 runs.",
   "Run 100 connections and eight hours of live values with a measurement of the memory.",
