@@ -2422,3 +2422,49 @@ passed = ["sleep", "serial"]
 
 [result.failed]
 crash = "the fault is explained, but the window opens its handler, and the call stack names a line some instructions after the wrong one"
+
+[[result]]
+setup = "stm32-stlink-onboard"
+board = "NUCLEO-F401RE"
+date = "2026-12-31"
+version = "0.6.0+59"
+commit = "b959e65"
+computer = "macos aarch64"
+chip = "STM32F401RE"
+probe = "ST-LINK/V2-1, ST-LINK/V2-1, firmware J48"
+speed_khz = 4000
+voltage_mv = 3246
+passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoint", "steps", "locals", "live", "live-memory", "expressions", "watchpoint", "busy-breakpoint", "conditions", "messages", "places", "halt", "memory-tools", "stack-use", "assembly", "peripherals", "peripheral-edit", "options", "swo", "accesses", "timeline", "origin", "log", "semihosting", "saved-state", "fault", "reset", "start-memory", "swo-left", "attach-memory", "attach", "find-target"]
+
+[result.skipped]
+cores = "only one core is debugged"
+live-pace = "only a program with FreeRTOS tells it"
+many-breakpoints = "only for ESP32 so far"
+restart = "only for ESP32 so far"
+serial-reset = "only for the USB port of an ESP32"
+start-breakpoint = "only for ESP32 so far"
+threads = "the program has no threads"
+
+[[result]]
+setup = "nrf52-jlink"
+board = "nRF52-DK"
+date = "2026-12-31"
+version = "0.6.0+59"
+commit = "b959e65"
+computer = "macos aarch64"
+chip = "nRF52832_xxAA"
+probe = "J-Link, SEGGER library 10.14"
+speed_khz = 4000
+voltage_mv = 3300
+passed = ["program", "verify", "registers", "memory", "step", "stack", "breakpoint", "steps", "locals", "live", "live-memory", "expressions", "watchpoint", "busy-breakpoint", "conditions", "messages", "places", "halt", "memory-tools", "stack-use", "assembly", "peripherals", "swo", "accesses", "timeline", "origin", "log", "semihosting", "saved-state", "fault", "reset", "start-memory", "swo-left", "attach-memory", "attach", "find-target"]
+
+[result.skipped]
+cores = "only one core is debugged"
+live-pace = "only a program with FreeRTOS tells it"
+many-breakpoints = "only for ESP32 so far"
+options = "only real STM32 chips have them"
+peripheral-edit = "no register is known here that can be changed without harm"
+restart = "only for ESP32 so far"
+serial-reset = "only for the USB port of an ESP32"
+start-breakpoint = "only for ESP32 so far"
+threads = "the program has no threads"
