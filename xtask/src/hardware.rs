@@ -9,6 +9,8 @@ use std::{
 
 use serde::Deserialize;
 
+use crate::features;
+
 const HEAD: &str = "\
 <!-- Written by `cargo xtask hardware` from hardware.toml. Do not edit. -->
 # Tests on real boards
@@ -136,8 +138,10 @@ pub fn write(root: &Path) -> Result<String, String> {
     let registry = Registry::load(root)?;
     let page = root.join("docs/hardware.md");
     fs::write(&page, registry.page()).map_err(|e| format!("{}: {e}", page.display()))?;
+    // They name the newest result that proves a function.
+    let features = features::write(root)?;
     Ok(format!(
-        "{} results for {} setups",
+        "{} results for {} setups\n{features}",
         registry.result.len(),
         registry.setup.len()
     ))
