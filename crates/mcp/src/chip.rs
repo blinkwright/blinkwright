@@ -7,7 +7,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use api::{BeCareful, Event, GetStatus, Request, Sample, State};
+use api::{BeCareful, Event, Failure, GetStatus, Request, Sample, State};
 use client::Client;
 use serde_json::Value;
 
@@ -225,6 +225,17 @@ impl Chip {
     where
         R::Reply: Send + 'static,
     {
+        self.try_to(request)?.map_err(|failure| failure.message)
+    }
+
+    /// For those who do something else after some failures.
+    pub fn try_to<R: Request>(
+        &mut self,
+        request: R,
+    ) -> Result<std::result::Result<R::Reply, Failure>>
+    where
+        R::Reply: Send + 'static,
+    {
         let client = self.client()?;
         let cancelled = || self.cancelled.contains(&self.request);
         let result = client.call_until(&request, cancelled);
@@ -234,7 +245,7 @@ impl Chip {
             // different client's build when this request lost the race.
             client.request(&api::CancelBuild { own_only: true }, |_| {});
         }
-        result.map_err(|failure| failure.message)
+        Ok(result)
     }
 
     pub(super) fn check_cancelled(&self) -> Result<()> {

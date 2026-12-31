@@ -44,6 +44,8 @@ pub struct JLink {
     is_second_core: bool,
     second_core_switch: Option<(u32, u32)>,
     flash_cache: Option<FlashCache>,
+    /// A register and its bits, see [`Probe::clear_at_end`].
+    at_end: Option<(u32, u32)>,
 }
 
 /// Behind it is a flash that the chip has to switch on after each reset. What
@@ -167,6 +169,7 @@ impl JLink {
             is_second_core: false,
             second_core_switch: None,
             flash_cache: None,
+            at_end: None,
         };
         jlink.choose(device)?;
         let interface = match options.interface {
@@ -244,6 +247,17 @@ impl JLink {
         let result = write(self);
         self.write_memory(register + CLEAR, &bit.to_le_bytes())?;
         result
+    }
+
+    /// Afterwards a chip in Stop does not answer any more.
+    fn clear_last_bits(&mut self) -> Result<()> {
+        let Some((address, bits)) = self.at_end.take() else {
+            return Ok(());
+        };
+        // The library may leave its last changes for later, which is too late.
+        cortex_m::clear_left_over(self)?;
+        let old = self.read_u32(address)?;
+        self.write_memory(address, &(old & !bits).to_le_bytes())
     }
 
     /// The library changes the way only while it halts the core itself. That
@@ -346,6 +360,11 @@ impl Probe for JLink {
 
     fn write_memory(&mut self, address: u32, data: &[u8]) -> Result<()> {
         self.library.write_memory(address, data)
+    }
+
+    fn clear_at_end(&mut self, address: u32, bits: u32) -> Result<()> {
+        self.at_end = Some((address, bits));
+        Ok(())
     }
 
     fn halted(&mut self) -> Result<Option<Halt>> {
@@ -506,6 +525,7 @@ impl Drop for JLink {
             let _ = self.empty_flash_cache();
             self.library.go();
         }
+        let _ = self.clear_last_bits();
         self.library.close();
     }
 }

@@ -42,6 +42,8 @@ mod server;
 mod session;
 mod socket;
 mod stack;
+#[cfg(test)]
+mod stand_in;
 mod steps;
 mod terminal;
 mod test_writer;
@@ -92,12 +94,14 @@ impl From<symbols::Error> for Error {
 }
 
 impl Error {
-    /// The window offers to unlock the chip, so it must know the reason.
+    /// For some reasons, the window or a command does more than showing them.
     fn failure(&self) -> api::Failure {
         let mut failure = api::Failure::new(self.0.clone());
-        if self.0 == probe::LOCKED {
-            failure.code = api::Failure::LOCKED;
-        }
+        failure.code = match self.0.as_str() {
+            probe::LOCKED => api::Failure::LOCKED,
+            core::IN_STOP | core::IN_STANDBY => api::Failure::ASLEEP,
+            _ => failure.code,
+        };
         failure
     }
 }

@@ -76,7 +76,7 @@ impl Watch {
             return None;
         }
         self.next = following(self.next, self.period, now);
-        let values = self.numbers(program, core);
+        let values = core.glance(|core| self.numbers(program, core));
         self.points.push(Sample {
             time: start.elapsed().as_secs_f64(),
             values,
@@ -93,18 +93,25 @@ impl Watch {
         if now - self.last_sent < SEND_EVERY && self.period < SEND_EVERY {
             return None;
         }
-        self.last_sent = now;
+        let mut texts = Vec::new();
         let with_text = self.last_text.is_none_or(|last| now - last >= TEXT_EVERY);
-        let values = if with_text {
+        if with_text {
             self.last_text = Some(now);
-            self.texts(program, core, None)
-        } else {
-            Vec::new()
-        };
+            texts = core.glance(|core| self.texts(program, core, None));
+        }
+        if core.first_slept(self.last_sent) {
+            for point in &mut self.points {
+                point.values.fill(None);
+            }
+            if with_text {
+                texts = self.texts(program, core, None);
+            }
+        }
+        self.last_sent = now;
         Some(Samples {
             rate: self.rate(),
             points: std::mem::take(&mut self.points),
-            values,
+            values: texts,
         })
     }
 
@@ -139,18 +146,17 @@ impl Watch {
         core: &mut Core,
         frame: Option<&symbols::Frame>,
     ) -> Vec<Watched> {
-        let value = |expression: &String| {
-            let place = program.place(expression, frame, core)?;
-            program.value(expression, &place, self.format, frame, core)
-        };
-        self.expressions
-            .iter()
-            .map(value)
-            .map(|result| match result {
+        let mut text = |expression: &String| {
+            let value = core.attempt(|core| {
+                let place = program.place(expression, frame, core)?;
+                Ok(program.value(expression, &place, self.format, frame, core)?)
+            });
+            match value {
                 Ok(value) => Watched::Value(value),
-                Err(error) => Watched::Error(error.to_string()),
-            })
-            .collect()
+                Err(error) => Watched::Error(error.0),
+            }
+        };
+        self.expressions.iter().map(&mut text).collect()
     }
 
     /// One number for each variable, with as few requests as possible.
@@ -219,6 +225,45 @@ fn merge(mut ranges: Vec<(u32, u32)>) -> Vec<(u32, u32)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::Path;
+
+    use crate::stand_in::Shared;
+
+    fn next(watch: &mut Watch, program: &Program, core: &mut Core) -> Samples {
+        let start = Instant::now();
+        loop {
+            if let Some(samples) = watch.tick(program, core, start) {
+                return samples;
+            }
+        }
+    }
+
+    /// The first values after that are taken before anybody knows.
+    #[test]
+    fn no_value_is_shown_that_a_chip_in_stop_made_up() {
+        let elf = Path::new(env!("CARGO_MANIFEST_DIR")).join("../symbols/tests/data/sample-O0.elf");
+        let program = Program::load(&elf).unwrap().0;
+        let shared = Shared::default();
+        let mut core = shared.connect("STM32F446RE");
+        let place = program.place("total", None, &mut core).unwrap();
+        shared.chip().words.insert(place.address().unwrap(), 5);
+        let mut watch = Watch::new(vec!["total".into()], HIGHEST_RATE, Format::Automatic);
+        let samples = next(&mut watch, &program, &mut core);
+        assert!(
+            samples
+                .points
+                .iter()
+                .all(|point| point.values == [Some(5.0)])
+        );
+
+        (shared.chip().in_stop, shared.chip().made_up) = (true, 7);
+        for _ in 0..4 {
+            let samples = next(&mut watch, &program, &mut core);
+            assert!(samples.points.iter().all(|point| point.values == [None]));
+            let is_error = |value: &Watched| matches!(value, Watched::Error(_));
+            assert!(samples.values.iter().all(is_error));
+        }
+    }
 
     #[test]
     fn catches_up_on_small_delays_only() {

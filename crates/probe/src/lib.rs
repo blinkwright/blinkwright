@@ -1,6 +1,7 @@
 //! Types shared by all debug probe drivers.
 
 pub mod cortex_m;
+pub mod dbgmcu;
 mod discovery;
 mod error;
 pub mod esp;
@@ -165,6 +166,14 @@ pub trait Probe: Send {
     fn read_memory(&mut self, address: u32, data: &mut [u8]) -> Result<()>;
 
     fn write_memory(&mut self, address: u32, data: &[u8]) -> Result<()>;
+
+    /// Clears these bits as the last thing of this connection, when the core
+    /// needs no debugger any more. Without them, a chip in Stop stops to answer,
+    /// and would keep its breakpoints.
+    fn clear_at_end(&mut self, address: u32, bits: u32) -> Result<()> {
+        let _ = (address, bits);
+        Ok(())
+    }
 
     /// The same word up to `count` times, as fast as the probe can.
     fn read_again(&mut self, address: u32, _count: usize) -> Result<Vec<u32>> {

@@ -453,13 +453,19 @@ impl Inspector {
                     .overflow_hidden()
                     .child(div().truncate().child(row.name.clone()))
                     .when(large, |names| {
-                        let below = error.unwrap_or(kind);
+                        let below = error.clone().unwrap_or(kind);
                         names.child(
                             div()
+                                .id(id("below"))
                                 .text_size(px(11.))
                                 .text_color(muted)
                                 .truncate()
-                                .child(below),
+                                .child(below)
+                                .when_some(error, |text, whole| {
+                                    text.tooltip(move |window, cx| {
+                                        Tooltip::new(whole.clone()).build(window, cx)
+                                    })
+                                }),
                         )
                     }),
             )

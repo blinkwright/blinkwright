@@ -648,3 +648,12 @@ See [Keeping build tool versions](commands.md#keeping-build-tool-versions) for c
 - **Little code is saved**: 13 lines, before what the first two points need.
 
 What a new version could rename is [asked for when it connects](#58-versions-of-others-are-tried-and-not-refused), and GitHub looks once a week. Running and stepping stay with the GDB server, because the commands leave out an instruction there, see [decision 57](#57-no-code-around-the-errors-of-others).
+
+## 60. Stop keeps its debugger, and shows no values
+
+**Decided, 31 December 2026.** An STM32 loses its debugger in Stop and Standby, unless bits of `DBGMCU_CR` are set. Setting them was not enough: the connection stayed, but what was read was wrong, without an error. On a NUCLEO-F401RE all of the memory was zero, and on a NUCLEO-F446RE only the first 16 KB of the RAM were right.
+
+- **The bits are always set, for each family whose register ST documents.** STM32CubeIDE and OpenOCD do the same, and who debugs expects the connection to stay. There is no setting for it. Who needs the chip as it is without a debugger, for its current or its times, stops debugging, and then the bits go too.
+- **A value that nobody can trust is not shown.** Live Watch, Memory, Peripherals and the log ask the core whether it was awake, and otherwise say that the program is in Stop. A connection that ends can be seen, and a wrong zero cannot.
+- **The core is never halted to read a value.** That would work, but a halt ends the `WFI`, so looking at a program would change what it does.
+- **Each read asks the core before and after**, whether it was awake. For the fastest live values that would take two thirds of their pace. So they are asked for together, 30 times a second and before anybody sees them, until the program was seen in Stop for the first time. A program that enters Stop only for moments can be missed until then. On a NUCLEO-F446RE with a J-Link, this costs 9% of the pace, which is then about 1,900 values each second.

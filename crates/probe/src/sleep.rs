@@ -26,15 +26,14 @@
 
 use std::time::{Duration, Instant};
 
-use crate::{Error, Halt, Probe, Result, cortex_m::Words};
+use crate::{Error, Halt, Probe, Result, cortex_m::Words, dbgmcu, dbgmcu::debug_control};
 
 /// What keeps the bus on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BusClock {
     /// `None` if `DBG_SLEEP` is enough.
     dma: Option<DmaClock>,
-    /// `DBGMCU_CR`. Its lowest bit keeps the clocks of the core on. A reset
-    /// does not clear it.
+    /// `DBGMCU_CR`. Its lowest bit keeps the clocks of the core on.
     debug: u32,
 }
 
@@ -79,12 +78,13 @@ pub fn bus_clock(chip: &str) -> Option<BusClock> {
         unit: 1,
         has_alias: false,
     };
-    let (dma, debug) = match () {
-        () if is(&["STM32F2", "STM32F4"]) => (Some(dma), 0xE004_2004),
-        () if is(&["STM32F7"]) => (None, 0xE004_2004),
-        () if is(&["STM32C5"]) => (Some(low_power_dma), 0x4402_4004),
+    let dma = match () {
+        () if is(&["STM32F2", "STM32F4"]) => Some(dma),
+        () if is(&["STM32F7"]) => None,
+        () if is(&["STM32C5"]) => Some(low_power_dma),
         () => return None,
     };
+    let debug = debug_control(&chip)?.register;
     Some(BusClock { dma, debug })
 }
 
@@ -158,23 +158,18 @@ impl BusClock {
         Err(asleep())
     }
 
-    /// Lets the clocks of the core run while it sleeps, or not. Works while
-    /// the program runs. Returns true if that was a change.
-    pub fn debug_sleep(self, probe: &mut dyn Probe, on: bool) -> Result<bool> {
-        if self.dma.is_none() && on {
-            // The driver has done it before, so nobody knows the old value.
-            return self.wake(&mut ByProbe(probe)).map(|()| true);
+    /// The same for the engine, which knows only a probe.
+    pub fn wake_through(self, probe: &mut dyn Probe) -> Result<()> {
+        self.wake(&mut ByProbe(probe))
+    }
+
+    /// The bits of `DBGMCU_CR` that `wake` has set. Nobody could read the
+    /// register before.
+    pub fn bits_of_wake(self) -> u32 {
+        match self.dma {
+            Some(_) => 0,
+            None => DBG_SLEEP,
         }
-        let old = probe.read_u32(self.debug)?;
-        let new = if on {
-            old | DBG_SLEEP
-        } else {
-            old & !DBG_SLEEP
-        };
-        if new != old {
-            probe.write_memory(self.debug, &new.to_le_bytes())?;
-        }
-        Ok(new != old)
     }
 
     /// Keeps the bus on, also if the running core is awake now: it can fall
@@ -191,6 +186,13 @@ impl BusClock {
             probe.write_memory(dma.alias(), &1_u32.to_le_bytes())?;
             if dma.is_on(probe)? {
                 return Ok(true);
+            }
+        }
+        // In Stop the clock seems to be off too, and a halt would wake the
+        // program. Twice, because it can wake up and go to sleep between them.
+        for _ in 0..2 {
+            if dbgmcu::rest(probe)?.is_some() || dma.is_on(probe)? {
+                return Ok(false);
             }
         }
         // The write is lost while the bus is off, so the core must wake up.
@@ -265,11 +267,12 @@ mod tests {
         clocks: u32,
         halted: bool,
         halts: u32,
+        in_stop: bool,
     }
 
     impl Dozer {
         fn bus_is_on(&self) -> bool {
-            self.halted || self.clocks & 0b11 != 0
+            self.halted || self.clocks & 0b11 != 0 && !self.in_stop
         }
     }
 
@@ -283,11 +286,15 @@ mod tests {
         }
 
         fn read_memory(&mut self, address: u32, data: &mut [u8]) -> Result<()> {
-            assert_eq!(address, 0x4402_0C88);
             data.fill(0);
-            if self.bus_is_on() {
-                data[..4].copy_from_slice(&self.clocks.to_le_bytes());
-            }
+            let word = match address {
+                0x4402_0C88 if self.bus_is_on() => self.clocks,
+                0x4402_0C88 => 0,
+                DHCSR => 1 << 18,
+                0xE000_ED10 => u32::from(self.in_stop) << 2,
+                _ => unreachable!(),
+            };
+            data[..4].copy_from_slice(&word.to_le_bytes());
             Ok(())
         }
 
@@ -370,6 +377,7 @@ mod tests {
             clocks: 0xC000_0100,
             halted: false,
             halts: 0,
+            in_stop: false,
         };
         assert!(bus.keep(&mut chip).unwrap());
         assert_eq!(
@@ -378,6 +386,20 @@ mod tests {
         );
         assert!(!bus.keep(&mut chip).unwrap());
         assert_eq!(chip.halts, 1);
+    }
+
+    /// The clock seems to be off, but only because nothing answers.
+    #[test]
+    fn a_program_in_stop_is_not_woken() {
+        let bus = bus_clock("STM32C5A3ZG").unwrap();
+        let mut chip = Dozer {
+            clocks: 0xC000_0101,
+            halted: false,
+            halts: 0,
+            in_stop: true,
+        };
+        assert!(!bus.keep(&mut chip).unwrap());
+        assert_eq!(chip.halts, 0);
     }
 
     #[test]

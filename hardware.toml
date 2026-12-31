@@ -274,6 +274,11 @@ by = "command"
 name = "A saved state shows the same as the chip"
 
 [[check]]
+id = "stop"
+by = "command"
+name = "Keep the connection while the program is in Stop, and show no wrong values"
+
+[[check]]
 id = "fault"
 by = "command"
 name = "Stop when the program crashes, and tell why"

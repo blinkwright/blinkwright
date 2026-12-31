@@ -90,18 +90,18 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** See and change every variable, register and byte of a running board.
 
-27 of 27 functions done, 0 in preview.
+27 of 28 functions done, 1 in preview.
 
 ### Work to do
 
 1. Do the checks by hand of docs/hardware.md, such as pulling the cable while a program runs.
-2. Keep the connection while the program of an STM32 is in Stop or Standby, with the bits of DBGMCU for them.
-3. Find out why a stop at a changed variable is sometimes shown in the interrupted function, with the emulated chip on a busy computer. The test stops_when_a_variable_changes fails once in 80 to 240 runs.
-4. Run 100 connections and eight hours of live values with a measurement of the memory.
+2. Find out why a stop at a changed variable is sometimes shown in the interrupted function, with the emulated chip on a busy computer. The test stops_when_a_variable_changes fails once in 80 to 240 runs.
+3. Run 100 connections and eight hours of live values with a measurement of the memory.
 
 ### Functions
 
 - [x] Explain a peripheral register in the code, from SVD
+- [ ] Debug an STM32 that uses Stop or Standby *(preview)*
 - [x] Stop when a variable changes, is read or written
 - [x] Disassembly mixed with source
 - [x] Live Watch: variables while the program runs

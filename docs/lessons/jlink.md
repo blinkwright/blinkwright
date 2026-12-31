@@ -6,6 +6,8 @@ For `crates/probe-jlink`, whatever chip is behind the probe. See also [Nordic an
 
 - SEGGER's library runs in a helper, which is the same program started again. A small program of your own that calls `engine::chips` or opens a J-Link must therefore answer `engine::JLINK_HELPER` first, as `run_engine` in `crates/client` does. Otherwise it starts itself without end.
 - If the core does not answer at once, SEGGER's library resets the chip and still reports success. What must happen before that goes through `Raw` in `crates/probe-jlink/src/raw.rs`.
+- The library sets the bits for Stop of `DBGMCU_CR` by itself when it connects to an STM32F446, and clears them when it closes, also those of the program. It often leaves `C_DEBUGEN` on, whether the program sleeps or not. To see what a session leaves behind, look through `Raw` in `crates/probe-jlink/src/raw.rs` without `connect`, because connecting changes it.
+- Never end a program while it talks to a J-Link. The probe of a NUCLEO-F446RE left the USB port for some seconds after that.
 - J-Link's library lets a program crash without stopping, and each reset by the library switches off what stops the core. `reset_and_halt` in `crates/probe-jlink` sets it again.
 - SEGGER's functions have nearly the same names: `JLINKARM_GetNumBPs` counts the breakpoints that are set, not the free ones.
 - The function `JLINKARM_GetEmbeddedFWString` of SEGGER's library wants the whole text of the firmware, with `compiled` in it. With the name of the probe alone it answers -1, as if it had none. It has none for an ST-LINK that was turned into a J-Link.

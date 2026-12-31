@@ -8,7 +8,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use crate::{Access, Error, Probe, Result, Watchpoint, cortex_m::DWT_COMP0};
+use crate::{Access, Error, Probe, Result, Watchpoint, cortex_m::DWT_COMP0, dbgmcu::debug_control};
 
 const DEMCR: u32 = 0xE000_EDFC;
 const TRACE_ENABLE: u32 = 1 << 24;
@@ -82,16 +82,15 @@ enum Way {
 fn way(chip: &str) -> Option<Way> {
     let chip = chip.to_ascii_uppercase();
     let is = |names: &[&str]| names.iter().any(|name| chip.starts_with(name));
-    let stm32 = |register, bits| Some(Way::Stm32 { register, bits });
+    let register = debug_control(&chip).map(|control| control.register);
+    let stm32 = |bits| register.map(|register| Way::Stm32 { register, bits });
     if is(&[
         "STM32F1", "STM32F2", "STM32F3", "STM32F4", "STM32F7", "STM32G4", "STM32L1", "STM32L4",
         "STM32WB5",
     ]) {
-        stm32(0xE004_2004, 1 << 5)
-    } else if is(&["STM32L5", "STM32U5"]) {
-        stm32(0xE004_4004, 0b11 << 4)
-    } else if is(&["STM32C5", "STM32H5"]) {
-        stm32(0x4402_4004, 0b11 << 4)
+        stm32(1 << 5)
+    } else if is(&["STM32C5", "STM32H5", "STM32L5", "STM32U5"]) {
+        stm32(0b11 << 4)
     } else if is(&["NRF52832"]) {
         // P0.18
         Some(Way::Nordic { pin: 0x5000_0748 })

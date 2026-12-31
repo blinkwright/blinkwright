@@ -7,6 +7,7 @@
 #define SYST_CSR REG(0xE000E010u)
 #define SYST_RVR REG(0xE000E014u)
 #define SYST_CVR REG(0xE000E018u)
+#define SCB_SCR REG(0xE000ED10u)
 #define ITM_PORT0 REG(0xE0000000u)
 #define ITM_TER REG(0xE0000E00u)
 #define ITM_TCR REG(0xE0000E80u)
@@ -25,6 +26,10 @@ volatile int32_t average;
 volatile uint32_t semihosting_now;
 /* Set it to 1 with the debugger, and the program crashes in `crash`. */
 volatile uint32_t crash_now;
+/* Set it to 1 with the debugger, and the core sleeps deeply until it is 0. An
+ * STM32 is in Stop then. */
+volatile uint32_t stop_now;
+volatile uint32_t wakes;
 
 #define TIMER_HZ 5000u
 
@@ -119,6 +124,19 @@ __attribute__((noinline)) static void crash(void)
     *(volatile uint32_t *)0xFFFFFFF0u = 1u;
 }
 
+__attribute__((noinline)) static void deep_sleep(void)
+{
+    const uint32_t sleepdeep = 1u << 2;
+
+    SCB_SCR |= sleepdeep;
+    while (stop_now != 0u) {
+        __asm volatile("dsb");
+        __asm volatile("wfi");
+        wakes++;
+    }
+    SCB_SCR &= ~sleepdeep;
+}
+
 int main(void)
 {
     uint32_t done = 0;
@@ -143,6 +161,9 @@ int main(void)
         }
         if (crash_now != 0u) {
             crash();
+        }
+        if (stop_now != 0u) {
+            deep_sleep();
         }
         if (ticks_ms != done) {
             done = ticks_ms;

@@ -33,6 +33,7 @@ enum Call {
     Look(ProbeInfo, Options),
     Read(u32, usize),
     Write(u32, Vec<u8>),
+    ClearAtEnd(u32, u32),
     Voltage,
     Halted,
     StoppedInterrupts,
@@ -71,6 +72,7 @@ fn dispatch(driver: &mut driver::JLink, call: Call) -> io::Result<Vec<u8>> {
         Call::Write(address, data) if data.len() <= MAX_MEMORY => {
             encode(driver.write_memory(address, &data))
         }
+        Call::ClearAtEnd(address, bits) => encode(driver.clear_at_end(address, bits)),
         Call::Voltage => encode(driver.target_voltage_mv()),
         Call::Halted => encode(driver.halted()),
         Call::StoppedInterrupts => encode(driver.stopped_interrupts()),
@@ -237,6 +239,9 @@ impl Probe for JLink {
     fn write_memory(&mut self, address: u32, data: &[u8]) -> Result<()> {
         check_length(data.len())?;
         self.helper.call(Call::Write(address, data.to_owned()))
+    }
+    fn clear_at_end(&mut self, address: u32, bits: u32) -> Result<()> {
+        self.helper.call(Call::ClearAtEnd(address, bits))
     }
     fn target_voltage_mv(&mut self) -> Result<Option<u32>> {
         self.helper.call(Call::Voltage)

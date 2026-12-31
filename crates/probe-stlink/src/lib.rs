@@ -15,6 +15,7 @@ use probe::{
     Error, Halt, Interface, Options, Probe, ProbeInfo, ProbeKind, Register, Result, Watchpoint,
     WatchpointLimits,
     cortex_m::{self, Words},
+    dbgmcu::{self, Rest},
     nordic, swo,
 };
 use shared::Server;
@@ -245,6 +246,11 @@ impl Probe for StLink {
         self.driver()?.write_memory(address, data)
     }
 
+    fn clear_at_end(&mut self, address: u32, bits: u32) -> Result<()> {
+        self.driver()?.at_end = Some((address, bits));
+        Ok(())
+    }
+
     fn read_again(&mut self, address: u32, count: usize) -> Result<Vec<u32>> {
         Words::read_again(self.driver()?, address, count)
     }
@@ -266,7 +272,12 @@ impl Probe for StLink {
     }
 
     fn reset_and_halt(&mut self) -> Result<()> {
-        cortex_m::reset_and_halt(self.driver()?)
+        let is_standby = dbgmcu::rest(self)? == Some(Rest::Standby);
+        let driver = self.driver()?;
+        if is_standby {
+            driver.reset_by_pin()?;
+        }
+        cortex_m::reset_and_halt(driver)
     }
 
     fn read_register(&mut self, register: Register) -> Result<u32> {
@@ -407,6 +418,8 @@ struct Driver<T: Transport> {
     /// What was set here, and not by another program that shares the probe.
     breakpoints: BTreeSet<u32>,
     watchpoints: Vec<Watchpoint>,
+    /// A register and its bits, see [`Probe::clear_at_end`].
+    at_end: Option<(u32, u32)>,
 }
 
 /// While a program reads a slow memory all the time, the chip lets no access
@@ -429,6 +442,7 @@ impl<T: Transport> Driver<T> {
             options: options.clone(),
             breakpoints: BTreeSet::new(),
             watchpoints: Vec::new(),
+            at_end: None,
         };
         driver.version = driver.read_version()?;
         let Version { hardware, firmware } = driver.version;
@@ -452,9 +466,13 @@ impl<T: Transport> Driver<T> {
             driver.checked(&[cmd::DRIVE_RESET, cmd::RESET_LOW])?;
         }
         let connected = driver.enter().and_then(|()| {
-            let bus = probe::sleep::bus_clock(&options.chip);
-            let bus = bus.filter(|_| !options.under_reset);
-            bus.map_or(Ok(()), |bus| bus.wake(&mut driver))
+            if options.under_reset {
+                return Ok(());
+            }
+            if let Some(bus) = probe::sleep::bus_clock(&options.chip) {
+                bus.wake(&mut driver)?;
+            }
+            driver.has_core()
         });
         let connected = connected.map_err(|error| match driver.without_power() {
             Some(reason) => reason,
@@ -492,6 +510,25 @@ impl<T: Transport> Driver<T> {
         self.enter()?;
         // The breakpoints that are set belong to the other program.
         cortex_m::join(self)
+    }
+
+    /// In Standby, the core is held in reset. Only the pin ends that.
+    fn reset_by_pin(&mut self) -> Result<()> {
+        self.checked(&[cmd::DRIVE_RESET, cmd::RESET_LOW])?;
+        let caught = self.catch_reset();
+        self.checked(&[cmd::DRIVE_RESET, cmd::RESET_HIGH])?;
+        caught?;
+        cortex_m::wait_for_start(self, true)?;
+        cortex_m::catch_faults(self)
+    }
+
+    /// The core must be released before.
+    fn clear_last_bits(&mut self) -> Result<()> {
+        let Some((address, bits)) = self.at_end.take() else {
+            return Ok(());
+        };
+        let old = self.read_word(address)?;
+        self.write_word(address, old & !bits)
     }
 
     fn catch_reset(&mut self) -> Result<()> {
@@ -646,6 +683,15 @@ impl<T: Transport> Driver<T> {
         };
         // The project may name another chip than the one on the board.
         self.use_port(1 - first).map_err(|_| error)
+    }
+
+    /// An STM32F4 that sleeps for long answers with zeros, if a debugger was
+    /// there before.
+    fn has_core(&mut self) -> Result<()> {
+        if self.read_word(CPUID)? != 0 {
+            return Ok(());
+        }
+        Err(Error::Target("the core of the chip does not answer".into()))
     }
 
     /// Fails if there is no core.
@@ -817,7 +863,7 @@ impl<T: Transport> Drop for Driver<T> {
             // Nothing useful can be done if the probe was unplugged.
             let _ = match self.transport.has_others() {
                 true => self.leave(),
-                false => cortex_m::release(self),
+                false => cortex_m::release(self).and_then(|()| self.clear_last_bits()),
             };
             // The probe has few sessions, and one that is not ended stays.
             let _ = self.command::<0>(&[cmd::DEBUG, cmd::EXIT]);
@@ -912,7 +958,7 @@ mod tests {
                 mode: 1,
                 enter: STATUS_OK,
                 measured: 2062,
-                memory: HashMap::new(),
+                memory: (CPUID..).zip(0x410F_C241_u32.to_le_bytes()).collect(),
                 statuses: VecDeque::new(),
                 port: 0,
                 others: false,
@@ -1013,6 +1059,42 @@ mod tests {
         assert!(!sent(&log, &[0xF2, cmd::DRIVE_RESET]));
         let log = log.lock().unwrap();
         assert_eq!(log.last().unwrap()[..2], [0xF2, 0x21]);
+    }
+
+    #[test]
+    fn a_chip_that_answers_with_zeros_sleeps() {
+        let mut fake = Fake::new();
+        fake.memory.clear();
+        let error = fake.connect().0.err().unwrap().to_string();
+        assert!(error.contains("under reset"), "{error}");
+    }
+
+    /// In Standby, the core tells that it is in reset as long as the chip does
+    /// not wake up.
+    #[test]
+    fn only_the_reset_pin_ends_standby() {
+        let (driver, log) = Fake::new().connect();
+        driver.unwrap().reset_by_pin().unwrap();
+        assert!(sent(&log, &[0xF2, cmd::DRIVE_RESET, cmd::RESET_LOW]));
+        assert!(sent(&log, &[0xF2, cmd::DRIVE_RESET, cmd::RESET_HIGH]));
+    }
+
+    /// Without these bits a chip in Stop does not answer, and would keep its
+    /// breakpoints.
+    #[test]
+    fn what_keeps_the_connection_goes_last() {
+        const CONTROL: u32 = 0xE004_2004;
+        let mut fake = Fake::new();
+        fake.memory.extend((CONTROL..).zip(0x27_u32.to_le_bytes()));
+        let (driver, log) = fake.connect();
+        let mut driver = driver.unwrap();
+        driver.at_end = Some((CONTROL, 0b110));
+        log.lock().unwrap().clear();
+        drop(driver);
+        let log = log.lock().unwrap();
+        let writes = |command: &[u8; COMMAND_LEN]| command[..2] == [0xF2, cmd::WRITE_MEM32];
+        let last = log.iter().rfind(|command| writes(command)).unwrap();
+        assert_eq!(last[2..6], CONTROL.to_le_bytes());
     }
 
     #[test]

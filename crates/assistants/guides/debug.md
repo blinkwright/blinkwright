@@ -20,6 +20,8 @@ blinkwright peripheral read TIM2.CR1
 
 [`read_variables`, `record_variables`, `read_peripheral`] Local variables, the stack and the registers of the core need a halted program.
 
+The answer `asleep in Stop` is no fault of the connection. The memory of an STM32 does not answer there. Values come back when the program wakes up, or after a halt.
+
 Prefer this to stopping if the program drives something real. A motor whose control loop stands still can be damaged.
 
 ## Stop

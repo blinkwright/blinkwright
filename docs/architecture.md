@@ -154,6 +154,7 @@ The driver switches off automatic firmware updates, so connecting never changes 
 | A probe | One crate. Memory access alone is enough to start | Yes |
 | Flash for a new STM32 family | Nothing. SEGGER's and ST's libraries include it | No |
 | A CPU architecture | An `arch` module: registers, unwinding, faults, debug units | Yes |
+| Stop and Standby of another STM32 family | Its register and bits in `debug_control` of `crates/probe/src/dbgmcu.rs` | Yes |
 | Another chip with equal cores | Its name in `second_core` of `crates/probe/src/pair.rs`, see [below](#several-cores) | Yes |
 | An RTOS | A file in `crates/engine/src/threads` that reads kernel structures through symbols | Yes |
 | A heap | A reader in `crates/engine/src/heap.rs`, with the variable that only this heap has | Yes |

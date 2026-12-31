@@ -2932,13 +2932,19 @@ impl Session {
     }
 
     fn watch(&self, expressions: Vec<String>, rate: u32, seconds: Option<f64>) -> Result<()> {
-        // A wrong name is an error here, not an empty column.
+        // A wrong name is an error here, not an empty column. A program that is in
+        // Stop now can wake up later.
         for expression in &expressions {
-            self.call(Evaluate {
+            let value = self.client.call(&Evaluate {
                 expression: expression.clone(),
                 frame: 0,
                 format: Format::Automatic,
-            })?;
+            });
+            if let Err(failure) = value
+                && failure.code != Failure::ASLEEP
+            {
+                return Err(failure.message);
+            }
         }
         if !self.json {
             let names = expressions.iter().map(|name| csv(name));

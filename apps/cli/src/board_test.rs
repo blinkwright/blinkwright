@@ -35,7 +35,7 @@ type Check = fn(&mut Test) -> Result<Outcome, String>;
 
 /// The names are those in `hardware.toml`. The order matters: later checks use
 /// what earlier ones leave behind.
-const CHECKS: [(&str, Check); 45] = [
+const CHECKS: [(&str, Check); 46] = [
     ("program", program),
     ("verify", verify),
     ("registers", registers),
@@ -72,6 +72,7 @@ const CHECKS: [(&str, Check); 45] = [
     ("log", inspect::log),
     ("semihosting", inspect::semihosting),
     ("saved-state", inspect::saved_state),
+    ("stop", control::stop),
     ("fault", fault),
     ("reset", reset),
     ("start-breakpoint", start_breakpoint),

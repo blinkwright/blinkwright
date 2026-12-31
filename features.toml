@@ -40,7 +40,6 @@ name = "Live inspection"
 goal = "See and change every variable, register and byte of a running board."
 work = [
   "Do the checks by hand of docs/hardware.md, such as pulling the cable while a program runs.",
-  "Keep the connection while the program of an STM32 is in Stop or Standby, with the bits of DBGMCU for them.",
   "Find out why a stop at a changed variable is sometimes shown in the interrupted function, with the emulated chip on a busy computer. The test stops_when_a_variable_changes fails once in 80 to 240 runs.",
   "Run 100 connections and eight hours of live values with a measurement of the memory.",
 ]
@@ -284,6 +283,7 @@ features = [
   { id = "breakpoint-state", step = "run", status = "done", proof = ["tells_which_breakpoints_have_no_place", { board = "Adafruit ESP32-C6 Feather", check = "places" }], name = "True state of each breakpoint and free hardware slots", note = "Tested in the window on a NUCLEO-F401RE and a NUCLEO-F031K6" },
   { id = "conditional", step = "run", status = "done", proof = ["stops_only_when_a_condition_is_true", { board = "Adafruit ESP32-C6 Feather", check = "conditions" }], name = "Conditions and hit counts", note = "Tested on a NUCLEO-F401RE with its ST-LINK" },
   { id = "logpoints", step = "run", status = "done", proof = ["prints_messages_without_stopping", { board = "Adafruit ESP32-C6 Feather", check = "messages" }], name = "Print a message without changing the source", note = "Tested on a NUCLEO-F401RE with its ST-LINK" },
+  { id = "low-power", step = "inspect", status = "preview", name = "Debug an STM32 that uses Stop or Standby", note = "Tried on a NUCLEO-F401RE with its ST-LINK, also in the window, and on a NUCLEO-F446RE with a J-Link. The other families were not tried" },
   { id = "watchpoints", step = "inspect", status = "done", proof = ["stops_when_a_variable_changes", { board = "NUCLEO-F401RE", check = "watchpoint" }], name = "Stop when a variable changes, is read or written", note = "Tested on a NUCLEO-F401RE with its ST-LINK" },
   { id = "disassembly", step = "inspect", status = "done", proof = ["shows_the_instructions_with_their_source", { board = "Adafruit ESP32-C6 Feather", check = "assembly" }], name = "Disassembly mixed with source", note = "Tested on a NUCLEO-F446RE in the window" },
 ]

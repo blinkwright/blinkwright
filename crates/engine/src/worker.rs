@@ -34,7 +34,6 @@ use crate::{
     actions::{self, Actions},
     breakpoints::Breakpoints,
     build::{self, Kind},
-    core::changes,
     device, error,
     open::EMULATOR,
     outbox::Outbox,
@@ -116,8 +115,6 @@ pub(crate) struct Worker {
     next_poll: Instant,
     next_log: Instant,
     idle_since: Instant,
-    /// Whether the user knows that the bus is kept on.
-    told_bus: bool,
     ends: bool,
 }
 
@@ -191,7 +188,6 @@ impl Worker {
             next_poll: now,
             next_log: now,
             idle_since: now,
-            told_bus: false,
             ends: false,
         }
     }
@@ -394,9 +390,8 @@ impl Worker {
                         self.clients.get(&client).map(Outbox::disconnected);
                 }
                 let result = self.act(client, id, call);
-                let refused = self.session.as_ref().and_then(|s| s.core.refused());
-                let result = result.map_err(|error| match refused {
-                    Some(address) => Failure::new(changes(address)),
+                let result = result.map_err(|error| match &mut self.session {
+                    Some(session) => session.core.explain(error).failure(),
                     None => error.failure(),
                 });
                 if let Some(session) = &mut self.session {
@@ -604,7 +599,7 @@ impl Worker {
                 Ok(false) => self.failures = 0,
                 Err(error) => self.failed(&error),
             }
-            self.tell_bus();
+            self.tell_notes();
         }
         if self.state() != State::Running {
             return;
@@ -686,22 +681,16 @@ impl Worker {
         self.tell_state();
     }
 
-    /// The user must know that a register is not as the program has left it.
-    fn tell_bus(&mut self) {
-        let keeps = self.session.as_ref().is_some_and(|one| one.core.keeps_bus);
-        if keeps && !self.told_bus {
-            self.output(
-                "This chip switches its bus off while the program sleeps. To read the right \
-                 values, the clock of its first DMA unit stays on while debugging. A program \
-                 that uses this unit must still switch the clock on itself.\n"
-                    .into(),
-            );
+    /// What the session has found out about the chip.
+    fn tell_notes(&mut self) {
+        let notes = self.session.as_mut().map(|one| &mut one.core.notes);
+        for note in notes.map(std::mem::take).unwrap_or_default() {
+            self.output(note);
         }
-        self.told_bus = keeps;
     }
 
     fn receive_log(&mut self) {
-        let texts = self.session.as_mut().and_then(|s| s.log().ok());
+        let texts = self.session.as_mut().map(|s| s.log());
         for (channel, text) in texts.unwrap_or_default() {
             self.tell(&Event::Log(Log { channel, text }));
         }

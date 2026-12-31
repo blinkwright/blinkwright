@@ -438,7 +438,7 @@ mod tests {
             registers: HashMap::new(),
             parts: vec![(0, vec![1; 4096])],
         };
-        let mut core = Core::new(Box::new(chip), None);
+        let mut core = Core::new(Box::new(chip), None, None);
         let mut find = |from, pattern: &[u8], first_only| {
             crate::memory::find(&mut core, from, 8192, pattern, first_only)
         };
@@ -460,7 +460,7 @@ mod tests {
             registers: HashMap::new(),
             parts: vec![(0, vec![7; 4097])],
         };
-        let mut core = Core::new(Box::new(chip), None);
+        let mut core = Core::new(Box::new(chip), None, None);
         let folder = tempfile::tempdir().unwrap();
         let file = folder.path().join("memory.bin");
         std::fs::write(&file, "previous").unwrap();
@@ -492,7 +492,7 @@ mod tests {
             registers: HashMap::new(),
             parts: vec![(0, data)],
         };
-        let mut core = Core::new(Box::new(chip), None);
+        let mut core = Core::new(Box::new(chip), None, None);
         let file = tempfile::NamedTempFile::new().unwrap();
         file.as_file().set_len(8200).unwrap();
         let result = crate::memory::compare_file(&mut core, 0, file.path()).unwrap();

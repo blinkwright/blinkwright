@@ -5,6 +5,97 @@ use super::*;
 const NO_LINE: &str = "the start has no line";
 const NOT_BUSY: &str = "no code is known that runs often";
 
+/// In Stop, an STM32 switches its debugger off if nothing was done against it,
+/// and its memory answers with zeros.
+pub fn stop(test: &mut Test) -> Result<Outcome, String> {
+    const WISH: &str = "stop_now";
+    const TICKS: &str = "ticks_ms";
+    let skipped = |why: &str| Ok(Outcome::Skipped(why.into()));
+    let chip = test.session.call(GetStatus {})?.chip;
+    if !chip.starts_with("STM32") || is_emulated(test.connection.as_ref()) {
+        return skipped("only a real STM32 has Stop");
+    }
+    if !test.has(WISH)? || !test.has(TICKS)? {
+        return skipped("the program has no `stop_now` or no `ticks_ms`");
+    }
+    let wish = |value: &str| {
+        test.session.call(Assign {
+            expression: WISH.into(),
+            value: value.into(),
+            frame: 0,
+        })
+    };
+    let is_awake = || match test.session.client.call(&evaluate(WISH.into())) {
+        Ok(_) => Ok(true),
+        Err(failure) if failure.code == Failure::ASLEEP => Ok(false),
+        Err(failure) => Err(format!("the connection was lost: {}", failure.message)),
+    };
+    let watch = |expressions| SetWatch {
+        expressions,
+        rate: 200,
+        format: Format::Automatic,
+    };
+
+    test.halted()?;
+    wish("1")?;
+    test.session.call(Run {})?;
+    let begin = Instant::now();
+    while is_awake()? {
+        if begin.elapsed() > STEP_TIME {
+            return Err("the program does not go into Stop".into());
+        }
+    }
+    test.session.forget_events();
+    test.session.call(watch(vec![WISH.into()]))?;
+    let (mut refused, mut read) = (0, 0);
+    let end = Instant::now() + 2 * WHILE;
+    while let Some(event) = test.session.event(Some(end))? {
+        let points = match event {
+            Event::Samples(samples) => samples.points,
+            Event::State(State::Disconnected) => return Err("the connection was lost".into()),
+            _ => continue,
+        };
+        for point in points {
+            match point.values[0] {
+                None => refused += 1,
+                Some(1.0) => read += 1,
+                Some(value) => return Err(format!("`{WISH}` seems to be {value} in Stop")),
+            }
+        }
+    }
+    test.session.call(watch(Vec::new()))?;
+    if refused == 0 {
+        return Err("all values were read, so the program was not in Stop".into());
+    }
+
+    let place = place(&test.halted()?);
+    let value = test.session.call(evaluate(WISH.into()))?.text;
+    if value != "1" {
+        return Err(format!("`{WISH}` is {value} after a halt in Stop"));
+    }
+    wish("0")?;
+    let ticks = || {
+        test.session
+            .call(evaluate(TICKS.into()))
+            .map(|one| one.text)
+    };
+    let before = ticks()?;
+    test.run_on()?;
+    if ticks()? == before {
+        return Err("the program does not go on after Stop".into());
+    }
+    // Its clocks are slow now.
+    test.session.call(Reset {
+        halt: false,
+        exact: false,
+    })?;
+    Ok(Outcome::Passed(format!(
+        "the connection stays, {refused} of {} live values refused and none wrong, halted in \
+         {place}",
+        refused + read
+    )))
+}
+
 /// Into a function, out of it again, and on to a line.
 pub fn steps(test: &mut Test) -> Result<Outcome, String> {
     if test.start_line().is_none() {

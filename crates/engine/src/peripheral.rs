@@ -11,10 +11,9 @@ use api::{
     RegisterEntry, RegisterMeaning,
 };
 use peripherals::{Device, Peripheral, Register, best_file, parse_value, read_blocks};
-use probe::Probe;
 use project::Project;
 
-use crate::{Error, Result, error};
+use crate::{Error, Result, core::Core, error};
 
 impl From<peripherals::Error> for Error {
     fn from(error: peripherals::Error) -> Self {
@@ -180,11 +179,7 @@ fn field(field: &peripherals::Field) -> PeripheralField {
     }
 }
 
-pub(crate) fn read(
-    device: &Device,
-    probe: &mut dyn Probe,
-    path: &str,
-) -> Result<Vec<PeripheralValue>> {
+pub(crate) fn read(device: &Device, core: &mut Core, path: &str) -> Result<Vec<PeripheralValue>> {
     let (name, rest) = path.split_once('.').unwrap_or((path, ""));
     let peripheral = device.peripheral(name)?;
     let all = &peripheral.registers;
@@ -197,7 +192,7 @@ pub(crate) fn read(
     for block in read_blocks(all, &wanted) {
         let mut data = vec![0; block.length as usize];
         // One part can be missing in this chip, or have no clock.
-        if let Err(error) = probe.read_memory(block.address, &mut data) {
+        if let Err(error) = core.fetch(block.address, &mut data) {
             failure = Some(error);
             continue;
         }
@@ -206,7 +201,7 @@ pub(crate) fn read(
         words.extend(addresses.zip(data.iter().map(|word| u32::from_le_bytes(*word))));
     }
     if let (Some(error), true) = (failure, words.is_empty()) {
-        return Err(error.into());
+        return Err(error);
     }
     let value = |register: &Register| {
         let word = register.address & !3;
@@ -225,7 +220,7 @@ fn shift(register: &Register) -> u32 {
     (register.address & 3) * 8
 }
 
-pub(crate) fn write(device: &Device, probe: &mut dyn Probe, path: &str, value: &str) -> Result<()> {
+pub(crate) fn write(device: &Device, core: &mut Core, path: &str, value: &str) -> Result<()> {
     let mut parts = path.split('.');
     let (Some(peripheral), Some(register), field, None) =
         (parts.next(), parts.next(), parts.next(), parts.next())
@@ -270,7 +265,9 @@ pub(crate) fn write(device: &Device, probe: &mut dyn Probe, path: &str, value: &
         ));
     }
     if !neighbours.is_empty() {
-        word |= probe.read_u32(address)? & !mask;
+        let mut old = [0; 4];
+        core.fetch(address, &mut old)?;
+        word |= u32::from_le_bytes(old) & !mask;
     }
-    Ok(probe.write_memory(address, &word.to_le_bytes())?)
+    core.store(address, &word.to_le_bytes())
 }

@@ -11,6 +11,15 @@ For `crates/probe-stlink`, option bytes, and everything that debugs an STM32.
 - An STM32C5 answers with zeros while its program sleeps, and a program can crash while it is read. `DBG_SLEEP` alone does not help, although the reference manual says so. The clock of LPDMA1 does. A Cortex-M33 has no addresses for single bits, so the core is halted once to switch it on.
 - The STM32F0 keeps its bus on while it sleeps. Other families were not tried.
 
+## Stop and Standby
+
+- In Stop, the bits of `DBGMCU_CR` keep the connection, but not the memory. On an STM32F401 with an ST-LINK, RAM, flash and all peripherals read as zero without an error, whatever clocks of AHB1 are on, and writes are lost. On an STM32F446 with a J-Link, the first 16 KB of the RAM are right, and everything else repeats the last word that was on the bus. A test with a few variables looks right there, because they lie at the beginning. The registers of the core are always right. So `Core::fetch` in `crates/engine/src/core.rs` asks `dbgmcu::rest` whether the chip was awake. Read the memory of a program that may run only with `fetch`, and write it with `store`. What is read within `glance` is not certain before `first_slept` was asked.
+- What looks like a clock that is off can be such a zero. `BusClock::keep` once halted the core to switch it on, and each halt ends the `WFI`: it woke the program every 20 ms.
+- Take the bits back last. Without them the chip does not answer in Stop, so its breakpoints would stay, and the program would stand still at the first one. See `Probe::clear_at_end`.
+- In Standby with `DBG_STANDBY`, the chip holds its core in reset: `S_RESET_ST` of DHCSR is set again after each read, no halt arrives, and a reset over `AIRCR` does nothing. Only the reset pin ends it.
+- On the small families, `DBGMCU_CR` ignores everything until its clock in the RCC is on, and a reset switches that off again. The register with this clock also has clocks of the program, so it is changed only while the core is halted.
+- Without a debugger, an STM32F401 whose program sleeps for long does not answer either, not even in Sleep. After a session its registers can all read as zero, also `CPUID`.
+
 ## Other traps of the chips
 
 - The first Cortex-M7 (r0p1, as in an STM32F746) enters an interrupt that was already waiting when it halted, even with `C_MASKINTS`, PRIMASK or the interrupt switched off. `step` in `crates/probe/src/cortex_m.rs` lets it end and steps again.

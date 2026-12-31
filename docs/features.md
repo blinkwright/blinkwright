@@ -2,7 +2,7 @@
 
 # Features
 
-**222 of 233 done**, 5 in preview. The order of work is in the [roadmap](roadmap.md).
+**222 of 234 done**, 6 in preview. The order of work is in the [roadmap](roadmap.md).
 
 | | Meaning |
 | --- | --- |
@@ -154,7 +154,7 @@
 
 ## Run control
 
-11 of 11 done
+11 of 12 done
 
 | Function | Status | Step |
 | --- | --- | --- |
@@ -167,6 +167,7 @@
 | True state of each breakpoint and free hardware slots<br><sub>Tested in the window on a NUCLEO-F401RE and a NUCLEO-F031K6</sub> | [● Done](../crates/engine/tests/session.rs), [on a board](hardware.md#adafruit-esp32-c6-feather-2026-12-30) | Run control |
 | Conditions and hit counts<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](../crates/engine/tests/session.rs), [on a board](hardware.md#adafruit-esp32-c6-feather-2026-12-30) | Run control |
 | Print a message without changing the source<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](../crates/engine/tests/session.rs), [on a board](hardware.md#adafruit-esp32-c6-feather-2026-12-30) | Run control |
+| Debug an STM32 that uses Stop or Standby<br><sub>Tried on a NUCLEO-F401RE with its ST-LINK, also in the window, and on a NUCLEO-F446RE with a J-Link. The other families were not tried</sub> | ◐ Preview | Live inspection |
 | Stop when a variable changes, is read or written<br><sub>Tested on a NUCLEO-F401RE with its ST-LINK</sub> | [● Done](../crates/engine/tests/session.rs), [on a board](hardware.md#nucleo-f401re-2026-12-31) | Live inspection |
 | Disassembly mixed with source<br><sub>Tested on a NUCLEO-F446RE in the window</sub> | [● Done](../crates/engine/tests/session.rs), [on a board](hardware.md#adafruit-esp32-c6-feather-2026-12-30) | Live inspection |
 

@@ -130,8 +130,11 @@ impl Drop for Session {
 impl Session {
     pub fn new(opened: Opened, project: &Project, program: &Program) -> Result<Self> {
         let is_saved = opened.saved.is_some();
-        let bus = probe::sleep::bus_clock(&project.target.chip).filter(|_| !is_saved);
-        let mut access = Core::new(opened.probe, bus);
+        let chip = &project.target.chip;
+        let bus = probe::sleep::bus_clock(chip).filter(|_| !is_saved);
+        let control = probe::dbgmcu::debug_control(chip)
+            .filter(|_| !is_saved && opened.id != crate::open::EMULATOR);
+        let mut access = Core::new(opened.probe, bus, control);
         // Before the first read, also of what the chip is.
         access.keep_bus()?;
         let probe = &mut access.probe;
@@ -237,7 +240,7 @@ impl Session {
 
     /// Some programs of manufacturers clear all breakpoints.
     pub fn forget_points(&mut self) {
-        self.core.moved(true);
+        self.core.was_reset();
         self.set.clear();
         self.marks.clear();
         self.watched.clear();
@@ -534,7 +537,7 @@ impl Session {
         self.hits.clear();
         self.stops.clear();
         self.core.probe.reset_and_halt()?;
-        self.core.moved(true);
+        self.core.was_reset();
         self.is_exact = exact;
         if exact {
             fault::write_at_once(&mut self.core, true)?;
@@ -968,19 +971,21 @@ impl Session {
     }
 
     /// New text from the program.
-    pub fn log(&mut self) -> Result<Vec<(u32, String)>> {
+    pub fn log(&mut self) -> Vec<(u32, String)> {
         let mut texts: Vec<_> = self
             .take_printed()
             .map(|text| (0, text))
             .into_iter()
             .collect();
         if let Some(rtt) = &mut self.rtt {
-            texts.extend(rtt.receive(&mut self.core)?);
+            // If that fails, the next look at the core does too, or the program
+            // is in Stop and will tell the rest later.
+            rtt.receive(&mut self.core, &mut texts).ok();
         }
         if let Some(receiver) = &mut self.receiver {
-            texts.extend(receiver.receive(&mut self.core)?);
+            texts.extend(receiver.receive(&mut self.core).unwrap_or_default());
         }
-        Ok(texts)
+        texts
     }
 
     /// Receives the SWO pin, or begins to count anew.

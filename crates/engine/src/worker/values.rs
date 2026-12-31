@@ -58,7 +58,7 @@ impl Worker {
         let core = &mut session.core;
         let place = program.place(expression, frame.as_ref(), core)?;
         match program.assign(&place, value, frame.as_ref(), core)? {
-            Write::Memory(address, bytes) => core.probe.write_memory(address, &bytes)?,
+            Write::Memory(address, bytes) => core.store(address, &bytes)?,
             Write::Register(number, value) => {
                 let register = from_dwarf(core.architecture, number)
                     .ok_or_else(|| Error("unknown register".into()))?;
@@ -132,7 +132,7 @@ impl Worker {
     pub(super) fn write_memory(&mut self, wanted: &WriteMemory) -> Result<()> {
         let address = self.address(&wanted.address)?;
         let (session, _) = self.session()?;
-        session.core.probe.write_memory(address, &wanted.data)?;
+        session.core.store(address, &wanted.data)?;
         session.changed();
         self.tell_values();
         Ok(())
@@ -244,7 +244,7 @@ impl Worker {
         let Some(session) = &mut self.session else {
             return error("no chip is connected");
         };
-        peripheral::read(device, &mut *session.core.probe, path)
+        peripheral::read(device, &mut session.core, path)
     }
 
     pub(super) fn write_peripheral(&mut self, wanted: &WritePeripheral) -> Result<()> {
@@ -253,8 +253,7 @@ impl Worker {
         let Some(session) = &mut self.session else {
             return error("no chip is connected");
         };
-        let probe = &mut *session.core.probe;
-        peripheral::write(device, probe, &wanted.path, &wanted.value)?;
+        peripheral::write(device, &mut session.core, &wanted.path, &wanted.value)?;
         session.changed();
         self.tell_values();
         Ok(())

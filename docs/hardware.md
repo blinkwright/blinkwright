@@ -89,6 +89,7 @@ Without `--record`, the exit code tells whether a check failed, for automated te
 | `log` | Text of the program over RTT |
 | `semihosting` | Text of the program through the debugger, which stops it for a moment |
 | `saved-state` | A saved state shows the same as the chip |
+| `stop` | Keep the connection while the program is in Stop, and show no wrong values |
 | `fault` | Stop when the program crashes, and tell why |
 | `reset` | Reset and start again |
 | `start-breakpoint` | Stop at the first line of the program, which runs only once and from the RAM |

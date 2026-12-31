@@ -178,7 +178,11 @@ impl Receiver {
     pub fn receive(&mut self, core: &mut Core) -> Result<Vec<(u32, String)>> {
         if matches!(self.clock, Clock::Variable(_)) && Instant::now() >= self.next_check {
             self.next_check = Instant::now() + CLOCK_CHECK;
-            if self.speed(core)? != self.counts.clock {
+            // Nobody can ask a program in Stop, and it may go on as before.
+            if self
+                .speed(core)
+                .is_ok_and(|clock| clock != self.counts.clock)
+            {
                 self.begin(core)?;
             }
         }

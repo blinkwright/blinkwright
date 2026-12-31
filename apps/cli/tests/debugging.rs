@@ -14,7 +14,7 @@ use common::{Project, line_with};
 
 /// What `test-board` cannot try with the emulated chip and the demo. The others
 /// must pass.
-const NOT_EMULATED: [&str; 18] = [
+const NOT_EMULATED: [&str; 19] = [
     "accesses",
     "attach",
     "find-target",
@@ -29,6 +29,7 @@ const NOT_EMULATED: [&str; 18] = [
     "serial-reset",
     "start-breakpoint",
     "start-memory",
+    "stop",
     "swo",
     "swo-left",
     "threads",

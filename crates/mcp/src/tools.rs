@@ -3366,11 +3366,17 @@ fn record_variables(chip: &mut Chip, arguments: Value) -> Result<Value> {
         return Err("the program does not run, so nothing changes".into());
     }
     for expression in &expressions {
-        chip.ask(Evaluate {
+        let value = chip.try_to(Evaluate {
             expression: expression.clone(),
             frame: 0,
             format: Format::Automatic,
         })?;
+        // A program that is in Stop now can wake up later.
+        if let Err(failure) = value
+            && failure.code != Failure::ASLEEP
+        {
+            return Err(failure.message);
+        }
     }
     let watch = SetWatch {
         expressions: expressions.clone(),
@@ -3392,7 +3398,7 @@ fn describe_samples(expressions: &[String], samples: &[Sample]) -> Value {
         0.0
     };
     let round = |value: f64| (value * 1e4).round() / 1e4;
-    let mut variables = Vec::new();
+    let (mut variables, mut missing) = (Vec::new(), 0);
     for (index, expression) in expressions.iter().enumerate() {
         let values: Vec<(f64, f64)> = samples
             .iter()
@@ -3416,13 +3422,21 @@ fn describe_samples(expressions: &[String], samples: &[Sample]) -> Value {
             "changes": changes.count(),
             "points_time_value": points,
         }));
+        missing = missing.max(samples.len() - values.len());
     }
-    json!({
+    let mut result = json!({
         "samples": samples.len(),
         "seconds": round(span),
         "samples_per_second": rate.round(),
         "variables": variables,
-    })
+    });
+    if missing > 0 {
+        result["note"] = json!(format!(
+            "{missing} of the samples have no value. A variable cannot be read then, for example \
+             while the program of an STM32 is in Stop or Standby"
+        ));
+    }
+    result
 }
 
 fn measure_timing(chip: &mut Chip, arguments: Value) -> Result<Value> {
@@ -3980,5 +3994,6 @@ mod tests {
         assert_eq!(a["changes"], 2);
         assert!(a["points_time_value"].as_array().unwrap().len() <= MOST_POINTS);
         assert_eq!(result["variables"][1]["mean"], Value::Null);
+        assert!(result["note"].as_str().unwrap().starts_with("101 of"));
     }
 }

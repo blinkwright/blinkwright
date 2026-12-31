@@ -1413,9 +1413,16 @@ A Cortex-M3 or M4 writes through a buffer while the program goes on. If such a w
 
 ### Programs that sleep
 
-An STM32F2 or F4 switches its bus off while the core sleeps, and a debugger then reads wrong bytes without any error. Blinkwright therefore keeps the clock of DMA1 on while debugging, which keeps the bus on. The output says so, because a program that uses DMA1 must still switch this clock on itself. It does this without stopping the core, unless the bus is off already. An STM32C5 needs the same, with the clock of LPDMA1. It has no way to switch it on beside the running program, so Blinkwright halts the core once for a moment. The bit `DBG_SLEEP` is also set until the end of the session, so do not measure the current of a sleeping program while debugging.
+An STM32F2 or F4 switches its bus off while the core sleeps, and a debugger then reads wrong bytes without any error. Blinkwright therefore keeps the clock of DMA1 on while debugging, which keeps the bus on. The output says so, because a program that uses DMA1 must still switch this clock on itself. It does this without stopping the core, unless the bus is off already. An STM32C5 needs the same, with the clock of LPDMA1. It has no way to switch it on beside the running program, so Blinkwright halts the core once for a moment. The bit `DBG_SLEEP` is also set until the end of the session.
 
-In the Stop mode of an STM32F4, all clocks stand still, and debugging ends as soon as the program enters it. Turn on **Connect under reset** in the project settings, or write `under_reset = true` under `[debug]`, to reach such a chip again. The program then begins from its start.
+In Stop and Standby, an STM32 switches its debugger off. Blinkwright sets the bits of `DBGMCU_CR` that prevent this, as STM32CubeIDE does by default, and takes them back when you stop debugging. The [known problems](status.md#known-problems) tell which chips this was tried on, and [decision 60](decisions.md#60-stop-keeps-its-debugger-and-shows-no-values) why it works like this. What is different from a chip without a debugger:
+
+- The memory does not answer in Stop. Blinkwright shows `asleep in Stop` then, and no value. Live values come back when the program wakes up, or when you halt it. A halt works at any time, and the program goes on behind its `WFI` afterwards, as if an interrupt had come.
+- `SysTick` goes on in Stop, and its interrupt wakes the program. Switch it off before Stop, for example with `HAL_SuspendTick`.
+- The chip needs much more current, so measure it without a debugger.
+- In Standby, no program runs, so it cannot be halted. **Restart** starts it again.
+
+If a chip is in Stop before Blinkwright connects, it does not answer. Turn on **Connect under reset** in the project settings, or write `under_reset = true` under `[debug]`. The program then begins from its start. A J-Link resets such a chip by itself when it connects.
 
 ### Rules of breakpoints
 

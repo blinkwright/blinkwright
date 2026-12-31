@@ -122,9 +122,7 @@ fn stopped(at: u32, offset: usize, why: Error) -> Error {
 
 /// Writes the same bytes again and again.
 pub(crate) fn fill(core: &mut Core, address: u32, length: u32, bytes: &[u8]) -> Result<()> {
-    fill_with(address, length, bytes, |at, part| {
-        Ok(core.probe.write_memory(at, part)?)
-    })
+    fill_with(address, length, bytes, |at, part| core.store(at, part))
 }
 
 fn fill_with(
