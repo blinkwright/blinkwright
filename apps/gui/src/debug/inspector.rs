@@ -243,7 +243,7 @@ impl Inspector {
 
     /// Why the program stopped, if that needs words: a fault, or a variable
     /// that has changed.
-    fn explanation(&self, cx: &App) -> Option<impl IntoElement + use<>> {
+    fn explanation(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
         let stop = self.session.read(cx).stop()?;
         let crashed = stop.reason == Reason::Fault;
         if !crashed && stop.explanation.is_empty() {
@@ -259,6 +259,18 @@ impl Inspector {
                 .child(Icon::new(IconName::TriangleAlert).xsmall())
                 .child("The program crashed")
         });
+        let exact = stop.inexact.then(|| {
+            h_flex().pt_2().child(
+                Button::new("exact-line")
+                    .label("Find the exact line")
+                    .small()
+                    .outline()
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.session
+                            .update(cx, |session, cx| session.find_exact_line(cx));
+                    })),
+            )
+        });
         Some(
             v_flex()
                 .mx_4()
@@ -269,7 +281,8 @@ impl Inspector {
                 .bg(color.opacity(0.12))
                 .text_size(px(12.5))
                 .children(title)
-                .children(stop.explanation.clone()),
+                .children(stop.explanation.clone())
+                .children(exact),
         )
     }
 

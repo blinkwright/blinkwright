@@ -1035,7 +1035,7 @@ blinkwright run [--wait [--seconds <s>]]    With a time, fails if the program do
 blinkwright halt
 blinkwright step [over|into|out|instruction]
 blinkwright run-to <file>:<line> [--seconds <s>]
-blinkwright reset [--halt]
+blinkwright reset [--halt] [--exact]       Start again. --exact: see "The line of a crash"
 blinkwright break add <file>:<line>... [--if <condition>] [--skip <n>] [--print <text>]    Fails if a line has no code or the probe refuses it, and sets no breakpoint there
 blinkwright break data <expression> [--on change|write|read|any] [--if ...] [--skip ...] [--print ...]
 blinkwright break remove <file>:<line>|<variable>... | list | clear    `list` also tells how many places are free
@@ -1404,6 +1404,12 @@ In the window, it is under *Project settings → Build and start* once a J-Link 
 ### Who did what
 
 The window, the command line and assistants share one session. If somebody else halts or steps the program, the title bar of the window says so, for example *Halted by Claude Code*, and `blinkwright status` too. The tab *Build output* tells everything that others do to the chip. `blinkwright actions` and MCP `recent_actions` list the last 200 actions of all: run, halt, step, reset, writing the program, and changes of variables, memory, registers and breakpoints. An assistant has the name that its program gives. When it disconnects, the breakpoints that it has set go with it. Those of the window and the command line stay.
+
+### The line of a crash
+
+After a crash, the window, the command line and assistants show the function that crashed. The handler that runs since then is the first one of the call stack.
+
+A Cortex-M3 or M4 writes through a buffer while the program goes on. If such a write goes to a wrong address, the core notices it some instructions later, and the line shown is a later one. Blinkwright says so, and **Find the exact line** in the window, `blinkwright reset --exact` or MCP `control_program` with `reset_exact` starts the program again without this buffer. Repeat what led to the crash, and the next one names the line and the address. The program runs a little slower until the next reset, or until you stop debugging. The first versions of the Cortex-M3 cannot do this, and neither can a Cortex-M7 or M33, so there it is not offered.
 
 ### Programs that sleep
 

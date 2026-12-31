@@ -11,6 +11,7 @@ Do not write the program again and do not reset. If the chip still stands in the
 3. If the program sits in the endless loop of a fault handler, `blinkwright halt` first. [`control_program`]
 4. `blinkwright stack` and `blinkwright locals --frame 1` show the functions that led there and their variables. [`read_stack`]
 5. `blinkwright state save crash.bwstate` keeps everything in a file, so that it can be looked at later without the chip. [`save_state`]
+6. If the reason says "some instructions earlier", the line is a later one. Only now, `blinkwright reset --exact` starts the program again: repeat what led to the crash, and the next one names the exact line and address. Only for a Cortex-M3 or M4. The action over MCP is "reset_exact". [`control_program`]
 
 ## Then: the usual reasons
 

@@ -461,7 +461,7 @@ fn is_arm(connection: &Connection) -> bool {
 
 impl Test<'_> {
     /// Whether the program has a variable with this name.
-    fn has(&self, name: &str) -> Result<bool, String> {
+    pub(super) fn has(&self, name: &str) -> Result<bool, String> {
         let statics = self.session.call(ListStatics {})?;
         Ok(statics.iter().any(|one| one.name == name))
     }

@@ -232,6 +232,8 @@ impl Session {
             location: Some(place),
             core: None,
             explanation: Vec::new(),
+            frame: 0,
+            inexact: false,
             by: None,
         });
         cx.notify();
@@ -263,7 +265,7 @@ impl Session {
     /// Where the chosen function is now.
     pub fn place(&self) -> Option<&api::Location> {
         let stop = self.stop()?;
-        if self.frame == 0 {
+        if self.frame == stop.frame {
             // Known before the list of active functions arrives.
             return stop.location.as_ref();
         }
@@ -629,9 +631,10 @@ impl Session {
     /// Reads what the user can see only while the program stands still.
     fn halted(&mut self, cx: &mut Context<Self>) {
         let chosen = self.next_frame.take();
-        self.frame = chosen.unwrap_or(0);
-        // Only the stack tells where an outer function stands.
-        let is_outer = self.frame > 0;
+        let first = self.stop().map_or(0, |stop| stop.frame);
+        self.frame = chosen.unwrap_or(first);
+        // Only the stack tells where another function stands.
+        let is_outer = self.frame != first;
         self.ask(
             GetStack {},
             move |this, result, cx| {
@@ -1081,7 +1084,15 @@ impl Session {
 
     /// Starts the program again and waits at its first instruction.
     pub fn restart(&mut self, cx: &mut Context<Self>) {
-        self.tell(Reset { halt: true }, cx);
+        let (halt, exact) = (true, false);
+        self.tell(Reset { halt, exact }, cx);
+    }
+
+    /// Runs the program from its start, so that its next crash at a wrong write
+    /// names its own line.
+    pub fn find_exact_line(&mut self, cx: &mut Context<Self>) {
+        let (halt, exact) = (false, true);
+        self.tell(Reset { halt, exact }, cx);
     }
 
     /// Changes a variable, or a register such as `$r0`.

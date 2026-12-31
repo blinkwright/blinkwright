@@ -2367,8 +2367,8 @@ impl Session {
                 let state = self.wait_for_stop(limit)?;
                 self.show(&state, output::state);
             }
-            Command::Reset { halt } => {
-                let state = self.call(Reset { halt })?;
+            Command::Reset { halt, exact } => {
+                let state = self.call(Reset { halt, exact })?;
                 self.show(&state, output::state);
             }
             Command::Break(command) => self.breakpoints(command)?,

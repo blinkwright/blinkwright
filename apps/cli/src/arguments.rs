@@ -553,6 +553,10 @@ pub enum Command {
         /// Wait before the first instruction
         #[arg(long)]
         halt: bool,
+        /// Name the exact line if the program crashes at a wrong write. It runs a little
+        /// slower until the next reset. Only for a Cortex-M3 or M4
+        #[arg(long)]
+        exact: bool,
     },
 
     /// Stop or print at lines, and when variables change

@@ -2389,7 +2389,10 @@ chip = "STM32F401RE"
 probe = "ST-LINK/V2-1, ST-LINK/V2-1, firmware J48"
 speed_khz = 4000
 voltage_mv = 3249
-passed = ["sleep"]
+passed = ["sleep", "serial"]
+
+[result.failed]
+crash = "the fault is explained, but the window opens its handler, and the call stack names a line some instructions after the wrong one"
 
 [[result]]
 setup = "nrf52-jlink"

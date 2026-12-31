@@ -119,6 +119,9 @@ pub(crate) fn describe(call: &Call) -> Option<String> {
             let file = request.file.file_name().unwrap_or_default();
             format!("ran to {}:{}", short(&file.to_string_lossy()), request.line)
         }
+        Call::Reset(request) if request.exact => {
+            "reset the chip, to find the exact line of a crash".into()
+        }
         Call::Reset(_) => "reset the chip".into(),
         Call::SetOptionBytes(request) => {
             let changes = request.changes.iter();

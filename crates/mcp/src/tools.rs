@@ -2736,11 +2736,14 @@ const TOOLS: &[Tool] = &[
                     "type": "string",
                     "enum": [
                         "run", "halt", "step_over", "step_into", "step_out", "step_instruction",
-                        "reset", "reset_and_halt",
+                        "reset", "reset_and_halt", "reset_exact",
                     ],
+                    "description": "`reset_exact` starts the program again after a crash with \
+                        `inexact`: repeat what led to it, and the next one names the exact line. \
+                        The program runs a little slower until the next reset",
                 },
                 "seconds": seconds(
-                    "After `run` or `reset`: wait so long for the program to stop, 0 without this"
+                    "After `run`, `reset` or `reset_exact`: wait so long for the program to stop, 0 without this"
                 ),
             })
         },
@@ -3807,11 +3810,19 @@ fn control(chip: &mut Chip, arguments: Value) -> Result<Value> {
     chip.forget_states()?;
     let step = match action.as_str() {
         "halt" => return to_json(&chip.ask(Pause {})?),
-        "reset_and_halt" => return to_json(&chip.ask(Reset { halt: true })?),
-        "run" | "reset" => {
+        "reset_and_halt" => {
+            return to_json(&chip.ask(Reset {
+                halt: true,
+                exact: false,
+            })?);
+        }
+        "run" | "reset" | "reset_exact" => {
             let state = match action.as_str() {
                 "run" => chip.ask(Run {})?,
-                _ => chip.ask(Reset { halt: false })?,
+                reset => chip.ask(Reset {
+                    halt: false,
+                    exact: reset == "reset_exact",
+                })?,
             };
             if wait.is_zero() {
                 return to_json(&state);

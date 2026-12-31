@@ -556,16 +556,22 @@ fn breakpoint(test: &mut Test) -> Result<Outcome, String> {
         let states = set.iter().map(output::breakpoint);
         return Err(states.collect::<Vec<_>>().join(", "));
     }
-    let result = test.session.call(Reset { halt: true }).and_then(|_| {
-        test.session.forget_events();
-        test.session.call(Run {})?;
-        let stop = test.wait()?;
-        test.session.forget_events();
-        test.session.call(Step {
-            kind: StepKind::Instruction,
-        })?;
-        Ok((stop, test.wait()?))
-    });
+    let result = test
+        .session
+        .call(Reset {
+            halt: true,
+            exact: false,
+        })
+        .and_then(|_| {
+            test.session.forget_events();
+            test.session.call(Run {})?;
+            let stop = test.wait()?;
+            test.session.forget_events();
+            test.session.call(Step {
+                kind: StepKind::Instruction,
+            })?;
+            Ok((stop, test.wait()?))
+        });
     test.session.set_lines(&file, Vec::new())?;
     let (stop, next) = result?;
     let found = stop.location.as_ref().map(|place| place.line);
@@ -829,7 +835,10 @@ fn many_breakpoints(test: &mut Test) -> Result<Outcome, String> {
     let (address, length) = (stop.address & !3, 512);
     test.halted()?;
     let program = test.read(address, length)?;
-    test.session.call(Reset { halt: true })?;
+    test.session.call(Reset {
+        halt: true,
+        exact: false,
+    })?;
     let wanted = lines.iter().map(|line| (*line).into()).collect();
     let set = test.session.set_lines(&start.file, wanted)?;
     let refused = set.iter().find_map(|one| match &one.state {
@@ -1350,8 +1359,8 @@ fn restart_until(test: &Test, restart: u32, location: &Location) -> Result<Strin
     Ok(place(&stop))
 }
 
-/// Lets the program run where no code is. It is broken after that, until the
-/// next check resets it.
+/// Lets the program run where no code is, and then write where nothing is. It is
+/// broken after that, until the next check resets it.
 fn fault(test: &mut Test) -> Result<Outcome, String> {
     // Writing the flash can switch off what stops the core at a crash.
     test.session.call(Disconnect {})?;
@@ -1371,11 +1380,73 @@ fn fault(test: &mut Test) -> Result<Outcome, String> {
     if stop.explanation.is_empty() {
         return Err("the reason was not found".into());
     }
-    Ok(Outcome::Passed(stop.explanation.join(", ")))
+    let mut told = stop.explanation;
+    told.extend(wrong_write(test)?);
+    Ok(Outcome::Passed(told.join(", ")))
+}
+
+/// The programs of `firmware/boards` write to a wrong address when this variable
+/// is set. The stop must name their line and not the handler, and the exact one
+/// where the core can find it.
+fn wrong_write(test: &mut Test) -> Result<Option<String>, String> {
+    const WISH: &str = "crash_now";
+    /// The functions that do nothing else.
+    const CULPRITS: [&str; 2] = ["crash", "write_to"];
+    if !test.has(WISH)? {
+        return Ok(None);
+    }
+    let crash = |exact: bool| {
+        test.session.call(Reset { halt: true, exact })?;
+        // The start of the program clears the variable.
+        test.run_on()?;
+        test.halted()?;
+        test.session.call(Assign {
+            expression: WISH.into(),
+            value: "1".into(),
+            frame: 0,
+        })?;
+        test.session.forget_events();
+        test.session.call(Run {})?;
+        let stop = test.wait()?;
+        let at = place(&stop);
+        if stop.reason != Reason::Fault || stop.explanation.is_empty() {
+            return Err(format!("a wrong write did not explain itself at {at}"));
+        }
+        let stack = test.session.call(GetStack {})?;
+        let shown = stack.get(stop.frame).map(|one| &one.function);
+        if shown != stop.function.as_ref() {
+            return Err(format!("{at} is not function {} of the stack", stop.frame));
+        }
+        let file = stop.location.as_ref().map(|one| one.file.as_path());
+        if !file.is_some_and(|file| file.ends_with("main.c")) {
+            return Err(format!("a wrong write led to {at}, not to its function"));
+        }
+        let culprit = stop.function.as_deref().unwrap_or_default();
+        Ok((CULPRITS.contains(&culprit), at, stop))
+    };
+    let (is_exact, first, stop) = crash(false)?;
+    if is_exact {
+        return Ok(Some(format!("exactly {first}")));
+    }
+    if !stop.inexact {
+        // Such as a Cortex-M7, which has no way to find it.
+        let is_told = stop.explanation.iter().any(|why| why.contains("earlier"));
+        let told = is_told.then(|| Some(format!("after the line, {first}")));
+        return told.ok_or_else(|| format!("{first} was called the line of a wrong write"));
+    }
+    match crash(true)? {
+        (true, exact, stop) if !stop.inexact => Ok(Some(format!("exactly {exact}, not {first}"))),
+        (_, at, _) => Err(format!(
+            "without the write buffer the crash is still at {at}"
+        )),
+    }
 }
 
 fn reset(test: &mut Test) -> Result<Outcome, String> {
-    test.session.call(Reset { halt: true })?;
+    test.session.call(Reset {
+        halt: true,
+        exact: false,
+    })?;
     let stop = test.halted()?;
     test.run_on()?;
     Ok(Outcome::Passed(format!("halted in {}", place(&stop))))
@@ -1403,7 +1474,10 @@ fn start_breakpoint(test: &mut Test) -> Result<Outcome, String> {
     };
     let mut stops = 0;
     let result = (0..ROUNDS).try_for_each(|_| {
-        test.session.call(Reset { halt: true })?;
+        test.session.call(Reset {
+            halt: true,
+            exact: false,
+        })?;
         test.session.forget_events();
         test.session.call(Run {})?;
         if let State::Halted(stop) = test.session.wait_for_stop(Some(STEP_TIME))? {
@@ -1438,7 +1512,10 @@ fn start_memory(test: &mut Test) -> Result<Outcome, String> {
     let (address, length) = (start.address & !3, test.code.len() as u32);
     let (mut reads, mut wrong, mut crashes) = (0, 0, 0);
     for _ in 0..ROUNDS {
-        test.session.call(Reset { halt: false })?;
+        test.session.call(Reset {
+            halt: false,
+            exact: false,
+        })?;
         let begin = Instant::now();
         while begin.elapsed() < WHILE {
             reads += 1;
@@ -1489,7 +1566,10 @@ fn attach(test: &mut Test) -> Result<Outcome, String> {
     // A second core reads the flash while the first one starts and switches it
     // off. That must not stay in a cache. A connection that wrote the program
     // does not show it, because SEGGER's library answers from what it wrote.
-    test.session.call(Reset { halt: true })?;
+    test.session.call(Reset {
+        halt: true,
+        exact: false,
+    })?;
     test.halted()?;
     test.run_on()?;
     verify(test).map_err(|error| format!("after a restart, {error}"))?;
@@ -1643,7 +1723,10 @@ fn attach_memory(test: &mut Test) -> Result<Outcome, String> {
     let (mut rounds, mut wrong) = (0, 0);
     while rounds < ROUNDS && begin.elapsed() < STEP_TIME {
         // This also puts the clocks back that the debugger has changed.
-        test.session.call(Reset { halt: true })?;
+        test.session.call(Reset {
+            halt: true,
+            exact: false,
+        })?;
         test.session.call(Disconnect {})?;
         test.session.call(Connect { program: false })?;
         for _ in 0..READS {

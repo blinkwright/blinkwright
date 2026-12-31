@@ -573,7 +573,10 @@ fn a_saved_state_shows_the_same_without_the_chip() {
         debugger.fails(Step {
             kind: StepKind::Over,
         }),
-        debugger.fails(Reset { halt: true }),
+        debugger.fails(Reset {
+            halt: true,
+            exact: false,
+        }),
         debugger.fails(Assign {
             expression: "ticks_ms".into(),
             value: "1".into(),
@@ -657,6 +660,34 @@ fn shows_text_from_the_program() {
     assert_eq!(why, "the program has no RTT input");
 }
 
+/// The window opened the handler of the crash, which nobody looks for.
+#[test]
+fn a_crash_names_the_line_of_the_program() {
+    let Some(debugger) = Debugger::new() else {
+        return;
+    };
+    let line = debugger.line("main.c", "motor_step(&motor");
+    debugger.set("main.c", &[line]);
+    debugger.start();
+    debugger.call(Run {});
+    debugger.stop();
+    debugger.call(Assign {
+        expression: "$pc".into(),
+        value: "0xF0000000".into(),
+        frame: 0,
+    });
+    debugger.call(Run {});
+    let stop = debugger.stop();
+    assert_eq!(stop.reason, Reason::Fault);
+    let stack = debugger.call(GetStack {});
+    assert!(stop.frame > 0, "{stack:?}");
+    assert_eq!(Some(&stack[stop.frame].function), stop.function.as_ref());
+    assert_eq!(stack[stop.frame].location, stop.location);
+    assert!(stop.location.is_some() && !stop.inexact);
+    // Whoever goes on from there stands in the handler.
+    assert_eq!(debugger.step(StepKind::Instruction).frame, 0);
+}
+
 #[test]
 fn starts_again_and_disconnects() {
     let Some(debugger) = Debugger::new() else {
@@ -666,11 +697,17 @@ fn starts_again_and_disconnects() {
     debugger.start();
     let status = debugger.call(GetStatus {});
     assert_eq!(status.connection.unwrap().core, "Cortex-M4");
-    let State::Halted(stop) = debugger.call(Reset { halt: true }) else {
+    let State::Halted(stop) = debugger.call(Reset {
+        halt: true,
+        exact: false,
+    }) else {
         panic!("not halted");
     };
     assert_eq!(stop.function.as_deref(), Some("Reset_Handler"));
-    debugger.call(Reset { halt: false });
+    debugger.call(Reset {
+        halt: false,
+        exact: false,
+    });
     assert_eq!(debugger.call(GetStatus {}).state, State::Running);
     debugger.call(Disconnect {});
     let status = debugger.call(GetStatus {});

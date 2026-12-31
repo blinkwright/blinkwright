@@ -4041,6 +4041,37 @@ fn an_error_stays_until_the_next_attempt_works(cx: &mut TestAppContext) {
     assert_eq!(tell(SessionEvent::Place, &mut cx), 0);
 }
 
+/// The first function of the stack is the handler, which nobody looks for.
+#[gpui_kit::test]
+fn a_crash_opens_the_function_that_crashed(cx: &mut TestAppContext) {
+    let project = Project::new("crash-line");
+    let (workbench, mut cx) = open(&project, cx);
+    let session = workbench.read_with(&cx, |w, _| w.session.clone());
+    let place = api::Location {
+        file: project.0.join("firmware/demo/src/main.c"),
+        line: 3,
+    };
+    let stop = api::Stop {
+        reason: api::Reason::Fault,
+        address: 0x0800_0100,
+        function: Some("crash".into()),
+        location: Some(place.clone()),
+        core: None,
+        explanation: vec!["Access to an address where nothing answers".into()],
+        frame: 1,
+        inexact: true,
+        by: None,
+    };
+    session.update(&mut cx, |session, cx| {
+        session.receive(api::Event::State(api::State::Halted(stop)), cx);
+        assert_eq!((session.frame(), session.place()), (1, Some(&place)));
+        // The handler is one click away.
+        session.choose_frame(0, cx);
+        assert_eq!(session.frame(), 0);
+        assert_ne!(session.place(), Some(&place));
+    });
+}
+
 /// Somebody pulled the cable. The debugger ended, and only a line under the
 /// output of the compiler told why.
 #[gpui_kit::test]

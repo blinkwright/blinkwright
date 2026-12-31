@@ -213,7 +213,10 @@ impl Test<'_> {
         self.session.set_lines(&file, vec![line.into()])?;
         let result = self
             .session
-            .call(Reset { halt: true })
+            .call(Reset {
+                halt: true,
+                exact: false,
+            })
             .and_then(|_| self.run_to_breakpoint());
         self.session.set_lines(&file, Vec::new())?;
         result

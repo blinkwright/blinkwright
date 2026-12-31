@@ -619,6 +619,12 @@ fn stopped(stop: &Stop) -> String {
     for line in &stop.explanation {
         write!(text, "\n  {line}").ok();
     }
+    if stop.inexact {
+        text.push_str(
+            "\n  The write that failed is before this line. `blinkwright reset --exact` starts the \
+             program again, and its next crash names the exact line",
+        );
+    }
     text
 }
 

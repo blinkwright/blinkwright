@@ -315,6 +315,11 @@ requests! {
         /// Waits before the first instruction.
         #[serde(default)]
         halt: bool,
+        /// Until the next reset, each write ends before the next instruction
+        /// begins, so that a crash names the exact line. The program runs a
+        /// little slower. Only a Cortex-M3 or M4 can do it.
+        #[serde(default)]
+        exact: bool,
     } -> State;
 
     /// Replaces all breakpoints of a file.

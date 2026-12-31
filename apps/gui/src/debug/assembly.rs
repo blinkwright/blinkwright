@@ -103,7 +103,7 @@ impl AssemblyView {
         let session = self.session.read(cx);
         let stop = session.stop()?;
         Some(match session.frame() {
-            0 => stop.address,
+            frame if frame == stop.frame => stop.address,
             frame => session.frames.get(frame)?.address,
         })
     }

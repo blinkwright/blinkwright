@@ -23,6 +23,8 @@ volatile int32_t average;
 /* Set it to 1 with the debugger, which then gets a text. Without a debugger,
  * the core would crash there. */
 volatile uint32_t semihosting_now;
+/* Set it to 1 with the debugger, and the program crashes in `crash`. */
+volatile uint32_t crash_now;
 
 #define TIMER_HZ 5000u
 
@@ -111,6 +113,12 @@ __attribute__((noinline)) static int32_t smooth(int32_t old, int32_t value)
     return old;
 }
 
+/* Nothing answers there. A Cortex-M3 or M4 notices it only later. */
+__attribute__((noinline)) static void crash(void)
+{
+    *(volatile uint32_t *)0xFFFFFFF0u = 1u;
+}
+
 int main(void)
 {
     uint32_t done = 0;
@@ -132,6 +140,9 @@ int main(void)
         if (semihosting_now != 0u) {
             semihosting_now = 0u;
             semihost("through the debugger\n");
+        }
+        if (crash_now != 0u) {
+            crash();
         }
         if (ticks_ms != done) {
             done = ticks_ms;

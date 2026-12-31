@@ -49,7 +49,7 @@ impl Worker {
         // The chip was reset, even if something went wrong.
         let state = self.control(|session, program| {
             session.catch_faults(program)?;
-            session.reset(program)
+            session.reset(program, false)
         });
         let breakpoints = self.apply_breakpoints();
         let watchpoints = self.apply_watchpoints();

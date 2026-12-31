@@ -6,6 +6,11 @@ use symbols::{Context, register};
 use crate::{Result, core::Core};
 
 const VTOR: u32 = 0xE000_ED08;
+const CPUID: u32 = 0xE000_ED00;
+/// Special settings of the core, different in each.
+const ACTLR: u32 = 0xE000_E008;
+/// `DISDEFWBUF`.
+const NO_WRITE_BUFFER: u32 = 1 << 1;
 const CFSR: u32 = 0xE000_ED28;
 const HFSR: u32 = 0xE000_ED2C;
 const MMFAR: u32 = 0xE000_ED34;
@@ -41,14 +46,60 @@ pub(crate) fn explain(core: &mut Core, crashed: bool) -> Result<Vec<String>> {
     Ok(reasons)
 }
 
+/// The function that crashed, which is what the user looks for. The handler has
+/// been called since then.
+pub(crate) fn crashed(frames: &[symbols::Frame]) -> Option<usize> {
+    let first = frames.iter().position(symbols::Frame::was_interrupted)?;
+    // A jump to a wrong address leaves a place without a name.
+    let is_known = |frame: &symbols::Frame| frame.location.is_some();
+    Some(first + frames[first..].iter().position(is_known)?)
+}
+
+/// Whether the crash comes from an earlier write, and the core can stop at the
+/// next one itself, see [`write_at_once`].
+pub(crate) fn is_inexact(core: &mut Core) -> Result<bool> {
+    const IMPRECISE: u32 = 1 << 10;
+    if core.architecture != Architecture::Arm {
+        return Ok(false);
+    }
+    Ok(core.word(CFSR)? & IMPRECISE != 0
+        && core.word(ACTLR)? & NO_WRITE_BUFFER == 0
+        && can_write_at_once(core)?)
+}
+
+/// The bit has no meaning in other cores, and the first versions of the
+/// Cortex-M3 do not have it, so the core must show that it keeps it.
+pub(crate) fn can_write_at_once(core: &mut Core) -> Result<bool> {
+    const CORTEX_M3: u32 = 0xC23;
+    const CORTEX_M4: u32 = 0xC24;
+    if core.architecture != Architecture::Arm {
+        return Ok(false);
+    }
+    let part = core.word(CPUID)? >> 4 & 0xFFF;
+    if ![CORTEX_M3, CORTEX_M4].contains(&part) {
+        return Ok(false);
+    }
+    let before = core.word(ACTLR)?;
+    write_at_once(core, true)?;
+    let is_on = core.word(ACTLR)? & NO_WRITE_BUFFER != 0;
+    core.probe.write_memory(ACTLR, &before.to_le_bytes())?;
+    Ok(is_on)
+}
+
+/// Usually a write waits in a buffer while the program goes on. If it fails, the
+/// core stops some instructions later and does not know the address. Without the
+/// buffer it stops at the write. A reset switches the buffer on again.
+pub(crate) fn write_at_once(core: &mut Core, on: bool) -> Result<()> {
+    let others = core.word(ACTLR)? & !NO_WRITE_BUFFER;
+    let bit = if on { NO_WRITE_BUFFER } else { 0 };
+    let value = (others | bit).to_le_bytes();
+    Ok(core.probe.write_memory(ACTLR, &value)?)
+}
+
 /// Where the program was when it crashed, if its own handler has already
 /// cleared the reason. That is so only with the monitor, see `radio.rs`.
 pub(crate) fn place(frames: &[symbols::Frame]) -> Option<String> {
-    let crashed = frames.iter().position(symbols::Frame::was_interrupted)?;
-    // A jump to a wrong address leaves a place without a name.
-    let known = frames[crashed..]
-        .iter()
-        .find(|frame| frame.location.is_some())?;
+    let known = &frames[crashed(frames)?];
     let line = known.location.as_ref()?;
     let file = std::path::Path::new(&line.file);
     let name = file.file_name().unwrap_or_default().to_string_lossy();

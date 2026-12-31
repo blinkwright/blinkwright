@@ -100,6 +100,8 @@ pub(crate) struct Session {
     painted: Option<Painted>,
     /// Whether the user knows that the radio stops at a breakpoint.
     told_of_radio: bool,
+    /// The program was started without the write buffer of the core.
+    is_exact: bool,
 }
 
 /// A thread that waits, while the core belongs to another one.
@@ -117,6 +119,10 @@ impl Drop for Session {
     fn drop(&mut self) {
         if self.core.probe.is_connected() {
             self.stop_timing().ok();
+            if self.is_exact {
+                // The program goes on, at its usual speed.
+                fault::write_at_once(&mut self.core, false).ok();
+            }
         }
     }
 }
@@ -206,6 +212,7 @@ impl Session {
             received: None,
             painted: None,
             told_of_radio: false,
+            is_exact: false,
         })
     }
 
@@ -514,13 +521,24 @@ impl Session {
         self.look(program, Reason::Request).ok();
     }
 
-    /// Starts the program again and waits before its first instruction.
-    pub fn reset(&mut self, program: &Program) -> Result<()> {
+    /// Starts the program again and waits before its first instruction. `exact`
+    /// is explained at [`fault::write_at_once`].
+    pub fn reset(&mut self, program: &Program, exact: bool) -> Result<()> {
+        if exact && !fault::can_write_at_once(&mut self.core)? {
+            return error(
+                "this chip cannot look for the exact line of a crash, only one with a Cortex-M3 \
+                 or M4 can. Start the program again without this",
+            );
+        }
         self.goal = None;
         self.hits.clear();
         self.stops.clear();
         self.core.probe.reset_and_halt()?;
         self.core.moved(true);
+        self.is_exact = exact;
+        if exact {
+            fault::write_at_once(&mut self.core, true)?;
+        }
         if let Some(receiver) = &mut self.receiver {
             receiver.begin(&mut self.core)?;
         }
@@ -633,7 +651,16 @@ impl Session {
             explanation.extend(fault::place(self.frames(program)?));
         }
         self.tell_of_radio(&mut explanation, reason);
-        let frame = self.frames(program)?.first();
+        let reason = match reason {
+            Reason::Breakpoint if faulty => Reason::Fault,
+            _ => reason,
+        };
+        // The other cores show the place of the crash as the first function.
+        let has_handler = reason == Reason::Fault && self.core.architecture == Architecture::Arm;
+        let frames = self.frames(program)?;
+        let chosen = has_handler.then(|| fault::crashed(frames)).flatten();
+        let chosen = chosen.unwrap_or(0);
+        let frame = frames.get(chosen);
         let (address, function, location) = match frame {
             Some(frame) => {
                 let place = (Some(frame.function.clone()), frame.location.clone());
@@ -642,16 +669,14 @@ impl Session {
             None => (pc, None, None),
         };
         self.state = State::Halted(Stop {
-            reason: if !faulty || reason != Reason::Breakpoint {
-                reason
-            } else {
-                Reason::Fault
-            },
+            reason,
             address,
             function,
             location,
             core: self.shown_core(),
             explanation,
+            frame: chosen,
+            inexact: has_handler && fault::is_inexact(&mut self.core).unwrap_or(false),
             by: None,
         });
         Ok(())
@@ -861,6 +886,8 @@ impl Session {
             stop.address = first.address;
             stop.function = Some(first.function.clone());
             stop.location = first.location.clone();
+            stop.frame = 0;
+            stop.inexact = false;
             self.selected = Some(Selected {
                 id,
                 frames,

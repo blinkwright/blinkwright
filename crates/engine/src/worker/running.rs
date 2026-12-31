@@ -36,9 +36,9 @@ impl Worker {
         self.control(|session, program| session.run_to_line(program, &place.file, place.line))
     }
 
-    pub(super) fn reset(&mut self, halt: bool) -> Result<State> {
+    pub(super) fn reset(&mut self, halt: bool, exact: bool) -> Result<State> {
         self.control(|session, program| {
-            session.reset(program)?;
+            session.reset(program, exact)?;
             if halt { Ok(()) } else { session.run(program) }
         })
     }

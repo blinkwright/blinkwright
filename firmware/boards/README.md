@@ -1,6 +1,6 @@
 # Firmware for real boards
 
-One small program for the [tests on real boards](../../docs/hardware.md): two interrupts, a busy function, sleep, a serial port, text over SWO and RTT, and variables that change. Set `semihosting_now` to 1 with the debugger, and the program prints through it too. `common` has the code, and each folder is a project for one board.
+One small program for the [tests on real boards](../../docs/hardware.md): two interrupts, a busy function, sleep, a serial port, text over SWO and RTT, and variables that change. Set `semihosting_now` to 1 with the debugger, and the program prints through it too. Set `crash_now`, and it writes to a wrong address. `common` has the code, and each folder is a project for one board.
 
 | Folder | Board |
 | --- | --- |

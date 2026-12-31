@@ -122,7 +122,7 @@ impl Worker {
             Call::Pause(request) => reply(&request, &self.control(Session::halt)?),
             Call::Step(request) => reply(&request, &self.step(request.kind)?),
             Call::RunTo(request) => reply(&request, &self.run_to(&request)?),
-            Call::Reset(request) => reply(&request, &self.reset(request.halt)?),
+            Call::Reset(request) => reply(&request, &self.reset(request.halt, request.exact)?),
             Call::GetStack(request) => {
                 let (session, program) = self.session()?;
                 reply(&request, &session.stack(program)?)

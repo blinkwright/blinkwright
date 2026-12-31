@@ -184,6 +184,15 @@ pub struct Stop {
     /// Why a fault happened, or what a watched variable did, in words.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub explanation: Vec<String>,
+    /// Which function of the stack to look at first. The function, the address
+    /// and the line here are its. After a crash it is the one that crashed, and
+    /// the handler is before it.
+    #[serde(default, skip_serializing_if = "is_innermost")]
+    pub frame: usize,
+    /// The crash came from a write some instructions before this line. `reset`
+    /// with `exact` lets the next one stop at its own line.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub inexact: bool,
     /// Who halted, stepped or started the program. Missing if it stopped by
     /// itself, such as at a breakpoint.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -229,6 +238,10 @@ pub struct Rule {
     /// Prints this and goes on, for example `speed {motor.speed_rpm}`.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub message: String,
+}
+
+fn is_innermost(frame: &usize) -> bool {
+    *frame == 0
 }
 
 fn is_zero(number: &u32) -> bool {
