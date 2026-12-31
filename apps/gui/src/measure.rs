@@ -1533,8 +1533,14 @@ pub fn start(workbench: &Entity<Workbench>, window: &mut Window, cx: &mut App) {
                 wait(cx, SETTLE * 2).await;
                 picture(name, cx).await?;
                 if page == Page::Assistants {
-                    // The level with the longest description.
-                    click(MouseButton::Left, point(px(1130.), px(539.)), cx)?;
+                    // The level with the longest description. Only a Mac has the
+                    // line about the command in terminals above it.
+                    let y = if cfg!(target_os = "macos") {
+                        539.
+                    } else {
+                        441.
+                    };
+                    click(MouseButton::Left, point(px(1130.), px(y)), cx)?;
                     picture("settings-assistants-change", cx).await?;
                 }
                 cx.update(|window, cx| window.close_dialog(cx))?;

@@ -6,7 +6,7 @@ Blinkwright is a development preview. This page tells what was tried, what comes
 
 All checks of `blinkwright test-board` that suit the board passed. One of them often fails with the ESP32-C6: connected again at once after a restart, Blinkwright sometimes cannot read its flash for some seconds. The [known problems](#chips-and-probes) tell more.
 
-Fifteen checks are new: from `steps` to `saved-state` in [hardware.md](hardware.md), as far as the older results there lack them. They ran on every board of this table, each with the first probe that stands there, and on the emulated chip. `find-target` came last, and ran only on the STM32F746G-DISCO, the NUCLEO-F401RE, the NUCLEO-C5A3ZG, the NUCLEO-F031K6, the nRF52-DK, the nRF54L15-DK and the Raspberry Pi Pico.
+Fifteen checks are new: from `steps` to `saved-state` in [hardware.md](hardware.md), as far as the older results there lack them. They ran on every board of this table, each with the first probe that stands there, and on the emulated chip. `find-target` came last, and ran only on the STM32F746G-DISCO, the NUCLEO-F401RE, the NUCLEO-C5A3ZG, the NUCLEO-F031K6, the nRF52-DK, the nRF54L15-DK, the ESP32-C6 Feather and the Raspberry Pi Pico.
 
 | Board | Probe | Also tried |
 | --- | --- | --- |
@@ -76,10 +76,10 @@ Ubuntu 24.04 with GNOME, **only in a virtual machine**. A real computer with Lin
 
 On a Raspberry Pi 4 with 2 GB and Raspberry Pi OS, made from Debian 13:
 
-- The package installs and its window opens with the graphics card of the Pi. A new project was created, built and debugged with the emulated chip. The window took about 180 MB of memory. It needs 960 × 600 points, more than a small touch screen of 800 × 480 has.
+- The package installs and its window opens with the graphics card of the Pi. A new project was created, built and debugged with the emulated chip. A step inside an interrupt of this chip takes about 0.1 s, with QEMU 10.0.13. The window took about 180 MB of memory. It needs 960 × 600 points, more than a small touch screen of 800 × 480 has.
 - Blinkwright installed the Arm GNU compiler, CMake, Ninja and clangd, this one with its button and the password.
 - STM32CubeProgrammer 2.24.0 of ST and the J-Link software 10.16 for Linux on Arm are found and work.
-- A NUCLEO-F401RE and an nRF54L15-DK, also both at once. The Live Watch got about 1000 samples in a second.
+- A NUCLEO-F401RE and an nRF54L15-DK, also both at once. The Live Watch got about 1000 samples in a second. An nRF52-DK passed the checks of `test-board` too.
 - Blinkwright installed the nRF Connect SDK 3.4.3, ESP-IDF, the Pico SDK and LLVM. The program for the nRF54L15-DK was built there, in about two and a half minutes the first time, and passed the checks of `test-board`.
 - The program for an Adafruit ESP32-C6 Feather was built with ESP-IDF 6.1.1, in about eight minutes the first time, and passed the checks of `test-board` over the USB of the chip.
 - A new project for the Raspberry Pi Pico was built in 14 seconds, written over USB without a button, and its text was read over the serial port. With an external J-Link, the Pico passed the checks of `test-board`, with both cores.
@@ -142,7 +142,6 @@ The [roadmap](roadmap.md) has the work that is left, step by step. The nearest:
 
 - [**New Window**](commands.md#opening-a-project) was tried with two boards only on macOS. On Windows and Linux, Blinkwright was started twice instead.
 - On Windows and Linux, a folder dropped on the icon starts Blinkwright once more. That one does not know what the others have open, so the same project can be open twice.
-- Up to 0.6.0, a step to the next line inside an interrupt of the emulated chip could take many seconds or give up on a slow computer such as a Raspberry Pi. The clock of an emulated Arm chip now stands still between two steps. This was not yet tried on a Raspberry Pi.
 - There is no description of the registers of an STM32MP and an STM32WB5M to [download](decisions.md#54-descriptions-of-the-registers-of-st). Name an SVD file in the project settings.
 - QEMU before version 10 loses what the debugger writes to a peripheral, so Blinkwright refuses it for Arm chips.
 - On a Mac with Apple Silicon, QEMU 10.2.2 and 11.0.0 stop for good at the first data breakpoint. Install 11.1 or later.

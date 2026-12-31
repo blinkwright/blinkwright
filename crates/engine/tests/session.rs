@@ -697,6 +697,12 @@ fn starts_again_and_disconnects() {
     debugger.start();
     let status = debugger.call(GetStatus {});
     assert_eq!(status.connection.unwrap().core, "Cortex-M4");
+    // It is one of the cores that can find the line, but only emulated.
+    let why = debugger.fails(Reset {
+        halt: true,
+        exact: true,
+    });
+    assert!(why.contains("emulated"), "{why}");
     let State::Halted(stop) = debugger.call(Reset {
         halt: true,
         exact: false,

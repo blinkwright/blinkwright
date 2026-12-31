@@ -70,13 +70,7 @@ pub(crate) fn is_inexact(core: &mut Core) -> Result<bool> {
 /// The bit has no meaning in other cores, and the first versions of the
 /// Cortex-M3 do not have it, so the core must show that it keeps it.
 pub(crate) fn can_write_at_once(core: &mut Core) -> Result<bool> {
-    const CORTEX_M3: u32 = 0xC23;
-    const CORTEX_M4: u32 = 0xC24;
-    if core.architecture != Architecture::Arm {
-        return Ok(false);
-    }
-    let part = core.word(CPUID)? >> 4 & 0xFFF;
-    if ![CORTEX_M3, CORTEX_M4].contains(&part) {
+    if !is_cortex_m3_or_m4(core)? {
         return Ok(false);
     }
     let before = core.word(ACTLR)?;
@@ -84,6 +78,16 @@ pub(crate) fn can_write_at_once(core: &mut Core) -> Result<bool> {
     let is_on = core.word(ACTLR)? & NO_WRITE_BUFFER != 0;
     core.probe.write_memory(ACTLR, &before.to_le_bytes())?;
     Ok(is_on)
+}
+
+pub(crate) fn is_cortex_m3_or_m4(core: &mut Core) -> Result<bool> {
+    const CORTEX_M3: u32 = 0xC23;
+    const CORTEX_M4: u32 = 0xC24;
+    if core.architecture != Architecture::Arm {
+        return Ok(false);
+    }
+    let part = core.word(CPUID)? >> 4 & 0xFFF;
+    Ok([CORTEX_M3, CORTEX_M4].contains(&part))
 }
 
 /// Usually a write waits in a buffer while the program goes on. If it fails, the

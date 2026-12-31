@@ -528,10 +528,13 @@ impl Session {
     /// is explained at [`fault::write_at_once`].
     pub fn reset(&mut self, program: &Program, exact: bool) -> Result<()> {
         if exact && !fault::can_write_at_once(&mut self.core)? {
-            return error(
+            return error(if fault::is_cortex_m3_or_m4(&mut self.core)? {
+                "this chip lacks the setting that finds the exact line of a crash, as the \
+                 emulated chip and the first Cortex-M3 do. Start the program again without this"
+            } else {
                 "this chip cannot look for the exact line of a crash, only one with a Cortex-M3 \
-                 or M4 can. Start the program again without this",
-            );
+                 or M4 can. Start the program again without this"
+            });
         }
         self.goal = None;
         self.hits.clear();

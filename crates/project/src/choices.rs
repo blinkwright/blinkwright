@@ -30,6 +30,8 @@ pub struct Choices {
 impl Choices {
     /// Writes them into the project file, and makes one if there is none.
     pub fn save(self, folder: &Path) -> io::Result<Project> {
+        self.check()
+            .map_err(|why| io::Error::new(io::ErrorKind::InvalidInput, why))?;
         let mut project = Project::load(folder)?;
         let set = |place: &mut String, new: Option<String>| {
             if let Some(new) = new {
@@ -57,6 +59,17 @@ impl Choices {
         set(&mut project.build.command, self.build);
         project.save(folder)?;
         Ok(project)
+    }
+
+    /// Otherwise the mistake shows only when the port is opened.
+    fn check(&self) -> Result<(), String> {
+        if self.baud == Some(0) {
+            return Err("0 is no speed of a serial port. The usual one is 115200".into());
+        }
+        if let Some(format) = &self.format {
+            format.parse::<serial::Format>()?;
+        }
+        Ok(())
     }
 }
 
@@ -89,6 +102,43 @@ mod tests {
         );
         let text = fs::read_to_string(folder.join(crate::FILE_NAME)).unwrap();
         assert!(text.contains("# The left one."), "{text}");
+        fs::remove_dir_all(&folder).ok();
+    }
+
+    #[test]
+    fn a_wrong_serial_port_changes_nothing() {
+        let name = format!("blinkwright-wrong-choices-{}", std::process::id());
+        let folder = env::temp_dir().join(name);
+        fs::create_dir_all(&folder).unwrap();
+        let good = Choices {
+            chip: Some("STM32F407VG".into()),
+            baud: Some(9600),
+            format: Some("7E1".into()),
+            ..Choices::default()
+        };
+        good.clone().save(&folder).unwrap();
+        let file = folder.join(crate::FILE_NAME);
+        let before = fs::read_to_string(&file).unwrap();
+        for (wrong, expected) in [
+            (
+                Choices {
+                    baud: Some(0),
+                    ..good.clone()
+                },
+                "115200",
+            ),
+            (
+                Choices {
+                    format: Some("9X9".into()),
+                    ..good
+                },
+                "8N1",
+            ),
+        ] {
+            let why = wrong.save(&folder).unwrap_err().to_string();
+            assert!(why.contains(expected), "{why}");
+        }
+        assert_eq!(fs::read_to_string(&file).unwrap(), before);
         fs::remove_dir_all(&folder).ok();
     }
 

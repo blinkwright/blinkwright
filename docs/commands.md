@@ -1409,7 +1409,7 @@ The window, the command line and assistants share one session. If somebody else 
 
 After a crash, the window, the command line and assistants show the function that crashed. The handler that runs since then is the first one of the call stack.
 
-A Cortex-M3 or M4 writes through a buffer while the program goes on. If such a write goes to a wrong address, the core notices it some instructions later, and the line shown is a later one. Blinkwright says so, and **Find the exact line** in the window, `blinkwright reset --exact` or MCP `control_program` with `reset_exact` starts the program again without this buffer. Repeat what led to the crash, and the next one names the line and the address. The program runs a little slower until the next reset, or until you stop debugging. The first versions of the Cortex-M3 cannot do this, and neither can a Cortex-M7 or M33, so there it is not offered.
+A Cortex-M3 or M4 writes through a buffer while the program goes on. If such a write goes to a wrong address, the core notices it some instructions later, and the line shown is a later one. Blinkwright says so, and **Find the exact line** in the window, `blinkwright reset --exact` or MCP `control_program` with `reset_exact` starts the program again without this buffer. Repeat what led to the crash, and the next one names the line and the address. The program runs a little slower until the next reset, or until you stop debugging. The first versions of the Cortex-M3 and the emulated chip cannot do this, and neither can a Cortex-M7 or M33, so there it is not offered.
 
 ### Programs that sleep
 

@@ -11,6 +11,7 @@ dunce.workspace = true
 roxmltree.workspace = true
 tools.workspace = true
 storage.workspace = true
+serial.workspace = true
 probe.workspace = true
 object.workspace = true
 regex.workspace = true

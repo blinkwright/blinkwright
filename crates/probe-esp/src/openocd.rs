@@ -151,15 +151,7 @@ impl OpenOcd {
     /// Looks whether this version has all commands, with those that only this
     /// chip needs.
     pub fn check_commands(&mut self, more: &[&str]) -> Result<()> {
-        let all = COMMANDS.iter().chain(more);
-        let all: Vec<_> = all.map(|command| format!("\"{command}\"")).collect();
-        let query = format!(
-            "set missing {{}}; foreach one [list {}] \
-             {{if {{[command mode $one] eq \"unknown\"}} {{lappend missing $one}}}}; \
-             join $missing \", \"",
-            all.join(" ")
-        );
-        let missing = self.run_once(&query, ANSWER)?;
+        let missing = self.run_once(&missing_of(more), ANSWER)?;
         if missing.is_empty() {
             return Ok(());
         }
@@ -242,6 +234,18 @@ impl OpenOcd {
         };
         Err(failure(&self.told, &why))
     }
+}
+
+/// Asks for the commands that OpenOCD does not know.
+fn missing_of(more: &[&str]) -> String {
+    let all = COMMANDS.iter().chain(more);
+    let all: Vec<_> = all.map(|command| format!("\"{command}\"")).collect();
+    format!(
+        "set missing {{}}; foreach one [list {}] \
+         {{if {{[command mode $one] eq \"unknown\"}} {{lappend missing $one}}}}; \
+         join $missing \", \"",
+        all.join(" ")
+    )
 }
 
 /// Whether the list has the first of these commands. Those of a kind of chips
@@ -424,29 +428,60 @@ fn explain<'a>(messages: impl DoubleEndedIterator<Item = &'a str> + Clone, why: 
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
     use super::*;
 
-    /// The real program, with a chip that nobody asks. `BLINKWRIGHT_OPENOCD`
-    /// names another version than that of the installed ESP-IDF.
-    fn without_a_chip(id: &str) -> Option<Result<OpenOcd>> {
+    /// `BLINKWRIGHT_OPENOCD` names another version than that of the installed
+    /// ESP-IDF.
+    fn program() -> Option<PathBuf> {
         let own = || tools::esp_idf().and_then(|idf| idf.program("openocd"));
         let program = std::env::var_os("BLINKWRIGHT_OPENOCD").map(Into::into);
-        let Some(program) = program.or_else(own) else {
+        let program = program.or_else(own);
+        if program.is_none() {
             eprintln!("skipped: OpenOCD is not installed");
-            return None;
-        };
+        }
+        program
+    }
+
+    /// What OpenOCD reads at its start for a chip that nobody asks.
+    fn arguments(id: &str, begin: &str) -> [String; 6] {
         let target = format!("target/{id}.cfg");
-        let arguments = [
+        [
             "-c",
             // One that also the versions of 2024 have. Nobody opens it.
             "adapter driver esp_usb_jtag; transport select jtag",
             "-f",
             &target,
             "-c",
-            // `init` would look for the chip.
-            "noinit; target init; flash init",
-        ];
-        Some(OpenOcd::start(&program, &arguments.map(str::to_owned)))
+            begin,
+        ]
+        .map(str::to_owned)
+    }
+
+    /// The real program, with a chip that nobody asks.
+    fn without_a_chip(program: &Path, id: &str) -> Result<OpenOcd> {
+        // `init` would look for the chip.
+        OpenOcd::start(program, &arguments(id, "noinit; flash init"))
+    }
+
+    /// The commands that OpenOCD does not know. Only `target init` adds those
+    /// for the core. Then OpenOCD asks the adapter that nobody has opened, and
+    /// ends 0.1 s after it began to listen. So this asks before it listens.
+    fn missing(program: &Path, id: &str, more: &[&str]) -> String {
+        let begin = format!(
+            "noinit; target init; flash init; set found [{}]; echo \"missing: <$found>\"; shutdown",
+            missing_of(more)
+        );
+        let output = std::process::Command::new(program)
+            .args(arguments(id, &begin))
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&output.stderr);
+        let found = text
+            .split_once("missing: <")
+            .and_then(|(_, rest)| rest.split_once('>'));
+        found.unwrap_or_else(|| panic!("{id}: {text}")).0.to_owned()
     }
 
     /// These know a new chip, but not its flash yet.
@@ -454,32 +489,32 @@ mod tests {
 
     #[test]
     fn openocd_has_all_commands_for_each_chip() {
+        let Some(program) = program() else {
+            return;
+        };
         for family in probe::esp::FAMILIES {
-            let mut openocd = match without_a_chip(family.id) {
-                None => return,
-                Some(Ok(openocd)) => openocd,
-                Some(Err(error)) if error.to_string().contains(OLDER) => {
+            let mut openocd = match without_a_chip(&program, family.id) {
+                Ok(openocd) => openocd,
+                Err(error) if error.to_string().contains(OLDER) => {
                     println!("{}: {error}", family.name);
                     continue;
                 }
-                Some(Err(error)) => panic!("{}: {error}", family.name),
+                Err(error) => panic!("{}: {error}", family.name),
             };
             let more = crate::commands_for(&family);
             let more: Vec<_> = more.iter().map(String::as_str).collect();
-            if let Err(error) = openocd.check_commands(&more) {
+            let missing = missing(&program, family.id, &more);
+            if !missing.is_empty() {
                 let name = family.name;
                 let is_known = UNFINISHED.contains(&(openocd.version(), family.id));
-                assert!(is_known, "{name}: {error}");
-                println!("{name}: {error}");
+                assert!(is_known, "{name} lacks {missing}");
+                println!("{name} lacks {missing}");
                 continue;
             }
             println!("{}: {}", openocd.version(), family.name);
             let error = openocd.check_commands(&["flash no_such_one"]).unwrap_err();
             let error = error.to_string();
-            assert!(
-                error.contains("needs: flash no_such_one. Install"),
-                "{error}"
-            );
+            assert!(error.contains("flash no_such_one. Install"), "{error}");
         }
     }
 
@@ -487,10 +522,10 @@ mod tests {
     /// for that.
     #[test]
     fn asks_whether_openocd_knows_a_command() {
-        let Some(openocd) = without_a_chip("esp32c6") else {
+        let Some(program) = program() else {
             return;
         };
-        let mut openocd = openocd.unwrap();
+        let mut openocd = without_a_chip(&program, "esp32c6").unwrap();
         assert!(openocd.knows("esp compression").unwrap());
         assert!(!openocd.knows("esp no_such_command").unwrap());
         assert!(openocd.run("esp no_such_command").is_err());
@@ -552,9 +587,10 @@ mod tests {
 
     #[test]
     fn tells_that_openocd_is_older_than_the_chip() {
-        let Some(started) = without_a_chip("esp32_of_tomorrow") else {
+        let Some(program) = program() else {
             return;
         };
+        let started = without_a_chip(&program, "esp32_of_tomorrow");
         let error = started.err().unwrap().to_string();
         assert!(error.contains(OLDER), "{error}");
     }
