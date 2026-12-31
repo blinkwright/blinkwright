@@ -191,11 +191,11 @@ watch = ["motor.speed_rpm", "motor.current_ma", "motor.duty"]
 ## Development status
 
 <!-- progress: written by `cargo xtask features` -->
-**222 of 234 functions are done** and 6 can be tried as a preview.
+**223 of 234 functions are done** and 5 can be tried as a preview.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/progress-dark.svg">
-  <img src="docs/images/progress-light.svg" alt="Functions done in each step: Editor 38 of 38, Run control 17 of 17, Live inspection 27 of 28, Build and projects 44 of 46, Version control 18 of 18, Automation 10 of 10, Nordic, ESP32 and Zephyr 18 of 19, Trace and timing 9 of 10, More hardware 4 of 9, Automatic updates 7 of 7, Targets and project settings 9 of 9, Zephyr without a second IDE 15 of 15, Open any project 6 of 8">
+  <img src="docs/images/progress-light.svg" alt="Functions done in each step: Editor 38 of 38, Run control 17 of 17, Live inspection 28 of 28, Build and projects 44 of 46, Version control 18 of 18, Automation 10 of 10, Nordic, ESP32 and Zephyr 18 of 19, Trace and timing 9 of 10, More hardware 4 of 9, Automatic updates 7 of 7, Targets and project settings 9 of 9, Zephyr without a second IDE 15 of 15, Open any project 6 of 8">
 </picture>
 <!-- /progress -->
 

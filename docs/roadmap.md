@@ -90,7 +90,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 
 **Goal:** See and change every variable, register and byte of a running board.
 
-27 of 28 functions done, 1 in preview.
+28 of 28 functions done, 0 in preview.
 
 ### Work to do
 
@@ -101,7 +101,7 @@ The steps are in the order of work and have no dates. All functions by area are 
 ### Functions
 
 - [x] Explain a peripheral register in the code, from SVD
-- [ ] Debug an STM32 that uses Stop or Standby *(preview)*
+- [x] Debug an STM32 that uses Stop or Standby
 - [x] Stop when a variable changes, is read or written
 - [x] Disassembly mixed with source
 - [x] Live Watch: variables while the program runs
