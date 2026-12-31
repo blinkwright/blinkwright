@@ -990,7 +990,7 @@ nucleo_l552ze_q/stm32l552xx/ns	Nucleo L552ZE Q	stm32l552xx	STMicroelectronics	st
 nucleo_u031r8	Nucleo U031R8	stm32u031xx	STMicroelectronics	st	arm	64	8	light	0	zephyr-4.1
 nucleo_u083rc	Nucleo U083RC	stm32u083xx	STMicroelectronics	st	arm	256	32	light	2	zephyr-4.1
 nucleo_u385rg_q	Nucleo U385RG Q	stm32u385xx	STMicroelectronics	st	arm	1024	256	light	10	zephyr-4.2
-nucleo_u3c5zi_q	Nucleo U3C5ZI Q	stm32u3c5xx	STMicroelectronics	st	arm	512	192	light	2	zephyr-4.4
+nucleo_u3c5zi_q	Nucleo U3C5ZI Q	stm32u3c5xx	STMicroelectronics	st	arm	2048	640	light	2	zephyr-4.4
 nucleo_u545re_q	Nucleo U545RE Q	stm32u545xx	STMicroelectronics	st	arm	512	256	light	8	zephyr-4.5
 nucleo_u575zi_q	Nucleo U575ZI Q	stm32u575xx	STMicroelectronics	st	arm	2048	768	light	14	zephyr-4.1
 nucleo_u5a5zj_q	Nucleo U5A5ZJ Q	stm32u5a5xx	STMicroelectronics	st	arm	4096	2496	light	2	zephyr-4.1

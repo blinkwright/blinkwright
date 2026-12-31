@@ -2,7 +2,7 @@
 
 Each release and what it brings to those who use Blinkwright. The text of a version becomes its notes on GitHub.
 
-## Next
+## 0.7.0
 
 - **Teach your AI assistant to use Blinkwright.** *Settings → AI assistants* installs a small skill for Claude Code, Codex, Cursor, GitHub Copilot and all others that follow the same open format. It explains how to build, debug and look at a chip, and what only you decide. After an update, Blinkwright renews it. The same page has the text that connects Claude Code, Codex, Cursor, VS Code or another assistant to your project.
 - **`blinkwright guide`** tells how to go about usual tasks, such as finding out why a program crashed. It is written for assistants, and useful for people too.
