@@ -1403,7 +1403,7 @@ In the window, it is under *Project settings → Build and start* once a J-Link 
 
 ### Who did what
 
-The window, the command line and assistants share one session. If somebody else halts or steps the program, the title bar of the window says so, for example *Halted by Claude Code*, and `blinkwright status` too. The tab *Build output* tells everything that others do to the chip. `blinkwright actions` and MCP `recent_actions` list the last 200 actions of all: run, halt, step, reset, writing the program, and changes of variables, memory, registers and breakpoints. An assistant has the name that its program gives. When it disconnects, the breakpoints that it has set go with it. Those of the window and the command line stay.
+The window, the command line and assistants share one session. If somebody else halts or steps the program, the title bar of the window says so, for example *Halted by Claude Code*, and `blinkwright status` too. The tab *Build output* tells everything that others do to the chip. `blinkwright actions` and MCP `recent_actions` list the last 200 actions of all: run, halt, step, reset, writing the program, and changes of variables, memory, registers and breakpoints. An assistant has the name that its program gives. When it disconnects, the breakpoints that it has set go with it. Those of the window and the command line stay. If somebody ends the connection, `watch`, `log` and measurements of assistants end with an error. `serial` only says that the port was closed, and goes on when somebody opens it again.
 
 ### The line of a crash
 
@@ -1495,7 +1495,7 @@ If the program of the assistant asks for it, long work such as a build tells eve
 | `status` | Observe | Chip, probe, and where and why the program stopped. Explains a crash |
 | `read_variables` | Observe | C expressions, with types and members |
 | `list_variables` | Observe | Find global and static variables |
-| `record_variables` | Observe | Record numeric samples while running. A stream gap or more than 32 MiB of sample data invalidates the recording. |
+| `record_variables` | Observe | Record numeric samples while running. A stream gap, the end of the connection or more than 32 MiB of sample data invalidates the recording. |
 | `read_stack` | Observe | Active functions with their local variables |
 | `read_stack_use` | Observe | How full the stack is, and its highest use |
 | `read_threads` | Observe | Threads of FreeRTOS, Zephyr or ThreadX with their state, stack and functions |

@@ -596,6 +596,33 @@ fn tells_who_else_halted_the_program(cx: &mut TestAppContext) {
     });
 }
 
+/// An assistant or the command line had connected the chip. The window did not
+/// know which one it was, and had no tabs for what its pin SWO or its threads
+/// tell.
+#[gpui_kit::test]
+fn knows_the_chip_that_another_program_connects(cx: &mut TestAppContext) {
+    let Some((project, _)) = debug_project("other-connects") else {
+        return;
+    };
+    let (workbench, mut cx) = open(&project, cx);
+    cx.update(|window, cx| {
+        workbench.update(cx, |w, cx| w.run_or_halt(window, cx));
+    });
+    wait(&workbench, &mut cx, "main", |w, cx| {
+        w.session.read(cx).stop().is_some()
+    });
+    let other = client::Client::connect_existing(&project.0.join("firmware/demo"), |_| {}).unwrap();
+    other.call(&api::Disconnect {}).unwrap();
+    wait(&workbench, &mut cx, "the end", |w, cx| {
+        w.session.read(cx).connection().is_none()
+    });
+    other.call(&api::Connect { program: true }).unwrap();
+    wait(&workbench, &mut cx, "the chip of the other", |w, cx| {
+        let connection = w.session.read(cx).connection();
+        connection.is_some_and(|connection| connection.core == "Cortex-M4")
+    });
+}
+
 #[gpui_kit::test]
 fn debugs_the_demo(cx: &mut TestAppContext) {
     let Some((project, main)) = debug_project("debug") else {

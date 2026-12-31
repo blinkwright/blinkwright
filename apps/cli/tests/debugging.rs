@@ -2,7 +2,13 @@
 
 mod common;
 
-use std::{collections::BTreeSet, fs};
+use std::{
+    collections::BTreeSet,
+    fs,
+    io::{BufRead as _, BufReader, Write as _},
+    net::TcpListener,
+    process::Stdio,
+};
 
 use common::{Project, line_with};
 
@@ -271,6 +277,73 @@ fn a_script_never_waits_for_ever() {
     assert!(!sent.status.success(), "the demo has no RTT input");
     let closed = project.text(&["serial", "--close"]);
     assert_eq!(closed, "Closed\n");
+}
+
+/// They ended without a word and with success, like a complete recording.
+#[test]
+fn who_listens_hears_that_another_command_ends_the_connection() {
+    let Some(project) = Project::new("listens") else {
+        return;
+    };
+    let (source, line) = line_with("motor_step(&motor");
+    let place = format!("{}:{line}", source.display());
+    for listens in [&["watch", "ticks_ms"][..], &["log"]] {
+        project.text(&["debug", "--no-build"]);
+        project.text(&["break", "add", &place, "--print", "now {now}"]);
+        project.text(&["run"]);
+        let mut command = project.command();
+        command.args(listens).args(["--seconds", "50"]);
+        let command = command.stdout(Stdio::piped()).stderr(Stdio::piped());
+        let mut process = command.spawn().unwrap();
+        let mut output = BufReader::new(process.stdout.take().unwrap()).lines();
+        // The first line of `watch` has only the names.
+        for _ in 0..2 {
+            output.next().unwrap().unwrap();
+        }
+        project.text(&["detach"]);
+        output.for_each(drop);
+        let end = process.wait_with_output().unwrap();
+        let why = String::from_utf8_lossy(&end.stderr);
+        assert!(!end.status.success(), "{listens:?}: {why}");
+        assert!(
+            why.contains("the connection to the chip has ended"),
+            "{why}"
+        );
+    }
+}
+
+/// It waited for ever and said nothing.
+#[test]
+fn who_reads_the_serial_port_hears_that_another_command_closes_it() {
+    let Some(project) = Project::new("port") else {
+        return;
+    };
+    let device = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = format!("socket://{}", device.local_addr().unwrap());
+    std::thread::spawn(move || {
+        let mut open = Vec::new();
+        for stream in device.incoming() {
+            let mut stream = stream.unwrap();
+            stream.write_all(b"hello\n").unwrap();
+            open.push(stream);
+        }
+    });
+    let mut command = project.command();
+    command.args(["serial", "--port", &port, "--seconds", "50"]);
+    command.stdin(Stdio::null());
+    let command = command.stdout(Stdio::piped()).stderr(Stdio::piped());
+    let mut process = command.spawn().unwrap();
+    let mut output = BufReader::new(process.stdout.take().unwrap()).lines();
+    let mut errors = BufReader::new(process.stderr.take().unwrap()).lines();
+    assert_eq!(output.next().unwrap().unwrap(), "hello");
+    project.text(&["serial", "--close"]);
+    let told = errors.next().unwrap().unwrap();
+    assert!(told.contains("The serial port was closed"), "{told}");
+    // Whoever opens it again brings the text back.
+    project.text(&["serial", "--port", &port, "--seconds", "0.5"]);
+    assert_eq!(output.next().unwrap().unwrap(), "hello");
+    process.kill().unwrap();
+    process.wait().unwrap();
 }
 
 #[test]

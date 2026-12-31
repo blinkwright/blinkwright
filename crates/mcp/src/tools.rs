@@ -3361,6 +3361,7 @@ fn record_variables(chip: &mut Chip, arguments: Value) -> Result<Value> {
         rate,
     } = read(arguments)?;
     let time = duration(seconds.unwrap_or(2.0))?;
+    chip.forget_states()?;
     if chip.ask(GetStatus {})?.state != State::Running {
         return Err("the program does not run, so nothing changes".into());
     }
@@ -3434,9 +3435,10 @@ fn measure_timing(chip: &mut Chip, arguments: Value) -> Result<Value> {
     if !(0.0..=LONGEST_WAIT).contains(&seconds) {
         return Err(format!("`seconds` must be between 0 and {LONGEST_WAIT}"));
     }
+    chip.forget_states()?;
     chip.ask(StartTiming {})?;
     chip.ask(Run {})?;
-    std::thread::sleep(Duration::from_secs_f64(seconds));
+    chip.wait_with_chip(Duration::from_secs_f64(seconds))?;
     chip.ask(StopTiming {})?;
     to_json(&chip.ask(GetTiming {})?)
 }
@@ -3458,12 +3460,13 @@ fn record_accesses(chip: &mut Chip, arguments: Value) -> Result<Value> {
     if !(0.0..=LONGEST_WAIT).contains(&seconds) {
         return Err(format!("`seconds` must be between 0 and {LONGEST_WAIT}"));
     }
+    chip.forget_states()?;
     chip.ask(StartAccesses {
         expressions,
         access,
     })?;
     chip.ask(Run {})?;
-    std::thread::sleep(Duration::from_secs_f64(seconds));
+    chip.wait_with_chip(Duration::from_secs_f64(seconds))?;
     chip.ask(StopTiming {})?;
     to_json(&chip.ask(GetAccesses {
         most: MOST_ENTRIES as u32,
@@ -3489,9 +3492,10 @@ fn record_timeline(chip: &mut Chip, arguments: Value) -> Result<Value> {
             "`seconds` must be between 0 and {LONGEST_WAIT}, and `detail` between 0 and 1"
         ));
     }
+    chip.forget_states()?;
     chip.ask(StartTimeline { expressions })?;
     chip.ask(Run {})?;
-    std::thread::sleep(Duration::from_secs_f64(seconds));
+    chip.wait_with_chip(Duration::from_secs_f64(seconds))?;
     chip.ask(StopTiming {})?;
     let part = |seconds, parts| GetTimeline {
         end: None,

@@ -36,6 +36,7 @@ type Result<T, E = String> = std::result::Result<T, E>;
 
 /// How long a step may take before the command gives up.
 const STEP_TIME: Duration = Duration::from_secs(10);
+const ENDED: &str = "the connection to the chip has ended";
 const MOST_CHIPS: usize = 50;
 
 /// Tells what one of ST's programs does, because that can take a minute.
@@ -2703,6 +2704,12 @@ impl Session {
                     Some(Event::Serial(state)) if !state.problem.is_empty() => {
                         return Err(state.problem);
                     }
+                    // Also an update of the device borrows it for a while.
+                    Some(Event::Serial(state)) if state.port.is_none() => {
+                        eprintln!(
+                            "The serial port was closed. Its text goes on when somebody opens it again."
+                        );
+                    }
                     _ => {}
                 }
                 if end.is_some_and(|end| Instant::now() >= end) {
@@ -2762,7 +2769,7 @@ impl Session {
             match self.event(end)? {
                 Some(Event::State(state @ State::Halted(_))) => return Ok(state),
                 Some(Event::State(State::Disconnected)) => {
-                    return Err("the connection to the chip has ended".into());
+                    return Err(ENDED.into());
                 }
                 Some(_) => {}
                 None => {
@@ -2950,7 +2957,7 @@ impl Session {
                         self.print_sample(&point);
                     }
                 }
-                Event::State(State::Disconnected) => break,
+                Event::State(State::Disconnected) => return Err(ENDED.into()),
                 _ => {}
             }
         }
@@ -3187,7 +3194,7 @@ impl Session {
                         }
                     }
                 }
-                Event::State(State::Disconnected) => break,
+                Event::State(State::Disconnected) => return Err(ENDED.into()),
                 _ => {}
             }
         }

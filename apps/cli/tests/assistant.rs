@@ -339,6 +339,32 @@ fn an_assistant_takes_its_breakpoints_along() {
     project.text(&["break", "clear"]);
 }
 
+/// What had come until then looked like all that the assistant asked for.
+#[test]
+fn a_recording_without_its_end_is_none() {
+    let Some(project) = Project::new("half") else {
+        return;
+    };
+    let mut assistant = Assistant::new(&project, "modify");
+    let mut before = Duration::from_millis(200);
+    loop {
+        project.text(&["debug", "--no-build"]);
+        project.text(&["run"]);
+        let wanted = json!({ "expressions": ["ticks_ms"], "seconds": 50 });
+        let id = assistant.send("record_variables", wanted);
+        std::thread::sleep(before);
+        project.text(&["detach"]);
+        let (text, failed) = assistant.receive(id);
+        assert!(failed, "{text}");
+        if text.contains("the connection to the chip has ended") {
+            break;
+        }
+        // The recording had not begun yet, on a slow computer.
+        assert!(before < Duration::from_secs(20), "{text}");
+        before *= 2;
+    }
+}
+
 #[test]
 fn everybody_sees_who_halted_the_program() {
     let Some(project) = Project::new("who") else {

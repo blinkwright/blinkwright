@@ -567,6 +567,23 @@ impl Session {
 
     // State of the program
 
+    /// Somebody else can have connected the chip, and the events do not tell
+    /// which one it is.
+    fn ask_for_connection(&mut self, cx: &mut Context<Self>) {
+        self.ask(
+            GetStatus {},
+            |this, result, cx| {
+                // It can have ended since then.
+                if let Ok(status) = result
+                    && this.is_connected()
+                {
+                    this.connected(status.connection, cx);
+                }
+            },
+            cx,
+        );
+    }
+
     /// Only the events tell the state, because answers can arrive after newer
     /// events.
     fn connected(&mut self, connection: Option<Connection>, cx: &mut Context<Self>) {
@@ -579,6 +596,9 @@ impl Session {
 
     fn state_changed(&mut self, state: State, cx: &mut Context<Self>) {
         self.changes += 1;
+        if state.is_connected() && self.connection.is_none() {
+            self.ask_for_connection(cx);
+        }
         match state {
             State::Running if self.moving => {
                 let change = self.changes;

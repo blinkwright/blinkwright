@@ -23,6 +23,7 @@ pub type Result<T> = std::result::Result<T, String>;
 /// More text is lost from its beginning.
 const MOST_LINES: usize = 5000;
 const CHECK: Duration = Duration::from_millis(20);
+const ENDED: &str = "the connection to the chip has ended";
 
 #[derive(Default)]
 struct Seen {
@@ -76,6 +77,24 @@ impl Seen {
         while self.states.len() > MOST_LINES {
             self.states.pop_front();
         }
+    }
+}
+
+impl Seen {
+    fn is_open(&self) -> Result<()> {
+        if self.closed {
+            return Err("The engine closed. Reconnect and try again.".into());
+        }
+        Ok(())
+    }
+
+    /// Somebody else can end the connection, or make a new one.
+    fn has_chip(&self) -> Result<()> {
+        self.is_open()?;
+        if self.states.iter().all(State::is_connected) {
+            return Ok(());
+        }
+        Err(self.lost.clone().unwrap_or_else(|| ENDED.into()))
     }
 }
 
@@ -247,9 +266,7 @@ impl Chip {
                 Some(state @ State::Halted(_)) => return Ok(Some(state)),
                 Some(State::Disconnected) => {
                     let why = self.seen(|seen| seen.lost.take());
-                    return Err(
-                        why.unwrap_or_else(|| "the connection to the chip has ended".into())
-                    );
+                    return Err(why.unwrap_or_else(|| ENDED.into()));
                 }
                 Some(_) => continue,
                 None => {}
@@ -267,16 +284,20 @@ impl Chip {
 
     pub fn listen(&mut self, time: Duration) -> Result<()> {
         self.client()?;
-        self.wait_connected(time)
+        self.wait_while(time, Seen::is_open)
     }
 
-    fn wait_connected(&self, time: Duration) -> Result<()> {
+    /// For measurements, which are worth nothing without their end. They begin
+    /// with [`Self::forget_states`].
+    pub fn wait_with_chip(&self, time: Duration) -> Result<()> {
+        self.wait_while(time, Seen::has_chip)
+    }
+
+    fn wait_while(&self, time: Duration, is_well: impl Fn(&Seen) -> Result<()>) -> Result<()> {
         let end = Instant::now() + time;
         while Instant::now() < end {
             self.check_cancelled()?;
-            if self.seen(|seen| seen.closed) {
-                return Err("The engine closed. Reconnect and try again.".into());
-            }
+            self.seen(|seen| is_well(seen))?;
             std::thread::sleep(CHECK.min(end.saturating_duration_since(Instant::now())));
         }
         Ok(())
@@ -292,7 +313,7 @@ impl Chip {
         let result = client
             .call_until(&watch, || self.cancelled.contains(&self.request))
             .map_err(|failure| failure.message)
-            .and_then(|_| self.wait_connected(time));
+            .and_then(|_| self.wait_with_chip(time));
         // Cancellation must still remove the watch on the original connection.
         watch.expressions.clear();
         let stopped = if result.is_err() {
